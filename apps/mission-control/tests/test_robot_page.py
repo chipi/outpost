@@ -268,10 +268,11 @@ with sync_playwright() as p:
         page.evaluate("() => { for (const x of window.__mc.S.alarms) x.at -= 61; window.__mc.renderRobotPage(); }")
         fit_is(IDLE)
 
-    # --- a page opened after the alarm: the server's last minute (shortened to 3 s here) is in the verdict at once ----------------
+    # --- a page opened after the alarm: the server's last minute is in the verdict at once ---------------------------------------
     with soft("Overview, opened after an alarm"):
-        alarms_mod.WINDOW_S = 3
-        page.wait_for_timeout(3500)
+        # the alarm stays in the server's window for the whole boot, however slow it is (a 3 s window raced a page that took longer to load); the window is
+        # shortened afterwards, to watch it end
+        mc.alarms._by_robot.clear()         # only this alarm is the late page's seed: the earlier sections' were aged out here by a sleep
         mc.bus.emit("anomaly", robot="duck-1", goal_run=1, watch=None, anomaly={"n": 9, "t": 1.0, "anomaly": "joint_overload", "source": "robot", "module": "body",
                     "severity": "major", "detector": "d", "summary": "overload before the page opened", "values": {"joint": "left_knee"}})
         late = ctx.new_page()
@@ -284,6 +285,8 @@ with sync_playwright() as p:
         wait(late, "[...document.querySelectorAll('#rp-body-joints li')].some((e) => e.textContent.includes('left_knee'))")     # the joint list waits for body.js and the description: two requests after the verdict
         check("and the Alarms card lists it, and the joint is named under the Body card", "joint_overload" in late.locator("#rp-alarms-body").inner_text()
               and any("left_knee" in t and "error" in t for t in late.locator("#rp-body-joints li").all_inner_texts()), late.locator("#rp-alarms-body").inner_text())
+        alarms_mod.WINDOW_S = 3
+        late.evaluate("window.__mc.loadRobots()")        # the server's window is 3 s now: the page takes it from the view, and the alarm ends with it
         fit_is(IDLE, 12000, pg=late)
         wait(late, "document.querySelectorAll('#readiness-checks li[data-status=error]').length === 0 && document.getElementById('rp-alarms-sum').textContent === 'none'")
         check("must fail: after the window it is back to the baseline", late.locator("#readiness-checks li[data-status=error]").count() == 0 and late.locator("#rp-alarms-sum").inner_text() == "none")

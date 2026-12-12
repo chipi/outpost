@@ -408,14 +408,16 @@ with sync_playwright() as p:
                     check("[sim] and the run's conditions record it", reply["run"]["conditions"].get("map_mode") == "scene", reply)
 
                     mcall("POST", "/sites", {"name": "Flat", "kind": "apartment"})
-                    for _ in range(40):         # the goal run just sent may still be ending: the site cannot change under it (409 robot_busy)
-                        try:
-                            mcall("PUT", "/robots/nxt-1/site", {"site": "flat"})
+                    sent_run = reply["run"]["id"]
+                    over = None
+                    for _ in range(120):        # the site cannot change under a goal run (409 robot_busy): wait for the run the page sent to end, which is what holds the robot
+                        over = mcall("GET", f"/goal-runs/{sent_run}")["run"]
+                        if over["state"] not in ("queued", "running"):
                             break
-                        except urllib.error.HTTPError as exc:
-                            if exc.code != 409:
-                                raise
-                            time.sleep(0.5)
+                        time.sleep(0.25)
+                    print("[sim] the goal run the page sent ended:", over["state"], over.get("reason"), flush=True)
+                    check("[sim] the goal run the page sent has ended before the site changes", over["state"] not in ("queued", "running"), over)
+                    mcall("PUT", "/robots/nxt-1/site", {"site": "flat"})
                     pair = gridfile.write(tmp / "plan", "plan", "#...#.?..#.?", 4, 3, 0.05, (0.0, 0.0))
                     stored = mcall("POST", "/sites/flat/maps", {"name": "Floor plan", "yaml": pair.read_text(), "pgm": base64.b64encode((pair.parent / "plan.pgm").read_bytes()).decode()})["map"]
                     mcall("PUT", f"/sites/flat/maps/{stored['id']}", {"default": True})

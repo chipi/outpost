@@ -479,9 +479,9 @@ with sync_playwright() as p:
         page.evaluate("location.hash = '#robot/duck-1/body'")
         wait("window.__mc.body?.state()?.drawn === 3")
 
-        # a page opened after the alarm: the server's last minute (shortened to 3 s here) seeds it, so the joint is coloured at once
-        alarms_mod.WINDOW_S = 3
-        page.wait_for_timeout(3500)
+        # a page opened after the alarm: the server's last minute seeds it, so the joint is coloured at once. The alarm stays in the server's window for the
+        # whole boot, however slow it is (a 3 s window raced a page that took longer to load); the window is shortened afterwards, to watch it end
+        mc.alarms._by_robot.clear()         # only this alarm is the late page's seed: the earlier sections' were aged out here by a sleep
         mc.bus.emit("anomaly", robot="duck-1", goal_run=1, watch=None, anomaly={"n": 7, "t": 1.0, "anomaly": "joint_overload", "source": "robot", "module": "body",
                     "severity": "major", "detector": "d", "summary": "overload before the page opened", "values": {"joint": "left_hip_pitch"}})
         late = ctx.new_page()
@@ -492,11 +492,13 @@ with sync_playwright() as p:
         check("must fail: opened after a major joint_overload: the joint's row says error, and the mesh has the error colour, with no live event since the page opened",
               late.locator("#rp-joints-body tr[data-joint=left_hip_pitch]").get_attribute("data-state") == "error"
               and lj()["left_hip_pitch"] == {"state": "error", "color": err} and lj()["left_knee"]["state"] == "ok", lj())
-        check("and the page's window is the server's (3 s), and the alarm is counted once (the worst overall and the worst of its joint are one)",
+        check("and the alarm is counted once (the worst overall and the worst of its joint are one)",
               late.evaluate("window.__mc.S.alarms.length") == 1, late.evaluate("window.__mc.S.alarms.length"))
         late.evaluate("window.__mc.loadRobots()")
         late.wait_for_timeout(500)
         check("a reload of the robot's view does not count it twice", late.evaluate("window.__mc.S.alarms.length") == 1)
+        alarms_mod.WINDOW_S = 3
+        late.evaluate("window.__mc.loadRobots()")        # the server's window is 3 s now: the page takes it from the view, and the alarm ends with it
         late.wait_for_function("window.__mc.body.state().joints?.left_hip_pitch?.state === 'ok'", timeout=12000)
         check("must fail: after the window the joint is ok again and its own colour is back", lj()["left_hip_pitch"]["color"] == own["left_hip_pitch"], lj())
         late.close()
