@@ -56,7 +56,9 @@ class Obs(BaseHTTPRequestHandler):
 obs = ThreadingHTTPServer(("127.0.0.1", 0), Obs)
 threading.Thread(target=obs.serve_forever, daemon=True).start()
 OBS_URL = f"http://127.0.0.1:{obs.server_address[1]}"
-os.environ["OUTPOST_INSTALLATION"] = str(installation_file(tmp / "installation.json", observatory=OBS_URL))
+os.environ["OUTPOST_INSTALLATION"] = str(installation_file(
+    tmp / "installation.json", observatory=OBS_URL,        # `environments` (ADR-0040 amendment 2) beside the rest: Mission Control reads the file as before
+    environments=[{"robot": "duck", "environment": "pollen", "host": "http://127.0.0.1:8050"}]))
 
 clock = Clock()
 no_map = robot_file("fake-nomap")

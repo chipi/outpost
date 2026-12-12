@@ -168,6 +168,32 @@ for i, (name, d, why) in enumerate(CASES):
     except I.InstallationError as e:
         said = str(e)
     check(f"refused, saying why: {name}", why in said and str(p) in said, said)
+ENTRY = {"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050/", "scene": "scenes/apartment/scene.json",
+         "spawn": [0, 2.3, 1.5708]}
+env_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}, "duck": {}},
+                         "environments": [ENTRY, {"robot": "duck", "environment": "pollen", "host": "http://10.0.0.5:8050"}]}, "env.json"))
+check("environments: an entry per robot and environment, host without its trailing slash, spawn as a tuple of floats",
+      env_inst.environments[0] == I.Environment("nxt-shooterbot", "mujoco", "http://127.0.0.1:8050", "scenes/apartment/scene.json", (0.0, 2.3, 1.5708))
+      and env_inst.environment("duck", "pollen").scene is None and env_inst.environment("duck", "pollen").spawn is None, env_inst.environments)
+check("environments: looked up by robot and environment; none for another", env_inst.environment("nxt-shooterbot", "pollen") is None
+      and env_inst.environment("duck", "mujoco") is None)
+check("no environments key: none", I.load(write(GOOD, "noenv.json")).environments == ())
+for name, d, why in [
+        ("an unknown key", {"environments": [{**ENTRY, "gate": "x"}]}, "unknown keys ['gate']"),
+        ("a robot nothing registers", {"environments": [{**ENTRY, "robot": "ghost"}]}, "neither in 'robots' nor registered"),
+        ("two entries for one robot and environment", {"environments": [ENTRY, {**ENTRY, "host": "http://127.0.0.1:8051"}]}, "one entry per robot and environment"),
+        ("a host that is no URL", {"environments": [{**ENTRY, "host": "127.0.0.1:8050"}]}, "http(s) URL"),
+        ("no host", {"environments": [{k: v for k, v in ENTRY.items() if k != "host"}]}, "environments[0].host is required"),
+        ("a spawn of two numbers", {"environments": [{**ENTRY, "spawn": [0, 1]}]}, "[x, y, yaw]"),
+        ("a non-list", {"environments": {"a": 1}}, "must be a list"),
+        ("an environment name with a space", {"environments": [{**ENTRY, "environment": "my sim"}]}, "environment must be")]:
+    p = write({"installation": 1, "robots": {"nxt-shooterbot": {}}, **d}, "badenv.json")
+    try:
+        I.load(p)
+        said = "accepted"
+    except I.InstallationError as e:
+        said = str(e)
+    check(f"refused, saying why: environments, {name}", why in said and str(p) in said, said)
 bad_json = tmp / "broken.json"
 bad_json.write_text("{")
 try:

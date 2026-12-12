@@ -112,7 +112,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # the age from the installation file; the data folder from the global option or nothing
     inst = Path(tmp) / "installation.json"
-    inst.write_text(json.dumps({"installation": 1, "runs": {"archive_after_days": 2}}))
+    # an installation that also has `environments` (ADR-0040 amendment 2) is read as before: the Observatory ignores what is not its own
+    inst.write_text(json.dumps({"installation": 1, "runs": {"archive_after_days": 2}, "robots": {"duck": {}},
+                                "environments": [{"robot": "duck", "environment": "pollen", "host": "http://127.0.0.1:8050"}]}))
     os.environ["OUTPOST_INSTALLATION"] = str(inst)
     code, out, err = run("--data", str(data), "archive")
     check("with no --days the installation file's runs.archive_after_days decides (2 days: the young run is 3 days old)",

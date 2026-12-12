@@ -14,6 +14,14 @@ runs it: one of its registration's `placements`) and `connections`, the address 
 own page; "nxt-gate": host:port of its gate socket, where Mission Control reaches it, RFC-0033 gap 4; the EV3's gate is "ev3-gate", the same), so Mission Control never
 assumes a localhost; a sensor in the robot's profile names the connection it comes from.
 
+`environments` (ADR-0040 amendment 2, ADR-0041 decision 9) is one entry per robot and environment, the host file's successor: where the robot
+runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and, for a simulator, the
+`scene` file and the `spawn` pose [x, y, yaw] (metres, radians) the robot stands at when it is brought up. The gate program is the robot's own
+(`robot.json`), not an entry's. The robot must be one of `robots` or a registered one; one entry per robot and environment.
+
+    "environments": [{"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050",
+                      "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}]
+
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
@@ -26,6 +34,7 @@ what is wrong; unknown keys are errors. Standard library only: every part of the
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -34,7 +43,8 @@ from pathlib import Path
 VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
-KEYS = {"installation", "data", "index", "observatory", "state", "robots", "telemetry", "runs"}
+KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "telemetry", "runs"}
+ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
 SIGNALS = ("traces", "metrics", "logs")
 RUNS_KEYS = {"archive_after_days"}
@@ -70,6 +80,16 @@ class Robot:
 
 
 @dataclass(frozen=True)
+class Environment:
+    """One robot in one environment on one machine: a simulator the robot's registration supports (mujoco, pollen), or `real`."""
+    robot: str
+    environment: str
+    host: str                             # the URL of the host service that brings it up (outpost-host serve)
+    scene: str | None = None              # the scene.json a simulator drives in (repo-relative or absolute); None: the service's default
+    spawn: tuple | None = None            # x, y, yaw: where a simulated robot stands when it is brought up; None: the simulator's own dock
+
+
+@dataclass(frozen=True)
 class Telemetry:
     environment: str                      # deployment.environment.name: dev, prod, check
     traces: str | None = None             # each signal's OTLP/HTTP (protobuf) URL, used as given; None: that signal is off
@@ -86,11 +106,15 @@ class Installation:
     observatory: str | None = None
     state: Path | None = None
     robots: dict = field(default_factory=dict)          # name -> Robot
+    environments: tuple = ()                            # Environment, one per robot and environment
     telemetry: Telemetry | None = None                  # None: telemetry is off
     archive_after_days: int = ARCHIVE_AFTER_DAYS        # `observatory archive`: runs younger than this stay
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
+
+    def environment(self, robot: str, environment: str) -> Environment | None:
+        return next((e for e in self.environments if (e.robot, e.environment) == (robot, environment)), None)
 
 
 def where(path: str | Path | None = None) -> Path:
@@ -158,6 +182,7 @@ def parse(d, source: Path) -> Installation:
                 raise bad(f"robots.{name}.connections.{cname} must be an http(s) URL, not {url!r}")
         robots[name] = Robot(name, nav, _path(gate) if gate else None, _path(prof) if prof else None,
                              _path(reg) if reg else None, variant, placement, dict(conns))
+    environments = _environments(d["environments"], set(robots), bad) if "environments" in d else ()
     telemetry = _telemetry(d["telemetry"], bad) if "telemetry" in d else None
     after = ARCHIVE_AFTER_DAYS
     if "runs" in d:
@@ -171,7 +196,44 @@ def parse(d, source: Path) -> Installation:
         if not (isinstance(after, int) and not isinstance(after, bool) and after >= 1):
             raise bad(f"runs.archive_after_days must be an integer of 1 or more, not {after!r}")
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
-                        d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, telemetry, after)
+                        d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, telemetry, after)
+
+
+def _environments(raw, named: set, bad) -> tuple:
+    if not isinstance(raw, list):
+        raise bad("'environments' must be a list of {robot, environment, host, scene, spawn}")
+    from runfile import registry
+    known = named | set(registry.names(None))        # the robots this file names, and the ones registered by entry point
+    out, seen = [], set()
+    for i, e in enumerate(raw):
+        where = f"environments[{i}]"
+        if not isinstance(e, dict):
+            raise bad(f"{where} must be an object")
+        extra = set(e) - ENVIRONMENT_KEYS
+        if extra:
+            raise bad(f"{where}: unknown keys {sorted(extra)} (known: {sorted(ENVIRONMENT_KEYS)})")
+        for k in ("robot", "environment", "host"):
+            if not (isinstance(e.get(k), str) and e[k]):
+                raise bad(f"{where}.{k} is required, a non-empty string")
+        robot, env = e["robot"], e["environment"]
+        if robot not in known:
+            raise bad(f"{where}.robot {robot!r} is neither in 'robots' nor registered (known: {sorted(known) or 'none'})")
+        if not re.fullmatch(r"[a-z0-9_-]+", env):
+            raise bad(f"{where}.environment must be a simulator's name or real, like mujoco; not {env!r}")
+        if not re.match(r"https?://[^/\s]+$", e["host"].rstrip("/")):
+            raise bad(f"{where}.host must be the host service's http(s) URL, like http://127.0.0.1:8050, not {e['host']!r}")
+        if (robot, env) in seen:
+            raise bad(f"{where}: a second entry for robot {robot!r} in environment {env!r}: one entry per robot and environment")
+        seen.add((robot, env))
+        scene = e.get("scene")
+        if scene is not None and not (isinstance(scene, str) and scene):
+            raise bad(f"{where}.scene must be the path of a scene file")
+        spawn = e.get("spawn")
+        if spawn is not None and not (isinstance(spawn, list) and len(spawn) == 3 and all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in spawn)):
+            raise bad(f"{where}.spawn must be [x, y, yaw] in metres and radians, not {spawn!r}")
+        out.append(Environment(robot, env, e["host"].rstrip("/"), scene, tuple(float(v) for v in spawn) if spawn is not None else None))
+    return tuple(out)
 
 
 def _telemetry(t, bad) -> Telemetry:
