@@ -209,7 +209,7 @@ def fake_contacts(host, sampler, obstacles=(), floors=(), checker=None):
 fake_kind = Kind(parse=fake_parse, world=fake_world, reset=lambda host, *scene: calls["reset"].append(scene),
                  down=lambda host, *scene: calls["down"].append(scene), has_truth=lambda host: where["truth"],
                  truth_address=lambda host: ("127.0.0.1", 9), truth=lambda host: FakeTouchReader() if where["touches"] else FakeReader(), contacts=fake_contacts,
-                 checkout=lambda host: None, socket=lambda host, name: SOCKETS.get(name), simulates=("fake-range",))
+                 checkout=lambda host: None, socket=lambda host, name: SOCKETS.get(name), simulates=lambda host: ("fake-range",))
 KINDS[KIND] = fake_kind
 try:
     host_file = tmp / "host.json"

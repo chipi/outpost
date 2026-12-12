@@ -24,8 +24,16 @@ from outpost_host.contactsource import Source
 from outpost_host.host import HostError, MujocoHost, parse_mujoco
 from outpost_host.simulator import command_of
 
-SETTLE_S = 60.0                     # the world is built (the model's meshes read) before the gate listens
-POSE_TOL = (3e-3, 3e-3, 1e-3)       # m, m, rad: the EV3's model rocks 1 degree back onto its caster after a reset and settles about 1.2 mm from where it was placed; the NXT's reset is exact to 1 mm
+# Per gate program (amendment 2): each keeps the wait and the tolerance it had.
+SETTLE_S = {"nxt-web": 15.0,        # the world is built before the gate listens; nxt-web's start is quick
+            "ev3-gate": 60.0}       # the model's meshes are read before the gate listens
+POSE_TOL = {"nxt-web": (1e-3, 1e-3, 1e-3),      # m, m, rad: the world's reset is exact; this is for the JSON round trip
+            "ev3-gate": (3e-3, 3e-3, 1e-3)}     # the EV3's model rocks 1 degree back onto its caster after a reset and settles about 1.2 mm from where it was placed
+SIMULATES = {"nxt-web": ("range",), "ev3-gate": ("range", "gyro")}      # the sensor kinds whose readings each gate program's simulator makes
+
+
+def simulates(host: MujocoHost) -> tuple:
+    return SIMULATES[host.gate_program]
 
 
 def has_mujoco(project: Path) -> bool:
@@ -81,7 +89,7 @@ class Truth:
         pass
 
 
-def _answers(host: MujocoHost) -> bool:
+def _truth_answers(host: MujocoHost) -> bool:
     """Something serves HTTP on the truth port (any status: a 404 is an answer)."""
     try:
         _get(_truth_url(host, "/api/status"), timeout=1.0)
@@ -90,6 +98,21 @@ def _answers(host: MujocoHost) -> bool:
         return True
     except (OSError, ValueError):       # URLError is an OSError; ValueError is a body that is not JSON
         return False
+
+
+def _gate_answers(host: MujocoHost) -> bool:
+    """Something listens on the gate's port: the EV3's gate is a program of its own that a stray one could hold while the truth port is free
+    (the truth port is answered above), and a restart would then fail to bind. Not asked of nxt-web, whose truth port is bound in the same start."""
+    ghost, _, gport = host.gate.rpartition(":")
+    try:
+        with socket.create_connection((ghost, int(gport)), timeout=1.0):
+            return True
+    except OSError:
+        return False
+
+
+def _answers(host: MujocoHost) -> bool:
+    return _truth_answers(host) or (host.gate_program == "ev3-gate" and _gate_answers(host))
 
 
 def _stop_pid(pid_file: Path, name: str) -> None:
@@ -205,7 +228,7 @@ def _start_connector(host: MujocoHost, cmd: list) -> None:
     log = open(host.state / "lego-connect.log", "w")
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     (host.state / "lego-connect.pid").write_text(str(proc.pid))
-    deadline = time.monotonic() + SETTLE_S
+    deadline = time.monotonic() + SETTLE_S[host.gate_program]
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             stop(host)
@@ -215,7 +238,7 @@ def _start_connector(host: MujocoHost, cmd: list) -> None:
         time.sleep(0.1)
     log_tail = (host.state / "lego-connect.log").read_text()[-800:]
     stop(host)
-    raise RuntimeError(f"lego-connect did not answer on {host.connector_sockets['robot']} within {SETTLE_S:.0f} s:\n{log_tail}")
+    raise RuntimeError(f"lego-connect did not answer on {host.connector_sockets['robot']} within {SETTLE_S[host.gate_program]:.0f} s:\n{log_tail}")
 
 
 def _at_start(host: MujocoHost) -> bool:
@@ -223,8 +246,8 @@ def _at_start(host: MujocoHost) -> bool:
         _, pose = read_truth(host)
     except (OSError, ValueError, KeyError):
         return False
-    return all(abs(a - b) <= t for a, b, t in zip(host.start[:2], pose[:2], POSE_TOL[:2])) and \
-        abs(math.remainder(host.start[2] - pose[2], math.tau)) <= POSE_TOL[2]
+    return all(abs(a - b) <= t for a, b, t in zip(host.start[:2], pose[:2], POSE_TOL[host.gate_program][:2])) and \
+        abs(math.remainder(host.start[2] - pose[2], math.tau)) <= POSE_TOL[host.gate_program][2]
 
 
 def reset(host: MujocoHost, scene=None) -> None:
@@ -236,13 +259,13 @@ def reset(host: MujocoHost, scene=None) -> None:
     stop(host)
     if _answers(host):
         # Not ours (no pid file named it): a restart would fail to bind, and the old server's answers would pass for ours.
-        raise RuntimeError(f"something already answers at {_truth_url(host, '')} that this reset did not start: stop it first")
+        raise RuntimeError(f"something already answers at {_truth_url(host, '')} or {host.gate} that this reset did not start: stop it first")
     host.state.mkdir(parents=True, exist_ok=True)
     name = host.gate_program
     log = open(host.state / f"{name}.log", "w")
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     (host.state / f"{name}.pid").write_text(str(proc.pid))
-    deadline = time.monotonic() + SETTLE_S
+    deadline = time.monotonic() + SETTLE_S[name]
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError(f"{name} exited ({proc.returncode}) on start:\n{(host.state / f'{name}.log').read_text()[-800:]}")
@@ -252,7 +275,7 @@ def reset(host: MujocoHost, scene=None) -> None:
             return
         time.sleep(0.1)
     stop(host)
-    raise RuntimeError(f"{name} did not settle at {host.start} within {SETTLE_S:.0f} s ({_truth_url(host, '')})")
+    raise RuntimeError(f"{name} did not settle at {host.start} within {SETTLE_S[name]:.0f} s ({_truth_url(host, '')})")
 
 
 def down(host: MujocoHost, scene=None) -> None:

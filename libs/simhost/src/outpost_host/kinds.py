@@ -26,7 +26,7 @@ class Kind:
     contacts: Callable       # (host, sampler, obstacles, floors, checker) -> a contactsource.Source, or None: the host has no contact source
     checkout: Callable       # (host) -> the simulator's source checkout (a run's build records its commit), or None
     socket: Callable         # (host, name) -> the Path of the robot's Unix socket of that name (robot, depth, map, gate, camera), or None: the kind has none
-    simulates: tuple         # sensor kinds the simulator makes readings for (RFC-0025 §3.9); recorded, not yet enforced
+    simulates: Callable      # (host) -> the sensor kinds the simulator makes readings for (RFC-0025 §3.9); recorded, not yet enforced. Per host: the LEGO gate programs differ
     gate_is_robot: bool = False  # the kind has no `gate` socket because its robot socket is the gate: the LEGO connector relays `gate.*` on it (the LEGO robots')
 
 
@@ -38,9 +38,9 @@ def _duck_address(host):
 KINDS = {
     "pollen-duck-sim": Kind(H.parse_duck, duckworld.world, simulator.reset, simulator.down, lambda host: host.truth_port is not None,
                             _duck_address, lambda host: Body(_duck_address(host)), contactsource.duck, lambda host: host.microduck_rl,
-                            lambda host, name: host.sockets.get(name), ("tof8x8", "camera")),
+                            lambda host, name: host.sockets.get(name), lambda host: ("tof8x8", "camera")),
     "mujoco": Kind(mujoco.parse, mujoco.world, mujoco.reset, mujoco.down, lambda host: True, mujoco.address, mujoco.Truth, mujoco.contacts,
-                   lambda host: None, mujoco.socket_of, ("range", "gyro"), gate_is_robot=True),
+                   lambda host: None, mujoco.socket_of, mujoco.simulates, gate_is_robot=True),
 }
 
 
@@ -85,6 +85,11 @@ def truth_reader(host):
     if not has_truth(host):
         raise ValueError(f"{host.source}: this host has no truth: no reader")
     return KINDS[host.kind].truth(host)
+
+
+def simulates(host) -> tuple:
+    """The sensor kinds the host's simulator makes readings for: the kind's, and for the LEGO robots the gate program's."""
+    return KINDS[host.kind].simulates(host)
 
 
 def checkout(host):

@@ -341,8 +341,11 @@ check("an nxt host has no Pollen fields: a duck field is an AttributeError at on
       not any(hasattr(nh, a) for a in ("microduck", "sockets", "cargo_bin", "scenarios", "scene_dir")))
 check("the duck's host is the same class and fields as before", isinstance(h, outpost_host.Host) and h.kind == "pollen-duck-sim")
 check("the table has the two kinds, each with the sensor kinds it simulates",
-      list(outpost_host.KINDS) == ["pollen-duck-sim", "mujoco"] and outpost_host.KINDS["mujoco"].simulates == ("range", "gyro")
-      and "tof8x8" in outpost_host.KINDS["pollen-duck-sim"].simulates)
+      list(outpost_host.KINDS) == ["pollen-duck-sim", "mujoco"] and outpost_host.simulates(nh) == ("range",)
+      and "tof8x8" in outpost_host.simulates(h))
+check("each gate program keeps its own wait and tolerance: the NXT's 15 s and 1 mm, the EV3's 60 s and 3 mm (before this test shortens the waits)",
+      mujoco.SETTLE_S == {"nxt-web": 15.0, "ev3-gate": 60.0} and mujoco.POSE_TOL["nxt-web"] == (1e-3, 1e-3, 1e-3) and mujoco.POSE_TOL["ev3-gate"] == (3e-3, 3e-3, 1e-3),
+      (mujoco.SETTLE_S, mujoco.POSE_TOL))
 try:
     outpost_host.parse({**NXT, "kind": "nxt-kinematic-sim"}, tmp / "gone.json")    # boundaries: allow-removed
     said = ""
@@ -670,7 +673,7 @@ probe.bind(("127.0.0.1", 0))
 free = probe.getsockname()[1]
 probe.close()
 rh = outpost_host.parse({**NXT, "gate": f"127.0.0.1:{free + 1}", "truth_port": free, "project": str(proj)}, tmp / "reset.json")
-mujoco.SETTLE_S = 3.0
+mujoco.SETTLE_S["nxt-web"] = 3.0
 (tmp / "mode").write_text("ok")
 outpost_host.reset(rh)
 log = (rh.state / "nxt-web.log").read_text()
@@ -925,8 +928,9 @@ check("with MuJoCo importable it loads as a MujocoHost, the gate program and the
       and eh.model == tmp / "ev3-apps" / "robots" / "ev3-base" / "robot.xml" and outpost_host.parse(eh.as_json(), eh.source) == eh, eh)
 check("it has no Pollen fields and no HTTP url: a duck field is an AttributeError at once", not any(hasattr(eh, a) for a in ("microduck", "sockets", "url", "scenarios")))
 k = outpost_host.KINDS["mujoco"]
-check("its kind has a truth at its own port, not the gate's, and simulates the range and the gyro",
-      outpost_host.has_truth(eh) and outpost_host.truth_address(eh) == ("127.0.0.1", etruth) and eh.truth_port != efree and k.simulates == ("range", "gyro"), outpost_host.truth_address(eh))
+check("its kind has a truth at its own port, not the gate's, and its gate program simulates the range and the gyro (the NXT's: the range only)",
+      outpost_host.has_truth(eh) and outpost_host.truth_address(eh) == ("127.0.0.1", etruth) and eh.truth_port != efree
+      and outpost_host.simulates(eh) == ("range", "gyro") and outpost_host.simulates(nh) == ("range",), outpost_host.truth_address(eh))
 for what, d, fragment in (("a gate that is a URL", {**EV3, "gate": "http://127.0.0.1:8101"}, "gate"),
                           ("a gate with no port", {**EV3, "gate": "127.0.0.1"}, "gate"),
                           ("no project", {k_: v for k_, v in EV3.items() if k_ != "project"}, "project"),
@@ -944,7 +948,7 @@ check("the command line is ev3_sim.py under nxt-web's interpreter with --model, 
       cmd[:3] == [str(epy), str(eh.program), "--model"] and cmd[3] == str(eh.model) and cmd[cmd.index("--world") + 1] == str(tmp / "scene.json")
       and cmd[cmd.index("--host") + 1] == "127.0.0.1" and cmd[cmd.index("--port") + 1] == str(efree) and cmd[cmd.index("--truth-port") + 1] == str(etruth)
       and cmd[cmd.index("--start") + 1:] == ["0.5", "-1.0", str(math.degrees(1.5))], cmd)
-mujoco.SETTLE_S = 5.0
+mujoco.SETTLE_S["ev3-gate"] = 5.0
 (tmp / "mode").write_text("ok")
 outpost_host.reset(eh)
 elog = (eh.state / "ev3-gate.log").read_text()
@@ -957,6 +961,18 @@ check("a second reset stops the first process, starts another, and takes the sce
       not mujoco.command_of(first) and int((eh.state / "ev3-gate.pid").read_text()) != first and f"--world {tmp / 'other.json'}" in (eh.state / "ev3-gate.log").read_text())
 outpost_host.down(eh)
 check("down stops it and removes the pid file", not (eh.state / "ev3-gate.pid").exists() and not mujoco._answers(eh))
+squat_gate = socket.socket()          # a stray program on the EV3's gate port, the truth port free: the reset must not start over it
+squat_gate.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+squat_gate.bind(("127.0.0.1", efree))
+squat_gate.listen(1)
+try:
+    outpost_host.reset(eh)
+    msg = ""
+except RuntimeError as e:
+    msg = str(e)
+finally:
+    squat_gate.close()
+check("something listening on the EV3 gate's port, with the truth port free, is an error, not a pass", "did not start" in msg and f"127.0.0.1:{efree}" in msg, msg)
 (tmp / "mode").write_text("drift")
 try:
     outpost_host.reset(eh)
