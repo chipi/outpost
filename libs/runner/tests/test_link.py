@@ -131,6 +131,8 @@ check("the duck's forwards: robotd, tofd, mapd, named as the host file names the
       [(f.name, f.local.name, f.remote) for f in fw] == [("robot", "duck.sock", "/run/robotd.sock"),
                                                          ("depth", "duck-tof.sock", "/run/tofd/tof.sock"),
                                                          ("map", "duck-map.sock", "/run/mapd/map.sock")], fw)
+check("the duck's three forwards are probed with the questions Mission Control's duck_real asks of them (its test holds the same three)",
+      [(f.name, f.local.name, f.method) for f in fw] == [("robot", "duck.sock", "robot.health"), ("depth", "duck-tof.sock", "tof.stream"), ("map", "duck-map.sock", "map.status")], fw)
 argv = ssh_command("microduck@duck", fw, options=["Port=2222"])
 check("ssh: no shell, no tty, the host last", argv[0] == "ssh" and "-N" in argv and "-T" in argv and argv[-1] == "microduck@duck", argv)
 check("ssh: a forward that cannot bind ends it, a stale file does not block it, a silent drop ends it, no password prompt",

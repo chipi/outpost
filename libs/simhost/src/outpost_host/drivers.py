@@ -3,13 +3,13 @@ the referee started beside it. Programs, never imports: the simulators, the gate
 started from the repository's venvs; this module imports `runfile` (the installation, the registry, the scene) and nothing of the runner.
 
 Where each thing that the host file held now comes from (docs/wip/CORE-PATH-PLAN.md, C3):
-  - the entry's folder (pid files, logs, sockets, the generated host file): `<installation.state>/host/<robot>-<environment>/`;
+  - the entry's folder (pid files, logs, sockets): `<installation.state>/host/<robot>-<environment>/`;
   - ports: free ones, picked at `up` (the gate's, the truth's, nxt-web's page, the duck's body server, the referee's);
   - project paths: the repository this package sits in;
   - the gate program: `backend` in the robot's `robot.json` (beside its registration);
   - the LEGO connector's wheel geometry: measured by the running simulator; its profile: `registry.profile_file`, or a stored version;
   - Pollen's checkouts: the installation's `simulators.pollen`.
-The referee still reads a host file: the service writes the kind's own, generated, into the entry's folder (internal; C4 changes the referee)."""
+No host file is written: the host's own description goes to the callers in /environments (`host_json`), and the referee reads it from there."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from outpost_host.simulator import command_of
 
 REPO = Path(__file__).resolve().parents[4]
 DUCK_SIM_ROBOT = "duck-a"       # duck-sim's own name for its one simulated duck: the prefix of its sockets
-HOST_FILE = "host.json"
+HOST_FILE = "host.json"        # only the base of relative paths (outpost_host.parse takes a source); nothing is written there now
 
 
 def free_port() -> int:
@@ -140,11 +140,9 @@ class Mujoco:
     def _running(self, host) -> Running:
         host = mujoco.with_geometry(host)
         host.state.mkdir(parents=True, exist_ok=True)
-        (host.state / HOST_FILE).write_text(json.dumps(host.as_json(), indent=2) + "\n")
         ghost = host.gate.rpartition(":")[0]
         socks = {k: str(v) for k, v in host.connector_sockets.items()}
-        return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.state / HOST_FILE,
-                       K.gate(host), host)
+        return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.as_json(), K.gate(host), host)
 
     def up(self, job: Job) -> Running:
         host = self._host(job, _scene_file(job, job.scene), job.spawn)
@@ -169,34 +167,48 @@ class Mujoco:
         return None
 
 
+def _duck_scene(path: Path):
+    """A scene file as the duck's world needs it (outpost_host.duckworld reads a scene by shape: `id`, `boxes` and `floors`, each a name, cx, cy, hx, hy, z0, z1, yaw). The
+    challenge course sends its scene by content with the floors it built (the slabs, a lower one beyond a drop) beside the Observatory's boxes and hazards; a scene file
+    with none has no world for Pollen's simulator, which has no floor of its own once its plane is replaced."""
+    from types import SimpleNamespace
+    try:
+        raw = json.loads(path.read_text())
+        piece = lambda d: SimpleNamespace(name=d["name"], cx=d["cx"], cy=d["cy"], hx=d["hx"], hy=d["hy"], z0=d["z0"], z1=d["z1"], yaw=d.get("yaw", 0.0))   # noqa: E731
+        if not raw.get("floors"):
+            raise Refused(422, "no_floors", f"{path}: Pollen's simulator needs the scene's `floors` (slabs: cx, cy, hx, hy, z0, z1, yaw) to build its world: a scene by "
+                          f"content for the duck carries them")
+        return SimpleNamespace(id=raw["id"], boxes=[piece(b) for b in raw["boxes"]], floors=[piece(f) for f in raw["floors"]])
+    except (OSError, ValueError, KeyError) as exc:
+        raise Refused(422, "bad_scene", f"{path}: {type(exc).__name__}: {exc}") from None
+
+
 class Pollen:
     """Pollen's simulator for the duck: duck-sim and mapd through the `pollen-duck-sim` kind, then `lab-gate` in front of robotd's socket.
     Not exercised by this repo's tests (it needs Pollen's checkout and the duck's patched duck-sim)."""
 
-    def _host(self, job: Job):
+    def _host(self, job: Job, truth_port: int | None = None):
         cfg = job.installation.simulators.get("pollen")
         if not cfg or not {"microduck", "microduck_rl"} <= set(cfg):
             raise Refused(409, "no_simulator_settings", f"{job.installation.source}: `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's "
                           f"checkouts) is needed to bring up {job.robot} in pollen")
         d = {"host": H.VERSION, "kind": "pollen-duck-sim", "robot": DUCK_SIM_ROBOT,
              "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
-             "state": str(job.state / "sim"), "truth_port": free_port(), "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}
+             "state": str(job.state / "sim"), "truth_port": truth_port or free_port(), "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}
         return H.parse(d, job.state / HOST_FILE)
 
-    def up(self, job: Job) -> Running:
-        host = self._host(job)
+    def up(self, job: Job, truth_port: int | None = None) -> Running:
+        host = self._host(job, truth_port)
         scene = _scene_file(job, job.scene)
         arg = str(scene) if scene is not None else None
-        if arg and arg.endswith(".json"):
-            from runfile import scenefile
-            arg = str(K.world(host, scenefile.read(Path(arg)), job.state / "scenarios"))
         try:
+            if arg and arg.endswith(".json"):
+                arg = str(K.world(host, _duck_scene(Path(arg)), job.state / "scenarios"))
             K.reset(host, *([arg] if arg else []))
             job.state.mkdir(parents=True, exist_ok=True)
-            (job.state / HOST_FILE).write_text(json.dumps(host.as_json(), indent=2) + "\n")
             gate = K.require_socket(host, "gate")
             gate.unlink(missing_ok=True)
-            start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "lab-gate")), "--robot", job.robot, "--host", str(job.state / HOST_FILE),
+            start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "lab-gate")), "--robot", job.robot,
                           "--listen", str(gate), "--upstream", str(K.require_socket(host, "robot"))], job.state, "lab-gate")
             end = time.monotonic() + 30
             while not gate.exists():
@@ -207,13 +219,15 @@ class Pollen:
             self.down(job, Running({}, host=host))
             raise
         truth = K.truth_address(host)
-        return Running({"gate": str(gate), "truth": f"{truth[0]}:{truth[1]}"}, job.state / HOST_FILE, gate, host)
+        return Running({"gate": str(gate), "truth": f"{truth[0]}:{truth[1]}"}, host.as_json(), gate, host)
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         why = self.refuses_place(job, start)
         if why:
             raise RuntimeError(why)
-        return self.up(job)        # a restart at the dock: the clean run a placed goal is (ADR-0040 decision 3)
+        # a restart at the dock: the clean run a placed goal is (ADR-0040 decision 3); with a scene, in that scene (the challenge course's, one per seed)
+        # the same body-server port: duck-sim stops what its pid file names only if the command line has the port it is told, so a restart on another port left the old simulator running
+        return self.up(dataclasses.replace(job, scene=scene) if scene is not None else job, running.host.truth_port)
 
     def down(self, job: Job, running: Running | None) -> None:
         stop_daemon(job.state, "lab-gate")
@@ -247,6 +261,8 @@ class Referee:
 
     def start(self, job: Job, running: Running) -> str:
         inst = job.installation
+        if not self.host_url:
+            raise RuntimeError("the referee reads its simulator host from the service's /environments: the service gave it no URL (--host-service)")
         if inst.data is None:
             raise RuntimeError(f"{inst.source}: the installation names no `data` folder, where the referee writes its runs")
         program = _repo_path("libs", "runner", ".venv", "bin", "lab-nav-server")
@@ -257,11 +273,11 @@ class Referee:
             if isinstance(sc, Path) and sc.is_file():
                 from runfile import scenefile
                 scene_id = scenefile.read(sc).id
-        proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--host", str(running.host_file), "--data", str(inst.data),
+        proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--data", str(inst.data),
                              "--out", str(job.state / "nav"), "--scene", scene_id]
                             + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
                             + (["--host-service", self.host_url] if self.host_url else []),
-                            job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source), H.ENV: str(running.host_file),
+                            job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source),
                                                           **({TOKEN_ENV: os.environ[TOKEN_ENV]} if os.environ.get(TOKEN_ENV) else {})})
         host, _, port = address.rpartition(":")
         end = time.monotonic() + self.ready_s

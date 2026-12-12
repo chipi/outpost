@@ -77,6 +77,16 @@ runner's own scene (the truth guard's drops, the evaluator's record, the label o
 one. `truth_connections` counts only the navigator's process (its new pid after a placement); the
 referee's one read of the truth is not counted.
 
+The referee reads its simulator host from the host service too, not from a host file: started with
+`--host-service URL` and no `--host`, it asks `GET /environments` for its robot's row and parses the
+row's `host_json` (`outpost_runner.navapi.referee_host`), and asks again after a placement, which may
+take other ports (the duck's). `--host FILE` stays for a referee started by hand.
+
+The batch courses (`lab-challenge`, `lab-evaluate`, `lab-go`, `lab-explore`) are clients of the same
+service (`outpost_runner.hostsession`): `up {robot, environment, scene, referee: false}` (a course is
+its own referee, so the service starts no navigator), `place {robot, scene}` per seed, the host
+from `/environments`, `down`. They have `--host-service` and `--environment` and no host file.
+
 A side that reads `hello` refuses a navigator whose `contract` has another major version than its
 own, saying both (`runfile.navcontract.check_hello`); a minor version adds and never changes.
 

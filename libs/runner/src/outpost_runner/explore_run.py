@@ -13,7 +13,7 @@ import sys
 import threading
 from pathlib import Path
 
-from outpost_runner import robots
+from outpost_runner import hostsession, robots
 from outpost_runner.cli import add_args
 from outpost_runner.guard import GUARD_M, drop_distance
 from outpost_runner.remote import add_controller_args, add_impairment_arg, controller_setting
@@ -29,7 +29,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--minutes", type=float, default=20.0)
     ap.add_argument("--out", type=Path, default=Path("runs/explore"))
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
+    hostsession.add_args(ap)
     ap.add_argument("--find", metavar="KIND", help="explore until an object of this kind is found, then go to it "
                     "(RFC-0016; kinds: libs/worldmodel/src/worldmodel/kinds.json), e.g. fridge")
     ap.add_argument("--inventory", action="store_true", help="the goal is to find all objects: explore, then say what "
@@ -73,7 +73,7 @@ def main() -> None:
     from runfile.truthcopy import TruthLog
     from outpost_host.truth import Sampler
 
-    host = outpost_host.load(args.host)
+    host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up()     # brought up through the host service with no referee of its own: this course is it
     if not outpost_host.has_truth(host):
         sys.exit(f"lab-explore: {host.source} has no truth: the runner needs it for the guard and the run")
     if args.depth_impairment is not None and robots.variant(host) != "sim":

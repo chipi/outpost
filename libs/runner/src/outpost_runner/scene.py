@@ -111,6 +111,13 @@ def miniview_scene(scene: Scene) -> dict:
             "boxes": boxes, "hazards": hazards}
 
 
+def scene_content(scene: Scene) -> dict:
+    """The scene as the host service takes it by content (ADR-0040 amendment 1): the Observatory's scene beside the floors the world is built from (the slabs, a
+    lower one beyond a drop), which the Observatory's own has no place for."""
+    floors = [{"name": f.name, "cx": f.cx, "cy": f.cy, "z0": f.z0, "z1": f.z1, "hx": f.hx, "hy": f.hy, "yaw": f.yaw} for f in scene.floors]
+    return {**miniview_scene(scene), "floors": floors}
+
+
 def layout(scene: Scene) -> dict:
     """The geoms in sim/apartment_layout.json's shape, so the evaluation's footprint checks apply; floors are `floor_*`."""
     def g(b: Box, name: str) -> dict:

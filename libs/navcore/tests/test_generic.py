@@ -3,7 +3,7 @@ reads from the profile and nothing else. Its hello (contract 1.12, no drops sens
 runner's evaluator takes of the same file; read again at each use), the run its goals write (the robot is the profile's id, the signals are the
 navigator's four, the profile's joints and `move_limited_by`, the sensor's frames are range frames, the writer names this server), the odometry scale, and what it refuses
 (no profile; an impairment on a variant that is not the simulator's). The goal runs through it, on nxt-web and through Mission Control, are
-apps/mission-control/tests/test_nxt_navigator_sim.py. No robot package, no simulator here.
+libs/runner/tests/test_nxt_navigator_sim.py. No robot package, no simulator here.
 Run: make test-lego, or `uv run python tests/test_generic.py` in libs/navcore."""
 
 import json

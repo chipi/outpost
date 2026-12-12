@@ -4,10 +4,12 @@
     uv run lab-challenge 8 --runs 3 --seed 5 --miniview-data /work/robotics-lab/data
     uv run lab-challenge 22 --runs 3 --miniview-data /work/robotics-lab/data
 
-Each run: the seed's scene written (the simulator's file under the host's scenarios folder, Observatory's scene in the data
-folder), the simulator restarted on it (~40 s), a navigator given the goal, every truth sample checked against the
+Each run: the seed's scene written (Observatory's scene in the data folder) and sent by content to the host service, which writes the simulator's
+world file and restarts the simulator on it (~40 s: `place {robot, scene}`; the first run brings the robot up with `up {robot, environment, scene,
+referee: false}`, the course being its own referee), a navigator given the goal, every truth sample checked against the
 invariants (the first one broken is an `invariant` event in the run), and the outcome evaluated. Every run is an Observatory run,
-`<robot>/<scene id>/<run>` (`duck/...` for the duck), with its room. The simulator is stopped at the end (--keep-up leaves it).
+`<robot>/<scene id>/<run>` (`duck/...` for the duck), with its room. The simulator is taken down at the end (--keep-up leaves it up). The service is the
+operator's `outpost-host serve` (ADR-0040 decision 6 and amendment 1): no host file; the truth is read at the address its /environments gives.
 
 Three challenges are not one goal to reach (RFC-0008 §3):
   21  ten goals in turn on one reset, one room with boxes and a hole, goals beside the boxes and the hole: every goal
@@ -28,12 +30,12 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from outpost_runner import contact, explore, robots, sequence
+from outpost_runner import contact, explore, hostsession, robots, sequence
 from outpost_runner.challenges import CHALLENGES, build
 from outpost_runner.evaluator import Evaluator
 from outpost_runner.remote import (Remote, add_clearance_arg, add_controller_args, add_impairment_arg, add_nav_fix_arg, add_recover_arg,
                               controller_setting, impairment_seed)
-from outpost_runner.scene import miniview_scene
+from outpost_runner.scene import miniview_scene, scene_content
 from outpost_runner.frames import compose, inverse
 from runfile import keys
 from runfile.catalog import default_data
@@ -54,7 +56,7 @@ def floats(n: int):
     return parse
 
 
-def one(host: outpost_host.Host, challenge: str, seed: int, data: Path, out: Path, payload: list | None = None,
+def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out: Path, payload: list | None = None,
         start: tuple | None = None, goal: tuple | None = None, depth_impairment: int | None = None,
         local_controller: dict | None = None, recover_refusals: bool = False, nav_fixes: tuple = (),
         clearance_m: float | None = None, gap_m: float | None = None) -> dict:
@@ -62,16 +64,17 @@ def one(host: outpost_host.Host, challenge: str, seed: int, data: Path, out: Pat
     the runner reads the truth (its own sampler), evaluates, and writes the official run with the truth put in (runner.Remote,
     runfile.truthcopy). `start` and `goal`: a probe of one moment of a seed's run (challenges.build)."""
     scene = build(challenge, seed, start=start, goal=goal, gap_m=gap_m)
-    path = outpost_host.world(host, scene)
     sc = data / "scenes" / scene.id / "scene.json"
     sc.parent.mkdir(parents=True, exist_ok=True)
     sc.write_text(json.dumps(miniview_scene(scene), separators=(",", ":")))
     name = datetime.now().strftime("run-%Y%m%d-%H%M%S")
     run_out = out / scene.id / name
     run_out.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(path, run_out / "scene.xml")       # the world as simulated: the scenario's file is rewritten by the seed's next run
+    host = session.restart(scene=scene_content(scene))      # the service writes the world file from the scene's content and restarts the simulator on it
+    guard(host)
+    path = outpost_host.world(host, scene, out)             # the same world, written here for the contact checker, which reads the run's own copy
+    shutil.copyfile(path, run_out / "scene.xml")            # the world as simulated: the scenario's file is rewritten by the seed's next run
     key = keys.make_key(robots.get().NAME, scene.id, name)
-    outpost_host.reset(host, str(path))
     obstacles, floors = {b.name for b in scene.boxes}, {f.name for f in scene.floors}
     trail = explore.Trail(scene)
     truth_log = TruthLog(run_out / "truth.jsonl")
@@ -150,6 +153,17 @@ def one(host: outpost_host.Host, challenge: str, seed: int, data: Path, out: Pat
     return row
 
 
+def guard(host) -> None:
+    """The settings that are the simulator's: refused on a host that runs the real robot."""
+    if CHECKS["depth_impairment"] is not None and robots.variant(host) != "sim":
+        raise SystemExit(f"--depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
+    if CHECKS["local_controller"] and robots.variant(host) != "sim":
+        raise SystemExit(f"--local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
+
+
+CHECKS: dict = {"depth_impairment": None, "local_controller": None}
+
+
 def breaker(nav):
     """The evaluator's `on_broken` for a run (ADR-0033): each rule's onset is an `invariant` event (the evaluator's first BROKEN_MAX, `kept`); the
     first onset of a rule in STOPS breaks the goal, whatever broke before it and however many onsets came before, and a goal is
@@ -201,7 +215,7 @@ def main() -> None:
     ap.add_argument("--miniview-data", type=Path, default=default_data())
     ap.add_argument("--out", type=Path, default=Path("runs/challenges"), help="per run: ticks.jsonl and result.json")
     ap.add_argument("--keep-up", action="store_true", help="leave the simulator running at the end")
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
+    hostsession.add_args(ap)
     ap.add_argument("--payload", help="the navigator to run, a command that keeps the payload contract (default: the robot's own)")
     ap.add_argument("--start", type=floats(3), help="x,y,yaw: a probe starts the duck here, named in the seed's world as a run of it "
                     "shows it (ticks, truth); every run then uses --seed itself")
@@ -218,18 +232,15 @@ def main() -> None:
     robots.select(args.robot)
     if args.miniview_data is None:
         raise SystemExit("no miniview data folder (--miniview-data or OBSERVATORY_DATA): every challenge run is a miniview run")
-    host = outpost_host.load(args.host)
-    if args.depth_impairment is not None and robots.variant(host) != "sim":
-        raise SystemExit(f"--depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
+    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
     local_controller = controller_setting(args, ap)
-    if local_controller and robots.variant(host) != "sim":
-        raise SystemExit(f"--local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
+    CHECKS.update(depth_impairment=args.depth_impairment, local_controller=local_controller)
     probe = args.start is not None or args.goal is not None
     rows = []
     started = time.monotonic()
     try:
         for i in range(args.runs):
-            row = one(host, args.challenge, args.seed + (0 if probe else i), args.miniview_data, args.out,
+            row = one(session, args.challenge, args.seed + (0 if probe else i), args.miniview_data, args.out,
                       shlex.split(args.payload) if args.payload else None, start=args.start, goal=args.goal,
                       depth_impairment=impairment_seed(args.depth_impairment, i, probe), local_controller=local_controller,
                       recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m)
@@ -239,7 +250,7 @@ def main() -> None:
             print(json.dumps({k: row[k] for k in keys + tuple(m for m in more if m in row)}), flush=True)
     finally:
         if not args.keep_up:
-            outpost_host.down(host)
+            session.down()
     n, ok = len(rows), sum(r["pass"] is True for r in rows)       # a run with no verdict (rtf_low) is neither
     minutes = round((time.monotonic() - started) / 60, 1)
     args.out.mkdir(parents=True, exist_ok=True)

@@ -51,6 +51,20 @@ class HostService:
         body = {"robot": robot, **({"start": start} if start is not None else {}), **({"scene": scene} if scene is not None else {})}
         return self._call("/place", body)
 
+    def environments(self) -> list:
+        """`GET /environments`: each robot and environment of this machine, whether up, and an up one's addresses and `host_json`."""
+        return self._call("/environments").get("environments") or []
+
+    def up(self, robot: str, environment: str, scene=None, referee: bool = True, profile_version: int | None = None) -> dict:
+        """`POST /up {robot, environment, scene?, referee?, profile_version?}`: answered at once (`starting`; 200 `up` when it already is). `scene` is the scene's JSON by content
+        (the service writes the world file), or the path of a scene file. `referee: False`: the simulator, the gate and the connector with no navigator, for a course that is its own."""
+        body = {"robot": robot, "environment": environment, **({"scene": scene} if scene is not None else {}), **({} if referee else {"referee": False}),
+                **({"profile_version": profile_version} if profile_version is not None else {})}
+        return self._call("/up", body)
+
+    def down(self, robot: str, force: bool = False) -> dict:
+        return self._call("/down", {"robot": robot, **({"force": True} if force else {})})
+
     def status(self, robot: str) -> dict:
         return (self._call("/status").get("robots") or {}).get(robot) or {"state": "down"}
 

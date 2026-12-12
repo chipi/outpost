@@ -1,0 +1,110 @@
+"""A batch course's session with the host service (ADR-0040 decision 6 and amendment 1): `lab-challenge` and the other courses bring the robot up through the
+service's `up {robot, environment, scene, referee: false}` (no referee: the course is its own), restart it per seed with `place {robot, scene}`, read the simulator host
+from `/environments` (`host_json`, parsed by the library's own reader) and take it down. No host file, no reset of its own: the same bring-up and placement as Mission
+Control's, the operator's `outpost-host serve`, in front of the same simulator.
+
+    s = Session("duck", environment="pollen")       # the service from the installation's entry, else http://127.0.0.1:8050
+    host = s.restart(scene=content)                 # up with the scene, or a restart in it when it is up already; the host as the service now describes it
+    ...
+    s.down()
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from outpost_runner.placement import HostService, Refused
+
+DEFAULT_URL = "http://127.0.0.1:8050"
+UP_S = 420.0            # a bring-up: the simulator restart (about 45 s), the gate, the connector
+PLACE_S = 300.0
+
+
+def pick(robot: str, environment: str | None, rows: list) -> dict:
+    """The robot's row among `rows` (/environments): its one environment, or the one named."""
+    mine = [r for r in rows if r.get("robot") == robot]
+    if not mine:
+        raise Refused("no_such_robot", f"the host service has no environment for {robot}: the installation's `environments` names none for it")
+    if environment is None:
+        if len(mine) > 1:
+            raise Refused("which_environment", f"{robot} has environments {[r['environment'] for r in mine]}: name one (--environment)")
+        return mine[0]
+    row = next((r for r in mine if r.get("environment") == environment), None)
+    if row is None:
+        raise Refused("no_such_environment", f"{robot} has no environment {environment!r} (it has {[r['environment'] for r in mine]})")
+    return row
+
+
+def host_of(row: dict, url: str = DEFAULT_URL):
+    """The simulator host an up row describes (`host_json`), read by the library's own reader."""
+    if not row.get("host_json"):
+        raise Refused("no_host", f"{row.get('robot')} in {row.get('environment')} is not up: the service has no host to describe")
+    import outpost_host        # here, not at import: the courses' argument parsing is also read where the navigator is the payload and has no host library
+    return outpost_host.parse(row["host_json"], Path(url))
+
+
+def service_url(robot: str, environment: str | None = None, given: str | None = None) -> str:
+    """The service to ask: the one given, else the host of the installation's entry for the robot, else the default."""
+    if given:
+        return given
+    from runfile import installation
+    inst = installation.load(required=False)
+    entries = [e for e in (inst.environments if inst else ()) if e.robot == robot and (environment is None or e.environment == environment)]
+    return entries[0].host if entries else DEFAULT_URL
+
+
+def add_args(ap) -> None:
+    ap.add_argument("--host-service", help=f"the host service's URL (default: the host of the installation's `environments` entry for the robot, else {DEFAULT_URL}); "
+                    "the course brings the robot up there and reads the simulator's addresses from it: no host file")
+    ap.add_argument("--environment", help="the robot's environment (default: its only one)")
+
+
+class Session:
+    def __init__(self, robot: str, environment: str | None = None, url: str | None = None, token: str | None = None):
+        self.robot = robot
+        self.url = service_url(robot, environment, url).rstrip("/")
+        self.svc = HostService(self.url, token)
+        self.environment = environment or pick(robot, None, self.svc.environments())["environment"]
+
+    def row(self) -> dict:
+        return pick(self.robot, self.environment, self.svc.environments())
+
+    def host(self):
+        return host_of(self.row(), self.url)
+
+    def _wait(self, timeout: float, what: str) -> None:
+        st = self.svc.wait(self.robot, timeout)
+        if st.get("state") not in ("up",):
+            raise Refused("failed", f"the host service did not {what} {self.robot}: {st.get('state')} {st.get('reason') or ''}".strip())
+
+    def up(self, scene=None):
+        """The robot up with no referee, in `scene` (by content) when it is not up yet; the host."""
+        row = self.row()
+        if row.get("up"):
+            if row.get("referee"):
+                raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator (a referee at {row['referee']}): a course is its own referee. "
+                              f"Take it down (`POST {self.url}/down`) or bring it up with referee false")
+            return host_of(row, self.url)
+        self.svc.up(self.robot, self.environment, scene=scene, referee=False)
+        self._wait(UP_S, "bring up")
+        return self.host()
+
+    def restart(self, scene=None, start=None):
+        """The simulator restarted clean: brought up with `scene` when it is not up, else `place`d (in `scene`, at `start` or the entry's spawn); the host as it is now (a
+        restart may take other ports)."""
+        row = self.row()
+        if not row.get("up"):
+            return self.up(scene)
+        if row.get("referee"):
+            raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator: take it down first, a course is its own referee")
+        start = start if start is not None else (row.get("spawn") if scene is None else None)
+        self.svc.place(self.robot, list(start) if start is not None else None, scene)
+        self._wait(PLACE_S, "place")
+        return self.host()
+
+    def down(self) -> None:
+        try:
+            self.svc.down(self.robot)
+            self.svc.wait(self.robot, 120.0)
+        except Refused as exc:
+            print(f"hostsession: taking {self.robot} down: {exc}", flush=True)

@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from outpost_runner import robots
+from outpost_runner import hostsession, robots
 from outpost_runner.cli import add_args
 from runfile.catalog import default_data
 
@@ -24,7 +24,7 @@ def main() -> None:
     ap.add_argument("y", type=float)
     ap.add_argument("--out", type=Path, help="the navigator's own files (default runs/<the run's name>)")
     ap.add_argument("--timeout", type=float, default=90.0)
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
+    hostsession.add_args(ap)
     ap.add_argument("--robot-socket", type=Path, help="the robot's socket: robotd's own (the host's, the default) or a gate's (lab-gate)")
     ap.add_argument("--client", help="the name to speak to a gate as (hello, then gate.acquire): needed with a gate's socket")
     add_args(ap)
@@ -41,7 +41,7 @@ def main() -> None:
     from runfile.truthcopy import TruthLog
     from outpost_host.truth import Sampler
 
-    host = outpost_host.load(args.host)
+    host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up()     # brought up through the host service with no referee of its own: this course is it
     if not outpost_host.has_truth(host):
         sys.exit(f"lab-go: {host.source} has no truth: the runner needs it for the run")
     name = args.run or time.strftime("go-%Y%m%d-%H%M%S")

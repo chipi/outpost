@@ -1,8 +1,9 @@
 """The host service (ADR-0040 decision 11 and amendment 1, ADR-0041): one per machine, which brings a robot up in one of its environments, places
 it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.1:8050). Standard library only, JSON over HTTP.
 
-    GET  /environments   {"environments": [{robot, environment, up, host, scene?, spawn?,  and, when up: gate, truth, referee?, sockets?}]}
-                         this machine's entries of the installation; the addresses are host:port (the gate's and the referee's TCP, the truth's
+    GET  /environments   {"environments": [{robot, environment, up, host, scene?, spawn?,  and, when up: gate, truth, referee?, sockets?, host_json}]}
+                         this machine's entries of the installation; `host_json` is the simulator host's own description (a caller that needs the host reads it with
+                         outpost_host.parse: there is no host file); the addresses are host:port (the gate's and the referee's TCP, the truth's
                          HTTP), a gate's Unix socket a path, as the process listens (loopback: see "Reach")
     POST /up             {robot, environment, scene?, profile_version?, referee?}   202 {"state": "starting"}; poll /status
     POST /down           {robot, force?}                                            202; 409 goal_running while the referee has a goal running
@@ -71,7 +72,7 @@ class Job:
 class Running:
     """What a driver brought up: the addresses a caller reaches, and what the referee and a later place or down need."""
     addresses: dict                     # gate, truth: host:port (or a socket path); sockets: {name: path}
-    host_file: Path | None = None       # the generated host file the referee reads until C4 changes it (internal, in the entry's folder)
+    host_json: dict | None = None       # the simulator host's own description (outpost_host.parse reads it): /environments carries it, so no file is read
     lease_socket: Path | None = None    # where the referee takes the robot's lease
     host: object = None                 # the driver's own handle for place and down
 
@@ -191,9 +192,13 @@ class Service:
                     row["scene"] = e.scene
                 if e.spawn is not None:
                     row["spawn"] = list(e.spawn)
-                if slot and slot.state == "up" and slot.environment == e.environment and slot.running is not None:
+                if slot and slot.state in ("up", "placing", "starting") and slot.environment == e.environment and slot.running is not None:
                     a = slot.running.addresses
-                    row.update(up=True, **{k: a[k] for k in ("gate", "truth", "sockets") if k in a})
+                    # while the simulator is up but the referee not yet (`starting`), the row has the addresses and `host_json` and is not `up`: the referee
+                    # being started reads its own host from here (ADR-0040 amendment 1: no host file)
+                    row.update(up=slot.state == "up", **{k: a[k] for k in ("gate", "truth", "sockets") if k in a})
+                    if slot.running.host_json is not None:
+                        row["host_json"] = slot.running.host_json
                     if slot.referee:
                         row["referee"] = slot.referee
                 out.append(row)

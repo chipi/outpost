@@ -506,6 +506,7 @@ class NavRunner:
             if st.get("state") != "up":
                 return end("failed", "place_failed", f"place_failed: the host service ended {self.robot_name} {st.get('state')}: {st.get('reason')}; "
                                                       f"the navigator stays stopped until the robot is placed or brought up again")
+            self._refresh_host()
             truth = self._read_truth()
             if adopted is not None:
                 self._adopt_scene(adopted)
@@ -518,6 +519,17 @@ class NavRunner:
             end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}")
         finally:
             self.placing = False
+
+    def _refresh_host(self) -> None:
+        """The simulator host as the service describes it after the restart: a kind that restarts the simulator may take other ports (the duck's body server does), and
+        the truth reads and the connection count below look at the host's address."""
+        try:
+            from outpost_runner import hostsession
+            row = hostsession.pick(self.robot_name, None, self.host_service.environments())
+            if row.get("host_json"):
+                self.host = hostsession.host_of(row, self.host_service.url)
+        except Exception as exc:        # noqa: BLE001 - keep the host it had; the truth read after it says if that is wrong
+            print(f"lab-nav-server: the host after the restart could not be read from the service: {type(exc).__name__}: {exc}", flush=True)
 
     def _read_truth(self) -> list:
         """The simulator's truth now, [x, y, yaw], once: tried again for a few seconds while its port answers nothing (the restart has just settled)."""
@@ -619,10 +631,33 @@ class Server(socketserver.ThreadingTCPServer):
         self.runner = runner
 
 
+def referee_host(host_file: str | None, service_url: str | None, wait_s: float = 60.0):
+    """The simulator host this referee runs against: the host file when one is named (a hand-started referee, a test), else what the host service that started it
+    describes in /environments for this robot (`host_json`, ADR-0040 amendment 1: the generated host file is gone). The service gives its row as soon as the simulator
+    is up, before the referee it is starting answers."""
+    if host_file is not None or not service_url:
+        return outpost_host.load(host_file)
+    from outpost_runner import hostsession
+    from outpost_runner.placement import HostService, Refused
+    name, svc, end = robots.get().NAME, HostService(service_url), time.monotonic() + wait_s
+    while True:
+        try:
+            row = hostsession.pick(name, None, svc.environments())
+            if row.get("host_json"):
+                return hostsession.host_of(row, service_url)
+        except Refused as exc:
+            if time.monotonic() > end:
+                sys.exit(f"lab-nav-server: the host service at {service_url} gave no host for {name}: {exc}")
+        if time.monotonic() > end:
+            sys.exit(f"lab-nav-server: the host service at {service_url} has no running simulator for {name} after {wait_s:g} s")
+        time.sleep(0.5)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--listen", default="127.0.0.1:8061", help="host:port (loopback by default: the API has no login)")
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
+    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json): not read when --host-service gives the "
+                    "simulator host and this is not named")
     ap.add_argument("--robot-socket", type=Path, help="the robot's socket: a gate's (default: the installation's robots.<robot>.gate, where Mission Control reads it, "
                     "else the host file's gate socket)")
     ap.add_argument("--rtf-low", type=float, default=RTF_LOW, help="the real-time factor under which a run has no verdict (the anomaly rtf_low); "
@@ -641,7 +676,7 @@ def main() -> None:
     robots.select(args.robot)
     if args.data is None:
         sys.exit("lab-nav-server: --data (or OBSERVATORY_DATA): where the runs are written")
-    host = outpost_host.load(args.host)
+    host = referee_host(args.host, args.host_service)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
                        controller_setting(args, ap), args.host_service)
     listen, _, port = args.listen.rpartition(":")

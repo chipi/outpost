@@ -43,12 +43,12 @@ class FakeDriver:
         time.sleep(self.delay)
         if self.fail:
             raise RuntimeError(self.fail)
-        return Running({"gate": "127.0.0.1:1111", "truth": "127.0.0.1:2222"}, job.state / "host.json", None, "handle")
+        return Running({"gate": "127.0.0.1:1111", "truth": "127.0.0.1:2222"}, {"kind": "fake"}, None, "handle")
 
     def place(self, job, running, start, scene):
         self.calls.append(("place", start, scene))
         time.sleep(self.delay)
-        return Running({"gate": "127.0.0.1:1111", "truth": "127.0.0.1:2222"}, running.host_file, None, "handle2")
+        return Running({"gate": "127.0.0.1:1111", "truth": "127.0.0.1:2222"}, running.host_json, None, "handle2")
 
     def down(self, job, running):
         self.calls.append(("down", running.host if running else None))
@@ -278,16 +278,18 @@ for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"
     if token:
         os.environ[service.TOKEN_ENV] = token
     try:
-        referee.start(job, Running({}, tmp / "host.json", None, None))
+        referee.start(job, Running({}, {"kind": "fake"}, None, None))
     except Seen:
         pass
+    except RuntimeError as exc:
+        seen["refused"] = str(exc)
     argv = seen.get("argv", [])
     if referee.host_url:
         check("the referee is started with --host-service <the service's URL> and the service's token in its environment",
               "--host-service" in argv and argv[argv.index("--host-service") + 1] == "http://127.0.0.1:8050" and seen["env"].get(service.TOKEN_ENV) == "tok", seen)
     else:
-        check("a referee with no URL to give is started without --host-service (its placement then fails no_host_service)",
-              "--host-service" not in argv and service.TOKEN_ENV not in seen["env"], seen)
+        check("a referee with no URL to give is not started: it reads its simulator host from the service's /environments", "--host-service" not in argv
+              and "no URL" in seen.get("refused", ""), seen)
 os.environ.pop(service.TOKEN_ENV, None)
 drivers.start_daemon, drivers._repo_path = real_daemon, real_path
 

@@ -226,7 +226,13 @@ try:
     data, out = tmp / "data", tmp / "out"
     os.environ["GOAL_S"] = "2.2"        # past the 40th truth sample: the runner counts the payload's connections to the truth's address
     slow["contacts_s"] = 0.3            # the runner's setup after the sampler's first sample (the source, the evaluator, the navigator) takes this long
-    row = challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+    class StandIn:
+        """The host service's session, for a kind that is no service's: the course asks it to restart the simulator in the scene, and it does so by the kind's own reset."""
+        def restart(self, scene=None, start=None):
+            outpost_host.reset(host, str(outpost_host.world(host, build("1", seed))))
+            return host
+
+    row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     slow["contacts_s"] = 0.0
     os.environ["GOAL_S"] = "0.1"
     run_out = next((out / scene.id).iterdir())
@@ -240,8 +246,8 @@ try:
           and RecordingEvaluator.checked[0] < 0.1, RecordingEvaluator.checked[:3])
     check("every row carries the sample's run-relative t, the sampler's clock (the evaluator's and the contact's): the first is at the start",
           all(r.get("t") == x.t for r, x in zip(log, RecordingSampler.seen)) and log[0].get("t", 1) < 0.1, [r.get("t") for r in log[:3]])
-    check("the runner asked the kind for the world and the reset, with the world file the kind wrote",
-          calls["world"] == [tmp / "worlds" / f"{scene.id}.world"] and calls["reset"] == [(str(calls["world"][0]),)], calls)
+    check("the service's restart (here its stand-in) asked the kind for the world and the reset, and the runner for the same world again for its own copy",
+          calls["world"][0] == tmp / "worlds" / f"{scene.id}.world" and len(calls["world"]) == 2 and calls["reset"] == [(str(calls["world"][0]),)], calls)
     check("the world as simulated is the kind's file, copied into the run", (run_out / "scene.xml").read_text() == f"world of {scene.id}: {len(scene.boxes)} boxes\n")
     check("the sampler read the truth through the kind's reader and closed it", calls["truth_reads"] > 1 and calls["truth_closed"] >= 1, calls)
     check("the truth log is the fake's: its poses and its height", (run_out / "truth.jsonl").exists()
@@ -259,14 +265,14 @@ try:
 
     # ---- a kind with no contact source: no verdict, said without naming a duck --------------------------------------------------
     source_by["by"] = None
-    row = challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+    row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     check("a kind with no contact source gives no verdict, and the reason says the kind gave none, not that the host is a duck",
           row["pass"] is None and row["contact"]["by"] == "none" and "a duck host" not in row["no_verdict"] and "this host's kind gave no contact source" in row["no_verdict"], row.get("no_verdict"))
 
     # ---- a source name the runner does not evaluate ---------------------------------------------------------------------------------
     source_by["by"] = "fake"
     try:
-        challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+        challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
         said = None
     except ValueError as e:
         said = str(e)
@@ -276,11 +282,11 @@ try:
 
     # ---- a kind whose simulator reports touches: evaluated by them, the source named as the kind says it, a touch of an obstacle fails the run
     where["touches"] = {"floor": scene.floors[0].name, "hit": None}
-    row = challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+    row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     check("a kind with touches and a foot on its floor: evaluated by the simulator's source, at the step the kind says, and the run passes",
           row["pass"] is True and row["contact"]["by"] == "simulator" and row["contact"]["step_s"] == 0.01 and row["contact"]["checked"] is True, row.get("contact"))
     where["touches"]["hit"] = scene.boxes[0].name
-    row = challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+    row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     check("must fail: the same kind's touch into a scene obstacle fails the run, naming the obstacle and the part", row["pass"] is False
           and row["failed"] and row["failed"][0].startswith("contact at") and f"bumper into {scene.boxes[0].name}" in row["failed"][0], row.get("failed"))
     # ---- the log ends at the verdict: the checker (about 1 s on the duck) reads a log that is no longer written
@@ -289,7 +295,7 @@ try:
     RecordingEvaluator.checked.clear()
     calls["payload_closed"] = 0
     time.sleep(1.1)                     # a run's folder is named by the second: this run is not the last one's, whose log it would append to
-    row = challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+    row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     run_out = max((out / scene.id).iterdir())
     log = [json.loads(x) for x in (run_out / "truth.jsonl").read_text().splitlines()]
     check("the run with a slow checker is evaluated by the simulator's touches and the checker's reading is recorded beside them",
@@ -302,7 +308,7 @@ try:
           Copy.ended and Copy.ended[-1] == (log[-1]["wall_ns"], 0), (Copy.ended[-1:], log[-1]["wall_ns"]))
     where["checker"] = False
     where["touches"] = {"floor": "no-such-floor", "hit": None}
-    row = challenge.one(host, "1", seed, data, out, payload=fake_robot.PAYLOAD)
+    row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     check("a kind's touches that never touch a floor: no verdict (the op answered nothing), by the simulator's source",
           row["pass"] is None and row["contact"]["by"] == "simulator" and row["contact"]["checked"] is False, row.get("contact"))
     where["touches"] = None
@@ -316,17 +322,27 @@ try:
             time.sleep(0.3)             # the runner's setup after the sampler's first sample (the real Remote's takes a few tenths)
             super().__init__(*a, **kw)
 
-    saved = remote.Remote, outpost_host.truth.Sampler, sys.argv
+    from outpost_runner import hostsession
+    saved = remote.Remote, outpost_host.truth.Sampler, sys.argv, hostsession.Session
     remote.Remote, outpost_host.truth.Sampler = SlowRemote, RecordingSampler
+
+    class StandInSession:
+        """The courses ask the host service for their host; this kind is no service's, so the session answers with the kind's own host."""
+        def __init__(self, *a, **kw):
+            pass
+
+        def up(self, scene=None):
+            return host
+    hostsession.Session = StandInSession
     RecordingSampler.seen.clear()
     calls["payload_closed"] = 0
     explore_out = tmp / "explore-out"
-    sys.argv = ["lab-explore", "--host", str(host_file), "--minutes", "0.1", "--out", str(explore_out), "--miniview-data", str(tmp / "explore-data"), "--no-objects",
+    sys.argv = ["lab-explore", "--minutes", "0.1", "--out", str(explore_out), "--miniview-data", str(tmp / "explore-data"), "--no-objects",
                 "--payload", f"{sys.executable} {STAND_IN}"]
     try:
         explore_run.main()
     finally:
-        remote.Remote, outpost_host.truth.Sampler, sys.argv = saved
+        remote.Remote, outpost_host.truth.Sampler, sys.argv, hostsession.Session = saved
     elog = [json.loads(x) for x in (explore_out / "truth.jsonl").read_text().splitlines()]
     check("lab-explore: the truth log starts with the sampler's first sample, whatever the runner's setup takes after it",
           elog and elog[0]["wall_ns"] == RecordingSampler.seen[0].wall_ns, (elog[0]["wall_ns"] - RecordingSampler.seen[0].wall_ns) / 1e9 if elog else None)
