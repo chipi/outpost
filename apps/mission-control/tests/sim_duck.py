@@ -203,14 +203,14 @@ def scenarios(S: Stack) -> None:
         check("STOP-all too", call("POST", "/stop")["stop"]["all_confirmed"] is True)
 
     if wanted("takeover"):
-        print("\n--- takeover: the list is the gate's, and on the core path it is empty", flush=True)
+        print("\n--- takeover", flush=True)
         run = long_goal()
-        st, tk = S.api("POST", "/robots/duck/lock/takeover", {"client": "operator-laptop"})
-        check("nobody is on the takeover list (the host service starts the gate with none): the operator's takeover is refused (403 not_allowed), and the run goes on",
-              st == 403 and (tk.get("error") or {}).get("code") == "not_allowed" and run_of(run["id"])["state"] == "running" and robot()["lock"]["holder"] == "lab-nav-server",
-              (st, tk, run_of(run["id"])["state"], robot()["lock"]))
-        call("POST", f"/goal-runs/{run['id']}/cancel")
-        finished(run["id"], 20)
+        tk = call("POST", "/robots/duck/lock/takeover", {"client": "operator-laptop"})
+        end = finished(run["id"], 20)
+        check("the operator's takeover interrupts the run (not cancelled)", tk["ok"] and end and end["state"] == "interrupted" and "taken over by operator-laptop" in end["reason"],
+              end and (end["state"], end["reason"]))
+        check("the robot stood still when it was taken, and the operator holds it", stands_still() and robot()["lock"]["holder"] == "operator-laptop")
+        call("DELETE", "/robots/duck/lock", {"session": tk["lock"]["session"]})
 
     if wanted("explore"):
         print("\n--- explore the site", flush=True)

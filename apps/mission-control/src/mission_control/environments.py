@@ -84,6 +84,10 @@ class Environments:
     def entries(self, robot: str) -> list:
         return list(self._entries.get(robot, ()))
 
+    def takeover(self, robot: str) -> list:
+        """Every client name any of the robot's entries lets take the lock: with `control.takeover`, the names no token may be minted for."""
+        return sorted({n for e in self._entries.get(robot, ()) for n in e.takeover})
+
     def entry(self, robot: str, environment: str):
         return next((e for e in self._entries.get(robot, ()) if e.environment == environment), None)
 

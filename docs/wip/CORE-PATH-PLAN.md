@@ -378,16 +378,27 @@ two starts of the simulator: the seed fixes the scene, not the walk. What the co
 and the Observatory could not show: a run's wall-clock load (the control loop's rate), which
 decides the unhealthy-robot guardrail on a loaded machine.
 
+### The takeover list (hardening, after C6)
+
+C6 had the host service start every gate with an empty takeover list and rewrote the takeover
+scenarios to expect the refusal: Mission Control's `POST /robots/{r}/lock/takeover` from
+`operator-laptop` was refused 403, a regression of what the operator's laptop could do. Decision:
+the list is the installation's, per `environments` entry (`"takeover": ["operator-laptop"]`),
+like the scene and the spawn: who may take a robot over is this machine's policy, not the
+robot's, so the profile's `control.takeover` stays empty. The host service writes `takeover.txt`
+in the entry's folder at `up` and gives it to the gate: nxt-web `--takeover-names`, the EV3's
+`ev3_sim.py --takeover` per name, the duck's `lab-gate --takeover-names`. Mission Control adds
+the entries' names to the robot's own list, so `POST /tokens` still refuses a token for a name
+that may take a lock. `sim_duck` and `sim_nxt` check again that the takeover interrupts the run,
+the robot stood still and the operator holds it (`corepath.TAKEOVER` is the test installation's
+list).
+
 ### What C6 dropped, and what it did to the operator's simulator
 
 - `sim_duck`: the `--no-truth` and `--rtf-low` modes (the host service cannot bring a duck up with
   no truth or with `referee: false` for Mission Control); the simfirst stand-in checks; the
-  in-process event bus (the events come from `/events/recent`); the gate's own jsonl log check;
-  the takeover scenario's accept path (the host service starts the gate with an empty takeover
-  list, so the scenario checks the refusal).
-- `sim_nxt`: the takeover accept path (the laptop taken, the phone refused, the laptop drives:
-  the host service starts the gate with an empty takeover list; three checks of the refusal
-  take their place); "the Observatory serves this test's data folder" (the test starts it, and
+  in-process event bus (the events come from `/events/recent`); the gate's own jsonl log check.
+- `sim_nxt`: "the Observatory serves this test's data folder" (the test starts it, and
   every later check reads it); the engine name in the link detail and in the run's record (now
   `sim` in the link and `simulator.engine` in the Observatory's view).
 - `test_floor_plan_sim`: "the runner's truth guard finds no contact and no drop approached"

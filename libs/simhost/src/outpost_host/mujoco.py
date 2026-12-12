@@ -184,6 +184,13 @@ def address(host: MujocoHost) -> tuple:
     return host.gate.rpartition(":")[0], host.truth_port
 
 
+def _takeover_names(host: MujocoHost) -> list:
+    """The EV3's gate takes its takeover list as one `--takeover` per name; the host's file is nxt-web's format (one per line, # comments)."""
+    if host.takeover_names is None:
+        return []
+    return [n for n in (line.split("#", 1)[0].strip() for line in host.takeover_names.read_text().splitlines()) if n]
+
+
 def _command(host: MujocoHost, scene) -> list:
     if not host.program.exists():
         raise RuntimeError(f"{host.program} does not exist: run `uv sync` in {host.project} (the host file's project)")
@@ -198,7 +205,7 @@ def _command(host: MujocoHost, scene) -> list:
     if not python.exists():
         raise RuntimeError(f"{python} does not exist: run `uv sync --extra mujoco` in {host.project} (the host file's project)")
     return [str(python), str(host.program), "--model", str(host.model), "--world", str(scene or host.scene), "--host", ghost, "--port", gport,
-            "--truth-port", str(host.truth_port), *start]
+            "--truth-port", str(host.truth_port), *start] + [a for n in _takeover_names(host) for a in ("--takeover", n)]
 
 
 def _connector_program(host: MujocoHost) -> bool:

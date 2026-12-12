@@ -941,7 +941,7 @@ for what, d, fragment in (("a gate that is a URL", {**EV3, "gate": "http://127.0
                           ("a truth port that is the gate's", {**EV3, "truth_port": efree}, "truth_port"),
                           ("a truth port that is a string", {**EV3, "truth_port": "8100"}, "truth_port"),
                           ("a key of nxt-web's: params", {**EV3, "params": "/p.json"}, "params"),
-                          ("a key of nxt-web's: takeover_names", {**EV3, "takeover_names": "/n.txt"}, "takeover_names"),
+                          ("a takeover_names that is a list, not a path", {**EV3, "takeover_names": ["n"]}, "takeover_names"),
                           ("a key of the old kind", {**EV3, "ev3_gate": {}}, "unknown keys"),
                           ("a start of two numbers", {**EV3, "start": [0, 0]}, "start"),
                           ("no scene", {k_: v for k_, v in EV3.items() if k_ != "scene"}, "scene")):
@@ -952,6 +952,11 @@ check("the command line is ev3_sim.py under nxt-web's interpreter with --model, 
       cmd[:3] == [str(epy), str(eh.program), "--model"] and cmd[3] == str(eh.model) and cmd[cmd.index("--world") + 1] == str(tmp / "scene.json")
       and cmd[cmd.index("--host") + 1] == "127.0.0.1" and cmd[cmd.index("--port") + 1] == str(efree) and cmd[cmd.index("--truth-port") + 1] == str(etruth)
       and cmd[cmd.index("--start") + 1:] == ["0.5", "-1.0", str(math.degrees(1.5))], cmd)
+(tmp / "ev3-names.txt").write_text("operator-laptop  # may take the lock back\n\nphone-2\n")
+eht = outpost_host.parse({**EV3, "takeover_names": str(tmp / "ev3-names.txt")}, tmp / "ev3t.json")
+cmd = mujoco._command(eht, None)
+check("an ev3 host's takeover_names file gives the gate one --takeover per name, comments and blank lines skipped, and survives its json",
+      cmd[cmd.index("--start") + 4:] == ["--takeover", "operator-laptop", "--takeover", "phone-2"] and outpost_host.parse(eht.as_json(), eht.source) == eht, cmd)
 mujoco.SETTLE_S["ev3-gate"] = 5.0
 (tmp / "mode").write_text("ok")
 outpost_host.reset(eh)

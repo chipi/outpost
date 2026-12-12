@@ -87,7 +87,8 @@ NXT, EV3 = "nxt-shooterbot", "ev3-base"
 path = tmp / "installation.json"
 path.write_text(json.dumps({
     "installation": 1, "state": str(tmp / "state"),
-    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]},
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708],
+                      "takeover": ["operator-laptop"]},
                      {"robot": NXT, "environment": "real", "host": URL},
                      {"robot": EV3, "environment": "mujoco", "host": URL, "spawn": [0, 0, 0]}],
     "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}, EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")}}}))
@@ -102,6 +103,8 @@ envs = Environments(inst, token=None, ttl=0.0)
 configs = robot_configs(inst, envs, set())
 check("a robot that has entries gets a configuration of its own: its registered name is its id, the adapter follows robot.json's backend (lego for both)",
       [c.id for c in configs] == [NXT, EV3] and all(c.adapter["type"] == "lego" and c.robot == c.id for c in configs), [(c.id, c.adapter) for c in configs])
+check("... its takeover list is its entries' names beside the profile's, so the token guard knows who may take the lock (and the EV3's, with none, has none)",
+      configs[0].takeover == ["operator-laptop"] and configs[1].takeover == [], [c.takeover for c in configs])
 check("... and its profile is the registered one, in the simulator's variant by default", all(c.variant == "sim" and c.profile is not None for c in configs))
 
 try:

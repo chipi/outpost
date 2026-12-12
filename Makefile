@@ -420,7 +420,7 @@ sim-savemap: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: RFC
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_savemap.py $(ARGS)
 
 .PHONY: sim-nxt
-sim-nxt: control-sync nxt-sync observatory-sync libs-sync ## NOT in CI: Mission Control on the NXT simulator, on the core path (ADR-0040 C6): the host service brings nxt-shooterbot up in mujoco (nxt-web --sim in the apartment), a client drives it by hand through the API, hits a wall, STOP, a takeover refused, the deadman, and the run it left opens in the Observatory with the truth (no Pollen, no brick, ~2 min); ARGS="--only wall,stop" picks scenarios
+sim-nxt: control-sync nxt-sync observatory-sync libs-sync ## NOT in CI: Mission Control on the NXT simulator, on the core path (ADR-0040 C6): the host service brings nxt-shooterbot up in mujoco (nxt-web --sim in the apartment), a client drives it by hand through the API, hits a wall, STOP, a takeover (the installation entry's `takeover` names), the deadman, and the run it left opens in the Observatory with the truth (no Pollen, no brick, ~2 min); ARGS="--only wall,stop" picks scenarios
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_nxt.py $(ARGS)
 
 .PHONY: sim-ev3

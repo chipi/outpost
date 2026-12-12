@@ -30,7 +30,7 @@ nxt-web's own page and API (`--port`) are on `page_port` when the file names one
 whose venv runs the simulator (MuJoCo, nxt_lab). The optional `program` is the gate program's file (default `.venv/bin/nxt-web` in `project`,
 or `apps/ev3-gate/ev3_sim.py` beside it); `model` (EV3 only; default robots/ev3-base/robot.xml) is the robot's MuJoCo model, which
 nxt-web has built in; `params` (nxt-web only) is a JSON overriding nxt_lab.world.WorldParams, passed as `--sim-params`; `takeover_names`
-(nxt-web only) is a file of client names (one per line) that may take the control lock from its holder, passed as `--takeover-names`;
+(both gate programs) is a file of client names (one per line) that may take the control lock from its holder, passed as `--takeover-names` (nxt-web) or `--takeover` per name (the EV3);
 absent or null: nobody may.
 
 A host file with a `connector` block (RFC-0038 steps 9b and 11) also has the robot's `robot` and `depth` sockets, `<robot>.sock` and
@@ -159,9 +159,9 @@ class MujocoHost:
              "start": list(self.start)}
         if self.model is not None:
             d["model"] = str(self.model)
+        d["takeover_names"] = None if self.takeover_names is None else str(self.takeover_names)
         if self.gate_program == "nxt-web":
             d["params"] = None if self.params is None else str(self.params)
-            d["takeover_names"] = None if self.takeover_names is None else str(self.takeover_names)
             d["page_port"] = self.page_port
         if self.connector is not None:
             c = self.connector
@@ -252,7 +252,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if not isinstance(start, list) or len(start) != 3 or not all(
             isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in start):
         raise bad(f"'start' must be [x, y, yaw] in metres and radians, not {start!r}")
-    only = {"nxt-web": ("params", "takeover_names", "page_port"), "ev3-gate": ("model",)}      # the keys one gate program takes and the other does not
+    only = {"nxt-web": ("params", "page_port"), "ev3-gate": ("model",)}      # the keys one gate program takes and the other does not
     for k in {k for ks in only.values() for k in ks} - set(only[program_name]):
         if d.get(k) is not None:
             raise bad(f"'{k}' is not a key of gate_program {program_name!r}")

@@ -111,12 +111,15 @@ def pollen_settings() -> dict:
     return out
 
 
+TAKEOVER = ["operator-laptop"]      # the test installation policy: the laptop may take the lock; the entry gives it to the gate at up
+
+
 def entry_for(robot: str, environment: str, **over) -> dict:
     """The installation's entry for `robot` in `environment`. Pollen's duck stands at its dock, the origin of Pollen's own scene (no scene named: duck-sim's default, the
     apartment it ships), and is not placed away from it; the LEGO robots stand at the apartment's (0, 2.3) in the lab's scene file."""
     if environment == "pollen":
-        return {"robot": robot, "environment": environment, "host": HOST, "spawn": [0.0, 0.0, 0.0], **over}
-    return {"robot": robot, "environment": environment, "host": HOST, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708], **over}
+        return {"robot": robot, "environment": environment, "host": HOST, "spawn": [0.0, 0.0, 0.0], "takeover": TAKEOVER, **over}
+    return {"robot": robot, "environment": environment, "host": HOST, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708], "takeover": TAKEOVER, **over}
 
 
 def body_pose(address: tuple) -> tuple:

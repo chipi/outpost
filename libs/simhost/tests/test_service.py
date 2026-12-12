@@ -293,6 +293,15 @@ for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"
 os.environ.pop(service.TOKEN_ENV, None)
 drivers.start_daemon, drivers._repo_path = real_daemon, real_path
 
+# the entry's takeover list reaches the gate programs as the file they read; an entry with none gives no file
+from runfile.installation import Environment
+tj = types.SimpleNamespace(state=tmp / "tk-state", entry=Environment("r1", "mujoco", "http://127.0.0.1:8050", takeover=("operator-laptop", "phone")))
+names = drivers._takeover_file(tj)
+check("the entry's takeover names are written one per line where the gate reads them",
+      names == tmp / "tk-state" / "takeover.txt" and names.read_text().split() == ["operator-laptop", "phone"], names)
+check("an entry with no takeover names gives no file: nobody may take the lock",
+      drivers._takeover_file(types.SimpleNamespace(state=tmp / "tk2", entry=Environment("r1", "mujoco", "http://127.0.0.1:8050"))) is None)
+
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
 raise SystemExit(1 if failures else 0)

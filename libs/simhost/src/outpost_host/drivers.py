@@ -99,6 +99,16 @@ def _profile(job: Job) -> Path:
     return registry.profile_file(job.robot, job.installation)
 
 
+def _takeover_file(job: Job) -> Path | None:
+    """The entry's takeover list as the file the gate programs read (one name per line), under the entry's folder; None for an empty list."""
+    if not job.entry.takeover:
+        return None
+    job.state.mkdir(parents=True, exist_ok=True)
+    path = job.state / "takeover.txt"
+    path.write_text("".join(f"{n}\n" for n in job.entry.takeover))
+    return path
+
+
 class Mujoco:
     """The LEGO robots on MuJoCo: the robot's gate program (`backend` of its robot.json) with the simulator inside, and lego-connect in front."""
 
@@ -135,6 +145,9 @@ class Mujoco:
              "start": list(start), "connector": {"profile": str(_profile(job))}}
         if d["gate_program"] == "nxt-web":
             d["page_port"] = page
+        names = _takeover_file(job)
+        if names is not None:
+            d["takeover_names"] = str(names)
         return H.parse(d, job.state / HOST_FILE)
 
     def _running(self, host) -> Running:
@@ -208,8 +221,10 @@ class Pollen:
             job.state.mkdir(parents=True, exist_ok=True)
             gate = K.require_socket(host, "gate")
             gate.unlink(missing_ok=True)
+            names = _takeover_file(job)
             start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "lab-gate")), "--robot", job.robot,
-                          "--listen", str(gate), "--upstream", str(K.require_socket(host, "robot"))], job.state, "lab-gate")
+                          "--listen", str(gate), "--upstream", str(K.require_socket(host, "robot"))]
+                         + (["--takeover-names", str(names)] if names else []), job.state, "lab-gate")
             end = time.monotonic() + 30
             while not gate.exists():
                 if time.monotonic() > end:

@@ -159,7 +159,8 @@ class RobotConfig:
             raise ConfigError(f"{self.id}: {exc}") from None
         self.rates = rates
         self.lease_s = control["lease_s"]
-        self.takeover = control["takeover"]
+        self.takeover = list(control["takeover"]) + ([n for n in environments.takeover(self.robot) if n not in control["takeover"]]
+                                                    if environments is not None and self.robot is not None else [])
         self.online_after_s = float(raw.get("online_after_s", max(2.0, 3.0 / rates["state_hz"])))
         self.teams = list(raw.get("teams", []))
         if not all(isinstance(t, str) and t for t in self.teams):

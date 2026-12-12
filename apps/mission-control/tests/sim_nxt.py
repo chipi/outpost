@@ -10,9 +10,8 @@ The test speaks only HTTP: Mission Control's API (the lock, the drive, STOP, tak
 simulator back at a start pose). It reads the simulator's truth only at the address the host service's /environments gives (`Stack.truth`), as the duck's test does; and it imports
 none of the packages that assemble a stack (check_imports).
 
-What the old version could do and this cannot: the takeover list was the host file's `takeover_names`, which nobody gives nxt-web on the core path (the host service names none, and
-Mission Control's `control.takeover` is empty), so a takeover that succeeds is not exercised; nxt-web's own page (its status, its lock) has no address on the core path, so what it
-said is read from Mission Control's view of the same gate."""
+The takeover list is the installation entry's `takeover` (corepath.TAKEOVER), which the host service gives nxt-web as `--takeover-names`. nxt-web's own page (its status, its lock)
+has no address on the core path, so what it said is read from Mission Control's view of the same gate."""
 
 import argparse
 import json
@@ -225,13 +224,20 @@ def session(s: Stack) -> None:
         wait_for(recording_ours, 5)
         key = recording_key()
         hold(phone, 0.15, 0.0, 1.0)
-        check("Mission Control's view of the robot carries an empty takeover list: nobody may take the lock", robot()["control"]["takeover"] == [], robot()["control"])
-        for who in ("script", "operator-laptop"):
-            st, b = s.api("POST", f"/robots/{rid}/lock/takeover", {"client": who})
-            check(f"{who} is not on the list: its takeover is refused (403 not_allowed), and the phone's drive still works", st == 403 and b["error"]["code"] == "not_allowed"
-                  and hold(phone, 0.15, 0.0, 0.4) == 200 and robot()["lock"]["holder"] == "phone", (st, b))
-        check("the refused takeovers changed nothing: the recording went on, the same run", recording_key() == key and key is not None, (recording_key(), key))
-        release(phone)
+        st, b = s.api("POST", f"/robots/{rid}/lock/takeover", {"client": "script"})
+        check("a name that is not on the list is refused, and the phone's drive still works", st == 403 and b["error"]["code"] == "not_allowed"
+              and hold(phone, 0.15, 0.0, 0.4) == 200, (st, b))
+        st, b = s.api("POST", f"/robots/{rid}/lock/takeover", {"client": "operator-laptop"})
+        at_takeover = truth()
+        check("operator-laptop is on it: the robot is stopped and the laptop holds the lock", st == 200 and wait_for(lambda: robot()["lock"]["holder"] == "operator-laptop", 5)
+              and stands_still(), (st, b))
+        laptop = b["lock"]["session"]
+        st, b = s.api("POST", f"/robots/{rid}/drive", {"session": phone, "vx": 0.15, "vyaw": 0})
+        check("the phone's next drive is refused and the robot has not moved", st == 409 and math.dist(truth()[:2], at_takeover[:2]) < 0.01, (st, b))
+        hold(laptop, 0.15, 0.0, 1.0)
+        check("the laptop drives it: the truth moved north", truth()[1] > at_takeover[1] + 0.1, (at_takeover, truth()))
+        check("the takeover was one session after another: the recording went on, the same run", recording_key() == key and key is not None, (recording_key(), key))
+        release(laptop)
         check("released, the recording ended", wait_for(lambda: not status().get("recording"), 5))
         runs["takeover"] = key
 

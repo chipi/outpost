@@ -175,6 +175,9 @@ env_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}, "du
 check("environments: an entry per robot and environment, host without its trailing slash, spawn as a tuple of floats",
       env_inst.environments[0] == I.Environment("nxt-shooterbot", "mujoco", "http://127.0.0.1:8050", "scenes/apartment/scene.json", (0.0, 2.3, 1.5708))
       and env_inst.environment("duck", "pollen").scene is None and env_inst.environment("duck", "pollen").spawn is None, env_inst.environments)
+tk_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}}, "environments": [{**ENTRY, "takeover": ["operator-laptop", " phone "]}]}, "tk.json"))
+check("environments: `takeover` is the client names that may take the lock, trimmed; absent means none",
+      tk_inst.environments[0].takeover == ("operator-laptop", "phone") and env_inst.environments[0].takeover == (), tk_inst.environments)
 check("environments: looked up by robot and environment; none for another", env_inst.environment("nxt-shooterbot", "pollen") is None
       and env_inst.environment("duck", "mujoco") is None)
 check("no environments key: none", I.load(write(GOOD, "noenv.json")).environments == ())
@@ -185,6 +188,8 @@ for name, d, why in [
         ("a host that is no URL", {"environments": [{**ENTRY, "host": "127.0.0.1:8050"}]}, "http(s) URL"),
         ("no host", {"environments": [{k: v for k, v in ENTRY.items() if k != "host"}]}, "environments[0].host is required"),
         ("a spawn of two numbers", {"environments": [{**ENTRY, "spawn": [0, 1]}]}, "[x, y, yaw]"),
+        ("a takeover that is no list of names", {"environments": [{**ENTRY, "takeover": "operator-laptop"}]}, "takeover must be a list of client names"),
+        ("a blank takeover name", {"environments": [{**ENTRY, "takeover": [" "]}]}, "takeover must be a list of client names"),
         ("a non-list", {"environments": {"a": 1}}, "must be a list"),
         ("an environment name with a space", {"environments": [{**ENTRY, "environment": "my sim"}]}, "environment must be")]:
     p = write({"installation": 1, "robots": {"nxt-shooterbot": {}}, **d}, "badenv.json")

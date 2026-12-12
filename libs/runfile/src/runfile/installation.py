@@ -16,7 +16,9 @@ assumes a localhost; a sensor in the robot's profile names the connection it com
 
 `environments` (ADR-0040 amendment 2, ADR-0041 decision 9) is one entry per robot and environment, the host file's successor: where the robot
 runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and, for a simulator, the
-`scene` file and the `spawn` pose [x, y, yaw] (metres, radians) the robot stands at when it is brought up. The gate program is the robot's own
+`scene` file and the `spawn` pose [x, y, yaw] (metres, radians) the robot stands at when it is brought up, and `takeover`, the client names that may take the control lock from its holder
+(RFC-0017 §8 question 1; the host service gives the gate its list at `up`; absent: nobody may). The list is the machine's policy, not the robot's: it is per entry, as the scene is, and the
+profile's `control.takeover` stays empty. The gate program is the robot's own
 (`robot.json`), not an entry's. A robot that has entries is brought up, and its gate's and navigator's addresses are given, by that host service
 (Mission Control reads them there): it needs no `navigator`, `gate` or `connections` of its own under `robots`, and has no Mission Control robot file.
 Those keys stay for a robot with no entries (the real duck and bricks, a stack assembled by hand). The robot must be one of `robots` or a registered one; one entry per robot and environment.
@@ -50,7 +52,7 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs"}
-ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn"}
+ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn", "takeover"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
 SIGNALS = ("traces", "metrics", "logs")
 RUNS_KEYS = {"archive_after_days"}
@@ -93,6 +95,7 @@ class Environment:
     host: str                             # the URL of the host service that brings it up (outpost-host serve)
     scene: str | None = None              # the scene.json a simulator drives in (repo-relative or absolute); None: the service's default
     spawn: tuple | None = None            # x, y, yaw: where a simulated robot stands when it is brought up; None: the simulator's own dock
+    takeover: tuple = ()                  # client names that may take the control lock from its holder in this environment; (): nobody
 
 
 @dataclass(frozen=True)
@@ -251,7 +254,11 @@ def _environments(raw, named: set, bad) -> tuple:
         if spawn is not None and not (isinstance(spawn, list) and len(spawn) == 3 and all(
                 isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in spawn)):
             raise bad(f"{where}.spawn must be [x, y, yaw] in metres and radians, not {spawn!r}")
-        out.append(Environment(robot, env, e["host"].rstrip("/"), scene, tuple(float(v) for v in spawn) if spawn is not None else None))
+        takeover = e.get("takeover", [])
+        if not (isinstance(takeover, list) and all(isinstance(n, str) and n.strip() for n in takeover)):
+            raise bad(f"{where}.takeover must be a list of client names, not {takeover!r}")
+        out.append(Environment(robot, env, e["host"].rstrip("/"), scene, tuple(float(v) for v in spawn) if spawn is not None else None,
+                               tuple(n.strip() for n in takeover)))
     return tuple(out)
 
 
