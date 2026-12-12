@@ -318,6 +318,18 @@ def scenarios(S: Stack) -> None:
         check("go_to_area: the robot is inside the operator's outline (truth)", end and end["state"] == "reached" and -0.8 < x < 1.0 and -0.8 < y < 0.8, end and (end["state"], end["reason"], (x, y)))
 
     # --- guardrails, enforced in the real navigator (RFC-0014 section 3.4.8) -----------------------------------
+    trace: list = []            # (monotonic time, x, y) of the truth while the run being watched was running
+
+    def peak_over(window_s):
+        """The highest speed of the trace, each speed the distance over a window of at least window_s (a gait's step cycle is some tenths of a second)."""
+        best, j = 0.0, 0
+        for i, (t, x, y) in enumerate(trace):
+            while j + 1 < i and t - trace[j + 1][0] >= window_s:
+                j += 1
+            if t - trace[j][0] >= window_s:
+                best = max(best, math.dist((x, y), trace[j][1:]) / (t - trace[j][0]))
+        return best
+
     def watch_truth(rid, timeout, inside_of=None):
         """Follow a run by the truth until it ends: (the peak speed over 0.5 s windows, whether the trunk was ever inside a polygon, the run)."""
         peak, entered, last, end = 0.0, False, None, time.monotonic() + timeout + PLACE_S
@@ -333,6 +345,7 @@ def scenarios(S: Stack) -> None:
                 last = None
                 time.sleep(0.2)
                 continue
+            trace.append((now, p[0], p[1]))
             if last is not None and now - last[1] >= 0.5:
                 peak = max(peak, math.dist(p[:2], last[0][:2]) / (now - last[1]))
                 last = (p, now)
@@ -350,12 +363,19 @@ def scenarios(S: Stack) -> None:
         print("\n--- max_speed", flush=True)
         need_clean()
         r1 = start({"kind": "point", "params": {"x": 1.5, "y": 0.5}})
+        trace.clear()
         peak1, _, end1 = watch_truth(r1["id"], 200)
+        windows1 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
         clean[0] = False
         need_clean()                           # the same goal from the same start: the only difference is the cap
         r2 = start({"kind": "point", "params": {"x": 1.5, "y": 0.5}, "must_not": [{"name": "max_speed", "mps": 0.2}]})
+        trace.clear()
         peak2, _, end2 = watch_truth(r2["id"], 300)
+        windows2 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
+        print(f"   peak by window (s): uncapped {windows1}, capped {windows2}", flush=True)
         print(f"   peak truth speed: uncapped {peak1:.3f} m/s, capped at 0.2: {peak2:.3f} m/s", flush=True)
+        for n, e in (("uncapped", end1), ("capped", end2)):
+            print(f"   {n}: {e['state']} {e['reason']!r}; start {e.get('placement')}; decisions {[d.get('text') for d in e.get('decisions', [])][:4]}", flush=True)
         check("both runs reach their point", end1["state"] == "reached" and end2["state"] == "reached", (end1["state"], end2["state"], end2["reason"]))
         check("the cap is in the run's merged guardrails, from the goal", end2["guardrails"] == [{"name": "max_speed", "mps": 0.2, "from": ["goal"]}], end2["guardrails"])
         check("with the cap the robot walks measurably slower (truth) and not above the cap by more than the gait's own wobble",
