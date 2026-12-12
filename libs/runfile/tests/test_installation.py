@@ -178,6 +178,9 @@ check("environments: an entry per robot and environment, host without its traili
 tk_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}}, "environments": [{**ENTRY, "takeover": ["operator-laptop", " phone "]}]}, "tk.json"))
 check("environments: `takeover` is the client names that may take the lock, trimmed; absent means none",
       tk_inst.environments[0].takeover == ("operator-laptop", "phone") and env_inst.environments[0].takeover == (), tk_inst.environments)
+ref_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}}, "environments": [{**ENTRY, "referee": {"rtf_low": 1.5, "truth": False}}]}, "ref.json"))
+check("environments: `referee` is the referee's settings (rtf_low, truth); absent means none",
+      ref_inst.environments[0].referee == {"rtf_low": 1.5, "truth": False} and env_inst.environments[0].referee == {}, ref_inst.environments)
 check("environments: looked up by robot and environment; none for another", env_inst.environment("nxt-shooterbot", "pollen") is None
       and env_inst.environment("duck", "mujoco") is None)
 check("no environments key: none", I.load(write(GOOD, "noenv.json")).environments == ())
@@ -190,6 +193,9 @@ for name, d, why in [
         ("a spawn of two numbers", {"environments": [{**ENTRY, "spawn": [0, 1]}]}, "[x, y, yaw]"),
         ("a takeover that is no list of names", {"environments": [{**ENTRY, "takeover": "operator-laptop"}]}, "takeover must be a list of client names"),
         ("a blank takeover name", {"environments": [{**ENTRY, "takeover": [" "]}]}, "takeover must be a list of client names"),
+        ("a referee with a key it has not", {"environments": [{**ENTRY, "referee": {"camera": 1}}]}, "referee must be an object"),
+        ("a referee rtf_low of zero", {"environments": [{**ENTRY, "referee": {"rtf_low": 0}}]}, "referee.rtf_low must be a positive number"),
+        ("a referee truth that is a string", {"environments": [{**ENTRY, "referee": {"truth": "no"}}]}, "referee.truth must be true or false"),
         ("a non-list", {"environments": {"a": 1}}, "must be a list"),
         ("an environment name with a space", {"environments": [{**ENTRY, "environment": "my sim"}]}, "environment must be")]:
     p = write({"installation": 1, "robots": {"nxt-shooterbot": {}}, **d}, "badenv.json")

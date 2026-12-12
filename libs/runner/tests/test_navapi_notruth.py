@@ -296,6 +296,16 @@ try:
               and "--map" not in cmd and "--camera" not in cmd and made["camera"] == [], err or cmd)
         if r:
             r.close()
+        # --no-truth (the entry's `referee: {truth: false}`): a duck host run as a real robot's, and refused for a kind that has no truth to leave out
+        duck_host = outpost_host.parse({"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": str(tmp), "microduck_rl": str(tmp)},
+                                        "state": str(tmp / "duck-state"), "truth_port": 7801, "cargo_bin": str(tmp)}, tmp / "duck.json")
+        r, err = runner(True, "blind", on=duck_host, no_truth=True)
+        check("--no-truth: the same duck host is run blind: no truth, no sampler, no camera; the host given is unchanged",
+              r is not None and not r.has_truth and not outpost_host.has_truth(r.host) and outpost_host.has_truth(duck_host) and made["camera"] == [], err)
+        if r:
+            r.close()
+        r, err = runner(True, "blind-nxt", on=nxt_host, robot_socket=outpost_host.socket(nxt_host, "robot"), no_truth=True)
+        check("--no-truth on the LEGO host kind is refused, saying why", r is None and "--no-truth is for a host whose truth is optional" in (err or ""), err)
         # the rule's inputs are what the real profiles have: the duck's names mapd, the NXT's and the EV3's name no localisation source
         repo = Path(__file__).resolve().parents[3]
         for robot, sim, real in (("duck", True, True), ("nxt-shooterbot", False, False), ("ev3-base", False, False)):

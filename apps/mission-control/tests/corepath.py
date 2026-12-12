@@ -293,6 +293,11 @@ class Stack:
             reply = json.loads(s.makefile("r").readline())
         return reply.get("result", reply.get("error"))
 
+    @property
+    def entry_folder(self) -> Path:
+        """The host service's folder of this robot in this environment: its programs' logs (lab-gate.log, gate.jsonl, lab-nav-server.log) and the referee's `nav` folder."""
+        return self.state / "host" / f"{self.robot}-{self.environment}"
+
     def nav_folder(self) -> Path:
         """Where the referee writes each goal's own folder (runner.json, truth.jsonl, ticks.jsonl): the entry's folder under the installation's state."""
         return self.state / "host" / f"{self.robot}-{self.environment}" / "nav"

@@ -244,7 +244,9 @@ class NavRunner:
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "lab-nav-server",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
-                 local_controller: dict | None = None, host_service: str | None = None):
+                 local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False):
+        self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
+        host = blind(host) if no_truth else host
         self.rtf_low = rtf_low                                  # the real-time factor under which a run has no verdict (--rtf-low)
         self.robot_name = robots.get().NAME                     # read once, at start: robots.get() exits on a bad name, a server must not
         api_cmd = robots.navigator_command("NAVIGATOR_API")     # a robot with no navigator (the NXT) is refused here, before anything starts
@@ -528,6 +530,8 @@ class NavRunner:
             row = hostsession.pick(self.robot_name, None, self.host_service.environments())
             if row.get("host_json"):
                 self.host = hostsession.host_of(row, self.host_service.url)
+                if self.no_truth:
+                    self.host = blind(self.host)
         except Exception as exc:        # noqa: BLE001 - keep the host it had; the truth read after it says if that is wrong
             print(f"lab-nav-server: the host after the restart could not be read from the service: {type(exc).__name__}: {exc}", flush=True)
 
@@ -631,6 +635,14 @@ class Server(socketserver.ThreadingTCPServer):
         self.runner = runner
 
 
+def blind(host):
+    """The same simulator host with no truth port: a runner on it has no sampler, no truth guardrails and no camera, as on a real robot."""
+    import dataclasses
+    if host.kind != "pollen-duck-sim":
+        raise ValueError(f"--no-truth is for a host whose truth is optional (pollen-duck-sim), not {host.kind!r}")
+    return dataclasses.replace(host, truth_port=None)
+
+
 def referee_host(host_file: str | None, service_url: str | None, wait_s: float = 60.0):
     """The simulator host this referee runs against: the host file when one is named (a hand-started referee, a test), else what the host service that started it
     describes in /environments for this robot (`host_json`, ADR-0040 amendment 1: the generated host file is gone). The service gives its row as soon as the simulator
@@ -662,6 +674,8 @@ def main() -> None:
                     "else the host file's gate socket)")
     ap.add_argument("--rtf-low", type=float, default=RTF_LOW, help="the real-time factor under which a run has no verdict (the anomaly rtf_low); "
                     "a test raises it to prove the check on a simulator that is not slow")
+    ap.add_argument("--no-truth", action="store_true", help="run as on a real robot: read no truth from the simulator host (a simulated duck, for the runner's "
+                    "no-truth path; the host service passes it for an entry whose `referee` says `truth: false`)")
     ap.add_argument("--client", default="lab-nav-server", help="the name the navigator takes the lease under")
     ap.add_argument("--host-service", help="the host service's URL (http://127.0.0.1:8050), which restarts the simulator at a start pose for runner.place: the host "
                     "service gives it when it starts this (ADR-0040 decision 11); without it a placement fails no_host_service")
@@ -678,7 +692,7 @@ def main() -> None:
         sys.exit("lab-nav-server: --data (or OBSERVATORY_DATA): where the runs are written")
     host = referee_host(args.host, args.host_service)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
-                       controller_setting(args, ap), args.host_service)
+                       controller_setting(args, ap), args.host_service, args.no_truth)
     listen, _, port = args.listen.rpartition(":")
     srv = Server((listen or "127.0.0.1", int(port)), runner)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)

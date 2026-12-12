@@ -58,7 +58,17 @@ def jsonl(path: Path) -> list:
 
 SCENE = scenefile.load("apartment")
 SCENE_RAW = json.loads(SCENE_FILE.read_text())
-REACHED_M = float(load_profile(REPO / "robots" / ROBOT / "profile.json", "sim").evaluator.reached_m)
+PROFILE = load_profile(REPO / "robots" / ROBOT / "profile.json", "sim")
+REACHED_M = float(PROFILE.evaluator.reached_m)
+RADIUS_M, HEIGHT_M, DROP_M = float(PROFILE.footprint.radius_m), float(PROFILE.get("footprint.height_m")), float(PROFILE.evaluator.drop_margin_m)
+
+
+def box_distance(p, b) -> float:
+    """The distance from the point p to a scene box (cx, cy, hx, hy, yaw): 0 inside it. The runner's truth guard measures the trunk against the box the same way."""
+    dx, dy = p[0] - b["cx"], p[1] - b["cy"]
+    c, s = math.cos(-b.get("yaw", 0.0)), math.sin(-b.get("yaw", 0.0))
+    x, y = c * dx - s * dy, s * dx + c * dy
+    return math.hypot(max(abs(x) - b["hx"], 0.0), max(abs(y) - b["hy"], 0.0))
 tally: dict = {}
 
 
@@ -140,9 +150,10 @@ def prove(S: Stack) -> None:
     final = S.truth()
     check(f"{engine}: by the simulator's truth: {len(samples_t)} samples, the last within {REACHED_M} m of the goal {GOAL}; nxt-web's truth now says the same",
           len(samples_t) >= 20 and math.dist(poses[-1][:2], GOAL) <= REACHED_M and math.dist(final[:2], GOAL) <= REACHED_M, (len(samples_t), poses[-1:] , final))
-    walls_in = [b for b in SCENE_RAW["boxes"] if b["z1"] >= 1.5]
-    broken = next(((s["pose"], b) for s in samples_t for b in walls_in if abs(s["pose"][0] - b["cx"]) <= b["hx"] and abs(s["pose"][1] - b["cy"]) <= b["hy"]), None)
-    check(f"{engine}: the truth's track never enters a wall box of the scene (the runner's own truth guard is test_nxt_navigator_sim's; the stairs are checked below)", broken is None, broken)
+    # what the runner's truth guard checks (outpost_runner.guard: contact, drop_clearance), here from the scene's own boxes and the profile's numbers: this test cannot import the runner
+    low = [b for b in SCENE_RAW["boxes"] if b["z0"] < HEIGHT_M]         # a box whose underside is above the robot passes over it
+    broken = next(((s["pose"], b.get("name", b)) for s in samples_t for b in low if box_distance(s["pose"], b) < RADIUS_M), None)
+    check(f"{engine}: along the whole track the trunk is never within {RADIUS_M} m of a box the robot could touch (the runner's truth guard's contact check)", broken is None, broken)
     placement = run.get("placement") or {}
     check(f"{engine}: the run's placement says the simulator was put at the goal's start {START[:2]} (truth within {PLACED_WITHIN_M} m)",
           bool(placement.get("truth_pose")) and math.dist(placement["truth_pose"][:2], START[:2]) < PLACED_WITHIN_M, placement)
@@ -152,8 +163,8 @@ def prove(S: Stack) -> None:
     check(f"{engine}: the first plan, from the placed start, goes through the door gap the floor plan has (at the wall x 0.5, y between 1.5 and 2.2): a free grid goes straight across at y 2.0",
           plan and through and all(1.5 < p[1] < 2.2 for p in through), plan and (plan["pose"], through[:3]))
     stairs = SCENE.drops[0]
-    check(f"{engine}: the truth's track never enters the stairs (the plan drew them: a drop-blind robot, kept out by the map)",
-          not [p for p in poses if stairs["x0"] <= p[0] <= stairs["x1"] and stairs["y0"] <= p[1] <= stairs["y1"]])
+    check(f"{engine}: the truth's track never enters the stairs (the plan drew them: a drop-blind robot, kept out by the map), and never comes within the drop margin {DROP_M} m of their rim",
+          not [p for p in poses if stairs["x0"] - DROP_M <= p[0] <= stairs["x1"] + DROP_M and stairs["y0"] - DROP_M <= p[1] <= stairs["y1"] + DROP_M])
 
     # ---- the Observatory --------------------------------------------------------------------------------------------------------------
     cat = Catalog(obs, index=tmp / "index.sqlite")

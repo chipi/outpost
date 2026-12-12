@@ -25,8 +25,22 @@ ap.add_argument("--only", help="comma separated: point, placed, profile, clock, 
 ap.add_argument("--keep", action="store_true", help="keep the working folder (the gate's log, the navigator's runs) to read after a failure")
 ap.add_argument("--profile", type=Path, help="seed the version store with this profile instead of the duck's own: a test profile whose body "
                 "limits fire on a walk proves the alarm feed live (the point scenario then checks it)")
+ap.add_argument("--no-truth", action="store_true", help="the referee is given the duck's host with no truth, as a real robot's (the entry's `referee: {truth: false}`): "
+                "only the notruth scenario runs; this test still reads the simulator's truth itself, to evaluate")
+ap.add_argument("--rtf-low", type=float, help="the referee's `rtf_low` threshold (the entry's `referee: {rtf_low}`), above 1 so the real simulator, which runs at 1.0, "
+                "reads as too slow: only the rtflow scenario runs")
 ARGS = ap.parse_args()
 only = set(ARGS.only.split(",")) if ARGS.only else None
+if ARGS.no_truth and ARGS.rtf_low is not None:
+    raise SystemExit("--no-truth and --rtf-low are two modes: one at a time")
+if ARGS.no_truth:
+    only = {"notruth"}
+elif only is not None and "notruth" in only:
+    raise SystemExit("the notruth scenario runs with --no-truth")
+if ARGS.rtf_low is not None:
+    only = {"rtflow"}
+elif only is not None and "rtflow" in only:
+    raise SystemExit("the rtflow scenario runs with --rtf-low")
 PLACE_S = 120       # a goal placed at the dock waits `queued` while the simulator restarts (about 45 s)
 
 
@@ -45,7 +59,10 @@ def inside(p, polygon) -> bool:
 
 def main() -> None:
     check_imports(Path(__file__), Path(__file__).with_name("corepath.py"))
-    with Stack("duck", "pollen", keep=ARGS.keep, prefix="sd-", seed_profile=ARGS.profile or REPO / "robots" / "duck" / "profile.json") as S:
+    referee = {**({"truth": False} if ARGS.no_truth else {}), **({"rtf_low": ARGS.rtf_low} if ARGS.rtf_low is not None else {})}
+    # --no-truth: the duck is still the simulated one, so the installation names its variant (sim): the referee's default without a truth is real
+    with Stack("duck", "pollen", keep=ARGS.keep, prefix="sd-", seed_profile=ARGS.profile or REPO / "robots" / "duck" / "profile.json",
+               entry={"referee": referee} if referee else None, robots={"variant": "sim"} if ARGS.no_truth else None) as S:
         S.bring_up()
         scenarios(S)
         S.down()
@@ -177,6 +194,31 @@ def scenarios(S: Stack) -> None:
         print("   clock:", clock, "truth.jsonl:", tc, flush=True)
         check("no rtf_low anomaly was raised on a run at about real time", not [a for a in rehearsal.get("anomalies", []) if a["anomaly"] == "rtf_low"],
               [a["anomaly"] for a in rehearsal.get("anomalies", [])])
+        sim_target = call("POST", f"/goals/{gid}/runs", {"robots": ["duck"], "target": "real"})["run"]
+        check("the simulated duck cannot rehearse itself: its own run on target real is refused", sim_target["state"] == "refused", sim_target["reason"])
+
+    if ARGS.rtf_low is not None:
+        print(f"\n--- the referee's rtf_low threshold set to {ARGS.rtf_low}: the simulator at 1.0 reads as too slow", flush=True)
+        need_clean()
+        run = start({"kind": "point", "params": {"x": 1.5, "y": 0.5}})
+        end = finished(run["id"], 180)
+        rtf = [a for a in (end or {}).get("anomalies", []) if a["anomaly"] == "rtf_low"]
+        check("must fail: the run raised one rtf_low anomaly of the harness, with the clock and the threshold, kept with the goal run",
+              len(rtf) == 1 and rtf[0]["source"] == "harness" and rtf[0]["values"]["below"] == ARGS.rtf_low and 0.9 <= rtf[0]["values"]["rtf"] <= 1.1
+              and rtf[0]["values"]["wall_s"] >= 5, rtf)
+        check("must fail: the run has no verdict: the navigator's state is kept, as_expected is null, and no_verdict says rtf_low",
+              end and end["state"] in ("reached", "refused", "timeout", "stalled", "failed") and end["as_expected"] is None
+              and (end["no_verdict"] or "").startswith("rtf_low: the simulator ran at"), end and (end["state"], end["as_expected"], end["no_verdict"]))
+        rj = runner_json(end)
+        check("must fail: the referee's record carries the clock and the reason: no_verdict rtf_low", (rj.get("no_verdict") or "").startswith("rtf_low:")
+              and (rj.get("clock") or {}).get("rtf") is not None, {k: rj.get(k) for k in ("clock", "no_verdict")})
+        from runfile import mcapio
+        events = [p for _, kind, p in mcapio.read(S.data / "runs" / end["run_key"]) if kind == "event" and (p.get("raw") or {}).get("anomaly") == "rtf_low"]
+        check("the Observatory's run holds the anomaly as an event of the run (source harness, severity minor): the timeline shows it",
+              len(events) == 1 and events[0]["raw"]["source"] == "harness" and events[0]["raw"]["severity"] == "minor", events)
+        tc = truth_clock(end)
+        print("   truth.jsonl:", tc, flush=True)
+        check("the clock is in truth.jsonl as in a run at the real threshold: sim_time in order, the factor about 1", tc["ordered"] and 0.9 <= tc["rtf"] <= 1.1, tc)
 
     if wanted("cancel"):
         print("\n--- cancel", flush=True)
@@ -366,8 +408,9 @@ def scenarios(S: Stack) -> None:
               end is not None and 0.6 < y < 1.4 and abs(x) < 0.4 and abs(err) < math.radians(35), (end and (end["state"], end["reason"]), x, y, yaw))
         wait_for(stands_still, 20, 0.2)
 
-    if wanted("calibrate"):
-        print("\n--- calibration: odometry_scale, referenced by the runner's truth", flush=True)
+    def calibrate_proof(tape):
+        """odometry_scale on the real navigator in the simulator: the walk, the reference (the referee's truth, or, with `tape`, this test's own reading of the truth entered
+        as the operator's tape), the value against the profile's 1.0, and keeping it: a version the next goal's navigator and evaluator both run."""
         need_clean()
         face_corridor()
         before = S.truth()
@@ -385,10 +428,14 @@ def scenarios(S: Stack) -> None:
         walked = math.dist(before[:2], after[:2])
         print(f"   truth: walked {walked:.3f} m (test's reading); run: {json.dumps({k: run.get(k) for k in ('phase', 'measured', 'reference', 'value')}) if run else None}", flush=True)
         route = S.referee("runner.status")["truth_connections"]
-        check("the referee found no connection of the navigator's process to the truth's port while the robot walked", route["checks"] > 0 and route["max"] == 0, route)
+        check("the referee found no connection of the navigator's process to the truth's port while the robot walked",
+              (route["checks"] == 0 if tape else route["checks"] > 0 and route["max"] == 0), route)
         check("the robot walked (truth, over 0.4 m) and the odometry read it (over 0.4 m)", walked > 0.4 and run and run["measured"] and run["measured"]["odom_m"] > 0.4, (walked, run and run["measured"]))
-        check("measured: the reference is the runner's truth, within 8 cm of this test's own reading",
-              run and run["phase"] == "measured" and run["reference"]["by"] == "truth" and abs(run["reference"]["distance_m"] - walked) < 0.08,
+        if tape:
+            check("without a runner truth the run waits for the tape: no reference, no value", run and run["phase"] == "needs_tape" and run["reference"] is None, run and run["phase"])
+            run = call("POST", "/robots/duck/calibration/reference", {"distance_m": round(walked, 3)})["run"]
+        check("measured: the reference is " + ("the operator's tape (this test's truth reading)" if tape else "the runner's truth, within 8 cm of this test's own reading"),
+              run and run["phase"] == "measured" and run["reference"]["by"] == ("operator" if tape else "truth") and abs(run["reference"]["distance_m"] - walked) < 0.08,
               run and run["reference"])
         check("the value is what is left of the simulator's odometry error after robotd's scaling, around the profile's 1.0 (within 6 %), plausible",
               run and 0.94 < run["value"] < 1.06 and run["plausible"], run and (run["value"], run["current"]))
@@ -410,6 +457,10 @@ def scenarios(S: Stack) -> None:
         check("the next goal runs the kept version: the navigator and the evaluator read it, one checksum (the profile the calibration wrote is valid to both)",
               evaluator.get("version") == v.get("version") and theirs.get("version") == v.get("version") and evaluator.get("checksum") == theirs.get("checksum"), (evaluator, theirs))
         clean[0] = False
+
+    if wanted("calibrate"):
+        print("\n--- calibration: odometry_scale, referenced by the runner's truth", flush=True)
+        calibrate_proof(tape=False)
 
     if wanted("drop"):
         print("\n--- drop_clearance", flush=True)
@@ -446,6 +497,47 @@ def scenarios(S: Stack) -> None:
               end and (end["state"], end["reason"], S.truth()))
         clean[0] = False
 
+    if ARGS.no_truth:
+        print("\n--- no truth: calibration with the operator's tape", flush=True)
+        calibrate_proof(tape=True)
+        clean[0] = False
+        need_clean()
+        wait_for(lambda: robot()["online"], 60)
+        print("\n--- no truth: the referee as on a real robot", flush=True)
+        asked = [{"name": "drop_clearance", "m": 3.0}, "contact", "fall"]
+        run = start({"kind": "point", "params": {"x": 0.5, "y": 0.0}, "must_not": asked})
+        end = finished(run["id"], 180)
+        broken = (end or {}).get("broken")
+        check("must fail: with a truth, drop_clearance 3.0 breaks at once by the dock (the drop scenario); without one only the robot's own "
+              "cliff check can break it, so the goal is not broken before the robot has seen a drop",
+              end and (end["state"] != "stopped_by_guardrail" or (broken or {}).get("name") == "drop_clearance"), end and (end["state"], end["reason"], broken))
+        unenf = [a for a in (end or {}).get("anomalies", []) if a.get("anomaly") == "guardrail_unenforced"]
+        check("must fail: the three the robot checks by its own sensors raise no guardrail_unenforced: the goal says which it checks instead",
+              unenf == [] and any("own sensors check" in d["text"] and "fall" in d["text"] for d in (end or {}).get("decisions", [])),
+              (unenf, [d["text"] for d in (end or {}).get("decisions", [])][:3]))
+        rj = runner_json(end)
+        check("must fail: the referee's record: not enforced, in the order asked, no truth sampled, evaluator_truth not available",
+              rj.get("not_enforced") == ["drop_clearance", "contact", "fall"] and rj.get("truth_samples") == 0
+              and (rj.get("evaluator_truth") or {}).get("available") is False, {k: rj.get(k) for k in ("not_enforced", "truth_samples", "evaluator_truth")})
+        from runfile import mcapio
+        rec = next((p for _, kind, p in mcapio.read(S.data / "runs" / end["run_key"]) if kind == "run"), None) if end else None
+        check("the Observatory run's record says the truth it was evaluated by: none, and what was not enforced",
+              rec is not None and (rec.get("evaluator_truth") or {}).get("unenforced") == ["drop_clearance", "contact", "fall"], rec and rec.get("evaluator_truth"))
+        check("the referee served no camera", "camera none" in (S.entry_folder / "lab-nav-server.log").read_text())
+        # the robot's own drop guardrail, no truth: an exploration glances at the stairwell from the dock, so a clearance of 1.0 m is broken by the rim it has seen
+        # (0.2 to 0.5 m off); evaluated here by the truth: the trunk stays out of the stairwell (y over -0.7)
+        clean[0] = False
+        need_clean()
+        wait_for(lambda: robot()["online"], 60)
+        run = start({"kind": "explore", "params": {"site": True}, "budget": {"minutes": 5}, "must_not": [{"name": "drop_clearance", "m": 1.0}, "contact", "fall"]})
+        end = finished(run["id"], 180)
+        broken = (end or {}).get("broken") or {}
+        check("must fail: no truth, an exploration with drop_clearance 1.0: the robot's own sensor breaks it, stopped_by_guardrail naming drop_clearance",
+              end and end["state"] == "stopped_by_guardrail" and broken.get("name") == "drop_clearance", end and (end["state"], end["reason"], broken))
+        print("   broken:", broken, flush=True)
+        check("the break says it was what the robot's sensor saw, and the robot stands outside the stairwell (truth)",
+              "its sensor saw" in broken.get("detail", "") and S.truth()[1] > -0.7 and stands_still(), (broken, S.truth()))
+
     # --- the split (RFC-0021 step 6): the navigator behind its runner, with no route to the truth ---------------------
     print("\n--- the split", flush=True)
     time.sleep(1.0)                  # the runner's watch finishes the last goal's copy within a poll
@@ -454,10 +546,17 @@ def scenarios(S: Stack) -> None:
     route = {"checks": st["truth_connections"]["checks"] + last.get("truth_connections", {}).get("checks", 0),
              "max": max(v for v in (st["truth_connections"]["max"], last.get("truth_connections", {}).get("max"), 0) if v is not None)}
     copy = last.get("truth_copy") or {}
-    check("the navigator API's process held no connection to the truth's port, looked at while each goal ran", route["checks"] > 0 and route["max"] == 0, (st["goals"], route))
-    check("the last goal's official run is the runner's copy with the truth put in: every tick paired", copy.get("ticks", 0) > 0 and copy.get("paired") == copy.get("ticks"), copy)
+    if ARGS.no_truth:
+        check("without a truth the referee looked for no route to it, and the official run pairs no tick", route["checks"] == 0 and copy.get("ticks", 0) > 0 and copy.get("paired") == 0, (route, copy))
+    else:
+        check("the navigator API's process held no connection to the truth's port, looked at while each goal ran", route["checks"] > 0 and route["max"] == 0, (st["goals"], route))
+        check("the last goal's official run is the runner's copy with the truth put in: every tick paired", copy.get("ticks", 0) > 0 and copy.get("paired") == copy.get("ticks"), copy)
     key = last.get("key")
     check("that run is in the Observatory's data folder under the key goal.start answered with", bool(key) and (S.data / "runs" / key).is_dir(), key)
+    # RFC-0017 §3.8: the gate's own jsonl log (the host service starts lab-gate with --log), appended across the placements' restarts
+    watch = [x for x in (S.entry_folder / "gate.jsonl").read_text().splitlines() if '"not_watched"' in x or '"someone_else_drives"' in x]
+    print("the other-doors watch (the gate's log):\n" + "\n".join(watch), flush=True)
+    check("the other-doors watch fired nothing on a normal run (RFC-0017 §3.8)", not any('"someone_else_drives"' in x for x in watch), watch)
 
 
 try:

@@ -393,18 +393,43 @@ that may take a lock. `sim_duck` and `sim_nxt` check again that the takeover int
 the robot stood still and the operator holds it (`corepath.TAKEOVER` is the test installation's
 list).
 
-### What C6 dropped, and what it did to the operator's simulator
+### What C6 dropped, restored in the hardening pass, and what is not
 
-- `sim_duck`: the `--no-truth` and `--rtf-low` modes (the host service cannot bring a duck up with
-  no truth or with `referee: false` for Mission Control); the simfirst stand-in checks; the
-  in-process event bus (the events come from `/events/recent`); the gate's own jsonl log check.
-- `sim_nxt`: "the Observatory serves this test's data folder" (the test starts it, and
-  every later check reads it); the engine name in the link detail and in the run's record (now
-  `sim` in the link and `simulator.engine` in the Observatory's view).
-- `test_floor_plan_sim`: "the runner's truth guard finds no contact and no drop approached"
-  (replaced by a track-in-wall-boxes check from the truth); the "navigator is up", "simulator
-  stands at the start" and "Mission Control sees the NXT online" checks (the bring-up and the
-  placement stage do them now, with the placement's own check).
+C6 dropped these; the hardening pass restored each on the core path, or says why it cannot be.
+
+- `sim_duck --no-truth` and `--rtf-low`: restored. The installation entry has `referee`
+  (`{"truth": false, "rtf_low": 1.5}`): the host service starts `lab-nav-server` with
+  `--no-truth` (the same duck host with no truth port, `navapi.blind`) and `--rtf-low`. Machine
+  policy, like `takeover`: an operator on a slow machine sets `rtf_low`, a rehearsal of the
+  real robot's blind path sets `truth: false`. The test brings the stack up with the entry
+  (`Stack(entry={"referee": ...})`) and runs the old scenarios (`notruth`: the calibration with
+  the tape, the unenforced guardrails, the robot's own drop check; `rtflow`).
+- The gate's jsonl log check: restored. The host service starts `lab-gate` with `--log
+  <entry folder>/gate.jsonl`; `sim_duck` reads it at the end ("the other-doors watch fired
+  nothing").
+- The in-process event bus check: it reads `/events/recent` over HTTP, which is what a client
+  sees (the `--profile` alarm-feed check does).
+- The simfirst stand-ins: the rule is not testable live through the core path, for this reason.
+  The stand-in was a robot file `duck-standin` (`robot: duck`, the fake adapter with
+  `allow_real_runs`) beside the simulated duck. A robot that has installation entries must have
+  no robot file (`environments.robot_configs`: "a robot file points at a robot that has
+  entries", ADR-0040 decision 4), and `allow_real_runs` is the robot file's key, so
+  `real_run_refusal` ends any run on target `real` before the rehearsal is looked at. The rule
+  (refused before a rehearsal, allowed after, refused again when the goal is edited, the
+  simulated robot cannot rehearse itself) stays in `tests/test_sim_first.py`, in `make
+  test-control`, with the fake robot. The live parts that remain are in `sim_duck`'s `clock`
+  scenario: the flagged goal runs in the simulator and ends as expected, with its clock, and
+  the duck's own run on target `real` is refused.
+- `sim_nxt`: restored "the Observatory serves this test's data folder" (its health names the
+  folder, and the session's run is a directory of it) and the engine name in the link detail
+  (Mission Control's `GET /robots/{id}/facts`: `simulated`, engine `mujoco`, `link_detail`
+  "mujoco simulator, world apartment").
+- `test_floor_plan_sim`: the runner's truth guard cannot be imported (a test of Mission Control
+  imports only `runfile` and `observatory`), so its two rules are computed from the scene and the
+  profile in the test: no point of the truth's track within the footprint radius of a box the
+  robot could touch, and none within the drop margin of the stairs. The "navigator is up",
+  "simulator stands at the start" and "Mission Control sees the NXT online" checks are the
+  bring-up's and the placement stage's now.
 - `lab-challenge` at `0bdac141` passes neither state folder nor port to duck-sim, so the baseline
   run stopped the operator's own duck simulator on port 7801 (its `body_server` and daemons; the
   `mapd` that survived is not mine). The baseline script sets `DUCK_SIM_STATE` and

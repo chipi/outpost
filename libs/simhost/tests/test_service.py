@@ -299,6 +299,9 @@ tj = types.SimpleNamespace(state=tmp / "tk-state", entry=Environment("r1", "mujo
 names = drivers._takeover_file(tj)
 check("the entry's takeover names are written one per line where the gate reads them",
       names == tmp / "tk-state" / "takeover.txt" and names.read_text().split() == ["operator-laptop", "phone"], names)
+check("an entry's referee settings are the referee's flags: rtf_low and, for truth false, --no-truth; none for an entry with none",
+      drivers._referee_args(Environment("r1", "mujoco", "http://127.0.0.1:8050", referee={"rtf_low": 1.5, "truth": False})) == ["--rtf-low", "1.5", "--no-truth"]
+      and drivers._referee_args(Environment("r1", "mujoco", "http://127.0.0.1:8050")) == [], "")
 check("an entry with no takeover names gives no file: nobody may take the lock",
       drivers._takeover_file(types.SimpleNamespace(state=tmp / "tk2", entry=Environment("r1", "mujoco", "http://127.0.0.1:8050"))) is None)
 

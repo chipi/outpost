@@ -122,6 +122,9 @@ def session(s: Stack) -> None:
           (r["online"], (r.get("profile") or {}).get("robot"), (r.get("profile") or {}).get("variant")))
     check("nxt-web runs in the simulator (Mission Control's link says `sim`), and not as a real run",
           status().get("link") == "sim" and robot()["real"] is False, (status().get("link"), robot().get("real")))
+    interface = (s.j("GET", f"/robots/{rid}/facts", None).get("facts") or {}).get("interface") or {}
+    check(f"nxt-web runs on the {ENGINE} engine the host kind names: Mission Control's facts say simulated by it, and the link detail says so",
+          interface.get("simulated") is True and interface.get("engine") == ENGINE and f"{ENGINE} simulator" in str(interface.get("link_detail")), interface)
     check("free, and the facts line has a real range: the north wall is about 0.84 m ahead of the sensor",
           wait_for(lambda: 0.5 < ((status().get("sensors") or {}).get("ultrasonic") or {}).get("range_m", 0) < 1.1, 5) and robot()["lock"]["holder"] is None,
           status().get("sensors"))
@@ -280,6 +283,9 @@ def session(s: Stack) -> None:
             got = s.observatory("/runs?robot=nxt")[1]
             return [r["key"] if "key" in r else f"{r.get('robot')}/{r.get('scene')}/{r.get('name') or r.get('run')}" for r in (got.get("runs") if isinstance(got, dict) else got) or []]
 
+        health = s.observatory("/health")[1]
+        check("the Observatory serves the data folder this test's nxt-web recorded into: its health names it, and the session's run is a directory of it",
+              str(health.get("data") or health.get("data_dir") or "") == str(s.data) and (s.data / "runs" / key).is_dir(), (health, s.data / "runs" / key))
         wait_for(lambda: all(k in names() for k in runs.values()), 20, 1.0)
         listed = names()
         check("every session left a run of the apartment, listed by the Observatory", bool(runs) and all(k in listed for k in runs.values()), (listed, runs))

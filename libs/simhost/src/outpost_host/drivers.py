@@ -224,7 +224,7 @@ class Pollen:
             names = _takeover_file(job)
             start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "lab-gate")), "--robot", job.robot,
                           "--listen", str(gate), "--upstream", str(K.require_socket(host, "robot"))]
-                         + (["--takeover-names", str(names)] if names else []), job.state, "lab-gate")
+                         + (["--takeover-names", str(names)] if names else []) + ["--log", str(job.state / "gate.jsonl")], job.state, "lab-gate")
             end = time.monotonic() + 30
             while not gate.exists():
                 if time.monotonic() > end:
@@ -265,6 +265,12 @@ class Pollen:
                 "is another pose (a scene alone restarts it)")
 
 
+def _referee_args(entry) -> list:
+    """The entry's `referee` settings as the referee's own flags: `rtf_low` (the factor under which a run has no verdict), `truth: false` (no truth read, as on a real robot)."""
+    ref = getattr(entry, "referee", None) or {}
+    return (["--rtf-low", str(ref["rtf_low"])] if "rtf_low" in ref else []) + (["--no-truth"] if ref.get("truth") is False else [])
+
+
 class Referee:
     """`lab-nav-server` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the generated host file."""
 
@@ -291,7 +297,7 @@ class Referee:
         proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--data", str(inst.data),
                              "--out", str(job.state / "nav"), "--scene", scene_id]
                             + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
-                            + (["--host-service", self.host_url] if self.host_url else []),
+                            + (["--host-service", self.host_url] if self.host_url else []) + _referee_args(job.entry),
                             job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source),
                                                           **({TOKEN_ENV: os.environ[TOKEN_ENV]} if os.environ.get(TOKEN_ENV) else {})})
         host, _, port = address.rpartition(":")
