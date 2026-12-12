@@ -217,6 +217,59 @@ The proposed API changes:
 - `environments` also gives each up entry's truth address. The course reads the truth there with
   the library's readers.
 
+### Amendment 2 (proposed, 2026-12-12; waiting for the operator)
+
+The advisor's review at the first check-in (c7edf8d3) found that C2 built two parts of decision 10
+differently from what it says, and that C1's test fixed three choices this ADR leaves open.
+
+**Decision 10, built as written (no change to the decision):**
+
+- **The NXT's truth port is read-only.** C2 left the NXT's truth on nxt-web's HTTP port, which
+  also serves `/api/drive`, `/api/fire` and `/api/lock` (`apps/nxt-web/src/nxt_lab/web.py:44`).
+  `truth_connections` counts a navigator's connection to it, so the truth rule holds, but the
+  port is not "one truth port of the same shape". nxt-web `--sim` serves `/api/sim/truth` and
+  `/api/sim/geometry` on a port of its own, as `apps/ev3-gate/ev3_sim.py` does.
+- **The adapter is configured by what the gate reports.** C2 reads `gate_program` from the robot
+  file (`apps/mission-control/src/mission_control/lego.py:315-318`), and C5 removes robot files.
+  The adapter takes the program from the gate's `hello` name (`nxt-web`, `ev3-gate`).
+- **The wait for the start pose is the gate program's, not one for both.** C2 gave the NXT the
+  EV3's 60 s and 3 mm, where it had 15 s and 1 mm (`libs/simhost/src/outpost_host/mujoco.py:26-27`).
+  Each gate program keeps its own, and the NXT's facts no longer list a gyro.
+
+**Changes to the decision (proposed):**
+
+1. **The installation entry per robot and environment** (decision 11, ADR-0041 decision 9). C1
+   writes an installation with no such entry, but expects the host service to know the scene, the
+   spawn pose and the gate. The entry is:
+
+   ```json
+   {"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050",
+    "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}
+   ```
+
+   The host service reads the entries for its own machine. Mission Control reads `host` to know
+   whom to ask. The gate program is in the robot's `robot.json`, not here: it is what the robot
+   is, not where it runs.
+2. **A refused placement is a run state, not an HTTP error.** C1 expects the duck's
+   `cannot_place` as a 4xx on `POST /goal-runs`. Under decision 3, placing happens after the run is
+   inserted `queued`, so the refusal arrives as the run turning `refused` with reason
+   `cannot_place`. One shape for every placement failure; Mission Control never needs to know the
+   kind.
+3. **The placement is recorded in the run.** C1 reads the first truth after the run leaves
+   `queued`, by when the robot may have moved (6 cm at 0.3 m/s in one 0.2 s poll). The referee's
+   `placement` gains `truth_pose`: the simulator's truth read once the restart has settled and
+   before `goal.start`. The referee may read the truth; `truth_connections` counts only the
+   navigator's connections. Mission Control copies `placement` into the goal run. C1 checks
+   `placement.truth_pose` against the start within 0.05 m.
+
+**Not in this amendment, recorded in the macro plan's tracker:**
+
+- the robot file's speeds that override the profile (`apps/mission-control/robots.ev3-mujoco/ev3-mj-1.json`,
+  `lego.py:333-334`; rule 1), and the EV3's gate address that cannot come from the installation
+  (`lego.py:64`): both go with the robot files in C5;
+- the gate programs as one component and the MuJoCo world as a library (consolidations 2 and 6),
+  which the macro plan put in C2 and C2 did not do.
+
 ## Consequences
 
 ### Positive
