@@ -1,4 +1,4 @@
-"""C1 of docs/wip/CORE-PATH-PLAN.md (ADR-0040 decision 11 and amendment 1): the core path, shaped like an operator's session, over HTTP only.
+"""C1 of docs/wip/CORE-PATH-PLAN.md (ADR-0040 decision 11 and amendments 1 and 2): the core path, shaped like an operator's session, over HTTP only.
 
     make test-core-path ROBOT=nxt-shooterbot ENV=mujoco        (under the simulator lock; NOT in ci-fast or ci)
     cd apps/mission-control && uv run python tests/test_core_path.py --robot nxt-shooterbot --env mujoco [--keep]
@@ -6,20 +6,25 @@
 It is committed failing: nothing yet serves the host service (`outpost-host serve`), so stage 1 cannot proceed. The stages run in order and the first
 that cannot proceed stops the session with its reason:
   1. Inputs: a scratch installation (this machine's is never read) naming the robot, the data, the index, the state, the Observatory and, in the new key
-     `hosts`, the host service; started as processes: `outpost-host serve`, `mission-control serve`, `observatory serve`. Nothing else is started: no gate,
+     `environments`, the entry per robot and environment (amendment 2, change 1: `robot`, `environment`, `host`, `scene`, `spawn`); started as processes: `outpost-host serve`, `mission-control serve`, `observatory serve`. Nothing else is started: no gate,
      connector, referee or simulator, and no host file is written. This module imports none of outpost_host, outpost_runner, outpost_connect, duck, nxt_lab.
   2. Bring-up: Mission Control lists the robot's environments (from the host service); asking for one brings it up and Mission Control reports `up`.
-  3. Placement: a goal with a start_pose that is not the spawn. NXT/EV3 on MuJoCo: the first truth pose is the start (0.05 m). The duck on Pollen's:
-     refused `cannot_place`.
+  3. Placement: a goal with a start_pose that is not the spawn (the installation entry's). NXT/EV3 on MuJoCo: the goal run's `placement.truth_pose`
+     (the simulator's truth read by the referee once the restart settled, amendment 2, change 3) is the start within 0.05 m. The duck on Pollen's: the
+     run turns `refused`, reason `cannot_place` (change 2).
   4. The run: ends, and the Observatory's API lists it with a verdict.
   5. Down: the host service's `/down`; its `/status` says the robot is `down`.
 
 Interfaces this test fixes that the plan left open (the implementation must meet them or the plan and this test change together):
+  - The installation's `environments`: a list of {"robot", "environment", "host": the host service's URL, "scene", "spawn": [x, y, yaw]}, as ADR-0040
+    amendment 2 gives it; the host service reads its machine's entries, Mission Control reads `host` to know whom to ask. The key is a list of entries
+    beside `robots`, as the installation's other collections are plural top-level keys; the spawn the test uses is read from it.
   - Mission Control: GET {API}/robots/{robot}/environments -> {"ok": true, "environments": [{"environment": "mujoco", "up": bool, ...}]};
     POST {API}/robots/{robot}/environment {"environment": E} -> 2xx at once; {API} is /api/v1 as Mission Control's other routes.
-  - Host service GET /environments -> {"environments": [{"robot": R, "environment": E, "up": bool, "truth": "http://host:port/..."}]} ("truth": the
-    address to GET for the simulator's pose, {"pose": [x, y, yaw]} as nxt-web's /api/sim/truth answers); GET /status -> {"robots": {R: {"state": ...}}}.
-  - A refused placement is Mission Control's error body {"ok": false, "error": {"code": "cannot_place"}} on POST /goal-runs.
+  - Host service GET /environments -> {"environments": [{"robot": R, "environment": E, "up": bool, ...}]}; GET /status -> {"robots": {R: {"state": ...}}}.
+  - POST {API}/goal-runs with a start_pose -> 201 and the run, `queued`, always. A refused placement is the run turning `refused` with reason
+    `cannot_place` (GET {API}/goal-runs/{id}: {"run": {"state", "reason", "placement", ...}}), not an HTTP error: one shape for every placement failure.
+  - The goal run's `placement` carries `truth_pose` [x, y, yaw]: the simulator's truth once the restart settled, before the goal started.
   - Mission Control and the Observatory are started with --robots <empty scratch folder> and --data/--state flags as their commands take them today;
     the robot's entry comes from the installation (OUTPOST_INSTALLATION)."""
 
@@ -47,7 +52,8 @@ FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck"
 API = "/api/v1"
 HOST_ADDRESS = "127.0.0.1:8050"
 HOST = "http://" + HOST_ADDRESS
-SPAWN = (0.0, 2.3, math.pi / 2)
+SCENE = "scenes/apartment/scene.json"
+SPAWN: tuple = ()           # read from the installation's entry for ROBOT and ENV once it is written (stage_inputs)
 START = (-0.4, 2.3, math.pi / 2)
 GOAL = (1.0, 2.0)
 PLACED_WITHIN_M = 0.05
@@ -140,16 +146,6 @@ def imports_of(path: Path) -> set:
     return found
 
 
-def host_entry() -> dict | None:
-    st, body = call("GET", HOST + "/environments")
-    if st != 200:
-        return None
-    for e in body.get("environments", []):
-        if e.get("robot") == ROBOT and e.get("environment") == ENV:
-            return e
-    return None
-
-
 def stage_inputs(tmp: Path, mc_url: str, obs_url: str) -> None:
     mine = imports_of(Path(__file__))
     check("1. this test imports none of outpost_host, outpost_runner, outpost_connect, duck, nxt_lab", not (mine & set(FORBIDDEN_IMPORTS)), sorted(mine & set(FORBIDDEN_IMPORTS)))
@@ -161,8 +157,11 @@ def stage_inputs(tmp: Path, mc_url: str, obs_url: str) -> None:
     installed = tmp / "installation.json"
     installed.write_text(json.dumps({
         "installation": 1, "data": str(data), "index": str(state / "index.sqlite"), "state": str(state), "observatory": obs_url,
-        "hosts": [HOST],
+        "environments": [{"robot": ROBOT, "environment": ENV, "host": HOST, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708]}],
         "robots": {ROBOT: {"registration": str(REPO / "robots" / ROBOT / "registration.json")}}}))
+    global SPAWN
+    entry = next(e for e in json.loads(installed.read_text())["environments"] if (e["robot"], e["environment"]) == (ROBOT, ENV))
+    SPAWN = tuple(entry["spawn"])
     env = dict(os.environ, OUTPOST_INSTALLATION=str(installed))
     uv = ["uv", "run", "--frozen", "--project"]
     mc_port, obs_port = mc_url.rpartition(":")[2], obs_url.rpartition(":")[2]
@@ -201,40 +200,36 @@ def stage_bring_up(mc_url: str) -> None:
         raise Stop("the environment did not come up")
 
 
-def truth_pose(address: str):
-    st, body = call("GET", address, timeout=5.0)
-    pose = body.get("pose") if st == 200 else None
-    return tuple(pose) if pose else None
+def run_of(mc_url: str, run_id) -> dict:
+    return call("GET", f"{mc_url}{API}/goal-runs/{run_id}")[1].get("run") or {}
 
 
-def stage_place(mc_url: str) -> str | None:
+def stage_place(mc_url: str) -> str:
     goal = {"kind": "point", "params": {"x": GOAL[0], "y": GOAL[1]}, "done_when": {"within_s": RUN_WITHIN_S}}
     request = {"goal": goal, "robots": [ROBOT], "start_pose": list(START), "map_mode": "scene"}
     if ENV == "pollen":
         far = [SPAWN[0] + 0.5, SPAWN[1], SPAWN[2]]
         st, body = call("POST", f"{mc_url}{API}/goal-runs", dict(request, start_pose=far))
-        code = (body.get("error") or {}).get("code")
-        check("3. a start pose 0.5 m from the spawn is refused cannot_place", code == "cannot_place", (st, body))
-        if code != "cannot_place":
-            raise Stop("the duck's goal was not refused as cannot_place")
-        return None
-    entry = host_entry()
-    address = (entry or {}).get("truth")
-    check("3. the host service gives the up environment's truth address", bool(address), entry)
-    if not address:
-        raise Stop("no truth address in the host service's environments")
-    before = truth_pose(address)
-    check("3. the simulator stands at its spawn before the goal (0.05 m)", before is not None and math.dist(before[:2], SPAWN[:2]) < PLACED_WITHIN_M, before)
+        run = (body or {}).get("run") or {}
+        check("3. a goal whose start pose is 0.5 m from the spawn is accepted: the refusal is the run's state", st == 201 and "id" in run, (st, body))
+        if st != 201 or "id" not in run:
+            raise Stop(f"the duck's goal was not accepted as a run: {body}")
+        refused = wait_for(lambda: run_of(mc_url, run["id"]).get("state") == "refused" and run_of(mc_url, run["id"]), 120, 0.5)
+        check("3. the run turns refused with reason cannot_place", bool(refused) and "cannot_place" in str(refused.get("reason")),
+              refused or run_of(mc_url, run["id"]))
+        if not refused or "cannot_place" not in str(refused.get("reason")):
+            raise Stop("the duck's goal run was not refused as cannot_place")
+        return str(run["id"])
     st, body = call("POST", f"{mc_url}{API}/goal-runs", request)
     run = (body or {}).get("run") or {}
     check("3. the goal with a start_pose is accepted", st == 201 and "id" in run, (st, body))
     if st != 201 or "id" not in run:
         raise Stop(f"the goal was refused: {body}")
-    state_of = lambda: (call("GET", f"{mc_url}{API}/goal-runs/{run['id']}")[1].get("run") or {}).get("state")
-    first = wait_for(lambda: state_of() not in (None, "queued") and (truth_pose(address) or None), 120, 0.2)
-    check(f"3. the first truth pose once the run leaves queued is the start {START[:2]} within {PLACED_WITHIN_M} m", bool(first) and math.dist(first[:2], START[:2]) < PLACED_WITHIN_M,
-          (first, f"{math.dist(first[:2], START[:2]):.2f} m off" if first else None))
-    if not first or math.dist(first[:2], START[:2]) >= PLACED_WITHIN_M:
+    placed = wait_for(lambda: (run_of(mc_url, run["id"]).get("placement") or {}).get("truth_pose"), 120, 0.5)
+    off = math.dist(placed[:2], START[:2]) if placed else None
+    check(f"3. the goal run's placement.truth_pose is the start {START[:2]} within {PLACED_WITHIN_M} m", bool(placed) and off < PLACED_WITHIN_M,
+          (placed, f"{off:.2f} m off" if placed else run_of(mc_url, run["id"])))
+    if not placed or off >= PLACED_WITHIN_M:
         raise Stop("the simulator was not placed at the goal's start")
     return str(run["id"])
 
@@ -274,7 +269,7 @@ def main() -> None:
         stage_inputs(tmp, mc_url, obs_url)
         stage_bring_up(mc_url)
         run_id = stage_place(mc_url)
-        if run_id is not None:
+        if ENV != "pollen":
             stage_run(mc_url, obs_url, run_id)
         stage_down()
     except Stop as why:
