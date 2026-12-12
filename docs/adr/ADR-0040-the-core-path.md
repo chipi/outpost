@@ -217,7 +217,7 @@ The proposed API changes:
 - `environments` also gives each up entry's truth address. The course reads the truth there with
   the library's readers.
 
-### Amendment 2 (proposed, 2026-12-12; waiting for the operator)
+### Amendment 2 (accepted by the operator, 2026-12-12)
 
 The advisor's review at the first check-in (c7edf8d3) found that C2 built two parts of decision 10
 differently from what it says, and that C1's test fixed three choices this ADR leaves open.
@@ -236,7 +236,7 @@ differently from what it says, and that C1's test fixed three choices this ADR l
   EV3's 60 s and 3 mm, where it had 15 s and 1 mm (`libs/simhost/src/outpost_host/mujoco.py:26-27`).
   Each gate program keeps its own, and the NXT's facts no longer list a gyro.
 
-**Changes to the decision (proposed):**
+**Changes to the decision:**
 
 1. **The installation entry per robot and environment** (decision 11, ADR-0041 decision 9). C1
    writes an installation with no such entry, but expects the host service to know the scene, the
