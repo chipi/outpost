@@ -25,14 +25,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish, installation_file
-
-from outpost_runner.gate import Proxy
-import outpost_host
+from common import GateProcess, check, finish, installation_file
+from corepath import body_pose
 from runfile.profilestore import Store
-from runfile.profile import open_methods
-
-DUCK_READS = open_methods(Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json")   # the duck's own reads, from its profile (RFC-0033 gap 5)
 
 REPO = Path(__file__).resolve().parents[3]
 REAL_DATA = Path("/work/robotics-lab/data")
@@ -103,15 +98,19 @@ installation_file(ROOT / "installation.json", {"duck": {"registration": str(DUCK
                                                          "profile": str(STORE / "duck")}}, state=str(ROOT / "state"), observatory=VIEWER)
 os.environ["OUTPOST_INSTALLATION"] = str(ROOT / "installation.json")       # the runner finds the duck and its version store by it, as the container does
 
-# --- the simulator, the gate, the navigator (as sim_duck.py) ----------------------------------------------------------------------------
-HOST = outpost_host.load()
+# --- the simulator, the gate, the navigator: programs, as an operator starts them (ADR-0040 decision 7; no import of the runner or the host library) -----------------
+# This one test still starts them itself, not through the host service: the deployed Mission Control reaches the duck's gate through a mounted folder named by the
+# installation's `robots.duck.gate`, and the host service's gate socket is in its own state folder, which scripts/deploy.py does not mount. A gap of the deployment
+# (CORE-PATH-PLAN.md, "C6 as built"); and it is not run in this session (Docker is the operator's).
+HOST = json.loads(Path(os.environ.get("ROBOTICS_LAB_HOST") or Path.home() / ".config" / "outpost" / "host.json").read_text())
+SIM_STATE = Path(HOST["state"]).expanduser()
 print("resetting the simulator (robots/duck/sim/reset_sim.py) ...", flush=True)
 subprocess.run([str(REPO / "robots" / "duck" / ".venv" / "bin" / "python"), "sim/reset_sim.py"], cwd=REPO / "robots" / "duck", check=True, timeout=400)
-body = outpost_host.truth_reader(HOST)
-proxy = Proxy(GATE, outpost_host.socket(HOST, "robot"), open_methods=DUCK_READS, log=ROOT / "gate.jsonl", lease_s=20.0, takeover_names={"operator-laptop"})
+TRUTH = ("127.0.0.1", int(HOST["truth_port"]))
+proxy = GateProcess(GATE, SIM_STATE / f"{HOST['robot']}.sock", log=ROOT / "gate.jsonl", lease_s=20.0, takeover_names={"operator-laptop"})
 proxy.start()
 navlog = open(ROOT / "nav-server.log", "w")
-nav = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--listen", f"127.0.0.1:{NAV_PORT}", "--robot-socket", str(GATE),
+nav = subprocess.Popen([str(REPO / "libs" / "runner" / ".venv" / "bin" / "lab-nav-server"), "--listen", f"127.0.0.1:{NAV_PORT}", "--robot-socket", str(GATE),
                         "--data", str(ROOT / "data"), "--out", str(ROOT / "nav"), "--scene", "apartment"], stdout=navlog, stderr=subprocess.STDOUT)
 try:
     check("lab-nav-server is up", wait_for(lambda: "lab-nav-server" in (ROOT / "nav-server.log").read_text(), 60, 0.2) is not None)
@@ -160,7 +159,7 @@ try:
     print(page.stdout[-3000:], page.stderr[-800:])
     goal = next((json.loads(line[5:]) for line in page.stdout.splitlines() if line.startswith("GOAL ")), {})
     check("the page's goal ends reached, and the page logged no error", page.returncode == 0 and goal.get("state") == "reached", goal)
-    pose = body.pose()
+    pose = body_pose(TRUTH)
     check("the simulator's truth agrees: the duck stands within 0.5 m of (1.5, 0.5)", math.dist(pose[:2], (1.5, 0.5)) < 0.5, pose)
     key = goal.get("key")
     run_dir = ROOT / "data" / "runs" / (key or "none")

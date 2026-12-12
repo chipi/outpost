@@ -21,9 +21,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish, installation_file
+from common import GateProcess, check, finish, installation_file
 
-from outpost_runner.gate import Proxy
 from mission_control.api import serve
 from mission_control.core import MissionControl
 from mission_control.robots import ConfigError, RobotConfig
@@ -256,7 +255,7 @@ atexit.register(shutil.rmtree, tmp, True)
 BARE = installation_file(tmp / "bare-installation.json")
 os.environ[installation.ENV] = str(BARE)
 robotd = StubRobotd(tmp / "robotd.sock")
-proxy = Proxy(tmp / "gate.sock", tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gate.jsonl", lease_s=10.0)
+proxy = GateProcess(tmp / "gate.sock", tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gate.jsonl", lease_s=10.0)
 proxy.start()
 nav = StubNav()
 
@@ -879,7 +878,7 @@ def gone_robot():
 why = wait_for(lambda: gone_robot().get("offline_reason"), 10)
 check("must fail: Mission Control starts with the duck's gate socket missing, and the robot is offline with the reason (not an exit)",
       gone_robot()["online"] is False and bool(why) and str(GONE) in why, why)
-gone_proxy = Proxy(GONE, tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gone-gate.jsonl", lease_s=10.0)
+gone_proxy = GateProcess(GONE, tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gone-gate.jsonl", lease_s=10.0)
 gone_proxy.start()
 check("must fail: the gate socket appears, and the robot comes online with no reason", wait_for(lambda: gone_robot()["online"], 20) and "offline_reason" not in gone_robot(), gone_robot())
 
@@ -909,7 +908,7 @@ held = gone_call("POST", "/robots/duck-gone/lock", {"client": "script"})["lock"]
 check("a client takes the lease on its own connection", held["lease_id"] is not None and gone_robot()["lock"]["holder"] == "script", held)
 gone_proxy.stop()
 check("the gate is gone: the robot is offline", wait_for(lambda: gone_robot()["online"] is False, 20), gone_robot().get("online"))
-gone_proxy = Proxy(GONE, tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gone-gate-2.jsonl", lease_s=10.0)
+gone_proxy = GateProcess(GONE, tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gone-gate-2.jsonl", lease_s=10.0)
 gone_proxy.start()
 check("the gate is back: the robot is online and nobody holds the lease", wait_for(lambda: gone_robot()["online"], 20) and gone_robot()["lock"]["holder"] is None, gone_robot())
 after = gone_call("POST", "/robots/duck-gone/drive", {"vx": 0.2, "vyaw": 0.0, "session": held["session"]})

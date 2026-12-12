@@ -13,21 +13,13 @@ dependencies = [
 ]
 
 # No robot's package (phase 5 step 1, the operator's decision a): a robot is found by its registration file, named in the installation
-# file. The tests drive the real gate proxy and the simulator's host, so the runner and the host library are theirs only.
-[dependency-groups]
-dev = [
-    "outpost-runner",
-    "outpost-host",
-]
+# file. The tests reach a simulated robot through the host service and Mission Control's HTTP API (ADR-0040 decision 7): no runner, no host library.
 
 # The gate (RFC-0017) and mission planning (RFC-0030) are libraries (libs/gate, libs/missions), path sources like the run format, so there is one copy of the rules.
 [tool.uv.sources]
-outpost-runner = { path = "../../libs/runner", editable = true }
 robotgate = { path = "../../libs/gate", editable = true }
 missions = { path = "../../libs/missions", editable = true }
 runfile = { path = "../../libs/runfile", editable = true }
-outpost-host = { path = "../../libs/simhost", editable = true }
-worldmodel = { path = "../../libs/worldmodel", editable = true }
 
 [project.scripts]
 mission-control = "mission_control.cli:main"

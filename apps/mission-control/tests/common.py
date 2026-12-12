@@ -3,7 +3,11 @@ on them. Nothing here touches a real robot or the simulator."""
 
 import copy
 import json
+import os
+import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 from mission_control.core import MissionControl, TICK_S
@@ -22,6 +26,48 @@ def installation_file(path: Path, robots: dict | None = None, **top) -> Path:
         rs.setdefault(name, {}).update(extra)
     path.write_text(json.dumps({"installation": 1, **top, "robots": rs}))
     return path
+
+
+class GateProcess:
+    """The duck's gate as the program an operator starts (`lab-gate`, libs/runner), in front of a stand-in robotd's socket, for the adapter tests (ADR-0040 decision 7: Mission
+    Control's tests import nothing of the runner). The arguments are the old in-process `Proxy`'s so a test changes one line: the gate reads the duck's own open methods from its
+    profile (`open_methods` is ignored here), `takeover_names` is written to a file for `--takeover-names`, `log` and `lease_s` are flags."""
+
+    PROGRAM = Path(__file__).resolve().parents[3] / "libs" / "runner" / ".venv" / "bin" / "lab-gate"
+
+    def __init__(self, listen: Path, upstream: Path, open_methods=None, takeover_names=(), log: Path | None = None, lease_s: float = 10.0):
+        self.listen, self.upstream, self.log, self.lease_s, self.names = Path(listen), Path(upstream), log, lease_s, sorted(takeover_names)
+        self.proc = None
+
+    def start(self) -> None:
+        if not self.PROGRAM.is_file():
+            raise SystemExit(f"FAIL {self.PROGRAM} is not there: make libs-sync builds it")
+        folder = self.listen.parent
+        installed = installation_file(folder / f"{self.listen.stem}-installation.json")
+        argv = [str(self.PROGRAM), "--robot", "duck", "--listen", str(self.listen), "--upstream", str(self.upstream), "--lease-s", str(self.lease_s)]
+        if self.log is not None:
+            argv += ["--log", str(self.log)]
+        if self.names:
+            names = folder / f"{self.listen.stem}-takeover.txt"
+            names.write_text("\n".join(self.names) + "\n")
+            argv += ["--takeover-names", str(names)]
+        self.listen.unlink(missing_ok=True)
+        out = open(folder / f"{self.listen.stem}-gate.log", "w")
+        self.proc = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=dict(os.environ, OUTPOST_INSTALLATION=str(installed)))
+        end = time.monotonic() + 30
+        while not self.listen.exists():
+            if self.proc.poll() is not None or time.monotonic() > end:
+                raise RuntimeError(f"lab-gate did not listen on {self.listen}: {(folder / f'{self.listen.stem}-gate.log').read_text()[-400:]}")
+            time.sleep(0.05)
+
+    def stop(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+            try:
+                self.proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+        self.proc = None
 
 
 def pointer(robot: str, rid: str, label: str, **adapter) -> dict:

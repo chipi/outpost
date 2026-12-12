@@ -97,7 +97,7 @@ ALLOWED = {
 # tests, probes and perf scripts of a project also drive neighbours: Chromium through the Observatory's shots, a run's writer
 TESTS_EXTRA = {
     "observatory": set(),
-    "mission_control": {"runfile", "observatory", "duck", "duck_nav", "outpost_runner", "worldmodel", "outpost_host"},
+    "mission_control": {"runfile", "observatory"},
     "nxt_lab": {"observatory"},
     "duck": set(),
 }

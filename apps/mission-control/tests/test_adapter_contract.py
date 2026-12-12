@@ -22,9 +22,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from common import FAKE_FILE, Clock, check, finish, installation_file
+from common import GateProcess, FAKE_FILE, Clock, check, finish, installation_file
 
-from outpost_runner.gate import Proxy
 from mission_control.core import MissionControl
 from mission_control.errors import ApiError
 from mission_control.robots import GatedAdapter, RobotAdapter, RobotConfig
@@ -140,10 +139,10 @@ def fake_mc(answers: bool) -> MissionControl:
 
 
 robotd = StubRobotd(tmp / "robotd.sock")
-proxy = Proxy(tmp / "gate.sock", tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gate.jsonl", lease_s=10.0)
+proxy = GateProcess(tmp / "gate.sock", tmp / "robotd.sock", open_methods=DUCK_READS, takeover_names={"operator-laptop"}, log=tmp / "gate.jsonl", lease_s=10.0)
 proxy.start()
 deaf_robotd = StubRobotd(tmp / "deaf-robotd.sock", hangup=True)
-deaf = Proxy(tmp / "deaf-gate.sock", tmp / "deaf-robotd.sock", open_methods=DUCK_READS, log=tmp / "deaf-gate.jsonl", lease_s=10.0)
+deaf = GateProcess(tmp / "deaf-gate.sock", tmp / "deaf-robotd.sock", open_methods=DUCK_READS, log=tmp / "deaf-gate.jsonl", lease_s=10.0)
 deaf.start()
 nav = StubNav()
 

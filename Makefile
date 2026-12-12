@@ -144,19 +144,22 @@ OBSERVATORY_PAGE_TESTS   := tests/test_live_page.py tests/test_store_page.py tes
 CONTROL_TESTS       := tests/test_geometry.py tests/test_goals.py tests/test_vocabulary.py tests/test_sites.py tests/test_floor_plan.py tests/test_api_floor_plan.py tests/test_site_maps_migration.py tests/test_fake.py tests/test_core.py tests/test_api.py tests/test_api_site_maps.py tests/test_run_map.py tests/test_placement.py tests/test_mcp.py tests/test_duck_adapter.py tests/test_teams.py tests/test_planner.py tests/test_planning.py tests/test_characterise_missions.py tests/test_tokens.py tests/test_nxt_adapter.py tests/test_ev3_adapter.py tests/test_adapter_contract.py tests/test_nxt_registered.py tests/test_environments.py tests/test_nxt_facts_sim.py tests/test_robotfile.py tests/test_profile_api.py tests/test_calibration_api.py tests/test_sim_first.py tests/test_duck_real.py tests/test_telemetry.py tests/test_telemetry_hook.py tests/test_cancel_unsent.py tests/test_cancel_bounded.py tests/test_tick_stall.py tests/test_ev3_facts_sim.py
 
 .PHONY: test-control test-duck test-observatory test-observatory-pages
-test-control: control-sync nxt-sync libs-sync ## Mission Control against the fake robot: rules, store, core, the HTTP API and its event stream; then the NXT's navigator in nxt-web --sim and the EV3's in the EV3 gate on MuJoCo (RFC-0038 steps 10 and 11), on free loopback ports (no duck, no sim-lock, no robot)
+test-control: control-sync nxt-sync libs-sync ## Mission Control against the fake robot: rules, store, core, the HTTP API and its event stream
 	$(call run_tests,$(CONTROL_DIR),$(CONTROL_TESTS),)
-	@log=$$(mktemp); \
-	  if (cd $(CONTROL_DIR) && uv run --frozen python tests/test_nxt_navigator_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS apps/mission-control/tests/test_nxt_navigator_sim.py"; \
-	  else echo "FAIL apps/mission-control/tests/test_nxt_navigator_sim.py"; cat $$log; rm -f $$log; echo "test-control FAIL"; exit 1; fi; rm -f $$log
-	@log=$$(mktemp); \
-	  if (cd $(CONTROL_DIR) && uv run --frozen python tests/test_ev3_navigator_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS apps/mission-control/tests/test_ev3_navigator_sim.py"; \
-	  else echo "FAIL apps/mission-control/tests/test_ev3_navigator_sim.py"; cat $$log; rm -f $$log; echo "test-control FAIL"; exit 1; fi; rm -f $$log
 	@echo "test-control PASS"
 
+.PHONY: test-runner-sim
+test-runner-sim: libs-sync nxt-sync ## The runner and the NXT's and the EV3's navigators end to end on MuJoCo (RFC-0038 steps 10 and 11): the scene mode and a prior map judged by the simulator's truth, the free box refused, the truth guard, the run read as the Observatory reads it; on free loopback ports, taking the simulator lock itself (outpost_host); the goal as Mission Control sends it is sim-core-goals
+	@for t in test_nxt_navigator_sim test_ev3_navigator_sim; do \
+	  log=$$(mktemp); \
+	  if (cd libs/runner && uv run --frozen python tests/$$t.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/runner/tests/$$t.py"; \
+	  else echo "FAIL libs/runner/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-runner-sim FAIL"; exit 1; fi; rm -f $$log; \
+	done
+	@echo "test-runner-sim PASS"
+
 .PHONY: test-floor-plan-sim
-test-floor-plan-sim: control-sync nxt-sync libs-sync observatory-sync ## RFC-0040 S4's acceptance: the simulated apartment's floor plan imported by hand in the page, a goal planned on it as a prior map in nxt-web --sim (on MuJoCo, which wants the simulator lock: scripts/sim-lock -- make test-floor-plan-sim), the run read in the Observatory
-	@log=$$(mktemp); if (cd $(CONTROL_DIR) && uv run --frozen python tests/test_floor_plan_sim.py) >$$log 2>&1; then cat $$log; rm -f $$log; echo "test-floor-plan-sim PASS"; \
+test-floor-plan-sim: control-sync nxt-sync libs-sync observatory-sync ## RFC-0040 S4's acceptance, on the core path (ADR-0040 decision 7): the host service brings nxt-shooterbot up in mujoco, the simulated apartment's floor plan is imported by hand in the page, a goal is planned on it as a prior map, the run read in the Observatory (MuJoCo, so under the simulator lock, which this target takes)
+	@log=$$(mktemp); if (cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/test_floor_plan_sim.py) >$$log 2>&1; then cat $$log; rm -f $$log; echo "test-floor-plan-sim PASS"; \
 	  else cat $$log; rm -f $$log; echo "test-floor-plan-sim FAIL"; exit 1; fi
 
 .PHONY: telemetry-send-check
@@ -377,7 +380,7 @@ test-control-image: ## Mission Control's image: build it, run it with the fake r
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-sim-lock test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-unit test-ev3 test-duck test-observatory test-control ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-sim-lock test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
 	@echo "ci-fast PASS"
 
 .PHONY: ci
@@ -409,26 +412,30 @@ sim-gate-scenarios: duck-sync ## NOT in CI: RFC-0017 step 3 on the real simulato
 	cd $(DUCK_DIR) && $(SIM_LOCK) -- .venv/bin/python sim/probes/gate_scenarios.py
 
 .PHONY: sim-duck
-sim-duck: control-sync duck-sync ## NOT in CI: Mission Control on the real simulator: the gate, lab-nav-server and the real navigator behind the API, the duck found by its registration file and run by its own environment (resets the simulator, ~10 min; nobody else may use it); ARGS="--only point,cancel" picks scenarios
+sim-duck: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: Mission Control on the real simulator, on the core path (ADR-0040 decision 7): the host service brings the duck up in Pollen's simulator (the gate, lab-nav-server and the real navigator behind the API), a client speaks HTTP to Mission Control and reads the truth at the address the host service gives; a goal placed at the dock restarts the simulator (resets it ~45 s each time, ~15 min; nobody else may use it); ARGS="--only point,cancel" picks scenarios
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_duck.py $(ARGS)
 
 .PHONY: sim-savemap
-sim-savemap: control-sync duck-sync observatory-sync ## NOT in CI: RFC-0040 step S6 on the real simulator: the duck explores, its run's map is saved through Mission Control (read from an Observatory of its own) and a later goal is planned on it as a prior map in the site frame (resets the simulator twice, ~10 min; nobody else may use it)
+sim-savemap: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: RFC-0040 step S6 on the real simulator, on the core path (ADR-0040 decision 7): the host service brings the duck up in Pollen's simulator, the duck explores (the goal placed at the dock restarts the simulator), its run's map is saved through Mission Control (read from the Observatory) and a later goal is planned on it as a prior map in the site frame (restarts the simulator twice, ~10 min; nobody else may use it)
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_savemap.py $(ARGS)
 
 .PHONY: sim-nxt
-sim-nxt: control-sync nxt-sync observatory-sync ## NOT in CI: Mission Control on the NXT simulator (phase 5 item 4d unit D7): simhost starts nxt-web --sim in the apartment, a client drives it by hand through the API, hits a wall, STOP, takeover, deadman, and the run it left opens in the Observatory with the truth (no Pollen, no brick, ~1 min); ARGS="--only wall,stop" picks scenarios
+sim-nxt: control-sync nxt-sync observatory-sync libs-sync ## NOT in CI: Mission Control on the NXT simulator, on the core path (ADR-0040 C6): the host service brings nxt-shooterbot up in mujoco (nxt-web --sim in the apartment), a client drives it by hand through the API, hits a wall, STOP, a takeover refused, the deadman, and the run it left opens in the Observatory with the truth (no Pollen, no brick, ~2 min); ARGS="--only wall,stop" picks scenarios
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_nxt.py $(ARGS)
 
 .PHONY: sim-ev3
-sim-ev3: control-sync nxt-sync ## NOT in CI: Mission Control on the EV3 base in MuJoCo (LEGO-V1 step 2): simhost starts the EV3 gate on a simulated brick (apps/ev3-gate/ev3_sim.py) (host kind mujoco, gate_program ev3-gate), the robot is made in code (C6 moves it to the core path); a client drives it by hand through the API, hits a wall, the deadman, a reset to the start pose (~1 min; needs the LDraw meshes: make ldraw-fetch robots-lego)
+sim-ev3: control-sync nxt-sync ## NOT in CI: Mission Control on the EV3 base in MuJoCo, on the core path (ADR-0040 C6): the host service brings it up (the EV3 gate on a simulated brick, lego-connect), a client drives it by hand through Mission Control's API, hits a wall, the deadman, a reset to the start pose (~1 min; needs the LDraw meshes: make ldraw-fetch robots-lego)
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_ev3.py $(ARGS)
 
 ROBOT := $(or $(strip $(ROBOT)),nxt-shooterbot)
 ENV   := $(or $(strip $(ENV)),mujoco)
 .PHONY: test-core-path
-test-core-path: control-sync observatory-sync ## NOT in CI, FAILING until phase C (ADR-0040 decision 11): the core path as an operator's session over HTTP only: the host service brings ROBOT up in ENV, Mission Control reports it, a goal with a start_pose places the simulator, the run has a verdict in the Observatory, the host service takes it down (ROBOT=nxt-shooterbot ENV=mujoco; the duck: ROBOT=duck ENV=pollen)
+test-core-path: control-sync observatory-sync ## NOT in CI (ADR-0040 decision 11): the core path as an operator's session over HTTP only: the host service brings ROBOT up in ENV, Mission Control reports it, a goal with a start_pose places the simulator, the run has a verdict in the Observatory, the host service takes it down (ROBOT=nxt-shooterbot ENV=mujoco; the duck: ROBOT=duck ENV=pollen)
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/test_core_path.py --robot $(ROBOT) --env $(ENV)
+
+.PHONY: sim-core-goals
+sim-core-goals: control-sync observatory-sync ## NOT in CI: the LEGO robots' goal runs on the core path over HTTP only: a goal with no map is refused with the runner's reason and a placement, map_mode scene runs to reached, judged by the simulator's truth and the Observatory (ROBOT=nxt-shooterbot or ev3-base, ENV=mujoco)
+	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_core_goals.py --robot $(ROBOT) --env $(ENV)
 
 .PHONY: control-run
 control-run: control-sync ## Mission Control on 127.0.0.1:$(CONTROL_PORT) in the foreground with the fake robot (apps/mission-control/robots.example), state in $(CONTROL_STATE)

@@ -211,7 +211,9 @@ class Stack:
             "environments": [entry], **self.top,
             "robots": {self.robot: {"registration": str(REPO / "robots" / self.robot / "registration.json"), **self.extra_robot}}}))
         self.data = data
-        env = dict(os.environ, OUTPOST_INSTALLATION=str(self.installed))
+        # nxt-web (a program the host service starts) records a drive session into $OBSERVATORY_DATA and keeps its config under $NXT_LAB_DATA: both in this scratch folder, never the checkout's
+        (tmp / "nxt-data").mkdir()
+        env = dict(os.environ, OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), NXT_LAB_DATA=str(tmp / "nxt-data"))
         uv = ["uv", "run", "--frozen", "--project"]
         mc_port, obs_port = self.mc.rpartition(":")[2], self.obs.rpartition(":")[2]
         self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", HOST_ADDRESS], env)
