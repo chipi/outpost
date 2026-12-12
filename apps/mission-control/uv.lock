@@ -834,6 +834,12 @@ wheels = [
 name = "outpost-host"
 version = "0.1.0"
 source = { editable = "../../libs/simhost" }
+dependencies = [
+    { name = "runfile" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "runfile", editable = "../../libs/runfile" }]
 
 [[package]]
 name = "outpost-runner"

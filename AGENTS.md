@@ -52,8 +52,8 @@ navigator; they must use the same bring-up and placement, not their own.
   the duck's goal path through Mission Control works (`apps/mission-control/tests/sim_duck.py`), its
   bring-up is a manual sequence.
 - Nothing places a simulated robot at a goal's start: `lab-nav-server` takes the goal's
-  `start_pose` but never resets the simulator there; only a host-file edit and `simhost reset` move
-  the robot.
+  `start_pose` but never resets the simulator there; only a host-file edit and
+  `outpost-host reset` move the robot.
 - The host file is one per machine (`ROBOTICS_LAB_HOST`), so one simulated robot at a time.
 
 The plan to close these: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
@@ -116,7 +116,7 @@ The plan to close these: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.
 | `apps/nxt-web/`, `apps/ev3-gate/` | the LEGO bricks' gates and their MuJoCo simulators |
 | `libs/runfile/` | the run format, profiles, the profile store, the installation file |
 | `libs/runner/` | the navigator server (`lab-nav-server`), the runner's courses, scenario sets |
-| `libs/simhost/` | simulator hosts: one kind per simulator, `simhost reset` |
+| `libs/simhost/` | simulator hosts: one kind per simulator, `outpost-host serve` and `reset` |
 | `libs/navcore/`, `libs/legoconnect/`, `libs/gate/` | the robot-neutral navigator, the LEGO connector, the gate protocol |
 | `libs/missions/`, `libs/worldmodel/`, `libs/web/` | goals and planning, geometry, the shared web pieces |
 | `robots/<robot>/` | the robot library: profile, registration, meshes, models; the duck's own code |

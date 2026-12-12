@@ -66,7 +66,7 @@ The Observatory has no runs until something records one: a run opens from a fold
 
 **The simulated duck** needs Pollen's simulator on the machine, which is not in this repository: set
 the machine up with `scripts/host-setup`, check it with `scripts/host-check`, and name the checkouts
-in a host file (`simhost init`; [RFC-0021](docs/rfc/RFC-0021-sim-host-and-payload.md)). Then
+in a host file (`outpost-host init`; [RFC-0021](docs/rfc/RFC-0021-sim-host-and-payload.md)). Then
 `lab-challenge`, `lab-explore`, `lab-go` and `make sim-duck` run on it. They reset the simulator and
 are not part of CI.
 
@@ -117,7 +117,7 @@ Three kinds of folder (RFC-0018). Every project is its own uv project with its o
 | [apps/observatory/](apps/observatory/) | The Observatory (once called miniview): runs as MCAP, an API with live runs, the workbench pages (`make observatory-up`; [CONTRACT.md](apps/observatory/CONTRACT.md)) |
 | [apps/mission-control/](apps/mission-control/) | Mission Control (RFC-0014): robots, goals, sites and areas behind one API; adapters for a fake robot, the simulated duck (behind `lab-gate` and `lab-nav-server`) and the NXT (`make test-control`, `make control-run`, `make sim-duck`; [CONTRACT.md](apps/mission-control/CONTRACT.md)) |
 | [apps/nxt-web/](apps/nxt-web/) | LEGO Mindstorms NXT 2.0 driven from our own Python code: web UI, NXC programs |
-| [libs/simhost/](libs/simhost/) | The simulator host (RFC-0021): the host file (`simhost init`, `show`, `reset`, `down`), the reset, the truth sampler; standard library only. A machine is set up for it by `scripts/host-setup` and checked by `scripts/host-check` |
+| [libs/simhost/](libs/simhost/) | The simulator host (RFC-0021): the host file (`outpost-host init`, `show`, `reset`, `down`), the reset, the truth sampler; standard library only. A machine is set up for it by `scripts/host-setup` and checked by `scripts/host-check` |
 | [libs/runner/](libs/runner/) | The runner (RFC-0021, RFC-0022), `outpost_runner`: starts a robot's navigator as a payload, evaluates it by the truth, writes the official run; the course and its evaluator, the scores, the simulated camera, the gate proxy; `lab-challenge`, `lab-eval`, `lab-explore`, `lab-go`, `lab-nav-server`, `lab-gate`, `lab-scenarios` (scenario sets for the eval repository: `export`, and `mine`, which turns failed runs into scenarios) (`--robot duck`; the old `duck-*` names work for one release) |
 | [libs/runfile/](libs/runfile/) | The run format: schemas, writer and reader, keys, the truth copy, the importers of a robot's log, the catalog |
 | [libs/gate/](libs/gate/) | The robot gate (RFC-0017), `robotgate`: one driver per robot |

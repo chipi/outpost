@@ -1,0 +1,432 @@
+"""The host service (ADR-0040 decision 11 and amendment 1, ADR-0041): one per machine, which brings a robot up in one of its environments, places
+it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.1:8050). Standard library only, JSON over HTTP.
+
+    GET  /environments   {"environments": [{robot, environment, up, host, scene?, spawn?,  and, when up: gate, truth, referee?, sockets?}]}
+                         this machine's entries of the installation; the addresses are host:port (the gate's and the referee's TCP, the truth's
+                         HTTP), a gate's Unix socket a path, as the process listens (loopback: see "Reach")
+    POST /up             {robot, environment, scene?, profile_version?, referee?}   202 {"state": "starting"}; poll /status
+    POST /down           {robot, force?}                                            202; 409 goal_running while the referee has a goal running
+    POST /place          {robot, start?, scene?, force?}                            202 {"state": "placing"}; 409 as /down; 422 cannot_place
+    GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?}}, "lock": {held, holder}}
+
+`up` and `place` answer at once and work in a thread; `/status` is how a caller waits. `op` is there while a thread works (`down` is one: the state
+stays `up` until it is done). `scene` is the scene's own JSON by content (the service writes the world file under the entry's folder) or the path of
+a scene file; `profile_version` a stored version of the robot's profile (the connector is started with it); `referee: false` brings up the
+simulator, the gate and the connector without a referee (the challenge course is its own). One operation at a time takes the machine's simulator
+lock (outpost_host.lock): the service is one holder of it beside `scripts/sim-lock` and the library's own reset.
+
+Reach: bound to loopback by default. Bound beyond it, the service refuses to start without $OUTPOST_HOST_TOKEN, and `up`, `down` and `place` need
+`Authorization: Bearer <token>`; `environments` and `status` stay open. A token that is set is also required on loopback. The gate, the connector's
+sockets and the referee the service starts listen on loopback in this version, whatever the service is bound to: their reach from another
+machine, and a token for them, are not built.
+
+The simulators, gates and referee are started by `drivers` (outpost_host.drivers) through the host kinds, as programs, never as imports: this module
+holds the state machine, the API and the rules (refusals, the token, the lock), and runs against any driver that has `up`, `place`, `down`.
+On SIGTERM or Ctrl-C the service takes down what it brought up."""
+
+from __future__ import annotations
+
+import hmac
+import ipaddress
+import json
+import os
+import socket
+import threading
+import time
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from outpost_host import lock
+
+DEFAULT_BIND = "127.0.0.1:8050"
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"
+MAX_BODY = 16 << 20           # a scene by content
+STATES = ("down", "starting", "up", "placing", "failed")
+
+
+class Refused(Exception):
+    """An answer that is no: the HTTP status, a code a caller can match, the reason."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+@dataclass
+class Job:
+    """What a driver is given for one robot in one environment."""
+    robot: str
+    environment: str
+    entry: object                       # runfile.installation.Environment
+    installation: object                # runfile.installation.Installation
+    state: Path                         # this entry's own folder: pid files, logs, sockets, the generated host file
+    scene: Path | str | None = None     # the scene file (a path), or a simulator's own scene name
+    spawn: tuple | None = None
+    profile_version: int | None = None
+
+
+@dataclass
+class Running:
+    """What a driver brought up: the addresses a caller reaches, and what the referee and a later place or down need."""
+    addresses: dict                     # gate, truth: host:port (or a socket path); sockets: {name: path}
+    host_file: Path | None = None       # the generated host file the referee reads until C4 changes it (internal, in the entry's folder)
+    lease_socket: Path | None = None    # where the referee takes the robot's lease
+    host: object = None                 # the driver's own handle for place and down
+
+
+@dataclass
+class Slot:
+    state: str = "down"
+    reason: str | None = None
+    environment: str | None = None
+    op: str | None = None
+    job: Job | None = None
+    running: Running | None = None
+    referee: str | None = None          # host:port of the robot's referee, when one was started
+
+
+def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
+    """Whether the referee at host:port reports a goal running (its `runner.status`, last_goal.state). A referee that does not answer is not
+    running one."""
+    host, _, port = address.rpartition(":")
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout) as s:
+            s.settimeout(timeout)
+            s.sendall(b'{"jsonrpc": "2.0", "id": 1, "method": "runner.status", "params": {}}\n')
+            reply = json.loads(s.makefile().readline())
+    except (OSError, ValueError):
+        return False
+    last = ((reply.get("result") or {}).get("last_goal") or {}) if isinstance(reply, dict) else {}
+    return last.get("state") == "running"
+
+
+def is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        pass
+    try:
+        found = {ipaddress.ip_address(i[4][0]).is_loopback for i in socket.getaddrinfo(host, None)}
+    except (OSError, ValueError):
+        return False
+    return found == {True}
+
+
+def split_bind(bind: str) -> tuple:
+    host, _, port = bind.rpartition(":")
+    if not host or not port.isdigit() or not 0 <= int(port) < 65536:
+        raise ValueError(f"--bind must be HOST:PORT, like {DEFAULT_BIND}, not {bind!r}")
+    return host.strip("[]"), int(port)
+
+
+def _need(body: dict, key: str, kind=str):
+    v = body.get(key)
+    if not isinstance(v, kind) or (kind is str and not v):
+        raise Refused(400, "bad_request", f"'{key}' is required: {'a non-empty string' if kind is str else kind.__name__}")
+    return v
+
+
+def _pose(v, key: str) -> tuple:
+    if not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf") for x in v)):
+        raise Refused(400, "bad_request", f"'{key}' must be [x, y, yaw] in metres and radians, not {v!r}")
+    return tuple(float(x) for x in v)
+
+
+class Service:
+    def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
+                 say=lambda m: print(m, flush=True)):
+        """`drivers`: environment name -> a driver (`up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
+        `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all."""
+        self.inst, self.drivers, self.referee, self.ask, self.say = installation, drivers, referee, ask, say
+        self.host, self.port = split_bind(bind)
+        self.token = token or None
+        if not is_loopback(self.host) and not self.token:
+            raise ValueError(f"bound to {self.host}, beyond loopback: set ${TOKEN_ENV} (up, down and place need it) or bind 127.0.0.1")
+        self.slots: dict = {}
+        self._mutex = threading.Lock()
+        self._threads: list = []
+        self.server: ThreadingHTTPServer | None = None
+
+    # -- what this machine's entries are ------------------------------------------------------------------------------------------------------
+
+    def entries(self) -> list:
+        """The installation's entries for this machine: those whose `host` is this service's URL, or all of them when they name one host only."""
+        every = list(self.inst.environments)
+        if len({e.host for e in every}) <= 1:
+            return every
+        return [e for e in every if self._is_me(e.host)]
+
+    def _is_me(self, url: str) -> bool:
+        u = urlsplit(url)
+        port = self.server.server_address[1] if self.server else self.port
+        if (u.port or 80) != port:
+            return False
+        names = {self.host, "localhost", "127.0.0.1", "::1", socket.gethostname()}
+        return self.host in ("0.0.0.0", "::") or (u.hostname or "") in names
+
+    def _entry(self, robot: str, environment: str):
+        for e in self.entries():
+            if (e.robot, e.environment) == (robot, environment):
+                return e
+        raise Refused(404, "no_such_environment", f"this machine has no entry for robot {robot!r} in environment {environment!r} "
+                      f"(its entries: {[f'{e.robot}/{e.environment}' for e in self.entries()] or 'none'})")
+
+    def _state_dir(self, entry) -> Path:
+        state = self.inst.state
+        if state is None:
+            raise Refused(409, "no_state_folder", f"{self.inst.source}: the installation names no `state` folder, where an environment's processes keep their files")
+        return Path(state) / "host" / f"{entry.robot}-{entry.environment}"
+
+    # -- the API ------------------------------------------------------------------------------------------------------------------------------
+
+    def environments(self) -> dict:
+        out = []
+        with self._mutex:
+            for e in self.entries():
+                slot = self.slots.get(e.robot)
+                row = {"robot": e.robot, "environment": e.environment, "up": False, "host": e.host}
+                if e.scene is not None:
+                    row["scene"] = e.scene
+                if e.spawn is not None:
+                    row["spawn"] = list(e.spawn)
+                if slot and slot.state == "up" and slot.environment == e.environment and slot.running is not None:
+                    a = slot.running.addresses
+                    row.update(up=True, **{k: a[k] for k in ("gate", "truth", "sockets") if k in a})
+                    if slot.referee:
+                        row["referee"] = slot.referee
+                out.append(row)
+        return {"environments": out}
+
+    def status(self) -> dict:
+        with self._mutex:
+            robots = {e.robot: {"state": "down"} for e in self.entries()}
+            for name, s in self.slots.items():
+                row = {"state": s.state}
+                if s.reason:
+                    row["reason"] = s.reason
+                if s.environment and s.state != "down":
+                    row["environment"] = s.environment
+                if s.op:
+                    row["op"] = s.op
+                robots[name] = row
+        return {"robots": robots, "lock": lock.status()}
+
+    def up(self, body: dict) -> tuple:
+        robot, env = _need(body, "robot"), _need(body, "environment")
+        entry = self._entry(robot, env)
+        driver = self.drivers.get(env)
+        if driver is None:
+            raise Refused(422, "not_supported", f"no host driver for environment {env!r} on this machine (it has: {sorted(self.drivers) or 'none'})")
+        scene = body.get("scene")
+        if scene is not None and not isinstance(scene, (dict, str)):
+            raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object) or the path of a scene file")
+        version = body.get("profile_version")
+        if version is not None and (not isinstance(version, int) or isinstance(version, bool) or version < 1):
+            raise Refused(400, "bad_request", "'profile_version' must be a stored version number (1 or more)")
+        with_referee = body.get("referee", True)
+        if not isinstance(with_referee, bool):
+            raise Refused(400, "bad_request", "'referee' must be true or false")
+        with self._mutex:
+            slot = self.slots.setdefault(robot, Slot())
+            if slot.op == "up" and slot.environment == env:
+                return 202, {"state": "starting"}
+            if slot.op:
+                raise Refused(409, "busy", f"{robot} is busy ({slot.op}): poll /status")
+            if slot.state == "up" and slot.environment == env:
+                return 200, {"state": "up"}
+            if slot.state in ("up", "placing"):
+                raise Refused(409, "up_elsewhere", f"{robot} is up in {slot.environment!r}: take it down first")
+            job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
+            slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
+        self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None)
+        return 202, {"state": "starting"}
+
+    def down(self, body: dict) -> tuple:
+        robot, force = _need(body, "robot"), bool(body.get("force", False))
+        with self._mutex:
+            slot = self.slots.get(robot)
+            if slot is None or slot.state == "down" and not slot.op:
+                return 200, {"state": "down"}
+            if slot.op:
+                raise Refused(409, "busy", f"{robot} is busy ({slot.op}): poll /status")
+            self._refuse_running(slot, force, "take it down")
+            slot.op = "down"
+        self._spawn(self._do_down, slot)
+        return 202, {"state": slot.state, "op": "down"}
+
+    def place(self, body: dict) -> tuple:
+        robot, force = _need(body, "robot"), bool(body.get("force", False))
+        start = _pose(body["start"], "start") if body.get("start") is not None else None
+        scene = body.get("scene")
+        if scene is not None and not isinstance(scene, (dict, str)):
+            raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object) or the path of a scene file")
+        if start is None and scene is None:
+            raise Refused(400, "bad_request", "place needs a 'start' pose, a 'scene', or both")
+        with self._mutex:
+            slot = self.slots.get(robot)
+            if slot is None or slot.state != "up" and not slot.op:
+                raise Refused(409, "not_up", f"{robot} is not up (state {slot.state if slot else 'down'}): nothing to place")
+            if slot.op:
+                raise Refused(409, "busy", f"{robot} is busy ({slot.op}): poll /status")
+            why = self.drivers[slot.environment].refuses_place(slot.job, start)
+            if why:
+                raise Refused(422, "cannot_place", why)
+            self._refuse_running(slot, force, "place it")
+            slot.state, slot.reason, slot.op = "placing", None, "place"
+        self._spawn(self._do_place, slot, start, scene)
+        return 202, {"state": "placing"}
+
+    def _refuse_running(self, slot: Slot, force: bool, what: str) -> None:
+        if not force and slot.referee and self.ask(slot.referee):
+            raise Refused(409, "goal_running", f"the referee at {slot.referee} reports a goal running: stop it, or pass force to {what} anyway")
+
+    # -- the work, in threads ---------------------------------------------------------------------------------------------------------------
+
+    def _spawn(self, fn, *args) -> None:
+        t = threading.Thread(target=fn, args=args, name=f"outpost-host-{fn.__name__}")
+        self._threads.append(t)
+        t.start()
+
+    def _failed(self, slot: Slot, exc: BaseException, keep: bool = False) -> None:
+        with self._mutex:
+            slot.state, slot.reason, slot.op = "failed", f"{type(exc).__name__}: {exc}"[:1500], None
+            if not keep:
+                slot.running, slot.referee = None, None
+        self.say(f"outpost-host: {slot.job.robot} failed: {slot.reason}")
+
+    def _cleanup(self, slot: Slot, driver) -> None:
+        try:
+            if self.referee is not None:
+                self.referee.stop(slot.job)
+        except Exception as exc:                # a cleanup that fails must not hide the failure that caused it
+            self.say(f"outpost-host: stopping {slot.job.robot}'s referee: {exc}")
+        try:
+            driver.down(slot.job, slot.running)
+        except Exception as exc:
+            self.say(f"outpost-host: taking {slot.job.robot} down: {exc}")
+
+    def _do_up(self, slot: Slot, driver, job: Job, with_referee: bool) -> None:
+        try:
+            with lock.held(command=f"outpost-host up {job.robot} {job.environment}"):
+                running = driver.up(job)
+                with self._mutex:
+                    slot.running = running
+                address = self.referee.start(job, running) if with_referee else None
+        except BaseException as exc:
+            self._cleanup(slot, driver)
+            self._failed(slot, exc)
+            return
+        with self._mutex:
+            slot.referee, slot.state, slot.op = address, "up", None
+        self.say(f"outpost-host: {job.robot} is up in {job.environment}")
+
+    def _do_place(self, slot: Slot, start, scene) -> None:
+        driver = self.drivers[slot.environment]
+        try:
+            with lock.held(command=f"outpost-host place {slot.job.robot}"):
+                running = driver.place(slot.job, slot.running, start, scene)
+        except BaseException as exc:
+            self._failed(slot, exc, keep=True)
+            return
+        with self._mutex:
+            slot.running, slot.state, slot.op = running, "up", None
+
+    def _do_down(self, slot: Slot) -> None:
+        driver = self.drivers[slot.environment]
+        try:
+            with lock.held(command=f"outpost-host down {slot.job.robot}"):
+                self._cleanup(slot, driver)
+        finally:
+            with self._mutex:
+                slot.state, slot.reason, slot.op, slot.running, slot.referee = "down", None, None, None, None
+
+    # -- the HTTP server ------------------------------------------------------------------------------------------------------------------------
+
+    def serve(self) -> None:
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            server_version = "outpost-host"
+
+            def log_message(self, *args) -> None:
+                pass
+
+            def _send(self, status: int, body: dict) -> None:
+                raw = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _fail(self, e: Refused) -> None:
+                self._send(e.status, {"ok": False, "error": {"code": e.code, "message": e.message}})
+
+            def do_GET(self) -> None:
+                path = urlsplit(self.path).path.rstrip("/")
+                try:
+                    if path == "/environments":
+                        self._send(200, service.environments())
+                    elif path == "/status":
+                        self._send(200, service.status())
+                    else:
+                        raise Refused(404, "not_found", f"no route GET {path}")
+                except Refused as e:
+                    self._fail(e)
+
+            def do_POST(self) -> None:
+                path = urlsplit(self.path).path.rstrip("/")
+                routes = {"/up": service.up, "/down": service.down, "/place": service.place}
+                try:
+                    if path not in routes:
+                        raise Refused(404, "not_found", f"no route POST {path}")
+                    service._authorise(self.headers.get("Authorization"))
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > MAX_BODY:
+                        raise Refused(413, "too_large", f"the body is over {MAX_BODY} bytes")
+                    try:
+                        body = json.loads(self.rfile.read(n) or b"{}")
+                    except ValueError:
+                        raise Refused(400, "bad_request", "the body is not JSON") from None
+                    if not isinstance(body, dict):
+                        raise Refused(400, "bad_request", "the body must be a JSON object")
+                    status, answer = routes[path](body)
+                    self._send(status, {"ok": True, **answer})
+                except Refused as e:
+                    self._fail(e)
+                except Exception as e:      # a handler's own fault: said, not a dropped connection
+                    self._fail(Refused(500, "internal", f"{type(e).__name__}: {e}"))
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+            address_family = socket.AF_INET6 if ":" in self.host else socket.AF_INET
+
+        self.server = Server((self.host, self.port), Handler)
+        self.port = self.server.server_address[1]
+        self.server.serve_forever()
+
+    def _authorise(self, header: str | None) -> None:
+        if not self.token:
+            return
+        given = header[7:] if header and header[:7].lower() == "bearer " else ""
+        if not hmac.compare_digest(given.encode(), self.token.encode()):
+            raise Refused(401, "unauthorized", f"up, down and place need `Authorization: Bearer <${TOKEN_ENV}>`")
+
+    def shutdown(self, bring_down: bool = True) -> None:
+        """Stop serving; then take down what this service brought up (each robot's referee, then its simulator) and wait for the work in flight."""
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+        for t in list(self._threads):
+            t.join(timeout=600)
+        if not bring_down:
+            return
+        for slot in list(self.slots.values()):
+            if slot.state in ("up", "failed", "placing") and slot.job is not None:
+                with lock.held(command=f"outpost-host down {slot.job.robot}"):
+                    self._cleanup(slot, self.drivers[slot.environment])
+                slot.state, slot.running, slot.referee = "down", None, None

@@ -85,7 +85,7 @@ ALLOWED = {
     # the LEGO connector (RFC-0038 section 3.4): the run format's dead-reckoning and JSON-RPC, the gate's protocol; no robot, no navigator
     "outpost_connect": {"runfile", "robotgate"},
     "worldmodel": set(),
-    "outpost_host": set(),
+    "outpost_host": {"runfile"},       # the host service reads the installation, the registry and the scene (ADR-0040 decision 11); never the runner or a robot
     "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host"},
     "observatory": {"runfile"},
     "mission_control": {"robotgate", "runfile", "missions"},

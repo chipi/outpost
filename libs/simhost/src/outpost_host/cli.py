@@ -1,9 +1,10 @@
-"""simhost: this machine's host file and the simulator's reset (RFC-0021).
+"""outpost-host: the host service, and this machine's host file and the simulator's reset (RFC-0021).
 
-    simhost show                                   # the host file read, and what it resolves to
-    simhost init --microduck /work/pollen/microduck --microduck-rl /work/pollen/microduck_rl
-    simhost reset [SCENE]                          # the duck at its dock, mapd fresh (~40 s)
-    simhost down
+    outpost-host serve [--bind 127.0.0.1:8050]     # the host service (ADR-0040 decision 11): up, down, place, status over HTTP
+    outpost-host show                                   # the host file read, and what it resolves to
+    outpost-host init --microduck /work/pollen/microduck --microduck-rl /work/pollen/microduck_rl
+    outpost-host reset [SCENE]                          # the duck at its dock, mapd fresh (~40 s)
+    outpost-host down
 
 Every command takes --host FILE (else $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)."""
 
@@ -17,7 +18,7 @@ from outpost_host import simulator as R
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="simhost", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="outpost-host", description=__doc__.split("\n\n")[0])
     ap.add_argument("--host", help="the host file (default: $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show", help="print the host file as read, with the sockets it names")
@@ -33,8 +34,13 @@ def main(argv=None) -> int:
     r.add_argument("scene", nargs="?", help=f"the kind's own scene (the duck's default: {R.DEFAULT_SCENE}; the NXT's: a scene.json, default the host's)")
     d = sub.add_parser("down", help="the simulator and mapd stopped")
     d.add_argument("scene", nargs="?", help="as for reset")
+    sv = sub.add_parser("serve", help="the host service: bring robots up in their environments, place, take down (docs: libs/simhost/README.md)")
+    sv.add_argument("--bind", default="127.0.0.1:8050", help="HOST:PORT to listen on (default %(default)s; beyond loopback needs $OUTPOST_HOST_TOKEN)")
+    sv.add_argument("--installation", help="the installation file (default: $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "serve":
+            return serve(a)
         if a.cmd == "init":
             out = H.where(a.host)
             if out.exists() and not a.force:
@@ -60,9 +66,36 @@ def main(argv=None) -> int:
             print("down")
         return 0
     except H.HostError as e:
-        print(f"simhost: {e}", file=sys.stderr)
+        print(f"outpost-host: {e}", file=sys.stderr)
         return 2
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def serve(a) -> int:
+    import os
+    import signal
+    import threading
+
+    from outpost_host import drivers, service
+    from runfile import installation
+
+    try:
+        inst = installation.load(a.installation)
+        svc = service.Service(inst, drivers.default_drivers(), drivers.Referee(), a.bind, os.environ.get(service.TOKEN_ENV))
+    except (installation.InstallationError, ValueError) as e:
+        print(f"outpost-host: {e}", file=sys.stderr)
+        return 2
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    threading.Thread(target=svc.serve, daemon=True).start()
+    while svc.server is None and not stop.is_set():
+        stop.wait(0.05)
+    print(f"outpost-host: serving http://{svc.host}:{svc.port} for {len(svc.entries())} environment entries of {inst.source}"
+          f"{'' if svc.token else ' (no token)'}", flush=True)
+    stop.wait()
+    svc.shutdown()
+    return 0

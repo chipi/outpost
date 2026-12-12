@@ -28,7 +28,7 @@ sudo for as long as the challenge runs lasted, and a correct password read as "S
 | `lock` FAIL, held | another job (a person's or an agent's) has the simulator | wait; never start a second job, never delete the lock file |
 | `duck-sim sudo patch` FAIL | unpatched `duck-sim` still asks sudo | stop; the operator applies `robots/duck/sim/patches/duck-sim-sudo-free-down.patch` (`scripts/host-setup` does it) |
 | `duck venv` FAIL | `robots/duck/.venv` is missing (a fresh git worktree has none); the navigator runs from it | `make duck-sync` in the worktree, then run the preflight again |
-| `host file` FAIL | no host file, or it names no Pollen checkout | `simhost show`, `scripts/host-check`; ask |
+| `host file` FAIL | no host file, or it names no Pollen checkout | `outpost-host show`, `scripts/host-check`; ask |
 | `installation` WARN | `OUTPOST_INSTALLATION` unset, or it is the operator's file or shares its data/index | write a scratch installation (below) and set the variable |
 | `simulator` INFO up | a simulator is running | with a free lock it is a leftover or a hand session: ask before a job resets it |
 

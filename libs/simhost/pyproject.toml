@@ -1,12 +1,15 @@
 [project]
 name = "outpost-host"
 version = "0.1.0"
-description = "The simulator host (RFC-0021): one host file (host.json) for the robot's sockets, the reset and the truth; standard library only"
+description = "The simulator host (RFC-0021): one host file (host.json) for the robot's sockets, the reset and the truth; standard library only (and runfile, for the installation)"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["runfile"]
 
 [project.scripts]
-simhost = "outpost_host.cli:main"
+outpost-host = "outpost_host.cli:main"
+
+[tool.uv.sources]
+runfile = { path = "../runfile", editable = true }
 
 [build-system]
 requires = ["hatchling"]

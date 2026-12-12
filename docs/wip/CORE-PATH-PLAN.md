@@ -208,3 +208,34 @@ reference pass.
 - Whether Pollen's simulator can place the duck away from its dock: not checked; decision 1 refuses
   a goal it cannot place.
 - A status-word sweep over every RFC: dropped; it prevents no drift.
+
+## C3 as built (2026-12-12)
+
+The host service is `libs/simhost` (`outpost-host serve`, `libs/simhost/README.md`); the lock is
+`outpost_host.lock`; the installation has `environments` and `simulators`.
+
+Where the old host file's values come from (the advisor, Fable 5.1, reviewed these):
+
+- **State folder:** per entry, `<installation.state>/host/<robot>-<environment>/`; an installation
+  with no `state` refuses `up`.
+- **Ports:** free ones picked at `up`, reported by `/environments`. The duck's body server port is
+  passed to duck-sim as `DUCK_SIM_PORT`, its folder as `DUCK_SIM_STATE` (the script reads both), so
+  two entries do not collide.
+- **Project paths:** the repository `outpost_host` sits in (an editable install; otherwise `up`
+  fails naming the path it computed).
+- **Gate program:** `backend` in the robot's `robot.json`, refused if not `nxt-web` or `ev3-gate`.
+  No new key in `registration.json`.
+- **Connector geometry:** measured by the running simulator; a connector block may leave it out.
+  Its profile is `registry.profile_file` or the stored `profile_version`; no robot file.
+- **Machine settings:** the installation key `simulators`, one object per simulator name:
+  `{"pollen": {"microduck", "microduck_rl", "cargo_bin"?}}`. `runfile.installation` checks the
+  shape only; the pollen driver checks the keys at `up`. Rejected: an environment variable, and
+  reading the old host file. This key is beyond amendment 2's list of entry keys (it is a
+  top-level key, not an entry's); the operator should confirm it.
+- **Referee:** still reads a host file; the service writes the kind's, generated, into the entry's
+  folder and passes it (`--host`, `--robot-socket`). C4 removes this.
+- **HELD:** read, never set; the library strips it from the daemons it starts.
+
+Left: the gate, truth and referee are loopback only (no token for them); the pollen driver is not
+run; `outpost-host up` and `down` as command-line clients; the referee's scene id for a scene sent
+by content; adopting processes left by a service that died.

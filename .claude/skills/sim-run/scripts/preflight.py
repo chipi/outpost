@@ -130,7 +130,7 @@ def check_host() -> dict | None:
     f = Path(os.path.expanduser(os.environ.get("ROBOTICS_LAB_HOST") or str(DEFAULT_HOST)))
     h = read_json(f)
     if isinstance(h, Exception) or not isinstance(h, dict):
-        line("FAIL", "host file", f"{f}: {h if isinstance(h, Exception) else 'not an object'}  (`simhost show`; `scripts/host-check`)")
+        line("FAIL", "host file", f"{f}: {h if isinstance(h, Exception) else 'not an object'}  (`outpost-host show`; `scripts/host-check`)")
         return None
     line("PASS", "host file", f"{f}: kind {h.get('kind')}, robot {h.get('robot')}, truth_port {h.get('truth_port')}")
     md = h.get("pollen", {}).get("microduck")

@@ -1,0 +1,56 @@
+# outpost-host: the host service and the simulator host
+
+`libs/simhost` (package `outpost_host`) is the simulator host (RFC-0021) and, since C3 of the core
+path ([ADR-0040](../../docs/adr/ADR-0040-the-core-path.md) decision 11), the host service: one per
+machine, which brings a robot up in one of its environments, places it, and takes it down. Standard
+library only in its own code; it imports `runfile` for the installation, the registry and the scene.
+
+## The service
+
+```text
+outpost-host serve [--bind 127.0.0.1:8050] [--installation FILE]
+```
+
+It reads the installation's `environments` (one entry per robot and environment) and `state`.
+Routes, JSON over HTTP:
+
+| Method | Path | Body | Answer |
+| --- | --- | --- | --- |
+| GET | `/environments` | | this machine's entries: `up`, and for an up one `gate`, `truth`, `referee`, `sockets` |
+| POST | `/up` | `{robot, environment, scene?, profile_version?, referee?}` | 202 `{state: starting}`; poll `/status` |
+| POST | `/down` | `{robot, force?}` | 202; 409 `goal_running` unless `force` |
+| POST | `/place` | `{robot, start?, scene?, force?}` | 202 `{state: placing}`; 409 as `/down`; 422 `cannot_place` |
+| GET | `/status` | | `{robots: {R: {state: down/starting/up/placing/failed, reason?, environment?, op?}}, lock}` |
+
+- **Reach.** Loopback by default. Bound beyond it, the service refuses to start without
+  `OUTPOST_HOST_TOKEN`, and `up`, `down` and `place` need `Authorization: Bearer <token>`.
+  `environments` and `status` stay open. The gate, truth port and referee it starts listen on
+  loopback in this version; their reach from another machine is not built.
+- **What `up` does.** For the NXT and the EV3 (`mujoco`): the robot's gate program (`backend` in its
+  `robot.json`) on MuJoCo at the entry's spawn, `lego-connect` in front, then the referee
+  (`lab-nav-server`, started as a program) unless `referee: false`. For the duck (`pollen`): Pollen's
+  simulator through the `pollen-duck-sim` kind, `lab-gate`, the referee; this path is written but
+  was not run in C3.
+- **Where the old host file's values come from.** The entry's folder is
+  `<installation.state>/host/<robot>-<environment>/`; ports are free ones picked at `up`; project
+  paths are this repository's; the connector's wheel geometry is measured by the simulator
+  (`/api/sim/geometry`); Pollen's checkouts are the installation's `simulators.pollen`
+  (`microduck`, `microduck_rl`, optional `cargo_bin`). Until C4 changes the referee, the service
+  writes the kind's host file into the entry's folder for it: internal, generated, never the
+  operator's.
+- **Lock.** Every `up`, `down` and `place` takes the per-machine simulator lock
+  (`outpost_host.lock`, the file `scripts/sim-lock` uses), as does the library's `reset` and
+  `down`. A job already under `scripts/sim-lock` is recognised by
+  `ROBOTICS_LAB_SIM_LOCK_HELD` and does not wait for itself.
+- **Shutdown.** On SIGTERM or Ctrl-C the service takes down what it brought up.
+
+## The command line
+
+`outpost-host show | init | reset | down` are the host file's commands (RFC-0021), unchanged apart
+from the name (the script `simhost` was renamed; nothing in the Makefile or the tests called it).
+
+## Tests
+
+`tests/test_lock.py` and `tests/test_service.py` (fake drivers, no simulator) run in `make
+test-libs`; `make test-simhost-nxt` runs the kinds on real MuJoCo; `make test-core-path` is the
+whole path.

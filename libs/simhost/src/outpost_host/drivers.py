@@ -1,0 +1,267 @@
+"""The service's drivers (outpost_host.service): per environment, how one robot is brought up, placed and taken down through the host kinds, and
+the referee started beside it. Programs, never imports: the simulators, the gate programs, `lego-connect`, `lab-gate` and `lab-nav-server` are
+started from the repository's venvs; this module imports `runfile` (the installation, the registry, the scene) and nothing of the runner.
+
+Where each thing that the host file held now comes from (docs/wip/CORE-PATH-PLAN.md, C3):
+  - the entry's folder (pid files, logs, sockets, the generated host file): `<installation.state>/host/<robot>-<environment>/`;
+  - ports: free ones, picked at `up` (the gate's, the truth's, nxt-web's page, the duck's body server, the referee's);
+  - project paths: the repository this package sits in;
+  - the gate program: `backend` in the robot's `robot.json` (beside its registration);
+  - the LEGO connector's wheel geometry: measured by the running simulator; its profile: `registry.profile_file`, or a stored version;
+  - Pollen's checkouts: the installation's `simulators.pollen`.
+The referee still reads a host file: the service writes the kind's own, generated, into the entry's folder (internal; C4 changes the referee)."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+from outpost_host import host as H
+from outpost_host import kinds as K
+from outpost_host import lock, mujoco
+from outpost_host.service import Job, Refused, Running
+from outpost_host.simulator import command_of
+
+REPO = Path(__file__).resolve().parents[4]
+DUCK_SIM_ROBOT = "duck-a"       # duck-sim's own name for its one simulated duck: the prefix of its sockets
+HOST_FILE = "host.json"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _repo_path(*parts: str) -> Path:
+    p = REPO.joinpath(*parts)
+    if not p.exists():
+        raise RuntimeError(f"{p} does not exist: the repository is taken to be {REPO} (a non-editable install of outpost_host cannot find it), "
+                           f"and the program is built by `make libs-sync nxt-sync`")
+    return p
+
+
+def start_daemon(argv: list, state: Path, name: str, env: dict | None = None) -> subprocess.Popen:
+    """A program in its own session, logging to `<state>/<name>.log`, its pid in `<state>/<name>.pid`; the lock claim is not passed on."""
+    stop_daemon(state, name)
+    state.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.Popen(argv, stdout=open(state / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
+                            env={**lock.child_env(), **(env or {})})
+    (state / f"{name}.pid").write_text(str(proc.pid))
+    return proc
+
+
+def stop_daemon(state: Path, name: str, wait_s: float = 20.0) -> None:
+    """The program `start_daemon` started, SIGTERM and a wait, only if its command line still names `name` (a pid can be reused)."""
+    pid_file = state / f"{name}.pid"
+    if not pid_file.exists():
+        return
+    pid = int(pid_file.read_text().strip() or 0)
+    cmd = command_of(pid)
+    if cmd and name in cmd:
+        os.kill(pid, 15)
+        end = time.monotonic() + wait_s
+        while command_of(pid) and time.monotonic() < end:
+            time.sleep(0.1)
+    pid_file.unlink(missing_ok=True)
+
+
+def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
+    """The scene a driver drives in: the one given (by content: written under the entry's folder; or a path), else the entry's."""
+    if isinstance(scene, dict):
+        job.state.mkdir(parents=True, exist_ok=True)
+        path = job.state / what
+        path.write_text(json.dumps(scene))
+        return path
+    scene = scene if scene is not None else job.scene if job.scene is not None else job.entry.scene
+    if scene is None:
+        return None
+    p = Path(os.path.expanduser(str(scene)))
+    return p if p.is_absolute() else REPO / p
+
+
+def _profile(job: Job) -> Path:
+    from runfile import registry
+    from runfile.profilestore import Store
+    if job.profile_version is not None:
+        if job.installation.state is None:
+            raise Refused(409, "no_state_folder", "profile_version needs the installation's `state`, where the profile versions are kept")
+        p = Store(Path(job.installation.state) / "profiles").path(job.robot, job.profile_version)
+        if not p.is_file():
+            raise Refused(404, "no_such_profile_version", f"{job.robot} has no stored profile version {job.profile_version} ({p})")
+        return p
+    return registry.profile_file(job.robot, job.installation)
+
+
+class Mujoco:
+    """The LEGO robots on MuJoCo: the robot's gate program (`backend` of its robot.json) with the simulator inside, and lego-connect in front."""
+
+    def _gate_program(self, job: Job) -> str:
+        from runfile import registry
+        try:
+            reg = registry.module(job.robot, job.installation)
+        except LookupError as exc:
+            raise Refused(404, "not_registered", str(exc)) from None
+        reg_file = getattr(reg, "REGISTRATION", None)
+        if reg_file is None:
+            raise Refused(422, "no_robot_json", f"{job.robot} is registered by entry point, with no folder to read its robot.json from")
+        robot_json = Path(reg_file).parent / "robot.json"
+        try:
+            program = json.loads(robot_json.read_text()).get("backend")
+        except (OSError, ValueError) as exc:
+            raise Refused(422, "no_robot_json", f"{robot_json}: {exc}") from None
+        if program not in H.GATE_PROGRAMS:
+            raise Refused(422, "no_gate_program", f"{robot_json}: 'backend' is {program!r}; a gate program on MuJoCo is one of {list(H.GATE_PROGRAMS)}")
+        return program
+
+    def _host(self, job: Job, scene, start, running: Running | None = None):
+        if start is None:
+            raise Refused(409, "no_spawn", f"neither the entry for {job.robot}/{job.environment} nor the request names a spawn pose")
+        if scene is None:
+            raise Refused(409, "no_scene", f"neither the entry for {job.robot}/{job.environment} nor the request names a scene")
+        if not Path(scene).is_file():
+            raise Refused(404, "no_such_scene", f"{scene} is not a file")
+        if running is not None:
+            return dataclasses.replace(running.host, scene=Path(scene), start=tuple(start))
+        gate, truth, page = free_port(), free_port(), free_port()
+        d = {"host": H.VERSION, "kind": "mujoco", "robot": job.robot, "state": str(job.state), "gate_program": self._gate_program(job),
+             "gate": f"127.0.0.1:{gate}", "truth_port": truth, "project": str(_repo_path("apps", "nxt-web")), "scene": str(scene),
+             "start": list(start), "connector": {"profile": str(_profile(job))}}
+        if d["gate_program"] == "nxt-web":
+            d["page_port"] = page
+        return H.parse(d, job.state / HOST_FILE)
+
+    def _running(self, host) -> Running:
+        host = mujoco.with_geometry(host)
+        host.state.mkdir(parents=True, exist_ok=True)
+        (host.state / HOST_FILE).write_text(json.dumps(host.as_json(), indent=2) + "\n")
+        ghost = host.gate.rpartition(":")[0]
+        socks = {k: str(v) for k, v in host.connector_sockets.items()}
+        return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.state / HOST_FILE,
+                       K.gate(host), host)
+
+    def up(self, job: Job) -> Running:
+        host = self._host(job, _scene_file(job, job.scene), job.spawn)
+        try:
+            K.reset(host)
+            return self._running(host)
+        except BaseException:
+            K.down(host)
+            raise
+
+    def place(self, job: Job, running: Running, start, scene) -> Running:
+        sc = _scene_file(job, scene) if scene is not None else running.host.scene
+        host = self._host(job, sc, start or running.host.start, running)
+        K.reset(host)
+        return self._running(host)
+
+    def down(self, job: Job, running: Running | None) -> None:
+        if running is not None:
+            K.down(running.host)
+
+    def refuses_place(self, job: Job, start) -> str | None:
+        return None
+
+
+class Pollen:
+    """Pollen's simulator for the duck: duck-sim and mapd through the `pollen-duck-sim` kind, then `lab-gate` in front of robotd's socket.
+    Not exercised by this repo's tests (it needs Pollen's checkout and the duck's patched duck-sim)."""
+
+    def _host(self, job: Job):
+        cfg = job.installation.simulators.get("pollen")
+        if not cfg or not {"microduck", "microduck_rl"} <= set(cfg):
+            raise Refused(409, "no_simulator_settings", f"{job.installation.source}: `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's "
+                          f"checkouts) is needed to bring up {job.robot} in pollen")
+        d = {"host": H.VERSION, "kind": "pollen-duck-sim", "robot": DUCK_SIM_ROBOT,
+             "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
+             "state": str(job.state / "sim"), "truth_port": free_port(), "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}
+        return H.parse(d, job.state / HOST_FILE)
+
+    def up(self, job: Job) -> Running:
+        host = self._host(job)
+        scene = _scene_file(job, job.scene)
+        arg = str(scene) if scene is not None else None
+        if arg and arg.endswith(".json"):
+            from runfile import scenefile
+            arg = str(K.world(host, scenefile.read(Path(arg)), job.state / "scenarios"))
+        try:
+            K.reset(host, *([arg] if arg else []))
+            job.state.mkdir(parents=True, exist_ok=True)
+            (job.state / HOST_FILE).write_text(json.dumps(host.as_json(), indent=2) + "\n")
+            gate = K.require_socket(host, "gate")
+            gate.unlink(missing_ok=True)
+            start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "lab-gate")), "--robot", job.robot, "--host", str(job.state / HOST_FILE),
+                          "--listen", str(gate), "--upstream", str(K.require_socket(host, "robot"))], job.state, "lab-gate")
+            end = time.monotonic() + 30
+            while not gate.exists():
+                if time.monotonic() > end:
+                    raise RuntimeError(f"lab-gate did not listen on {gate}:\n{(job.state / 'lab-gate.log').read_text()[-600:]}")
+                time.sleep(0.2)
+        except BaseException:
+            self.down(job, Running({}, host=host))
+            raise
+        truth = K.truth_address(host)
+        return Running({"gate": str(gate), "truth": f"{truth[0]}:{truth[1]}"}, job.state / HOST_FILE, gate, host)
+
+    def place(self, job: Job, running: Running, start, scene) -> Running:
+        if start is not None:
+            raise RuntimeError(self.refuses_place(job, start))
+        return self.up(job)
+
+    def down(self, job: Job, running: Running | None) -> None:
+        stop_daemon(job.state, "lab-gate")
+        if running is not None and running.host is not None:
+            K.down(running.host)
+
+    def refuses_place(self, job: Job, start) -> str | None:
+        return "Pollen's simulator cannot place the duck: it starts at its dock (a scene alone restarts it)" if start is not None else None
+
+
+class Referee:
+    """`lab-nav-server` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the generated host file."""
+
+    def __init__(self, ready_s: float = 120.0):
+        self.ready_s = ready_s
+
+    def start(self, job: Job, running: Running) -> str:
+        inst = job.installation
+        if inst.data is None:
+            raise RuntimeError(f"{inst.source}: the installation names no `data` folder, where the referee writes its runs")
+        program = _repo_path("libs", "runner", ".venv", "bin", "lab-nav-server")
+        address = f"127.0.0.1:{free_port()}"
+        scene_id = "apartment"
+        if isinstance(job.scene, str) or job.scene is None:
+            sc = _scene_file(job, job.scene)
+            if isinstance(sc, Path) and sc.is_file():
+                from runfile import scenefile
+                scene_id = scenefile.read(sc).id
+        proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--host", str(running.host_file), "--data", str(inst.data),
+                             "--out", str(job.state / "nav"), "--scene", scene_id]
+                            + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else []),
+                            job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source), H.ENV: str(running.host_file)})
+        host, _, port = address.rpartition(":")
+        end = time.monotonic() + self.ready_s
+        while time.monotonic() < end:
+            if proc.poll() is not None:
+                raise RuntimeError(f"lab-nav-server exited ({proc.returncode}):\n{(job.state / 'lab-nav-server.log').read_text()[-800:]}")
+            try:
+                with socket.create_connection((host, int(port)), timeout=1.0) as s:
+                    s.settimeout(3.0)
+                    s.sendall(b'{"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"client": "outpost-host"}}\n')
+                    if s.makefile().readline():
+                        return address
+            except OSError:
+                time.sleep(0.3)
+        raise RuntimeError(f"lab-nav-server did not answer on {address} within {self.ready_s:.0f} s:\n{(job.state / 'lab-nav-server.log').read_text()[-800:]}")
+
+    def stop(self, job: Job) -> None:
+        stop_daemon(job.state, "lab-nav-server")
+
+
+def default_drivers() -> dict:
+    return {"mujoco": Mujoco(), "pollen": Pollen()}

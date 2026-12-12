@@ -293,6 +293,9 @@ got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"contact.py": 
 check("must fail: calling .as_json() on a host outside outpost_host fails in source and in tests; inside outpost_host it passes",
       len(got) == 2 and any("contact.py:2" in g and "as_json" in g for g in got) and any("libs/runner/tests/t.py:2" in g for g in got), got)
 
+# the host service (ADR-0040 decision 11): outpost_host reads the installation, so it may import runfile, and nothing of the runner, a robot or an app
+got = run(lambda r: project(r, "libs/simhost", "outpost_host", {"service.py": "from runfile import installation\nimport outpost_runner\nimport duck\nimport mission_control\n"}))
+check("outpost_host may import runfile and no other unit (the runner, a robot, Mission Control)", len(got) == 3 and not any("runfile" in g.split("imports")[-1][:30] for g in got), got)
 # the duck's body server connection is the duck kind's reader (RFC-0028 rule 3): outside outpost_host, importing or naming Body fails; the reader function passes
 got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"camera.py": "from outpost_host.truth import Body\n",
                                                              "walk.py": "import outpost_host\ndef f(h):\n    return outpost_host.truth.Body(1)\n",
