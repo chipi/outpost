@@ -230,6 +230,61 @@ except service.Refused as e:
     said = e.code
 check("an installation with no `state` folder refuses an up, naming why", said == "no_state_folder", said)
 
+# the duck's kind (Pollen's simulator), the real driver's rule: a placement with a start is refused cannot_place, whatever the pose; a scene alone is not
+from outpost_host import drivers
+E3 = {"robot": "r1", "environment": "pollen", "host": "http://127.0.0.1:8050"}
+svc = service.Service(inst([E3]), {"pollen": drivers.Pollen()}, None, "127.0.0.1:0", None, say=lambda m: None)
+threading.Thread(target=svc.serve, daemon=True).start()
+while svc.server is None:
+    time.sleep(0.01)
+url = f"http://127.0.0.1:{svc.port}"
+svc.slots["r1"] = service.Slot(state="up", environment="pollen", job=service.Job("r1", "pollen", svc.entries()[0], svc.inst, tmp / "duck"),
+                              running=Running({}, None, None, None))
+for start_pose in ([0.5, 0.5, 0.0], [0.0, 0.0, 0.0]):
+    st, body = call(url + "/place", {"robot": "r1", "start": start_pose})
+    check(f"the duck's driver: a place with start {start_pose} is 422 cannot_place and says why", st == 422 and body["error"]["code"] == "cannot_place"
+          and "dock" in body["error"]["message"] and state(url)["state"] == "up" and not state(url).get("op"), (st, body))
+check("the duck's driver refuses nothing when no start is given (a scene alone restarts it)", drivers.Pollen().refuses_place(None, None) is None)
+svc.slots["r1"].state = "down"
+svc.shutdown(bring_down=False)
+
+# the referee the service starts is told the service's own URL (--host-service), where it asks for its placement; and the token, when one is set
+import types
+
+
+class Seen(Exception):
+    pass
+
+
+def spy(argv, state, name, env=None):
+    seen.update(argv=argv, env=env)
+    raise Seen
+
+
+seen = {}
+real_daemon, real_path = drivers.start_daemon, drivers._repo_path
+drivers.start_daemon, drivers._repo_path = spy, lambda *parts: Path("/x").joinpath(*parts)
+job = types.SimpleNamespace(robot="r1", state=tmp / "s", scene=None, installation=types.SimpleNamespace(data=tmp / "data", source=tmp / "i.json"),
+                            entry=types.SimpleNamespace(scene=None))
+for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"), (drivers.Referee(), None)):
+    seen.clear()
+    os.environ.pop(service.TOKEN_ENV, None)
+    if token:
+        os.environ[service.TOKEN_ENV] = token
+    try:
+        referee.start(job, Running({}, tmp / "host.json", None, None))
+    except Seen:
+        pass
+    argv = seen.get("argv", [])
+    if referee.host_url:
+        check("the referee is started with --host-service <the service's URL> and the service's token in its environment",
+              "--host-service" in argv and argv[argv.index("--host-service") + 1] == "http://127.0.0.1:8050" and seen["env"].get(service.TOKEN_ENV) == "tok", seen)
+    else:
+        check("a referee with no URL to give is started without --host-service (its placement then fails no_host_service)",
+              "--host-service" not in argv and service.TOKEN_ENV not in seen["env"], seen)
+os.environ.pop(service.TOKEN_ENV, None)
+drivers.start_daemon, drivers._repo_path = real_daemon, real_path
+
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
 raise SystemExit(1 if failures else 0)

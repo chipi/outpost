@@ -84,7 +84,8 @@ def serve(a) -> int:
 
     try:
         inst = installation.load(a.installation)
-        svc = service.Service(inst, drivers.default_drivers(), drivers.Referee(), a.bind, os.environ.get(service.TOKEN_ENV))
+        referee = drivers.Referee()
+        svc = service.Service(inst, drivers.default_drivers(), referee, a.bind, os.environ.get(service.TOKEN_ENV))
     except (installation.InstallationError, ValueError) as e:
         print(f"outpost-host: {e}", file=sys.stderr)
         return 2
@@ -94,6 +95,7 @@ def serve(a) -> int:
     threading.Thread(target=svc.serve, daemon=True).start()
     while svc.server is None and not stop.is_set():
         stop.wait(0.05)
+    referee.host_url = f"http://{'127.0.0.1' if svc.host in ('0.0.0.0', '::') else svc.host}:{svc.port}"      # where a referee asks for its placement
     print(f"outpost-host: serving http://{svc.host}:{svc.port} for {len(svc.entries())} environment entries of {inst.source}"
           f"{'' if svc.token else ' (no token)'}", flush=True)
     stop.wait()

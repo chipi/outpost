@@ -1,0 +1,66 @@
+"""The referee's client of the host service (ADR-0040 decision 11: "Placement (3) is split"): it asks for a restart of the simulator at a start pose
+and waits for it. HTTP and JSON over the standard library; nothing of `outpost_host` is imported, the referee reaches the service as Mission Control
+does, by its URL (`lab-nav-server --host-service`, given by the service when it starts the referee).
+
+    HostService("http://127.0.0.1:8050").place("nxt-shooterbot", [0.0, 2.3, 1.57])      # 202: placing (raises Refused on a no)
+    HostService(...).wait("nxt-shooterbot")                                             # the robot's status once it is no longer `placing`"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"        # the service's own name for it: set where the referee runs, it is sent with `place`
+POLL_S = 0.3
+CALL_S = 10.0
+
+
+class Refused(Exception):
+    """The service said no, or could not be asked: a code a caller can match (`cannot_place`, `goal_running`, `unreachable`...) and why."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(f"{code}: {message}")
+        self.code, self.message = code, message
+
+
+class HostService:
+    def __init__(self, url: str, token: str | None = None):
+        self.url = url.rstrip("/")
+        self.token = token if token is not None else os.environ.get(TOKEN_ENV)
+
+    def _call(self, path: str, body: dict | None = None) -> dict:
+        req = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=CALL_S) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                err = json.loads(e.read())["error"]
+                raise Refused(err.get("code", f"http_{e.code}"), err.get("message", "")) from None
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise Refused(f"http_{e.code}", e.reason) from None
+        except (OSError, ValueError) as e:      # refused, reset, timed out, not JSON
+            raise Refused("unreachable", f"the host service at {self.url} did not answer: {e}") from None
+
+    def place(self, robot: str, start: list | None, scene=None) -> dict:
+        """`POST /place {robot, start?, scene?}`: answered at once (`placing`), or refused (`cannot_place`, `goal_running`, `busy`, `not_up`...)."""
+        body = {"robot": robot, **({"start": start} if start is not None else {}), **({"scene": scene} if scene is not None else {})}
+        return self._call("/place", body)
+
+    def status(self, robot: str) -> dict:
+        return (self._call("/status").get("robots") or {}).get(robot) or {"state": "down"}
+
+    def wait(self, robot: str, timeout: float, poll=POLL_S, sleep=time.sleep, clock=time.monotonic) -> dict:
+        """The robot's status once the service is done placing it: `up`, or `failed` with its reason. Raises Refused `place_timeout` when it is not."""
+        end = clock() + timeout
+        while True:
+            st = self.status(robot)
+            if st.get("state") != "placing" and not st.get("op"):
+                return st
+            if clock() > end:
+                raise Refused("place_timeout", f"the host service was still placing {robot} after {timeout:g} s")
+            sleep(poll)

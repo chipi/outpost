@@ -26,8 +26,10 @@ What the navigator does not get stays here:
 - **The official recording:** each goal run's run is the navigator's (written to `--out`/payload-data) copied into the
   Observatory's data folder with the truth put in (runfile.truthcopy), under the key `goal.start` answered with.
 
-One more method, the runner's own: `runner.status` -> {navigator_pid, truth_connections {checks, max}, goals, last_goal}:
-how many TCP connections the navigator's process held to the truth's port, looked at every 2 s while a goal ran."""
+Two more methods, the runner's own: `runner.status` -> {navigator_pid, truth_connections {checks, max}, goals, last_goal, placement}:
+how many TCP connections the navigator's process held to the truth's port, looked at every 2 s while a goal ran; and `runner.place
+{start_pose?, scene?}`, which puts the robot at a start pose (NavRunner.place; ADR-0040 decision 3) by asking the host service for a restart of the
+simulator, and answers at once with the `placement` that `runner.status` then keeps."""
 
 from __future__ import annotations
 
@@ -51,6 +53,7 @@ from outpost_runner.remote import (REPO, add_controller_args, add_impairment_arg
                               evaluator_truth, navigator_env, refuse_controller_unless_sim, truth_connections)
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
+from outpost_runner.placement import HostService, Refused as PlaceRefused
 from runfile import build as runbuild
 from runfile import gridfile, jsonrpc, keys, registry, scenefile
 from runfile.catalog import default_data
@@ -68,6 +71,8 @@ def unchecked(has_truth: bool, guardrails: list) -> list:
 
 
 STARTED_S = 60.0         # the navigator API answers within this, or the runner gives up
+PLACE_S = 240.0          # the host service restarts the simulator within this (a reset is 15 to 60 s), or the placement fails
+TRUTH_S = 10.0           # the truth answers within this once the restart has settled
 WATCH_S = 0.2            # how often a goal's run is copied and its state asked
 ROUTE_EVERY = 40         # truth samples between two looks at the navigator's connections (2 s at 20 Hz)
 READS = ("map", "state", "objects", "inventory", "site_pose")   # what the navigator sees: answered on a connection of their own
@@ -233,9 +238,13 @@ class CalibrationWatch:
 
 
 class NavRunner:
+    placing = False             # True while the navigator is stopped for a restart of the simulator (runner.place): its methods answer {error: placing}
+    placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
+    host_service: HostService | None = None
+
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "lab-nav-server",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
-                 local_controller: dict | None = None):
+                 local_controller: dict | None = None, host_service: str | None = None):
         self.rtf_low = rtf_low                                  # the real-time factor under which a run has no verdict (--rtf-low)
         self.robot_name = robots.get().NAME                     # read once, at start: robots.get() exits on a bad name, a server must not
         api_cmd = robots.navigator_command("NAVIGATOR_API")     # a robot with no navigator (the NXT) is refused here, before anything starts
@@ -265,23 +274,49 @@ class NavRunner:
         # the map socket is the robot's localisation's: asked of the host (and refused, naming it, when the host has none) only when the
         # profile names a map source; a robot that knows its pose and no map is given none, and the depth socket stays required
         mapped = ["--map", str(outpost_host.require_socket(host, "map"))] if robots.declares_map(self.variant) else []
-        cmd = api_cmd + ["--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth"))] + mapped + \
-              ["--listen", str(self.sock), "--client", client, "--data", str(self.payload_data), "--out", str(self.out), "--scene", scene,
-               "--variant", self.variant] + \
-            (["--camera", str(self.camera.path)] if self.camera else []) + \
-            ["--profile", str(profile)] + (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + \
-            controller_options(local_controller)
-        env = navigator_env()                                   # nothing of the host but its sockets, nothing of the installation
+        self.scene_id, self.client, self.profile_file = scene, client, profile
+        self.host_service = HostService(host_service) if host_service else None
+        self._cmd_tail = ["--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth"))] + mapped
+        self._place_lock = threading.Lock()
         self.log = open(self.out / "navigator.log", "a")
-        self.proc = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        self.proc = None
         self._rpc_lock = threading.Lock()
         self.rpc = None
+        self._api_cmd = api_cmd
         try:
-            self._connect()
-            self.hello = check_hello(self.api("hello"))    # another major version of the contract: refused before it serves
+            self._start_navigator()
         except BaseException:
             self.close()
             raise
+
+    def _command(self) -> list:
+        return self._api_cmd + self._cmd_tail + \
+            ["--listen", str(self.sock), "--client", self.client, "--data", str(self.payload_data), "--out", str(self.out), "--scene", self.scene_id,
+             "--variant", self.variant] + \
+            (["--camera", str(self.camera.path)] if self.camera else []) + \
+            ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
+            controller_options(self.local_controller)
+
+    def _start_navigator(self) -> None:
+        """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of
+        the contract is refused before it serves). Started again by a placement, after the simulator restarted."""
+        env = navigator_env()                                   # nothing of the host but its sockets, nothing of the installation
+        self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        self._connect()
+        self.hello = check_hello(self.api("hello"))
+
+    def _stop_navigator(self) -> None:
+        if self.rpc is not None:
+            self.rpc.close()
+            self.rpc = None
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(5)
+        self.sock.unlink(missing_ok=True)
 
     def _connect(self) -> None:
         end = time.monotonic() + STARTED_S
@@ -332,7 +367,15 @@ class NavRunner:
     def call(self, method: str, p: dict):
         if method == "runner.status":
             last = self.goal.summary() if self.goal else None
-            return {"navigator_pid": self.proc.pid, "truth_connections": dict(self.route), "goals": self.goals, "last_goal": last}
+            if last is not None and not self.goal._done.is_set():
+                last = {**last, "state": "running"}     # the watch has not seen the goal end: what the host service reads to refuse a place or a down
+            return {"navigator_pid": self.proc.pid, "truth_connections": dict(self.route), "goals": self.goals, "last_goal": last,
+                    "placement": dict(self.placement) if self.placement else None}
+        if method == "runner.place":
+            return self.place(p)
+        if self.placing:
+            return {"error": {"code": "placing", "message": "the simulator is being restarted at the start pose and the navigator with it: ask runner.status "
+                                                               "until its placement is `placed`"}}
         if method in READS:
             return self.read(method, p)
         if method == "scene.map":
@@ -387,6 +430,116 @@ class NavRunner:
                                    f"start it again")
         return reply
 
+    def place(self, p: dict) -> dict:
+        """`runner.place {start_pose?, scene?}` (ADR-0040 decision 3): the robot is put at `start_pose` (the site frame, which for a simulated robot is the
+        scene's) by a restart of the simulator, a clean run. Answered at once with the `placement` (`runner.status` has it, and is how a caller waits):
+
+          placing   the navigator is stopped, the host service restarts the simulator at the pose, the navigator starts again; its methods answer
+                    {error: placing} meanwhile
+          placed    the simulator stands at the pose: `truth_pose` is its truth read once, before any goal (the referee may read it; the count of the
+                    navigator's connections to it is the navigator's alone)
+          failed    `reason` says why, `code` the host service's (`cannot_place`: the duck's simulator takes no start; `no_host_service`...)
+          by_hand   a host with no truth (a real robot): the operator placed it there, `start_pose` keeps RFC-0036's meaning
+
+        A goal with no start_pose never calls this: it continues where the robot stands. Refused with an {error} and no placement: bad params, a
+        placement in progress (`placing`), a goal running (`goal_running`)."""
+        start, scene = p.get("start_pose"), p.get("scene")
+        if start is None and scene is None:
+            return {"error": {"code": "bad_place", "message": "runner.place needs a start_pose {x, y, yaw}, a scene, or both"}}
+        if start is not None and not (isinstance(start, dict) and all(isinstance(start.get(k), (int, float)) and not isinstance(start.get(k), bool)
+                                                                      and math.isfinite(start[k]) for k in ("x", "y", "yaw"))):
+            return {"error": {"code": "bad_place", "message": f"start_pose is {{x, y, yaw}} in metres and radians, not {start!r}"}}
+        if scene is not None and not isinstance(scene, (dict, str)):
+            return {"error": {"code": "bad_place", "message": "scene is a scene's JSON (an object) or the path of a scene file"}}
+        with self._place_lock:
+            if self.placing:
+                return {"error": {"code": "placing", "message": "a placement is in progress"}}
+            if self.goal is not None and not self.goal._done.wait(1.0):      # a goal that just ended is seen by its watch within WATCH_S
+                return {"error": {"code": "goal_running", "message": "a goal is running: cancel it before the robot is placed"}}
+            pose = {k: float(start[k]) for k in ("x", "y", "yaw")} if start is not None else None
+            if not self.has_truth:
+                self.placement = {"state": "by_hand", "pose": pose, "truth_pose": None, "reason": None, "code": None}
+                return dict(self.placement)
+            adopted = None
+            if scene is not None:
+                try:
+                    adopted = self._scene_of(scene)
+                except (scenefile.SceneError, OSError, ValueError) as exc:
+                    return {"error": {"code": "bad_scene", "message": f"the scene cannot be read: {exc}"}}
+            self.placement = {"state": "placing", "pose": pose, "truth_pose": None, "reason": None, "code": None}
+            self.placing = True
+            answer = dict(self.placement)
+        threading.Thread(target=self._place, args=(pose, scene, adopted), name="nav-place", daemon=True).start()
+        return answer
+
+    def _scene_of(self, scene) -> "scenefile.Scene":
+        """The scene a placement names, read: a path, or the scene's JSON by content (kept under `--out`, where `scenefile.read` wants a folder named
+        by the scene's id)."""
+        if isinstance(scene, str):
+            return scenefile.read(Path(scene).expanduser())
+        sid = scene.get("id")
+        if not isinstance(sid, str) or not sid or "/" in sid or sid.startswith("."):
+            raise ValueError(f"a scene needs an id, not {sid!r}")
+        path = self.out / "placed-scenes" / sid / "scene.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(scene))
+        return scenefile.read(path)
+
+    def _place(self, pose: dict | None, scene, adopted) -> None:
+        """The placement's work, on its own thread: ask the host service first (a refusal stops nothing), stop the navigator while the simulator
+        restarts under it, read the truth once, start the navigator again."""
+        def end(state: str, code: str | None = None, reason: str | None = None, truth: list | None = None) -> None:
+            self.placing = False       # before the state is published: a caller that reads `placed` and calls the navigator is never told `placing`
+            self.placement = {"state": state, "pose": pose, "truth_pose": truth, "code": code, "reason": reason}
+
+        try:
+            try:
+                if self.host_service is None:
+                    raise PlaceRefused("no_host_service", "this referee was not started by a host service (--host-service): nothing here can restart "
+                                                          "the simulator at a start pose")
+                self.host_service.place(self.robot_name, [pose["x"], pose["y"], pose["yaw"]] if pose else None, scene)
+            except PlaceRefused as exc:
+                return end("failed", exc.code, f"{exc.code}: {exc.message}")
+            self._calibration_stop()
+            self._stop_navigator()
+            st = self.host_service.wait(self.robot_name, PLACE_S)
+            if st.get("state") != "up":
+                return end("failed", "place_failed", f"place_failed: the host service ended {self.robot_name} {st.get('state')}: {st.get('reason')}; "
+                                                      f"the navigator stays stopped until the robot is placed or brought up again")
+            truth = self._read_truth()
+            if adopted is not None:
+                self._adopt_scene(adopted)
+            self._start_navigator()
+            end("placed", truth=truth)
+        except PlaceRefused as exc:
+            end("failed", exc.code, f"{exc.code}: {exc.message}")
+        except Exception as exc:        # noqa: BLE001 - the placement's failure, said where Mission Control reads it
+            print(f"lab-nav-server: placing failed: {type(exc).__name__}: {exc}", flush=True)
+            end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}")
+        finally:
+            self.placing = False
+
+    def _read_truth(self) -> list:
+        """The simulator's truth now, [x, y, yaw], once: tried again for a few seconds while its port answers nothing (the restart has just settled)."""
+        end = time.monotonic() + TRUTH_S
+        while True:
+            try:
+                reader = outpost_host.truth_reader(self.host)
+                try:
+                    return [round(float(v), 4) for v in reader.read()[0]]
+                finally:
+                    reader.close()
+            except (OSError, ValueError) as exc:
+                if time.monotonic() > end:
+                    raise RuntimeError(f"the truth cannot be read after the restart: {exc}") from None
+                time.sleep(0.3)
+
+    def _adopt_scene(self, scene: "scenefile.Scene") -> None:
+        """The runner's scene (the truth guard's drops, the evaluator's record, the label of the runs) becomes the one the simulator now stands in."""
+        self.scene, self.scene_id = scene, scene.id
+        self.evaluator_scene = scenefile.describe(scene.path)
+        scenefile.provide(scene, self.data)
+
     def _free_box_refusal(self, p: dict) -> dict | None:
         """RFC-0038 D19: a goal that would plan on the free box (scenemode.plans_on_free_box) on a host that simulates the scene, where the scene
         holds a hazard its robot cannot sense. What the robot senses is its navigator's word, asked now (the profile version may have changed
@@ -436,19 +589,10 @@ class NavRunner:
         if self.goal is not None:
             self.goal.finish()
             self._merge(self.goal.route)
-        if self.rpc is not None:
-            self.rpc.close()
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(10)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait(5)
+        self._stop_navigator()
         if self.camera:
             self.camera.stop()
         self.log.close()
-        self.sock.unlink(missing_ok=True)
         try:
             self.dir.rmdir()
         except OSError:
@@ -484,6 +628,8 @@ def main() -> None:
     ap.add_argument("--rtf-low", type=float, default=RTF_LOW, help="the real-time factor under which a run has no verdict (the anomaly rtf_low); "
                     "a test raises it to prove the check on a simulator that is not slow")
     ap.add_argument("--client", default="lab-nav-server", help="the name the navigator takes the lease under")
+    ap.add_argument("--host-service", help="the host service's URL (http://127.0.0.1:8050), which restarts the simulator at a start pose for runner.place: the host "
+                    "service gives it when it starts this (ADR-0040 decision 11); without it a placement fails no_host_service")
     ap.add_argument("--data", type=Path, default=default_data(),
                     help="the Observatory's data folder: each goal run is written there as a run (env OBSERVATORY_DATA)")
     ap.add_argument("--out", type=Path, default=Path("state/nav"), help="the navigator's own output folders, one per goal run")
@@ -497,7 +643,7 @@ def main() -> None:
         sys.exit("lab-nav-server: --data (or OBSERVATORY_DATA): where the runs are written")
     host = outpost_host.load(args.host)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
-                       controller_setting(args, ap))
+                       controller_setting(args, ap), args.host_service)
     listen, _, port = args.listen.rpartition(":")
     srv = Server((listen or "127.0.0.1", int(port)), runner)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)

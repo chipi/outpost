@@ -24,7 +24,7 @@ from pathlib import Path
 from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host import lock, mujoco
-from outpost_host.service import Job, Refused, Running
+from outpost_host.service import TOKEN_ENV, Job, Refused, Running
 from outpost_host.simulator import command_of
 
 REPO = Path(__file__).resolve().parents[4]
@@ -225,8 +225,11 @@ class Pollen:
 class Referee:
     """`lab-nav-server` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the generated host file."""
 
-    def __init__(self, ready_s: float = 120.0):
+    def __init__(self, ready_s: float = 120.0, host_url: str | None = None):
+        """`host_url`: this service's own URL, which the referee asks to restart the simulator when it is placed (`--host-service`); the service sets
+        it once it is bound (outpost_host.cli.serve). None: a referee that cannot place (its placement fails `no_host_service`)."""
         self.ready_s = ready_s
+        self.host_url = host_url
 
     def start(self, job: Job, running: Running) -> str:
         inst = job.installation
@@ -242,8 +245,10 @@ class Referee:
                 scene_id = scenefile.read(sc).id
         proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--host", str(running.host_file), "--data", str(inst.data),
                              "--out", str(job.state / "nav"), "--scene", scene_id]
-                            + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else []),
-                            job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source), H.ENV: str(running.host_file)})
+                            + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
+                            + (["--host-service", self.host_url] if self.host_url else []),
+                            job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source), H.ENV: str(running.host_file),
+                                                          **({TOKEN_ENV: os.environ[TOKEN_ENV]} if os.environ.get(TOKEN_ENV) else {})})
         host, _, port = address.rpartition(":")
         end = time.monotonic() + self.ready_s
         while time.monotonic() < end:
