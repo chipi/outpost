@@ -119,8 +119,18 @@ def truth():
     return simev3.read_truth(HOST)[1]
 
 
+def gate_call(method):
+    ghost, _, gport = GATE.rpartition(":")
+    with socket.create_connection((ghost, int(gport)), timeout=2.0) as s:
+        s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method}) + "\n").encode())
+        reply = json.loads(s.makefile("rb").readline())
+    if "result" not in reply:
+        raise OSError(f"{GATE} {method}: {reply.get('error')}")
+    return reply["result"]
+
+
 def gate_state():
-    return simev3._call(GATE, "robot.state")
+    return gate_call("robot.state")
 
 
 def alarms(name):
@@ -192,7 +202,7 @@ try:
         fresh_sim()
         sess = acquire("sim-ev3")
         check("a client takes the lock through Mission Control, and the gate's lock names it", sess is not None and wait_for(lambda: robot()["lock"]["holder"] == "sim-ev3", 5)
-              and simev3._call(GATE, "gate.who")["holder"] == "sim-ev3", robot()["lock"])
+              and gate_call("gate.who")["holder"] == "sim-ev3", robot()["lock"])
         a = truth()
         hold(sess, 0.25, 0.0, 1.0)
         check("Mission Control's state follows while it drives: moving, 0.25 m/s from the wheels", status().get("mode") == "moving"
