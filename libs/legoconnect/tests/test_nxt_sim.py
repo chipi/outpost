@@ -63,13 +63,13 @@ if not Path(NXT_WEB).is_file():
 tmp = Path(tempfile.mkdtemp(prefix="lc-"))
 atexit.register(shutil.rmtree, tmp, True)
 (tmp / "config.json").write_text(json.dumps({"sample_hz": 20.0}))      # the gate's sampler: the tachos are as fresh as it reads them
-HTTP_PORT, GATE_PORT = free_port(), free_port()
+TRUTH_PORT, GATE_PORT = free_port(), free_port()
 env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
 procs = []
 
 
 def start_nxt_web() -> subprocess.Popen:
-    p = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", str(HTTP_PORT),
+    p = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", "0", "--truth-port", str(TRUTH_PORT),
                           "--gate-port", str(GATE_PORT), "--config", str(tmp / "config.json")],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     procs.append(p)
@@ -86,7 +86,7 @@ def stop_nxt_web(p) -> None:
 
 
 def truth() -> tuple:
-    with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}/api/sim/truth", timeout=5) as r:
+    with urllib.request.urlopen(f"http://127.0.0.1:{TRUTH_PORT}/api/sim/truth", timeout=5) as r:
         return tuple(json.loads(r.read())["pose"])
 
 

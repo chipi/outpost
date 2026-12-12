@@ -1,6 +1,6 @@
 """The mujoco host kind (gate program nxt-web) starts the LEGO connector in front of nxt-web (RFC-0038 step 9b): `reset` leaves a live `robot` socket that answers
 `hello` and `robot.state`, and a `depth` socket that streams `range.frame`, both through `outpost_host.socket`; a second reset restarts both;
-`down` stops the connector with nxt-web and leaves no socket. The truth stays nxt-web's own port (ADR-0022): nothing here reads it
+`down` stops the connector with nxt-web and leaves no socket. The truth stays on nxt-web's truth port, read-only and of its own (ADR-0022): nothing here reads it
 through the connector. Real nxt-web (--sim) and real lego-connect, on free loopback ports, nothing of the duck's, no brick.
 The kind runs nxt-web on MuJoCo, where the meshes are built
 (make ldraw-fetch robots-lego), else it prints SKIP and says why (CI turns a SKIP into a failure). Needs nxt-web's venv (make nxt-sync) and the connector's
@@ -102,7 +102,7 @@ def run(kind: str) -> None:
         got = [x["params"] for x in frames if x.get("method") == "range.frame"]
         check(f"{kind}: the depth socket answers range.stream and streams range.frame {{t_ns, range_m, seq}}",
               len(got) >= 5 and all(set(f) == {"t_ns", "range_m", "seq"} for f in got) and all(b["seq"] > a["seq"] for a, b in zip(got, got[1:])), frames[:3])
-        check(f"{kind}: the truth is nxt-web's own port, not the connector's",
+        check(f"{kind}: the truth is on the truth port of its own, not the connector's, and not the gate's",
               outpost_host.truth_address(h) == ("127.0.0.1", web) and mujoco._at_start(h), outpost_host.truth_address(h))
         first = (int((state / "nxt-web.pid").read_text()), int((state / "lego-connect.pid").read_text()))
         outpost_host.reset(h)

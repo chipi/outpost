@@ -3,6 +3,7 @@
     uv run nxt-web            # real brick over USB, http://127.0.0.1:8000
     uv run nxt-web --fake     # no hardware; a simulated brick with made-up readings
     uv run nxt-web --sim --world scenes/apartment/scene.json   # no hardware; a simulated brick driving in a world, on MuJoCo (RFC-0037, ADR-0039: needs `make nxt-sync` and the meshes of `make robots-lego`)
+    uv run nxt-web --sim --world ... --truth-port 8100   # also the simulator's truth, read-only and nothing else, on a port of its own (GET /api/sim/truth, /api/sim/geometry; ADR-0040 amendment 2)
 
 The page's HTTP API and the gate socket (JSON-RPC 2.0 in the gate protocol, nxt_lab/gate.py; --gate-host,
 --gate-port, default the HTTP port + 1) front one Controller: one lock, one deadman, one STOP. Mission Control uses the socket.
@@ -339,7 +340,7 @@ def _is_link_error(exc: Exception) -> bool:
 def make_handler(controller: Controller):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
-            quiet = ("/api/drive", "/api/status", "/api/live", "/api/sim/truth")
+            quiet = ("/api/drive", "/api/status", "/api/live")
             if not self.path.startswith(quiet):
                 super().log_message(fmt, *args)
 
@@ -392,15 +393,6 @@ def make_handler(controller: Controller):
                     self._json(200, {"samples": c.recorder.since(int(since))})
                 else:
                     self._json(200, {"events": [e for e in list(c.events) if e["seq"] > int(since)]})
-            elif path == "/api/sim/truth":
-                # The simulator host's truth reader (simhost, RFC-0021 3.1): read-only, so open without the control lock.
-                # Only --sim has a truth; a fake or a real brick answers 404, never a made-up pose.
-                truth = getattr(c.robot, "truth", None)
-                if truth is None:
-                    self._json(404, {"ok": False, "error": "no truth: this server is not running --sim"})
-                else:
-                    wall_ns, pose = truth()
-                    self._json(200, {"wall_ns": wall_ns, "pose": list(pose)})
             elif path == "/api/lock":
                 self._json(200, c.lock.who())
             elif path == "/api/config":
@@ -538,6 +530,30 @@ def _raise_keyboard_interrupt(signum, frame):
     raise KeyboardInterrupt
 
 
+def truth_server(host: str, port: int, get_robot) -> ThreadingHTTPServer:
+    """The simulator's truth on a port of its own (ADR-0040 decision 10, amendment 2): GET /api/sim/truth and /api/sim/geometry, both read-only,
+    and nothing else, so a navigator that holds the gate or the page cannot read it and the referee counts the connections to it (ADR-0022).
+    The shapes are the EV3 gate's (apps/ev3-gate/ev3_sim.py). `get_robot` is called per request: the server is bound before the brick."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            robot = get_robot()
+            reads = {"/api/sim/truth": robot.sim_truth, "/api/sim/geometry": robot.sim_geometry} if robot is not None else {}
+            read = reads.get(self.path.split("?", 1)[0])
+            body = json.dumps(read() if read else {"error": "not found"}).encode()
+            self.send_response(200 if read else 404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    return server
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach it from a phone on the LAN")
@@ -545,6 +561,8 @@ def main() -> None:
     parser.add_argument("--gate-host", default="127.0.0.1", help="where the gate socket (JSON-RPC, Mission Control's way in) listens; its own "
                         "option, so --host 0.0.0.0 for a phone does not open it: it moves the robot")
     parser.add_argument("--gate-port", type=int, help="the gate socket's port (default: --port + 1; 0: any free port, printed at start)")
+    parser.add_argument("--truth-port", dest="truth_listen", type=int, help="with --sim: serve the simulator's truth (GET /api/sim/truth, /api/sim/geometry, read-only, "
+                        "nothing else) on this port of its own (0: any free port, printed at start); without it there is no truth")
     parser.add_argument("--fake", action="store_true", help="simulated brick, nothing moves")
     parser.add_argument("--sim", action="store_true", help="simulated brick in a world (needs --world): it drives, hits walls, and its ultrasonic sees them")
     parser.add_argument("--world", type=Path, help="the scene for --sim, e.g. scenes/apartment/scene.json")
@@ -561,6 +579,8 @@ def main() -> None:
         parser.error("--sim takes --world and is not combined with --fake")
     if (args.world or args.sim_params) and not args.sim:
         parser.error("--world and --sim-params only go with --sim")
+    if args.truth_listen is not None and not args.sim:
+        parser.error("--truth-port only goes with --sim: a fake or a real brick has no truth")
     # bound first: a port in use stops the start before the brick is touched
     gate_port = args.port + 1 if args.gate_port is None else args.gate_port
     if gate_port == args.port and gate_port != 0:
@@ -569,6 +589,12 @@ def main() -> None:
         gate = GateServer(args.gate_host, gate_port)
     except OSError as exc:
         parser.error(f"the gate socket cannot listen on {args.gate_host}:{gate_port}: {exc} (--gate-host, --gate-port)")
+    truth = None
+    if args.truth_listen is not None:
+        try:
+            truth = truth_server(args.host, args.truth_listen, lambda: controller.robot)
+        except OSError as exc:
+            parser.error(f"the truth port cannot listen on {args.host}:{args.truth_listen}: {exc} (--truth-port)")
     world = None
     if args.sim:
         try:
@@ -591,6 +617,9 @@ def main() -> None:
     controller.connect()
     gate.attach(controller)
     gate.serve_in_background()
+    if truth is not None:
+        threading.Thread(target=truth.serve_forever, name="truth", daemon=True).start()
+        print(f"sim truth: {args.host}:{truth.server_address[1]}  read-only, no lease", flush=True)
     threading.Thread(target=controller.watchdog, daemon=True).start()
     threading.Thread(target=controller.recorder.run_forever, daemon=True).start()
 
@@ -601,7 +630,7 @@ def main() -> None:
     server = ThreadingHTTPServer((args.host, args.port), make_handler(controller))
     robot = controller.robot
     via = f"{robot.link} ({robot.link_detail})" if robot else f"not connected: {controller.error}"
-    print(f"{'SIM robot' if args.sim else 'FAKE robot' if args.fake else 'NXT'}: http://{args.host}:{args.port}  via {via}", flush=True)
+    print(f"{'SIM robot' if args.sim else 'FAKE robot' if args.fake else 'NXT'}: http://{args.host}:{server.server_address[1]}  via {via}", flush=True)
     print(f"gate socket: {args.gate_host}:{gate.server_address[1]}  JSON-RPC 2.0, gate protocol {PROTOCOL}", flush=True)
     try:
         server.serve_forever()
@@ -610,6 +639,9 @@ def main() -> None:
     finally:
         gate.shutdown()
         gate.server_close()
+        if truth is not None:
+            truth.shutdown()
+            truth.server_close()
         controller.recorder.stop()
         if controller.robot is not None:
             controller.robot.close()

@@ -83,7 +83,7 @@ def prove(engine: str) -> None:
     tmp = Path(tempfile.mkdtemp(prefix="pm-"))
     atexit.register(shutil.rmtree, tmp, True)
     (tmp / "config.json").write_text(json.dumps({"sample_hz": 20.0}))
-    http, gate = free_port(), free_port()
+    truth_port, gate = free_port(), free_port()
     env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
     procs, run = [], None
     robot_sock, depth_sock = tmp / "robot.sock", tmp / "depth.sock"
@@ -93,7 +93,7 @@ def prove(engine: str) -> None:
     stop_sampling = threading.Event()
 
     def truth() -> tuple:
-        with urllib.request.urlopen(f"http://127.0.0.1:{http}/api/sim/truth", timeout=5) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{truth_port}/api/sim/truth", timeout=5) as r:
             return tuple(json.loads(r.read())["pose"])
 
     def sampler() -> None:
@@ -122,7 +122,7 @@ def prove(engine: str) -> None:
             return Goal(self, spec)
 
     try:
-        cmd = [NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", str(http), "--gate-port", str(gate),
+        cmd = [NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", "0", "--truth-port", str(truth_port), "--gate-port", str(gate),
                "--config", str(tmp / "config.json")]
         for c in (cmd, [LEGO_CONNECT, "--gate", f"127.0.0.1:{gate}", "--socket", str(robot_sock), "--depth-socket", str(depth_sock),
                        "--profile", str(ROBOTS["nxt"]), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)]):

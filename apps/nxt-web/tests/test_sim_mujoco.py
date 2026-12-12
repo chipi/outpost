@@ -198,9 +198,9 @@ except subprocess.TimeoutExpired:
     check("--sim-params naming turn_slip is refused with the reason, before the world is built", False, "nxt-web started instead of refusing")
 
 (tmp / "config.json").write_text(json.dumps(Config().to_dict()))
-port = 9181
+port, truth_port = 9181, 9185
 proc = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2", "90", "--port", str(port),
-                         "--gate-port", "0", "--config", str(tmp / "config.json")],
+                         "--truth-port", str(truth_port), "--gate-port", "0", "--config", str(tmp / "config.json")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     print("server:", proc.stdout.readline().strip())
@@ -210,9 +210,16 @@ try:
           status["connected"] and status["link"] == "sim" and "mujoco simulator" in status["link_detail"], status["link_detail"])
     check("N2: status says the engine is mujoco, and the brick is not named 'fake'",
           status.get("simulator") == {"engine": "mujoco"} and status["name"] != "fake", {k: status.get(k) for k in ("name", "simulator")})
-    code, truth = http(base, "/api/sim/truth")
-    check("GET /api/sim/truth: the chassis' pose at the start given",
+    tbase = f"http://127.0.0.1:{truth_port}"
+    code, truth = http(tbase, "/api/sim/truth")
+    check("GET /api/sim/truth on the truth port: the chassis' pose at the start given",
           code == 200 and abs(truth["pose"][1] - 2.0) < 1e-3 and abs(truth["pose"][2] - math.pi / 2) < 1e-3, truth)
+    code, geometry = http(tbase, "/api/sim/geometry")
+    check("GET /api/sim/geometry on the truth port: the model's own tacho geometry",
+          code == 200 and set(geometry) == {"sprocket_diameter_m", "track_width_m"} and 0.13 < geometry["track_width_m"] < 0.2, geometry)
+    check("the truth port serves nothing else: status, drive and lock are 404 there",
+          [http(tbase, p)[0] for p in ("/api/status", "/api/drive", "/api/lock", "/")] == [404] * 4)
+    check("and the page's port no longer serves the truth", http(base, "/api/sim/truth")[0] == 404)
     rec = http(base, "/api/record/start", {})[1]["recording"][:-4]
     session = http(base, "/api/lock", {"action": "acquire", "client": "sim-test"})[1]["session"]
     deadline = time.monotonic() + 12.0
@@ -223,7 +230,7 @@ try:
         flag = (http(base, "/api/status")[1]["deadman"]["state"] or {}).get("obstacle_stop")
     status = http(base, "/api/status")[1]
     check("driving north at the wall over HTTP: the obstacle stop fires, from the physics world's distance", flag, status["deadman"]["state"])
-    pose = http(base, "/api/sim/truth")[1]["pose"]
+    pose = http(tbase, "/api/sim/truth")[1]["pose"]
     check("and the truth is 15 cm + 10 cm short of the north wall's face at y = 2.94 (within 2 cm)", abs(pose[1] - (2.94 - 0.25)) < 0.02, pose)
     samples = http(base, "/api/live?since=0")[1]["samples"]
     check("the live samples carry the world's ultrasonic", samples and samples[-1]["sensors"]["4"]["value"] is not None

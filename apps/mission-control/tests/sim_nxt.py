@@ -9,7 +9,7 @@ folder with the Observatory's index), the test installation file, the host file,
 
 The processes: nxt-web --sim (a subprocess simhost starts and stops, so it is the robot's gate), Mission Control (this process, its HTTP API
 on a free port), the Observatory (a subprocess, its own environment, for the replay). The driver is a client of Mission Control's API alone:
-the lock, the drive, STOP, takeover. Evaluated by the simulator's truth (`/api/sim/truth`, through simhost's reader), as the duck's test is;
+the lock, the drive, STOP, takeover. Evaluated by the simulator's truth (`/api/sim/truth` on its truth port, through simhost's reader), as the duck's test is;
 nxt-web's own status says what the brick would have done, the truth says where the robot is.
 
 The takeover list is the host file's `takeover_names`, which simhost passes to nxt-web, so the takeover scenario runs on the same nxt-web as
@@ -97,7 +97,7 @@ print("working in", tmp, flush=True)
 data = tmp / "data"                       # the Observatory's data folder: nxt-web writes its runs here, the Observatory serves them
 (data / "runs").mkdir(parents=True)
 (tmp / "nxt-data").mkdir()
-NXT_PORT, NXT_GATE_PORT, OBS_PORT = free_port(), free_port(), free_port()
+NXT_PORT, NXT_TRUTH_PORT, NXT_GATE_PORT, OBS_PORT = free_port(), free_port(), free_port(), free_port()
 NXT = f"http://127.0.0.1:{NXT_PORT}"
 (tmp / "takeover.txt").write_text("operator-laptop  # may take the lock back\n")
 
@@ -108,7 +108,7 @@ os.environ["OUTPOST_INSTALLATION"] = str(tmp / "installation.json")
     "registration": str(REPO / "robots" / "nxt-shooterbot" / "registration.json"), "variant": "sim", "placement": "workstation",
     "connections": {"nxt-web": NXT, "nxt-gate": f"127.0.0.1:{NXT_GATE_PORT}"}}}}))
 (tmp / "host.json").write_text(json.dumps({"host": 1, "kind": KIND, "robot": RID, "state": str(tmp / "sim-state"),
-                                           "gate_program": "nxt-web", "gate": f"127.0.0.1:{NXT_GATE_PORT}", "truth_port": int(NXT.rpartition(":")[2]),
+                                           "gate_program": "nxt-web", "gate": f"127.0.0.1:{NXT_GATE_PORT}", "truth_port": NXT_TRUTH_PORT, "page_port": NXT_PORT,
                                            "project": str(REPO / "apps" / "nxt-web"), "scene": str(SCENE),
                                            "start": list(START), "params": None, "takeover_names": str(tmp / "takeover.txt")}))
 # nxt-web, started by simhost, inherits these: its config and data in the scratch folder, its recordings where the Observatory reads them

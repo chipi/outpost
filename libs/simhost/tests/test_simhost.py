@@ -642,7 +642,7 @@ check("outside --sim the truth is a 404, never a made-up pose", code == 404, cod
 web.shutdown()
 web.server_close()
 
-# The reset: a stand-in nxt-web (a script of that name serving the two routes at --start) is started, answered, and found settled.
+# The reset: a stand-in nxt-web (a script of that name serving the truth at --start on --truth-port) is started, answered, and found settled.
 proj = tmp / "nxt-web"
 (proj / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
 exe = proj / ".venv" / "bin" / "nxt-web"
@@ -650,7 +650,7 @@ exe.write_text(f"""#!{sys.executable}
 import json, math, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 a = sys.argv
-port, start = int(a[a.index("--port") + 1]), [float(v) for v in a[a.index("--start") + 1:a.index("--start") + 4]]
+port, start = int(a[a.index("--truth-port") + 1]), [float(v) for v in a[a.index("--start") + 1:a.index("--start") + 4]]
 mode = open("{tmp}/mode").read().strip()
 if mode == "die":
     sys.exit(3)
@@ -675,7 +675,7 @@ mujoco.SETTLE_S = 3.0
 outpost_host.reset(rh)
 log = (rh.state / "nxt-web.log").read_text()
 check("reset starts nxt-web --sim with the host's scene, port and start pose (yaw in degrees), and returns settled at it",
-      f"--sim --world {tmp / 'scene.json'}" in log and f"--port {free}" in log and "--start 0.5 -1.0 85.9" in log
+      f"--sim --world {tmp / 'scene.json'}" in log and f"--port 0 --truth-port {free}" in log and "--start 0.5 -1.0 85.9" in log
       and f"--gate-host 127.0.0.1 --gate-port {free + 1}" in log
       and mujoco._at_start(rh) and (rh.state / "nxt-web.pid").exists(), log)
 check("with no takeover_names nxt-web is not given the flag (nobody may take the lock)", "--takeover-names" not in log, log)

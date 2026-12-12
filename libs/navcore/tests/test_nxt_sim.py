@@ -58,7 +58,7 @@ def wrap(a):
 tmp = Path(tempfile.mkdtemp(prefix="lego-e2e-"))
 atexit.register(shutil.rmtree, tmp, True)
 (tmp / "config.json").write_text(json.dumps({"sample_hz": 20.0}))
-HTTP_PORT, GATE_PORT = free_port(), free_port()          # never the lab's 8060 or 8070
+TRUTH_PORT, GATE_PORT = free_port(), free_port()          # never the lab's 8060 or 8070
 env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
 procs = []
 
@@ -71,7 +71,7 @@ def start(cmd, **kw) -> subprocess.Popen:
 
 
 def truth() -> tuple:
-    with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}/api/sim/truth", timeout=5) as r:
+    with urllib.request.urlopen(f"http://127.0.0.1:{TRUTH_PORT}/api/sim/truth", timeout=5) as r:
         return tuple(json.loads(r.read())["pose"])
 
 
@@ -81,7 +81,7 @@ W = 0.15986157215339955
 prof = profile("nxt")
 stream = rpc = plugins = None
 try:
-    start([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", str(HTTP_PORT), "--gate-port", str(GATE_PORT),
+    start([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", "0", "--truth-port", str(TRUTH_PORT), "--gate-port", str(GATE_PORT),
            "--config", str(tmp / "config.json")], env=env)
     ROBOT, DEPTH = tmp / "robot.sock", tmp / "depth.sock"
     start([LEGO_CONNECT, "--gate", f"127.0.0.1:{GATE_PORT}", "--socket", str(ROBOT), "--depth-socket", str(DEPTH),

@@ -467,6 +467,18 @@ class SimRobot(FakeRobot):
             self._advance()
             return time.time_ns(), self.world.pose()
 
+    def sim_truth(self) -> dict:
+        """What the truth port answers: `truth()` as JSON."""
+        wall_ns, pose = self.truth()
+        return {"wall_ns": wall_ns, "pose": list(pose)}
+
+    def sim_geometry(self) -> dict:
+        """The wheel geometry this model's tachos imply (MjWorld.track_geometry, measured on first use: a few seconds, in a copy of the world)."""
+        with self._sim_lock:
+            d, w = self.world.track_geometry()
+            self._t = self._clock()             # the measurement took wall time that is not this world's
+            return {"sprocket_diameter_m": d, "track_width_m": w}
+
     def reset_world(self, start: tuple | None = None) -> None:
         """The start pose again, motors stopped. Settled on return: nothing is running that could still be moving."""
         with self._sim_lock:

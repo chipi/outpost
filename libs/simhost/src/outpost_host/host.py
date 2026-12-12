@@ -24,9 +24,9 @@ MuJoCo does not import in nxt-web's venv). `gate_program` names which program is
      "scene": "scenes/apartment/scene.json", "start": [0, 2, 1.5708]}
 
 `gate` is the host:port the gate listens on, where Mission Control reaches the robot (RFC-0033 gap 4). `truth_port` is the HTTP port of the
-simulator's truth (`GET /api/sim/truth`, on the gate's host; never the gate's port, ADR-0040 decision 8): for nxt-web it is also its own
-page's and API's port (`--port`), for the EV3 it is `--truth-port` of ev3_sim.py; absent, the gate's port less one (nxt-web's own pair
-is that way round: HTTP, then the gate). `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the nxt-web checkout
+simulator's truth (`GET /api/sim/truth` and `/api/sim/geometry`, read-only, on the gate's host; never the gate's port, ADR-0040 decisions 8 and
+10): the `--truth-port` of both gate programs (nxt-web and ev3_sim.py), a port that serves nothing else; absent, the gate's port less one.
+nxt-web's own page and API (`--port`) are on `page_port` when the file names one (nxt-web only), else on a free port. `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the nxt-web checkout
 whose venv runs the simulator (MuJoCo, nxt_lab). The optional `program` is the gate program's file (default `.venv/bin/nxt-web` in `project`,
 or `apps/ev3-gate/ev3_sim.py` beside it); `model` (EV3 only; default robots/ev3-base/robot.xml) is the robot's MuJoCo model, which
 nxt-web has built in; `params` (nxt-web only) is a JSON overriding nxt_lab.world.WorldParams, passed as `--sim-params`; `takeover_names`
@@ -36,7 +36,7 @@ absent or null: nobody may.
 A host file with a `connector` block (RFC-0038 steps 9b and 11) also has the robot's `robot` and `depth` sockets, `<robot>.sock` and
 `<robot>-tof.sock` in `state`: a reset starts lego-connect in front of the gate after the gate program has settled, and stops it with it.
 The block names the effective wheel geometry of the simulated tachos (MuJoCo's own, measured from the model: about 0.16 m of track for the
-NXT; the truth port's `/api/sim/geometry` measures the EV3's), which the connector never guesses, and optionally `program` (default
+NXT; the truth port's `/api/sim/geometry` measures it for either), which the connector never guesses, and optionally `program` (default
 `libs/legoconnect/.venv/bin/lego-connect` beside the nxt-web checkout), `profile` (default `robots/nxt-shooterbot/profile.json`, or
 `robots/ev3-base/profile.json` for the EV3) and `robot_file` (Mission Control's, whose adapter block's speeds win over the profile's).
 Without the block the host has neither socket and no connector is started. The truth stays on its own port: the connector never carries
@@ -67,7 +67,7 @@ SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock", "map": "{robot}
 SOCKET_NAMES = tuple(SOCKETS)
 KEYS = {"host", "kind", "robot", "pollen", "state", "truth_port", "cargo_bin", "sockets"}
 MUJOCO_KEYS = {"host", "kind", "robot", "state", "gate_program", "gate", "truth_port", "project", "program", "model", "scene", "start", "params",
-               "takeover_names", "connector"}
+               "takeover_names", "page_port", "connector"}
 GATE_PROGRAMS = ("nxt-web", "ev3-gate")
 CONNECTOR_KEYS = {"sprocket_diameter_m", "track_width_m", "program", "profile", "robot_file"}
 CONNECTOR_SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock"}      # the duck's names (SOCKETS), for the two the connector serves
@@ -140,6 +140,7 @@ class MujocoHost:
     params: Path | None = None              # JSON overriding nxt_lab.world.WorldParams (nxt-web), or None
     takeover_names: Path | None = None      # nxt-web's --takeover-names file, or None: nobody may take the lock
     connector: Connector | None = None      # started in front of the gate on reset; None: the host has no robot or depth socket
+    page_port: int | None = None            # nxt-web's own page and API (--port), where a caller wants them; None: a free port nobody here needs
 
     @property
     def connector_sockets(self) -> dict:
@@ -161,6 +162,7 @@ class MujocoHost:
         if self.gate_program == "nxt-web":
             d["params"] = None if self.params is None else str(self.params)
             d["takeover_names"] = None if self.takeover_names is None else str(self.takeover_names)
+            d["page_port"] = self.page_port
         if self.connector is not None:
             c = self.connector
             d["connector"] = {"sprocket_diameter_m": c.sprocket_diameter_m, "track_width_m": c.track_width_m, "program": str(c.program),
@@ -247,13 +249,17 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if not isinstance(start, list) or len(start) != 3 or not all(
             isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in start):
         raise bad(f"'start' must be [x, y, yaw] in metres and radians, not {start!r}")
-    only = {"nxt-web": ("params", "takeover_names"), "ev3-gate": ("model",)}      # the keys one gate program takes and the other does not
+    only = {"nxt-web": ("params", "takeover_names", "page_port"), "ev3-gate": ("model",)}      # the keys one gate program takes and the other does not
     for k in {k for ks in only.values() for k in ks} - set(only[program_name]):
         if d.get(k) is not None:
             raise bad(f"'{k}' is not a key of gate_program {program_name!r}")
     for k in ("program", "model", "params", "takeover_names"):
         if d.get(k) is not None and (not isinstance(d[k], str) or not d[k]):
             raise bad(f"'{k}' must be a path or null")
+    page_port = d.get("page_port")
+    if page_port is not None and (not isinstance(page_port, int) or isinstance(page_port, bool) or not 0 < page_port < 65536
+                                  or page_port in (truth_port, int(gport))):
+        raise bad(f"'page_port' must be a port number other than the gate's and the truth's, or null, not {page_port!r}")
     project = _path(d["project"])
     nxt = program_name == "nxt-web"
     program = _path(d["program"]) if d.get("program") else \
@@ -262,7 +268,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     return MujocoHost(source, d["kind"], robot, _path(d["state"]), program_name, d["gate"], truth_port, project, program, _path(d["scene"]),
                       tuple(float(v) for v in start), model, _path(d["params"]) if d.get("params") else None,
                       _path(d["takeover_names"]) if d.get("takeover_names") else None,
-                      _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"))
+                      _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"), page_port)
 
 
 def parse_duck(d: dict, source: Path) -> Host:

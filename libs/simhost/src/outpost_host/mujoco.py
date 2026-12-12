@@ -2,7 +2,8 @@
 of the host file (`gate_program`): the NXT's nxt-web run with --sim, or the EV3's gate program on a simulated brick (apps/ev3-gate/ev3_sim.py), each
 in nxt-web's venv (the one with MuJoCo and nxt_lab). One adapter for both: its reset is a restart of that process at the start pose, then
 `lego-connect` in front of its gate; its truth is `GET /api/sim/truth` on the truth port, never the gate's, read-only and so with no lease
-(ADR-0022). Standard library only.
+(ADR-0022); both gate programs serve it, and nothing else, on a port of its own (nxt-web --truth-port, ev3_sim.py --truth-port). nxt-web's own
+page and API are on the host file's `page_port`, else a free port. Standard library only.
 
 A restart answers its first truth with the start pose, so this reset meets "returns only when the simulator is settled" without exercising it
 (NXT-D0 §1, item 5): the world is created at rest and advances only on commands."""
@@ -149,7 +150,7 @@ def _command(host: MujocoHost, scene) -> list:
     ghost, _, gport = host.gate.rpartition(":")
     start = ["--start", str(x), str(y), str(math.degrees(yaw))]
     if host.gate_program == "nxt-web":
-        return [str(host.program), "--sim", "--world", str(scene or host.scene), "--host", ghost, "--port", str(host.truth_port),
+        return [str(host.program), "--sim", "--world", str(scene or host.scene), "--host", ghost, "--port", str(host.page_port or 0), "--truth-port", str(host.truth_port),
                 "--gate-host", ghost, "--gate-port", gport, *start] + (["--sim-params", str(host.params)] if host.params else []) + \
             (["--takeover-names", str(host.takeover_names)] if host.takeover_names else [])
     python = host.project / ".venv" / "bin" / "python"
@@ -226,16 +227,6 @@ def _at_start(host: MujocoHost) -> bool:
         abs(math.remainder(host.start[2] - pose[2], math.tau)) <= POSE_TOL[2]
 
 
-def _connected(host: MujocoHost) -> bool:
-    """nxt-web says its brick is connected (its truth answers before that); the EV3's gate program has no such state: its truth is its hardware."""
-    if host.gate_program != "nxt-web":
-        return True
-    try:
-        return bool(_get(_truth_url(host, "/api/status"), timeout=1.0).get("connected"))
-    except (OSError, ValueError):
-        return False
-
-
 def reset(host: MujocoHost, scene=None) -> None:
     """The gate program restarted at the host's start pose; `scene` (a scene.json path) replaces the host's for this start. Returns when it
     answers and its truth reads the start pose and, for a host with a connector block, when lego-connect, started after it, answers on the
@@ -255,7 +246,7 @@ def reset(host: MujocoHost, scene=None) -> None:
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError(f"{name} exited ({proc.returncode}) on start:\n{(host.state / f'{name}.log').read_text()[-800:]}")
-        if _connected(host) and _at_start(host):
+        if _at_start(host):
             if connector is not None:
                 _start_connector(host, connector)
             return

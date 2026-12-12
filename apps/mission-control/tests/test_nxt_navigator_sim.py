@@ -131,7 +131,7 @@ def prove(engine: str) -> None:
         print(f"{engine}: working in {tmp}", flush=True)
     obs = tmp / "obs"
     (tmp / "nxt-data").mkdir()
-    web, gate, nav_port = free_port(), free_port(), free_port()
+    web, truth_port, gate, nav_port = free_port(), free_port(), free_port(), free_port()    # web: the page's address in the installation, which the host starts on a port of its own
     nav_address = f"127.0.0.1:{nav_port}"
     installed = tmp / "installation.json"
     installed.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {
@@ -144,13 +144,13 @@ def prove(engine: str) -> None:
     def host_for(start: tuple):
         file = tmp / f"host-{round(start[0] * 10)}-{round(start[1] * 10)}.json"
         file.write_text(json.dumps({"host": 1, "kind": kind, "robot": "nxt-t", "state": str(tmp / "sim-state"),
-                                    "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": web, "project": str(NXT_PROJECT),
+                                    "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT),
                                     "scene": str(SCENE_FILE), "start": list(start), "params": None,
                                     "connector": {"sprocket_diameter_m": diameter, "track_width_m": width}}))
         return file, outpost_host.load(file)
 
     def truth() -> tuple:
-        with urllib.request.urlopen(f"http://127.0.0.1:{web}/api/sim/truth", timeout=5) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{truth_port}/api/sim/truth", timeout=5) as r:
             return tuple(json.loads(r.read())["pose"])
 
     runner = None
