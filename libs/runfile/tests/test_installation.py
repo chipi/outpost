@@ -194,6 +194,17 @@ for name, d, why in [
     except I.InstallationError as e:
         said = str(e)
     check(f"refused, saying why: environments, {name}", why in said and str(p) in said, said)
+sim_inst = I.load(write({"installation": 1, "simulators": {"pollen": {"microduck": "~/pollen/microduck", "microduck_rl": "/p/rl"}}}, "sims.json"))
+check("simulators: a machine's settings per simulator, paths with ~ expanded; none when absent",
+      sim_inst.simulators == {"pollen": {"microduck": home / "pollen/microduck", "microduck_rl": Path("/p/rl")}} and I.load(write(GOOD, "nosim.json")).simulators == {})
+for name, d in [("a non-object", {"simulators": []}), ("a setting that is no path", {"simulators": {"pollen": {"microduck": 3}}})]:
+    p = write({"installation": 1, **d}, "badsim.json")
+    try:
+        I.load(p)
+        said = "accepted"
+    except I.InstallationError as e:
+        said = str(e)
+    check(f"refused, saying why: simulators, {name}", "simulators" in said and str(p) in said, said)
 bad_json = tmp / "broken.json"
 bad_json.write_text("{")
 try:

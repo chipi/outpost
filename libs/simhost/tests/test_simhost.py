@@ -1,5 +1,5 @@
 """The host file and the host's reset (RFC-0021 §5 step 1): a host file read, refused when wrong, never defaulted to this
-workstation; the sockets it names; `simhost init` and `show`; the reset's refusal of a duck-sim that asks sudo. No
+workstation; the sockets it names; `outpost-host init` and `show`; the reset's refusal of a duck-sim that asks sudo. No
 simulator. Run: cd robots/duck && uv run python tests/test_simhost.py"""
 
 import atexit
@@ -78,8 +78,8 @@ try:
     msg = ""
 except HostError as e:
     msg = str(e)
-check("a missing host file is an error that names the file and `simhost init` (no fallback)",
-      str(missing) in msg and "simhost init" in msg, msg)
+check("a missing host file is an error that names the file and `outpost-host init` (no fallback)",
+      str(missing) in msg and "outpost-host init" in msg, msg)
 os.environ[outpost_host.ENV] = str(write(GOOD, "from-env.json"))
 check("$ROBOTICS_LAB_HOST is read when no file is given", outpost_host.where() == tmp / "from-env.json")
 check("a file given wins over $ROBOTICS_LAB_HOST", outpost_host.where(tmp / "host.json") == tmp / "host.json")
@@ -89,11 +89,11 @@ check("else the default under ~/.config", outpost_host.where() == Path(os.path.e
 out = tmp / "init" / "host.json"
 with contextlib.redirect_stdout(io.StringIO()):
     code = cli.main(["--host", str(out), "init", "--microduck", "/p/microduck", "--microduck-rl", "/p/rl"])
-check("simhost init writes a host file that loads", code == 0 and outpost_host.load(out).microduck == Path("/p/microduck"))
+check("outpost-host init writes a host file that loads", code == 0 and outpost_host.load(out).microduck == Path("/p/microduck"))
 err = io.StringIO()
 with contextlib.redirect_stderr(err):
     code = cli.main(["--host", str(out), "init", "--microduck", "/q", "--microduck-rl", "/q"])
-check("simhost init does not replace a host file without --force",
+check("outpost-host init does not replace a host file without --force",
       code == 1 and outpost_host.load(out).microduck == Path("/p/microduck"), err.getvalue())
 with contextlib.redirect_stdout(io.StringIO()):
     code = cli.main(["--host", str(out), "init", "--microduck", "/q", "--microduck-rl", "/q", "--truth-port", "0", "--force"])
@@ -757,7 +757,11 @@ check("it reads back from its json, the resolved paths written", outpost_host.pa
 check("it names the robot and depth sockets, `<robot>.sock` and `<robot>-tof.sock` in the state folder, and no map, gate or camera socket",
       outpost_host.socket(ch, "robot") == ch.state / "nxt-1.sock" and outpost_host.socket(ch, "depth") == ch.state / "nxt-1-tof.sock"
       and all(outpost_host.socket(ch, n) is None for n in ("map", "gate", "camera")) and outpost_host.require_socket(ch, "depth") == ch.state / "nxt-1-tof.sock", outpost_host.socket(ch, "robot"))
-for why, c, says in [("no geometry", {}, "connector"), ("a width only", {"track_width_m": 0.4}, "connector"),
+blank = outpost_host.parse({**MJ, "connector": {}}, tmp / "blank.json")
+check("a connector block with no geometry is read: the simulator measures it at the reset (None, and not written back as numbers)",
+      blank.connector.sprocket_diameter_m is None and blank.connector.track_width_m is None
+      and "sprocket_diameter_m" not in blank.as_json()["connector"] and outpost_host.parse(blank.as_json(), blank.source) == blank, blank.connector)
+for why, c, says in [("a width only", {"track_width_m": 0.4}, "connector"),
                      ("a key it does not know", {**CONN, "gate": "x"}, "connector"),
                      ("a width of zero", {**CONN, "track_width_m": 0}, "track_width_m"), ("a width that is text", {**CONN, "track_width_m": "0.4"}, "track_width_m"),
                      ("a diameter that is a bool", {**CONN, "sprocket_diameter_m": True}, "sprocket_diameter_m"),

@@ -53,12 +53,12 @@ def world(host, scene, out=None):
 def reset(host, *scene) -> None:
     """The host's simulator at its start. `scene` is the kind's own (the duck's: a scene name or path, default
     apartment_backlash; the LEGO robots': a scene.json path, default the host's). Under the machine's simulator lock (outpost_host.lock)."""
-    with lock.held(command=f"reset {host.robot}"):
+    with lock.held(command=f"reset {getattr(host, 'robot', host.kind)}"):
         KINDS[host.kind].reset(host, *scene)
 
 
 def down(host, *scene) -> None:
-    with lock.held(command=f"down {host.robot}"):
+    with lock.held(command=f"down {getattr(host, 'robot', host.kind)}"):
         KINDS[host.kind].down(host, *scene)
 
 

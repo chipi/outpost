@@ -11,6 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from outpost_host import lock
 from outpost_host.host import Host
 
 DEFAULT_SCENE = "apartment_backlash"
@@ -43,9 +44,11 @@ def duck_sim(host: Host) -> str:
 
 
 def _env(host: Host, scene: str) -> dict:
-    env = dict(os.environ)
-    env.update(PATH=f"{host.cargo_bin}:{env.get('PATH', '')}", DUCK_SIM_RL=str(host.microduck_rl),
+    env = lock.child_env()
+    env.update(PATH=f"{host.cargo_bin}:{env.get('PATH', '')}", DUCK_SIM_RL=str(host.microduck_rl), DUCK_SIM_STATE=str(host.state),
                DUCK_SIM_VIEWER="0", DUCK_SIM_SCENE=scene, DUCK_SIM_ROBOTD_EXTRA=str(ROBOTD_EXTRA))
+    if host.truth_port is not None:
+        env["DUCK_SIM_PORT"] = str(host.truth_port)         # the body server's port: two simulators on one machine need two
     env.pop("DUCK_SIM_KEYFRAME", None)
     return env
 

@@ -1,5 +1,5 @@
 """The host file (RFC-0021 §3): what one machine that runs Pollen's simulator provides, so nothing of this machine is a
-default in the navigator. One JSON file per machine, written once (`simhost init`, or the setup script):
+default in the navigator. One JSON file per machine, written once (`outpost-host init`, or the setup script):
 
     {"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a",
      "pollen": {"microduck": "/work/pollen/microduck", "microduck_rl": "/work/pollen/microduck_rl"},
@@ -114,8 +114,8 @@ class Host:
 class Connector:
     """The LEGO connector (libs/legoconnect, RFC-0038 section 3.4) a reset starts in front of nxt-web's gate. Its wheel geometry is the
     effective one of the simulated world's own tachos, never guessed (outpost_connect.settings): the host file names it."""
-    sprocket_diameter_m: float
-    track_width_m: float
+    sprocket_diameter_m: float | None   # None (both): measured from the running simulator's own tachos (/api/sim/geometry) at the reset
+    track_width_m: float | None
     program: Path           # <repo>/libs/legoconnect/.venv/bin/lego-connect
     profile: Path           # the robot's profile: locomotion.cruise_mps and yaw_max_rad_s, where the robot file names none
     robot_file: Path | None  # Mission Control's robot file: its adapter block's full_speed_mps and full_turn_rps win over the profile's
@@ -165,8 +165,9 @@ class MujocoHost:
             d["page_port"] = self.page_port
         if self.connector is not None:
             c = self.connector
-            d["connector"] = {"sprocket_diameter_m": c.sprocket_diameter_m, "track_width_m": c.track_width_m, "program": str(c.program),
-                              "profile": str(c.profile), "robot_file": None if c.robot_file is None else str(c.robot_file)}
+            d["connector"] = {"program": str(c.program), "profile": str(c.profile), "robot_file": None if c.robot_file is None else str(c.robot_file)}
+            if c.sprocket_diameter_m is not None:
+                d["connector"].update(sprocket_diameter_m=c.sprocket_diameter_m, track_width_m=c.track_width_m)
         return d
 
 
@@ -205,17 +206,19 @@ def _robot(d: dict, bad) -> str:
 def _connector(c, project: Path, bad, robot: str = "nxt-shooterbot") -> Connector | None:
     if c is None:
         return None
-    if not isinstance(c, dict) or not {"sprocket_diameter_m", "track_width_m"} <= set(c) <= CONNECTOR_KEYS:
-        raise bad("'connector' must be {\"sprocket_diameter_m\", \"track_width_m\": the effective wheel geometry of the simulated tachos, "
-                  "and optionally \"program\": lego-connect, \"profile\": the robot's profile.json, \"robot_file\": Mission Control's}")
-    for k in ("sprocket_diameter_m", "track_width_m"):
+    geometry = {"sprocket_diameter_m", "track_width_m"}
+    if not isinstance(c, dict) or not set(c) <= CONNECTOR_KEYS or len(geometry & set(c)) == 1:
+        raise bad("'connector' must be {\"sprocket_diameter_m\", \"track_width_m\": the effective wheel geometry of the simulated tachos (both, or neither: "
+                  "the simulator then measures it), and optionally \"program\": lego-connect, \"profile\": the robot's profile.json, \"robot_file\": Mission Control's}")
+    for k in geometry & set(c):
         if isinstance(c[k], bool) or not isinstance(c[k], (int, float)) or not math.isfinite(c[k]) or c[k] <= 0:
             raise bad(f"'connector.{k}' must be a number above 0, not {c[k]!r}")
     for k in ("program", "profile", "robot_file"):
         if c.get(k) is not None and (not isinstance(c[k], str) or not c[k]):
             raise bad(f"'connector.{k}' must be a path")
     repo = project.parents[1]          # <repo>/apps/nxt-web: the checkout's own neighbours are the defaults
-    return Connector(float(c["sprocket_diameter_m"]), float(c["track_width_m"]),
+    return Connector(float(c["sprocket_diameter_m"]) if "sprocket_diameter_m" in c else None,
+                     float(c["track_width_m"]) if "track_width_m" in c else None,
                      _path(c["program"]) if c.get("program") else repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect",
                      _path(c["profile"]) if c.get("profile") else repo / "robots" / robot / "profile.json",
                      _path(c["robot_file"]) if c.get("robot_file") else None)
@@ -304,7 +307,7 @@ def load(path: str | Path | None = None):
     try:
         text = p.read_text()
     except FileNotFoundError:
-        raise HostError(f"{p}: no host file. Write one for this machine: simhost init (RFC-0021 §4), "
+        raise HostError(f"{p}: no host file. Write one for this machine: outpost-host init (RFC-0021 §4), "
                         f"or point ${ENV} at one") from None
     try:
         d = json.loads(text)

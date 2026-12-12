@@ -10,6 +10,7 @@ A restart answers its first truth with the start pose, so this reset meets "retu
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import os
@@ -20,6 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from outpost_host import lock
 from outpost_host.contactsource import Source
 from outpost_host.host import HostError, MujocoHost, parse_mujoco
 from outpost_host.simulator import command_of
@@ -61,6 +63,22 @@ def parse(d: dict, source: Path) -> MujocoHost:
 def _get(url: str, timeout: float = 2.0) -> dict:
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+def read_geometry(host: MujocoHost, timeout: float = 60.0) -> tuple:
+    """(sprocket_diameter_m, track_width_m) the running simulator's tachos imply (`GET /api/sim/geometry` on the truth port; both gate programs
+    serve it, measured on first use: a few seconds)."""
+    r = _get(_truth_url(host, "/api/sim/geometry"), timeout=timeout)
+    return float(r["sprocket_diameter_m"]), float(r["track_width_m"])
+
+
+def with_geometry(host: MujocoHost) -> MujocoHost:
+    """The host with its connector's wheel geometry filled in from the running simulator, when the host file left it to be measured."""
+    c = host.connector
+    if c is None or c.sprocket_diameter_m is not None:
+        return host
+    d, w = read_geometry(host)
+    return dataclasses.replace(host, connector=dataclasses.replace(c, sprocket_diameter_m=d, track_width_m=w))
 
 
 def _truth_url(host: MujocoHost, path: str) -> str:
@@ -183,13 +201,19 @@ def _command(host: MujocoHost, scene) -> list:
             "--truth-port", str(host.truth_port), *start]
 
 
-def _connector_command(host: MujocoHost) -> list | None:
-    """lego-connect in front of the gate (host.gate), serving the host's robot and depth sockets; None for a host with no connector block."""
+def _connector_program(host: MujocoHost) -> bool:
+    """Whether the host starts a connector; raises when its program is not built (before anything is stopped or started)."""
     c = host.connector
-    if c is None:
-        return None
-    if not c.program.exists():
+    if c is not None and not c.program.exists():
         raise RuntimeError(f"{c.program} does not exist: run `uv sync` in {c.program.parents[2]} (the host file's connector.program)")
+    return c is not None
+
+
+def _connector_command(host: MujocoHost) -> list:
+    """lego-connect in front of the gate (host.gate), serving the host's robot and depth sockets. The host's wheel geometry, measured from the
+    running simulator when the host file left it out (`with_geometry`: the gate is up by then)."""
+    host = with_geometry(host)
+    c = host.connector
     socks = host.connector_sockets
     return [str(c.program), "--gate", host.gate, "--socket", str(socks["robot"]), "--depth-socket", str(socks["depth"]),
             "--profile", str(c.profile), "--odom-sprocket-diameter-m", str(c.sprocket_diameter_m),
@@ -226,7 +250,7 @@ def _start_connector(host: MujocoHost, cmd: list) -> None:
     """lego-connect started after the gate, returned when both its sockets answer and `robot.state` has the gate's first state; a failure
     stops this kind's processes."""
     log = open(host.state / "lego-connect.log", "w")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env())
     (host.state / "lego-connect.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[host.gate_program]
     while time.monotonic() < deadline:
@@ -255,7 +279,7 @@ def reset(host: MujocoHost, scene=None) -> None:
     answers and its truth reads the start pose and, for a host with a connector block, when lego-connect, started after it, answers on the
     robot and depth sockets and has the gate's first state. Raises if it does not."""
     cmd = _command(host, scene)
-    connector = _connector_command(host)
+    connects = _connector_program(host)
     stop(host)
     if _answers(host):
         # Not ours (no pid file named it): a restart would fail to bind, and the old server's answers would pass for ours.
@@ -263,15 +287,20 @@ def reset(host: MujocoHost, scene=None) -> None:
     host.state.mkdir(parents=True, exist_ok=True)
     name = host.gate_program
     log = open(host.state / f"{name}.log", "w")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env())
     (host.state / f"{name}.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[name]
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError(f"{name} exited ({proc.returncode}) on start:\n{(host.state / f'{name}.log').read_text()[-800:]}")
         if _at_start(host):
-            if connector is not None:
-                _start_connector(host, connector)
+            if connects:
+                try:
+                    cmd = _connector_command(host)
+                except (OSError, ValueError, KeyError) as exc:
+                    stop(host)
+                    raise RuntimeError(f"the simulator's wheel geometry could not be read from {_truth_url(host, '/api/sim/geometry')}: {exc}") from None
+                _start_connector(host, cmd)
             return
         time.sleep(0.1)
     stop(host)

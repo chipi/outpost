@@ -22,6 +22,10 @@ runs in that environment (`host`, the URL of the host service on that machine, w
     "environments": [{"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050",
                       "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}]
 
+`simulators` holds a machine's own settings per simulator, which are no robot's and no entry's: {"pollen": {"microduck": path, "microduck_rl": path,
+"cargo_bin": path}} names Pollen's checkouts. This reader checks the shape only (names to objects of paths); the host library's adapter for the
+simulator checks the keys it needs when it brings an entry up.
+
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
@@ -43,7 +47,7 @@ from pathlib import Path
 VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
-KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "telemetry", "runs"}
+KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs"}
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
 SIGNALS = ("traces", "metrics", "logs")
@@ -107,6 +111,7 @@ class Installation:
     state: Path | None = None
     robots: dict = field(default_factory=dict)          # name -> Robot
     environments: tuple = ()                            # Environment, one per robot and environment
+    simulators: dict = field(default_factory=dict)      # simulator name -> {setting: Path}: this machine's own settings of each simulator
     telemetry: Telemetry | None = None                  # None: telemetry is off
     archive_after_days: int = ARCHIVE_AFTER_DAYS        # `observatory archive`: runs younger than this stay
 
@@ -183,6 +188,7 @@ def parse(d, source: Path) -> Installation:
         robots[name] = Robot(name, nav, _path(gate) if gate else None, _path(prof) if prof else None,
                              _path(reg) if reg else None, variant, placement, dict(conns))
     environments = _environments(d["environments"], set(robots), bad) if "environments" in d else ()
+    simulators = _simulators(d["simulators"], bad) if "simulators" in d else {}
     telemetry = _telemetry(d["telemetry"], bad) if "telemetry" in d else None
     after = ARCHIVE_AFTER_DAYS
     if "runs" in d:
@@ -196,7 +202,18 @@ def parse(d, source: Path) -> Installation:
         if not (isinstance(after, int) and not isinstance(after, bool) and after >= 1):
             raise bad(f"runs.archive_after_days must be an integer of 1 or more, not {after!r}")
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
-                        d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, telemetry, after)
+                        d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after)
+
+
+def _simulators(raw, bad) -> dict:
+    if not isinstance(raw, dict):
+        raise bad("'simulators' must be an object of simulator name: settings")
+    out = {}
+    for name, cfg in raw.items():
+        if not (isinstance(cfg, dict) and all(isinstance(k, str) and isinstance(v, str) and v for k, v in cfg.items())):
+            raise bad(f"simulators.{name} must be an object of setting: path")
+        out[name] = {k: _path(v) for k, v in cfg.items()}
+    return out
 
 
 def _environments(raw, named: set, bad) -> tuple:

@@ -83,6 +83,11 @@ def status() -> dict:
         os.close(fd)
 
 
+def child_env() -> dict:
+    """This process's environment for a daemon it starts: without the HELD claim, which a daemon outlives (the lock is not the daemon's)."""
+    return {k: v for k, v in os.environ.items() if k != HELD}
+
+
 def _say(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
 
