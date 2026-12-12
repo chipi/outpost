@@ -3,9 +3,10 @@
 `mission-control serve` (or `make control-run`; the image of `apps/mission-control/Dockerfile`)
 serves the API on
 `--host`/`MC_HOST` (default `127.0.0.1`) and `--port`/`MC_PORT` (default 8060). The robot files are
-read from `--robots`/`MC_ROBOTS`, the SQLite store and the gates' logs are kept in
-`--state`/`MC_STATE`. By default there is no login: the tailnet is the authentication (RFC-0014
-§3.9);
+read from `--robots`/`MC_ROBOTS` (a folder that may be empty: a robot that has `environments`
+entries in the installation has no robot file, see Environments), the SQLite store and the gates'
+logs are kept in `--state`/`MC_STATE`. By default there is no login: the tailnet is the
+authentication (RFC-0014 §3.9);
 `--require-tokens` adds per-client tokens (below).
 `tests/test_api.py` drives the API over a real socket; no test reads this file, so a change to
 the API and to this file go together by hand. Units SI (metres, radians, seconds).
@@ -39,6 +40,8 @@ A command to an offline robot is an error and nothing is queued. A goal that a r
 | Call | Meaning |
 | --- | --- |
 | `GET /api/v1/robots` | `[{id, label, kind, real, online, lock, last_seen_age_s, driven_by}]`, plus `offline_reason` for a robot that is offline. `real` is true when a goal run, a hand drive or a calibration on this robot moves the real one: the profile's variant is `real`, or, for a robot file that holds the robot itself, any adapter but `fake`. The MCP server decides what it refuses on a real robot from it |
+| `GET /api/v1/robots/{id}/environments` | `{environments: [{environment, host, state, up, chosen, real, bring_up, reason?, elsewhere?, scene?, spawn?}]}`: the robot's environments, one per installation entry, each one's state read from its host service (see Environments); `409 no_environments` for a robot with no entries (its robot file binds the environment) |
+| `POST /api/v1/robots/{id}/environment` | `{environment, up?}`: choose the robot's environment and, unless `up` is false, ask its host service to bring it up (`POST /up`, with `$OUTPOST_HOST_TOKEN` when set). Answers at once: `202 {environment: {...its row}}` while it is starting, `200` when it is up already or only chosen. `404 no_such_environment`; `409 robot_busy` (a run holds the robot and another environment is asked for); the host service's refusal as `host_<its code>` (`host_up_elsewhere`, `host_busy`, `host_unauthorized`...) with its status, `502 host_unreachable` when it does not answer |
 | `GET /api/v1/robots/{id}` | the same, plus `capabilities`, `status` (the last state: `pose`, `velocity`, `mode`, `battery_pct`, `link`, `flags`, and `joints` `{name: radians}` when the robot reports its joint angles (the NXT's: its two tracks' and its shooter's motors, from nxt-web's `joints`, in radians: a motor's own angle, the gear to its sprocket is not measured; its idlers have no encoder and are not in it; the EV3's: its two wheels, `left` and `right`, from the gate's `joints`, the wheel motors' positions in radians, the caster is fixed and has no angle): absent when it reports none, `joint_targets`, `joint_velocities` and `joint_currents_ma` (additive, the duck's only: `{name: value}` by the same joint names, the commanded angle in radians, the velocity in rad/s and the current in mA as robotd reports them in `targets`, `velocities` and `currents_ma`; a key is absent when robotd sends that list empty, never zero; the simulator's current is a stand-in, the actuator force and not a servo's current, and the NXT and the EV3 send none of the three), `battery_v` and `motor_temp` (additive, the duck's only, from robotd's `robot.health` polled every few seconds beside `battery_pct`: `battery_v` the battery's volts; `motor_temp` `{hottest, max_c, mean_c}`, the name of the hottest motor and the hottest and mean motor temperatures in degrees C: whole-body values, robotd sends no temperature per motor, so the page says so wherever it shows them; each is absent when robotd leaves it out), `joint_ports` (additive, the NXT's only: `{joint: port}` for the motors in `joints`, the ports nxt-web's Setup has them on, `left` C, `right` B, `shooter` A by default, from nxt-web's status `motors`; it is the connector's configuration, not the profile's, so a change in Setup shows at once), and `sensors` `{id: reading}` under the ids of `capabilities.sensors` when the robot reports them: absent when it reports none; the NXT's `ultrasonic` is `{range_m}` (null when nothing is in range) and its `colour` `{value, label}`; its `flags` are `deadman_stop` and `obstacle_stop`, held until the next motion command or STOP), `guardrails` (the robot's own), `rates`, `site`, `site_frame` (additive: whether its pose is in its site's frame: `dock`, its run set the site's dock; `placed`, its latest started run there began from a placed `start_pose`; `own`, neither, so a client must not draw it against the site's map; `unset`, the site has no dock yet; null, no site), `goal_run`, `alarms` (additive: the last minute's alarms kept from the `anomaly` events, `{window_s, worst, joints}`: `window_s` the window, 60; `worst` the worst alarm of the window (the latest of equal severity) or null; `joints` the worst alarm naming each joint in `anomaly.values.joint`, `{joint: entry}`; an entry is `{at, goal_run, watch, anomaly}`, `at` the event's wall time and `anomaly` RFC-0019's record; `GET /robots` does not carry it. The page seeds its alarm feed, so its readiness verdict and the body's colours, from it, and goes on from the live `anomaly` events without counting one twice), `battery` (additive: the server's own battery rule, one definition for every robot (`battery.py`), so a page copies no threshold: `{pct, low, low_pct, clear_pct}`; `low` is raised under `low_pct` (20) and cleared only above `clear_pct` (25), the same state that raises the `low_battery` alarm; null only for a robot whose status carries no `battery_pct`; the page's readiness card reads it and shows the battery as unknown when it is null), `body` (additive, what the Body tab names the robot's parts from, out of its profile; null for a robot file that holds the robot itself: `{drive, joints, footprint, used_by}`: `drive` the profile's `body.drive`, `tracks` or `wheels`, null when it says none; `joints` the profile's `joints.names`, the joints the robot measures, its motors; `footprint` the profile's `shape`, `radius_m`, `height_m` and its own `measured` note; `used_by` `{sensor id: [plugin]}` for a sensor whose kind feeds a plugin the profile names, a `range` sensor the `range_sensing` one, no entry for one nothing reads), `profile` (`{robot, variant, version, checksum, subsystems}`: the profile this machine runs for the robot, `version` null for the robot's own file, `subsystems` the profile's parts, each `{name, what?, check, logs?, conflicts?}`; null for a robot file that holds the robot itself), `driven_by` (RFC-0032, display only: `{source, ours, autonomous, notice}` from the latest state's `move.source` and `autonomous` as the robot reports them, `ours` whether `source` is a name of ours (the gate's own names, Mission Control, the lease holder); `notice` is the gate's latest `someone_else_drives` `{signal, ..., at}` or null; null when the robot has reported neither and no notice came. The stop is the gate's: nothing here stops anything. A duck names a source only for a client that named itself in `hello` (protocol v60); the gate's own name to robotd is `robotics-lab-gate`, and the robot file's adapter block may add names in `own_sources`), `reads` (`{facts, actions, calibration}`: whether `GET facts`, `GET actions` and `GET calibration` answer for this robot, so a client asks for nothing a robot has none of; `calibration` is false for a robot whose navigator drives no calibration or that has none, the EV3 among them, which `GET calibration` answers `404 no_calibration`: a browser logs every 404 in its console, so the page does not ask, and `calibration` is additive) |
 | `PUT /api/v1/robots/{id}/site` | `{site}` (an id, or null): a robot is at one site at a time; refused while a goal run holds it |
 | `GET /api/v1/robots/{id}/description` | `{description}`: the robot's body for the page (RFC-0024), as the Observatory's `/api/v1/robots/{robot}` gives it (`name`, `root`, `links` with their visuals, `joints` from the root out, `meshes_missing`); each visual's `url` is a path under the API. `description` is null for a robot whose file holds the robot itself (no registered robot) or whose registration has no `robot.urdf` |
@@ -171,9 +174,10 @@ the robot is put, not only what the navigator believes:
   shape is unchanged. The run is `running`.
 - A placement that `failed` ends the run **`refused`** with the placement's `reason`, as one shape
   for every placement failure, never an HTTP error: the duck's simulator cannot place, so a duck
-  goal with a start pose turns `refused` with `cannot_place: ...`. A `runner.place` the server
-  refuses or cannot be sent is `refused` too; a server that stops answering for 10 polls in a row,
-  or a placement not done within 300 s, is `failed`. No goal was started in any of them.
+  goal with a start pose other than its dock's turns `refused` with `cannot_place: ...`. A
+  `runner.place` the server refuses or cannot be sent is `refused` too; a server that stops
+  answering for 10 polls in a row, or a placement not done within 300 s, is `failed`. No goal was
+  started in any of them.
 - A cancel, or a STOP, while the run is `queued` ends it `cancelled` at once; the robot is wherever
   the placement had got to.
 - The run's `placement` (`GET /goal-runs/{id}`, the list, the `goal-run` events) is a copy of the
@@ -726,7 +730,13 @@ works and a client names itself in the body.
 (`app.js`, `settings.js`, `bodyview.js`, `readiness.js`, `layout.js`, `palette-verbs.js` and
 `style.css`), plain files with no build step, served by the same server.
 It is a client of this API and the event stream and has no
-call of its own. It shows the robots (online, status, lock holder), the selected robot's map with
+call of its own. The robot is chosen from the list; a robot that has `environments` also has, on
+its card, the environment chooser (a `select` of its entries that only chooses), the state of the
+chosen one and, while it is down or failed, **Bring up** (`POST .../environment`), after which the
+card follows the state every 2 s until it is up; an offline robot's card says why. A goal run that
+waits for its placement shows `queued` and, in its detail, the placement: waiting, placing (the
+simulator restarts, up to a minute), placed with the truth at the start, by hand, or the reason it
+was not placed. It shows the robots (online, status, lock holder), the selected robot's map with
 the
 objects and areas layers, a point goal by tapping the map and the other goal kinds by form, the
 library, the goal runs with their progress and decisions (and the map a run planned on), the Goal
@@ -822,6 +832,12 @@ between Mission Control and the simulator, both the runner's (`libs/runner`, RFC
   marker retention keeps by). The navigator is always handed `--profile` (the installation's
   `robots.<name>.profile`, else the registration's) and `--variant` (the installation's
   `robots.<name>.variant`, else `sim` with a truth and `real` without); the evaluator reads the same.
+
+The registered duck in Pollen's simulator has no robot file when the installation has `environments`
+entries for it: the same adapter, its gate socket and navigator the host service's (see
+Environments). The host service refuses a placement (`cannot_place`) of any start other than the
+entry's `spawn` (the duck's dock, within 3 mm and 1 mrad), and restarts the simulator at the dock
+for that one.
 
 A `duck-sim` robot file is a pointer to the robot's profile (`robot`, `variant`; see Robot files).
 Adapter options, each optional: `gate_socket`, `navigator` (host:port), `observatory` (the base of
@@ -928,8 +944,10 @@ Anomalies from a run). The runner records the three as `not_enforced` in its own
 ## The NXT
 
 `adapter {"type": "lego", "gate": "127.0.0.1:8001", "full_speed_mps", "full_turn_rps"}`
-(`robots.nxt/nxt-1.json`) is the NXT behind `nxt-web`, which is the only process on the brick's
-link, so nxt-web is the robot's gate (RFC-0017): its lock, its STOP and its takeover list
+(`robots.nxt/nxt-1.json`; the registered NXT in a simulator has no robot file: its address is its
+`mujoco` environment's, see Environments) is the NXT behind `nxt-web`, which is the only process
+on the brick's link, so nxt-web is the robot's gate (RFC-0017): its lock, its STOP and its
+takeover list
 (`--takeover-names`) are the robot's, and the file's `control.takeover` and `control.lease_s` do not
 apply to it.
 
@@ -956,8 +974,11 @@ health, the recording a drive session leaves and the facts are `robot.state`, `r
 are listed in `apps/nxt-web/README.md`.
 
 `vx` and `vyaw` become the tracks in percent here, not at nxt-web: both tracks at 100 is
-`full_speed_mps`, the tracks 50 apart each way is `full_turn_rps`. Those two are the factsheet's
-`maximumSpeed` and `maximumAngularSpeed` when the file has them; the NXT's speeds are not measured,
+`full_speed_mps`, the tracks 50 apart each way is `full_turn_rps`. For a robot with a profile they
+are the profile's `locomotion.cruise_mps` and `yaw_max_rad_s` and nothing else: an adapter block
+that names either is refused at start (it would override the profile; RFC-0044, rule 1). Only a
+robot file that holds the robot itself, with no profile (`robots.nxt`, `robots.ev3`), sets the two,
+else its factsheet's `maximumSpeed` and `maximumAngularSpeed`; the NXT's speeds are not measured,
 so its factsheet has none and the file sets the two as assumed values (0.3 and 1.5). The state has
 `mode`, `velocity` (computed from the tracks), `tracks {left, right}`, `link`, `battery_mv` and no
 `pose`; `battery_pct` is null (the voltage to percent curve of the cells is not known).
@@ -972,6 +993,53 @@ robot file that holds the robot itself and declares no navigator (the old `robot
 refused as before: a goal for it is a run in the state `refused` ("this robot has no navigator").
 It is reached through nxt-web only, never through a device; nxt-web offline is the robot
 offline, and STOP is then accepted and not confirmed.
+
+## Environments
+
+**Built (ADR-0040 decision 4 and 11, C5).** A robot from the library, then one of its environments:
+the installation (`runfile.installation`, `environments`: one entry per robot and environment,
+`{robot, environment, host, scene?, spawn?}`) says which robots Mission Control has and where each
+runs. A robot that has entries is **environment-driven**:
+
+- It has **no robot file**. Mission Control makes its configuration from the registered robot: its
+  `id` is the registered name (`nxt-shooterbot`, `ev3-base`), its profile the registered one, its
+  adapter chosen from `backend` in the robot's own `robot.json` (`nxt-web`, `ev3-gate`: `lego`;
+  `robotd`: the duck's `duck-sim`). A robot file that points at the same robot is refused at start,
+  saying to remove it. A robot with no entries (the fake, the real duck and the real bricks) keeps
+  its robot file as before.
+- Mission Control never starts a simulator and never names one. The entry's `host` is a host
+  service's URL (`outpost-host serve`, `libs/simhost/README.md`); Mission Control reads its
+  `GET /environments` and `GET /status` (kept 1 s, shared by the robots) and asks `POST /up
+  {robot, environment}`. A call to it is bound by 2 s.
+- An entry's **state** is the service's: `down`, `starting`, `up`, `placing`, `failed` (with its
+  `reason`), or `unreachable` (the service did not answer) and `unknown` (it has no such entry). A
+  robot the service has up or starting in another environment is `down` here with `elsewhere`
+  naming it (the service takes one environment per robot at a time; `bring_up` is false then). `up`
+  is true for `up` and `placing`.
+- Which environment the robot is in is the operator's **choice** (`POST .../environment`), held in
+  memory: the one a host service has up, else the entry first in the installation, until chosen.
+  A chosen environment that is not up leaves the robot **offline**, with `offline_reason` saying so
+  ("not up in mujoco: it is not up; bring it up"), and `bring_up` true on its row.
+- While the chosen environment is up the robot's addresses are the host service's, read each time
+  they are used: the **gate** (`gate`, host:port; a Unix socket path for the duck) and the
+  **navigator** (`referee`, host:port, `lab-nav-server`). A restart of the service's simulator
+  (`placing`) keeps both. The service's `truth` address is not used: the truth is the runner's and
+  the navigator's never (ADR-0022). Nothing else names them: `robots.<robot>.gate`, `.navigator` and
+  `.connections` of the installation are read only for a robot with no entries.
+- The profile's variant follows the environment: a simulator is `sim`, `real` is `real` (the
+  installation's `robots.<robot>.variant` still wins). A real environment's runs stay refused
+  (`real_runs_not_allowed`) until the safety rule that allows them is built for a robot with no
+  robot file: Mission Control brings nothing real up by itself, and a real entry's host service is
+  what brings up the real gate (placement answers `by_hand`). Choosing another environment while a
+  run holds the robot is `409 robot_busy`.
+- `GET /robots` and `GET /robots/{id}` of such a robot add `environment` (the chosen),
+  `environment_state` and `environments` (the names).
+
+**Not built:** the choice is not kept across a restart of Mission Control; there is no `down` here
+(the operator's `outpost-host`/the service's `POST /down`); a robot is not re-read for a new
+profile variant until its environment is chosen again; a host service beyond loopback is reached
+as given, its token is `$OUTPOST_HOST_TOKEN` of Mission Control's own environment and is sent on
+`/up` only.
 
 ## Robot files
 

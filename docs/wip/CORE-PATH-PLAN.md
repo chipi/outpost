@@ -266,3 +266,44 @@ Left: the referee still reads the generated host file (its truth address is not 
 `/environments`: a `place` keeps the ports, so it stays true); the duck refuses any start, its
 dock's included; the stack-assembling tests keep a stand-in host service (C6); the page does not
 show `queued` or `placement` (C5).
+
+## C5 as built (2026-12-12)
+
+Mission Control's environments (`apps/mission-control/CONTRACT.md`, "Environments").
+
+Interface choices the ADR left open:
+
+- **The robot's id is its registered name.** A robot that has `environments` entries gets no robot
+  file: `environments.robot_configs` makes its configuration (id and `robot` the registered name,
+  the adapter from `backend` in its `robot.json`: `nxt-web` and `ev3-gate` are `lego`, `robotd` the
+  duck's). A robot file that points at the same robot is refused at start. A robot with no entries
+  keeps its file, so the fake (the deployed stack's `robots.example`), the real duck and the real
+  bricks are as before.
+- **The choice of environment is Mission Control's, in memory:** `POST /robots/{id}/environment
+  {environment, up?}` chooses and, unless `up` is false, asks the host service for `/up`; answered
+  `202` at once. The page's chooser sends `up: false`, and Bring up sends `up: true`. The chosen is
+  the one a host service has up, else the first entry, until chosen; it is not kept across a restart.
+- **Addresses are the host service's, read at use** (kept 1 s): the gate (`gate`) and the navigator
+  (`referee`) of the chosen environment while it is `up` or `placing` (the service says `up: false`
+  while it restarts the simulator; Mission Control keeps the addresses it saw). The adapters take a
+  function where they took an address (`NavigatorClient`, `RemoteGate`); an environment that is not
+  up is an offline robot whose reason says so. The service's `truth` address is not used.
+- **The profile's variant follows the choice** (a simulator `sim`, `real` real), and a `real`
+  entry's runs stay refused (no `allow_real_runs` without a robot file). Nothing real is run.
+- **Rule 1:** an adapter block that names `full_speed_mps` or `full_turn_rps` for a robot that has a
+  profile is refused (the speeds are the profile's `locomotion`). `robots.ev3-mujoco`,
+  `robots.nxt-registered` and the robot-file path of the registered NXT and EV3 in simulators are
+  gone; `robots.nxt`, `robots.ev3` (files that hold the robot itself, no profile) keep theirs.
+- **The duck's driver** takes a start equal to the entry's `spawn` (the dock, within the EV3's
+  3 mm and 1 mrad) as a restart at the dock, and refuses another `cannot_place`.
+- **The stack-assembling tests** (`test_nxt_navigator_sim.py`, `test_floor_plan_sim.py`,
+  `test_ev3_*`, `sim_nxt.py`, `sim_ev3.py`, the page tests) build their pointer robot file in code
+  (`tests/common.py: pointer`) and keep their own installation's `connections` and `navigator`;
+  C6 replaces them with the core path.
+- **`tests/test_core_path.py`:** the goal's `start_pose` is `{x, y, yaw}`, as Mission Control's API
+  takes it (a list is a 422 there), not C1's list.
+
+Left: the duck is not run through the host service here; `robots.sim/duck-sim.json` stays for
+`tests/sim_deployed.py` and `test_robotfile.py` (a duck behind the installation's `robots.duck.gate`
+and `.navigator`, no entries); a `down` from Mission Control; the choice kept across a restart; the
+stack-assembling tests (C6).

@@ -33,8 +33,11 @@ does not fit it is a bug, not a second design.
 3. **Mission Control drives missions** with a selected robot in a selected simulator, or on the
    real robot. The operator chooses a robot, then one of its environments (a simulator its
    registration supports, or `real`); underneath, the installation keeps one entry per robot and
-   environment (ADR-0040, Accepted, not built; today a robot file binds both,
-   `apps/mission-control/src/mission_control/robots.py:668-684`). Mission Control gives the goal
+   environment (`environments`, ADR-0040 decisions 4 and 11, built in C3 and C5): the entry's host
+   service brings the environment up when Mission Control asks, and gives the robot's gate and
+   `lab-nav-server` addresses (`apps/mission-control/src/mission_control/environments.py`). A robot
+   with entries has no robot file; one with none (the fake, the real duck and bricks) keeps its
+   file, which still binds its environment. Mission Control gives the goal
    to the robot's `lab-nav-server`; the navigator runs it. Test runs (RFC-0045's passes) give
    their goals to the same `lab-nav-server` over the same API, without Mission Control.
 4. **Every run lands in the Observatory**, with what produced it.
@@ -45,18 +48,27 @@ assembles its own stack is a gap in the core path, fixed there, not a second way
 runner's batch courses (`lab-challenge` and the others) are the evaluator's path to the same
 navigator; they must use the same bring-up and placement, not their own.
 
-**Known gaps (2026-12-11):**
+**Built (2026-12-12, C3 to C5):** the host service (`outpost-host serve`) brings a robot up in
+an environment and down; a goal with a `start_pose` places the simulated robot (the referee's
+`runner.place`, a clean run); Mission Control lists a robot's environments from the host services
+and asks for `up`; `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` and `ROBOT=ev3-base` pass
+all five stages. The duck's driver (Pollen's) is built and not run by this repo's tests.
 
-- Nothing brings a simulated robot up for an operator: the NXT's and EV3's navigator runs exist
-  only in tests that assemble the stack (`apps/mission-control/tests/test_nxt_navigator_sim.py`);
-  the duck's goal path through Mission Control works (`apps/mission-control/tests/sim_duck.py`), its
-  bring-up is a manual sequence.
-- Nothing places a simulated robot at a goal's start: `lab-nav-server` takes the goal's
-  `start_pose` but never resets the simulator there; only a host-file edit and
-  `outpost-host reset` move the robot.
-- The host file is one per machine (`ROBOTICS_LAB_HOST`), so one simulated robot at a time.
+**Known gaps (2026-12-12):**
 
-The plan to close these: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
+- The stack-assembling tests (`apps/mission-control/tests/test_nxt_navigator_sim.py`,
+  `test_ev3_navigator_sim.py`, `test_floor_plan_sim.py`, `sim_nxt.py`, `sim_ev3.py`, `sim_duck.py`)
+  still assemble their own stack, with a stand-in host service and a robot file made in code
+  (C6), and `TESTS_EXTRA["mission_control"]` is not narrowed. The runner's batch courses still
+  read a host file.
+- One simulated robot at a time: the host service takes the machine's one simulator lock.
+- The real robots are not on the core path (the shape is: a `real` entry, placement `by_hand`;
+  nothing is run), and a real entry's runs stay refused for lack of a robot file's
+  `allow_real_runs`.
+- The duck on the core path is not run: the duck's goal path through `sim_duck.py` is the manual
+  sequence still, and a duck goal placed away from its dock is refused `cannot_place`.
+
+The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 
 ---
 

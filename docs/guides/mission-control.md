@@ -27,8 +27,13 @@ behind ([the Observatory guide](observatory.md)).
 
 ## 3. Concepts
 
-- **Robot:** one robot file in the robots folder, with an id (`duck-1`), a label and a kind.
+- **Robot:** a robot of the library with an id (`nxt-shooterbot`, `duck-1`), a label and a kind.
+  A robot that has `environments` entries in the installation is made from its registration; the
+  fake and the real robots have one robot file each in the robots folder.
   *Online* is measured: the robot answered recently. It is never a flag.
+- **Environment:** where a robot runs: a simulator its registration supports (`mujoco`, `pollen`)
+  or `real`. You choose the robot, then its environment on the robot's card; *Bring up* asks the
+  environment's host service to start it, and the robot is offline, with the reason, until it is up.
 - **Profile:** the robot's settings (limits, locomotion, sensors, alarms' thresholds), kept as
   versions. A robot has a *variant* (`sim` or `real`) that overrides some values. Only robots whose
   file names a registered robot have one; the plain fake robot has none.

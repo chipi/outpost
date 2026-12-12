@@ -17,7 +17,9 @@ assumes a localhost; a sensor in the robot's profile names the connection it com
 `environments` (ADR-0040 amendment 2, ADR-0041 decision 9) is one entry per robot and environment, the host file's successor: where the robot
 runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and, for a simulator, the
 `scene` file and the `spawn` pose [x, y, yaw] (metres, radians) the robot stands at when it is brought up. The gate program is the robot's own
-(`robot.json`), not an entry's. The robot must be one of `robots` or a registered one; one entry per robot and environment.
+(`robot.json`), not an entry's. A robot that has entries is brought up, and its gate's and navigator's addresses are given, by that host service
+(Mission Control reads them there): it needs no `navigator`, `gate` or `connections` of its own under `robots`, and has no Mission Control robot file.
+Those keys stay for a robot with no entries (the real duck and bricks, a stack assembled by hand). The robot must be one of `robots` or a registered one; one entry per robot and environment.
 
     "environments": [{"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050",
                       "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}]

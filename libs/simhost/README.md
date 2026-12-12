@@ -42,7 +42,8 @@ Routes, JSON over HTTP:
 - **Placing.** The referee asks for it: `lab-nav-server` is started with `--host-service <this
   service's URL>` (and `OUTPOST_HOST_TOKEN` when one is set), and its `runner.place` posts `/place`
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
-  `/place` with a start is `422 cannot_place`; a scene alone restarts it.
+  `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
+  cannot_place`; the dock's own pose, or a scene alone, restarts the simulator there.
 - **Lock.** Every `up`, `down` and `place` takes the per-machine simulator lock
   (`outpost_host.lock`, the file `scripts/sim-lock` uses), as does the library's `reset` and
   `down`. A job already under `scripts/sim-lock` is recognised by

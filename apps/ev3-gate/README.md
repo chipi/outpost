@@ -46,9 +46,9 @@ What the simulated sensors are, none of it measured on a brick:
 - Motors: a falling power slews at 250 per second (see RFC-0037's Discussion): the model's hard
   stop tips the robot onto its nose.
 
-Mission Control reaches it as `apps/mission-control/robots.ev3-mujoco/ev3-mj-1.json` (the EV3 base
-in the installation's `sim` variant); `make sim-ev3` is the end-to-end test through the host's
-kind `mujoco` (`gate_program` `ev3-gate`).
+Mission Control reaches it as the EV3 base's `mujoco` environment (an installation entry; the host
+service brings it up); `make sim-ev3` is the end-to-end test through the host's kind `mujoco`
+(`gate_program` `ev3-gate`), and `make test-core-path ROBOT=ev3-base ENV=mujoco` the operator's path.
 
 ## On the brick (not tried yet)
 
