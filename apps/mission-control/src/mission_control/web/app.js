@@ -424,6 +424,39 @@ const realBadge = (r) => (r.real ? h("span", { class: "real-badge", "data-real":
 S.beliefs = {};
 const poseOf = (r) => (r.status && r.status.pose) || S.beliefs[r.id] || null;
 const noPoseWhy = (r) => (!r.online ? "unknown, offline" : r.capabilities && r.capabilities.localisation ? "not reported yet" : "none, no localisation");
+// A robot that has installation entries (ADR-0040 decision 4) has a second choice beside the robot: its environment, a simulator its registration supports or
+// the real one. The chooser only chooses; "Bring up" asks its host service for it (POST /robots/{id}/environment), which answers at once, and the state
+// is followed until it is up. A robot with no entries has none: its robot file binds the environment.
+const ENV_WORDS = { down: "not up", starting: "starting", up: "up", placing: "up, placing the robot", failed: "failed", unreachable: "its host service does not answer", unknown: "not known to its host service" };
+// A card is updated in place (renderRobots), so its handlers keep the robot they were made with: they are given the id, and read the robot as it is now.
+async function chooseEnvironment(id, environment, up) {
+  const environmentNow = environment || (S.robots.find((x) => x.id === id) || {}).environment;
+  const j = await api("POST", `/robots/${id}/environment`, { environment: environmentNow, up });
+  await refreshRobot(id);
+  if (up) { toast(`${id}: ${environmentNow} ${j.environment.state === "up" ? "is up" : "is starting"}.`); followEnvironment(id); }
+}
+// While a robot's environment is starting, read it again every 2 s (an offline robot sends no state event to do it) until it is up, failed or 5 minutes have passed.
+S.envWatch = {};
+function followEnvironment(id) {
+  if (S.envWatch[id]) return;
+  const until = Date.now() + 300000;
+  S.envWatch[id] = setInterval(async () => {
+    try { await refreshRobot(id); } catch (e) { /* the next read will do */ }
+    const r = S.robots.find((x) => x.id === id);
+    if (!r || r.environment_state !== "starting" || Date.now() > until) { clearInterval(S.envWatch[id]); delete S.envWatch[id]; }
+  }, 2000);
+}
+function environmentRow(r) {
+  if (!r.environments) return null;
+  const state = r.environment_state, canUp = state === "down" || state === "failed";
+  if (state === "starting") followEnvironment(r.id);
+  return h("div", { class: "envrow", "data-env-for": r.id },
+    h("label", { class: "inline", for: "env-" + r.id }, "Environment"),
+    h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "The environment of " + r.id, value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
+      r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, e))),
+    h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
+    canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true)) }, "Bring up") : null);
+}
 function robotCard(r) {
   const st = r.status || {}, p = poseOf(r), fr = freshOf(r), dim = dimOf(r);
   r.fresh_seen = fr;
@@ -442,6 +475,8 @@ function robotCard(r) {
       r.goal_run ? h("span", {}, "run ", h("b", {}, "#" + r.goal_run)) : null,
       ageEl(r)),
     h("div", { class: "holder faint" }, holderText(r))),
+    environmentRow(r),
+    r.online ? null : (r.offline_reason ? h("div", { class: "offline-why faint", "data-robot": r.id }, r.offline_reason) : null),
     h("a", { class: "open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page"));
 }
 
@@ -456,6 +491,10 @@ function renderRobots() {
     return old;
   });
   if (cards.length !== box.children.length || cards.some((c, i) => box.children[i] !== c)) box.replaceChildren(...cards);
+  for (const r of S.robots) {        // a chooser the operator moved is not set back by the repaint of a card that said the same
+    const sel = r.environments && $("env-" + r.id);
+    if (sel && sel.value !== r.environment && document.activeElement !== sel) sel.value = r.environment;
+  }
   paintStop();
   applyFreshness();
   renderRobotPage();
@@ -1258,6 +1297,16 @@ function renderRuns() {
 }
 
 const mapText = (c) => "Planned on: " + (c.map_mode === "scene" ? "the simulator's scene" : c.map_mode === "prior" ? `the site's stored map ${c.map}` : "the robot's live map");
+// The placement of a queued run (ADR-0040 decision 3): the navigator server puts the simulated robot at the start before the goal starts, which a simulator restart
+// makes take up to a minute; a real robot is placed by hand and the run starts at once.
+const placementText = (p) => {
+  const at = (v) => (v ? `(${v[0] !== undefined ? v[0].toFixed(2) : v.x.toFixed(2)}, ${v[1] !== undefined ? v[1].toFixed(2) : v.y.toFixed(2)})` : "");
+  if (p.state === "placing") return "Placing the robot at the start: the simulator restarts, up to a minute";
+  if (p.state === "placed") return `Placed at the start: the simulator's truth is ${at(p.truth_pose)}`;
+  if (p.state === "by_hand") return "Placed by hand: the start is the operator's word";
+  if (p.state === "failed") return "Not placed: " + (p.reason || p.code || "no reason given");
+  return "Placement: " + p.state;
+};
 const startPoseText = (p) => `Started from a pose the operator placed: (${p.x}, ${p.y}) facing ${Math.round(p.yaw * 180 / Math.PI)} deg`;
 
 // The run's detail is repainted every second while the run is live. The parts that hold the operator's doing stay as they are for the same run: the decisions
@@ -1284,6 +1333,8 @@ function renderRunDetail() {
     h("h3", {}, `Run #${r.id} `, stateBadge(runState(r), "run-state", stateWord(r)), " ", watch),
     r.reason ? h("div", { class: "dim", id: "run-reason" }, reasonText(r)) : null,
     (r.conditions || {}).start_pose ? h("div", { class: "dim", id: "run-placed" }, startPoseText(r.conditions.start_pose)) : null,
+    r.placement ? h("div", { class: "dim", id: "run-placement", "data-placement": r.placement.state }, placementText(r.placement))
+      : r.state === "queued" && (r.conditions || {}).start_pose ? h("div", { class: "dim", id: "run-placement", "data-placement": "waiting" }, "Queued: waiting for the robot to be placed at the start") : null,
     (r.conditions || {}).map_mode ? h("div", { class: "dim", id: "run-map" }, mapText(r.conditions)) : null,
     (r.conditions || {}).rehearsal && r.conditions.rehearsal.flagged
       ? h("div", { class: "dim", id: "run-rehearsal" }, r.conditions.rehearsal.run ? `Rehearsed in the simulator by run #${r.conditions.rehearsal.run}` : "Not rehearsed in the simulator") : null,

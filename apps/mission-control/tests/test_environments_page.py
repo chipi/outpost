@@ -1,0 +1,166 @@
+"""The two choosers on Mission Control's page, in headless Chromium (ADR-0040 decisions 4 and 11, C5): a robot, then its environment. A robot that has
+installation entries shows an environment chooser and, while its chosen environment is down, Bring up; the click asks its host service (a fake one, over HTTP)
+for /up and the card follows the state to up. A robot with no entries (the fake) has no chooser. A queued run shows the placement the navigator server is making,
+and the placed run its truth. No simulator, no robot.
+
+Runs in the viewer's environment (see test_page.py): make test-control-page"""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+
+from playwright.sync_api import sync_playwright
+
+from common import Clock, check, finish, robot_file
+from pageboot import boot
+
+from observatory.shots import launch
+from mission_control.api import serve
+from mission_control.core import MissionControl
+from mission_control.environments import Environments, robot_configs
+from mission_control.robots import RobotConfig
+from mission_control.store import dumps
+from runfile import installation
+
+tmp = Path(tempfile.mkdtemp(prefix="envpage-"))
+HOST = {"status": {}, "rows": {}, "calls": []}
+
+
+class FakeHost(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, status, body):
+        raw = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        self._send(200, {"environments": list(HOST["rows"].values())} if self.path == "/environments" else {"robots": HOST["status"], "lock": {"held": False}})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        HOST["calls"].append((self.path, body))
+        HOST["status"][body["robot"]] = {"state": "starting", "environment": body["environment"]}
+        self._send(202, {"ok": True, "state": "starting"})
+
+
+fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeHost)
+fake.daemon_threads = True
+threading.Thread(target=fake.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{fake.server_address[1]}"
+NXT = "nxt-shooterbot"
+for env in ("mujoco", "real"):
+    HOST["rows"][(NXT, env)] = {"robot": NXT, "environment": env, "up": False, "host": URL}
+HOST["status"][NXT] = {"state": "down"}
+
+path = tmp / "installation.json"
+path.write_text(json.dumps({
+    "installation": 1,
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "spawn": [0, 2.3, 1.5708]}, {"robot": NXT, "environment": "real", "host": URL}],
+    "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}}}))
+os.environ["OUTPOST_INSTALLATION"] = str(path)
+inst = installation.load(path)
+envs = Environments(inst, ttl=0.0)
+clock = Clock()
+mc = MissionControl([RobotConfig(robot_file()), *robot_configs(inst, envs, set())], state_dir=tmp / "state", environments=envs)
+srv = serve(mc, "127.0.0.1", 0)
+BASE = f"http://127.0.0.1:{srv.server_address[1]}"
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+mc.start()
+
+errors, failed = [], []
+with sync_playwright() as p:
+    browser = launch(p)
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, color_scheme="dark")
+    page = ctx.new_page()
+    page.set_default_timeout(15000)
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    page.on("console", lambda m: errors.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") and "GL Driver Message" not in m.text else None)
+    # a reload aborts the open event stream (the browser's own doing, as the page's other tests that reload note); no other request may fail
+    page.on("requestfailed", lambda r: failed.append(f"failed: {r.url} {r.failure}") if not (r.url.endswith("/api/v1/events") and "ERR_ABORTED" in str(r.failure)) else None)
+    page.on("response", lambda r: failed.append(f"http {r.status}: {r.url}") if r.status >= 400 and "favicon" not in r.url else None)
+
+    def wait(js, timeout=20000):
+        try:
+            page.wait_for_function(js, timeout=timeout)
+        except Exception:
+            check(f"waited for {js[:100]}", False, "timed out")
+
+    boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    wait(f"!!document.getElementById('env-{NXT}')")
+    card = page.locator(f'[data-card="{NXT}"]')
+    check("the robot is chosen first, from the list of robots, and its environment second: the card has a chooser with the installation's two", page.locator(f"#env-{NXT} option").all_inner_texts() == ["mujoco", "real"]
+          and page.locator(f"#env-{NXT}").input_value() == "mujoco", page.locator(f"#env-{NXT} option").all_inner_texts())
+    check("a robot with no entries (the fake) has no chooser: its robot file binds the environment", page.locator('[data-card="fake-1"] .envrow').count() == 0)
+    check("a robot whose chosen environment is down is offline, says why, and has Bring up", "offline" in card.inner_text() and "not up in mujoco" in card.inner_text()
+          and card.locator(".env-state").get_attribute("data-state") == "down" and card.locator(".env-up").count() == 1, card.inner_text()[:300])
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    check("at phone width the card and its chooser do not scroll the page sideways", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+          page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]"))
+    page.set_viewport_size({"width": 1280, "height": 900})
+
+    page.select_option(f"#env-{NXT}", "real")
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'real'")
+    check("choosing `real` only chooses: the host service was not asked for anything, and the card is the REAL robot's", HOST["calls"] == []
+          and card.locator("[data-real]").count() == 1 and card.locator(".env-state").get_attribute("data-state") == "down", HOST["calls"])
+    page.select_option(f"#env-{NXT}", "mujoco")
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'mujoco' && !document.querySelector('[data-card=nxt-shooterbot] [data-real]')")
+
+    card.locator(".env-up").click()
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'starting'")
+    check("Bring up asks the host service for /up of the chosen environment, and the card says starting", HOST["calls"] == [("/up", {"robot": NXT, "environment": "mujoco"})]
+          and card.locator(".env-state").get_attribute("data-state") == "starting" and card.locator(".env-up").count() == 0, (HOST["calls"], card.locator(".env-state").inner_text()))
+    HOST["status"][NXT] = {"state": "up", "environment": "mujoco"}
+    HOST["rows"][(NXT, "mujoco")].update(up=True, gate="127.0.0.1:1", referee="127.0.0.1:2")
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'up'", 30000)
+    check("the page follows the state to up when the host service does", card.locator(".env-state").get_attribute("data-state") == "up" and card.locator(".env-up").count() == 0,
+          card.locator(".env-state").inner_text())
+
+    # a queued run shows the placement it waits for; the placed one its truth (the placement is the navigator server's, copied into the run)
+    req = urllib.request.Request(BASE + "/api/v1/goal-runs", data=json.dumps({"goal": {"kind": "point", "params": {"x": 1.0, "y": 1.0}}, "robots": ["fake-1"]}).encode(),
+                                 method="POST", headers={"Content-Type": "application/json"})
+    run = json.loads(urllib.request.urlopen(req, timeout=10).read())["run"]
+    mc.store.execute("UPDATE goal_runs SET state = 'queued', conditions = ? WHERE id = ?", (dumps({"start_pose": {"x": -0.4, "y": 2.3, "yaw": 1.57}}), run["id"]))
+    page.reload()
+    wait("window.__mc && window.__mc.ready && !!document.getElementById('run-top')")
+    wait("!!document.getElementById('run-placement')")
+    check("a queued run with a start pose and no placement yet says it waits to be placed", page.locator("#run-placement").get_attribute("data-placement") == "waiting"
+          and "waiting for the robot to be placed" in page.locator("#run-placement").inner_text(), page.locator("#run-placement").inner_text())
+    mc.store.execute("UPDATE goal_runs SET placement = ? WHERE id = ?", (dumps({"state": "placing", "pose": {"x": -0.4, "y": 2.3, "yaw": 1.57}}), run["id"]))
+    page.reload()
+    wait("!!document.getElementById('run-placement') && document.getElementById('run-placement').dataset.placement === 'placing'")
+    check("... then that the simulator restarts at it, and the run is `queued`", "Placing the robot at the start" in page.locator("#run-placement").inner_text()
+          and "queued" in page.locator("#run-state").inner_text(), page.locator("#run-top").inner_text()[:200])
+    mc.store.execute("UPDATE goal_runs SET placement = ? WHERE id = ?", (dumps({"state": "placed", "pose": {"x": -0.4, "y": 2.3, "yaw": 1.57}, "truth_pose": [-0.4, 2.3001, 1.5708]}), run["id"]))
+    page.reload()
+    wait("!!document.getElementById('run-placement') && document.getElementById('run-placement').dataset.placement === 'placed'")
+    check("... and, placed, the truth the simulator reports at the start", "(-0.40, 2.30)" in page.locator("#run-placement").inner_text(), page.locator("#run-placement").inner_text())
+    mc.store.execute("UPDATE goal_runs SET placement = ?, state = 'refused', reason = ? WHERE id = ?",
+                     (dumps({"state": "failed", "code": "cannot_place", "reason": "cannot_place: the duck is placed at its dock"}), "cannot_place: the duck is placed at its dock", run["id"]))
+    page.reload()
+    wait("!!document.getElementById('run-placement') && document.getElementById('run-placement').dataset.placement === 'failed'")
+    check("a refused placement is the run's reason, said", "cannot_place" in page.locator("#run-placement").inner_text() and "cannot_place" in page.locator("#run-reason").inner_text(),
+          page.locator("#run-top").inner_text()[:240])
+    browser.close()
+
+check("no console error or warning, no script error, in the whole session", not errors, errors[:6])
+check("no request failed and no response was 4xx or 5xx", not failed, failed[:6])
+srv.shutdown()
+mc.close()
+fake.shutdown()
+shutil.rmtree(tmp, True)
+finish("test_environments_page")

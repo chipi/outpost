@@ -71,6 +71,10 @@ input.w { width: 100%; }
 .kv b { color: var(--text-1); font-weight: 500; }
 .holder { font-size: var(--fs-2); margin-top: 2px; overflow-wrap: anywhere; }
 .robotcard { margin-bottom: 6px; }
+.envrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-1); font-size: var(--fs-2); }
+.envrow .env-state[data-state="up"], .envrow .env-state[data-state="placing"] { color: var(--status-ok-on); }
+.envrow .env-state[data-state="failed"], .envrow .env-state[data-state="unreachable"] { color: var(--status-error-on); }
+.offline-why { padding: 0 var(--sp-1); font-size: var(--fs-2); }
 .robotcard .robot { margin-bottom: 0; }
 .real-badge { display: inline-block; padding: 0 7px; border-radius: var(--radius-pill); background: var(--danger-solid); color: var(--text-on-solid); font-size: var(--fs-1); font-weight: 700; letter-spacing: .06em; vertical-align: middle; }
 .btn[data-armed] { background: var(--danger-solid); border-color: var(--danger-solid); color: var(--text-on-solid); }
