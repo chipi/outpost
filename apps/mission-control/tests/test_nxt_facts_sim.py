@@ -13,7 +13,7 @@ from pathlib import Path
 
 from common import check, finish
 
-from mission_control.lego import LegoAdapter
+from mission_control.lego import PROGRAMS, LegoAdapter
 from mission_control.robots import RobotConfig
 from runfile import installation
 
@@ -28,6 +28,7 @@ inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {"re
 os.environ[installation.ENV] = str(inst)
 cfg = RobotConfig(POINTER)
 adapter = LegoAdapter(cfg)
+adapter.program = PROGRAMS["nxt-web"]      # what the gate's hello gives on the first connection; the reads below are stubbed and make none
 
 BASE = {"connected": True, "battery_mv": 7800, "left": 0, "right": 0, "link": "sim", "program": None}
 STATUS = {

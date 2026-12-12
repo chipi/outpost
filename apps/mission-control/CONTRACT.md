@@ -899,7 +899,7 @@ Anomalies from a run). The runner records the three as `not_enforced` in its own
 
 ## The NXT
 
-`adapter {"type": "lego", "gate_program": "nxt-web", "gate": "127.0.0.1:8001", "full_speed_mps", "full_turn_rps"}`
+`adapter {"type": "lego", "gate": "127.0.0.1:8001", "full_speed_mps", "full_turn_rps"}`
 (`robots.nxt/nxt-1.json`) is the NXT behind `nxt-web`, which is the only process on the brick's
 link, so nxt-web is the robot's gate (RFC-0017): its lock, its STOP and its takeover list
 (`--takeover-names`) are the robot's, and the file's `control.takeover` and `control.lease_s` do not
@@ -909,11 +909,11 @@ apply to it.
 nxt-web's gate socket (`--gate-host`, default `127.0.0.1`, and `--gate-port`, default nxt-web's HTTP
 port plus one). Its HTTP API stays for nxt-web's own page; Mission Control no longer calls it. Both
 transports front the one lock in nxt-web, so a lease taken on either is seen on the other. `gate` is
-that socket's `host:port`; the registered NXT's address is the installation's
-`robots.<robot>.connections.nxt-gate`. The `url` this block used to take is refused with a message
-naming `gate`, and an installation that names only `connections.nxt-web` is refused naming
-`connections.nxt-gate`: the gate port is not derived from the page's, which would be a guess.
-Mission Control sends `hello {client}` first and checks the answered `protocol` with
+that socket's `host:port`, with no default; a registered robot's address is the installation's
+`robots.<robot>.connections.nxt-gate` (the EV3's: `ev3-gate`). The `url` this block used to take is
+refused with a message naming `gate`, and an installation that names only `connections.nxt-web`
+is refused naming `connections.nxt-gate`: the gate port is not derived from the page's, which
+would be a guess. Mission Control sends `hello {client}` first and checks the answered `protocol` with
 `robotgate.check_protocol`; a gate of another protocol is refused.
 
 Mission Control is a client of that socket. `POST /robots/{id}/lock` is `gate.acquire` (or
@@ -957,7 +957,7 @@ the field went.
 | --- | --- |
 | `id`, `label`, `kind` | ours. `id` is lower case, digits and dashes (no `manufacturer` or `serialNumber` until a VDA robot is added); `kind` keys `robots/<kind>/` |
 | `robot`, `variant` | a pointer (phase 5 step 1): the robot's registered name (`robotics_lab.robots`). The profile's environment is not the file's: it is the installation's `robots.<robot>.variant`, else `sim` for the `duck-sim` adapter (it runs on a host with a truth; Mission Control does not read the host file) and `real` for any other adapter. A file that names a `variant` other than that is refused, saying which; one that names the same is accepted. `kind`, `factsheet`, `control`, `capabilities`, `guardrails` and `rates` are then the profile's, from the version this machine runs (the installation's `robots.<robot>.profile`, else the robot's own file), and the file may not repeat them; `label` defaults to the profile's |
-| `adapter {type, call_timeout_s?, allow_real_runs?, ...}` | ours: `fake`, `duck-sim`, `duck-real`, `lego` (its `gate_program`, `nxt-web` or `ev3-gate`, naming the robot; ADR-0040 decision 10), and each one's options; `allow_real_runs` is a boolean (default false) for a real robot: one whose variant is `real`, or, with no `robot` pointer (the file holds the robot itself, as the NXT's does), any adapter but `fake` |
+| `adapter {type, call_timeout_s?, allow_real_runs?, ...}` | ours: `fake`, `duck-sim`, `duck-real`, `lego` (the gate's own `hello` name, `nxt-web` or `ev3-gate`, says which robot; ADR-0040 decision 10 and amendment 2; the file names no gate program), and each one's options; `allow_real_runs` is a boolean (default false) for a real robot: one whose variant is `real`, or, with no `robot` pointer (the file holds the robot itself, as the NXT's does), any adapter but `fake` |
 | `factsheet.typeSpecification` | VDA: `seriesName`, `seriesDescription`, `mobileRobotKinematics` (`DIFFERENTIAL`, `OMNIDIRECTIONAL`, `THREE_WHEEL`, and **`LEGGED`, which is ours** and not in VDA), `localizationTypes` (VDA's list), `navigationTypes` (open) |
 | `factsheet.physicalParameters` | VDA: `maximumSpeed` [m/s], `maximumAngularSpeed` [rad/s], `maximumAcceleration`, `maximumDeceleration`, `width`, `length`, each a number above 0. Left out when not measured |
 | `factsheet.protocolFeatures.mobileRobotActions[]` | VDA: `actionType`, `actionScopes` (`INSTANT`, `NODE`, `EDGE`), `blockingTypes` (`NONE`, `SOFT`, `HARD`), `pauseAllowed`, `cancelAllowed`; **`irreversible` is ours** (RFC-0003 §2.3) |

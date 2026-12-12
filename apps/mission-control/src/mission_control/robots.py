@@ -666,7 +666,7 @@ class RobotRuntime:
 
 def make_adapter(cfg: RobotConfig, clock) -> RobotAdapter:
     """The adapter for a robot file's adapter type. Built: fake; duck-sim (the simulated duck behind lab-gate and lab-nav-server,
-    RFC-0014 step 2); lego (a LEGO robot behind its gate, JSON-RPC in the gate protocol, the robot file's `gate_program` naming which: the NXT
+    RFC-0014 step 2); lego (a LEGO robot behind its gate, JSON-RPC in the gate protocol, the gate's own `hello` name saying which: the NXT
     behind nxt-web's gate socket, RFC-0033 gap 4, or the EV3 behind its own gate on the brick, RFC-0036 section 2.2; ADR-0040 decision 10)."""
     if cfg.adapter["type"] == "fake":
         from .fake import FakeAdapter

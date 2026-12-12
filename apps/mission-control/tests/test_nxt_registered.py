@@ -105,7 +105,16 @@ except ApiError as exc:
 check("a robot file that holds the robot itself declares no navigator, and its adapter still refuses one with the 501", said == "501 not_built", said)
 install(variant="sim", placement="workstation", connections={"nxt-gate": GATE})
 install("noconn.json", variant="sim")
-check("with the installation naming no connection the adapter keeps its old default", LegoAdapter(RobotConfig(POINTER)).address_text == "127.0.0.1:8001")
+try:
+    LegoAdapter(RobotConfig(POINTER))
+    said = "loaded"
+except ConfigError as exc:
+    said = str(exc)
+check("must fail: with the installation naming no connection and the file no gate there is no default address, and the error says where to name one",
+      "no default address" in said and "connections.nxt-gate or ev3-gate" in said, said)
+install("ev3conn.json", variant="sim", connections={"ev3-gate": GATE})
+check("a registered robot takes its gate from the installation's connection whichever gate program it names: the EV3's `ev3-gate` as the NXT's `nxt-gate`",
+      LegoAdapter(RobotConfig(POINTER)).address_text == GATE, LegoAdapter(RobotConfig(POINTER)).address_text)
 install("httponly.json", variant="sim", connections={"nxt-web": "http://127.0.0.1:8000"})
 try:
     LegoAdapter(RobotConfig(POINTER))
@@ -134,7 +143,7 @@ prof = json.loads((FOLDER / "profile.json").read_text())
 prof["locomotion"]["cruise_mps"], prof["locomotion"]["yaw_max_rad_s"] = 0.2, 2.0
 (other / "profile.json").write_text(json.dumps(prof))
 (other / "registration.json").write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": "profile.json"}))
-install("other.json", registration=other / "registration.json", variant="sim")
+install("other.json", registration=other / "registration.json", variant="sim", connections={"nxt-gate": GATE})
 b = LegoAdapter(RobotConfig(POINTER))
 check("a profile with other numbers drives the adapter's", (b.max_vx, b.max_vyaw) == (0.2, 2.0), (b.max_vx, b.max_vyaw))
 

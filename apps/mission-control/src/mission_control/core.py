@@ -65,7 +65,7 @@ class MissionControl:
         self.alarms = RecentAlarms(wall)
         self.bus.listen(self.alarms.on_event)
         if telemetry is not None:
-            self.bus.listen(make_telemetry_hook(telemetry, lambda rid: adapter_key(self.robots[rid].cfg.adapter)).listener)
+            self.bus.listen(make_telemetry_hook(telemetry, lambda rid: adapter_key(self.robots[rid].cfg.adapter, getattr(self.robots[rid].adapter, "program_name", None))).listener)
         self.sites = Sites(self.store, wall, maps_dir=self.state_dir / "site-maps" if self.state_dir else None)
         self.tokens = Tokens(self.store, wall)
         self._cancel_requested: dict = {}      # run id -> wall time the navigator took its cancel, until the run ends (memory only: a restart ends the run)

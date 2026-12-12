@@ -1,17 +1,19 @@
 """The LEGO robots (RFC-0014 §3.7 step 4; RFC-0033 gap 4; RFC-0036 section 2.2; ADR-0040 decision 10): Mission Control's adapter over a LEGO
-robot's gate, one adapter for the NXT and the EV3, the robot file naming which gate program stands in front of the brick (`gate_program`).
+robot's gate, one adapter for the NXT and the EV3, configured by what the gate reports: its `hello` name (`nxt-web`, `ev3-gate`) says which gate
+program stands in front of the brick (ADR-0040 decision 10, amendment 2). Until the first connection the adapter knows only the LEGO gate the robot
+file's `gate` (or the installation's connection) names, and says so in those words.
 
 Both gates speak one protocol, JSON-RPC 2.0 over TCP: the lease, the stop, `robot.state`, `robot.health`. The NXT's gate is nxt-web (apps/nxt-web), the
 only process on the brick's link (USB or Bluetooth), beside its HTTP API, which is for its own page: its exclusive lock, its STOP and its takeover list
 are the robot's (RFC-0017 §3.2), and Mission Control keeps no second copy. The EV3's gate runs on the brick (apps/ev3-gate/ev3_gate.py on ev3dev), with
 the lease, the 0.6 s deadman and the stop under 15 cm on the brick itself. `LegoGate` gives the robot runtime the interface of an in-process gate
 (open, close, handle, who, tick), as the duck's `RemoteGate` does: one connection to the gate per Mission Control client, the lease its own and ended
-with it, `hello {client}` checked with `check_protocol` and its `name` with the robot file's `gate_program`. The gate does not push a lost lease, so
+with it, `hello {client}` checked with `check_protocol` and its `name` one of `PROGRAMS`. The gate does not push a lost lease, so
 `who()`, which the runtime calls at every poll, looks for a connection whose lease is gone and tells that client.
 
 What differs is in `PROGRAMS`, one row per gate program, and only what the gate really does differently: nxt-web records a run for a drive session and has
-diagnostics (`robot.record.*`, `robot.diagnostics`), reads its sensors by port, and has a default address; the EV3's gate has none of those, names its
-sensors by kind, says its own mode, and has no default address (where the brick is depends on how it is networked).
+diagnostics (`robot.record.*`, `robot.diagnostics`) and reads its sensors by port; the EV3's gate has none of those, names its sensors by kind and says its
+own mode. Neither has a default address (where the brick is depends on how it is networked): the robot file's `gate` or the installation's connection names it.
 
 Neither robot has a pose or a map of its own: its state is the tracks and the battery. A robot file that points at a registered robot takes the profile's
 `capabilities.navigator` and so a navigator: the core's, behind lab-nav-server (RFC-0038 steps 10 and 11), reached by the shared `NavigatorClient` at `navigator`
@@ -22,6 +24,7 @@ import socket
 import threading
 import time
 from dataclasses import dataclass
+from typing import Callable
 
 from robotgate import PROTOCOL, GateError, ProtocolError
 from runfile import installation
@@ -38,13 +41,11 @@ BATTERY_EMPTY_MV, BATTERY_FULL_MV = 6000, 8400      # 0 % and 100 %: where the b
 
 @dataclass(frozen=True)
 class Program:
-    """One gate program, as the robot file's `gate_program` names it: what its adapter says and reads differently."""
+    """One gate program, as the gate's `hello` names it: what its adapter says and reads differently."""
     name: str                       # the gate's own `hello` name
     model: str                      # the robot's model in its facts
     peer: str                       # what error messages call the process behind the gate socket
-    default_gate: str | None        # its own default address; None: the robot file must name one
-    flags: str                      # the gate program's own flags for the address, for the error that names the key
-    connection: str | None          # the installation's `connections` key that names the gate for a registered robot; None: it names none
+    connection: str                 # the installation's `connections` key that names the gate for a registered robot
     records: bool                   # serves robot.record.* and robot.diagnostics
     sensors_by_port: bool           # state `sensors` by port; else the state's `has_range`, `range_m` and `gyro`, the declared sensors by kind
     mode_from_gate: bool            # the state's `mode` is the robot's; else it is nxt-web's drive mode, which is not
@@ -57,11 +58,11 @@ class Program:
 
 
 PROGRAMS = {
-    "nxt-web": Program("nxt-web", "NXT", "nxt-web", "127.0.0.1:8001", "nxt-web's --gate-host and --gate-port, default port 8001", "nxt-gate",
+    "nxt-web": Program("nxt-web", "NXT", "nxt-web", "nxt-gate",
                        records=True, sensors_by_port=True, mode_from_gate=False, action_kinds={"fire": "effector"}, range_id="ultrasonic",
                        module="nxt-web", stops_module="robotd-lite", deadman_s="0.5",
                        link_lost="the NXT stopped answering: nxt-web or the brick's link is gone; the brick stops its tracks by itself when commands stop"),
-    "ev3-gate": Program("ev3-gate", "EV3", "the EV3's gate", None, "ev3_gate.py's --host and --port, default port 8001", None,
+    "ev3-gate": Program("ev3-gate", "EV3", "the EV3's gate", "ev3-gate",
                         records=False, sensors_by_port=False, mode_from_gate=True, action_kinds={}, range_id="range",
                         module="ev3-gate", stops_module="ev3-gate", deadman_s="0.6",
                         link_lost="the EV3 stopped answering: its gate or the network link is gone; the brick stops its tracks by itself when commands stop"),
@@ -141,10 +142,15 @@ class LegoGate:
         conn.wire = self.adapter.connect(conn.client)
         return conn.wire
 
+    def _records(self) -> bool:
+        """Whether the gate program behind the adapter records a run for a drive session: asked once a connection has said which program it is."""
+        program = self.adapter.program
+        return program is not None and program.records
+
     def _record_start(self) -> None:
         """A drive session leaves a run. A failure costs the run, never the session: the error stays in `record_error`, which the
         robot's state shows."""
-        if not self.adapter.program.records:
+        if not self._records():
             return
         with self._rec_lock:
             if self.recorded is not None:
@@ -160,7 +166,7 @@ class LegoGate:
 
     def _record_stop(self) -> None:
         """Ends our recording once no session of ours holds the robot (a release, a lease lost, a client gone)."""
-        if not self.adapter.program.records:
+        if not self._records():
             return
         with self._rec_lock:
             if self.recorded is None or self._holding():
@@ -262,12 +268,19 @@ class LegoWatcher:
 
     GAP_S = {"obstacle_stop": 10.0, "deadman_stop": 10.0, "link_lost": 10.0}
 
-    def __init__(self, program: Program | str = "nxt-web"):
-        self.program = PROGRAMS[program] if isinstance(program, str) else program
+    def __init__(self, program: "Program | str | Callable | None" = None):
+        """`program` is the gate program the words come from: a `Program`, its name, or a function that gives it (or None) when asked, which is how the
+        adapter's watcher follows the gate's own `hello`. None until a gate has said: only the battery's rule runs before then, in the generic words."""
+        self._program = program
         self._last: dict = {}
         self._flags = {"obstacle_stop": False, "deadman_stop": False}
-        self.battery_rule = BatteryRule(self.program.module, "; the brick will stop driving soon")      # the one rule every robot gets (battery.py); the runtime reads its view
+        self.battery_rule = BatteryRule("lego", "; the brick will stop driving soon")      # the one rule every robot gets (battery.py); the runtime reads its view
         self._was_online = False
+
+    @property
+    def program(self) -> "Program | None":
+        p = self._program() if callable(self._program) else self._program
+        return PROGRAMS[p] if isinstance(p, str) else p
 
     def _raise(self, name: str, severity: str, module: str, summary: str, now: float, **values) -> list:
         if name in self._last and now - self._last[name] < self.GAP_S[name]:
@@ -277,6 +290,9 @@ class LegoWatcher:
 
     def update(self, status: dict | None, online: bool, now: float) -> list:
         p = self.program
+        if p is None:         # no gate has said which program it is: nothing to say in its words, the battery's rule is every robot's
+            return self.battery_rule.update(status, now) if status is not None else []
+        self.battery_rule.module = p.module
         out = []
         if self._was_online and not online:
             out += self._raise("link_lost", "major", p.module, p.link_lost, now)
@@ -296,14 +312,15 @@ class LegoWatcher:
 
 
 class LegoAdapter:
-    """Robot file: {"type": "lego", "gate_program": "nxt-web", "gate": "127.0.0.1:8001", "full_speed_mps": 0.3, "full_turn_rps": 1.5}. `gate_program` is
-    `nxt-web` or `ev3-gate` (`PROGRAMS`), and the gate's `hello` must say the same. `gate` is the gate socket, host:port: nxt-web's (--gate-host and
-    --gate-port; this default when neither the file nor the installation names one) or the brick's (ev3_gate.py's --host and --port), which has no default,
-    where the brick is depends on how it is networked. For nxt-web, the HTTP `url` this block named before RFC-0033 gap 4 is no longer read: a file that
+    """Robot file: {"type": "lego", "gate": "127.0.0.1:8001", "full_speed_mps": 0.3, "full_turn_rps": 1.5}. The gate program is not in it: the adapter
+    takes it from the gate's `hello` name (`nxt-web` or `ev3-gate`, `PROGRAMS`) on its first connection, `program`, None before. `gate` is the LEGO gate's
+    socket, host:port: nxt-web's (--gate-host and --gate-port) or the brick's (ev3_gate.py's --host and --port). There is no default: where the gate is
+    depends on how the robot is networked, so the file names it, or, for a robot file that points at a registered robot, the installation's connection
+    (`robots.<robot>.connections.nxt-gate` or `ev3-gate`). The HTTP `url` this block named before RFC-0033 gap 4 is no longer read: a file that
     still has it is refused, saying so. `full_speed_mps` and `full_turn_rps` say what a full track command is: a forward speed of full_speed_mps is both
     tracks at 100, a turn of full_turn_rps is the tracks 50 apart each way. For a robot file that points at a registered robot they are the profile's
-    locomotion.cruise_mps and yaw_max_rad_s, and (nxt-web) the address is the installation's `connections.nxt-gate`; a file that holds the robot itself,
-    or an adapter block that names them, keeps its own. Else the factsheet's maximumSpeed and maximumAngularSpeed when the file has those; the speeds are
+    locomotion.cruise_mps and yaw_max_rad_s; a file that holds the robot itself, or an adapter block that names them, keeps its own. Else the
+    factsheet's maximumSpeed and maximumAngularSpeed when the file has those; the speeds are
     not measured, so they are assumed values, and the factsheet's limits are left out. The robot file's capabilities.sensors name the sensors: nxt-web's
     by port, the EV3's by kind, `range` and `gyro`; the gate reports what it finds, and a declared sensor the brick does not have is left out of the
     state."""
@@ -312,64 +329,82 @@ class LegoAdapter:
         from .robots import ConfigError
 
         options = cfg.adapter
-        name = options.get("gate_program")
-        if name not in PROGRAMS:
-            raise ConfigError(f"{cfg.id}: the lego adapter needs \"gate_program\": one of {sorted(PROGRAMS)} in the adapter block, not {name!r}")
-        self.program = PROGRAMS[name]
-        self.peer = self.program.peer        # what error messages call the process behind the gate socket
-        self.action_kinds = self.program.action_kinds
+        self.program: Program | None = None        # the gate's own, from its `hello` (`connect`); a gate that has not answered yet has none
         limits = cfg.factsheet.get("physicalParameters", {})
         locomotion = cfg.profile.data.get("locomotion", {}) if cfg.profile is not None else {}
-        if "url" in options and self.program.records:
-            raise ConfigError(f"{cfg.id}: the NXT adapter reaches nxt-web's gate socket, not its HTTP API (RFC-0033 gap 4): name "
-                              f"\"gate\": \"host:port\" (nxt-web's --gate-port, default 8001) in the adapter block instead of \"url\"")
-        gate = options.get("gate") or self._connection(cfg, ConfigError) or self.program.default_gate
+        if "url" in options:
+            raise ConfigError(f"{cfg.id}: the LEGO adapter reaches the gate socket, not nxt-web's HTTP API (RFC-0033 gap 4): name "
+                              f"\"gate\": \"host:port\" in the adapter block instead of \"url\"")
+        gate = options.get("gate") or self._connection(cfg, ConfigError)
         if gate is None:
-            raise ConfigError(f"{cfg.id}: the {self.program.model} adapter needs \"gate\": \"host:port\" ({self.program.flags}) in the adapter block: "
-                              "it has no default address")
+            raise ConfigError(f"{cfg.id}: the LEGO adapter needs \"gate\": \"host:port\" in the adapter block (or, for a registered robot, "
+                              f"robots.{cfg.robot or '<robot>'}.connections.nxt-gate or ev3-gate in the installation): it has no default address")
         self.gate_address = self._address(cfg.id, gate, ConfigError)
         self.nav_address = options.get("navigator") or self._navigator(cfg, ConfigError) or DEFAULT_NAVIGATOR
         self.navigator_declared = bool(cfg.capabilities.get("navigator"))
         self.max_vx = options.get("full_speed_mps") or locomotion.get("cruise_mps") or limits.get("maximumSpeed")
         self.max_vyaw = options.get("full_turn_rps") or locomotion.get("yaw_max_rad_s") or limits.get("maximumAngularSpeed")
         if not self.max_vx or not self.max_vyaw:
-            raise ConfigError(f"{cfg.id}: the {name} adapter needs full_speed_mps and full_turn_rps (or the profile's locomotion.cruise_mps and "
+            raise ConfigError(f"{cfg.id}: the LEGO adapter needs full_speed_mps and full_turn_rps (or the profile's locomotion.cruise_mps and "
                               "yaw_max_rad_s, or the factsheet's maximumSpeed and maximumAngularSpeed) to turn a speed into a track command")
         self.max_vx, self.max_vyaw = float(self.max_vx), float(self.max_vyaw)
         # the brick's battery in millivolts, as a percent of this span: assumed, not measured (NXT-MVP1.md D1 measures the pack); a
         # robot file may set its own, as for the speeds
         self.empty_mv = float(options.get("battery_empty_mv", BATTERY_EMPTY_MV))
         self.full_mv = float(options.get("battery_full_mv", BATTERY_FULL_MV))
-        # the sensors the profile (or the robot file) declares, by the id the state names them with: {id: (the gate's port, kind)}; the EV3's have no port
-        if self.program.sensors_by_port:
-            self.sensors = {s["id"]: (str(s["port"]), s.get("kind")) for s in cfg.capabilities.get("sensors", []) if "port" in s}
-        else:
-            self.sensors = {s["id"]: (None, s.get("kind")) for s in cfg.capabilities.get("sensors", [])}
+        self._declared_sensors = cfg.capabilities.get("sensors", [])      # read by the gate program's own convention once it has said which it is (`sensors`)
         self.clock = clock
         self._gate = None
         self._probe: LegoWire | None = None
         self._probe_lock = threading.Lock()
 
+    @property
+    def peer(self) -> str:
+        """What error messages call the process behind the gate socket."""
+        return self.program.peer if self.program is not None else "the LEGO gate"
+
+    @property
+    def model(self) -> str:
+        return self.program.model if self.program is not None else "LEGO robot"
+
+    @property
+    def action_kinds(self) -> dict:
+        return self.program.action_kinds if self.program is not None else {}
+
+    @property
+    def program_name(self) -> str | None:
+        return self.program.name if self.program is not None else None
+
+    @property
+    def sensors(self) -> dict:
+        """The sensors the profile (or the robot file) declares, by the id the state names them with: {id: (the gate's port, kind)}; the EV3's have
+        no port, and which is which is the gate program's."""
+        if self.program is not None and self.program.sensors_by_port:
+            return {s["id"]: (str(s["port"]), s.get("kind")) for s in self._declared_sensors if "port" in s}
+        return {s["id"]: (None, s.get("kind")) for s in self._declared_sensors}
+
     def _address(self, robot_id: str, text, error) -> tuple:
         host, _, port = str(text).rpartition(":")
         if not host or "/" in host or not port.isdigit() or not 0 < int(port) < 65536:
-            raise error(f"{robot_id}: the {self.program.model}'s gate is host:port ({self.program.flags}), not {text!r}")
+            raise error(f"{robot_id}: the LEGO gate is host:port, not {text!r}")
         return host, int(port)
 
-    def _connection(self, cfg, error) -> str | None:
-        """The gate socket from this machine's installation (`robots.<robot>.connections.nxt-gate`), for a robot file that points
-        at a registered robot; None when it names none, and for a gate program that the installation does not name."""
-        if cfg.robot is None or self.program.connection is None:
+    @staticmethod
+    def _connection(cfg, error) -> str | None:
+        """The gate socket from this machine's installation (`robots.<robot>.connections.nxt-gate` or `ev3-gate`, whichever the robot has: the
+        program is not known before the first connection), for a robot file that points at a registered robot; None when it names none."""
+        if cfg.robot is None:
             return None
         try:
             inst = installation.load(required=False)
         except installation.InstallationError as exc:
             raise error(f"{cfg.id}: {exc}") from None
         r = inst.robot(cfg.robot) if inst is not None else None
-        if r is not None and "nxt-web" in r.connections and "nxt-gate" not in r.connections:
+        keys = [p.connection for p in PROGRAMS.values()]
+        if r is not None and "nxt-web" in r.connections and not any(k in r.connections for k in keys):
             raise error(f"{cfg.id}: the installation names nxt-web's HTTP address (robots.{cfg.robot}.connections.nxt-web); Mission Control "
                         f"reaches its gate socket now (RFC-0033 gap 4): add robots.{cfg.robot}.connections.nxt-gate, host:port")
-        return r.connections.get(self.program.connection) if r is not None else None
+        return next((r.connections[k] for k in keys if k in r.connections), None) if r is not None else None
 
     @staticmethod
     def _navigator(cfg, error) -> str | None:
@@ -389,17 +424,19 @@ class LegoAdapter:
         return f"{self.gate_address[0]}:{self.gate_address[1]}"
 
     def connect(self, client: str) -> LegoWire:
-        """A new connection to the gate, `hello {client}` answered, its protocol checked (ProtocolError: another is refused) and its name the robot
-        file's `gate_program` (another program at that address is refused)."""
+        """A new connection to the gate, `hello {client}` answered, its protocol checked (ProtocolError: another is refused) and its name one of
+        `PROGRAMS` (another program at that address is refused). The name is the adapter's gate program from then on."""
         try:
             wire = LegoWire(self.gate_address, client)
         except ProtocolError:
             raise
         except OSError as exc:
             raise ConnectionError(f"{self.peer} does not answer at {self.address_text}: {exc}") from None
-        if wire.hello.get("name") != self.program.name:
+        program = PROGRAMS.get(wire.hello.get("name"))
+        if program is None:
             wire.close()
-            raise ConnectionError(f"the gate at {self.address_text} says it is {wire.hello.get('name')!r}, and the robot file says gate_program {self.program.name!r}")
+            raise ConnectionError(f"the gate at {self.address_text} says it is {wire.hello.get('name')!r}, not a LEGO gate program ({', '.join(PROGRAMS)})")
+        self.program = program
         return wire
 
     def rpc(self, method: str, params: dict | None = None):
@@ -419,14 +456,14 @@ class LegoAdapter:
         return self._gate
 
     def make_watcher(self) -> LegoWatcher:
-        return LegoWatcher(self.program)
+        return LegoWatcher(lambda: self.program)
 
     def make_navigator(self, gate, clock=time.monotonic) -> NavigatorClient:
         """The navigator API of RFC-0014 §3.7 over TCP to lab-nav-server, as the duck's: the same client, since the server in front of the
         navigator is the same one (RFC-0038 steps 10 and 11). Only a robot whose profile declares a navigator capability is given it (RobotRuntime);
         asked for one on a robot file that declares none, it says so (501)."""
         if not self.navigator_declared:
-            raise ApiError(501, "not_built", f"this {self.program.model}'s robot file declares no navigator capability")
+            raise ApiError(501, "not_built", f"this {self.model}'s robot file declares no navigator capability")
         return NavigatorClient(self.nav_address, clock)
 
     def watch_url(self, run_key):
@@ -557,10 +594,10 @@ class LegoAdapter:
         return {"ok": True, "battery_mv": st.get("battery_mv"), "battery_pct": self.battery_pct(st.get("battery_mv")), "link": st.get("link")}
 
     def map(self) -> dict:
-        raise ApiError(404, "no_map", f"the {self.program.model} has no map")
+        raise ApiError(404, "no_map", f"the {self.model} has no map")
 
     def map_version(self) -> int:
         return 0
 
     def sighting(self) -> dict:
-        raise ApiError(404, "no_recogniser", f"the {self.program.model} has no camera")
+        raise ApiError(404, "no_recogniser", f"the {self.model} has no camera")

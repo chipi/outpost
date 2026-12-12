@@ -81,7 +81,7 @@ FILE["adapter"]["allow_real_runs"] = True        # a file that holds the NXT its
 # the address is the gate socket: the HTTP `url` the robot file named before RFC-0033 gap 4 is refused, saying what to write instead
 import socketserver  # noqa: E402
 
-from robotgate import ProtocolError  # noqa: E402
+from robotgate import PROTOCOL, ProtocolError  # noqa: E402
 
 from mission_control.lego import LegoAdapter  # noqa: E402
 from mission_control.robots import ConfigError  # noqa: E402
@@ -120,6 +120,36 @@ except ProtocolError as exc:
 check("a gate that speaks a newer protocol is refused at hello, both numbers named", said is not None and "99" in said and "speaks gate protocol" in said, said)
 newer.shutdown()
 newer.server_close()
+
+
+class Other(socketserver.StreamRequestHandler):
+    """A gate of this protocol that is neither LEGO gate program."""
+
+    def handle(self):
+        for line in self.rfile:
+            req = json.loads(line)
+            self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"name": "duck-gate", "version": "1", "protocol": PROTOCOL}}) + "\n").encode())
+
+
+other = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Other)
+other.daemon_threads = True
+threading.Thread(target=other.serve_forever, daemon=True).start()
+stranger = LegoAdapter(RobotConfig({**FILE, "adapter": {**FILE["adapter"], "gate": f"127.0.0.1:{other.server_address[1]}"}}))
+try:
+    stranger.rpc("gate.who")
+    said = None
+except ConnectionError as exc:
+    said = str(exc)
+check("a gate that says it is neither nxt-web nor ev3-gate is refused at hello, naming what it said, and the adapter takes no program from it",
+      said is not None and "'duck-gate'" in said and "not a LEGO gate program" in said and stranger.program is None, said)
+other.shutdown()
+other.server_close()
+first = LegoAdapter(RobotConfig(FILE))
+check("the robot file names no gate program: before the gate has answered the adapter knows a LEGO gate and nothing more",
+      "gate_program" not in FILE["adapter"] and first.program is None and first.peer == "the LEGO gate")
+first.rpc("gate.who")
+check("the first connection says which: nxt-web's hello name is the adapter's gate program, its row and its words",
+      first.program is not None and first.program.name == "nxt-web" and first.peer == "nxt-web" and first.program.records and first.sensors["ultrasonic"][0] == "4", (first.program, first.sensors))
 
 mc = MissionControl([RobotConfig(FILE)], state_dir=tmp / "state")
 srv = serve(mc, "127.0.0.1", 0)

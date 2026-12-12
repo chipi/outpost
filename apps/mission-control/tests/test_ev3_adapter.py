@@ -63,11 +63,17 @@ def refused_as(block, says, file=None):
 
 
 # --- the robot file ----------------------------------------------------------------------------------------------------------------
-check("a robot file with no gate is refused, saying the adapter has no default address", refused_as({"type": "lego", "gate_program": "ev3-gate", "full_speed_mps": 0.3, "full_turn_rps": 1.5}, '"gate": "host:port"'))
+check("a robot file with no gate is refused, saying the adapter has no default address", refused_as({"type": "lego", "full_speed_mps": 0.3, "full_turn_rps": 1.5}, '"gate": "host:port"'))
 check("a gate that is not host:port is refused", refused_as({**FILE["adapter"], "gate": "http://brick"}, "host:port") and refused_as({**FILE["adapter"], "gate": "brick"}, "host:port"))
-check("with no speeds and none in the factsheet it is refused", refused_as({"type": "lego", "gate_program": "ev3-gate", "gate": "b:1"}, "full_speed_mps and full_turn_rps"))
+check("with no speeds and none in the factsheet it is refused", refused_as({"type": "lego", "gate": "b:1"}, "full_speed_mps and full_turn_rps"))
 a = LegoAdapter(RobotConfig(FILE))
 check("the adapter has the gate's address and turns speeds to tracks as the NXT's does", a.address_text == f"127.0.0.1:{PORT}" and a.tracks(0.3, 0.0) == (100, 100) and a.tracks(0.0, 1.5) == (-50, 50))
+check("the robot file names no gate program: until the gate has answered, the adapter knows a LEGO gate and nothing more", "gate_program" not in FILE["adapter"]
+      and a.program is None and a.peer == "the LEGO gate" and a.program_name is None)
+a.rpc("gate.who")
+check("the first connection says which: the gate's hello name is ev3-gate, and the adapter has the EV3's row from then on",
+      a.program is not None and a.program.name == "ev3-gate" and a.program_name == "ev3-gate" and a.peer == "the EV3's gate" and not a.program.records and a.sensors and all(port is None for port, _ in a.sensors.values()),
+      (a.program, a.sensors))
 
 w = LegoWatcher("ev3-gate")
 ok = {"battery_pct": 80, "flags": {"deadman_stop": False, "obstacle_stop": False}, "sensors": {"range": {"range_m": 0.1}}}
@@ -79,7 +85,11 @@ out = w.update({**ok, "flags": {"deadman_stop": True, "obstacle_stop": False}}, 
 check("a deadman stop is major and says 0.6 s, the brick's", names(out) == [("deadman_stop", "major", "ev3-gate")] and "0.6 s" in out[0]["summary"], out)
 check("going offline after being online is link_lost", names(w.update(None, False, 4.0)) == [("link_lost", "major", "ev3-gate")])
 out = LegoAdapter(RobotConfig(FILE)).make_watcher().update({**ok, "battery_pct": 10}, True, 1.0)
-check("a low battery is the rule's, in the EV3's module and words", names(LegoAdapter(RobotConfig(FILE)).make_watcher().update({**ok, "battery_pct": 10}, True, 1.0)) == [("low_battery", "major", "ev3-gate")], out)
+check("before a gate has said which program it is, a low battery is the rule's, in the generic module", names(out) == [("low_battery", "major", "lego")], out)
+heard = LegoAdapter(RobotConfig(FILE))
+heard.rpc("gate.who")
+out = heard.make_watcher().update({**ok, "battery_pct": 10}, True, 1.0)
+check("a low battery is the rule's, in the EV3's module and words, once the gate has said it is ev3-gate", names(out) == [("low_battery", "major", "ev3-gate")], out)
 
 # --- the navigator: only a robot whose profile declares one is given the core's (RFC-0038 step 11) ---------------------------------------
 from mission_control.wire import NavigatorClient  # noqa: E402
