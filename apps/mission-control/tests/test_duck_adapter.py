@@ -153,6 +153,8 @@ class StubNav:
         self.profile = None                  # what goal.start says the goal runs (the navigator's calibration event)
         self.contract = "1.0"                # the navigator contract hello names
         self.map_calls = 0
+        self.place_calls = []                # the runner's runner.place calls received (ADR-0040 decision 3), and the placement runner.status then reports
+        self.placement = {"state": "placed", "pose": None, "truth_pose": [0.0, 0.0, 0.0], "reason": None, "code": None}
         self.placed = None                   # contract 1.5: what goal.start answers a start pose with (none: a navigator that did not hear it)
         self.site = True                     # contract 1.8: answers `site_pose` and a `map` in true metres (False: a 1.7 navigator, which answers neither)
         self.scale, self.frame, self.site_calls = 0.9, None, []      # the odometry scale it runs, the frame the latest goal's start pose set (mapd's metres), site_pose's calls
@@ -202,6 +204,11 @@ class StubNav:
                         result = {"error": {"code": "held", "message": "driven by script since 12:00", "holder": "script"}} \
                             if stub.mode == "held" else {"run_key": stub.key, "profile": stub.profile,
                                                          **({"placed": stub.placed} if stub.placed and p.get("start_pose") else {})}
+                    elif m == "runner.place":
+                        stub.place_calls.append(p)
+                        result = {"state": "placing"}
+                    elif m == "runner.status":
+                        result = {"navigator_pid": 1, "placement": stub.placement}
                     elif m == "map":
                         stub.map_calls += 1
                         result = {"res_m": 0.05, "origin": [-0.1, -0.2], "width": 3, "height": 2, "cells": "?.#" + ".?#"}
@@ -298,6 +305,15 @@ def robot():
 
 def run_of(rid):
     return call("GET", f"/goal-runs/{rid}")["run"]
+
+
+def placed_run(rid):
+    """A run with a start pose is `queued` while its navigator server places the robot (ADR-0040 decision 3): the run once it has left that state."""
+    return wait_for(lambda: run_of(rid)["state"] != "queued" and run_of(rid), 30.0) or run_of(rid)
+
+
+def start_placed(body):
+    return placed_run(start_run(body)["id"])
 
 
 check("the duck is online: robotd's stream, through the gate, is its state", wait_for(lambda: robot()["online"]), robot())
@@ -548,9 +564,11 @@ POINT = {"kind": "point", "params": {"x": 2.0, "y": 0.0}}
 nav.state, nav.reason = "running", None
 n_started = len(nav.started)
 resp = call("POST", "/goal-runs", {"goal": POINT, "robots": ["duck-sim"], "start_pose": START})
-check("a goal with a start pose is accepted as a run (its refusal is the run's state; an error here is the robot's, and is said)", "run" in resp,
-      (resp.get("error"), robot().get("online"), robot().get("goal_run"), robot().get("offline_reason")))
-r = resp.get("run", {})
+check("a goal with a start pose is accepted as a run, `queued` (its refusal is the run's state; an error here is the robot's, and is said)",
+      "run" in resp and resp["run"]["state"] == "queued", (resp.get("error"), robot().get("online"), robot().get("goal_run"), robot().get("offline_reason")))
+r = placed_run(resp["run"]["id"])
+check("the navigator server was asked to place the robot at the start (runner.place), before the goal", nav.place_calls == [{"start_pose": {k: START[k] for k in ("x", "y", "yaw")}}],
+      nav.place_calls)
 check("must fail: a navigator below contract 1.5 would ignore a start pose and run the goal in the wrong frame: refused before goal.start, saying why",
       r["state"] == "refused" and "takes no start pose" in r["reason"] and "1.0" in r["reason"] and len(nav.started) == n_started, r)
 r = start_run({"goal": POINT, "robots": ["duck-sim"]})
@@ -559,17 +577,17 @@ call("POST", f"/goal-runs/{r['id']}/cancel")
 wait_for(lambda: run_of(r["id"])["state"] == "cancelled")      # the cancel's answer is not the run's end: the poll sees it
 nav.contract, nav.state, nav.reason = CONTRACT, "running", None
 cancelled_before = nav.cancelled
-r = start_run({"goal": POINT, "robots": ["duck-sim"], "start_pose": START})
+r = start_placed({"goal": POINT, "robots": ["duck-sim"], "start_pose": START})
 check("must fail: a 1.5 navigator that answers no `placed` did not hear the pose: the goal is cancelled and refused",
       r["state"] == "refused" and "no `placed`" in r["reason"] and nav.cancelled == cancelled_before + 1, r)
 nav.mode, cancels_seen = "no_cancel", nav.cancel_seen
-r = start_run({"goal": POINT, "robots": ["duck-sim"], "start_pose": START})
+r = start_placed({"goal": POINT, "robots": ["duck-sim"], "start_pose": START})
 check("a goal.cancel that gets no answer after an unplaced start pose is not an uncaught failure: the run is refused as before",
       r["state"] == "refused" and "no `placed`" in r["reason"] and nav.cancel_seen == cancels_seen + 1, (r["state"], r["reason"], nav.cancel_seen))
 nav.mode = "ok"
 nav.placed = {"pose": {**START, "frame": "site"}, "frame": {"x": 0.5, "y": -1.0, "yaw": math.pi / 2}}
 nav.state, nav.reason = "running", None
-r = start_run({"goal": POINT, "robots": ["duck-sim"], "start_pose": {**START, "yaw": START["yaw"] + 2 * math.pi}})
+r = start_placed({"goal": POINT, "robots": ["duck-sim"], "start_pose": {**START, "yaw": START["yaw"] + 2 * math.pi}})
 check("a 1.5 navigator gets goal.start with the start pose (yaw wrapped), and the run keeps it among its conditions",
       r["state"] == "running" and abs(nav.started[-1]["start_pose"]["yaw"] - START["yaw"]) < 1e-9 and nav.started[-1]["start_pose"]["x"] == 2.0
       and r["conditions"]["start_pose"]["y"] == 1.0, (r["state"], nav.started[-1].get("start_pose")))

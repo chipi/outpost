@@ -24,7 +24,9 @@ def dump(path) -> dict:
     """Every row of every version 5 table, as a plain read of the file."""
     db = sqlite3.connect(path)
     try:
-        return {t: sorted(db.execute(f"SELECT * FROM {t}").fetchall(), key=repr) for t in V5_TABLES}
+        def columns(t):      # what version 5 had: the later migrations' columns (7's `placement`) are not a change of a row
+            return ", ".join(c[1] for c in db.execute(f"PRAGMA table_info({t})") if c[1] != "placement")
+        return {t: sorted(db.execute(f"SELECT {columns(t)} FROM {t}").fetchall(), key=repr) for t in V5_TABLES}
     finally:
         db.close()
 
@@ -46,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = dump(path)
 
     store = Store(path)
-    check("opened by this build the store is at the current version, 6", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 6)
+    check("opened by this build the store is at the current version, 7", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 7)
     check("the site_maps table is there and empty", store.all("SELECT * FROM site_maps") == [])
     check("every row of every older table is as it was: no site, area, object, run or token dropped or changed", dump(path) == before,
           [t for t in V5_TABLES if dump(path)[t] != before[t]])
@@ -100,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
     store.close()
 
     again = Store(path)
-    check("a second open converts nothing: the same version and the same rows", again.one("PRAGMA user_version")["user_version"] == 6 and dump(path) == before)
+    check("a second open converts nothing: the same version and the same rows", again.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION and dump(path) == before)
     again.close()
 
     db = sqlite3.connect(path)

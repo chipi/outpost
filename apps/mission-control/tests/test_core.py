@@ -799,13 +799,15 @@ with tempfile.TemporaryDirectory() as tmp:
     Store(path).close()
     db = sqlite3.connect(path)
     db.execute("ALTER TABLE goal_runs DROP COLUMN facts")
+    db.execute("ALTER TABLE goal_runs DROP COLUMN placement")      # version 7's column
     db.execute("DROP TABLE site_maps")                  # version 6's table: a version 4 store has neither
     db.execute("PRAGMA user_version = 4")
     db.commit()
     db.close()
     s = Store(path)
-    check("a store of version 4 is brought up through 5 and 6: the facts column and the site_maps table are there and the version is current",
-          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 6 and "facts" in [c["name"] for c in s.all("PRAGMA table_info(goal_runs)")]
+    columns = [c["name"] for c in s.all("PRAGMA table_info(goal_runs)")]
+    check("a store of version 4 is brought up through 5, 6 and 7: the facts and placement columns and the site_maps table are there and the version is current",
+          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 7 and "facts" in columns and "placement" in columns
           and s.all("SELECT * FROM site_maps") == [])
     s.close()
 

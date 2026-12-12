@@ -27,6 +27,9 @@ TICK_S = 0.1
 PROGRESS_EVERY_S = 1.0
 STOP_ALL_WAIT_S = 3.0
 SLOW_CANCEL_S = 5.0
+PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server for the placement (a call each, none longer than CALL_TIMEOUT_S)
+PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
+PLACE_TIMEOUT_S = 300.0     # a placement not done by then fails the run: the server's own bound is 240 s for the restart, then the navigator's start
 LEFTOVER_CANCEL_S = 3.0     # at most this long at start for the navigators to take the cancel of a run the last process left
 
 
@@ -43,6 +46,17 @@ class ActiveRun:
         self.decisions = 0
         self.last_progress = None
         self.holder = None      # the lease holder once the navigator took the robot: the name the gate shows for this run
+        self.pending: Pending | None = None     # while the run is `queued`: the placement it waits for, and the goal it then starts
+
+
+class Pending:
+    """A queued run's placement (ADR-0040 decision 3): `spec` is the goal.start it sends once the robot is placed."""
+
+    def __init__(self, spec: dict, start_pose: dict, target: str, now: float):
+        self.spec, self.start_pose, self.target = spec, start_pose, target
+        self.sent = False       # runner.place has been answered
+        self.since, self.last, self.fails = now, now, 0
+        self.shown: dict | None = None      # the placement last copied into the run
 
 
 def _map_ids(value, ids: dict):
@@ -129,6 +143,9 @@ class MissionControl:
         with rt.mutex:
             act, nav = rt.active, rt.navigator
             if nav is None or act is None:
+                return
+            if act.pending is not None:
+                self._place_step(rt, act)
                 return
             nav.step()
             self._sync(rt, act)
@@ -251,6 +268,9 @@ class MissionControl:
         """A STOP latches (RFC-0017 §3.4): the run's lease is gone, so it ends `cancelled` now, not at the
         next tick."""
         with rt.mutex:
+            if rt.active and rt.active.pending is not None:
+                self._end_unplaced(rt, rt.active, "cancelled", "STOP: the robot was not placed yet, the goal never started")
+                return
             if rt.active and rt.navigator is not None:
                 settle = getattr(rt.navigator, "settle", None)
                 if settle is not None:
@@ -681,15 +701,35 @@ class MissionControl:
             self._end_run(run_id, rt, goal, "refused", reason, None, None, None)
             return self.get_run(run_id)
         seed = self.sites.seed(site_id) if site_id is not None else {"objects": [], "areas": []}
-        if site_id is not None and (rt.status or {}).get("pose") and caps.get("localisation", {}).get("how") == "dock":
-            dock = {**start_pose, "frame": "site", "set_from": "placed_start"} if start_pose else {**rt.status["pose"], "set_from": "robot_pose"}
-            self.sites.set_dock_if_unset(site_id, {**dock, "robot": rt.cfg.id})
         rt.active = ActiveRun(run_id, goal, site_id)
         spec = {"kind": goal["kind"], "params": params, "budget": goal.get("budget"),
                 "conditions": {"done_when": goal["done_when"], "guardrails": merged}, "seed": seed,
                 "goal_run": {"id": run_id, "name": goal["name"], "kind": goal["kind"], "robot": rt.cfg.id, "site": site_id},
                 **({"start_pose": start_pose} if start_pose else {}),
                 **({"map_mode": "scene"} if chosen and chosen["mode"] == "scene" else {}), **({"map": chosen["map"]} if chosen and chosen.get("map") else {})}
+        if start_pose and callable(getattr(rt.navigator, "place", None)):
+            # ADR-0040 decision 3: the run waits `queued` while its navigator server puts the robot at the start (a simulator restart: 15 to 60 s,
+            # far over any call here); the step loop places it, polls, and sends goal.start when it is placed. 201 either way.
+            rt.active.pending = Pending(spec, start_pose, target, self.clock())
+            return self.get_run(run_id)
+        self._set_dock(rt, site_id, start_pose, target)
+        return self._send_goal(rt, rt.active, spec)
+
+    def _set_dock(self, rt: RobotRuntime, site_id, start_pose: dict | None, target: str) -> None:
+        """The site's dock, set once from the first placed start. Invariant of ADR-0040 decision 3: a simulated robot whose navigator places never
+        sets it from the robot's own pose, or its site frame would part from the scene's."""
+        if site_id is None or not (rt.status or {}).get("pose") or rt.cfg.capabilities.get("localisation", {}).get("how") != "dock":
+            return
+        if start_pose:
+            dock = {**start_pose, "frame": "site", "set_from": "placed_start"}
+        elif callable(getattr(rt.navigator, "place", None)) and not self._real(rt, target):
+            return
+        else:
+            dock = {**rt.status["pose"], "set_from": "robot_pose"}
+        self.sites.set_dock_if_unset(site_id, {**dock, "robot": rt.cfg.id})
+
+    def _send_goal(self, rt: RobotRuntime, act: ActiveRun, spec: dict) -> dict:
+        run_id, goal = act.id, act.goal
         try:
             started = rt.navigator.goal_start(spec)
         except Exception as exc:
@@ -702,14 +742,71 @@ class MissionControl:
             return self.get_run(run_id)
         try:
             who = rt.gate.who()
-            rt.active.holder = None if who.get("unreachable") else who.get("holder")
+            act.holder = None if who.get("unreachable") else who.get("holder")
         except (OSError, GateError, ProtocolError):
             pass
         self.store.execute("UPDATE goal_runs SET state = 'running', started_at = ?, run_key = ? WHERE id = ?",
                            (self.wall(), started.get("run_key"), run_id))
         self.bus.emit("goal-run", robot=rt.cfg.id, goal_run=run_id, state="running", run_key=started.get("run_key"))
-        self._sync(rt, rt.active)
+        self._sync(rt, act)
         return self.get_run(run_id)
+
+    # --- placement: a queued run, until its robot stands at the start (ADR-0040 decision 3) ------------------------------------------------------------
+
+    def _show_placement(self, rt: RobotRuntime, act: ActiveRun, placement: dict | None) -> None:
+        """The placement copied into the goal run (GET /goal-runs/{id} -> run.placement), when it changed."""
+        if placement is None or placement == act.pending.shown:
+            return
+        act.pending.shown = dict(placement)
+        self.store.execute("UPDATE goal_runs SET placement = ? WHERE id = ?", (dumps(placement), act.id))
+        self.bus.emit("goal-run", robot=rt.cfg.id, goal_run=act.id, state="queued", placement=placement)
+
+    def _end_unplaced(self, rt: RobotRuntime, act: ActiveRun, state: str, reason: str) -> None:
+        act.pending = None
+        self._end_run(act.id, rt, act.goal, state, reason, None, None, None)
+
+    def _place_step(self, rt: RobotRuntime, act: ActiveRun) -> None:
+        """One tick of a queued run: place (once), then poll the placement (each call bounded by CALL_TIMEOUT_S). `placed` or `by_hand` sends
+        goal.start (its shape unchanged); `failed` ends the run `refused` with the placement's reason (the duck's is `cannot_place`)."""
+        p, nav, now = act.pending, rt.navigator, self.clock()
+        if now - p.since > PLACE_TIMEOUT_S:
+            self._end_unplaced(rt, act, "failed", f"the robot was not placed within {PLACE_TIMEOUT_S:g} s: "
+                               f"{(p.shown or {}).get('state', 'no answer')}; the goal never started")
+            return
+        if not p.sent:
+            try:
+                answer = nav.place(p.start_pose)
+            except (OSError, RuntimeError, ValueError) as exc:      # nothing was started: the goal is refused, not failed
+                self._end_unplaced(rt, act, "refused", f"the navigator server did not take the placement: {exc}")
+                return
+            if isinstance(answer, dict) and "error" in answer:
+                err = answer["error"]
+                self._end_unplaced(rt, act, "refused", f"the navigator server refused the placement: {err.get('code')}: {err.get('message')}")
+                return
+            p.sent, p.last = True, now
+            self._show_placement(rt, act, answer)
+            return
+        if now - p.last < PLACE_POLL_S:
+            return
+        p.last = now
+        try:
+            placement = nav.placement()
+            p.fails = 0
+        except (OSError, RuntimeError, ValueError) as exc:
+            p.fails += 1
+            if p.fails >= PLACE_FAILS:
+                self._end_unplaced(rt, act, "failed", f"the navigator server stopped answering while the robot was placed ({exc}): the goal never started")
+            return
+        self._show_placement(rt, act, placement)
+        state = (placement or {}).get("state")
+        if state in ("placed", "by_hand"):
+            spec, act.pending = p.spec, None
+            self._set_dock(rt, act.site_id, p.start_pose, p.target)
+            self._send_goal(rt, act, spec)
+        elif state == "failed":
+            self._end_unplaced(rt, act, "refused", str(placement.get("reason") or placement.get("code") or "the robot was not placed"))
+        elif state != "placing":
+            self._end_unplaced(rt, act, "failed", f"the navigator server's placement is {placement!r}: the goal never started")
 
     def _real(self, rt: RobotRuntime, target: str) -> bool:
         """Is this run on the real robot? Either the operator says so (`target`) or the robot's profile variant does; a robot with no
@@ -848,6 +945,7 @@ class MissionControl:
             "created_at": row["created_at"], "started_at": row["started_at"], "ended_at": row["ended_at"],
             "parent_id": row["parent_id"], "share": row["share"], "client": row["client"], "facts": loads(row["facts"]),
             "no_verdict": self._no_verdict(row["id"]) if row["ended_at"] is not None and row["as_expected"] is None else None,
+            "placement": loads(row["placement"]),
         }
         if row["ended_at"] is None and row["id"] in self._cancel_requested:
             view["cancel_requested_at"] = self._cancel_requested[row["id"]]     # "cancelling": every read says so, not only the cancel's answer
@@ -904,7 +1002,9 @@ class MissionControl:
         t0 = time.monotonic()
         with rt.mutex:
             t1 = time.monotonic()
-            if rt.active and rt.active.id == run_id and rt.navigator is not None:
+            if rt.active and rt.active.id == run_id and rt.active.pending is not None:
+                self._end_unplaced(rt, rt.active, "cancelled", "cancelled before the robot was placed: the goal never started")
+            elif rt.active and rt.active.id == run_id and rt.navigator is not None:
                 try:
                     rt.navigator.goal_cancel()
                 except (OSError, GateError, ProtocolError) as exc:

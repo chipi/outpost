@@ -42,6 +42,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from common import check, finish
@@ -105,6 +106,43 @@ def rpc(address: str, method: str, params=None, timeout=30.0):
     return reply.get("result", reply.get("error"))
 
 
+def host_service_standin(robot: str, place) -> tuple:
+    """What the referee asks for a placement (`outpost-host serve`'s POST /place and GET /status), standing in for it in this hand-assembled stack:
+    `place(start)` restarts the simulator at `start` (this test's own reset), in a thread, as the service does. C6 replaces this test with the core path."""
+    state = {"state": "up"}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, status, body):
+            raw = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            self._send(200, {"robots": {robot: dict(state)}})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+
+            def work():
+                try:
+                    place(tuple(body["start"]))
+                    state.update(state="up", reason=None)
+                except Exception as exc:        # noqa: BLE001 - what the service's status says of a restart that failed
+                    state.update(state="failed", reason=f"{type(exc).__name__}: {exc}")
+            state["state"] = "placing"
+            threading.Thread(target=work, daemon=True).start()
+            self._send(202, {"ok": True, "state": "placing"})
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
 def jsonl(path: Path) -> list:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
 
@@ -153,14 +191,15 @@ def prove(engine: str) -> None:
         with urllib.request.urlopen(f"http://127.0.0.1:{truth_port}/api/sim/truth", timeout=5) as r:
             return tuple(json.loads(r.read())["pose"])
 
-    runner = None
+    runner = standin = None
     try:
         file_a, host_a = host_for(SCENE_RUN["start"])
         outpost_host.reset(host_a)
         env = dict(os.environ, ROBOTICS_LAB_HOST=str(file_a), OUTPOST_INSTALLATION=str(installed))
         log = open(tmp / "runner.log", "w")
+        standin, standin_url = host_service_standin("nxt-shooterbot", lambda start: outpost_host.reset(host_for(start)[1]))
         runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--listen", nav_address, "--data", str(obs),
-                                   "--out", str(tmp / "nav"), "--scene", "apartment"], env=env, stdout=log, stderr=subprocess.STDOUT)
+                                   "--out", str(tmp / "nav"), "--scene", "apartment", "--host-service", standin_url], env=env, stdout=log, stderr=subprocess.STDOUT)
         up = None
         end = time.monotonic() + 90
         while time.monotonic() < end and runner.poll() is None and up is None:
@@ -335,13 +374,22 @@ def prove(engine: str) -> None:
         check(f"{engine}: Mission Control sees the NXT online (through its connector)", wait_for(lambda: rt.online(), 40), rt.status)
         goal = {"kind": "point", "params": {"x": SCENE_RUN["goal"][0], "y": SCENE_RUN["goal"][1]}, "done_when": {"within_s": GOAL_WITHIN_S}}
         start = {"x": SCENE_RUN["start"][0], "y": SCENE_RUN["start"][1], "yaw": SCENE_RUN["start"][2]}
+        def left_queue(run_id):
+            """A goal with a start pose waits `queued` while the runner places the robot (a restart of the simulator), then starts or is refused."""
+            return wait_for(lambda: (r := api("GET", f"/goal-runs/{run_id}")[1]["run"])["state"] != "queued" and r, 240)
+
         st, b = api("POST", "/goal-runs", {"goal": goal, "robots": [rt.cfg.id], "start_pose": start})
+        check(f"{engine}: a goal with a start pose is taken `queued`, always: the placement happens after", st == 201 and b["run"]["state"] == "queued", (st, b))
+        refused = left_queue(b["run"]["id"]) if st == 201 else None
         check(f"{engine}: the free box through the API: a goal that names no map is a refused run, with the runner's whole reason (the stairs, no drops sensed, what to name)",
-              st == 201 and b["run"]["state"] == "refused" and "free box" in b["run"]["reason"] and "stairs" in b["run"]["reason"] and "map_mode: scene" in b["run"]["reason"], (st, b))
+              refused and refused["state"] == "refused" and "free box" in refused["reason"] and "stairs" in refused["reason"] and "map_mode: scene" in refused["reason"], (st, refused))
+        check(f"{engine}: the run says where the robot was put: the simulator's truth at the start, within 0.05 m",
+              refused and (refused.get("placement") or {}).get("state") == "placed"
+              and math.dist(refused["placement"]["truth_pose"][:2], (start["x"], start["y"])) < 0.05, refused and refused.get("placement"))
         st, b = api("POST", "/goal-runs", {"goal": goal, "robots": [rt.cfg.id], "start_pose": start, "map_mode": "scene"})
-        posted = b.get("run", {})
+        posted = left_queue(b["run"]["id"]) if st == 201 else {}
         check(f"{engine}: POST /goal-runs with map_mode scene is taken: a running goal run, its conditions say map_mode scene", st == 201 and posted.get("state") == "running"
-              and posted["conditions"].get("map_mode") == "scene", (st, b))
+              and posted["conditions"].get("map_mode") == "scene", (st, b, posted))
         if posted.get("id"):
             ended = wait_for(lambda: (r := api("GET", f"/goal-runs/{posted['id']}")[1]["run"])["state"] in ENDS and r, GOAL_WITHIN_S + 60)
             check(f"{engine}: the goal run Mission Control tracked ended `reached`, as_expected, with a run key the runner wrote", ended and ended["state"] == "reached"
@@ -359,6 +407,9 @@ def prove(engine: str) -> None:
             srv.server_close()
         if locals().get("mc") is not None:
             mc.close()
+        if standin is not None:
+            standin.shutdown()
+            standin.server_close()
         if runner is not None and runner.poll() is None:
             runner.terminate()
             try:

@@ -179,6 +179,16 @@ class NavigatorClient:
         """The simulator's scene as the runner would hand it to a goal as its map (`scene.map`, libs/runner/CONTRACT.md), an occupancy grid."""
         return self._rpc("scene.map")
 
+    def place(self, start_pose: dict) -> dict:
+        """`runner.place` (ADR-0040 decision 3): ask the robot's navigator server to put the robot at `start_pose` (the site frame), answered at once
+        with its placement, `{state: placing, ...}`, or `{error: {code, message}}` when it will not take the call. Placing takes a simulator 15 to 60 s:
+        the caller polls `placement()`, one call at a time, none longer than CALL_TIMEOUT_S."""
+        return self._rpc("runner.place", {"start_pose": {k: start_pose[k] for k in ("x", "y", "yaw")}})
+
+    def placement(self) -> dict | None:
+        """The server's placement (`runner.status`): `{state: placing | placed | failed | by_hand, pose, truth_pose, reason, code}`, None before any."""
+        return self._rpc("runner.status").get("placement")
+
     def goal_start(self, spec: dict) -> dict:
         self._dn, self._ov, self._fails, self._an = 0, -1, 0, 0
         try:

@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -32,6 +32,8 @@ MIGRATIONS = {
        " is_default INTEGER NOT NULL DEFAULT 0, retired INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL,"
        " PRIMARY KEY (site_id, id));"
        " CREATE UNIQUE INDEX site_maps_one_default ON site_maps(site_id) WHERE is_default = 1;",
+    # to 7: where the navigator server put the robot before the goal started (ADR-0040 decision 3, amendment 2 change 3): its `placement`, as copied
+    6: "ALTER TABLE goal_runs ADD COLUMN placement TEXT;",
 }
 
 SCHEMA = """
@@ -65,7 +67,7 @@ CREATE TABLE goal_runs (
   robot TEXT NOT NULL, site_id TEXT, target TEXT NOT NULL, state TEXT NOT NULL, reason TEXT,
   progress TEXT, result TEXT, broken TEXT, guardrails TEXT NOT NULL, conditions TEXT NOT NULL,
   run_key TEXT, as_expected INTEGER, created_at REAL NOT NULL, started_at REAL, ended_at REAL,
-  parent_id INTEGER, share TEXT, client TEXT, facts TEXT);
+  parent_id INTEGER, share TEXT, client TEXT, facts TEXT, placement TEXT);
 CREATE TABLE tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
   created_at REAL NOT NULL, revoked_at REAL);
