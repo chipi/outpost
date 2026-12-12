@@ -230,9 +230,10 @@ except service.Refused as e:
     said = e.code
 check("an installation with no `state` folder refuses an up, naming why", said == "no_state_folder", said)
 
-# the duck's kind (Pollen's simulator), the real driver's rule: a placement with a start is refused cannot_place, whatever the pose; a scene alone is not
+# the duck's kind (Pollen's simulator), the real driver's rule (ADR-0040 decision 3): a placement with a start other than the dock's (the entry's spawn)
+# is refused cannot_place; the dock's own, within the pose tolerance, is a restart at the dock; a scene alone is not refused
 from outpost_host import drivers
-E3 = {"robot": "r1", "environment": "pollen", "host": "http://127.0.0.1:8050"}
+E3 = {"robot": "r1", "environment": "pollen", "host": "http://127.0.0.1:8050", "spawn": [0.0, 0.0, 0.0]}
 svc = service.Service(inst([E3]), {"pollen": drivers.Pollen()}, None, "127.0.0.1:0", None, say=lambda m: None)
 threading.Thread(target=svc.serve, daemon=True).start()
 while svc.server is None:
@@ -240,11 +241,16 @@ while svc.server is None:
 url = f"http://127.0.0.1:{svc.port}"
 svc.slots["r1"] = service.Slot(state="up", environment="pollen", job=service.Job("r1", "pollen", svc.entries()[0], svc.inst, tmp / "duck"),
                               running=Running({}, None, None, None))
-for start_pose in ([0.5, 0.5, 0.0], [0.0, 0.0, 0.0]):
+for start_pose in ([0.5, 0.5, 0.0], [0.0, 0.0, 0.5], [0.01, 0.0, 0.0]):
     st, body = call(url + "/place", {"robot": "r1", "start": start_pose})
     check(f"the duck's driver: a place with start {start_pose} is 422 cannot_place and says why", st == 422 and body["error"]["code"] == "cannot_place"
           and "dock" in body["error"]["message"] and state(url)["state"] == "up" and not state(url).get("op"), (st, body))
 check("the duck's driver refuses nothing when no start is given (a scene alone restarts it)", drivers.Pollen().refuses_place(None, None) is None)
+dock_job = svc.slots["r1"].job
+for pose in ([0.0, 0.0, 0.0], [0.002, -0.002, 0.0005], [0.0, 0.0, 2 * 3.141592653589793]):
+    check(f"the duck's driver takes the dock's own pose {pose} (within the pose tolerance)", drivers.Pollen().refuses_place(dock_job, pose) is None)
+nodock = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050"), svc.inst, tmp / "duck")
+check("an entry that names no spawn: a start is refused (the dock is not known to compare with)", "dock" in (drivers.Pollen().refuses_place(nodock, [0.0, 0.0, 0.0]) or ""))
 svc.slots["r1"].state = "down"
 svc.shutdown(bring_down=False)
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import os
 import socket
 import subprocess
@@ -209,9 +210,10 @@ class Pollen:
         return Running({"gate": str(gate), "truth": f"{truth[0]}:{truth[1]}"}, job.state / HOST_FILE, gate, host)
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
-        if start is not None:
-            raise RuntimeError(self.refuses_place(job, start))
-        return self.up(job)
+        why = self.refuses_place(job, start)
+        if why:
+            raise RuntimeError(why)
+        return self.up(job)        # a restart at the dock: the clean run a placed goal is (ADR-0040 decision 3)
 
     def down(self, job: Job, running: Running | None) -> None:
         stop_daemon(job.state, "lab-gate")
@@ -219,7 +221,19 @@ class Pollen:
             K.down(running.host)
 
     def refuses_place(self, job: Job, start) -> str | None:
-        return "Pollen's simulator cannot place the duck: it starts at its dock (a scene alone restarts it)" if start is not None else None
+        """ADR-0040 decision 3: a start other than the dock's is refused. The dock is the entry's `spawn`; the pose a start is compared with it by is the
+        LEGO host's (outpost_host.mujoco.POSE_TOL, ev3's: the sim settles a few mm off where it was set), the yaw modulo a turn."""
+        if start is None:
+            return None
+        dock = job.entry.spawn if job is not None else None
+        if dock is None:
+            return ("Pollen's simulator cannot place the duck, and the entry for it names no spawn pose to compare the start with: it starts at its dock "
+                    "(a scene alone restarts it)")
+        tol = mujoco.POSE_TOL["ev3-gate"]
+        if all(abs(a - b) <= t for a, b, t in zip(start[:2], dock[:2], tol[:2])) and abs(math.remainder(start[2] - dock[2], math.tau)) <= tol[2]:
+            return None
+        return (f"Pollen's simulator cannot place the duck away from its dock {[round(v, 3) for v in dock]}: the start {[round(v, 3) for v in start]} "
+                "is another pose (a scene alone restarts it)")
 
 
 class Referee:
