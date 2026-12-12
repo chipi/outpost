@@ -59,7 +59,7 @@ NOT_COVERED = [
     "control-cancelling-staged: STAGED. The fake ends a run at once, so the page's GETs of the newest run are rewritten to running with cancel_requested_at set; the server's run is cancelled",
     "control-stopfail-staged: STAGED. The STOP is answered with a 502 by the browser's route and never reaches the server; the banner is the page's own",
     "control-alarm: not staged, but not a robot fault either: the fake's battery is run down under the server's low_battery rule, so the alarm is the real rule's",
-    "control-nxt-*: the registered NXT (robots/nxt-shooterbot, the pointer robots.nxt-registered/nxt-1.json) in the SIM variant only, behind nxt-web --sim in the apartment; the real variant "
+    "control-nxt-*: the registered NXT (robots/nxt-shooterbot, a pointer robot file made in code) in the SIM variant only, behind nxt-web --sim in the apartment; the real variant "
     "(nxt-web --fake, its colour sensor and robotd-lite part) is not shot; the NXT runs in a second Mission Control of its own (so the duck views keep their robot list), at its root, not behind the Observatory's /control/; "
     "no drive, no STOP, no obstacle stop; skipped with a SKIP line when the NXT meshes (`make robots-lego`) or nxt-web's venv (`make nxt-sync`) are missing",
     "control-objects, control-objectgoal: the objects are merged into the site by the sites store as a run's survey would (no survey is run); the name is typed in the page",
@@ -750,7 +750,7 @@ def take_all(out: Path, only: str | None, skip_light_wide_flat: bool, html_index
             installation_file(inst, {"duck": {"variant": "sim"}, "nxt-shooterbot": {"registration": str(nxt_folder / "registration.json"), "variant": "sim", "placement": "workstation",
                                                                                   "connections": {"nxt-web": f"http://127.0.0.1:{ports[0]}", "nxt-gate": f"127.0.0.1:{ports[1]}"}}},
                               state=str(tmp / "inst-state"))
-            mc_nxt = MissionControl([RobotConfig(json.loads((REPO / "apps/mission-control/robots.nxt-registered/nxt-1.json").read_text())), RobotConfig(FAKE_FILE)], state_dir=tmp / "state-nxt")
+            mc_nxt = MissionControl([RobotConfig({"id": "nxt-1", "label": "NXT Shooterbot", "robot": "nxt-shooterbot", "adapter": {"type": "lego", "call_timeout_s": 5.0}}), RobotConfig(FAKE_FILE)], state_dir=tmp / "state-nxt")
             control_nxt = serve(mc_nxt, "127.0.0.1", 0)
             threading.Thread(target=control_nxt.serve_forever, daemon=True).start()
             mc_nxt.start()

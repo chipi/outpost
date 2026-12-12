@@ -57,7 +57,7 @@ if FOLDER is None:
 
 from playwright.sync_api import sync_playwright
 
-from common import FAKE_FILE, check, finish
+from common import FAKE_FILE, NXT_POINTER, check, finish
 from pageboot import boot
 
 from observatory.shots import launch
@@ -130,7 +130,7 @@ atexit.register(stop_sim)
 URLS = {"sim": SIM_URL, "real": NXT_URL}
 GATES = {"sim": f"127.0.0.1:{SIM_GATE_PORT}", "real": f"127.0.0.1:{GATE_PORT}"}
 
-POINTER = json.loads((REPO / "apps" / "mission-control" / "robots.nxt-registered" / "nxt-1.json").read_text())
+POINTER = dict(NXT_POINTER)
 with_visuals = [l["name"] for l in desc["links"] if l["visuals"]]
 n_visuals = sum(len(l["visuals"]) for l in desc["links"])
 n_files = len({v["url"] for l in desc["links"] for v in l["visuals"]})

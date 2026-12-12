@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish
+from common import check, finish, pointer
 
 import outpost_host
 from outpost_host import mujoco as simev3
@@ -93,9 +93,7 @@ os.environ["OUTPOST_INSTALLATION"] = str(tmp / "installation.json")
                                            "gate_program": "ev3-gate", "gate": GATE, "truth_port": free_port(), "project": str(REPO / "apps" / "nxt-web"), "scene": str(SCENE), "start": list(START)}))
 HOST = outpost_host.load(tmp / "host.json")
 
-file = json.loads((CONTROL / "robots.ev3-mujoco" / f"{RID}.json").read_text())
-file["adapter"]["gate"] = GATE
-cfg = RobotConfig(file)
+cfg = RobotConfig(pointer("ev3-base", RID, "EV3 base (MuJoCo)", gate=GATE))
 mc = MissionControl([cfg], state_dir=tmp / "state")
 srv = serve(mc, "127.0.0.1", 0)
 BASE = f"http://127.0.0.1:{srv.server_address[1]}/api/v1"

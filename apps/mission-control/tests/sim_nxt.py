@@ -3,7 +3,7 @@
     cd apps/mission-control && uv run python tests/sim_nxt.py [--only drive,wall,...]      # make sim-nxt
 
 NOT in `make test-control`: it starts the simulator (nxt-web --sim, in the apartment) through simhost, the host kind
-`mujoco` (gate program nxt-web, on MuJoCo, RFC-0037, ADR-0039; robots.nxt-registered), and the Observatory's server, and drives for about a minute. It needs no Pollen, no brick and no other simulator, and moves
+`mujoco` (gate program nxt-web, on MuJoCo, RFC-0037, ADR-0039; its registered robot, nxt-shooterbot), and the Observatory's server, and drives for about a minute. It needs no Pollen, no brick and no other simulator, and moves
 nothing real. Everything it writes goes to a folder of its own in the system temp dir: nxt-web's data and config, the run recordings (a data
 folder with the Observatory's index), the test installation file, the host file, Mission Control's state.
 
@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish
+from common import NXT_POINTER, check, finish
 
 from runfile import keys, mcapio
 
@@ -54,7 +54,7 @@ ap.add_argument("--only", help="comma separated: " + ", ".join(SCENARIOS) + " (r
 ap.add_argument("--keep", action="store_true", help="keep the working folder (nxt-web's log, the runs, Mission Control's state) to read after a failure")
 ARGS = ap.parse_args()
 KIND = "mujoco"
-ROBOTS, RID = "robots.nxt-registered", "nxt-1"      # the robot folder and id
+RID = NXT_POINTER["id"]
 ENGINE = "mujoco"        # the only engine the LEGO robots have (ADR-0039)
 only = set(ARGS.only.split(",")) if ARGS.only else None
 if only is not None and only - set(SCENARIOS):
@@ -117,7 +117,7 @@ os.environ["OBSERVATORY_DATA"] = str(data)
 HOST = outpost_host.load(tmp / "host.json")
 own: list = []                            # the processes this test started itself (the Observatory)
 
-mc = MissionControl([RobotConfig(json.loads((CONTROL / ROBOTS / f"{RID}.json").read_text()))], state_dir=tmp / "state")
+mc = MissionControl([RobotConfig(NXT_POINTER)], state_dir=tmp / "state")
 srv = serve(mc, "127.0.0.1", 0)
 BASE = f"http://127.0.0.1:{srv.server_address[1]}/api/v1"
 threading.Thread(target=srv.serve_forever, daemon=True).start()

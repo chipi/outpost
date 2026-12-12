@@ -76,7 +76,7 @@ def _fits(rt, raw) -> None:
     except FormatError as exc:
         raise invalid(f"not a valid profile: {exc}", code="profile") from None
     try:
-        RobotConfig(rt.cfg.file, profile=profile_of(raw, rt.cfg.variant, {"checksum": checksum(raw), "version": None}))
+        RobotConfig(rt.cfg.file, profile=profile_of(raw, rt.cfg.variant, {"checksum": checksum(raw), "version": None}), environments=rt.cfg.environments)
     except ConfigError as exc:
         raise invalid(f"not a robot Mission Control can run: {exc}", code="profile") from None
 

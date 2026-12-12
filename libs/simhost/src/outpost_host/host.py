@@ -42,7 +42,7 @@ NXT; the truth port's `/api/sim/geometry` measures it for either), which the con
 Without the block the host has neither socket and no connector is started. The truth stays on its own port: the connector never carries
 it (ADR-0022).
 
-    "connector": {"sprocket_diameter_m": 0.0382, "track_width_m": 0.1599, "robot_file": "apps/mission-control/robots.nxt-registered/nxt-1.json"}
+    "connector": {"sprocket_diameter_m": 0.0382, "track_width_m": 0.1599}
 
 The kinds `nxt-mujoco-sim` and `ev3-mujoco-sim` this replaced are refused, naming `mujoco`; recorded runs keep the kind they were made with.
 

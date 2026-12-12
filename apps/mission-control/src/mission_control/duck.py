@@ -13,7 +13,8 @@ gate and answers `robot.state` from it, in the shape the page expects (pose in t
 the navigator API's `site_pose` of robotd's odometry: the navigator owns the frame and the scale, this adapter has neither.
 
 The adapter imports neither the duck's navigator nor the host library (phase 5 step 1): the map comes through the navigator
-API's `map`, the addresses from the installation file (runfile.installation), else the robot file's adapter block."""
+API's `map`, the addresses from the host service for a robot with installation entries (environments.py: the chosen environment's `gate` and `referee`,
+while it is up), else from the installation file (runfile.installation), else the robot file's adapter block."""
 
 import json
 import math
@@ -83,8 +84,9 @@ class RemoteGate:
     # hand, or after Mission Control). A protocol the gate refuses is a configuration error for the simulator's gate, and link trouble for the real duck's.
     tolerates: tuple = (OSError,)
 
-    def __init__(self, path: Path, link, adapter: "DuckAdapter"):
-        self.path, self.link, self.adapter = path, link, adapter
+    def __init__(self, path, link, adapter: "DuckAdapter"):
+        """`path`: the gate's socket, or a function that gives it (the host service's address, known only while the environment is up)."""
+        self._path, self.link, self.adapter = path, link, adapter
         self._wires: dict = {}
         self._specs: dict = {}              # cid -> (client, notify): a connection is made when the gate is there, not when it is opened
         self._next = 0
@@ -92,6 +94,10 @@ class RemoteGate:
         self._probe = None
         self._own = None            # the first connection opened: Mission Control's own (RobotRuntime opens it first), the one its reads go on
         self._retry_at = 0.0
+
+    @property
+    def path(self) -> Path:
+        return self._path() if callable(self._path) else self._path
 
     def open(self, client: str, notify=None) -> int:
         with self._lock:
@@ -205,9 +211,11 @@ class DuckAdapter:
                                   f"in the robot file's adapter block")
             return _addr(str(value))
 
-        self.gate_socket = socket_of("gate_socket", "gate", "gate")
-        self.nav_address = options.get("navigator") or (mine.navigator if mine is not None else None) or self._default("navigator", cfg)
-        self._map_nav = NavigatorClient(self.nav_address, clock)
+        self._env = getattr(cfg, "environments", None)       # a robot with installation entries: the host service's addresses, while it is up
+        if self._env is None:
+            self._gate_static = socket_of("gate_socket", "gate", "gate")
+            self._nav_static = options.get("navigator") or (mine.navigator if mine is not None else None) or self._default("navigator", cfg)
+        self._map_nav = NavigatorClient(self._nav_static if self._env is None else (lambda: self.nav_address), clock)
         self.observatory = (options.get("observatory") or (inst.observatory if inst is not None else None) or "").rstrip("/") or None
         self.cfg, self.clock = cfg, clock
         self.profile = cfg.profile
@@ -230,15 +238,29 @@ class DuckAdapter:
 
     gate_class = RemoteGate
 
+    def _where(self, key: str) -> str:
+        found = self._env.addresses(self.cfg.robot)
+        if found is None or not found.get(key):
+            raise ConnectionError(self._env.why_not(self.cfg.robot))
+        return found[key]
+
+    @property
+    def gate_socket(self) -> Path:
+        return self._gate_static if self._env is None else _addr(self._where("gate"))
+
+    @property
+    def nav_address(self) -> str:
+        return self._nav_static if self._env is None else self._where("referee")
+
     def call(self, method: str, params: dict | None = None):
         raise NotImplementedError("the duck's calls go through its gate (make_gate)")
 
     def make_gate(self, link) -> RemoteGate:
-        self._gate = self.gate_class(self.gate_socket, link, self)
+        self._gate = self.gate_class(self._gate_static if self._env is None else (lambda: self.gate_socket), link, self)
         return self._gate
 
     def make_navigator(self, gate, clock=time.monotonic) -> NavigatorClient:
-        nav = NavigatorClient(self.nav_address, clock)
+        nav = NavigatorClient(self._nav_static if self._env is None else (lambda: self.nav_address), clock)
         nav.on_start = self._goal_started
         return nav
 

@@ -47,7 +47,8 @@ check("1 rad/s asked is 27 percent each way with 1.85, 33 with 1.5", to_tracks(m
 check("to_twist reads the tracks back as a twist", to_twist(S, 50, 50) == (0.15, 0.0) and to_twist(S, -25, 25) == (0.0, 0.75), to_twist(S, -25, 25))
 
 # the settings: from the robot file's adapter block and the profile, the command line over both
-mc_file = REPO / "apps" / "mission-control" / "robots.nxt-registered" / "nxt-1.json"
+mc_file = Path(tempfile.mkdtemp(prefix="convert-")) / "nxt-1.json"       # a robot file that points at the registered robot, as Mission Control reads one
+mc_file.write_text(json.dumps({"id": "nxt-1", "robot": "nxt-shooterbot", "adapter": {"type": "lego", "call_timeout_s": 5.0}}))
 profile = REPO / "robots" / "nxt-shooterbot" / "profile.json"
 geometry = {"sprocket_diameter_m": 0.0382, "track_width_m": 0.16}
 real = settings.load(mc_file, profile, **geometry)

@@ -123,9 +123,12 @@ class NavigatorClient:
     lab-nav-server. `step()` polls the server's status (decisions and objects since the last poll) and hands them to the
     callbacks; `goal_status()` is what the last poll saw."""
 
-    def __init__(self, address: str, clock=time.monotonic):
-        host, _, port = address.rpartition(":")
-        self.address = (host or "127.0.0.1", int(port))
+    def __init__(self, address, clock=time.monotonic):
+        """`address`: host:port, or a function that gives it each time it is wanted (a robot whose navigator's address is the host service's, and
+        known only while its environment is up: the function raises ConnectionError when it is not)."""
+        self._address = address
+        if not callable(address):
+            self.address            # a wrong address is refused here, not at the first call
         self.clock = clock
         self._on_decision = lambda text, **data: None
         self._on_objects = lambda objs: None
@@ -137,6 +140,11 @@ class NavigatorClient:
         self.on_start = None        # called with goal.start's answer when a goal has started (the adapter reads its profile then)
         self.on_anomaly = None      # called with each anomaly the navigator raises (contract 1.1's goal.status `anomalies`)
         self._an = 0
+
+    @property
+    def address(self) -> tuple:
+        host, _, port = (self._address() if callable(self._address) else self._address).rpartition(":")
+        return (host or "127.0.0.1", int(port))
 
     def bind(self, on_decision, on_objects) -> None:
         self._on_decision, self._on_objects = on_decision, on_objects

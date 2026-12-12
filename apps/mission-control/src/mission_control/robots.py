@@ -81,8 +81,11 @@ def profile_of(raw: dict, variant: str, meta: dict) -> Profile:
 
 
 class RobotConfig:
-    def __init__(self, raw: dict, profile: Profile | None = None):
-        """`profile`: for a pointer file, this profile instead of the version this machine runs (a check before a save)."""
+    def __init__(self, raw: dict, profile: Profile | None = None, environments=None):
+        """`profile`: for a pointer file, this profile instead of the version this machine runs (a check before a save). `environments`: the
+        environments.Environments of a robot that has installation entries (ADR-0040 decision 4): where it runs, and so its profile variant, is the
+        chosen environment's, and its addresses are the host service's."""
+        self.environments = environments
         if not isinstance(raw, dict):
             raise ConfigError("a robot file is a JSON object")
         self.file = raw                     # the robot file as written: reload() builds the robot from it again
@@ -101,7 +104,11 @@ class RobotConfig:
             # one source: the installation's, else the adapter's default (the duck-sim adapter runs on a host with a truth). Mission
             # Control does not read the host file, so it cannot ask the host as the runner does
             adapter = raw.get("adapter")
-            self.variant = registry.variant(self.robot, "sim" if isinstance(adapter, dict) and adapter.get("type") == "duck-sim" else "real")
+            if environments is not None:
+                default = "real" if environments.chosen(self.robot) == "real" else "sim"        # the environment says it, `real` or a simulator
+            else:
+                default = "sim" if isinstance(adapter, dict) and adapter.get("type") == "duck-sim" else "real"
+            self.variant = registry.variant(self.robot, default)
             if named is not None and named != self.variant:
                 raise ConfigError(f"{raw.get('id')}: the robot file names variant {named!r}, but this machine runs robot {self.robot!r} "
                                   f"in {self.variant!r} (the installation's robots.{self.robot}.variant, else the adapter's default): "
@@ -183,7 +190,7 @@ class RobotConfig:
         profile has only a default variant, not a fact about an environment: there the adapter decides, and only the fake is not real
         (a file that holds the robot itself, as the NXT's does, is a real robot; operator, 2026-11-26)."""
         if self.robot is not None:
-            return self.variant == "real"
+            return self.variant == "real" or (self.environments is not None and self.environments.chosen(self.robot) == "real")
         return self.adapter["type"] != "fake"
 
     def real_run_refusal(self) -> str | None:
@@ -199,7 +206,7 @@ class RobotConfig:
         """A pointer file's robot read again from the version this machine runs now (after Mission Control saved or chose one):
         the kind, factsheet, control, capabilities, guardrails and rates. A file that holds the robot itself does not change."""
         if self.robot is not None:
-            self.__dict__.update(RobotConfig(self.file).__dict__)
+            self.__dict__.update(RobotConfig(self.file, environments=self.environments).__dict__)
 
 
 def load_robot_files(directory) -> list:

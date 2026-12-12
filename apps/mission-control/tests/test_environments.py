@@ -1,0 +1,242 @@
+"""Mission Control's environments (ADR-0040 decisions 4 and 11, C5): a robot that has installation entries is listed with its environments, each entry's
+state read from its host service (a fake one here, over real HTTP), asked for `up` by POST /robots/{id}/environment, and its gate's and navigator's
+addresses are the host service's, only while it is up. No simulator, no robot, no gate.
+Run: cd apps/mission-control && uv run python tests/test_environments.py"""
+
+import json
+import os
+import shutil
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from common import Clock, check, finish, make_mc, robot_file
+
+from mission_control.api import serve
+from mission_control.core import MissionControl
+from mission_control.environments import Environments, robot_configs
+from mission_control.robots import ConfigError, RobotConfig
+from runfile import installation
+
+REPO = Path(__file__).resolve().parents[3]
+tmp = Path(tempfile.mkdtemp(prefix="envs-"))
+
+# --- a fake host service: the shapes of outpost_host.service, over HTTP ---------------------------------------------------------------------------------
+HOST = {"status": {}, "rows": {}, "up_calls": [], "up_refusal": None, "token": None}
+
+
+class FakeHost(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, status, body):
+        raw = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path == "/environments":
+            self._send(200, {"environments": list(HOST["rows"].values())})
+        elif self.path == "/status":
+            self._send(200, {"robots": HOST["status"], "lock": {"held": False}})
+        else:
+            self._send(404, {"ok": False, "error": {"code": "not_found", "message": self.path}})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        HOST["up_calls"].append((self.path, body, self.headers.get("Authorization")))
+        if HOST["token"] and self.headers.get("Authorization") != f"Bearer {HOST['token']}":
+            self._send(401, {"ok": False, "error": {"code": "unauthorized", "message": "needs a token"}})
+        elif HOST["up_refusal"]:
+            self._send(409, {"ok": False, "error": HOST["up_refusal"]})
+        else:
+            HOST["status"][body["robot"]] = {"state": "starting", "environment": body["environment"]}
+            self._send(202, {"ok": True, "state": "starting"})
+
+
+fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeHost)
+fake.daemon_threads = True
+threading.Thread(target=fake.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{fake.server_address[1]}"
+
+
+def row(robot, env, up=False, **more):
+    return {"robot": robot, "environment": env, "up": up, "host": URL, **more}
+
+
+def say_up(robot, env, state="up"):
+    HOST["status"][robot] = {"state": state, "environment": env}
+    HOST["rows"][(robot, env)] = row(robot, env, up=state == "up", gate="127.0.0.1:8001", referee="127.0.0.1:8061", truth="127.0.0.1:9", sockets={})
+
+
+def say_down(robot, env):
+    HOST["status"][robot] = {"state": "down"}
+    HOST["rows"][(robot, env)] = row(robot, env)
+
+
+# --- the installation: the NXT with a simulated and a real environment, the EV3 with one --------------------------------------------------------------------
+NXT, EV3 = "nxt-shooterbot", "ev3-base"
+path = tmp / "installation.json"
+path.write_text(json.dumps({
+    "installation": 1, "state": str(tmp / "state"),
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]},
+                     {"robot": NXT, "environment": "real", "host": URL},
+                     {"robot": EV3, "environment": "mujoco", "host": URL, "spawn": [0, 0, 0]}],
+    "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}, EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")}}}))
+os.environ["OUTPOST_INSTALLATION"] = str(path)
+inst = installation.load(path)
+for r in (NXT, EV3):
+    say_down(r, "mujoco")
+say_down(NXT, "real")
+HOST["rows"][(NXT, "real")] = row(NXT, "real")
+
+envs = Environments(inst, token=None, ttl=0.0)
+configs = robot_configs(inst, envs, set())
+check("a robot that has entries gets a configuration of its own: its registered name is its id, the adapter follows robot.json's backend (lego for both)",
+      [c.id for c in configs] == [NXT, EV3] and all(c.adapter["type"] == "lego" and c.robot == c.id for c in configs), [(c.id, c.adapter) for c in configs])
+check("... and its profile is the registered one, in the simulator's variant by default", all(c.variant == "sim" and c.profile is not None for c in configs))
+
+try:
+    robot_configs(inst, envs, {NXT})
+    said = ""
+except ConfigError as exc:
+    said = str(exc)
+check("a robot file that points at a robot that has entries is refused, saying to remove it", "remove the robot file" in said and NXT in said, said)
+
+clock = Clock()
+fake_file = robot_file()
+mc = MissionControl([RobotConfig(fake_file), *robot_configs(inst, envs, set())], clock=clock, wall=clock, environments=envs)
+server = serve(mc, "127.0.0.1", 0)
+BASE = f"http://127.0.0.1:{server.server_address[1]}/api/v1"
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def call(method, p, body=None):
+    req = urllib.request.Request(BASE + p, data=json.dumps(body).encode() if body is not None else None, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+# --- the list ----------------------------------------------------------------------------------------------------------------------------------------------
+st, b = call("GET", f"/robots/{NXT}/environments")
+names = [e["environment"] for e in b.get("environments", [])]
+check("GET /robots/{robot}/environments lists the entries of the installation, each with its state from its host service", st == 200 and b["ok"] is True
+      and names == ["mujoco", "real"] and all(e["state"] == "down" and e["up"] is False and e["bring_up"] is True for e in b["environments"]), b)
+mujoco = b["environments"][0]
+check("... with the entry's scene and spawn, the first one chosen, `real` flagged as the real robot's",
+      mujoco["scene"] == "scenes/apartment/scene.json" and mujoco["spawn"] == [0.0, 2.3, 1.5708] and mujoco["chosen"] is True and b["environments"][1]["real"] is True, b)
+st, b = call("GET", f"/robots/{EV3}/environments")
+check("each robot's own entries only", st == 200 and [e["environment"] for e in b["environments"]] == ["mujoco"], b)
+st, b = call("GET", "/robots/fake-1/environments")
+check("a robot with no entries has no environments: 409 no_environments (its robot file binds the environment)", st == 409 and b["error"]["code"] == "no_environments", b)
+st, b = call("GET", "/robots/nope/environments")
+check("an unknown robot is a 404", st == 404, b)
+mc.tick()
+brief = next(r for r in call("GET", "/robots")[1]["robots"] if r["id"] == NXT)
+check("the robot list says the environment chosen, its state and the choices", brief["environment"] == "mujoco" and brief["environment_state"] == "down"
+      and brief["environments"] == ["mujoco", "real"] and brief["online"] is False, brief)
+check("a robot whose chosen environment is not up is offline, and says why: not up, bring it up", "not up in mujoco" in (brief.get("offline_reason") or "")
+      and "bring it up" in brief["offline_reason"], brief.get("offline_reason"))
+
+# --- the adapter's addresses: the host service's, only while up ----------------------------------------------------------------------------------------
+rt = mc.robot(NXT)
+check("offline robot: its poll fails with the reason (not up in mujoco)", not rt.online() and "not up in mujoco" in (rt.link.last_error or ""), rt.link.last_error)
+check("... the adapter has no gate address while it is down", envs.addresses(NXT) is None)
+
+# --- bring up --------------------------------------------------------------------------------------------------------------------------------------------------
+st, b = call("POST", f"/robots/{NXT}/environment", {"environment": "mujoco"})
+check("POST /robots/{robot}/environment asks the host service for /up and answers 202 at once", st == 202 and b["ok"] is True and b["environment"]["state"] == "starting"
+      and HOST["up_calls"][-1][:2] == ("/up", {"robot": NXT, "environment": "mujoco"}), (st, b, HOST["up_calls"]))
+check("... no Authorization when no token is set", HOST["up_calls"][-1][2] is None)
+st, b = call("GET", f"/robots/{NXT}/environments")
+check("Mission Control reports starting while the host service does", b["environments"][0]["state"] == "starting" and b["environments"][0]["up"] is False, b)
+
+say_up(NXT, "mujoco")
+st, b = call("GET", f"/robots/{NXT}/environments")
+check("... and up when the host service does", b["environments"][0]["state"] == "up" and b["environments"][0]["up"] is True, b)
+a = envs.addresses(NXT)
+adapter = rt.adapter
+check("the gate and the referee are the host service's addresses (not a robot file's)", a["gate"] == "127.0.0.1:8001" and adapter.gate_address == ("127.0.0.1", 8001)
+      and adapter.nav_address == "127.0.0.1:8061" and adapter.address_text == "127.0.0.1:8001", (a, adapter.nav_address))
+check("... and the navigator client follows it", rt.navigator.address == ("127.0.0.1", 8061), rt.navigator.address)
+say_up(NXT, "mujoco")
+HOST["rows"][(NXT, "mujoco")].update(gate="127.0.0.1:8002", referee="127.0.0.1:8062")
+check("an address the host service changes (a new port after a restart) is followed", adapter.gate_address == ("127.0.0.1", 8002) and rt.navigator.address == ("127.0.0.1", 8062))
+
+say_up(NXT, "mujoco", "placing")
+HOST["rows"][(NXT, "mujoco")]["up"] = False        # the service says up: false while it restarts the simulator
+HOST["rows"][(NXT, "mujoco")].pop("gate"), HOST["rows"][(NXT, "mujoco")].pop("referee")
+st, b = call("GET", f"/robots/{NXT}/environments")
+check("a placing robot is up still, and keeps the addresses it had (its referee is polled for the placement)", b["environments"][0]["state"] == "placing"
+      and b["environments"][0]["up"] is True and adapter.gate_address == ("127.0.0.1", 8002) and rt.navigator.address == ("127.0.0.1", 8062), b)
+
+say_down(NXT, "mujoco")
+check("down again: no address, an offline reason", envs.addresses(NXT) is None and "not up in mujoco" in envs.why_not(NXT))
+
+# --- choices, refusals ---------------------------------------------------------------------------------------------------------------------------------
+st, b = call("POST", f"/robots/{NXT}/environment", {"environment": "gazebo"})
+check("an environment the robot has no entry for is a 404", st == 404 and b["error"]["code"] == "no_such_environment", b)
+st, b = call("POST", f"/robots/{NXT}/environment", {})
+check("... and so is none given", st == 404, b)
+st, b = call("POST", "/robots/fake-1/environment", {"environment": "mujoco"})
+check("a robot with no entries cannot be given one", st == 409 and b["error"]["code"] == "no_environments", b)
+
+say_up(NXT, "mujoco")
+st2, b2 = call("POST", f"/robots/{NXT}/environment", {"environment": "real"})
+check("the real environment can be chosen, and asked for (a real robot's host service brings up its gate: nothing is run here)",
+      st2 in (200, 202) and b2["environment"]["environment"] == "real" and b2["environment"]["real"] is True and HOST["up_calls"][-1][1] == {"robot": NXT, "environment": "real"}, (st2, b2))
+call("POST", f"/robots/{NXT}/environment", {"environment": "mujoco"})
+
+HOST["up_refusal"] = {"code": "up_elsewhere", "message": "nxt-shooterbot is up in 'mujoco': take it down first"}
+say_up(NXT, "mujoco")
+st, b = call("POST", f"/robots/{EV3}/environment", {"environment": "mujoco"})
+check("a host service that refuses is relayed with its code and status", st == 409 and b["error"]["code"] == "host_up_elsewhere" and "take it down" in b["error"]["message"], (st, b))
+HOST["up_refusal"] = None
+
+# --- the token ---------------------------------------------------------------------------------------------------------------------------------------------
+HOST["token"] = "s3cret"
+st, b = call("POST", f"/robots/{EV3}/environment", {"environment": "mujoco"})
+check("a host service that wants a token and Mission Control has none: 502 with the host's code", st == 502 and b["error"]["code"] == "host_unauthorized", (st, b))
+withtoken = Environments(inst, token="s3cret", ttl=0.0)
+withtoken.bring_up(EV3, "mujoco")
+check("Mission Control with $OUTPOST_HOST_TOKEN sends it as a bearer token on /up", HOST["up_calls"][-1][2] == "Bearer s3cret", HOST["up_calls"][-1])
+HOST["token"] = None
+
+# --- a host service that does not answer --------------------------------------------------------------------------------------------------------------
+dead = Environments(installation.parse({"installation": 1, "environments": [{"robot": NXT, "environment": "mujoco", "host": "http://127.0.0.1:1"}],
+                                        "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}}}, path), ttl=0.0, timeout=1.0)
+rows = dead.listing(NXT)
+check("a host service that does not answer is `unreachable`, with why, and no bring up", rows[0]["state"] == "unreachable" and rows[0]["bring_up"] is False and "did not answer" in rows[0]["reason"], rows)
+try:
+    dead.bring_up(NXT, "mujoco")
+    code = ""
+except Exception as exc:
+    code = getattr(exc, "code", "")
+check("... asking it to bring one up fails `unreachable`", code == "unreachable", code)
+
+# --- the real environment's shape --------------------------------------------------------------------------------------------------------------------------
+say_down(NXT, "mujoco")
+envs.choose(NXT, "real")
+rt.cfg.reload()
+check("choosing `real` makes the robot a real one: the profile's real variant, and a real run is refused until the robot's safety rule allows it",
+      rt.cfg.variant == "real" and rt.cfg.runs_real and rt.cfg.real_run_refusal() is not None, (rt.cfg.variant, rt.cfg.runs_real))
+envs.choose(NXT, "mujoco")
+rt.cfg.reload()
+check("... and back to a simulator, the sim variant", rt.cfg.variant == "sim" and not rt.cfg.runs_real)
+
+server.shutdown()
+mc.close()
+fake.shutdown()
+shutil.rmtree(tmp, True)
+finish("environments")

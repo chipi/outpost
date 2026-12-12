@@ -24,6 +24,16 @@ def installation_file(path: Path, robots: dict | None = None, **top) -> Path:
     return path
 
 
+def pointer(robot: str, rid: str, label: str, **adapter) -> dict:
+    """A robot file that points at a registered robot, in code: the LEGO adapter's block, `adapter` its own keys (a gate, a navigator). The tests that
+    assemble a stack by hand (C6 replaces them with the core path) name where it is in their own installation (`robots.<robot>.connections`, `.navigator`),
+    or here; no robot file is kept on disk for a robot that has installation entries (ADR-0040 decision 4)."""
+    return {"id": rid, "label": label, "robot": robot, "adapter": {"type": "lego", "call_timeout_s": 5.0, **adapter}}
+
+
+NXT_POINTER = pointer("nxt-shooterbot", "nxt-1", "NXT Shooterbot")
+
+
 def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:200]}]" if detail else ""))
     if not cond:

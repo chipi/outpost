@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from common import check, finish
+from common import check, finish, pointer
 
 from mission_control.lego import PROGRAMS, LegoAdapter
 from mission_control.robots import RobotConfig
@@ -22,7 +22,7 @@ atexit.register(shutil.rmtree, tmp, True)
 inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "robots": {"ev3-base": {"registration": str(ROOT / "robots" / "ev3-base" / "registration.json"), "variant": "sim"}}}))
 os.environ[installation.ENV] = str(inst)
-cfg = RobotConfig(json.loads((ROOT / "apps" / "mission-control" / "robots.ev3-mujoco" / "ev3-mj-1.json").read_text()))
+cfg = RobotConfig(pointer("ev3-base", "ev3-mj-1", "EV3 base (MuJoCo)", gate="127.0.0.1:8101"))
 adapter = LegoAdapter(cfg)
 adapter.program = PROGRAMS["ev3-gate"]      # what the gate's hello gives on the first connection; the reads below are stubbed and make none
 

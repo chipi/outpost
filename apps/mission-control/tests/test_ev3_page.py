@@ -46,7 +46,7 @@ if FOLDER is None:
 
 from playwright.sync_api import sync_playwright
 
-from common import check, finish
+from common import check, finish, pointer
 from pageboot import boot
 
 from observatory.shots import launch
@@ -79,8 +79,7 @@ threading.Thread(target=gate_server.serve_forever, daemon=True).start()
 threading.Thread(target=ev3_gate.watchdog, args=(gate, stop_gate), daemon=True).start()
 atexit.register(lambda: (stop_gate.set(), gate_server.shutdown()))
 
-POINTER = json.loads((REPO / "apps" / "mission-control" / "robots.ev3-mujoco" / "ev3-mj-1.json").read_text())
-POINTER["adapter"]["gate"] = f"127.0.0.1:{gate_server.server_address[1]}"
+POINTER = pointer("ev3-base", "ev3-mj-1", "EV3 base (MuJoCo)", gate=f"127.0.0.1:{gate_server.server_address[1]}")
 inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "robots": {"ev3-base": {"registration": str(FOLDER / "registration.json"), "variant": "sim"}}}))
 os.environ[installation.ENV] = str(inst)

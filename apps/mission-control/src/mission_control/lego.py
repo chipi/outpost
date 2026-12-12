@@ -13,11 +13,13 @@ with it, `hello {client}` checked with `check_protocol` and its `name` one of `P
 
 What differs is in `PROGRAMS`, one row per gate program, and only what the gate really does differently: nxt-web records a run for a drive session and has
 diagnostics (`robot.record.*`, `robot.diagnostics`) and reads its sensors by port; the EV3's gate has none of those, names its sensors by kind and says its
-own mode. Neither has a default address (where the brick is depends on how it is networked): the robot file's `gate` or the installation's connection names it.
+own mode. Neither has a default address (where the brick is depends on how it is networked): for a robot that has installation entries (ADR-0040 decision 4)
+the host service's, while its chosen environment is up (environments.py); for a robot file, its `gate` or the installation's connection.
 
 Neither robot has a pose or a map of its own: its state is the tracks and the battery. A robot file that points at a registered robot takes the profile's
 `capabilities.navigator` and so a navigator: the core's, behind lab-nav-server (RFC-0038 steps 10 and 11), reached by the shared `NavigatorClient` at `navigator`
-(the robot file's adapter block, else the installation's `robots.<robot>.navigator`, else 127.0.0.1:8061). A robot file that holds the robot itself declares
+(the host service's `referee` for a robot with installation entries; else the robot file's adapter block, the installation's `robots.<robot>.navigator`,
+else 127.0.0.1:8061). A robot file that holds the robot itself declares
 none, and a goal for it is refused for lack of a navigator. Mission Control reaches the brick only through its gate; never through a device."""
 
 import socket
@@ -97,8 +99,8 @@ class LegoGate:
 
     remote = True
 
-    def __init__(self, address: tuple, link, adapter: "LegoAdapter"):
-        self.address, self.link, self.adapter = address, link, adapter
+    def __init__(self, link, adapter: "LegoAdapter"):
+        self.link, self.adapter = link, adapter
         self._conns: dict = {}
         self._next = 0
         self._lock = threading.Lock()
@@ -312,18 +314,20 @@ class LegoWatcher:
 
 
 class LegoAdapter:
-    """Robot file: {"type": "lego", "gate": "127.0.0.1:8001", "full_speed_mps": 0.3, "full_turn_rps": 1.5}. The gate program is not in it: the adapter
-    takes it from the gate's `hello` name (`nxt-web` or `ev3-gate`, `PROGRAMS`) on its first connection, `program`, None before. `gate` is the LEGO gate's
-    socket, host:port: nxt-web's (--gate-host and --gate-port) or the brick's (ev3_gate.py's --host and --port). There is no default: where the gate is
-    depends on how the robot is networked, so the file names it, or, for a robot file that points at a registered robot, the installation's connection
-    (`robots.<robot>.connections.nxt-gate` or `ev3-gate`). The HTTP `url` this block named before RFC-0033 gap 4 is no longer read: a file that
-    still has it is refused, saying so. `full_speed_mps` and `full_turn_rps` say what a full track command is: a forward speed of full_speed_mps is both
-    tracks at 100, a turn of full_turn_rps is the tracks 50 apart each way. For a robot file that points at a registered robot they are the profile's
-    locomotion.cruise_mps and yaw_max_rad_s; a file that holds the robot itself, or an adapter block that names them, keeps its own. Else the
-    factsheet's maximumSpeed and maximumAngularSpeed when the file has those; the speeds are
-    not measured, so they are assumed values, and the factsheet's limits are left out. The robot file's capabilities.sensors name the sensors: nxt-web's
-    by port, the EV3's by kind, `range` and `gyro`; the gate reports what it finds, and a declared sensor the brick does not have is left out of the
-    state."""
+    """Robot file: {"type": "lego", "gate": "127.0.0.1:8001"}, or, for a robot with installation entries, {"type": "lego"} made for it (environments.py).
+    The gate program is not in it: the adapter takes it from the gate's `hello` name (`nxt-web` or `ev3-gate`, `PROGRAMS`) on its first connection,
+    `program`, None before. `gate` is the LEGO gate's socket, host:port: nxt-web's (--gate-host and --gate-port) or the brick's (ev3_gate.py's --host and
+    --port). There is no default: where the gate is depends on how the robot is networked, so the host service gives it (a robot with entries), or the file
+    names it, or, for a robot file that points at a registered robot, the installation's connection (`robots.<robot>.connections.nxt-gate` or `ev3-gate`).
+    The HTTP `url` this block named before RFC-0033 gap 4 is no longer read: a file that still has it is refused, saying so.
+
+    What a full track command is, the forward speed of both tracks at 100 and the turn of the tracks 50 apart each way, is the robot's profile
+    (`locomotion.cruise_mps` and `yaw_max_rad_s`; RFC-0044, rule 1 of AGENTS.md: a robot value reaches code only through the profile). An adapter block
+    that names `full_speed_mps` or `full_turn_rps` on a robot that has a profile is refused: it would override the profile. Only a robot file that holds
+    the robot itself (it has no profile) says its own there, else in its factsheet's maximumSpeed and maximumAngularSpeed. The speeds are not measured, so
+    they are assumed values. The robot's capabilities.sensors name the sensors:
+    nxt-web's by port, the EV3's by kind, `range` and `gyro`; the gate reports what it finds, and a declared sensor the brick does not have is left out of
+    the state."""
 
     def __init__(self, cfg, clock=time.monotonic):
         from .robots import ConfigError
@@ -335,12 +339,22 @@ class LegoAdapter:
         if "url" in options:
             raise ConfigError(f"{cfg.id}: the LEGO adapter reaches the gate socket, not nxt-web's HTTP API (RFC-0033 gap 4): name "
                               f"\"gate\": \"host:port\" in the adapter block instead of \"url\"")
-        gate = options.get("gate") or self._connection(cfg, ConfigError)
-        if gate is None:
-            raise ConfigError(f"{cfg.id}: the LEGO adapter needs \"gate\": \"host:port\" in the adapter block (or, for a registered robot, "
-                              f"robots.{cfg.robot or '<robot>'}.connections.nxt-gate or ev3-gate in the installation): it has no default address")
-        self.gate_address = self._address(cfg.id, gate, ConfigError)
-        self.nav_address = options.get("navigator") or self._navigator(cfg, ConfigError) or DEFAULT_NAVIGATOR
+        named = [k for k in ("full_speed_mps", "full_turn_rps") if k in options]
+        if named and cfg.profile is not None:
+            raise ConfigError(f"{cfg.id}: the adapter block names {', '.join(named)}, which would override the profile of robot {cfg.robot!r}: "
+                              f"a robot's speeds come only from its profile (locomotion.cruise_mps and yaw_max_rad_s; RFC-0044, rule 1)")
+        self._env = getattr(cfg, "environments", None)      # a robot with installation entries: the host service's addresses, while it is up
+        self._robot = cfg.robot
+        if self._env is not None:
+            self._gate_static = self._nav_static = None
+        else:
+            gate = options.get("gate") or self._connection(cfg, ConfigError)
+            if gate is None:
+                raise ConfigError(f"{cfg.id}: the LEGO adapter needs \"gate\": \"host:port\" in the adapter block (or, for a registered robot, "
+                                  f"robots.{cfg.robot or '<robot>'}.connections.nxt-gate or ev3-gate in the installation, or environments entries for "
+                                  f"it): it has no default address")
+            self._gate_static = self._address(cfg.id, gate, ConfigError)
+            self._nav_static = options.get("navigator") or self._navigator(cfg, ConfigError) or DEFAULT_NAVIGATOR
         self.navigator_declared = bool(cfg.capabilities.get("navigator"))
         self.max_vx = options.get("full_speed_mps") or locomotion.get("cruise_mps") or limits.get("maximumSpeed")
         self.max_vyaw = options.get("full_turn_rps") or locomotion.get("yaw_max_rad_s") or limits.get("maximumAngularSpeed")
@@ -349,7 +363,7 @@ class LegoAdapter:
                               "yaw_max_rad_s, or the factsheet's maximumSpeed and maximumAngularSpeed) to turn a speed into a track command")
         self.max_vx, self.max_vyaw = float(self.max_vx), float(self.max_vyaw)
         # the brick's battery in millivolts, as a percent of this span: assumed, not measured (NXT-MVP1.md D1 measures the pack); a
-        # robot file may set its own, as for the speeds
+        # robot file may set its own
         self.empty_mv = float(options.get("battery_empty_mv", BATTERY_EMPTY_MV))
         self.full_mv = float(options.get("battery_full_mv", BATTERY_FULL_MV))
         self._declared_sensors = cfg.capabilities.get("sensors", [])      # read by the gate program's own convention once it has said which it is (`sensors`)
@@ -357,6 +371,25 @@ class LegoAdapter:
         self._gate = None
         self._probe: LegoWire | None = None
         self._probe_lock = threading.Lock()
+
+    def _where(self, key: str) -> str:
+        """The host service's address of `key` (`gate`, `referee`) for the robot's chosen environment: ConnectionError, which is what an offline robot
+        says, when it is not up."""
+        found = self._env.addresses(self._robot)
+        if found is None or not found.get(key):
+            raise ConnectionError(self._env.why_not(self._robot))
+        return found[key]
+
+    @property
+    def gate_address(self) -> tuple:
+        if self._env is None:
+            return self._gate_static
+        host, _, port = self._where("gate").rpartition(":")
+        return host, int(port)
+
+    @property
+    def nav_address(self) -> str:
+        return self._nav_static if self._env is None else self._where("referee")
 
     @property
     def peer(self) -> str:
@@ -421,13 +454,18 @@ class LegoAdapter:
 
     @property
     def address_text(self) -> str:
-        return f"{self.gate_address[0]}:{self.gate_address[1]}"
+        try:
+            host, port = self.gate_address
+        except ConnectionError:
+            return "(no address: the environment is not up)"
+        return f"{host}:{port}"
 
     def connect(self, client: str) -> LegoWire:
         """A new connection to the gate, `hello {client}` answered, its protocol checked (ProtocolError: another is refused) and its name one of
         `PROGRAMS` (another program at that address is refused). The name is the adapter's gate program from then on."""
+        address = self.gate_address
         try:
-            wire = LegoWire(self.gate_address, client)
+            wire = LegoWire(address, client)
         except ProtocolError:
             raise
         except OSError as exc:
@@ -452,7 +490,7 @@ class LegoAdapter:
         raise NotImplementedError("a LEGO robot's calls go through its gate (make_gate)")
 
     def make_gate(self, link) -> LegoGate:
-        self._gate = LegoGate(self.gate_address, link, self)
+        self._gate = LegoGate(link, self)
         return self._gate
 
     def make_watcher(self) -> LegoWatcher:
@@ -464,7 +502,7 @@ class LegoAdapter:
         asked for one on a robot file that declares none, it says so (501)."""
         if not self.navigator_declared:
             raise ApiError(501, "not_built", f"this {self.model}'s robot file declares no navigator capability")
-        return NavigatorClient(self.nav_address, clock)
+        return NavigatorClient(self.nav_address if self._env is None else (lambda: self.nav_address), clock)
 
     def watch_url(self, run_key):
         return None

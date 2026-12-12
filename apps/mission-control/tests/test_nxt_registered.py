@@ -5,13 +5,14 @@ and no brick is touched; the page is test_nxt_page.py.
 Run: make test-control"""
 
 import atexit
+import copy
 import json
 import os
 import shutil
 import tempfile
 from pathlib import Path
 
-from common import check, finish
+from common import NXT_POINTER, check, finish
 
 from mission_control import description
 from mission_control.errors import ApiError
@@ -35,7 +36,7 @@ def install(name="installation.json", registration=FOLDER / "registration.json",
     return p
 
 
-POINTER = json.loads((CONTROL / "robots.nxt-registered" / "nxt-1.json").read_text())
+POINTER = copy.deepcopy(NXT_POINTER)
 
 # --- the profile: valid in both variants, the numbers where the adapter file had them ----------------------------------------------
 raw = validate_profile(json.loads((FOLDER / "profile.json").read_text()))
@@ -124,8 +125,14 @@ except ConfigError as exc:
 check("must fail: an installation that names only nxt-web's HTTP address is refused, saying to add connections.nxt-gate",
       "connections.nxt-gate" in said and "RFC-0033" in said, said)
 install(variant="sim", connections={"nxt-gate": GATE})
-named = LegoAdapter(RobotConfig({**POINTER, "adapter": {**POINTER["adapter"], "gate": "127.0.0.1:9999", "full_speed_mps": 0.25}}))
-check("an adapter block that names a gate or a speed still wins over the profile and the installation", (named.address_text, named.max_vx, named.max_vyaw) == ("127.0.0.1:9999", 0.25, 1.85), (named.address_text, named.max_vx))
+named = LegoAdapter(RobotConfig({**POINTER, "adapter": {**POINTER["adapter"], "gate": "127.0.0.1:9999"}}))
+check("an adapter block that names a gate still wins over the installation's; the speeds stay the profile's", (named.address_text, named.max_vx, named.max_vyaw) == ("127.0.0.1:9999", 0.3, 1.85), (named.address_text, named.max_vx))
+try:
+    LegoAdapter(RobotConfig({**POINTER, "adapter": {**POINTER["adapter"], "gate": "127.0.0.1:9999", "full_speed_mps": 0.25}}))
+    said = "loaded"
+except ConfigError as exc:
+    said = str(exc)
+check("must fail: an adapter block that names a speed would override the profile (RFC-0044, rule 1): refused", "override the profile" in said, said)
 
 # one registered NXT robot file, on MuJoCo (ADR-0039): robots.nxt-mujoco, with its own id, is gone, and its turn rate is this file's    # boundaries: allow-removed
 install(variant="sim", placement="workstation", connections={"nxt-gate": GATE})

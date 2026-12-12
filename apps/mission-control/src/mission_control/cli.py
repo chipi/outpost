@@ -11,9 +11,12 @@ import signal
 import sys
 from pathlib import Path
 
+from runfile import installation
+
 from .api import serve
 from .core import MissionControl
 from .planning import load_planner
+from .environments import Environments, robot_configs
 from .robots import ConfigError, load_robot_files
 from .telemetry import sink_from_installation
 
@@ -114,14 +117,22 @@ def main(argv=None) -> int:
         print(f"mission-control: no robots folder {args.robots}", file=sys.stderr)
         return 2
     try:
+        inst = installation.load(required=False)
+    except installation.InstallationError as exc:       # as the telemetry's reading of it: one line, and Mission Control still starts (a robot file may need none)
+        print(f"mission-control: environments: off ({exc})", file=sys.stderr)
+        inst = None
+    try:
         configs = load_robot_files(args.robots)
+        environments = Environments(inst) if inst is not None and inst.environments else None
+        if environments is not None:      # a robot with entries has no robot file (ADR-0040 decision 4): the installation says where it runs
+            configs += robot_configs(inst, environments, {c.robot for c in configs if c.robot})
     except ConfigError as exc:
         print(f"mission-control: {exc}", file=sys.stderr)
         return 2
     llm = load_planner(args.planner or args.robots / "planner.json")     # none: the LLM is off; the phrase matcher is always there
     sink = sink_from_installation()      # off with no installation file or no telemetry block; read once, so a change needs a restart
     logging.getLogger("mission_control").addHandler(sink.logging_handler())
-    mc = MissionControl(configs, state_dir=args.state, planner=llm, telemetry=sink)
+    mc = MissionControl(configs, state_dir=args.state, planner=llm, telemetry=sink, environments=environments)
     if scope and mc.tokens.active() == 0:
         print("mission-control: tokens are required and no token exists: nobody could call anything but STOP"
               f"{' and read' if scope == 'actions' else ''}. "

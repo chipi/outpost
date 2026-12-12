@@ -155,6 +155,20 @@ def robot(c: Ctx):
     return {"ok": True, "robot": c.mc.get_robot(c.args["id"])}
 
 
+@route("GET", "/robots/{id}/environments")
+def robot_environments(c: Ctx):
+    return {"ok": True, "environments": c.mc.robot_environments(c.args["id"])}
+
+
+@route("POST", "/robots/{id}/environment")
+def robot_environment(c: Ctx):
+    bring_up = c.body.get("up", True)
+    if not isinstance(bring_up, bool):
+        raise ApiError(422, "invalid", "up is true (the default: ask the host service to bring it up) or false (only choose it)")
+    row = c.mc.choose_environment(c.args["id"], c.body.get("environment"), bring_up)
+    return (202 if bring_up and not row["up"] else 200), {"ok": True, "environment": row}
+
+
 @route("POST", "/robots/{id}/drive")
 def drive(c: Ctx):
     rt = c.mc.robot(c.args["id"])

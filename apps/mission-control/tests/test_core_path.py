@@ -204,12 +204,17 @@ def run_of(mc_url: str, run_id) -> dict:
     return call("GET", f"{mc_url}{API}/goal-runs/{run_id}")[1].get("run") or {}
 
 
+def pose(p) -> dict:
+    """Mission Control's goal API takes a start pose as {x, y, yaw} (RFC-0036, goals.start_pose; a list is a 422 there), the host service's as [x, y, yaw]."""
+    return dict(zip(("x", "y", "yaw"), p))
+
+
 def stage_place(mc_url: str) -> str:
     goal = {"kind": "point", "params": {"x": GOAL[0], "y": GOAL[1]}, "done_when": {"within_s": RUN_WITHIN_S}}
-    request = {"goal": goal, "robots": [ROBOT], "start_pose": list(START), "map_mode": "scene"}
+    request = {"goal": goal, "robots": [ROBOT], "start_pose": pose(START), "map_mode": "scene"}
     if ENV == "pollen":
         far = [SPAWN[0] + 0.5, SPAWN[1], SPAWN[2]]
-        st, body = call("POST", f"{mc_url}{API}/goal-runs", dict(request, start_pose=far))
+        st, body = call("POST", f"{mc_url}{API}/goal-runs", dict(request, start_pose=pose(far)))
         run = (body or {}).get("run") or {}
         check("3. a goal whose start pose is 0.5 m from the spawn is accepted: the refusal is the run's state", st == 201 and "id" in run, (st, body))
         if st != 201 or "id" not in run:

@@ -1,0 +1,232 @@
+"""Mission Control's environments (ADR-0040 decisions 4 and 11): a robot from the library, then one of its environments, each an entry of the
+installation (`runfile.installation.environments`: robot, environment, host, scene, spawn).
+
+Mission Control never starts a simulator and never names one: it asks the entry's host service (`outpost-host serve`, ADR-0041) by its URL, as it
+asks the navigator and the Observatory.
+
+    GET  {host}/environments   which entries are up, and an up one's addresses: gate, referee (the navigator), truth, sockets
+    GET  {host}/status         per robot: down | starting | up | placing | failed, with its reason
+    POST {host}/up             {robot, environment}: answered at once (202 starting); Mission Control reports it up when the service does,
+                               with $OUTPOST_HOST_TOKEN when it is set (the service asks for one when it is bound beyond loopback)
+
+A robot that has entries is `environment-driven`: the installation, not a robot file, says where its gate and its navigator are, and only while
+the chosen environment is up (`addresses`). The truth address is the host service's to give and the navigator never gets it (ADR-0022): Mission
+Control does not use it. A read of a host service is kept for READ_TTL_S, so the robots' state loops do not each ask.
+
+`robot_configs` makes the robot configuration of each such robot: its registered name is its id, its adapter is chosen from the `backend` of the
+robot's own `robot.json` (a LEGO gate program: lego; robotd: the duck's), and the profile is the registered one."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from runfile import registry
+
+from .robots import ConfigError, RobotConfig
+
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"
+READ_TTL_S = 1.0        # how long a read of a host service is kept: the state loops of several robots share it
+CALL_S = 2.0            # the longest any one call to a host service may take: none on the core path blocks longer (ADR-0040 decision 3)
+ADAPTERS = {"nxt-web": "lego", "ev3-gate": "lego", "robotd": "duck-sim"}      # `backend` of a robot's robot.json -> the adapter type
+UP_STATES = ("up", "placing")        # the robot is there; a placing one has its simulator restarted under it and keeps its addresses
+
+
+class HostRefused(Exception):
+    """The host service said no, or could not be asked: a code a caller can match (`unreachable`, `up_elsewhere`, `busy`...), the HTTP status, why."""
+
+    def __init__(self, code: str, message: str, status: int = 502):
+        super().__init__(f"{code}: {message}")
+        self.code, self.message, self.status = code, message, status
+
+
+def backend_of(robot: str, inst) -> str | None:
+    """The `backend` of the robot's robot.json, beside its registration file; None when the robot has no such file."""
+    try:
+        reg = registry.module(robot, inst)
+    except LookupError:
+        return None
+    reg_file = getattr(reg, "REGISTRATION", None)
+    if reg_file is None:
+        return None
+    try:
+        return json.loads((Path(reg_file).parent / "robot.json").read_text()).get("backend")
+    except (OSError, ValueError):
+        return None
+
+
+class Environments:
+    def __init__(self, inst, token: str | None = None, clock=time.monotonic, ttl: float = READ_TTL_S, timeout: float = CALL_S):
+        self.inst, self.clock, self.ttl, self.timeout = inst, clock, ttl, timeout
+        self.token = token if token is not None else os.environ.get(TOKEN_ENV)
+        self._entries: dict = {}
+        for e in inst.environments:
+            self._entries.setdefault(e.robot, []).append(e)
+        self._chosen: dict = {}
+        self._reads: dict = {}      # host URL -> (when, what it said)
+        self._seen: dict = {}       # robot -> (environment, its /environments row): the last one seen up, kept while the simulator is placed
+        self._lock = threading.Lock()       # the tables
+        self._host_locks: dict = {}         # host URL -> the lock of one read of it: a host that hangs holds up only the robots that are on it
+
+    # --- what the installation says ------------------------------------------------------------------------------------------------------
+
+    def robots(self) -> list:
+        return list(self._entries)
+
+    def has(self, robot: str) -> bool:
+        return robot in self._entries
+
+    def entries(self, robot: str) -> list:
+        return list(self._entries.get(robot, ()))
+
+    def entry(self, robot: str, environment: str):
+        return next((e for e in self._entries.get(robot, ()) if e.environment == environment), None)
+
+    # --- the host services ---------------------------------------------------------------------------------------------------------------
+
+    def _call(self, host: str, method: str, path: str, body: dict | None = None) -> dict:
+        headers = {"Content-Type": "application/json"}
+        if method == "POST" and self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        req = urllib.request.Request(host + path, data=None if body is None else json.dumps(body).encode(), method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            try:
+                err = json.loads(exc.read())["error"]
+                raise HostRefused(err.get("code", f"http_{exc.code}"), err.get("message", ""), exc.code) from None
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise HostRefused(f"http_{exc.code}", str(exc.reason), exc.code) from None
+        except (OSError, ValueError) as exc:        # refused, reset, timed out, not JSON
+            raise HostRefused("unreachable", f"the host service at {host} did not answer: {exc}") from None
+
+    def _read(self, host: str, fresh: bool = False) -> dict:
+        """What the host service says now: `{rows: {(robot, environment): row}, status: {robot: {...}}, error: why it could not be read | None}`."""
+        with self._lock:
+            lock = self._host_locks.setdefault(host, threading.Lock())
+        with lock:
+            at, data = self._reads.get(host, (None, None))
+            if data is not None and not fresh and self.clock() - at < self.ttl:
+                return data
+            try:
+                rows = self._call(host, "GET", "/environments").get("environments") or []
+                status = self._call(host, "GET", "/status").get("robots") or {}
+                data = {"rows": {(r["robot"], r["environment"]): r for r in rows}, "status": status, "error": None}
+            except (HostRefused, KeyError, TypeError, AttributeError) as exc:     # a failure is kept for the ttl too: a hung host holds up one call, not each
+                data = {"rows": {}, "status": {}, "error": str(exc)}
+            self._reads[host] = (self.clock(), data)
+            return data
+
+    def _state(self, entry, data: dict) -> tuple:
+        """(state, reason, elsewhere) of one entry: down | starting | up | placing | failed | unreachable | unknown. A robot the host service has up
+        or starting in another environment is `down` here, with that environment as `elsewhere` (the service takes one at a time)."""
+        if data["error"]:
+            return "unreachable", data["error"], None
+        if (entry.robot, entry.environment) not in data["rows"]:
+            return "unknown", f"the host service at {entry.host} has no entry for {entry.robot} in {entry.environment}", None
+        st = data["status"].get(entry.robot) or {"state": "down"}
+        theirs = st.get("environment")
+        if st["state"] != "down" and theirs not in (None, entry.environment):
+            return "down", None, theirs
+        return st["state"], st.get("reason"), None
+
+    # --- what Mission Control shows ------------------------------------------------------------------------------------------------------
+
+    def chosen(self, robot: str) -> str | None:
+        """The environment the operator chose for the robot; else the one a host service has up (as last read, no call here); else its first entry."""
+        if robot in self._chosen:
+            return self._chosen[robot]
+        seen = self._seen.get(robot)
+        if seen is not None:
+            return seen[0]
+        entries = self._entries.get(robot)
+        return entries[0].environment if entries else None
+
+    def choose(self, robot: str, environment: str) -> None:
+        if self.entry(robot, environment) is None:
+            raise KeyError(environment)
+        self._chosen[robot] = environment
+
+    def listing(self, robot: str, fresh: bool = False) -> list:
+        """One row per environment of the robot: `{environment, host, state, up, chosen, real, bring_up, reason?, elsewhere?, scene?, spawn?}`;
+        `bring_up` says whether asking for it can work now (it is down or failed, and the service answers)."""
+        out = []
+        chosen = self.chosen(robot)
+        for e in self._entries.get(robot, ()):
+            state, reason, elsewhere = self._state(e, self._read(e.host, fresh))
+            row = {"environment": e.environment, "host": e.host, "state": state, "up": state in UP_STATES, "chosen": e.environment == chosen,
+                   "real": e.environment == "real", "bring_up": state in ("down", "failed") and elsewhere is None}
+            if reason:
+                row["reason"] = reason
+            if elsewhere:
+                row["elsewhere"] = elsewhere
+            if e.scene is not None:
+                row["scene"] = e.scene
+            if e.spawn is not None:
+                row["spawn"] = list(e.spawn)
+            out.append(row)
+        return out
+
+    def addresses(self, robot: str) -> dict | None:
+        """The chosen environment's addresses as the host service gives them (`gate`, `referee`, `truth`, `sockets`), None when it is not up. A placing
+        one is up still: the service answers `up: false` while it restarts the simulator, and the robot's gate and referee are where they were."""
+        env = self.chosen(robot)
+        entry = self.entry(robot, env) if env else None
+        if entry is None:
+            return None
+        data = self._read(entry.host)
+        state, _, _ = self._state(entry, data)
+        row = data["rows"].get((robot, env))
+        if state == "up" and row and row.get("up"):
+            self._seen[robot] = (env, row)
+            return row
+        if state == "placing":
+            seen = self._seen.get(robot)
+            return seen[1] if seen and seen[0] == env else None
+        if self._seen.get(robot, (None,))[0] == env:
+            del self._seen[robot]
+        return None
+
+    def why_not(self, robot: str) -> str:
+        """Why the robot's chosen environment has no addresses: said as the reason an offline robot gives."""
+        env = self.chosen(robot)
+        entry = self.entry(robot, env) if env else None
+        if entry is None:
+            return f"{robot} has no environment: the installation names none for it"
+        state, reason, elsewhere = self._state(entry, self._read(entry.host))
+        said = {"unreachable": f"the host service at {entry.host} does not answer ({reason})", "starting": "it is starting",
+                "failed": f"it failed: {reason}", "unknown": reason}.get(state, "it is not up")
+        return f"{robot} is not up in {env}: {said}" + (f" ({robot} is up in {elsewhere})" if elsewhere else "") + "; bring it up"
+
+    def bring_up(self, robot: str, environment: str) -> dict:
+        """Ask the entry's host service for `up`: answered at once (`{state: starting}`, or `up` when it already is). HostRefused when it says no."""
+        entry = self.entry(robot, environment)
+        if entry is None:
+            raise KeyError(environment)
+        try:
+            answer = self._call(entry.host, "POST", "/up", {"robot": robot, "environment": environment})
+        finally:
+            self._reads.pop(entry.host, None)        # what was read before this is no longer what is so
+        return {k: v for k, v in answer.items() if k != "ok"}
+
+
+def robot_configs(inst, environments: Environments, taken: set) -> list:
+    """The configuration of each robot that has environment entries and no robot file: id and robot are the registered name, the adapter follows
+    the robot's `backend`. A robot with a file already (`taken`: the registered names the robot files point at) is a conflict, not a second copy."""
+    out = []
+    for robot in environments.robots():
+        if robot in taken:
+            raise ConfigError(f"robot {robot!r}: the installation has environment entries for it ({inst.source}) and a robot file points at it too: "
+                              f"remove the robot file (the entries say where it runs)")
+        backend = backend_of(robot, inst)
+        if backend not in ADAPTERS:
+            raise ConfigError(f"robot {robot!r}: its robot.json names backend {backend!r}; Mission Control has an adapter for {sorted(ADAPTERS)} "
+                              f"(or the robot is not registered, or has no robot.json beside its registration)")
+        out.append(RobotConfig({"id": robot, "robot": robot, "adapter": {"type": ADAPTERS[backend], "call_timeout_s": 5.0}}, environments=environments))
+    return out

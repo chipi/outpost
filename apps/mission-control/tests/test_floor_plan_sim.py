@@ -33,7 +33,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish
+from common import NXT_POINTER, check, finish
 
 import outpost_host
 from outpost_runner import guard as truthguard
@@ -53,7 +53,6 @@ NXT_PROJECT = REPO / "apps" / "nxt-web"
 SCENE_FILE = REPO / "scenes" / "apartment" / "scene.json"
 REGISTRATION = REPO / "robots" / "nxt-shooterbot" / "registration.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
-ROBOT_FILES = {"mujoco": "robots.nxt-registered/nxt-1.json"}
 KINDS = {"mujoco": "mujoco"}
 GEOMETRY = {"mujoco": (0.03819718634205488, 0.15986157215339955)}     # the simulator's own (MjWorld.track_geometry), as test_nxt_navigator_sim has them
 START, GOAL = (-0.4, 2.3, math.pi / 2), (1.0, 2.0)
@@ -161,7 +160,7 @@ def prove(engine: str) -> None:
         t0 = wait_for(lambda: truth(), 30)
         check(f"{engine}: the simulator stands at the start (-0.4, 2.3) facing north", t0 and math.dist(t0[:2], START[:2]) < 0.05, t0)
 
-        mc = MissionControl([RobotConfig(json.loads((CONTROL / ROBOT_FILES[engine]).read_text()))], state_dir=tmp / "mc-state")
+        mc = MissionControl([RobotConfig(NXT_POINTER)], state_dir=tmp / "mc-state")
         rt = next(iter(mc.robots.values()))
         mc.start()
         port = control_port()

@@ -45,7 +45,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from common import check, finish
+from common import NXT_POINTER, check, finish
 
 import outpost_host
 from outpost_runner import guard as truthguard
@@ -63,7 +63,6 @@ NXT_PROJECT = REPO / "apps" / "nxt-web"
 SCENE_FILE = REPO / "scenes" / "apartment" / "scene.json"
 REGISTRATION = REPO / "robots" / "nxt-shooterbot" / "registration.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
-ROBOT_FILES = {"mujoco": "robots.nxt-registered/nxt-1.json"}
 KINDS = {"mujoco": "mujoco"}
 # the odometry geometry the simulator's own tachos imply (MjWorld.track_geometry): the connector is given it as a robot's calibration would give it;
 # it is the sim's, not a measurement of the brick
@@ -211,7 +210,7 @@ def prove(engine: str) -> None:
               f"the core's server, and a robot that senses no drops",
               up and up["contract"] == "1.12" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
 
-        mc = MissionControl([RobotConfig(json.loads((CONTROL / ROBOT_FILES[engine]).read_text()))])
+        mc = MissionControl([RobotConfig(NXT_POINTER)])
         rt = next(iter(mc.robots.values()))
         nav = rt.navigator
         check(f"{engine}: Mission Control made a navigator for the registered NXT (make_navigator, not a 501): the duck's client, at the installation's address",

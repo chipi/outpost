@@ -18,6 +18,7 @@ from .errors import ApiError, conflict, invalid, not_found
 from .alarms import RecentAlarms
 from .auth import Tokens
 from .events import EventBus
+from .environments import HostRefused
 from .robots import RobotRuntime, make_adapter
 from .sites import UNPLACED, Sites
 from .telemetry import adapter_key, make as make_telemetry_hook
@@ -69,8 +70,9 @@ def _map_ids(value, ids: dict):
 
 
 class MissionControl:
-    def __init__(self, robot_configs: list, *, state_dir=None, clock=time.monotonic, wall=time.time, planner=None, telemetry=None):
+    def __init__(self, robot_configs: list, *, state_dir=None, clock=time.monotonic, wall=time.time, planner=None, telemetry=None, environments=None):
         self.clock, self.wall = clock, wall
+        self.environments = environments      # environments.Environments: the installation's entries per robot and environment, or None
         self.telemetry = telemetry     # a runfile.telemetry Sink or None; the caller (cli) closes it, after close()
         self.planner = planner         # an LLM planner (planner.LlmPlanner) or None: off
         self.state_dir = Path(state_dir) if state_dir else None
@@ -198,7 +200,55 @@ class MissionControl:
             lock = {**lock, "goal_run": act.id}       # the lease is the run's own navigator's, not someone else's
         return {"id": rt.cfg.id, "label": rt.cfg.label, "kind": rt.cfg.kind, "real": rt.cfg.runs_real, "online": online,
                 "lock": lock, "last_seen_age_s": self._age(rt), "driven_by": rt.driven_by(lock.get("holder")),
-                **({} if online else {"offline_reason": rt.link.last_error})}      # a robot that never answered says why, not only that
+                **({} if online else {"offline_reason": rt.link.last_error}),      # a robot that never answered says why, not only that
+                **self._environment_brief(rt)}
+
+    def _environment_brief(self, rt: RobotRuntime) -> dict:
+        """What a robot with installation entries adds to its brief: the environment chosen, its state, and the choices (ADR-0040 decision 4)."""
+        if not self._driven(rt):
+            return {}
+        rows = self.environments.listing(rt.cfg.id)
+        chosen = next((r for r in rows if r["chosen"]), None)
+        return {"environment": chosen and chosen["environment"], "environment_state": chosen and chosen["state"], "environments": [r["environment"] for r in rows]}
+
+    # --- environments (ADR-0040 decisions 4 and 11): a robot, then one of its environments, brought up by its host service ---------------------------------
+
+    def _driven(self, rt: RobotRuntime) -> bool:
+        return self.environments is not None and self.environments.has(rt.cfg.id)
+
+    def _environment_robot(self, rid: str) -> RobotRuntime:
+        rt = self.robot(rid)
+        if not self._driven(rt):
+            raise ApiError(409, "no_environments", f"{rid} has no environments: its robot file binds the environment (the installation names none for it)", robot=rid)
+        return rt
+
+    def robot_environments(self, rid: str) -> list:
+        self._environment_robot(rid)
+        return self.environments.listing(rid)
+
+    def choose_environment(self, rid: str, environment, bring_up: bool = True) -> dict:
+        """Choose the robot's environment and ask its host service to bring it up (answered at once: the service says `starting`, and the listing
+        says `up` when it is); `bring_up` false only chooses (the page's chooser: the operator then presses Bring up). The profile's variant follows
+        the choice (a simulator: sim, `real`: real)."""
+        rt = self._environment_robot(rid)
+        if not isinstance(environment, str) or self.environments.entry(rid, environment) is None:
+            raise ApiError(404, "no_such_environment", f"{rid} has no environment {environment!r} (it has: "
+                           f"{', '.join(e.environment for e in self.environments.entries(rid))})", robot=rid)
+        with rt.mutex:
+            if rt.active and environment != self.environments.chosen(rid):
+                raise conflict("robot_busy", f"goal run {rt.active.id} holds {rid}: another environment cannot be chosen now", goal_run=rt.active.id)
+            changed = environment != self.environments.chosen(rid)
+            self.environments.choose(rid, environment)
+            if changed:
+                rt.cfg.reload()
+        if not bring_up:
+            return next(r for r in self.environments.listing(rid) if r["environment"] == environment)
+        try:
+            self.environments.bring_up(rid, environment)
+        except HostRefused as exc:
+            status = exc.status if 400 <= exc.status < 600 and exc.status != 401 else 502
+            raise ApiError(status, f"host_{exc.code}", exc.message, robot=rid, environment=environment) from None
+        return next(r for r in self.environments.listing(rid, fresh=True) if r["environment"] == environment)
 
     @staticmethod
     def _profile_brief(cfg) -> dict | None:

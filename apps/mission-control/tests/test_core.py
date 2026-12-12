@@ -414,7 +414,7 @@ class NxtStub:
         return LegoWire(nxt_addr, client)
 
 
-ng = LegoGate(nxt_addr, Link(lambda m, p: {}, clock), NxtStub())
+ng = LegoGate(Link(lambda m, p: {}, clock), NxtStub())
 ncid = ng.open("page")
 reply = ng.handle(ncid, "robot.stop", {})
 check("NXT: nxt-web's gate answered robot.stop: confirmed", reply.get("ok") is True and reply.get("confirmed") is True, reply)
@@ -428,7 +428,7 @@ check("NXT: nxt-web took the STOP but the brick did not answer: accepted, not co
 nxt_srv.shutdown()
 nxt_srv.server_close()
 try:
-    reply = LegoGate(nxt_addr, Link(lambda m, p: {}, clock), NxtStub())
+    reply = LegoGate(Link(lambda m, p: {}, clock), NxtStub())
     ncid2 = reply.open("page")
     reply = reply.handle(ncid2, "robot.stop", {})
 except ConnectionError as exc:

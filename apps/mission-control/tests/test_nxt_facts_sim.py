@@ -11,7 +11,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from common import check, finish
+from common import NXT_POINTER, check, finish
 
 from mission_control.lego import PROGRAMS, LegoAdapter
 from mission_control.robots import RobotConfig
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "robots" / "nxt-shooterbot"
 tmp = Path(tempfile.mkdtemp(prefix="mc-nxt-facts-sim-"))
 atexit.register(shutil.rmtree, tmp, True)
-POINTER = json.loads((ROOT / "apps" / "mission-control" / "robots.nxt-registered" / "nxt-1.json").read_text())
+POINTER = dict(NXT_POINTER)
 inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {"registration": str(FOLDER / "registration.json"), "variant": "sim",
                                                                           "placement": "workstation", "connections": {"nxt-gate": "127.0.0.1:18767"}}}}))
