@@ -35,9 +35,14 @@ Routes, JSON over HTTP:
   `<installation.state>/host/<robot>-<environment>/`; ports are free ones picked at `up`; project
   paths are this repository's; the connector's wheel geometry is measured by the simulator
   (`/api/sim/geometry`); Pollen's checkouts are the installation's `simulators.pollen`
-  (`microduck`, `microduck_rl`, optional `cargo_bin`). Until C4 changes the referee, the service
-  writes the kind's host file into the entry's folder for it: internal, generated, never the
-  operator's.
+  (`microduck`, `microduck_rl`, optional `cargo_bin`). The referee still reads a host file: the
+  service writes the kind's, generated, into the entry's folder for it (internal, never the
+  operator's). A `place` keeps the ports, so that file stays true; the referee's truth address is
+  still read from it, not from `/environments`.
+- **Placing.** The referee asks for it: `lab-nav-server` is started with `--host-service <this
+  service's URL>` (and `OUTPOST_HOST_TOKEN` when one is set), and its `runner.place` posts `/place`
+  and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
+  `/place` with a start is `422 cannot_place`; a scene alone restarts it.
 - **Lock.** Every `up`, `down` and `place` takes the per-machine simulator lock
   (`outpost_host.lock`, the file `scripts/sim-lock` uses), as does the library's `reset` and
   `down`. A job already under `scripts/sim-lock` is recognised by

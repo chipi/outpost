@@ -239,3 +239,30 @@ Where the old host file's values come from (the advisor, Fable 5.1, reviewed the
 Left: the gate, truth and referee are loopback only (no token for them); the pollen driver is not
 run; `outpost-host up` and `down` as command-line clients; the referee's scene id for a scene sent
 by content; adopting processes left by a service that died.
+
+## C4 as built (2026-12-12)
+
+Placement is the referee's `runner.place`, asked of the host service (`libs/runner/CONTRACT.md`,
+`apps/mission-control/CONTRACT.md`).
+
+Interface choices the ADR left open:
+
+- **Order:** the referee asks the host service first and stops its navigator after the `202`, so a
+  refusal (`cannot_place`) stops nothing and the restart and the navigator's stop overlap.
+- **`placement`:** `{state, pose, truth_pose, reason, code}`; `reason` is `<code>: <why>`, so a
+  run's reason starts with `cannot_place`. Null until the first `runner.place`.
+- **While placing:** every other method answers `{error: {code: "placing"}}` as a result, the way
+  `goal.start` already answers a refusal; `runner.status` and `runner.place` answer.
+- **Hand-over:** `lab-nav-server --host-service URL`, given by `outpost-host serve` (with
+  `OUTPOST_HOST_TOKEN` when set). A referee without it fails a placement `no_host_service`.
+- **Mission Control:** only a navigator that has `place` (the client of a referee) queues a run
+  with a start pose; the fake's own navigator sets the robot down as before. The run's
+  `placement` is a column (store version 7). A simulated robot whose navigator places never sets
+  its dock from its own pose: from a placed start, once placed.
+- **Fixed on the way:** `runner.status`'s `last_goal.state` was null while a goal ran, so the host
+  service's `goal_running` refusal could not fire; it reads `running` now.
+
+Left: the referee still reads the generated host file (its truth address is not taken from
+`/environments`: a `place` keeps the ports, so it stays true); the duck refuses any start, its
+dock's included; the stack-assembling tests keep a stand-in host service (C6); the page does not
+show `queued` or `placement` (C5).

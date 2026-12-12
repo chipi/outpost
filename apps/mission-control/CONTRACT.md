@@ -159,6 +159,31 @@ robot's dock is the first start pose a site sees, when it has none: the site's `
 dock
 taken from the robot's own pose when no start pose was sent; the site page says which.
 
+**Placement** (ADR-0040 decision 3). For a robot whose navigator server places (the referee's
+`runner.place`, [the runner's contract](../../libs/runner/CONTRACT.md)), a `start_pose` is where
+the robot is put, not only what the navigator believes:
+
+- `POST /goal-runs` and `POST /goals/{id}/runs` with a `start_pose` insert the run `queued` and
+  answer `201` with it, always; nothing of the navigator is called in the request. The robot is held
+  by the queued run (`robot_busy` for a second goal).
+- Mission Control's step loop then calls `runner.place`, polls `runner.status` (every 0.5 s, each
+  call bounded by the 5 s call timeout) and, on `placed` or `by_hand`, sends `goal.start`, whose
+  shape is unchanged. The run is `running`.
+- A placement that `failed` ends the run **`refused`** with the placement's `reason`, as one shape
+  for every placement failure, never an HTTP error: the duck's simulator cannot place, so a duck
+  goal with a start pose turns `refused` with `cannot_place: ...`. A `runner.place` the server
+  refuses or cannot be sent is `refused` too; a server that stops answering for 10 polls in a row,
+  or a placement not done within 300 s, is `failed`. No goal was started in any of them.
+- A cancel, or a STOP, while the run is `queued` ends it `cancelled` at once; the robot is wherever
+  the placement had got to.
+- The run's `placement` (`GET /goal-runs/{id}`, the list, the `goal-run` events) is a copy of the
+  runner's `{state, pose, truth_pose, reason, code}`; `truth_pose` `[x, y, yaw]` is the simulator's
+  truth read once the restart settled, before `goal.start`. It is null for a run that was not
+  placed (no `start_pose`, or a navigator that cannot place: the fake's own, which sets the robot
+  down at the pose when the goal starts).
+- The invariant of decision 3: the dock of a simulated robot whose navigator places is set only
+  from a placed start, once it is placed, never from the robot's own pose.
+
 **`map_mode` and `map`** (RFC-0040 section 3.1, acceptance gap N1) say which map the run plans on.
 Like the start pose they belong to the run, not the goal (the same goal is run in another flat
 tomorrow): a saved goal carries none (`422 bad_goal`), and they are one robot's (several robots or a
@@ -242,17 +267,19 @@ robot's. The planner module imports no robot code: it cannot drive, stop or fire
 
 `{id, goal_id, goal (a copy), robot, site, target, state, reason, progress, result, broken,
 guardrails, conditions, run_key, watch, expect, as_expected, created_at, started_at, ended_at,
-parent_id, share, client, facts, no_verdict}`. `client` is the name of the API client that started
-the run (the client name as for STOP: a token's, else `client` in the body, else `X-Client`, else
-`api`); `parent_id` is the group run a child belongs to (null for any other), and `share` is set on
-the group run itself and null otherwise (above); `no_verdict` is described below with the states. A
-group run also has `robots` and `children`. A run whose cancel the navigator has taken and that has
+parent_id, share, client, facts, no_verdict, placement}`. `client` is the name of the API client
+that started the run (the client name as for STOP: a token's, else `client` in the body, else
+`X-Client`, else `api`); `parent_id` is the group run a child belongs to (null for any other), and
+`share` is set on the group run itself and null otherwise (above); `no_verdict` is described below
+with the states. `placement` is described with the start pose, above. A group run also has `robots`
+and `children`. A run whose cancel the navigator has taken and that has
 not ended yet has `cancel_requested_at` (wall time, "cancelling") in every read; kept in memory
 only, so a restart, which ends the run, drops it. `facts` is what the robot was read to be when the
 run started (`GET /robots/{id}/facts`, read again at the start; the older reading if that read
 failed, with its `read_at`; null for a robot that reads none), so a run says what the robot ran.
 
-States: `queued`, `running`, then one of the navigator contract's ends
+States: `queued` (while a start pose is being placed; otherwise the instant before `running`),
+`running`, then one of the navigator contract's ends
 ([`libs/runner/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/runner/CONTRACT.md)):
 `reached`, `done`, `refused`, `not_found`, `timeout`, `stalled`, `stopped_by_guardrail`,
 `cancelled`, `interrupted`, `failed`. `reason` says why for every end that is not `reached` or
@@ -261,7 +288,7 @@ States: `queued`, `running`, then one of the navigator contract's ends
 - `reached` and `done` are the successes: `done` is for `explore` and `inventory`, which have no
   target to reach and end `done` whether no frontier is left or the budget is spent.
 - `refused`: the run could not start (a capability the robot lacks, the robot is held, no path, an
-  area that is not there). It is an ended run.
+  area that is not there, a placement that failed: `cannot_place` for the duck). It is an ended run.
 - `timeout`: the time limit of `done_when` was spent before the goal was reached. `stalled`: the
   robot stopped getting closer by its own map (its belief, not the truth).
 - `failed`: anything else the navigator could not do: an error, the robot trapped, an object found
@@ -519,7 +546,7 @@ JSON `{seq, t, kind, robot, ...}`. Query:
 | `robot-online`, `robot-offline` | a change, with the error |
 | `lock` | the gate's log: `event` is `acquired`, `refused`, `released`, `expired`, `taken_over`, `lease_ended`, `stop`, `stop_failed`, `not_watched`, `disconnected` (a holder dropped), and `holder` (a remote gate's poll: who holds it now, none included) |
 | `stop`, `stop-all` | every STOP, with the client's name |
-| `goal-run` | a state change or progress, with `goal_run` |
+| `goal-run` | a state change or progress, with `goal_run`; a run `queued` for its placement repeats `queued` with its `placement` each time it changes |
 | `decision` | the navigator's decisions with their reasons, with `goal_run` |
 | `anomaly` | an anomaly the navigator raised (`anomaly`: RFC-0019's record, its `t` the run's clock), with `goal_run` and `watch` (the Observatory's page for the run at `#t=`); the kinds the runner and the robot's own guards add are below |
 | `objects` | objects merged into a site (`changes`) |
@@ -839,7 +866,8 @@ Mission Control accepts any navigator of major version 1 and refuses another maj
 | `goal.cancel {reason?}` | the navigator stops, ends the run `cancelled`, gives the lease back |
 | `goal.break {name, detail}` | the runner's: a guardrail it checks by the truth broke; the run ends `stopped_by_guardrail` |
 | `goal.anomaly {kind, summary, values?}` | contract 1.6, the runner's: an anomaly it measured and the navigator cannot see. The one kind is `rtf_low` (`values {sim_s, wall_s, rtf, below}`, minor, source `harness`), sent after 5 s of wall time when the simulator runs under the runner's threshold. It is recorded once per run and comes back in `goal.status`'s `anomalies`; another kind is `{error: {code: "bad_anomaly"}}`, and a goal that is not running ignores it. Mission Control never sends it: it sees the anomaly, and the run has no verdict |
-| `runner.status` | the runner's own: `{navigator_pid, truth_connections {checks, max}, goals, last_goal}` |
+| `runner.status` | the runner's own: `{navigator_pid, truth_connections {checks, max}, goals, last_goal, placement}`; `placement` is `{state: placing \| placed \| failed \| by_hand, pose, truth_pose, reason, code}` or null |
+| `runner.place {start_pose}` | the runner's own, from Mission Control's step loop for a run with a start pose: answered at once with the placement (`placing`), or `{error: {code, message}}` (`placing`, `goal_running`, `bad_place`); while it places, every other method answers `{error: {code: "placing"}}` (`libs/runner/CONTRACT.md`) |
 | `state`, `objects`, `inventory` | what the navigator sees now, while a run is active |
 | `map {units?}` | the robot's map (mapd's grid): the active run's, or, between runs, read by the navigator API from mapd; with `units: "site"` (1.8) in true metres, which Mission Control asks for |
 | `site_pose {odom {x, y, yaw}}` | contract 1.8: robotd's odometry pose in the site frame, placed and scaled by the navigator (the frame of the latest goal's start pose, the scale that goal ran); Mission Control asks it at each state poll and shows the answer |

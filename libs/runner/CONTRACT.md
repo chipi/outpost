@@ -43,6 +43,39 @@ error):
   `calibration.list`, `calibration.start`, `calibration.status` and `calibration.cancel` (1.3,
   below); the payload does not.
 
+## The runner's placement: `runner.place` and `runner.status`
+
+The referee's own two methods (ADR-0040 decision 3, amendment 2 change 3). They are additive and
+carry no contract version: they are the runner's, not a navigator's, and the navigator never sees
+them.
+
+| Method | Answer |
+| --- | --- |
+| `runner.place {start_pose?, scene?}` | at once, the `placement` (below); or `{error: {code, message}}`: `bad_place` (neither a `start_pose` nor a `scene`, or one that is not what it says), `bad_scene` (the scene cannot be read), `placing` (one is in progress), `goal_running` (a goal runs: cancel it first) |
+| `runner.status` | `{navigator_pid, truth_connections {checks, max}, goals, last_goal, placement}`: `placement` is null until the first `runner.place`; `last_goal.state` is `running` while the goal's watch has not seen it end (what the host service reads to refuse a `place` or a `down`) |
+
+`start_pose` is `{x, y, yaw}` in the site frame, which for a simulated robot is the scene's. A
+goal with no `start_pose` never calls it: that goal continues where the robot stands.
+
+`placement` is `{state, pose, truth_pose, reason, code}`; `pose` is the start asked, `reason` and
+`code` are null unless the state is `failed`:
+
+| `state` | Meaning |
+| --- | --- |
+| `placing` | the navigator is stopped while the host service restarts the simulator at the pose; every navigator-API method answers `{error: {code: "placing"}}` meanwhile, never "the navigator API died". `runner.status` and `runner.place` are the runner's own and answer |
+| `placed` | the simulator stands at the pose and the navigator is started again, its `hello` checked. `truth_pose` is `[x, y, yaw]`: the simulator's truth read once, by the referee, before any goal. The navigator learns no more than the operator's word, as on a real robot |
+| `failed` | `code` is the host service's (`cannot_place`: the simulator takes no start, the duck's; `goal_running`, `busy`, `not_up`, `unreachable`, `place_failed`) or the runner's (`no_host_service`: the referee was not started with `--host-service`). `reason` is `<code>: <why>`. A refusal stops nothing; a restart that failed leaves the navigator stopped until the next `place` or `up` |
+| `by_hand` | a host with no truth (a real robot): nothing is restarted or read, `start_pose` keeps RFC-0036's meaning, the operator placed the robot there. `truth_pose` is null |
+
+A placed goal is a clean run: a fresh simulator process at the start. Placing asks the host
+service (`--host-service URL`, which `outpost-host serve` gives the referee it starts) for `POST
+/place {robot, start, scene?}` and polls its `/status` until the robot is `up` again; the host
+service answers the duck's `/place` with `422 cannot_place`, which becomes the `failed` placement.
+A `scene`, a path or the scene's JSON, is passed to the host service as it is, and once placed the
+runner's own scene (the truth guard's drops, the evaluator's record, the label of the runs) is that
+one. `truth_connections` counts only the navigator's process (its new pid after a placement); the
+referee's one read of the truth is not counted.
+
 A side that reads `hello` refuses a navigator whose `contract` has another major version than its
 own, saying both (`runfile.navcontract.check_hello`); a minor version adds and never changes.
 
