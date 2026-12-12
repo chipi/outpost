@@ -1,0 +1,325 @@
+"""The core path for tests (ADR-0040 decision 7, C6 of docs/wip/CORE-PATH-PLAN.md): a robot in an environment, brought up as an operator brings it up, driven through
+Mission Control's HTTP API, its runs read through the Observatory's API. Shared by test_core_path.py and the simulator sessions (sim_duck.py, sim_nxt.py, ...).
+
+    stack = Stack("nxt-shooterbot", "mujoco")
+    with stack:                      # a scratch installation; `outpost-host serve`, `observatory serve` and `mission-control serve` started as programs
+        stack.bring_up()             # Mission Control's choice of the environment: it asks the host service for /up, and waits for `up`
+        stack.api("POST", "/goal-runs", {...})
+    # leaving the block takes the robot down and stops the three programs
+
+It imports none of outpost_host, outpost_runner, outpost_connect, duck or nxt_lab, nor does a test that uses it: nothing here starts a gate, a connector, a referee or a
+simulator, and no host file is written. What a test needs of the simulator it reads from the addresses the host service's /environments gives (`env_row()`, `truth()`): an
+HTTP truth for the LEGO robots, the body server's own for Pollen's duck."""
+
+import ast
+import json
+import math
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from common import check
+
+REPO = Path(__file__).resolve().parents[3]
+FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck", "nxt_lab", "simhost", "labrunner", "mission_control")
+API = "/api/v1"
+HOST_ADDRESS = "127.0.0.1:8050"
+HOST = "http://" + HOST_ADDRESS
+SCENE = "scenes/apartment/scene.json"
+UP_WITHIN_S = 180
+ENDED = ("reached", "failed", "cancelled", "stopped", "timeout", "refused", "aborted", "done", "interrupted", "not_found", "stalled", "stopped_by_guardrail")
+
+
+class Stop(Exception):
+    """A stage cannot proceed: the session ends here, with the reason."""
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def call(method: str, url: str, body=None, timeout=15.0):
+    """(status, json) of one HTTP call; status None when the call did not connect."""
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw else {})
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        try:
+            return exc.code, json.loads(raw)
+        except ValueError:
+            return exc.code, {"raw": raw.decode(errors="replace")[:200]}
+    except (OSError, ValueError) as exc:
+        return None, {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def wait_for(cond, seconds, every=0.5):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        v = cond()
+        if v:
+            return v
+        time.sleep(every)
+    return None
+
+
+def imports_of(path: Path) -> set:
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            found.add(node.module.split(".")[0])
+    return found
+
+
+def check_imports(*paths: Path) -> None:
+    """Stage 1's check: the test and this module import nothing that assembles a stack."""
+    for path in paths:
+        bad = imports_of(path) & set(FORBIDDEN_IMPORTS)
+        check(f"1. {path.name} imports none of {', '.join(FORBIDDEN_IMPORTS)}", not bad, sorted(bad))
+        if bad:
+            raise Stop(f"{path.name} assembles its own stack")
+
+
+def pollen_settings() -> dict:
+    """The machine's Pollen checkouts for the installation's `simulators.pollen` (C3): read, never written, from the operator's host file (the file `ROBOTICS_LAB_HOST` names,
+    else the default one), because this machine's checkouts are a fact only it knows and a scratch installation has no other source."""
+    path = Path(os.environ.get("ROBOTICS_LAB_HOST") or Path.home() / ".config" / "outpost" / "host.json")
+    try:
+        found = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise Stop(f"the duck needs Pollen's checkouts for the installation's simulators.pollen; {path} cannot be read: {exc}")
+    out = dict(found.get("pollen") or {})
+    if found.get("cargo_bin"):
+        out["cargo_bin"] = str(Path(found["cargo_bin"]).expanduser())
+    if not {"microduck", "microduck_rl"} <= set(out):
+        raise Stop(f"{path} names no pollen.microduck and pollen.microduck_rl")
+    return out
+
+
+def entry_for(robot: str, environment: str, **over) -> dict:
+    """The installation's entry for `robot` in `environment`. Pollen's duck stands at its dock, the origin of Pollen's own scene (no scene named: duck-sim's default, the
+    apartment it ships), and is not placed away from it; the LEGO robots stand at the apartment's (0, 2.3) in the lab's scene file."""
+    if environment == "pollen":
+        return {"robot": robot, "environment": environment, "host": HOST, "spawn": [0.0, 0.0, 0.0], **over}
+    return {"robot": robot, "environment": environment, "host": HOST, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708], **over}
+
+
+def body_pose(address: tuple) -> tuple:
+    """(x, y, yaw) from Pollen's body server at (host, port): a hello and a read, newline JSON."""
+    with socket.create_connection(address, timeout=5) as s:
+        f = s.makefile("rw")
+        for req in ({"op": "hello", "protocol": 1, "joints": 15}, {"op": "read"}):
+            f.write(json.dumps(req) + "\n")
+            f.flush()
+            r = json.loads(f.readline())
+    w, x, y, z = r["imu"]["quat"]
+    return (r["trunk"][0], r["trunk"][1], math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+
+
+def pose(p) -> dict:
+    """Mission Control's goal API takes a start pose as {x, y, yaw} (RFC-0036, goals.start_pose; a list is a 422 there), the host service's as [x, y, yaw]."""
+    return dict(zip(("x", "y", "yaw"), p))
+
+
+class Stack:
+    """The programs an operator starts, over a scratch installation. `robots`: the installation's `robots` block beyond the registration (variant, profile, ...);
+    `top`: more top-level keys; `entry`: more keys of the environment entry."""
+
+    def __init__(self, robot: str, environment: str, *, robots: dict | None = None, top: dict | None = None, entry: dict | None = None, keep: bool = False,
+                 mc_args: list | None = None, prefix: str = "cp-", seed_profile: Path | None = None):
+        self.robot, self.environment, self.keep = robot, environment, keep
+        self.extra_robot, self.top, self.entry_extra, self.mc_args, self.prefix = robots or {}, top or {}, entry or {}, mc_args or [], prefix
+        self.seed_profile, self.store = seed_profile, None     # a profile to seed the robot's version store with (version 1), as an operator's machine has one
+        self.procs: list = []
+        self.tmp: Path | None = None
+        self.mc = self.obs = ""
+        self.spawn: tuple = ()
+        self.state: Path | None = None
+
+    # ---- the programs -----------------------------------------------------------------------------------------------------------------------------
+    def __enter__(self):
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))     # a terminated test still stops its programs (the `with` unwinds)
+        self.tmp = Path(tempfile.mkdtemp(prefix=self.prefix))
+        print(f"core path: {self.robot} on {self.environment}, working in {self.tmp}", flush=True)
+        self.mc, self.obs = f"http://127.0.0.1:{free_port()}", f"http://127.0.0.1:{free_port()}"
+        try:
+            self._inputs()
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        for p in self.procs:
+            if p.poll() is None:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                except OSError:
+                    pass
+        for p in self.procs:
+            try:
+                p.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+        if self.tmp is not None and not self.keep:
+            shutil.rmtree(self.tmp, True)
+        return False
+
+    def _start(self, name: str, argv: list, env: dict) -> subprocess.Popen:
+        p = subprocess.Popen(argv, stdout=open(self.tmp / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True, env=env)
+        self.procs.append(p)
+        return p
+
+    def log_tail(self, name: str, n: int = 180) -> str:
+        f = self.tmp / f"{name}.log"
+        return f.read_text()[-n:].strip().replace("\n", " | ") if f.is_file() else ""
+
+    def _inputs(self) -> None:
+        tmp = self.tmp
+        data, self.state = tmp / "data", tmp / "state"
+        for d in (data, self.state, tmp / "robots"):
+            d.mkdir()
+        if self.seed_profile is not None:
+            from runfile.profilestore import Store
+            self.store = self.state / "profiles"
+            Store(self.store).seed(self.robot, self.seed_profile)
+            self.extra_robot = {"profile": str(self.store / self.robot), **self.extra_robot}
+        settings = {"simulators": {"pollen": pollen_settings()}} if self.environment == "pollen" else {}
+        entry = entry_for(self.robot, self.environment, **self.entry_extra)
+        self.spawn = tuple(entry["spawn"])
+        self.installed = tmp / "installation.json"
+        self.installed.write_text(json.dumps({
+            **settings, "installation": 1, "data": str(data), "index": str(self.state / "index.sqlite"), "state": str(self.state), "observatory": self.obs,
+            "environments": [entry], **self.top,
+            "robots": {self.robot: {"registration": str(REPO / "robots" / self.robot / "registration.json"), **self.extra_robot}}}))
+        self.data = data
+        env = dict(os.environ, OUTPOST_INSTALLATION=str(self.installed))
+        uv = ["uv", "run", "--frozen", "--project"]
+        mc_port, obs_port = self.mc.rpartition(":")[2], self.obs.rpartition(":")[2]
+        self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", HOST_ADDRESS], env)
+        self._start("observatory", uv + [str(REPO / "apps" / "observatory"), "observatory", "--data", str(data), "serve", "--host", "127.0.0.1", "--port", obs_port], env)
+        self._start("mission-control", uv + [str(REPO / "apps" / "mission-control"), "mission-control", "serve", "--robots", str(tmp / "robots"),
+                                             "--state", str(self.state / "mc"), "--host", "127.0.0.1", "--port", mc_port, *self.mc_args], env)
+        for i, (name, url) in enumerate((("host", HOST + "/status"), ("observatory", self.obs + API + "/health"), ("mission-control", self.mc + API + "/health"))):
+            proc = self.procs[i]
+            up = wait_for(lambda: call("GET", url)[0] == 200 or proc.poll() is not None, 60)
+            ok = bool(up) and proc.poll() is None
+            check(f"1. {name} serves {url}", ok, self.log_tail(name) if not ok else None)
+            if not ok:
+                raise Stop(f"{name} did not come up: " + self.log_tail(name))
+
+    # ---- Mission Control and the Observatory ------------------------------------------------------------------------------------------------------
+    def api(self, method: str, path: str, body=None, timeout=30.0):
+        """(status, json) of Mission Control's API."""
+        return call(method, self.mc + API + path, body, timeout)
+
+    def j(self, method: str, path: str, body=None) -> dict:
+        """Mission Control's answer, the JSON only (the test's own checks read the status where it matters)."""
+        return self.api(method, path, body)[1]
+
+    def run(self, run_id) -> dict:
+        return self.j("GET", f"/goal-runs/{run_id}").get("run") or {}
+
+    def robot_view(self) -> dict:
+        return self.j("GET", f"/robots/{self.robot}").get("robot") or {}
+
+    def finished(self, run_id, seconds: float, every: float = 0.5) -> dict | None:
+        """The run once it is no longer queued or running, or None."""
+        return wait_for(lambda: (r := self.run(run_id)).get("state") not in ("queued", "running", None) and r, seconds, every)
+
+    def observatory(self, path: str):
+        return call("GET", self.obs + API + path)
+
+    # ---- the host service -------------------------------------------------------------------------------------------------------------------------
+    def host(self, method: str, path: str, body=None):
+        return call(method, HOST + path, body)
+
+    def env_row(self) -> dict:
+        """The host service's /environments row of this robot in this environment: `up`, and when up `gate`, `truth`, `referee`, `sockets`."""
+        rows = self.host("GET", "/environments")[1].get("environments", [])
+        return next((e for e in rows if (e.get("robot"), e.get("environment")) == (self.robot, self.environment)), {})
+
+    def place(self, start=None, scene=None, force=False) -> bool:
+        """Restart the simulator through the host service (`place`), at `start` [x, y, yaw] or where the entry has it, and wait until it is up again."""
+        body = {"robot": self.robot, **({"start": list(start)} if start is not None else {}), **({"scene": scene} if scene is not None else {}), **({"force": True} if force else {})}
+        st, _ = self.host("POST", "/place", body)
+        if st is None or not 200 <= st < 300:
+            return False
+        time.sleep(0.5)
+        return bool(wait_for(lambda: (self.host("GET", "/status")[1].get("robots", {}).get(self.robot) or {}).get("state") == "up", UP_WITHIN_S, 1.0))
+
+    def truth(self) -> tuple:
+        """The simulator's truth pose (x, y, yaw), from the address /environments gives: nxt-web's and the EV3 simulator's HTTP truth, or the body server's own."""
+        address = self.env_row().get("truth")
+        if not address:
+            raise Stop(f"{self.robot} in {self.environment} has no truth address up")
+        host, _, port = address.rpartition(":")
+        if self.environment == "pollen":
+            return body_pose((host, int(port)))
+        with urllib.request.urlopen(f"http://{address}/api/sim/truth", timeout=5) as r:
+            return tuple(json.loads(r.read())["pose"])
+
+    def referee(self, method: str, params=None, timeout=30.0):
+        """One call of the referee's own socket (lab-nav-server's runner.* methods), at the address /environments gives."""
+        address = self.env_row().get("referee")
+        if not address:
+            raise Stop(f"{self.robot} has no referee up")
+        host, _, port = address.rpartition(":")
+        with socket.create_connection((host, int(port)), timeout=timeout) as s:
+            s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}) + "\n").encode())
+            reply = json.loads(s.makefile("r").readline())
+        return reply.get("result", reply.get("error"))
+
+    def nav_folder(self) -> Path:
+        """Where the referee writes each goal's own folder (runner.json, truth.jsonl, ticks.jsonl): the entry's folder under the installation's state."""
+        return self.state / "host" / f"{self.robot}-{self.environment}" / "nav"
+
+    # ---- the stages ---------------------------------------------------------------------------------------------------------------------------------
+    def bring_up(self, up_within_s: float = UP_WITHIN_S) -> None:
+        """Stage 2: Mission Control lists the robot's environments (from the host service); asking for one brings it up and Mission Control reports `up`."""
+        base = f"{self.mc}{API}/robots/{self.robot}"
+        st, body = call("GET", base + "/environments")
+        listed = [e.get("environment") for e in body.get("environments", [])] if st == 200 else []
+        check(f"2. Mission Control lists {self.robot}'s environments from the host service, with {self.environment}", self.environment in listed, (st, body))
+        if self.environment not in listed:
+            raise Stop(f"{self.environment} is not among {self.robot}'s environments")
+        st, body = call("POST", base + "/environment", {"environment": self.environment})
+        check(f"2. asking for {self.environment} is accepted at once", st is not None and 200 <= st < 300, (st, body))
+        if st is None or not 200 <= st < 300:
+            raise Stop(f"the environment was refused: {body}")
+
+        def up():
+            s, b = call("GET", base + "/environments")
+            return s == 200 and any(e.get("environment") == self.environment and e.get("up") is True for e in b.get("environments", []))
+
+        ok = bool(wait_for(up, up_within_s, 2.0))
+        check(f"2. Mission Control reports {self.robot} on {self.environment} up within {up_within_s} s", ok, self.host("GET", "/status")[1] if not ok else None)
+        if not ok:
+            raise Stop("the environment did not come up")
+        online = bool(wait_for(lambda: self.robot_view().get("online"), 90, 1.0))
+        check(f"2. Mission Control sees {self.robot} online through the gate", online, self.robot_view() if not online else None)
+
+    def down(self) -> None:
+        """Stage 5: the host service's /down; its /status says the robot is `down`."""
+        st, body = self.host("POST", "/down", {"robot": self.robot})
+        check("5. the host service takes /down", st is not None and 200 <= st < 300, (st, body))
+        state = wait_for(lambda: (self.host("GET", "/status")[1].get("robots", {}).get(self.robot) or {}).get("state") == "down", 60, 1.0)
+        check(f"5. its /status says {self.robot} is down", bool(state), self.host("GET", "/status")[1])
