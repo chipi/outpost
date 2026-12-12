@@ -5,7 +5,7 @@ pose and placed from the truth pose at that time (the nearest tick), so what is 
 relative to itself, not its map's drift. Prints, per frame that saw an obstacle point within NEAR_M of the corner, how far
 the nearest one was from the corner, and when; and the last time the corner was seen within SEEN_M of where it is.
 
-    .venv/bin/python sim/probes/corner_seen.py RUN_DIR MINIVIEW_DIR T CORNER_X CORNER_Y
+    .venv/bin/python sim/probes/corner_seen.py RUN_DIR OBSERVATORY_RUN_DIR T CORNER_X CORNER_Y
 """
 
 import bisect

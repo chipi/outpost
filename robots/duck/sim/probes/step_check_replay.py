@@ -4,7 +4,7 @@ run.FLOOR_CELL_M); the path from the duck's plan events and its pose from the ti
 would have stopped the duck where unseen_ahead returns a spot; the replay counts those stops (one per spot: after a
 look the spot is skipped) and says where the first one in a time window happened.
 
-    .venv/bin/python sim/probes/step_check_replay.py RUN_DIR MINIVIEW_RUN_DIR [t_from t_to]
+    .venv/bin/python sim/probes/step_check_replay.py RUN_DIR OBSERVATORY_RUN_DIR [t_from t_to]
 
 What the replay cannot know: what a look would have shown (it marks the spot looked at and goes on), so after the first
 stop the run in the replay is not the run the rule would have produced. Its numbers are how often the rule fires on

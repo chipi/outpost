@@ -47,8 +47,8 @@ What the simulated sensors are, none of it measured on a brick:
   stop tips the robot onto its nose.
 
 Mission Control reaches it as `apps/mission-control/robots.ev3-mujoco/ev3-mj-1.json` (the EV3 base
-in the installation's `sim` variant); `make sim-ev3` is the end-to-end test through simhost's host
-kind `ev3-mujoco-sim`.
+in the installation's `sim` variant); `make sim-ev3` is the end-to-end test through the host's
+kind `mujoco` (`gate_program` `ev3-gate`).
 
 ## On the brick (not tried yet)
 
