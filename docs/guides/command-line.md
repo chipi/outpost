@@ -124,9 +124,15 @@ seed. Take the sim lock first, set your scratch installation, and run in the for
 
 Common to all three: `--miniview-data DIR` (the data folder the run is written to while it runs;
 default `$OBSERVATORY_DATA`), `--out DIR` (the navigator's own files), `--run NAME`, `--robot NAME`,
-`--host FILE`. `lab-go` and `lab-explore` start from where the simulator's duck stands: run
-`simhost reset` first. `lab-challenge` resets for you and stops the simulator at the end
-(`--keep-up` leaves it).
+`--host-service URL` and `--environment NAME`. The courses go through the host service
+(`outpost-host serve`, ADR-0040 decision 6): start it first, with an installation that has the
+robot's `environments` entry and, for the duck, `simulators.pollen`. There is no host file. `lab-go`
+and `lab-explore` bring the robot up there if it is not up (with no navigator of its own: the
+course is its own) and start from where the simulator's duck stands; `lab-challenge` sends each
+seed's scene to the service (`place {robot, scene}`) and takes the robot down at the end
+(`--keep-up` leaves it). A robot the service brought up with its own navigator (Mission Control's
+bring-up) is refused: take it down first. `lab-challenge` runs the duck: its scenes are built in
+memory, which MuJoCo's world (the NXT's and the EV3's) is not.
 
 ```bash
 scripts/sim-lock -- uv run lab-challenge 14 --runs 1 --seed 1 --depth-impairment 1 \
@@ -335,7 +341,9 @@ was never told to stop, and its belief of where it was stayed within 6 cm of the
 | `make ci` | `ci-fast` plus the pages in headless Chromium, run compatibility, the images, `docs-lint` and `docs-build` | Docker, Chromium |
 | `make test-libs`, `test-duck`, `test-observatory`, `test-control` | one project each | its `*-sync` first |
 | `make docs-validate` | markdownlint and the strict docs build | `make docs-install` |
-| `make sim-duck`, `sim-nxt` | Mission Control on the real simulator (about 10 min and 1 min) | the sim lock; they reset the simulator |
+| `make test-core-path ROBOT=R ENV=E` | the core path as an operator's session over HTTP: the host service brings R up in E, Mission Control reports it, a goal with a `start_pose` is placed, the run has a verdict in the Observatory, the host service takes it down (`nxt-shooterbot mujoco`, `ev3-base mujoco`, `duck pollen`) | the sim lock; not in CI |
+| `make sim-duck`, `sim-nxt`, `sim-ev3`, `sim-core-goals`, `sim-savemap` | Mission Control on the simulator, on the same path: the sessions in `apps/mission-control/tests` (about 15, 1, 1, 3 and 10 min) | the sim lock; not in CI |
+| `make test-runner-sim` | the referee and the navigator on the NXT and the EV3 in MuJoCo, judged by the simulator's truth (`libs/runner/tests/test_*_navigator_sim.py`) | in `ci-fast`; no sim lock |
 
 Run `make <target>; echo "MAKE_EXIT=$?"` so an unattended run ends with an exit line. The `sim-*`
 targets are not in CI and take the lock themselves.

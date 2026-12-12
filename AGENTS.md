@@ -48,25 +48,28 @@ assembles its own stack is a gap in the core path, fixed there, not a second way
 runner's batch courses (`lab-challenge` and the others) are the evaluator's path to the same
 navigator; they must use the same bring-up and placement, not their own.
 
-**Built (2026-12-12, C3 to C5):** the host service (`outpost-host serve`) brings a robot up in
+**Built (2026-12-12, C3 to C6):** the host service (`outpost-host serve`) brings a robot up in
 an environment and down; a goal with a `start_pose` places the simulated robot (the referee's
 `runner.place`, a clean run); Mission Control lists a robot's environments from the host services
 and asks for `up`; `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` and `ROBOT=ev3-base` pass
-all five stages. The duck's driver (Pollen's) is built and not run by this repo's tests.
+all five stages, and `ROBOT=duck ENV=pollen` too (Pollen's driver, run for real); Mission Control's
+tests reach a simulated robot only through the host service and its API
+(`TESTS_EXTRA["mission_control"]` is `{runfile, observatory}`); the runner's batch courses bring
+the robot up and place it through the host service, with no host file.
 
 **Known gaps (2026-12-12):**
 
-- The stack-assembling tests (`apps/mission-control/tests/test_nxt_navigator_sim.py`,
-  `test_ev3_navigator_sim.py`, `test_floor_plan_sim.py`, `sim_nxt.py`, `sim_ev3.py`, `sim_duck.py`)
-  still assemble their own stack, with a stand-in host service and a robot file made in code
-  (C6), and `TESTS_EXTRA["mission_control"]` is not narrowed. The runner's batch courses still
-  read a host file.
+- `sim_deployed.py` (the deployed container drives the duck) still starts its own gate and
+  navigator: the host service's gate socket is not in a folder `scripts/deploy.py` mounts. Not
+  run in C6 (Docker is the operator's).
+- `lab-challenge` cannot run the NXT or the EV3: the challenge scenes are the duck's, built in
+  memory, and MuJoCo's world is a scene file. Challenge outcomes are compared on the duck.
 - One simulated robot at a time: the host service takes the machine's one simulator lock.
 - The real robots are not on the core path (the shape is: a `real` entry, placement `by_hand`;
   nothing is run), and a real entry's runs stay refused for lack of a robot file's
   `allow_real_runs`.
-- The duck on the core path is not run: the duck's goal path through `sim_duck.py` is the manual
-  sequence still, and a duck goal placed away from its dock is refused `cannot_place`.
+- A duck goal placed away from its dock is refused `cannot_place` (Pollen's simulator cannot place
+  the trunk); `sim_duck.py` has the two cases.
 
 The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 

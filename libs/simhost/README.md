@@ -29,16 +29,21 @@ Routes, JSON over HTTP:
 - **What `up` does.** For the NXT and the EV3 (`mujoco`): the robot's gate program (`backend` in its
   `robot.json`) on MuJoCo at the entry's spawn, `lego-connect` in front, then the referee
   (`lab-nav-server`, started as a program) unless `referee: false`. For the duck (`pollen`): Pollen's
-  simulator through the `pollen-duck-sim` kind, `lab-gate`, the referee; this path is written but
-  was not run in C3.
+  simulator through the `pollen-duck-sim` kind, `lab-gate`, the referee (run for real in C6: `make
+  test-core-path ROBOT=duck ENV=pollen`).
 - **Where the old host file's values come from.** The entry's folder is
   `<installation.state>/host/<robot>-<environment>/`; ports are free ones picked at `up`; project
   paths are this repository's; the connector's wheel geometry is measured by the simulator
   (`/api/sim/geometry`); Pollen's checkouts are the installation's `simulators.pollen`
-  (`microduck`, `microduck_rl`, optional `cargo_bin`). The referee still reads a host file: the
-  service writes the kind's, generated, into the entry's folder for it (internal, never the
-  operator's). A `place` keeps the ports, so that file stays true; the referee's truth address is
-  still read from it, not from `/environments`.
+  (`microduck`, `microduck_rl`, optional `cargo_bin`). No host file is written: an up row of
+  `/environments` carries the simulator host's own description as `host_json` (the row has it, and
+  the addresses, from the moment the simulator is up, before the referee is: `up` stays false), and
+  the library's reader (`outpost_host.parse`) reads it. The referee and the runner's courses ask
+  there; a duck `place` takes another truth port, so they ask again after one.
+- **Scenes.** `scene` is the scene's JSON by content (the service writes the world file under the
+  entry's folder) or a path. For the duck (`pollen`) a scene file needs `floors` (slabs: `name`, `cx`,
+  `cy`, `hx`, `hy`, `z0`, `z1`, `yaw`) beside the Observatory's `boxes`, which the challenge course
+  sends (`outpost_runner.scene.scene_content`); a `place {robot, scene}` restarts in that scene.
 - **Placing.** The referee asks for it: `lab-nav-server` is started with `--host-service <this
   service's URL>` (and `OUTPOST_HOST_TOKEN` when one is set), and its `runner.place` posts `/place`
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's

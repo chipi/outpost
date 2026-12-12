@@ -307,3 +307,98 @@ Left: the duck is not run through the host service here; `robots.sim/duck-sim.js
 `tests/sim_deployed.py` and `test_robotfile.py` (a duck behind the installation's `robots.duck.gate`
 and `.navigator`, no entries); a `down` from Mission Control; the choice kept across a restart; the
 stack-assembling tests (C6).
+
+## C6 as built (2026-12-12)
+
+The tests are on the core path; the runner's batch courses go through the host service.
+
+- **The duck, run for real.** `make test-core-path ROBOT=duck ENV=pollen` passes all five stages
+  through Pollen's driver. The scratch installation names `simulators.pollen` (read, never
+  written, from the operator's host file) and an entry with no scene and the dock `[0, 0, 0]` as
+  its spawn. Stage 3 is decision 3 as amended: a start 0.5 m from the dock is refused
+  `cannot_place`; the same goal from the dock is placed (a restart) and runs to a verdict. The C1
+  test said only the refusal; the goal from the dock is added. The duck's `place` kept a new
+  truth port at every restart, and duck-sim stops what its pid file names only for the port it
+  is told: each restart left a simulator running (twelve found after the first runs, stopped by
+  pid). A `place` keeps the port now.
+- **`tests/corepath.py`** is the shared module (`Stack`: the three programs over a scratch
+  installation, bring-up through Mission Control, `place`, the truth at the address
+  `/environments` gives, the referee's socket). `test_core_path`, `sim_duck`, `sim_nxt`,
+  `sim_ev3`, `sim_core_goals`, `sim_savemap` and `test_floor_plan_sim` use it and import none of
+  `outpost_host`, `outpost_runner`, `outpost_connect`, `duck`, `nxt_lab`.
+- **Moved to the runner:** `test_nxt_navigator_sim.py` and `test_ev3_navigator_sim.py` are
+  `libs/runner/tests/` now (`make test-runner-sim`, in `ci-fast`): the referee and the navigator
+  on MuJoCo, judged by the truth, with no Mission Control. What went through Mission Control's
+  API in them is `tests/sim_core_goals.py` (`make sim-core-goals ROBOT= ENV=`, not in CI).
+- **The boundary:** `TESTS_EXTRA["mission_control"]` is `{runfile, observatory}`;
+  `apps/mission-control/pyproject.toml` lost `outpost-runner`, `outpost-host` and `worldmodel`
+  (the lock too). The adapter tests that held the runner's gate proxy in-process
+  (`test_adapter_contract`, `test_duck_adapter`, `test_duck_real`) start `lab-gate` as a program
+  (`common.GateProcess`); two cross-checks against `lab-link` in `test_duck_real` became literals,
+  and the runner's `test_link.py` holds the same three forwards.
+- **`sim_deployed.py` and `robots.sim/duck-sim.json` stay.** The deployed container reaches the duck's
+  gate by a folder `scripts/deploy.py` mounts (the installation's `robots.duck.gate`); the host
+  service's gate socket is in its own state folder, which is not mounted: the deployment is a gap
+  of the core path, and a duck robot file with no `environments` entry is still the way a
+  deployment names one. `sim_deployed.py` now starts `lab-gate` and `lab-nav-server` as programs
+  (no import) and was not run: Docker is the operator's. `test_robotfile.py` and the duck's
+  `test_profile.py` read the file.
+- **The courses.** `lab-challenge`, `lab-evaluate`, `lab-go` and `lab-explore` have
+  `--host-service` and `--environment` and no `--host`: `outpost_runner.hostsession` brings the
+  robot up (`up {robot, environment, scene, referee: false}`), restarts it per seed
+  (`place {robot, scene}`), and reads the simulator host from `/environments` (`host_json`, parsed
+  by `outpost_host.parse`). The Pollen driver takes a scene by content only with its `floors` (the
+  challenge scenes send them, `outpost_runner.scene.scene_content`). The referee reads its host
+  from `/environments` too (`lab-nav-server --host-service`, no `--host`), and again after a
+  placement. The generated host file is not written.
+- **Interface choices:** `/environments` carries `host_json` for an entry whose simulator is up,
+  from before the referee answers (`up: false` until it does); a goal placed through the referee
+  is the only way to a clean start (`sim_duck`'s `need_clean` is "give the next goal a start at
+  the dock").
+
+### Gate C: the challenge courses before and after
+
+`lab-challenge 1` and `lab-challenge 4`, seeds 1 to 5, `--depth-impairment` as in the batch
+skill, on the duck, at `0bdac141` (a detached worktree, own syncs) and at this tree. The NXT and
+the EV3 cannot run the challenge course at either commit (no depth camera), so the comparison is
+the duck's.
+
+| Seed | Ch 1 before: error m / clearance m | Ch 1 after | Ch 4 before | Ch 4 after |
+| --- | --- | --- | --- | --- |
+| 1 | reached 0.106 / 0.286 | reached 0.082 / 0.273 | reached 0.109 / 0.220 | reached 0.143 / 0.281 |
+| 2 | reached 0.146 / 0.268 | reached 0.099 / 0.249 | reached 0.120 / 0.209 | reached 0.107 / 0.200 |
+| 3 | reached 0.143 / 0.292 | reached 0.087 / 0.319 | reached 0.132 / 0.251 | reached 0.125 / 0.157 |
+| 4 | reached 0.095 / 0.232 | reached 0.123 / 0.260 | reached 0.120 / 0.227 | reached 0.088 / 0.300 |
+| 5 | reached 0.085 / 0.256 | reached 0.120 / 0.277 | reached 0.138 / 0.167 | reached 0.154 / 0.218 |
+
+Both sides 5 of 5 passed on both courses (4.4 and 5.5 min before; 4.3 and 5.2 min after). Every
+error is within 0.16 m, the reached radius. The differences between the sides (up to 0.05 m in
+error and clearance) are the duck's gait and Pollen's physics, which are not repeatable between
+two starts of the simulator: the seed fixes the scene, not the walk. What the comparison needed
+and the Observatory could not show: a run's wall-clock load (the control loop's rate), which
+decides the unhealthy-robot guardrail on a loaded machine.
+
+### What C6 dropped, and what it did to the operator's simulator
+
+- `sim_duck`: the `--no-truth` and `--rtf-low` modes (the host service cannot bring a duck up with
+  no truth or with `referee: false` for Mission Control); the simfirst stand-in checks; the
+  in-process event bus (the events come from `/events/recent`); the gate's own jsonl log check;
+  the takeover scenario's accept path (the host service starts the gate with an empty takeover
+  list, so the scenario checks the refusal).
+- `sim_nxt`: the takeover accept path (the laptop taken, the phone refused, the laptop drives:
+  the host service starts the gate with an empty takeover list; three checks of the refusal
+  take their place); "the Observatory serves this test's data folder" (the test starts it, and
+  every later check reads it); the engine name in the link detail and in the run's record (now
+  `sim` in the link and `simulator.engine` in the Observatory's view).
+- `test_floor_plan_sim`: "the runner's truth guard finds no contact and no drop approached"
+  (replaced by a track-in-wall-boxes check from the truth); the "navigator is up", "simulator
+  stands at the start" and "Mission Control sees the NXT online" checks (the bring-up and the
+  placement stage do them now, with the placement's own check).
+- `lab-challenge` at `0bdac141` passes neither state folder nor port to duck-sim, so the baseline
+  run stopped the operator's own duck simulator on port 7801 (its `body_server` and daemons; the
+  `mapd` that survived is not mine). The baseline script sets `DUCK_SIM_STATE` and
+  `DUCK_SIM_PORT` after that. Two more were found by the way: the machine was loaded (load
+  average 12 to 31 from other work) and the duck's `robotd` control loop fell under its health
+  floor in three of the five `sim_duck` runs, which breaks a guardrail (`robot_unhealthy`, the
+  state stream silent) in whichever scenario was running: each scenario that failed so passes
+  alone.
