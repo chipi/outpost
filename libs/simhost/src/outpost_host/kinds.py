@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from outpost_host import host as H
-from outpost_host import contactsource, duckworld, mujoco, simulator
+from outpost_host import contactsource, duckworld, lock, mujoco, simulator
 from outpost_host.truth import Body
 
 
@@ -52,12 +52,14 @@ def world(host, scene, out=None):
 
 def reset(host, *scene) -> None:
     """The host's simulator at its start. `scene` is the kind's own (the duck's: a scene name or path, default
-    apartment_backlash; the LEGO robots': a scene.json path, default the host's)."""
-    KINDS[host.kind].reset(host, *scene)
+    apartment_backlash; the LEGO robots': a scene.json path, default the host's). Under the machine's simulator lock (outpost_host.lock)."""
+    with lock.held(command=f"reset {host.robot}"):
+        KINDS[host.kind].reset(host, *scene)
 
 
 def down(host, *scene) -> None:
-    KINDS[host.kind].down(host, *scene)
+    with lock.held(command=f"down {host.robot}"):
+        KINDS[host.kind].down(host, *scene)
 
 
 def has_truth(host) -> bool:
