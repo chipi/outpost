@@ -200,6 +200,13 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - Pids 3421410 and 2872985: the operator says whether they are stopped.
 - The X3 stack redeployed from HEAD, with its smoke and a rollback ready.
 
+### The operator's decisions (2026-12-13)
+
+- W3: the host file is retired, the operator's copied first.
+- W8: battery limits and corrected texts as a new profile version per robot.
+- W7: the duck's tests run nightly on this machine; the MuJoCo ones join GitHub CI.
+- W10: pids 3421410 and 2872985 stopped (done 2026-12-13, both confirmed gone).
+
 ### Then Gate C
 
 Every gate on HEAD in one run, C1 for the three robots, the before and after comparisons for the
