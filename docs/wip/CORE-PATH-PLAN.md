@@ -378,6 +378,35 @@ two starts of the simulator: the seed fixes the scene, not the walk. What the co
 and the Observatory could not show: a run's wall-clock load (the control loop's rate), which
 decides the unhealthy-robot guardrail on a loaded machine.
 
+### Gate C: the LEGO goal set before and after (2026-12-13)
+
+The same five goals for `nxt-shooterbot` and `ev3-base` on MuJoCo in the apartment (scene
+mode, `done_when.within_s` 150), at `0bdac141` (a detached worktree, its own syncs and meshes)
+and at this tree. At `0bdac141` there was no host service: each goal had its own host file and
+`simhost` reset at the goal's start, `lab-nav-server` started by hand, and `goal.start` sent to
+it through the duck's client (the stack of that commit's own `test_*_navigator_sim.py`). At this
+tree the host service brings the robot up and Mission Control's `POST /goal-runs` carries the
+goal, the referee places the robot first. Each cell: the simulator's truth at the end
+against the goal in m, then the span of the referee's truth log in s (it includes the robot
+standing still before it moves).
+
+| Goal | NXT before | NXT after | EV3 before | EV3 after |
+| --- | --- | --- | --- | --- |
+| G1 (0, 2.3) to (1.0, 2.3) | 0.048 / 12.7 | 0.067 / 12.1 | 0.089 / 9.7 | 0.083 / 7.5 |
+| G2 (-0.4, 2.3) to (1.0, 2.0) | 0.114 / 11.3 | 0.083 / 10.7 | 0.024 / 8.1 | 0.082 / 11.7 |
+| G3 (0, 2.3) to (1.0, 2.6) | 1.044 / 0.4 | 1.044 / 0.4 | 1.044 / 0.4 | 1.044 / 0.4 |
+| G4 (-0.4, 2.3) to (1.0, 2.3) | 0.084 / 11.5 | 0.091 / 11.3 | 0.045 / 13.3 | 0.027 / 10.7 |
+| G5 (0, 2.3) to (0.9, 2.0) | 0.080 / 9.7 | 0.084 / 9.3 | 0.034 / 8.7 | 0.026 / 8.7 |
+
+Outcomes are the same on both sides for both robots: four goals reached, and the goal at (1.0,
+2.6) refused by the navigator with "no path on the map" in 0.4 s each time, so it is a
+fixed refusal, not a regression. Final errors are within 0.115 m before and after (the
+profiles' reached radius is larger); times differ by up to 4 s on the same goal between two
+starts of the simulator, in both directions (NXT G1 12.7 against 12.1 s, EV3 G2 8.1 against
+11.7 s, EV3 G4 13.3 against 10.7 s). One run per cell: no spread is known, so a difference of a
+few seconds is not read as a change. Not compared: the duck's goal path (the challenge table
+above), the LEGO courses (no depth camera), a loaded machine.
+
 ### The takeover list (hardening, after C6)
 
 C6 had the host service start every gate with an empty takeover list and rewrote the takeover
