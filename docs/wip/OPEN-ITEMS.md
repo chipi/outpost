@@ -5,16 +5,17 @@ later commits local). It lists every item the macro plan, the ADRs, the reviews 
 open, and every result we accepted without being satisfied with it. Each item names where it
 belongs. When an item is closed, strike it with the commit that closed it.
 
-## 1. In progress now (the review of phase C, being applied)
+## 1. The review of phase C (W1): done 2026-12-13
 
-| Item | Belongs to |
-| --- | --- |
-| The truth ports answer only with a token the host service gives the referee, never the navigator; `--no-truth` keeps counting connections (the operator, 2026-12-13) | ADR-0040 amendment 3, ADR-0022 |
-| The real NXT and EV3 on their profiles: the Track3r registered; the robot-file speeds and battery values removed | rule 1, the operator 2026-12-13 |
-| The navigator told the measured start pose after a placement, for every kind | amendment 3 |
-| The LEGO before and after comparison on a fixed goal set (0bdac141 against HEAD) | Gate C |
-| `ROBOTICS_LAB_POLLEN_DIR` renamed `OUTPOST_POLLEN_DIR` | ADR-0041 decision 6 |
-| Every gate, once, on the final HEAD | Gate C |
+- ~~The truth-port token; `--no-truth` keeps counting~~ (f8225dca). The duck's body server takes
+  no token (Pollen's code), so its connection stays counted only.
+- ~~The real NXT and EV3 on their profiles, the Track3r registered~~ (f8225dca).
+- ~~The navigator told the measured start pose~~ (f8225dca).
+- ~~The LEGO before and after on a fixed goal set~~ (bd1468ed): the same outcomes on both sides
+  (4 reached, 1 refused for the same reason), one run per cell.
+- ~~`OUTPOST_POLLEN_DIR`~~ (ef62b0bb).
+- ~~Every gate on the final HEAD~~: all EXIT 0 except `test-control-page`, which failed 2 of 3 runs
+  at load 20 to 50 from other work and passed 3 of 3 at load 0.5 (in section 4).
 
 ## 2. Gate C, the operator's part
 
@@ -106,7 +107,7 @@ and everything in section 4 are closed. The later phases (B2, D, E) and the arch
 work stay where the macro plan puts them. Each workstream below ends with its own check; Gate C's
 full run comes last.
 
-### W1. Finish the review (section 1, running now)
+### W1. Finish the review (section 1): done
 
 The token, the real robots on their profiles, the measured start pose, the LEGO comparison.
 **Check:** the final gates on HEAD, as the review's brief lists them.
@@ -152,6 +153,10 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - The host service reports placement progress (`placing`, try n of m), and the referee's wait
   follows progress, not one 2640 s bound.
 - Mission Control: `down` for an environment, and the chosen environment kept across a restart.
+- The referee's token path: `/environments` gives the truth token to any loopback caller when the
+  service has no token, so a navigator on loopback is kept from it only by never being given the
+  service's URL. The token goes to the referee at launch only, not through `/environments`.
+- `real` entries take the simulator lock during `up`; they start no simulator, so they should not.
 - **Check:** unit tests for each; a restart of the host service with a robot up adopts it.
 
 ### W6. The LEGO robots run the challenge course
@@ -172,7 +177,11 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - **The speed scenario's retry:** the precondition (a run that asks for more than the cap) made
   deterministic, so the retry goes.
 - **Failing first:** the SIGKILL escalation tested with a stub that ignores SIGTERM; the page races
-  forced with a delayed boot and seen failing on the old code.
+  forced with a delayed boot and seen failing on the old code; the truth-token tests seen failing
+  against a server without the token.
+- **The page tests under load:** at load 20 to 50, `test_page_objects` timed out its 8 s page boot
+  and `test_page_review` failed in `browser.close()` after all its checks. Diagnose with the load
+  method, as for the stalls.
 - **The sim-first stand-in on the core path:** `allow_real_runs` as an installation entry key, so
   the live check comes back.
 - **Simulator targets in CI:** the MuJoCo targets (`sim-nxt`, `sim-ev3`, `test-core-path` for the
@@ -183,6 +192,11 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 
 - Battery limits into the profiles, and the stale "why" texts corrected, as a new profile version
   per robot (the checksums move; the operator's go).
+- `libs/legoconnect`'s `settings.py` and the connector's `robot_file` still read robot-file speeds:
+  they read the profile instead (rule 1).
+- The Track3r's profile declares no speed, so its Mission Control adapter is refused. Its speeds are
+  a real measurement (RFC-0044, phase E); until then it stays refused, which is correct, and this
+  item records why.
 - **Check:** the profile tests; the runs record the new versions.
 
 ### W9. Process
