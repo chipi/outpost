@@ -470,7 +470,27 @@ After: 7 of 7 runs of the scenario alone and one full `make sim-duck` (84 PASS, 
 and the room margin above; no run was done above load 8 (the control loop's 45 Hz floor is
 untouched).
 
-Open, seen once each at load 8 and under: `sim_nxt` (2 of 8 full runs, a `link_lost` alarm from a
-poll gap that made the wall check's "worst alarm" the link loss; 6 later runs clean) and
-`sim_duck`'s "every tick paired" (2 of 297 ticks unpaired, gap 92 ms, load 7.9). Neither is
-explained; neither is suppressed.
+Diagnosed, 2026-12-13:
+
+- **`sim_nxt`'s `link_lost` and `RemoteDisconnected`.** Reproduced on demand: with 28 busy loops of
+  ours added (load 34 on 32 cores) one `sim-nxt --keep` run failed the same two ways (the wall
+  check's "worst alarm" was `link_lost`; the takeover check lost a request). Mission Control calls
+  the robot online while its last answer is under `online_after_s` old: 2.0 s for the NXT
+  (`max(2.0, 3 / state_hz)`, `state_hz` 2), 4 missed polls; the alarm is raised on the change
+  from online to offline. The processes' logs keep no timestamps, so which process stalled is
+  not shown; the bound is a liveness rule, not a robot value, and is right for a robot that
+  answers; I left it. With the machine at 3 to 5 the scenario passed 15 of 15 times; the two
+  failures at load 8 to 12 coincided with other users' browsers and builds on the machine.
+- **`sim_duck`'s "every tick paired".** The runner pairs a tick with the truth sample nearest it,
+  at most 0.1 s away (`truthcopy.MAX_GAP_NS`: 2 cm at 0.2 m/s), sampled at 20 Hz. In 17 duck
+  runs the largest gap was 24.8 to 25.3 ms in 16 and 49 ms in one; the failing run had 92 ms
+  seen and 2 of 297 ticks past 100 ms, at load 7.9. So the sampler thread of the referee stalled
+  more than 100 ms twice; its reads were not timed, so whether it was the machine or the
+  referee's own threads is not shown. The threshold is physical and is unchanged.
+
+Final gates, on 0e7ba818 (run in one go, 2026-12-13 08:47 to 10:26): `make ci` EXIT 0 (332 PASS);
+`make test-control-page` 3 times EXIT 0 (20 PASS each); `sim-nxt` 53, `sim-ev3` 33,
+`sim-savemap` 29, `sim-duck` full 84 PASS (all EXIT 0; sim-duck started at load 7.96 and ended
+at 8.13, other users' load rose in between); `test-core-path` nxt-shooterbot/mujoco 16,
+ev3-base/mujoco 16, duck/pollen 18; `sim-core-goals` both LEGO robots 20 each; `test-deploy`,
+`check-boundaries`, `docs-validate` EXIT 0.

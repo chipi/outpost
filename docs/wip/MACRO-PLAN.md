@@ -104,6 +104,11 @@ From [CORE-PATH-PLAN.md](CORE-PATH-PLAN.md), on B1's package and folder names:
    `TESTS_EXTRA` narrowed. The runner's courses bring robots up through the host.
 
 **Gate C:** C1 passes for the NXT, the EV3 and the duck. For each robot, the operator gives one goal
+
+*Gate C status, 2026-12-13:* the gates above are green on 0e7ba818 on this machine; the duck
+path holds with the stand-up check in the host driver. What is open (a link_lost alarm and an
+unpaired-tick check under machine starvation) is in CORE-PATH-PLAN.md "Hardening".
+
 by hand from Mission Control's page and opens the run in the Observatory. `make check-boundaries`
 passes with the narrowed table. Challenge outcomes on a few seeds are unchanged before and after.
 
@@ -187,7 +192,7 @@ Also after phase E:
 | C | C3 the host service | built (464ee303, 1be02ccd, a89f2f03, 6492ec06, b22e70dd): ci-fast 241 PASS, sim-nxt 41, sim-ev3 22; a real `up` and `down` of the NXT through HTTP; C1 passes stage 1 and stops at stage 2 (C5). Not run: the duck through the service | CORE-PATH-PLAN.md |
 | C | C4 placement | built (2cee8f83, 7cccf880, edc3e73c): ci-fast 243 PASS, sim-nxt 41, sim-ev3 22; a real placement of the NXT at (-0.4, 2.3): truth_pose 0.0001 m off, the goal from there reached, truth_connections max 0. `sim-duck`'s `placed` scenario now fails: it places the duck off its dock, which decision 3 refuses (for C6). The duck also refuses a start at its dock, against decision 3 (fixed in C5) | CORE-PATH-PLAN.md |
 | C | C5 Mission Control's environments | built (see the commits of C5): C1 passes all five stages for the NXT and the EV3; ci-fast 244 PASS, sim-nxt 41, sim-ev3 22 | CORE-PATH-PLAN.md ("C5 as built") |
-| C | C6 the tests on the core path + hardening | built; hardening 2026-12-13 (bfda7466, 1ae74b23, dc2199a5, 724a6e5c, and the speed commit): `make ci` EXIT 0 (332 PASS), sim-nxt 53, sim-ev3 33, sim-savemap 29, sim-duck full 84 PASS EXIT 0 (load 3.5), test-core-path x3, sim-core-goals x2, test-control-page x3, test-deploy, check-boundaries, docs-validate all EXIT 0. Gate C: met for the duck; see CORE-PATH-PLAN.md "Hardening" for what is open | CORE-PATH-PLAN.md |
+| C | C6 the tests on the core path + hardening | built; hardening 2026-12-13, final HEAD 0e7ba818 (+ docs): `make ci` EXIT 0 (332 PASS), test-control-page x3 EXIT 0 (20 PASS each), sim-nxt 53, sim-ev3 33, sim-savemap 29, sim-duck full 84 PASS (started at load 7.96), test-core-path nxt 16 / ev3 16 / duck 18, sim-core-goals nxt 20 / ev3 20, test-deploy, check-boundaries, docs-validate: all EXIT 0. The duck stands within tolerance by the host driver (Pollen._stand_up). Open: see CORE-PATH-PLAN.md "Hardening" | CORE-PATH-PLAN.md |
 | C | found 2026-12-12 | `sim-duck`'s speed scenario: diagnosed 2026-12-13, see CORE-PATH-PLAN.md "Hardening" (stand-up yaw, a marginal doorway, a cap equal to the caution pace) | |
 | B2 | the commands that survive | waits for gate C | |
 | D | the test runs | waits for gate B2 | |
