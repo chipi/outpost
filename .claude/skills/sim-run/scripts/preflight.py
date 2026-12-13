@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Preflight before a simulator job, read only: who holds the simulator lock, whether the simulator is up, and which installation file a run
-would read. It starts nothing, takes no lock, runs no sudo, writes nothing.
+"""Preflight before a simulator job, read only: who holds the simulator lock, whether the installation a run would read names the duck's Pollen checkouts
+(`simulators.pollen`) and an `environments` entry for the duck in `pollen`, whether duck-sim is patched not to ask sudo, whether the duck's venv is there, and whether a
+host service answers. It starts nothing, takes no lock, runs no sudo, writes nothing. There is no host file: the installation and the host service are where the
+simulator's settings and state are (ADR-0040 decision 11).
 
-    preflight.py                  # the lock, the host, the simulator, the installation
+    preflight.py                  # the lock, the venv, the installation, Pollen's checkouts and patch, the host service
     preflight.py --json
     preflight.py --root PATH      # check another worktree (default: the one this script is in)
 
@@ -16,12 +18,15 @@ import argparse
 import json
 import os
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 SUDO_ASK = 'if sudo systemctl is-active --quiet "$name"'     # outpost_host.simulator.SUDO_ASK: the unpatched duck-sim's line
 DEFAULT_INSTALLATION = Path("~/.config/outpost/installation.json").expanduser()
-DEFAULT_HOST = Path("~/.config/outpost/host.json").expanduser()
+DEFAULT_SERVICE = "http://127.0.0.1:8050"
+ROBOT, ENVIRONMENT = "duck", "pollen"
 
 lines: list = []
 
@@ -31,8 +36,8 @@ def line(status: str, name: str, detail: str = "") -> None:
 
 
 def lock_path() -> Path:
-    """The file scripts/sim-lock locks (its lock_path(), repeated here so this script takes nothing from it)."""
-    explicit = os.environ.get("ROBOTICS_LAB_SIM_LOCK")
+    """The file `outpost-host lock` and the library lock (outpost_host.lock.path(), repeated here so this script imports nothing of the lab)."""
+    explicit = os.environ.get("OUTPOST_SIM_LOCK")
     if explicit:
         return Path(os.path.expanduser(explicit))
     return Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "robotics-lab-sim.lock"
@@ -54,35 +59,11 @@ def holder_pids(path: Path) -> list | None:
     return pids
 
 
-def alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def cmdline(pid: int) -> str:
     try:
         return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()[:160]
     except OSError:
         return "(gone)"
-
-
-def listening(port: int) -> bool:
-    """Is something listening on 127.0.0.1:port: read from /proc/net/tcp, no connection made."""
-    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
-        try:
-            rows = Path(table).read_text().splitlines()[1:]
-        except OSError:
-            continue
-        for row in rows:
-            f = row.split()
-            if f[3] == "0A" and int(f[1].rsplit(":", 1)[1], 16) == port:
-                return True
-    return False
 
 
 def read_json(p: Path):
@@ -102,7 +83,7 @@ def check_lock() -> bool:
         return True
     pids = holder_pids(path)
     if pids is None:
-        line("WARN", "lock", f"{info}: /proc/locks unreadable, cannot tell who holds it; `scripts/sim-lock` will say when it waits")
+        line("WARN", "lock", f"{info}: /proc/locks unreadable, cannot tell who holds it; `outpost-host lock` will say when it waits")
         return True
     if not pids:
         line("PASS", "lock", f"{info} is free")
@@ -126,75 +107,87 @@ def check_venv(root: Path) -> None:
         line("FAIL", "duck venv", f"{py} is missing: the navigator runs from it and `lab-challenge` cannot start; run `make duck-sync` in {root}")
 
 
-def check_host() -> dict | None:
-    f = Path(os.path.expanduser(os.environ.get("ROBOTICS_LAB_HOST") or str(DEFAULT_HOST)))
-    h = read_json(f)
-    if isinstance(h, Exception) or not isinstance(h, dict):
-        line("FAIL", "host file", f"{f}: {h if isinstance(h, Exception) else 'not an object'}  (`outpost-host show`; `scripts/host-check`)")
-        return None
-    line("PASS", "host file", f"{f}: kind {h.get('kind')}, robot {h.get('robot')}, truth_port {h.get('truth_port')}")
-    md = h.get("pollen", {}).get("microduck")
-    script = Path(os.path.expanduser(md or "/nonexistent")) / "scripts" / "duck-sim"
-    try:
-        body = script.read_text()
-    except OSError as exc:
-        line("FAIL", "duck-sim", f"{script}: {exc}")
-        return h
-    if SUDO_ASK in body:
-        line("FAIL", "duck-sim sudo patch", f"{script} still asks sudo on every `down`: ten failures with no terminal lock the user's sudo; "
-             "apply robots/duck/sim/patches/duck-sim-sudo-free-down.patch (docs/wip/DUCK-SIM-FOR-AGENTS.md)")
-    else:
-        line("PASS", "duck-sim sudo patch", "applied (the unpatched sudo check is absent)")
-    return h
-
-
-def check_sim(h: dict | None) -> None:
-    if not h:
-        return
-    port = h.get("truth_port") or 0
-    state = Path(os.path.expanduser(h.get("state") or "~/.cache/duck-sim"))
-    up = bool(port) and listening(int(port))
-    pids = {}
-    for pf in sorted(state.glob("*.pid")):
-        try:
-            pid = int(pf.read_text().strip())
-        except (OSError, ValueError):
-            continue
-        if alive(pid):
-            pids[pf.stem] = pid
-    if up or pids:
-        line("INFO", "simulator", f"UP: body server {'listening on ' + str(port) if up else 'not listening'}; live pid files: "
-             + (", ".join(f"{k}={v}" for k, v in pids.items()) or "none") + ". Every run resets it (`down` then `up`, about 40 s): never share it with a job that is running")
-    else:
-        line("INFO", "simulator", f"DOWN: nothing listening on {port}, no live pid file in {state}; the job's own reset brings it up")
-
-
-def check_installation() -> None:
+def check_installation() -> tuple:
+    """(path, content) of the installation a run reads: $OUTPOST_INSTALLATION, else the operator's. WARN when it is the operator's own or shares its folders."""
     env = os.environ.get("OUTPOST_INSTALLATION")
-    default = DEFAULT_INSTALLATION
-    if not env:
-        line("WARN", "installation", f"OUTPOST_INSTALLATION is not set: a run reads {default}, the operator's own file, and writes its "
-             "data and index. Set it to a scratch file outside the repo (docs/wip/NXT-SIM.md 'A test installation file'); never edit the operator's")
-        return
-    f = Path(os.path.expanduser(env))
+    f = Path(os.path.expanduser(env)) if env else DEFAULT_INSTALLATION
     inst = read_json(f)
     if isinstance(inst, Exception) or not isinstance(inst, dict):
         line("FAIL", "installation", f"{f}: {inst if isinstance(inst, Exception) else 'not an object'}")
-        return
-    if f.resolve() == default.resolve():
-        line("WARN", "installation", f"{f} IS the operator's installation file: runs write its data and index; use a scratch copy")
-        return
-    detail = f"{f} (scratch: not the operator's {default})"
-    base = read_json(default)
+        return f, None
+    if not env:
+        line("WARN", "installation", f"OUTPOST_INSTALLATION is not set: a run reads {f}, the operator's own file, and writes its data, index and state. Set it to a "
+             "scratch file outside the repo (docs/wip/NXT-SIM.md 'A test installation file'); never edit the operator's")
+        return f, inst
+    if f.resolve() == DEFAULT_INSTALLATION.resolve():
+        line("WARN", "installation", f"{f} IS the operator's installation file: runs write its data, index and state; use a scratch copy")
+        return f, inst
+    base = read_json(DEFAULT_INSTALLATION)
     shared = []
     if isinstance(base, dict):
         for k in ("data", "index", "state"):
             if inst.get(k) and base.get(k) and os.path.expanduser(str(inst[k])) == os.path.expanduser(str(base[k])):
                 shared.append(k)
+    detail = f"{f} (scratch: not the operator's {DEFAULT_INSTALLATION})"
     if shared:
         line("WARN", "installation", detail + f"; but its {', '.join(shared)} is the operator's own folder: runs would write there")
     else:
-        line("PASS", "installation", detail + f"; data {inst.get('data')}, robots {sorted((inst.get('robots') or {}))}")
+        line("PASS", "installation", detail + f"; data {inst.get('data')}, state {inst.get('state')}, robots {sorted((inst.get('robots') or {}))}")
+    return f, inst
+
+
+def check_entry(f: Path, inst: dict | None) -> str:
+    """The installation's `environments` entry for the duck in pollen: where the host service is, its scene and spawn. The host service's URL, else the default."""
+    if inst is None:
+        return DEFAULT_SERVICE
+    entries = [e for e in inst.get("environments") or [] if isinstance(e, dict) and (e.get("robot"), e.get("environment")) == (ROBOT, ENVIRONMENT)]
+    if not entries:
+        line("FAIL", "installation entry", f"{f} has no `environments` entry for robot {ROBOT} in {ENVIRONMENT}: the host service cannot bring the duck up. "
+             f'Add {{"robot": "{ROBOT}", "environment": "{ENVIRONMENT}", "host": "{DEFAULT_SERVICE}"}} (docs/wip/W3-MACHINE-STEPS.md)')
+        return DEFAULT_SERVICE
+    e = entries[0]
+    line("PASS", "installation entry", f"{ROBOT}/{ENVIRONMENT}: host service {e.get('host')}, scene {e.get('scene')}, spawn {e.get('spawn')}")
+    if not inst.get("state"):
+        line("FAIL", "installation state", f"{f} names no `state` folder, where the host service keeps an environment's pid files, logs and sockets")
+    return str(e.get("host") or DEFAULT_SERVICE)
+
+
+def check_pollen(f: Path, inst: dict | None) -> None:
+    """`simulators.pollen`: Pollen's two checkouts, and duck-sim in the first, patched so `down` never asks sudo."""
+    cfg = ((inst or {}).get("simulators") or {}).get("pollen")
+    if not isinstance(cfg, dict) or not {"microduck", "microduck_rl"} <= set(cfg):
+        line("FAIL", "simulators.pollen", f"{f} names no `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's checkouts): the duck cannot be brought up "
+             "(docs/wip/W3-MACHINE-STEPS.md; `scripts/host-setup` clones them)")
+        return
+    missing = [k for k in ("microduck", "microduck_rl") if not Path(os.path.expanduser(str(cfg[k]))).is_dir()]
+    if missing:
+        line("FAIL", "simulators.pollen", f"{f}: {', '.join(f'{k} {cfg[k]}' for k in missing)} is not a folder (`scripts/host-setup` clones Pollen's checkouts)")
+        return
+    line("PASS", "simulators.pollen", f"microduck {cfg['microduck']}, microduck_rl {cfg['microduck_rl']}")
+    script = Path(os.path.expanduser(str(cfg["microduck"]))) / "scripts" / "duck-sim"
+    try:
+        body = script.read_text()
+    except OSError as exc:
+        line("FAIL", "duck-sim", f"{script}: {exc}")
+        return
+    if SUDO_ASK in body:
+        line("FAIL", "duck-sim sudo patch", f"{script} still asks sudo on every `down`: ten failures with no terminal lock the user's sudo; "
+             "apply robots/duck/sim/patches/duck-sim-sudo-free-down.patch (docs/wip/DUCK-SIM-FOR-AGENTS.md)")
+    else:
+        line("PASS", "duck-sim sudo patch", "applied (the unpatched sudo check is absent)")
+
+
+def check_service(url: str) -> None:
+    """Whether a host service answers at the entry's URL, and what it says of the duck: INFO, never a failure (a job starts its own, or asks the operator's)."""
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/status", timeout=2) as r:
+            st = json.loads(r.read())
+    except (OSError, ValueError, urllib.error.URLError):
+        line("INFO", "host service", f"none answers at {url}: `outpost-host serve` starts one (a test starts its own on a port of its own)")
+        return
+    duck = (st.get("robots") or {}).get(ROBOT) or {}
+    line("INFO", "host service", f"answers at {url}: {ROBOT} is {duck.get('state', 'not listed')}"
+         + (f" in {duck['environment']}" if duck.get("environment") else "") + ". Every run restarts the simulator (~45 s): never share it with a job that is running")
 
 
 def main() -> int:
@@ -204,8 +197,10 @@ def main() -> int:
     a = ap.parse_args()
     free = check_lock()
     check_venv(a.root.resolve())
-    check_sim(check_host())
-    check_installation()
+    f, inst = check_installation()
+    url = check_entry(f, inst)
+    check_pollen(f, inst)
+    check_service(url)
     bad = [x for x in lines if x["status"] == "FAIL"]
     busy = not free
     verdict = "BUSY" if busy else ("NOT READY" if bad else "READY")

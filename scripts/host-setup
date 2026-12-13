@@ -5,6 +5,7 @@ safe to run again: each step skips what is already done, prints what it did, and
     scripts/host-setup --dry-run                     # what each step would do; changes nothing
     scripts/host-setup                               # Pollen's checkouts under ~/pollen
     scripts/host-setup --pollen-dir /work/pollen     # or where they are (or go)
+    scripts/host-setup --installation FILE           # the installation whose `simulators.pollen` is checked (default: the operator's)
 
 The steps:
   1. tools: git, python3, a C toolchain, cargo, uv. A missing one is printed with the command that installs it on this
@@ -16,7 +17,8 @@ The steps:
      speed, robots/duck/sim/patches/robotd-odometry-scale.patch, RFC-0035), our patch to the body server (the simulator's
      touches, robots/duck/sim/patches/body-server-touches.patch: the evaluator's contact, ADR-0029) and our apartment scene in Pollen's tree.
   5. our environments (make duck-sync observatory-sync control-sync).
-  6. the host file, ~/.config/outpost/host.json (outpost-host init; an existing one is kept).
+  6. the installation's `simulators.pollen` (Pollen's two checkouts and cargo_bin): checked, and when it is missing printed as the JSON to add. The installation is
+     the operator's file (never written by this script), `--installation FILE` or $OUTPOST_INSTALLATION or ~/.config/outpost/installation.json; there is no host file.
   7. scripts/host-check.
 The network is used by steps 2, 3 and 5 (clones, crates, wheels) and by the first `duck-sim up` (the walking policy).
 Standard library only."""
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -33,7 +36,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "libs" / "simhost" / "src"))
-import outpost_host  # noqa: E402
 from outpost_host.simulator import SUDO_ASK, SUDO_ETHER  # noqa: E402
 
 PINS = json.loads((ROOT / "robots" / "duck" / "sim" / "pollen-pins.json").read_text())
@@ -50,6 +52,27 @@ TOUCH_PATCHED = "robotics-lab's patch, the touches op, v4"     # this repo's ver
 TOUCH_ANY = "robotics-lab's patch, the touches op"             # any version: an older one is reverted before this one is applied
 SERVER = "src/mjlab_microduck/sim/body_server.py"
 DRY = False
+
+
+INSTALLATION = Path("~/.config/outpost/installation.json")
+
+
+def pollen_settings(installation: Path) -> dict | None:
+    """The installation's `simulators.pollen`, or None when the file is missing or names none."""
+    try:
+        cfg = (json.loads(installation.read_text()).get("simulators") or {}).get("pollen")
+    except (OSError, ValueError):
+        return None
+    return cfg if isinstance(cfg, dict) and {"microduck", "microduck_rl"} <= set(cfg) else None
+
+
+def sim_state(installation: Path) -> Path:
+    """duck-sim's own state folder as the host service gives it: `<installation.state>/host/duck-pollen/sim` (outpost_host.drivers.Pollen)."""
+    try:
+        state = json.loads(installation.read_text()).get("state")
+    except (OSError, ValueError):
+        state = None
+    return Path(os.path.expanduser(str(state or "~/.local/state/outpost"))) / "host" / "duck-pollen" / "sim"
 
 
 def say(step: str, what: str) -> None:
@@ -105,9 +128,11 @@ def main() -> int:
     global DRY
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--pollen-dir", type=Path, default=Path.home() / "pollen", help="where Pollen's two checkouts are or go")
+    ap.add_argument("--installation", type=Path, help="the installation whose `simulators.pollen` is checked (default: $OUTPOST_INSTALLATION, else the operator's)")
     ap.add_argument("--dry-run", action="store_true", help="print what each step would do; change nothing")
     a = ap.parse_args()
     DRY = a.dry_run
+    installation = (a.installation or Path(os.environ.get("OUTPOST_INSTALLATION") or INSTALLATION)).expanduser()
     cargo_bin = Path.home() / ".cargo" / "bin"
     print(f"host-setup on {platform.system()} {platform.machine()}" + (" (dry run: nothing is changed)" if DRY else ""), flush=True)
 
@@ -180,32 +205,31 @@ def main() -> int:
     else:
         run("4 ours", [paths["microduck_rl"] / ".venv" / "bin" / "python", ROOT / "robots" / "duck" / "sim" / "apartment_backlash.py",
                        paths["microduck_rl"]], cwd=ROOT)
-    # the walking policy, fetched as duck-sim's own policies() fetches it on a first `up` (its seed script, the network)
-    state = Path.home() / ".cache" / "duck-sim"
+    # the walking policy, fetched as duck-sim's own policies() fetches it on a first `up` (its seed script, the network): into the folder the host service gives duck-sim
+    state = sim_state(installation)
     if (paths["microduck"] / "policies" / "velstand.onnx").exists() or (state / "policies" / "current" / "velstand.onnx").exists():
         say("4 ours", "the walking policy is there, nothing to do")
     else:
         run("4 ours", ["sh", paths["microduck"] / "scripts" / "seed-policies.sh", state / "policies"])
 
     # 5. our environments
-    run("5 ours", ["make", "duck-sync", "observatory-sync", "control-sync"], cwd=ROOT)
+    run("5 ours", ["make", "duck-sync", "observatory-sync", "control-sync", "libs-sync"], cwd=ROOT)
 
-    # 6. the host file
-    where = outpost_host.where()
-    if where.exists():
-        say("6 host file", f"{where} exists, kept (outpost-host init --force replaces it)")
+    # 6. the installation's simulators.pollen: the host service reads Pollen's checkouts there. The installation is the operator's file: checked, never written.
+    cfg = pollen_settings(installation)
+    if cfg and Path(cfg["microduck"]).expanduser() == paths["microduck"] and Path(cfg["microduck_rl"]).expanduser() == paths["microduck_rl"]:
+        say("6 installation", f"{installation} names these checkouts in simulators.pollen, nothing to do")
     else:
-        run("6 host file", [sys.executable, "-c",
-                            f"import sys; sys.path.insert(0, {str(ROOT / 'libs' / 'simhost' / 'src')!r}); "
-                            "from outpost_host.cli import main; sys.exit(main(sys.argv[1:]))",
-                            "init", "--microduck", paths["microduck"], "--microduck-rl", paths["microduck_rl"]])
+        add = json.dumps({"simulators": {"pollen": {"microduck": str(paths["microduck"]), "microduck_rl": str(paths["microduck_rl"]), "cargo_bin": str(cargo_bin)}}}, indent=2)
+        say("6 installation", f"{installation} {'names other checkouts' if cfg else 'has no `simulators.pollen`'}: add this to it (this script never writes the installation), "
+                              f"with an `environments` entry for the duck in `pollen` (docs/wip/W3-MACHINE-STEPS.md):\n{add}")
 
     # 7. the check
     if DRY:
-        say("7 check", f"would run: {ROOT / 'scripts' / 'host-check'}")
+        say("7 check", f"would run: {ROOT / 'scripts' / 'host-check'} --installation {installation}")
         print("HOST-SETUP DRY RUN (nothing was changed)", flush=True)
         return 0
-    code = subprocess.run([sys.executable, str(ROOT / "scripts" / "host-check")]).returncode
+    code = subprocess.run([sys.executable, str(ROOT / "scripts" / "host-check"), "--installation", str(installation)]).returncode
     print("HOST-SETUP " + ("PASS" if code == 0 else "FAIL (host-check, above)"), flush=True)
     return code
 

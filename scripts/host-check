@@ -2,8 +2,11 @@
 """Is this machine a host that runs our navigator on Pollen's simulator (RFC-0021 section 4)? One line per requirement,
 PASS, FAIL (with what to do) or NOT RUN, then HOST-CHECK PASS or FAIL. Installs nothing, changes nothing.
 
-    scripts/host-check                 # the host file from $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json
-    scripts/host-check --host FILE
+    scripts/host-check                         # the installation from $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json
+    scripts/host-check --installation FILE
+
+Pollen's checkouts are the installation's `simulators.pollen` (`microduck`, `microduck_rl`, `cargo_bin`); the duck's simulator state is the host service's, in
+`<installation.state>/host/duck-pollen/sim`. There is no host file.
 
 Standard library only, so it runs with the system python3 before any of our environments exist (Linux and macOS).
 Not checked: the simulator's real-time factor (it needs the simulator up: step 4's course run measures it)."""
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -78,19 +82,39 @@ def which(tool: str, host) -> str | None:
     return None
 
 
+INSTALLATION = Path("~/.config/outpost/installation.json")
+
+
+def pollen_host(installation: Path):
+    """The duck's simulator host as the host service derives it from the installation (outpost_host.drivers.Pollen._host): `simulators.pollen` for the checkouts,
+    the entry's folder under `state` for duck-sim's own state. Raises ValueError with what is missing."""
+    path = Path(os.path.expanduser(str(installation)))
+    try:
+        inst = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    cfg = (inst.get("simulators") or {}).get("pollen")
+    if not isinstance(cfg, dict) or not {"microduck", "microduck_rl"} <= set(cfg):
+        raise ValueError(f"{path}: no `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's checkouts); scripts/host-setup adds none: write it "
+                         f"(docs/wip/W3-MACHINE-STEPS.md)")
+    state = Path(os.path.expanduser(str(inst.get("state") or "~/.local/state/outpost"))) / "host" / "duck-pollen" / "sim"
+    return outpost_host.parse({"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
+                               "state": str(state), "truth_port": None, "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}, path)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--host", help="the host file (default: $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
+    ap.add_argument("--installation", help="the installation file (default: $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
     args = ap.parse_args()
     fl = flavour()
     print(f"host-check on {platform.system()} {platform.machine()} ({fl}), python {platform.python_version()}", flush=True)
 
     host = None
     try:
-        host = outpost_host.load(args.host)
-        line("PASS", "the host file", str(host.source))
-    except outpost_host.HostError as e:
-        line("FAIL", "the host file", f"{e}")
+        host = pollen_host(args.installation or os.environ.get("OUTPOST_INSTALLATION") or INSTALLATION)
+        line("PASS", "the installation's simulators.pollen", f"{host.source}: microduck {host.microduck}, microduck_rl {host.microduck_rl}")
+    except (ValueError, outpost_host.HostError) as e:
+        line("FAIL", "the installation's simulators.pollen", f"{e}")
 
     for tool in ("git", "python3", "cc", "cargo", "uv"):
         path = which(tool, host)
@@ -101,7 +125,7 @@ def main() -> int:
 
     pins = json.loads(PINS.read_text())
     if host is None:
-        line("NOT RUN", "Pollen's checkouts, the patch, mapd, the policy, the simulator environment", "no host file")
+        line("NOT RUN", "Pollen's checkouts, the patch, mapd, the policy, the simulator environment", "no simulators.pollen")
     else:
         for name, path in (("microduck", host.microduck), ("microduck_rl", host.microduck_rl)):
             want = pins[name]["commit"]
