@@ -270,6 +270,43 @@ differently from what it says, and that C1's test fixed three choices this ADR l
 - the gate programs as one component and the MuJoCo world as a library (consolidations 2 and 6),
   which the macro plan put in C2 and C2 did not do.
 
+### Amendment 3 (accepted by the operator, 2026-12-13)
+
+What phase C built that the decisions above do not say, and two decisions the operator took
+after the advisor's review of phase C.
+
+**Built, recorded here:**
+
+- **The installation's top-level `simulators` key** holds a machine's own settings per
+  simulator (`simulators.pollen`: `microduck`, `microduck_rl`, `cargo_bin`), which are no
+  robot's and no entry's (`libs/runfile/src/runfile/installation.py`).
+- **Entry keys `takeover` and `referee`.** `takeover` is the client names that may take the
+  control lock in that environment; `referee` is `{"truth": false, "rtf_low": number}`, the
+  referee's `--no-truth` and `--rtf-low`.
+- **`/environments` gives the host's own description** (`host_json`) for an entry that is
+  starting or up, so the referee reads its simulator host from the service and no host file.
+- **Several robots up at once.** Decision 5's "one simulator is up at a time" is superseded:
+  the service keeps a slot per robot, each entry has its own state folder, and ports are free
+  ones. The machine lock still serialises each bring-up, placement and take-down.
+
+**Decided, not built (2026-12-13):**
+
+- **The truth port answers only with a token** (ADR-0022). The host service generates a token
+  per `up`, gives it to the truth server at start (an environment variable or a file in the
+  entry's state folder, never argv) and to the referee only. `/environments` shows it only to
+  callers that are authenticated or on loopback and are not the navigator; the navigator's
+  environment and arguments never hold it. A truth request without it is `401`. Pollen's body
+  server takes no token and is not patched: for the duck the navigator's connection stays
+  counted (`truth_connections`; it is a persistent connection), and that is recorded as the
+  limit. With `referee.truth: false` the connections to the known truth address are still
+  counted.
+- **The start pose the navigator is told is the measured truth.** After a placement or the
+  duck's stand-up the referee reads the truth once settled and gives that pose to the goal's
+  `start`, so decision 3's "the start pose equals the truth" holds exactly for every kind. The
+  duck's driver keeps `STAND_TOL` as its bound for "stood at the dock".
+
+Neither item is built at the time of writing; the macro plan's tracker says where each stands.
+
 ## Consequences
 
 ### Positive

@@ -6,7 +6,7 @@
 
 The stages run in order and the first that cannot proceed stops the session with its reason (corepath.py has the programs and the stage helpers):
   1. Inputs: a scratch installation (this machine's is never read) naming the robot, the data, the index, the state, the Observatory and, in `environments`, the entry per
-     robot and environment (amendment 2, change 1); for the duck also `simulators.pollen`, Pollen's checkouts, read from the operator's host file. Started as processes:
+     robot and environment (amendment 2, change 1); for the duck also `simulators.pollen`, Pollen's checkouts, from ROBOTICS_LAB_POLLEN_DIR (never the operator's host file). Started as processes:
      `outpost-host serve`, `mission-control serve`, `observatory serve`. Nothing else is started: no gate, connector, referee or simulator, and no host file is written.
      This module and corepath import none of outpost_host, outpost_runner, outpost_connect, duck, nxt_lab.
   2. Bring-up: Mission Control lists the robot's environments (from the host service); asking for one brings it up and Mission Control reports `up`.
@@ -34,6 +34,7 @@ from corepath import API, ENDED, Stack, Stop, call, check_imports, pose, wait_fo
 
 START = (-0.4, 2.3, math.pi / 2)
 GOAL = (1.0, 2.0)
+DOCK_WITHIN_M, DOCK_YAW_WITHIN = 0.10, 0.05      # the host driver's STAND_TOL (libs/simhost drivers.py): where the duck may stand and still be at its dock
 DUCK_GOAL = (1.5, 0.5)       # sim_duck's point goal, in Pollen's apartment from the dock
 PLACED_WITHIN_M = 0.05
 RUN_WITHIN_S = 180
@@ -69,6 +70,13 @@ def stage_place(s: Stack) -> str:
         check("3. the dock start is placed (a restart at the dock), not refused", bool(placed) and placed.get("state") == "placed", placed or s.run(run["id"]))
         if not placed or placed.get("state") != "placed":
             raise Stop("the duck was not placed at its dock")
+        seen = placed.get("truth_pose")
+        dock_off = math.dist(seen[:2], s.spawn[:2]) if seen else None
+        yaw_off = abs(math.remainder(seen[2] - s.spawn[2], math.tau)) if seen else None
+        check(f"3. the duck's placement.truth_pose is its dock {s.spawn[:2]} within the stand-up bound ({DOCK_WITHIN_M} m, {DOCK_YAW_WITHIN} rad)",
+              bool(seen) and dock_off <= DOCK_WITHIN_M and yaw_off <= DOCK_YAW_WITHIN, (seen, dock_off, yaw_off))
+        if not seen or dock_off > DOCK_WITHIN_M or yaw_off > DOCK_YAW_WITHIN:
+            raise Stop("the duck's placement truth_pose is not at its dock")
         return str(run["id"])
     st, body = s.api("POST", "/goal-runs", request)
     run = (body or {}).get("run") or {}

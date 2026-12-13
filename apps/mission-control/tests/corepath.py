@@ -96,19 +96,15 @@ def check_imports(*paths: Path) -> None:
 
 
 def pollen_settings() -> dict:
-    """The machine's Pollen checkouts for the installation's `simulators.pollen` (C3): read, never written, from the operator's host file (the file `ROBOTICS_LAB_HOST` names,
-    else the default one), because this machine's checkouts are a fact only it knows and a scratch installation has no other source."""
-    path = Path(os.environ.get("ROBOTICS_LAB_HOST") or Path.home() / ".config" / "outpost" / "host.json")
-    try:
-        found = json.loads(path.read_text())
-    except (OSError, ValueError) as exc:
-        raise Stop(f"the duck needs Pollen's checkouts for the installation's simulators.pollen; {path} cannot be read: {exc}")
-    out = dict(found.get("pollen") or {})
-    if found.get("cargo_bin"):
-        out["cargo_bin"] = str(Path(found["cargo_bin"]).expanduser())
-    if not {"microduck", "microduck_rl"} <= set(out):
-        raise Stop(f"{path} names no pollen.microduck and pollen.microduck_rl")
-    return out
+    """Pollen's checkouts for the installation's `simulators.pollen` (C3), from this test's own source: the folder `ROBOTICS_LAB_POLLEN_DIR` names (else `~/pollen`, where
+    `scripts/host-setup` puts them), holding `microduck` and `microduck_rl` at the commits of robots/duck/sim/pollen-pins.json. Never the operator's host file."""
+    named = os.environ.get("ROBOTICS_LAB_POLLEN_DIR")
+    root = Path(named).expanduser() if named else Path.home() / "pollen"
+    missing = [n for n in ("microduck", "microduck_rl") if not (root / n).is_dir()]
+    if missing:
+        raise Stop(f"the duck needs Pollen's checkouts for the installation's simulators.pollen: {root} has no {', '.join(missing)}; set ROBOTICS_LAB_POLLEN_DIR to the folder "
+                   f"that holds them (scripts/host-setup clones them at the pins in robots/duck/sim/pollen-pins.json)")
+    return {"microduck": str(root / "microduck"), "microduck_rl": str(root / "microduck_rl"), "cargo_bin": str(Path("~/.cargo/bin").expanduser())}
 
 
 TAKEOVER = ["operator-laptop"]      # the test installation policy: the laptop may take the lock; the entry gives it to the gate at up
