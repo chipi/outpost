@@ -74,7 +74,7 @@ def displacement(body, seconds: float) -> float:
 
 def scenario(name: str):
     print(f"\n--- {name}", flush=True)
-    host = outpost_host.load()
+    host = outpost_host.running()
     outpost_host.reset(host, "apartment_backlash")
     tmp = Path(tempfile.mkdtemp(prefix="gate-scenario-"))
     atexit.register(shutil.rmtree, tmp, True)

@@ -1,6 +1,6 @@
 """The machine's simulator lock in the library (ADR-0040 decision 11): two holders serialise (in two processes and in two threads), a job already under
-`scripts/sim-lock` (ROBOTICS_LAB_SIM_LOCK_HELD) does not wait for itself, a hold is reentrant, a wait that runs out raises an error naming the holder,
-and `scripts/sim-lock` and the library take the same file. No simulator. Run: cd libs/simhost && uv run python tests/test_lock.py"""
+`outpost-host lock` (OUTPOST_SIM_LOCK_HELD) does not wait for itself, a hold is reentrant, a wait that runs out raises an error naming the holder,
+and `outpost-host lock` and the library take the same file. No simulator. Run: cd libs/simhost && uv run python tests/test_lock.py"""
 
 import atexit
 import os
@@ -43,10 +43,8 @@ with lock.held(command="the other process"):
 
 def spawn(env=None):
     return subprocess.Popen([sys.executable, str(child)], stdout=subprocess.PIPE, text=True, env=env or os.environ.copy())
+check("the lock file is $OUTPOST_SIM_LOCK; its default is the old name's file", lock.path() == LOCK and lock.ENV == "OUTPOST_SIM_LOCK" and lock.HELD == "OUTPOST_SIM_LOCK_HELD")
 
-
-check("the lock is the file scripts/sim-lock names", subprocess.run([str(REPO / "scripts" / "sim-lock"), "--path"], capture_output=True, text=True,
-                                                                    env=os.environ).stdout.strip() == LOCK == lock.path())
 check("a free lock reports not held", lock.status() == {"held": False, "holder": ""}, lock.status())
 
 p = spawn()
@@ -103,22 +101,22 @@ check("two threads of one process serialise", order == ["a in", "a out", "b in",
 
 env = os.environ.copy()
 env[lock.HELD] = LOCK
-with lock.held(command="outer sim-lock job"):
+with lock.held(command="outer lock job"):
     q = spawn(env)
     t0 = time.monotonic()
     out = q.stdout.readline().strip()
     passed = time.monotonic() - t0
-check("a job whose environment says the lock is already held (under scripts/sim-lock) does not wait for itself", out == "holding" and passed < HOLD, f"{passed:.2f} s")
+check("a job whose environment says the lock is already held (under `outpost-host lock`) does not wait for itself", out == "holding" and passed < HOLD, f"{passed:.2f} s")
 q.wait()
 
 with lock.held(command="library"):
-    proc = subprocess.run([str(REPO / "scripts" / "sim-lock"), "--timeout", "0.5", "--", sys.executable, "-c", "pass"], capture_output=True, text=True,
+    proc = subprocess.run([sys.executable, "-m", "outpost_host.cli", "lock", "--timeout", "0.5", "--", sys.executable, "-c", "pass"], capture_output=True, text=True,
                           env={k: v for k, v in os.environ.items() if k != lock.HELD})
-check("scripts/sim-lock and the library are one lock: sim-lock waits while this process holds, then exits 75 on its timeout, naming the library's hold", proc.returncode == 75 and f"pid {os.getpid()}" in proc.stderr, (proc.returncode, proc.stderr[-200:]))
+check("`outpost-host lock` and the library are one lock: it waits while this process holds, then exits 75 on its timeout, naming the library's hold", proc.returncode == 75 and f"pid {os.getpid()}" in proc.stderr, (proc.returncode, proc.stderr[-200:]))
 
-sim = subprocess.Popen([str(REPO / "scripts" / "sim-lock"), "--", sys.executable, "-c", "import time; time.sleep(1.5)"], env={k: v for k, v in os.environ.items() if k != lock.HELD})
+sim = subprocess.Popen([sys.executable, "-m", "outpost_host.cli", "lock", "--", sys.executable, "-c", "import time; time.sleep(1.5)"], env={k: v for k, v in os.environ.items() if k != lock.HELD})
 time.sleep(0.4)
-check("a `scripts/sim-lock` job's hold is seen by the library", lock.status()["held"])
+check("a job under `outpost-host lock`: its hold is seen by the library", lock.status()["held"])
 try:
     with lock.held(timeout=0.3, say=lambda m: None):
         err = ""

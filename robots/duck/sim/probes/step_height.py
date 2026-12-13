@@ -61,15 +61,15 @@ def scene(kind: str, h: float, trial: int) -> Scene:
 
 def trial(kind: str, h: float, k: int) -> dict:
     sc = scene(kind, h, k)
-    outpost_host.reset(outpost_host.load(), str(outpost_host.world(outpost_host.load(), sc)))
+    outpost_host.reset(outpost_host.running(), str(outpost_host.world(outpost_host.running(), sc)))
     floors = [f for f in sc.floors if f.name != "threshold"]
 
     def floor_under(x: float) -> float:
         """The top of the floor under x (the walking floors, the bar left out: it is walked over, not stood on)."""
         return next((f.z1 for f in floors if f.cx - f.hx <= x < f.cx + f.hx), 0.0)
 
-    nav = Navigator(**host_links(outpost_host.load()))
-    truth = outpost_host.truth_reader(outpost_host.load())
+    nav = Navigator(**host_links(outpost_host.running()))
+    truth = outpost_host.truth_reader(outpost_host.running())
     if CMD_LOG:
         log, call = open(CMD_LOG, "a"), nav.robot.call
 

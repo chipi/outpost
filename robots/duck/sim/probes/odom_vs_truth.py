@@ -20,7 +20,7 @@ import outpost_host  # noqa: E402
 vx = float(sys.argv[1]) if len(sys.argv) > 1 else 0.3
 seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 8.0
 runs = int(sys.argv[3]) if len(sys.argv) > 3 else 3
-host = outpost_host.load()
+host = outpost_host.running()
 
 body = socket.create_connection(outpost_host.truth_address(host)).makefile("rw")
 body.write(json.dumps({"op": "hello", "protocol": 1, "joints": 15}) + "\n"); body.flush(); body.readline()

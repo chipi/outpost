@@ -1,11 +1,11 @@
 """The per-machine simulator lock (ADR-0040 decision 11, "the lock stays in the library"): one simulator job at a time on this machine,
 whether it is a person's command, an agent's test or the host service's `up`.
 
-It is the lock `scripts/sim-lock` takes: an exclusive flock(2) on one file, ${ROBOTICS_LAB_SIM_LOCK}, else
-${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock, with the holder's pid and command written into it. A job that runs under `sim-lock` has
-ROBOTICS_LAB_SIM_LOCK_HELD naming that file, and does not wait for itself: here too the lock is then taken as already held (the outer job
-holds it; this process only serialises its own threads). The variable is read, never set: a daemon started inside a hold would otherwise
-inherit a claim on a lock it does not keep.
+An exclusive flock(2) on one file, ${OUTPOST_SIM_LOCK}, else ${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock (the file kept its name when the variable
+was renamed), with the holder's pid and command written into it. A person's or an agent's job takes it with `outpost-host lock -- COMMAND` (`run`, below),
+which sets OUTPOST_SIM_LOCK_HELD to that file: the job does not wait for itself, and here the lock is then taken as already held (the outer job holds it;
+this process only serialises its own threads). `held()` reads the variable and never sets it: a daemon started inside a hold would otherwise inherit a claim
+on a lock it does not keep.
 
 `held()` is reentrant in a process (reset takes it, and so does the service that called reset) and serialises the process's threads.
 A wait that outlasts the timeout raises LockTimeout, which says who holds the lock. Standard library only."""
@@ -19,11 +19,12 @@ import sys
 import threading
 import time
 
-ENV = "ROBOTICS_LAB_SIM_LOCK"
-HELD = "ROBOTICS_LAB_SIM_LOCK_HELD"
-TIMEOUT_ENV = "ROBOTICS_LAB_SIM_LOCK_TIMEOUT"
+ENV = "OUTPOST_SIM_LOCK"
+HELD = "OUTPOST_SIM_LOCK_HELD"
+TIMEOUT_ENV = "OUTPOST_SIM_LOCK_TIMEOUT"
 DEFAULT_TIMEOUT_S = 7200.0
 POLL_S = 0.2
+WAITING = 75                # EX_TEMPFAIL: the lock was not free in time; not a status a command of ours returns
 
 _threads = threading.RLock()     # this process's one hold; its depth is counted below, always read under it
 _depth = 0
@@ -65,7 +66,7 @@ def holder() -> str:
 
 
 def status() -> dict:
-    """{"held": bool, "holder": "pid N command" or ""}: asked of the file, so it also sees a `sim-lock` job or another process."""
+    """{"held": bool, "holder": "pid N command" or ""}: asked of the file, so it also sees a job under `outpost-host lock` or another process."""
     p = path()
     if _depth or os.environ.get(HELD) == p:
         return {"held": True, "holder": holder()}
@@ -142,3 +143,26 @@ def _flock(p: str, end: float, limit: float, say) -> int:
             os.close(fd)
             raise LockTimeout(f"{p}: the simulator lock was not free in {limit:g} s" + (f"; held by {who}" if who else ""))
         time.sleep(POLL_S)
+
+
+def run(command: list, timeout: float | None = None, say=_say) -> int:
+    """Run `command` under the lock, replacing this process by it (`outpost-host lock -- COMMAND`): its exit status, signals and output are its own, and the lock
+    is released when it exits. It returns only 75 (the lock was not free in `timeout`), 127 (no such command) or 126 (not executable). The open file description
+    carries the lock across the exec, so the holder is the command's own pid."""
+    limit = timeout_s() if timeout is None else timeout
+    p = path()
+    if os.environ.get(HELD) != p:
+        try:
+            fd = _flock(p, time.monotonic() + limit, limit, say)
+        except LockTimeout as exc:
+            say(f"outpost-host lock: {exc}; not running {command[0]}")
+            return WAITING
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, f"pid {os.getpid()} {' '.join(command)[:200]}\n".encode(), 0)
+        os.set_inheritable(fd, True)
+        os.environ[HELD] = p
+    try:
+        os.execvp(command[0], command)
+    except OSError as exc:
+        say(f"outpost-host lock: cannot run {command[0]}: {exc}")
+        return 127 if isinstance(exc, FileNotFoundError) else 126

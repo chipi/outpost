@@ -42,9 +42,9 @@ results = []
 for i, (name, start, target) in enumerate(APPROACHES):
     if ONLY and i not in ONLY:
         continue
-    outpost_host.reset(outpost_host.load())
-    nav = Navigator(**host_links(outpost_host.load()), log=os.path.join(RUNS, f"stairs-{i}.jsonl"))
-    truth = outpost_host.truth_reader(outpost_host.load())
+    outpost_host.reset(outpost_host.running())
+    nav = Navigator(**host_links(outpost_host.running()), log=os.path.join(RUNS, f"stairs-{i}.jsonl"))
+    truth = outpost_host.truth_reader(outpost_host.running())
     closest = [9.0]
 
     def guard(nav=nav, closest=closest):

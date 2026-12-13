@@ -19,7 +19,7 @@ from observatory import cli
 check = Checks("ARCHIVE")
 DAY = 86400
 HEAD = [(0.0, "epoch", {"map_to_world": [1.0, 0.0, 0.0]}), tick(1.0, 0.0), tick(1.1, 0.1)]
-for k in [k for k in os.environ if k.startswith(("OBSERVATORY_", "OBSERVATORY_DATA", "ROBOTICS_LAB"))]:
+for k in [k for k in os.environ if k.startswith(("OBSERVATORY_", "OBSERVATORY_DATA"))]:
     if k != "OBSERVATORY_INDEX":
         del os.environ[k]
 

@@ -1,4 +1,4 @@
-"""Item 7 (A3, A5) on real cases, beside one lab-challenge run (sim-lock held by the run; this attaches to the same simulator).
+"""Item 7 (A3, A5) on real cases, beside one lab-challenge run (the simulator lock held by the run; this attaches to the same simulator).
   fall: once the duck has walked 0.3 m, the body server's torque off (a motor power loss): the duck goes limp and falls.
   slow: once the duck has walked 0.2 m, the body server paused 0.3 s every 2 s (SIGSTOP/SIGCONT on body.pid, checked to be
         body_server first). Its loop drops a stall over 0.25 s instead of catching up, so the clock loses about 0.3 s in 2.3.

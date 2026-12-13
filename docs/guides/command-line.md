@@ -43,26 +43,30 @@ look at what you made.
 
 ## 1. The simulator
 
-**Purpose.** The duck's simulator is Pollen's `duck-sim` (MuJoCo). The lab does not own it: it
-borrows it through a *host file*, and `simhost` is the small tool that reads that file and resets or
-stops the simulator. Every challenge and navigation run goes through it.
+**Purpose.** The duck's simulator is Pollen's `duck-sim` (MuJoCo). The lab does not own it: the host
+service (`outpost-host serve`) borrows it, from the installation's `simulators.pollen` (Pollen's two
+checkouts) and the `environments` entry for the duck in `pollen`. There is no host file. Every
+challenge and navigation run goes through the service.
 
-**When you use it.** Once per machine to set up; then only to check the host, or to reset or stop
-the simulator by hand. The challenge commands reset it themselves (about 40 s per run).
+**When you use it.** Once per machine to set up; then only to check the machine, or to bring the
+simulator up, restart or stop it by hand. The challenge commands bring it up and restart it
+themselves, through the service (about 45 s per run).
 
 | Command | What it does |
 | --- | --- |
-| `scripts/host-setup [--dry-run] [--pollen-dir DIR]` | Make this machine a host: Pollen's two checkouts at the pinned commits, `mapd`, our patch to `duck-sim`, our environments, the host file. Run once; safe to repeat. `--dry-run` prints each step and changes nothing. |
-| `scripts/host-check [--host FILE]` | Read-only. One PASS/FAIL line per requirement, then `HOST-CHECK PASS` or `FAIL`. |
-| `simhost show` | Print the host file and the sockets it names. |
-| `simhost reset [scene]` | The duck at its dock with an empty map (default scene `apartment_backlash`). |
-| `simhost down` | Stop the simulator and `mapd`. |
+| `scripts/host-setup [--dry-run] [--pollen-dir DIR] [--installation FILE]` | Make this machine a host: Pollen's two checkouts at the pinned commits, `mapd`, our patch to `duck-sim`, our environments, and a check of the installation's `simulators.pollen` (printed as the JSON to add when missing: the script never writes the installation). Run once; safe to repeat. `--dry-run` prints each step and changes nothing. |
+| `scripts/host-check [--installation FILE]` | Read-only. One PASS/FAIL line per requirement, then `HOST-CHECK PASS` or `FAIL`. |
+| `outpost-host serve` | The host service, on `127.0.0.1:8050` (`--bind` another). |
+| `outpost-host up duck pollen` | Bring the duck up in Pollen's simulator and wait (`--no-wait`: answer at once). |
+| `outpost-host environments`, `status` | The machine's robots and environments and whether each is up; the state per robot and who holds the lock. |
+| `outpost-host place duck [--start x,y,yaw]` | Restart the simulator (the duck only at its dock). |
+| `outpost-host down duck` | Stop the simulator and `mapd`. |
 
 `host-check` on a machine that is set up, run from a fresh checkout that has not been synced yet
 (so the last two FAILs are expected, and `make duck-sync` and `make observatory-sync` clear them):
 
 ```text
-PASS     the host file  — /home/marko/.config/outpost/host.json
+PASS     the installation's simulators.pollen  — ~/.config/outpost/installation.json: microduck /work/pollen/microduck, ...
 PASS     microduck at the pinned commit  — /work/pollen/microduck 094d4bb4
 PASS     duck-sim is patched (no sudo on down)
 PASS     the simulator environment imports (mujoco, onnxruntime, mjlab_microduck)  — mujoco 3.10.0
@@ -77,13 +81,13 @@ HOST-CHECK FAIL (15 pass, 2 fail, 1 not run)
 ### The sim lock
 
 **One simulator job at a time on a machine, yours or anyone's.** Every reset restarts the simulator,
-so a second job would wreck the first. `scripts/sim-lock` is the lock: it runs a command while
+so a second job would wreck the first. `outpost-host lock` is the lock: it runs a command while
 holding an exclusive `flock` on one file, waits if someone else holds it, and says who.
 
 ```bash
-scripts/sim-lock -- make sim-duck ARGS="--only point"
-scripts/sim-lock --timeout 600 -- uv run lab-challenge 1 --runs 3
-scripts/sim-lock --path          # the lock file's path, and nothing else
+outpost-host lock -- make sim-duck ARGS="--only point"
+outpost-host lock --timeout 600 -- uv run lab-challenge 1 --runs 3
+outpost-host lock --path        # the lock file's path ($OUTPOST_SIM_LOCK, else the runtime folder), nothing else
 ```
 
 It exits 75 when the lock was not free within `--timeout` (default 7200 s) and your command did not
@@ -94,9 +98,10 @@ preflight, which reads `/proc/locks` and takes nothing:
 $ .claude/skills/sim-run/scripts/preflight.py
 FAIL  lock  /run/user/1000/robotics-lab-sim.lock is HELD by pid 3424263 (...): its record:
       pid 3424263 lab-challenge 24 --runs 3 --seed 201 ...: wait for it, do not start a second job
-PASS  host file  /home/marko/.config/outpost/host.json: kind pollen-duck-sim, robot duck-a, truth_port 7801
+PASS  installation entry  duck/pollen: host service http://127.0.0.1:8050, scene None, spawn [0, 0, 0]
+PASS  simulators.pollen  microduck /work/pollen/microduck, microduck_rl /work/pollen/microduck_rl
 PASS  duck-sim sudo patch  applied (the unpatched sudo check is absent)
-INFO  simulator  UP: body server listening on 7801; ...
+INFO  host service  answers at http://127.0.0.1:8050: duck is up in pollen. ...
 WARN  installation  OUTPOST_INSTALLATION is not set: a run reads the operator's own file ...
 SIM-PREFLIGHT BUSY
 ```
@@ -135,7 +140,7 @@ bring-up) is refused: take it down first. `lab-challenge` runs the duck: its sce
 memory, which MuJoCo's world (the NXT's and the EV3's) is not.
 
 ```bash
-scripts/sim-lock -- uv run lab-challenge 14 --runs 1 --seed 1 --depth-impairment 1 \
+outpost-host lock -- uv run lab-challenge 14 --runs 1 --seed 1 --depth-impairment 1 \
     --miniview-data ~/scratch/lab/data --out ~/scratch/lab/out
 ```
 
@@ -337,7 +342,7 @@ was never told to stop, and its belief of where it was stayed within 6 cm of the
 
 | Target | What it checks | Needs |
 | --- | --- | --- |
-| `make ci-fast` | lint, the sim-lock and deploy self-tests, the libraries, the NXT, the duck, the Observatory and Mission Control unit tests | no simulator, no robot |
+| `make ci-fast` | lint, the deploy self-test, the libraries, the NXT, the duck, the Observatory and Mission Control unit tests | no simulator, no robot |
 | `make ci` | `ci-fast` plus the pages in headless Chromium, run compatibility, the images, `docs-lint` and `docs-build` | Docker, Chromium |
 | `make test-libs`, `test-duck`, `test-observatory`, `test-control` | one project each | its `*-sync` first |
 | `make docs-validate` | markdownlint and the strict docs build | `make docs-install` |

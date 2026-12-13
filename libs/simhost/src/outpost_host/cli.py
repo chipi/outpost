@@ -1,81 +1,142 @@
-"""outpost-host: the host service, and this machine's host file and the simulator's reset (RFC-0021).
+"""outpost-host: the host service and its command-line clients (ADR-0040 decision 11, RFC-0021).
 
-    outpost-host serve [--bind 127.0.0.1:8050]     # the host service (ADR-0040 decision 11): up, down, place, status over HTTP
-    outpost-host show                                   # the host file read, and what it resolves to
-    outpost-host init --microduck /work/pollen/microduck --microduck-rl /work/pollen/microduck_rl
-    outpost-host reset [SCENE]                          # the duck at its dock, mapd fresh (~40 s)
-    outpost-host down
+    outpost-host serve [--bind 127.0.0.1:8050]              # the host service: up, down, place, status over HTTP
+    outpost-host environments                               # this machine's robots and environments, which are up
+    outpost-host up duck pollen [--scene FILE] [--no-referee]   # brings a robot up in an environment and waits (--no-wait: answers at once)
+    outpost-host status                                     # per robot: down, starting, up, placing, failed; who holds the simulator lock
+    outpost-host place duck --start 0,2.3,1.57 [--scene FILE]   # the simulator restarted at a start pose
+    outpost-host down duck [--force]                        # the robot taken down
+    outpost-host lock [--timeout S] -- COMMAND ...          # COMMAND under the machine's simulator lock (one simulator job at a time)
 
-Every command takes --host FILE (else $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)."""
+The client commands call the service of the installation's entry for the robot, else http://127.0.0.1:8050 (`--service URL` names another); the token
+is $OUTPOST_HOST_TOKEN. There is no host file: the simulator's own settings are the installation's `environments` entry and `simulators`."""
 
 import argparse
 import json
+import os
 import sys
 
-from outpost_host import host as H
-from outpost_host import kinds as K
-from outpost_host import simulator as R
+from outpost_host import client as C
+from outpost_host import lock
+
+WAIT_S = 900.0      # an `up` of the duck's simulator takes about a minute; a restart loop that never stands up is bounded by the service's own tries
 
 
-def main(argv=None) -> int:
+def _start(text: str) -> list:
+    try:
+        x, y, yaw = (float(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: --start is x,y,yaw in metres and radians") from None
+    return [x, y, yaw]
+
+
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="outpost-host", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--host", help="the host file (default: $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("show", help="print the host file as read, with the sockets it names")
-    i = sub.add_parser("init", help="write this machine's host file")
-    i.add_argument("--microduck", required=True, help="Pollen's microduck checkout")
-    i.add_argument("--microduck-rl", required=True, help="Pollen's microduck_rl checkout")
-    i.add_argument("--robot", default="duck-a")
-    i.add_argument("--state", default="~/.cache/duck-sim", help="duck-sim's own folder (its sockets and pidfiles)")
-    i.add_argument("--truth-port", type=int, default=7801, help="the body server's port; 0 for a host with no truth")
-    i.add_argument("--cargo-bin", default="~/.cargo/bin")
-    i.add_argument("--force", action="store_true", help="replace an existing host file")
-    r = sub.add_parser("reset", help="the duck at its dock with an empty map")
-    r.add_argument("scene", nargs="?", help=f"the kind's own scene (the duck's default: {R.DEFAULT_SCENE}; the NXT's: a scene.json, default the host's)")
-    d = sub.add_parser("down", help="the simulator and mapd stopped")
-    d.add_argument("scene", nargs="?", help="as for reset")
+
+    def service(p) -> None:
+        p.add_argument("--service", help="the host service's URL (default: the `host` of the installation's entry for the robot, else http://127.0.0.1:8050)")
+
     sv = sub.add_parser("serve", help="the host service: bring robots up in their environments, place, take down (docs: libs/simhost/README.md)")
     sv.add_argument("--bind", default="127.0.0.1:8050", help="HOST:PORT to listen on (default %(default)s; beyond loopback needs $OUTPOST_HOST_TOKEN)")
     sv.add_argument("--installation", help="the installation file (default: $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
+    e = sub.add_parser("environments", help="this machine's robots and environments, whether each is up and where")
+    service(e)
+    e.add_argument("--json", action="store_true", help="the service's answer as it is")
+    s = sub.add_parser("status", help="per robot: down, starting, up, placing, failed with its reason; who holds the simulator lock")
+    service(s)
+    s.add_argument("--json", action="store_true", help="the service's answer as it is")
+    u = sub.add_parser("up", help="bring a robot up in an environment (waits until it is up or failed)")
+    u.add_argument("robot")
+    u.add_argument("environment")
+    service(u)
+    u.add_argument("--scene", help="a scene file the service reads (default: the entry's)")
+    u.add_argument("--no-referee", action="store_true", help="the simulator, the gate and the connector with no navigator of its own")
+    u.add_argument("--no-wait", action="store_true", help="answer at once; poll `status`")
+    u.add_argument("--timeout", type=float, default=WAIT_S, help="seconds to wait (default %(default)s)")
+    p = sub.add_parser("place", help="restart a robot's simulator at a start pose (the LEGO robots; the duck only at its dock)")
+    p.add_argument("robot")
+    service(p)
+    p.add_argument("--start", type=_start, help="x,y,yaw (default: the entry's spawn)")
+    p.add_argument("--scene", help="a scene file the service reads")
+    p.add_argument("--force", action="store_true", help="even while the referee has a goal running")
+    p.add_argument("--no-wait", action="store_true")
+    p.add_argument("--timeout", type=float, default=WAIT_S)
+    d = sub.add_parser("down", help="take a robot down")
+    d.add_argument("robot")
+    service(d)
+    d.add_argument("--force", action="store_true", help="even while the referee has a goal running")
+    d.add_argument("--no-wait", action="store_true")
+    d.add_argument("--timeout", type=float, default=120.0)
+    lk = sub.add_parser("lock", help="run a command under the machine's simulator lock: one simulator job at a time, a person's or an agent's")
+    lk.add_argument("--timeout", type=float, help=f"seconds to wait for the lock (default {lock.DEFAULT_TIMEOUT_S:g}, or ${lock.TIMEOUT_ENV}); exit {lock.WAITING} when it was not free")
+    lk.add_argument("--path", action="store_true", help="print the lock file's path ($%s, else $XDG_RUNTIME_DIR/robotics-lab-sim.lock) and exit" % lock.ENV)
+    lk.add_argument("command", nargs=argparse.REMAINDER, help="after --: the command to run under the lock")
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = parser()
     a = ap.parse_args(argv)
-    try:
-        if a.cmd == "serve":
-            return serve(a)
-        if a.cmd == "init":
-            out = H.where(a.host)
-            if out.exists() and not a.force:
-                print(f"{out} exists (--force replaces it):\n{out.read_text()}", file=sys.stderr)
-                return 1
-            d = {"host": H.VERSION, "kind": "pollen-duck-sim", "robot": a.robot,
-                 "pollen": {"microduck": a.microduck, "microduck_rl": a.microduck_rl}, "state": a.state,
-                 "truth_port": a.truth_port or None, "cargo_bin": a.cargo_bin}
-            H.parse(d, out)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(d, indent=2) + "\n")
-            print(f"wrote {out}")
+    if a.cmd == "serve":
+        return serve(a)
+    if a.cmd == "lock":
+        if a.path:
+            print(lock.path())
             return 0
-        host = H.load(a.host)
-        if a.cmd == "show":
-            print(f"# {host.source}")
-            print(json.dumps(host.as_json(), indent=2))
-        elif a.cmd == "reset":
-            K.reset(host, *([a.scene] if a.scene else []))
-            print("standing, mapd listening")
-        elif a.cmd == "down":
-            K.down(host, *([a.scene] if a.scene else []))
-            print("down")
-        return 0
-    except H.HostError as e:
-        print(f"outpost-host: {e}", file=sys.stderr)
+        cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+        if not cmd:
+            ap.error("no command: outpost-host lock [--timeout S] -- COMMAND [ARGS...]")
+        return lock.run(cmd, a.timeout)
+    robot = getattr(a, "robot", None)
+    c = C.Client(C.service_url(robot, getattr(a, "environment", None), a.service))
+    try:
+        return call(c, a)
+    except C.ServiceError as exc:
+        print(f"outpost-host: {exc}", file=sys.stderr)
         return 2
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def call(c: C.Client, a) -> int:
+    if a.cmd == "environments":
+        rows = c.environments()
+        for r in rows:
+            r.pop("truth_token", None)      # the truth port's token (ADR-0022) is for the referee; it is not printed
+        if a.json:
+            print(json.dumps({"environments": rows}, indent=2))
+            return 0
+        for r in rows:
+            where = "  ".join(f"{k} {r[k]}" for k in ("gate", "truth", "referee") if r.get(k))
+            print(f"{r['robot']:16} {r['environment']:8} {'up' if r['up'] else 'down':5} {where}".rstrip())
+        if not rows:
+            print("this machine has no environments: the installation's `environments` names none")
+        return 0
+    if a.cmd == "status":
+        st = c.status()
+        if a.json:
+            print(json.dumps(st, indent=2))
+            return 0
+        for name, row in sorted(st["robots"].items()):
+            print(f"{name:16} {row['state']:8} {row.get('environment', ''):8} {row.get('op', '')} {row.get('reason', '')}".rstrip())
+        held = st.get("lock") or {}
+        print("lock: " + (f"held by {held.get('holder') or 'someone'}" if held.get("held") else "free"))
+        return 0
+    if a.cmd == "up":
+        c.up(a.robot, a.environment, scene=os.path.abspath(a.scene) if a.scene else None, referee=not a.no_referee)
+    elif a.cmd == "place":
+        c.place(a.robot, a.start, os.path.abspath(a.scene) if a.scene else None, a.force)
+    elif a.cmd == "down":
+        c.down(a.robot, a.force)
+    if a.no_wait:
+        print(f"{a.cmd} asked: poll `outpost-host status`")
+        return 0
+    st = c.wait(a.robot, a.timeout)
+    want = "down" if a.cmd == "down" else "up"
+    print(f"{a.robot}: {st['state']}" + (f" ({st['reason']})" if st.get("reason") else ""))
+    return 0 if st["state"] == want else 1
 
 
 def serve(a) -> int:
-    import os
     import signal
     import threading
 
@@ -101,3 +162,7 @@ def serve(a) -> int:
     stop.wait()
     svc.shutdown()
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

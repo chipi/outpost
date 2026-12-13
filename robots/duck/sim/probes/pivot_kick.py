@@ -21,13 +21,13 @@ from duck.nav.run import Navigator, host_links
 
 HOLD_VX = -0.06
 scene_id, tries = sys.argv[1], int(sys.argv[2])
-scene_xml = world_file(outpost_host.load(), scene_id)
+scene_xml = world_file(outpost_host.running(), scene_id)
 for kick_vx in [float(v) for v in sys.argv[3:]]:
     for k in range(tries):
-        outpost_host.reset(outpost_host.load(), str(scene_xml))
+        outpost_host.reset(outpost_host.running(), str(scene_xml))
         try:
-            nav = Navigator(**host_links(outpost_host.load()), calibration="sim")
-            truth = outpost_host.truth_reader(outpost_host.load())
+            nav = Navigator(**host_links(outpost_host.running()), calibration="sim")
+            truth = outpost_host.truth_reader(outpost_host.running())
             time.sleep(3.0)
             x0, y0, a0 = truth.pose()
             start, turned, last, at1, along1 = time.monotonic(), 0.0, a0, None, None
@@ -45,4 +45,4 @@ for kick_vx in [float(v) for v in sys.argv[3:]]:
             print(f"kick vx {kick_vx:+.3f} try {k + 1}: {math.degrees(at1):+4.0f} deg at 1 s, {math.degrees(turned):+4.0f} deg at 3 s; "
                   f"forward in the kick {along1 * 1000:+4.0f} mm", flush=True)
         finally:
-            outpost_host.down(outpost_host.load())
+            outpost_host.down(outpost_host.running())

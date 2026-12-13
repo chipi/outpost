@@ -50,18 +50,35 @@ Routes, JSON over HTTP:
   `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
   cannot_place`; the dock's own pose, or a scene alone, restarts the simulator there.
 - **Lock.** Every `up`, `down` and `place` takes the per-machine simulator lock
-  (`outpost_host.lock`, the file `scripts/sim-lock` uses), as does the library's `reset` and
-  `down`. A job already under `scripts/sim-lock` is recognised by
-  `ROBOTICS_LAB_SIM_LOCK_HELD` and does not wait for itself.
+  (`outpost_host.lock`), as does the library's `reset` and `down`. A person's or an agent's job
+  takes it with `outpost-host lock -- COMMAND` and is recognised by `OUTPOST_SIM_LOCK_HELD`: it does
+  not wait for itself. The file is `$OUTPOST_SIM_LOCK`, else
+  `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`.
 - **Shutdown.** On SIGTERM or Ctrl-C the service takes down what it brought up.
 
 ## The command line
 
-`outpost-host show | init | reset | down` are the host file's commands (RFC-0021), unchanged apart
-from the name (the script `simhost` was renamed; nothing in the Makefile or the tests called it).
+`outpost-host` has one command per thing the service does, and one for the lock. The clients
+call the service of the installation's entry for the robot, else `http://127.0.0.1:8050` (`--service
+URL` names another); the token, when the service has one, is `$OUTPOST_HOST_TOKEN`.
+
+| Command | Does |
+| --- | --- |
+| `outpost-host serve [--bind HOST:PORT]` | the service |
+| `outpost-host environments` | each robot and environment of the machine, up or down, and where |
+| `outpost-host up ROBOT ENVIRONMENT [--scene FILE] [--no-referee]` | brings it up and waits |
+| `outpost-host place ROBOT [--start x,y,yaw] [--scene FILE]` | restarts the simulator at a start pose |
+| `outpost-host down ROBOT [--force]` | takes it down |
+| `outpost-host status` | per robot its state, and who holds the lock |
+| `outpost-host lock [--timeout S] -- COMMAND` | runs COMMAND under the simulator lock (exit 75: not free in time) |
+
+There is no host file: `outpost-host show | init | reset | down`, `$ROBOTICS_LAB_HOST` and
+`scripts/sim-lock` were retired with it (W3, 2026-12-13). A tool that needs the simulator that is up
+(`lab-gate`, the duck's probes) calls `outpost_host.running()`, which reads the service's
+`/environments`.
 
 ## Tests
 
-`tests/test_lock.py` and `tests/test_service.py` (fake drivers, no simulator) run in `make
-test-libs`; `make test-simhost-nxt` runs the kinds on real MuJoCo; `make test-core-path` is the
-whole path.
+`tests/test_lock.py`, `tests/test_lock_command.py` and `tests/test_service.py` (fake drivers, no
+simulator) run in `make test-libs`; `make test-simhost-nxt` runs the kinds on real MuJoCo; `make
+test-core-path` is the whole path.

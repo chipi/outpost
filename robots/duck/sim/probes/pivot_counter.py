@@ -19,12 +19,12 @@ KICK_RAD_S, KICK_S, TURN_RAD_S = _LOCO.kick_rad_s, _LOCO.kick_s, _LOCO.hold_rad_
 from duck.nav.run import Navigator, host_links
 
 scene_id = sys.argv[1]
-scene_xml = world_file(outpost_host.load(), scene_id)
+scene_xml = world_file(outpost_host.running(), scene_id)
 for vx in [float(v) for v in sys.argv[2:]]:
-    outpost_host.reset(outpost_host.load(), str(scene_xml))
+    outpost_host.reset(outpost_host.running(), str(scene_xml))
     try:
-        nav = Navigator(**host_links(outpost_host.load()), calibration="sim")
-        truth = outpost_host.truth_reader(outpost_host.load())
+        nav = Navigator(**host_links(outpost_host.running()), calibration="sim")
+        truth = outpost_host.truth_reader(outpost_host.running())
         time.sleep(3.0)
         x0, y0, a0 = truth.pose()
         turned, last, start = 0.0, a0, time.monotonic()
@@ -44,4 +44,4 @@ for vx in [float(v) for v in sys.argv[2:]]:
         print(f"vx {vx:+.3f}: turned {math.degrees(turned):4.0f} deg in {time.monotonic() - start:4.1f} s; moved {math.hypot(dx, dy):.3f} m "
               f"(along the start heading {along:+.3f}, to the left {side:+.3f})", flush=True)
     finally:
-        outpost_host.down(outpost_host.load())
+        outpost_host.down(outpost_host.running())

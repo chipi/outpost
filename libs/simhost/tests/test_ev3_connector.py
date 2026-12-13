@@ -87,7 +87,7 @@ try:
 except outpost_host.HostError as exc:
     check("a connector block with no track width is refused", "track_width_m" in str(exc), exc)
 
-h = outpost_host.parse({**RAW, "connector": {"sprocket_diameter_m": 0.056, "track_width_m": 0.114}}, tmp / "host.json")
+h = outpost_host.parse({**RAW, "connector": {"sprocket_diameter_m": 0.056, "track_width_m": 0.114}}, tmp / "host-source")
 check("the connector's profile defaults to the EV3 base's, not the NXT's", h.connector.profile == REPO / "robots" / "ev3-base" / "profile.json", h.connector.profile)
 check("the host round-trips through as_json", outpost_host.parse(h.as_json(), h.source) == h)
 robot, depth = outpost_host.socket(h, "robot"), outpost_host.socket(h, "depth")

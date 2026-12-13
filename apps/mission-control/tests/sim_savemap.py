@@ -4,7 +4,7 @@ later goal is planned on that map as a prior map, in the site frame.
     cd apps/mission-control && uv run python tests/sim_savemap.py [--keep]      # make sim-savemap
 
 NOT in `make test-control`: it brings Pollen's simulator up through the host service (~45 s, and again for every goal placed at the dock), moves the duck for minutes and needs
-nobody else using it (scripts/sim-lock). Everything it writes goes to a folder of its own in the system temp dir.
+nobody else using it (`outpost-host lock`). Everything it writes goes to a folder of its own in the system temp dir.
 
 The processes are the ones an operator starts (corepath.Stack): `outpost-host serve` (the simulator, the gate and `lab-nav-server` with the real navigator), `observatory serve`
 (over the scratch data folder: Mission Control reads the run's map through its API, ADR-0038 rule 4) and `mission-control serve`. This test speaks HTTP to them and reads the

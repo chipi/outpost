@@ -2,7 +2,7 @@
 the referee started beside it. Programs, never imports: the simulators, the gate programs, `lego-connect`, `lab-gate` and `lab-nav-server` are
 started from the repository's venvs; this module imports `runfile` (the installation, the registry, the scene) and nothing of the runner.
 
-Where each thing that the host file held now comes from (docs/wip/CORE-PATH-PLAN.md, C3):
+Where each thing that the old host file held comes from (docs/wip/CORE-PATH-PLAN.md, C3):
   - the entry's folder (pid files, logs, sockets): `<installation.state>/host/<robot>-<environment>/`;
   - ports: free ones, picked at `up` (the gate's, the truth's, nxt-web's page, the duck's body server, the referee's);
   - project paths: the repository this package sits in;
@@ -31,7 +31,7 @@ from outpost_host.simulator import STAND_TRIES, command_of, terminate
 
 REPO = Path(__file__).resolve().parents[4]
 DUCK_SIM_ROBOT = "duck-a"       # duck-sim's own name for its one simulated duck: the prefix of its sockets
-HOST_FILE = "host.json"        # only the base of relative paths (outpost_host.parse takes a source); nothing is written there now
+HOST_SOURCE = "host"          # the `source` outpost_host.parse takes: only the base of relative paths; nothing is written there
 
 
 def free_port() -> int:
@@ -140,7 +140,7 @@ class Mujoco:
         names = _takeover_file(job)
         if names is not None:
             d["takeover_names"] = str(names)
-        return dataclasses.replace(H.parse(d, job.state / HOST_FILE), truth_token=secrets.token_urlsafe(24))      # one per `up`; a place keeps it (the referee holds it)
+        return dataclasses.replace(H.parse(d, job.state / HOST_SOURCE), truth_token=secrets.token_urlsafe(24))      # one per `up`; a place keeps it (the referee holds it)
 
     def _running(self, host) -> Running:
         host = mujoco.with_geometry(host)
@@ -204,7 +204,7 @@ class Pollen:
         d = {"host": H.VERSION, "kind": "pollen-duck-sim", "robot": DUCK_SIM_ROBOT,
              "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
              "state": str(job.state / "sim"), "truth_port": truth_port or free_port(), "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}
-        return H.parse(d, job.state / HOST_FILE)
+        return H.parse(d, job.state / HOST_SOURCE)
 
     def _pose(self, host) -> tuple:
         """The duck's truth now (x, y, yaw), read from its body server."""
@@ -292,7 +292,7 @@ def _referee_args(entry) -> list:
 
 
 class Referee:
-    """`lab-nav-server` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the generated host file."""
+    """`lab-nav-server` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the host service's own address."""
 
     def __init__(self, ready_s: float = 120.0, host_url: str | None = None):
         """`host_url`: this service's own URL, which the referee asks to restart the simulator when it is placed (`--host-service`); the service sets

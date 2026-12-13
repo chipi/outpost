@@ -1,7 +1,7 @@
 """Does the walker sidestep? (the sideways track's S1, docs/wip/LEARNING-ARC-PLAN.md). The navigator has never sent `vy`
 (`duck_walk.py` sends `"vy": 0.0`); this sends it straight to robotd and reads the simulator's truth.
 
-    scripts/sim-lock -- robots/duck/.venv/bin/python robots/duck/sim/probes/sideways.py [seconds] [walking]
+    outpost-host lock -- robots/duck/.venv/bin/python robots/duck/sim/probes/sideways.py [seconds] [walking]
 
 Every leg starts from a fresh reset (the duck standing at the scene's start), because consecutive legs walked the duck into the
 apartment's furniture and it fell (2026-12-01, the first `walking` run). Each leg reports the truth displacement across and along
@@ -28,7 +28,7 @@ if walking:
     LEGS = [(0.2, 0.0)] + [(0.2, s * v) for v in (0.05, 0.1, 0.12) for s in (1, -1)] + [(0.2, 0.0), (0.2, 0.0)]
 else:
     LEGS = [(0.2, 0.0)] + [(0.0, s * v) for v in (0.05, 0.1, 0.2, 0.3) for s in (1, -1)]
-host = outpost_host.load()
+host = outpost_host.running()
 
 
 def leg(vx, vy):

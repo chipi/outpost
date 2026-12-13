@@ -3,7 +3,7 @@ RFC-0002 phase 5's first comparison: the commanded/measured speed gain; also the
 THIS ONE MOVES THE ROBOT, so it goes only through the gate, with a lease, and it refuses a robot that is not the simulator unless you say
 `--real`:
 
-    lab-measure-walk --speeds 0.2,0.3                                                  # the simulator: the host file's gate socket
+    lab-measure-walk --speeds 0.2,0.3                                                  # the simulator: the gate socket of the one that is up (host service)
     lab-measure-walk --real --interactive --gate ~/.cache/duck-real/duck-gate.sock     # the real duck, through lab-gate on lab-link's forward
 
 Each leg: hold still 1 s, walk straight at the asked speed for --ramp-s (getting up to speed) and then --seconds (measured), hold still
@@ -21,7 +21,7 @@ Safety, all of it the gate's and this script's, nothing of the robot's own:
   and this script stops with "lease ended".
 - speeds above 0.4 m/s are refused, and each leg is --seconds + --ramp-s + 2.5 s long: at 0.3 m/s and 4 s, about 1.8 m of floor in front
   of the duck, clear and flat, nothing it could drop from. A leg stops the robot first on any error and on Ctrl-C.
-- not the simulator without `--real`: the simulator is a host file with a truth port and this gate's socket among its sockets. Anything
+- not the simulator without `--real`: the simulator is a host the service describes, with a truth port and this gate's socket among its sockets. Anything
   else, the real duck's forward included, is refused with no connection made. Lowest speed first (profile `locomotion.slowest_mps`).
 - not verified on the real duck: the real robotd's answer to a second connection beside this one, and its deadman (0.5 s) if the link
   drops mid-leg: the script's own stop would not get through."""
@@ -71,7 +71,7 @@ def parse_speeds(text: str) -> list:
 def check_target(gate: Path, host, real: bool) -> None:
     """The refusal that comes before any connection: a robot that is not the simulator, without --real."""
     if not real and not is_simulator(gate, host):
-        raise Refused(f"{gate} is not the simulator's gate (no simulator host file names it): this moves a robot, so it needs --real. "
+        raise Refused(f"{gate} is not the simulator's gate (no running simulator host names it): this moves a robot, so it needs --real. "
                       f"Real duck: floor clear for 2 m ahead, nothing to drop from, someone with a hand on STOP")
 
 
@@ -220,7 +220,7 @@ class State:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--gate", type=Path, help="the gate's socket (default: the simulator host file's)")
+    ap.add_argument("--gate", type=Path, help="the gate's socket (default: the simulator that is up, from the host service)")
     ap.add_argument("--real", action="store_true", help="the robot is not the simulator: required for the real duck, nothing else")
     ap.add_argument("--speeds", default="0.2,0.3", help="forward m/s, one leg each, comma separated (default 0.2,0.3)")
     ap.add_argument("--seconds", type=float, default=4.0, help="the measured part of a leg")
@@ -230,12 +230,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     speeds = parse_speeds(a.speeds)
     try:
-        host = outpost_host.load()
+        host = outpost_host.running()
     except outpost_host.HostError:
         host = None
     gate = a.gate or (outpost_host.socket(host, "gate") if host is not None else None)
     if gate is None:
-        raise Refused("no --gate, and no host file naming a gate socket: say which gate's socket to walk through")
+        raise Refused("no --gate, and no simulator up with a gate socket: say which gate's socket to walk through")
     if not Path(gate).exists():
         raise Refused(f"no socket {gate}: start lab-gate (and lab-link for the real duck) first")
     check_target(gate, host, a.real)

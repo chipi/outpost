@@ -23,10 +23,10 @@ BEARINGS = (0, 45, 90, 120, -90)          # degrees from the heading, left posit
 TRIALS = 1
 
 for scene_id in sys.argv[1:]:
-    outpost_host.reset(outpost_host.load(), str(world_file(outpost_host.load(), scene_id)))
+    outpost_host.reset(outpost_host.running(), str(world_file(outpost_host.running(), scene_id)))
     try:
-        nav = Navigator(**host_links(outpost_host.load()), calibration="sim")
-        truth = outpost_host.truth_reader(outpost_host.load())
+        nav = Navigator(**host_links(outpost_host.running()), calibration="sim")
+        truth = outpost_host.truth_reader(outpost_host.running())
         time.sleep(3.0)
         for _ in range(30):                      # the localizer has no pose before mapd's first fix
             if nav.fix() and nav.loc.pose() is not None:
@@ -47,4 +47,4 @@ for scene_id in sys.argv[1:]:
             nav.close()
         except Exception:  # noqa: BLE001
             pass
-        outpost_host.down(outpost_host.load(), str(world_file(outpost_host.load(), scene_id)))
+        outpost_host.down(outpost_host.running(), str(world_file(outpost_host.running(), scene_id)))

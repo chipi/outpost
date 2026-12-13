@@ -1,16 +1,18 @@
-"""The host file (RFC-0021 §3): what one machine that runs Pollen's simulator provides, so nothing of this machine is a
-default in the navigator. One JSON file per machine, written once (`outpost-host init`, or the setup script):
+"""The simulator host's description (RFC-0021 §3): what one running simulator provides, so nothing of this machine is a default in the navigator. There is no
+host file (ADR-0041 decision 9, W3): the host service builds the description from the installation's `environments` entry and `simulators` (outpost_host.drivers)
+and gives it out as `host_json` in `/environments`; `parse` reads one into a Host, and `outpost_host.running` asks the service for the one that is up. The
+description, as the service gives it for the duck:
 
     {"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a",
      "pollen": {"microduck": "/work/pollen/microduck", "microduck_rl": "/work/pollen/microduck_rl"},
-     "state": "~/.cache/duck-sim", "truth_port": 7801, "cargo_bin": "~/.cargo/bin"}
+     "state": "~/.local/state/outpost/host/duck-pollen/sim", "truth_port": 7801, "cargo_bin": "~/.cargo/bin"}
 
 `state` is duck-sim's own folder: the robot's sockets are `<robot>.sock`, `<robot>-tof.sock`, `<robot>-map.sock`,
 the gate's `<robot>-gate.sock` and the camera's `<robot>-camera.sock` there, unless `sockets` names one (keys robot, depth,
 map, gate, camera; the camera is served by the runner, RFC-0021 step 6). `truth_port` is the
 body server's (the evaluator's only); null on a host with no truth (the real duck behind its forwarded sockets).
 
-The host file above is the duck's (`pollen-duck-sim`). Its `kind` picks the reader (kinds.KINDS); the LEGO robots' kind, `mujoco` (a robot's own
+The description above is the duck's (`pollen-duck-sim`). Its `kind` picks the reader (kinds.KINDS); the LEGO robots' kind, `mujoco` (a robot's own
 gate program on MuJoCo, no Pollen keys; ADR-0040 decision 10, RFC-0037, ADR-0039), is read into a MujocoHost (its parse refuses a host when
 MuJoCo does not import in nxt-web's venv). `gate_program` names which program is the robot's gate: `nxt-web` (the NXT's: nxt-web run with
 --sim) or `ev3-gate` (the EV3's: its gate program on a simulated brick, apps/ev3-gate/ev3_sim.py):
@@ -18,10 +20,6 @@ MuJoCo does not import in nxt-web's venv). `gate_program` names which program is
     {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": "~/.cache/nxt-sim", "gate_program": "nxt-web",
      "gate": "127.0.0.1:8001", "truth_port": 8000, "project": "/work/robotics-lab/apps/nxt-web",
      "scene": "scenes/apartment/scene.json", "start": [0, 0, 0]}
-
-    {"host": 1, "kind": "mujoco", "robot": "ev3-mj-1", "state": "~/.cache/ev3-sim", "gate_program": "ev3-gate",
-     "gate": "127.0.0.1:8101", "truth_port": 8100, "project": "/work/robotics-lab/apps/nxt-web",
-     "scene": "scenes/apartment/scene.json", "start": [0, 2, 1.5708]}
 
 `gate` is the host:port the gate listens on, where Mission Control reaches the robot (RFC-0033 gap 4). `truth_port` is the HTTP port of the
 simulator's truth (`GET /api/sim/truth` and `/api/sim/geometry`, read-only, on the gate's host; never the gate's port, ADR-0040 decisions 8 and
@@ -44,15 +42,10 @@ it (ADR-0022).
 
     "connector": {"sprocket_diameter_m": 0.0382, "track_width_m": 0.1599}
 
-The kinds `nxt-mujoco-sim` and `ev3-mujoco-sim` this replaced are refused, naming `mujoco`; recorded runs keep the kind they were made with.
-
-Where it is read from: `--host` where a command takes one, else $ROBOTICS_LAB_HOST, else
-~/.config/outpost/host.json. A missing or wrong file is an error that says which file and why; there is no
-fallback to this workstation's paths."""
+The kinds `nxt-mujoco-sim` and `ev3-mujoco-sim` this replaced are refused, naming `mujoco`; recorded runs keep the kind they were made with."""
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import urllib.parse
@@ -60,8 +53,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 VERSION = 1
-ENV = "ROBOTICS_LAB_HOST"
-DEFAULT = Path("~/.config/outpost/host.json")
 SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock", "map": "{robot}-map.sock", "gate": "{robot}-gate.sock",
            "camera": "{robot}-camera.sock"}
 SOCKET_NAMES = tuple(SOCKETS)
@@ -74,7 +65,7 @@ CONNECTOR_SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock"}      
 
 
 class HostError(ValueError):
-    """The host file is missing or does not describe a host."""
+    """A simulator host description is wrong."""
 
 
 def _path(v) -> Path:
@@ -172,15 +163,8 @@ class MujocoHost:
         return d
 
 
-def where(path: str | Path | None = None) -> Path:
-    """The host file this process reads: the one given, else $ROBOTICS_LAB_HOST, else the default."""
-    if path:
-        return _path(path)
-    return _path(os.environ.get(ENV) or DEFAULT)
-
-
 def parse(d: dict, source: Path):
-    """The host a file describes: its `kind` picks the reader (kinds.KINDS), which knows that kind's keys."""
+    """The host a description (`host_json`) gives: its `kind` picks the reader (kinds.KINDS), which knows that kind's keys."""
     from outpost_host.kinds import KINDS     # kinds imports this module: the table is read when a file is, not at import
 
     if not isinstance(d, dict):
@@ -300,18 +284,3 @@ def parse_duck(d: dict, source: Path) -> Host:
     sockets = {k: _path(named[k]) if k in named else state / pattern.format(robot=robot) for k, pattern in SOCKETS.items()}
     return Host(source, d["kind"], robot, _path(pollen["microduck"]), _path(pollen["microduck_rl"]), state, port,
                 _path(d["cargo_bin"]), sockets)
-
-
-def load(path: str | Path | None = None):
-    """The host this process runs on (see `where`). Raises HostError when the file is missing or wrong."""
-    p = where(path)
-    try:
-        text = p.read_text()
-    except FileNotFoundError:
-        raise HostError(f"{p}: no host file. Write one for this machine: outpost-host init (RFC-0021 §4), "
-                        f"or point ${ENV} at one") from None
-    try:
-        d = json.loads(text)
-    except json.JSONDecodeError as e:
-        raise HostError(f"{p}: not JSON ({e})") from None
-    return parse(d, p)

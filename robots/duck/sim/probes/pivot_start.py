@@ -21,14 +21,14 @@ LOCO = PROFILE.locomotion
 from duck.nav.run import Navigator, host_links
 
 scene_id, side, tries = sys.argv[1], sys.argv[2], int(sys.argv[3])
-scene_xml = world_file(outpost_host.load(), scene_id)
+scene_xml = world_file(outpost_host.running(), scene_id)
 sign = 1.0 if side == "left" else -1.0
 for vx in [float(v) for v in sys.argv[4:]]:
     for k in range(tries):
-        outpost_host.reset(outpost_host.load(), str(scene_xml))
+        outpost_host.reset(outpost_host.running(), str(scene_xml))
         try:
-            nav = Navigator(**host_links(outpost_host.load()), calibration="sim")
-            truth = outpost_host.truth_reader(outpost_host.load())
+            nav = Navigator(**host_links(outpost_host.running()), calibration="sim")
+            truth = outpost_host.truth_reader(outpost_host.running())
             time.sleep(3.0)
             x0, y0, a0 = truth.pose()
             target = [(math.cos(a0 + sign * 2.5), math.sin(a0 + sign * 2.5))]     # a point behind, to the given side: a pivot
@@ -45,4 +45,4 @@ for vx in [float(v) for v in sys.argv[4:]]:
             print(f"vx {vx:+.3f} try {k + 1}: turned {math.degrees(turned):+5.0f} deg in 6 s, moved {math.hypot(x - x0, y - y0):.3f} m",
                   flush=True)
         finally:
-            outpost_host.down(outpost_host.load())
+            outpost_host.down(outpost_host.running())

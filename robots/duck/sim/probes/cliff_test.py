@@ -31,8 +31,8 @@ def edge_distance(p):
 RUNS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "runs")     # robots/duck/runs, wherever this is run from
 os.makedirs(RUNS, exist_ok=True)
 LOG = os.path.join(RUNS, "cliff-test.jsonl")
-nav = Navigator(**host_links(outpost_host.load()), log=LOG)
-truth = outpost_host.truth_reader(outpost_host.load())
+nav = Navigator(**host_links(outpost_host.running()), log=LOG)
+truth = outpost_host.truth_reader(outpost_host.running())
 closest = [9.0]
 
 

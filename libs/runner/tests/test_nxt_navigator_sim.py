@@ -36,12 +36,11 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import hostservice
 import outpost_host
 from outpost_runner import guard as truthguard
 from outpost_runner import robots as lab_robots
@@ -113,43 +112,6 @@ def rpc(address: str, method: str, params=None, timeout=30.0):
     return reply.get("result", reply.get("error"))
 
 
-def host_service_standin(robot: str, place) -> tuple:
-    """What the referee asks for a placement (`outpost-host serve`'s POST /place and GET /status), standing in for it in this hand-assembled stack (the referee test keeps one for the placement it asks for):
-    `place(start)` restarts the simulator at `start` (this test's own reset), in a thread, as the service does."""
-    state = {"state": "up"}
-
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-        def _send(self, status, body):
-            raw = json.dumps(body).encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def do_GET(self):
-            self._send(200, {"robots": {robot: dict(state)}})
-
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-
-            def work():
-                try:
-                    place(tuple(body["start"]))
-                    state.update(state="up", reason=None)
-                except Exception as exc:        # noqa: BLE001 - what the service's status says of a restart that failed
-                    state.update(state="failed", reason=f"{type(exc).__name__}: {exc}")
-            state["state"] = "placing"
-            threading.Thread(target=work, daemon=True).start()
-            self._send(202, {"ok": True, "state": "placing"})
-
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
-
-
 def jsonl(path: Path) -> list:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
 
@@ -186,27 +148,30 @@ def prove(engine: str) -> None:
     os.environ.update(NXT_LAB_DATA=str(tmp / "nxt-data"), OBSERVATORY_DATA=str(obs))
     diameter, width = GEOMETRY[engine]
 
-    def host_for(start: tuple):
-        file = tmp / f"host-{round(start[0] * 10)}-{round(start[1] * 10)}.json"
-        file.write_text(json.dumps({"host": 1, "kind": kind, "robot": "nxt-t", "state": str(tmp / "sim-state"),
-                                    "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT),
-                                    "scene": str(SCENE_FILE), "start": list(start), "params": None,
-                                    "connector": {"sprocket_diameter_m": diameter, "track_width_m": width}}))
-        return file, outpost_host.load(file)
+    def description_for(start: tuple) -> dict:
+        return {"host": 1, "kind": kind, "robot": "nxt-t", "state": str(tmp / "sim-state"),
+                "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT),
+                "scene": str(SCENE_FILE), "start": list(start), "params": None,
+                "connector": {"sprocket_diameter_m": diameter, "track_width_m": width}}
 
     def truth() -> tuple:
         with urllib.request.urlopen(f"http://127.0.0.1:{truth_port}/api/sim/truth", timeout=5) as r:
             return tuple(json.loads(r.read())["pose"])
 
+    def restart(start: tuple) -> None:
+        current["description"] = description_for(start)
+        current["host"] = outpost_host.parse(current["description"], tmp / "host-source")
+        outpost_host.reset(current["host"])
+
     runner = standin = None
+    current: dict = {}
     try:
-        file_a, host_a = host_for(SCENE_RUN["start"])
-        outpost_host.reset(host_a)
-        env = dict(os.environ, ROBOTICS_LAB_HOST=str(file_a), OUTPOST_INSTALLATION=str(installed))
+        restart(SCENE_RUN["start"])
+        env = dict(os.environ, OUTPOST_INSTALLATION=str(installed))
         log = open(tmp / "runner.log", "w")
-        standin, standin_url = host_service_standin("nxt-shooterbot", lambda start: outpost_host.reset(host_for(start)[1]))
+        standin, standin_url = hostservice.serve("nxt-shooterbot", "mujoco", lambda: current["description"], place=restart)
         runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--listen", nav_address, "--data", str(obs),
-                                   "--out", str(tmp / "nav"), "--scene", "apartment", "--host", str(file_a), "--host-service", standin_url], env=env, stdout=log, stderr=subprocess.STDOUT)
+                                   "--out", str(tmp / "nav"), "--scene", "apartment", "--host-service", standin_url], env=env, stdout=log, stderr=subprocess.STDOUT)
         up = None
         end = time.monotonic() + 90
         while time.monotonic() < end and runner.poll() is None and up is None:
@@ -329,8 +294,7 @@ def prove(engine: str) -> None:
               rpc(nav_address, "runner.status")["goals"] == before_goals and math.dist(t1[:2], t2[:2]) < 0.02, (rpc(nav_address, "runner.status")["goals"], t1, t2))
 
         # ---- 2. a prior map ---------------------------------------------------------------------------------------------------------------------
-        file_b, host_b = host_for(PRIOR_RUN["start"])
-        outpost_host.reset(host_b)
+        restart(PRIOR_RUN["start"])
         t0 = wait_for(lambda: truth(), 30)
         check(f"{engine}: the simulator stands at the prior-map run's start (-0.4, 2.3) facing north (a new nxt-web at that pose)",
               t0 and math.dist(t0[:2], PRIOR_RUN["start"][:2]) < 0.05, t0)
@@ -360,7 +324,7 @@ def prove(engine: str) -> None:
                 runner.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 runner.kill()
-        for h in (locals().get("host_b"), locals().get("host_a")):
+        for h in (current.get("host"),):         # the restarts share one state folder: the last one's host stops the simulator
             if h is not None:
                 try:
                     outpost_host.down(h)

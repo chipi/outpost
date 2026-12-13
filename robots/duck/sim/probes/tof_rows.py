@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 from navcore.client import StateStream  # noqa: E402
 import outpost_host  # noqa: E402
 
-host = outpost_host.load()
+host = outpost_host.running()
 
 n = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 20
 out = sys.argv[sys.argv.index("--json") + 1] if "--json" in sys.argv else None

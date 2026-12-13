@@ -19,7 +19,7 @@ Starting a batch is a simulator job: do `sim-run` first (lock, patch, scratch in
    An existing one: `/work/robotics-evals/data/datasets/avoidance_v1.json` (30 items: 6 challenges x seeds 1-5, sensor seed = scene seed).
    A set is frozen when its file hashes are in the dataset; never edit one, make `_v2`.
 2. **One batch per arm, the same seeds and the same sensor.** Per challenge `N`:
-   `scripts/sim-lock -- uv run lab-challenge N --runs 5 --seed 1 --depth-impairment 1 --miniview-data <scratch data> --out <arm folder>`
+   `outpost-host lock -- uv run lab-challenge N --runs 5 --seed 1 --depth-impairment 1 --miniview-data <scratch data> --out <arm folder>`
    (run i uses seed + i, and sensor seed 1 + i). The second arm changes one thing only: `--local-controller learned --model PATH`
    (in the working tree of libs/runner, not yet committed when this was written; check `lab-challenge --help`). Commit first: a run from a
    dirty tree records `-dirty` in its build, and eval-harness refuses it later.

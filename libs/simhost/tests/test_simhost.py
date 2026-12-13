@@ -1,10 +1,7 @@
-"""The host file and the host's reset (RFC-0021 §5 step 1): a host file read, refused when wrong, never defaulted to this
-workstation; the sockets it names; `outpost-host init` and `show`; the reset's refusal of a duck-sim that asks sudo. No
-simulator. Run: cd robots/duck && uv run python tests/test_simhost.py"""
+"""The simulator host's description (RFC-0021 §5 step 1): a description read, refused when wrong, never defaulted to this workstation; the sockets it names; the
+reset's refusal of a duck-sim that asks sudo; the kinds' resets. No simulator. Run: cd libs/simhost && uv run python tests/test_simhost.py"""
 
 import atexit
-import contextlib
-import io
 import json
 import os
 import shutil
@@ -13,7 +10,6 @@ import tempfile
 from pathlib import Path
 
 import outpost_host
-from outpost_host import cli
 from outpost_host.host import HostError
 
 failures = []
@@ -32,21 +28,25 @@ GOOD = {"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a",
         "state": str(tmp / "state"), "truth_port": 7801, "cargo_bin": "~/.cargo/bin"}
 
 
-def write(d, name="host.json") -> Path:
+def write(d, name="host-source") -> Path:
     p = tmp / name
     p.write_text(json.dumps(d))
     return p
 
 
+def load(path):
+    """What the host service's `host_json` is to a caller: a description read by the library's own reader (the file is only this test's way to hold one)."""
+    return outpost_host.parse(json.loads(Path(path).read_text()), Path(path))
+
+
 def refused(d) -> str:
     try:
-        outpost_host.load(write(d, "bad.json"))
+        load(write(d, "bad.json"))
     except HostError as e:
         return str(e)
     return ""
 
-
-h = outpost_host.load(write(GOOD))
+h = load(write(GOOD))
 check("the sockets are duck-sim's, in the state folder, by the robot's name",
       h.sockets == {"robot": tmp / "state/duck-a.sock", "depth": tmp / "state/duck-a-tof.sock",
                     "map": tmp / "state/duck-a-map.sock", "gate": tmp / "state/duck-a-gate.sock",
@@ -54,7 +54,7 @@ check("the sockets are duck-sim's, in the state folder, by the robot's name",
 check("the scenarios and Pollen's scene folder come from the host",
       h.scenarios == tmp / "state/scenarios" and h.scene_dir == tmp / "rl/src/mjlab_microduck/robot/microduck")
 check("~ in a path is this user's home", h.cargo_bin == Path(os.path.expanduser("~/.cargo/bin")), h.cargo_bin)
-named = outpost_host.load(write({**GOOD, "sockets": {"robot": "/fwd/duck.sock"}, "truth_port": None}, "named.json"))
+named = load(write({**GOOD, "sockets": {"robot": "/fwd/duck.sock"}, "truth_port": None}, "named.json"))
 check("a socket the file names is used, the others stay duck-sim's",
       named.sockets["robot"] == Path("/fwd/duck.sock") and named.sockets["map"] == tmp / "state/duck-a-map.sock")
 check("a host with no truth says so (null port)", named.truth_port is None)
@@ -71,43 +71,14 @@ for why, d, says in [("an unknown key", {**GOOD, "data": "/x"}, "unknown keys"),
     msg = refused(d)
     check(f"refused: {why}, the reason named with the file", says in msg and "bad.json" in msg, msg)
 
-os.environ.pop(outpost_host.ENV, None)
-missing = tmp / "none" / "host.json"
+
 try:
-    outpost_host.load(missing)
+    outpost_host.running(url="http://127.0.0.1:1")
     msg = ""
 except HostError as e:
     msg = str(e)
-check("a missing host file is an error that names the file and `outpost-host init` (no fallback)",
-      str(missing) in msg and "outpost-host init" in msg, msg)
-os.environ[outpost_host.ENV] = str(write(GOOD, "from-env.json"))
-check("$ROBOTICS_LAB_HOST is read when no file is given", outpost_host.where() == tmp / "from-env.json")
-check("a file given wins over $ROBOTICS_LAB_HOST", outpost_host.where(tmp / "host.json") == tmp / "host.json")
-os.environ.pop(outpost_host.ENV)
-check("else the default under ~/.config", outpost_host.where() == Path(os.path.expanduser("~/.config/outpost/host.json")))
+check("no host file to fall back on: with no service answering, the host is an error that says the service did not answer", "unreachable" in msg and "127.0.0.1:1" in msg, msg)
 
-out = tmp / "init" / "host.json"
-with contextlib.redirect_stdout(io.StringIO()):
-    code = cli.main(["--host", str(out), "init", "--microduck", "/p/microduck", "--microduck-rl", "/p/rl"])
-check("outpost-host init writes a host file that loads", code == 0 and outpost_host.load(out).microduck == Path("/p/microduck"))
-err = io.StringIO()
-with contextlib.redirect_stderr(err):
-    code = cli.main(["--host", str(out), "init", "--microduck", "/q", "--microduck-rl", "/q"])
-check("outpost-host init does not replace a host file without --force",
-      code == 1 and outpost_host.load(out).microduck == Path("/p/microduck"), err.getvalue())
-with contextlib.redirect_stdout(io.StringIO()):
-    code = cli.main(["--host", str(out), "init", "--microduck", "/q", "--microduck-rl", "/q", "--truth-port", "0", "--force"])
-check("--force replaces it; --truth-port 0 is a host with no truth",
-      code == 0 and outpost_host.load(out).microduck == Path("/q") and outpost_host.load(out).truth_port is None)
-shown = io.StringIO()
-with contextlib.redirect_stdout(shown):
-    code = cli.main(["--host", str(out), "show"])
-check("simhost show prints the file read and its sockets", code == 0 and str(out) in shown.getvalue()
-      and "duck-a-map.sock" in shown.getvalue(), shown.getvalue()[:200])
-err = io.StringIO()
-with contextlib.redirect_stderr(err):
-    code = cli.main(["--host", str(missing), "show"])
-check("a command with no host file exits 2 and says why", code == 2 and "no host file" in err.getvalue(), err.getvalue())
 
 # The host's reset never calls a duck-sim that asks sudo with no terminal (docs/wip/DUCK-SIM-FOR-AGENTS.md).
 (tmp / "microduck" / "scripts").mkdir(parents=True)
@@ -310,7 +281,7 @@ _stub.mkdir(parents=True)
 
 NXT = {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "nxt-state"), "gate_program": "nxt-web", "gate": "127.0.0.1:8124",
        "truth_port": 8123, "project": str(tmp / "nxt-web"), "scene": str(tmp / "scene.json"), "start": [0.5, -1, 1.5], "params": None}
-nh = outpost_host.load(write(NXT, "nxt.json"))
+nh = load(write(NXT, "nxt.json"))
 check("an nxt host file loads as a MujocoHost, the kind kept, the nxt-web program found in the project's venv",
       isinstance(nh, outpost_host.MujocoHost) and nh.kind == "mujoco" and nh.gate_program == "nxt-web" and nh.program == tmp / "nxt-web" / ".venv" / "bin" / "nxt-web"
       and nh.model is None and nh.start == (0.5, -1.0, 1.5) and nh.scene == tmp / "scene.json" and nh.params is None, nh)
@@ -869,10 +840,6 @@ try:
 except RuntimeError as e:
     msg = str(e)
 check("no nxt-web installed in the project says which folder to `uv sync`", "uv sync" in msg and str(proj) in msg, msg)
-shown = io.StringIO()
-with contextlib.redirect_stdout(shown):
-    code = cli.main(["--host", str(write(NXT, "nxt.json")), "show"])
-check("simhost show prints an nxt host", code == 0 and '"gate_program"' in shown.getvalue(), shown.getvalue()[:200])
 
 # ---- the host kind mujoco, gate_program ev3-gate (LEGO-V1 step 2): the EV3's gate on a simulated brick (ev3_sim.py), a restart, a truth on a port of its own ------
 

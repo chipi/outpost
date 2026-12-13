@@ -8,7 +8,7 @@ import time
 
 import outpost_host  # noqa: E402
 
-HOST = outpost_host.load()      # the host's truth port and sockets (RFC-0021)
+HOST = outpost_host.running()      # the host's truth port and sockets (RFC-0021)
 
 kick, hold = float(sys.argv[1]), float(sys.argv[2])
 body = socket.create_connection(outpost_host.truth_address(HOST)).makefile("rw")

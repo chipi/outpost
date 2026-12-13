@@ -192,7 +192,7 @@ check("layout: the floors as floor_* (the evaluation leaves them out of contacts
       sum(g["name"].startswith("floor_") for g in lay["geoms"]) == len(sc.floors) and len(lay["geoms"]) == len(sc.floors) + len(sc.boxes))
 with tempfile.TemporaryDirectory() as tmp:
     host = outpost_host.parse({"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": str(Path(tmp) / "md"), "microduck_rl": str(Path(tmp) / "rl")},
-                          "state": str(Path(tmp) / "state"), "truth_port": None, "cargo_bin": "~/.cargo/bin"}, Path(tmp) / "host.json")
+                          "state": str(Path(tmp) / "state"), "truth_port": None, "cargo_bin": "~/.cargo/bin"}, Path(tmp) / "host-source")
     up = Path(tmp) / "rl" / "src" / "mjlab_microduck" / "robot" / "microduck"       # where the host looks for Pollen's scene folder
     (up / "assets").mkdir(parents=True)
     source = ('<mujoco model="scene">\n    <include file="robot_groundcontact_backlash.xml" />\n    <worldbody>\n'

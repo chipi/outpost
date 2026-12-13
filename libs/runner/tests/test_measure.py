@@ -204,7 +204,7 @@ check("speeds parse", measure_walk.parse_speeds("0.2, 0.3") == [0.2, 0.3])
 sim_host = type("H", (), {"kind": "pollen-duck-sim", "truth_port": 7801, "sockets": {"gate": Path("/g/sim-gate.sock"), "robot": Path("/g/sim.sock")}})()
 check("the simulator is a host with a truth whose sockets name this gate",
       measure_walk.is_simulator(Path("/g/sim-gate.sock"), sim_host) and not measure_walk.is_simulator(Path("/g/other.sock"), sim_host))
-check("no host file: nothing is the simulator", not measure_walk.is_simulator(Path("/g/sim-gate.sock"), None))
+check("no simulator up: nothing is the simulator", not measure_walk.is_simulator(Path("/g/sim-gate.sock"), None))
 check("a host with no truth is not a simulator", not measure_walk.is_simulator(Path("/g/sim-gate.sock"), type("H", (), {"kind": "pollen-duck-sim", "truth_port": None, "sockets": {"gate": Path("/g/sim-gate.sock")}})()))
 
 
@@ -347,8 +347,8 @@ class FakeGate:
 
 
 def run_main(argv, host=None):
-    real_load = outpost_host.load
-    outpost_host.load = (lambda *a, **k: host) if host is not None else (lambda *a, **k: (_ for _ in ()).throw(outpost_host.HostError("no host file")))
+    real_load = outpost_host.running
+    outpost_host.running = (lambda *a, **k: host) if host is not None else (lambda *a, **k: (_ for _ in ()).throw(outpost_host.HostError("no simulator up")))
     out, err = io.StringIO(), io.StringIO()
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -357,12 +357,12 @@ def run_main(argv, host=None):
             except SystemExit as exc:
                 return exc.code, out.getvalue(), err.getvalue()
     finally:
-        outpost_host.load = real_load
+        outpost_host.running = real_load
 
 
 gate = FakeGate(tmp / "duck-gate.sock")
 code, out, err = run_main(["--gate", str(tmp / "duck-gate.sock"), "--speeds", "0.3"])
-check("must fail: a gate the host file does not name is refused without --real, and no connection was made (the robot was never spoken to)",
+check("must fail: a gate no running simulator names is refused without --real, and no connection was made (the robot was never spoken to)",
       isinstance(code, str) and "--real" in code and gate.connections == 0 and gate.log == [], (code, gate.connections, gate.log))
 code, out, err = run_main(["--gate", str(tmp / "duck-gate.sock"), "--speeds", "0.9", "--real"])
 check("must fail: 0.9 m/s is refused even with --real, before any connection", isinstance(code, str) and "0.4" in code and gate.connections == 0, code)

@@ -14,7 +14,7 @@ it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.
 stays `up` until it is done). `scene` is the scene's own JSON by content (the service writes the world file under the entry's folder) or the path of
 a scene file; `profile_version` a stored version of the robot's profile (the connector is started with it); `referee: false` brings up the
 simulator, the gate and the connector without a referee (the challenge course is its own). One operation at a time takes the machine's simulator
-lock (outpost_host.lock): the service is one holder of it beside `scripts/sim-lock` and the library's own reset.
+lock (outpost_host.lock): the service is one holder of it beside ``outpost-host lock`` and the library's own reset.
 
 Reach: bound to loopback by default. Bound beyond it, the service refuses to start without $OUTPOST_HOST_TOKEN, and `up`, `down` and `place` need
 `Authorization: Bearer <token>`; `environments` and `status` stay open. A token that is set is also required on loopback. The gate, the connector's
@@ -63,7 +63,7 @@ class Job:
     environment: str
     entry: object                       # runfile.installation.Environment
     installation: object                # runfile.installation.Installation
-    state: Path                         # this entry's own folder: pid files, logs, sockets, the generated host file
+    state: Path                         # this entry's own folder: pid files, logs, sockets
     scene: Path | str | None = None     # the scene file (a path), or a simulator's own scene name
     spawn: tuple | None = None
     profile_version: int | None = None

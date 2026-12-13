@@ -1,7 +1,7 @@
 """The runner's side of the payload (RFC-0021 §3, step 2): the navigator started as its own process with only the robot's
 connections (the robot's registered PAYLOAD: duck.payload for the duck), driven over its contract, and its run copied
 into the official one with the truth put in (runfile.truthcopy) while it runs. The runner keeps what the payload never
-gets: the host file, the truth, the evaluator.
+gets: the simulator host, the truth, the evaluator.
 
     with Remote(host, run_out, scene_id, name, data, key, truth_log) as nav:     # nav.go_to, nav.loc.pose(), nav.record
         ...
@@ -142,10 +142,10 @@ def impairment_in_force(variant: str, seed: int | None, profile=None) -> dict | 
 
 
 PROC = Path("/proc")       # where a process's sockets are read, when the host has it (a test points it elsewhere)
-# what a navigator's process does not inherit: the host file (it gets the sockets) and the installation file (it gets its profile
+# what a navigator's process does not inherit: the simulator host (it gets the sockets) and the installation file (it gets its profile
 # as an argument and never reads this machine's installation: the operator's decision i)
 # nor the truth port's token (the referee's alone, ADR-0022) nor the host service's (a navigator must not be able to up, down or place)
-NOT_INHERITED = ("ROBOTICS_LAB_HOST", "OUTPOST_INSTALLATION", "OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN")
+NOT_INHERITED = ("OUTPOST_INSTALLATION", "OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN")
 
 
 def navigator_env() -> dict:
@@ -223,7 +223,7 @@ def evaluator_layout(scene_file: Path | None, data: Path) -> dict | None:
 
 def evaluator_truth(host, unenforced=()) -> dict:
     """What a run records about the truth it was evaluated by, beside evaluator_profile and evaluator_scene: whether the host had any
-    (outpost_host.has_truth; a host file with `truth_port: null` has none), why not, and the truth guardrails the goal asked for that
+    (outpost_host.has_truth; a host with `truth_port: null` has none), why not, and the truth guardrails the goal asked for that
     no one checked."""
     has = outpost_host.has_truth(host)
     return {"available": has, "reason": None if has else f"the host reads no truth ({host.source})", "unenforced": list(unenforced)}

@@ -69,7 +69,7 @@ def sim_dir(name: str | None = None) -> Path:
 
 def gate_socket(host, name: str | None = None) -> Path:
     """The robot's gate socket, from one source (the second review's finding 5): the installation's `robots.<name>.gate` when it
-    names one, which is where Mission Control reads it, else the host file's. lab-gate listens there and lab-nav-server drives through
+    names one, which is where Mission Control reads it, else the running simulator's (the host service's). lab-gate listens there and lab-nav-server drives through
     it, so the gate, the runner and Mission Control meet at one path; a stale second copy can no longer send a STOP elsewhere. A host
     of a kind whose connector is the gate (the NXT's: its `robot` socket serves `gate.*`, RFC-0038 step 10) has that robot socket."""
     from runfile import installation

@@ -212,10 +212,8 @@ fake_kind = Kind(parse=fake_parse, world=fake_world, reset=lambda host, *scene: 
                  checkout=lambda host: None, socket=lambda host, name: SOCKETS.get(name), simulates=lambda host: ("fake-range",))
 KINDS[KIND] = fake_kind
 try:
-    host_file = tmp / "host.json"
-    host_file.write_text(json.dumps({"host": 1, "kind": KIND}))
-    host = outpost_host.load(host_file)
-    check("the kind's own parse reads its host file (no duck key, no nxt key)", isinstance(host, FakeHost) and host.kind == KIND, host)
+    host = outpost_host.parse({"host": 1, "kind": KIND}, tmp / "host-source")
+    check("the kind's own parse reads its host description (no duck key, no nxt key)", isinstance(host, FakeHost) and host.kind == KIND, host)
     check("the kind answers has_truth and truth_address from the table", outpost_host.has_truth(host) is True and outpost_host.truth_address(host) == ("127.0.0.1", 9))
     check("a kind with no checkout names none: the run's build says unknown", outpost_host.checkout(host) is None)
 

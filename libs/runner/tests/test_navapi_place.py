@@ -190,7 +190,7 @@ robots._resolved.clear()
 
 def host(truth=True):
     socks = {"depth": tmp / "d.sock", "map": tmp / "m.sock", "camera": tmp / "c.sock", "gate": tmp / "g.sock"}
-    return types.SimpleNamespace(source=tmp / "host.json", kind="pollen-duck-sim", truth_port=7000 if truth else None, microduck_rl=None, sockets=socks)
+    return types.SimpleNamespace(source=tmp / "host-source", kind="pollen-duck-sim", truth_port=7000 if truth else None, microduck_rl=None, sockets=socks)
 
 
 def runner(name, truth=True, service="http://127.0.0.1:8050"):

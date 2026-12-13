@@ -175,10 +175,10 @@ def main() -> None:
     ap.add_argument("out", type=Path, nargs="?")
     ap.add_argument("--add-frames", nargs=2, type=Path, metavar=("OLD", "NEW"))
     ap.add_argument("--seconds", type=float, default=30.0)
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
-    ap.add_argument("--robot-socket", type=Path, help="robotd's socket (default: the host file's)")
+    ap.add_argument("--host-service", help="the host service's URL (default: the installation's entry for the duck, else http://127.0.0.1:8050): where the simulator that is up is read")
+    ap.add_argument("--robot-socket", type=Path, help="robotd's socket (default: the running simulator's, from the host service)")
     ap.add_argument("--hz", type=int, default=20, help="robotd state rate")
-    ap.add_argument("--body-port", type=int, help="the body server's port (default: the host's truth, from its host file)")
+    ap.add_argument("--body-port", type=int, help="the body server's port (default: the running simulator's truth, from the host service)")
     ap.add_argument("--no-truth", action="store_true", help="a real duck: no simulator to ask")
     args = ap.parse_args()
     if args.add_frames:
@@ -191,7 +191,7 @@ def main() -> None:
     truth = ("127.0.0.1", args.body_port)       # the --body-port flag's: the body server listens on loopback
     if args.robot_socket is None or (args.body_port is None and not args.no_truth):
         import outpost_host
-        sim = outpost_host.load(args.host)
+        sim = outpost_host.running("duck", url=args.host_service)
         args.robot_socket = args.robot_socket or outpost_host.require_socket(sim, "robot")
         if args.body_port is None and not args.no_truth:
             if not outpost_host.has_truth(sim):

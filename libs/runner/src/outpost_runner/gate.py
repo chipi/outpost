@@ -2,7 +2,7 @@
 between our clients (the navigator, Mission Control, a script) and the robot's one connection (RFC-0003 JSON-RPC on a
 unix socket: robotd for the duck).
 
-    lab-gate                      # listen on the host file's gate socket, upstream its robot socket (RFC-0021)
+    lab-gate                      # listen on the simulator's gate socket, upstream its robot socket (RFC-0021)
     lab-gate --listen /tmp/gate.sock --upstream /run/robotd.sock
 
 The robot's own reads, which pass without a lease, are its profile's `control.open_methods` (RFC-0033 gap 5): lab-gate reads them
@@ -428,10 +428,10 @@ class Proxy:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json)")
+    ap.add_argument("--host-service", help="the host service's URL (default: the installation's entry for the robot, else http://127.0.0.1:8050): where the simulator's sockets are read")
     ap.add_argument("--listen", type=Path, help="the gate's socket: what our clients connect to (default: the installation's "
-                    "robots.<robot>.gate, where Mission Control reads it, else the host file's gate)")
-    ap.add_argument("--upstream", type=Path, help="robotd's socket (default: the host file's robot)")
+                    "robots.<robot>.gate, where Mission Control reads it, else the simulator's gate socket from the host service)")
+    ap.add_argument("--upstream", type=Path, help="robotd's socket (default: the simulator's robot socket from the host service)")
     ap.add_argument("--takeover-names", type=Path, help="file of client names that may take the robot from its holder, one per line")
     ap.add_argument("--log", type=Path, help="the gate's jsonl log (RFC-0017 §3.6)")
     ap.add_argument("--lease-s", type=float, default=LEASE_SECONDS, help="the lease: 10 to 30 s (RFC-0017 §3.3)")
@@ -447,7 +447,7 @@ def main() -> None:
     reads = open_methods(robots.get(args.robot).PROFILE)
     if args.listen is None or args.upstream is None:
         import outpost_host
-        sim = outpost_host.load(args.host)
+        sim = outpost_host.running(robots.get(args.robot).NAME, url=args.host_service)
         args.listen = args.listen or robots.gate_socket(sim)
         args.upstream = args.upstream or outpost_host.require_socket(sim, "robot")
     proxy = Proxy(args.listen, args.upstream, takeover_names=load_names(args.takeover_names) if args.takeover_names else (),

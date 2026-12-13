@@ -21,7 +21,7 @@ from pathlib import Path
 
 import outpost_host  # noqa: E402
 
-HOST = outpost_host.load()      # the host's truth port and sockets (RFC-0021)
+HOST = outpost_host.running()      # the host's truth port and sockets (RFC-0021)
 
 
 

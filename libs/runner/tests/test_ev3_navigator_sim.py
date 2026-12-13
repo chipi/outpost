@@ -29,6 +29,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+import hostservice
 import outpost_host
 from outpost_runner import guard as truthguard
 from outpost_runner import robots as lab_robots
@@ -143,12 +144,20 @@ os.environ.update(OBSERVATORY_DATA=str(obs))
 tally: list = []
 
 
-def host_for(start: tuple):
-    file = tmp / f"host-{round(start[0] * 10)}-{round(start[1] * 10)}.json"
-    file.write_text(json.dumps({"host": 1, "kind": "mujoco", "robot": "ev3-t", "state": str(tmp / "sim-state"),
-                                "gate_program": "ev3-gate", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT), "scene": str(SCENE_FILE), "start": list(start),
-                                "connector": {"sprocket_diameter_m": GEOMETRY[0], "track_width_m": GEOMETRY[1]}}))
-    return file, outpost_host.load(file)
+def description_for(start: tuple) -> dict:
+    return {"host": 1, "kind": "mujoco", "robot": "ev3-t", "state": str(tmp / "sim-state"),
+            "gate_program": "ev3-gate", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT), "scene": str(SCENE_FILE),
+            "start": list(start), "connector": {"sprocket_diameter_m": GEOMETRY[0], "track_width_m": GEOMETRY[1]}}
+
+
+current: dict = {}
+
+
+def restart(start: tuple) -> None:
+    """The simulator restarted at `start`, as the host service's place does it: the host it describes afterwards is this one."""
+    current["description"] = description_for(start)
+    current["host"] = outpost_host.parse(current["description"], tmp / "host-source")
+    outpost_host.reset(current["host"])
 
 
 def truth() -> tuple:
@@ -162,14 +171,14 @@ def floor_plan(folder: Path) -> tuple:
     return yaml, gridfile.read(yaml)
 
 
-runner = None
-host_a = host_b = None
+runner = standin = None
 try:
-    file_a, host_a = host_for(SCENE_RUN["start"])
-    outpost_host.reset(host_a)
-    env = dict(os.environ, ROBOTICS_LAB_HOST=str(file_a), OUTPOST_INSTALLATION=str(installed))
+    restart(SCENE_RUN["start"])
+    env = dict(os.environ, OUTPOST_INSTALLATION=str(installed))
+    standin, standin_url = hostservice.serve("ev3-base", "mujoco", lambda: current["description"], place=restart)
     runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "ev3-base", "--listen", nav_address, "--data", str(obs),
-                               "--out", str(tmp / "nav"), "--scene", "apartment", "--host", str(file_a)], env=env, stdout=open(tmp / "runner.log", "w"), stderr=subprocess.STDOUT)
+                               "--out", str(tmp / "nav"), "--scene", "apartment", "--host-service", standin_url], env=env, stdout=open(tmp / "runner.log", "w"),
+                              stderr=subprocess.STDOUT)
     up = None
     end = time.monotonic() + 90
     while time.monotonic() < end and runner.poll() is None and up is None:
@@ -285,8 +294,7 @@ try:
     check(f"... nothing started and nothing moved: the runner counts the same goals ({before_goals}), the robot is where it was (within 2 cm)",
           rpc(nav_address, "runner.status")["goals"] == before_goals and math.dist(t1[:2], truth()[:2]) < 0.02, (rpc(nav_address, "runner.status")["goals"], t1, truth()))
 
-    file_b, host_b = host_for(PRIOR_RUN["start"])
-    outpost_host.reset(host_b)
+    restart(PRIOR_RUN["start"])
     t0 = wait_for(lambda: truth(), 30)
     check("the simulator stands at the prior-map run's start (-0.4, 2.3) facing north (a new gate at that pose)", t0 and math.dist(t0[:2], PRIOR_RUN["start"][:2]) < 0.05, t0)
     yaml, pair = floor_plan(tmp / "floor-plan")
@@ -315,7 +323,10 @@ finally:
             runner.wait(timeout=15)
         except subprocess.TimeoutExpired:
             runner.kill()
-    for h in (host_b, host_a):
+    if standin is not None:
+        standin.shutdown()
+        standin.server_close()
+    for h in (current.get("host"),):         # the restarts share one state folder: the last one's host stops the simulator
         if h is not None:
             try:
                 outpost_host.down(h)

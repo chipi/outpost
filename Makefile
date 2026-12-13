@@ -51,7 +51,7 @@ OBSERVATORY_IMAGE   ?= observatory:ci
 CONTROL_IMAGE       ?= mission-control:ci
 CONTROL_DIR    := apps/mission-control
 # every simulator target runs under this (docs/wip/DUCK-SIM-FOR-AGENTS.md): one simulator job at a time, a human's or an agent's
-SIM_LOCK       := $(abspath scripts/sim-lock)
+SIM_LOCK       := $(abspath libs/simhost)/.venv/bin/outpost-host lock
 CONTROL_PORT   ?= 8060
 CONTROL_STATE  ?= /work/robotics-lab/state/control
 
@@ -91,7 +91,7 @@ duck-sync: ## Create/refresh the duck project's venv from its lock (uv, with its
 # The libraries' own tests (phase 5 step 1, the architecture review of 2026-11-22): each library in its own environment, no robot's
 # package installed, so a library is proven without the duck (test_import: the runner imports with none). Tests of the runner that
 # need a robot (its simulator files, its profile) stay in the duck's.
-LIBS_TESTS := runfile:tests/test_profile_schema.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_truthcopy.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_service.py \
+LIBS_TESTS := runfile:tests/test_profile_schema.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_truthcopy.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_lock_command.py simhost:tests/test_service.py \
               runfile:tests/test_profilestore.py runfile:tests/test_observatory_paths.py gate:tests/test_gate.py gateserver:tests/test_lease.py runner:tests/test_gate_proxy.py \
               runfile:tests/test_profile_terms.py runner:tests/test_profile_source.py runner:tests/test_navapi_notruth.py runner:tests/test_navapi_place.py runfile:tests/test_registration.py runner:tests/test_remote_contract.py runfile:tests/test_stops_before.py runfile:tests/test_store_anomaly.py runfile:tests/test_store_evaluated.py runfile:tests/test_scenefile.py runfile:tests/test_gridfile.py runfile:tests/test_scenemap.py runner:tests/test_import.py runner:tests/test_scenemode.py runner:tests/test_navapi_scene_map.py runner:tests/test_guard_scene_layout.py runner:tests/test_evaluator_layout.py runner:tests/test_contact.py runner:tests/test_proximity_events.py runner:tests/test_run_records.py runner:tests/test_challenge_summary.py runner:tests/test_navapi_calibration.py runner:tests/test_link.py runner:tests/test_navapi_clock.py runner:tests/test_navapi_end.py runner:tests/test_no_navigator.py runner:tests/test_third_kind.py runner:tests/test_measure.py runfile:tests/test_linkcheck.py runfile:tests/test_retention.py runfile:tests/test_dashboard.py runfile:tests/test_build.py runner:tests/test_build_record.py runner:tests/test_scenarios.py runner:tests/test_mine.py runner:tests/test_pool.py missions:tests/test_goals.py missions:tests/test_planner.py navcore:tests/test_import.py navcore:tests/test_guards.py navcore:tests/test_memory.py navcore:tests/test_side_drops.py navcore:tests/test_pivot.py navcore:tests/test_rest.py navcore:tests/test_map_optional.py navcore:tests/test_mapsource.py navcore:tests/test_prior_map.py navcore:tests/test_capability_keys.py navcore:tests/test_universal_keys.py legoconnect:tests/test_import.py legoconnect:tests/test_convert.py legoconnect:tests/test_state.py runfile:tests/test_ev3_profiles.py runfile:tests/test_jsonrpc.py runfile:tests/test_jsonrpc_client.py runfile:tests/test_versions.py runner:tests/test_rpc_replies.py runfile:tests/test_navschema.py runfile:tests/test_range_frame.py navcore:tests/test_runlog.py navcore:tests/test_leg_plan.py navcore:tests/test_ticks_rows.py
 libs-sync: ## Create/refresh each library's own venv from its lock (libs/runfile, simhost, gate, gateserver, missions, navcore, legoconnect, runner)
@@ -382,7 +382,7 @@ test-control-image: ## Mission Control's image: build it, run it with the fake r
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-sim-lock test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-mujoco test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-mujoco test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
 	@echo "ci-fast PASS"
 
 .PHONY: ci
@@ -403,14 +403,8 @@ nxt-web-fake: nxt-sync ## Serve the NXT web UI with a simulated brick (no robot 
 nxt-image: ## Build the NXT web UI image (NXT_IMAGE); the context is the repository root (it installs libs/runfile too, ADR-0013)
 	docker build -f $(NXT_DIR)/Dockerfile -t $(NXT_IMAGE) .
 
-.PHONY: test-sim-lock
-test-sim-lock: ## scripts/sim-lock's self-test: the command runs, waits for a holder, gives up after its timeout, does not wait for itself (no simulator)
-	@$(PYTHON) scripts/test_sim_lock.py >$(TEST_TMP)/test_sim_lock.log 2>&1 \
-	  || { cat $(TEST_TMP)/test_sim_lock.log; echo "test-sim-lock FAIL"; exit 1; }
-	@echo "test-sim-lock PASS"
-
 .PHONY: sim-gate-scenarios
-sim-gate-scenarios: duck-sync ## NOT in CI: RFC-0017 step 3 on the real simulator: a second navigator refused, a killed one frees the robot, a frozen one refused after its lease (resets the simulator three times, ~6 min; nobody else may use it)
+sim-gate-scenarios: duck-sync libs-sync ## NOT in CI: RFC-0017 step 3 on the real simulator: a second navigator refused, a killed one frees the robot, a frozen one refused after its lease (resets the simulator three times, ~6 min; nobody else may use it)
 	cd $(DUCK_DIR) && $(SIM_LOCK) -- .venv/bin/python sim/probes/gate_scenarios.py
 
 .PHONY: sim-duck
@@ -426,17 +420,17 @@ sim-nxt: control-sync nxt-sync observatory-sync libs-sync ## NOT in CI: Mission 
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_nxt.py $(ARGS)
 
 .PHONY: sim-ev3
-sim-ev3: control-sync nxt-sync ## NOT in CI: Mission Control on the EV3 base in MuJoCo, on the core path (ADR-0040 C6): the host service brings it up (the EV3 gate on a simulated brick, lego-connect), a client drives it by hand through Mission Control's API, hits a wall, the deadman, a reset to the start pose (~1 min; needs the LDraw meshes: make ldraw-fetch robots-lego)
+sim-ev3: control-sync nxt-sync libs-sync ## NOT in CI: Mission Control on the EV3 base in MuJoCo, on the core path (ADR-0040 C6): the host service brings it up (the EV3 gate on a simulated brick, lego-connect), a client drives it by hand through Mission Control's API, hits a wall, the deadman, a reset to the start pose (~1 min; needs the LDraw meshes: make ldraw-fetch robots-lego)
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_ev3.py $(ARGS)
 
 ROBOT := $(or $(strip $(ROBOT)),nxt-shooterbot)
 ENV   := $(or $(strip $(ENV)),mujoco)
 .PHONY: test-core-path
-test-core-path: control-sync observatory-sync ## NOT in CI (ADR-0040 decision 11): the core path as an operator's session over HTTP only: the host service brings ROBOT up in ENV, Mission Control reports it, a goal with a start_pose places the simulator, the run has a verdict in the Observatory, the host service takes it down (ROBOT=nxt-shooterbot ENV=mujoco; the duck: ROBOT=duck ENV=pollen)
+test-core-path: control-sync observatory-sync libs-sync ## NOT in CI (ADR-0040 decision 11): the core path as an operator's session over HTTP only: the host service brings ROBOT up in ENV, Mission Control reports it, a goal with a start_pose places the simulator, the run has a verdict in the Observatory, the host service takes it down (ROBOT=nxt-shooterbot ENV=mujoco; the duck: ROBOT=duck ENV=pollen)
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/test_core_path.py --robot $(ROBOT) --env $(ENV)
 
 .PHONY: sim-core-goals
-sim-core-goals: control-sync observatory-sync ## NOT in CI: the LEGO robots' goal runs on the core path over HTTP only: a goal with no map is refused with the runner's reason and a placement, map_mode scene runs to reached, judged by the simulator's truth and the Observatory (ROBOT=nxt-shooterbot or ev3-base, ENV=mujoco)
+sim-core-goals: control-sync observatory-sync libs-sync ## NOT in CI: the LEGO robots' goal runs on the core path over HTTP only: a goal with no map is refused with the runner's reason and a placement, map_mode scene runs to reached, judged by the simulator's truth and the Observatory (ROBOT=nxt-shooterbot or ev3-base, ENV=mujoco)
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_core_goals.py --robot $(ROBOT) --env $(ENV)
 
 .PHONY: control-run
@@ -506,7 +500,7 @@ test-deploy: ## scripts/deploy.py's self-test: a named commit's files, the overl
 	  || { cat $(TEST_TMP)/test_deploy.log; echo "test-deploy FAIL"; exit 1; }
 	@echo "test-deploy PASS"
 
-sim-deployed: control-sync duck-sync observatory-sync ## NOT in CI: the deployed Mission Control (a container) drives the simulated duck from the page (phase 5 item 4c unit C2; resets the simulator, ~10 min); COMMIT=<sha> ROOT=<folder> PROJECT=<not robotics-lab> VIEWER_PORT= CONTROL_PORT=
+sim-deployed: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: the deployed Mission Control (a container) drives the simulated duck from the page (phase 5 item 4c unit C2; resets the simulator, ~10 min); COMMIT=<sha> ROOT=<folder> PROJECT=<not robotics-lab> VIEWER_PORT= CONTROL_PORT=
 	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_deployed.py --commit $(COMMIT) --root $(ROOT) --project $(PROJECT) --viewer-port $(VIEWER_PORT) --control-port $(CONTROL_PORT)
 
 .PHONY: viewers viewers-down

@@ -44,7 +44,7 @@ def written() -> float | None:
 def main() -> None:
     before = written()
     t0 = time.monotonic()
-    outpost_host.down(outpost_host.load())
+    outpost_host.down(outpost_host.running())
     after = written()
     print(f"duck-sim down: {time.monotonic() - t0:.1f} s")
     for t, source in records():

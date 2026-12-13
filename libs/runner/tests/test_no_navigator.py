@@ -1,6 +1,6 @@
 """A robot registered with no navigator (the NXT: no `payload`, no `navigator_api`) is refused by the runner's commands in one clear line,
-naming the robot, before anything starts: lab-nav-server and lab-go used to die on `list(None)` (or, on the NXT's host file, on the
-duck's `sockets`). The real registration of robots/nxt-shooterbot, a test installation and host file; nothing starts.
+naming the robot, before anything starts: lab-nav-server and lab-go used to die on `list(None)` (or, on the NXT's host, on the
+duck's `sockets`). The real registration of robots/nxt-shooterbot, a test installation and the host service stood in for; nothing starts.
 Run: cd libs/runner && uv run python tests/test_no_navigator.py"""
 
 import atexit
@@ -13,6 +13,7 @@ import tempfile
 import types
 from pathlib import Path
 
+import hostservice
 import outpost_host
 from outpost_runner import remote, robots
 from outpost_runner.navapi import NavRunner
@@ -40,15 +41,15 @@ inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {"re
 (tmp / ".venv" / "bin").mkdir(parents=True)          # nxt-web's interpreter: the NXT kind's parse asks it whether MuJoCo imports
 (tmp / ".venv" / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
 (tmp / ".venv" / "bin" / "python").chmod(0o755)
-host_file = tmp / "host.json"
-host_file.write_text(json.dumps({"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "state"),
-                                 "gate_program": "nxt-web", "gate": "127.0.0.1:2", "truth_port": 1, "project": str(tmp), "scene": str(REPO / "scenes" / "apartment" / "scene.json"),
-                                 "start": [0, 2, 1.5707963], "params": None}))
+host_source = tmp / "host-source"
+description = {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "state"),
+               "gate_program": "nxt-web", "gate": "127.0.0.1:2", "truth_port": 1, "project": str(tmp), "scene": str(REPO / "scenes" / "apartment" / "scene.json"),
+               "start": [0, 2, 1.5707963], "params": None}
+host = outpost_host.parse(description, host_source)
 os.environ[installation.ENV] = str(inst)
 robots.select("nxt-shooterbot")
-host = outpost_host.load(host_file)
 # a duck-style host (sockets, no truth), as the runner's own tests stand one in: on it the runner got as far as `list(None)`
-duckish = types.SimpleNamespace(kind="pollen-duck-sim", truth_port=None, microduck_rl=None, source=host_file, sockets={k: tmp / f"{k}.sock" for k in ("robot", "depth", "map", "gate", "camera")})
+duckish = types.SimpleNamespace(kind="pollen-duck-sim", truth_port=None, microduck_rl=None, source=host_source, sockets={k: tmp / f"{k}.sock" for k in ("robot", "depth", "map", "gate", "camera")})
 
 
 def refused(fn):
@@ -70,8 +71,9 @@ check("lab-nav-server's runner refuses before it starts anything (no camera, no 
 said = refused(lambda: remote.Remote(duckish, tmp / "run", "apartment", "go-1", tmp / "data", "nxt-shooterbot/apartment/go-1", truthcopy.TruthLog(tmp / "t.jsonl")))
 check("the payload's remote refuses the same way, not on list(None)", said is not None and WHY in said, said)
 
-env = dict(os.environ, ROBOTICS_LAB_HOST=str(host_file))
-for cmd in ([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--data", str(tmp / "d1"), "--out", str(tmp / "o1")],
+standin, standin_url = hostservice.serve("nxt-shooterbot", "mujoco", lambda: description)          # the host service the referee asks for its simulator: it has to get that far
+env = dict(os.environ)
+for cmd in ([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--data", str(tmp / "d1"), "--out", str(tmp / "o1"), "--host-service", standin_url],
             [sys.executable, "-m", "outpost_runner.go", "1", "1", "--robot", "nxt-shooterbot", "--miniview-data", str(tmp / "d2"), "--out", str(tmp / "o2")]):
     p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
     check(f"{cmd[2].rsplit('.', 1)[1]} on the command line: exit 1, one line naming the robot, no traceback",
@@ -102,5 +104,7 @@ said = refused(lambda: robots.navigator_command("PAYLOAD"))
 check("... and names no payload: a course for it is refused naming the robot", said is not None and "robot 'nxt-shooterbot' has no navigator API" in said
       and "payload" in said, said)
 
+standin.shutdown()
+standin.server_close()
 print("test_no_navigator", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

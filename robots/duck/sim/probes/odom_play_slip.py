@@ -6,7 +6,7 @@ start and end), then the replay input for robotd's own odometry code: OUT/servo.
 OUT/link.txt (servo + play: the link's angle), one sample a line, `sim_time qw qx qy qz` and the angles in the header's order.
 
 Run under the simulator lock, with a scratch installation:
-    scripts/sim-lock -- robots/duck/.venv/bin/python robots/duck/sim/probes/odom_play_slip.py OUT [speeds, default 0.2,0.3] [seconds 8] [walks 2]
+    outpost-host lock -- robots/duck/.venv/bin/python robots/duck/sim/probes/odom_play_slip.py OUT [speeds, default 0.2,0.3] [seconds 8] [walks 2]
 """
 import json
 import socket
@@ -25,7 +25,7 @@ speeds = [float(v) for v in (sys.argv[2] if len(sys.argv) > 2 else "0.2,0.3").sp
 seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 8.0
 walks = int(sys.argv[4]) if len(sys.argv) > 4 else 2
 out.mkdir(parents=True, exist_ok=True)
-host = outpost_host.load()
+host = outpost_host.running()
 print("up: duck-sim on the backlash scene, mapd fresh", flush=True)
 simulator.reset(host, "backlash")
 try:

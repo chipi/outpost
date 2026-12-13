@@ -158,6 +158,7 @@ try:
         seen["run"] = run
         return types.SimpleNamespace()
 
+    os.environ["OUTPOST_HOST_TOKEN"] = "the-service-token"          # the runner has the host service's token (it sends it with place); its navigator must not
     remote.subprocess.Popen, real_copy = popen, remote.TruthCopy
     remote.TruthCopy = copy
     (tmp / "run2").mkdir()
@@ -170,14 +171,15 @@ try:
     finally:
         remote.subprocess.Popen, remote.TruthCopy = real_popen, real_copy
         tempfile.tempdir = None
+        os.environ.pop("OUTPOST_HOST_TOKEN", None)
     cmd = seen.get("cmd") or []
     handed = cmd[cmd.index("--profile") + 1] if "--profile" in cmd else None
     check("must fail: the navigator is handed the file the evaluator evaluates by, not the store's folder (version 2, though 1 is "
           "current now)", handed == str(folder / "2.json"), handed)
     env = seen.get("env") or {}
-    check("must fail: the navigator's process does not inherit the installation file (the operator's decision i) nor the host "
-          "file, while the runner has the installation's", installation.ENV in os.environ and installation.ENV not in env
-          and "ROBOTICS_LAB_HOST" not in env and "PATH" in env, sorted(k for k in env if k.startswith("ROBOTICS")))
+    check("must fail: the navigator's process does not inherit the installation file (the operator's decision i) nor the host service's token "
+          "(it could up, down and place), while the runner has them", installation.ENV in os.environ and installation.ENV not in env
+          and "OUTPOST_HOST_TOKEN" not in env and "PATH" in env, sorted(k for k in env if k.startswith("OUTPOST")))
     apartment = scenefile.describe(scenefile.REPOSITORY / "apartment" / "scene.json")
     check("the official run records the evaluator's profile and the scene file it evaluates in beside the runner's own fields",
           {k: v for k, v in (seen.get("run") or {}).items() if k != "build"} == {"kind": "go-to", "evaluator_profile": evaluated.meta, "evaluator_scene": apartment,
@@ -236,9 +238,9 @@ finally:
     robots._resolved.clear()
     os.environ.pop(installation.ENV, None)
 
-check("evaluator_truth of a host with no truth says so, naming the host file, with the unenforced listed",
-      remote.evaluator_truth(types.SimpleNamespace(kind="pollen-duck-sim", truth_port=None, source=Path("host.json")), ["fall"])
-      == {"available": False, "reason": "the host reads no truth (host.json)", "unenforced": ["fall"]}
+check("evaluator_truth of a host with no truth says so, naming the host, with the unenforced listed",
+      remote.evaluator_truth(types.SimpleNamespace(kind="pollen-duck-sim", truth_port=None, source=Path("host-source")), ["fall"])
+      == {"available": False, "reason": "the host reads no truth (host-source)", "unenforced": ["fall"]}
       and remote.evaluator_truth(host) == {"available": True, "reason": None, "unenforced": []})
 
 # a registration with a profile and an installation without one: the navigator is handed the registration's profile, the evaluator reads it
@@ -280,14 +282,14 @@ robots.get = lambda name=None: fake
 try:
     sim_host = types.SimpleNamespace(kind="pollen-duck-sim", sockets={"gate": tmp / "host-gate.sock"})
     os.environ[installation.ENV] = str(tmp / "installation-none.json")
-    check("no installation: the gate is the host file's", robots.gate_socket(sim_host) == tmp / "host-gate.sock")
+    check("no installation: the gate is the host's", robots.gate_socket(sim_host) == tmp / "host-gate.sock")
     (tmp / "installation-gate.json").write_text(json.dumps({"installation": 1, "robots": {"rover": {"gate": str(tmp / "inst-gate.sock")}}}))
     os.environ[installation.ENV] = str(tmp / "installation-gate.json")
-    check("must fail: the installation names the gate: lab-gate and lab-nav-server use it, not the host file's (one path with "
+    check("must fail: the installation names the gate: lab-gate and lab-nav-server use it, not the host's (one path with "
           "Mission Control's)", robots.gate_socket(sim_host) == tmp / "inst-gate.sock", robots.gate_socket(sim_host))
     (tmp / "installation-nogate.json").write_text(json.dumps({"installation": 1, "robots": {"rover": {"navigator": "127.0.0.1:9"}}}))
     os.environ[installation.ENV] = str(tmp / "installation-nogate.json")
-    check("the robot in the installation with no gate named: the host file's", robots.gate_socket(sim_host) == tmp / "host-gate.sock")
+    check("the robot in the installation with no gate named: the host's", robots.gate_socket(sim_host) == tmp / "host-gate.sock")
 
     # a NXT host has no `gate` socket: its robot socket is the gate (RFC-0038 step 10); the duck's kind with none named is still refused
     import outpost_host
@@ -296,7 +298,7 @@ try:
     (tmp / ".venv" / "bin" / "python").chmod(0o755)
     nxt_host = outpost_host.parse({"host": 1, "kind": "mujoco", "robot": "nxt-t", "state": str(tmp / "nxt-state"),
                               "gate_program": "nxt-web", "gate": "127.0.0.1:10", "truth_port": 9, "project": str(tmp), "scene": str(tmp / "scene.json"),
-                              "start": [0, 0, 0], "connector": {"sprocket_diameter_m": 0.038, "track_width_m": 0.4}}, tmp / "nxt-host.json")
+                              "start": [0, 0, 0], "connector": {"sprocket_diameter_m": 0.038, "track_width_m": 0.4}}, tmp / "nxt-host-source")
     robot_sock = outpost_host.socket(nxt_host, "robot")
     check("must fail: an NXT host has no gate socket of its own: the connector's robot socket is the gate (no HostError)",
           robot_sock is not None and outpost_host.socket(nxt_host, "gate") is None and robots.gate_socket(nxt_host) == robot_sock, (robot_sock, robots.gate_socket(nxt_host)))

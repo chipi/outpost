@@ -13,7 +13,7 @@ import time
 from contextlib import redirect_stderr
 from pathlib import Path
 
-for k in [k for k in os.environ if k.startswith(("OTEL_", "ROBOTICS_LAB"))]:
+for k in [k for k in os.environ if k.startswith("OTEL_")]:
     del os.environ[k]
 
 from common import Clock, check, finish, finish_run, installation_file, robot_file

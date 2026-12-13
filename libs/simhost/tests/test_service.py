@@ -560,6 +560,84 @@ os.environ.pop(mujoco.TOKEN_ENV, None)
 check("a 401 still counts as the port answering (a reset does not mistake it for a free port)", mujoco._truth_answers(th(None)) is True)
 tserver.shutdown()
 
+
+# ---- the command-line clients: `outpost-host up|down|status|environments|place` call the service over HTTP --------------------------------------------------------------------
+
+import contextlib
+import io
+
+import outpost_host
+from outpost_host import cli
+from outpost_host.host import HostError
+
+DUCK_JSON = {"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": "/p/microduck", "microduck_rl": "/p/rl"},
+             "state": str(tmp / "cstate"), "truth_port": 7801, "cargo_bin": "~/.cargo/bin"}
+
+
+class HostDriver(FakeDriver):
+    def up(self, job):
+        super().up(job)
+        return Running({"gate": "127.0.0.1:1111", "truth": "127.0.0.1:2222"}, DUCK_JSON, None, "handle", truth_token="secret-token")
+
+    def place(self, job, running, start, scene):
+        self.calls.append(("place", start, scene))
+        return Running({"gate": "127.0.0.1:1111", "truth": "127.0.0.1:2222"}, DUCK_JSON, None, "handle2", truth_token="secret-token")
+
+
+def command(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = cli.main(list(argv))
+        except SystemExit as e:
+            code = e.code
+    return code, out.getvalue(), err.getvalue()
+
+
+cdrv = HostDriver()
+csvc, curl = start(cdrv, FakeReferee())
+code, out, err = command("environments", "--service", curl)
+check("`outpost-host environments` lists each robot and environment, down", code == 0 and "r1" in out and "mujoco" in out and "down" in out, (code, out, err))
+code, out, err = command("up", "r1", "mujoco", "--service", curl, "--scene", "/s/scene.json", "--timeout", "20")
+check("`outpost-host up` brings the robot up, waits for it, and says so (exit 0)", code == 0 and "r1: up" in out, (code, out, err))
+check("... and sent the scene as an absolute path", cdrv.calls[0][4] == "/s/scene.json", cdrv.calls)
+code, out, err = command("environments", "--service", curl, "--json")
+check("`environments` shows the up robot's addresses and never the truth port's token (ADR-0022)", code == 0 and "127.0.0.1:1111" in out and "secret-token" not in out
+      and "truth_token" not in out, (code, out[:300]))
+code, out, err = command("status", "--service", curl)
+check("`outpost-host status` says per robot its state, and the lock free", code == 0 and "r1" in out and "up" in out and "lock: free" in out, (code, out, err))
+host = outpost_host.running("r1", url=curl)
+check("outpost_host.running reads the up robot's description from the service: a Host, no host file", host.kind == "pollen-duck-sim" and host.truth_port == 7801, host)
+try:
+    outpost_host.running("r2", url=curl)
+    msg = ""
+except HostError as e:
+    msg = str(e)
+check("... and a robot that is not up is an error that names the command that brings it up", "not_up" in msg and "outpost-host up" in msg, msg)
+code, out, err = command("place", "r1", "--service", curl, "--start", "0,2.3,1.57")
+check("`outpost-host place` restarts at the start pose and waits (exit 0)", code == 0 and "r1: up" in out and cdrv.calls[-1][:2] == ("place", (0.0, 2.3, 1.57)),
+      (code, out, err, cdrv.calls[-1]))
+placed = len([c for c in cdrv.calls if c[0] == "place"])
+code, out, err = command("place", "r1", "--service", curl, "--start", "1,2")
+check("a start that is not x,y,yaw is a usage error (2), nothing sent", code == 2 and "x,y,yaw" in err and len([c for c in cdrv.calls if c[0] == "place"]) == placed, (code, err))
+code, out, err = command("up", "r1", "nowhere", "--service", curl)
+check("an environment the machine has no entry for: exit 2, the service's code on stderr", code == 2 and "no_such_environment" in err, (code, err))
+code, out, err = command("down", "r1", "--service", curl)
+check("`outpost-host down` takes it down and waits (exit 0)", code == 0 and "r1: down" in out and cdrv.calls[-1][0] == "down", (code, out, err))
+code, out, err = command("up", "r1", "mujoco", "--service", "http://127.0.0.1:1")
+check("no service answering: exit 2 and `unreachable`", code == 2 and "unreachable" in err, (code, err))
+tcsvc, turl = start(HostDriver(), FakeReferee(), token="tk")
+os.environ.pop(service.TOKEN_ENV, None)
+code, out, err = command("up", "r1", "mujoco", "--service", turl, "--no-wait")
+check("a service with a token refuses a client with none (the token is $OUTPOST_HOST_TOKEN)", code == 2 and "unauthorized" in err.lower(), (code, err))
+os.environ[service.TOKEN_ENV] = "tk"
+code, out, err = command("up", "r1", "mujoco", "--service", turl, "--no-wait")
+os.environ.pop(service.TOKEN_ENV, None)
+check("... and takes the one in the environment", code == 0 and "up asked" in out, (code, out, err))
+wait(lambda: state(turl).get("state") == "up")
+for s in (csvc, tcsvc):
+    s.shutdown()
+
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
 raise SystemExit(1 if failures else 0)

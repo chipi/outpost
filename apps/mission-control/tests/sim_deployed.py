@@ -6,7 +6,7 @@
 NOT in `make test-control`: it resets the simulator (~45 s), builds and starts a stack, moves the duck for about a minute, and needs nobody else using the
 simulator (run it under the simulator's lock). It touches only what is under --root, the simulator, and the compose project named: never `robotics-lab`.
 
-What it does: the simulator and the gate (a thread here) and lab-nav-server (a process), as `sim_duck.py` starts them, but in the places an installation file
+What it does: the simulator (brought up by a host service of its own), the gate and lab-nav-server (processes), in the places an installation file
 names for a deployed Mission Control (a folder of the gate's own, the profile store, the navigator on 127.0.0.1); that installation file; then
 `scripts/deploy.py up` (the build, the host-network containers, the mounts at the same paths) twice, the second after a token exists (tokens for actions only);
 then the page: `scripts/smoke_pages.py --goal-point` opens the Observatory's address /control/, starts a point goal as the page's buttons do, and waits for
@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 
 from common import GateProcess, check, finish, installation_file
-from corepath import body_pose
+from corepath import body_pose, call, free_port, pollen_settings
 from runfile.profilestore import Store
 
 REPO = Path(__file__).resolve().parents[3]
@@ -98,21 +98,34 @@ installation_file(ROOT / "installation.json", {"duck": {"registration": str(DUCK
                                                          "profile": str(STORE / "duck")}}, state=str(ROOT / "state"), observatory=VIEWER)
 os.environ["OUTPOST_INSTALLATION"] = str(ROOT / "installation.json")       # the runner finds the duck and its version store by it, as the container does
 
-# --- the simulator, the gate, the navigator: programs, as an operator starts them (ADR-0040 decision 7; no import of the runner or the host library) -----------------
-# This one test still starts them itself, not through the host service: the deployed Mission Control reaches the duck's gate through a mounted folder named by the
-# installation's `robots.duck.gate`, and the host service's gate socket is in its own state folder, which scripts/deploy.py does not mount. A gap of the deployment
-# (CORE-PATH-PLAN.md, "C6 as built"); and it is not run in this session (Docker is the operator's).
-HOST = json.loads(Path(os.environ.get("ROBOTICS_LAB_HOST") or Path.home() / ".config" / "outpost" / "host.json").read_text())
-SIM_STATE = Path(HOST["state"]).expanduser()
-print("resetting the simulator (robots/duck/sim/reset_sim.py) ...", flush=True)
-subprocess.run([str(REPO / "robots" / "duck" / ".venv" / "bin" / "python"), "sim/reset_sim.py"], cwd=REPO / "robots" / "duck", check=True, timeout=400)
-TRUTH = ("127.0.0.1", int(HOST["truth_port"]))
-proxy = GateProcess(GATE, SIM_STATE / f"{HOST['robot']}.sock", log=ROOT / "gate.jsonl", lease_s=20.0, takeover_names={"operator-laptop"})
-proxy.start()
-navlog = open(ROOT / "nav-server.log", "w")
-nav = subprocess.Popen([str(REPO / "libs" / "runner" / ".venv" / "bin" / "lab-nav-server"), "--listen", f"127.0.0.1:{NAV_PORT}", "--robot-socket", str(GATE),
-                        "--data", str(ROOT / "data"), "--out", str(ROOT / "nav"), "--scene", "apartment"], stdout=navlog, stderr=subprocess.STDOUT)
+# --- the simulator, the gate, the navigator ----------------------------------------------------------------------------------------------------------------------
+# The simulator is brought up by a host service of this test's own (`outpost-host serve` over a scratch installation: the duck's entry in `pollen`, Pollen's checkouts, a
+# state folder of its own), as an operator brings it up: no host file, no reset of the test's own. The gate and lab-nav-server are still started here, not through the
+# service: the deployed Mission Control reaches the duck's gate through a mounted folder named by the installation's `robots.duck.gate`, and the service's gate socket is in
+# its own state folder, which scripts/deploy.py does not mount. A gap of the deployment (CORE-PATH-PLAN.md, "C6 as built"; OPEN-ITEMS W4); and this test is not run in
+# a session that has no Docker engine of its own.
+SERVICE = f"http://127.0.0.1:{free_port()}"
+(ROOT / "host-installation.json").write_text(json.dumps({
+    "installation": 1, "state": str(ROOT / "host-state"), "robots": {"duck": {"registration": str(DUCK / "registration.json")}},
+    "environments": [{"robot": "duck", "environment": "pollen", "host": SERVICE, "spawn": [0.0, 0.0, 0.0], "takeover": ["operator-laptop"]}],
+    "simulators": {"pollen": pollen_settings()}}))
+service = subprocess.Popen(["uv", "run", "--frozen", "--project", str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", SERVICE.rpartition("//")[2]],
+                           env=dict(os.environ, OUTPOST_INSTALLATION=str(ROOT / "host-installation.json")), stdout=open(ROOT / "host-service.log", "w"),
+                           stderr=subprocess.STDOUT, start_new_session=True)
+proxy = nav = None
 try:
+    check("the host service is up", wait_for(lambda: call("GET", SERVICE + "/status")[0] == 200, 60, 0.3) is not None, (ROOT / "host-service.log").read_text()[-400:])
+    print("bringing the duck up through the host service (the simulator restart takes about a minute) ...", flush=True)
+    call("POST", SERVICE + "/up", {"robot": "duck", "environment": "pollen", "referee": False})
+    wait_for(lambda: call("GET", SERVICE + "/status")[1].get("robots", {}).get("duck", {}).get("state") in ("up", "failed"), 420, 1.0)
+    row = next((e for e in call("GET", SERVICE + "/environments")[1].get("environments", []) if e["robot"] == "duck"), {})
+    check("the duck is up in pollen", row.get("up") is True, call("GET", SERVICE + "/status")[1])
+    TRUTH = (row["truth"].rpartition(":")[0], int(row["truth"].rpartition(":")[2]))
+    proxy = GateProcess(GATE, Path(row["host_json"]["sockets"]["robot"]), log=ROOT / "gate.jsonl", lease_s=20.0, takeover_names={"operator-laptop"})
+    proxy.start()
+    navlog = open(ROOT / "nav-server.log", "w")
+    nav = subprocess.Popen([str(REPO / "libs" / "runner" / ".venv" / "bin" / "lab-nav-server"), "--listen", f"127.0.0.1:{NAV_PORT}", "--robot-socket", str(GATE),
+                            "--host-service", SERVICE, "--data", str(ROOT / "data"), "--out", str(ROOT / "nav"), "--scene", "apartment"], stdout=navlog, stderr=subprocess.STDOUT)
     check("lab-nav-server is up", wait_for(lambda: "lab-nav-server" in (ROOT / "nav-server.log").read_text(), 60, 0.2) is not None)
     check("the gate's folder holds the gate's socket and nothing else (the container is handed the folder)", sorted(p.name for p in GATE.parent.iterdir()) == ["gate.sock"])
 

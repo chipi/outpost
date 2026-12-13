@@ -3,7 +3,7 @@ K34, RANGE.md, REAL-DUCK.md section 2.) mapd assumes axial, the simulator is rad
 asks the depth socket for frames (`tof.stream`) and sends nothing else; it never moves the robot or its head.
 
     lab-measure-range --socket ~/.cache/duck-real/duck-tof.sock --tape-m 0.5       # the real duck, through lab-link's forward
-    lab-measure-range                                                                # the simulator's depth socket (the host file)
+    lab-measure-range                                                                # the simulator's depth socket (from the host service)
     lab-measure-range --frames-file frames.json                                      # frames saved by robots/duck/sim/probes/tof_rows.py
 
 The setup: the duck standing still, its head held where it will walk, and a FLAT, VERTICAL, matt board or wall square to the duck, big
@@ -211,7 +211,7 @@ def _span(text: str) -> tuple:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--socket", type=Path, help="the depth socket (default: the simulator host file's)")
+    ap.add_argument("--socket", type=Path, help="the depth socket (default: the running simulator's, from the host service)")
     ap.add_argument("--frames-file", type=Path, help='frames saved as {"frames": [...]} instead of a live socket')
     ap.add_argument("--frames", type=int, default=30, help="frames to take (default 30: the noise averages out, the head stays put)")
     ap.add_argument("--rows", default="0-7", help="the zone rows that see the wall, e.g. 0-5 (row 0 is the top)")
@@ -226,7 +226,7 @@ def main(argv=None) -> int:
         path = a.socket
         if path is None:
             import outpost_host
-            path = outpost_host.require_socket(outpost_host.load(), "depth")
+            path = outpost_host.require_socket(outpost_host.running(), "depth")
         frames = read_frames(path, a.frames)
     result = analyse(frames, rows, cols, a.tape_m)
     print(json.dumps(result, indent=1) if a.json else table(result, frames))

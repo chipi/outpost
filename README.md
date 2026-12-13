@@ -63,10 +63,10 @@ make screenshots          # retake the pictures above
 The Observatory has no runs until something records one: a run opens from a folder in format 2
 ([the contract](apps/observatory/CONTRACT.md)). The fixture run the screenshots use is built in
 `scripts/look_shots.py`.
-
 **The simulated duck** needs Pollen's simulator on the machine, which is not in this repository: set
 the machine up with `scripts/host-setup`, check it with `scripts/host-check`, and name the checkouts
-in a host file (`outpost-host init`; [RFC-0021](docs/rfc/RFC-0021-sim-host-and-payload.md)). Then
+in the installation's `simulators.pollen` (the host service, `outpost-host serve`, brings the duck
+up from it; [RFC-0021](docs/rfc/RFC-0021-sim-host-and-payload.md)). Then
 `lab-challenge`, `lab-explore`, `lab-go` and `make sim-duck` run on it. They reset the simulator and
 are not part of CI.
 
@@ -117,7 +117,7 @@ Three kinds of folder (RFC-0018). Every project is its own uv project with its o
 | [apps/observatory/](apps/observatory/) | The Observatory (once called miniview): runs as MCAP, an API with live runs, the workbench pages (`make observatory-up`; [CONTRACT.md](apps/observatory/CONTRACT.md)) |
 | [apps/mission-control/](apps/mission-control/) | Mission Control (RFC-0014): robots, goals, sites and areas behind one API; adapters for a fake robot, the simulated duck (behind `lab-gate` and `lab-nav-server`) and the NXT (`make test-control`, `make control-run`, `make sim-duck`; [CONTRACT.md](apps/mission-control/CONTRACT.md)) |
 | [apps/nxt-web/](apps/nxt-web/) | LEGO Mindstorms NXT 2.0 driven from our own Python code: web UI, NXC programs |
-| [libs/simhost/](libs/simhost/) | The simulator host (RFC-0021): the host file (`outpost-host init`, `show`, `reset`, `down`), the reset, the truth sampler; standard library only. A machine is set up for it by `scripts/host-setup` and checked by `scripts/host-check` |
+| [libs/simhost/](libs/simhost/) | The simulator host (RFC-0021) and the host service (`outpost-host serve`, `up`, `down`, `place`, `status`, `environments`, `lock`), the reset, the truth sampler; standard library only. A machine is set up for it by `scripts/host-setup` and checked by `scripts/host-check` |
 | [libs/runner/](libs/runner/) | The runner (RFC-0021, RFC-0022), `outpost_runner`: starts a robot's navigator as a payload, evaluates it by the truth, writes the official run; the course and its evaluator, the scores, the simulated camera, the gate proxy; `lab-challenge`, `lab-eval`, `lab-explore`, `lab-go`, `lab-nav-server`, `lab-gate`, `lab-scenarios` (scenario sets for the eval repository: `export`, and `mine`, which turns failed runs into scenarios) (`--robot duck`; the old `duck-*` names work for one release) |
 | [libs/runfile/](libs/runfile/) | The run format: schemas, writer and reader, keys, the truth copy, the importers of a robot's log, the catalog |
 | [libs/gate/](libs/gate/) | The robot gate (RFC-0017), `robotgate`: one driver per robot |
@@ -170,11 +170,10 @@ so a red job reproduces locally with the target it names:
 
 | Target | What |
 | --- | --- |
-| `make ci-fast` | lint (compile, workflows, package boundaries), then `test-sim-lock`, `test-deploy`, `test-libs`, `test-web` and every project's unit tests: `test-unit` (nxt), `test-duck`, `test-observatory`, `test-control` |
+| `make ci-fast` | lint (compile, workflows, package boundaries), then `test-deploy`, `test-libs`, `test-web` and every project's unit tests: `test-unit` (nxt), `test-duck`, `test-observatory`, `test-control` |
 | `make test-libs` | each library's own tests, each in its own environment (`libs/runfile`, `simhost`, `gate`, `missions`, `runner`) |
 | `make test-web` | the shared web library: one token file, one three.js (standard library only) |
 | `make test-deploy` | `scripts/deploy.py`'s self-test: a named commit's files, the overlay, the record and the rollback (no Docker) |
-| `make test-sim-lock` | `scripts/sim-lock`'s self-test: waits for a holder, gives up after its timeout (no simulator) |
 | `make test-control-page` | Mission Control's page in headless Chromium at phone and desktop width, light and dark |
 | `make test-observatory-pages` | the Observatory's page in headless Chromium (`OBSERVATORY_CHROMIUM`, else Playwright's) |
 | `make test-integration` | the NXT web UI image (built from the repo root) answers with a simulated brick and records an Observatory run |

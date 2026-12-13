@@ -103,7 +103,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    Observatory could not show is recorded there.
 6. **Robot hardware is the operator's.** Never move a real robot, run a calibration session or
    change a real profile variant without the operator's go in this conversation. Simulators run
-   under `scripts/sim-lock`; the `sim-run` skill covers the duck's simulator only.
+   under `outpost-host lock`; the `sim-run` skill covers the duck's simulator only.
 7. **Learned controllers are the simulator's** until the real-robot safety review (ADR-0028
    decision 6); a model is named by its checksum, never by a path or "the newest".
 
@@ -138,7 +138,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | `libs/missions/`, `libs/worldmodel/`, `libs/web/` | goals and planning, geometry, the shared web pieces |
 | `robots/<robot>/` | the robot library: profile, registration, meshes, models; the duck's own code |
 | `scenes/` | simulated worlds |
-| `scripts/` | checks (`check_boundaries.py`), `sim-lock`, host setup |
+| `scripts/` | checks (`check_boundaries.py`), host setup and check |
 
 ---
 
@@ -175,7 +175,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
   targets each runs).
 - `make check-boundaries` after moving an import.
 - `make docs-validate` for any change under `docs/`, `mkdocs.yml` or a Markdown file.
-- Simulators only under `scripts/sim-lock -- <command>`.
+- Simulators only under `outpost-host lock -- <command>` (`libs/simhost/.venv/bin/outpost-host`).
 
 ---
 

@@ -1,6 +1,6 @@
 """lab-nav-server: the runner in front of Mission Control's navigator API (RFC-0021 step 6, RFC-0022).
 
-    lab-nav-server --data /work/robotics-lab/data --out state/nav      # the host file's sockets, its gate's for the robot
+    lab-nav-server --data /work/robotics-lab/data --out state/nav --host-service http://127.0.0.1:8050      # the sockets the host service gives for the robot
 
 Mission Control talks to this as it talked to the navigator API (the same methods, on the same TCP address), and every
 call passes through unchanged to the navigator API (the robot's registered NAVIGATOR_API: duck.nav.server for the
@@ -8,10 +8,10 @@ duck), which this starts as its own process with only the robot's sockets and th
 when the robot's profile names a map source (`localisation.source`; the duck's mapd. The NXT's connector has no map, RFC-0038 step 9b).
 What the navigator does not get stays here:
 
-- **The truth:** the host's body server, sampled while a goal runs (outpost_host.truth). A host file with `truth_port: null` has none:
+- **The truth:** the host's body server, sampled while a goal runs (outpost_host.truth). A host with `truth_port: null` has none:
   there is no sampler, no camera server, no truth guardrails and no `truth_connections` check, and the official copy is made with
   no tick paired (a real robot's way through the runner).
-- **The camera:** served on the host file's camera socket (outpost_runner.camera), from the truth.
+- **The camera:** served on the host's camera socket (outpost_runner.camera), from the truth.
 - **The truth guardrails** (`contact`, `fall`, `drop_clearance`, the robot inside a `no_go_area`): checked against the
   truth (outpost_runner.guard.TruthGuard); a broken one stops the run through the API's `goal.break`, and the run ends
   `stopped_by_guardrail` as one the navigator broke itself. Evaluated by the profile version read at each `goal.start`,
@@ -687,15 +687,15 @@ def blind(host):
     return dataclasses.replace(host, truth_port=None)
 
 
-def referee_host(host_file: str | None, service_url: str | None, wait_s: float = 60.0):
-    """The simulator host this referee runs against: the host file when one is named (a hand-started referee, a test), else what the host service that started it
-    describes in /environments for this robot (`host_json`, ADR-0040 amendment 1: the generated host file is gone). The service gives its row as soon as the simulator
-    is up, before the referee it is starting answers."""
-    if host_file is not None or not service_url:
-        return outpost_host.load(host_file)
+def referee_host(service_url: str | None, wait_s: float = 60.0):
+    """The simulator host this referee runs against: what the host service describes in /environments for this robot (`host_json`, ADR-0040 amendment 1: no host
+    file). `service_url` is the service that started this referee (`--host-service`); a referee started by hand reads the installation's entry for the robot, else
+    the default service. The service gives its row as soon as the simulator is up, before the referee it is starting answers."""
     from outpost_runner import hostsession
     from outpost_runner.placement import HostService, Refused
-    name, svc, end = robots.get().NAME, HostService(service_url), time.monotonic() + wait_s
+    name = robots.get().NAME
+    service_url = service_url or hostsession.service_url(name)
+    svc, end = HostService(service_url), time.monotonic() + wait_s
     while True:
         try:
             row = hostsession.pick(name, None, svc.environments())
@@ -712,10 +712,8 @@ def referee_host(host_file: str | None, service_url: str | None, wait_s: float =
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--listen", default="127.0.0.1:8061", help="host:port (loopback by default: the API has no login)")
-    ap.add_argument("--host", help="the host file (RFC-0021; default $ROBOTICS_LAB_HOST, else ~/.config/outpost/host.json): not read when --host-service gives the "
-                    "simulator host and this is not named")
     ap.add_argument("--robot-socket", type=Path, help="the robot's socket: a gate's (default: the installation's robots.<robot>.gate, where Mission Control reads it, "
-                    "else the host file's gate socket)")
+                    "else the simulator's gate socket from the host service)")
     ap.add_argument("--rtf-low", type=float, default=RTF_LOW, help="the real-time factor under which a run has no verdict (the anomaly rtf_low); "
                     "a test raises it to prove the check on a simulator that is not slow")
     ap.add_argument("--no-truth", action="store_true", help="run as on a real robot: read no truth from the simulator host (a simulated duck, for the runner's "
@@ -734,7 +732,7 @@ def main() -> None:
     robots.select(args.robot)
     if args.data is None:
         sys.exit("lab-nav-server: --data (or OBSERVATORY_DATA): where the runs are written")
-    host = referee_host(args.host, args.host_service)
+    host = referee_host(args.host_service)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
                        controller_setting(args, ap), args.host_service, args.no_truth)
     listen, _, port = args.listen.rpartition(":")

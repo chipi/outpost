@@ -155,7 +155,7 @@ def host(truth, camera=True, without=()):
     socks = {"depth": tmp / "d.sock", "map": tmp / "m.sock", "camera": tmp / "c.sock", "gate": tmp / "g.sock"}
     for name in ("camera",) * (not camera) + tuple(without):
         del socks[name]
-    return types.SimpleNamespace(source=tmp / "host.json", kind="pollen-duck-sim", truth_port=7000 if truth else None, microduck_rl=None,
+    return types.SimpleNamespace(source=tmp / "host-source", kind="pollen-duck-sim", truth_port=7000 if truth else None, microduck_rl=None,
                                  sockets=socks)
 
 
@@ -243,7 +243,7 @@ try:
     check("must fail: without truth goal.start tells the navigator which truth guardrails no one checks (contract 1.2)",
           sent.get("not_enforced") == ["fall", "no_go_area", "drop_clearance", "contact"], sent)
     check("must fail: without truth the official run records evaluator_truth: not available, the unenforced listed",
-          made["copy"][-1].run.get("evaluator_truth") == {"available": False, "reason": f"the host reads no truth ({tmp / 'host.json'})",
+          made["copy"][-1].run.get("evaluator_truth") == {"available": False, "reason": f"the host reads no truth ({tmp / 'host-source'})",
                                                       "unenforced": ["fall", "no_go_area", "drop_clearance", "contact"]},
           made["copy"][-1].run)
     goal(r, [{"name": "stuck"}])

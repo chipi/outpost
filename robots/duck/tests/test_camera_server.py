@@ -71,7 +71,7 @@ body = serve(FakeBody(OFFICE_WEST))
 port = body.server_address[1]
 tmp = Path(tempfile.mkdtemp(prefix="cam-"))
 host = outpost_host.parse({"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": "/m", "microduck_rl": "/r"},
-                      "state": str(tmp), "truth_port": port, "cargo_bin": "/c"}, tmp / "host.json")
+                      "state": str(tmp), "truth_port": port, "cargo_bin": "/c"}, tmp / "host-source")
 check("the host file names the camera's socket in its state folder", outpost_host.socket(host, "camera") == tmp / "duck-a-camera.sock",
       outpost_host.socket(host, "camera"))
 exact = SimCamera(config={"p_detect": 1.0, "range_noise": 0.0, "bearing_noise_deg": 0.0}, seed=1)

@@ -27,7 +27,7 @@ ap.add_argument("--stand", type=float, default=3.0, help="seconds of zero comman
 ap.add_argument("--vx", type=float, default=0.0, help="forward speed beside the turn (turn mode)")
 ap.add_argument("--scene", default=None, help="a scenario id (ch1-s1) under the host's scenarios; default: the simulator's own scene")
 args = ap.parse_args()
-host = outpost_host.load()
+host = outpost_host.running()
 
 
 def run(value: float) -> None:
