@@ -104,11 +104,6 @@ From [CORE-PATH-PLAN.md](CORE-PATH-PLAN.md), on B1's package and folder names:
    `TESTS_EXTRA` narrowed. The runner's courses bring robots up through the host.
 
 **Gate C:** C1 passes for the NXT, the EV3 and the duck. For each robot, the operator gives one goal
-
-*Gate C status, 2026-12-13:* the gates above are green on 0e7ba818 on this machine; the duck
-path holds with the stand-up check in the host driver. What is open (a link_lost alarm and an
-unpaired-tick check under machine starvation) is in CORE-PATH-PLAN.md "Hardening".
-
 by hand from Mission Control's page and opens the run in the Observatory. `make check-boundaries`
 passes with the narrowed table. Challenge outcomes on a few seeds are unchanged before and after.
 
@@ -186,7 +181,7 @@ Also after phase E:
 | A | A4 RFC-0045 | revision 2 with the advisor's review applied; ADR-0040 amendment 1 accepted 2026-12-11; RFC-0045 accepted 2026-12-11 | |
 | A | A5 RFC-0044 | Draft; its review not yet applied | |
 | A | A6 the `mcp` dependency | approved for the runner, 2026-12-11 | |
-| B1 | the global names | done, gate B1 passed 2026-12-11: retirements (ca50b94a); packages (bc15dfc4, 768ae6f9, 6fbc4391, 05fa8069); variables and folders (f423cc7e); this machine's folders moved, old paths linked for rollback; the X3 stack redeployed at f423cc7e, smoke PASS. `make ci`: ci PASS; `make sim-duck`: 77 PASS, 0 FAIL, rtf 1.0, truth_copy unpaired 0, truth_connections max 0, no sudo failure, lock free. The old folder paths stay linked for rollback until phase C ends. Correction (the advisor's review, 2026-12-12): the gate's grep was not clean. Old names stayed in profile and calibration "why" texts (kept on purpose: they feed the profile checksum, an exception the gate did not allow), and `MINIVIEW_DIR` in two duck probes, which a filter in the grep hid (fixed after C2) | |
+| B1 | the global names | done, gate B1 passed 2026-12-11: retirements (ca50b94a); packages (bc15dfc4, 768ae6f9, 6fbc4391, 05fa8069); variables and folders (f423cc7e); this machine's folders moved, old paths linked for rollback; the X3 stack redeployed at f423cc7e, smoke PASS. `make ci`: ci PASS; `make sim-duck`: 77 PASS, 0 FAIL, rtf 1.0, truth_copy unpaired 0, truth_connections max 0, no sudo failure, lock free. The old folder paths stay linked for rollback until phase C ends. Correction (the advisor's review, 2026-12-12): the gate's grep was not clean. Old names stayed in profile and calibration "why" texts (kept on purpose: they feed the profile checksum, an exception the gate did not allow), and `MINIVIEW_DIR` in two duck probes, which a filter in the grep hid (fixed after C2). Known-stale text, left as is (the checksum): the locomotion "why" of `robots/nxt-shooterbot/profile.json` and `robots/ev3-base/profile.json` still say a robot file's `full_speed_mps` and `full_turn_rps` win; after C-review item B no robot file sets them | |
 | C | C1 the failing test | committed failing (4dec3ee5); the advisor found it under-specifies the installation entry, the duck's refusal shape and the placement read: revised after ADR-0040 amendment 2 | test_core_path.py |
 | C | C2 one LEGO approach | partial: one MuJoCo adapter, the EV3's truth off its gate, one Mission Control adapter (e6a798a4, 3dc60020, 66475fe8; pushed with c7edf8d3, CI green). Not done: the NXT's read-only truth port (its truth port is still nxt-web's HTTP API), the adapter configured from the gate's hello, the gate programs as one component, the MuJoCo world as a library | CORE-PATH-PLAN.md |
 | C | C3 the host service | built (464ee303, 1be02ccd, a89f2f03, 6492ec06, b22e70dd): ci-fast 241 PASS, sim-nxt 41, sim-ev3 22; a real `up` and `down` of the NXT through HTTP; C1 passes stage 1 and stops at stage 2 (C5). Not run: the duck through the service | CORE-PATH-PLAN.md |
