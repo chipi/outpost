@@ -6,7 +6,7 @@
 
 The stages run in order and the first that cannot proceed stops the session with its reason (corepath.py has the programs and the stage helpers):
   1. Inputs: a scratch installation (this machine's is never read) naming the robot, the data, the index, the state, the Observatory and, in `environments`, the entry per
-     robot and environment (amendment 2, change 1); for the duck also `simulators.pollen`, Pollen's checkouts, from ROBOTICS_LAB_POLLEN_DIR (never the operator's host file). Started as processes:
+     robot and environment (amendment 2, change 1); for the duck also `simulators.pollen`, Pollen's checkouts, from OUTPOST_POLLEN_DIR (never the operator's host file). Started as processes:
      `outpost-host serve`, `mission-control serve`, `observatory serve`. Nothing else is started: no gate, connector, referee or simulator, and no host file is written.
      This module and corepath import none of outpost_host, outpost_runner, outpost_connect, duck, nxt_lab.
   2. Bring-up: Mission Control lists the robot's environments (from the host service); asking for one brings it up and Mission Control reports `up`.

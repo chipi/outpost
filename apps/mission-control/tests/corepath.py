@@ -96,13 +96,13 @@ def check_imports(*paths: Path) -> None:
 
 
 def pollen_settings() -> dict:
-    """Pollen's checkouts for the installation's `simulators.pollen` (C3), from this test's own source: the folder `ROBOTICS_LAB_POLLEN_DIR` names (else `~/pollen`, where
+    """Pollen's checkouts for the installation's `simulators.pollen` (C3), from this test's own source: the folder `OUTPOST_POLLEN_DIR` names (else `~/pollen`, where
     `scripts/host-setup` puts them), holding `microduck` and `microduck_rl` at the commits of robots/duck/sim/pollen-pins.json. Never the operator's host file."""
-    named = os.environ.get("ROBOTICS_LAB_POLLEN_DIR")
+    named = os.environ.get("OUTPOST_POLLEN_DIR")
     root = Path(named).expanduser() if named else Path.home() / "pollen"
     missing = [n for n in ("microduck", "microduck_rl") if not (root / n).is_dir()]
     if missing:
-        raise Stop(f"the duck needs Pollen's checkouts for the installation's simulators.pollen: {root} has no {', '.join(missing)}; set ROBOTICS_LAB_POLLEN_DIR to the folder "
+        raise Stop(f"the duck needs Pollen's checkouts for the installation's simulators.pollen: {root} has no {', '.join(missing)}; set OUTPOST_POLLEN_DIR to the folder "
                    f"that holds them (scripts/host-setup clones them at the pins in robots/duck/sim/pollen-pins.json)")
     return {"microduck": str(root / "microduck"), "microduck_rl": str(root / "microduck_rl"), "cargo_bin": str(Path("~/.cargo/bin").expanduser())}
 
