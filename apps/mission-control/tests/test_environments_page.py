@@ -89,9 +89,16 @@ with sync_playwright() as p:
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") and "GL Driver Message" not in m.text else None)
-    # a reload aborts the open event stream (the browser's own doing, as the page's other tests that reload note); no other request may fail
-    page.on("requestfailed", lambda r: failed.append(f"failed: {r.url} {r.failure}") if not (r.url.endswith("/api/v1/events") and "ERR_ABORTED" in str(r.failure)) else None)
+    # a reload or the browser's closing aborts the requests in flight (the event stream, and a poll of a robot that happens to be on the wire: the browser's own
+    # doing); the test stops counting failures across those two moments, and no other request may fail
+    counting = [True]
+    page.on("requestfailed", lambda r: failed.append(f"failed: {r.url} {r.failure}") if counting[0] and not (r.url.endswith("/api/v1/events") and "ERR_ABORTED" in str(r.failure)) else None)
     page.on("response", lambda r: failed.append(f"http {r.status}: {r.url}") if r.status >= 400 and "favicon" not in r.url else None)
+
+    def reload():
+        counting[0] = False         # the requests in flight are aborted by the navigation; counting resumes with the new page's first wait
+        page.reload()
+        counting[0] = True
 
     def wait(js, timeout=20000):
         try:
@@ -135,26 +142,27 @@ with sync_playwright() as p:
                                  method="POST", headers={"Content-Type": "application/json"})
     run = json.loads(urllib.request.urlopen(req, timeout=10).read())["run"]
     mc.store.execute("UPDATE goal_runs SET state = 'queued', conditions = ? WHERE id = ?", (dumps({"start_pose": {"x": -0.4, "y": 2.3, "yaw": 1.57}}), run["id"]))
-    page.reload()
+    reload()
     wait("window.__mc && window.__mc.ready && !!document.getElementById('run-top')")
     wait("!!document.getElementById('run-placement')")
     check("a queued run with a start pose and no placement yet says it waits to be placed", page.locator("#run-placement").get_attribute("data-placement") == "waiting"
           and "waiting for the robot to be placed" in page.locator("#run-placement").inner_text(), page.locator("#run-placement").inner_text())
     mc.store.execute("UPDATE goal_runs SET placement = ? WHERE id = ?", (dumps({"state": "placing", "pose": {"x": -0.4, "y": 2.3, "yaw": 1.57}}), run["id"]))
-    page.reload()
+    reload()
     wait("!!document.getElementById('run-placement') && document.getElementById('run-placement').dataset.placement === 'placing'")
     check("... then that the simulator restarts at it, and the run is `queued`", "Placing the robot at the start" in page.locator("#run-placement").inner_text()
           and "queued" in page.locator("#run-state").inner_text(), page.locator("#run-top").inner_text()[:200])
     mc.store.execute("UPDATE goal_runs SET placement = ? WHERE id = ?", (dumps({"state": "placed", "pose": {"x": -0.4, "y": 2.3, "yaw": 1.57}, "truth_pose": [-0.4, 2.3001, 1.5708]}), run["id"]))
-    page.reload()
+    reload()
     wait("!!document.getElementById('run-placement') && document.getElementById('run-placement').dataset.placement === 'placed'")
     check("... and, placed, the truth the simulator reports at the start", "(-0.40, 2.30)" in page.locator("#run-placement").inner_text(), page.locator("#run-placement").inner_text())
     mc.store.execute("UPDATE goal_runs SET placement = ?, state = 'refused', reason = ? WHERE id = ?",
                      (dumps({"state": "failed", "code": "cannot_place", "reason": "cannot_place: the duck is placed at its dock"}), "cannot_place: the duck is placed at its dock", run["id"]))
-    page.reload()
+    reload()
     wait("!!document.getElementById('run-placement') && document.getElementById('run-placement').dataset.placement === 'failed'")
     check("a refused placement is the run's reason, said", "cannot_place" in page.locator("#run-placement").inner_text() and "cannot_place" in page.locator("#run-reason").inner_text(),
           page.locator("#run-top").inner_text()[:240])
+    counting[0] = False
     browser.close()
 
 check("no console error or warning, no script error, in the whole session", not errors, errors[:6])
