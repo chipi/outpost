@@ -103,7 +103,9 @@ From [CORE-PATH-PLAN.md](CORE-PATH-PLAN.md), on B1's package and folder names:
 6. **C6, the tests on the core path:** the stack-assembling tests replaced by C1's path, and
    `TESTS_EXTRA` narrowed. The runner's courses bring robots up through the host.
 
-**Gate C:** C1 passes for the NXT, the EV3 and the duck. For each robot, the operator gives one goal
+**Gate C** comes only after [OPEN-ITEMS.md](OPEN-ITEMS.md)'s phase C leftovers and its "not happy
+with" list are closed (the operator, 2026-12-13; the plan is its section 5). C1 passes for the NXT,
+the EV3 and the duck. For each robot, the operator gives one goal
 by hand from Mission Control's page and opens the run in the Observatory. `make check-boundaries`
 passes with the narrowed table. Challenge outcomes on a few seeds are unchanged before and after.
 

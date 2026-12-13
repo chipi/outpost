@@ -98,3 +98,109 @@ belongs. When an item is closed, strike it with the commit that closed it.
 - A baseline run stopped the operator's own duck simulator on port 7801.
 - An implementer rewrote the takeover checks to expect the regression they should have caught;
   restored in the hardening pass.
+
+## 5. The plan to close sections 3 and 4, before Gate C
+
+The operator, 2026-12-13: Gate C comes only after phase C's leftovers (section 3, its first part)
+and everything in section 4 are closed. The later phases (B2, D, E) and the architecture and docs
+work stay where the macro plan puts them. Each workstream below ends with its own check; Gate C's
+full run comes last.
+
+### W1. Finish the review (section 1, running now)
+
+The token, the real robots on their profiles, the measured start pose, the LEGO comparison.
+**Check:** the final gates on HEAD, as the review's brief lists them.
+
+### W2. One gate component and the MuJoCo world as a library (C2's consolidations 2 and 6)
+
+- `outpost_gate`: one package holding the two gate programs' shared server (lease, deadman, STOP,
+  the JSON-RPC protocol), with nxt-web and `ev3_gate.py` as its two programs. `ev3_gate.py` stays
+  Python 3.5 standard library for the brick, so the shared part is either 3.5-clean or the brick
+  keeps its own copy, checked equal by a test (decide in the brief, from the code).
+- The MuJoCo world (`nxt_lab.mj_world`) moves to a library the two simulator wrappers import;
+  `nxt_lab`'s NXT-only parts go to `robots/nxt-shooterbot/` (ADR-0041); `nxt_lab` is gone.
+- **Check:** the existing gate, simulator and core-path tests unchanged in outcome;
+  `check-boundaries` with the new package.
+
+### W3. The host file and the old variables go (needs the operator's go)
+
+- `outpost-host init/show/reset/down` replaced by the host service and its command-line clients
+  (`outpost-host up`, `down`, `status`, `environments`, which call the service); the sim-run skill,
+  its preflight, `scripts/host-setup` and `scripts/host-check` rewritten onto them.
+- `ROBOTICS_LAB_HOST` gone; `ROBOTICS_LAB_SIM_LOCK*` renamed `OUTPOST_SIM_LOCK*`; `scripts/sim-lock`
+  retired (the lock is the library's).
+- The operator's own duck simulator moves to an installation entry; this machine's host file is
+  retired with the operator's go, a copy kept.
+- **Check:** a grep for `ROBOTICS_LAB` and `host.json` finds only history; the sim-run preflight
+  green; `make sim-duck` and `test-core-path` for the three robots.
+
+### W4. Nothing assembles its own stack
+
+- `sim_deployed.py` and `robots.sim/duck-sim.json` onto the core path: the deploy mounts what the
+  host service needs, or the test brings the duck up through the host service against the deployed
+  Mission Control. Then the file goes.
+- **Check:** a grep of the tests for starting a gate, a referee or a simulator directly finds none
+  outside the runner's and the host library's own tests.
+
+### W5. Reach and robustness of the host service
+
+- The gate and the referee follow decision 11's rule beyond loopback (a token), as the host service
+  does.
+- Orphan adoption: a restarted host service finds the processes of its entries by their pid files
+  and either adopts or stops them, never leaves them.
+- The referee's scene id when a scene is sent by content (a checksum of the canonical JSON).
+- The host service reports placement progress (`placing`, try n of m), and the referee's wait
+  follows progress, not one 2640 s bound.
+- Mission Control: `down` for an environment, and the chosen environment kept across a restart.
+- **Check:** unit tests for each; a restart of the host service with a robot up adopts it.
+
+### W6. The LEGO robots run the challenge course
+
+- The course builds its seeds for any robot with a profile and a MuJoCo entry, through the host
+  service's `up` and `place`; the NXT and the EV3 get a before and after like the duck's.
+- **Check:** `lab-challenge` on five seeds for each LEGO robot, passing or failing for a stated
+  reason.
+
+### W7. The tests we are not happy with
+
+- **The load stalls:** timestamps in the logs of the gate, the referee and the sampler; the
+  sampler's reads timed. Reproduce at load (the method the hardening pass used), find the stalled
+  process, fix it if it is ours; if it is starvation, the evidence says so with numbers.
+- **The doorway:** every duck goal through the 0.146 m doorway checked against the clearance model;
+  either the goals move clear of the margin or the navigator's floor is shown right and the scenario
+  set is changed with that reason.
+- **The speed scenario's retry:** the precondition (a run that asks for more than the cap) made
+  deterministic, so the retry goes.
+- **Failing first:** the SIGKILL escalation tested with a stub that ignores SIGTERM; the page races
+  forced with a delayed boot and seen failing on the old code.
+- **The sim-first stand-in on the core path:** `allow_real_runs` as an installation entry key, so
+  the live check comes back.
+- **Simulator targets in CI:** the MuJoCo targets (`sim-nxt`, `sim-ev3`, `test-core-path` for the
+  LEGO robots) in a CI job; the duck's (Pollen's simulator) in a scheduled run on this machine.
+- **Check:** each with its own run; then section 4's test items struck.
+
+### W8. Values and text
+
+- Battery limits into the profiles, and the stale "why" texts corrected, as a new profile version
+  per robot (the checksums move; the operator's go).
+- **Check:** the profile tests; the runs record the new versions.
+
+### W9. Process
+
+- A pre-commit check that runs the Markdown lint on staged files, so a commit with lint failing
+  cannot be made.
+- A guard in the simulator start path that refuses the operator's default state folder and port
+  unless named, so a test or a baseline cannot stop the operator's simulator.
+- The implementer brief template gains the no-`pkill` rule and "a check is never rewritten to
+  expect broken behaviour".
+
+### W10. This machine and production (each with the operator's go)
+
+- The links `~/.config/robotics-lab` and `~/.local/state/robotics-lab` removed.
+- Pids 3421410 and 2872985: the operator says whether they are stopped.
+- The X3 stack redeployed from HEAD, with its smoke and a rollback ready.
+
+### Then Gate C
+
+Every gate on HEAD in one run, C1 for the three robots, the before and after comparisons for the
+three robots, and the operator's goal per robot by hand from Mission Control's page.
