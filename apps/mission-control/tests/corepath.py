@@ -271,14 +271,27 @@ class Stack:
 
     def truth(self) -> tuple:
         """The simulator's truth pose (x, y, yaw), from the address /environments gives: nxt-web's and the EV3 simulator's HTTP truth, or the body server's own."""
-        address = self.env_row().get("truth")
+        row = self.env_row()
+        address = row.get("truth")
         if not address:
             raise Stop(f"{self.robot} in {self.environment} has no truth address up")
         host, _, port = address.rpartition(":")
         if self.environment == "pollen":
             return body_pose((host, int(port)))
-        with urllib.request.urlopen(f"http://{address}/api/sim/truth", timeout=5) as r:
+        token = row.get("truth_token")       # the LEGO truth ports answer only with it (ADR-0022): the service gives it to a loopback caller that is not the navigator
+        req = urllib.request.Request(f"http://{address}/api/sim/truth", headers={"Authorization": f"Bearer {token}"} if token else {})
+        with urllib.request.urlopen(req, timeout=5) as r:
             return tuple(json.loads(r.read())["pose"])
+
+    def truth_status(self, token: str | None) -> int | None:
+        """The HTTP status of a truth read with `token` (None: no Authorization header): 401 is the truth port refusing a caller that has no token."""
+        address = self.env_row().get("truth")
+        req = urllib.request.Request(f"http://{address}/api/sim/truth", headers={"Authorization": f"Bearer {token}"} if token else {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
 
     def referee(self, method: str, params=None, timeout=30.0):
         """One call of the referee's own socket (lab-nav-server's runner.* methods), at the address /environments gives."""

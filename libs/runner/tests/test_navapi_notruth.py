@@ -302,6 +302,12 @@ try:
         r, err = runner(True, "blind", on=duck_host, no_truth=True)
         check("--no-truth: the same duck host is run blind: no truth, no sampler, no camera; the host given is unchanged",
               r is not None and not r.has_truth and not outpost_host.has_truth(r.host) and outpost_host.has_truth(duck_host) and made["camera"] == [], err)
+        g = goal(r, [{"name": "contact"}]) if r else None
+        check("--no-truth: a goal has no sampler and no truth guard, as on a real robot", g is not None and g.sampler is None and g.guard is None, err)
+        if g is not None:
+            g._count_route()
+        check("--no-truth: the navigator's connections to the truth address the host had are still counted (ADR-0022: it is a persistent connection)",
+              g is not None and made["connections"] == [(4242, ("127.0.0.1", 7801))] and g.route["checks"] == 1, (made["connections"], g and g.route))
         if r:
             r.close()
         r, err = runner(True, "blind-nxt", on=nxt_host, robot_socket=outpost_host.socket(nxt_host, "robot"), no_truth=True)

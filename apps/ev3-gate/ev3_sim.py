@@ -16,8 +16,10 @@ Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo
 
 import argparse
 import importlib.util
+import hmac
 import json
 import math
+import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,9 +38,24 @@ def load_gate(path=None):
     return module
 
 
+TRUTH_TOKEN_ENV = "OUTPOST_TRUTH_TOKEN"
+
+
 def truth_server(hardware, host, port):
+    """With $OUTPOST_TRUTH_TOKEN set (the host service sets it, per `up`; never an argument), a request without `Authorization: Bearer <token>` is 401: the token
+    is the referee's, and a navigator that finds the port still cannot read it (ADR-0022)."""
+    token = os.environ.get(TRUTH_TOKEN_ENV)
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if token and not hmac.compare_digest((self.headers.get("Authorization") or "").replace("Bearer ", "", 1).encode(), token.encode()):
+                body = json.dumps({"error": "unauthorized"}).encode()
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             reads = {"/api/sim/truth": hardware.sim_truth, "/api/sim/geometry": hardware.sim_geometry}
             read = reads.get(self.path.split("?", 1)[0])
             body = json.dumps(read() if read else {"error": "not found"}).encode()

@@ -174,15 +174,25 @@ def nxt_up() -> bool:
         return False
 
 
+# LEGO robot files that hold the robot itself (no profile): the speeds are the factsheet's, test-local stand-ins; the real bricks are installation entries on
+# their registered profiles (ADR-0040), no robot file is kept for them
+def NXT_FILE() -> dict:
+    return json.loads(r"""{"id": "nxt-1", "label": "NXT Shooterbot", "kind": "nxt-shooterbot", "adapter": {"type": "lego", "gate": "127.0.0.1:8001", "call_timeout_s": 5.0}, "factsheet": {"typeSpecification": {"seriesName": "LEGO NXT 2.0 (8547)", "mobileRobotKinematics": "DIFFERENTIAL"}, "protocolFeatures": {"mobileRobotActions": [{"actionType": "fire", "actionScopes": ["INSTANT"], "blockingTypes": ["HARD"], "pauseAllowed": false, "cancelAllowed": false, "irreversible": true}]}, "physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5}}, "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "capabilities": {"sensors": [{"id": "ultrasonic", "kind": "range", "port": "4", "source": "nxt-web", "range_m": 2.55}, {"id": "colour", "kind": "colour", "port": "3", "source": "nxt-web"}], "recognisers": [], "guardrails": [], "skills": [], "description": "LEGO NXT 2.0 on tracks, behind nxt-web; no pose, no map, no navigator: status, drive and STOP only. Its speeds are not measured: full_speed_mps and full_turn_rps are assumed values for a full track command"}, "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}}""")
+
+
+def EV3_FILE() -> dict:
+    return json.loads(r"""{"id": "ev3-1", "label": "EV3 Track3r", "kind": "ev3-track3r", "adapter": {"type": "lego", "gate": "ev3dev.local:8001", "call_timeout_s": 5.0}, "factsheet": {"typeSpecification": {"seriesName": "LEGO EV3 31313, Track3r", "mobileRobotKinematics": "DIFFERENTIAL"}, "physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5}}, "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "capabilities": {"sensors": [{"id": "range", "kind": "range", "source": "ev3-gate", "range_m": 2.55}, {"id": "gyro", "kind": "gyro", "source": "ev3-gate"}], "recognisers": [], "guardrails": [], "skills": [], "description": "LEGO EV3 on tracks (the Track3r), behind its own gate (apps/ev3-gate/ev3_gate.py on ev3dev; the brick's address is a guess, ev3dev's default hostname, so set it); no pose, no map, no navigator: status, drive and STOP only. Its speeds are not measured: full_speed_mps and full_turn_rps are assumed values for a full track command. The range sensor (ultrasonic or IR) and the gyro are listed because the Track3r's set may carry them; the state leaves out one the brick does not have"}, "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}}""")
+
+
 def nxt_mc(answers: bool) -> MissionControl:
-    raw = json.loads((ROOT / "apps" / "mission-control" / "robots.nxt" / "nxt-1.json").read_text())
+    raw = NXT_FILE()
     raw["adapter"]["gate"] = f"127.0.0.1:{NXT_GATE_PORT if answers else free_port()}"
     raw["adapter"]["allow_real_runs"] = True        # a file that holds the NXT itself is a real robot: a hand drive asks for the key (nxt-web is --fake)
     return MissionControl([RobotConfig(raw)])
 
 
 def ev3_mc(answers: bool) -> MissionControl:
-    raw = json.loads((ROOT / "apps" / "mission-control" / "robots.ev3" / "ev3-1.json").read_text())
+    raw = EV3_FILE()
     raw["adapter"]["gate"] = f"127.0.0.1:{EV3_GATE_PORT if answers else free_port()}"
     raw["adapter"]["allow_real_runs"] = True        # a file that holds the EV3 itself is a real robot: a hand drive asks for the key (the gate is --fake)
     return MissionControl([RobotConfig(raw)])

@@ -62,8 +62,8 @@ service brings it up); `make sim-ev3` is the end-to-end test through the host's 
    ssh robot@ev3dev.local python3 ev3_gate.py --host 0.0.0.0 --port 8001 --left outB --right outC
    ```
 
-4. In Mission Control's robot file (`apps/mission-control/robots.ev3/ev3-1.json`), set
-   `adapter.gate` to the brick's address and port.
+4. In the installation, give the registered robot's `real` environment entry and set
+   `robots.<robot>.connections.ev3-gate` to the brick's address and port.
 
 ## What it does on the brick
 

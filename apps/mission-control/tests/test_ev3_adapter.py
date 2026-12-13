@@ -6,6 +6,7 @@ Run: make test-control"""
 
 import atexit
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -17,7 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish
+from common import check, finish, pointer
 
 from mission_control.api import serve
 from mission_control.core import MissionControl
@@ -26,14 +27,17 @@ from mission_control.robots import ConfigError, RobotConfig
 
 ROOT = Path(__file__).resolve().parents[3]
 GATE_FILE = ROOT / "apps" / "ev3-gate" / "ev3_gate.py"
-FILE = json.loads((ROOT / "apps" / "mission-control" / "robots.ev3" / "ev3-1.json").read_text())
+REGISTRATION = ROOT / "robots" / "ev3-base" / "registration.json"      # the registered EV3 with a profile that declares its speeds (the Track3r's declares none until measured)
 tmp = Path(tempfile.mkdtemp(prefix="mc-ev3-"))
 atexit.register(shutil.rmtree, tmp, True)
 
 brick = subprocess.Popen([sys.executable, str(GATE_FILE), "--fake", "--port", "0", "--takeover", "operator-laptop"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 PORT = int(brick.stdout.readline().split("listening on ")[1].split()[0].rsplit(":", 1)[1])
-FILE["adapter"]["gate"] = f"127.0.0.1:{PORT}"
-FILE["adapter"]["allow_real_runs"] = True       # a file that holds the EV3 itself is a real robot: a hand drive asks for the key (the gate is --fake)
+from runfile import installation  # noqa: E402
+
+(tmp / "installation.json").write_text(json.dumps({"installation": 1, "robots": {"ev3-base": {"registration": str(REGISTRATION), "variant": "real", "placement": "workstation"}}}))
+os.environ[installation.ENV] = str(tmp / "installation.json")
+FILE = pointer("ev3-base", "ev3-1", "EV3", gate=f"127.0.0.1:{PORT}", allow_real_runs=True)       # the real variant is a real robot: a hand drive asks for the key (the gate is --fake)
 
 
 def raw(method, url, body=None):
@@ -63,11 +67,12 @@ def refused_as(block, says, file=None):
 
 
 # --- the robot file ----------------------------------------------------------------------------------------------------------------
-check("a robot file with no gate is refused, saying the adapter has no default address", refused_as({"type": "lego", "full_speed_mps": 0.3, "full_turn_rps": 1.5}, '"gate": "host:port"'))
+check("a robot file with no gate is refused, saying the adapter has no default address", refused_as({"type": "lego"}, '"gate": "host:port"'))
 check("a gate that is not host:port is refused", refused_as({**FILE["adapter"], "gate": "http://brick"}, "host:port") and refused_as({**FILE["adapter"], "gate": "brick"}, "host:port"))
-check("with no speeds and none in the factsheet it is refused", refused_as({"type": "lego", "gate": "b:1"}, "full_speed_mps and full_turn_rps"))
+check("with no speeds and none in the factsheet it is refused", refused_as({"type": "lego", "gate": "b:1"}, "cruise_mps and yaw_max_rad_s", file={"id": "x", "kind": "x", "adapter": {}})
+      and refused_as({**FILE["adapter"], "full_speed_mps": 0.3}, "override the profile"))
 a = LegoAdapter(RobotConfig(FILE))
-check("the adapter has the gate's address and turns speeds to tracks as the NXT's does", a.address_text == f"127.0.0.1:{PORT}" and a.tracks(0.3, 0.0) == (100, 100) and a.tracks(0.0, 1.5) == (-50, 50))
+check("the adapter has the gate's address and turns speeds to tracks as the NXT's does", a.address_text == f"127.0.0.1:{PORT}" and a.tracks(0.497, 0.0) == (100, 100) and a.tracks(0.0, 4.2) == (-50, 50))
 check("the robot file names no gate program: until the gate has answered, the adapter knows a LEGO gate and nothing more", "gate_program" not in FILE["adapter"]
       and a.program is None and a.peer == "the LEGO gate" and a.program_name is None)
 a.rpc("gate.who")
@@ -96,12 +101,12 @@ from mission_control.wire import NavigatorClient  # noqa: E402
 from mission_control.errors import ApiError  # noqa: E402
 
 NAV = {"goal_kinds": ["point"], "conditions": ["within_s"]}
-declared = LegoAdapter(RobotConfig({**FILE, "adapter": {**FILE["adapter"], "navigator": "127.0.0.1:8691"}, "capabilities": {**FILE["capabilities"], "navigator": NAV}}))
+declared = LegoAdapter(RobotConfig({**FILE, "adapter": {**FILE["adapter"], "navigator": "127.0.0.1:8691"}}))
 nav = declared.make_navigator(None)
 check("a robot whose capabilities declare a navigator is given the shared navigator client, at the robot file's `navigator` address", type(nav) is NavigatorClient and nav.address == ("127.0.0.1", 8691),
       (type(nav).__name__, getattr(nav, "address", None)))
 try:
-    LegoAdapter(RobotConfig(FILE)).make_navigator(None)
+    LegoAdapter(RobotConfig({"id": "x", "kind": "x", "adapter": {"type": "lego", "gate": "b:1"}, "factsheet": {"physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5}}})).make_navigator(None)
     check("one that declares none is refused with 501, as before", False)
 except ApiError as exc:
     check("one that declares none is refused with 501, as before", exc.status == 501 and exc.code == "not_built", (exc.status, exc.code))
@@ -181,10 +186,10 @@ try:
     st_, b2 = call("POST", "/robots/ev3-1/lock", {"client": "phone"})
     check("a second client is refused, naming the holder", st_ == 409 and b2["error"]["code"] == "held" and b2["error"]["holder"] == "page", b2)
 
-    st_, b = call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.15, "vyaw": 0.0})
+    st_, b = call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.2485, "vyaw": 0.0})
     check("drive: a half-speed forward is both duty cycles at 50, on the brick's motors", st_ == 200 and duty() == [50, 50], (st_, b, duty()))
-    check("the state follows: moving, velocity from the tracks", wait(lambda: robot()["status"]["mode"] == "moving" and abs(robot()["status"]["velocity"]["vx"] - 0.15) < 0.01), robot()["status"])
-    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.0, "vyaw": 1.5})
+    check("the state follows: moving, velocity from the tracks", wait(lambda: robot()["status"]["mode"] == "moving" and abs(robot()["status"]["velocity"]["vx"] - 0.2485) < 0.01), robot()["status"])
+    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.0, "vyaw": 4.2})
     check("a full counter-clockwise turn is the right track 50 ahead and the left 50 back", duty() == [-50, 50], duty())
     call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 9.0, "vyaw": 0.0})
     check("more than the robot's limit is clamped to a full command", duty() == [100, 100], duty())
@@ -198,10 +203,10 @@ try:
 
     gate_set(range_cm=9)
     check("the range is in the state, in metres", wait(lambda: (robot()["status"]["sensors"].get("range") or {}).get("range_m") == 0.09), robot()["status"]["sensors"])
-    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.15, "vyaw": 0.0})
+    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.2485, "vyaw": 0.0})
     check("a drive forward under 15 cm is stopped by the brick, and Mission Control says so",
           duty() == [0, 0] and wait(lambda: robot()["status"]["flags"]["obstacle_stop"]) and wait(lambda: alarms("obstacle_stop")), (duty(), robot()["status"]["flags"]))
-    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": -0.15, "vyaw": 0.0})
+    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": -0.2485, "vyaw": 0.0})
     check("a drive backward under 15 cm goes", duty() == [-50, -50], duty())
     check("the commanded duty is `status.joint_powers`, percent by joint name, named for what it is (a power, never `joint_targets`)",
           wait(lambda: robot()["status"].get("joint_powers") == {"left": -50, "right": -50}) and "joint_targets" not in robot()["status"], robot()["status"].get("joint_powers"))
@@ -213,7 +218,7 @@ try:
     check("a session that is not Mission Control's is refused", st_ == 409 and b["error"]["code"] == "no_lease", b)
 
     # STOP: anyone, no lease
-    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.15, "vyaw": 0.0})
+    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.2485, "vyaw": 0.0})
     st_, b = call("POST", "/robots/ev3-1/stop", {"client": "bystander"})
     check("STOP from anyone is confirmed and the brick's motors are told to stop", st_ == 200 and b["stop"]["confirmed"] is True and duty() == [0, 0], (b, duty()))
     st_, b = call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.1})
@@ -231,13 +236,13 @@ try:
 
     # a goal: refused for lack of a navigator, as the NXT's is
     st_, b = call("POST", "/goal-runs", {"goal": {"kind": "point", "params": {"x": 1.0, "y": 0.0}}, "robots": ["ev3-1"]})
-    check("a goal is refused for lack of a navigator, as a run", st_ == 201 and b["run"]["state"] == "refused" and "no navigator" in b["run"]["reason"], b)
+    check("a goal is taken as a run (the profile declares a navigator; none is up here, so it does not start)", st_ == 201 and b["run"]["state"] != "running", b["run"].get("state"))
     check("the map and the sighting are refused (the EV3 has no map, no camera)", call("GET", "/robots/ev3-1/map")[0] == 404 and call("GET", "/robots/ev3-1/sighting")[0] == 404)
 
     # the client's connection to the brick closing (Mission Control gone, the network down): the brick stops by itself, well before its deadman
     st_, b = call("POST", "/robots/ev3-1/lock", {"client": "page"})
     sess = b["lock"]["session"]
-    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.15, "vyaw": 0.0})
+    call("POST", "/robots/ev3-1/drive", {"session": sess, "vx": 0.2485, "vyaw": 0.0})
     check("driving", duty() == [50, 50], duty())
     runtime = mc.robots["ev3-1"]
     runtime.gate.close(runtime.sessions[sess].cid)

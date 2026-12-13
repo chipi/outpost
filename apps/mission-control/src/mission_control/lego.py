@@ -323,9 +323,8 @@ class LegoAdapter:
 
     What a full track command is, the forward speed of both tracks at 100 and the turn of the tracks 50 apart each way, is the robot's profile
     (`locomotion.cruise_mps` and `yaw_max_rad_s`; RFC-0044, rule 1 of AGENTS.md: a robot value reaches code only through the profile). An adapter block
-    that names `full_speed_mps` or `full_turn_rps` on a robot that has a profile is refused: it would override the profile. Only a robot file that holds
-    the robot itself (it has no profile) says its own there, else in its factsheet's maximumSpeed and maximumAngularSpeed. The speeds are not measured, so
-    they are assumed values. The robot's capabilities.sensors name the sensors:
+    that names `full_speed_mps`, `full_turn_rps` or the battery's span is refused: it would override the profile. A robot with no profile takes them from its
+    factsheet's maximumSpeed and maximumAngularSpeed. The speeds are not measured, so they are assumed values. The robot's capabilities.sensors name the sensors:
     nxt-web's by port, the EV3's by kind, `range` and `gyro`; the gate reports what it finds, and a declared sensor the brick does not have is left out of
     the state."""
 
@@ -339,10 +338,11 @@ class LegoAdapter:
         if "url" in options:
             raise ConfigError(f"{cfg.id}: the LEGO adapter reaches the gate socket, not nxt-web's HTTP API (RFC-0033 gap 4): name "
                               f"\"gate\": \"host:port\" in the adapter block instead of \"url\"")
-        named = [k for k in ("full_speed_mps", "full_turn_rps") if k in options]
-        if named and cfg.profile is not None:
+        named = [k for k in ("full_speed_mps", "full_turn_rps", "battery_empty_mv", "battery_full_mv") if k in options]
+        if named:
             raise ConfigError(f"{cfg.id}: the adapter block names {', '.join(named)}, which would override the profile of robot {cfg.robot!r}: "
-                              f"a robot's speeds come only from its profile (locomotion.cruise_mps and yaw_max_rad_s; RFC-0044, rule 1)")
+                              f"a robot's speeds come only from its profile (locomotion.cruise_mps and yaw_max_rad_s; RFC-0044, rule 1), and the battery's span "
+                              f"is not a setting of the adapter's")
         self._env = getattr(cfg, "environments", None)      # a robot with installation entries: the host service's addresses, while it is up
         self._robot = cfg.robot
         if self._env is not None:
@@ -356,16 +356,15 @@ class LegoAdapter:
             self._gate_static = self._address(cfg.id, gate, ConfigError)
             self._nav_static = options.get("navigator") or self._navigator(cfg, ConfigError) or DEFAULT_NAVIGATOR
         self.navigator_declared = bool(cfg.capabilities.get("navigator"))
-        self.max_vx = options.get("full_speed_mps") or locomotion.get("cruise_mps") or limits.get("maximumSpeed")
-        self.max_vyaw = options.get("full_turn_rps") or locomotion.get("yaw_max_rad_s") or limits.get("maximumAngularSpeed")
+        self.max_vx = locomotion.get("cruise_mps") or limits.get("maximumSpeed")
+        self.max_vyaw = locomotion.get("yaw_max_rad_s") or limits.get("maximumAngularSpeed")
         if not self.max_vx or not self.max_vyaw:
-            raise ConfigError(f"{cfg.id}: the LEGO adapter needs full_speed_mps and full_turn_rps (or the profile's locomotion.cruise_mps and "
-                              "yaw_max_rad_s, or the factsheet's maximumSpeed and maximumAngularSpeed) to turn a speed into a track command")
+            raise ConfigError(f"{cfg.id}: the LEGO adapter needs the profile's locomotion.cruise_mps and yaw_max_rad_s (or the factsheet's maximumSpeed "
+                              f"and maximumAngularSpeed) to turn a speed into a track command; robot {cfg.robot!r} declares none (its profile says what is missing)")
         self.max_vx, self.max_vyaw = float(self.max_vx), float(self.max_vyaw)
-        # the brick's battery in millivolts, as a percent of this span: assumed, not measured (NXT-MVP1.md D1 measures the pack); a
-        # robot file may set its own
-        self.empty_mv = float(options.get("battery_empty_mv", BATTERY_EMPTY_MV))
-        self.full_mv = float(options.get("battery_full_mv", BATTERY_FULL_MV))
+        # the brick's battery in millivolts, as a percent of this span: assumed, not measured (NXT-MVP1.md D1 measures the pack). No profile holds a
+        # battery limit yet: a rule-1 gap for phase E (the tracker), so these two generic constants stay
+        self.empty_mv, self.full_mv = float(BATTERY_EMPTY_MV), float(BATTERY_FULL_MV)
         self._declared_sensors = cfg.capabilities.get("sensors", [])      # read by the gate program's own convention once it has said which it is (`sensors`)
         self.clock = clock
         self._gate = None

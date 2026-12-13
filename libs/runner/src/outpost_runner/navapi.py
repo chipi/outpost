@@ -123,10 +123,7 @@ class GoalWatch:
     def _sample(self, s) -> None:
         self.truth_log.add(s.wall_ns, s.pose, s.z, s.quat, s.sim_time)
         if self.sampler.samples % ROUTE_EVERY == 1:
-            n = truth_connections(self.runner.proc.pid, outpost_host.truth_address(self.runner.host))
-            if n is not None:
-                self.route["checks"] += 1
-                self.route["max"] = max(self.route["max"] or 0, n)
+            self._count_route()
         if self.broken is not None or self._done.is_set():
             return
         b = self.guard.check(s.pose, s.z)
@@ -138,8 +135,21 @@ class GoalWatch:
                 print(f"lab-nav-server: goal.break {b[0]} failed: {type(e).__name__}: {e}", flush=True)
                 self.broken = None
 
+    def _count_route(self) -> None:
+        """The navigator's connections to the truth, counted (ADR-0022). With --no-truth the truth is not read, but the address the host had is still known, and a
+        navigator that reaches it is still seen."""
+        address = outpost_host.truth_address(self.runner.host) or getattr(self.runner, "truth_known", None)
+        n = truth_connections(self.runner.proc.pid, address) if address else None
+        if n is not None:
+            self.route["checks"] += 1
+            self.route["max"] = max(self.route["max"] or 0, n)
+
     def _watch(self) -> None:
+        ticks = 0
         while not self._done.wait(WATCH_S):
+            ticks += 1
+            if self.sampler is None and ticks % (ROUTE_EVERY // 2) == 1:
+                self._count_route()         # no sampler to count on (no truth read): the watch does
             self.pump()
             self.check_clock()
             try:
@@ -246,6 +256,7 @@ class NavRunner:
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
                  local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False):
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
+        self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
         self.rtf_low = rtf_low                                  # the real-time factor under which a run has no verdict (--rtf-low)
         self.robot_name = robots.get().NAME                     # read once, at start: robots.get() exits on a bad name, a server must not
@@ -394,6 +405,7 @@ class NavRunner:
         refused = self._free_box_refusal(p)
         if refused:
             return {"error": refused}
+        p = self._measured_start(p)
         if self.goal is not None:
             self.goal.finish()          # (the navigator API refuses a second goal while one runs: this one is over)
             self._merge(self.goal.route)
@@ -542,6 +554,17 @@ class NavRunner:
             return "; the navigator was started again"
         except Exception as exc:        # noqa: BLE001 - said in the reason, the robot stays as it is
             return f"; the navigator could not be started again: {type(exc).__name__}: {exc}"
+
+    def _measured_start(self, p: dict) -> dict:
+        """ADR-0040 amendment 3: a goal whose start_pose is the pose this runner placed the robot at is given to the navigator with the truth read once the placement
+        settled, for every kind: no simulator stands exactly at the pose asked, and the start the navigator is told is where the robot is."""
+        placed, start = self.placement, p.get("start_pose")
+        if not (placed and placed.get("state") == "placed" and placed.get("truth_pose") and placed.get("pose") and isinstance(start, dict)):
+            return p
+        if any(abs(float(start.get(k, math.nan)) - placed["pose"][k]) > 1e-6 for k in ("x", "y", "yaw")):
+            return p
+        x, y, yaw = placed["truth_pose"]
+        return {**p, "start_pose": {**start, "x": x, "y": y, "yaw": yaw}}
 
     def _refresh_host(self) -> None:
         """The simulator host as the service describes it after the restart: a kind that restarts the simulator may take other ports (the duck's body server does), and

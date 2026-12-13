@@ -18,7 +18,7 @@ REMOVED = ("turn_rad_s", "turn_slip", "track_geometry")
 
 @dataclass
 class WorldParams:
-    # K16's assumed full speed (KNOWN-ISSUES.md), the same number robots.nxt/nxt-1.json carries.
+    # K16's assumed full speed (KNOWN-ISSUES.md), the same number robots/nxt-shooterbot/profile.json carries.
     speed_m_s: float = 0.3            # both tracks at +100
     # The footprint the run format draws (runfile adapters/nxt.py FOOTPRINT). A circle: it only tests the start pose here.
     body_radius_m: float = 0.10

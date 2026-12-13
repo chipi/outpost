@@ -84,6 +84,10 @@ def stage_place(s: Stack) -> str:
     if st != 201 or "id" not in run:
         raise Stop(f"the goal was refused: {body}")
     placed = wait_for(lambda: (s.run(run["id"]).get("placement") or {}).get("truth_pose"), 120, 0.5)
+    row = s.env_row()
+    check("3. the LEGO truth port answers 401 without the token and 200 with the one the host service gives a loopback caller (ADR-0022)",
+          s.truth_status(None) == 401 and s.truth_status("not-the-token") == 401 and bool(row.get("truth_token")) and s.truth_status(row["truth_token"]) == 200,
+          (s.truth_status(None), s.truth_status(row.get("truth_token")), "token" if row.get("truth_token") else "no token in /environments"))
     off = math.dist(placed[:2], START[:2]) if placed else None
     check(f"3. the goal run's placement.truth_pose is the start {START[:2]} within {PLACED_WITHIN_M} m", bool(placed) and off < PLACED_WITHIN_M,
           (placed, f"{off:.2f} m off" if placed else s.run(run["id"])))

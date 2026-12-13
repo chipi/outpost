@@ -97,13 +97,6 @@ check("the installation's robots.<robot>.navigator is lab-nav-server's address",
 install("navigator-block.json", variant="sim", connections={"nxt-gate": GATE}, navigator="127.0.0.1:18061")
 blk = LegoAdapter(RobotConfig({**POINTER, "adapter": {**POINTER["adapter"], "navigator": "127.0.0.1:19999"}}))
 check("an adapter block that names a navigator wins over the installation's", blk.nav_address == "127.0.0.1:19999", blk.nav_address)
-old_file = load_robot_files(CONTROL / "robots.nxt")[0]
-try:
-    LegoAdapter(old_file).make_navigator(None)
-    said = "made one"
-except ApiError as exc:
-    said = f"{exc.status} {exc.code}"
-check("a robot file that holds the robot itself declares no navigator, and its adapter still refuses one with the 501", said == "501 not_built", said)
 install(variant="sim", placement="workstation", connections={"nxt-gate": GATE})
 install("noconn.json", variant="sim")
 try:
@@ -153,17 +146,6 @@ prof["locomotion"]["cruise_mps"], prof["locomotion"]["yaw_max_rad_s"] = 0.2, 2.0
 install("other.json", registration=other / "registration.json", variant="sim", connections={"nxt-gate": GATE})
 b = LegoAdapter(RobotConfig(POINTER))
 check("a profile with other numbers drives the adapter's", (b.max_vx, b.max_vyaw) == (0.2, 2.0), (b.max_vx, b.max_vyaw))
-
-# --- the old file loads as it did --------------------------------------------------------------------------------------------------
-for label, setup in (("no installation names the NXT", lambda: os.environ.__setitem__(installation.ENV, str(tmp / "absent.json"))),
-                     ("the installation registers it", lambda: install("old.json", variant="sim", connections={"nxt-gate": GATE}))):
-    setup()
-    old = load_robot_files(CONTROL / "robots.nxt")[0]
-    oa = LegoAdapter(old)
-    check(f"the old file, which holds the robot itself, has no body block when {label}", old.body is None)
-    check(f"the old nxt-1.json loads and keeps its own numbers and address when {label}",
-          old.id == "nxt-1" and old.robot is None and [x["id"] for x in old.capabilities["sensors"]] == ["ultrasonic", "colour"] and (oa.max_vx, oa.max_vyaw, oa.address_text) == (0.3, 1.5, "127.0.0.1:8001"),
-          (old.id, oa.max_vx, oa.max_vyaw, oa.address_text))
 
 # --- the registration's own words --------------------------------------------------------------------------------------------------
 reg = json.loads((FOLDER / "registration.json").read_text())

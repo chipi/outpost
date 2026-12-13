@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish
+from common import NXT_POINTER, check, finish
 
 from mission_control.api import serve
 from mission_control.core import MissionControl
@@ -74,9 +74,16 @@ def _try(fn):
 
 check("nxt-web --fake is up", wait(lambda: _try(lambda: nxt("GET", "/api/status")[1].get("connected")), 20) and nxt("GET", "/api/status")[1]["fake"] is True)
 
-FILE = json.loads((ROOT / "apps" / "mission-control" / "robots.nxt" / "nxt-1.json").read_text())
+# the real NXT as an installation holds it: the registered robot, its profile in the real variant (rule 1: its speeds are the profile's, no robot file sets them)
+from runfile import installation  # noqa: E402
+
+(tmp / "installation.json").write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {
+    "registration": str(ROOT / "robots" / "nxt-shooterbot" / "registration.json"), "variant": "real", "placement": "workstation",
+    "connections": {"nxt-gate": f"127.0.0.1:{GATE_PORT}"}}}}))
+os.environ[installation.ENV] = str(tmp / "installation.json")
+FILE = json.loads(json.dumps(NXT_POINTER))
 FILE["adapter"]["gate"] = f"127.0.0.1:{GATE_PORT}"        # Mission Control reaches nxt-web's gate socket; its HTTP port is read here as the page's
-FILE["adapter"]["allow_real_runs"] = True        # a file that holds the NXT itself is a real robot: a hand drive asks for the key (nxt-web here is --fake)
+FILE["adapter"]["allow_real_runs"] = True        # the real variant is a real robot: a hand drive asks for the key (nxt-web here is --fake)
 
 # the address is the gate socket: the HTTP `url` the robot file named before RFC-0033 gap 4 is refused, saying what to write instead
 import socketserver  # noqa: E402
@@ -240,7 +247,7 @@ try:
     check("must fail: the state names the port of each motor, as nxt-web's Setup has it (`status.joint_ports`, CONTRACT)",
           wait(lambda: robot()["status"].get("joint_ports") == {"left": "C", "right": "B", "shooter": "A"}), robot()["status"].get("joint_ports"))
     check("no obstacle and no deadman stop yet", robot()["status"]["flags"] == {"deadman_stop": False, "obstacle_stop": False}, robot()["status"]["flags"])
-    check("the robot file says what it is: no navigator, no map, drive only", "physicalParameters" not in r["factsheet"] and r["factsheet"]["typeSpecification"]["mobileRobotKinematics"] == "DIFFERENTIAL" and "navigator" not in r["capabilities"])
+    check("the registered robot says what it is: a differential drive, with the navigator its profile declares", r["factsheet"]["typeSpecification"]["mobileRobotKinematics"] == "DIFFERENTIAL" and "navigator" in r["capabilities"])
 
     check("must fail: the lock says the gate protocol it speaks, as the duck's gate does (nxt-web's own lock has none)",
           robot()["lock"].get("protocol") == 1, robot()["lock"])
@@ -265,7 +272,7 @@ try:
     status = nxt("GET", "/api/status")[1]
     check("drive: a half-speed forward is both tracks at 50", st == 200 and (status["left"], status["right"]) == (50, 50), (st, b, status["left"], status["right"]))
     check("the state follows: moving, velocity from the tracks", wait(lambda: robot()["status"]["mode"] == "moving" and abs(robot()["status"]["velocity"]["vx"] - 0.15) < 0.01), robot()["status"])
-    call("POST", "/robots/nxt-1/drive", {"session": sess, "vx": 0.0, "vyaw": 1.5})
+    call("POST", "/robots/nxt-1/drive", {"session": sess, "vx": 0.0, "vyaw": 1.85})
     status = nxt("GET", "/api/status")[1]
     check("a full counter-clockwise turn is the right track 50 ahead and the left 50 back", (status["left"], status["right"]) == (-50, 50), (status["left"], status["right"]))
     call("POST", "/robots/nxt-1/drive", {"session": sess, "vx": 9.0, "vyaw": 0.0})
@@ -335,7 +342,7 @@ try:
 
     # goals: none
     st, b = call("POST", "/goal-runs", {"goal": {"kind": "point", "params": {"x": 1.0, "y": 0.0}}, "robots": ["nxt-1"]})
-    check("a goal is refused for lack of a navigator, as a run", st == 201 and b["run"]["state"] == "refused" and "no navigator" in b["run"]["reason"], b)
+    check("a goal is taken as a run (the profile declares a navigator; none is up here, so it does not start)", st == 201 and b["run"]["state"] != "running", b["run"].get("state"))
 
     # STOP ALL, and the events
     st, b = call("POST", "/stop", {"client": "page"})

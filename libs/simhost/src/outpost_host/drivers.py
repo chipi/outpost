@@ -17,6 +17,7 @@ import dataclasses
 import json
 import math
 import os
+import secrets
 import socket
 import subprocess
 import time
@@ -139,14 +140,14 @@ class Mujoco:
         names = _takeover_file(job)
         if names is not None:
             d["takeover_names"] = str(names)
-        return H.parse(d, job.state / HOST_FILE)
+        return dataclasses.replace(H.parse(d, job.state / HOST_FILE), truth_token=secrets.token_urlsafe(24))      # one per `up`; a place keeps it (the referee holds it)
 
     def _running(self, host) -> Running:
         host = mujoco.with_geometry(host)
         host.state.mkdir(parents=True, exist_ok=True)
         ghost = host.gate.rpartition(":")[0]
         socks = {k: str(v) for k, v in host.connector_sockets.items()}
-        return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.as_json(), K.gate(host), host)
+        return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.as_json(), K.gate(host), host, truth_token=host.truth_token)
 
     def up(self, job: Job) -> Running:
         host = self._host(job, _scene_file(job, job.scene), job.spawn)
@@ -318,6 +319,7 @@ class Referee:
                             + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
                             + (["--host-service", self.host_url] if self.host_url else []) + _referee_args(job.entry),
                             job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source),
+                                                          **({mujoco.TOKEN_ENV: running.truth_token} if running.truth_token else {}),      # the referee's alone: the navigator it starts is not given it
                                                           **({TOKEN_ENV: os.environ[TOKEN_ENV]} if os.environ.get(TOKEN_ENV) else {})})
         host, _, port = address.rpartition(":")
         end = time.monotonic() + self.ready_s
@@ -338,5 +340,29 @@ class Referee:
         stop_daemon(job.state, "lab-nav-server")
 
 
+class Real:
+    """A real robot (`real`): nothing is started and nothing is moved. The host service gives the gate address the installation names for the robot's connector
+    (`robots.<robot>.connections`: `nxt-gate` or `ev3-gate`, by the gate program of its robot.json); there is no referee and no truth, and it is not placed."""
+
+    CONNECTION = {"nxt-web": "nxt-gate", "ev3-gate": "ev3-gate"}
+
+    def up(self, job: Job) -> Running:
+        program = Mujoco()._gate_program(job)
+        robot = job.installation.robots.get(job.robot)
+        gate = (robot.connections if robot is not None else {}).get(self.CONNECTION[program])
+        if not gate:
+            raise Refused(409, "no_connection", f"the installation names no robots.{job.robot}.connections.{self.CONNECTION[program]}: where the real robot's gate is")
+        return Running({"gate": gate})
+
+    def place(self, job: Job, running: Running, start, scene) -> Running:
+        raise RuntimeError("a real robot is placed by hand")
+
+    def down(self, job: Job, running: Running | None) -> None:
+        pass
+
+    def refuses_place(self, job: Job, start) -> str | None:
+        return "a real robot is placed by hand: nothing here moves it"
+
+
 def default_drivers() -> dict:
-    return {"mujoco": Mujoco(), "pollen": Pollen()}
+    return {"mujoco": Mujoco(), "pollen": Pollen(), "real": Real()}

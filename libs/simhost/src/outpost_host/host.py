@@ -141,6 +141,7 @@ class MujocoHost:
     takeover_names: Path | None = None      # nxt-web's --takeover-names file, or None: nobody may take the lock
     connector: Connector | None = None      # started in front of the gate on reset; None: the host has no robot or depth socket
     page_port: int | None = None            # nxt-web's own page and API (--port), where a caller wants them; None: a free port nobody here needs
+    truth_token: str | None = field(default=None, repr=False, compare=False)    # the truth port's token (ADR-0022), made by the host service per `up`; never in as_json or a host file
 
     @property
     def connector_sockets(self) -> dict:

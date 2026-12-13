@@ -943,10 +943,11 @@ Anomalies from a run). The runner records the three as `not_enforced` in its own
 
 ## The NXT
 
-`adapter {"type": "lego", "gate": "127.0.0.1:8001", "full_speed_mps", "full_turn_rps"}`
-(`robots.nxt/nxt-1.json`; the registered NXT in a simulator has no robot file: its address is its
-`mujoco` environment's, see Environments) is the NXT behind `nxt-web`, which is the only process
-on the brick's link, so nxt-web is the robot's gate (RFC-0017): its lock, its STOP and its
+`adapter {"type": "lego"}`
+(the registered NXT has no robot file: its address is its environment's, `mujoco` or `real`, see
+Environments; the real one is an installation entry whose gate is
+`robots.nxt-shooterbot.connections.nxt-gate`) is the NXT behind `nxt-web`, which is the only
+process on the brick's link, so nxt-web is the robot's gate (RFC-0017): its lock, its STOP and its
 takeover list
 (`--takeover-names`) are the robot's, and the file's `control.takeover` and `control.lease_s` do not
 apply to it.
@@ -976,10 +977,13 @@ are listed in `apps/nxt-web/README.md`.
 `vx` and `vyaw` become the tracks in percent here, not at nxt-web: both tracks at 100 is
 `full_speed_mps`, the tracks 50 apart each way is `full_turn_rps`. For a robot with a profile they
 are the profile's `locomotion.cruise_mps` and `yaw_max_rad_s` and nothing else: an adapter block
-that names either is refused at start (it would override the profile; RFC-0044, rule 1). Only a
-robot file that holds the robot itself, with no profile (`robots.nxt`, `robots.ev3`), sets the two,
-else its factsheet's `maximumSpeed` and `maximumAngularSpeed`; the NXT's speeds are not measured,
-so its factsheet has none and the file sets the two as assumed values (0.3 and 1.5). The state has
+that names either is refused at start (it would override the profile; RFC-0044, rule 1). A
+robot file that holds the robot itself, with no profile, has its factsheet's `maximumSpeed` and
+`maximumAngularSpeed`; no robot file sets `full_speed_mps`, `full_turn_rps` or the battery's span
+(`battery_empty_mv`, `battery_full_mv`: refused). The battery's percent span is two generic
+constants in `lego.py` (6000 and 8400 mV, assumed): no profile holds a battery limit yet, a rule-1
+gap for phase E. A robot whose profile declares no speed (the Track3r's) is refused until one is
+measured. The state has
 `mode`, `velocity` (computed from the tracks), `tracks {left, right}`, `link`, `battery_mv` and no
 `pose`; `battery_pct` is null (the voltage to percent curve of the cells is not known).
 The registered NXT has a navigator (RFC-0038 step 10): its profile's `capabilities.navigator`
@@ -989,7 +993,7 @@ adapter block's `navigator`, else the installation's `robots.<robot>.navigator`,
 `127.0.0.1:8061`. A goal for it is judged by the simulator's truth in a simulator and runs on a
 map the goal names (`map_mode: scene` or a `map`: the free box is refused where the scene has a
 hazard it cannot sense, `libs/runner/CONTRACT.md`). It has no map of its own and no recogniser. A
-robot file that holds the robot itself and declares no navigator (the old `robots.nxt` file) is
+robot file that holds the robot itself and declares no navigator is
 refused as before: a goal for it is a run in the state `refused` ("this robot has no navigator").
 It is reached through nxt-web only, never through a device; nxt-web offline is the robot
 offline, and STOP is then accepted and not confirmed.

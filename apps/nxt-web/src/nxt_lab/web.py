@@ -11,8 +11,10 @@ The page's HTTP API and the gate socket (JSON-RPC 2.0 in the gate protocol, nxt_
 
 import argparse
 import collections
+import hmac
 import json
 import math
+import os
 import signal
 import threading
 import time
@@ -31,6 +33,8 @@ from nxt_lab.lock import Lock, LockError, load_names
 from nxt_lab.recorder import RUNS_DIR, Recorder
 from nxt_lab.robot import LINK_BACKENDS, FakeRobot, NxtRobot, SimRobot
 from nxt_lab.world import WorldParams
+
+TRUTH_TOKEN_ENV = "OUTPOST_TRUTH_TOKEN"
 
 INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_bytes()
 
@@ -533,9 +537,21 @@ def _raise_keyboard_interrupt(signum, frame):
 def truth_server(host: str, port: int, get_robot) -> ThreadingHTTPServer:
     """The simulator's truth on a port of its own (ADR-0040 decision 10, amendment 2): GET /api/sim/truth and /api/sim/geometry, both read-only,
     and nothing else, so a navigator that holds the gate or the page cannot read it and the referee counts the connections to it (ADR-0022).
-    The shapes are the EV3 gate's (apps/ev3-gate/ev3_sim.py). `get_robot` is called per request: the server is bound before the brick."""
+    The shapes are the EV3 gate's (apps/ev3-gate/ev3_sim.py). `get_robot` is called per request: the server is bound before the brick.
+    With $OUTPOST_TRUTH_TOKEN set (the host service sets it, per `up`; never an argument), a request without `Authorization: Bearer <token>` is 401: the token
+    is the referee's, and a navigator that finds the port still cannot read it (ADR-0022)."""
+    token = os.environ.get(TRUTH_TOKEN_ENV)
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if token and not hmac.compare_digest((self.headers.get("Authorization") or "").removeprefix("Bearer ").encode(), token.encode()):
+                body = json.dumps({"error": "unauthorized"}).encode()
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             robot = get_robot()
             reads = {"/api/sim/truth": robot.sim_truth, "/api/sim/geometry": robot.sim_geometry} if robot is not None else {}
             read = reads.get(self.path.split("?", 1)[0])

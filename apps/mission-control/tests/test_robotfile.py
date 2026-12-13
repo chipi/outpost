@@ -30,8 +30,10 @@ def refused(**over):
     return None
 
 
+NXT_FILE = json.loads(r"""{"id": "nxt-1", "label": "NXT Shooterbot", "kind": "nxt-shooterbot", "adapter": {"type": "lego", "gate": "127.0.0.1:8001", "call_timeout_s": 5.0}, "factsheet": {"typeSpecification": {"seriesName": "LEGO NXT 2.0 (8547)", "mobileRobotKinematics": "DIFFERENTIAL"}, "protocolFeatures": {"mobileRobotActions": [{"actionType": "fire", "actionScopes": ["INSTANT"], "blockingTypes": ["HARD"], "pauseAllowed": false, "cancelAllowed": false, "irreversible": true}]}}, "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "capabilities": {"sensors": [{"id": "ultrasonic", "kind": "range", "port": "4", "source": "nxt-web", "range_m": 2.55}, {"id": "colour", "kind": "colour", "port": "3", "source": "nxt-web"}], "recognisers": [], "guardrails": [], "skills": [], "description": "LEGO NXT 2.0 on tracks, behind nxt-web; no pose, no map, no navigator: status, drive and STOP only. Its speeds are not measured: full_speed_mps and full_turn_rps are assumed values for a full track command"}, "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}}""")      # a LEGO robot file that holds the robot itself, as robots.nxt/nxt-1.json did before the real NXT became an installation entry
+
 # --- the shipped files load, as they are ------------------------------------------------------------------------------------
-for folder, rid, kinematics in (("robots.example", "fake-1", "DIFFERENTIAL"), ("robots.sim", "duck-sim", "LEGGED"), ("robots.nxt", "nxt-1", "DIFFERENTIAL")):
+for folder, rid, kinematics in (("robots.example", "fake-1", "DIFFERENTIAL"), ("robots.sim", "duck-sim", "LEGGED")):
     cfgs = load_robot_files(CONTROL / folder)
     cfg = cfgs[0]
     check(f"{folder}/{rid}.json loads", len(cfgs) == 1 and cfg.id == rid)
@@ -52,10 +54,10 @@ check("must fail: allow_real_runs is true or false: a string 'false' is not a no
       "allow_real_runs is true or false" in (refused(adapter={"type": "fake", "allow_real_runs": "false"}) or ""))
 check("the fake robot has no registered profile, so it never runs a real robot: no refusal, allowed or not",
       RobotConfig(robot_file()).real_run_refusal() is None and not RobotConfig(robot_file()).runs_real)
-nxt = load_robot_files(CONTROL / "robots.nxt")[0]
+nxt = RobotConfig(copy.deepcopy(NXT_FILE))
 check("the NXT's file holds the robot itself (no registered profile) and its adapter is not the fake: it is real, and asks for the key (1.2)",
       nxt.robot is None and nxt.runs_real and "allow_real_runs" in (nxt.real_run_refusal() or ""), nxt.real_run_refusal())
-nxt_raw = json.loads((CONTROL / "robots.nxt" / "nxt-1.json").read_text())
+nxt_raw = copy.deepcopy(NXT_FILE)
 nxt_raw["adapter"]["allow_real_runs"] = True
 check("the NXT's file with the key written is let through", RobotConfig(nxt_raw).real_run_refusal() is None)
 check("the NXT: speeds are not measured, so the factsheet has none; its fire action says it cannot be undone",
@@ -116,13 +118,11 @@ check("with no maximumSpeed in the factsheet there is nothing to check it agains
 # --- the NXT adapter needs a scale ------------------------------------------------------------------------------------------------
 try:
     from mission_control.robots import make_adapter
-    raw = json.loads((CONTROL / "robots.nxt" / "nxt-1.json").read_text())
-    del raw["adapter"]["full_speed_mps"]
+    raw = copy.deepcopy(NXT_FILE)
     make_adapter(RobotConfig(raw), None)
     check("an NXT file with no scale for a track command is refused", False)
 except ConfigError as exc:
-    check("an NXT file with no scale (neither adapter.full_speed_mps nor a factsheet speed) is refused, saying what to set", "full_speed_mps" in str(exc), str(exc))
-raw["adapter"].pop("full_turn_rps")
+    check("an NXT file with no scale (no profile, no factsheet speed) is refused, saying what to set", "cruise_mps" in str(exc), str(exc))
 raw["factsheet"]["physicalParameters"] = {"maximumSpeed": 0.2, "maximumAngularSpeed": 1.0}
 adapter = make_adapter(RobotConfig(raw), None)
 check("with a factsheet speed the scale comes from it", (adapter.max_vx, adapter.max_vyaw) == (0.2, 1.0))

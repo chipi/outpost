@@ -330,6 +330,19 @@ for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"
     else:
         check("a referee with no URL to give is not started: it reads its simulator host from the service's /environments", "--host-service" not in argv
               and "no URL" in seen.get("refused", ""), seen)
+seen.clear()
+try:
+    drivers.Referee(host_url="http://127.0.0.1:8050").start(job, Running({}, {"kind": "fake"}, None, None, truth_token="tok-truth"))
+except Seen:
+    pass
+check("the referee's environment carries the truth port's token (and the navigator's does not get it: see test_navapi_place); a duck, with none, gets none",
+      seen["env"].get("OUTPOST_TRUTH_TOKEN") == "tok-truth" and "tok-truth" not in " ".join(seen["argv"]), seen.get("env"))
+seen.clear()
+try:
+    drivers.Referee(host_url="http://127.0.0.1:8050").start(job, Running({}, {"kind": "fake"}, None, None))
+except Seen:
+    pass
+check("a driver with no truth token (the duck's: Pollen's body server takes none) gives the referee none", "OUTPOST_TRUTH_TOKEN" not in seen["env"], seen.get("env"))
 os.environ.pop(service.TOKEN_ENV, None)
 drivers.start_daemon, drivers._repo_path = real_daemon, real_path
 
@@ -455,6 +468,97 @@ took = time.monotonic() - t0
 release.set()
 holder_thread.join(5)
 check("shutdown's lock wait is bounded, and on timeout it still stops its own processes", took < 5 and drv.calls[-1][0] == "down" and svc.slots["r1"].state == "down", (took, drv.calls))
+
+# the `real` environment: the host service brings nothing up for a real brick; it gives the gate address the installation's connections name, and no navigator
+real_inst = installation.parse({"installation": 1, "state": str(tmp / "rstate"),
+                                "robots": {"nxt-shooterbot": {"registration": str(Path(__file__).resolve().parents[3] / "robots" / "nxt-shooterbot" / "registration.json"),
+                                                              "connections": {"nxt-gate": "192.0.2.5:8001"}},
+                                           "ev3-track3r": {"registration": str(Path(__file__).resolve().parents[3] / "robots" / "ev3-track3r" / "registration.json"),
+                                                           "connections": {"ev3-gate": "ev3dev.local:8001"}}},
+                                "environments": [{"robot": "nxt-shooterbot", "environment": "real", "host": "http://127.0.0.1:8050"},
+                                                 {"robot": "ev3-track3r", "environment": "real", "host": "http://127.0.0.1:8050"}]}, tmp / "real-installation.json")
+ref_real = FakeReferee()
+rsvc = service.Service(real_inst, drivers.default_drivers(), ref_real, "127.0.0.1:0", None, lambda a: False, say=lambda m: None)
+threading.Thread(target=rsvc.serve, daemon=True).start()
+while rsvc.server is None:
+    time.sleep(0.01)
+rurl = f"http://127.0.0.1:{rsvc.port}"
+check("a real entry: up is accepted and the robot is up with the gate address of the installation's connection, for the NXT and the EV3 (by robot.json's backend)",
+      call(rurl + "/up", {"robot": "nxt-shooterbot", "environment": "real"})[0] == 202 and call(rurl + "/up", {"robot": "ev3-track3r", "environment": "real"})[0] == 202
+      and wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "up" and state(rurl, "ev3-track3r").get("state") == "up"),
+      (state(rurl, "nxt-shooterbot"), state(rurl, "ev3-track3r")))
+rows = {e["robot"]: e for e in call(rurl + "/environments")[1]["environments"]}
+check("... /environments gives each its gate, and no referee, no truth: a real robot has no navigator of ours started and no simulator truth",
+      rows["nxt-shooterbot"]["gate"] == "192.0.2.5:8001" and rows["ev3-track3r"]["gate"] == "ev3dev.local:8001"
+      and "referee" not in rows["nxt-shooterbot"] and "truth" not in rows["nxt-shooterbot"] and ref_real.calls == [], rows)
+st, body = call(rurl + "/place", {"robot": "nxt-shooterbot", "start": [0, 0, 0]})
+check("a real robot is not placed: 422 cannot_place", st == 422 and body["error"]["code"] == "cannot_place", (st, body))
+call(rurl + "/down", {"robot": "nxt-shooterbot"})
+check("down of a real entry stops nothing and ends down", wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "down"), state(rurl, "nxt-shooterbot"))
+rsvc.shutdown()
+
+# the truth port's token (ADR-0022): made per `up`, the referee's, shown by /environments to a caller that may have it
+class TokenDriver(FakeDriver):
+    def up(self, job):
+        running = super().up(job)
+        running.truth_token = "tok-" + job.robot
+        return running
+
+
+class SeeingReferee(FakeReferee):
+    def start(self, job, running):
+        self.token = running.truth_token
+        return super().start(job, running)
+
+
+ref = SeeingReferee()
+svc, url = start(TokenDriver(), ref, entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+wait(lambda: state(url).get("state") == "up")
+row = call(url + "/environments")[1]["environments"][0]
+check("the referee is started with the truth token the driver made", ref.token == "tok-r1", getattr(ref, "token", None))
+check("with no service token (loopback only), /environments gives the token to a loopback caller", row.get("truth_token") == "tok-r1", row)
+svc.shutdown()
+svc, url = start(TokenDriver(), SeeingReferee(), token="s3cret", entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"}, token="s3cret")
+wait(lambda: state(url).get("state") == "up")
+anon = call(url + "/environments")[1]["environments"][0]
+authed = call(url + "/environments", token="s3cret")[1]["environments"][0]
+check("with a service token, /environments gives the truth token only to an authenticated caller", "truth_token" not in anon and authed.get("truth_token") == "tok-r1", (anon, authed))
+check("... and nothing else of the row differs", {k: v for k, v in authed.items() if k != "truth_token"} == anon)
+svc.shutdown()
+# the reader of the LEGO truth sends the token: the host's own (the host service), else the environment's (the referee)
+import http.server
+
+
+class NeedsToken(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == "Bearer tk"
+        body = json.dumps({"wall_ns": 7, "pose": [1.0, 2.0, 0.5]} if ok else {"error": "unauthorized"}).encode()
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+tserver = http.server.ThreadingHTTPServer(("127.0.0.1", 0), NeedsToken)
+threading.Thread(target=tserver.serve_forever, daemon=True).start()
+th = lambda tok: types.SimpleNamespace(gate="127.0.0.1:1", truth_port=tserver.server_address[1], truth_token=tok)       # noqa: E731
+os.environ.pop(mujoco.TOKEN_ENV, None)
+try:
+    mujoco.read_truth(th(None))
+    refused_without = False
+except urllib.error.HTTPError as e:
+    refused_without = e.code == 401
+check("the truth read with no token is refused 401; with the host's token it reads", refused_without and mujoco.read_truth(th("tk")) == (7, (1.0, 2.0, 0.5)))
+os.environ[mujoco.TOKEN_ENV] = "tk"
+check("the referee has it in its environment: the read with a host that holds none uses it", mujoco.read_truth(th(None)) == (7, (1.0, 2.0, 0.5)))
+os.environ.pop(mujoco.TOKEN_ENV, None)
+check("a 401 still counts as the port answering (a reset does not mistake it for a free port)", mujoco._truth_answers(th(None)) is True)
+tserver.shutdown()
 
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")

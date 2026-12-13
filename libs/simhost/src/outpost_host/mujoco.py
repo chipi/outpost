@@ -60,15 +60,24 @@ def parse(d: dict, source: Path) -> MujocoHost:
     return host
 
 
-def _get(url: str, timeout: float = 2.0) -> dict:
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+TOKEN_ENV = "OUTPOST_TRUTH_TOKEN"
+
+
+def _token(host: MujocoHost) -> str | None:
+    """The truth port's token: the host's own (the host service made it), else the environment's (the referee is started with it; a navigator is not)."""
+    return host.truth_token or os.environ.get(TOKEN_ENV) or None
+
+
+def _get(url: str, timeout: float = 2.0, token: str | None = None) -> dict:
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"} if token else {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 
 
 def read_geometry(host: MujocoHost, timeout: float = 60.0) -> tuple:
     """(sprocket_diameter_m, track_width_m) the running simulator's tachos imply (`GET /api/sim/geometry` on the truth port; both gate programs
     serve it, measured on first use: a few seconds)."""
-    r = _get(_truth_url(host, "/api/sim/geometry"), timeout=timeout)
+    r = _get(_truth_url(host, "/api/sim/geometry"), timeout=timeout, token=_token(host))
     return float(r["sprocket_diameter_m"]), float(r["track_width_m"])
 
 
@@ -87,7 +96,7 @@ def _truth_url(host: MujocoHost, path: str) -> str:
 
 def read_truth(host: MujocoHost) -> tuple:
     """(wall_ns, (x, y, yaw)) now, from the simulator's own clock and model (nxt_lab SimRobot.truth; ev3_sim_mujoco.MujocoHardware.sim_truth)."""
-    r = _get(_truth_url(host, "/api/sim/truth"))
+    r = _get(_truth_url(host, "/api/sim/truth"), token=_token(host))
     return r["wall_ns"], tuple(r["pose"])
 
 
@@ -285,7 +294,8 @@ def reset(host: MujocoHost, scene=None) -> None:
     host.state.mkdir(parents=True, exist_ok=True)
     name = host.gate_program
     log = open(host.state / f"{name}.log", "w")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env())
+    env = {**lock.child_env(), **({TOKEN_ENV: host.truth_token} if host.truth_token else {})}       # the token is the truth server's, by environment: never an argument
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
     (host.state / f"{name}.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[name]
     while time.monotonic() < deadline:

@@ -76,6 +76,7 @@ class Running:
     host_json: dict | None = None       # the simulator host's own description (outpost_host.parse reads it): /environments carries it, so no file is read
     lease_socket: Path | None = None    # where the referee takes the robot's lease
     host: object = None                 # the driver's own handle for place and down
+    truth_token: str | None = field(default=None, repr=False)      # the truth port's token (ADR-0022): the referee's, and /environments' to a caller that may have it
 
 
 @dataclass
@@ -205,7 +206,9 @@ class Service:
 
     # -- the API ------------------------------------------------------------------------------------------------------------------------------
 
-    def environments(self) -> dict:
+    def environments(self, reveal: bool = False) -> dict:
+        """The entries and their addresses. `reveal`: the caller may be told the truth port's token (ADR-0022): one that gave the service's own token, or, when it has
+        none (loopback only), one on loopback. The referee is not asked: it is started with the token. The navigator is given neither the service's URL nor its token."""
         out = []
         with self._mutex:
             for e in self.entries():
@@ -222,6 +225,8 @@ class Service:
                     row.update(up=slot.state == "up", **{k: a[k] for k in ("gate", "truth", "sockets") if k in a})
                     if slot.running.host_json is not None:
                         row["host_json"] = slot.running.host_json
+                    if reveal and slot.running.truth_token:
+                        row["truth_token"] = slot.running.truth_token
                     if slot.referee:
                         row["referee"] = slot.referee
                 out.append(row)
@@ -269,7 +274,7 @@ class Service:
             job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
             slot.cancel = False
-        self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None)
+        self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None and env != "real")      # no navigator of ours on a real robot
         return 202, {"state": "starting"}
 
     def down(self, body: dict) -> tuple:
@@ -421,7 +426,7 @@ class Service:
                 path = urlsplit(self.path).path.rstrip("/")
                 try:
                     if path == "/environments":
-                        self._send(200, service.environments())
+                        self._send(200, service.environments(service._may_see_token(self)))
                     elif path == "/status":
                         self._send(200, service.status())
                     else:
@@ -460,6 +465,13 @@ class Service:
         self.server = Server((self.host, self.port), Handler)
         self.port = self.server.server_address[1]
         self.server.serve_forever()
+
+    def _may_see_token(self, request) -> bool:
+        if self.token:
+            header = request.headers.get("Authorization")
+            given = header[7:] if header and header[:7].lower() == "bearer " else ""
+            return hmac.compare_digest(given.encode(), self.token.encode())
+        return is_loopback(request.client_address[0])
 
     def _authorise(self, header: str | None) -> None:
         if not self.token:

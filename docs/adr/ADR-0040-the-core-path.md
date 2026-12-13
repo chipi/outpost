@@ -289,23 +289,34 @@ after the advisor's review of phase C.
   the service keeps a slot per robot, each entry has its own state folder, and ports are free
   ones. The machine lock still serialises each bring-up, placement and take-down.
 
-**Decided, not built (2026-12-13):**
+**Decided 2026-12-13, built the same day:**
 
-- **The truth port answers only with a token** (ADR-0022). The host service generates a token
-  per `up`, gives it to the truth server at start (an environment variable or a file in the
-  entry's state folder, never argv) and to the referee only. `/environments` shows it only to
-  callers that are authenticated or on loopback and are not the navigator; the navigator's
-  environment and arguments never hold it. A truth request without it is `401`. Pollen's body
-  server takes no token and is not patched: for the duck the navigator's connection stays
-  counted (`truth_connections`; it is a persistent connection), and that is recorded as the
-  limit. With `referee.truth: false` the connections to the known truth address are still
-  counted.
-- **The start pose the navigator is told is the measured truth.** After a placement or the
-  duck's stand-up the referee reads the truth once settled and gives that pose to the goal's
-  `start`, so decision 3's "the start pose equals the truth" holds exactly for every kind. The
-  duck's driver keeps `STAND_TOL` as its bound for "stood at the dock".
-
-Neither item is built at the time of writing; the macro plan's tracker says where each stands.
+- **The truth port answers only with a token** (ADR-0022). The host service makes a token per
+  `up` and gives it to nxt-web's and the EV3 simulator's truth server in the environment
+  variable `OUTPOST_TRUTH_TOKEN` (never an argument), and to the referee the same way. A truth
+  request without `Authorization: Bearer <token>` is `401`. The navigator's process is started
+  without the variable (nor the host service's own token), and a test checks it. `/environments`
+  shows `truth_token` only to a caller that gave the service's token or, when the service has
+  none (loopback only), to a loopback caller: it cannot tell the navigator from another local
+  caller, so the navigator is protected by not being given the service's URL.
+  A `place` keeps the token (the referee holds it for the life of the `up`).
+- **The duck's body server cannot take a token.** It is Pollen's code (`mjlab_microduck`
+  `body_server.py`, a TCP line server with no authentication), and Pollen's repository is not
+  patched. For the duck the navigator's connection stays counted (`truth_connections`; it is a
+  persistent connection), and that is the limit of the rule for it.
+- **With `referee.truth: false` (`--no-truth`) the connections to the truth address the host had
+  are still counted**, by the goal's watch, though nothing reads the truth.
+- **The start pose the navigator is told is the measured truth.** A goal whose `start_pose` is
+  the pose the referee placed the robot at is given to the navigator with the truth the referee
+  read once the placement settled, for every kind. The duck's driver keeps `STAND_TOL` as its
+  bound for "stood at the dock" (the truth read 0.054 m and 0.044 rad off the dock in the
+  `make test-core-path` run).
+- **`real` entries.** The host service has a `real` driver: nothing is started and nothing is
+  moved; the gate is the address `robots.<robot>.connections` names (`nxt-gate`, `ev3-gate`),
+  there is no referee and no placement. The real NXT is an entry on `nxt-shooterbot` and the
+  real EV3 on `ev3-track3r` (registered 2026-12-13, its `robot.json` backend `ev3-gate`); no
+  robot file sets a speed or a battery value. The Track3r's profile declares no speed, so its
+  adapter is refused until one is measured (RFC-0044, phase E).
 
 ## Consequences
 

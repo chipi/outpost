@@ -25,8 +25,8 @@ The operator's model of the lab (2026-12-11). Every design is checked against it
 does not fit it is a bug, not a second design.
 
 1. **A library of robots.** A registered robot is `robots/<robot>/` with a `registration.json`:
-   its profile (`profile.json`), its plugins, its models and meshes. (`robots/ev3-track3r` and
-   `ev3-spike3r` have no registration yet; `robots/lego` and `robots/ldraw` are shared parts, not
+   its profile (`profile.json`), its plugins, its models and meshes. (`robots/ev3-spike3r`
+   has no registration yet; `robots/lego` and `robots/ldraw` are shared parts, not
    robots.)
 2. **One or more simulators.** MuJoCo for the LEGO robots (ADR-0039), Pollen's simulator for the
    duck, more later. A simulator is a host kind (ADR-0027, RFC-0021, RFC-0028).
@@ -65,9 +65,10 @@ the robot up and place it through the host service, with no host file.
 - `lab-challenge` cannot run the NXT or the EV3: the challenge scenes are the duck's, built in
   memory, and MuJoCo's world is a scene file. Challenge outcomes are compared on the duck.
 - One simulated robot at a time: the host service takes the machine's one simulator lock.
-- The real robots are not on the core path (the shape is: a `real` entry, placement `by_hand`;
-  nothing is run), and a real entry's runs stay refused for lack of a robot file's
-  `allow_real_runs`.
+- The real NXT and EV3 are `real` entries on their registered profiles (`nxt-shooterbot`,
+  `ev3-track3r`): the host service's `real` driver gives the gate the installation names and
+  starts nothing; nothing has been run. The Track3r's profile declares no speed, so Mission
+  Control refuses its adapter until one is measured; no profile holds a battery limit (phase E).
 - A duck goal placed away from its dock is refused `cannot_place` (Pollen's simulator cannot place
   the trunk); `sim_duck.py` has the two cases.
 

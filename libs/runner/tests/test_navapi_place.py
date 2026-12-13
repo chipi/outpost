@@ -64,7 +64,7 @@ class Proc:
     returncode = None
 
     def __init__(self, cmd, **kw):
-        self.cmd, self.pid, self.alive = cmd, 4242 + len(made["popen"]), True
+        self.cmd, self.env, self.pid, self.alive = cmd, kw.get("env"), 4242 + len(made["popen"]), True
         made["popen"].append(self)
 
     def poll(self):
@@ -313,6 +313,35 @@ try:
     check("the next runner.place waits for a place still in flight at the service instead of asking it into a 409 busy, and then places",
           again.get("state") == "placing" and len(made["host"]) == 1 and status(r)["placement"]["state"] == "placed" and HostService.busy_polls == 0, (again, made["host"]))
     r.close()
+
+    # --- the navigator is told the pose the robot measured at (amendment 3): every kind stands a little off the pose asked ---------------------------
+    r = runner("measured")
+    Reader.truth = [-0.397, 2.304, 1.56]
+    r.call("runner.place", {"start_pose": START})
+    st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
+    r.call("goal.start", {"kind": "point", "goal": [1, 2], "start_pose": START, "conditions": {"guardrails": [{"name": "contact"}]}})
+    told = [p for m, p in made["api"] if m == "goal.start"][-1]["start_pose"]
+    check("a goal at the placed pose is given to the navigator with the truth the referee read once the placement settled",
+          st["state"] == "placed" and told == {"x": -0.397, "y": 2.304, "yaw": 1.56}, (st, told))
+    r.goal._done.set()
+    r.call("goal.start", {"kind": "point", "goal": [1, 2], "start_pose": {"x": 5.0, "y": 5.0, "yaw": 0.0}, "conditions": {"guardrails": [{"name": "contact"}]}})
+    other = [p for m, p in made["api"] if m == "goal.start"][-1]["start_pose"]
+    check("a goal whose start_pose is not the placed one is passed on as it is", other == {"x": 5.0, "y": 5.0, "yaw": 0.0}, other)
+    Reader.truth = [-0.4, 2.3, 1.57079]
+    r.close()
+
+    # --- the truth port's token is the referee's: the navigator never holds it (ADR-0022) --------------------------------------------------------
+    os.environ["OUTPOST_TRUTH_TOKEN"] = "tok-referee-only"
+    try:
+        r = runner("token")
+        r.call("runner.place", {"start_pose": START})
+        wait_for(lambda: status(r)["placement"]["state"] != "placing")
+        check("the navigator's process, first start and after a placement, has no truth token in its environment or its arguments",
+              len(made["popen"]) == 2 and all("OUTPOST_TRUTH_TOKEN" not in (p.env or {}) and "tok-referee-only" not in " ".join(p.cmd) for p in made["popen"])
+              and all("PATH" in (p.env or {}) for p in made["popen"]), [(sorted(k for k in (p.env or {}) if "TOKEN" in k), p.cmd) for p in made["popen"]])
+        r.close()
+    finally:
+        os.environ.pop("OUTPOST_TRUTH_TOKEN", None)
 
     # --- a host with no truth: by hand ---------------------------------------------------------------------------------------------------
     r = runner("byhand", truth=False)

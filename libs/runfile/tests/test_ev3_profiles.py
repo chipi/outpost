@@ -56,5 +56,8 @@ check("ev3-base: it names an evaluator for the runner's truth guard", {"reached_
 for robot in ("ev3-track3r", "ev3-spike3r"):
     raw = json.loads((ROBOTS / robot / "profile.json").read_text())
     check(f"{robot}: no navigator and no goal guardrail is claimed: nothing runs it", raw["capabilities"]["guardrails"] == [] and "navigator" not in raw["capabilities"]
-          and not (ROBOTS / robot / "registration.json").exists())
+          and (ROBOTS / robot / "registration.json").exists() == (robot == "ev3-track3r"))
+reg = json.loads((ROBOTS / "ev3-track3r" / "registration.json").read_text())
+check("ev3-track3r: registered on its own profile (the real EV3's `real` entry points to it); its robot.json names the ev3-gate program",
+      reg["name"] == "ev3-track3r" and reg["profile"] == "profile.json" and json.loads((ROBOTS / "ev3-track3r" / "robot.json").read_text())["backend"] == "ev3-gate")
 check.done()
