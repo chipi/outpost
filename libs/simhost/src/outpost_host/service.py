@@ -135,6 +135,17 @@ def _pose(v, key: str) -> tuple:
     return tuple(float(x) for x in v)
 
 
+def _resolve(name: str) -> set:
+    try:
+        return {a[4][0] for a in socket.getaddrinfo(name, None)}
+    except OSError:
+        return set()
+
+
+def _own_addresses() -> set:
+    return _resolve(socket.gethostname()) | _resolve("localhost") | {"127.0.0.1", "::1"}
+
+
 class Service:
     def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
                  say=lambda m: print(m, flush=True)):
@@ -164,8 +175,13 @@ class Service:
         port = self.server.server_address[1] if self.server else self.port
         if (u.port or 80) != port:
             return False
-        names = {self.host, "localhost", "127.0.0.1", "::1", socket.gethostname()}
-        return self.host in ("0.0.0.0", "::") or (u.hostname or "") in names
+        name = u.hostname or ""
+        if name in {self.host, "localhost", "127.0.0.1", "::1", socket.gethostname()}:
+            return True
+        if self.host not in ("0.0.0.0", "::"):
+            return False
+        # bound to every interface: the entry is mine only if its host is one of this machine's own addresses
+        return bool(_own_addresses() & _resolve(name))
 
     def _entry(self, robot: str, environment: str):
         for e in self.entries():

@@ -6,6 +6,7 @@ import atexit
 import json
 import os
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -343,6 +344,15 @@ check("an entry's referee settings are the referee's flags: rtf_low and, for tru
       and drivers._referee_args(Environment("r1", "mujoco", "http://127.0.0.1:8050")) == [], "")
 check("an entry with no takeover names gives no file: nobody may take the lock",
       drivers._takeover_file(types.SimpleNamespace(state=tmp / "tk2", entry=Environment("r1", "mujoco", "http://127.0.0.1:8050"))) is None)
+
+# a service bound to every interface answers for its own addresses, not for any host that happens to name its port
+wsvc, wurl = start(bind="0.0.0.0:0", token="t")
+wport = wsvc.port
+check("bound to 0.0.0.0: this machine's loopback, hostname and own address are me",
+      all(wsvc._is_me(f"http://{h}:{wport}") for h in ("127.0.0.1", "localhost", socket.gethostname())), "")
+check("bound to 0.0.0.0: another machine's name or address with the same port is not me",
+      not wsvc._is_me(f"http://other-box.invalid:{wport}") and not wsvc._is_me(f"http://192.0.2.7:{wport}"), "")
+check("bound to 0.0.0.0: my own host on another port is not me", not wsvc._is_me(f"http://127.0.0.1:{wport + 1}"), "")
 
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
