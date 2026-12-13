@@ -57,7 +57,7 @@ own = tmp / "own.json"
 own.write_text(json.dumps(profile))
 fake = types.SimpleNamespace(NAME="rover", PAYLOAD=["/bin/false"], NAVIGATOR_API=["rover-nav"], SIM=tmp, PROFILE=own)
 
-made = {"popen": [], "api": [], "connections": [], "host": [], "stopped": []}
+made = {"popen": [], "api": [], "connections": [], "host": [], "stopped": [], "status": []}
 
 
 class Proc:
@@ -136,6 +136,8 @@ class HostService:
     refuse = None
     final = {"state": "up"}
     release = None
+    timeout = False         # `wait` runs out: the service is still placing
+    busy_polls = 0          # `status` says a place is still in flight this many times
 
     def __init__(self, url):
         self.url = url
@@ -146,7 +148,16 @@ class HostService:
             raise Refused(*HostService.refuse)
         return {"ok": True, "state": "placing"}
 
+    def status(self, robot):
+        made["status"].append(robot)
+        if HostService.busy_polls > 0:
+            HostService.busy_polls -= 1
+            return {"state": "placing", "op": "place"}
+        return {"state": "up"}
+
     def wait(self, robot, timeout):
+        if HostService.timeout:
+            raise Refused("place_timeout", f"the host service was still placing {robot} after {timeout:g} s")
         if HostService.release is not None:
             HostService.release.wait(10)
         return HostService.final
@@ -185,7 +196,7 @@ def host(truth=True):
 def runner(name, truth=True, service="http://127.0.0.1:8050"):
     for k in made:
         made[k].clear()
-    HostService.refuse, HostService.final, HostService.release = None, {"state": "up"}, None
+    HostService.refuse, HostService.final, HostService.release, HostService.timeout, HostService.busy_polls = None, {"state": "up"}, None, False, 0
     return navapi.NavRunner(host(truth), tmp / "data", tmp / name, host_service=service)
 
 
@@ -283,6 +294,24 @@ try:
     st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
     check("a truth that cannot be read after the restart fails the placement, naming it", st and st["state"] == "failed" and "truth cannot be read" in st["reason"], st)
     outpost_host.truth_reader = lambda host: Reader()
+    r.close()
+
+    # --- the host service is slower than the referee waits ---------------------------------------------------------------------------------
+    r = runner("timeout")
+    check("the referee waits for a placement longer than the host service's worst case (the duck's stand-up tries and restarts)",
+          navapi.PLACE_S > outpost_host.PLACE_WORST_S, (navapi.PLACE_S, outpost_host.PLACE_WORST_S))
+    pid0 = r.proc.pid
+    HostService.timeout = True
+    r.call("runner.place", {"start_pose": START})
+    st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
+    check("a place that times out fails `place_timeout`, and the navigator is started again, not left stopped",
+          st and st["state"] == "failed" and st["code"] == "place_timeout" and len(made["popen"]) == 2 and made["popen"][1].pid != pid0 and r.placing is False, (st, len(made["popen"])))
+    HostService.timeout, HostService.busy_polls = False, 2
+    made["host"].clear()
+    again = r.call("runner.place", {"start_pose": START})
+    wait_for(lambda: status(r)["placement"]["state"] != "placing")
+    check("the next runner.place waits for a place still in flight at the service instead of asking it into a 409 busy, and then places",
+          again.get("state") == "placing" and len(made["host"]) == 1 and status(r)["placement"]["state"] == "placed" and HostService.busy_polls == 0, (again, made["host"]))
     r.close()
 
     # --- a host with no truth: by hand ---------------------------------------------------------------------------------------------------

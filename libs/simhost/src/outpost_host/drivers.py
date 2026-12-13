@@ -26,7 +26,7 @@ from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host import lock, mujoco
 from outpost_host.service import TOKEN_ENV, Job, Refused, Running
-from outpost_host.simulator import command_of, terminate
+from outpost_host.simulator import STAND_TRIES, command_of, terminate
 
 REPO = Path(__file__).resolve().parents[4]
 DUCK_SIM_ROBOT = "duck-a"       # duck-sim's own name for its one simulated duck: the prefix of its sockets
@@ -187,7 +187,6 @@ def _duck_scene(path: Path):
         raise Refused(422, "bad_scene", f"{path}: {type(exc).__name__}: {exc}") from None
 
 
-STAND_TRIES = 6                     # restarts a duck that stands up crooked is given (each about 45 s)
 STAND_TOL = (0.10, 0.10, 0.05)      # m, m, rad: how far the truth may read from the dock. Measured on 30-odd restarts: x 0.05 m ahead and y within 0.01 m every time (the stand-up's
                                     # own settle), yaw 0.02 to 0.29 rad; 0.05 rad moves a goal 1.6 m away by 8 cm, 0.29 by 0.46 m, into the cabinet
 

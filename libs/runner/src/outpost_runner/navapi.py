@@ -71,7 +71,7 @@ def unchecked(has_truth: bool, guardrails: list) -> list:
 
 
 STARTED_S = 60.0         # the navigator API answers within this, or the runner gives up
-PLACE_S = 240.0          # the host service restarts the simulator within this (a reset is 15 to 60 s), or the placement fails
+PLACE_S = outpost_host.PLACE_WORST_S + 60.0     # longer than the host service's worst case (the duck: STAND_TRIES restarts and lab-gate), or it reports progress the referee has given up on
 TRUTH_S = 10.0           # the truth answers within this once the restart has settled
 WATCH_S = 0.2            # how often a goal's run is copied and its state asked
 ROUTE_EVERY = 40         # truth samples between two looks at the navigator's connections (2 s at 20 Hz)
@@ -499,6 +499,7 @@ class NavRunner:
                 if self.host_service is None:
                     raise PlaceRefused("no_host_service", "this referee was not started by a host service (--host-service): nothing here can restart "
                                                           "the simulator at a start pose")
+                self._service_idle()
                 self.host_service.place(self.robot_name, [pose["x"], pose["y"], pose["yaw"]] if pose else None, scene)
             except PlaceRefused as exc:
                 return end("failed", exc.code, f"{exc.code}: {exc.message}")
@@ -515,12 +516,32 @@ class NavRunner:
             self._start_navigator()
             end("placed", truth=truth)
         except PlaceRefused as exc:
-            end("failed", exc.code, f"{exc.code}: {exc.message}")
+            reason = f"{exc.code}: {exc.message}"
+            if exc.code == "place_timeout":
+                reason += self._restart_after_timeout()
+            end("failed", exc.code, reason)
         except Exception as exc:        # noqa: BLE001 - the placement's failure, said where Mission Control reads it
             print(f"lab-nav-server: placing failed: {type(exc).__name__}: {exc}", flush=True)
             end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}")
         finally:
             self.placing = False
+
+    def _service_idle(self) -> None:
+        """A place the service is still working on (the referee gave up on it) is waited for before another is asked: it would be refused `busy`."""
+        end = time.monotonic() + PLACE_S
+        while self.host_service.status(self.robot_name).get("op") == "place":
+            if time.monotonic() > end:
+                raise PlaceRefused("place_timeout", f"the host service is still placing {self.robot_name} from an earlier request")
+            time.sleep(0.3)
+
+    def _restart_after_timeout(self) -> str:
+        """The placement ran out of time with the navigator stopped: it is started again, so the robot is not left without one; what that
+        says is added to the reason."""
+        try:
+            self._start_navigator()
+            return "; the navigator was started again"
+        except Exception as exc:        # noqa: BLE001 - said in the reason, the robot stays as it is
+            return f"; the navigator could not be started again: {type(exc).__name__}: {exc}"
 
     def _refresh_host(self) -> None:
         """The simulator host as the service describes it after the restart: a kind that restarts the simulator may take other ports (the duck's body server does), and

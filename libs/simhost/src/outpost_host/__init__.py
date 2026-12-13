@@ -3,7 +3,7 @@ the commands that start one do, and hand the payload its sockets."""
 
 from outpost_host.host import DEFAULT, ENV, SOCKET_NAMES, Host, HostError, MujocoHost, load, parse, where
 from outpost_host.kinds import KINDS, checkout, contacts, down, gate, has_truth, require_socket, reset, simulates, socket, truth_address, truth_reader, world
-from outpost_host.simulator import DEFAULT_SCENE, duck_sim
+from outpost_host.simulator import DEFAULT_SCENE, PLACE_WORST_S, duck_sim
 
-__all__ = ["DEFAULT", "DEFAULT_SCENE", "ENV", "Host", "HostError", "KINDS", "MujocoHost", "SOCKET_NAMES", "checkout", "contacts", "down", "duck_sim", "gate", "has_truth",
+__all__ = ["DEFAULT", "DEFAULT_SCENE", "ENV", "Host", "HostError", "KINDS", "MujocoHost", "PLACE_WORST_S", "SOCKET_NAMES", "checkout", "contacts", "down", "duck_sim", "gate", "has_truth",
            "load", "parse", "require_socket", "reset", "simulates", "socket", "truth_address", "truth_reader", "where", "world"]
