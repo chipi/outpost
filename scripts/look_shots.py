@@ -66,7 +66,7 @@ NOT_COVERED = [
 ]
 STAGED_VIEWS = ("real", "realpage", "objects", "objectgoal", "cancelling-staged", "stopfail-staged", "alarm")
 NXT_VIEWS = ("nxt-overview", "nxt-robot", "nxt-body", "nxt-modules")
-NXT_WEB = Path(os.environ.get("NXT_WEB", REPO / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = Path(os.environ.get("NXT_WEB", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 SHOTS_SITE = "Shots flat"                        # the site the staged views pick; take_all makes it when it takes the views (the guides make their own)
 
 

@@ -26,7 +26,7 @@ from runfile import jsonrpc
 from outpost_connect import connector, settings
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 PROFILE = REPO / "robots" / "nxt-shooterbot" / "profile.json"
 WALL_Y = 2.94           # the apartment's north wall's inner face (wall_north: cy 3.0, hy 0.06)

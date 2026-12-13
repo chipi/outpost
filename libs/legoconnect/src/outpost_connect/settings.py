@@ -6,7 +6,7 @@ adapter reads the same speeds from (`mission_control/lego.py`), and the wheel ge
 true when the profile declares a sensor of kind `gyro`: the heading is then the gate's gyro, not the tachos' difference (state.py).
 `full_speed_mps` and `full_turn_rps` say what a full track command is: a forward speed of full_speed_mps is both tracks at 100, a
 turn of full_turn_rps is the tracks 50 apart each way. The geometry is the effective one, the numbers that read the robot's own
-tachos back as its motion (apps/nxt-web ADR-0013); never guessed: a connector without them cannot dead-reckon and refuses to start."""
+tachos back as its motion (robots/nxt-shooterbot, ADR-0013); never guessed: a connector without them cannot dead-reckon and refuses to start."""
 
 import json
 import math

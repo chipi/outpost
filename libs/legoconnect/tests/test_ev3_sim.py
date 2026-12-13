@@ -23,7 +23,7 @@ from runfile import jsonrpc
 from outpost_connect import connector, settings
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_PY = os.environ.get("NXT_PY", str(REPO / "apps" / "nxt-web" / ".venv" / "bin" / "python"))
+NXT_PY = os.environ.get("NXT_PY", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "python"))
 GATE = REPO / "apps" / "ev3-gate" / "ev3_sim.py"
 MODEL = REPO / "robots" / "ev3-base" / "robot.xml"
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"

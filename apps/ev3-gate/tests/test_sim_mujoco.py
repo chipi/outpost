@@ -3,7 +3,7 @@ gate's own rules (the 15 cm forward stop, the 0.6 s deadman) act on what the phy
 loopback port and is driven over the socket, as Mission Control drives it. Nothing here touches a brick.
 
 Needs the meshes `make robots-lego` builds and MuJoCo in nxt-web's venv (make nxt-sync): without them it prints SKIP and says why.
-Run: make test-ev3, or apps/nxt-web/.venv/bin/python apps/ev3-gate/tests/test_sim_mujoco.py (ev3_gate.py and ev3_sim_mujoco.py are found
+Run: make test-ev3, or robots/nxt-shooterbot/.venv/bin/python apps/ev3-gate/tests/test_sim_mujoco.py (ev3_gate.py and ev3_sim_mujoco.py are found
 on PYTHONPATH first: tests/run_mutants.py)."""
 
 import json

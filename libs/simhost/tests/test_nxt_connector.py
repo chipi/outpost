@@ -21,7 +21,7 @@ import outpost_host
 from outpost_host import mujoco
 
 REPO = Path(__file__).resolve().parents[3]
-PROJECT = REPO / "apps" / "nxt-web"
+PROJECT = REPO / "robots" / "nxt-shooterbot"
 CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
 D = 0.3 / (100 * 9.0) * 360.0 / math.pi          # the sprocket the tachos imply; the odometry is not what this test judges

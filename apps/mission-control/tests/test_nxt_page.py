@@ -72,7 +72,7 @@ if desc["meshes_missing"]:
     print(f"SKIP test_nxt_page: {FOLDER} has {len(desc['meshes_missing'])} of its meshes missing ({desc['meshes_missing'][:3]}...); run `make robots-lego`")
     sys.exit(0)
 
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 if not Path(NXT_WEB).exists():
     print(f"FAIL test_nxt_page: {NXT_WEB} is missing (make nxt-sync)")
     sys.exit(1)

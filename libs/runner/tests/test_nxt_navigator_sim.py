@@ -24,7 +24,7 @@ Then the free box: a goal that names no map, on a host whose scene has stairs, f
 within the profile's evaluator.reached_m of the goal, and the runner's truth guard (outpost_runner.guard.TruthGuard, from the profile's evaluator block)
 finds no contact and no drop approached along the whole track. The run is read back as the Observatory reads it (runfile.catalog): range frames,
 no reject, the map record.
-Needs apps/nxt-web (make nxt-sync), libs/legoconnect and libs/navcore (make libs-sync); it runs on MuJoCo: the built meshes (make ldraw-fetch robots-lego), else SKIP (CI fails on one)."""
+Needs robots/nxt-shooterbot (make nxt-sync), libs/legoconnect and libs/navcore (make libs-sync); it runs on MuJoCo: the built meshes (make ldraw-fetch robots-lego), else SKIP (CI fails on one)."""
 
 import argparse
 import atexit
@@ -49,7 +49,7 @@ from runfile.catalog import Catalog
 from runfile.navcontract import ENDS
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_PROJECT = REPO / "apps" / "nxt-web"
+NXT_PROJECT = REPO / "robots" / "nxt-shooterbot"
 SCENE_FILE = REPO / "scenes" / "apartment" / "scene.json"
 REGISTRATION = REPO / "robots" / "nxt-shooterbot" / "registration.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"

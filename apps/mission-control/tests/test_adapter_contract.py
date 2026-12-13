@@ -4,7 +4,7 @@ navigator, the lease and the drive, STOP (confirmed or not, never raised to the 
 by design (the NXT and the EV3 have no pose, no map, no navigator) is stated per adapter in EXPECT, so a difference that is not stated fails.
 Stand-ins only, as test_duck_adapter.py and test_nxt_adapter.py use them: a robotd and a navigator server for the duck (the real gate
 proxy between), nxt-web with a simulated brick, apps/ev3-gate/ev3_gate.py with --fake. Never a real robot.
-Run: make test-control (needs apps/nxt-web/.venv: make nxt-sync)"""
+Run: make test-control (needs robots/nxt-shooterbot/.venv: make nxt-sync)"""
 
 import atexit
 import copy
@@ -33,7 +33,7 @@ from runfile.profile import open_methods
 DUCK_READS = open_methods(Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json")   # the duck's own reads, from its profile (RFC-0033 gap 5)
 
 ROOT = Path(__file__).resolve().parents[3]
-NXT_WEB = os.environ.get("NXT_WEB", str(ROOT / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(ROOT / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 if not Path(NXT_WEB).exists():
     print(f"FAIL test_adapter_contract: {NXT_WEB} is missing (make nxt-sync)")
     sys.exit(1)

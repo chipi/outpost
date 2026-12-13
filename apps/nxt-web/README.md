@@ -12,7 +12,7 @@ Drives an NXT brick (stock LEGO firmware) from Python using
    sudo udevadm control --reload-rules
    ```
 
-2. Python env (already done if `.venv/` exists): `uv sync`
+2. Python env: `make nxt-sync` (`uv sync` in `robots/nxt-shooterbot/`, where the Python lives)
 
 3. Bluetooth instead of USB (optional). Needs `rfcomm` (Arch: `bluez-deprecated-tools`).
    On the brick: Bluetooth → On, and Visibility → Visible. Then pair once (the NXT's default

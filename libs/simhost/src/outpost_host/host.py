@@ -18,13 +18,13 @@ MuJoCo does not import in nxt-web's venv). `gate_program` names which program is
 --sim) or `ev3-gate` (the EV3's: its gate program on a simulated brick, apps/ev3-gate/ev3_sim.py):
 
     {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": "~/.cache/nxt-sim", "gate_program": "nxt-web",
-     "gate": "127.0.0.1:8001", "truth_port": 8000, "project": "/work/robotics-lab/apps/nxt-web",
+     "gate": "127.0.0.1:8001", "truth_port": 8000, "project": "/work/robotics-lab/robots/nxt-shooterbot",
      "scene": "scenes/apartment/scene.json", "start": [0, 0, 0]}
 
 `gate` is the host:port the gate listens on, where Mission Control reaches the robot (RFC-0033 gap 4). `truth_port` is the HTTP port of the
 simulator's truth (`GET /api/sim/truth` and `/api/sim/geometry`, read-only, on the gate's host; never the gate's port, ADR-0040 decisions 8 and
 10): the `--truth-port` of both gate programs (nxt-web and ev3_sim.py), a port that serves nothing else; absent, the gate's port less one.
-nxt-web's own page and API (`--port`) are on `page_port` when the file names one (nxt-web only), else on a free port. `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the nxt-web checkout
+nxt-web's own page and API (`--port`) are on `page_port` when the file names one (nxt-web only), else on a free port. `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the robots/nxt-shooterbot checkout (the nxt-web program's project)
 whose venv runs the simulator (MuJoCo, outpost_mujoco). The optional `program` is the gate program's file (default `.venv/bin/nxt-web` in `project`,
 or `apps/ev3-gate/ev3_sim.py` beside it); `model` (EV3 only; default robots/ev3-base/robot.xml) is the robot's MuJoCo model, which
 nxt-web has built in; `params` (nxt-web only) is a JSON overriding outpost_mujoco.world.WorldParams, passed as `--sim-params`; `takeover_names`
@@ -123,7 +123,7 @@ class MujocoHost:
     gate_program: str       # "nxt-web" or "ev3-gate"
     gate: str               # host:port the gate listens on: where Mission Control reaches the robot, and lego-connect's upstream
     truth_port: int         # the HTTP port of the truth (/api/sim/truth), on the gate's host
-    project: Path           # apps/nxt-web: <project>/.venv/bin/python runs ev3_sim.py, and <project>/.venv/bin/nxt-web is nxt-web
+    project: Path           # robots/nxt-shooterbot: <project>/.venv/bin/python runs ev3_sim.py, and <project>/.venv/bin/nxt-web is nxt-web
     program: Path           # what is started: .venv/bin/nxt-web, or apps/ev3-gate/ev3_sim.py
     scene: Path             # scene.json for --world
     start: tuple            # x, y, yaw: metres, metres, radians (the unit of the truth's pose)
@@ -201,7 +201,7 @@ def _connector(c, project: Path, bad, robot: str = "nxt-shooterbot") -> Connecto
     for k in ("program", "profile", "robot_file"):
         if c.get(k) is not None and (not isinstance(c[k], str) or not c[k]):
             raise bad(f"'connector.{k}' must be a path")
-    repo = project.parents[1]          # <repo>/apps/nxt-web: the checkout's own neighbours are the defaults
+    repo = project.parents[1]          # <repo>/robots/nxt-shooterbot: the checkout's own neighbours are the defaults
     return Connector(float(c["sprocket_diameter_m"]) if "sprocket_diameter_m" in c else None,
                      float(c["track_width_m"]) if "track_width_m" in c else None,
                      _path(c["program"]) if c.get("program") else repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect",
@@ -230,7 +230,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if not isinstance(truth_port, int) or isinstance(truth_port, bool) or not 0 < truth_port < 65536 or truth_port == int(gport):
         raise bad(f"'truth_port' must be a port number other than the gate's (default the gate's less one), not {truth_port!r}")
     if not isinstance(d.get("project"), str) or not d["project"]:
-        raise bad("'project' must be the path of the apps/nxt-web checkout")
+        raise bad("'project' must be the path of the robots/nxt-shooterbot checkout")
     if not isinstance(d.get("scene"), str) or not d["scene"]:
         raise bad("'scene' must be the path of the scene.json the gate program's simulator drives in")
     start = d.get("start")
@@ -251,7 +251,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     project = _path(d["project"])
     nxt = program_name == "nxt-web"
     program = _path(d["program"]) if d.get("program") else \
-        project / ".venv" / "bin" / "nxt-web" if nxt else project.parent / "ev3-gate" / "ev3_sim.py"
+        project / ".venv" / "bin" / "nxt-web" if nxt else project.parents[1] / "apps" / "ev3-gate" / "ev3_sim.py"
     model = None if nxt else _path(d["model"]) if d.get("model") else project.parents[1] / "robots" / "ev3-base" / "robot.xml"
     return MujocoHost(source, d["kind"], robot, _path(d["state"]), program_name, d["gate"], truth_port, project, program, _path(d["scene"]),
                       tuple(float(v) for v in start), model, _path(d["params"]) if d.get("params") else None,

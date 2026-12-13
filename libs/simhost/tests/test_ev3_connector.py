@@ -18,7 +18,7 @@ import outpost_host
 from outpost_host import mujoco
 
 REPO = Path(__file__).resolve().parents[3]
-PROJECT = REPO / "apps" / "nxt-web"
+PROJECT = REPO / "robots" / "nxt-shooterbot"
 CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
 MESHES = REPO / "robots" / "ev3-base" / "meshes" / "chassis_collision.stl"
 

@@ -1,6 +1,6 @@
 """nxt-web's exclusive control lock (RFC-0017 step 4) over HTTP: /api/lock and the commands it gates, against the simulated brick (--fake;
 nothing here touches a real robot). The rules themselves, with a fake clock, are libs/gateserver/tests/test_lease.py.
-Run: make test-unit, or python apps/nxt-web/tests/test_lock.py from the repo."""
+Run: make test-unit, or python robots/nxt-shooterbot/tests/test_lock.py from the repo."""
 
 import json
 import os

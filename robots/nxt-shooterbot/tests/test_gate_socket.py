@@ -1,7 +1,7 @@
 """nxt-web's gate socket (RFC-0033 gap 4): JSON-RPC 2.0, one object per line, in the gate's protocol (RFC-0017), against nxt-web --fake.
 It fronts the same lock, deadman and STOP as the HTTP API, so each check reads the other transport too. Nothing here touches a real
 brick: nxt-web runs --fake in a scratch data folder on free loopback ports.
-Run: make test-unit, or python apps/nxt-web/tests/test_gate_socket.py from the repo."""
+Run: make test-unit, or python robots/nxt-shooterbot/tests/test_gate_socket.py from the repo."""
 
 import atexit
 import json

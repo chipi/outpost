@@ -3,7 +3,7 @@ robot's gate, one adapter for the NXT and the EV3, configured by what the gate r
 program stands in front of the brick (ADR-0040 decision 10, amendment 2). Until the first connection the adapter knows only the LEGO gate the robot
 file's `gate` (or the installation's connection) names, and says so in those words.
 
-Both gates speak one protocol, JSON-RPC 2.0 over TCP: the lease, the stop, `robot.state`, `robot.health`. The NXT's gate is nxt-web (apps/nxt-web), the
+Both gates speak one protocol, JSON-RPC 2.0 over TCP: the lease, the stop, `robot.state`, `robot.health`. The NXT's gate is nxt-web (robots/nxt-shooterbot), the
 only process on the brick's link (USB or Bluetooth), beside its HTTP API, which is for its own page: its exclusive lock, its STOP and its takeover list
 are the robot's (RFC-0017 §3.2), and Mission Control keeps no second copy. The EV3's gate runs on the brick (apps/ev3-gate/ev3_gate.py on ev3dev), with
 the lease, the 0.6 s deadman and the stop under 15 cm on the brick itself. `LegoGate` gives the robot runtime the interface of an in-process gate

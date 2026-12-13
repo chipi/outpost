@@ -74,13 +74,13 @@ check("`from miniview import server` is the Observatory, which the duck may not 
 del cb.MODULES["miniview"]
 
 # a test may import its neighbour the table gives it, and nothing else
-got = run(lambda r: (project(r, "apps/nxt-web", "outpost_brick", {"tests/t.py": "from observatory.shots import launch\n"}),
+got = run(lambda r: (project(r, "robots/nxt-shooterbot", "outpost_brick", {"tests/t.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("nxt-web's test may launch Chromium through the Observatory", got == [], got)
 
 # the gate programs' one server: a leaf, standard library only; nxt-web imports it, no library does
 got = run(lambda r: (project(r, "libs/gateserver", "outpost_gate", {"c.py": "import json\n"}),
-                     project(r, "apps/nxt-web", "outpost_brick", {"g.py": "from outpost_gate import Lease\nfrom outpost_gate.names import load_names\n"})))
+                     project(r, "robots/nxt-shooterbot", "outpost_brick", {"g.py": "from outpost_gate import Lease\nfrom outpost_gate.names import load_names\n"})))
 check("nxt-web may import the gate server, which imports only the standard library", got == [], got)
 got = run(lambda r: (project(r, "libs/gateserver", "outpost_gate", {"c.py": "import robotgate\nfrom runfile import jsonrpc\n"}),
                      project(r, "libs/gate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
@@ -90,12 +90,12 @@ check("robotgate importing the gate server fails (the two stay apart until phase
 
 # the MuJoCo world library (ADR-0041 decision 2): the scene reader and nothing above it; the gate app and the simulator wrappers import it
 got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "from runfile import scenefile\n"}),
-                     project(r, "apps/nxt-web", "outpost_brick", {"a.py": "from outpost_mujoco.world import WorldParams\n"})))
+                     project(r, "robots/nxt-shooterbot", "outpost_brick", {"a.py": "from outpost_mujoco.world import WorldParams\n"})))
 check("the MuJoCo world may read the run format, and nxt-web may import the world", got == [], got)
 got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "import outpost_brick.web\nimport observatory\n"}),
-                     project(r, "apps/nxt-web", "outpost_brick", {}), project(r, "apps/observatory", "observatory", {})))
+                     project(r, "robots/nxt-shooterbot", "outpost_brick", {}), project(r, "apps/observatory", "observatory", {})))
 check("the MuJoCo world importing an app fails, twice", len(got) == 2 and all("libs/mujoco/src/outpost_mujoco/w.py" in g for g in got), got)
-got = run(lambda r: (project(r, "apps/nxt-web", "outpost_brick", {"nxt.py": "from observatory.shots import launch\n"}),
+got = run(lambda r: (project(r, "robots/nxt-shooterbot", "outpost_brick", {"nxt.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("... its source may not", len(got) == 1, got)
 
@@ -196,11 +196,11 @@ check("the world model does not import the core back", len(got) == 1, got)
 # not the navigator's core; and the gate's own program (nxt-web) never imports the connector in front of it
 got = run(lambda r: (project(r, "libs/legoconnect", "outpost_connect", {"a.py": "from runfile import jsonrpc\nimport robotgate\nimport duck.nav.run\nimport outpost_brick\nimport outpost_runner\nimport outpost_host\nimport navcore\n"}),
                      project(r, "libs/runfile", "runfile", {}), project(r, "libs/gate", "robotgate", {}), project(r, "robots/duck", "duck", {"nav/__init__.py": ""}),
-                     project(r, "apps/nxt-web", "outpost_brick", {}), project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/simhost", "outpost_host", {}),
+                     project(r, "robots/nxt-shooterbot", "outpost_brick", {}), project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/simhost", "outpost_host", {}),
                      project(r, "libs/navcore", "navcore", {})))
 check("the LEGO connector may import the run format and the gate and nothing else: not a robot, the runner, the host library nor the core",
       len(got) == 5 and all("libs/legoconnect/src/outpost_connect/a.py" in g for g in got), got)
-got = run(lambda r: (project(r, "apps/nxt-web", "outpost_brick", {"gate.py": "import outpost_connect\n"}), project(r, "libs/legoconnect", "outpost_connect", {})))
+got = run(lambda r: (project(r, "robots/nxt-shooterbot", "outpost_brick", {"gate.py": "import outpost_connect\n"}), project(r, "libs/legoconnect", "outpost_connect", {})))
 check("the NXT's gate program never imports the connector in front of it", len(got) == 1, got)
 
 # the capability plugins (RFC-0038 step 9, in navcore.plugins since step 7a, D8): the core's unit, so the core's rules hold for them: the run
@@ -209,7 +209,7 @@ check("the NXT's gate program never imports the connector in front of it", len(g
 got = run(lambda r: (project(r, "libs/navcore", "navcore", {"plugins/a.py": "from runfile import jsonrpc\nimport navcore\nimport robotgate\nimport duck.nav.run\nimport outpost_runner\nimport outpost_host\nimport outpost_connect\nimport outpost_brick\n"}),
                      project(r, "libs/runfile", "runfile", {}), project(r, "libs/gate", "robotgate", {}), project(r, "robots/duck", "duck", {"nav/__init__.py": ""}),
                      project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/simhost", "outpost_host", {}),
-                     project(r, "libs/legoconnect", "outpost_connect", {}), project(r, "apps/nxt-web", "outpost_brick", {})))
+                     project(r, "libs/legoconnect", "outpost_connect", {}), project(r, "robots/nxt-shooterbot", "outpost_brick", {})))
 check("the capability plugins may import the core, the run format and the gate's protocol and nothing else: not a robot, the runner, the host library, the connector or nxt-web",
       len(got) == 5 and all("libs/navcore/src/navcore/plugins/a.py" in g for g in got), got)
 got = run(lambda r: (project(r, "libs/navcore", "navcore", {"plugins/a.py": "from runfile import installation\n"}), project(r, "libs/runfile", "runfile", {})))

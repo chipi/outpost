@@ -624,7 +624,7 @@ def main() -> None:
         try:
             from outpost_mujoco.mj_world import MjWorld
         except ImportError as exc:
-            parser.error(f"--sim needs MuJoCo ({exc}): run `uv sync --extra mujoco` in apps/nxt-web (make nxt-sync does)")
+            parser.error(f"--sim needs MuJoCo ({exc}): run `uv sync --extra mujoco` in robots/nxt-shooterbot (make nxt-sync does)")
         try:
             world = MjWorld.from_scene(args.world, params, start)
         except FileNotFoundError as exc:

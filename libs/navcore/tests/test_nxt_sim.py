@@ -24,7 +24,7 @@ from runfile import jsonrpc
 from navcore import plugins as capability_plugins
 from support import REPO, ROBOTS, check, finish, profile
 
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 LEGO_CONNECT = os.environ.get("LEGO_CONNECT", str(REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 START = (0.0, 2.3, math.pi / 2)         # the robot's start in the apartment, facing north (the wall at y 2.94)

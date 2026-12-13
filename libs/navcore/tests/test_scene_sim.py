@@ -38,7 +38,7 @@ from runfile import gridfile, scenefile, scenemap
 
 from support import REPO, ROBOTS, check, finish, profile, ticks_rows
 
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 LEGO_CONNECT = os.environ.get("LEGO_CONNECT", str(REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
@@ -194,7 +194,7 @@ def prove(engine: str) -> None:
 
 if not MESHES.is_file():
     print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch robots-lego builds them)")
-elif not list((REPO / "apps" / "nxt-web" / ".venv").glob("lib/python*/site-packages/mujoco")):
+elif not list((REPO / "robots" / "nxt-shooterbot" / ".venv").glob("lib/python*/site-packages/mujoco")):
     print("SKIP mujoco: nxt-web's venv has no mujoco (make nxt-sync)")
 else:
     prove("mujoco")

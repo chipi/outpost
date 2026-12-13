@@ -1,5 +1,5 @@
 """SimRobot on the MuJoCo world (RFC-0037 step 3, ADR-0039): the SimRobot tests the 2D world once had, on the physics world that is now the only one.
-Run: make test-unit, or apps/nxt-web/.venv/bin/python apps/nxt-web/tests/test_sim_mujoco.py from the repo.
+Run: make test-unit, or robots/nxt-shooterbot/.venv/bin/python robots/nxt-shooterbot/tests/test_sim_mujoco.py from the repo.
 
 Same injected clock as test_sim.py, so a 10 s drive takes a fraction of a second of wall time; the one server test runs in real time.
 Needs the meshes `make robots-lego` builds (not committed): without them it prints SKIP and says why. The numbers are the physics

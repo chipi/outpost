@@ -129,7 +129,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | --- | --- |
 | `apps/mission-control/` | Mission Control: robots, goals, STOP, its page, HTTP API and MCP |
 | `apps/observatory/` | the Observatory: the run index, replay, its page, API and MCP |
-| `apps/nxt-web/` (`outpost_brick`), `apps/ev3-gate/` | the LEGO bricks' gate programs, their page and recorder, and their MuJoCo simulators |
+| `robots/nxt-shooterbot/src/outpost_brick/`, `apps/nxt-web/`, `apps/ev3-gate/` | the NXT's brick program (its page, gate and recorder; a robot's own code is in its folder, ADR-0041), the NXT's NXC programs and Docker, the EV3's gate program; both on MuJoCo |
 | `libs/runfile/` | the run format, profiles, the profile store, the installation file |
 | `libs/runner/` | the navigator server (`lab-nav-server`), the runner's courses, scenario sets |
 | `libs/simhost/` | simulator hosts: one kind per simulator, `outpost-host serve` and `reset` |

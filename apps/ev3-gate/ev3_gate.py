@@ -1,6 +1,6 @@
 """The EV3's gate (RFC-0036 section 2.2): the NXT gate's protocol, served by one program on the brick under ev3dev.
 
-JSON-RPC 2.0, one object per line, over TCP, as nxt-web's gate socket (apps/nxt-web/src/outpost_brick/gate.py) and robotgate speak it.
+JSON-RPC 2.0, one object per line, over TCP, as nxt-web's gate socket (robots/nxt-shooterbot/src/outpost_brick/gate.py) and robotgate speak it.
 Standard library only, written for Python 3.5 (believed to be what ev3dev's last release ships; not verified on a brick): no
 f-strings, no variable annotations, no dataclasses, no `secrets`. tests/test_py35_syntax.py holds the file to that. It cannot import
 anything of the lab's on the brick, and the brick gets one file: the server it shares with nxt-web (the lease, the JSON-RPC protocol, the

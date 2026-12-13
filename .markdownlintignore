@@ -2,6 +2,7 @@ site/
 .venv/
 node_modules/
 apps/nxt-web/.venv/
+robots/nxt-shooterbot/.venv/
 apps/nxt-web/build/
 apps/nxt-web/runs/
 .venv-broken-*/

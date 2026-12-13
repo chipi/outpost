@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 from observatory.shots import launch
 
 REPO = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "apps/nxt-web/.venv/bin/nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots/nxt-shooterbot/.venv/bin/nxt-web"))
 FREEZE = "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}"
 
 

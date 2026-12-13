@@ -1,5 +1,5 @@
 """The lease rules (outpost_gate.core.Lease, RFC-0017 step 4) with a fake clock: one driver at a time, expiry, STOP latching, a takeover list, a
-connection's end, and the takeover-names file. The same rules serve nxt-web's page over HTTP (apps/nxt-web/tests/test_lock.py) and both gate
+connection's end, and the takeover-names file. The same rules serve nxt-web's page over HTTP (robots/nxt-shooterbot/tests/test_lock.py) and both gate
 programs' sockets. Standard library only.
 Run: make test-libs, or cd libs/gateserver && uv run python tests/test_lease.py"""
 

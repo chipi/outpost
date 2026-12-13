@@ -1,4 +1,4 @@
-# Build, test and check every project in the repo: the NXT web UI (apps/nxt-web/), the duck's navigator and
+# Build, test and check every project in the repo: the NXT's brick program (robots/nxt-shooterbot/), the duck's navigator and
 # tools (duck/), and the Observatory (apps/observatory/). The docs have their own workflow (docs.yml).
 #
 # Each job runs the same make targets as on the workstation, so a red job reproduces locally with

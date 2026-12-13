@@ -1,6 +1,6 @@
 """The EV3's ultrasonic memory on the apartment's map (docs/wip/EV3-NOPATH.md): the same gap as the NXT's N7 (test_range_memory.py), on the other robot.
 
-The EV3 gate's simulated sensor reads the nearest of nine rays across 30 degrees (apps/nxt-web mj_world), as the NXT's does; ev3-base's profile declares no
+The EV3 gate's simulated sensor reads the nearest of nine rays across 30 degrees (libs/mujoco mj_world), as the NXT's does; ev3-base's profile declares no
 `fov_deg`, so range1d@1 cannot ask the map whether an echo is the map's own and remembers every echo on the beam's axis. Approaching the bedroom's door
 gap from the hall, the cone's edge reads the jamb and the point lands in the gap: the plan through the gap is then refused, "no path on the map"
 (test_ev3_navigator_sim.py, prior map, 2 runs in 9 locally, and main's CI at 3ab5c945).

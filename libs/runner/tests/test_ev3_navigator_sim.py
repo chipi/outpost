@@ -13,7 +13,7 @@ and a prior map (a floor plan as a file of its own). The free box is refused (th
 the navigator's belief: the runner's truth log (the simulator's `/api/sim/truth`, on a port of its own) ends within the profile's evaluator.reached_m of the goal, the runner's truth guard finds no
 contact and no drop approached, and, at the end, the heading the connector took from the gyro is the truth's within 0.1 rad. Each run is read back as the
 Observatory reads it (runfile.catalog): range frames, the wheels' joints, no reject, the map record.
-Needs apps/nxt-web (make nxt-sync), libs/legoconnect and libs/navcore (make libs-sync) and the built meshes (make ldraw-fetch robots-lego); without them it says SKIP."""
+Needs robots/nxt-shooterbot (make nxt-sync), libs/legoconnect and libs/navcore (make libs-sync) and the built meshes (make ldraw-fetch robots-lego); without them it says SKIP."""
 
 import argparse
 import atexit
@@ -54,7 +54,7 @@ def finish(label: str) -> None:
 
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_PROJECT = REPO / "apps" / "nxt-web"
+NXT_PROJECT = REPO / "robots" / "nxt-shooterbot"
 SCENE_FILE = REPO / "scenes" / "apartment" / "scene.json"
 REGISTRATION = REPO / "robots" / "ev3-base" / "registration.json"
 MESHES = REPO / "robots" / "ev3-base" / "meshes" / "chassis_collision.stl"

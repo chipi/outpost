@@ -133,7 +133,7 @@ class Mujoco:
             return dataclasses.replace(running.host, scene=Path(scene), start=tuple(start))
         gate, truth, page = free_port(), free_port(), free_port()
         d = {"host": H.VERSION, "kind": "mujoco", "robot": job.robot, "state": str(job.state), "gate_program": self._gate_program(job),
-             "gate": f"127.0.0.1:{gate}", "truth_port": truth, "project": str(_repo_path("apps", "nxt-web")), "scene": str(scene),
+             "gate": f"127.0.0.1:{gate}", "truth_port": truth, "project": str(_repo_path("robots", "nxt-shooterbot")), "scene": str(scene),
              "start": list(start), "connector": {"profile": str(_profile(job))}}
         if d["gate_program"] == "nxt-web":
             d["page_port"] = page

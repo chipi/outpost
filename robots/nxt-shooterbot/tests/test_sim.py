@@ -2,7 +2,7 @@
 world agree on the ultrasonic's cone, SimRobot is a FakeRobot as far as the web layer goes, and `nxt-web --sim` over HTTP, once, in real time
 (MuJoCo, its one engine: needs the meshes `make ldraw-fetch robots-lego` builds, else it prints SKIP and says why; CI turns a SKIP into a
 failure). The physics of SimRobot on the MuJoCo world is test_sim_mujoco.py's.
-Run: make test-unit, or python apps/nxt-web/tests/test_sim.py from the repo."""
+Run: make test-unit, or python robots/nxt-shooterbot/tests/test_sim.py from the repo."""
 
 import json
 import math

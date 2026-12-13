@@ -1,7 +1,7 @@
 """Mutation check of the brick program's safety rules: each mutant is a COPY of ev3_gate.py with one rule removed or bent, put first on
 PYTHONPATH so the tests load it instead of the real file (the real file is never edited). A mutant is killed when the named test fails,
 and the check that failed is named. A survivor is a rule no test holds. Prints KILLED/SURVIVED per mutant; exits 1 on any survivor.
-Run: python apps/ev3-gate/tests/run_mutants.py (needs apps/nxt-web's venv for test_constants: make nxt-sync); make test-ev3-mutants runs it (about 40 s, so it is not in make ci)."""
+Run: python apps/ev3-gate/tests/run_mutants.py (needs robots/nxt-shooterbot's venv for test_constants: make nxt-sync); make test-ev3-mutants runs it (about 40 s, so it is not in make ci)."""
 
 import os
 import subprocess

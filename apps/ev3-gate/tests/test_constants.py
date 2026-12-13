@@ -1,7 +1,7 @@
 """The brick program cannot import robotgate or runfile (it runs on the brick with the standard library only), so the shared server it carries
 (outpost_gate.core, vendored) copies the gate's protocol number, the lease length and the JSON-RPC error codes. This holds the copies, in the brick
 program and in the library, to robotgate and runfile, so they cannot drift.
-Needs robotgate and runfile: runs in apps/nxt-web's venv (make nxt-sync).
+Needs robotgate and runfile: runs in robots/nxt-shooterbot's venv (make nxt-sync).
 Run: make test-ev3"""
 
 import outpost_gate

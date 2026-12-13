@@ -1,7 +1,7 @@
 """The NXT adapter (RFC-0014 step 4): Mission Control against nxt-web --fake, the real process with its simulated brick.
 Never a real brick: nxt-web runs with --fake, in a scratch data folder, on a free loopback port, and this test never names a
 device (no /dev/rfcomm*, no USB). The lock is nxt-web's, so the checks read it from both sides.
-Run: make test-control (needs apps/nxt-web/.venv: make nxt-sync)"""
+Run: make test-control (needs robots/nxt-shooterbot/.venv: make nxt-sync)"""
 
 import json
 import os
@@ -25,7 +25,7 @@ from mission_control.core import MissionControl
 from mission_control.robots import RobotConfig
 
 ROOT = Path(__file__).resolve().parents[3]
-NXT_WEB = os.environ.get("NXT_WEB", str(ROOT / "apps" / "nxt-web" / ".venv" / "bin" / "nxt-web"))
+NXT_WEB = os.environ.get("NXT_WEB", str(ROOT / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
 if not Path(NXT_WEB).exists():
     print(f"FAIL test_nxt_adapter: {NXT_WEB} is missing (make nxt-sync)")
     sys.exit(1)

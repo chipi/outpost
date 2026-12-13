@@ -2,7 +2,7 @@
 ADR-0013): the run's scene is the world's, it records which scene file it was in (id, checksum, sha256), every pose tick holds the
 truth read with it, the map <- world epoch puts the odometry on the start pose, and the sim's turn slip shows as the difference
 between the two. It never opens a real brick: nxt-web runs with --sim on a free port, data in a scratch folder.
-Run: make test-unit (or python apps/nxt-web/tests/test_recorder_sim.py)."""
+Run: make test-unit (or python robots/nxt-shooterbot/tests/test_recorder_sim.py)."""
 
 import atexit
 import hashlib

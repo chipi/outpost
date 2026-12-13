@@ -35,7 +35,8 @@ DOCS_REQS      := requirements-docs.txt
 DOCS_PORT      ?= 8765
 DOCS_BIND      ?= 127.0.0.1
 
-NXT_DIR        := apps/nxt-web
+NXT_DIR        := robots/nxt-shooterbot
+NXT_APP_DIR    := apps/nxt-web
 NXT_PY         := $(NXT_DIR)/.venv/bin/python
 EV3_DIR        := apps/ev3-gate
 NXT_HOST       ?= 127.0.0.1
@@ -117,7 +118,7 @@ observatory-sync: ## Create/refresh the Observatory's venv from its lock (uv, wi
 
 .PHONY: lint
 lint: ## Byte-compile every Python file of every project
-	@$(PYTHON) -m compileall -q $(NXT_DIR)/src $(NXT_DIR)/scripts $(NXT_DIR)/tests $(EV3_DIR) \
+	@$(PYTHON) -m compileall -q $(NXT_DIR)/src $(NXT_APP_DIR)/scripts $(NXT_DIR)/tests $(EV3_DIR) \
 	  $(DUCK_DIR)/src $(DUCK_DIR)/tests $(DUCK_DIR)/sim $(OBSERVATORY_DIR)/src $(OBSERVATORY_DIR)/tests \
 	  $(CONTROL_DIR)/src $(CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/gateserver/src libs/gateserver/tests libs/mujoco/src libs/mujoco/tests libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
 	  || { echo "lint FAIL: Python does not compile"; exit 1; }
@@ -212,35 +213,35 @@ test-nxt-page: observatory-sync nxt-sync ## nxt-web's page takes, keeps and give
 .PHONY: test-unit
 test-unit: nxt-sync ## The NXT web UI against the simulated brick (never moves a real robot)
 	@$(NXT_PY) $(NXT_DIR)/tests/test_deadman.py >/tmp/robotics-lab-test_deadman.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_deadman.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_deadman.py"; cat /tmp/robotics-lab-test_deadman.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_deadman.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_deadman.py"; cat /tmp/robotics-lab-test_deadman.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_config.py >/tmp/robotics-lab-test_config.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_config.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_config.py"; cat /tmp/robotics-lab-test_config.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_config.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_config.py"; cat /tmp/robotics-lab-test_config.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_recorder_v2.py >/tmp/robotics-lab-test_recorder_v2.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_recorder_v2.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_recorder_v2.py"; cat /tmp/robotics-lab-test_recorder_v2.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_recorder_v2.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_recorder_v2.py"; cat /tmp/robotics-lab-test_recorder_v2.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_recorder_sim.py >/tmp/robotics-lab-test_recorder_sim.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_recorder_sim.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_recorder_sim.py"; cat /tmp/robotics-lab-test_recorder_sim.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_recorder_sim.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_recorder_sim.py"; cat /tmp/robotics-lab-test_recorder_sim.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_lock.py >/tmp/robotics-lab-test_lock.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_lock.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_lock.py"; cat /tmp/robotics-lab-test_lock.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_lock.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_lock.py"; cat /tmp/robotics-lab-test_lock.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_gate_socket.py >/tmp/robotics-lab-test_gate_socket.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_gate_socket.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_gate_socket.py"; cat /tmp/robotics-lab-test_gate_socket.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_gate_socket.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_gate_socket.py"; cat /tmp/robotics-lab-test_gate_socket.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_truth_token.py >/tmp/robotics-lab-test_truth_token.log 2>&1 \
-	  && echo "PASS apps/nxt-web/tests/test_truth_token.py" \
-	  || { echo "FAIL apps/nxt-web/tests/test_truth_token.py"; cat /tmp/robotics-lab-test_truth_token.log; exit 1; }
+	  && echo "PASS robots/nxt-shooterbot/tests/test_truth_token.py" \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_truth_token.py"; cat /tmp/robotics-lab-test_truth_token.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_sim.py >/tmp/robotics-lab-test_sim.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim.log || true; echo "PASS apps/nxt-web/tests/test_sim.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_sim.py"; cat /tmp/robotics-lab-test_sim.log; exit 1; }
+	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim.log || true; echo "PASS robots/nxt-shooterbot/tests/test_sim.py"; } \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_sim.py"; cat /tmp/robotics-lab-test_sim.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_sim_mujoco.py >/tmp/robotics-lab-test_sim_mujoco.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim_mujoco.log || true; echo "PASS apps/nxt-web/tests/test_sim_mujoco.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_sim_mujoco.py"; cat /tmp/robotics-lab-test_sim_mujoco.log; exit 1; }
+	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim_mujoco.log || true; echo "PASS robots/nxt-shooterbot/tests/test_sim_mujoco.py"; } \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_sim_mujoco.py"; cat /tmp/robotics-lab-test_sim_mujoco.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_web_smoke.py >/tmp/robotics-lab-test_web_smoke.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_web_smoke.log || true; echo "PASS apps/nxt-web/tests/test_web_smoke.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_web_smoke.py"; grep -E "^(FAIL|SMOKE)" /tmp/robotics-lab-test_web_smoke.log; cat /tmp/robotics-lab-test_web_smoke.log; exit 1; }
+	  && { grep -E "^SKIP" /tmp/robotics-lab-test_web_smoke.log || true; echo "PASS robots/nxt-shooterbot/tests/test_web_smoke.py"; } \
+	  || { echo "FAIL robots/nxt-shooterbot/tests/test_web_smoke.py"; grep -E "^(FAIL|SMOKE)" /tmp/robotics-lab-test_web_smoke.log; cat /tmp/robotics-lab-test_web_smoke.log; exit 1; }
 	@echo "test-unit PASS"
 
 LEGO_TESTS := tests/test_diffdrive.py tests/test_range1d.py tests/test_range_memory.py tests/test_range_memory_ev3.py tests/test_capture_pose.py tests/test_capture_replay.py tests/test_capture_profiles.py tests/test_dead_reckoning.py tests/test_plugin_sets.py tests/test_plugin_load.py tests/test_core_nxt.py tests/test_prior_goal.py tests/test_hello_senses.py tests/test_generic.py
@@ -292,7 +293,7 @@ test-ev3-mutants: nxt-sync ## NOT in CI (about 40 s): the EV3 gate's safety rule
 
 .PHONY: nxt-programs
 nxt-programs: ## Compile every NXC program for the brick (nbc in Docker) into apps/nxt-web/build/
-	@for p in $(NXT_DIR)/programs/*.nxc; do $(NXT_DIR)/scripts/nxc.sh $$p; done
+	@for p in $(NXT_APP_DIR)/programs/*.nxc; do $(NXT_APP_DIR)/scripts/nxc.sh $$p; done
 	@echo "nxt-programs PASS"
 
 .PHONY: test-integration
@@ -401,7 +402,7 @@ nxt-web-fake: nxt-sync ## Serve the NXT web UI with a simulated brick (no robot 
 
 .PHONY: nxt-image
 nxt-image: ## Build the NXT web UI image (NXT_IMAGE); the context is the repository root (it installs libs/runfile too, ADR-0013)
-	docker build -f $(NXT_DIR)/Dockerfile -t $(NXT_IMAGE) .
+	docker build -f $(NXT_APP_DIR)/Dockerfile -t $(NXT_IMAGE) .
 
 .PHONY: sim-gate-scenarios
 sim-gate-scenarios: duck-sync libs-sync ## NOT in CI: RFC-0017 step 3 on the real simulator: a second navigator refused, a killed one frees the robot, a frozen one refused after its lease (resets the simulator three times, ~6 min; nobody else may use it)
@@ -634,7 +635,7 @@ nxt-image-run: nxt-image ## Run the image on this machine with the robot's USB/B
 .PHONY: test-hardware
 test-hardware: nxt-sync ## Checks on the real NXT: sensors, link speed, the robotd deadman, stop-on-SIGTERM, stop-on-connect (MOVES the tracks briefly: lift the robot; stop nxt-web first)
 	@read -r -p "Robot lifted and nxt-web stopped? [y/N] " ok; test "$$ok" = y || { echo "test-hardware SKIPPED"; exit 1; }
-	$(NXT_DIR)/scripts/nxc.sh $(NXT_DIR)/programs/robotd.nxc
+	$(NXT_APP_DIR)/scripts/nxc.sh $(NXT_APP_DIR)/programs/robotd.nxc
 	$(NXT_PY) $(NXT_DIR)/tests/hw_read_sensors.py
 	@test -e /dev/rfcomm0 && $(NXT_PY) $(NXT_DIR)/tests/hw_link_speed.py || echo "SKIP hw_link_speed.py: no /dev/rfcomm0"
 	$(NXT_PY) $(NXT_DIR)/tests/hw_deadman.py
@@ -705,6 +706,6 @@ docs-clean: ## Remove built site
 
 .PHONY: clean
 clean: docs-clean ## Remove all build artifacts (keeps venvs, recordings and config)
-	rm -rf $(NXT_DIR)/build
+	rm -rf $(NXT_APP_DIR)/build
 	find . -name __pycache__ -type d -prune -not -path "./.venv/*" -not -path "./$(NXT_DIR)/.venv/*" -exec rm -rf {} +
 	@echo "clean PASS"

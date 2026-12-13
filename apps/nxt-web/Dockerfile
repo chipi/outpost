@@ -33,10 +33,10 @@ COPY libs/gateserver/pyproject.toml ./libs/gateserver/pyproject.toml
 COPY libs/gateserver/src ./libs/gateserver/src
 COPY libs/mujoco/pyproject.toml ./libs/mujoco/pyproject.toml
 COPY libs/mujoco/src ./libs/mujoco/src
-COPY apps/nxt-web/pyproject.toml apps/nxt-web/README.md ./apps/nxt-web/
-COPY apps/nxt-web/src ./apps/nxt-web/src
+COPY robots/nxt-shooterbot/pyproject.toml ./robots/nxt-shooterbot/pyproject.toml
+COPY robots/nxt-shooterbot/src ./robots/nxt-shooterbot/src
 RUN pip install --no-cache-dir ./libs/runfile ./libs/gate ./libs/gateserver ./libs/mujoco \
- && pip install --no-cache-dir ./apps/nxt-web \
+ && pip install --no-cache-dir ./robots/nxt-shooterbot \
  && nxt-web --help >/dev/null
 
 ENV NXT_LAB_DATA=/data PYTHONUNBUFFERED=1

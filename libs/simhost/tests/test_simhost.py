@@ -716,9 +716,9 @@ check("a host with no connector block starts no connector and has no robot or de
 
 # ---- the connector block (RFC-0038 step 9b): lego-connect started in front of the gate once nxt-web has settled ----------------------
 CONN = {"sprocket_diameter_m": 0.0382, "track_width_m": 0.4}
-repo = tmp / "repo"                          # a checkout of its own, so the defaults land inside the test's folder: <repo>/apps/nxt-web
-shutil.copytree(proj, repo / "apps" / "nxt-web")
-MJ = {**MJ, "project": str(repo / "apps" / "nxt-web")}
+repo = tmp / "repo"                          # a checkout of its own, so the defaults land inside the test's folder: <repo>/robots/nxt-shooterbot
+shutil.copytree(proj, repo / "robots" / "nxt-shooterbot")
+MJ = {**MJ, "project": str(repo / "robots" / "nxt-shooterbot")}
 ch = outpost_host.parse({**MJ, "connector": CONN}, tmp / "conn.json")
 check("a connector block: the defaults are the nxt-web checkout's neighbours (lego-connect's venv, the NXT's profile), no robot file",
       ch.connector.program == repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
@@ -843,9 +843,9 @@ check("no nxt-web installed in the project says which folder to `uv sync`", "uv 
 
 # ---- the host kind mujoco, gate_program ev3-gate (LEGO-V1 step 2): the EV3's gate on a simulated brick (ev3_sim.py), a restart, a truth on a port of its own ------
 
-eproj = tmp / "ev3-apps" / "apps" / "nxt-web"          # <repo>/apps/nxt-web: the gate program and the model are found beside it
+eproj = tmp / "ev3-apps" / "robots" / "nxt-shooterbot"          # <repo>/robots/nxt-shooterbot: the gate program (<repo>/apps/ev3-gate) and the model are found beside it
 (eproj / ".venv" / "bin").mkdir(parents=True)
-(tmp / "ev3-apps" / "apps" / "ev3-gate").mkdir()
+(tmp / "ev3-apps" / "apps" / "ev3-gate").mkdir(parents=True)
 program = tmp / "ev3-apps" / "apps" / "ev3-gate" / "ev3_sim.py"
 program.write_text("""import http.server, json, math, socketserver, sys, threading, time
 a = sys.argv

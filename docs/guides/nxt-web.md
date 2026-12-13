@@ -70,7 +70,7 @@ with Ctrl-C.
 A simulated brick driving in a world (obstacle stop fires on a real distance):
 
 ```sh
-cd apps/nxt-web && uv run nxt-web --sim --world ../../scenes/apartment/scene.json --start 0 2 90
+cd robots/nxt-shooterbot && uv run nxt-web --sim --world ../../scenes/apartment/scene.json --start 0 2 90
 ```
 
 ## 5. Walkthrough (simulated brick)

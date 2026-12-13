@@ -1,9 +1,8 @@
 # The build context is the repository root (the image installs the run format (libs/runfile) beside nxt-web, ADR-0013): only what
 # the Dockerfile copies goes in.
 *
-!apps/nxt-web/pyproject.toml
-!apps/nxt-web/README.md
-!apps/nxt-web/src
+!robots/nxt-shooterbot/pyproject.toml
+!robots/nxt-shooterbot/src
 !libs/runfile/pyproject.toml
 !libs/runfile/src
 !libs/gate/pyproject.toml

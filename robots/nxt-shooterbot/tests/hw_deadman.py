@@ -17,7 +17,7 @@ import nxt.motor
 
 from outpost_brick import deadman
 
-RXE = Path(__file__).resolve().parents[1] / "build" / deadman.PROGRAM
+RXE = Path(__file__).resolve().parents[3] / "apps" / "nxt-web" / "build" / deadman.PROGRAM
 
 
 def exchange(brick, message):
