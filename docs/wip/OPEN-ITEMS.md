@@ -138,6 +138,8 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   retired (the lock is the library's).
 - The operator's own duck simulator moves to an installation entry; this machine's host file is
   retired with the operator's go, a copy kept.
+- With the host file gone, `outpost_brick` (the NXT-only code W2 left in `apps/nxt-web` because the
+  host file names that path) moves to `robots/nxt-shooterbot/` (ADR-0041).
 - **Check:** a grep for `ROBOTICS_LAB` and `host.json` finds only history; the sim-run preflight
   green; `make sim-duck` and `test-core-path` for the three robots.
 
@@ -163,6 +165,9 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   service has no token, so a navigator on loopback is kept from it only by never being given the
   service's URL. The token goes to the referee at launch only, not through `/environments`.
 - `real` entries take the simulator lock during `up`; they start no simulator, so they should not.
+- `test-core-path` (NXT) failed once at stage 5 after W2: `/down` refused 409 `goal_running` while
+  the run was still listed live, after Mission Control had seen the run end. A race between the run's
+  end and the referee's `last_goal` state, cause not found (no timestamps); passed 3 of 3 on rerun.
 - **Check:** unit tests for each; a restart of the host service with a robot up adopts it.
 
 ### W6. The LEGO robots run the challenge course
