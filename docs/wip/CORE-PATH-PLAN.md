@@ -438,3 +438,37 @@ C6 dropped these; the hardening pass restored each on the core path, or says why
   floor in three of the five `sim_duck` runs, which breaks a guardrail (`robot_unhealthy`, the
   state stream silent) in whichever scenario was running: each scenario that failed so passes
   alone.
+
+### Hardening: the speed scenario, and what is still open (2026-12-13)
+
+`sim_duck`'s speed scenario failed in the baseline and in one full run at load 1.5 to 2. From the
+runs' logs, three separate causes, each seen:
+
+- **The duck's stand-up heading.** A goal's start pose is the operator's word: the navigator is
+  told yaw 0 and frames its map by it, while Pollen's restart leaves the duck facing 0.02 to
+  0.29 rad off the dock's yaw (placements seen: 0.019, 0.063, 0.074, 0.218, 0.287). The goal
+  (1.5, 0.5) then lands up to 0.4 m from its place: the failing full run's capped run stood at
+  0.218 rad and was refused `no path on the map`. The scenario now restarts through the host
+  service until the duck stands within 0.05 rad (`stand_up_straight`). Not fixed, and for the
+  operator: the placement could tell the navigator the pose the truth read after the restart
+  (ADR-0040 decision 3 says the start pose is the operator's word; the Pollen driver cannot set
+  it exactly). Every scenario that starts from the dock with a goal at (1.5, 0.5) shares the
+  exposure.
+- **A marginal doorway.** With the yaw straight, one run was refused `no room to turn` at
+  (0.71, 0.47): room 0.146 m against the navigator's 0.15 m floor, in the 0.5 m gap beside the
+  cabinet that goal crosses. The scenario's goal is now up the corridor, (0, 1.5).
+- **A cap equal to the caution pace.** The cap 0.2 m/s is the caution pace; it slows a run only
+  where the navigator would cruise at 0.3. One run walked at caution throughout: peaks 0.110 and
+  0.109 m/s, both reached. The scenario reads each tick's `requested.vx` and walks the uncapped
+  run again (up to 3 times) if it never asked for more than the cap, and checks that no tick of
+  the capped run was sent more than the cap.
+
+After: 7 of 7 runs of the scenario alone and one full `make sim-duck` (84 PASS, EXIT 0, load
+3.5). Not covered: the full run's first failing check was reproduced only as the stand-up yaw
+and the room margin above; no run was done above load 8 (the control loop's 45 Hz floor is
+untouched).
+
+Open, seen once each at load 8 and under: `sim_nxt` (2 of 8 full runs, a `link_lost` alarm from a
+poll gap that made the wall check's "worst alarm" the link loss; 6 later runs clean) and
+`sim_duck`'s "every tick paired" (2 of 297 ticks unpaired, gap 92 ms, load 7.9). Neither is
+explained; neither is suppressed.

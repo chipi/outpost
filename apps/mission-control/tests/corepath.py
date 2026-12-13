@@ -152,6 +152,7 @@ class Stack:
         self.tmp: Path | None = None
         self.mc = self.obs = ""
         self.spawn: tuple = ()
+        self.last_place: tuple | None = None        # (status, body) of the last `place`, for a test that says why it failed
         self.state: Path | None = None
 
     # ---- the programs -----------------------------------------------------------------------------------------------------------------------------
@@ -265,7 +266,8 @@ class Stack:
     def place(self, start=None, scene=None, force=False) -> bool:
         """Restart the simulator through the host service (`place`), at `start` [x, y, yaw] or where the entry has it, and wait until it is up again."""
         body = {"robot": self.robot, **({"start": list(start)} if start is not None else {}), **({"scene": scene} if scene is not None else {}), **({"force": True} if force else {})}
-        st, _ = self.host("POST", "/place", body)
+        st, reply = self.host("POST", "/place", body)
+        self.last_place = (st, reply)
         if st is None or not 200 <= st < 300:
             return False
         time.sleep(0.5)

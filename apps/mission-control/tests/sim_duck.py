@@ -41,6 +41,7 @@ if ARGS.rtf_low is not None:
     only = {"rtflow"}
 elif only is not None and "rtflow" in only:
     raise SystemExit("the rtflow scenario runs with --rtf-low")
+STAND_YAW_RAD = 0.05    # how far off the dock's yaw the duck may stand for a goal whose frame is told the dock's yaw (0.05 rad moves a point 1.6 m away by 8 cm)
 PLACE_S = 120       # a goal placed at the dock waits `queued` while the simulator restarts (about 45 s)
 
 
@@ -95,6 +96,24 @@ def scenarios(S: Stack) -> None:
         if not clean[0]:
             placed_next[0] = True
         clean[0] = False
+
+    def stand_up_straight():
+        """The simulator restarted at the dock until the duck stands up facing the way the dock's pose says. A goal's start pose is the operator's word: the navigator is told
+        yaw 0 and frames its map by it, while Pollen's stand-up leaves the duck facing 0.02 to 0.28 rad off (measured: placements at 0.019, 0.019, 0.073 and 0.218 rad). The goal
+        point (1.5, 0.5) then lands up to 0.4 m off its place, into the cabinet and shelf: the run is refused ("no path on the map", "no room to turn") or stalls, which the speed
+        scenario's two checks read as a cap that does not slow the walk (sim-duck, 2026-12-13: the capped run placed at 0.218 rad was refused, the others reached)."""
+        # the referee closes a goal a poll after Mission Control reads it ended: it refuses a placement (409 goal_running) until then
+        wait_for(lambda: (S.referee("runner.status").get("last_goal") or {}).get("state") != "running", 30, 0.2)
+        for _ in range(8):
+            if not S.place(S.spawn):
+                raise Stop(f"the host service did not restart the simulator at the dock: {S.last_place}, status {S.host('GET', '/status')[1]}")
+            wait_for(lambda: robot()["online"], 60)
+            yaw = S.truth()[2]
+            if abs(math.remainder(yaw - S.spawn[2], math.tau)) <= STAND_YAW_RAD:
+                clean[0], placed_next[0] = True, False
+                return yaw
+            print(f"   the duck stood up facing {yaw:.3f} rad, over {STAND_YAW_RAD} off the dock's: restarting", flush=True)
+        raise Stop(f"the duck did not stand up within {STAND_YAW_RAD} rad of the dock's yaw in 8 restarts")
 
     def stands_still():
         a = S.truth()
@@ -359,25 +378,54 @@ def scenarios(S: Stack) -> None:
             time.sleep(0.1)
         return peak, entered, run_of(rid)
 
+    def tick_vx(run, key):
+        """The forward speed of each tick of the run's own folder (the navigator's record): `requested` is what the controller asked, `applied` what the cap let through."""
+        ticks = S.nav_folder() / run["run_key"].rsplit("/", 1)[-1] / "ticks.jsonl"
+        rows = [json.loads(x) for x in ticks.read_text().splitlines() if x.strip()] if ticks.is_file() else []
+        return [r[key]["vx"] for r in rows if isinstance(r.get(key), dict) and "vx" in r[key]]
+
+    def asked_vx(run):
+        return tick_vx(run, "requested")
+
+    def applied_vx(run):
+        return tick_vx(run, "applied")
+
     if wanted("speed"):
         print("\n--- max_speed", flush=True)
-        need_clean()
-        r1 = start({"kind": "point", "params": {"x": 1.5, "y": 0.5}})
-        trace.clear()
-        peak1, _, end1 = watch_truth(r1["id"], 200)
-        windows1 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
+        # a goal up the corridor, not through the doorway (1.5, 0.5) crosses: that gap is 0.5 m wide and the navigator refuses a pivot in it when its room reads under 0.15 m (seen 0.146)
+        stood = {"uncapped": (stand_up_straight(), S.truth())}
+        # The cap 0.2 is the caution pace (the duck's slowest reliable walk): it slows a run only where the navigator would walk at its cruise 0.3, which it does on floor the map has
+        # seen. A run that stayed at caution all the way (seen: uncapped 0.110, capped 0.109 m/s, both reached) has nothing for the cap to slow, so it is not a sample: the
+        # navigator's own record of what it asked (`requested.vx` of each tick) says whether the run cruised, and the uncapped run is walked again until it does.
+        for attempt in range(1, 4):
+            r1 = start({"kind": "point", "params": {"x": 0.0, "y": 1.5}})
+            trace.clear()
+            peak1, _, end1 = watch_truth(r1["id"], 200)
+            windows1 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
+            asked1 = asked_vx(end1)
+            if end1["state"] != "reached" or max(asked1, default=0.0) > 0.2 + 1e-6:
+                break
+            print(f"   the uncapped run asked at most {max(asked1, default=0.0):.2f} m/s: it never cruised, so the cap has nothing to slow; walking it again ({attempt} of 3)", flush=True)
+            clean[0] = False
+            stand_up_straight()
         clean[0] = False
-        need_clean()                           # the same goal from the same start: the only difference is the cap
-        r2 = start({"kind": "point", "params": {"x": 1.5, "y": 0.5}, "must_not": [{"name": "max_speed", "mps": 0.2}]})
+        stood["capped"] = (stand_up_straight(), S.truth())        # the same goal from the same start: the only difference is the cap
+        r2 = start({"kind": "point", "params": {"x": 0.0, "y": 1.5}, "must_not": [{"name": "max_speed", "mps": 0.2}]})
         trace.clear()
         peak2, _, end2 = watch_truth(r2["id"], 300)
         windows2 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
         print(f"   peak by window (s): uncapped {windows1}, capped {windows2}", flush=True)
         print(f"   peak truth speed: uncapped {peak1:.3f} m/s, capped at 0.2: {peak2:.3f} m/s", flush=True)
         for n, e in (("uncapped", end1), ("capped", end2)):
+            if e["state"] != "reached" and e.get("run_key"):         # the navigator's own record of the refusal: where it stood, the room it measured, what the sensor saw
+                ticks = S.nav_folder() / e["run_key"].rsplit("/", 1)[-1] / "ticks.jsonl"
+                refused = [json.loads(x) for x in ticks.read_text().splitlines() if '"refused"' in x] if ticks.is_file() else []
+                print(f"   {n} refusal record: {refused[:1]}; stood up at {stood.get(n)}", flush=True)
             print(f"   {n}: {e['state']} {e['reason']!r}; start {e.get('placement')}; decisions {[d.get('text') for d in e.get('decisions', [])][:4]}", flush=True)
         check("both runs reach their point", end1["state"] == "reached" and end2["state"] == "reached", (end1["state"], end2["state"], end2["reason"]))
         check("the cap is in the run's merged guardrails, from the goal", end2["guardrails"] == [{"name": "max_speed", "mps": 0.2, "from": ["goal"]}], end2["guardrails"])
+        check("the uncapped run asked for more than the cap (it cruised), and no tick of the capped run was sent more than the cap: the navigator clamps at the source",
+              max(asked1, default=0.0) > 0.2 and max(applied_vx(end2), default=1.0) <= 0.2 + 1e-6, (max(asked1, default=0), max(applied_vx(end2), default=None)))
         check("with the cap the robot walks measurably slower (truth) and not above the cap by more than the gait's own wobble",
               peak2 < 0.9 * peak1, (peak1, peak2))
 
