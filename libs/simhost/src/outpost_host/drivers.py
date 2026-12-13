@@ -196,6 +196,11 @@ def _duck_scene(path: Path):
         raise Refused(422, "bad_scene", f"{path}: {type(exc).__name__}: {exc}") from None
 
 
+STAND_TRIES = 6                     # restarts a duck that stands up crooked is given (each about 45 s)
+STAND_TOL = (0.10, 0.10, 0.05)      # m, m, rad: how far the truth may read from the dock. Measured on 30-odd restarts: x 0.05 m ahead and y within 0.01 m every time (the stand-up's
+                                    # own settle), yaw 0.02 to 0.29 rad; 0.05 rad moves a goal 1.6 m away by 8 cm, 0.29 by 0.46 m, into the cabinet
+
+
 class Pollen:
     """Pollen's simulator for the duck: duck-sim and mapd through the `pollen-duck-sim` kind, then `lab-gate` in front of robotd's socket.
     Not exercised by this repo's tests (it needs Pollen's checkout and the duck's patched duck-sim)."""
@@ -210,6 +215,30 @@ class Pollen:
              "state": str(job.state / "sim"), "truth_port": truth_port or free_port(), "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}
         return H.parse(d, job.state / HOST_FILE)
 
+    def _pose(self, host) -> tuple:
+        """The duck's truth now (x, y, yaw), read from its body server."""
+        reader = K.truth_reader(host)
+        try:
+            return tuple(float(v) for v in reader.read()[0])
+        finally:
+            reader.close()
+
+    def _stand_up(self, job: Job, host, arg) -> None:
+        """The simulator restarted at its dock, and again until the truth reads the duck standing at the entry's spawn pose within STAND_TOL (ADR-0040 decision 3: with a
+        placement the start pose is the truth at the start). Pollen's restart leaves the duck facing 0.02 to 0.29 rad off the dock's yaw, which frames a goal's map by a heading
+        the duck does not have. An entry with no spawn names no dock to compare with: one restart. A duck that does not stand straight in STAND_TRIES restarts fails the up."""
+        dock = job.entry.spawn
+        seen = None
+        for _ in range(STAND_TRIES):
+            K.reset(host, *([arg] if arg else []))
+            if dock is None:
+                return
+            seen = self._pose(host)
+            if all(abs(a - b) <= t for a, b, t in zip(seen[:2], dock[:2], STAND_TOL[:2])) and abs(math.remainder(seen[2] - dock[2], math.tau)) <= STAND_TOL[2]:
+                return
+        raise RuntimeError(f"the duck did not stand within {STAND_TOL[0]} m and {STAND_TOL[2]} rad of its dock {[round(v, 3) for v in dock]} in {STAND_TRIES} restarts: "
+                           f"the truth read {[round(v, 3) for v in seen]} the last time")
+
     def up(self, job: Job, truth_port: int | None = None) -> Running:
         host = self._host(job, truth_port)
         scene = _scene_file(job, job.scene)
@@ -217,7 +246,7 @@ class Pollen:
         try:
             if arg and arg.endswith(".json"):
                 arg = str(K.world(host, _duck_scene(Path(arg)), job.state / "scenarios"))
-            K.reset(host, *([arg] if arg else []))
+            self._stand_up(job, host, arg)
             job.state.mkdir(parents=True, exist_ok=True)
             gate = K.require_socket(host, "gate")
             gate.unlink(missing_ok=True)

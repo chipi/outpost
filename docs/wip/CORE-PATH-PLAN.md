@@ -449,11 +449,13 @@ runs' logs, three separate causes, each seen:
   0.29 rad off the dock's yaw (placements seen: 0.019, 0.063, 0.074, 0.218, 0.287). The goal
   (1.5, 0.5) then lands up to 0.4 m from its place: the failing full run's capped run stood at
   0.218 rad and was refused `no path on the map`. The scenario now restarts through the host
-  service until the duck stands within 0.05 rad (`stand_up_straight`). Not fixed, and for the
-  operator: the placement could tell the navigator the pose the truth read after the restart
-  (ADR-0040 decision 3 says the start pose is the operator's word; the Pollen driver cannot set
-  it exactly). Every scenario that starts from the dock with a goal at (1.5, 0.5) shares the
-  exposure.
+  service until the duck stands within 0.05 rad (`stand_up_straight`). That was a test patch for a
+  core-path bug (ADR-0040 decision 3: with a placement the start pose is the truth at the start),
+  and is gone: the duck's host driver (`outpost_host.drivers.Pollen._stand_up`) reads the truth
+  after each restart and restarts again, up to `STAND_TRIES` (6) times, until it reads within
+  `STAND_TOL` of the entry's spawn (0.10 m, 0.10 m, 0.05 rad; the stand-up always leaves x about
+  0.05 m ahead), else the up or placement fails saying the pose it read. Every duck scenario and
+  every placed goal gets the invariant. Unit-tested with a fake truth in `test_service.py`.
 - **A marginal doorway.** With the yaw straight, one run was refused `no room to turn` at
   (0.71, 0.47): room 0.146 m against the navigator's 0.15 m floor, in the 0.5 m gap beside the
   cabinet that goal crosses. The scenario's goal is now up the corridor, (0, 1.5).

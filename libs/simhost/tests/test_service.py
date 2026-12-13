@@ -254,6 +254,45 @@ check("an entry that names no spawn: a start is refused (the dock is not known t
 svc.slots["r1"].state = "down"
 svc.shutdown(bring_down=False)
 
+# the duck's stand-up (ADR-0040 decision 3: with a placement the start pose is the truth at the start): Pollen's restart leaves the duck facing 0.02 to 0.29 rad off the
+# dock's yaw, so the driver restarts until the truth reads the dock's pose within STAND_TOL, a bounded number of times, then fails the up with the pose it read
+duck_job = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050", spawn=(0.0, 0.0, 0.0)), svc.inst, tmp / "duck")
+for poses, restarts_wanted in (([(0.05, 0.005, 0.02)], 1), ([(0.05, 0.005, 0.29), (0.05, 0.005, 0.22), (0.05, 0.005, 0.03)], 3)):
+    resets, queue = [], list(poses)
+    duck = drivers.Pollen()
+    real_reset, real_pose = drivers.K.reset, drivers.Pollen._pose
+    drivers.K.reset = lambda host, *a: resets.append(a)
+    drivers.Pollen._pose = lambda self, host: queue.pop(0)
+    try:
+        duck._stand_up(duck_job, object(), None)
+        said = ""
+    except RuntimeError as exc:
+        said = str(exc)
+    finally:
+        drivers.K.reset, drivers.Pollen._pose = real_reset, real_pose
+    check(f"the duck's stand-up: truth reads {[round(p[2], 2) for p in poses]} rad: {restarts_wanted} restart(s) and it stands", len(resets) == restarts_wanted and said == "", (len(resets), said))
+resets, queue = [], [(0.05, 0.005, 0.25)] * 10
+real_reset, real_pose = drivers.K.reset, drivers.Pollen._pose
+drivers.K.reset = lambda host, *a: resets.append(a)
+drivers.Pollen._pose = lambda self, host: queue.pop(0)
+try:
+    drivers.Pollen()._stand_up(duck_job, object(), None)
+    said = ""
+except RuntimeError as exc:
+    said = str(exc)
+finally:
+    drivers.K.reset, drivers.Pollen._pose = real_reset, real_pose
+check("a duck that never stands straight: the up fails after STAND_TRIES restarts, saying the pose it read and the tolerance",
+      len(resets) == drivers.STAND_TRIES and "0.25" in said and "within" in said, (len(resets), said))
+nospawn = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050"), svc.inst, tmp / "duck")
+resets = []
+drivers.K.reset = lambda host, *a: resets.append(a)
+try:
+    drivers.Pollen()._stand_up(nospawn, object(), None)
+finally:
+    drivers.K.reset = real_reset
+check("an entry with no spawn pose has no dock to compare with: one restart, no truth read", len(resets) == 1, len(resets))
+
 # the referee the service starts is told the service's own URL (--host-service), where it asks for its placement; and the token, when one is set
 import types
 
