@@ -26,9 +26,9 @@ belongs. When an item is closed, strike it with the commit that closed it.
 
 **Phase C leftovers:**
 
-- C2's consolidations 2 and 6: the gate programs as one component (`outpost_gate`), the MuJoCo
+- ~~C2's consolidations 2 and 6: the gate programs as one component (`outpost_gate`), the MuJoCo
   world as a library. `nxt_lab` is neither split nor renamed; `apps/ev3-gate/ev3_sim.py` still
-  imports it through `ev3_sim_mujoco.py`.
+  imports it through `ev3_sim_mujoco.py`.~~ Done (W2: b0987c0a, 3e18d417, 32eeb5c1).
 - The host file is not gone. `outpost-host init/show/reset/down` still read it, for
   `scripts/host-setup`, `scripts/host-check`, the sim-run skill and its preflight,
   `sim_deployed.py`, three runner tests and the operator's own duck simulator. Retiring them needs
@@ -112,16 +112,22 @@ full run comes last.
 The token, the real robots on their profiles, the measured start pose, the LEGO comparison.
 **Check:** the final gates on HEAD, as the review's brief lists them.
 
-### W2. One gate component and the MuJoCo world as a library (C2's consolidations 2 and 6)
+### W2. One gate component and the MuJoCo world as a library (C2's consolidations 2 and 6): done
 
-- `outpost_gate`: one package holding the two gate programs' shared server (lease, deadman, STOP,
-  the JSON-RPC protocol), with nxt-web and `ev3_gate.py` as its two programs. `ev3_gate.py` stays
-  Python 3.5 standard library for the brick, so the shared part is either 3.5-clean or the brick
-  keeps its own copy, checked equal by a test (decide in the brief, from the code).
-- The MuJoCo world (`nxt_lab.mj_world`) moves to a library the two simulator wrappers import;
-  `nxt_lab`'s NXT-only parts go to `robots/nxt-shooterbot/` (ADR-0041); `nxt_lab` is gone.
+- ~~`outpost_gate`: one package holding the two gate programs' shared server (lease, deadman,
+  STOP, the JSON-RPC protocol), with nxt-web and `ev3_gate.py` as its two programs. `ev3_gate.py`
+  stays Python 3.5 standard library for the brick, so the shared part is either 3.5-clean or the
+  brick keeps its own copy, checked equal by a test (decide in the brief, from the code).~~
+  (3e18d417: `libs/gateserver`, 3.5-clean, carried in `ev3_gate.py` as a vendored copy held equal
+  by a test; the decision is in CORE-PATH-PLAN.md.)
+- ~~The MuJoCo world (`nxt_lab.mj_world`) moves to a library the two simulator wrappers import;
+  `nxt_lab`'s NXT-only parts go to `robots/nxt-shooterbot/` (ADR-0041); `nxt_lab` is gone.~~
+  (b0987c0a: `libs/mujoco`, `outpost_mujoco`. 32eeb5c1: the NXT-only parts stay in `apps/nxt-web`
+  as `outpost_brick`, not in `robots/nxt-shooterbot/`, because the operator's host entries name
+  that path.)
 - **Check:** the existing gate, simulator and core-path tests unchanged in outcome;
-  `check-boundaries` with the new package.
+  `check-boundaries` with the new package. Run on 32eeb5c1: see CORE-PATH-PLAN.md, "C2's
+  consolidations 2 and 6 as built".
 
 ### W3. The host file and the old variables go (needs the operator's go)
 
@@ -192,6 +198,8 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 
 - Battery limits into the profiles, and the stale "why" texts corrected, as a new profile version
   per robot (the checksums move; the operator's go).
+- The NXT's and the EV3's profile "measured" texts still name `nxt_lab.world` (the package is
+  gone; the texts feed the checksum), corrected in the same new version.
 - `libs/legoconnect`'s `settings.py` and the connector's `robot_file` still read robot-file speeds:
   they read the profile instead (rule 1).
 - The Track3r's profile declares no speed, so its Mission Control adapter is refused. Its speeds are

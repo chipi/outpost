@@ -523,3 +523,75 @@ Final gates, on 0e7ba818 (run in one go, 2026-12-13 08:47 to 10:26): `make ci` E
 at 8.13, other users' load rose in between); `test-core-path` nxt-shooterbot/mujoco 16,
 ev3-base/mujoco 16, duck/pollen 18; `sim-core-goals` both LEGO robots 20 each; `test-deploy`,
 `check-boundaries`, `docs-validate` EXIT 0.
+
+## C2's consolidations 2 and 6 as built (2026-12-13, W2)
+
+The gate programs' one server and the MuJoCo world as a library: b0987c0a (the world), 3e18d417
+(the gate server), 32eeb5c1 (`nxt_lab` gone). C2 (decision 10) built the host kind and left these
+two, with `nxt_lab` neither split nor renamed.
+
+**The MuJoCo world is `libs/mujoco` (`outpost_mujoco`), not part of the host library.**
+`outpost_host` is standard library only and starts the simulator as a process in another venv
+(`project`'s); `MjWorld` imports `mujoco` and `numpy` at import time, so putting it there would make
+every user of the host service install the physics. The boundary table gives the new unit `runfile`
+only (the scene reader); MuJoCo is the library's optional extra, so a Pi on a real robot imports
+`WorldParams` without it. nxt-web `--sim` and `ev3_sim_mujoco.py` import it, and the EV3's simulator
+still runs in nxt-web's venv (its `mujoco` extra now forwards to the library's), so the host's
+`project` entries are unchanged. Its four tests moved with it to `make test-mujoco` (in `ci-fast`).
+
+**The gate server is `libs/gateserver` (`outpost_gate`).** One module, `core.py`: the lease (the
+lock of nxt-web, which the EV3's gate had re-written), `hello` and the `gate.*` methods, the
+JSON-RPC newline protocol and its error table, the socket server and its connection handler. It
+imports only the standard library and takes no part in robotgate's rules, which stay the clients'
+(phase F's consolidation 5).
+
+| Piece | `outpost_gate.core` | nxt-web (`outpost_brick.gate`, `web`) | EV3 gate (`ev3_gate.py`) |
+| --- | --- | --- | --- |
+| Lease, takeover list, STOP latch, a connection's end | `Lease` | one `Lease`; the page's `/api/lock` uses the same one | one `Lease`, sharing the gate's mutex with the motors |
+| `hello`, `gate.*` | `hello`, `gate_method` | calls them, logs the lock events | calls them |
+| Newline protocol, error table, server | `answer`, `Handler`, `Server` | `Server`, then `attach(Gate)` | `Server(host, port, gate)` |
+| Takeover names | `names.load_names` (not on the brick) | `--takeover-names` file | `--takeover` flags |
+| `robot.*` methods | none | `Gate` over the Controller | `Gate` |
+| Deadman and range stop | none | the brick's `robotd` (0.5 s) and the Controller's watchdog (0.6 s) | the gate's own watchdog: 0.6 s, 15 cm |
+| Truth, page, recorder | none | `--truth-port`, the page, the recorder | `ev3_sim.py`'s truth port |
+
+**The brick keeps no copy of its own: it carries a vendored one.** From the code: the shared part
+needed only `collections`, `json`, `os`, `socketserver`, `threading` and `time`; what stood in its
+way was the lock's `secrets`, its `Path | None` annotation and f-strings, all rewritten, so
+`core.py` is Python 3.5 clean and `test_py35_syntax.py` holds it to that. The brick runs one file
+and has no pip, so the library cannot be imported there. `ev3_gate.py` therefore carries `core.py`,
+from its first `import` to the end, between `# BEGIN outpost_gate.core` and `# END
+outpost_gate.core`. `apps/ev3-gate/vendor_gate.py` writes the block; `tests/test_vendored_gate.py`
+fails if the block and the library's file differ by one byte, or if the library imports anything of
+the lab's. A copy that a deploy step generated was rejected: nothing deploys the file today (it is
+copied by hand), so a generating step is one an operator could skip, while the file with its copy
+inside is what is copied. The EV3 mutants (`make test-ev3-mutants`) were re-anchored to the new
+text, none rewritten to expect other behaviour, and two were added (the lease that never expires;
+the copy that drifts): 27 mutants, all killed.
+
+**`nxt_lab` is `outpost_brick`, in `apps/nxt-web`.** The operator's choice was open between
+`robots/nxt-shooterbot/` and a robot-neutral package of the app. The host's `project` entries (the
+installation, the operator's file) name `apps/nxt-web` and the host validates that path
+(`host.py:249`), so moving the app would move the operator's venv; the package therefore stays and
+carries no robot's name or "lab". The distribution is `nxt-web`.
+
+**Left by name, for B2 (commands and variables):** the `nxt-web` command and folder, the Docker
+image tag `nxt-lab-nbc` (`scripts/nxc.sh`) and `NXT_LAB_DATA`. The two profiles' "measured" texts
+still say `nxt_lab.world` (they feed the checksum; W8 corrects them with a new profile version),
+and `libs/runfile`'s NXT adapter reads `nxt_lab.run` from the metadata of runs already recorded
+(history, not changed).
+
+**Validation, on 32eeb5c1 (2026-12-13), all EXIT 0:** `make ci` 336 PASS (334 before: one more
+for `test_lease.py`, one for `test_vendored_gate.py`; the four MuJoCo tests moved, none added);
+`make test-ev3-mutants` 27 mutants, all killed; `sim-nxt` 53; `sim-ev3` 33; `test-core-path`
+nxt-shooterbot/mujoco 17 and ev3-base/mujoco 17; `sim-core-goals` 20 for each; `check-boundaries`;
+`docs-validate`. A grep for `nxt_lab` finds only these documents' history, recorded runs, the NXT
+adapter's read of their metadata and the two profiles' texts.
+
+Two runs failed once and passed on every rerun, both in the classes OPEN-ITEMS section 4 lists, and
+neither traced: `test-core-path` nxt-shooterbot/mujoco, right after `make ci`'s Docker work (load 6),
+failed stage 5 (`/down` refused, 409 `goal_running`, the run listed `live` in the Observatory); it
+passed 3 of 3 afterwards at load 5 to 6. `test-control-page` failed `test_page_review` ("Response
+has been disposed") once, after the same run's other 79 checks; it passed 3 of 3 afterwards at load
+7 to 9. The first I could not explain: the state folder was removed with the run, and the logs keep
+no timestamps (W7 is where that goes).
