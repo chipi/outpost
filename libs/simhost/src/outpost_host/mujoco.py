@@ -24,7 +24,7 @@ from pathlib import Path
 from outpost_host import lock
 from outpost_host.contactsource import Source
 from outpost_host.host import HostError, MujocoHost, parse_mujoco
-from outpost_host.simulator import command_of
+from outpost_host.simulator import command_of, terminate
 
 # Per gate program (amendment 2): each keeps the wait and the tolerance it had.
 SETTLE_S = {"nxt-web": 15.0,        # the world is built before the gate listens; nxt-web's start is quick
@@ -134,18 +134,9 @@ def _answers(host: MujocoHost) -> bool:
 
 
 def _stop_pid(pid_file: Path, name: str) -> None:
-    """The process our reset started, from its pid file, stopped only if its command line names `name` (a pid can be reused)."""
-    if not pid_file.exists():
-        return
-    pid = int(pid_file.read_text().strip() or 0)
-    cmd = command_of(pid)
-    if cmd and name in cmd:
-        os.kill(pid, 15)
-        for _ in range(100):
-            if not command_of(pid):         # gone, or a zombie (our own child, not yet waited for: empty command line)
-                break
-            time.sleep(0.1)
-    pid_file.unlink(missing_ok=True)
+    """The process our reset started, from its pid file, stopped only if its command line names `name` (a pid can be reused); SIGKILL after the
+    grace period, and the pid file kept while the process is still there."""
+    terminate(pid_file, name)
 
 
 def stop(host: MujocoHost) -> None:

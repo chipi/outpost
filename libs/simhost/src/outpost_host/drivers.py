@@ -26,7 +26,7 @@ from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host import lock, mujoco
 from outpost_host.service import TOKEN_ENV, Job, Refused, Running
-from outpost_host.simulator import command_of
+from outpost_host.simulator import command_of, terminate
 
 REPO = Path(__file__).resolve().parents[4]
 DUCK_SIM_ROBOT = "duck-a"       # duck-sim's own name for its one simulated duck: the prefix of its sockets
@@ -58,18 +58,9 @@ def start_daemon(argv: list, state: Path, name: str, env: dict | None = None) ->
 
 
 def stop_daemon(state: Path, name: str, wait_s: float = 20.0) -> None:
-    """The program `start_daemon` started, SIGTERM and a wait, only if its command line still names `name` (a pid can be reused)."""
-    pid_file = state / f"{name}.pid"
-    if not pid_file.exists():
-        return
-    pid = int(pid_file.read_text().strip() or 0)
-    cmd = command_of(pid)
-    if cmd and name in cmd:
-        os.kill(pid, 15)
-        end = time.monotonic() + wait_s
-        while command_of(pid) and time.monotonic() < end:
-            time.sleep(0.1)
-    pid_file.unlink(missing_ok=True)
+    """The program `start_daemon` started, SIGTERM, a wait of `wait_s`, then SIGKILL; only if its command line still names `name` (a pid can be
+    reused). The pid file stays while the process is still there."""
+    terminate(state / f"{name}.pid", name, wait_s)
 
 
 def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:

@@ -354,6 +354,108 @@ check("bound to 0.0.0.0: another machine's name or address with the same port is
       not wsvc._is_me(f"http://other-box.invalid:{wport}") and not wsvc._is_me(f"http://192.0.2.7:{wport}"), "")
 check("bound to 0.0.0.0: my own host on another port is not me", not wsvc._is_me(f"http://127.0.0.1:{wport + 1}"), "")
 
+# a daemon that ignores SIGTERM is killed after the grace period; the pid file stays until it is gone
+import signal
+import subprocess
+import sys
+from outpost_host import mujoco, simulator
+
+stub_dir = tmp / "stub"
+stub_dir.mkdir()
+stub = stub_dir / "stubborn_daemon.py"
+stub.write_text("import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('ready', flush=True)\nwhile True:\n    time.sleep(1)\n")
+
+
+def stubborn(name):
+    proc = subprocess.Popen([sys.executable, str(stub), name], stdout=subprocess.PIPE)
+    proc.stdout.readline()
+    (stub_dir / f"{name}.pid").write_text(str(proc.pid))
+    return proc
+
+
+p1 = stubborn("stubborn_daemon")
+t0 = time.monotonic()
+drivers.stop_daemon(stub_dir, "stubborn_daemon", wait_s=0.6)
+p1.wait(timeout=5)
+check("stop_daemon: a daemon that ignores SIGTERM is killed (SIGKILL) after the grace period, and its pid file removed",
+      p1.returncode == -signal.SIGKILL and not (stub_dir / "stubborn_daemon.pid").exists(), (p1.returncode, time.monotonic() - t0))
+p2 = stubborn("stubborn_daemon")
+real_grace = getattr(simulator, "GRACE_S", None)
+if real_grace is not None:
+    simulator.GRACE_S = 0.6
+mujoco._stop_pid(stub_dir / "stubborn_daemon.pid", "stubborn_daemon")
+p2.wait(timeout=5)
+check("mujoco._stop_pid: the same escalation to SIGKILL", p2.returncode == -signal.SIGKILL and not (stub_dir / "stubborn_daemon.pid").exists(), p2.returncode)
+if real_grace is not None:
+    simulator.GRACE_S = real_grace
+p3 = stubborn("stubborn_daemon")
+real_cmd = simulator.command_of
+simulator.command_of = lambda pid: "stubborn_daemon"        # a process that never goes
+drivers.stop_daemon(stub_dir, "stubborn_daemon", wait_s=0.3)
+check("stop_daemon: while the process is still there after SIGKILL, the pid file is kept", (stub_dir / "stubborn_daemon.pid").exists())
+simulator.command_of = real_cmd
+p3.kill()
+p3.wait()
+(stub_dir / "stubborn_daemon.pid").unlink(missing_ok=True)
+
+# the service's cleanups: under the lock, bounded, and for a slot that is still starting
+class LockSeeingDriver(FakeDriver):
+    def down(self, job, running):
+        self.down_lock_depth = lock._depth
+        super().down(job, running)
+
+
+drv = LockSeeingDriver(fail="boom")
+svc, url = start(drv, FakeReferee(), entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+wait(lambda: state(url).get("state") == "failed")
+check("_do_up's failure cleanup runs under the simulator lock, as _do_down's does", getattr(drv, "down_lock_depth", 0) > 0, getattr(drv, "down_lock_depth", None))
+svc.shutdown()
+
+drv, ref = FakeDriver(delay=1.2), FakeReferee()
+svc, url = start(drv, ref, entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+st, body = call(url + "/down", {"robot": "r1"})
+check("down of a starting robot without force is still 409 busy", st == 409 and body["error"]["code"] == "busy", (st, body))
+st, body = call(url + "/down", {"robot": "r1", "force": True})
+check("down with force on a starting robot is accepted (202), not busy", st == 202, (st, body))
+check("the start is cancelled: it ends down, not up, the referee not started and the driver taken down",
+      wait(lambda: state(url).get("state") == "down", 8) and ("start", "r1") not in ref.calls and drv.calls[-1][0] == "down", (state(url), drv.calls, ref.calls))
+check("and a new up after the cancel works", call(url + "/up", {"robot": "r1", "environment": "mujoco"})[0] == 202)
+wait(lambda: state(url).get("state") == "up", 8)
+svc.shutdown()
+
+drv = FakeDriver(delay=1.0)
+svc, url = start(drv, FakeReferee(), entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+t0 = time.monotonic()
+svc.shutdown()
+check("shutdown with a robot still starting takes it down too", svc.slots["r1"].state == "down" and drv.calls[-1][0] == "down", (svc.slots["r1"].state, drv.calls))
+
+drv = FakeDriver()
+svc, url = start(drv, FakeReferee(), entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+wait(lambda: state(url).get("state") == "up")
+svc.lock_wait_s = 0.5
+hold, release = threading.Event(), threading.Event()
+
+
+def hold_lock():
+    with lock.held(command="someone else"):
+        hold.set()
+        release.wait(20)
+
+
+holder_thread = threading.Thread(target=hold_lock, daemon=True)
+holder_thread.start()
+hold.wait(5)
+t0 = time.monotonic()
+svc.shutdown()
+took = time.monotonic() - t0
+release.set()
+holder_thread.join(5)
+check("shutdown's lock wait is bounded, and on timeout it still stops its own processes", took < 5 and drv.calls[-1][0] == "down" and svc.slots["r1"].state == "down", (took, drv.calls))
+
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
 raise SystemExit(1 if failures else 0)

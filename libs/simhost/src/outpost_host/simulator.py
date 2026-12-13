@@ -6,6 +6,7 @@ gets the same start for every goal. Takes ~40 s. `scene` is a scene name duck-si
 of a scene file (a challenge's, under the host's scenarios folder)."""
 
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -69,20 +70,42 @@ def command_of(pid: int) -> str | None:
     return out.stdout.strip() or None if out.returncode == 0 else None
 
 
-def stop_mapd(host: Host) -> None:
-    """The mapd our reset started, stopped: the pid file's process, only if it is mapd (a pid can be reused)."""
-    pid_file = host.state / "mapd.pid"
+GRACE_S = 10.0           # how long a program has to leave after SIGTERM before it is killed
+
+
+def _gone(pid: int) -> bool:
+    cmd = command_of(pid)
+    return not cmd or "<defunct>" in cmd       # no such process, or a zombie (our own child, not yet waited for: /proc has no command line, ps says <defunct>)
+
+
+def terminate(pid_file: Path, name: str, grace_s: float | None = None) -> bool:
+    """The process in `pid_file`, stopped only if its command line names `name` (a pid can be reused): SIGTERM, a wait of `grace_s`, then
+    SIGKILL and a second wait. The pid file goes only once the process is gone; True then, False when it is still there."""
     if not pid_file.exists():
-        return
+        return True
     pid = int(pid_file.read_text().strip() or 0)
     cmd = command_of(pid)
-    if cmd and "mapd" in cmd:
-        os.kill(pid, 15)
-        for _ in range(50):
-            if command_of(pid) is None:
+    if cmd and name in cmd:
+        grace = GRACE_S if grace_s is None else grace_s
+        for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5.0)):
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
                 break
-            time.sleep(0.1)
+            end = time.monotonic() + wait
+            while not _gone(pid) and time.monotonic() < end:
+                time.sleep(0.05)
+            if _gone(pid):
+                break
+        if not _gone(pid):
+            return False
     pid_file.unlink(missing_ok=True)
+    return True
+
+
+def stop_mapd(host: Host) -> None:
+    """The mapd our reset started, stopped: the pid file's process, only if it is mapd (a pid can be reused)."""
+    terminate(host.state / "mapd.pid", "mapd")
 
 
 def down(host: Host, scene: str = DEFAULT_SCENE) -> None:

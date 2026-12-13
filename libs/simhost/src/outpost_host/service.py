@@ -44,6 +44,7 @@ from outpost_host import lock
 DEFAULT_BIND = "127.0.0.1:8050"
 TOKEN_ENV = "OUTPOST_HOST_TOKEN"
 MAX_BODY = 16 << 20           # a scene by content
+LOCK_WAIT_S = 120.0           # a cleanup waits this long for the machine lock, then stops its own processes anyway
 STATES = ("down", "starting", "up", "placing", "failed")
 
 
@@ -86,6 +87,7 @@ class Slot:
     job: Job | None = None
     running: Running | None = None
     referee: str | None = None          # host:port of the robot's referee, when one was started
+    cancel: bool = False                # a `down` with force while starting: the bring-up ends down, not up
 
 
 def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
@@ -146,6 +148,10 @@ def _own_addresses() -> set:
     return _resolve(socket.gethostname()) | _resolve("localhost") | {"127.0.0.1", "::1"}
 
 
+class _Cancelled(Exception):
+    """A bring-up that was told to stop (`down` with force while starting)."""
+
+
 class Service:
     def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
                  say=lambda m: print(m, flush=True)):
@@ -159,6 +165,7 @@ class Service:
         self.slots: dict = {}
         self._mutex = threading.Lock()
         self._threads: list = []
+        self.lock_wait_s = LOCK_WAIT_S      # how long a cleanup waits for the machine lock before it stops its own processes anyway
         self.server: ThreadingHTTPServer | None = None
 
     # -- what this machine's entries are ------------------------------------------------------------------------------------------------------
@@ -261,6 +268,7 @@ class Service:
                 raise Refused(409, "up_elsewhere", f"{robot} is up in {slot.environment!r}: take it down first")
             job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
+            slot.cancel = False
         self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None)
         return 202, {"state": "starting"}
 
@@ -270,6 +278,9 @@ class Service:
             slot = self.slots.get(robot)
             if slot is None or slot.state == "down" and not slot.op:
                 return 200, {"state": "down"}
+            if slot.op == "up" and force:
+                slot.cancel = True          # the bring-up in flight sees it between its steps and cleans up
+                return 202, {"state": slot.state, "op": "cancel"}
             if slot.op:
                 raise Refused(409, "busy", f"{robot} is busy ({slot.op}): poll /status")
             self._refuse_running(slot, force, "take it down")
@@ -328,16 +339,37 @@ class Service:
         except Exception as exc:
             self.say(f"outpost-host: taking {slot.job.robot} down: {exc}")
 
+    def _cleanup_locked(self, slot: Slot, driver, what: str) -> None:
+        """`_cleanup` under the machine lock, which it waits for `lock_wait_s` only: our own processes are stopped even when someone else holds it."""
+        try:
+            with lock.held(timeout=self.lock_wait_s, command=f"outpost-host {what} {slot.job.robot}"):
+                self._cleanup(slot, driver)
+        except lock.LockTimeout as exc:
+            self.say(f"outpost-host: {slot.job.robot}: {exc}; stopping its processes without the lock")
+            self._cleanup(slot, driver)
+
     def _do_up(self, slot: Slot, driver, job: Job, with_referee: bool) -> None:
         try:
             with lock.held(command=f"outpost-host up {job.robot} {job.environment}"):
                 running = driver.up(job)
                 with self._mutex:
                     slot.running = running
+                    cancelled = slot.cancel
+                if cancelled:
+                    raise _Cancelled()
                 address = self.referee.start(job, running) if with_referee else None
+                with self._mutex:
+                    cancelled = slot.cancel
+                if cancelled:
+                    raise _Cancelled()
         except BaseException as exc:
-            self._cleanup(slot, driver)
-            self._failed(slot, exc)
+            self._cleanup_locked(slot, driver, "up (cleanup)")
+            if isinstance(exc, _Cancelled) or slot.cancel:
+                with self._mutex:
+                    slot.state, slot.reason, slot.op, slot.running, slot.referee, slot.cancel = "down", None, None, None, None, False
+                self.say(f"outpost-host: {job.robot} start cancelled")
+            else:
+                self._failed(slot, exc)
             return
         with self._mutex:
             slot.referee, slot.state, slot.op = address, "up", None
@@ -357,8 +389,7 @@ class Service:
     def _do_down(self, slot: Slot) -> None:
         driver = self.drivers[slot.environment]
         try:
-            with lock.held(command=f"outpost-host down {slot.job.robot}"):
-                self._cleanup(slot, driver)
+            self._cleanup_locked(slot, driver, "down")
         finally:
             with self._mutex:
                 slot.state, slot.reason, slot.op, slot.running, slot.referee = "down", None, None, None, None
@@ -442,12 +473,15 @@ class Service:
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
+        with self._mutex:
+            for slot in self.slots.values():
+                if slot.op == "up":
+                    slot.cancel = True      # a start still in flight ends at its next step instead of finishing
         for t in list(self._threads):
             t.join(timeout=600)
         if not bring_down:
             return
         for slot in list(self.slots.values()):
-            if slot.state in ("up", "failed", "placing") and slot.job is not None:
-                with lock.held(command=f"outpost-host down {slot.job.robot}"):
-                    self._cleanup(slot, self.drivers[slot.environment])
-                slot.state, slot.running, slot.referee = "down", None, None
+            if slot.state in ("up", "failed", "placing", "starting") and slot.job is not None:
+                self._cleanup_locked(slot, self.drivers[slot.environment], "down")
+                slot.state, slot.running, slot.referee, slot.op, slot.cancel = "down", None, None, None, False
