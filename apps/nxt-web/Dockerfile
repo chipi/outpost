@@ -1,6 +1,6 @@
 # The NXT web UI (nxt-web) as an image, to run on any Linux machine near the robot.
 #
-#   docker build -f apps/nxt-web/Dockerfile -t robotics-lab/nxt-web .     # from the repository root: it installs libs/runfile, libs/gate and libs/mujoco too
+#   docker build -f apps/nxt-web/Dockerfile -t robotics-lab/nxt-web .     # from the repository root: it installs libs/runfile, libs/gate, libs/gateserver and libs/mujoco too
 #   docker run --rm -p 127.0.0.1:8000:8000 -v nxt-data:/data -v /work/robotics-lab/data:/observatory -e OBSERVATORY_DATA=/observatory \
 #     --device /dev/bus/usb robotics-lab/nxt-web                 # NXT over USB
 #   docker run ... --device /dev/rfcomm0 robotics-lab/nxt-web     # NXT over Bluetooth (bound on the host)
@@ -24,16 +24,18 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-# pip does not read [tool.uv.sources]: install the run format (libs/runfile), the gate (libs/gate) and the MuJoCo world (libs/mujoco, without its physics: the image never runs --sim) first, then nxt-web finds them satisfied
+# pip does not read [tool.uv.sources]: install the run format (libs/runfile), the gate (libs/gate), the gate server (libs/gateserver) and the MuJoCo world (libs/mujoco, without its physics: the image never runs --sim) first, then nxt-web finds them satisfied
 COPY libs/runfile/pyproject.toml ./libs/runfile/pyproject.toml
 COPY libs/runfile/src ./libs/runfile/src
 COPY libs/gate/pyproject.toml ./libs/gate/pyproject.toml
 COPY libs/gate/src ./libs/gate/src
+COPY libs/gateserver/pyproject.toml ./libs/gateserver/pyproject.toml
+COPY libs/gateserver/src ./libs/gateserver/src
 COPY libs/mujoco/pyproject.toml ./libs/mujoco/pyproject.toml
 COPY libs/mujoco/src ./libs/mujoco/src
 COPY apps/nxt-web/pyproject.toml apps/nxt-web/README.md ./apps/nxt-web/
 COPY apps/nxt-web/src ./apps/nxt-web/src
-RUN pip install --no-cache-dir ./libs/runfile ./libs/gate ./libs/mujoco \
+RUN pip install --no-cache-dir ./libs/runfile ./libs/gate ./libs/gateserver ./libs/mujoco \
  && pip install --no-cache-dir ./apps/nxt-web \
  && nxt-web --help >/dev/null
 

@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = [
     "runfile",
     "robotgate",
+    "outpost-gate",
     "outpost-mujoco",
     "nxt-python>=3.5.1",
 ]
@@ -15,10 +16,11 @@ dependencies = [
 mujoco = ["outpost-mujoco[mujoco]"]
 
 # nxt-web writes its recordings as Observatory runs (ADR-0013): the run format is a path source (libs/runfile), not a release. The gate
-# socket (RFC-0033 gap 4) answers in the gate's protocol (libs/gate), also a path source.
+# socket (RFC-0033 gap 4) answers in the gate's protocol (libs/gate), and its server and lease are the gate programs' one (libs/gateserver, outpost_gate): path sources too.
 [tool.uv.sources]
 runfile = { path = "../../libs/runfile", editable = true }
 robotgate = { path = "../../libs/gate", editable = true }
+outpost-gate = { path = "../../libs/gateserver", editable = true }
 outpost-mujoco = { path = "../../libs/mujoco", editable = true }
 
 [project.scripts]

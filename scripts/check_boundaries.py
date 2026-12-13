@@ -61,6 +61,7 @@ MODULES = {
     "mission_control": "mission_control",
     "nxt_lab": "nxt_lab",
     "outpost_mujoco": "outpost_mujoco",
+    "outpost_gate": "outpost_gate",
     "outpost_runner": "outpost_runner",
     "duck": "duck",
     # the duck's navigator, a unit of its own (RFC-0022): it never imports the runner or the host library
@@ -90,7 +91,10 @@ ALLOWED = {
     "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host"},
     "observatory": {"runfile"},
     "mission_control": {"robotgate", "runfile", "missions"},
-    "nxt_lab": {"runfile", "robotgate", "outpost_mujoco"},
+    "nxt_lab": {"runfile", "robotgate", "outpost_mujoco", "outpost_gate"},
+    # the gate programs' one server (ADR-0041 decision 2): the lease, the JSON-RPC protocol, the socket server; standard library only, because the EV3's
+    # gate carries a verbatim copy of its core on the brick (apps/ev3-gate/vendor_gate.py). Not robotgate's rules: those stay the clients' (phase F)
+    "outpost_gate": set(),
     # the LEGO robots' MuJoCo world (ADR-0041 decision 2): the scene reader and nothing else; both simulator wrappers import it
     "outpost_mujoco": {"runfile"},
     "duck_nav": {"runfile", "robotgate", "worldmodel", "navcore"},

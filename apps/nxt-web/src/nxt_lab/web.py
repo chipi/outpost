@@ -23,13 +23,14 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from outpost_gate import GateError, Lease, Server
+from outpost_gate.names import load_names
 from robotgate import PROTOCOL
 
 from nxt_lab import config as config_mod
 from nxt_lab import deadman, diag
 from nxt_lab.config import SENSOR_TYPES, Config
-from nxt_lab.gate import GateServer
-from nxt_lab.lock import Lock, LockError, load_names
+from nxt_lab.gate import Gate
 from nxt_lab.recorder import RUNS_DIR, Recorder
 from nxt_lab.robot import LINK_BACKENDS, FakeRobot, NxtRobot, SimRobot
 from outpost_mujoco.world import WorldParams
@@ -46,6 +47,7 @@ EVENTS_FILE = "events.jsonl"  # the simulated brick logs to events-fake.jsonl in
 # Commands that move the robot, start something that does, or change what is on the brick: they pass the exclusive
 # lock (RFC-0017). Config, connect and the reads stay open. An upload carries the file as its body, so its session is
 # the `session` query parameter; every other call has it in its JSON body.
+NO_LEASE_HINT = "(gate.acquire on the gate socket, or POST /api/lock with action acquire); STOP stays open"
 LOCKED_PATHS = ("/api/drive", "/api/fire", "/api/program/start", "/api/program/stop", "/api/files/upload", "/api/files/delete")
 
 
@@ -76,7 +78,7 @@ class Controller:
         # watchdog's stop 0.1 s after the deadman fires, and a poller at 2 Hz would miss it.
         self.stops = {"deadman_stop": False, "obstacle_stop": False}
         self.events_path = RUNS_DIR / ("events-sim.jsonl" if world else "events-fake.jsonl" if fake else EVENTS_FILE)
-        self.lock = Lock(self._stop_motors, takeover_names=takeover_names, event=self.event)
+        self.lock = Lease(self._stop_motors, takeover_names=takeover_names, event=self.event, no_lease_hint=NO_LEASE_HINT)
 
     def note_stops(self, state: dict | None, how: str = "sample") -> None:
         """Latch what robotd-lite's answer says (`state` is deadman.parse_state). The brick's own flags are cleared by its next D or S, and
@@ -500,7 +502,7 @@ def make_handler(controller: Controller):
                 if path not in ("/api/drive", "/api/connect"):
                     c.event(kind, ok=False, error=f"not found: {exc}", **detail)
                 self._json(404, {"ok": False, "error": f"not found: {exc}"})
-            except LockError as exc:
+            except GateError as exc:
                 if path not in ("/api/drive", "/api/connect"):
                     c.event(kind, ok=False, error=str(exc), lock=exc.code, **detail)
                 self._json(409, {"ok": False, "error": str(exc), "lock": exc.code, **exc.data})
@@ -512,7 +514,7 @@ def make_handler(controller: Controller):
     return Handler
 
 
-def lock_action(lock: Lock, data: dict) -> dict:
+def lock_action(lock: Lease, data: dict) -> dict:
     """POST /api/lock {action: acquire | release | takeover | keepalive, client, session}."""
     action = data.get("action")
     client = data.get("client")
@@ -602,7 +604,7 @@ def main() -> None:
     if gate_port == args.port and gate_port != 0:
         parser.error("--gate-port is the HTTP port: give the gate socket a port of its own")
     try:
-        gate = GateServer(args.gate_host, gate_port)
+        gate = Server(args.gate_host, gate_port)
     except OSError as exc:
         parser.error(f"the gate socket cannot listen on {args.gate_host}:{gate_port}: {exc} (--gate-host, --gate-port)")
     truth = None
@@ -631,7 +633,7 @@ def main() -> None:
     controller = Controller(config_mod.load(args.config), fake=args.fake or args.sim, world=world, config_path=args.config, link=args.link, miniview_data=args.miniview_data,
                             takeover_names=load_names(args.takeover_names))
     controller.connect()
-    gate.attach(controller)
+    gate.attach(Gate(controller))
     gate.serve_in_background()
     if truth is not None:
         threading.Thread(target=truth.serve_forever, name="truth", daemon=True).start()

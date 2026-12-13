@@ -8,6 +8,8 @@
 !libs/runfile/src
 !libs/gate/pyproject.toml
 !libs/gate/src
+!libs/gateserver/pyproject.toml
+!libs/gateserver/src
 !libs/mujoco/pyproject.toml
 !libs/mujoco/src
 **/__pycache__/

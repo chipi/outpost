@@ -245,6 +245,24 @@ real.tick()
 check("the plain fake and the brick carry no simulator block; the brick's link detail is as it was",
       "simulator" not in real.call(g.Conn(), "robot.state", {}) and real.call(g.Conn(), "robot.health", {})["link_detail"] == "ev3dev, on the brick")
 
+# --- a lease that is not renewed expires on the gate's own clock, braking the motors (the lease is outpost_gate's; this holds the brick's wiring of it) ---
+now = [100.0]
+quiet = g.Gate(g.FakeHardware(), clock=lambda: now[0])
+holder = g.Conn()
+quiet.call(holder, "hello", {"client": "navigator"})
+quiet.call(holder, "gate.acquire", {})
+quiet.call(holder, "robot.move", {"left": 30, "right": 30})
+check("a lease is held and the motors are driven", quiet.call(g.Conn(), "gate.who", {})["holder"] == "navigator" and quiet.duty == [30, 30])
+now[0] += g.LEASE_S + 1
+check("a lease that is not renewed for LEASE_S is free on the gate's own clock", quiet.call(g.Conn(), "gate.who", {})["holder"] is None)
+check("and expiry braked the motors", quiet.duty == [0, 0] and quiet.hw.braked >= 1, (quiet.duty, quiet.hw.braked))
+try:
+    quiet.call(holder, "robot.move", {"left": 30, "right": 30})
+    expired = None
+except g.GateError as exc:
+    expired = exc.data.get("reason")
+check("the old holder is refused with the reason", expired == "expired", expired)
+
 moved = Brick("--left", "outD", "--right", "outA")
 try:
     w = moved.wire("ports")

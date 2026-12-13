@@ -78,6 +78,16 @@ got = run(lambda r: (project(r, "apps/nxt-web", "nxt_lab", {"tests/t.py": "from 
                      project(r, "apps/observatory", "observatory", {})))
 check("nxt-web's test may launch Chromium through the Observatory", got == [], got)
 
+# the gate programs' one server: a leaf, standard library only; nxt-web imports it, no library does
+got = run(lambda r: (project(r, "libs/gateserver", "outpost_gate", {"c.py": "import json\n"}),
+                     project(r, "apps/nxt-web", "nxt_lab", {"g.py": "from outpost_gate import Lease\nfrom outpost_gate.names import load_names\n"})))
+check("nxt-web may import the gate server, which imports only the standard library", got == [], got)
+got = run(lambda r: (project(r, "libs/gateserver", "outpost_gate", {"c.py": "import robotgate\nfrom runfile import jsonrpc\n"}),
+                     project(r, "libs/gate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
+check("the gate server importing robotgate or runfile fails, twice (the brick carries a copy of its core)", len(got) == 2 and all("libs/gateserver/src/outpost_gate/c.py" in g for g in got), got)
+got = run(lambda r: (project(r, "libs/gate", "robotgate", {"x.py": "import outpost_gate\n"}), project(r, "libs/gateserver", "outpost_gate", {})))
+check("robotgate importing the gate server fails (the two stay apart until phase F)", len(got) == 1, got)
+
 # the MuJoCo world library (ADR-0041 decision 2): the scene reader and nothing above it; the gate app and the simulator wrappers import it
 got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "from runfile import scenefile\n"}),
                      project(r, "apps/nxt-web", "nxt_lab", {"a.py": "from outpost_mujoco.world import WorldParams\n"})))

@@ -1,14 +1,18 @@
 """The brick program is written for Python 3.5 (believed to be ev3dev's last release; not verified on a brick). This host runs 3.12, which
 would accept what 3.5 cannot, so the file is held to 3.5 by its tokens and its tree: no f-strings, no `:=`, no variable annotations, no
 `from __future__ import annotations`, no numeric underscores, and none of the newer standard library the brick would lack
-(dataclasses, secrets, `capture_output`, removeprefix/removesuffix). The checker is itself checked against a sample of each.
+(dataclasses, secrets, `capture_output`, removeprefix/removesuffix). The shared server the program carries (libs/gateserver's core.py) is held to the same. The checker is itself checked against a sample of each.
 Run: make test-ev3"""
 
 import ast
 import io
 import tokenize
 
+from pathlib import Path
+
 from ev3test import PROGRAM, check, finish
+
+CORE = Path(__file__).resolve().parents[3] / "libs" / "gateserver" / "src" / "outpost_gate" / "core.py"
 
 BANNED_MODULES = {"dataclasses", "secrets", "zoneinfo", "tomllib", "contextvars"}      # 3.6 to 3.11
 BANNED_ATTRS = {"removeprefix", "removesuffix"}
@@ -69,4 +73,6 @@ check("and passes a 3.5 line (format, a function annotation)", problems("def f(a
 
 found = problems(open(PROGRAM).read())
 check(f"the brick program ({PROGRAM}) has nothing newer than Python 3.5", found == [], found)
+found = problems(CORE.read_text())
+check(f"the shared server ({CORE.name}, which the brick program carries) has nothing newer than Python 3.5", found == [], found)
 finish("test_py35_syntax")

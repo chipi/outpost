@@ -92,10 +92,10 @@ duck-sync: ## Create/refresh the duck project's venv from its lock (uv, with its
 # package installed, so a library is proven without the duck (test_import: the runner imports with none). Tests of the runner that
 # need a robot (its simulator files, its profile) stay in the duck's.
 LIBS_TESTS := runfile:tests/test_profile_schema.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_truthcopy.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_service.py \
-              runfile:tests/test_profilestore.py runfile:tests/test_observatory_paths.py gate:tests/test_gate.py runner:tests/test_gate_proxy.py \
+              runfile:tests/test_profilestore.py runfile:tests/test_observatory_paths.py gate:tests/test_gate.py gateserver:tests/test_lease.py runner:tests/test_gate_proxy.py \
               runfile:tests/test_profile_terms.py runner:tests/test_profile_source.py runner:tests/test_navapi_notruth.py runner:tests/test_navapi_place.py runfile:tests/test_registration.py runner:tests/test_remote_contract.py runfile:tests/test_stops_before.py runfile:tests/test_store_anomaly.py runfile:tests/test_store_evaluated.py runfile:tests/test_scenefile.py runfile:tests/test_gridfile.py runfile:tests/test_scenemap.py runner:tests/test_import.py runner:tests/test_scenemode.py runner:tests/test_navapi_scene_map.py runner:tests/test_guard_scene_layout.py runner:tests/test_evaluator_layout.py runner:tests/test_contact.py runner:tests/test_proximity_events.py runner:tests/test_run_records.py runner:tests/test_challenge_summary.py runner:tests/test_navapi_calibration.py runner:tests/test_link.py runner:tests/test_navapi_clock.py runner:tests/test_navapi_end.py runner:tests/test_no_navigator.py runner:tests/test_third_kind.py runner:tests/test_measure.py runfile:tests/test_linkcheck.py runfile:tests/test_retention.py runfile:tests/test_dashboard.py runfile:tests/test_build.py runner:tests/test_build_record.py runner:tests/test_scenarios.py runner:tests/test_mine.py runner:tests/test_pool.py missions:tests/test_goals.py missions:tests/test_planner.py navcore:tests/test_import.py navcore:tests/test_guards.py navcore:tests/test_memory.py navcore:tests/test_side_drops.py navcore:tests/test_pivot.py navcore:tests/test_rest.py navcore:tests/test_map_optional.py navcore:tests/test_mapsource.py navcore:tests/test_prior_map.py navcore:tests/test_capability_keys.py navcore:tests/test_universal_keys.py legoconnect:tests/test_import.py legoconnect:tests/test_convert.py legoconnect:tests/test_state.py runfile:tests/test_ev3_profiles.py runfile:tests/test_jsonrpc.py runfile:tests/test_jsonrpc_client.py runfile:tests/test_versions.py runner:tests/test_rpc_replies.py runfile:tests/test_navschema.py runfile:tests/test_range_frame.py navcore:tests/test_runlog.py navcore:tests/test_leg_plan.py navcore:tests/test_ticks_rows.py
-libs-sync: ## Create/refresh each library's own venv from its lock (libs/runfile, simhost, gate, missions, navcore, legoconnect, runner)
-	@for d in runfile simhost gate missions navcore legoconnect runner; do (cd libs/$$d && uv sync --frozen --quiet) || exit 1; done; echo "libs-sync PASS"
+libs-sync: ## Create/refresh each library's own venv from its lock (libs/runfile, simhost, gate, gateserver, missions, navcore, legoconnect, runner)
+	@for d in runfile simhost gate gateserver missions navcore legoconnect runner; do (cd libs/$$d && uv sync --frozen --quiet) || exit 1; done; echo "libs-sync PASS"
 
 test-libs: libs-sync ## The libraries' own tests, each in its own environment (no robot installed)
 	@fail=0; for t in $(LIBS_TESTS); do d=$${t%%:*}; f=$${t#*:}; log=$$(mktemp); \
@@ -119,7 +119,7 @@ observatory-sync: ## Create/refresh the Observatory's venv from its lock (uv, wi
 lint: ## Byte-compile every Python file of every project
 	@$(PYTHON) -m compileall -q $(NXT_DIR)/src $(NXT_DIR)/scripts $(NXT_DIR)/tests $(EV3_DIR) \
 	  $(DUCK_DIR)/src $(DUCK_DIR)/tests $(DUCK_DIR)/sim $(OBSERVATORY_DIR)/src $(OBSERVATORY_DIR)/tests \
-	  $(CONTROL_DIR)/src $(CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/mujoco/src libs/mujoco/tests libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
+	  $(CONTROL_DIR)/src $(CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/gateserver/src libs/gateserver/tests libs/mujoco/src libs/mujoco/tests libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
 	  || { echo "lint FAIL: Python does not compile"; exit 1; }
 	@uv run --no-project --quiet --with pyyaml python scripts/check_workflows.py \
 	  || { echo "lint FAIL: a GitHub workflow does not parse"; exit 1; }
@@ -280,8 +280,8 @@ test-simhost-nxt: libs-sync nxt-sync ## The NXT host kinds start the LEGO connec
 	@echo "test-simhost-nxt PASS"
 
 .PHONY: test-ev3
-test-ev3: nxt-sync ## The EV3's gate program (apps/ev3-gate) against its fake hardware, and on MuJoCo hardware where the meshes are built (test_sim_mujoco.py): the lease, the 0.6 s deadman, the 15 cm stop, the Python 3.5 syntax, the constants against robotgate and runfile (no brick, loopback only; uses nxt-web's venv for robotgate and runfile)
-	@for t in test_py35_syntax test_constants test_ev3dev_sysfs test_gate test_truth_token test_sim_mujoco; do log=$$(mktemp); \
+test-ev3: nxt-sync ## The EV3's gate program (apps/ev3-gate) against its fake hardware, and on MuJoCo hardware where the meshes are built (test_sim_mujoco.py): the lease, the 0.6 s deadman, the 15 cm stop, the Python 3.5 syntax, the shared server it carries equal to libs/gateserver's, the constants against robotgate and runfile (no brick, loopback only; uses nxt-web's venv for robotgate and runfile)
+	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_gate test_truth_token test_sim_mujoco; do log=$$(mktemp); \
 	  if $(NXT_PY) $(EV3_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(EV3_DIR)/tests/$$t.py"; \
 	  else echo "FAIL $(EV3_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-ev3 FAIL"; exit 1; fi; rm -f $$log; done
 	@echo "test-ev3 PASS"
