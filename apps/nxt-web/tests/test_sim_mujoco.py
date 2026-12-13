@@ -36,10 +36,10 @@ if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl")
     sys.exit(0)
 
 from nxt_lab.config import Config
-from nxt_lab.mj_world import MjWorld
+from outpost_mujoco.mj_world import MjWorld
 from nxt_lab.robot import SimRobot
-from nxt_lab import world as world_module
-from nxt_lab.world import Box, WorldParams
+from outpost_mujoco import world as world_module
+from outpost_mujoco.world import Box, WorldParams
 
 
 class Clock:
@@ -184,7 +184,7 @@ for name in ("turn_rad_s", "turn_slip", "track_geometry"):
     except ValueError as exc:
         said = str(exc)
     check(f"WorldParams refuses {name}, naming it as removed with the kinematic engine (ADR-0039)", name in said and "removed" in said and "kinematic" in said, said)
-check("the kinematic world is gone: nxt_lab.world has WorldParams, Box, load_scene and no World", not hasattr(world_module, "World") and not hasattr(world_module, "ray_box_distance")
+check("the kinematic world is gone: outpost_mujoco.world has WorldParams, Box, load_scene and no World", not hasattr(world_module, "World") and not hasattr(world_module, "ray_box_distance")
       and not hasattr(WorldParams(), "turn_slip"))
 bad = subprocess.run([NXT_WEB, "--engine", "mujoco", "--fake"], capture_output=True, text=True, env=env)
 check("--engine is not an option any more (MuJoCo is the only engine)", bad.returncode == 2 and "unrecognized arguments: --engine" in bad.stderr, bad.stderr[-160:])

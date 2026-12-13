@@ -1,0 +1,21 @@
+[project]
+name = "outpost-mujoco"
+version = "0.1.0"
+description = "The LEGO robots' MuJoCo world (RFC-0037, ADR-0039): WorldParams, the scene's boxes, the MJCF and MjWorld; both simulator wrappers (nxt-web --sim, the EV3 gate's simulator) import it"
+requires-python = ">=3.10"
+dependencies = ["runfile"]
+
+# MuJoCo itself is optional: a Pi on a real robot imports `outpost_mujoco.world` (WorldParams) without it and never installs the physics.
+# Pinned at the Makefile's MUJOCO_VERSION (Pollen's); tests/test_mj_scene.py checks the two agree.
+[project.optional-dependencies]
+mujoco = ["mujoco==3.10.0"]
+
+[tool.uv.sources]
+runfile = { path = "../runfile", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/outpost_mujoco"]

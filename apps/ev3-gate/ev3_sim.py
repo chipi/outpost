@@ -10,7 +10,7 @@ connections to it (ADR-0022):
 | `GET /api/sim/truth` | `{wall_ns, pose: [x, y, yaw]}`, the chassis pose from the world; the shape of nxt-web's |
 | `GET /api/sim/geometry` | `{sprocket_diameter_m, track_width_m}`, what the model's tachos imply (measured on first use, a few seconds) |
 
-Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo and nxt_lab are in its venv): it prints
+Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo and outpost_mujoco are in its venv): it prints
 `ev3-sim truth on HOST:PORT` and then the gate's own `ev3-gate listening on HOST:PORT`, each with the port it got (0 picks a free one).
 """
 
@@ -84,7 +84,7 @@ def main(argv=None):
     ap.add_argument("--takeover", action="append", default=[], metavar="NAME", help="a client name that may take the lease over (repeatable)")
     args = ap.parse_args(argv)
     gate = load_gate()
-    import ev3_sim_mujoco       # nxt-web's venv: MuJoCo and nxt_lab
+    import ev3_sim_mujoco       # nxt-web's venv: MuJoCo and outpost_mujoco
 
     hardware = ev3_sim_mujoco.MujocoHardware(args.model, args.world, (args.start[0], args.start[1], math.radians(args.start[2])))
     server = truth_server(hardware, args.host, args.truth_port)

@@ -1,5 +1,5 @@
 """The NXT's MuJoCo world (RFC-0037, ADR-0039), the only world the simulated NXT has: pose, step, range_cm, reset, tacho_deg, scene_id and
-params, over the Shooterbot's physics model, robots/nxt-shooterbot/robot.xml, which SimRobot drives. Needs MuJoCo (nxt-web's `mujoco` extra) and
+params, over the Shooterbot's physics model, robots/nxt-shooterbot/robot.xml, which SimRobot drives. Needs MuJoCo (this library's `mujoco` extra) and
 the meshes `make robots-lego` builds.
 
 What is physics here and what is not. The pose is the chassis body's, whatever the wheels and the floor make of the commands. Each track is
@@ -15,8 +15,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from nxt_lab import mj_scene
-from nxt_lab.world import WorldParams, check_start, load_scene
+from outpost_mujoco import mj_scene
+from outpost_mujoco.world import WorldParams, check_start, load_scene
 
 DEFAULT_ROBOT = Path(__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "robot.xml"
 SIDES = ("left", "right")

@@ -17,9 +17,9 @@ python3 apps/ev3-gate/ev3_gate.py --fake --port 8001    # a fake brick to point 
 
 `ev3_sim.py` is the workstation's wrapper: it loads the brick's `ev3_gate.py` from beside it and runs
 it on a simulated brick, `ev3_sim_mujoco.py`, which drives the EV3 base model
-(`robots/ev3-base/robot.xml`, through nxt-web's `MjWorld`) in real time. The brick's file has no
+(`robots/ev3-base/robot.xml`, through `outpost_mujoco.MjWorld`) in real time. The brick's file has no
 simulator code in it. The gate's own rules run on the simulated brick: the 0.6 s deadman, the 15 cm
-forward stop, the lease. It needs nxt-web's venv (MuJoCo and `nxt_lab`: `make nxt-sync`) and the
+forward stop, the lease. It needs nxt-web's venv (MuJoCo and `outpost_mujoco`: `make nxt-sync`) and the
 meshes (`make ldraw-fetch robots-lego`).
 
 ```sh

@@ -77,6 +77,14 @@ del cb.MODULES["miniview"]
 got = run(lambda r: (project(r, "apps/nxt-web", "nxt_lab", {"tests/t.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("nxt-web's test may launch Chromium through the Observatory", got == [], got)
+
+# the MuJoCo world library (ADR-0041 decision 2): the scene reader and nothing above it; the gate app and the simulator wrappers import it
+got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "from runfile import scenefile\n"}),
+                     project(r, "apps/nxt-web", "nxt_lab", {"a.py": "from outpost_mujoco.world import WorldParams\n"})))
+check("the MuJoCo world may read the run format, and nxt-web may import the world", got == [], got)
+got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "import nxt_lab.web\nimport observatory\n"}),
+                     project(r, "apps/nxt-web", "nxt_lab", {}), project(r, "apps/observatory", "observatory", {})))
+check("the MuJoCo world importing an app fails, twice", len(got) == 2 and all("libs/mujoco/src/outpost_mujoco/w.py" in g for g in got), got)
 got = run(lambda r: (project(r, "apps/nxt-web", "nxt_lab", {"nxt.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("... its source may not", len(got) == 1, got)
@@ -364,7 +372,7 @@ check("scripts/check_boundaries.py and its self-test name the old paths and are 
 # a live file naming them fails, a line that says "boundaries: allow-removed" (a refusal that names the old kind, an old run's value) passes
 GONE_LINES = ('kind = "nxt-kinematic-sim"', "uv run nxt-web --sim --engine kinematic --world s.json", "nxt-web --sim --engine mujoco",
               "from nxt_lab.world import World, WorldParams", "from nxt_lab.world import (\n    Box,\n    World,\n)", "robots.nxt-mujoco/nxt-mj-1.json",
-              "w = nxt_lab.world.World(boxes)")
+              "w = nxt_lab.world.World(boxes)", "from outpost_mujoco.world import World", "w = outpost_mujoco.world.World(boxes)")
 got = run(lambda r: [put(r, f"apps/x/f{i}.py" if i < 2 or i in (3, 4, 6) else f"docs/guides/g{i}.md", t + "\n") for i, t in enumerate(GONE_LINES)])
 check("must fail: nxt-kinematic-sim, --engine kinematic or mujoco, a World import from nxt_lab.world (one line or a parenthesis), robots.nxt-mujoco and "
       "nxt_lab.world.World fail in a live .py or .md (file:line), each naming ADR-0039",

@@ -1,6 +1,6 @@
 """MuJoCo for the NXT (RFC-0037 steps 1 and 1b): scene.json as static geoms, and robots/nxt-shooterbot/robot.xml, the Shooterbot's
 MJCF that robots/ldraw/from_ldraw.py writes beside robot.urdf.
-Run: make test-unit, or apps/nxt-web/.venv/bin/python apps/nxt-web/tests/test_mj_scene.py from the repo.
+Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_scene.py
 
 The robot half needs the meshes `make robots-lego` builds (they are not committed); without them it prints SKIP and says why."""
 
@@ -17,8 +17,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from nxt_lab import mj_scene
-from nxt_lab.world import Box, load_scene
+from outpost_mujoco import mj_scene
+from outpost_mujoco.world import Box, load_scene
 
 failures = []
 REPO = Path(__file__).resolve().parents[3]
@@ -38,7 +38,7 @@ def yaw_quat(yaw):
 
 # ---- the dependency ------------------------------------------------------------------------------------------------
 pinned = re.search(r"^MUJOCO_VERSION\s*\?=\s*(\S+)", (REPO / "Makefile").read_text(), re.M).group(1)
-extra = re.search(r'mujoco\s*=\s*\["mujoco==([^"]+)"\]', (REPO / "apps" / "nxt-web" / "pyproject.toml").read_text()).group(1)
+extra = re.search(r'mujoco\s*=\s*\["mujoco==([^"]+)"\]', (REPO / "libs" / "mujoco" / "pyproject.toml").read_text()).group(1)
 check("the extra's pin is the Makefile's MUJOCO_VERSION, and that is the installed MuJoCo", pinned == extra == mujoco.__version__, (pinned, extra, mujoco.__version__))
 
 # ---- step 1: scene.json to MJCF ------------------------------------------------------------------------------------

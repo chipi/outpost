@@ -119,7 +119,7 @@ finally:
 # came before the epoch (seen under load, 2026-11-24). In process, with the start made at exactly that moment.
 from nxt_lab.robot import SimRobot
 from nxt_lab.web import Controller
-from nxt_lab.mj_world import MjWorld
+from outpost_mujoco.mj_world import MjWorld
 
 tmp2 = Path(tempfile.mkdtemp(prefix="nxt-rec-race-", dir=os.environ.get("TMPDIR")))
 try:

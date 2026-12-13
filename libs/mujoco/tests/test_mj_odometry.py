@@ -2,7 +2,7 @@
 uses (world.track_geometry(), what the recorder asks for) is the model's own, so the dead-reckoning pose from the tachos follows the
 chassis' pose on a straight drive, a turn on the spot and a square. The kinematic 2D world's 0.4 m track width (removed, ADR-0039) was not
 the model's, which turns on its own 0.157 m: the belief then turned by a third of what the robot did.
-Run: make test-unit, or apps/nxt-web/.venv/bin/python apps/nxt-web/tests/test_mj_odometry.py from the repo.
+Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_odometry.py
 
 Needs the meshes `make robots-lego` builds: without them it prints SKIP. No server, no clock: the world's own steps."""
 
@@ -26,8 +26,8 @@ if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl")
     print("SKIP NXT odometry on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
     sys.exit(0)
 
-from nxt_lab.mj_world import MjWorld
-from nxt_lab.world import WorldParams
+from outpost_mujoco.mj_world import MjWorld
+from outpost_mujoco.world import WorldParams
 
 DT = 0.02
 

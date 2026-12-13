@@ -27,9 +27,9 @@ MuJoCo does not import in nxt-web's venv). `gate_program` names which program is
 simulator's truth (`GET /api/sim/truth` and `/api/sim/geometry`, read-only, on the gate's host; never the gate's port, ADR-0040 decisions 8 and
 10): the `--truth-port` of both gate programs (nxt-web and ev3_sim.py), a port that serves nothing else; absent, the gate's port less one.
 nxt-web's own page and API (`--port`) are on `page_port` when the file names one (nxt-web only), else on a free port. `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the nxt-web checkout
-whose venv runs the simulator (MuJoCo, nxt_lab). The optional `program` is the gate program's file (default `.venv/bin/nxt-web` in `project`,
+whose venv runs the simulator (MuJoCo, outpost_mujoco). The optional `program` is the gate program's file (default `.venv/bin/nxt-web` in `project`,
 or `apps/ev3-gate/ev3_sim.py` beside it); `model` (EV3 only; default robots/ev3-base/robot.xml) is the robot's MuJoCo model, which
-nxt-web has built in; `params` (nxt-web only) is a JSON overriding nxt_lab.world.WorldParams, passed as `--sim-params`; `takeover_names`
+nxt-web has built in; `params` (nxt-web only) is a JSON overriding outpost_mujoco.world.WorldParams, passed as `--sim-params`; `takeover_names`
 (both gate programs) is a file of client names (one per line) that may take the control lock from its holder, passed as `--takeover-names` (nxt-web) or `--takeover` per name (the EV3);
 absent or null: nobody may.
 
@@ -137,7 +137,7 @@ class MujocoHost:
     scene: Path             # scene.json for --world
     start: tuple            # x, y, yaw: metres, metres, radians (the unit of the truth's pose)
     model: Path | None = None               # the robot's MuJoCo model (--model), where the gate program takes one: the EV3's; None for nxt-web
-    params: Path | None = None              # JSON overriding nxt_lab.world.WorldParams (nxt-web), or None
+    params: Path | None = None              # JSON overriding outpost_mujoco.world.WorldParams (nxt-web), or None
     takeover_names: Path | None = None      # nxt-web's --takeover-names file, or None: nobody may take the lock
     connector: Connector | None = None      # started in front of the gate on reset; None: the host has no robot or depth socket
     page_port: int | None = None            # nxt-web's own page and API (--port), where a caller wants them; None: a free port nobody here needs

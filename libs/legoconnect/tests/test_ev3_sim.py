@@ -1,5 +1,5 @@
 """The LEGO connector in front of the EV3 gate on MuJoCo (RFC-0038 step 11): ev3_sim.py (ev3_gate.py on a simulated brick) in the apartment on a free loopback port (nxt-web's
-venv: MuJoCo and nxt_lab), the connector in front of it, and this test speaks to the connector's Unix socket as the navigator's client does. The truth is
+venv: MuJoCo and outpost_mujoco), the connector in front of it, and this test speaks to the connector's Unix socket as the navigator's client does. The truth is
 the simulator's own HTTP port, `/api/sim/truth`, which the connector never sees. What it holds that test_nxt_sim.py cannot: the EV3 gate's `tacho` and `motors` (the ports are
 B left and C right, the NXT's the other way round), the heading from the gyro, the joints, and that the connector's belief follows the truth.
 Needs nxt-web's venv (make nxt-sync) and the built meshes (make ldraw-fetch robots-lego); without the meshes it says SKIP.

@@ -32,7 +32,7 @@ from nxt_lab.gate import GateServer
 from nxt_lab.lock import Lock, LockError, load_names
 from nxt_lab.recorder import RUNS_DIR, Recorder
 from nxt_lab.robot import LINK_BACKENDS, FakeRobot, NxtRobot, SimRobot
-from nxt_lab.world import WorldParams
+from outpost_mujoco.world import WorldParams
 
 TRUTH_TOKEN_ENV = "OUTPOST_TRUTH_TOKEN"
 
@@ -584,7 +584,7 @@ def main() -> None:
     parser.add_argument("--world", type=Path, help="the scene for --sim, e.g. scenes/apartment/scene.json")
     parser.add_argument("--start", type=float, nargs=3, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0),
                         help="the simulated robot's start pose: metres, metres, degrees counter-clockwise (default 0 0 0)")
-    parser.add_argument("--sim-params", type=Path, help="JSON file overriding the world's parameters (nxt_lab.world.WorldParams): speed, the ultrasonic's cone")
+    parser.add_argument("--sim-params", type=Path, help="JSON file overriding the world's parameters (outpost_mujoco.world.WorldParams): speed, the ultrasonic's cone")
     parser.add_argument("--config", type=Path, default=config_mod.CONFIG_PATH, help="port setup file")
     parser.add_argument("--miniview-data", type=Path, help="the lab data folder the recordings are written to as miniview runs (default: $OBSERVATORY_DATA, else miniview/ in this program's data folder)")
     parser.add_argument("--takeover-names", type=Path, help="file of client names (one per line) that may take the control lock from its holder; empty: nobody")
@@ -620,7 +620,7 @@ def main() -> None:
         x, y, yaw_deg = args.start
         start = (x, y, math.radians(yaw_deg))
         try:
-            from nxt_lab.mj_world import MjWorld
+            from outpost_mujoco.mj_world import MjWorld
         except ImportError as exc:
             parser.error(f"--sim needs MuJoCo ({exc}): run `uv sync --extra mujoco` in apps/nxt-web (make nxt-sync does)")
         try:

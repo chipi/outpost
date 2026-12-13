@@ -1,5 +1,5 @@
 """What the simulated NXT's world shares with its scene: WorldParams (the sensor's and the integration's numbers), the scene.json boxes, and
-the check that a start pose is free. The physics is MuJoCo's (nxt_lab.mj_world); the 2D kinematic world that stood here was removed with
+the check that a start pose is free. The physics is MuJoCo's (outpost_mujoco.mj_world); the 2D kinematic world that stood here was removed with
 ADR-0039, and with it the turn rate, the turn slip and the track geometry it took from WorldParams.
 
 Every number in WorldParams is an assumption until D1 measures it on the brick (NXT-MVP1.md); none is a measurement."""

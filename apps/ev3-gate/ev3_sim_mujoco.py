@@ -1,6 +1,6 @@
-"""The EV3 gate's hardware on MuJoCo (LEGO-V1 step 2, RFC-0037): FakeHardware's interface (set_duty, brake, read) over nxt-web's MjWorld on
+"""The EV3 gate's hardware on MuJoCo (LEGO-V1 step 2, RFC-0037): FakeHardware's interface (set_duty, brake, read) over outpost_mujoco's MjWorld on
 robots/ev3-base/robot.xml, so ev3_sim.py runs the gate's own rules (the 0.6 s deadman, the 15 cm forward stop) on a robot
-with physics. Workstation only: it imports nxt_lab and mujoco, which are in nxt-web's venv (`uv sync --extra mujoco`), and ev3_gate.py
+with physics. Workstation only: it imports outpost_mujoco and mujoco, which are in nxt-web's venv (`uv sync --extra mujoco`), and ev3_gate.py
 never imports this module (ev3_sim.py does), so the brick's file stays Python 3.5 standard library.
 
 The clock: the world advances in real time, lazily. Each call (the gate's watchdog reads every 50 ms) first steps the world up to now on the
@@ -23,8 +23,8 @@ import threading
 import time
 from pathlib import Path
 
-from nxt_lab.mj_world import MjWorld
-from nxt_lab.world import WorldParams
+from outpost_mujoco.mj_world import MjWorld
+from outpost_mujoco.world import WorldParams
 
 BATTERY_MV = 7400               # SIMULATED, a fixed value: six AA cells, fresh
 MAX_STEP_S = 0.25

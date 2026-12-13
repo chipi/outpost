@@ -17,7 +17,7 @@ from nxt_lab import deadman
 from nxt_lab.config import MOTOR_PORTS, Config
 
 if TYPE_CHECKING:       # MuJoCo is an optional extra: the Pi never imports it
-    from nxt_lab.mj_world import MjWorld
+    from outpost_mujoco.mj_world import MjWorld
 
 SENSOR_CLASSES = {
     "touch": generic.Touch,
@@ -432,7 +432,7 @@ class FakeRobot(DeadmanMixin):
 
 
 class SimRobot(FakeRobot):
-    """The simulated brick with a world (nxt_lab.mj_world, MuJoCo): the tracks move a pose, boxes stop it, and the ultrasonic reads
+    """The simulated brick with a world (outpost_mujoco.mj_world, MuJoCo): the tracks move a pose, boxes stop it, and the ultrasonic reads
     the real simulated distance, so robotd-lite's 15 cm obstacle stop fires on a wall and not on a sine wave.
 
     The brick program and the world run on one clock, `clock`, in steps of the world's step_s: the deadman and the obstacle

@@ -1,6 +1,6 @@
-"""The EV3 two-wheel base (robots/ev3-base, MOC-155950 by jbeisser, our placement) in MuJoCo, through nxt_lab.mj_world.MjWorld.
-Run: make test-unit, or apps/nxt-web/.venv/bin/python apps/nxt-web/tests/test_mj_ev3_base.py from the repo.
-EV3_BASE_DIR=<copy of robots/ev3-base> runs the same checks on a copy (the mutation runs); PYTHONPATH may point at a copy of nxt_lab.
+"""The EV3 two-wheel base (robots/ev3-base, MOC-155950 by jbeisser, our placement) in MuJoCo, through outpost_mujoco.mj_world.MjWorld.
+Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_ev3_base.py
+EV3_BASE_DIR=<copy of robots/ev3-base> runs the same checks on a copy (the mutation runs); PYTHONPATH may point at a copy of outpost_mujoco.
 
 Needs the meshes `make robots-lego` builds (not committed): without them it prints SKIP and says why. Every number below is the model's
 assumption, not the brick's: the motor's no-load speed (17.8 rad/s = 170 rpm, from memory of LEGO's spec, not a source read), the 0.85 kg,
@@ -33,8 +33,8 @@ if not (BASE / "meshes" / "chassis_collision.stl").is_file():
 
 import mujoco
 
-from nxt_lab.mj_world import MjWorld
-from nxt_lab.world import Box, WorldParams
+from outpost_mujoco.mj_world import MjWorld
+from outpost_mujoco.world import Box, WorldParams
 
 XML = BASE / "robot.xml"
 LDU = 0.0004

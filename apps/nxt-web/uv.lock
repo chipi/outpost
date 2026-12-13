@@ -444,19 +444,21 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "nxt-python" },
+    { name = "outpost-mujoco" },
     { name = "robotgate" },
     { name = "runfile" },
 ]
 
 [package.optional-dependencies]
 mujoco = [
-    { name = "mujoco" },
+    { name = "outpost-mujoco", extra = ["mujoco"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "mujoco", marker = "extra == 'mujoco'", specifier = "==3.10.0" },
     { name = "nxt-python", specifier = ">=3.5.1" },
+    { name = "outpost-mujoco", editable = "../../libs/mujoco" },
+    { name = "outpost-mujoco", extras = ["mujoco"], marker = "extra == 'mujoco'", editable = "../../libs/mujoco" },
     { name = "robotgate", editable = "../../libs/gate" },
     { name = "runfile", editable = "../../libs/runfile" },
 ]
@@ -473,6 +475,26 @@ sdist = { url = "https://files.pythonhosted.org/packages/38/02/42642a2c790fa9db3
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ac/f5/dcc406b0db81a7deb026cae0003653b8ea00280ac494d737852f390eeada/nxt_python-3.5.1-py3-none-any.whl", hash = "sha256:8f8737e61039380b47e28b295b8bc0a01233ef2a3dad473b60e9a6e4056bf2c2", size = 76591, upload-time = "2025-01-12T10:22:34.769Z" },
 ]
+
+[[package]]
+name = "outpost-mujoco"
+version = "0.1.0"
+source = { editable = "../../libs/mujoco" }
+dependencies = [
+    { name = "runfile" },
+]
+
+[package.optional-dependencies]
+mujoco = [
+    { name = "mujoco" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "mujoco", marker = "extra == 'mujoco'", specifier = "==3.10.0" },
+    { name = "runfile", editable = "../../libs/runfile" },
+]
+provides-extras = ["mujoco"]
 
 [[package]]
 name = "protobuf"
@@ -526,8 +548,10 @@ dependencies = [
 requires-dist = [
     { name = "foxglove-schemas-protobuf", specifier = ">=0.4.0" },
     { name = "mcap", specifier = ">=1.2" },
+    { name = "pillow", marker = "extra == 'maps'", specifier = ">=11" },
     { name = "protobuf", specifier = ">=7.36.2" },
 ]
+provides-extras = ["maps"]
 
 [[package]]
 name = "typing-extensions"

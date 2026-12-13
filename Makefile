@@ -69,6 +69,17 @@ help: ## Show this help (default target)
 nxt-sync: ## Create/refresh the NXT project's venv from its lock (uv)
 	@cd $(NXT_DIR) && uv sync --frozen --extra mujoco && echo "nxt-sync PASS"
 
+.PHONY: mujoco-sync
+mujoco-sync: ## Create/refresh the MuJoCo world library's venv from its lock (uv, with the mujoco extra)
+	@cd libs/mujoco && uv sync --frozen --extra mujoco --quiet && echo "mujoco-sync PASS"
+
+.PHONY: test-mujoco
+test-mujoco: mujoco-sync ## The LEGO robots' MuJoCo world (libs/mujoco, outpost_mujoco): the scene as MJCF, the world's interface, the EV3 base and the odometry, in the library's own environment; a SKIP where the meshes are not built
+	@for t in test_mj_scene test_mj_world test_mj_ev3_base test_mj_odometry; do log=$$(mktemp); \
+	  if (cd libs/mujoco && uv run --frozen --extra mujoco python tests/$$t.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/mujoco/tests/$$t.py"; \
+	  else echo "FAIL libs/mujoco/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-mujoco FAIL"; exit 1; fi; rm -f $$log; done
+	@echo "test-mujoco PASS"
+
 .PHONY: control-sync
 control-sync: ## Create/refresh Mission Control's venv from its lock (uv; the gate and the run format are path sources, no robot's package)
 	@cd $(CONTROL_DIR) && uv sync --frozen && echo "control-sync PASS"
@@ -108,7 +119,7 @@ observatory-sync: ## Create/refresh the Observatory's venv from its lock (uv, wi
 lint: ## Byte-compile every Python file of every project
 	@$(PYTHON) -m compileall -q $(NXT_DIR)/src $(NXT_DIR)/scripts $(NXT_DIR)/tests $(EV3_DIR) \
 	  $(DUCK_DIR)/src $(DUCK_DIR)/tests $(DUCK_DIR)/sim $(OBSERVATORY_DIR)/src $(OBSERVATORY_DIR)/tests \
-	  $(CONTROL_DIR)/src $(CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
+	  $(CONTROL_DIR)/src $(CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/mujoco/src libs/mujoco/tests libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
 	  || { echo "lint FAIL: Python does not compile"; exit 1; }
 	@uv run --no-project --quiet --with pyyaml python scripts/check_workflows.py \
 	  || { echo "lint FAIL: a GitHub workflow does not parse"; exit 1; }
@@ -224,18 +235,6 @@ test-unit: nxt-sync ## The NXT web UI against the simulated brick (never moves a
 	@$(NXT_PY) $(NXT_DIR)/tests/test_sim.py >/tmp/robotics-lab-test_sim.log 2>&1 \
 	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim.log || true; echo "PASS apps/nxt-web/tests/test_sim.py"; } \
 	  || { echo "FAIL apps/nxt-web/tests/test_sim.py"; cat /tmp/robotics-lab-test_sim.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_mj_scene.py >/tmp/robotics-lab-test_mj_scene.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_mj_scene.log || true; echo "PASS apps/nxt-web/tests/test_mj_scene.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_mj_scene.py"; cat /tmp/robotics-lab-test_mj_scene.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_mj_world.py >/tmp/robotics-lab-test_mj_world.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_mj_world.log || true; echo "PASS apps/nxt-web/tests/test_mj_world.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_mj_world.py"; cat /tmp/robotics-lab-test_mj_world.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_mj_ev3_base.py >/tmp/robotics-lab-test_mj_ev3_base.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_mj_ev3_base.log || true; echo "PASS apps/nxt-web/tests/test_mj_ev3_base.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_mj_ev3_base.py"; cat /tmp/robotics-lab-test_mj_ev3_base.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_mj_odometry.py >/tmp/robotics-lab-test_mj_odometry.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_mj_odometry.log || true; echo "PASS apps/nxt-web/tests/test_mj_odometry.py"; } \
-	  || { echo "FAIL apps/nxt-web/tests/test_mj_odometry.py"; cat /tmp/robotics-lab-test_mj_odometry.log; exit 1; }
 	@$(NXT_PY) $(NXT_DIR)/tests/test_sim_mujoco.py >/tmp/robotics-lab-test_sim_mujoco.log 2>&1 \
 	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim_mujoco.log || true; echo "PASS apps/nxt-web/tests/test_sim_mujoco.py"; } \
 	  || { echo "FAIL apps/nxt-web/tests/test_sim_mujoco.py"; cat /tmp/robotics-lab-test_sim_mujoco.log; exit 1; }
@@ -383,7 +382,7 @@ test-control-image: ## Mission Control's image: build it, run it with the fake r
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-sim-lock test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-sim-lock test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-mujoco test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
 	@echo "ci-fast PASS"
 
 .PHONY: ci

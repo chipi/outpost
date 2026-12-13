@@ -1,6 +1,6 @@
 """The host kind `mujoco` (ADR-0040 decision 10, RFC-0037, ADR-0039): a LEGO robot on MuJoCo, with the robot's own gate program as a parameter
 of the host file (`gate_program`): the NXT's nxt-web run with --sim, or the EV3's gate program on a simulated brick (apps/ev3-gate/ev3_sim.py), each
-in nxt-web's venv (the one with MuJoCo and nxt_lab). One adapter for both: its reset is a restart of that process at the start pose, then
+in nxt-web's venv (the one with MuJoCo and outpost_mujoco). One adapter for both: its reset is a restart of that process at the start pose, then
 `lego-connect` in front of its gate; its truth is `GET /api/sim/truth` on the truth port, never the gate's, read-only and so with no lease
 (ADR-0022); both gate programs serve it, and nothing else, on a port of its own (nxt-web --truth-port, ev3_sim.py --truth-port). nxt-web's own
 page and API are on the host file's `page_port`, else a free port. Standard library only.
