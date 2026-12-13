@@ -45,19 +45,18 @@ uv run nxt-web --help              # the same, from apps/nxt-web/
 uv run nxt-web --sim --world ../../scenes/apartment/scene.json --start 0 2 90   # a simulated brick driving in a world, on MuJoCo
 ```
 
-`--sim` (RFC-0037, ADR-0039; `nxt_lab/mj_world.py`) runs the brick on MuJoCo, the lab's one
-simulator of the LEGO robots: the Shooterbot model `robots/nxt-shooterbot/robot.xml` (made from its
-LDraw model by `robots/ldraw/from_ldraw.py`; level 1, tracks as rows of driven wheels, an assumed
-0.7 kg) drives on the scene's floor and boxes, the pose is the chassis', the tachos are the wheels'
-angles, and the ultrasonic is nine rangefinder rays, so the 15 cm obstacle stop fires on a real
-distance. It needs MuJoCo, an optional extra (`make nxt-sync` installs it; elsewhere
-`uv sync --extra mujoco` in this folder), and the model's meshes (`make ldraw-fetch robots-lego`);
-without them `--sim` says so and stops. The Pi never needs either. The model turns by its own
-geometry and contact: its effective track width is 0.16 m, measured from the model.
-`--sim-params` takes a JSON file that overrides WorldParams (the speed, the sensor's cone and
-rays); `turn_rad_s`, `turn_slip` and `track_geometry` of the removed 2D kinematic world are refused
-by name. Every number of the model is an assumption until measured (RFC-0037, level 2). Colour is
-not simulated.
+`--sim` (RFC-0037, ADR-0039; `libs/mujoco`, `outpost_mujoco.mj_world`) runs the brick on MuJoCo, the
+lab's one simulator of the LEGO robots: the Shooterbot model `robots/nxt-shooterbot/robot.xml` (made
+from its LDraw model by `robots/ldraw/from_ldraw.py`; level 1, tracks as rows of driven wheels, an
+assumed 0.7 kg) drives on the scene's floor and boxes, the pose is the chassis', the tachos are the
+wheels' angles, and the ultrasonic is nine rangefinder rays, so the 15 cm obstacle stop fires on a
+real distance. It needs MuJoCo, an optional extra (`make nxt-sync` installs it; elsewhere `uv sync
+--extra mujoco` in this folder), and the model's meshes (`make ldraw-fetch robots-lego`); without
+them `--sim` says so and stops. The Pi never needs either. The model turns by its own geometry and
+contact: its effective track width is 0.16 m, measured from the model. `--sim-params` takes a JSON
+file that overrides WorldParams (the speed, the sensor's cone and rays); `turn_rad_s`, `turn_slip`
+and `track_geometry` of the removed 2D kinematic world are refused by name. Every number of the
+model is an assumption until measured (RFC-0037, level 2). Colour is not simulated.
 
 Under Mission Control, simhost's host kind `mujoco` (`gate_program` `nxt-web`) starts nxt-web
 with `--sim`, and a recording made in `--sim` says what ran it in its run: `simulator.engine`,

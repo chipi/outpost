@@ -13,7 +13,7 @@ API) are libs/runner/tests/test_nxt_navigator_sim.py and test_ev3_navigator_sim.
      <robot>/apartment/; judged by the simulator's truth (the host service's truth address, and the truth log the referee wrote in its own folder), and the Observatory's
      API lists the run, ended, with no reject;
   3. the host service takes the robot down.
-This module imports none of outpost_host, outpost_runner, outpost_connect, duck, nxt_lab or mission_control (stage 1 of corepath checks it)."""
+This module imports none of outpost_host, outpost_runner, outpost_connect, duck, outpost_brick or mission_control (stage 1 of corepath checks it)."""
 
 import argparse
 import json

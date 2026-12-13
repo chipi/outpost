@@ -21,8 +21,8 @@ from pathlib import Path
 
 from runfile import keys, mcapio, scenefile
 from runfile.se2 import compose
-from nxt_lab import config as cfgmod
-from nxt_lab.config import Config
+from outpost_brick import config as cfgmod
+from outpost_brick.config import Config
 
 REPO = Path(__file__).resolve().parents[3]
 NXT_DIR = Path(__file__).resolve().parents[1]
@@ -117,8 +117,8 @@ finally:
 
 # A record start that lands between a sample's truth read and its write: that sample was written without its truth, so its tick
 # came before the epoch (seen under load, 2026-11-24). In process, with the start made at exactly that moment.
-from nxt_lab.robot import SimRobot
-from nxt_lab.web import Controller
+from outpost_brick.robot import SimRobot
+from outpost_brick.web import Controller
 from outpost_mujoco.mj_world import MjWorld
 
 tmp2 = Path(tempfile.mkdtemp(prefix="nxt-rec-race-", dir=os.environ.get("TMPDIR")))

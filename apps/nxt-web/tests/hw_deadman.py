@@ -15,7 +15,7 @@ import nxt.error
 import nxt.locator
 import nxt.motor
 
-from nxt_lab import deadman
+from outpost_brick import deadman
 
 RXE = Path(__file__).resolve().parents[1] / "build" / deadman.PROGRAM
 

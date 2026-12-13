@@ -29,7 +29,7 @@ NAME = "nxt-web"
 
 def _version() -> str:
     try:
-        return metadata.version("nxt-lab")
+        return metadata.version("nxt-web")
     except metadata.PackageNotFoundError:
         return "0"
 

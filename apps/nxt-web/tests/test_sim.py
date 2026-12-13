@@ -1,4 +1,4 @@
-"""SimRobot's server and its parameters (outpost_mujoco.world, nxt_lab.robot): WorldParams refuses what it does not know, the profile and the
+"""SimRobot's server and its parameters (outpost_mujoco.world, outpost_brick.robot): WorldParams refuses what it does not know, the profile and the
 world agree on the ultrasonic's cone, SimRobot is a FakeRobot as far as the web layer goes, and `nxt-web --sim` over HTTP, once, in real time
 (MuJoCo, its one engine: needs the meshes `make ldraw-fetch robots-lego` builds, else it prints SKIP and says why; CI turns a SKIP into a
 failure). The physics of SimRobot on the MuJoCo world is test_sim_mujoco.py's.
@@ -15,8 +15,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from nxt_lab.config import Config
-from nxt_lab.robot import FakeRobot, SimRobot
+from outpost_brick.config import Config
+from outpost_brick.robot import FakeRobot, SimRobot
 from outpost_mujoco.world import WorldParams
 
 failures = []

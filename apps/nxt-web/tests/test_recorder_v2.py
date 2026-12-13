@@ -20,8 +20,8 @@ from pathlib import Path
 
 from runfile import keys, mcapio
 from runfile.catalog import Catalog
-from nxt_lab import config as cfgmod
-from nxt_lab.config import Config
+from outpost_brick import config as cfgmod
+from outpost_brick.config import Config
 
 NXT_DIR = Path(__file__).resolve().parents[1]
 NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
@@ -145,7 +145,7 @@ try:
         s.close()
 
     # ---- a name taken (by a CSV or by an Observatory run) is never reused: -2, -3 ---------------------------------------------------
-    import nxt_lab.recorder as rmod
+    import outpost_brick.recorder as rmod
 
     class Fixed(rmod.datetime):
         @classmethod
@@ -210,7 +210,7 @@ finally:
 
 # The image runs as root: what it writes into a host bind mount goes to $NXT_DATA_OWNER (ADR-0013). Recorded, not done:
 # this test does not run as root.
-from nxt_lab import recorder as rmod  # noqa: E402
+from outpost_brick import recorder as rmod  # noqa: E402
 
 own = Path(tempfile.mkdtemp())
 atexit.register(shutil.rmtree, own, True)

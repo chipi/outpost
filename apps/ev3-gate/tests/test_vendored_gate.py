@@ -23,7 +23,7 @@ check("rewriting the block from the library's file changes nothing", vendor_gate
 check("the checker sees a drifted copy", vendor_gate.carried(vendor_gate.rewrite(program, code + "# drift\n")) != code)
 
 tree = ast.parse(core)
-LAB = {"runfile", "robotgate", "outpost_gate", "outpost_mujoco", "outpost_host", "nxt_lab"}
+LAB = {"runfile", "robotgate", "outpost_gate", "outpost_mujoco", "outpost_host", "outpost_brick"}
 imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} \
     | {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
 check("the shared server imports only the standard library", not (imported & LAB), sorted(imported))

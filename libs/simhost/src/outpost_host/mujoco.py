@@ -95,7 +95,7 @@ def _truth_url(host: MujocoHost, path: str) -> str:
 
 
 def read_truth(host: MujocoHost) -> tuple:
-    """(wall_ns, (x, y, yaw)) now, from the simulator's own clock and model (nxt_lab SimRobot.truth; ev3_sim_mujoco.MujocoHardware.sim_truth)."""
+    """(wall_ns, (x, y, yaw)) now, from the simulator's own clock and model (outpost_brick SimRobot.truth; ev3_sim_mujoco.MujocoHardware.sim_truth)."""
     r = _get(_truth_url(host, "/api/sim/truth"), token=_token(host))
     return r["wall_ns"], tuple(r["pose"])
 

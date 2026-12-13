@@ -439,7 +439,19 @@ wheels = [
 ]
 
 [[package]]
-name = "nxt-lab"
+name = "nxt-python"
+version = "3.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyusb" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/38/02/42642a2c790fa9db3e1bc930bdd11476539b0c5825f66f17db6764a5e3e4/nxt_python-3.5.1.tar.gz", hash = "sha256:e02ae20a61ee23125c8429bf7f3547a0ada0f904c83cfaaea884947c09399279", size = 106697, upload-time = "2025-01-12T10:22:37.785Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ac/f5/dcc406b0db81a7deb026cae0003653b8ea00280ac494d737852f390eeada/nxt_python-3.5.1-py3-none-any.whl", hash = "sha256:8f8737e61039380b47e28b295b8bc0a01233ef2a3dad473b60e9a6e4056bf2c2", size = 76591, upload-time = "2025-01-12T10:22:34.769Z" },
+]
+
+[[package]]
+name = "nxt-web"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -465,18 +477,6 @@ requires-dist = [
     { name = "runfile", editable = "../../libs/runfile" },
 ]
 provides-extras = ["mujoco"]
-
-[[package]]
-name = "nxt-python"
-version = "3.5.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pyusb" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/38/02/42642a2c790fa9db3e1bc930bdd11476539b0c5825f66f17db6764a5e3e4/nxt_python-3.5.1.tar.gz", hash = "sha256:e02ae20a61ee23125c8429bf7f3547a0ada0f904c83cfaaea884947c09399279", size = 106697, upload-time = "2025-01-12T10:22:37.785Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ac/f5/dcc406b0db81a7deb026cae0003653b8ea00280ac494d737852f390eeada/nxt_python-3.5.1-py3-none-any.whl", hash = "sha256:8f8737e61039380b47e28b295b8bc0a01233ef2a3dad473b60e9a6e4056bf2c2", size = 76591, upload-time = "2025-01-12T10:22:34.769Z" },
-]
 
 [[package]]
 name = "outpost-gate"

@@ -9,7 +9,7 @@ import threading
 import urllib.error
 import urllib.request
 
-from nxt_lab import web
+from outpost_brick import web
 
 failures = []
 

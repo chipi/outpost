@@ -16,8 +16,8 @@ from runfile import env, keys
 from runfile.adapters import nxt as nxt_run
 from runfile.mcapio import FINAL, Recorder as RunWriter
 
-from nxt_lab import deadman
-from nxt_lab.config import DATA_DIR
+from outpost_brick import deadman
+from outpost_brick.config import DATA_DIR
 
 RUNS_DIR = DATA_DIR / "runs"
 PROGRAM_CHECK_SECONDS = 1.0

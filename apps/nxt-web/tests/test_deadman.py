@@ -4,9 +4,9 @@ Run: make test-unit, or python apps/nxt-web/tests/test_deadman.py from the repo.
 import sys
 import time
 
-from nxt_lab import deadman
-from nxt_lab.config import Config
-from nxt_lab.robot import deadman_ports_problem, deadman_powers
+from outpost_brick import deadman
+from outpost_brick.config import Config
+from outpost_brick.robot import deadman_ports_problem, deadman_powers
 
 failures = []
 
@@ -61,7 +61,7 @@ import threading  # noqa: E402
 
 import nxt.error  # noqa: E402
 
-from nxt_lab.robot import NxtRobot  # noqa: E402
+from outpost_brick.robot import NxtRobot  # noqa: E402
 
 
 class StubBrick:

@@ -74,13 +74,13 @@ check("`from miniview import server` is the Observatory, which the duck may not 
 del cb.MODULES["miniview"]
 
 # a test may import its neighbour the table gives it, and nothing else
-got = run(lambda r: (project(r, "apps/nxt-web", "nxt_lab", {"tests/t.py": "from observatory.shots import launch\n"}),
+got = run(lambda r: (project(r, "apps/nxt-web", "outpost_brick", {"tests/t.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("nxt-web's test may launch Chromium through the Observatory", got == [], got)
 
 # the gate programs' one server: a leaf, standard library only; nxt-web imports it, no library does
 got = run(lambda r: (project(r, "libs/gateserver", "outpost_gate", {"c.py": "import json\n"}),
-                     project(r, "apps/nxt-web", "nxt_lab", {"g.py": "from outpost_gate import Lease\nfrom outpost_gate.names import load_names\n"})))
+                     project(r, "apps/nxt-web", "outpost_brick", {"g.py": "from outpost_gate import Lease\nfrom outpost_gate.names import load_names\n"})))
 check("nxt-web may import the gate server, which imports only the standard library", got == [], got)
 got = run(lambda r: (project(r, "libs/gateserver", "outpost_gate", {"c.py": "import robotgate\nfrom runfile import jsonrpc\n"}),
                      project(r, "libs/gate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
@@ -90,12 +90,12 @@ check("robotgate importing the gate server fails (the two stay apart until phase
 
 # the MuJoCo world library (ADR-0041 decision 2): the scene reader and nothing above it; the gate app and the simulator wrappers import it
 got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "from runfile import scenefile\n"}),
-                     project(r, "apps/nxt-web", "nxt_lab", {"a.py": "from outpost_mujoco.world import WorldParams\n"})))
+                     project(r, "apps/nxt-web", "outpost_brick", {"a.py": "from outpost_mujoco.world import WorldParams\n"})))
 check("the MuJoCo world may read the run format, and nxt-web may import the world", got == [], got)
-got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "import nxt_lab.web\nimport observatory\n"}),
-                     project(r, "apps/nxt-web", "nxt_lab", {}), project(r, "apps/observatory", "observatory", {})))
+got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "import outpost_brick.web\nimport observatory\n"}),
+                     project(r, "apps/nxt-web", "outpost_brick", {}), project(r, "apps/observatory", "observatory", {})))
 check("the MuJoCo world importing an app fails, twice", len(got) == 2 and all("libs/mujoco/src/outpost_mujoco/w.py" in g for g in got), got)
-got = run(lambda r: (project(r, "apps/nxt-web", "nxt_lab", {"nxt.py": "from observatory.shots import launch\n"}),
+got = run(lambda r: (project(r, "apps/nxt-web", "outpost_brick", {"nxt.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("... its source may not", len(got) == 1, got)
 
@@ -194,22 +194,22 @@ check("the world model does not import the core back", len(got) == 1, got)
 
 # the LEGO connector (RFC-0038 section 3.4): it imports the run format and the gate's protocol; no robot, no runner, no host library,
 # not the navigator's core; and the gate's own program (nxt-web) never imports the connector in front of it
-got = run(lambda r: (project(r, "libs/legoconnect", "outpost_connect", {"a.py": "from runfile import jsonrpc\nimport robotgate\nimport duck.nav.run\nimport nxt_lab\nimport outpost_runner\nimport outpost_host\nimport navcore\n"}),
+got = run(lambda r: (project(r, "libs/legoconnect", "outpost_connect", {"a.py": "from runfile import jsonrpc\nimport robotgate\nimport duck.nav.run\nimport outpost_brick\nimport outpost_runner\nimport outpost_host\nimport navcore\n"}),
                      project(r, "libs/runfile", "runfile", {}), project(r, "libs/gate", "robotgate", {}), project(r, "robots/duck", "duck", {"nav/__init__.py": ""}),
-                     project(r, "apps/nxt-web", "nxt_lab", {}), project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/simhost", "outpost_host", {}),
+                     project(r, "apps/nxt-web", "outpost_brick", {}), project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/simhost", "outpost_host", {}),
                      project(r, "libs/navcore", "navcore", {})))
 check("the LEGO connector may import the run format and the gate and nothing else: not a robot, the runner, the host library nor the core",
       len(got) == 5 and all("libs/legoconnect/src/outpost_connect/a.py" in g for g in got), got)
-got = run(lambda r: (project(r, "apps/nxt-web", "nxt_lab", {"gate.py": "import outpost_connect\n"}), project(r, "libs/legoconnect", "outpost_connect", {})))
+got = run(lambda r: (project(r, "apps/nxt-web", "outpost_brick", {"gate.py": "import outpost_connect\n"}), project(r, "libs/legoconnect", "outpost_connect", {})))
 check("the NXT's gate program never imports the connector in front of it", len(got) == 1, got)
 
 # the capability plugins (RFC-0038 step 9, in navcore.plugins since step 7a, D8): the core's unit, so the core's rules hold for them: the run
 # format, the world model and the gate's protocol; never a robot, the runner, the host library or the connector, nor nxt-web, nor the
 # machine's installation file; a robot's navigator may import them
-got = run(lambda r: (project(r, "libs/navcore", "navcore", {"plugins/a.py": "from runfile import jsonrpc\nimport navcore\nimport robotgate\nimport duck.nav.run\nimport outpost_runner\nimport outpost_host\nimport outpost_connect\nimport nxt_lab\n"}),
+got = run(lambda r: (project(r, "libs/navcore", "navcore", {"plugins/a.py": "from runfile import jsonrpc\nimport navcore\nimport robotgate\nimport duck.nav.run\nimport outpost_runner\nimport outpost_host\nimport outpost_connect\nimport outpost_brick\n"}),
                      project(r, "libs/runfile", "runfile", {}), project(r, "libs/gate", "robotgate", {}), project(r, "robots/duck", "duck", {"nav/__init__.py": ""}),
                      project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/simhost", "outpost_host", {}),
-                     project(r, "libs/legoconnect", "outpost_connect", {}), project(r, "apps/nxt-web", "nxt_lab", {})))
+                     project(r, "libs/legoconnect", "outpost_connect", {}), project(r, "apps/nxt-web", "outpost_brick", {})))
 check("the capability plugins may import the core, the run format and the gate's protocol and nothing else: not a robot, the runner, the host library, the connector or nxt-web",
       len(got) == 5 and all("libs/navcore/src/navcore/plugins/a.py" in g for g in got), got)
 got = run(lambda r: (project(r, "libs/navcore", "navcore", {"plugins/a.py": "from runfile import installation\n"}), project(r, "libs/runfile", "runfile", {})))
@@ -381,15 +381,15 @@ check("scripts/check_boundaries.py and its self-test name the old paths and are 
 # ADR-0039: the NXT's kinematic simulator is gone, and so are its host kind, `--engine`, the World class and the robots.nxt-mujoco folder;
 # a live file naming them fails, a line that says "boundaries: allow-removed" (a refusal that names the old kind, an old run's value) passes
 GONE_LINES = ('kind = "nxt-kinematic-sim"', "uv run nxt-web --sim --engine kinematic --world s.json", "nxt-web --sim --engine mujoco",
-              "from nxt_lab.world import World, WorldParams", "from nxt_lab.world import (\n    Box,\n    World,\n)", "robots.nxt-mujoco/nxt-mj-1.json",
-              "w = nxt_lab.world.World(boxes)", "from outpost_mujoco.world import World", "w = outpost_mujoco.world.World(boxes)")
+              "from outpost_mujoco.world import World, WorldParams", "from outpost_mujoco.world import (\n    Box,\n    World,\n)", "robots.nxt-mujoco/nxt-mj-1.json",
+              "w = outpost_mujoco.world.World(boxes)")
 got = run(lambda r: [put(r, f"apps/x/f{i}.py" if i < 2 or i in (3, 4, 6) else f"docs/guides/g{i}.md", t + "\n") for i, t in enumerate(GONE_LINES)])
-check("must fail: nxt-kinematic-sim, --engine kinematic or mujoco, a World import from nxt_lab.world (one line or a parenthesis), robots.nxt-mujoco and "
-      "nxt_lab.world.World fail in a live .py or .md (file:line), each naming ADR-0039",
+check("must fail: nxt-kinematic-sim, --engine kinematic or mujoco, a World import from outpost_mujoco.world (one line or a parenthesis), robots.nxt-mujoco and "
+      "outpost_mujoco.world.World fail in a live .py or .md (file:line), each naming ADR-0039",
       len(got) == len(GONE_LINES) and all("ADR-0039" in g for g in got) and any("f0.py:1" in g and "nxt-kinematic-sim" in g for g in got)
       and any("f4.py:3" in g for g in got) and any("g5.md:1" in g for g in got), got)
 got = run(lambda r: (put(r, "apps/x/ok.py", 'raise HostError("nxt-kinematic-sim was removed")  # boundaries: allow-removed\n'
-                                            'from nxt_lab.world import WorldParams, Box, load_scene, check_start\nx = "nxt-mujoco-sim"\nrobots = "robots.nxt-registered/nxt-1.json"\n'
+                                            'from outpost_mujoco.world import WorldParams, Box, load_scene, check_start\nx = "nxt-mujoco-sim"\nrobots = "robots.nxt-registered/nxt-1.json"\n'
                                             "kinematic = 'an old run says kinematic'\n"),
                      put(r, "docs/wip/w.md", "nxt-kinematic-sim, --engine kinematic\n"), put(r, "docs/adr/a.md", "nxt-kinematic-sim\n")))
 check("the marked line, the shared names, an old run's value and the history folders (wip, adr) pass", got == [], got)

@@ -7,7 +7,7 @@ Mission Control's HTTP API, its runs read through the Observatory's API. Shared 
         stack.api("POST", "/goal-runs", {...})
     # leaving the block takes the robot down and stops the three programs
 
-It imports none of outpost_host, outpost_runner, outpost_connect, duck or nxt_lab, nor does a test that uses it: nothing here starts a gate, a connector, a referee or a
+It imports none of outpost_host, outpost_runner, outpost_connect, duck or outpost_brick, nor does a test that uses it: nothing here starts a gate, a connector, a referee or a
 simulator, and no host file is written. What a test needs of the simulator it reads from the addresses the host service's /environments gives (`env_row()`, `truth()`): an
 HTTP truth for the LEGO robots, the body server's own for Pollen's duck."""
 
@@ -29,7 +29,7 @@ from pathlib import Path
 from common import check
 
 REPO = Path(__file__).resolve().parents[3]
-FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck", "nxt_lab", "simhost", "labrunner", "mission_control")
+FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck", "outpost_brick", "simhost", "labrunner", "mission_control")
 API = "/api/v1"
 HOST_ADDRESS = "127.0.0.1:8050"
 HOST = "http://" + HOST_ADDRESS

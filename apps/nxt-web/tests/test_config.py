@@ -5,8 +5,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from nxt_lab import config as cfgmod
-from nxt_lab.config import Config
+from outpost_brick import config as cfgmod
+from outpost_brick.config import Config
 
 failures = []
 

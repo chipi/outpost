@@ -5,7 +5,7 @@
     uv run nxt-web --sim --world scenes/apartment/scene.json   # no hardware; a simulated brick driving in a world, on MuJoCo (RFC-0037, ADR-0039: needs `make nxt-sync` and the meshes of `make robots-lego`)
     uv run nxt-web --sim --world ... --truth-port 8100   # also the simulator's truth, read-only and nothing else, on a port of its own (GET /api/sim/truth, /api/sim/geometry; ADR-0040 amendment 2)
 
-The page's HTTP API and the gate socket (JSON-RPC 2.0 in the gate protocol, nxt_lab/gate.py; --gate-host,
+The page's HTTP API and the gate socket (JSON-RPC 2.0 in the gate protocol, outpost_brick/gate.py; --gate-host,
 --gate-port, default the HTTP port + 1) front one Controller: one lock, one deadman, one STOP. Mission Control uses the socket.
 """
 
@@ -27,12 +27,12 @@ from outpost_gate import GateError, Lease, Server
 from outpost_gate.names import load_names
 from robotgate import PROTOCOL
 
-from nxt_lab import config as config_mod
-from nxt_lab import deadman, diag
-from nxt_lab.config import SENSOR_TYPES, Config
-from nxt_lab.gate import Gate
-from nxt_lab.recorder import RUNS_DIR, Recorder
-from nxt_lab.robot import LINK_BACKENDS, FakeRobot, NxtRobot, SimRobot
+from outpost_brick import config as config_mod
+from outpost_brick import deadman, diag
+from outpost_brick.config import SENSOR_TYPES, Config
+from outpost_brick.gate import Gate
+from outpost_brick.recorder import RUNS_DIR, Recorder
+from outpost_brick.robot import LINK_BACKENDS, FakeRobot, NxtRobot, SimRobot
 from outpost_mujoco.world import WorldParams
 
 TRUTH_TOKEN_ENV = "OUTPOST_TRUTH_TOKEN"

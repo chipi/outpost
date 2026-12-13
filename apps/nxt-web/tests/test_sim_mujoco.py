@@ -35,9 +35,9 @@ if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl")
     print("SKIP SimRobot on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
     sys.exit(0)
 
-from nxt_lab.config import Config
+from outpost_brick.config import Config
 from outpost_mujoco.mj_world import MjWorld
-from nxt_lab.robot import SimRobot
+from outpost_brick.robot import SimRobot
 from outpost_mujoco import world as world_module
 from outpost_mujoco.world import Box, WorldParams
 

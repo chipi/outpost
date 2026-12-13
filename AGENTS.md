@@ -129,11 +129,12 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | --- | --- |
 | `apps/mission-control/` | Mission Control: robots, goals, STOP, its page, HTTP API and MCP |
 | `apps/observatory/` | the Observatory: the run index, replay, its page, API and MCP |
-| `apps/nxt-web/`, `apps/ev3-gate/` | the LEGO bricks' gates and their MuJoCo simulators |
+| `apps/nxt-web/` (`outpost_brick`), `apps/ev3-gate/` | the LEGO bricks' gate programs, their page and recorder, and their MuJoCo simulators |
 | `libs/runfile/` | the run format, profiles, the profile store, the installation file |
 | `libs/runner/` | the navigator server (`lab-nav-server`), the runner's courses, scenario sets |
 | `libs/simhost/` | simulator hosts: one kind per simulator, `outpost-host serve` and `reset` |
 | `libs/navcore/`, `libs/legoconnect/`, `libs/gate/` | the robot-neutral navigator, the LEGO connector, the gate protocol |
+| `libs/gateserver/`, `libs/mujoco/` | the gate programs' one server (`outpost_gate`), the LEGO robots' MuJoCo world (`outpost_mujoco`) |
 | `libs/missions/`, `libs/worldmodel/`, `libs/web/` | goals and planning, geometry, the shared web pieces |
 | `robots/<robot>/` | the robot library: profile, registration, meshes, models; the duck's own code |
 | `scenes/` | simulated worlds |

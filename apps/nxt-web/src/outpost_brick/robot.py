@@ -13,8 +13,8 @@ import nxt.motor
 import nxt.sensor
 import nxt.sensor.generic as generic
 
-from nxt_lab import deadman
-from nxt_lab.config import MOTOR_PORTS, Config
+from outpost_brick import deadman
+from outpost_brick.config import MOTOR_PORTS, Config
 
 if TYPE_CHECKING:       # MuJoCo is an optional extra: the Pi never imports it
     from outpost_mujoco.mj_world import MjWorld

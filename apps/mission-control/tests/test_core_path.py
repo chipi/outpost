@@ -8,7 +8,7 @@ The stages run in order and the first that cannot proceed stops the session with
   1. Inputs: a scratch installation (this machine's is never read) naming the robot, the data, the index, the state, the Observatory and, in `environments`, the entry per
      robot and environment (amendment 2, change 1); for the duck also `simulators.pollen`, Pollen's checkouts, from OUTPOST_POLLEN_DIR (never the operator's host file). Started as processes:
      `outpost-host serve`, `mission-control serve`, `observatory serve`. Nothing else is started: no gate, connector, referee or simulator, and no host file is written.
-     This module and corepath import none of outpost_host, outpost_runner, outpost_connect, duck, nxt_lab.
+     This module and corepath import none of outpost_host, outpost_runner, outpost_connect, duck, outpost_brick.
   2. Bring-up: Mission Control lists the robot's environments (from the host service); asking for one brings it up and Mission Control reports `up`.
   3. Placement: a goal with a start_pose that is not the spawn (the installation entry's). NXT/EV3 on MuJoCo: the goal run's `placement.truth_pose`
      (the simulator's truth read by the referee once the restart settled, amendment 2, change 3) is the start within 0.05 m. The duck on Pollen's (ADR-0040 decision 3,

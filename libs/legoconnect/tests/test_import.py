@@ -6,7 +6,7 @@ import sys
 
 import outpost_connect
 
-OTHERS = ("duck", "nxt_lab", "mission_control", "outpost_runner", "outpost_host", "navcore")
+OTHERS = ("duck", "outpost_brick", "mission_control", "outpost_runner", "outpost_host", "navcore")
 
 names = sorted(m.name for m in pkgutil.iter_modules(outpost_connect.__path__))
 fails = 0

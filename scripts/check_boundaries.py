@@ -59,7 +59,7 @@ MODULES = {
     "outpost_host": "outpost_host",
     "observatory": "observatory",
     "mission_control": "mission_control",
-    "nxt_lab": "nxt_lab",
+    "outpost_brick": "outpost_brick",
     "outpost_mujoco": "outpost_mujoco",
     "outpost_gate": "outpost_gate",
     "outpost_runner": "outpost_runner",
@@ -91,7 +91,7 @@ ALLOWED = {
     "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host"},
     "observatory": {"runfile"},
     "mission_control": {"robotgate", "runfile", "missions"},
-    "nxt_lab": {"runfile", "robotgate", "outpost_mujoco", "outpost_gate"},
+    "outpost_brick": {"runfile", "robotgate", "outpost_mujoco", "outpost_gate"},
     # the gate programs' one server (ADR-0041 decision 2): the lease, the JSON-RPC protocol, the socket server; standard library only, because the EV3's
     # gate carries a verbatim copy of its core on the brick (apps/ev3-gate/vendor_gate.py). Not robotgate's rules: those stay the clients' (phase F)
     "outpost_gate": set(),
@@ -105,7 +105,7 @@ ALLOWED = {
 TESTS_EXTRA = {
     "observatory": set(),
     "mission_control": {"runfile", "observatory"},
-    "nxt_lab": {"observatory"},
+    "outpost_brick": {"observatory"},
     "duck": set(),
 }
 
@@ -153,9 +153,9 @@ GONE = {"cliff": "the duck's profile (sensors.tof8x8.mount)"}
 _REMOVED_RX = re.compile(r"\bduck\.nav\.(" + "|".join(sorted(list(REMOVED) + list(GONE), key=len, reverse=True)) + r")\b|\bduck\.plugins\.interfaces\b")
 
 # ADR-0039: the NXT's kinematic simulator is gone: its host kind, `--engine`, the World class (WorldParams, Box, load_scene and check_start stay in
-# nxt_lab.world) and the robots.nxt-mujoco robot folder (it is robots.nxt-registered). A live file naming one fails; a line saying
+# outpost_mujoco.world) and the robots.nxt-mujoco robot folder (it is robots.nxt-registered). A live file naming one fails; a line saying
 # `boundaries: allow-removed` (a refusal that names the old kind) is let through. Runs recorded on the engine keep their value: that is data, not text.
-_GONE_RX = re.compile(r"nxt-kinematic-sim|--engine[ =]kinematic\b|nxt-web[^\n]*--engine[ =]mujoco\b|(?:nxt_lab|outpost_mujoco)\.world\.World\b|from (?:nxt_lab|outpost_mujoco)\.world import[^\n#]*\bWorld\b|robots\.nxt-mujoco|nxt-mj-1")
+_GONE_RX = re.compile(r"nxt-kinematic-sim|--engine[ =]kinematic\b|nxt-web[^\n]*--engine[ =]mujoco\b|outpost_mujoco\.world\.World\b|from outpost_mujoco\.world import[^\n#]*\bWorld\b|robots\.nxt-mujoco|nxt-mj-1")
 ALLOW_GONE = "boundaries: allow-removed"
 # the paths as they were when written: history, decisions, RFCs, PRDs and work in progress (and what is not the repository's own)
 HISTORY_DIRS = {("docs", "history"), ("docs", "adr"), ("docs", "rfc"), ("docs", "prd"), ("docs", "wip")}
@@ -283,7 +283,7 @@ def removed_paths(root: Path) -> list:
                         for a in node.names:
                             if (node.module == "duck.nav" and (a.name in REMOVED or a.name in GONE)) or (node.module == "duck.plugins" and a.name == "interfaces"):
                                 hits.setdefault(a.lineno, f"{node.module}.{a.name}")
-                    if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in ("nxt_lab.world", "outpost_mujoco.world"):
+                    if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "outpost_mujoco.world":
                         for a in node.names:
                             if a.name == "World" and not (a.lineno <= len(lines) and ALLOW_GONE in lines[a.lineno - 1]):
                                 dead.setdefault(a.lineno, f"from {node.module} import World")
