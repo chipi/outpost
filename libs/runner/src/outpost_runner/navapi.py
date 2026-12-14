@@ -256,7 +256,8 @@ class NavRunner:
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "lab-nav-server",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
-                 local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False):
+                 local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False,
+                 scene_root: Path | None = None):
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
@@ -264,7 +265,7 @@ class NavRunner:
         self.robot_name = robots.get().NAME                     # read once, at start: robots.get() exits on a bad name, a server must not
         api_cmd = robots.navigator_command("NAVIGATOR_API")     # a robot with no navigator (the NXT) is refused here, before anything starts
         profile = robots.profile_source(self.robot_name)        # resolved first: a named version that does not exist refuses here
-        self.scene = scenefile.load(scene)                      # the scene's drops, for the truth guard: none, the server does not start
+        self.scene = scenefile.load(scene, scene_root) if scene_root else scenefile.load(scene)      # the scene's drops, for the truth guard: none, the server does not start
         self.evaluator_scene = scenefile.describe(self.scene.path)
         self.has_truth = outpost_host.has_truth(host)                  # the host kind's one signal: none, no sampler, no camera, no truth guardrails
         self.variant = robots.variant(host, self.robot_name)    # the navigator's and the evaluator's: one
@@ -493,10 +494,8 @@ class NavRunner:
         by the scene's id)."""
         if isinstance(scene, str):
             return scenefile.read(Path(scene).expanduser())
-        sid = scene.get("id")
-        if not isinstance(sid, str) or not sid or "/" in sid or sid.startswith("."):
-            raise ValueError(f"a scene needs an id, not {sid!r}")
-        path = self.out / "placed-scenes" / sid / "scene.json"
+        scene = scenefile.with_content_id(scene)       # named by a checksum of what was sent, not by what the sender called it
+        path = self.out / "placed-scenes" / scene["id"] / "scene.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(scene))
         return scenefile.read(path)
@@ -757,7 +756,9 @@ def main() -> None:
     ap.add_argument("--data", type=Path, default=default_data(),
                     help="the Observatory's data folder: each goal run is written there as a run (env OBSERVATORY_DATA)")
     ap.add_argument("--out", type=Path, default=Path("state/nav"), help="the navigator's own output folders, one per goal run")
-    ap.add_argument("--scene", default="apartment", help="the Observatory scene of the runs")
+    ap.add_argument("--scene", default="apartment", help="the Observatory scene of the runs: scenes/<id>/scene.json of the repository, or of --scene-root")
+    ap.add_argument("--scene-root", type=Path, help="the folder whose <id>/scene.json is --scene (default: the repository's scenes): the host service writes a scene sent by "
+                    "content there, named by its checksum")
     add_impairment_arg(ap)
     add_controller_args(ap)
     ap.add_argument("--robot", help="the robot, by its registered name (default: the only one registered)")
@@ -772,7 +773,7 @@ def main() -> None:
         sys.exit(str(exc))
     host = referee_host(args.host_service)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
-                       controller_setting(args, ap), args.host_service, args.no_truth)
+                       controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)
     print(f"lab-nav-server: {args.listen}, the navigator API pid {runner.proc.pid}, robot "

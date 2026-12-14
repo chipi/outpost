@@ -77,7 +77,10 @@ service answers the duck's `/place` of a start other than its dock's with `422 c
 becomes the `failed` placement.
 A `scene`, a path or the scene's JSON, is passed to the host service as it is, and once placed the
 runner's own scene (the truth guard's drops, the evaluator's record, the label of the runs) is that
-one. `truth_connections` counts only the navigator's process (its new pid after a placement); the
+one. A scene sent by content is named by a checksum of its canonical JSON
+(`runfile.scenefile.content_id`, `scene-` and 16 hex digits of its sha256), not by the id the sender
+gave it: the same content is the same scene, and the run's `evaluator_scene` and its key carry that
+id. A referee started by the host service with a scene by content reads it from `--scene-root`. `truth_connections` counts only the navigator's process (its new pid after a placement); the
 referee's one read of the truth is not counted.
 
 The referee reads its simulator host from the host service too, not from a host file: started with

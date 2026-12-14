@@ -148,4 +148,9 @@ check("recorded_layout: a copy whose content is not the recorded checksum is not
 check("recorded_layout: none recorded, no copy, or a checksum that leaves the folder is not read",
       scenefile.recorded_layout(None, data) == (None, None) and scenefile.recorded_layout({"checksum": "sha256:" + "0" * 64}, data) == (None, None)
       and scenefile.recorded_layout({"checksum": "sha256:../scenes/apartment/scene"}, data) == (None, None))
+a = scenefile.content_id(ROOM)
+check("content_id: a scene sent by content is named by a checksum of its canonical JSON (the same content, in any key order, is the same id)",
+      a == scenefile.content_id(dict(reversed(list(ROOM.items())))) and a.startswith("scene-") and len(a) == len("scene-") + 16 and a[6:] in scenefile.checksum(ROOM))
+check("content_id: another content is another id, and the id the sender gave is part of the content", scenefile.content_id(PIT) != a and scenefile.content_id({**ROOM, "id": "other"}) != a)
+check("with_content_id: the scene with that id, otherwise as sent", scenefile.with_content_id(ROOM) == {**ROOM, "id": a})
 check.done()

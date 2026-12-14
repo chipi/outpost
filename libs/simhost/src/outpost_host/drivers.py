@@ -351,6 +351,22 @@ class Referee:
         self.ready_s = ready_s
         self.host_url = host_url
 
+    def _scene_args(self, job: Job) -> list:
+        """The referee's `--scene`: the scene file's own id; a scene sent by content is named by a checksum of its canonical JSON (`scenefile.content_id`), its file
+        written under the entry's `scenes` folder, which the referee reads it from (`--scene-root`); the runs and the Observatory's copy carry that id."""
+        from runfile import scenefile
+        if isinstance(job.scene, dict):
+            scene = scenefile.with_content_id(job.scene)
+            path = job.state / "scenes" / scene["id"] / "scene.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(scene))
+            return ["--scene", scene["id"], "--scene-root", str(job.state / "scenes")]
+        scene_id = "apartment"
+        sc = _scene_file(job, job.scene)
+        if isinstance(sc, Path) and sc.is_file():
+            scene_id = scenefile.read(sc).id
+        return ["--scene", scene_id]
+
     def start(self, job: Job, running: Running) -> str:
         inst = job.installation
         if not self.host_url:
@@ -359,14 +375,8 @@ class Referee:
             raise RuntimeError(f"{inst.source}: the installation names no `data` folder, where the referee writes its runs")
         program = _repo_path("libs", "runner", ".venv", "bin", "lab-nav-server")
         address = f"127.0.0.1:{free_port()}"
-        scene_id = "apartment"
-        if isinstance(job.scene, str) or job.scene is None:
-            sc = _scene_file(job, job.scene)
-            if isinstance(sc, Path) and sc.is_file():
-                from runfile import scenefile
-                scene_id = scenefile.read(sc).id
         proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--data", str(inst.data),
-                             "--out", str(job.state / "nav"), "--scene", scene_id]
+                             "--out", str(job.state / "nav"), *self._scene_args(job)]
                             + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
                             + (["--host-service", self.host_url] if self.host_url else []) + _referee_args(job.entry),
                             job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source),

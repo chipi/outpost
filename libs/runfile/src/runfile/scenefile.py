@@ -80,6 +80,17 @@ def checksum(raw: dict) -> str:
     return "sha256:" + hashlib.sha256(json.dumps(world, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def content_id(raw: dict) -> str:
+    """The id of a scene that is sent by content (the host service's `up` and `place`): `scene-` and 16 hex digits of its checksum, so the same content is the same
+    scene wherever it is sent from, and two contents that the sender gave one name are two scenes (the Observatory keeps a copy by id, and leaves a copy that is there)."""
+    return "scene-" + checksum(raw).split(":", 1)[1][:16]
+
+
+def with_content_id(raw: dict) -> dict:
+    """The scene as sent, named by `content_id` (its folder's name, which `read` wants to be its id)."""
+    return {**raw, "id": content_id(raw)}
+
+
 def check_version(raw: dict, where: str) -> None:
     """A reader of scene.json takes version 1 (or none) and refuses another, naming it."""
     v = raw.get("scene_version", SCENE_VERSION)

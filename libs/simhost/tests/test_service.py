@@ -234,6 +234,7 @@ check("an installation with no `state` folder refuses an up, naming why", said =
 # the duck's kind (Pollen's simulator), the real driver's rule (ADR-0040 decision 3): a placement with a start other than the dock's (the entry's spawn)
 # is refused cannot_place; the dock's own, within the pose tolerance, is a restart at the dock; a scene alone is not refused
 from outpost_host import drivers
+REPO_SCENE = Path(__file__).resolve().parents[3] / "scenes" / "apartment" / "scene.json"
 E3 = {"robot": "r1", "environment": "pollen", "host": "http://127.0.0.1:8050", "spawn": [0.0, 0.0, 0.0]}
 svc = service.Service(inst([E3]), {"pollen": drivers.Pollen()}, None, "127.0.0.1:0", None, say=lambda m: None)
 threading.Thread(target=svc.serve, daemon=True).start()
@@ -650,6 +651,19 @@ proc.wait(10)
 os.environ.pop(service.TOKEN_ENV, None)
 os.environ.pop(lock.HELD, None)
 check("a program the service starts is given $OUTPOST_HOST_TOKEN (and not the lock claim)", dump.read_text().strip() == "the-service-token|", dump.read_text())
+
+# the referee's scene for a scene sent by content (OPEN-ITEMS W5): named by a checksum of the canonical JSON, the world file under the entry's folder, in a scenes root
+from runfile import scenefile
+(tmp / "refstate").mkdir()
+sc = {"id": "sent-id", "scene_version": 1, "bounds": [0, 0, 4, 4], "boxes": [{"name": "b", "x0": 1, "y0": 1, "x1": 2, "y1": 2}], "floors": []}
+job = service.Job("r1", "mujoco", None, None, tmp / "refstate", sc)
+args = drivers.Referee()._scene_args(job)
+sid = scenefile.content_id(sc)
+check("a scene by content is the referee's `--scene <checksum id> --scene-root <the entry's scenes>`", args == ["--scene", sid, "--scene-root", str(tmp / "refstate" / "scenes")], args)
+written = json.loads((tmp / "refstate" / "scenes" / sid / "scene.json").read_text())
+check("... and its file is the scene as sent, with that id: the folder is the id's", written == scenefile.with_content_id(sc) and sid != "sent-id", written)
+check("a scene file keeps its own id (its folder's)", drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate", str(REPO_SCENE)))
+      == ["--scene", "apartment"], drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate", str(REPO_SCENE))))
 
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")

@@ -21,7 +21,7 @@ from pathlib import Path
 import outpost_host
 from outpost_runner import navapi, robots
 from outpost_runner.placement import Refused
-from runfile import installation, registry
+from runfile import installation, registry, scenefile
 from runfile.navcontract import CONTRACT
 
 failures = []
@@ -374,9 +374,11 @@ try:
     r.call("runner.place", {"start_pose": START, "scene": scene})
     st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
     cmd = made["popen"][-1].cmd if made["popen"] else []
-    check("a scene by content is passed to the host service as it is, and once placed the runner's scene and the navigator's --scene are it",
-          st and st["state"] == "placed" and made["host"][0][2] == scene and r.scene.id == "annex" and r.evaluator_scene["id"] == "annex"
-          and cmd[cmd.index("--scene") + 1] == "annex", (st, cmd))
+    sid = scenefile.content_id(scene)
+    check("a scene by content is passed to the host service as it is, and once placed the runner's scene and the navigator's --scene are its checksum's id",
+          st and st["state"] == "placed" and made["host"][0][2] == scene and sid.startswith("scene-") and r.scene.id == sid and r.evaluator_scene["id"] == sid
+          and r.evaluator_scene["checksum"] == scenefile.checksum(r.scene.raw) and cmd[cmd.index("--scene") + 1] == sid, (st, cmd))
+    check("... the same content is the same id, and it is not the id the sender gave", scenefile.content_id({**scene}) == sid and sid != "annex")
     r.close()
 finally:
     robots.get, registry.module, outpost_host.truth_reader = real_get, real_module, real_reader

@@ -49,6 +49,10 @@ Routes, JSON over HTTP:
   entry's folder) or a path. For the duck (`pollen`) a scene file needs `floors` (slabs: `name`, `cx`,
   `cy`, `hx`, `hy`, `z0`, `z1`, `yaw`) beside the Observatory's `boxes`, which the challenge course
   sends (`outpost_runner.scene.scene_content`); a `place {robot, scene}` restarts in that scene.
+  The referee names a scene sent by content by a checksum of its canonical JSON
+  (`runfile.scenefile.content_id`: `scene-` and 16 hex digits of the sha256, sorted keys, no
+  spacing): its runs, the Observatory's copy of the scene and `evaluator_scene` carry that id, so
+  the same content is the same scene and another content is another, whatever the sender called it.
 - **Placing.** The referee asks for it: `lab-nav-server` is started with `--host-service <this
   service's URL>` (and `OUTPOST_HOST_TOKEN` when one is set), and its `runner.place` posts `/place`
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
