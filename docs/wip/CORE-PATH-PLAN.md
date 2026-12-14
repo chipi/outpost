@@ -710,3 +710,16 @@ Nothing in Mission Control's tests assembles its own stack, and `scripts/check_t
   runs on the real navigator, where before no navigator answered. `Stack` starts its programs
   without the test's `PYTHONPATH` and refuses a temp folder whose socket paths pass 107 bytes (the
   connector died at start with a traceback that did not say so).
+
+**Validation, on f779733c, all EXIT 0 unless said:** `make ci-fast` (250 `^PASS` lines, as before);
+`test-control-page`; `sim-nxt` 53; `sim-ev3` 33; `test-core-path` nxt-shooterbot 17, ev3-base 17,
+duck all stages; `sim-savemap`; `sim-duck` 84; `check-boundaries` (the new check fails a planted
+`lab-nav-server` start and passes the tree); `docs-validate`. Not run: the Docker part of
+`sim_deployed.py`, and the Docker targets of `make ci`.
+
+`sim-duck` failed twice before it passed, neither time in code W4 touched (`sim_duck.py`, the
+duck's driver and the host service are unchanged). Run 1: after the cancel scenario the STOP
+scenario's truth read found no truth address (the host service was placing the simulator, so its
+row was not `up`). Run 2 (load about 6): robotd reported a 14.4 Hz control loop, under its 45 Hz
+floor, and the guardrail stopped the no-go-area run. Run 3 (load 3.8 at the start) passed. Neither
+was traced further (OPEN-ITEMS W7 holds the duck's reliability items).

@@ -36,8 +36,9 @@ belongs. When an item is closed, strike it with the commit that closed it.
   `docs/wip/W3-MACHINE-STEPS.md` to be applied.
 - ~~`ROBOTICS_LAB_HOST` and `ROBOTICS_LAB_SIM_LOCK*` remain, and `scripts/sim-lock` is not
   retired.~~ Done (W3: 788d0400).
-- `sim_deployed.py` and `robots.sim/duck-sim.json` still assemble their own stack, against the core
-  model; the deploy does not mount the host service's gate socket.
+- ~~`sim_deployed.py` and `robots.sim/duck-sim.json` still assemble their own stack, against the
+  core model; the deploy does not mount the host service's gate socket.~~ Done (W4: f779733c); the
+  Docker part of `sim_deployed.py` is written and not run.
 - The gate, the truth and the referee listen on loopback with no token: decision 11's rule for
   them beyond loopback is not built.
 - ~~`outpost-host up` and `down` as command-line clients~~ (W3: 788d0400); adopting orphans after a
@@ -187,13 +188,26 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   green; `make sim-duck` and `test-core-path` for the three robots. Run on 8e0e90bd: see
   CORE-PATH-PLAN.md, "W3 as built".
 
-### W4. Nothing assembles its own stack
+### W4. Nothing assembles its own stack: done (f779733c)
 
-- `sim_deployed.py` and `robots.sim/duck-sim.json` onto the core path: the deploy mounts what the
+- ~~`sim_deployed.py` and `robots.sim/duck-sim.json` onto the core path: the deploy mounts what the
   host service needs, or the test brings the duck up through the host service against the deployed
-  Mission Control. Then the file goes.
-- **Check:** a grep of the tests for starting a gate, a referee or a simulator directly finds none
-  outside the runner's and the host library's own tests.
+  Mission Control. Then the file goes.~~ (f779733c: the test brings the duck up through a host
+  service over one installation with an `environments` entry; `scripts/deploy.py` mounts the gate
+  socket that entry's service says is up; the robot is `duck`; `duck-sim.json` is gone. The Docker
+  part has not been run: Docker is the operator's.)
+- **Left, for the operator:** the adapter tests (`test_duck_adapter`, `test_duck_real`,
+  `test_adapter_contract`, `test_nxt_adapter`, `test_ev3_adapter`, the real variant of
+  `test_nxt_page`, `test_ev3_page`) still start a gate on stand-in hardware, in
+  `tests/standin.py` only. They test Mission Control's adapter against a gate that can be made to
+  misbehave, so they cannot be the runner's tests. Whether they become in-process stub gates is a
+  decision; see CORE-PATH-PLAN.md, "W4 as built".
+- **Check:** `scripts/check_test_stacks.py`, in `make check-boundaries`, fails a Mission Control
+  test that starts a gate, a referee, a connector or a simulator itself (`corepath.py` and
+  `standin.py` aside); its self-test plants each kind. Run on f779733c: `ci-fast` 250 `^PASS`
+  lines, `test-control-page`, `sim-nxt` 53, `sim-ev3` 33, `test-core-path` 17, 17 and (duck) all
+  stages, `sim-savemap`, `sim-duck` 84 on the third run (the first two failed: CORE-PATH-PLAN.md,
+  "W4 as built"), `check-boundaries`, `docs-validate`.
 
 ### W5. Reach and robustness of the host service
 
