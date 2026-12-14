@@ -35,7 +35,9 @@ from datetime import datetime
 from pathlib import Path
 
 from outpost_runner import contact, explore, hostsession, robots, scenemode, sequence
+from outpost_runner import challenges as challenges_mod
 from outpost_runner.challenges import CHALLENGES, build
+from outpost_runner.geometry import profile as geometry_profile
 from outpost_runner.evaluator import Evaluator
 from outpost_runner.remote import (Remote, add_clearance_arg, add_controller_args, add_impairment_arg, add_nav_fix_arg, add_recover_arg,
                               controller_setting, impairment_seed)
@@ -225,6 +227,24 @@ def with_truth(rows: list, log: TruthLog) -> list:
     return out
 
 
+def refuse_unsupported(challenge: str, depth_impairment, payload) -> None:
+    """Refuse, before the robot is brought up and in one line naming the robot and the reason, a challenge the robot cannot take (W7): the explorations
+    (22, 23) need a live map the map-less robots' navigator lacks, 29-31 need the profile's minimum passage width, and a depth impairment needs a sensor
+    with an impairment stage (the LEGO robots' one-beam range sensor has none). A navigator named by --payload is on its own options."""
+    name = robots.get().NAME
+    if challenge in ("22", "23") and not payload and not robots.declares_map("sim"):
+        raise SystemExit(f"lab-challenge {challenge}: robot {name!r} has no live map (its profile names no localisation.source): challenge {challenge} explores, "
+                         f"which builds a map the robot's navigator does not have; the course is the duck's")
+    if challenge in challenges_mod.FLOOR_PARENT:
+        try:
+            challenges_mod.floor_clearance_m()
+        except RuntimeError as e:
+            raise SystemExit(f"lab-challenge {challenge}: robot {name!r}: {e}") from None
+    if depth_impairment is not None and str(geometry_profile().get("plugins.range_sensing", "")).startswith("range1d"):
+        raise SystemExit(f"lab-challenge: robot {name!r} has a one-beam range sensor (range1d@1), which has no impairment stage: --depth-impairment is the "
+                         f"8x8 sensor's")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("challenge", choices=sorted(CHALLENGES))
@@ -248,6 +268,7 @@ def main() -> None:
     robots.add_robot_arg(ap)
     args = ap.parse_args()
     robots.select(args.robot)
+    refuse_unsupported(args.challenge, args.depth_impairment, args.payload)
     if args.miniview_data is None:
         raise SystemExit("no miniview data folder (--miniview-data or OBSERVATORY_DATA): every challenge run is a miniview run")
     session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
