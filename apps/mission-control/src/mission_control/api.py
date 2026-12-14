@@ -169,6 +169,15 @@ def robot_environment(c: Ctx):
     return (202 if bring_up and not row["up"] else 200), {"ok": True, "environment": row}
 
 
+@route("POST", "/robots/{id}/environment/down")
+def robot_environment_down(c: Ctx):
+    force = c.body.get("force", False)
+    if not isinstance(force, bool):
+        raise ApiError(422, "invalid", "force is true or false: take the environment down even while its referee reports a goal running")
+    row = c.mc.take_down_environment(c.args["id"], force)
+    return (202 if row["up"] else 200), {"ok": True, "environment": row}
+
+
 @route("POST", "/robots/{id}/drive")
 def drive(c: Ctx):
     rt = c.mc.robot(c.args["id"])

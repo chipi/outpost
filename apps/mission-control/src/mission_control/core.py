@@ -86,6 +86,7 @@ class MissionControl:
         self.tokens = Tokens(self.store, wall)
         self._cancel_requested: dict = {}      # run id -> wall time the navigator took its cancel, until the run ends (memory only: a restart ends the run)
         self.robots: dict = {}
+        self._restore_environments(robot_configs)
         for cfg in robot_configs:
             rt = RobotRuntime(cfg, make_adapter(cfg, clock), clock=clock, wall=wall, bus=self.bus,
                               log_dir=self.state_dir)
@@ -101,6 +102,20 @@ class MissionControl:
         self._cancelling: set = set()
         self._forming: set = set()      # groups whose children are still being created: not ended until all exist
         self._interrupt_leftovers()
+
+    def _restore_environments(self, robot_configs: list) -> None:
+        """The environment the operator chose for each robot, as the store kept it: the choice is followed (and the robot's configuration read again, its variant
+        follows the environment) when the installation still has that entry; one it no longer has, or a robot that left, is not."""
+        if self.environments is None:
+            return
+        for row in self.store.all("SELECT robot_id, environment FROM robot_environments"):
+            rid, env = row["robot_id"], row["environment"]
+            if self.environments.entry(rid, env) is None or env == self.environments.chosen(rid):
+                continue
+            self.environments.choose(rid, env)
+            for cfg in robot_configs:
+                if cfg.id == rid:
+                    cfg.reload()
 
     # --- running -------------------------------------------------------------------------------------
 
@@ -240,12 +255,34 @@ class MissionControl:
                 raise conflict("robot_busy", f"goal run {rt.active.id} holds {rid}: another environment cannot be chosen now", goal_run=rt.active.id)
             changed = environment != self.environments.chosen(rid)
             self.environments.choose(rid, environment)
+            self.store.execute("INSERT OR REPLACE INTO robot_environments (robot_id, environment) VALUES (?, ?)", (rid, environment))
             if changed:
                 rt.cfg.reload()
         if not bring_up:
             return next(r for r in self.environments.listing(rid) if r["environment"] == environment)
         try:
             self.environments.bring_up(rid, environment)
+        except HostRefused as exc:
+            status = exc.status if 400 <= exc.status < 600 and exc.status != 401 else 502
+            raise ApiError(status, f"host_{exc.code}", exc.message, robot=rid, environment=environment) from None
+        return next(r for r in self.environments.listing(rid, fresh=True) if r["environment"] == environment)
+
+    def take_down_environment(self, rid: str, force: bool = False) -> dict:
+        """Ask the host service to take down the robot's chosen environment (`POST /down`, answered at once: the listing says what it says next). Mission Control's
+        own refusal while a goal run holds the robot (`robot_busy`), unless `force`; the service refuses again while its referee has a goal running
+        (`host_goal_running`). An environment that is down is answered with no call, and a robot the service has up in another environment is not taken down from this one."""
+        rt = self._environment_robot(rid)
+        environment = self.environments.chosen(rid)
+        row = next(r for r in self.environments.listing(rid, fresh=True) if r["environment"] == environment)
+        if row.get("elsewhere"):
+            raise conflict("up_elsewhere", f"{rid} is up in {row['elsewhere']!r}, not in {environment!r}: choose it to take it down", robot=rid, environment=environment)
+        if row["state"] in ("down", "unreachable", "unknown"):
+            return row
+        with rt.mutex:
+            if rt.active and not force:
+                raise conflict("robot_busy", f"goal run {rt.active.id} holds {rid}: cancel it, or take the environment down with force", goal_run=rt.active.id)
+        try:
+            self.environments.take_down(rid, environment, force)
         except HostRefused as exc:
             status = exc.status if 400 <= exc.status < 600 and exc.status != 401 else 502
             raise ApiError(status, f"host_{exc.code}", exc.message, robot=rid, environment=environment) from None

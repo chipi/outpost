@@ -430,6 +430,11 @@ const noPoseWhy = (r) => (!r.online ? "unknown, offline" : r.capabilities && r.c
 // is followed until it is up. A robot with no entries has none: its robot file binds the environment.
 const ENV_WORDS = { down: "not up", starting: "starting", up: "up", placing: "up, placing the robot", failed: "failed", unreachable: "its host service does not answer", unknown: "not known to its host service" };
 // A card is updated in place (renderRobots), so its handlers keep the robot they were made with: they are given the id, and read the robot as it is now.
+async function takeDownEnvironment(id) {
+  const j = await api("POST", `/robots/${id}/environment/down`, {});
+  await refreshRobot(id);
+  toast(`${id}: ${j.environment.environment} is being taken down.`);
+}
 async function chooseEnvironment(id, environment, up) {
   const environmentNow = environment || (S.robots.find((x) => x.id === id) || {}).environment;
   const j = await api("POST", `/robots/${id}/environment`, { environment: environmentNow, up });
@@ -459,7 +464,9 @@ function environmentRow(r) {
       r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, e))),
     h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
     r.environment_progress ? h("span", { class: "env-progress", title: "What its host service is doing now" }, progressText(r.environment_progress)) : null,
-    canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true)) }, "Bring up") : null);
+    canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true)) }, "Bring up") : null,
+    state === "up" || state === "failed" ? h("button", { class: "btn sm env-down", type: "button", title: "Ask its host service to take the environment down (refused while a goal runs)",
+                                                          onclick: guard(() => takeDownEnvironment(r.id)) }, "Take down") : null);
 }
 function robotCard(r) {
   const st = r.status || {}, p = poseOf(r), fr = freshOf(r), dim = dimOf(r);

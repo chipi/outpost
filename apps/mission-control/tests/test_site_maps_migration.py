@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = dump(path)
 
     store = Store(path)
-    check("opened by this build the store is at the current version, 7", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 7)
+    check("opened by this build the store is at the current version, 8", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 8)
     check("the site_maps table is there and empty", store.all("SELECT * FROM site_maps") == [])
     check("every row of every older table is as it was: no site, area, object, run or token dropped or changed", dump(path) == before,
           [t for t in V5_TABLES if dump(path)[t] != before[t]])

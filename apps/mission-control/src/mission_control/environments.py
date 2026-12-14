@@ -223,6 +223,18 @@ class Environments:
             self._reads.pop(entry.host, None)        # what was read before this is no longer what is so
         return {k: v for k, v in answer.items() if k != "ok"}
 
+    def take_down(self, robot: str, environment: str, force: bool = False) -> dict:
+        """Ask the entry's host service for `down` of the robot: answered at once (`{state, op: down}`; the service ends its programs in a thread). HostRefused when it says no
+        (`goal_running` while its referee has a goal running, unless `force`)."""
+        entry = self.entry(robot, environment)
+        if entry is None:
+            raise KeyError(environment)
+        try:
+            answer = self._call(entry.host, "POST", "/down", {"robot": robot, **({"force": True} if force else {})})
+        finally:
+            self._reads.pop(entry.host, None)
+        return {k: v for k, v in answer.items() if k != "ok"}
+
 
 def robot_configs(inst, environments: Environments, taken: set) -> list:
     """The configuration of each robot that has environment entries and no robot file: id and robot are the registered name, the adapter follows

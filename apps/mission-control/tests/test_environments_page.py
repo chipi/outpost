@@ -53,6 +53,9 @@ class FakeHost(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         HOST["calls"].append((self.path, body))
+        if self.path == "/down":
+            self._send(202, {"ok": True, "state": "up", "op": "down"})       # the page's next read is the test's own (HOST["status"])
+            return
         HOST["status"][body["robot"]] = {"state": "starting", "environment": body["environment"]}
         self._send(202, {"ok": True, "state": "starting"})
 
@@ -137,6 +140,13 @@ with sync_playwright() as p:
     check("the page follows the state to up when the host service does", card.locator(".env-state").get_attribute("data-state") == "up" and card.locator(".env-up").count() == 0,
           card.locator(".env-state").inner_text())
 
+    check("an environment that is up has Take down, and one that is not up has not", card.locator(".env-down").count() == 1, card.inner_text()[:200])
+    card.locator(".env-down").click()
+    for _ in range(50):
+        if ("/down", {"robot": NXT}) in HOST["calls"]:
+            break
+        page.wait_for_timeout(100)
+    check("Take down asks the host service for /down of the robot", ("/down", {"robot": NXT}) in HOST["calls"], HOST["calls"])
     HOST["status"][NXT] = {"state": "placing", "environment": "mujoco", "op": "place", "progress": {"phase": "restarting the simulator", "try": 2, "of": 6, "step": 4}}
     HOST["rows"][(NXT, "mujoco")].update(up=False)
     wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'placing'", 30000)
