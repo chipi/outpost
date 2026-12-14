@@ -83,6 +83,9 @@ class Sampler:
     def start(self):
         pass
 
+    def timing(self):
+        return {}
+
     def stop(self):
         pass
 

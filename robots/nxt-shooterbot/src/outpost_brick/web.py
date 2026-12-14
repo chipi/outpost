@@ -26,6 +26,7 @@ from pathlib import Path
 from outpost_gate import GateError, Lease, Server
 from outpost_gate.names import load_names
 from robotgate import PROTOCOL
+from runfile import lag
 
 from outpost_brick import config as config_mod
 from outpost_brick import deadman, diag
@@ -638,6 +639,7 @@ def main() -> None:
     if truth is not None:
         threading.Thread(target=truth.serve_forever, name="truth", daemon=True).start()
         print(f"sim truth: {args.host}:{truth.server_address[1]}  read-only, no lease", flush=True)
+    lag.watch("nxt-web")        # a stall of this process is said, with its time: the logs of one run are compared by it (the load stalls)
     threading.Thread(target=controller.watchdog, daemon=True).start()
     threading.Thread(target=controller.recorder.run_forever, daemon=True).start()
 

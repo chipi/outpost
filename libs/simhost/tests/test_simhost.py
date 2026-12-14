@@ -3,6 +3,7 @@ reset's refusal of a duck-sim that asks sudo; the kinds' resets. No simulator. R
 
 import atexit
 import json
+import re
 import os
 import shutil
 import socket
@@ -184,6 +185,9 @@ class Handler(socketserver.StreamRequestHandler):
                                                        "steps": 1}] if self.server.asked == 2 else []}
                        if self.server.touching else {"error": "unknown op 'touches'"})
             else:
+                if getattr(self.server, "stall_next", 0):        # a read the body server was slow to answer (the load stalls: the sampler times its reads)
+                    self.server.stall_next -= 1
+                    time.sleep(0.3)
                 st = (time.monotonic() - self.server.t0) * self.server.rtf
                 yaw = 0.5
                 out = {"trunk": [st, -1.0, 0.116], "sim_time": st, "positions": [0.1 * i for i in range(15)],
@@ -210,6 +214,23 @@ check("each sample carries the host's wall clock (what a navigator row is paired
 check("the real-time factor is the simulated time against the wall clock (0.5 here)", abs(sampler.rtf() - 0.5) < 0.05,
       sampler.rtf())
 check("one connection to the body server", body.connections == 1, body.connections)
+tm = sampler.timing()
+check("the sampler times its reads and the gaps between samples: counts, the largest read, no stall on a quiet body server",
+      tm["reads"] == sampler.samples and 0 < tm["read_max_s"] < 0.1 and tm["read_over"] == 0 and tm["gap_over"] == 0, tm)
+slow_body = FakeBody(rtf=1.0)
+threading.Thread(target=slow_body.serve_forever, daemon=True).start()
+said = []
+slow = Sampler(outpost_host.parse({**GOOD, "truth_port": slow_body.server_address[1]}, tmp / "slow.json"), hz=50, log=said.append).start()
+time.sleep(0.2)
+slow_body.stall_next = 1
+time.sleep(0.8)
+slow.stop()
+tm = slow.timing()
+check("a read the body server took 0.3 s to answer is counted, timed, and said once, with its wall-clock time and the sample's number",
+      tm["read_over"] == 1 and 0.28 < tm["read_max_s"] < 0.6 and len([x for x in said if "a read" in x]) == 1
+      and re.match(r"\d\d:\d\d:\d\d\.\d{3} truth sampler: a read \(body server, touches\) took \d+ ms \(sample \d+\)", [x for x in said if "a read" in x][0]), (tm, said))
+check("... and the same stall is a gap between samples, counted and said too", tm["gap_over"] >= 1 and tm["gap_max_s"] > 0.28 and any("the gap" in x for x in said), (tm, said))
+slow_body.shutdown()
 check("a body server without the touches op (Pollen's own): the sampler says so and every sample's touches are None",
       sampler.touching is False and all(s.touches is None for s in seen), sampler.touching)
 clock = sampler.clock()

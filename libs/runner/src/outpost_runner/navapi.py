@@ -57,11 +57,16 @@ from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
 from runfile import build as runbuild
-from runfile import gridfile, jsonrpc, keys, registry, scenefile
+from runfile import gridfile, jsonrpc, keys, lag, registry, scenefile
 from runfile.catalog import default_data
 from runfile.navcontract import CALIBRATION_ENDS, ContractError, ENDS, check_hello, check_state, speaks
 from runfile.truthcopy import TruthCopy, TruthLog
 from outpost_host.truth import RTF_LOW, Sampler
+
+def say(text: str) -> None:
+    """One line of the referee's log, with the wall-clock time it was said at (the gate's and the sampler's lines carry theirs: a stall is found by comparing them)."""
+    print(f"{lag.stamp()} lab-nav-server: {text}", flush=True)
+
 
 def no_truth(wall_ns, max_gap_ns):
     return None
@@ -135,7 +140,7 @@ class GoalWatch:
             try:
                 self.runner.api("goal.break", {"name": b[0], "detail": b[1]})
             except Exception as e:      # noqa: BLE001 - said where the operator reads the runner, and the next sample tries again
-                print(f"lab-nav-server: goal.break {b[0]} failed: {type(e).__name__}: {e}", flush=True)
+                say(f"goal.break {b[0]} failed: {type(e).__name__}: {e}")
                 self.broken = None
 
     def _count_route(self) -> None:
@@ -160,7 +165,7 @@ class GoalWatch:
                 self._objects_v = st.get("objects_v", -1)
                 state = check_state(st.get("state"))
             except ContractError as e:  # a state the contract does not have: the navigator's failure, said
-                print(f"lab-nav-server: {self.key}: {e}", flush=True)
+                say(f"{self.key}: {e}")
                 state = "failed"
             except Exception:           # noqa: BLE001 - the navigator API gone: the run ends here with what was copied
                 state = "failed"
@@ -183,7 +188,7 @@ class GoalWatch:
                             "summary": f"the simulator ran at {low['rtf']:.2f} of real time ({low['sim_s']:.1f} s of simulated time in "
                                        f"{low['wall_s']:.1f} s), under {self.runner.rtf_low}: the run has no verdict"})
         except Exception as e:      # noqa: BLE001 - said, and the run goes on; runner.json carries it
-            print(f"lab-nav-server: goal.anomaly rtf_low failed: {type(e).__name__}: {e}", flush=True)
+            say(f"goal.anomaly rtf_low failed: {type(e).__name__}: {e}")
 
     def pump(self) -> None:
         with self._lock:
@@ -210,12 +215,12 @@ class GoalWatch:
                     else:
                         self.copy.finish()
                 except (FileNotFoundError, ValueError) as e:
-                    print(f"lab-nav-server: the run {self.key} could not be copied: {e}", flush=True)
+                    say(f"the run {self.key} could not be copied: {e}")
             if self.truth_log:
                 self.truth_log.close()
             summary = self.summary()
             (self.dir / "runner.json").write_text(json.dumps(summary, indent=1))
-            print(f"lab-nav-server: {self.key} {self.state}: {json.dumps(summary)}", flush=True)
+            say(f"{self.key} {self.state}: {json.dumps(summary)}")
 
     def saw_end(self, state: str) -> None:
         """A reader (Mission Control, through the referee) was told the goal ended in `state`: the goal's watch finds the end by polling, so it is finished here, before
@@ -227,7 +232,7 @@ class GoalWatch:
 
     def summary(self) -> dict:
         return {"key": self.key, "state": self.state, "broken": self.broken, "truth_checked": self.guard.checked if self.guard else [], "not_enforced": self.not_enforced,
-                "clock": self.sampler.clock() if self.sampler else None,
+                "clock": self.sampler.clock() if self.sampler else None, "sampler": self.sampler.timing() if self.sampler else None,
                 "no_verdict": f"rtf_low: {self.rtf_low['rtf']} under {self.runner.rtf_low}" if self.rtf_low else None,
                 "truth_samples": self.sampler.samples if self.sampler else 0, "truth_error": self.sampler.error if self.sampler else None, "truth_copy": self.copy.stats(),
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
@@ -564,7 +569,7 @@ class NavRunner:
                 reason += self._restart_after_timeout()
             end("failed", exc.code, reason)
         except Exception as exc:        # noqa: BLE001 - the placement's failure, said where Mission Control reads it
-            print(f"lab-nav-server: placing failed: {type(exc).__name__}: {exc}", flush=True)
+            say(f"placing failed: {type(exc).__name__}: {exc}")
             end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}")
         finally:
             self.placing = False
@@ -604,7 +609,7 @@ class NavRunner:
                 if self.no_truth:
                     self.host = blind(self.host)
         except Exception as exc:        # noqa: BLE001 - keep the host it had; the truth read after it says if that is wrong
-            print(f"lab-nav-server: the host after the restart could not be read from the service: {type(exc).__name__}: {exc}", flush=True)
+            say(f"the host after the restart could not be read from the service: {type(exc).__name__}: {exc}")
 
     def _read_truth(self) -> list:
         """The simulator's truth now, [x, y, yaw], once: tried again for a few seconds while its port answers nothing (the restart has just settled)."""
@@ -802,8 +807,9 @@ def main() -> None:
                        controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)
-    print(f"lab-nav-server: {args.listen}, the navigator API pid {runner.proc.pid}, robot "
-          f"{runner.robot_socket}, camera {runner.camera.path if runner.camera else 'none (no truth)'}, runs in {args.data}", flush=True)
+    say(f"{args.listen}, the navigator API pid {runner.proc.pid}, robot "
+        f"{runner.robot_socket}, camera {runner.camera.path if runner.camera else 'none (no truth)'}, runs in {args.data}")
+    lag.watch("lab-nav-server", say=lambda line: print(line, flush=True))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

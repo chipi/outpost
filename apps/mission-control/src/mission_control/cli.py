@@ -11,7 +11,7 @@ import signal
 import sys
 from pathlib import Path
 
-from runfile import installation
+from runfile import installation, lag
 
 from .api import serve
 from .core import MissionControl
@@ -129,6 +129,7 @@ def main(argv=None) -> int:
     except ConfigError as exc:
         print(f"mission-control: {exc}", file=sys.stderr)
         return 2
+    lag.watch("mission-control")       # a stall of this process is said, with its time (the load stalls: the logs of one run are compared by it)
     llm = load_planner(args.planner or args.robots / "planner.json")     # none: the LLM is off; the phrase matcher is always there
     sink = sink_from_installation()      # off with no installation file or no telemetry block; read once, so a change needs a restart
     logging.getLogger("mission_control").addHandler(sink.logging_handler())

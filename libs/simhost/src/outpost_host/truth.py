@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ HZ = 20.0
 # Below this real-time factor a run's timing, timeouts and the 0.1 s truth pairing are not what they say: the run is the anomaly
 # `rtf_low` and has no verdict (RFC-0025 question 7). 0.95 is a guess; every run so far read 0.999 to 1.001.
 RTF_LOW = 0.95
+STALL_S = 0.1            # a read, or the time between two samples, over this is logged with its wall-clock time: the runner's pairing limit (truthcopy.MAX_GAP_NS)
 RTF_MIN_WALL_S = 5.0     # the factor is a ratio over the run so far: not evaluated before this much wall time (the first samples are noise)
 
 
@@ -89,7 +91,7 @@ class Body:
 
 
 class Sampler:
-    def __init__(self, host: Host, on_sample=None, hz: float = HZ):
+    def __init__(self, host: Host, on_sample=None, hz: float = HZ, log=None):
         from outpost_host.kinds import has_truth     # kinds imports Body from here: read when a sampler is made, not at import
 
         if not has_truth(host):
@@ -97,6 +99,9 @@ class Sampler:
         self.host, self.on_sample, self.period = host, on_sample, 1.0 / hz
         self.latest: Sample | None = None
         self.samples = 0
+        self.log = log or (lambda line: print(line, file=sys.stderr, flush=True))      # a stall is said with its wall-clock time, the other processes' logs' to compare
+        self._timing = {"reads": 0, "read_max_s": 0.0, "read_over": 0, "callback_max_s": 0.0, "gap_max_s": 0.0, "gap_over": 0}
+        self._last_start = None
         self.touching = False         # set by probe (start does): the body server answers the touches op
         self.error = None
         self._first = None           # (wall_ns, sim_time) of the first sample: the real-time factor's base
@@ -123,9 +128,27 @@ class Sampler:
         self._thread.start()
         return self
 
+    def _say(self, what: str, seconds: float) -> None:
+        self.log(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d} truth sampler: {what} {seconds * 1000:.0f} ms (sample {self.samples + 1})")
+
     def sample(self) -> Sample:
+        began = time.monotonic()
+        tm = self._timing
+        if self._last_start is not None:      # the time between this sample's start and the one before: the gap the pairing sees, however it came
+            gap = began - self._last_start
+            tm["gap_max_s"] = max(tm["gap_max_s"], gap)
+            if gap > STALL_S + self.period:
+                tm["gap_over"] += 1
+                self._say("the gap since the last sample was", gap)
+        self._last_start = began
         pose, z, quat, sim_time = self._body.read()
         touches = tuple(self._body.touches()) if self.touching else None
+        read = time.monotonic() - began
+        tm["reads"] += 1
+        tm["read_max_s"] = max(tm["read_max_s"], read)
+        if read > STALL_S:
+            tm["read_over"] += 1
+            self._say("a read (body server, touches) took", read)
         s = Sample(time.time_ns(), round(time.monotonic() - self._t0, 3), pose, z, quat, sim_time, getattr(self._body, "joints", None),
                    touches)
         if self._first is None:
@@ -133,8 +156,16 @@ class Sampler:
         self.latest = s
         self.samples += 1
         if self.on_sample:
+            called = time.monotonic()
             self.on_sample(s)
+            tm["callback_max_s"] = max(tm["callback_max_s"], time.monotonic() - called)
         return s
+
+    def timing(self) -> dict:
+        """What the reads cost and how far apart the samples were, in seconds (a run's `sampler` in runner.json): the sampler's own part of an
+        unpaired tick. `read_over` and `gap_over` count the reads over STALL_S and the gaps over STALL_S plus a period; `callback_max_s` is the
+        on_sample callback (the run's writer and its checks, on the sampler's thread)."""
+        return {k: round(v, 4) if isinstance(v, float) else v for k, v in self._timing.items()}
 
     def _loop(self) -> None:
         nxt = time.monotonic()
