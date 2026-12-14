@@ -158,16 +158,20 @@ class Environments:
         self._chosen[robot] = environment
 
     def listing(self, robot: str, fresh: bool = False) -> list:
-        """One row per environment of the robot: `{environment, host, state, up, chosen, real, bring_up, reason?, elsewhere?, scene?, spawn?}`;
+        """One row per environment of the robot: `{environment, host, state, up, chosen, real, bring_up, reason?, progress?, elsewhere?, scene?, spawn?}`;
         `bring_up` says whether asking for it can work now (it is down or failed, and the service answers)."""
         out = []
         chosen = self.chosen(robot)
         for e in self._entries.get(robot, ()):
-            state, reason, elsewhere = self._state(e, self._read(e.host, fresh))
+            data = self._read(e.host, fresh)
+            state, reason, elsewhere = self._state(e, data)
             row = {"environment": e.environment, "host": e.host, "state": state, "up": state in UP_STATES, "chosen": e.environment == chosen,
                    "real": e.environment == "real", "bring_up": state in ("down", "failed") and elsewhere is None}
             if reason:
                 row["reason"] = reason
+            progress = (data["status"].get(e.robot) or {}).get("progress") if state in ("starting", "placing") else None
+            if progress:
+                row["progress"] = progress      # what the host service is doing and which try (ADR-0040 decision 3: a wait follows progress), for the page
             if elsewhere:
                 row["elsewhere"] = elsewhere
             if e.scene is not None:

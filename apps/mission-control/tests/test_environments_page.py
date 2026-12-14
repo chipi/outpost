@@ -137,6 +137,17 @@ with sync_playwright() as p:
     check("the page follows the state to up when the host service does", card.locator(".env-state").get_attribute("data-state") == "up" and card.locator(".env-up").count() == 0,
           card.locator(".env-state").inner_text())
 
+    HOST["status"][NXT] = {"state": "placing", "environment": "mujoco", "op": "place", "progress": {"phase": "restarting the simulator", "try": 2, "of": 6, "step": 4}}
+    HOST["rows"][(NXT, "mujoco")].update(up=False)
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'placing'", 30000)
+    wait(f"!!document.querySelector('[data-card=\"{NXT}\"] .env-progress')")
+    check("while the host service restarts the simulator the card says which step it is at (placing, try n of m)", "restarting the simulator, try 2 of 6" in card.locator(".env-progress").inner_text()
+          and card.locator(".env-state").get_attribute("data-state") == "placing", card.inner_text()[:200])
+    HOST["status"][NXT] = {"state": "up", "environment": "mujoco"}
+    HOST["rows"][(NXT, "mujoco")].update(up=True)
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'up'", 30000)
+    check("... and says nothing of a step once it is up again", card.locator(".env-progress").count() == 0, card.inner_text()[:200])
+
     # a queued run shows the placement it waits for; the placed one its truth (the placement is the navigator server's, copied into the run)
     req = urllib.request.Request(BASE + "/api/v1/goal-runs", data=json.dumps({"goal": {"kind": "point", "params": {"x": 1.0, "y": 1.0}}, "robots": ["fake-1"]}).encode(),
                                  method="POST", headers={"Content-Type": "application/json"})

@@ -74,7 +74,10 @@ A placed goal is a clean run: a fresh simulator process at the start. Placing as
 service (`--host-service URL`, which `outpost-host serve` gives the referee it starts) for `POST
 /place {robot, start, scene?}` and polls its `/status` until the robot is `up` again; the host
 service answers the duck's `/place` of a start other than its dock's with `422 cannot_place`, which
-becomes the `failed` placement.
+becomes the `failed` placement. The wait follows the service's `progress` (its `/status` row:
+phase, try n of m, a `step` that moves with each report): the referee gives up (`place_timeout`)
+only when no new step has come for `PLACE_STALL_S` (one restart's bound and a minute), not after one
+bound for the whole.
 A `scene`, a path or the scene's JSON, is passed to the host service as it is, and once placed the
 runner's own scene (the truth guard's drops, the evaluator's record, the label of the runs) is that
 one. A scene sent by content is named by a checksum of its canonical JSON

@@ -312,7 +312,7 @@ seen = {}
 real_daemon, real_path = drivers.start_daemon, drivers._repo_path
 drivers.start_daemon, drivers._repo_path = spy, lambda *parts: Path("/x").joinpath(*parts)
 job = types.SimpleNamespace(robot="r1", state=tmp / "s", scene=None, installation=types.SimpleNamespace(data=tmp / "data", source=tmp / "i.json"),
-                            entry=types.SimpleNamespace(scene=None))
+                            entry=types.SimpleNamespace(scene=None), report=lambda *a: None)
 for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"), (drivers.Referee(), None)):
     seen.clear()
     os.environ.pop(service.TOKEN_ENV, None)
@@ -664,6 +664,49 @@ written = json.loads((tmp / "refstate" / "scenes" / sid / "scene.json").read_tex
 check("... and its file is the scene as sent, with that id: the folder is the id's", written == scenefile.with_content_id(sc) and sid != "sent-id", written)
 check("a scene file keeps its own id (its folder's)", drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate", str(REPO_SCENE)))
       == ["--scene", "apartment"], drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate", str(REPO_SCENE))))
+
+# placement progress (OPEN-ITEMS W5): while a driver works, /status says what it is doing, so a caller's wait follows progress, not one bound
+class StepDriver(FakeDriver):
+    """A driver that reports its steps through `job.report` and waits at each for the test's word."""
+
+    def __init__(self):
+        super().__init__()
+        self.at = [threading.Event(), threading.Event()]       # set by the driver when it reaches a step
+        self.go = [threading.Event(), threading.Event()]       # set by the test to let it on
+
+    def place(self, job, running, start, scene):
+        job.report("restarting the simulator", 1, 3)
+        self.at[0].set()
+        self.go[0].wait(10)
+        job.report("restarting the simulator", 2, 3)
+        self.at[1].set()
+        self.go[1].wait(10)
+        job.report("starting the gate")
+        return running
+
+
+sdrv = StepDriver()
+ssvc, surl = start(sdrv, FakeReferee())
+call(surl + "/up", {"robot": "r1", "environment": "mujoco"})
+wait(lambda: state(surl).get("state") == "up")
+check("an entry that is up reports no progress", "progress" not in state(surl), state(surl))
+call(surl + "/place", {"robot": "r1", "start": [0, 2.3, 1.57]})
+sdrv.at[0].wait(10)
+first = state(surl).get("progress")
+check("placing says what it is doing: the phase, try n of m, and a step counter", first and first["phase"] == "restarting the simulator" and first["try"] == 1 and first["of"] == 3
+      and isinstance(first["step"], int), state(surl))
+sdrv.go[0].set()
+sdrv.at[1].wait(10)
+second = state(surl).get("progress")
+check("... and the step counter moves with each report, so a waiting caller sees progress", second["try"] == 2 and second["step"] > first["step"], (first, second))
+sdrv.go[1].set()
+wait(lambda: state(surl).get("state") == "up")
+last_seen = state(surl)
+check("... and it is gone when the entry is up again", "progress" not in last_seen and last_seen.get("state") == "up", last_seen)
+call(surl + "/up", {"robot": "r2", "environment": "mujoco"})
+check("`starting` reports progress too (a driver that reports none has none)", "progress" not in state(surl, "r2") or state(surl, "r2")["progress"]["step"] >= 1, state(surl, "r2"))
+wait(lambda: state(surl, "r2").get("state") == "up")
+ssvc.shutdown()
 
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")

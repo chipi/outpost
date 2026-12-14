@@ -155,6 +155,11 @@ class HostService:
             return {"state": "placing", "op": "place"}
         return {"state": "up"}
 
+    def follow(self, robot, stall_s, done, poll=0.3):
+        while not done(self.status(robot)):
+            if HostService.timeout:
+                raise Refused("place_timeout", f"the host service reported no progress on {robot} for {stall_s:g} s")
+
     def wait(self, robot, timeout):
         if HostService.timeout:
             raise Refused("place_timeout", f"the host service was still placing {robot} after {timeout:g} s")
@@ -298,8 +303,9 @@ try:
 
     # --- the host service is slower than the referee waits ---------------------------------------------------------------------------------
     r = runner("timeout")
-    check("the referee waits for a placement longer than the host service's worst case (the duck's stand-up tries and restarts)",
-          navapi.PLACE_S > outpost_host.PLACE_WORST_S, (navapi.PLACE_S, outpost_host.PLACE_WORST_S))
+    check("the referee gives a placement up only when the host service has reported no step for longer than its longest step (one restart of the simulator), "
+          "not after one bound for the whole (the duck's six tries)", navapi.PLACE_STALL_S > outpost_host.RESTART_S and navapi.PLACE_STALL_S < outpost_host.PLACE_WORST_S,
+          (navapi.PLACE_STALL_S, outpost_host.RESTART_S, outpost_host.PLACE_WORST_S))
     pid0 = r.proc.pid
     HostService.timeout = True
     r.call("runner.place", {"start_pose": START})

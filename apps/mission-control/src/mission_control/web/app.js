@@ -444,18 +444,21 @@ function followEnvironment(id) {
   S.envWatch[id] = setInterval(async () => {
     try { await refreshRobot(id); } catch (e) { /* the next read will do */ }
     const r = S.robots.find((x) => x.id === id);
-    if (!r || r.environment_state !== "starting" || Date.now() > until) { clearInterval(S.envWatch[id]); delete S.envWatch[id]; }
+    if (!r || !["starting", "placing"].includes(r.environment_state) || Date.now() > until) { clearInterval(S.envWatch[id]); delete S.envWatch[id]; }
   }, 2000);
 }
+// What the host service says it is doing while it brings the environment up or restarts the simulator: "restarting the simulator, try 2 of 6".
+const progressText = (p) => p.phase + (p.try ? `, try ${p.try} of ${p.of}` : "");
 function environmentRow(r) {
   if (!r.environments) return null;
   const state = r.environment_state, canUp = state === "down" || state === "failed";
-  if (state === "starting") followEnvironment(r.id);
+  if (state === "starting" || state === "placing") followEnvironment(r.id);
   return h("div", { class: "envrow", "data-env-for": r.id },
     h("label", { class: "inline", for: "env-" + r.id }, "Environment"),
     h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "The environment of " + r.id, value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
       r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, e))),
     h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
+    r.environment_progress ? h("span", { class: "env-progress", title: "What its host service is doing now" }, progressText(r.environment_progress)) : null,
     canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true)) }, "Bring up") : null);
 }
 function robotCard(r) {
@@ -793,6 +796,9 @@ $("rp-picker").addEventListener("change", (ev) => { location.hash = hashOf(ev.ta
 window.addEventListener("hashchange", () => { retryBody(); renderRobotPage(); });
 // every 5 s: the age texts, and the robot's own view again, so what only that view carries (the battery rule's verdict, the lock) is not older than that
 setInterval(() => { const id = routeId(); if (id) { renderRobotPage(); refreshRobot(id).catch(() => {}); } }, 5000);
+// every 3 s, a robot that has environments is read again: its host service restarts the simulator for a placed goal while the robot stays online, which no state
+// event says, and the card shows the step it is at (`environment_progress`)
+setInterval(() => { if (document.visibilityState === "visible") for (const r of S.robots) if (r.environments) refreshRobot(r.id).catch(() => {}); }, 3000);
 
 for (const b of document.querySelectorAll(".tabs .tab")) b.addEventListener("click", () => goTab(b.dataset.tab));
 

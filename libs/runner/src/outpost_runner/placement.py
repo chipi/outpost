@@ -68,13 +68,24 @@ class HostService:
     def status(self, robot: str) -> dict:
         return (self._call("/status").get("robots") or {}).get(robot) or {"state": "down"}
 
-    def wait(self, robot: str, timeout: float, poll=POLL_S, sleep=time.sleep, clock=time.monotonic) -> dict:
-        """The robot's status once the service is done placing it: `up`, or `failed` with its reason. Raises Refused `place_timeout` when it is not."""
-        end = clock() + timeout
+    def follow(self, robot: str, stall_s: float, done, poll=POLL_S, sleep=time.sleep, clock=time.monotonic) -> dict:
+        """The robot's status once `done(status)`. The bound is per step, not for the whole: the service says what it is doing (`progress`, with a `step` that moves
+        with each report), and the wait is given up only when `stall_s` passes with no new step (`place_timeout`, naming the step it stood at). A service that reports
+        no progress is waited for `stall_s` from the start."""
+        seen, since = None, clock()
         while True:
             st = self.status(robot)
-            if st.get("state") != "placing" and not st.get("op"):
+            if done(st):
                 return st
-            if clock() > end:
-                raise Refused("place_timeout", f"the host service was still placing {robot} after {timeout:g} s")
+            progress = st.get("progress") or {}
+            if progress.get("step") != seen:
+                seen, since = progress.get("step"), clock()
+            if clock() - since > stall_s:
+                at = f" at its step {progress['step']}: {progress.get('phase')}" + (f", try {progress['try']} of {progress['of']}" if "try" in progress else "") if progress else ""
+                raise Refused("place_timeout", f"the host service reported no progress on {robot} for {stall_s:g} s{at}")
             sleep(poll)
+
+    def wait(self, robot: str, timeout: float, poll=POLL_S, sleep=time.sleep, clock=time.monotonic) -> dict:
+        """The robot's status once the service is done placing it: `up`, or `failed` with its reason. `timeout` is the stall bound of `follow`. Raises Refused
+        `place_timeout` when the service stops reporting progress for that long."""
+        return self.follow(robot, timeout, lambda st: st.get("state") != "placing" and not st.get("op"), poll, sleep, clock)

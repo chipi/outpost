@@ -209,7 +209,8 @@ class MissionControl:
             return {}
         rows = self.environments.listing(rt.cfg.id)
         chosen = next((r for r in rows if r["chosen"]), None)
-        return {"environment": chosen and chosen["environment"], "environment_state": chosen and chosen["state"], "environments": [r["environment"] for r in rows]}
+        return {"environment": chosen and chosen["environment"], "environment_state": chosen and chosen["state"], "environments": [r["environment"] for r in rows],
+                **({"environment_progress": chosen["progress"]} if chosen and chosen.get("progress") else {})}
 
     # --- environments (ADR-0040 decisions 4 and 11): a robot, then one of its environments, brought up by its host service ---------------------------------
 

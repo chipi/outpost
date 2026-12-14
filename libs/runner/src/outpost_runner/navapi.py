@@ -73,7 +73,7 @@ def unchecked(has_truth: bool, guardrails: list) -> list:
 
 
 STARTED_S = 60.0         # the navigator API answers within this, or the runner gives up
-PLACE_S = outpost_host.PLACE_WORST_S + 60.0     # longer than the host service's worst case (the duck: STAND_TRIES restarts and lab-gate), or it reports progress the referee has given up on
+PLACE_STALL_S = outpost_host.RESTART_S + 60.0   # how long the host service may go without a step of its work: longer than one restart of the simulator, its longest step (the wait is per step, not for the whole)
 TRUTH_S = 10.0           # the truth answers within this once the restart has settled
 WATCH_S = 0.2            # how often a goal's run is copied and its state asked
 ROUTE_EVERY = 40         # truth samples between two looks at the navigator's connections (2 s at 20 Hz)
@@ -518,7 +518,7 @@ class NavRunner:
                 return end("failed", exc.code, f"{exc.code}: {exc.message}")
             self._calibration_stop()
             self._stop_navigator()
-            st = self.host_service.wait(self.robot_name, PLACE_S)
+            st = self.host_service.wait(self.robot_name, PLACE_STALL_S)
             if st.get("state") != "up":
                 return end("failed", "place_failed", f"place_failed: the host service ended {self.robot_name} {st.get('state')}: {st.get('reason')}; "
                                                       f"the navigator stays stopped until the robot is placed or brought up again")
@@ -541,11 +541,7 @@ class NavRunner:
 
     def _service_idle(self) -> None:
         """A place the service is still working on (the referee gave up on it) is waited for before another is asked: it would be refused `busy`."""
-        end = time.monotonic() + PLACE_S
-        while self.host_service.status(self.robot_name).get("op") == "place":
-            if time.monotonic() > end:
-                raise PlaceRefused("place_timeout", f"the host service is still placing {self.robot_name} from an earlier request")
-            time.sleep(0.3)
+        self.host_service.follow(self.robot_name, PLACE_STALL_S, lambda st: st.get("op") != "place", 0.3)
 
     def _restart_after_timeout(self) -> str:
         """The placement ran out of time with the navigator stopped: it is started again, so the robot is not left without one; what that

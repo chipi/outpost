@@ -20,7 +20,7 @@ Routes, JSON over HTTP:
 | POST | `/up` | `{robot, environment, scene?, profile_version?, referee?}` | 202 `{state: starting}`; poll `/status` |
 | POST | `/down` | `{robot, force?}` | 202; 409 `goal_running` unless `force` |
 | POST | `/place` | `{robot, start?, scene?, force?}` | 202 `{state: placing}`; 409 as `/down`; 422 `cannot_place` |
-| GET | `/status` | | `{robots: {R: {state: down/starting/up/placing/failed, reason?, environment?, op?}}, lock}` |
+| GET | `/status` | | `{robots: {R: {state: down/starting/up/placing/failed, reason?, environment?, op?, progress?}}, lock}` |
 
 - **Reach.** Loopback by default. Bound beyond it, the service refuses to start without
   `OUTPOST_HOST_TOKEN`, and `up`, `down` and `place` need `Authorization: Bearer <token>`.
@@ -58,6 +58,14 @@ Routes, JSON over HTTP:
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
   `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
   cannot_place`; the dock's own pose, or a scene alone, restarts the simulator there.
+- **Progress.** While `up` or `place` works, the robot's `/status` row has `progress`: `{phase,
+  try?, of?, step}`, what the driver last told (`Job.report`: the duck's `restarting the
+  simulator`, try n of 6, `checking that the duck stands at its dock`, `starting lab-gate`; the
+  LEGO robots' gate program and connector; the referee). `step` moves with every report. A caller's
+  wait is per step: the referee gives a placement up only when `step` has not moved for
+  `navapi.PLACE_STALL_S` (a restart's own bound, 420 s, and a minute), not after one bound for the
+  whole; a service that reports nothing is waited for that bound from the start. Mission Control
+  shows the step on the robot's card.
 - **Lock.** Every `up`, `down` and `place` takes the per-machine simulator lock
   (`outpost_host.lock`), as does the library's `reset` and `down`. A person's or an agent's job
   takes it with `outpost-host lock -- COMMAND` and is recognised by `OUTPOST_SIM_LOCK_HELD`: it does

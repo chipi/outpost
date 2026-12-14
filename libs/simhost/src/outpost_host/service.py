@@ -70,6 +70,13 @@ class Job:
     scene: Path | str | None = None     # the scene file (a path), or a simulator's own scene name
     spawn: tuple | None = None
     profile_version: int | None = None
+    progress: object = field(default=None, repr=False, compare=False)       # set by the service: where a step of the work is told (`report`)
+
+    def report(self, phase: str, n: int | None = None, of: int | None = None) -> None:
+        """The driver says what it is doing now (`phase`, and `n` of `of` when it tries again): `/status` gives it while the work goes on, and a caller that waits
+        follows it (its stall bound is per step, not for the whole). A driver that reports nothing is waited for by the caller's own bound."""
+        if self.progress is not None:
+            self.progress(phase, n, of)
 
 
 @dataclass
@@ -92,6 +99,8 @@ class Slot:
     running: Running | None = None
     referee: str | None = None          # host:port of the robot's referee, when one was started
     cancel: bool = False                # a `down` with force while starting: the bring-up ends down, not up
+    progress: dict | None = None        # the step the driver told last (`Job.report`) while `up` or `place` works: {phase, try?, of?, step}
+    steps: int = 0                      # how many it has told: `progress.step`, which moves with every report
 
 
 def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
@@ -247,6 +256,8 @@ class Service:
                     row["environment"] = s.environment
                 if s.op:
                     row["op"] = s.op
+                    if s.progress and s.op in ("up", "place"):
+                        row["progress"] = dict(s.progress)
                 robots[name] = row
         return {"robots": robots, "lock": lock.status()}
 
@@ -277,7 +288,7 @@ class Service:
                 raise Refused(409, "up_elsewhere", f"{robot} is up in {slot.environment!r}: take it down first")
             job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
-            slot.cancel = False
+            slot.cancel, slot.progress, job.progress = False, None, self._reporter(slot)
         self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None and env != "real")      # no navigator of ours on a real robot
         return 202, {"state": "starting"}
 
@@ -315,7 +326,8 @@ class Service:
             if why:
                 raise Refused(422, "cannot_place", why)
             self._refuse_running(slot, force, "place it")
-            slot.state, slot.reason, slot.op = "placing", None, "place"
+            slot.state, slot.reason, slot.op, slot.progress = "placing", None, "place", None
+            slot.job.progress = self._reporter(slot)
         self._spawn(self._do_place, slot, start, scene)
         return 202, {"state": "placing"}
 
@@ -329,6 +341,13 @@ class Service:
         t = threading.Thread(target=fn, args=args, name=f"outpost-host-{fn.__name__}")
         self._threads.append(t)
         t.start()
+
+    def _reporter(self, slot: Slot):
+        def report(phase: str, n: int | None = None, of: int | None = None) -> None:
+            with self._mutex:
+                slot.steps += 1
+                slot.progress = {"phase": phase, **({"try": n, "of": of} if n is not None else {}), "step": slot.steps}
+        return report
 
     def _record_up(self, slot: Slot) -> None:
         """What a later service needs to adopt this entry as up: its environment, its referee, and what `up` was asked for. No secret: the driver's own record
@@ -469,7 +488,8 @@ class Service:
             if up and running is not None and programs and not gone and not (taken and taken.state != "down"):
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
                 with self._mutex:
-                    self.slots[e.robot] = Slot("up", None, e.environment, None, job, running, up.get("referee"))
+                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"))
+                job.progress = self._reporter(slot)
                 self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service")
                 continue
             slot = Slot("down", None, e.environment, None, job, running)

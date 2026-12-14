@@ -177,7 +177,9 @@ class Mujoco:
     def up(self, job: Job) -> Running:
         host = self._host(job, _scene_file(job, job.scene), job.spawn)
         try:
+            job.report("starting the gate program and the connector")
             K.reset(host)
+            job.report("measuring the wheel geometry")
             return self._running(host, job)
         except BaseException:
             self.down(job, Running({}, host=host))
@@ -196,7 +198,9 @@ class Mujoco:
     def place(self, job: Job, running: Running, start, scene) -> Running:
         sc = _scene_file(job, scene) if scene is not None else running.host.scene
         host = self._host(job, sc, start or running.host.start, running)
+        job.report("restarting the gate program and the connector at the start")
         K.reset(host)
+        job.report("measuring the wheel geometry")
         return self._running(host, job)
 
     def down(self, job: Job, running: Running | None) -> None:
@@ -258,10 +262,12 @@ class Pollen:
         the duck does not have. An entry with no spawn names no dock to compare with: one restart. A duck that does not stand straight in STAND_TRIES restarts fails the up."""
         dock = job.entry.spawn
         seen = None
-        for _ in range(STAND_TRIES):
+        for n in range(1, STAND_TRIES + 1):
+            job.report("restarting the simulator", n, STAND_TRIES)
             K.reset(host, *([arg] if arg else []))
             if dock is None:
                 return
+            job.report("checking that the duck stands at its dock", n, STAND_TRIES)
             seen = self._pose(host)
             if all(abs(a - b) <= t for a, b, t in zip(seen[:2], dock[:2], STAND_TOL[:2])) and abs(math.remainder(seen[2] - dock[2], math.tau)) <= STAND_TOL[2]:
                 return
@@ -277,6 +283,7 @@ class Pollen:
                 arg = str(K.world(host, _duck_scene(Path(arg)), job.state / "scenarios"))
             self._stand_up(job, host, arg)
             job.state.mkdir(parents=True, exist_ok=True)
+            job.report("starting lab-gate")
             gate = K.require_socket(host, "gate")
             gate.unlink(missing_ok=True)
             names = _takeover_file(job)
@@ -375,6 +382,7 @@ class Referee:
             raise RuntimeError(f"{inst.source}: the installation names no `data` folder, where the referee writes its runs")
         program = _repo_path("libs", "runner", ".venv", "bin", "lab-nav-server")
         address = f"127.0.0.1:{free_port()}"
+        job.report("starting the referee")
         proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--data", str(inst.data),
                              "--out", str(job.state / "nav"), *self._scene_args(job)]
                             + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
