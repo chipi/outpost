@@ -40,12 +40,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from outpost_host import lock
+from outpost_host.simulator import command_of
 
 DEFAULT_BIND = "127.0.0.1:8050"
 TOKEN_ENV = "OUTPOST_HOST_TOKEN"
 MAX_BODY = 16 << 20           # a scene by content
 LOCK_WAIT_S = 120.0           # a cleanup waits this long for the machine lock, then stops its own processes anyway
 STATES = ("down", "starting", "up", "placing", "failed")
+RECORD = "up.json"              # in an entry's folder: written when its bring-up is done, so a service that starts later finds the entry up (adopt)
+REFEREE_PROGRAM = "lab-nav-server"      # what the referee's command line names; its pid file is `lab-nav-server.pid` in the entry's folder
 
 
 class Refused(Exception):
@@ -327,11 +330,28 @@ class Service:
         self._threads.append(t)
         t.start()
 
+    def _record_up(self, slot: Slot) -> None:
+        """What a later service needs to adopt this entry as up: its environment, its referee, and what `up` was asked for. No secret: the driver's own record
+        (the host's description, the truth token) is another file, with mode 0600."""
+        job = slot.job
+        scene = job.scene if isinstance(job.scene, (str, Path)) else str(job.state / "scene.json") if job.scene is not None else None
+        try:
+            job.state.mkdir(parents=True, exist_ok=True)
+            (job.state / RECORD).write_text(json.dumps({"environment": slot.environment, "referee": slot.referee, "scene": None if scene is None else str(scene),
+                                                        "profile_version": job.profile_version}))
+        except OSError as exc:
+            self.say(f"outpost-host: {job.robot}: the record that lets a restarted service adopt it could not be written: {exc}")
+
+    @staticmethod
+    def _forget(job: Job) -> None:
+        (job.state / RECORD).unlink(missing_ok=True)
+
     def _failed(self, slot: Slot, exc: BaseException, keep: bool = False) -> None:
         with self._mutex:
             slot.state, slot.reason, slot.op = "failed", f"{type(exc).__name__}: {exc}"[:1500], None
             if not keep:
                 slot.running, slot.referee = None, None
+                self._forget(slot.job)
         self.say(f"outpost-host: {slot.job.robot} failed: {slot.reason}")
 
     def _cleanup(self, slot: Slot, driver) -> None:
@@ -373,12 +393,14 @@ class Service:
             if isinstance(exc, _Cancelled) or slot.cancel:
                 with self._mutex:
                     slot.state, slot.reason, slot.op, slot.running, slot.referee, slot.cancel = "down", None, None, None, None, False
+                self._forget(job)
                 self.say(f"outpost-host: {job.robot} start cancelled")
             else:
                 self._failed(slot, exc)
             return
         with self._mutex:
             slot.referee, slot.state, slot.op = address, "up", None
+        self._record_up(slot)
         self.say(f"outpost-host: {job.robot} is up in {job.environment}")
 
     def _do_place(self, slot: Slot, start, scene) -> None:
@@ -399,6 +421,62 @@ class Service:
         finally:
             with self._mutex:
                 slot.state, slot.reason, slot.op, slot.running, slot.referee = "down", None, None, None, None
+            self._forget(slot.job)
+
+    # -- what an earlier service left ---------------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _alive(pid_file: Path, name: str) -> bool:
+        """Whether the pid file's process is still `name`: it is there and its command line names the program (a pid can be reused; nothing is signalled here)."""
+        try:
+            pid = int(pid_file.read_text().strip() or 0)
+        except (OSError, ValueError):
+            return False
+        cmd = command_of(pid)
+        return bool(cmd) and name in cmd and "<defunct>" not in cmd
+
+    def adopt(self) -> None:
+        """Find what an earlier service left running, by the pid files of this machine's entries (call it once, before serving). An entry that was up, with every
+        one of its programs still the program its pid file names, is adopted: state `up`, its addresses and referee restored from the records, so it is taken
+        down or placed as if this service had started it. Anything else that an earlier service left, a half-started entry or an up one with a program gone, is
+        stopped: this service never leaves a process behind. A pid file whose process is not its program is never signalled (`simulator.terminate` checks
+        the command line) and its record goes."""
+        for e in self.entries():
+            driver = self.drivers.get(e.environment)
+            restore = getattr(driver, "restore", None)
+            try:
+                state = self._state_dir(e)
+            except Refused:
+                continue
+            if restore is None or not ((state / RECORD).exists() or (state / "host.json").exists()):
+                continue
+            job = Job(e.robot, e.environment, e, self.inst, state, None, tuple(e.spawn) if e.spawn else None, None)
+            try:
+                up = json.loads((state / RECORD).read_text()) if (state / RECORD).exists() else None
+            except (OSError, ValueError):
+                up = None
+            try:
+                running = restore(job)
+            except Exception as exc:        # a record that cannot be read: what its pid files name is still stopped below
+                self.say(f"outpost-host: {e.robot}: the record of what an earlier service started cannot be read ({type(exc).__name__}: {exc})")
+                running = None
+            programs = list(driver.programs(job, running)) if running is not None else []
+            if up and up.get("referee"):
+                programs.append((state / "lab-nav-server.pid", REFEREE_PROGRAM))
+            gone = [name for pid_file, name in programs if not self._alive(pid_file, name)]
+            with self._mutex:
+                taken = self.slots.get(e.robot)
+            if up and running is not None and programs and not gone and not (taken and taken.state != "down"):
+                job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
+                with self._mutex:
+                    self.slots[e.robot] = Slot("up", None, e.environment, None, job, running, up.get("referee"))
+                self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service")
+                continue
+            slot = Slot("down", None, e.environment, None, job, running)
+            self._cleanup_locked(slot, driver, "adopt (cleanup)")
+            self._forget(job)
+            self.say(f"outpost-host: stopped what an earlier service left of {e.robot} in {e.environment}"
+                     + (f" (gone already: {', '.join(gone)})" if up and gone else "" if up else " (it was still starting)"))
 
     # -- the HTTP server ------------------------------------------------------------------------------------------------------------------------
 
@@ -497,4 +575,5 @@ class Service:
         for slot in list(self.slots.values()):
             if slot.state in ("up", "failed", "placing", "starting") and slot.job is not None:
                 self._cleanup_locked(slot, self.drivers[slot.environment], "down")
+                self._forget(slot.job)
                 slot.state, slot.running, slot.referee, slot.op, slot.cancel = "down", None, None, None, False

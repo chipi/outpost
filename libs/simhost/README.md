@@ -60,6 +60,15 @@ Routes, JSON over HTTP:
   not wait for itself. The file is `$OUTPOST_SIM_LOCK`, else
   `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`.
 - **Shutdown.** On SIGTERM or Ctrl-C the service takes down what it brought up.
+- **Adoption.** A service that died hard (SIGKILL, a crash) leaves its entries' programs running.
+  The next `serve` looks at each entry's folder before it answers: `host.json` (the driver's, with
+  the host's description and the truth token, mode 0600, written before the programs start) and
+  `up.json` (the service's, written when the entry is up) say what was started, and the pid files
+  where it is. An entry that was up, with every program still the program its pid file names
+  (the command line is checked, a pid can be reused), is **adopted**: state `up`, addresses and
+  referee restored, taken down or placed as any other. Anything else it left, a half-started entry
+  or an up one with a program gone, is **stopped**; a pid file whose process is not its program is
+  never signalled, and its record goes. Both are said in the service's log.
 
 ## The command line
 

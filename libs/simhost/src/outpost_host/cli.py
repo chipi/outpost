@@ -153,6 +153,7 @@ def serve(a) -> int:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
+    svc.adopt()         # what an earlier service left running: adopted if it was up, stopped if not (ADR-0040 decision 11), before this one answers
     threading.Thread(target=svc.serve, daemon=True).start()
     while svc.server is None and not stop.is_set():
         stop.wait(0.05)

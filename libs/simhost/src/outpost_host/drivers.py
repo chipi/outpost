@@ -64,6 +64,24 @@ def stop_daemon(state: Path, name: str, wait_s: float = 20.0) -> None:
     terminate(state / f"{name}.pid", name, wait_s)
 
 
+RECORD = "host.json"      # in the entry's folder: the simulator host's own description and the truth token, with mode 0600; a service that starts later reads it (service.adopt)
+
+
+def write_record(job: Job, host) -> None:
+    """The host's description, kept beside its pid files from before its programs start: a service that died in the middle of an `up` leaves a record that says how
+    to stop what it started, and one that died while the entry was up, how to adopt it."""
+    job.state.mkdir(parents=True, exist_ok=True)
+    fd = os.open(job.state / RECORD, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"host": host.as_json(), "truth_token": getattr(host, "truth_token", None)}, f)
+
+
+def read_record(job: Job):
+    """The host of the entry's record, as `parse` reads it, and its token; ValueError or OSError when there is none or it is not readable."""
+    rec = json.loads((job.state / RECORD).read_text())
+    return H.parse(rec["host"], job.state / HOST_SOURCE), rec.get("truth_token")
+
+
 def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
     """The scene a driver drives in: the one given (by content: written under the entry's folder; or a path), else the entry's."""
     if isinstance(scene, dict):
@@ -130,7 +148,9 @@ class Mujoco:
         if not Path(scene).is_file():
             raise Refused(404, "no_such_scene", f"{scene} is not a file")
         if running is not None:
-            return dataclasses.replace(running.host, scene=Path(scene), start=tuple(start))
+            host = dataclasses.replace(running.host, scene=Path(scene), start=tuple(start))
+            write_record(job, host)
+            return host
         gate, truth, page = free_port(), free_port(), free_port()
         d = {"host": H.VERSION, "kind": "mujoco", "robot": job.robot, "state": str(job.state), "gate_program": self._gate_program(job),
              "gate": f"127.0.0.1:{gate}", "truth_port": truth, "project": str(_repo_path("robots", "nxt-shooterbot")), "scene": str(scene),
@@ -140,10 +160,15 @@ class Mujoco:
         names = _takeover_file(job)
         if names is not None:
             d["takeover_names"] = str(names)
-        return dataclasses.replace(H.parse(d, job.state / HOST_SOURCE), truth_token=secrets.token_urlsafe(24))      # one per `up`; a place keeps it (the referee holds it)
+        host = dataclasses.replace(H.parse(d, job.state / HOST_SOURCE), truth_token=secrets.token_urlsafe(24))      # one per `up`; a place keeps it (the referee holds it)
+        write_record(job, host)
+        return host
 
-    def _running(self, host) -> Running:
-        host = mujoco.with_geometry(host)
+    def _running(self, host, job: Job | None = None) -> Running:
+        """`job` given: the simulator is asked for the wheel geometry (it is up) and the record is written again with it, so a restore needs no simulator."""
+        if job is not None:
+            host = mujoco.with_geometry(host)
+            write_record(job, host)
         host.state.mkdir(parents=True, exist_ok=True)
         ghost = host.gate.rpartition(":")[0]
         socks = {k: str(v) for k, v in host.connector_sockets.items()}
@@ -153,20 +178,31 @@ class Mujoco:
         host = self._host(job, _scene_file(job, job.scene), job.spawn)
         try:
             K.reset(host)
-            return self._running(host)
+            return self._running(host, job)
         except BaseException:
-            K.down(host)
+            self.down(job, Running({}, host=host))
             raise
+
+    def restore(self, job: Job) -> Running:
+        """The entry's Running as an earlier service left it (its record), with nothing asked of the simulator: the host's description has the measured geometry."""
+        host, token = read_record(job)
+        return self._running(dataclasses.replace(host, truth_token=token))
+
+    def programs(self, job: Job, running: Running) -> list:
+        """(pid file, what its command line names) of what `up` started: the gate program and, with a connector block, lego-connect."""
+        host = running.host
+        return [(host.state / f"{host.gate_program}.pid", host.program.name)] + ([(host.state / "lego-connect.pid", "lego-connect")] if host.connector else [])
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         sc = _scene_file(job, scene) if scene is not None else running.host.scene
         host = self._host(job, sc, start or running.host.start, running)
         K.reset(host)
-        return self._running(host)
+        return self._running(host, job)
 
     def down(self, job: Job, running: Running | None) -> None:
-        if running is not None:
+        if running is not None and running.host is not None:
             K.down(running.host)
+            (job.state / RECORD).unlink(missing_ok=True)
 
     def refuses_place(self, job: Job, start) -> str | None:
         return None
@@ -204,7 +240,9 @@ class Pollen:
         d = {"host": H.VERSION, "kind": "pollen-duck-sim", "robot": DUCK_SIM_ROBOT,
              "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
              "state": str(job.state / "sim"), "truth_port": truth_port or free_port(), "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}
-        return H.parse(d, job.state / HOST_SOURCE)
+        host = H.parse(d, job.state / HOST_SOURCE)
+        write_record(job, host)
+        return host
 
     def _pose(self, host) -> tuple:
         """The duck's truth now (x, y, yaw), read from its body server."""
@@ -253,8 +291,20 @@ class Pollen:
         except BaseException:
             self.down(job, Running({}, host=host))
             raise
-        truth = K.truth_address(host)
+        return self._running(host)
+
+    def _running(self, host) -> Running:
+        gate, truth = K.require_socket(host, "gate"), K.truth_address(host)
         return Running({"gate": str(gate), "truth": f"{truth[0]}:{truth[1]}"}, host.as_json(), gate, host)
+
+    def restore(self, job: Job) -> Running:
+        return self._running(read_record(job)[0])
+
+    def programs(self, job: Job, running: Running) -> list:
+        """What `up` started: lab-gate, mapd, and duck-sim's body server and robotd (named as duck-sim itself checks them before it stops them)."""
+        host = running.host
+        return [(job.state / "lab-gate.pid", "lab-gate"), (host.state / "mapd.pid", "mapd"), (host.state / "body.pid", f"body_server --port {host.truth_port}"),
+                (host.state / f"{host.robot}.pid", f"{host.state}/{host.robot}.sock")]
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         why = self.refuses_place(job, start)
@@ -268,6 +318,7 @@ class Pollen:
         stop_daemon(job.state, "lab-gate")
         if running is not None and running.host is not None:
             K.down(running.host)
+            (job.state / RECORD).unlink(missing_ok=True)
 
     def refuses_place(self, job: Job, start) -> str | None:
         """ADR-0040 decision 3: a start other than the dock's is refused. The dock is the entry's `spawn`; the pose a start is compared with it by is the
