@@ -764,3 +764,107 @@ amendment 4, proposed, for the operator.
   service's state. The sim_duck STOP failure itself was **not reproduced**: a failed place (a duck
   that did not stand) leaves an entry with no addresses, which would read the same, and is
   OPEN-ITEMS W7's.
+
+## W6 as built (2026-12-14)
+
+The challenge course for the NXT and the EV3 (OPEN-ITEMS W6). What changes a decision is in
+ADR-0040 amendment 5, proposed, for the operator.
+
+**Why they could not run it.** `lab-challenge 1` for `nxt-shooterbot`, on the tree at `c6a33e19`
+and a scratch installation (own state folder, own port, under `outpost-host lock`), failed one
+step at a time; each was cleared before the next showed. The text is what the run printed.
+
+1. *No navigator for a course.* The registrations name no `payload`: `robots.navigator_command`
+   refuses ("has no navigator API (its registration names no payload)"), and
+   `test_no_navigator.py` pinned it ("it takes no course"). This one the test showed, not a run:
+   the later steps were reached with the registration already changed.
+2. *Scene framing.* The entry's `spawn` is the apartment's (0, 2.3), where a challenge's scene,
+   framed with the robot at its origin, has a wall: nxt-web exited with "the start pose (0.0, 2.3)
+   is inside a box or outside the bounds".
+3. *No world file.* `outpost_host.world` for the `mujoco` kind refused a scene built in memory:
+   "'ch1-s1' has no file".
+4. *The profile.* The evaluator reads `footprint.overhead_clear_m`; the NXT's and the EV3's
+   profiles name none (`AttributeError: overhead_clear_m`). Their `footprint.radius_m` and
+   `lethal_m` are not in the way: a seed's corridor, 0.7 to 0.9 m, is wider than the NXT's
+   0.14 m ring twice over, and its path is found.
+5. *The scene file.* A challenge's scene names no `rooms`, which `scenefile.from_dict` requires
+   for the conversion to the robot's map ("no rooms").
+6. *The gate program's truth.* nxt-web's and the EV3's truth port answered a pose and no height,
+   and the reader gave 0: the evaluator ended every run as "fall at 0.004 s: trunk 0.000 m above
+   its floor, below 0.02 m".
+7. *The lease.* A LEGO robot's socket is its gate's: "the lease ended: no_lease", the navigator
+   having been started with no client name.
+
+Not observed, because step 2 to 7 came first: the truth port's `401` without its token, which
+amendment 4 made the course's problem (amendment 5's route). The Gate C text above ("no depth
+camera") was not a cause: a LEGO robot's range sensor is on the `depth` socket the course passes.
+
+**What changed.** The truth route (`POST /truth-token`, `Session._claim`); a scene by content
+carries its `start`; `outpost_host.world` for a scene with no file is the host's own file; the
+evaluator's overhead limit is the profile's, else the robot's `footprint.height_m` (**for the
+operator**: the profiles' decision); the map conversion reads the scene as `{rooms: []}` plus its
+own; the truth port serves `z`; the registrations name `navcore.generic_payload`, which is the
+course's navigator for a robot with no live map, given the seed's scene as its prior map
+(`scene_map_args`, the referee's `map_mode: scene` conversion) and the pose it stands at on it,
+and which refuses to start without one (`lab-go` on the NXT: refused, exit 3, the reason in
+`payload.log`, not run blind on the free box; `lab-explore` and `lab-eval` start the same payload
+with no map, so the same refusal, not run); the navigator takes the lease as `lab-challenge`.
+
+Tests: `test_service.py` (the route; 126 checks in all), `test_adopt.py`,
+`test_hostsession_token.py`, `test_remote_contract.py` (the navigator's environment and arguments
+with the token held), `test_course_scene_map.py`, `test_generic_payload.py`, `test_simhost.py` (a
+truth with no `z` is an error), `test_mj_world.py` (the height), `test_registration.py` and
+`test_no_navigator.py` (the expectation that the NXT takes no course, which this item removes).
+
+**Gate C for the LEGO robots: the course on five seeds.** `lab-challenge 1` and `lab-challenge 4`,
+seeds 1 to 5, `nxt-shooterbot` and `ev3-base` on MuJoCo, at `2c61bc83` (a clean tree), each batch
+its own host service and state folder. Each cell is the end by truth, the distance to the goal in
+m, then the least clearance to a wall in m (as the duck's table above).
+
+| Seed | NXT ch 1 | NXT ch 4 | EV3 ch 1 | EV3 ch 4 |
+| --- | --- | --- | --- | --- |
+| 1 | reached 0.071 / 0.304 | reached 0.132 / 0.299 | reached 0.141 / 0.304 | reached 0.018 / 0.263 |
+| 2 | reached 0.128 / 0.337 | reached 0.080 / 0.292 | reached 0.050 / 0.339 | reached 0.057 / 0.273 |
+| 3 | reached 0.081 / 0.343 | reached 0.079 / 0.264 | reached 0.045 / 0.340 | reached 0.032 / 0.306 |
+| 4 | reached 0.081 / 0.328 | reached 0.241 / 0.374 | reached 0.004 / 0.328 | reached 0.046 / 0.280 |
+| 5 | reached 0.100 / 0.317 | reached 0.293 / 0.332 | reached 0.036 / 0.317 | reached 0.026 / 0.248 |
+
+20 of 20 passed (0.7 to 1.1 min a batch of five, the simulator restarted per seed). The
+profiles' `evaluator.reached_m` is 0.30 for both robots. Each run's navigator held 0 connections
+to the truth port (`payload_truth_connections.max`, 4 to 7 checks a run), and the truth copy had
+no unpaired tick. The two largest errors, the NXT's on challenge 4 seeds 4 and 5 (0.241 m and
+0.293 m, 7 mm inside the radius), are among the longest detours (a box across the way, 2 to 3 m
+to go): the NXT navigator test's note (`test_nxt_navigator_sim.py`) and the profile's
+`evaluator.measured` (0.07 to 0.26 m in 60 runs) name the cause, the dead-reckoned heading of a
+skid-steer drifting with every turn of a longer detour; it was not measured again here. The same
+seeds, run before the commit on the working tree, ended at: NXT ch 1 seed 1 0.126, ch 4 seed 4
+0.191, seed 5 0.203. So the simulator does not repeat a seed to better than about 0.1 m, and a
+pass at 0.293 m is a pass by 7 mm that another start of the same seed could miss.
+
+**The duck's course, unchanged.** Challenges 1 and 4, seeds 1 and 2, `--depth-impairment 1`,
+the duck on Pollen's simulator (`/work/pollen`, the pins' commits), the scratch installation as
+above, load 6.6 at the start of the first batch and 6.1 of the second (it reached 9.9 during the
+first): challenge 1 (the working tree before it was committed as `2c61bc83`; they differ only in
+`navcore/generic_payload.py`, which the duck does not run) seed 1 reached 0.089 / 0.278, seed 2
+reached 0.163 / 0.275; challenge 4 at `2c61bc83` seed 1 reached 0.104 / 0.305, seed 2 reached
+0.098 / 0.193. The duck's table above (after, W5's tree) has 0.082 / 0.273, 0.099 / 0.249,
+0.143 / 0.281 and 0.107 / 0.200: both seeds of both courses pass, within the 0.25 m reached
+radius, and the differences are the duck's gait, as that table says. Compared against that
+table, not run again at `c6a33e19`.
+
+**Before.** None for this course: at `0bdac141` the registrations of both robots are what they
+are at `c6a33e19` (no `payload`: `git show 0bdac141:robots/nxt-shooterbot/registration.json`),
+`remote.py` calls `robots.navigator_command("PAYLOAD")` the same way, and the evaluator reads
+`footprint.overhead_clear_m` the same way (`git show`), so it stops at the first of the steps
+above; and there was no host service to bring a LEGO robot up for it. It was not run there (a
+worktree with its own syncs and meshes would have shown the same first line). The comparison
+that stands is the LEGO goal set above (the same five goals, 0bdac141 against this tree: the
+same four reached and the same refusal), which this course does not replace.
+
+**Not covered.** Challenges 21 (goals in turn) to 31 on the LEGO robots: 22 and 23 explore,
+which the payload refuses (no live map), 21 was not run, 24 to 31 draw their seeds by the duck's
+footprint (ADR-0040 amendment 5). Challenges 2, 3 and 5 to 20 were not run on the LEGO robots:
+only 1 and 4, the duck's Gate C pair. A real LEGO robot: nothing here moves one. The duck on
+`c6a33e19` for a same-session before and after. The `lab-explore` and `lab-eval` refusals.
+`make ci-fast` counted 470 `^PASS` lines (every line is a test file), not the 255 the W5 entry
+gives, so that count is not the same measure; the new files are three of them.

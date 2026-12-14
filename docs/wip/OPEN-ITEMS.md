@@ -230,8 +230,9 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   restart.~~ (775ca236, e2e2d587: the route, a Take down button, `robot_environments`, schema 8.)
 - ~~The referee's token path: `/environments` gives the truth token to any loopback caller ...~~
   (64f7f01a: no `truth_token` in `/environments` for anyone; the referee reads it at launch;
-  `runner.truth` for a reader. **Open for W6:** the challenge course, up with `referee: false`,
-  has no way to a LEGO truth now: ADR-0040 amendment 4.)
+  `runner.truth` for a reader. The challenge course, up with `referee: false`,
+  had no way to a LEGO truth: closed by W6, 2c61bc83, `POST /truth-token`, ADR-0040 amendment 5,
+  proposed.)
 - ~~`real` entries take the simulator lock during `up`.~~ (538c5694: `starts_simulator = False`.)
 - ~~`sim-duck` after W4: the STOP scenario found no truth address while the host service was
   placing the simulator.~~ (a37db6ad: the row says `restarting` and keeps its addresses, Mission
@@ -251,10 +252,27 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 
 ### W6. The LEGO robots run the challenge course
 
-- The course builds its seeds for any robot with a profile and a MuJoCo entry, through the host
-  service's `up` and `place`; the NXT and the EV3 get a before and after like the duck's.
-- **Check:** `lab-challenge` on five seeds for each LEGO robot, passing or failing for a stated
-  reason.
+- ~~The course builds its seeds for any robot with a profile and a MuJoCo entry, through the host
+  service's `up` and `place`; the NXT and the EV3 get a before and after like the duck's.~~
+  (2c61bc83: seven causes, each found by running the course; CORE-PATH-PLAN "W6 as built". The
+  course's truth route is `POST /truth-token`, ADR-0040 amendment 5, **proposed**. There is no
+  "before" for this course: it could not run at `0bdac141` either; the goal-set comparison above
+  stands for the LEGO robots' before and after, and this is their course table.)
+- **Check:** ~~`lab-challenge` on five seeds for each LEGO robot, passing or failing for a stated
+  reason.~~ Challenges 1 and 4, seeds 1 to 5, at 2c61bc83: NXT 10 of 10, EV3 10 of 10 reached by
+  truth, the navigator's connections to the truth 0 in all 20; the duck's course on seeds 1 and 2
+  of both challenges passes as before. `make ci-fast` EXIT 0, `sim-nxt` 53, `sim-ev3` 33,
+  `test-core-path` nxt-shooterbot 17, 17, 17 and ev3-base 17, `check-boundaries`.
+- **Left, for the operator:**
+  - Amendment 5 is proposed, not accepted.
+  - The NXT's and the EV3's profiles name no `footprint.overhead_clear_m`; the evaluator uses the
+    robot's `footprint.height_m` for them (W8's new profile version could name it).
+  - The NXT's two longest-detour seeds (challenge 4, seeds 4 and 5) ended 0.241 m and 0.293 m
+    from the goal, against a reached radius of 0.30 m: a pass by 7 mm that another start of the
+    same seed could miss.
+  - Challenges 2, 3 and 5 to 20 were not run on the LEGO robots; 21 to 23 need a live map or were
+    not run; 24 to 31 draw their seeds with the duck's footprint (`challenges.PATH_R_M`,
+    `OVERHEAD_M`), a frozen draw.
 
 ### W7. The tests we are not happy with
 
