@@ -79,14 +79,16 @@ belongs. When an item is closed, strike it with the commit that closed it.
   `RemoteDisconnected` and the unpaired ticks were not reproduced by CPU load alone; the duck was
   not run at load.
 - Duck goals to (1.5, 0.5) pass a doorway with no margin: one run had 0.146 m of room against a
-  0.15 m floor. Only the speed scenario's goal was moved. **Unresolved:** the gap is 0.5 m, the
-  duck's radius 0.083 m, so the middle leaves 0.167 m, 17 mm over the floor; no run per goal was
-  made to check the others, and nothing was moved or changed.
-- The speed scenario walks its uncapped run again, up to three times, when the run never asked for
-  more than the cap: a declared retry on a precondition, but a retry. **Unresolved:** four runs
-  alone at load 1 to 3.5 never needed it; `navcore.pace` gives caution for a narrow way or floor
-  the map has not seen, so a deterministic precondition needs a goal whose way is open and seen,
-  found by runs per goal.
+  0.15 m floor. Only the speed scenario's goal was moved. **Unresolved:** by the layout the gap has
+  0.22 m of room at its middle (0.07 m over the floor) and 0.146 m about 0.17 m off it; the
+  planner's path hugs the inflated edge, so a goal through it reads near the floor. No goal
+  through it was run for its room, and nothing was moved or changed.
+- ~~The speed scenario walks its uncapped run again, up to three times, when the run never asked
+  for more than the cap: a declared retry on a precondition, but a retry.~~ The retry is gone: a
+  priming walk makes the corridor's floor seen, then the two measured runs walk back over it, and
+  5 of 5 runs alone had uncapped 0.146 to 0.164 m/s against capped 0.106 to 0.110 (9001d7f3). The
+  old scenario failed 1 of 2 full `sim-duck` runs on b2fc8ca4 (0.118 against 0.108 m/s): the
+  navigator walks at caution until its map has grown, 14 to 23 s in.
 - ~~The three page-race fixes and the SIGKILL escalation have no test seen failing first.~~ The
   SIGKILL stub and the truth token seen failing on the commit before their fix (62 checks passed,
   then `TimeoutExpired`; 3 and 12 FAIL), the alarm window's page race forced with a 4 s late boot
@@ -307,14 +309,16 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
   (36ad1b78); `link_lost`, `RemoteDisconnected`, the duck's unpaired ticks, robotd at 14.4 Hz and
   the page tests' boot timeout at load 20 to 50 were **not reproduced** by CPU load alone (the
   page tests passed 6 of 6 at load 35 to 108). Thresholds and the health floor are unchanged.
-- **The doorway** and **the speed scenario's retry**: open, see above.
+- **The doorway**: open, see above. ~~**The speed scenario's retry**~~ (9001d7f3).
 - ~~**Failing first:**~~ done for the SIGKILL stub, the truth token and the alarm-window page race
   (b7817e45); not for the NXT page's 409 retry and `18a40035`.
 - ~~**The duck's stand-up after W3:**~~ 12 tries (6b41fdcb).
 - ~~**`host-check` on this machine:**~~ (fc3015e4).
 - ~~**The sim-first stand-in on the core path:**~~ the key (e743ae8d); the live check is not back.
 - ~~**Simulator targets in CI:**~~ written (2bd07d0a), not run on a runner, not installed.
-- **Check:** on the final HEAD, in one go: see the plan's "W7 as built".
+- **Check:** the plan's "W7 as built" has the table. All EXIT 0 except `sim-duck`: of four runs on
+  the final code two passed (86 PASS) and two failed (the explorer ending early; the state stream
+  silent 3.4 s), so the duck's full run is **not yet reliable**; not traced, thresholds unchanged.
 
 ### W8. Values and text
 

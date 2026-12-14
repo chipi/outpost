@@ -947,16 +947,25 @@ from `scripts/duck-sim`: `robot.enable`, six seconds, then its own upright check
 trunk height and gravity, not yaw). The cleaner fix, framing the goal's map by the pose the duck
 stood at and not the dock's, is a change to ADR-0040 decision 3, not made.
 
-**The doorway, the speed scenario's retry.** Not closed. The speed scenario alone, four runs at
-load 1 to 3.5: the retry did not fire in any (the uncapped run asked 0.3 m/s in all, cruise on
-29 to 31 % of ticks), so the precondition held 4 of 4 here; the earlier failures were not
-reproduced. `navcore.pace` chooses caution for a narrow passage, floor the map has not seen within
-0.4 m, or a drop beside the way, so whether a run cruises depends on what the map has seen; a
-precondition that is deterministic needs a goal whose way is open and seen from the start, which
-needs runs per candidate goal, not done. The doorway at (0.71, 0.47): a 0.5 m gap, the duck's
-radius 0.083 m, so the centre of the gap leaves 0.167 m against the 0.15 m floor, 17 mm of margin
-for a path that wanders 2 cm; no goal was moved and no floor changed (not checked against the
-navigator's own room value for every goal through it).
+**The speed scenario's retry.** Gone (9001d7f3). `sim-duck` on b2fc8ca4 failed once (uncapped
+0.118 m/s against capped 0.108, the check wants under 0.9) and passed once. The navigator's
+record shows why: `navcore.pace` gives caution for a narrow way, a drop beside it, or floor the
+map has not seen within 0.4 m, and on a fresh map the duck walks at caution until the map has
+grown, 14 to 23 s into a run; the failing run had one pace event (caution, 10.1 s) and asked 0.2
+m/s at most. A longer goal did not help (2.5 m: 1 of 6 never cruised). The scenario now walks a
+priming run up the corridor (no placement between these goals, so the map is kept), the uncapped
+run back down, the same walk up again, and the capped run down: 5 of 5 runs alone, uncapped
+0.146 to 0.164 m/s, capped 0.106 to 0.110.
+
+**The doorway.** Not closed. By the layout (`apartment_layout.json`, boxes under 0.3 m, the
+distance from a point to the nearest outline) the corridor at x = 0 has 0.44 to 0.45 m of room, and
+the doorway at x = 0.71 has 0.22 m at its middle (y = 0.4), 0.198 m at y = 0.47 and 0.146 m at
+y = 0.57. The run's 0.146 m was read by the navigator at (0.71, 0.47), where the layout says 0.198:
+the navigator's room comes from its map (cells, inflated), and the two were not reconciled. The
+planner's path hugs the inflated edge, so a goal through the doorway reads near the 0.15 m floor
+whatever the middle's margin; the floor and the tight-pivot rule (room 0.10 m, once per spot) were
+not shown wrong. No goal was moved and none was run for its room. The goals (1.5, 0.5) are in
+`sim_duck.py` (point, placed, cancel and others) and `test_core_path.py`.
 
 **Failing first.** Each on the commit before its fix, in a git worktree:
 
@@ -992,4 +1001,30 @@ the checkout carries v4 (now read from the patch file), and its allowed list had
 (robotd's odometry patch changes three more files). The walking-policy line is a third, on the
 operator's state folder, not touched.
 
-**Check.** On the final HEAD, in one go: see OPEN-ITEMS, W7.
+**The sampler at rest.** Two full `sim-duck` runs at load 0.4 (about 40 goal runs, `runner.json`
+`sampler`): the largest read 1.4 to 9.3 ms, the largest gap between samples 0.050 to 0.059 s (the
+period is 0.050), none over 0.1 s. A stall now stands out from that.
+
+**Check.** The code of 9001d7f3 (the later commits are documents):
+
+| Target | Result |
+| --- | --- |
+| `make ci-fast` (b2fc8ca4) | EXIT 0, 261 `^PASS` lines, 0 SKIP |
+| `make test-control-page` x3 (b2fc8ca4) | EXIT 0 each, 21 PASS |
+| `sim-nxt`, `sim-ev3`, `sim-savemap` (b2fc8ca4) | EXIT 0: 53, 33, 29 PASS |
+| `test-core-path` (b2fc8ca4; the duck's again on 9001d7f3) | EXIT 0: nxt 17, ev3 17, duck 19 and 19 |
+| `sim-core-goals` x2 each, both LEGO robots (b2fc8ca4) | EXIT 0: 20 PASS each |
+| LEGO course, challenges 1 and 4, seeds 1 to 5 (9001d7f3) | NXT 10 of 10, EV3 10 of 10 |
+| `check-boundaries`, `docs-validate` | EXIT 0 |
+| `sim-duck` on b2fc8ca4 | run 1 EXIT 2 (the speed check, 0.118 against 0.108: fixed in 9001d7f3), run 2 EXIT 0, 84 PASS |
+| `sim-duck` on 9001d7f3, four runs | **two EXIT 0 (86 PASS, load 0.4 and 0.5), two EXIT 2** |
+
+The two `sim-duck` runs that failed on 9001d7f3: one at the explore scenario (`done`,
+`no_frontier_left` with 55 cells explored, the check wants over 100: the explorer's own early end,
+which `CH22-RIM.md` records for 2 of 10 runs of another variant), the other at the priming walk
+(`stopped_by_guardrail`: "the state stream has been silent for 3.4 s, past 3 s", the load 7.8 at
+its start and a CI runner of another project on the machine). Neither was traced further, the
+working folders were not kept for them, and the guardrail's 3 s is unchanged. So "both clean"
+holds for two later runs and not for the first two: the full duck run is not yet reliable.
+Not run: the Docker targets of `make ci` (the engines are the operator's), `sim_deployed.py`, the
+`sim-lego` job on a runner.
