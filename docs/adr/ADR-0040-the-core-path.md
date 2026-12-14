@@ -322,6 +322,44 @@ after the advisor's review of phase C.
   robot file sets a speed or a battery value. The Track3r's profile declares no speed, so its
   adapter is refused until one is measured (RFC-0044, phase E).
 
+### Amendment 4 (proposed by W5, 2026-12-14; not accepted)
+
+What the host service's hardening pass (OPEN-ITEMS W5) built that changes a decision above or
+the text of amendment 3. Each is built and tested; the operator decides whether it stands.
+
+- **The gate and the referee follow decision 11's rule** (changes decision 11, "the gate and the
+  referee it starts follow the same rule", which was not built). Bound beyond loopback, the gate
+  programs' server (`outpost_gate`, so nxt-web and the EV3's gate) and `lab-nav-server` refuse to
+  start without `OUTPOST_HOST_TOKEN`. The gate asks for the token in `hello {token}` and refuses
+  every method but `robot.stop` until it has it (STOP only makes the robot safer, so it stays
+  open, as Mission Control's does); the referee asks `params.token` in every request, because a
+  caller opens one connection per call. Loopback stays open. The clients send it when the variable
+  is set. **Consequence to decide:** the real EV3's gate, started on the brick with
+  `--host 0.0.0.0`, no longer starts without `OUTPOST_HOST_TOKEN` in its environment, and
+  Mission Control must have the same one.
+- **The truth token is never in `/environments`** (supersedes amendment 3's "shows `truth_token`
+  only to a caller that gave the service's token or, when the service has none, to a loopback
+  caller"). The referee gets it at launch, by environment; a caller that must read a LEGO robot's
+  truth asks the referee, `runner.truth`. **Open:** the challenge course brings the simulator up
+  with `referee: false` (decision 6) and reads the truth itself; for the LEGO robots it has no
+  way to the token now. W6 needs one: the course reading the truth through a referee of its own,
+  or a token the service gives to the one caller that started that `up`. Not decided here.
+- **The service keeps a record on disk** so a restarted service can adopt what it left:
+  `host.json` (the host's description and the truth token, mode 0600, in the entry's folder) and
+  `up.json` (environment, referee address). **To decide:** the truth token is now in a file in
+  the state folder, readable by its owner as the referee's own environment is.
+- **A scene sent by content is named by a checksum of its canonical JSON** (`scene-` and 16 hex
+  digits), by the referee for `up` and for `place`, not by the id the sender gave it.
+- **Placement is waited for by progress, not by one bound** (changes the wait in decision 3): the
+  service's `/status` has `progress {phase, try, of, step}`, and the referee gives a placement up
+  when no new step has come for one restart's bound and a minute (480 s), not after 2640 s in all.
+- **A `real` entry takes no simulator lock** (it starts no simulator).
+- **`/environments` marks a restart:** a placing row keeps its addresses and says
+  `restarting: true` beside `up: false`.
+- **Mission Control** takes an environment down (`POST /robots/{id}/environment/down`) and keeps
+  the environment the operator chose in its store (schema 8): amends C5's "in memory, not kept
+  across a restart".
+
 ## Consequences
 
 ### Positive
