@@ -1,0 +1,14 @@
+[Unit]
+Description=robotics-lab: the duck's simulator targets (sim-duck, test-core-path duck), nightly
+Documentation=file:///work/robotics-lab/main/docs/guides/nightly-duck.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=/work/robotics-lab/main
+ExecStart=/work/robotics-lab/main/scripts/nightly/duck-nightly.sh
+# a long job, run gently: the simulator is timing-bound, the machine is the operator's
+Nice=10
+TimeoutStartSec=4h
+# exit 75 (EX_TEMPFAIL) is the load guard's: the night was skipped, which is a failed unit to look at
+Environment=NIGHTLY_DIR=/work/robotics-lab/nightly
+Environment=OUTPOST_POLLEN_DIR=/work/pollen

@@ -499,6 +499,8 @@ test-makefile: ## The Makefile's own plans: `make robots` falls back to robots-d
 	  || { cat $(TEST_TMP)/test_makefile_robots.log; echo "test-makefile FAIL"; exit 1; }
 	@$(PYTHON) scripts/test_host_check.py >$(TEST_TMP)/test_host_check.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_host_check.log; echo "test-makefile FAIL: host-check's self-test"; exit 1; }
+	@$(PYTHON) scripts/test_nightly.py >$(TEST_TMP)/test_nightly.log 2>&1 \
+	  || { cat $(TEST_TMP)/test_nightly.log; echo "test-makefile FAIL: the nightly run's self-test"; exit 1; }
 	@echo "test-makefile PASS"
 
 test-deploy: ## scripts/deploy.py's self-test: a named commit's files, the overlay and its mounts, the record and the rollback, a dry run changing nothing (no Docker)

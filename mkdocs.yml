@@ -78,6 +78,7 @@ nav:
     - The Observatory: guides/observatory.md
     - The NXT web app: guides/nxt-web.md
     - The lab from the command line: guides/command-line.md
+    - The simulator targets in CI and at night: guides/nightly-duck.md
   - Training the controller:
     - Overview and the product view: training/index.md
     - 1. Reinforcement learning from zero: training/reinforcement-learning.md

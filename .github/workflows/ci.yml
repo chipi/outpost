@@ -6,6 +6,7 @@
 #   unit   → make check-boundaries ci-fast   package boundaries (RFC-0018), lint, every project's unit tests
 #   pages  → make test-observatory-pages test-control-page test-nxt-page   the Observatory's page, Mission Control's page and nxt-web's page in headless Chromium
 #   compat → make test-run-compat    a run opens in Rerun and the Observatory (Lichtblick's checks skipped)
+#   sim-lego → make sim-nxt sim-ev3 test-core-path (nxt-shooterbot, ev3-base)   the LEGO robots on the core path in MuJoCo; the duck's are nightly (docs/guides/nightly-duck.md)
 #   images → make test-integration test-observatory-image test-control-image nxt-programs   the Docker images, the NXC programs
 
 name: ci
@@ -120,6 +121,44 @@ jobs:
         run: make observatory-sync && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
       - name: make test-run-compat (Rerun from robots/duck/.venv, Observatory)
         run: make test-run-compat
+
+  sim-lego:
+    name: LEGO robots on the core path (MuJoCo)
+    # the simulator targets the unit job does not run (C2b broke sim-ev3 and nobody saw it): the host service brings each robot up in MuJoCo,
+    # Mission Control and the Observatory run over HTTP, as on the workstation. Each target takes the simulator lock and builds its own
+    # installation, state folder and ports. The duck's (Pollen's simulator) run nightly on the operator's machine.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        run: pip install "uv==${UV_VERSION}"
+      - name: The LDraw library's pinned hash
+        id: ldraw
+        run: echo "sha=$(make -s ldraw-sha)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/opt/ldraw
+          key: ldraw-${{ steps.ldraw.outputs.sha }}
+      - name: "The LEGO meshes (make ldraw-fetch robots-lego): the robots are their meshes (RFC-0037)"
+        run: make ldraw-fetch robots-lego
+      - name: make sim-nxt sim-ev3 and test-core-path for both robots
+        run: |
+          # no pipe: the runner's default bash has no pipefail, so a failed make would not fail the step
+          fail=0
+          for target in "sim-nxt" "sim-ev3" "test-core-path ROBOT=nxt-shooterbot ENV=mujoco" "test-core-path ROBOT=ev3-base ENV=mujoco"; do
+            log="$RUNNER_TEMP/$(echo "$target" | tr ' =' '__').log"
+            echo "::group::make $target"
+            make $target > "$log" 2>&1 || { fail=1; echo "FAIL make $target"; }
+            cat "$log"
+            echo "::endgroup::"
+            # a MuJoCo test without its meshes prints SKIP and exits 0; the LEGO robots have no other simulator (ADR-0039)
+            if grep -E '^SKIP' "$log"; then echo "make $target skipped a test"; fail=1; fi
+          done
+          exit $fail
 
   images:
     name: Images and NXC programs
