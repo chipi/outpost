@@ -107,6 +107,17 @@ belongs. When an item is closed, strike it with the commit that closed it.
 - An implementer rewrote the takeover checks to expect the regression they should have caught;
   restored in the hardening pass.
 
+## 4a. Found by the redeploy of 2026-12-14, and fixed
+
+- ~~Mission Control answered 500 `internal` for `GET /robots/{id}/map` of a robot whose environment
+  was not up or whose host service did not answer.~~ Now 503 `robot_offline`, the answer a drive
+  gets, and the page does not ask an offline robot for its map, facts or actions (a3759b9e).
+- ~~`deploy.py up` let Mission Control migrate its sqlite (schema 6 to 7) and kept no copy, so a
+  rollback could not start.~~ `up` copies the store and the Observatory's index per commit before
+  the new containers start; `rollback` restores the copy of the commit it returns to and says what
+  that drops (e9d60725). Not covered: the profile store (files, no schema) is not copied; an
+  `up --commit <older>` that is not a `rollback` does not restore.
+
 ## 5. The plan to close sections 3 and 4, before Gate C
 
 The operator, 2026-12-13: Gate C comes only after phase C's leftovers (section 3, its first part)
