@@ -343,7 +343,8 @@ async function selectRobot(id, quiet) {
   S.site = r ? r.site : null;
   S.map = null;
   let map = null;
-  if (r && r.capabilities.map) { try { map = (await api("GET", `/robots/${id}/map`)).map; } catch (e) { map = null; } }
+  // an offline robot has no map to read (the server answers 503 robot_offline, a failed request in the page's log): its `map` event brings it when it is online
+  if (r && r.online && r.capabilities.map) { try { map = (await api("GET", `/robots/${id}/map`)).map; } catch (e) { map = null; } }
   if (S.robot !== id) return;       // the operator moved on: this robot's replies are not for the page now
   S.map = map;
   await Promise.all([loadSite(), loadRuns(), loadMapChoices()]);
@@ -668,7 +669,7 @@ const factRows = (f, id) => {
 
 function paintAbilities(r) {
   const ab = S.ab[r.id] || {}, f = ab.facts, a = ab.actions;
-  if (!S.ab[r.id]) guard(() => loadAbilities(r.id, false))();
+  if (!S.ab[r.id] && r.online) guard(() => loadAbilities(r.id, false))();
   $("tab-actions").hidden = !(a || ab.actionsError);
   $("rp-robotfacts").hidden = !(f || ab.factsError);
   syncKids($("rp-robotfacts-sum"), f ? "read " + ago(f.read_at) : "");

@@ -219,7 +219,11 @@ def robot_map(c: Ctx):
     rt = c.mc.robot(c.args["id"])
     if not rt.cfg.capabilities.get("map"):
         raise ApiError(404, "no_map", f"{rt.cfg.id} has no map")
-    grid, budget = rt.adapter.map(), _whole(c.q("max_cells"), "max_cells", 1)
+    budget = _whole(c.q("max_cells"), "max_cells", 1)
+    try:
+        grid = rt.adapter.map()
+    except ConnectionError as exc:      # a robot that does not answer (its environment is not up, its host service is gone) is offline: the answer a drive gets
+        raise ApiError(503, "robot_offline", f"{rt.cfg.id} is offline: {exc}", robot=rt.cfg.id) from None
     return {"ok": True, "map": grid if budget is None else downsample_map(grid, budget)}
 
 
