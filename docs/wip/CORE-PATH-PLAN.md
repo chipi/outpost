@@ -863,8 +863,8 @@ that stands is the LEGO goal set above (the same five goals, 0bdac141 against th
 same four reached and the same refusal), which this course does not replace.
 
 **Not covered.** Challenges 21 (goals in turn) to 31 on the LEGO robots: 22 and 23 explore,
-which the payload refuses (no live map), 21 was not run, 24 to 31 draw their seeds by the duck's
-footprint (ADR-0040 amendment 5). Challenges 2, 3 and 5 to 20 were not run on the LEGO robots:
+which the payload refuses (no live map), 21 was not run, 24 to 31 draw with the profile's
+`lethal_m` since 2026-12-14. Challenges 2, 3 and 5 to 20 were not run on the LEGO robots:
 only 1 and 4, the duck's Gate C pair. A real LEGO robot: nothing here moves one. The duck on
 `c6a33e19` for a same-session before and after. The `lab-explore` and `lab-eval` refusals.
 `make ci-fast` counted 470 `^PASS` lines (every line is a test file), not the 255 the W5 entry
@@ -881,9 +881,11 @@ and `lab-challenge` as its course (`robots.require_apartment`); a navigator name
 not refused (`test_third_kind` stands one in). `lab-challenge` refuses, before bringing the robot
 up: 22 and 23 with no live map, 29 to 31 with no `error_budget.terms.min_passage_width_m` in the
 profile, `--depth-impairment` on a one-beam sensor (`range1d@1`). Challenges 24 to 31 draw with the
-running robot's profile (`challenges.path_r_m`, `overhead_m`), not the duck's constants: the duck's
-draws of 24 to 31, seeds 1 to 30, hash the same before and after (sha256 33a057a7...). Tested in
-`libs/runner/tests/test_lego_commands.py`.
+running robot's profile (`challenges.path_r_m`, `overhead_m`), not the duck's constants. Since
+2026-12-14 (the operator) `path_r_m` is the profile's `lethal_m`, the clearance the navigator plans
+with, for every robot (it was `radius_m` plus 2 cm). The duck's draws of 24 to 31, seeds 1 to 30,
+changed once: sha256 33a057a7... before, c72c9e7cdf9d... after. Tested in
+`libs/runner/tests/test_lego_commands.py` and the duck's `test_challenge.py`.
 
 The LEGO robots on the challenges, two seeds each (seeds 1 and 2, no depth impairment: the LEGO
 sensor has none), at load 1 to 16 (the machine's), every row its own host
@@ -902,10 +904,17 @@ service and state folder:
 | 28 | 1 of 2 | 1 of 2 | seed 1: refused, no path on the map |
 | 29 to 31 | refused | refused | the profile names no minimum passage width (a profile value: the operator's) |
 
-The 24 to 31 draws test a path at `radius_m` plus 2 cm (0.12 and 0.13 m), while the navigator plans
-with the profile's `lethal_m` (0.14 and 0.15 m), so a gap the draw calls open can be one the
-navigator refuses: for the LEGO robots, 24, 25 and 28 fail for that reason; whether the draw should
-use `lethal_m` is the operator's (the duck's draws are frozen). Challenge 6 seed 2 and 21 are
+The table is from the draw at `radius_m` plus 2 cm (0.12 and 0.13 m). The operator's decision
+(2026-12-14) moved the draw to `lethal_m` (0.14 and 0.15 m). The LEGO robots on 24, 25 and 28 on
+the new draw, two seeds each, at load about 40 (other projects' runners): NXT 0, 0 and 1 of 2, EV3
+0, 1 and 1 of 2, the same counts as before, with the same failures (refused, no path on the map;
+one NXT stall on 25). So the draw's radius was not the cause of those failures; the cause is not
+traced. The duck on 24 to 28, seeds 1 and 2, `--depth-impairment 1`, the old draw (the commit
+before, in a worktree) against the new, load 1 to 16 for the new, 6 to 11 for the old: new 1, 1,
+2, 2, 2 of 2; old 1, 0, 1, 2, 0 of 2 (an earlier old run, cut short by a full disk, had 24 at 0
+and 25 at 1 of 2). Two seeds do not separate the two draws: the same old draw gave 0 and 1 of 2
+on 24 in two runs, and 1 and 0 on 25. The duck's stricter ring (0.12 m against 0.103 m) is the
+only change; no duck run shows it hurt or helped. Challenge 6 seed 2 and 21 are
 the dead-reckoned LEGO navigator's own limits, not traced further. Challenges 8, 9 and 12 pass by
 refusing at once; this run does not separate the map's refusal from a sensed one.
 
@@ -957,15 +966,25 @@ priming run up the corridor (no placement between these goals, so the map is kep
 run back down, the same walk up again, and the capped run down: 5 of 5 runs alone, uncapped
 0.146 to 0.164 m/s, capped 0.106 to 0.110.
 
-**The doorway.** Not closed. By the layout (`apartment_layout.json`, boxes under 0.3 m, the
+**The doorway.** Closed 2026-12-14: measured, the floor is right (end of this paragraph).
+By the layout (`apartment_layout.json`, boxes under 0.3 m, the
 distance from a point to the nearest outline) the corridor at x = 0 has 0.44 to 0.45 m of room, and
 the doorway at x = 0.71 has 0.22 m at its middle (y = 0.4), 0.198 m at y = 0.47 and 0.146 m at
 y = 0.57. The run's 0.146 m was read by the navigator at (0.71, 0.47), where the layout says 0.198:
 the navigator's room comes from its map (cells, inflated), and the two were not reconciled. The
 planner's path hugs the inflated edge, so a goal through the doorway reads near the 0.15 m floor
 whatever the middle's margin; the floor and the tight-pivot rule (room 0.10 m, once per spot) were
-not shown wrong. No goal was moved and none was run for its room. The goals (1.5, 0.5) are in
-`sim_duck.py` (point, placed, cancel and others) and `test_core_path.py`.
+not shown wrong. The goals (1.5, 0.5) are in `sim_duck.py` (point, placed, cancel and others) and
+`test_core_path.py`.
+
+Measured after (six runs of the point and the placed goal, `sim-duck --only point,placed` three
+times, each 30 PASS and 0 FAIL, kept under `~/.cache/w7-keep/door-N.dir`): the navigator's own
+`room_m` (a signal in each run's MCAP) bottomed at 0.16, 0.167, 0.14, 0.184, 0.133 and 0.138 m, at
+truth (0.56 to 0.68, 0.35 to 0.47). Three runs went under the 0.15 m floor, for 10, 12 and 9
+samples; in none was the duck turning, no run was refused and none took a tight pivot. The floor
+(`pivot_obstacle_m`) is the room to turn on the spot; walking through needs `lethal_m` 0.12 m,
+and the pace rule slowed there (`slow_clearance_m` 0.25 m). The gap lies on the only way to the
+goal, so a goal moved clear of it would stop testing the doorway. The floor is unchanged.
 
 **Failing first.** Each on the commit before its fix, in a git worktree:
 
@@ -984,10 +1003,11 @@ not shown wrong. No goal was moved and none was run for its room. The goals (1.5
 
 **`allow_real_runs`.** An installation entry key, `allow_real_runs` (true or false, default
 false), read for the environment chosen for the robot; tested in `test_installation.py` and
-`test_environments.py`. `sim_duck`'s live sim-first check is not back: the old one used a second
-robot file as the real duck beside the simulated one, and a robot that has entries has none; a
-`real` entry with a stand-in gate would be a test assembling its own stack, which the core path
-forbids. The rule stays in `test_sim_first.py`.
+`test_environments.py`. **The operator accepted (2026-12-14) `test_sim_first.py` and this key as
+the coverage; the item is closed.** `sim_duck`'s live sim-first check is not back: the old one used
+a second robot file as the real duck beside the simulated one, and a robot that has entries has
+none; a `real` entry with a stand-in gate would be a test assembling its own stack, which the core
+path forbids. The rule stays in `test_sim_first.py`.
 
 **Simulator targets.** `ci.yml` job `sim-lego` (`sim-nxt`, `sim-ev3`, `test-core-path` for both LEGO
 robots, the LDraw meshes cached, a SKIP fails it) has not run on a GitHub runner; the targets ran
@@ -1019,12 +1039,18 @@ period is 0.050), none over 0.1 s. A stall now stands out from that.
 | `sim-duck` on b2fc8ca4 | run 1 EXIT 2 (the speed check, 0.118 against 0.108: fixed in 9001d7f3), run 2 EXIT 0, 84 PASS |
 | `sim-duck` on 9001d7f3, four runs | **two EXIT 0 (86 PASS, load 0.4 and 0.5), two EXIT 2** |
 
-The two `sim-duck` runs that failed on 9001d7f3: one at the explore scenario (`done`,
-`no_frontier_left` with 55 cells explored, the check wants over 100: the explorer's own early end,
-which `CH22-RIM.md` records for 2 of 10 runs of another variant), the other at the priming walk
-(`stopped_by_guardrail`: "the state stream has been silent for 3.4 s, past 3 s", the load 7.8 at
-its start and a CI runner of another project on the machine). Neither was traced further, the
-working folders were not kept for them, and the guardrail's 3 s is unchanged. So "both clean"
-holds for two later runs and not for the first two: the full duck run is not yet reliable.
+The two `sim-duck` runs that failed on 9001d7f3 were not traced (their folders were not kept).
+Later, on 9eb73af1 with a folder kept for every run (`~/.cache/w7-keep/full-N.dir`), at load
+under 8 at the start: runs 1 to 3 clean (86 PASS; load 0.7 to 1 at the start), run 4 failed (61
+PASS, 10 FAIL; load 7.8 at the start, 11.6 at the end). Run 4: the truth sampler's read of the
+body server (`touches`) took 6506 and 6329 ms (`read_max_s` 6.5; 0.003 to 0.012 in the clean
+runs) after gaps of 1.7, 4.2 and 6.5 s, and the referee's 3 s guardrail ended the explore (849
+cells, 11 objects) with "the state stream has been silent for 3.4 s": the guardrail was right
+and the stall is the simulator's body server, not ours. Then `go_to_object` was stopped by
+robotd's 44.4 Hz against the 45 Hz floor (`read_max_s` 0.38, a 1.1 s gap) and the priming walk
+was refused ('no room to turn', 0.08 m) from where an earlier failure left the duck. The 55-cell
+explorer end did not recur. Not measured: the load at the stall (the loop reads it only at the
+start), so the other projects' runners are the order of the evidence, not shown. Thresholds
+unchanged, no retry.
 Not run: the Docker targets of `make ci` (the engines are the operator's), `sim_deployed.py`, the
 `sim-lego` job on a runner.

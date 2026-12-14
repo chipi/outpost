@@ -78,11 +78,16 @@ belongs. When an item is closed, strike it with the commit that closed it.
   the recording, fixed with a test red before (36ad1b78). **Unresolved:** `link_lost`,
   `RemoteDisconnected` and the unpaired ticks were not reproduced by CPU load alone; the duck was
   not run at load.
-- Duck goals to (1.5, 0.5) pass a doorway with no margin: one run had 0.146 m of room against a
-  0.15 m floor. Only the speed scenario's goal was moved. **Unresolved:** by the layout the gap has
-  0.22 m of room at its middle (0.07 m over the floor) and 0.146 m about 0.17 m off it; the
-  planner's path hugs the inflated edge, so a goal through it reads near the floor. No goal
-  through it was run for its room, and nothing was moved or changed.
+- ~~Duck goals to (1.5, 0.5) pass a doorway with no margin.~~ **Measured, floor right, nothing
+  moved (2026-12-14):** six runs of the point and the placed goal (three `sim-duck --only
+  point,placed` runs, kept under `~/.cache/w7-keep/door-N.dir`), 30 PASS and 0 FAIL each. The
+  navigator's own `room_m` (its signal, from the run's MCAP) bottomed at 0.16, 0.167, 0.14, 0.184,
+  0.133 and 0.138 m, always at the truth pose (0.56 to 0.68, 0.35 to 0.47): three of six runs went
+  under the 0.15 m floor (10, 12 and 9 samples). In none of those samples was the duck turning,
+  and no run refused or took a tight pivot: the floor (`pivot_obstacle_m`, 0.15 m) is the room
+  to turn on the spot, not to walk through; walking through is `lethal_m` (0.12 m) and the pace
+  rule's `slow_clearance_m` (0.25 m), and it slowed there. The gap is on the only way to the goal,
+  so a goal moved clear of it would leave the doorway untested. The floor is unchanged.
 - ~~The speed scenario walks its uncapped run again, up to three times, when the run never asked
   for more than the cap: a declared retry on a precondition, but a retry.~~ The retry is gone: a
   priming walk makes the corridor's floor seen, then the two measured runs walk back over it, and
@@ -95,9 +100,10 @@ belongs. When an item is closed, strike it with the commit that closed it.
   and failing on the old test every time (b7817e45). Not done: the NXT page's 409 retry, and
   `18a40035`'s forced repaint (its message says it fails every time; not re-run).
 - ~~The sim-first stand-in cannot exist on the core path (`allow_real_runs` is a robot-file
-  key).~~ `allow_real_runs` is an installation entry key (e743ae8d). **Not back:** `sim_duck`'s live
-  check, which needs a second view of the duck as a real robot, a test assembling its own stack.
-  The rule stays in `test_sim_first.py`.
+  key).~~ `allow_real_runs` is an installation entry key (e743ae8d). **Closed by the operator's
+  decision, 2026-12-14:** `test_sim_first.py` (the unit test) plus the entry key are the coverage;
+  `sim_duck`'s live check does not come back (it would need a second view of the duck as a real
+  robot, a test assembling its own stack).
 - ~~The simulator targets are not in CI: C2b broke `sim-ev3` and nobody saw it until a later
   run.~~ `ci.yml` job `sim-lego`, and the duck's as a nightly unit written in `scripts/nightly/`
   (2bd07d0a). **Not run on a GitHub runner; the unit is not installed** (W10).
@@ -291,8 +297,8 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
     from the goal, against a reached radius of 0.30 m: a pass by 7 mm that another start of the
     same seed could miss.
   - Challenges 2, 3 and 5 to 20 were not run on the LEGO robots; 21 to 23 need a live map or were
-    not run; 24 to 31 draw their seeds with the duck's footprint (`challenges.PATH_R_M`,
-    `OVERHEAD_M`), a frozen draw.
+    not run; 24 to 31 now draw with the profile's `lethal_m` (the operator, 2026-12-14; the duck's
+    draws changed once, sha256 33a057a7... to c72c9e7cdf9d...).
 
 ### W7. The tests we are not happy with
 
@@ -301,24 +307,39 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
 - ~~**From W6:** each runner command works for a LEGO robot or refuses it with a stated reason,
   tested; challenges 24 to 31 draw from the profile; the LEGO robots on 2, 3, 5 to 21; the NXT's
   challenge 4 margins over repeated starts.~~ (0f604e2f, 9c00a133, b2fc8ca4: the
-  commands and challenges 22, 23, 29 to 31 refuse, 24 to 31 take the profile's footprint, the duck's
-  draws unchanged. The table of 2 to 31 is in the plan: 2, 3, 5 to
-  20 pass except NXT 6 seed 2; 21, 24, 25, 28 fail for stated reasons; 22, 23, 29 to 31 cannot
-  apply. Challenge 4 seeds 4 and 5, five starts each: 10 of 10 reached, 0.07 to 0.21 m.)
+  commands and challenges 22, 23, 29 to 31 refuse, 24 to 31 take the profile's footprint, then
+  `lethal_m` on the operator's word, the duck's draws changed once. The table of 2 to 31 is in
+  the plan: 2, 3, 5 to 20 pass except NXT 6 seed 2; 21, 24, 25, 28 fail for stated reasons;
+  22, 23, 29 to 31 cannot apply. Challenge 4 seeds 4 and 5, five starts each: 10 of 10 reached,
+  0.07 to 0.21 m.)
 - **The load stalls:** the instruments are in (86950f45) and one real cause in our code is fixed
   (36ad1b78); `link_lost`, `RemoteDisconnected`, the duck's unpaired ticks, robotd at 14.4 Hz and
   the page tests' boot timeout at load 20 to 50 were **not reproduced** by CPU load alone (the
   page tests passed 6 of 6 at load 35 to 108). Thresholds and the health floor are unchanged.
-- **The doorway**: open, see above. ~~**The speed scenario's retry**~~ (9001d7f3).
+- **The doorway**: measured, the floor is right (above). ~~**The speed scenario's retry**~~
+  (9001d7f3).
 - ~~**Failing first:**~~ done for the SIGKILL stub, the truth token and the alarm-window page race
   (b7817e45); not for the NXT page's 409 retry and `18a40035`.
 - ~~**The duck's stand-up after W3:**~~ 12 tries (6b41fdcb).
 - ~~**`host-check` on this machine:**~~ (fc3015e4).
-- ~~**The sim-first stand-in on the core path:**~~ the key (e743ae8d); the live check is not back.
+- ~~**The sim-first stand-in on the core path:**~~ the key (e743ae8d); closed by the operator: the
+  unit test and the key are the coverage.
 - ~~**Simulator targets in CI:**~~ written (2bd07d0a), not run on a runner, not installed.
-- **Check:** the plan's "W7 as built" has the table. All EXIT 0 except `sim-duck`: of four runs on
-  the final code two passed (86 PASS) and two failed (the explorer ending early; the state stream
-  silent 3.4 s), so the duck's full run is **not yet reliable**; not traced, thresholds unchanged.
+- **sim-duck reliability (2026-12-14 to 15; folders kept in `~/.cache/w7-keep/full-N.dir`):**
+  four full runs at load under 8 at the start: three clean (86 PASS, 0.7 to 1 at start), one
+  failed (61 PASS, 10 FAIL, load 7.8 at start, 11.6 at the end). The failed run's first cause is
+  not ours: the truth sampler logged a read of the body server (`touches`) taking 6506 ms and
+  6329 ms, with gaps of 4195 and 6544 ms before it (`read_max_s` 6.5 against 0.003 to 0.012 in
+  the clean runs), the simulated clock stayed equal to the wall clock, and the referee's
+  3 s guardrail stopped the explore (849 cells, 11 objects) correctly. The next failures follow
+  it (the inventory on that explore; `go_to_object` stopped by robotd's loop at 44.4 Hz against
+  its 45 Hz floor, `read_max_s` 0.38 and a gap of 1.1 s; the priming walk refused after the duck
+  was left 0.08 m from an obstacle, 'no room to turn'). The 55-cell explorer end did not recur in
+  the four runs. **Unresolved:** the machine's load at the moment of the stall was not sampled
+  (the loop checks it at the start only), so the link to the other projects' runners is the
+  evidence's order (clean at load under 1, failed at 8 to 12), not a measurement; nothing in
+  Mission Control, the referee or the host service was found to block. No threshold was loosened
+  and no retry added.
 
 ### W8. Values and text
 
