@@ -803,7 +803,8 @@ library stays absolute, `/lib/`: the Observatory serves the same files.
 
 ## The simulated duck and the navigator API
 
-The adapter type `duck-sim` (`duck.py`; example `robots.sim/duck-sim.json`) puts two processes
+The adapter type `duck-sim` (`duck.py`; a robot with environment entries gets it from its
+`robot.json`, with no robot file) puts two processes
 between Mission Control and the simulator, both the runner's (`libs/runner`, RFC-0022):
 
 - **`lab-gate`** (RFC-0017; `duck-gate` for one release): the one door to robotd. Mission Control

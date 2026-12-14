@@ -6,6 +6,7 @@ Run by `make test-deploy`.
     python3 scripts/test_deploy.py"""
 
 import contextlib
+import http.server
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -126,6 +128,45 @@ with tempfile.TemporaryDirectory() as tmp:
     gate2.unlink()
     m3, n3 = d.installation_mounts(inst2, create=False)
     check("... and with no gate socket yet it is not mounted at all, and it is said", not any(str(shared) in m for m in m3) and any("NOT mounted" in n for n in n3), (m3, n3))
+
+    # a robot with environments: its gate is the host service's (ADR-0040 decision 11), in the service's own folder beside the robot's socket
+    svc_dir = tmp / "host-state" / "duck-pollen"
+    svc_dir.mkdir(parents=True)
+    svc_gate = svc_dir / "duck-gate.sock"
+    keep += [listen(svc_gate), listen(svc_dir / "duck.sock")]
+    rows = {"environments": [{"robot": "duck", "environment": "pollen", "up": True, "gate": str(svc_gate)},
+                             {"robot": "nxt-shooterbot", "environment": "mujoco", "up": True, "gate": "127.0.0.1:8001"},
+                             {"robot": "ev3-base", "environment": "mujoco", "up": False}]}
+
+    class Service(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps(rows).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    httpd = http.server.HTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    host = f"http://127.0.0.1:{httpd.server_address[1]}"
+    inst4 = d.inst_mod.parse({"installation": 1, "robots": {"duck": {}, "nxt-shooterbot": {}, "ev3-base": {}, "dead": {}},
+                              "environments": [{"robot": r_, "environment": e_, "host": h_} for r_, e_, h_ in
+                                               (("duck", "pollen", host), ("nxt-shooterbot", "mujoco", host), ("ev3-base", "mujoco", host), ("dead", "pollen", "http://127.0.0.1:1"))]},
+                             tmp / "i4.json")
+    m4, n4 = d.installation_mounts(inst4, create=False)
+    t4 = "\n".join(m4)
+    check("a robot with an environment that is up: its gate socket, which the host service names, is mounted (the socket alone: its folder holds the robot's own)",
+          f'source: "{svc_gate}", target: "{svc_gate}"' in t4 and str(svc_dir) + '"' not in t4.replace(str(svc_gate), ""), m4)
+    check("a LEGO robot's gate is host:port on the host's own network: nothing to mount", "8001" not in t4 and "nxt-shooterbot" not in t4)
+    check("a robot that is not up, and a host service that does not answer, are each said and mounted for nobody",
+          any("ev3-base in mujoco" in n and "not up" in n for n in n4) and any("dead in pollen" in n and "did not answer" in n for n in n4), n4)
+    svc_gate.unlink()
+    m5, n5 = d.installation_mounts(inst4, create=False)
+    check("... and a socket the service names that is not there is not mounted, and it is said", not any(str(svc_gate) in m for m in m5) and any("is not there" in n for n in n5), (m5, n5))
+    httpd.shutdown()
     for s_ in keep:
         s_.close()
 

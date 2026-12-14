@@ -99,8 +99,9 @@ deploy again. The page asks for the token when an action is refused; STOP never 
 - It does not start the gate, the navigator or the simulator; they run on the host.
 - It does not make the profile store's first version (`runfile.profilestore.Store.seed`).
 - It does not give Mission Control robot files of its own: the default is the commit's
-  `robots.example` (the fake robot). `--control-robots <folder>` names a folder with the duck's file
-  (`robots.sim/duck-sim.json`).
+  `robots.example` (the fake robot). A robot with `environments` entries in the installation has
+  none: the deploy mounts the gate socket its host service says is up (the entry's
+  `/environments` row), and Mission Control reads the rest from that service.
 - The Observatory's `robots/` (descriptions, meshes) is the checkout's, because `make robots`
   makes the meshes there and git does not hold them: `--robots-dir`.
 
@@ -113,7 +114,8 @@ Another project (`robotics-lab-test`), other ports (18070, 18060), folders under
 make sim-deployed COMMIT=<sha> ROOT=<folder> PROJECT=robotics-lab-test VIEWER_PORT=18070 CONTROL_PORT=18060
 ```
 
-It starts the simulator, the gate and the navigator as `make sim-duck` does, deploys twice (the
+It brings the duck up through a host service (`outpost-host serve` over the test's own
+installation, which the container is handed), as `make sim-duck` does, deploys twice (the
 second after a token exists), starts a point goal from the page at `/control/` of the
 Observatory's address, and checks that the duck got there, that the run is in the Observatory,
 what the container was given, and the smoke after it.

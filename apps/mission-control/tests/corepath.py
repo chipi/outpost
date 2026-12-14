@@ -35,6 +35,7 @@ HOST_ADDRESS = "127.0.0.1:8050"
 HOST = "http://" + HOST_ADDRESS
 SCENE = "scenes/apartment/scene.json"
 UP_WITHIN_S = 180
+SOCKET_PATH_MAX = 107
 ENDED = ("reached", "failed", "cancelled", "stopped", "timeout", "refused", "aborted", "done", "interrupted", "not_found", "stalled", "stopped_by_guardrail")
 
 
@@ -135,6 +136,30 @@ def pose(p) -> dict:
     return dict(zip(("x", "y", "yaw"), p))
 
 
+def program_env() -> dict:
+    """This process's environment for the programs it starts: without the Python environment the test itself runs in (a page test runs in the Observatory's, with Mission Control's
+    source on PYTHONPATH), which would reach into each program's own `uv run` environment."""
+    return {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT")}
+
+
+def start_host_service(installation: Path, bind: str, log: Path, env: dict | None = None) -> subprocess.Popen:
+    """`outpost-host serve` over `installation`, as an operator runs it (its own process group: `stop_service` ends it). The one place a test starts a host service."""
+    return subprocess.Popen(["uv", "run", "--frozen", "--project", str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", bind],
+                            env=dict(env if env is not None else program_env(), OUTPOST_INSTALLATION=str(installation)), stdout=open(log, "w"), stderr=subprocess.STDOUT,
+                            start_new_session=True)
+
+
+def stop_service(proc: subprocess.Popen, term_s: float = 30.0) -> None:
+    """The service's process group stopped by the pid captured at its start: SIGTERM, then SIGKILL when it does not end."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(term_s)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
 class Stack:
     """The programs an operator starts, over a scratch installation. `robots`: the installation's `robots` block beyond the registration (variant, profile, ...);
     `top`: more top-level keys; `entry`: more keys of the environment entry."""
@@ -157,6 +182,10 @@ class Stack:
         self.tmp = Path(tempfile.mkdtemp(prefix=self.prefix))
         print(f"core path: {self.robot} on {self.environment}, working in {self.tmp}", flush=True)
         self.mc, self.obs = f"http://127.0.0.1:{free_port()}", f"http://127.0.0.1:{free_port()}"
+        longest = len(str(self.tmp / "state" / "host" / f"{self.robot}-{self.environment}" / f"{self.robot}-tof.sock"))
+        if longest > SOCKET_PATH_MAX:        # a Unix socket's path is at most 107 bytes: the connector would die at start with a traceback that does not say so
+            shutil.rmtree(self.tmp, True)
+            raise Stop(f"the robot's sockets would have paths up to {longest} bytes, over the {SOCKET_PATH_MAX} a Unix socket allows: use a shorter prefix or a shorter TMPDIR")
         try:
             self._inputs()
         except BaseException:
@@ -213,7 +242,7 @@ class Stack:
         self.data = data
         # nxt-web (a program the host service starts) records a drive session into $OBSERVATORY_DATA and keeps its config under $NXT_LAB_DATA: both in this scratch folder, never the checkout's
         (tmp / "nxt-data").mkdir()
-        env = dict(os.environ, OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), NXT_LAB_DATA=str(tmp / "nxt-data"))
+        env = dict(program_env(), OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), NXT_LAB_DATA=str(tmp / "nxt-data"))
         uv = ["uv", "run", "--frozen", "--project"]
         mc_port, obs_port = self.mc.rpartition(":")[2], self.obs.rpartition(":")[2]
         self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", HOST_ADDRESS], env)

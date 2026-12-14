@@ -118,7 +118,11 @@ document named the path as the rule.
 7. **Tests use the core path** (amended by 11: through the host service, not `lab-up`). Mission
    Control's tests reach a simulated robot through `lab-up`,
    Mission Control's HTTP API and the Observatory's API; `TESTS_EXTRA["mission_control"]` narrows to
-   `{runfile, observatory}` once they do. The runner's own tests keep `simhost`.
+   `{runfile, observatory}` once they do. The runner's own tests keep `simhost`. Kept so by
+   `scripts/check_test_stacks.py` (in `make check-boundaries`): a Mission Control test starts no
+   gate, referee, connector or simulator itself; the one exception is `tests/standin.py`, the
+   gates on stand-in hardware an adapter's protocol test needs (a robot that does not answer),
+   which a robot brought up by the host service cannot be.
 8. **No simulator-only method in a robot's gate program** (ADR-0027 decision 2). The EV3 gate
    carries `sim.truth` and `sim.geometry` (`apps/ev3-gate/ev3_gate.py:24`, `:60`); both move to a
    port of their own, as the NXT's truth is on nxt-web's HTTP port, not its gate. The navigator

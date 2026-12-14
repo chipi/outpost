@@ -47,6 +47,7 @@ if FOLDER is None:
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, pointer
+import standin
 from pageboot import boot
 
 from observatory.shots import launch
@@ -55,31 +56,16 @@ from mission_control.core import MissionControl
 from mission_control.robots import RobotConfig
 from runfile import installation
 
-sys.path.insert(0, str(REPO / "apps" / "ev3-gate"))
-import ev3_gate  # noqa: E402
-
 tmp = Path(tempfile.mkdtemp(prefix="mc-ev3-page-"))
 atexit.register(shutil.rmtree, tmp, True)
 SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 
 
-class MujocoStandIn(ev3_gate.FakeHardware):
-    """What ev3_sim_mujoco.MujocoHardware says of itself to the gate."""
+GATE_PORT, stop_gate = standin.ev3_simulated_gate()
+atexit.register(stop_gate)
 
-    fake = False
-    simulated = True
-    engine = "mujoco"
-
-
-gate = ev3_gate.Gate(MujocoStandIn())
-gate_server = ev3_gate.Server("127.0.0.1", 0, gate)
-stop_gate = threading.Event()
-threading.Thread(target=gate_server.serve_forever, daemon=True).start()
-threading.Thread(target=ev3_gate.watchdog, args=(gate, stop_gate), daemon=True).start()
-atexit.register(lambda: (stop_gate.set(), gate_server.shutdown()))
-
-POINTER = pointer("ev3-base", "ev3-mj-1", "EV3 base (MuJoCo)", gate=f"127.0.0.1:{gate_server.server_address[1]}")
+POINTER = pointer("ev3-base", "ev3-mj-1", "EV3 base (MuJoCo)", gate=f"127.0.0.1:{GATE_PORT}")
 inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "robots": {"ev3-base": {"registration": str(FOLDER / "registration.json"), "variant": "sim"}}}))
 os.environ[installation.ENV] = str(inst)

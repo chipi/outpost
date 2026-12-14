@@ -19,7 +19,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import GateProcess, check, finish, installation_file
+from common import check, finish, installation_file
+from standin import GateProcess
 
 from mission_control import duck_real
 from mission_control.api import serve

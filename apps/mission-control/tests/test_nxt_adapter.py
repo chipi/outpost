@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import standin
 from common import NXT_POINTER, check, finish
 
 from mission_control.api import serve
@@ -25,10 +26,7 @@ from mission_control.core import MissionControl
 from mission_control.robots import RobotConfig
 
 ROOT = Path(__file__).resolve().parents[3]
-NXT_WEB = os.environ.get("NXT_WEB", str(ROOT / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
-if not Path(NXT_WEB).exists():
-    print(f"FAIL test_nxt_adapter: {NXT_WEB} is missing (make nxt-sync)")
-    sys.exit(1)
+standin.require_nxt_web("test_nxt_adapter")
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-nxt-"))
 atexit.register(shutil.rmtree, tmp, True)
@@ -38,9 +36,7 @@ with socket.socket() as s, socket.socket() as g:       # both held at once: two 
     PORT, GATE_PORT = s.getsockname()[1], g.getsockname()[1]
 NXT = f"http://127.0.0.1:{PORT}"
 (tmp / "takeover.txt").write_text("operator-laptop  # may take the lock back\n")
-proc = subprocess.Popen([NXT_WEB, "--fake", "--host", "127.0.0.1", "--port", str(PORT), "--gate-port", str(GATE_PORT), "--config", str(tmp / "config.json"),
-                         "--takeover-names", str(tmp / "takeover.txt")],
-                        env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+proc = standin.nxt_web_fake(tmp, PORT, GATE_PORT, tmp / "takeover.txt")
 
 
 def raw(method, url, body=None):
@@ -364,10 +360,5 @@ finally:
     srv.shutdown()
     srv.server_close()
     mc.close()
-    if proc.poll() is None:
-        proc.send_signal(signal.SIGTERM)
-        try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+    standin.stop_process(proc, 20)
 finish("test_nxt_adapter")

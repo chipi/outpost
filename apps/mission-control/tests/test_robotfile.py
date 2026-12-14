@@ -1,5 +1,6 @@
 """The robot file's format (RFC-0014 §3.3.1, docs/wip/ROBOT-FILE-FORMAT-PROPOSAL.md): a `factsheet` with VDA 5050 3.0.0's names, our own
-blocks beside it, and the load-time checks. The shipped files (the fake, the simulated duck, the NXT) are loaded as they are.
+blocks beside it, and the load-time checks. The shipped fake robot's file is loaded as it is; the pointer to a registered robot (the duck's `duck-sim` adapter, a robot with no
+environment entries) is a file of this test's own: the duck has entries now, and no robot file ships for it.
 Run: cd apps/mission-control && uv run python tests/test_robotfile.py"""
 
 import atexit
@@ -33,17 +34,21 @@ def refused(**over):
 NXT_FILE = json.loads(r"""{"id": "nxt-1", "label": "NXT Shooterbot", "kind": "nxt-shooterbot", "adapter": {"type": "lego", "gate": "127.0.0.1:8001", "call_timeout_s": 5.0}, "factsheet": {"typeSpecification": {"seriesName": "LEGO NXT 2.0 (8547)", "mobileRobotKinematics": "DIFFERENTIAL"}, "protocolFeatures": {"mobileRobotActions": [{"actionType": "fire", "actionScopes": ["INSTANT"], "blockingTypes": ["HARD"], "pauseAllowed": false, "cancelAllowed": false, "irreversible": true}]}}, "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "capabilities": {"sensors": [{"id": "ultrasonic", "kind": "range", "port": "4", "source": "nxt-web", "range_m": 2.55}, {"id": "colour", "kind": "colour", "port": "3", "source": "nxt-web"}], "recognisers": [], "guardrails": [], "skills": [], "description": "LEGO NXT 2.0 on tracks, behind nxt-web; no pose, no map, no navigator: status, drive and STOP only. Its speeds are not measured: full_speed_mps and full_turn_rps are assumed values for a full track command"}, "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}}""")      # a LEGO robot file that holds the robot itself, as robots.nxt/nxt-1.json did before the real NXT became an installation entry
 
 # --- the shipped files load, as they are ------------------------------------------------------------------------------------
-for folder, rid, kinematics in (("robots.example", "fake-1", "DIFFERENTIAL"), ("robots.sim", "duck-sim", "LEGGED")):
-    cfgs = load_robot_files(CONTROL / folder)
+POINTER_DIR = INST_DIR / "robots"
+POINTER_DIR.mkdir()
+POINTER_FILE = {"id": "duck-sim", "label": "Simulated duck", "robot": "duck", "adapter": {"type": "duck-sim"}}
+(POINTER_DIR / "duck-sim.json").write_text(json.dumps(POINTER_FILE))
+for folder, rid, kinematics in ((CONTROL / "robots.example", "fake-1", "DIFFERENTIAL"), (POINTER_DIR, "duck-sim", "LEGGED")):
+    cfgs = load_robot_files(folder)
     cfg = cfgs[0]
-    check(f"{folder}/{rid}.json loads", len(cfgs) == 1 and cfg.id == rid)
+    check(f"{folder.name}/{rid}.json loads", len(cfgs) == 1 and cfg.id == rid)
     check(f"{rid}: the factsheet has VDA's names for the type: {kinematics}", cfg.factsheet["typeSpecification"]["mobileRobotKinematics"] == kinematics, cfg.factsheet)
     check(f"{rid}: no field of the first format is left (drive, lease_s, takeover at the top)", "drive" not in cfg.capabilities)
-duck = load_robot_files(CONTROL / "robots.sim")[0]
+duck = load_robot_files(POINTER_DIR)[0]
 check("the duck: LEGGED, 0.3 m/s and 1.5 rad/s, from the factsheet", duck.factsheet["physicalParameters"] == {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5})
-shipped = json.loads((CONTROL / "robots.sim" / "duck-sim.json").read_text())
+shipped = json.loads((POINTER_DIR / "duck-sim.json").read_text())
 profile = json.loads((CONTROL.parents[1] / "robots" / "duck" / "profile.json").read_text())
-check("the duck's file is a pointer (robot, adapter type; the variant is the installation's): its factsheet, control, capabilities and rates are the profile's",
+check("a pointer file for a robot with no entries is a pointer (robot, adapter type; the variant is the installation's): its factsheet, control, capabilities and rates are the profile's",
       set(shipped) == {"id", "label", "robot", "adapter"} and shipped["adapter"] == {"type": "duck-sim"}
       and all(getattr(duck, k) == profile[k] for k in ("factsheet", "control", "capabilities", "rates")), shipped)
 real = load_robot_files(CONTROL / "robots.real")[0]

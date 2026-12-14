@@ -128,10 +128,13 @@ lint: ## Byte-compile every Python file of every project
 	@echo "lint PASS"
 
 .PHONY: check-boundaries
-check-boundaries: ## Which package may import which (RFC-0018): scripts/check_boundaries.py and its self-test; part of lint
+check-boundaries: ## Which package may import which (RFC-0018): scripts/check_boundaries.py and its self-test; and that no Mission Control test starts a stack itself (scripts/check_test_stacks.py); part of lint
 	@$(PYTHON) scripts/test_check_boundaries.py >/tmp/robotics-lab-test_check_boundaries.log 2>&1 \
 	  || { cat /tmp/robotics-lab-test_check_boundaries.log; echo "check-boundaries FAIL: the checker's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_boundaries.py || { echo "check-boundaries FAIL: a package imports one it may not (RFC-0018 section 10)"; exit 1; }
+	@$(PYTHON) scripts/test_check_test_stacks.py >/tmp/robotics-lab-test_check_test_stacks.log 2>&1 \
+	  || { cat /tmp/robotics-lab-test_check_test_stacks.log; echo "check-boundaries FAIL: the test-stacks checker's self-test"; exit 1; }
+	@$(PYTHON) scripts/check_test_stacks.py || { echo "check-boundaries FAIL: a Mission Control test starts a gate, a referee, a connector or a simulator itself (ADR-0040 decision 7)"; exit 1; }
 	@echo "check-boundaries PASS"
 
 # One line per test file: PASS, or FAIL with its output. $(1) the project dir, $(2) the test files.
@@ -197,9 +200,9 @@ test-observatory-pages: observatory-sync ## the Observatory's page in headless C
 	@echo "test-observatory-pages PASS"
 
 .PHONY: test-control-page
-test-control-page: observatory-sync control-sync ## Mission Control's page in headless Chromium at phone and desktop width, light and dark (the Observatory's Playwright and OBSERVATORY_CHROMIUM; control has no browser dependency; the floor plan test starts Mission Control in its own environment, where Pillow is)
-	@for t in test_page test_robot_page test_settings_page test_calibration_page test_body_page test_body_parts_page test_body_duck_page test_nxt_page test_one_origin_page test_look_page test_page_review test_page_objects test_page_gaps test_page_polish test_page_fleet test_page_mc_gaps test_ev3_page test_maps_page test_floor_plan_page test_environments_page test_offline_page; do log=$$(mktemp); \
-	  if (cd $(OBSERVATORY_DIR) && PYTHONPATH=$(abspath $(CONTROL_DIR))/src:$(abspath libs/gate)/src:$(abspath libs/missions)/src uv run --frozen python $(abspath $(CONTROL_DIR))/tests/$$t.py) >$$log 2>&1; then if grep -q "^SKIP" $$log; then grep "^SKIP" $$log; else echo "PASS $(CONTROL_DIR)/tests/$$t.py"; fi; \
+test-control-page: observatory-sync control-sync nxt-sync libs-sync ## Mission Control's page in headless Chromium at phone and desktop width, light and dark (the Observatory's Playwright and OBSERVATORY_CHROMIUM; control has no browser dependency; the floor plan test starts Mission Control in its own environment, where Pillow is)
+	@for t in test_page test_robot_page test_settings_page test_calibration_page test_body_page test_body_parts_page test_body_duck_page test_nxt_page test_one_origin_page test_look_page test_page_review test_page_objects test_page_gaps test_page_polish test_page_fleet test_page_mc_gaps test_ev3_page test_maps_page test_floor_plan_page test_environments_page test_offline_page; do log=$$(mktemp); lock=; [ "$$t" = test_nxt_page ] && lock="$(SIM_LOCK) --"; \
+	  if (cd $(OBSERVATORY_DIR) && PYTHONPATH=$(abspath $(CONTROL_DIR))/src:$(abspath libs/gate)/src:$(abspath libs/missions)/src $$lock uv run --frozen python $(abspath $(CONTROL_DIR))/tests/$$t.py) >$$log 2>&1; then if grep -q "^SKIP" $$log; then grep "^SKIP" $$log; else echo "PASS $(CONTROL_DIR)/tests/$$t.py"; fi; \
 	  else echo "FAIL $(CONTROL_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; exit 1; fi; rm -f $$log; done
 	@echo "test-control-page PASS"
 

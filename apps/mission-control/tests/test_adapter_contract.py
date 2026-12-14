@@ -22,7 +22,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-from common import GateProcess, FAKE_FILE, Clock, check, finish, installation_file
+from common import FAKE_FILE, Clock, check, finish, installation_file
+import standin
+from standin import GateProcess
 
 from mission_control.core import MissionControl
 from mission_control.errors import ApiError
@@ -33,10 +35,7 @@ from runfile.profile import open_methods
 DUCK_READS = open_methods(Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json")   # the duck's own reads, from its profile (RFC-0033 gap 5)
 
 ROOT = Path(__file__).resolve().parents[3]
-NXT_WEB = os.environ.get("NXT_WEB", str(ROOT / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
-if not Path(NXT_WEB).exists():
-    print(f"FAIL test_adapter_contract: {NXT_WEB} is missing (make nxt-sync)")
-    sys.exit(1)
+standin.require_nxt_web("test_adapter_contract")
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-contract-"))
 atexit.register(shutil.rmtree, tmp, True)
@@ -156,14 +155,8 @@ def duck_mc(answers: bool) -> MissionControl:
 NXT_PORT, NXT_GATE_PORT = free_port(), free_port()
 NXT_URL = f"http://127.0.0.1:{NXT_PORT}"
 (tmp / "takeover.txt").write_text("operator-laptop  # may take the lock back\n")
-proc = subprocess.Popen([NXT_WEB, "--fake", "--host", "127.0.0.1", "--port", str(NXT_PORT), "--gate-port", str(NXT_GATE_PORT), "--config", str(tmp / "config.json"),
-                         "--takeover-names", str(tmp / "takeover.txt")],
-                        env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-
-
-EV3_GATE = ROOT / "apps" / "ev3-gate" / "ev3_gate.py"
-ev3_proc = subprocess.Popen([sys.executable, str(EV3_GATE), "--fake", "--port", "0", "--takeover", "operator-laptop"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-EV3_GATE_PORT = int(ev3_proc.stdout.readline().split("listening on ")[1].split()[0].rsplit(":", 1)[1])
+proc = standin.nxt_web_fake(tmp, NXT_PORT, NXT_GATE_PORT, tmp / "takeover.txt")
+ev3_proc, EV3_GATE_PORT = standin.ev3_gate_fake()
 
 
 def nxt_up() -> bool:
@@ -302,17 +295,6 @@ try:
         check(f"{name}: the bus says not confirmed", [ev["confirmed"] for ev in mc.bus.since(0, 100000)[0] if ev["kind"] == "stop"] == [False])
         mc.close()
 finally:
-    if ev3_proc.poll() is None:
-        ev3_proc.terminate()
-        try:
-            ev3_proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            ev3_proc.kill()
-    ev3_proc.stdout.close()
-    if proc.poll() is None:
-        proc.send_signal(signal.SIGTERM)
-        try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+    standin.stop_process(ev3_proc)
+    standin.stop_process(proc, 20)
 finish("test_adapter_contract")

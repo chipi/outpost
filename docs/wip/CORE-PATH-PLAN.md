@@ -672,3 +672,41 @@ a renamed constant and a path). Run 1: the duck did not stand within 0.05 rad of
 restarts (the truth read yaw 0.075; `STAND_TOL` documents yaw 0.02 to 0.29 rad). Run 2: 82 of 83
 PASS, one tick of 299 unpaired, max gap 62.9 ms (the load-stall class of OPEN-ITEMS section 4, W7;
 load 4 to 6). Run 3 passed. Not traced further.
+
+## W4 as built (2026-12-14)
+
+Nothing in Mission Control's tests assembles its own stack, and `scripts/check_test_stacks.py` (in
+`make check-boundaries`) fails the day one does.
+
+- **`sim_deployed.py` is on the core path.** One installation file, as an operator's machine has:
+  the duck registered, its profile store, an `environments` entry for `pollen` whose host is an
+  `outpost-host serve` of the test's own (`corepath.start_host_service`). The service brings the
+  duck up; the deployed Mission Control reads the same file (the container is handed it) and
+  asks the service where the gate and the referee are. `scripts/deploy.py` reads the installation's
+  `environments`: for each entry whose service says the robot is up and gives a gate socket, it
+  mounts that socket (the socket alone, as for a gate in a folder with the robot's own socket), and
+  says so when the service does not answer, the robot is not up or the socket is not there. A
+  `host:port` gate (the LEGO robots) needs no mount, the container being on the host's network. The
+  robot is `duck`, not `duck-sim`. `scripts/test_deploy.py` holds the mounts (a stub service).
+  **Written, and its Docker part not run:** the first deploy needs the duck up (a socket cannot be
+  mounted before it exists), and a restart of the gate (a `place`) needs `docker restart` of Mission
+  Control, as any gate in a shared folder does (said in the deploy's notes).
+- **`robots.sim/duck-sim.json` is gone.** `test_robotfile.py` tests the pointer file of a robot with
+  no entries on a file of its own; the duck's `test_profile.py` lost the check that read the shipped
+  file.
+- **The adapter tests keep stand-in gates, in one file.** `test_duck_adapter`, `test_duck_real`
+  and `test_adapter_contract` (the duck) start `lab-gate` in front of a stub robotd;
+  `test_adapter_contract`, `test_nxt_adapter` and `test_nxt_page` (the real variant) start
+  `nxt-web --fake`; `test_adapter_contract` and `test_ev3_adapter` start `ev3_gate.py --fake`;
+  `test_ev3_page` runs the EV3's gate in process on a stand-in for the MuJoCo hardware. They test
+  Mission Control's adapter against a gate that can be made to misbehave (a robot that does not
+  answer, a takeover, a lease), which a robot brought up by the host service cannot be, and they
+  need Mission Control's code, so they cannot be the runner's tests. They start these programs in
+  `tests/standin.py` only; the check allows that file and `tests/corepath.py` and no other.
+  Whether they should become in-process stub gates, which loses the real gate programs under the
+  adapter, is the operator's to say.
+- **`test_nxt_page`'s sim variant is the core path** (`corepath.Stack`, nxt-shooterbot in mujoco);
+  `test-control-page` runs that test under `outpost-host lock`. In it the goal the page sends now
+  runs on the real navigator, where before no navigator answered. `Stack` starts its programs
+  without the test's `PYTHONPATH` and refuses a temp folder whose socket paths pass 107 bytes (the
+  connector died at start with a traceback that did not say so).

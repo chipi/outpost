@@ -1,0 +1,114 @@
+"""The stand-in gates of the adapter tests: the ONE place a Mission Control test starts a gate program on stand-in hardware (ADR-0040 decision 7).
+
+A test of an adapter's protocol (the lease, STOP, the takeover list, a robot that does not answer) needs a gate that can be made to misbehave, which a robot
+brought up through the host service cannot be: the duck's `lab-gate` in front of a stub robotd, `nxt-web --fake` and `ev3_gate.py --fake` on fake hardware. They
+live here and nowhere else; `scripts/check_test_stacks.py` fails when any other Mission Control test (corepath.py aside) starts a gate, a referee, a connector or a
+simulator, and a robot that is simulated for real (MuJoCo, Pollen's duck) is reached only through corepath.Stack. The runner's own gate and referee tests are
+`libs/runner/tests`; the host service's, `libs/simhost/tests`."""
+
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from common import installation_file
+
+REPO = Path(__file__).resolve().parents[3]
+NXT_WEB = Path(os.environ.get("NXT_WEB", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
+EV3_GATE = REPO / "apps" / "ev3-gate" / "ev3_gate.py"
+
+
+class GateProcess:
+    """The duck's gate as the program an operator starts (`lab-gate`, libs/runner), in front of a stand-in robotd's socket, for the adapter tests (ADR-0040 decision 7: Mission
+    Control's tests import nothing of the runner). The arguments are the old in-process `Proxy`'s so a test changes one line: the gate reads the duck's own open methods from its
+    profile (`open_methods` is ignored here), `takeover_names` is written to a file for `--takeover-names`, `log` and `lease_s` are flags."""
+
+    PROGRAM = REPO / "libs" / "runner" / ".venv" / "bin" / "lab-gate"
+
+    def __init__(self, listen: Path, upstream: Path, open_methods=None, takeover_names=(), log: Path | None = None, lease_s: float = 10.0):
+        self.listen, self.upstream, self.log, self.lease_s, self.names = Path(listen), Path(upstream), log, lease_s, sorted(takeover_names)
+        self.proc = None
+
+    def start(self) -> None:
+        if not self.PROGRAM.is_file():
+            raise SystemExit(f"FAIL {self.PROGRAM} is not there: make libs-sync builds it")
+        folder = self.listen.parent
+        installed = installation_file(folder / f"{self.listen.stem}-installation.json")
+        argv = [str(self.PROGRAM), "--robot", "duck", "--listen", str(self.listen), "--upstream", str(self.upstream), "--lease-s", str(self.lease_s)]
+        if self.log is not None:
+            argv += ["--log", str(self.log)]
+        if self.names:
+            names = folder / f"{self.listen.stem}-takeover.txt"
+            names.write_text("\n".join(self.names) + "\n")
+            argv += ["--takeover-names", str(names)]
+        self.listen.unlink(missing_ok=True)
+        out = open(folder / f"{self.listen.stem}-gate.log", "w")
+        self.proc = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=dict(os.environ, OUTPOST_INSTALLATION=str(installed)))
+        end = time.monotonic() + 30
+        while not self.listen.exists():
+            if self.proc.poll() is not None or time.monotonic() > end:
+                raise RuntimeError(f"lab-gate did not listen on {self.listen}: {(folder / f'{self.listen.stem}-gate.log').read_text()[-400:]}")
+            time.sleep(0.05)
+
+    def stop(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+            try:
+                self.proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+        self.proc = None
+
+
+def require_nxt_web(test: str) -> None:
+    if not NXT_WEB.exists():
+        print(f"FAIL {test}: {NXT_WEB} is missing (make nxt-sync)")
+        sys.exit(1)
+
+
+def nxt_web_fake(tmp: Path, port: int, gate_port: int, takeover_names: Path | None = None) -> subprocess.Popen:
+    """nxt-web on a fake brick (`--fake`), its HTTP API on `port` and its gate socket on `gate_port`, its config and recordings in `tmp`: never a real brick."""
+    argv = [str(NXT_WEB), "--fake", "--host", "127.0.0.1", "--port", str(port), "--gate-port", str(gate_port), "--config", str(tmp / "config.json")]
+    if takeover_names is not None:
+        argv += ["--takeover-names", str(takeover_names)]
+    return subprocess.Popen(argv, env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+
+
+def ev3_gate_fake(takeover: str = "operator-laptop") -> tuple:
+    """(the process, its gate port): the EV3's gate program on fake hardware (`--fake`), on a port it chooses and prints."""
+    proc = subprocess.Popen([sys.executable, str(EV3_GATE), "--fake", "--port", "0", "--takeover", takeover], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return proc, int(proc.stdout.readline().split("listening on ")[1].split()[0].rsplit(":", 1)[1])
+
+
+def stop_process(proc: subprocess.Popen, term_s: float = 10.0) -> None:
+    if proc.poll() is None:
+        proc.send_signal(signal.SIGTERM)
+        try:
+            proc.wait(timeout=term_s)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    if proc.stdout is not None:
+        proc.stdout.close()
+
+
+def ev3_simulated_gate() -> tuple:
+    """(the gate's port, a function that stops it): the EV3's gate program in this process over a loopback socket, on a stand-in for what the MuJoCo hardware says of
+    itself (`simulated`, engine `mujoco`): no physics, no brick, no simulator. For a page test that needs the Facts of a simulated EV3 and nothing of its motion."""
+    import threading
+
+    sys.path.insert(0, str(REPO / "apps" / "ev3-gate"))
+    import ev3_gate
+
+    class MujocoStandIn(ev3_gate.FakeHardware):
+        fake = False
+        simulated = True
+        engine = "mujoco"
+
+    gate = ev3_gate.Gate(MujocoStandIn())
+    server = ev3_gate.Server("127.0.0.1", 0, gate)
+    stop = threading.Event()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=ev3_gate.watchdog, args=(gate, stop), daemon=True).start()
+    return server.server_address[1], lambda: (stop.set(), server.shutdown())

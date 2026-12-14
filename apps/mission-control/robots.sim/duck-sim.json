@@ -1,6 +1,0 @@
-{
-  "id": "duck-sim",
-  "label": "Simulated duck",
-  "robot": "duck",
-  "adapter": {"type": "duck-sim"}
-}

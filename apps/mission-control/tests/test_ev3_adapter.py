@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import standin
 from common import check, finish, pointer
 
 from mission_control.api import serve
@@ -26,13 +27,11 @@ from mission_control.lego import LegoAdapter, LegoWatcher
 from mission_control.robots import ConfigError, RobotConfig
 
 ROOT = Path(__file__).resolve().parents[3]
-GATE_FILE = ROOT / "apps" / "ev3-gate" / "ev3_gate.py"
 REGISTRATION = ROOT / "robots" / "ev3-base" / "registration.json"      # the registered EV3 with a profile that declares its speeds (the Track3r's declares none until measured)
 tmp = Path(tempfile.mkdtemp(prefix="mc-ev3-"))
 atexit.register(shutil.rmtree, tmp, True)
 
-brick = subprocess.Popen([sys.executable, str(GATE_FILE), "--fake", "--port", "0", "--takeover", "operator-laptop"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-PORT = int(brick.stdout.readline().split("listening on ")[1].split()[0].rsplit(":", 1)[1])
+brick, PORT = standin.ev3_gate_fake()
 from runfile import installation  # noqa: E402
 
 (tmp / "installation.json").write_text(json.dumps({"installation": 1, "robots": {"ev3-base": {"registration": str(REGISTRATION), "variant": "real", "placement": "workstation"}}}))
@@ -249,11 +248,5 @@ try:
     check("the connection closing stops the motors at the brick, not at its deadman (within 0.3 s), and frees the lease",
           wait(lambda: duty() == [0, 0], 0.3) and gate_who()["holder"] is None, (duty(), gate_who()))
 finally:
-    if brick.poll() is None:
-        brick.terminate()
-        try:
-            brick.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            brick.kill()
-    brick.stdout.close()
+    standin.stop_process(brick)
 finish("test_ev3_adapter")

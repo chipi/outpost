@@ -59,9 +59,9 @@ the robot up and place it through the host service, with no host file.
 
 **Known gaps (2026-12-12):**
 
-- `sim_deployed.py` (the deployed container drives the duck) still starts its own gate and
-  navigator: the host service's gate socket is not in a folder `scripts/deploy.py` mounts. Not
-  run in C6 (Docker is the operator's).
+- `sim_deployed.py` (the deployed container drives the duck) is on the core path (W4): a host
+  service brings the duck up, `scripts/deploy.py` mounts the gate socket the service says is up.
+  Written and its mounts tested; not run (Docker is the operator's).
 - `lab-challenge` cannot run the NXT or the EV3: the challenge scenes are the duck's, built in
   memory, and MuJoCo's world is a scene file. Challenge outcomes are compared on the duck.
 - One simulated robot at a time: the host service takes the machine's one simulator lock.
@@ -173,7 +173,8 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 
 - `make ci-fast` is what every push must pass; `make ci` is the merge gate (`make help` lists the
   targets each runs).
-- `make check-boundaries` after moving an import.
+- `make check-boundaries` after moving an import; it also fails a Mission Control test that
+  starts a gate, a referee, a connector or a simulator itself (`scripts/check_test_stacks.py`).
 - `make docs-validate` for any change under `docs/`, `mkdocs.yml` or a Markdown file.
 - Simulators only under `outpost-host lock -- <command>` (`libs/simhost/.venv/bin/outpost-host`).
 

@@ -57,7 +57,9 @@ if FOLDER is None:
 
 from playwright.sync_api import sync_playwright
 
+import standin
 from common import FAKE_FILE, NXT_POINTER, check, finish
+from corepath import Stack, Stop
 from pageboot import boot
 
 from observatory.shots import launch
@@ -72,10 +74,7 @@ if desc["meshes_missing"]:
     print(f"SKIP test_nxt_page: {FOLDER} has {len(desc['meshes_missing'])} of its meshes missing ({desc['meshes_missing'][:3]}...); run `make robots-lego`")
     sys.exit(0)
 
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
-if not Path(NXT_WEB).exists():
-    print(f"FAIL test_nxt_page: {NXT_WEB} is missing (make nxt-sync)")
-    sys.exit(1)
+standin.require_nxt_web("test_nxt_page")
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-nxt-page-"))
 atexit.register(shutil.rmtree, tmp, True)
@@ -88,9 +87,7 @@ with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     GATE_PORT = s.getsockname()[1]
 NXT_URL = f"http://127.0.0.1:{PORT}"
-proc = subprocess.Popen([NXT_WEB, "--fake", "--host", "127.0.0.1", "--port", str(PORT), "--gate-port", str(GATE_PORT),
-                         "--config", str(tmp / "config.json")],
-                        env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+proc = standin.nxt_web_fake(tmp, PORT, GATE_PORT)
 
 
 def stop_nxt_web():
@@ -103,38 +100,15 @@ def stop_nxt_web():
 
 atexit.register(stop_nxt_web)
 
-# the sim variant's connector: nxt-web --sim in the apartment, facing its north wall from 2 m (the robot starts at (0, 2) heading north)
-with socket.socket() as s:
-    s.bind(("127.0.0.1", 0))
-    SIM_PORT = s.getsockname()[1]
-with socket.socket() as s:
-    s.bind(("127.0.0.1", 0))
-    SIM_GATE_PORT = s.getsockname()[1]
-SIM_URL = f"http://127.0.0.1:{SIM_PORT}"
-(tmp / "sim").mkdir()
-sim_proc = subprocess.Popen([NXT_WEB, "--sim", "--world", str(REPO / "scenes" / "apartment" / "scene.json"), "--start", "0", "2", "90", "--host", "127.0.0.1",
-                             "--port", str(SIM_PORT), "--gate-port", str(SIM_GATE_PORT), "--config", str(tmp / "sim" / "config.json")],
-                            env=dict(os.environ, NXT_LAB_DATA=str(tmp / "sim"), OBSERVATORY_DATA=str(tmp / "sim" / "obs")),
-                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-
-
-def stop_sim():
-    sim_proc.terminate()
-    try:
-        sim_proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        sim_proc.kill()
-
-
-atexit.register(stop_sim)
-URLS = {"sim": SIM_URL, "real": NXT_URL}
-GATES = {"sim": f"127.0.0.1:{SIM_GATE_PORT}", "real": f"127.0.0.1:{GATE_PORT}"}
+# the sim variant is the core path: the host service brings nxt-shooterbot up in mujoco (nxt-web --sim in the apartment) and the page is Mission Control's own
+URLS = {"real": NXT_URL}
+GATES = {"real": f"127.0.0.1:{GATE_PORT}"}
 
 POINTER = dict(NXT_POINTER)
 with_visuals = [l["name"] for l in desc["links"] if l["visuals"]]
 n_visuals = sum(len(l["visuals"]) for l in desc["links"])
 n_files = len({v["url"] for l in desc["links"] for v in l["visuals"]})
-print(f"nxt: {len(desc['links'])} links, {len(with_visuals)} with visuals, {n_visuals} visuals, {n_files} mesh files, {len(desc['joints'])} joints; nxt-web --fake at {NXT_URL}, --sim at {SIM_URL}")
+print(f"nxt: {len(desc['links'])} links, {len(with_visuals)} with visuals, {n_visuals} visuals, {n_files} mesh files, {len(desc['joints'])} joints; nxt-web --fake at {NXT_URL}, the sim variant on the core path")
 
 errors, failed, meshes_ok = [], [], []
 PARTS = {"sim": ["nxt-web"], "real": ["nxt-web", "robotd-lite"]}
@@ -144,15 +118,29 @@ with sync_playwright() as p:
     browser = launch(p)
     try:
         for n, variant in enumerate(("sim", "real")):
-            inst = tmp / f"installation-{variant}.json"
-            inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {
-                "registration": str(FOLDER / "registration.json"), "variant": variant, "placement": "workstation", "connections": {"nxt-web": URLS[variant], "nxt-gate": GATES[variant]}}}}))
-            os.environ[installation.ENV] = str(inst)
-            mc = MissionControl([RobotConfig(POINTER), RobotConfig(FAKE_FILE)], state_dir=tmp / f"state-{variant}")
-            srv = serve(mc, "127.0.0.1", 0)
-            BASE = f"http://127.0.0.1:{srv.server_address[1]}"
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
-            mc.start()
+            stack = mc = srv = None
+            if variant == "sim":
+                rid = "nxt-shooterbot"
+                stack = Stack("nxt-shooterbot", "mujoco", prefix="np-")
+                try:
+                    stack.__enter__()
+                    stack.bring_up()
+                except Stop as exc:
+                    stack.__exit__(None, None, None)
+                    check("[sim] the core path brings nxt-shooterbot up in mujoco", False, str(exc))
+                    continue
+                BASE = stack.mc
+            else:
+                rid = "nxt-1"
+                inst = tmp / f"installation-{variant}.json"
+                inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {
+                    "registration": str(FOLDER / "registration.json"), "variant": variant, "placement": "workstation", "connections": {"nxt-web": URLS[variant], "nxt-gate": GATES[variant]}}}}))
+                os.environ[installation.ENV] = str(inst)
+                mc = MissionControl([RobotConfig(POINTER), RobotConfig(FAKE_FILE)], state_dir=tmp / f"state-{variant}")
+                srv = serve(mc, "127.0.0.1", 0)
+                BASE = f"http://127.0.0.1:{srv.server_address[1]}"
+                threading.Thread(target=srv.serve_forever, daemon=True).start()
+                mc.start()
             ctx = browser.new_context(viewport={"width": 390, "height": 800}, color_scheme="dark")
             page = ctx.new_page()
             page.set_default_timeout(15000)
@@ -163,7 +151,7 @@ with sync_playwright() as p:
 
             def wait(js, timeout=30000, arg=None):
                 try:
-                    page.wait_for_function(js, arg=arg, timeout=timeout)
+                    page.wait_for_function(js.replace("nxt-1", rid), arg=arg, timeout=timeout)
                 except Exception:
                     check(f"[{variant}] waited for {js[:90]}", False, "timed out")
 
@@ -174,13 +162,13 @@ with sync_playwright() as p:
             try:
                 # --- the robot is on the page and the page names it ------------------------------------------------------------------
                 boot(page, BASE + "/", "window.__mc && window.__mc.ready")
-                check(f"[{variant}] the NXT has a card with a link to its page", page.locator("a[data-robot='nxt-1']").count() == 1)
-                page.click("a[data-robot='nxt-1']")
+                check(f"[{variant}] the NXT has a card with a link to its page", page.locator(f"a[data-robot='{rid}']").count() == 1)
+                page.click(f"a[data-robot='{rid}']")
                 wait("!document.getElementById('robot-page').hidden")
                 wait("document.querySelectorAll('#rp-parts [data-part]').length > 0")
                 check(f"[{variant}] the page names the robot and its variant", "NXT Shooterbot" in page.locator("#rp-title").inner_text() and variant in page.locator("#rp-facts").inner_text(),
                       (page.locator("#rp-title").inner_text(), page.locator("#rp-facts").inner_text()))
-                check(f"[{variant}] STOP names the NXT", page.locator("#stop-robot").inner_text() == "STOP nxt-1")
+                check(f"[{variant}] STOP names the NXT", page.locator("#stop-robot").inner_text() == f"STOP {rid}")
 
                 # --- Parts: the profile's subsystems, which differ by variant ---------------------------------------------------------
                 parts = page.eval_on_selector_all("#rp-parts [data-part]", "(els) => els.map((e) => e.dataset.part)")
@@ -245,14 +233,14 @@ with sync_playwright() as p:
                 got = page.evaluate("""() => { const mc = window.__mc, r = mc.S.robots.find((x) => x.id === 'nxt-1'), q = (s) => document.querySelector(s);
                   r.status.joints.left = 316.498; r.status.joints.right = -316.498; mc.renderRobotPage();
                   return { val: q('#rp-strip .tile[data-part=left] .tile-val').innerText, sub: q('#rp-strip .tile[data-part=left] .tile-sub').innerText,
-                           sheet: q('#rp-partsheet').innerText, row: q('#rp-joints-body tr[data-joint=left]').innerText }; }""")
+                           sheet: q('#rp-partsheet').innerText, row: q('#rp-joints-body tr[data-joint=left]').innerText }; }""".replace("nxt-1", rid))
                 tile_val, tile_sub = got["val"], got["sub"]
                 check(f"[{variant}] a track at 316.498 rad reads +2.34 rad on its tile, with its degrees and 50 turns, not +316.50 rad / +18134°", tile_val == "+2.34 rad"
                       and "+134°" in tile_sub and "50 turns" in tile_sub and "18134" not in tile_sub, (tile_val, tile_sub))
                 check(f"[{variant}] the part sheet says it too, and so does the Motors table", "+2.339" in got["sheet"] and "50 turns" in got["sheet"] and "+316.498" not in got["sheet"]
                       and "2.34 rad · 50 turns" in got["row"], (got["sheet"][:300], got["row"]))
                 page.evaluate("""() => { const mc = window.__mc; window.__far = setInterval(() => { const r = mc.S.robots.find((x) => x.id === 'nxt-1');
-                  if (r && r.status && r.status.joints) { r.status.joints.left = 316.498; r.status.joints.right = -316.498; } mc.renderRobotPage(); }, 80); }""")
+                  if (r && r.status && r.status.joints) { r.status.joints.left = 316.498; r.status.joints.right = -316.498; } mc.renderRobotPage(); }, 80); }""".replace("nxt-1", rid))
                 page.wait_for_function("document.querySelector('#rp-strip .tile[data-part=left] .tile-val')?.textContent.includes('2.34')", timeout=8000)
                 page.screenshot(path=str(SHOTS / f"n6-track-turns-{variant}.png"), full_page=True)
                 page.evaluate("clearInterval(window.__far)")
@@ -329,15 +317,16 @@ with sync_playwright() as p:
                 # --- what the server says for the same robot ------------------------------------------------------------------------------
                 api = lambda path: json.loads(page.evaluate("(p) => fetch('/api/v1' + p).then((r) => r.text())", path))
                 wait("() => (window.__mc.S.robots.find((x) => x.id === 'nxt-1') || {}).online === true")
-                r = api("/robots/nxt-1")["robot"]
+                r = api(f"/robots/{rid}")["robot"]
                 check(f"[{variant}] the robot's sensors are the variant's", [x["id"] for x in r["capabilities"]["sensors"]] == SENSORS[variant], r["capabilities"]["sensors"])
-                prof = api("/robots/nxt-1/profile")["profile"]
+                prof = api(f"/robots/{rid}/profile")["profile"]
                 check(f"[{variant}] the profile view runs the variant and the registered file", prof["variant"] == variant and prof["running"]["path"].endswith("robots/nxt-shooterbot/profile.json"), (prof["variant"], prof["running"]["path"]))
-                check(f"[{variant}] the address is the installation's connection: the robot is online through nxt-web at {URLS[variant]}, which the code names nowhere",
-                      r["online"] is True and URLS[variant] != "http://127.0.0.1:8000", r["online"])
+                where = URLS.get(variant, "the address the host service gave")
+                check(f"[{variant}] the address is the installation's connection: the robot is online through nxt-web at {where}, which the code names nowhere",
+                      r["online"] is True and where != "http://127.0.0.1:8000", r["online"])
 
                 # --- D5: an idle, online NXT is fit; the facts line reads its sensors --------------------------------------------------
-                boot(page, BASE + "/#robot/nxt-1", "!!document.querySelector('#verdict[data-status]') && !!document.querySelector('#rp-facts [data-sensor]')")
+                boot(page, BASE + f"/#robot/{rid}", "!!document.querySelector('#verdict[data-status]') && !!document.querySelector('#rp-facts [data-sensor]')")
                 wait("document.querySelector('#readiness-checks [data-check=battery]')?.dataset.status === 'ok'")
                 errs = page.locator("#readiness-checks li[data-status=error]").all_inner_texts()
                 check(f"[{variant}] online and idle, the NXT has no error (no flag, no alarm), and its battery is ok from the server's rule: 75 %", errs == []
@@ -354,14 +343,14 @@ with sync_playwright() as p:
                                                      headers={"Content-Type": "application/json"})
                         with urllib.request.urlopen(req, timeout=10) as resp:
                             return json.loads(resp.read())
-                    session = mcall("POST", "/robots/nxt-1/lock", {"client": "page-test"})["lock"]["session"]
+                    session = mcall("POST", f"/robots/{rid}/lock", {"client": "page-test"})["lock"]["session"]
                     wait("document.getElementById('rp-holder')?.textContent.startsWith('page-test')")
                     check("[sim] the holder line names who holds it", page.locator("#rp-holder").inner_text().startswith("page-test"), page.locator("#rp-holder").inner_text())
                     end, stopped = time.monotonic() + 20, False
                     while time.monotonic() < end and not stopped:
-                        mcall("POST", "/robots/nxt-1/drive", {"session": session, "vx": 0.3, "vyaw": 0.0})
+                        mcall("POST", f"/robots/{rid}/drive", {"session": session, "vx": 0.3, "vyaw": 0.0})
                         time.sleep(0.2)
-                        stopped = ((mcall("GET", "/robots/nxt-1")["robot"]["status"] or {}).get("flags") or {}).get("obstacle_stop")
+                        stopped = ((mcall("GET", f"/robots/{rid}")["robot"]["status"] or {}).get("flags") or {}).get("obstacle_stop")
                     check("[sim] driving at the wall, the brick stops the tracks: the obstacle flag is in Mission Control's state", stopped)
                     wait("document.querySelector('#verdict')?.dataset.status === 'error'")
                     reasons = page.locator("#readiness-checks li[data-status=error]").all_inner_texts()
@@ -394,8 +383,8 @@ with sync_playwright() as p:
                         return json.loads(sent.value.post_data), sent.value.response().json()
 
                     page.evaluate("location.hash = ''")       # back to the home page's Goal panel; not a reload, which would abort the event stream the check below counts
-                    wait("!document.getElementById('goal-panel').hidden && !!document.getElementById('robot-nxt-1')")
-                    page.click("#robot-nxt-1")
+                    wait(f"!document.getElementById('goal-panel').hidden && !!document.getElementById('robot-{rid}')")
+                    page.click(f"#robot-{rid}")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 0")
                     check("[sim] the NXT with no site and no stored map: the scene is its one choice, so the choice is hidden and the reason is on the panel in a line",
                           not page.locator("#g-map-row").is_visible() and page.locator("#g-map-why").is_visible()
@@ -417,13 +406,13 @@ with sync_playwright() as p:
                         time.sleep(0.25)
                     print("[sim] the goal run the page sent ended:", over["state"], over.get("reason"), flush=True)
                     check("[sim] the goal run the page sent has ended before the site changes", over["state"] not in ("queued", "running"), over)
-                    mcall("PUT", "/robots/nxt-1/site", {"site": "flat"})
+                    mcall("PUT", f"/robots/{rid}/site", {"site": "flat"})
                     pair = gridfile.write(tmp / "plan", "plan", "#...#.?..#.?", 4, 3, 0.05, (0.0, 0.0))
                     stored = mcall("POST", "/sites/flat/maps", {"name": "Floor plan", "yaml": pair.read_text(), "pgm": base64.b64encode((pair.parent / "plan.pgm").read_bytes()).decode()})["map"]
                     mcall("PUT", f"/sites/flat/maps/{stored['id']}", {"default": True})
-                    page.evaluate("window.__mc.refreshRobot('nxt-1')")
+                    page.evaluate(f"window.__mc.refreshRobot('{rid}')")
                     wait("(window.__mc.S.robots.find((x) => x.id === 'nxt-1') || {}).site === 'flat'")
-                    page.click("#robot-nxt-1")
+                    page.click(f"#robot-{rid}")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 1")
                     options = page.eval_on_selector_all("#g-map option", "(els) => els.map((e) => [e.value, e.textContent])")
                     check("[sim] with a stored map the Map choice appears: the scene (preselected, the reason says why) and the site's map, no empty box",
@@ -437,9 +426,12 @@ with sync_playwright() as p:
                           and reply["run"]["conditions"].get("map_mode") == "prior", reply)
             finally:
                 ctx.close()
-                srv.shutdown()
-                srv.server_close()
-                mc.close()
+                if stack is not None:
+                    stack.__exit__(None, None, None)
+                else:
+                    srv.shutdown()
+                    srv.server_close()
+                    mc.close()
         check("each mesh file is fetched and answered 200, none failed, in both variants", len(meshes_ok) >= 2 * n_files and failed == [], (len(meshes_ok), n_files, failed))
         check("no script error and no console error in the whole session", errors == [], errors)
     finally:

@@ -6,12 +6,13 @@
 NOT in `make test-control`: it resets the simulator (~45 s), builds and starts a stack, moves the duck for about a minute, and needs nobody else using the
 simulator (run it under the simulator's lock). It touches only what is under --root, the simulator, and the compose project named: never `robotics-lab`.
 
-What it does: the simulator (brought up by a host service of its own), the gate and lab-nav-server (processes), in the places an installation file
-names for a deployed Mission Control (a folder of the gate's own, the profile store, the navigator on 127.0.0.1); that installation file; then
-`scripts/deploy.py up` (the build, the host-network containers, the mounts at the same paths) twice, the second after a token exists (tokens for actions only);
-then the page: `scripts/smoke_pages.py --goal-point` opens the Observatory's address /control/, starts a point goal as the page's buttons do, and waits for
+What it does: one installation file, the one an operator's machine has: the duck registered, its profile store, an `environments` entry for the duck in `pollen`
+whose host service is `outpost-host serve` over that file (a port of its own). The host service brings the duck up (Pollen's simulator, the gate, the referee) as it does
+for an operator; nothing here starts a gate, a referee or a simulator. Then `scripts/deploy.py up` (the build, the host-network containers, the mounts at the same
+paths: the installation, the duck's folder, the store, and the gate socket the host service says is up) twice, the second after a token exists (tokens for actions
+only); the deployed Mission Control reaches the duck through the host service's /environments, as a Mission Control outside Docker does. Then the page: `scripts/smoke_pages.py --goal-point` opens the Observatory's address /control/, starts a point goal as the page's buttons do, and waits for
 `reached`. After it: the run is in the Observatory, from the data folder Mission Control cannot see; the container runs as this user, mounts no data folder, and
-the gate's folder holds only the gate."""
+mounts the gate's socket and not the robot's own."""
 
 import argparse
 import json
@@ -25,13 +26,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import GateProcess, check, finish, installation_file
-from corepath import body_pose, call, free_port, pollen_settings
+from common import check, finish, installation_file
+from corepath import body_pose, call, free_port, pollen_settings, start_host_service, stop_service
 from runfile.profilestore import Store
 
 REPO = Path(__file__).resolve().parents[3]
-REAL_DATA = Path("/work/robotics-lab/data")
-NAV_PORT = 18061
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--commit", required=True, help="the commit deploy.py builds (a sha or a ref of this repository)")
@@ -71,13 +70,10 @@ def get(url):
 
 # --- this test's folders and its installation ------------------------------------------------------------------------------------
 ROOT.mkdir(parents=True, exist_ok=True)
-for sub in ("gate", "robot-files", "nav", "state"):
+for sub in ("robot-files", "state"):
     (ROOT / sub).mkdir(exist_ok=True)
-(ROOT / "data" / "scenes" / "apartment").mkdir(parents=True, exist_ok=True)
-(ROOT / "data" / "runs").mkdir(exist_ok=True)
-shutil.copy(REAL_DATA / "scenes" / "apartment" / "scene.json", ROOT / "data" / "scenes" / "apartment" / "scene.json")     # a read of the real folder, a copy
-for name in ("robots.sim/duck-sim.json", "robots.example/fake-1.json"):
-    shutil.copy(REPO / "apps" / "mission-control" / name, ROOT / "robot-files" / Path(name).name)
+(ROOT / "data" / "runs").mkdir(parents=True, exist_ok=True)
+shutil.copy(REPO / "apps" / "mission-control" / "robots.example" / "fake-1.json", ROOT / "robot-files" / "fake-1.json")      # the duck has no robot file: its entry says where it runs
 # the duck's folder as this checkout holds it, with the meshes it does not: the registration's commands made absolute, so the runner starts this checkout's
 # navigator (a profile of this checkout needs its code), and the container, which mounts this folder, finds the description and the meshes beside it
 DUCK = ROOT / "duck-folder"
@@ -93,41 +89,27 @@ reg["sim"] = str(REPO / "robots" / "duck" / "sim")
 (DUCK / "registration.json").write_text(json.dumps(reg, indent=2))
 STORE = ROOT / "state" / "profiles"
 Store(STORE).seed("duck", DUCK / "profile.json")
-GATE = ROOT / "gate" / "gate.sock"
-installation_file(ROOT / "installation.json", {"duck": {"registration": str(DUCK / "registration.json"), "navigator": f"127.0.0.1:{NAV_PORT}", "gate": str(GATE),
-                                                         "profile": str(STORE / "duck")}}, state=str(ROOT / "state"), observatory=VIEWER)
-os.environ["OUTPOST_INSTALLATION"] = str(ROOT / "installation.json")       # the runner finds the duck and its version store by it, as the container does
-
-# --- the simulator, the gate, the navigator ----------------------------------------------------------------------------------------------------------------------
-# The simulator is brought up by a host service of this test's own (`outpost-host serve` over a scratch installation: the duck's entry in `pollen`, Pollen's checkouts, a
-# state folder of its own), as an operator brings it up: no host file, no reset of the test's own. The gate and lab-nav-server are still started here, not through the
-# service: the deployed Mission Control reaches the duck's gate through a mounted folder named by the installation's `robots.duck.gate`, and the service's gate socket is in
-# its own state folder, which scripts/deploy.py does not mount. A gap of the deployment (CORE-PATH-PLAN.md, "C6 as built"; OPEN-ITEMS W4); and this test is not run in
-# a session that has no Docker engine of its own.
 SERVICE = f"http://127.0.0.1:{free_port()}"
-(ROOT / "host-installation.json").write_text(json.dumps({
-    "installation": 1, "state": str(ROOT / "host-state"), "robots": {"duck": {"registration": str(DUCK / "registration.json")}},
-    "environments": [{"robot": "duck", "environment": "pollen", "host": SERVICE, "spawn": [0.0, 0.0, 0.0], "takeover": ["operator-laptop"]}],
-    "simulators": {"pollen": pollen_settings()}}))
-service = subprocess.Popen(["uv", "run", "--frozen", "--project", str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", SERVICE.rpartition("//")[2]],
-                           env=dict(os.environ, OUTPOST_INSTALLATION=str(ROOT / "host-installation.json")), stdout=open(ROOT / "host-service.log", "w"),
-                           stderr=subprocess.STDOUT, start_new_session=True)
-proxy = nav = None
+installation_file(ROOT / "installation.json", {"duck": {"registration": str(DUCK / "registration.json"), "profile": str(STORE / "duck")}}, state=str(ROOT / "state"),
+                  data=str(ROOT / "data"), observatory=VIEWER, simulators={"pollen": pollen_settings()},
+                  environments=[{"robot": "duck", "environment": "pollen", "host": SERVICE, "spawn": [0.0, 0.0, 0.0], "takeover": ["operator-laptop"]}])
+
+# --- the duck, brought up by the host service ----------------------------------------------------------------------------------------------------------------
+# `outpost-host serve` over the installation above, as an operator runs it: the deployed Mission Control reads the same installation (the container is handed the file) and asks this
+# service where the duck's gate and referee are. The deploy mounts the gate socket the service says is up, so the duck is brought up before the first deploy.
+service = start_host_service(ROOT / "installation.json", SERVICE.rpartition("//")[2], ROOT / "host-service.log")
 try:
     check("the host service is up", wait_for(lambda: call("GET", SERVICE + "/status")[0] == 200, 60, 0.3) is not None, (ROOT / "host-service.log").read_text()[-400:])
     print("bringing the duck up through the host service (the simulator restart takes about a minute) ...", flush=True)
-    call("POST", SERVICE + "/up", {"robot": "duck", "environment": "pollen", "referee": False})
+    call("POST", SERVICE + "/up", {"robot": "duck", "environment": "pollen"})
     wait_for(lambda: call("GET", SERVICE + "/status")[1].get("robots", {}).get("duck", {}).get("state") in ("up", "failed"), 420, 1.0)
     row = next((e for e in call("GET", SERVICE + "/environments")[1].get("environments", []) if e["robot"] == "duck"), {})
     check("the duck is up in pollen", row.get("up") is True, call("GET", SERVICE + "/status")[1])
+    if not row.get("up"):
+        raise SystemExit("FAIL the duck did not come up; the deployed stack was not started")
     TRUTH = (row["truth"].rpartition(":")[0], int(row["truth"].rpartition(":")[2]))
-    proxy = GateProcess(GATE, Path(row["host_json"]["sockets"]["robot"]), log=ROOT / "gate.jsonl", lease_s=20.0, takeover_names={"operator-laptop"})
-    proxy.start()
-    navlog = open(ROOT / "nav-server.log", "w")
-    nav = subprocess.Popen([str(REPO / "libs" / "runner" / ".venv" / "bin" / "lab-nav-server"), "--listen", f"127.0.0.1:{NAV_PORT}", "--robot-socket", str(GATE),
-                            "--host-service", SERVICE, "--data", str(ROOT / "data"), "--out", str(ROOT / "nav"), "--scene", "apartment"], stdout=navlog, stderr=subprocess.STDOUT)
-    check("lab-nav-server is up", wait_for(lambda: "lab-nav-server" in (ROOT / "nav-server.log").read_text(), 60, 0.2) is not None)
-    check("the gate's folder holds the gate's socket and nothing else (the container is handed the folder)", sorted(p.name for p in GATE.parent.iterdir()) == ["gate.sock"])
+    GATE = Path(row["gate"])
+    check("the host service gives the duck's gate as a socket and a referee to reach it by", GATE.is_absolute() and bool(row.get("referee")), row)
 
     # --- the deploy, twice: the second with a token, so tokens are for actions only -------------------------------------------------------
     print("\n--- deploy 1: no token exists yet", flush=True)
@@ -147,15 +129,17 @@ try:
     # --- what the container was given ------------------------------------------------------------------------------------------------
     info = json.loads(subprocess.run(["docker", "inspect", container], text=True, capture_output=True, check=True).stdout)[0]
     mounts = {m["Destination"]: m["RW"] for m in info["Mounts"]}
-    check("Mission Control's container runs as this user, on the host's network, with the installation, the gate's folder, the robot's folder and the store mounted",
+    check("Mission Control's container runs as this user, on the host's network, with the installation, the gate's socket, the robot's folder and the store mounted",
           info["Config"]["User"] == f"{os.getuid()}:{os.getgid()}" and info["HostConfig"]["NetworkMode"] == "host"
-          and mounts.get(str(ROOT / "installation.json")) is False and mounts.get(str(GATE.parent)) is True and mounts.get(str(DUCK)) is False
+          and mounts.get(str(ROOT / "installation.json")) is False and mounts.get(str(GATE)) is True and mounts.get(str(DUCK)) is False
           and mounts.get(str(STORE)) is True, (info["Config"]["User"], mounts))
     check("it is given no data folder and no index: it reads runs only through the Observatory", not any(str(ROOT / "data") in d or "index" in d for d in mounts), sorted(mounts))
+    check("it reaches the robot only through the gate: neither the robot's own socket nor the host service's folder is mounted",
+          str(row["host_json"]["sockets"]["robot"]) not in mounts and str(GATE.parent) not in mounts, sorted(mounts))
     check("Mission Control reads and lists the duck through the Observatory's address (online, the gate's own lease free)",
-          wait_for(lambda: next((x for x in get(VIEWER + "/control/api/v1/robots")["robots"] if x["id"] == "duck-sim" and x["online"]), None), 60) is not None,
+          wait_for(lambda: next((x for x in get(VIEWER + "/control/api/v1/robots")["robots"] if x["id"] == "duck" and x["online"]), None), 60) is not None,
           get(VIEWER + "/control/api/v1/robots")["robots"])
-    refused = urllib.request.Request(VIEWER + "/control/api/v1/goal-runs", data=json.dumps({"goal": {"kind": "point", "params": {"x": 0.1, "y": 0.0}}, "robots": ["duck-sim"]}).encode(),
+    refused = urllib.request.Request(VIEWER + "/control/api/v1/goal-runs", data=json.dumps({"goal": {"kind": "point", "params": {"x": 0.1, "y": 0.0}}, "robots": ["duck"]}).encode(),
                                      method="POST", headers={"Content-Type": "application/json"})
     try:
         urllib.request.urlopen(refused, timeout=10)
@@ -167,7 +151,7 @@ try:
     print("\n--- a goal from the deployed page (the Observatory's address, /control/)", flush=True)
     shots = ROOT / "shots"
     page = subprocess.run(["uv", "run", "--project", str(REPO / "apps" / "observatory"), "--frozen", "python", str(REPO / "scripts" / "smoke_pages.py"),
-                           "--viewer", VIEWER, "--control", CONTROL, "--token", token, "--goal-point", "1.5,0.5", "--goal-robot", "duck-sim", "--shots", str(shots)],
+                           "--viewer", VIEWER, "--control", CONTROL, "--token", token, "--goal-point", "1.5,0.5", "--goal-robot", "duck", "--shots", str(shots)],
                           text=True, capture_output=True)
     print(page.stdout[-3000:], page.stderr[-800:])
     goal = next((json.loads(line[5:]) for line in page.stdout.splitlines() if line.startswith("GOAL ")), {})
@@ -184,10 +168,7 @@ try:
     r = subprocess.run([*DEPLOY, "smoke", *DEPLOY_ARGS], text=True)
     check("deploy.py smoke passes with the run in place (the watch page of the newest run included)", r.returncode == 0, r.returncode)
 finally:
-    nav.terminate()
-    try:
-        nav.wait(10)
-    except subprocess.TimeoutExpired:
-        nav.kill()
-    proxy.stop()
+    call("POST", SERVICE + "/down", {"robot": "duck"})
+    wait_for(lambda: call("GET", SERVICE + "/status")[1].get("robots", {}).get("duck", {}).get("state") == "down", 60, 1.0)
+    stop_service(service)
 finish("sim_deployed")

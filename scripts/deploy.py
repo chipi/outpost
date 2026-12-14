@@ -17,7 +17,7 @@ What the stack is, beyond the two compose files (they stay as they are, bridge n
 network and listen on loopback only. The navigator API is TCP on the host's 127.0.0.1 (the installation names `127.0.0.1:8061`), and a bridged
 container cannot reach a host loopback port; with the host's network the installation file's addresses mean the same in the container as outside. The
 Observatory is told where Mission Control is (OBSERVATORY_CONTROL) and proxies it at /control/ (RFC-0024 step 3). Mission Control's container gets,
-from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket, its registration's folder
+from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket (a robot with environments: the one its host service says is up), its registration's folder
 (description and meshes, read only) and the profile store (read write). It gets no data folder, no index: it reads runs only through the Observatory's
 API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run.
 
@@ -128,6 +128,26 @@ def _sockets_in(folder: Path, but: Path) -> list:
         return []
 
 
+HOST_READ_S = 3.0
+
+
+def _environment_gate(entry) -> tuple:
+    """(the gate's socket, why not): where the entry's host service says its robot's gate listens now. A gate that is `host:port` is reached over the host's own network and needs no
+    mount (None, None); the host service not answering, or the robot not up in it, says why in the second place."""
+    try:
+        with urllib.request.urlopen(entry.host.rstrip("/") + "/environments", timeout=HOST_READ_S) as r:
+            rows = json.loads(r.read()).get("environments") or []
+    except (OSError, ValueError) as exc:
+        return None, f"the host service at {entry.host} did not answer ({exc})"
+    row = next((x for x in rows if (x.get("robot"), x.get("environment")) == (entry.robot, entry.environment)), None)
+    if row is None:
+        return None, f"the host service at {entry.host} has no entry for {entry.robot} in {entry.environment}"
+    if not row.get("up") or not row.get("gate"):
+        return None, f"{entry.robot} is not up in {entry.environment} at {entry.host}"
+    gate = str(row["gate"])
+    return (Path(gate), None) if gate.startswith("/") else (None, None)
+
+
 def installation_mounts(inst, create: bool) -> tuple:
     """(the mounts, the notes) Mission Control's container needs for the robots this installation runs. A gate's socket is mounted by its folder when
     nothing else that is a socket lives there (the gate may then restart; its new socket is seen), by the socket itself when the folder holds
@@ -165,6 +185,16 @@ def installation_mounts(inst, create: bool) -> tuple:
                 notes.append(f"{name}: the registration's folder {r.registration.parent} is not there: not mounted")
         if r.profile and r.profile.parent != store:
             add(r.profile.parent, False)
+    for e in inst.environments:     # a robot with environments: its gate is the host service's, in the service's own folder (ADR-0040 decision 11)
+        gate, why = _environment_gate(e)
+        if why:
+            notes.append(f"{e.robot} in {e.environment}: its gate's socket is not mounted ({why}); bring it up, then deploy again")
+        elif gate is not None and not gate.exists():
+            notes.append(f"{e.robot} in {e.environment}: the gate's socket {gate} is not there: not mounted; bring it up, then deploy again")
+        elif gate is not None:
+            add(gate, False)
+            notes.append(f"{e.robot} in {e.environment}: only the gate's socket {gate} is mounted (the folder is the host service's, with the robot's own sockets), "
+                         f"so after the gate restarts, `docker restart` Mission Control")
     if store:
         if create and not store.is_dir():
             store.mkdir(parents=True, exist_ok=True)

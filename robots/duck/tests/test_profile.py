@@ -32,7 +32,6 @@ def check(name, cond, detail=""):
 DUCK = Path(__file__).resolve().parents[1]
 RAW = json.loads((DUCK / "profile.json").read_text())
 SIM_JSON = json.loads((DUCK / "calibration" / "sim.json").read_text())
-ROBOT_FILE = json.loads((DUCK.parents[1] / "apps" / "mission-control" / "robots.sim" / "duck-sim.json").read_text())
 # what Mission Control's robot file held before it became a pointer to this profile (phase 5 step 1), verbatim
 WAS_ROBOT_FILE = {
     "factsheet": {"typeSpecification": {"seriesName": "Microduck", "mobileRobotKinematics": "LEGGED", "localizationTypes": ["NATURAL"],
@@ -231,9 +230,6 @@ check("the simulated camera is calibration/sim.json's", {k: v for k, v in SIM.se
 check("the robot file's capabilities and factsheet were the profile's (its adapter is the machine's, not the robot's)",
       SIM.capabilities.data == WAS_ROBOT_FILE["capabilities"]
       and SIM.factsheet.data == WAS_ROBOT_FILE["factsheet"])
-check("and Mission Control's robot file now points at this profile, repeating none of it (one copy of the robot)",
-      ROBOT_FILE.get("robot") == "duck" and "variant" not in ROBOT_FILE
-      and not {"kind", "factsheet", "control", "capabilities", "guardrails", "rates"} & set(ROBOT_FILE), ROBOT_FILE)
 
 # measured and why, kept verbatim from the calibration file
 check("odometry: measured and why are sim.json's own words",
