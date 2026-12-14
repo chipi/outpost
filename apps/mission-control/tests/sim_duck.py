@@ -41,6 +41,7 @@ if ARGS.rtf_low is not None:
     only = {"rtflow"}
 elif only is not None and "rtflow" in only:
     raise SystemExit("the rtflow scenario runs with --rtf-low")
+SPEED_FAR_Y, SPEED_NEAR_Y = 2.5, 0.5     # the speed scenario's corridor: the priming walk goes to (0, 2.5), the measured runs walk back to (0, 0.5)
 PLACE_S = 120       # a goal placed at the dock waits `queued` while the simulator restarts (about 45 s)
 
 
@@ -373,25 +374,24 @@ def scenarios(S: Stack) -> None:
 
     if wanted("speed"):
         print("\n--- max_speed", flush=True)
-        # a goal up the corridor, not through the doorway (1.5, 0.5) crosses: that gap is 0.5 m wide and the navigator refuses a pivot in it when its room reads under 0.15 m (seen 0.146)
+        # a goal up the corridor, not through the doorway (1.5, 0.5) crosses: that gap is 0.5 m wide and the navigator refuses a pivot in it when its room reads under 0.15 m (seen 0.146).
+        # The cap 0.2 is the caution pace (the duck's slowest reliable walk): it slows a run only where the navigator would walk at its cruise 0.3, which `navcore.pace` gives on floor the
+        # map has seen (caution is a narrow way, a drop beside it, or floor not seen within 0.4 m). On a fresh map the duck walks at caution until its map has grown, 14 to 23 s into a run
+        # (6 runs, 2026-12-14: pace events in the navigator's record), and a run that ends first never cruises (uncapped 0.109 and 0.118 m/s, capped 0.107: nothing for the cap to slow).
+        # So the precondition is made, not waited for: a priming walk up the corridor sees its floor (the map is kept: no placement between these goals), and the two measured runs
+        # walk back down it over seen floor, from the same place, the only difference the cap.
         need_clean()
-        # The cap 0.2 is the caution pace (the duck's slowest reliable walk): it slows a run only where the navigator would walk at its cruise 0.3, which it does on floor the map has
-        # seen. A run that stayed at caution all the way (seen: uncapped 0.110, capped 0.109 m/s, both reached) has nothing for the cap to slow, so it is not a sample: the
-        # navigator's own record of what it asked (`requested.vx` of each tick) says whether the run cruised, and the uncapped run is walked again until it does.
-        for attempt in range(1, 4):
-            r1 = start({"kind": "point", "params": {"x": 0.0, "y": 1.5}})
-            trace.clear()
-            peak1, _, end1 = watch_truth(r1["id"], 200)
-            windows1 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
-            asked1 = asked_vx(end1)
-            if end1["state"] != "reached" or max(asked1, default=0.0) > 0.2 + 1e-6:
-                break
-            print(f"   the uncapped run asked at most {max(asked1, default=0.0):.2f} m/s: it never cruised, so the cap has nothing to slow; walking it again ({attempt} of 3)", flush=True)
-            clean[0] = False
-            need_clean()
-        clean[0] = False
-        need_clean()                           # the same goal from the same start: the only difference is the cap
-        r2 = start({"kind": "point", "params": {"x": 0.0, "y": 1.5}, "must_not": [{"name": "max_speed", "mps": 0.2}]})
+        rp = start({"kind": "point", "params": {"x": 0.0, "y": SPEED_FAR_Y}})
+        endp = finished(rp["id"], 300)
+        check("the priming walk up the corridor reaches its point, so the corridor's floor is seen", endp and endp["state"] == "reached", endp and (endp["state"], endp["reason"]))
+        r1 = start({"kind": "point", "params": {"x": 0.0, "y": SPEED_NEAR_Y}})
+        trace.clear()
+        peak1, _, end1 = watch_truth(r1["id"], 200)
+        windows1 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
+        asked1 = asked_vx(end1)
+        back = finished(start({"kind": "point", "params": {"x": 0.0, "y": SPEED_FAR_Y}})["id"], 300)       # the same place again, on the same map
+        check("the walk back up the corridor reaches its point", back and back["state"] == "reached", back and (back["state"], back["reason"]))
+        r2 = start({"kind": "point", "params": {"x": 0.0, "y": SPEED_NEAR_Y}, "must_not": [{"name": "max_speed", "mps": 0.2}]})
         trace.clear()
         peak2, _, end2 = watch_truth(r2["id"], 300)
         windows2 = {w: round(peak_over(w), 3) for w in (0.5, 1.0, 2.0, 4.0)}
