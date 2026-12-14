@@ -20,7 +20,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, installation_file
-from pageboot import boot
+from pageboot import boot, slow_boot
 
 from observatory.shots import launch
 from mission_control import alarms as alarms_mod
@@ -277,6 +277,7 @@ with sync_playwright() as p:
                     "severity": "major", "detector": "d", "summary": "overload before the page opened", "values": {"joint": "left_knee"}})
         late = ctx.new_page()
         late.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+        slow_boot(late, 4.0)        # a boot longer than the 3 s window the old test shortened before the alarm: it missed the alarm every time
         boot(late, BASE + "/#robot/duck-1", "window.__mc && window.__mc.ready")
         fit_is("error", pg=late)
         reasons = late.locator("#readiness-checks li[data-status=error]").all_inner_texts()

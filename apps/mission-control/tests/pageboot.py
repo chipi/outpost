@@ -7,3 +7,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "observatory" / "tests"))
 
 from helpers import boot  # noqa: E402,F401
+
+
+def slow_boot(page, seconds: float) -> None:
+    """The page's document is held `seconds` before it is served, once: a loaded machine's slow boot, forced, so a test of a window that a late page must
+    still see (an alarm's, a view's) fails every time it is shorter than the boot, not one run in a hundred."""
+    import time
+    held = []
+
+    def hold(route):
+        if route.request.resource_type == "document" and not held:
+            held.append(route.request.url)
+            time.sleep(seconds)
+        route.continue_()
+    page.route("**/*", hold)
