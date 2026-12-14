@@ -414,6 +414,7 @@ class Real:
     (`robots.<robot>.connections`: `nxt-gate` or `ev3-gate`, by the gate program of its robot.json); there is no referee and no truth, and it is not placed."""
 
     CONNECTION = {"nxt-web": "nxt-gate", "ev3-gate": "ev3-gate"}
+    starts_simulator = False        # nothing is started: the service does not take the simulator lock for it
 
     def up(self, job: Job) -> Running:
         program = Mujoco()._gate_program(job)

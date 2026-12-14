@@ -71,11 +71,12 @@ Routes, JSON over HTTP:
   `navapi.PLACE_STALL_S` (a restart's own bound, 420 s, and a minute), not after one bound for the
   whole; a service that reports nothing is waited for that bound from the start. Mission Control
   shows the step on the robot's card.
-- **Lock.** Every `up`, `down` and `place` takes the per-machine simulator lock
+- **Lock.** Every `up`, `down` and `place` of an entry that starts a simulator takes the per-machine simulator lock
   (`outpost_host.lock`), as does the library's `reset` and `down`. A person's or an agent's job
   takes it with `outpost-host lock -- COMMAND` and is recognised by `OUTPOST_SIM_LOCK_HELD`: it does
   not wait for itself. The file is `$OUTPOST_SIM_LOCK`, else
-  `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`.
+  `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`. A `real` entry starts none (its driver says
+  `starts_simulator = False`), so it takes no lock and comes up while another job holds it.
 - **Shutdown.** On SIGTERM or Ctrl-C the service takes down what it brought up.
 - **Adoption.** A service that died hard (SIGKILL, a crash) leaves its entries' programs running.
   The next `serve` looks at each entry's folder before it answers: `host.json` (the driver's, with

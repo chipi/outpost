@@ -29,6 +29,7 @@ On SIGTERM or Ctrl-C the service takes down what it brought up."""
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import ipaddress
 import json
@@ -171,7 +172,7 @@ class _Cancelled(Exception):
 class Service:
     def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
                  say=lambda m: print(m, flush=True)):
-        """`drivers`: environment name -> a driver (`up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
+        """`drivers`: environment name -> a driver (`starts_simulator` False when it starts none: it takes no simulator lock; `up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
         `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all."""
         self.inst, self.drivers, self.referee, self.ask, self.say = installation, drivers, referee, ask, say
         self.host, self.port = split_bind(bind)
@@ -384,10 +385,17 @@ class Service:
         except Exception as exc:
             self.say(f"outpost-host: taking {slot.job.robot} down: {exc}")
 
+    @staticmethod
+    def _sim_lock(driver, command: str, **kw):
+        """The machine's simulator lock for what a driver does, unless it starts no simulator (`starts_simulator = False`: a real robot's `up` and `down`)."""
+        if getattr(driver, "starts_simulator", True) is False:
+            return contextlib.nullcontext()
+        return lock.held(command=command, **kw)
+
     def _cleanup_locked(self, slot: Slot, driver, what: str) -> None:
         """`_cleanup` under the machine lock, which it waits for `lock_wait_s` only: our own processes are stopped even when someone else holds it."""
         try:
-            with lock.held(timeout=self.lock_wait_s, command=f"outpost-host {what} {slot.job.robot}"):
+            with self._sim_lock(driver, f"outpost-host {what} {slot.job.robot}", timeout=self.lock_wait_s):
                 self._cleanup(slot, driver)
         except lock.LockTimeout as exc:
             self.say(f"outpost-host: {slot.job.robot}: {exc}; stopping its processes without the lock")
@@ -395,7 +403,7 @@ class Service:
 
     def _do_up(self, slot: Slot, driver, job: Job, with_referee: bool) -> None:
         try:
-            with lock.held(command=f"outpost-host up {job.robot} {job.environment}"):
+            with self._sim_lock(driver, f"outpost-host up {job.robot} {job.environment}"):
                 running = driver.up(job)
                 with self._mutex:
                     slot.running = running
@@ -425,7 +433,7 @@ class Service:
     def _do_place(self, slot: Slot, start, scene) -> None:
         driver = self.drivers[slot.environment]
         try:
-            with lock.held(command=f"outpost-host place {slot.job.robot}"):
+            with self._sim_lock(driver, f"outpost-host place {slot.job.robot}"):
                 running = driver.place(slot.job, slot.running, start, scene)
         except BaseException as exc:
             self._failed(slot, exc, keep=True)

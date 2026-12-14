@@ -496,6 +496,32 @@ st, body = call(rurl + "/place", {"robot": "nxt-shooterbot", "start": [0, 0, 0]}
 check("a real robot is not placed: 422 cannot_place", st == 422 and body["error"]["code"] == "cannot_place", (st, body))
 call(rurl + "/down", {"robot": "nxt-shooterbot"})
 check("down of a real entry stops nothing and ends down", wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "down"), state(rurl, "nxt-shooterbot"))
+# a real entry starts no simulator, so it does not take the simulator lock (OPEN-ITEMS W5): while another job holds it, a real robot comes up and goes down
+rhold, rrelease = threading.Event(), threading.Event()
+
+
+def hold_for_real():
+    with lock.held(command="a simulator job"):
+        rhold.set()
+        rrelease.wait(30)
+
+
+rholder = threading.Thread(target=hold_for_real, daemon=True)
+rholder.start()
+rhold.wait(5)
+call(rurl + "/up", {"robot": "nxt-shooterbot", "environment": "real"})
+check("a real entry comes up while another job holds the simulator lock (it needs none)", wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "up", 5)
+      and lock.status()["held"], state(rurl, "nxt-shooterbot"))
+call(rurl + "/down", {"robot": "nxt-shooterbot"})
+check("... and goes down while it is held", wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "down", 5), state(rurl, "nxt-shooterbot"))
+hsvc, hurl = start(FakeDriver(), FakeReferee(), entries=[E1])
+call(hurl + "/up", {"robot": "r1", "environment": "mujoco"})
+check("a simulator entry waits for the lock while it is held (and the lock is held by the other job, not by the real one)", not wait(lambda: state(hurl).get("state") == "up", 1.0)
+      and state(hurl).get("state") == "starting", state(hurl))
+rrelease.set()
+rholder.join(5)
+check("... and comes up once it is free", wait(lambda: state(hurl).get("state") == "up", 10), state(hurl))
+hsvc.shutdown()
 rsvc.shutdown()
 
 # the truth port's token (ADR-0022): made per `up`, given to the referee at launch, and never shown by /environments to anyone (OPEN-ITEMS W5)
