@@ -718,8 +718,14 @@ ssvc, surl = start(sdrv, FakeReferee())
 call(surl + "/up", {"robot": "r1", "environment": "mujoco"})
 wait(lambda: state(surl).get("state") == "up")
 check("an entry that is up reports no progress", "progress" not in state(surl), state(surl))
+up_row = call(surl + "/environments")[1]["environments"][0]
+check("an up row is not `restarting`", up_row["up"] is True and "restarting" not in up_row and up_row["gate"] == "127.0.0.1:1111", up_row)
 call(surl + "/place", {"robot": "r1", "start": [0, 2.3, 1.57]})
 sdrv.at[0].wait(10)
+mid = call(surl + "/environments")[1]["environments"][0]
+check("while the simulator is restarted the row keeps the gate, the truth address and the referee, says `restarting`, and is not `up`: a reader (STOP, a truth read) "
+      "waits instead of finding none", mid["up"] is False and mid["restarting"] is True and mid["gate"] == "127.0.0.1:1111" and mid["truth"] == "127.0.0.1:2222"
+      and mid["referee"] == "127.0.0.1:3333", mid)
 first = state(surl).get("progress")
 check("placing says what it is doing: the phase, try n of m, and a step counter", first and first["phase"] == "restarting the simulator" and first["try"] == 1 and first["of"] == 3
       and isinstance(first["step"], int), state(surl))

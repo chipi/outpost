@@ -4,6 +4,9 @@
   the service's refusals (`goal_running`) relayed, an environment that is already down answered without a call, another environment's robot never taken down;
 - the chosen environment is kept in Mission Control's store, so a restart is on the environment the operator chose, in its variant, and a saved choice the installation no longer has is not followed;
 
+- a robot whose simulator the host service restarts (`placing`) keeps its gate and referee for a reader, from the service's own row when it gives them, so a reader that
+  never saw the robot up (Mission Control restarted during the placement) is not left without.
+
 A fake host service over real HTTP; no simulator, no robot. Run: cd apps/mission-control && uv run python tests/test_environments_down.py"""
 
 import json
@@ -171,6 +174,16 @@ server3.shutdown()
 mc3.close()
 mc4, envs4, server4, BASE4 = start()
 check("a saved choice the installation no longer has is not followed (the first entry), and a robot that left is ignored", envs4.chosen(NXT) == "mujoco" and envs4.chosen(EV3) == "mujoco", envs4.chosen(NXT))
+
+# --- a reader during a placement -------------------------------------------------------------------------------------------------------------------------
+fresh = Environments(inst, token=None, ttl=0.0)
+say(NXT, "mujoco", "placing", gate="127.0.0.1:8001", referee="127.0.0.1:8061", truth="127.0.0.1:9", sockets={}, restarting=True)
+a = fresh.addresses(NXT)
+check("a reader that never saw the robot up (Mission Control restarted while the service placed it) still gets the gate and the referee the service gives for a placing robot",
+      a is not None and a["gate"] == "127.0.0.1:8001" and a["referee"] == "127.0.0.1:8061", a)
+say(NXT, "mujoco", "placing")
+check("a placing row that gives none falls back to the addresses last seen (the reader above saw them)", (fresh.addresses(NXT) or {}).get("gate") == "127.0.0.1:8001", fresh.addresses(NXT))
+check("... and a reader that saw none has none to give", Environments(inst, token=None, ttl=0.0).addresses(NXT) is None)
 
 server4.shutdown()
 mc4.close()

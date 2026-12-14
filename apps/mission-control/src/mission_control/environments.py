@@ -195,6 +195,9 @@ class Environments:
             self._seen[robot] = (env, row)
             return row
         if state == "placing":
+            if row and row.get("gate"):
+                self._seen[robot] = (env, row)      # the service keeps the addresses while it restarts the simulator: a reader that never saw the robot up has them
+                return row
             seen = self._seen.get(robot)
             return seen[1] if seen and seen[0] == env else None
         if self._seen.get(robot, (None,))[0] == env:

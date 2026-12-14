@@ -300,10 +300,13 @@ class Stack:
 
     def truth(self) -> tuple:
         """The simulator's truth pose (x, y, yaw), from the address /environments gives: nxt-web's and the EV3 simulator's HTTP truth, or the body server's own."""
-        row = self.env_row()
+        # while the host service restarts the simulator (a placed goal) its row says `restarting`: the address is where it was, and it answers again when the restart
+        # is done; a reader waits for that, and when there is no address at all says what the service says of the robot
+        row = wait_for(lambda: (r := self.env_row()).get("truth") and not r.get("restarting") and r, UP_WITHIN_S, 1.0) or self.env_row()
         address = row.get("truth")
         if not address:
-            raise Stop(f"{self.robot} in {self.environment} has no truth address up")
+            said = (self.host("GET", "/status")[1].get("robots", {}).get(self.robot) or {})
+            raise Stop(f"{self.robot} in {self.environment} has no truth address up: the host service says {said.get('state')} {said.get('reason') or ''}".strip())
         host, _, port = address.rpartition(":")
         if self.environment == "pollen":
             return body_pose((host, int(port)))

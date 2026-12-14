@@ -1031,7 +1031,9 @@ runs. A robot that has entries is **environment-driven**:
 - While the chosen environment is up the robot's addresses are the host service's, read each time
   they are used: the **gate** (`gate`, host:port; a Unix socket path for the duck) and the
   **navigator** (`referee`, host:port, `lab-nav-server`). A restart of the service's simulator
-  (`placing`) keeps both. The service's `truth` address is not used: the truth is the runner's and
+  (`placing`) keeps both: the service's own row gives them with `restarting: true`, and what
+  Mission Control saw while the robot was up is the fallback, so a Mission Control that restarted
+  during a placement has them too. The service's `truth` address is not used: the truth is the runner's and
   the navigator's never (ADR-0022). Nothing else names them: `robots.<robot>.gate`, `.navigator` and
   `.connections` of the installation are read only for a robot with no entries.
 - The profile's variant follows the environment: a simulator is `sim`, `real` is `real` (the

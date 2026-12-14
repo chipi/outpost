@@ -239,6 +239,8 @@ class Service:
                     # while the simulator is up but the referee not yet (`starting`), the row has the addresses and `host_json` and is not `up`: the referee
                     # being started reads its own host from here (ADR-0040 amendment 1: no host file)
                     row.update(up=slot.state == "up", **{k: a[k] for k in ("gate", "truth", "sockets") if k in a})
+                    if slot.state == "placing":
+                        row["restarting"] = True        # the simulator is being restarted: the addresses are where they were (a place keeps them) and answer again when it is up; a reader waits
                     if slot.running.host_json is not None:
                         row["host_json"] = slot.running.host_json
                     if slot.referee:

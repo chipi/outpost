@@ -63,6 +63,11 @@ Routes, JSON over HTTP:
   caller: a test or a tool that must read a LEGO robot's truth asks the referee (`runner.truth`).
   The duck's body server takes no token (Pollen's code), so its truth address is open and the
   navigator's connections to it are counted.
+- **A reader during a placement.** While the simulator is restarted (`placing`) the row of
+  `/environments` keeps its `gate`, `truth`, `sockets` and `referee` (a place keeps the ports and the
+  gate's path, and the referee is the same process), says `up: false` and `restarting: true`: they
+  answer again when the entry is `up`, and a reader (STOP, a truth read) waits for that instead of
+  finding none. A `failed` entry has no addresses.
 - **Progress.** While `up` or `place` works, the robot's `/status` row has `progress`: `{phase,
   try?, of?, step}`, what the driver last told (`Job.report`: the duck's `restarting the
   simulator`, try n of 6, `checking that the duck stands at its dock`, `starting lab-gate`; the
