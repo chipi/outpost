@@ -605,7 +605,7 @@ def main() -> None:
         parser.error("--gate-port is the HTTP port: give the gate socket a port of its own")
     try:
         gate = Server(args.gate_host, gate_port)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         parser.error(f"the gate socket cannot listen on {args.gate_host}:{gate_port}: {exc} (--gate-host, --gate-port)")
     truth = None
     if args.truth_listen is not None:

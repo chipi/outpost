@@ -25,7 +25,12 @@ Routes, JSON over HTTP:
 - **Reach.** Loopback by default. Bound beyond it, the service refuses to start without
   `OUTPOST_HOST_TOKEN`, and `up`, `down` and `place` need `Authorization: Bearer <token>`.
   `environments` and `status` stay open. The gate, truth port and referee it starts listen on
-  loopback in this version; their reach from another machine is not built.
+  loopback in this version. The gate and the referee follow the same rule when a program is bound
+  beyond loopback by hand: it does not start without `OUTPOST_HOST_TOKEN`; the gate's `hello`
+  carries the token (`params.token`) and, until it has, refuses every method but `robot.stop`; the
+  referee wants `params.token` in every request. The service passes the token it was started with
+  to the programs it starts, in their environment, never as an argument; the navigator is not
+  given it. Loopback stays open.
 - **What `up` does.** For the NXT and the EV3 (`mujoco`): the robot's gate program (`backend` in its
   `robot.json`) on MuJoCo at the entry's spawn, `lego-connect` in front, then the referee
   (`lab-nav-server`, started as a program) unless `referee: false`. For the duck (`pollen`): Pollen's

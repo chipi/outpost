@@ -638,6 +638,19 @@ wait(lambda: state(turl).get("state") == "up")
 for s in (csvc, tcsvc):
     s.shutdown()
 
+# the token the service was started with reaches the programs it starts (the gate, the connector, the referee), by environment and never as an argument,
+# and the lock claim does not
+from outpost_host import drivers
+os.environ[service.TOKEN_ENV] = "the-service-token"
+os.environ[lock.HELD] = "/some/lock"
+(tmp / "child").mkdir()
+dump = tmp / "child" / "env.txt"
+proc = drivers.start_daemon(["/bin/sh", "-c", f"echo \"$OUTPOST_HOST_TOKEN|$OUTPOST_SIM_LOCK_HELD\" > {dump}"], tmp / "child", "echo-env")
+proc.wait(10)
+os.environ.pop(service.TOKEN_ENV, None)
+os.environ.pop(lock.HELD, None)
+check("a program the service starts is given $OUTPOST_HOST_TOKEN (and not the lock claim)", dump.read_text().strip() == "the-service-token|", dump.read_text())
+
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
 raise SystemExit(1 if failures else 0)

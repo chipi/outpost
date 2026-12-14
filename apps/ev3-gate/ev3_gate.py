@@ -38,8 +38,11 @@ import sys
 
 # BEGIN outpost_gate.core: the gate programs' one server (imports collections, json, os, socketserver, threading, time)
 import collections
+import hmac
+import ipaddress
 import json
 import os
+import socket
 import socketserver
 import threading
 import time
@@ -53,6 +56,8 @@ INTERNAL_ERROR = -32603
 REFUSED = -32000
 UNNAMED = "unnamed client"
 REMEMBERED_ENDS = 64        # sessions whose lease ended, kept to refuse them with the reason
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"        # the host service's own name for its token: the gate it starts gets it in its environment, never as an argument
+OPEN_WITHOUT_TOKEN = ("robot.stop",)    # STOP only ever makes the robot safer: open to anyone, as Mission Control's STOP is
 
 
 class GateError(Exception):
@@ -107,6 +112,7 @@ class Conn(object):
     def __init__(self):
         self.client = None
         self.session = None
+        self.authorised = False
 
     @property
     def name(self):
@@ -235,6 +241,19 @@ class Lease(object):
                          holder=self._client, since=self._since)
 
 
+def is_loopback(host):
+    """Whether a bind address is loopback only: an address that is, or a name every address of which is. "" and 0.0.0.0 bind every interface."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        pass
+    try:
+        found = set(ipaddress.ip_address(i[4][0]).is_loopback for i in socket.getaddrinfo(host, None))
+    except (OSError, ValueError):
+        return False
+    return found == set([True])
+
+
 def hello(conn, params, name, version):
     """`hello {client}`: names the connection, answers `{name, version, protocol}`."""
     client = params.get("client")
@@ -283,7 +302,7 @@ class Handler(socketserver.StreamRequestHandler):
             for line in self.rfile:
                 line = line.strip()
                 if line:
-                    reply = answer(line, lambda method, params: self.server.gate.call(conn, method, params))
+                    reply = answer(line, lambda method, params: self.server.call(conn, method, params))
                     self.wfile.write((json.dumps(reply) + "\n").encode("utf-8"))
         except (OSError, ValueError):
             pass
@@ -295,10 +314,31 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, host, port, gate=None):
-        """Binds now, so a port in use stops the program before it touches its robot; `attach` gives it the gate it fronts if it was not given one."""
+    def __init__(self, host, port, gate=None, token=None):
+        """Binds now, so a port in use stops the program before it touches its robot; `attach` gives it the gate it fronts if it was not given one.
+        Bound beyond loopback (ADR-0040 decision 11) it needs a token, `token` or $OUTPOST_HOST_TOKEN, and does not start without one: a connection's methods
+        are then refused `unauthorized` until its `hello` carries the token. On loopback it is open and the token, if any, is ignored."""
+        self.token = None
+        if not is_loopback(host):
+            self.token = token or os.environ.get(TOKEN_ENV) or None
+            if not self.token:
+                raise ValueError("the gate is bound to {!r}, beyond loopback: set ${} (a connection's `hello` must carry it) or bind 127.0.0.1".format(host, TOKEN_ENV))
         socketserver.ThreadingTCPServer.__init__(self, (host, port), Handler)
         self.gate = gate
+
+    def call(self, conn, method, params):
+        """The gate's `call`, behind the token when there is one: `hello {token}` authorises the connection (the gate program never sees the token)."""
+        if self.token and not conn.authorised:
+            given = params.get("token") if method == "hello" else None
+            if given is not None:
+                if not hmac.compare_digest(str(given).encode("utf-8"), self.token.encode("utf-8")):
+                    raise GateError("unauthorized", "the token is wrong")
+                conn.authorised = True
+            elif method != "hello" and method not in OPEN_WITHOUT_TOKEN:
+                raise GateError("unauthorized", "this gate is reachable beyond loopback: `hello` with the token first (${})".format(TOKEN_ENV))
+        if method == "hello" and "token" in params:
+            params = dict((k, v) for k, v in params.items() if k != "token")
+        return self.gate.call(conn, method, params)
 
     def attach(self, gate):
         self.gate = gate
@@ -660,7 +700,7 @@ def serve(hardware, host, port, takeover=(), note=""):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="The EV3's gate: the NXT gate's JSON-RPC protocol over TCP, on ev3dev")
-    ap.add_argument("--host", default="127.0.0.1", help="the address to listen on (default 127.0.0.1; there is no authentication)")
+    ap.add_argument("--host", default="127.0.0.1", help="the address to listen on (default 127.0.0.1, open; beyond loopback it needs $OUTPOST_HOST_TOKEN, which a connection's hello carries)")
     ap.add_argument("--port", type=int, default=8001)
     ap.add_argument("--fake", action="store_true", help="in-memory hardware: nothing on the brick is touched")
     ap.add_argument("--left", default="outB", help="the motor port of the left track")

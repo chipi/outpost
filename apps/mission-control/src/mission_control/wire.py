@@ -5,6 +5,7 @@ It is a Unix socket here; the LEGO gate's (lego.py) is TCP and overrides `_open`
 to lab-nav-server, for goal runs: goal.start, goal.status, goal.cancel. Any robot with a navigator is given it, the duck's and the LEGO robots' alike."""
 
 import json
+import os
 import re
 import socket
 import threading
@@ -21,6 +22,9 @@ NAVIGATOR_LINK_ERRORS = ("ConnectionRefusedError", "ConnectionResetError", "Brok
 FAILS_BEFORE_LOST = 15    # polls in a row that fail before the navigator is called gone (3 s)
 
 
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"
+
+
 class Wire:
     """One connection to the gate: hello, requests with answers, and the gate's `gate.lease_lost` notifications."""
 
@@ -35,12 +39,16 @@ class Wire:
         self.alive = True
         threading.Thread(target=self._read, daemon=True).start()
         try:
-            self.hello = self.call("hello", {"client": client})        # the gate's own answer (its protocol), kept for the facts
+            self.hello = self.call("hello", {"client": client, **self._token_param()})        # the gate's own answer (its protocol), kept for the facts
             check_protocol(self.hello)
         except ProtocolError:
             self.alive = False
             self.sock.close()
             raise
+
+    def _token_param(self) -> dict:
+        """What `hello` adds for a gate beyond loopback (ADR-0040 decision 11): nothing on a Unix socket, which is this machine's."""
+        return {}
 
     @staticmethod
     def _open(path) -> socket.socket:
@@ -150,8 +158,9 @@ class NavigatorClient:
         self._on_decision, self._on_objects = on_decision, on_objects
 
     def _rpc(self, method: str, params: dict | None = None, timeout: float = CALL_TIMEOUT_S):
+        token = os.environ.get(TOKEN_ENV)       # a referee bound beyond loopback asks for it in every request (ADR-0040 decision 11); on loopback it is ignored
         with socket.create_connection(self.address, timeout=timeout) as sock:
-            sock.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}) + "\n").encode())
+            sock.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {**(params or {}), **({"token": token} if token else {})}}) + "\n").encode())
             line = sock.makefile("r").readline()
         if not line:        # closed with no answer: the link, not a malformed one
             raise ConnectionError(f"the navigator server closed the connection with no answer to {method}")

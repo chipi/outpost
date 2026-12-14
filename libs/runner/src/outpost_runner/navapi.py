@@ -34,6 +34,7 @@ simulator, and answers at once with the `placement` that `runner.status` then ke
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import math
 import os
@@ -47,6 +48,7 @@ import time
 from pathlib import Path
 
 import outpost_host
+from outpost_host.service import is_loopback
 from outpost_runner import robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_controller_args, add_impairment_arg, controller_options, controller_setting, evaluator_layout, impairment_in_force,
@@ -662,7 +664,7 @@ class NavRunner:
 class Handler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
         for line in self.rfile:
-            reply = jsonrpc.answer(line, self.server.runner.call)
+            reply = jsonrpc.answer(line, getattr(self.server, "call", None) or self.server.runner.call)      # Server's, behind the token
             try:
                 self.wfile.write((json.dumps(reply) + "\n").encode())
                 self.wfile.flush()
@@ -674,9 +676,40 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, addr, runner: NavRunner):
+    def __init__(self, addr, runner: NavRunner, token: str | None = None):
+        """Bound beyond loopback (ADR-0040 decision 11) a request must carry `params.token`; on loopback the API is open and a token is not asked for."""
+        self.token = listen_token(addr[0], token)
         super().__init__(addr, Handler)
         self.runner = runner
+
+    def call(self, method: str, params: dict):
+        """The runner's `call`, behind the token when there is one. A caller opens one connection per call, so the token is the request's (`params.token`); the
+        runner, and the navigator behind it, never see it."""
+        given = params.pop("token", None) if isinstance(params, dict) else None
+        if self.token and not (isinstance(given, str) and hmac.compare_digest(given.encode(), self.token.encode())):
+            raise Unauthorized(f"this referee is reachable beyond loopback: every request carries params.token (${TOKEN_ENV})")
+        return self.runner.call(method, params)
+
+
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"        # the host service's name for its token: the referee it starts is given it in its environment, never as an argument
+
+
+class Unauthorized(Exception):
+    """A request with no token, or the wrong one, on a referee bound beyond loopback."""
+
+    def to_rpc(self) -> dict:
+        return {"code": jsonrpc.REFUSED, "message": str(self), "data": {"code": "unauthorized"}}
+
+
+def listen_token(host: str, token: str | None) -> str | None:
+    """The token a referee listening on `host` asks for: none on loopback; beyond it `token` or $OUTPOST_HOST_TOKEN, and a ValueError when there is none (it does
+    not start: the API moves a robot and has no other login)."""
+    if is_loopback(host or "0.0.0.0"):
+        return None
+    token = token or os.environ.get(TOKEN_ENV) or None
+    if not token:
+        raise ValueError(f"lab-nav-server is to listen on {host or 'every interface'}, beyond loopback: set ${TOKEN_ENV} (each request carries it) or listen on 127.0.0.1")
+    return token
 
 
 def blind(host):
@@ -711,7 +744,7 @@ def referee_host(service_url: str | None, wait_s: float = 60.0):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--listen", default="127.0.0.1:8061", help="host:port (loopback by default: the API has no login)")
+    ap.add_argument("--listen", default="127.0.0.1:8061", help="host:port (loopback by default, open; beyond loopback it needs $OUTPOST_HOST_TOKEN and each request carries it)")
     ap.add_argument("--robot-socket", type=Path, help="the robot's socket: a gate's (default: the installation's robots.<robot>.gate, where Mission Control reads it, "
                     "else the simulator's gate socket from the host service)")
     ap.add_argument("--rtf-low", type=float, default=RTF_LOW, help="the real-time factor under which a run has no verdict (the anomaly rtf_low); "
@@ -732,11 +765,15 @@ def main() -> None:
     robots.select(args.robot)
     if args.data is None:
         sys.exit("lab-nav-server: --data (or OBSERVATORY_DATA): where the runs are written")
+    listen, _, port = args.listen.rpartition(":")
+    try:
+        token = listen_token(listen or "127.0.0.1", None)         # before anything starts: a refusal leaves no navigator behind
+    except ValueError as exc:
+        sys.exit(str(exc))
     host = referee_host(args.host_service)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
                        controller_setting(args, ap), args.host_service, args.no_truth)
-    listen, _, port = args.listen.rpartition(":")
-    srv = Server((listen or "127.0.0.1", int(port)), runner)
+    srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)
     print(f"lab-nav-server: {args.listen}, the navigator API pid {runner.proc.pid}, robot "
           f"{runner.robot_socket}, camera {runner.camera.path if runner.camera else 'none (no truth)'}, runs in {args.data}", flush=True)

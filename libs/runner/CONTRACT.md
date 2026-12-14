@@ -6,10 +6,13 @@ Control's, behind `lab-nav-server`) both keep it, and another robot's navigator 
 code once, in `runfile.navcontract`; the contract test (`robots/duck/tests/test_contract.py`) runs
 the same checks against both.
 
-Newline-framed JSON-RPC 2.0, one request per line, on a unix socket (or TCP on loopback for the
-navigator API). The navigator never reads the simulator's truth or this machine's installation file:
-it is given the robot's sockets (the camera's only when its runner has a truth), a folder for its
-own run, its profile version (`--profile`, always) and its profile variant (`--variant`).
+Newline-framed JSON-RPC 2.0, one request per line, on a unix socket (or TCP for the navigator
+API: open on loopback; bound beyond it, `lab-nav-server` needs `OUTPOST_HOST_TOKEN` to start and
+refuses a request without `params.token` as `unauthorized`, ADR-0040 decision 11; the runner and
+the navigator behind it never see the token). The navigator never reads the simulator's truth or
+this machine's installation file: it is given the robot's sockets (the camera's only when its
+runner has a truth), a folder for its own run, its profile version (`--profile`, always) and its
+profile variant (`--variant`).
 
 ## Methods
 

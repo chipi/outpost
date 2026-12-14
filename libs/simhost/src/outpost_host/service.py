@@ -93,12 +93,13 @@ class Slot:
 
 def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
     """Whether the referee at host:port reports a goal running (its `runner.status`, last_goal.state). A referee that does not answer is not
-    running one."""
+    running one. The token the service was started with goes in the request: the referee it started asks for it only beyond loopback."""
     host, _, port = address.rpartition(":")
     try:
         with socket.create_connection((host, int(port)), timeout=timeout) as s:
             s.settimeout(timeout)
-            s.sendall(b'{"jsonrpc": "2.0", "id": 1, "method": "runner.status", "params": {}}\n')
+            token = os.environ.get(TOKEN_ENV)
+            s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "runner.status", "params": {"token": token} if token else {}}) + "\n").encode())
             reply = json.loads(s.makefile().readline())
     except (OSError, ValueError):
         return False

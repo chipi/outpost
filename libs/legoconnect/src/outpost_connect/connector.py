@@ -11,6 +11,7 @@ its own reads the gate's state; it takes no lease.
 Standard library, the lab's JSON-RPC table (runfile.jsonrpc) and the gate's protocol (robotgate)."""
 
 import json
+import os
 import socket
 import socketserver
 import threading
@@ -51,7 +52,8 @@ class GateLink:
         self._sock = socket.create_connection(address, timeout=CALL_TIMEOUT_S)
         self._f = self._sock.makefile("rw")
         try:
-            check_protocol(self.call("hello", {"client": client}))
+            token = os.environ.get("OUTPOST_HOST_TOKEN")      # a gate beyond loopback asks for it in `hello` (ADR-0040 decision 11)
+            check_protocol(self.call("hello", {"client": client, **({"token": token} if token else {})}))
         except BaseException:
             self.close()
             raise

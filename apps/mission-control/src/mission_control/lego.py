@@ -22,6 +22,7 @@ Neither robot has a pose or a map of its own: its state is the tracks and the ba
 else 127.0.0.1:8061). A robot file that holds the robot itself declares
 none, and a goal for it is refused for lack of a navigator. Mission Control reaches the brick only through its gate; never through a device."""
 
+import os
 import socket
 import threading
 import time
@@ -33,7 +34,7 @@ from runfile import installation
 
 from .battery import BatteryRule
 from .errors import ApiError
-from .wire import CALL_TIMEOUT_S, NavigatorClient, Wire
+from .wire import CALL_TIMEOUT_S, NavigatorClient, TOKEN_ENV, Wire
 
 GATE_NAME = "mission-control"
 DEFAULT_NAVIGATOR = "127.0.0.1:8061"      # lab-nav-server's own default (--listen), the duck's too
@@ -74,6 +75,10 @@ PROGRAMS = {
 class LegoWire(Wire):
     """One TCP connection to a LEGO gate: the wire (hello, requests answered by id, the check of the gate's protocol) over TCP instead of a Unix
     socket. `address` is (host, port)."""
+
+    def _token_param(self) -> dict:
+        token = os.environ.get(TOKEN_ENV)       # a gate beyond loopback asks for it in `hello` (ADR-0040 decision 11); on loopback it is ignored
+        return {"token": token} if token else {}
 
     @staticmethod
     def _open(address) -> socket.socket:
