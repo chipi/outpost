@@ -360,7 +360,7 @@ the text of amendment 3. Each is built and tested; the operator decides whether 
   the environment the operator chose in its store (schema 8): amends C5's "in memory, not kept
   across a restart".
 
-### Amendment 5 (proposed by W6, 2026-12-14; not accepted)
+### Amendment 5 (accepted by the operator, 2026-12-14)
 
 What the challenge course needed to run the LEGO robots (OPEN-ITEMS W6), and the open point of
 amendment 4. Each is built and tested; the operator decides whether it stands.

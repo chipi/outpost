@@ -276,6 +276,12 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 
 ### W7. The tests we are not happy with
 
+- **From W6:** `lab-go` on the NXT is now refused (its registration's payload needs a map);
+  `lab-explore` and `lab-eval` on the LEGO robots not checked: each runner command either works for
+  a LEGO robot or refuses it with a stated reason, tested. The LEGO robots on the challenges W6 did
+  not run (2, 3, 5 to 21), and challenges 24 to 31 drawing seeds from the duck's footprint constants
+  instead of the robot's profile (rule 1). The NXT's challenge 4 margins (seed 5 inside the radius
+  by 0.007 m; 0.1 m spread between starts of one seed) measured over repeated starts.
 - **The load stalls:** timestamps in the logs of the gate, the referee and the sampler; the
   sampler's reads timed. Reproduce at load (the method the hardening pass used), find the stalled
   process, fix it if it is ours; if it is starvation, the evidence says so with numbers.
