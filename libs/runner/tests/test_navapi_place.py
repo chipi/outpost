@@ -113,8 +113,17 @@ class Guard:
         return None
 
 
+COPY_HOLD = {"enter": threading.Event(), "release": None}      # a test makes the copy's finish slow: it says it began, and waits to be released
+
+
+def copy_finish(state=None):
+    if COPY_HOLD["release"] is not None:
+        COPY_HOLD["enter"].set()
+        COPY_HOLD["release"].wait(10)
+
+
 def copy(src, dst, key, truth, run=None):
-    return types.SimpleNamespace(truth=truth, run=run, finish=lambda: None, pump=lambda: None, stats=lambda: {}, truth_ended=lambda ns: None)
+    return types.SimpleNamespace(truth=truth, run=run, finish=copy_finish, pump=lambda: None, stats=lambda: {}, truth_ended=lambda ns: None)
 
 
 def connections(pid, address):
@@ -128,7 +137,12 @@ def api(self, method, params=None):
         return {"name": "rover", "version": "1", "contract": CONTRACT, "kinds": [], "camera": False}
     if method == "goal.start":
         return {"run_key": f"rover/apartment/g{self.goals}", "profile": None}
+    if method == "goal.status" and NAVIGATOR_SAYS[0] is not None:
+        return {"state": NAVIGATOR_SAYS[0]}
     return {}
+
+
+NAVIGATOR_SAYS = [None]       # the state the navigator's goal.status answers (None: an empty answer)
 
 
 class HostService:
@@ -256,6 +270,53 @@ try:
           and len(made["host"]) == 1 and status(r)["placement"]["state"] == "placed", refused)
     if g is not None:
         g._done.set()
+    r.close()
+
+    # --- the goal's end, as the host service reads it (stage 5 of test-core-path failed once: /down refused 409 goal_running after Mission Control had seen the run end) ---
+    # A forced interleaving: the navigator has ended the goal and Mission Control's poll (through the referee) reads it, while the goal's own watch, which finds the end by
+    # polling every WATCH_S, has not run (its thread is not started here). What Mission Control saw, the host service must already be told.
+    r = runner("end-race")
+    r.call("goal.start", {"kind": "point", "goal": [1, 2], "conditions": {"guardrails": []}})
+    g = r.goal
+    check("a goal that runs is `running` to the host service", status(r)["last_goal"]["state"] == "running" and not g._done.is_set(), status(r)["last_goal"])
+    NAVIGATOR_SAYS[0] = "reached"
+    seen = r.call("goal.status", {})
+    after = status(r)["last_goal"]
+    check("when Mission Control reads the goal ended, the referee's last_goal already says so: not `running`, with the end state", seen == {"state": "reached"} and after["state"] == "reached"
+          and g._done.is_set(), (seen, after))
+    check("... so what the host service asks (last_goal.state == running, outpost_host.service.referee_goal_running) is no, and a down or a place that follows at once is not refused",
+          (status(r)["last_goal"] or {}).get("state") != "running")
+    r.close()
+    # the watch is finishing the goal (its copy is slow) when Mission Control reads the end: the answer waits for the finish, so what is answered is ended, copy and all
+    r = runner("end-race-3")
+    r.call("goal.start", {"kind": "point", "goal": [1, 2], "conditions": {"guardrails": []}})
+    g = r.goal
+    COPY_HOLD["enter"].clear()
+    COPY_HOLD["release"] = threading.Event()
+    g.state = "reached"
+    watch = threading.Thread(target=g.finish, daemon=True)
+    watch.start()
+    COPY_HOLD["enter"].wait(5)
+    NAVIGATOR_SAYS[0] = "reached"
+    answered = []
+    reader = threading.Thread(target=lambda: answered.append(r.call("goal.status", {})), daemon=True)
+    reader.start()
+    reader.join(0.5)
+    check("while the watch is still finishing, the reader of the end is not answered yet (the copy is not complete)", reader.is_alive() and answered == [], answered)
+    COPY_HOLD["release"].set()
+    reader.join(5)
+    watch.join(5)
+    check("... and is answered once it is complete, with the goal ended", answered == [{"state": "reached"}] and not watch.is_alive(), answered)
+    COPY_HOLD["release"] = None
+    NAVIGATOR_SAYS[0] = None
+    r.close()
+    r = runner("end-race-2")
+    r.call("goal.start", {"kind": "point", "goal": [1, 2], "conditions": {"guardrails": []}})
+    NAVIGATOR_SAYS[0] = "running"
+    r2 = r.call("goal.status", {})
+    check("a goal.status that says `running` ends nothing", r2 == {"state": "running"} and not r.goal._done.is_set() and status(r)["last_goal"]["state"] == "running", r2)
+    NAVIGATOR_SAYS[0] = None
+    r.goal._done.set()
     r.close()
 
     # --- a host that cannot place (the duck's) -------------------------------------------------------------------------------------------

@@ -113,6 +113,7 @@ class GoalWatch:
         self._objects_v = -1          # the objects version last seen: asked again, the API leaves them out
         self.route = {"checks": 0, "max": None}
         self._lock = threading.Lock()          # the copy: the pump and the finish
+        self._finish_lock = threading.Lock()   # one finish at a time: a second caller (the watch, a goal.status that saw the end, close) returns when the first is complete
         self._done = threading.Event()
         self.sampler = Sampler(runner.host, on_sample=self._sample) if runner.has_truth else None
 
@@ -192,28 +193,37 @@ class GoalWatch:
                 pass                    # the navigator has not opened its run yet
 
     def finish(self) -> None:
-        if self._done.is_set():
-            return
-        self.check_clock()
-        self._done.set()
-        if self.sampler:
-            self.sampler.stop()
-        with self._lock:
+        with self._finish_lock:
+            if self._done.is_set():
+                return
+            self.check_clock()
+            self._done.set()
+            if self.sampler:
+                self.sampler.stop()
+            with self._lock:
+                if self.truth_log:
+                    self.copy.truth_ended(self.truth_log.last_ns)
+                try:
+                    # the navigator's own run ends `ended` whatever its goal came to; the runner saw the goal's state, so the official run's end says it
+                    if self.state in ENDS:
+                        self.copy.finish(self.state)
+                    else:
+                        self.copy.finish()
+                except (FileNotFoundError, ValueError) as e:
+                    print(f"lab-nav-server: the run {self.key} could not be copied: {e}", flush=True)
             if self.truth_log:
-                self.copy.truth_ended(self.truth_log.last_ns)
-            try:
-                # the navigator's own run ends `ended` whatever its goal came to; the runner saw the goal's state, so the official run's end says it
-                if self.state in ENDS:
-                    self.copy.finish(self.state)
-                else:
-                    self.copy.finish()
-            except (FileNotFoundError, ValueError) as e:
-                print(f"lab-nav-server: the run {self.key} could not be copied: {e}", flush=True)
-        if self.truth_log:
-            self.truth_log.close()
-        summary = self.summary()
-        (self.dir / "runner.json").write_text(json.dumps(summary, indent=1))
-        print(f"lab-nav-server: {self.key} {self.state}: {json.dumps(summary)}", flush=True)
+                self.truth_log.close()
+            summary = self.summary()
+            (self.dir / "runner.json").write_text(json.dumps(summary, indent=1))
+            print(f"lab-nav-server: {self.key} {self.state}: {json.dumps(summary)}", flush=True)
+
+    def saw_end(self, state: str) -> None:
+        """A reader (Mission Control, through the referee) was told the goal ended in `state`: the goal's watch finds the end by polling, so it is finished here, before
+        the reader's answer goes out. What the reader saw is then what the host service reads (`last_goal.state`), never `running` after it (a `down` or a `place`
+        that follows at once was refused `goal_running` while the run was over: stage 5 of test-core-path, once)."""
+        if not self._done.is_set():
+            self.state = state
+        self.finish()
 
     def summary(self) -> dict:
         return {"key": self.key, "state": self.state, "broken": self.broken, "truth_checked": self.guard.checked if self.guard else [], "not_enforced": self.not_enforced,
@@ -403,7 +413,10 @@ class NavRunner:
         if method.startswith("calibration."):
             return self._calibrate(method, p)
         if method != "goal.start":
-            return self.api(method, p)
+            reply = self.api(method, p)
+            if method == "goal.status" and self.goal is not None and isinstance(reply, dict) and reply.get("state") in ENDS:
+                self.goal.saw_end(reply["state"])      # before the answer: whoever reads the end reads it ended here too
+            return reply
         refused = scenemode.refusal(p, self.has_truth)      # before the last goal is closed, a profile is read or a file written
         if refused:
             return {"error": refused}

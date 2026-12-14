@@ -55,7 +55,7 @@ them.
 | Method | Answer |
 | --- | --- |
 | `runner.place {start_pose?, scene?}` | at once, the `placement` (below); or `{error: {code, message}}`: `bad_place` (neither a `start_pose` nor a `scene`, or one that is not what it says), `bad_scene` (the scene cannot be read), `placing` (one is in progress), `goal_running` (a goal runs: cancel it first) |
-| `runner.status` | `{navigator_pid, truth_connections {checks, max}, goals, last_goal, placement}`: `placement` is null until the first `runner.place`; `last_goal.state` is `running` while the goal's watch has not seen it end (what the host service reads to refuse a `place` or a `down`) |
+| `runner.status` | `{navigator_pid, truth_connections {checks, max}, goals, last_goal, placement}`: `placement` is null until the first `runner.place`; `last_goal.state` is `running` while the goal's watch has not seen it end (what the host service reads to refuse a `place` or a `down`); a `goal.status` that reads the goal ended finishes the watch before it answers, so a reader that has seen the end never finds `running` here |
 | `runner.truth` | `{pose: [x, y, yaw]}`: the simulator's truth now, read by the referee, which alone holds the truth port's token (ADR-0022: the host service gives it to no caller, not even through `/environments`); `{error: {code: "no_truth"}}` on a host with no truth, `placing` while the simulator is restarted, `truth_unreadable` when the read fails. The navigator is not behind it; the count of its connections to the truth is not touched |
 
 `start_pose` is `{x, y, yaw}` in the site frame, which for a simulated robot is the scene's. A
