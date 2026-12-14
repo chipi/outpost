@@ -498,7 +498,7 @@ call(rurl + "/down", {"robot": "nxt-shooterbot"})
 check("down of a real entry stops nothing and ends down", wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "down"), state(rurl, "nxt-shooterbot"))
 rsvc.shutdown()
 
-# the truth port's token (ADR-0022): made per `up`, the referee's, shown by /environments to a caller that may have it
+# the truth port's token (ADR-0022): made per `up`, given to the referee at launch, and never shown by /environments to anyone (OPEN-ITEMS W5)
 class TokenDriver(FakeDriver):
     def up(self, job):
         running = super().up(job)
@@ -518,15 +518,17 @@ call(url + "/up", {"robot": "r1", "environment": "mujoco"})
 wait(lambda: state(url).get("state") == "up")
 row = call(url + "/environments")[1]["environments"][0]
 check("the referee is started with the truth token the driver made", ref.token == "tok-r1", getattr(ref, "token", None))
-check("with no service token (loopback only), /environments gives the token to a loopback caller", row.get("truth_token") == "tok-r1", row)
+check("with no service token (loopback only), /environments does not give the token to a loopback caller: no caller of the service can read it", "truth_token" not in row
+      and "tok-r1" not in json.dumps(call(url + "/environments")[1]) and "tok-r1" not in json.dumps(call(url + "/status")[1]), row)
 svc.shutdown()
 svc, url = start(TokenDriver(), SeeingReferee(), token="s3cret", entries=[E1])
 call(url + "/up", {"robot": "r1", "environment": "mujoco"}, token="s3cret")
 wait(lambda: state(url).get("state") == "up")
 anon = call(url + "/environments")[1]["environments"][0]
 authed = call(url + "/environments", token="s3cret")[1]["environments"][0]
-check("with a service token, /environments gives the truth token only to an authenticated caller", "truth_token" not in anon and authed.get("truth_token") == "tok-r1", (anon, authed))
-check("... and nothing else of the row differs", {k: v for k, v in authed.items() if k != "truth_token"} == anon)
+check("with a service token, /environments does not give the truth token to an authenticated caller either", "truth_token" not in anon and "truth_token" not in authed
+      and "tok-r1" not in json.dumps(authed), (anon, authed))
+check("... and the authenticated caller's row is the anonymous one's", authed == anon)
 svc.shutdown()
 # the reader of the LEGO truth sends the token: the host's own (the host service), else the environment's (the referee)
 import http.server

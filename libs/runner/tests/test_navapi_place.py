@@ -373,6 +373,21 @@ try:
           and made["host"] == [] and made["stopped"] == [], missing)
     r.close()
 
+    # --- the truth, asked of the referee (the host service does not give its token to anyone: the referee holds it) ---------------------------------------------
+    r = runner("truth-read")
+    Reader.truth = [-0.4, 2.3, 1.57079]
+    t = r.call("runner.truth", {})
+    check("runner.truth gives the simulator's truth now, [x, y, yaw], read by the referee", t == {"pose": [-0.4, 2.3, 1.5708]}, t)
+    r.placing = True
+    t = r.call("runner.truth", {})
+    check("... also while the simulator is being restarted it answers the placement's own `placing`, not a stale pose", t.get("error", {}).get("code") == "placing", t)
+    r.placing = False
+    r.close()
+    r = runner("truth-none", truth=False)
+    t = r.call("runner.truth", {})
+    check("a host with no truth (a real robot, or --no-truth) has none to give: no_truth", t.get("error", {}).get("code") == "no_truth", t)
+    r.close()
+
     # --- a scene sent with the placement: the runner's scene becomes it, and the host service gets it by content -----------------------------
     r = runner("scene")
     scene = json.loads((Path(__file__).resolve().parents[3] / "scenes" / "apartment" / "scene.json").read_text())

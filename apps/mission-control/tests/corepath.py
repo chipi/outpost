@@ -307,10 +307,11 @@ class Stack:
         host, _, port = address.rpartition(":")
         if self.environment == "pollen":
             return body_pose((host, int(port)))
-        token = row.get("truth_token")       # the LEGO truth ports answer only with it (ADR-0022): the service gives it to a loopback caller that is not the navigator
-        req = urllib.request.Request(f"http://{address}/api/sim/truth", headers={"Authorization": f"Bearer {token}"} if token else {})
-        with urllib.request.urlopen(req, timeout=5) as r:
-            return tuple(json.loads(r.read())["pose"])
+        # the LEGO truth ports answer only with a token (ADR-0022), which the host service gives to no caller: the referee holds it and reads the truth for us
+        reply = wait_for(lambda: (r := self.referee("runner.truth")) and (r if "pose" in r or (r.get("error") or {}).get("code") != "placing" else None), UP_WITHIN_S, 1.0)
+        if not isinstance(reply, dict) or "pose" not in reply:
+            raise Stop(f"{self.robot} in {self.environment}: the referee could not give the truth: {reply}")
+        return tuple(reply["pose"])
 
     def truth_status(self, token: str | None) -> int | None:
         """The HTTP status of a truth read with `token` (None: no Authorization header): 401 is the truth port refusing a caller that has no token."""

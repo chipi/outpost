@@ -100,8 +100,6 @@ def main(argv=None) -> int:
 def call(c: C.Client, a) -> int:
     if a.cmd == "environments":
         rows = c.environments()
-        for r in rows:
-            r.pop("truth_token", None)      # the truth port's token (ADR-0022) is for the referee; it is not printed
         if a.json:
             print(json.dumps({"environments": rows}, indent=2))
             return 0

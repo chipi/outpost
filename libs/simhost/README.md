@@ -58,6 +58,11 @@ Routes, JSON over HTTP:
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
   `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
   cannot_place`; the dock's own pose, or a scene alone, restarts the simulator there.
+- **The truth port's token** (ADR-0022) is made per `up` and given to the gate program's truth server
+  and to the referee, in their environment, at launch. `/environments` never carries it, for any
+  caller: a test or a tool that must read a LEGO robot's truth asks the referee (`runner.truth`).
+  The duck's body server takes no token (Pollen's code), so its truth address is open and the
+  navigator's connections to it are counted.
 - **Progress.** While `up` or `place` works, the robot's `/status` row has `progress`: `{phase,
   try?, of?, step}`, what the driver last told (`Job.report`: the duck's `restarting the
   simulator`, try n of 6, `checking that the duck stands at its dock`, `starting lab-gate`; the

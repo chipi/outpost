@@ -392,6 +392,8 @@ class NavRunner:
         if self.placing:
             return {"error": {"code": "placing", "message": "the simulator is being restarted at the start pose and the navigator with it: ask runner.status "
                                                                "until its placement is `placed`"}}
+        if method == "runner.truth":
+            return self.truth_now()
         if method in READS:
             return self.read(method, p)
         if method == "scene.map":
@@ -446,6 +448,21 @@ class NavRunner:
                                    f"{evaluator.meta['version']}): the profile changed while the goal started; it is cancelled, "
                                    f"start it again")
         return reply
+
+    def truth_now(self) -> dict:
+        """`runner.truth`: the simulator's truth now, `{pose: [x, y, yaw]}`, read by the referee, which holds the truth port's token (ADR-0022; the host service gives
+        it to no one else). For a test or a tool that must see where the simulator put the robot: the navigator is not behind this method, and the count of its
+        connections to the truth is not touched."""
+        if not self.has_truth:
+            return {"error": {"code": "no_truth", "message": "this host has no truth to read: a real robot's, or a referee started with --no-truth"}}
+        try:
+            reader = outpost_host.truth_reader(self.host)
+            try:
+                return {"pose": [round(float(v), 4) for v in reader.read()[0]]}
+            finally:
+                reader.close()
+        except (OSError, ValueError) as exc:
+            return {"error": {"code": "truth_unreadable", "message": f"the truth cannot be read now: {exc}"}}
 
     def place(self, p: dict) -> dict:
         """`runner.place {start_pose?, scene?}` (ADR-0040 decision 3): the robot is put at `start_pose` (the site frame, which for a simulated robot is the
