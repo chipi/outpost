@@ -200,8 +200,9 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   `test_adapter_contract`, `test_nxt_adapter`, `test_ev3_adapter`, the real variant of
   `test_nxt_page`, `test_ev3_page`) still start a gate on stand-in hardware, in
   `tests/standin.py` only. They test Mission Control's adapter against a gate that can be made to
-  misbehave, so they cannot be the runner's tests. Whether they become in-process stub gates is a
-  decision; see CORE-PATH-PLAN.md, "W4 as built".
+  misbehave, so they cannot be the runner's tests. **Decided by the operator, 2026-12-13: they stay
+  in `tests/standin.py`**, the only module the guard allows besides `corepath.py`; the core path
+  stays the only way a robot runs.
 - **Check:** `scripts/check_test_stacks.py`, in `make check-boundaries`, fails a Mission Control
   test that starts a gate, a referee, a connector or a simulator itself (`corepath.py` and
   `standin.py` aside); its self-test plants each kind. Run on f779733c: `ci-fast` 250 `^PASS`
@@ -223,6 +224,9 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   service has no token, so a navigator on loopback is kept from it only by never being given the
   service's URL. The token goes to the referee at launch only, not through `/environments`.
 - `real` entries take the simulator lock during `up`; they start no simulator, so they should not.
+- `sim-duck` after W4: the STOP scenario found no truth address while the host service was placing
+  the simulator (`/environments` gives no addresses while `placing`); a reader during a placement
+  needs one.
 - `test-core-path` (NXT) failed once at stage 5 after W2: `/down` refused 409 `goal_running` while
   the run was still listed live, after Mission Control had seen the run end. A race between the run's
   end and the referee's `last_goal` state, cause not found (no timestamps); passed 3 of 3 on rerun.
@@ -248,6 +252,8 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - **Failing first:** the SIGKILL escalation tested with a stub that ignores SIGTERM; the page races
   forced with a delayed boot and seen failing on the old code; the truth-token tests seen failing
   against a server without the token.
+- **robotd under load:** after W4, one `sim-duck` run at load about 6 (under the limit of 8) had
+  robotd's control loop at 14.4 Hz against its 45 Hz floor.
 - **The duck's stand-up after W3:** one `sim-duck` run failed because the duck did not stand within
   0.05 rad of its dock in six restarts. The driver's bound worked; the stand-up is unreliable.
 - **`host-check` on this machine:** two red lines on Pollen's checkouts (patch files beyond its
