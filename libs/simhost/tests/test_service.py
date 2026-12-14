@@ -273,7 +273,7 @@ for poses, restarts_wanted in (([(0.05, 0.005, 0.02)], 1), ([(0.05, 0.005, 0.29)
     finally:
         drivers.K.reset, drivers.Pollen._pose = real_reset, real_pose
     check(f"the duck's stand-up: truth reads {[round(p[2], 2) for p in poses]} rad: {restarts_wanted} restart(s) and it stands", len(resets) == restarts_wanted and said == "", (len(resets), said))
-resets, queue = [], [(0.05, 0.005, 0.25)] * 10
+resets, queue = [], [(0.05, 0.005, 0.25)] * (drivers.STAND_TRIES + 4)
 real_reset, real_pose = drivers.K.reset, drivers.Pollen._pose
 drivers.K.reset = lambda host, *a: resets.append(a)
 drivers.Pollen._pose = lambda self, host: queue.pop(0)
