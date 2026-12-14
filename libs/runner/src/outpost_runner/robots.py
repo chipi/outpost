@@ -57,6 +57,21 @@ def get(name: str | None = None):
         raise SystemExit(str(e)) from None
 
 
+def require_apartment(command: str, needs_sim_files: bool = False, name: str | None = None) -> None:
+    """Refuse, in one line naming the robot and the reason, a command that runs the duck's apartment course for a robot that cannot take it:
+    `lab-go`, `lab-explore` and `lab-eval` give their navigator no map of its own and the robot's own is a live one (`localisation.source`, the
+    duck's mapd). A robot with none (the LEGO robots', dead reckoning) is handed the seed's scene as its map by `lab-challenge` alone
+    (`scene_map_args`). `needs_sim_files`: the command also reads the robot's apartment files (`lab-eval`: phase 1's goals and layout)."""
+    r = get(name)
+    if not declares_map("sim", r.NAME):
+        raise SystemExit(f"{command}: robot {r.NAME!r} has no live map (its profile names no localisation.source: it knows its pose by dead "
+                         f"reckoning), and {command} hands its navigator none, which a map-less navigator refuses. Its course is lab-challenge, "
+                         f"which hands the navigator the seed's scene as its map")
+    if needs_sim_files and r.SIM is None:
+        raise SystemExit(f"{command}: robot {r.NAME!r} has no simulator files (its registration names no sim): {command} runs the "
+                         f"apartment's goals and layout, which are those files")
+
+
 def sim_dir(name: str | None = None) -> Path:
     """The robot's simulator files (the apartment's layout and objects, phase 1's goals); a robot registered with none cannot run
     the runner's courses, which are in the simulator: said, naming the robot."""

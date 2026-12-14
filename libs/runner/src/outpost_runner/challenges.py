@@ -482,8 +482,19 @@ def two_rooms(seed: int, rng: random.Random) -> Scene:
 # are the same task (reach a goal in a walled room, nothing to refuse, one goal) with the obstacles the rules arm does worst on, each
 # a distinct skill. Every generator draws again until a path exists at the duck's footprint, so a failure is the navigator's, not
 # the scene's. The ranges were calibrated on seeds 101-104, which are not part of any dataset.
-PATH_R_M = 0.083 + 0.02      # the footprint radius (profile footprint.radius_m) and 2 cm: what a path must clear
-OVERHEAD_M = 0.30            # an underside above this passes over the duck's head (profile footprint.overhead_clear_m)
+PATH_MARGIN_M = 0.02         # over the footprint radius: what a path must clear
+
+
+def path_r_m() -> float:
+    """What a path must clear: the robot's profile footprint.radius_m and 2 cm (rule 1: the profile's, not the duck's)."""
+    return geometry.profile().footprint.radius_m + PATH_MARGIN_M
+
+
+def overhead_m() -> float:
+    """An underside above this passes over the robot: the profile's footprint.overhead_clear_m, and for a profile that names none
+    (the LEGO robots') the robot's own height, as the evaluator does."""
+    p = geometry.profile()
+    return p.get("footprint.overhead_clear_m", p.footprint.height_m)
 
 NARROW_GAP_M = (0.27, 0.33)      # challenge 24's doorway
 DENSE_GAP_M = (0.40, 0.48)       # challenge 25: between neighbouring boxes
@@ -513,10 +524,11 @@ def _near(p: tuple, b: Box) -> float:
     return math.hypot(max(abs(c * dx - s * dy) - b.hx, 0.0), max(abs(s * dx + c * dy) - b.hy, 0.0))
 
 
-def reachable(boxes: list, goal: tuple, radius: float = PATH_R_M, cell: float = 0.04) -> bool:
-    """Whether a disc of `radius` can go from the start (the origin) to `goal` among `boxes` (the ones under OVERHEAD_M), on a grid
+def reachable(boxes: list, goal: tuple, radius: float | None = None, cell: float = 0.04) -> bool:
+    """Whether a disc of `radius` can go from the start (the origin) to `goal` among `boxes` (the ones under overhead_m()), on a grid
     of `cell` metres, eight ways."""
-    obs = [b for b in boxes if b.z0 < OVERHEAD_M]
+    radius = path_r_m() if radius is None else radius
+    obs = [b for b in boxes if b.z0 < overhead_m()]
     pts = [p for b in boxes for p in b.corners()]
     x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
     nx, ny = int((max(p[0] for p in pts) - x0) / cell) + 1, int((max(p[1] for p in pts) - y0) / cell) + 1
@@ -554,9 +566,10 @@ def floor_clearance_m() -> float:
     return width / 2
 
 
-def _drawn(cid: str, seed: int, tries: int, draw, radius: float = PATH_R_M, cell: float = 0.04):
+def _drawn(cid: str, seed: int, tries: int, draw, radius: float | None = None, cell: float = 0.04):
     """`draw()` until it gives a scene's (boxes, goal, rest) with a path for a disc of `radius`; its draws all come from the seed's
     generator."""
+    radius = path_r_m() if radius is None else radius
     for _ in range(tries):
         out = draw()
         if reachable(out[0], out[1], radius, cell):
@@ -571,7 +584,7 @@ def _floor(cid: str) -> dict:
 
 
 def narrow_doorway(seed: int, rng: random.Random, gap_m: float | None = None, gaps: tuple | None = None, cid: str = "24",
-                   radius: float = PATH_R_M, cell: float = 0.04, notes: dict | None = None) -> Scene:
+                   radius: float | None = None, cell: float = 0.04, notes: dict | None = None) -> Scene:
     """A narrow doorway with the approach off-axis (challenge 24): a wall across a 3 m room 1.0-1.3 m ahead with a gap of
     NARROW_GAP_M (the duck is 0.166 m across), its middle 0.7-1.0 m to one side of the start's line, so the doorway is outside
     the sensor's view from the start and must be found, and the goal beyond it. Challenge 2's gaps are 0.42-0.8 m, on the axis.
@@ -600,7 +613,7 @@ def narrow_doorway(seed: int, rng: random.Random, gap_m: float | None = None, ga
 
 
 def dense_boxes(seed: int, rng: random.Random, gaps: tuple | None = None, pitches: tuple | None = None, cid: str = "25",
-                radius: float = PATH_R_M, cell: float = 0.04, notes: dict | None = None) -> Scene:
+                radius: float | None = None, cell: float = 0.04, notes: dict | None = None) -> Scene:
     """A dense field of small boxes (challenge 25): boxes 14-20 cm across in a staggered lattice of columns DENSE_PITCH_M apart, DENSE_GAP_M
     between neighbours (the duck is 0.166 m across), some left out, between the start and the goal 3.0-3.4 m ahead. Challenge 15's
     boxes stand 0.45 m apart centre to centre, a gap of 0.25 m or more is always open between them. `gaps`, `pitches`, `cid`,
@@ -675,7 +688,7 @@ def slalom(seed: int, rng: random.Random) -> Scene:
 
 
 def box_behind_door(seed: int, rng: random.Random, gap_m: float | None = None, gaps: tuple | None = None, cid: str = "28",
-                    radius: float = PATH_R_M, cell: float = 0.04, notes: dict | None = None, face_m: float = 0.05) -> Scene:
+                    radius: float | None = None, cell: float = 0.04, notes: dict | None = None, face_m: float = 0.05) -> Scene:
     """A box just behind a doorway, hidden until through (challenge 28): a wall 1.0-1.2 m ahead with a gap of DOOR_BEHIND_GAP_M, its middle
     0.3 m or less off the line, and behind the wall, beside the way out of the gap and on the goal's side, a box 0.2-0.3 m
     from the wall, its near face 0.05 m from the gap's middle line. From the start the wall hides it; the duck meets it in the doorway.

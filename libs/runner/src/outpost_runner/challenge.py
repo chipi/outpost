@@ -13,7 +13,7 @@ operator's `outpost-host serve` (ADR-0040 decision 6 and amendment 1): no host f
 
 Any robot with a profile and a MuJoCo or Pollen entry runs it. A robot with no live map (the NXT, the EV3: dead reckoning) is handed the seed's scene as its map and the pose it stands
 at on it (`scene_map_args`, the referee's `map_mode: scene` conversion), and its payload is the core's (`navcore.generic_payload`); challenges 22 and 23 explore and need a live map, so they are
-the duck's (21, goals in turn, was not run on them). Challenges 24-31 draw their seeds with the duck's footprint (`challenges.PATH_R_M`), so for another robot they are not yet its own (ADR-0040 amendment 5).
+the duck's (21, goals in turn, was not run on them). Challenges 24-31 draw their seeds with the robot's footprint from its profile (`challenges.path_r_m`, `overhead_m`), so each robot has its own draw of the same seed.
 
 Three challenges are not one goal to reach (RFC-0008 §3):
   21  ten goals in turn on one reset, one room with boxes and a hole, goals beside the boxes and the hole: every goal

@@ -587,8 +587,8 @@ from outpost_runner import challenges as chmod  # noqa: E402
 from outpost_runner import robots  # noqa: E402
 from outpost_runner.scene import wall  # noqa: E402
 
-check("avoidance_v2: the path test's radius is the profile's footprint and 2 cm", abs(chmod.PATH_R_M - (FOOTPRINT_M + 0.02)) < 1e-9, chmod.PATH_R_M)
-check("avoidance_v2: the path test's overhead limit is the profile's", chmod.OVERHEAD_M == OVERHEAD_CLEAR_M, chmod.OVERHEAD_M)
+check("avoidance_v2: the path test's radius is the profile's footprint and 2 cm", abs(chmod.path_r_m() - (FOOTPRINT_M + 0.02)) < 1e-9, chmod.path_r_m())
+check("avoidance_v2: the path test's overhead limit is the profile's", chmod.overhead_m() == OVERHEAD_CLEAR_M, chmod.overhead_m())
 room_ = _walled("room", -0.6, 3.0, -1.5, 1.5)
 for gap, want in ((0.15, False), (0.30, True)):      # 0.15 m is under the duck's own width; 0.30 m is a door it fits through
     d = [wall("d_s", 1.2, -1.5, 1.2, -gap / 2), wall("d_n", 1.2, gap / 2, 1.2, 1.5)]

@@ -68,6 +68,7 @@ def main() -> None:
     args = ap.parse_args()
     import outpost_host
     robots.select(args.robot)
+    robots.require_apartment("lab-eval", needs_sim_files=True)
     session, host = hostsession.Session(robots.get().NAME, args.environment, args.host_service), None
     x0, x1, y0, y1 = scenefile.load(args.scene).bounds    # outside the scene's bounds is a fall
     prof = geometry.profile()
