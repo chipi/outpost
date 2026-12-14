@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -27,11 +28,24 @@ sys.path.insert(0, str(ROOT / "libs" / "simhost" / "src"))
 import outpost_host  # noqa: E402
 
 PINS = ROOT / "robots" / "duck" / "sim" / "pollen-pins.json"
-# What a host may carry on top of Pollen's commits: our duck-sim patch, on macOS our configd clock patch, our body-server
-# touches patch, and our apartment scene written into Pollen's tree (robots/duck/sim/apartment_backlash.py). Anything else is a
-# local change the pins do not describe.
-ALLOWED = {"microduck": {" M scripts/duck-sim"} | ({" M configd/src/wifi_ssh.rs"} if platform.system() == "Darwin" else set()),
+# What a host may carry on top of Pollen's commits: our duck-sim patch, our odometry patch (robotd scales its odometry by speed:
+# three files, RFC-0035), on macOS our configd clock patch, our body-server touches patch, and our apartment scene written into
+# Pollen's tree (robots/duck/sim/apartment_backlash.py). Anything else is a local change the pins do not describe.
+ALLOWED = {"microduck": {" M scripts/duck-sim", " M odometry/src/lib.rs", " M robotd-params/src/lib.rs", " M robotd/src/main.rs"} | ({" M configd/src/wifi_ssh.rs"} if platform.system() == "Darwin" else set()),
            "microduck_rl": {"?? src/mjlab_microduck/robot/microduck/scene_apartment_backlash.xml", " M src/mjlab_microduck/sim/body_server.py"}}
+TOUCH_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "body-server-touches.patch"
+TOUCH_MARK = re.compile(r"robotics-lab's patch, the touches op, (v\d+)")
+
+
+def touches_version() -> str:
+    """The version of the touches patch this repository carries, read from the patch itself (the one scripts/host-setup applies), so the check
+    cannot ask for a version the setup does not apply."""
+    found = TOUCH_MARK.search(TOUCH_PATCH.read_text())
+    if not found:
+        raise SystemExit(f"{TOUCH_PATCH} names no version of the touches op")
+    return found.group(1)
+
+
 INSTALL = {   # how a missing tool is installed, per platform: printed, never run (a system package is the person's)
     "Linux-arch": {"git": "sudo pacman -S git", "cc": "sudo pacman -S base-devel", "python3": "sudo pacman -S python",
                    "cargo": "curl https://sh.rustup.rs -sSf | sh   (rustup)", "uv": "curl -LsSf https://astral.sh/uv/install.sh | sh"},
@@ -151,8 +165,9 @@ def main() -> int:
             line("FAIL", "duck-sim is patched (no sudo on down)", str(e))
         server = host.microduck_rl / "src" / "mjlab_microduck" / "sim" / "body_server.py"
         text = server.read_text() if server.exists() else ""
-        ok = "robotics-lab's patch, the touches op, v2" in text
-        line("PASS" if ok else "FAIL", "the body server has the touches op, v2 (the evaluator's contact, ADR-0029; where, ADR-0033)",
+        version = touches_version()
+        ok = f"robotics-lab's patch, the touches op, {version}" in text
+        line("PASS" if ok else "FAIL", f"the body server has the touches op, {version} (the evaluator's contact, ADR-0029; where, ADR-0033)",
              "" if ok else "an older version: scripts/host-setup replaces it" if "robotics-lab's patch, the touches op" in text
              else "git -C {} apply {}".format(host.microduck_rl, ROOT / "robots/duck/sim/patches/body-server-touches.patch"))
         if platform.system() == "Darwin":
