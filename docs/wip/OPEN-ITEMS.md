@@ -209,6 +209,10 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - **Failing first:** the SIGKILL escalation tested with a stub that ignores SIGTERM; the page races
   forced with a delayed boot and seen failing on the old code; the truth-token tests seen failing
   against a server without the token.
+- **The duck's stand-up after W3:** one `sim-duck` run failed because the duck did not stand within
+  0.05 rad of its dock in six restarts. The driver's bound worked; the stand-up is unreliable.
+- **`host-check` on this machine:** two red lines on Pollen's checkouts (patch files beyond its
+  allowed list; the touches patch it asks for, v2, differs from the one setup applies, v4).
 - **The page tests under load:** at load 20 to 50, `test_page_objects` timed out its 8 s page boot
   and `test_page_review` failed in `browser.close()` after all its checks. Diagnose with the load
   method, as for the stalls.
