@@ -322,7 +322,7 @@ after the advisor's review of phase C.
   robot file sets a speed or a battery value. The Track3r's profile declares no speed, so its
   adapter is refused until one is measured (RFC-0044, phase E).
 
-### Amendment 4 (proposed by W5, 2026-12-14; not accepted)
+### Amendment 4 (accepted by the operator, 2026-12-14)
 
 What the host service's hardening pass (OPEN-ITEMS W5) built that changes a decision above or
 the text of amendment 3. Each is built and tested; the operator decides whether it stands.
