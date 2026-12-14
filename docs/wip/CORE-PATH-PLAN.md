@@ -481,10 +481,11 @@ runs' logs, three separate causes, each seen:
   service until the duck stands within 0.05 rad (`stand_up_straight`). That was a test patch for a
   core-path bug (ADR-0040 decision 3: with a placement the start pose is the truth at the start),
   and is gone: the duck's host driver (`outpost_host.drivers.Pollen._stand_up`) reads the truth
-  after each restart and restarts again, up to `STAND_TRIES` (6) times, until it reads within
-  `STAND_TOL` of the entry's spawn (0.10 m, 0.10 m, 0.05 rad; the stand-up always leaves x about
-  0.05 m ahead), else the up or placement fails saying the pose it read. Every duck scenario and
-  every placed goal gets the invariant. Unit-tested with a fake truth in `test_service.py`.
+  after each restart and restarts again, up to `STAND_TRIES` (12 since W7, 6 before) times, until
+  it reads within `STAND_TOL` of the entry's spawn (0.10 m, 0.10 m, 0.05 rad; the stand-up always
+  leaves x about 0.05 m ahead), else the up or placement fails saying the pose it read. Every duck
+  scenario and every placed goal gets the invariant. Unit-tested with a fake truth in
+  `test_service.py`.
 - **A marginal doorway.** With the yaw straight, one run was refused `no room to turn` at
   (0.71, 0.47): room 0.146 m against the navigator's 0.15 m floor, in the 0.5 m gap beside the
   cabinet that goal crosses. The scenario's goal is now up the corridor, (0, 1.5).
@@ -868,3 +869,127 @@ only 1 and 4, the duck's Gate C pair. A real LEGO robot: nothing here moves one.
 `c6a33e19` for a same-session before and after. The `lab-explore` and `lab-eval` refusals.
 `make ci-fast` counted 470 `^PASS` lines (every line is a test file), not the 255 the W5 entry
 gives, so that count is not the same measure; the new files are three of them.
+
+## W7 as built (2026-12-14)
+
+The tests we were not happy with (OPEN-ITEMS W7). What each item found, with the numbers; what
+is not closed says so. Commits are in OPEN-ITEMS, struck with their shas.
+
+**The runner's commands and the LEGO course.** `lab-go`, `lab-explore` and `lab-eval` refuse a robot
+with no live map (the LEGO robots) before the host service is asked for anything, naming the robot
+and `lab-challenge` as its course (`robots.require_apartment`); a navigator named by `--payload` is
+not refused (`test_third_kind` stands one in). `lab-challenge` refuses, before bringing the robot
+up: 22 and 23 with no live map, 29 to 31 with no `error_budget.terms.min_passage_width_m` in the
+profile, `--depth-impairment` on a one-beam sensor (`range1d@1`). Challenges 24 to 31 draw with the
+running robot's profile (`challenges.path_r_m`, `overhead_m`), not the duck's constants: the duck's
+draws of 24 to 31, seeds 1 to 30, hash the same before and after (sha256 33a057a7...). Tested in
+`libs/runner/tests/test_lego_commands.py`.
+
+The LEGO robots on the challenges, two seeds each (seeds 1 and 2, no depth impairment: the LEGO
+sensor has none), at load 1 to 16 (the machine's), every row its own host
+service and state folder:
+
+| Challenges | NXT | EV3 | Why a row fails or does not apply |
+| --- | --- | --- | --- |
+| 2, 3, 5, 7, 10 to 20 | 2 of 2 each | 2 of 2 each | |
+| 8, 9, 12 | 2 of 2 | 2 of 2 | right is to refuse: refused at once, the drop 0.7 to 1.0 m away |
+| 6 | 1 of 2 | 2 of 2 | NXT seed 2: refused, no path on the map, in a corridor 0.481 m wide |
+| 21 | 0 of 2 | 0 of 2 | said reached 0.31 to 0.47 m from a goal (over 0.30 m), the dead-reckoned belief; NXT seed 2: refused, no path |
+| 22, 23 | refused | refused | explore: no live map |
+| 24 | 0 of 2 | 0 of 2 | refused, no path on the map: gap 0.27 to 0.33 m against a lethal ring of 0.14 (NXT) and 0.15 m (EV3) per side |
+| 25 | 0 of 2 | 1 of 2 | stalled / no path on the map in a lattice of 0.40 to 0.48 m gaps |
+| 26, 27 | 2 of 2 | 2 of 2 | |
+| 28 | 1 of 2 | 1 of 2 | seed 1: refused, no path on the map |
+| 29 to 31 | refused | refused | the profile names no minimum passage width (a profile value: the operator's) |
+
+The 24 to 31 draws test a path at `radius_m` plus 2 cm (0.12 and 0.13 m), while the navigator plans
+with the profile's `lethal_m` (0.14 and 0.15 m), so a gap the draw calls open can be one the
+navigator refuses: for the LEGO robots, 24, 25 and 28 fail for that reason; whether the draw should
+use `lethal_m` is the operator's (the duck's draws are frozen). Challenge 6 seed 2 and 21 are
+the dead-reckoned LEGO navigator's own limits, not traced further. Challenges 8, 9 and 12 pass by
+refusing at once; this run does not separate the map's refusal from a sensed one.
+
+The NXT's challenge 4 over repeated starts (seeds 4 and 5, five starts each, the radius 0.30 m
+unchanged): seed 4 ended 0.212, 0.128, 0.115, 0.106 and 0.083 m from the goal, seed 5 0.163, 0.191,
+0.187, 0.067 and 0.094 m; 10 of 10 reached; least clearance 0.27 to 0.36 m. The W6 runs (0.241 and
+0.293 m) are the upper tail of a spread of about 0.07 to 0.29 m: the largest of six starts of each
+seed (W6's and these five) is 0.24 and 0.29 m, so a start can still fall outside 0.30 m; none did
+in these ten.
+
+**The load stalls.** Instruments: `Sampler.timing()` (reads, the largest read, reads over 0.1 s,
+the largest gap between samples, gaps over, the callback's largest) in each run's `runner.json`
+as `sampler`, a read or gap over 0.1 s said on stderr with its wall-clock time; lab-nav-server's
+lines timestamped; `runfile.lag` (a sleeper that overshoots by 0.25 s says its process was not
+scheduled) started in lab-nav-server, nxt-web and Mission Control's serve. Reproduction (own busy
+loops, captured pids, killed after): `make sim-nxt` with 28 loops (load 34 on 32 cores), with 60
+(load 43): the lag watch said nothing in either (no process went 0.25 s unscheduled), and the
+sampler's reads were not in play (sim-nxt has no referee). The one failure at load 34 was ours:
+`LegoGate.who()`, Mission Control's 2 Hz poll, ended nxt-web's recording in the few statements
+between the gate's answer to a takeover and the new connection saying it holds, so a takeover
+made a second run ("the takeover was one session after another", two runs 2 s apart). Fixed with a
+test that holds the window open (red before, green after). `link_lost` and `RemoteDisconnected`
+were not reproduced with CPU load alone, and the duck's unpaired ticks were not looked for (the
+duck was not run at load); the two earlier failures coincided with other users' browsers and
+builds, which loops of ours do not reproduce. The page tests: `test_page_objects` and
+`test_page_review` at 50 and 100 busy loops (load 35 to 108) passed 6 of 6; the 8 s boot timeout
+and the `browser.close()` error were not reproduced, and the thresholds are unchanged. Not
+settled: whether those were memory or I/O pressure of other users' work. The lag watch and the
+timed sampler stay, so the next one is laid at a process.
+
+**The duck's stand-up.** Measured on 32 restarts of Pollen's simulator (own state folder, load 2
+to 9, the truth read at 0, 2, 4, 8 and 12 s after the restart returns). The yaw does not settle
+late: over 12 s it moved 0.01 to 0.03 rad. The first reading is the stand-up's own, 0.017 to 0.327
+rad, clustered (0.045 five times, 0.076 six times, 0.088 three times). 17 of 32 stood within
+`STAND_TOL`'s 0.05 rad (53 %), so six tries failed one up in about 100, and a `sim-duck` run
+places the duck about 15 times. `STAND_TRIES` is 12: one up in about 10 000. The tolerance stays
+(0.05 rad moves a goal 1.6 m away by 8 cm); the wait before the reading was not the cause (read
+from `scripts/duck-sim`: `robot.enable`, six seconds, then its own upright check, which tests
+trunk height and gravity, not yaw). The cleaner fix, framing the goal's map by the pose the duck
+stood at and not the dock's, is a change to ADR-0040 decision 3, not made.
+
+**The doorway, the speed scenario's retry.** Not closed. The speed scenario alone, four runs at
+load 1 to 3.5: the retry did not fire in any (the uncapped run asked 0.3 m/s in all, cruise on
+29 to 31 % of ticks), so the precondition held 4 of 4 here; the earlier failures were not
+reproduced. `navcore.pace` chooses caution for a narrow passage, floor the map has not seen within
+0.4 m, or a drop beside the way, so whether a run cruises depends on what the map has seen; a
+precondition that is deterministic needs a goal whose way is open and seen from the start, which
+needs runs per candidate goal, not done. The doorway at (0.71, 0.47): a 0.5 m gap, the duck's
+radius 0.083 m, so the centre of the gap leaves 0.167 m against the 0.15 m floor, 17 mm of margin
+for a path that wanders 2 cm; no goal was moved and no floor changed (not checked against the
+navigator's own room value for every goal through it).
+
+**Failing first.** Each on the commit before its fix, in a git worktree:
+
+- The SIGKILL escalation (`ef66f7c0`): the commit's `test_service.py` against `ef66f7c0^`: the
+  stub that ignores SIGTERM was still running 5 s after `stop_daemon` (`TimeoutExpired` at
+  `p1.wait(timeout=5)`), 62 checks passed first; on HEAD 126 PASS. The stub it left was ended by its
+  captured pid.
+- The truth token (`2c61bc83`): its `test_hostsession_token.py` against `2c61bc83^`: 3 FAIL and
+  `AttributeError: 'Session' object has no attribute 'truth_token'`; its `test_service.py`: 12
+  FAIL (`no route POST /truth-token`, 404).
+- The page race (`dc2199a5`): a late page now boots 4 s late (`pageboot.slow_boot`). The old test
+  with that delay: `test_robot_page` fails "Overview, opened after an alarm" (`wait_for_function`
+  timeout 8000 ms), `test_body_page` exits 1 on the same timeout; HEAD passes both (83 and 93
+  PASS). Not done: the NXT page's 409 retry (`dc2199a5`'s first half, nothing to delay) and
+  `18a40035`'s forced repaint (its message says it fails every time; not re-run).
+
+**`allow_real_runs`.** An installation entry key, `allow_real_runs` (true or false, default
+false), read for the environment chosen for the robot; tested in `test_installation.py` and
+`test_environments.py`. `sim_duck`'s live sim-first check is not back: the old one used a second
+robot file as the real duck beside the simulated one, and a robot that has entries has none; a
+`real` entry with a stand-in gate would be a test assembling its own stack, which the core path
+forbids. The rule stays in `test_sim_first.py`.
+
+**Simulator targets.** `ci.yml` job `sim-lego` (`sim-nxt`, `sim-ev3`, `test-core-path` for both LEGO
+robots, the LDraw meshes cached, a SKIP fails it) has not run on a GitHub runner; the targets ran
+here. `scripts/nightly/` holds the duck's nightly run (script with a load guard that ends 75,
+systemd user service and timer) and `docs/guides/nightly-duck.md` its install steps; nothing is
+installed or enabled (W10). `OUTPOST_POLLEN_DIR=/work/pollen` is set in the unit: the tests look
+for Pollen in `~/pollen` otherwise.
+
+**`host-check`.** Its two red lines were its own: it asked for touches op v2 while setup applies and
+the checkout carries v4 (now read from the patch file), and its allowed list had `duck-sim` only
+(robotd's odometry patch changes three more files). The walking-policy line is a third, on the
+operator's state folder, not touched.
+
+**Check.** On the final HEAD, in one go: see OPEN-ITEMS, W7.

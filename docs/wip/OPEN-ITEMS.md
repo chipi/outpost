@@ -68,26 +68,44 @@ belongs. When an item is closed, strike it with the commit that closed it.
 
 ## 4. Accepted, but we are not happy with it
 
-**Tests and flakes:**
+**Tests and flakes** (W7, 2026-12-14; CORE-PATH-PLAN "W7 as built" has the numbers):
 
 - `sim-nxt` failed 2 of 8 runs at load 8 to 12 (`link_lost`, a dropped request), and one duck run
-  had 2 of 297 ticks unpaired at load 7.9. Both reproduced by loading the machine and called
-  starvation, but not traced to a process: the logs have no timestamps and the sampler's reads are
-  not timed.
+  had 2 of 297 ticks unpaired at load 7.9. **Partly closed.** The gate, the referee, Mission
+  Control and the sampler now say when they were not scheduled or read slowly, with the time
+  (86950f45). Loading the machine with 28 and 60 busy loops of ours (load 34 and 43): no process
+  went 0.25 s unscheduled, and the one failure was our code, a poll in a takeover's window ending
+  the recording, fixed with a test red before (36ad1b78). **Unresolved:** `link_lost`,
+  `RemoteDisconnected` and the unpaired ticks were not reproduced by CPU load alone; the duck was
+  not run at load.
 - Duck goals to (1.5, 0.5) pass a doorway with no margin: one run had 0.146 m of room against a
-  0.15 m floor. Only the speed scenario's goal was moved.
+  0.15 m floor. Only the speed scenario's goal was moved. **Unresolved:** the gap is 0.5 m, the
+  duck's radius 0.083 m, so the middle leaves 0.167 m, 17 mm over the floor; no run per goal was
+  made to check the others, and nothing was moved or changed.
 - The speed scenario walks its uncapped run again, up to three times, when the run never asked for
-  more than the cap: a declared retry on a precondition, but a retry.
-- The three page-race fixes and the SIGKILL escalation have no test seen failing first.
-- The sim-first stand-in cannot exist on the core path (`allow_real_runs` is a robot-file key); the
-  rule is tested only by `test_sim_first.py`.
-- The simulator targets are not in CI: C2b broke `sim-ev3` and nobody saw it until a later run.
+  more than the cap: a declared retry on a precondition, but a retry. **Unresolved:** four runs
+  alone at load 1 to 3.5 never needed it; `navcore.pace` gives caution for a narrow way or floor
+  the map has not seen, so a deterministic precondition needs a goal whose way is open and seen,
+  found by runs per goal.
+- ~~The three page-race fixes and the SIGKILL escalation have no test seen failing first.~~ The
+  SIGKILL stub and the truth token seen failing on the commit before their fix (62 checks passed,
+  then `TimeoutExpired`; 3 and 12 FAIL), the alarm window's page race forced with a 4 s late boot
+  and failing on the old test every time (b7817e45). Not done: the NXT page's 409 retry, and
+  `18a40035`'s forced repaint (its message says it fails every time; not re-run).
+- ~~The sim-first stand-in cannot exist on the core path (`allow_real_runs` is a robot-file
+  key).~~ `allow_real_runs` is an installation entry key (e743ae8d). **Not back:** `sim_duck`'s live
+  check, which needs a second view of the duck as a real robot, a test assembling its own stack.
+  The rule stays in `test_sim_first.py`.
+- ~~The simulator targets are not in CI: C2b broke `sim-ev3` and nobody saw it until a later
+  run.~~ `ci.yml` job `sim-lego`, and the duck's as a nightly unit written in `scripts/nightly/`
+  (2bd07d0a). **Not run on a GitHub runner; the unit is not installed** (W10).
 - W3's findings: `sim-duck` failed twice and passed on the third run (a stand-up yaw out of
   tolerance in six restarts; one unpaired tick of 299 at max gap 62.9 ms), the same classes as
-  above, untraced. `host-check` has two red lines on this machine's Pollen checkouts that are not
-  W3's (odometry patch files missing from its allowed list; the touches version it asks for is v2,
-  the setup applies v4). The duck's probes need the duck up through the service. The Docker
-  targets and `sim_deployed.py` were not run.
+  above, untraced. ~~The stand-up:~~ 17 of 32 restarts stood within 0.05 rad, the yaw is the
+  policy's and does not settle late; 12 tries, not 6 (6b41fdcb). The unpaired tick: see the first
+  item. ~~`host-check` has two red lines on this machine's Pollen checkouts~~ (fc3015e4: the check
+  asked for touches v2 and allowed `duck-sim` only). The duck's probes need the duck up through the
+  service. The Docker targets and `sim_deployed.py` were not run.
 
 **Values and text:**
 
@@ -276,37 +294,27 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 
 ### W7. The tests we are not happy with
 
-- **From W6:** `lab-go` on the NXT is now refused (its registration's payload needs a map);
-  `lab-explore` and `lab-eval` on the LEGO robots not checked: each runner command either works for
-  a LEGO robot or refuses it with a stated reason, tested. The LEGO robots on the challenges W6 did
-  not run (2, 3, 5 to 21), and challenges 24 to 31 drawing seeds from the duck's footprint constants
-  instead of the robot's profile (rule 1). The NXT's challenge 4 margins (seed 5 inside the radius
-  by 0.007 m; 0.1 m spread between starts of one seed) measured over repeated starts.
-- **The load stalls:** timestamps in the logs of the gate, the referee and the sampler; the
-  sampler's reads timed. Reproduce at load (the method the hardening pass used), find the stalled
-  process, fix it if it is ours; if it is starvation, the evidence says so with numbers.
-- **The doorway:** every duck goal through the 0.146 m doorway checked against the clearance model;
-  either the goals move clear of the margin or the navigator's floor is shown right and the scenario
-  set is changed with that reason.
-- **The speed scenario's retry:** the precondition (a run that asks for more than the cap) made
-  deterministic, so the retry goes.
-- **Failing first:** the SIGKILL escalation tested with a stub that ignores SIGTERM; the page races
-  forced with a delayed boot and seen failing on the old code; the truth-token tests seen failing
-  against a server without the token.
-- **robotd under load:** after W4, one `sim-duck` run at load about 6 (under the limit of 8) had
-  robotd's control loop at 14.4 Hz against its 45 Hz floor.
-- **The duck's stand-up after W3:** one `sim-duck` run failed because the duck did not stand within
-  0.05 rad of its dock in six restarts. The driver's bound worked; the stand-up is unreliable.
-- **`host-check` on this machine:** two red lines on Pollen's checkouts (patch files beyond its
-  allowed list; the touches patch it asks for, v2, differs from the one setup applies, v4).
-- **The page tests under load:** at load 20 to 50, `test_page_objects` timed out its 8 s page boot
-  and `test_page_review` failed in `browser.close()` after all its checks. Diagnose with the load
-  method, as for the stalls.
-- **The sim-first stand-in on the core path:** `allow_real_runs` as an installation entry key, so
-  the live check comes back.
-- **Simulator targets in CI:** the MuJoCo targets (`sim-nxt`, `sim-ev3`, `test-core-path` for the
-  LEGO robots) in a CI job; the duck's (Pollen's simulator) in a scheduled run on this machine.
-- **Check:** each with its own run; then section 4's test items struck.
+Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN "W7 as built").
+
+- ~~**From W6:** each runner command works for a LEGO robot or refuses it with a stated reason,
+  tested; challenges 24 to 31 draw from the profile; the LEGO robots on 2, 3, 5 to 21; the NXT's
+  challenge 4 margins over repeated starts.~~ (0f604e2f, 9c00a133, b2fc8ca4: the
+  commands and challenges 22, 23, 29 to 31 refuse, 24 to 31 take the profile's footprint, the duck's
+  draws unchanged. The table of 2 to 31 is in the plan: 2, 3, 5 to
+  20 pass except NXT 6 seed 2; 21, 24, 25, 28 fail for stated reasons; 22, 23, 29 to 31 cannot
+  apply. Challenge 4 seeds 4 and 5, five starts each: 10 of 10 reached, 0.07 to 0.21 m.)
+- **The load stalls:** the instruments are in (86950f45) and one real cause in our code is fixed
+  (36ad1b78); `link_lost`, `RemoteDisconnected`, the duck's unpaired ticks, robotd at 14.4 Hz and
+  the page tests' boot timeout at load 20 to 50 were **not reproduced** by CPU load alone (the
+  page tests passed 6 of 6 at load 35 to 108). Thresholds and the health floor are unchanged.
+- **The doorway** and **the speed scenario's retry**: open, see above.
+- ~~**Failing first:**~~ done for the SIGKILL stub, the truth token and the alarm-window page race
+  (b7817e45); not for the NXT page's 409 retry and `18a40035`.
+- ~~**The duck's stand-up after W3:**~~ 12 tries (6b41fdcb).
+- ~~**`host-check` on this machine:**~~ (fc3015e4).
+- ~~**The sim-first stand-in on the core path:**~~ the key (e743ae8d); the live check is not back.
+- ~~**Simulator targets in CI:**~~ written (2bd07d0a), not run on a runner, not installed.
+- **Check:** on the final HEAD, in one go: see the plan's "W7 as built".
 
 ### W8. Values and text
 
