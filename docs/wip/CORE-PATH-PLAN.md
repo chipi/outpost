@@ -595,3 +595,80 @@ passed 3 of 3 afterwards at load 5 to 6. `test-control-page` failed `test_page_r
 has been disposed") once, after the same run's other 79 checks; it passed 3 of 3 afterwards at load
 7 to 9. The first I could not explain: the state folder was removed with the run, and the logs keep
 no timestamps (W7 is where that goes).
+
+## W3 as built (2026-12-13)
+
+The host file and the old variables are gone from the repository: edf22b68 (the sim-run skill,
+`host-setup`, `host-check`, the machine's steps), 788d0400 (the host file's parser, the clients, the
+lock), 8e0e90bd (`outpost_brick`). The operator's go was given 2026-12-13; this machine's
+installation and `host.json` are not touched by it: `docs/wip/W3-MACHINE-STEPS.md` is what the
+coordinator applies.
+
+**Where the host file's jobs went.**
+
+| The host file's job | Now |
+| --- | --- |
+| The duck's simulator and its sockets for a tool | `outpost_host.running(robot)`: the host the service says is up (`/environments`, `host_json`); `HostError` says no service answered or nothing is up |
+| The referee's host | `lab-nav-server --host-service URL` (the service that started it, else the installation's entry, else `127.0.0.1:8050`); `--host` is gone |
+| `lab-gate`'s default sockets | the same `running()`; `--host-service` names the service |
+| A test that wrote a host file | the runner's NXT and EV3 simulator tests and `test_no_navigator` stand a host service in (`libs/runner/tests/hostservice.py`: `GET /environments` with the description's `host_json`, `/status`, `/place`); a test of a fake kind parses a description it holds |
+| `outpost-host init/show/reset/down` | `outpost-host up\|down\|place\|status\|environments` call the service; there is no command that starts a simulator without it |
+| `scripts/sim-lock` | `outpost-host lock [--timeout S] [--path] -- COMMAND` (below) |
+| `scripts/host-setup`, `host-check`, the preflight | read `simulators.pollen` and the duck's `environments` entry from the installation; `host-setup` prints the JSON to add and never writes the installation |
+
+`outpost_host.parse(dict, source)` stays: it is how a description is read, and the service's rows
+carry one. What went is the file: `load`, `where`, `ENV`, `DEFAULT`.
+
+**The lock.** `scripts/sim-lock` is retired, and `outpost-host lock -- COMMAND` replaces it as the
+tiny wrapper (the one the brief allowed), because Make's recipes and a person's command need a
+shell-level wrapper; it is `lock.run`, the library's own `_flock`, then `exec`, so the command's
+status and signals are its own and the holder in the file is its pid (the check in `test-core-path`
+stage 5 prints it). Make's `SIM_LOCK` is `libs/simhost/.venv/bin/outpost-host lock`, so the targets
+that use it need `libs-sync` (added to their prerequisites). The variables are `OUTPOST_SIM_LOCK`,
+`OUTPOST_SIM_LOCK_HELD` and `OUTPOST_SIM_LOCK_TIMEOUT`; the file keeps its name and default,
+`${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`, so a holder under the old name and one under the
+new would contend for one file, but a job already running under the old `HELD` name would not be
+recognised and would deadlock its own children: none was running (`preflight.py`: lock free, 21:46,
+before the change; no `sim-lock` process in `ps`). The wrapper's own self-test moved with it,
+`libs/simhost/tests/test_lock_command.py` (in `make test-libs`; `make test-sim-lock` is gone).
+
+**The brick.** `robots/nxt-shooterbot` is now a uv project like `robots/duck`: `src/outpost_brick`,
+`tests`, `pyproject.toml` (distribution `nxt-web`, command `nxt-web`), `uv.lock`; `make nxt-sync`
+syncs it. `apps/nxt-web` keeps what is not Python: the NXC programs and their toolchain, the
+Dockerfile (it now copies the project from the robot's folder), the udev rule, and the brick's
+setup file and recordings, because `config.py`'s default data folder stays `apps/nxt-web` (the
+operator's `config.json` and `runs/` are there). The host kind's `project` is the robot's folder;
+the EV3's gate program is `apps/ev3-gate/ev3_sim.py`, found under the repo, no longer beside the
+project. Make has `NXT_DIR` (the Python project) and `NXT_APP_DIR` (the app's assets).
+
+**Not done, and why.**
+
+- `sim_deployed.py` brings the duck up through a host service of its own now, but it still starts
+  the gate and `lab-nav-server` itself (the deploy does not mount the service's gate folder): W4.
+  It was not run: it deploys a Docker stack, and Docker is the operator's.
+- The Docker targets of `make ci` (`test-integration`, `test-observatory-image`,
+  `test-control-image`, `nxt-programs`) were not run, for the same reason; the NXT image's
+  Dockerfile changed paths, and nothing here built it.
+- The duck's probes (`robots/duck/sim/probes`, `trim_probe.py`, `reset_sim.py`) call
+  `outpost_host.running()` where they called `load()`: they need the duck up through the service
+  (`outpost-host up duck pollen`) and reset or stop the simulator the service holds. They were not
+  run (a probe moves the duck; none is a gate).
+- `host-check` on this machine's Pollen checkouts reports two FAILs that are not W3's: microduck
+  carries the odometry patch's files, which its allowed-changes list does not name, and the body
+  server's touches patch is older than the version it asks for (its check text names v2, the setup
+  script applies v4).
+- `apps/nxt-web/.venv` still exists; its editable install points at the moved source, so it is
+  dead. Not removed.
+
+**Validation, on 8e0e90bd (2026-12-13), all EXIT 0 unless said:** `make ci-fast` and, of `make ci`,
+the page, floor-plan, run-compat and docs targets (332 `^PASS` lines; the four Docker targets were
+not run, so the 336 of W2 is not comparable); `sim-nxt` 53; `sim-ev3` 33; `sim-savemap` 29;
+`sim-duck` 84; `test-core-path` nxt-shooterbot 17, ev3-base 17, duck 19; `sim-core-goals` 20 for
+each LEGO robot; `check-boundaries`; `docs-validate`; the sim-run preflight READY against a scratch
+installation holding the machine steps' two blocks.
+
+`sim-duck` failed twice before it passed, neither time in code W3 touched (the duck driver's diff is
+a renamed constant and a path). Run 1: the duck did not stand within 0.05 rad of its dock in six
+restarts (the truth read yaw 0.075; `STAND_TOL` documents yaw 0.02 to 0.29 rad). Run 2: 82 of 83
+PASS, one tick of 299 unpaired, max gap 62.9 ms (the load-stall class of OPEN-ITEMS section 4, W7;
+load 4 to 6). Run 3 passed. Not traced further.

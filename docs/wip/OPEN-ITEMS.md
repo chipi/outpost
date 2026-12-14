@@ -29,18 +29,19 @@ belongs. When an item is closed, strike it with the commit that closed it.
 - ~~C2's consolidations 2 and 6: the gate programs as one component (`outpost_gate`), the MuJoCo
   world as a library. `nxt_lab` is neither split nor renamed; `apps/ev3-gate/ev3_sim.py` still
   imports it through `ev3_sim_mujoco.py`.~~ Done (W2: b0987c0a, 3e18d417, 32eeb5c1).
-- The host file is not gone. `outpost-host init/show/reset/down` still read it, for
+- ~~The host file is not gone. `outpost-host init/show/reset/down` still read it, for
   `scripts/host-setup`, `scripts/host-check`, the sim-run skill and its preflight,
-  `sim_deployed.py`, three runner tests and the operator's own duck simulator. Retiring them needs
-  the operator's go.
-- `ROBOTICS_LAB_HOST` and `ROBOTICS_LAB_SIM_LOCK*` remain (exempt in B1, to go with phase C), and
-  `scripts/sim-lock` is not retired.
+  `sim_deployed.py`, three runner tests and the operator's own duck simulator.~~ Done in the
+  repository (W3: edf22b68, 788d0400); this machine's installation and `host.json` wait for
+  `docs/wip/W3-MACHINE-STEPS.md` to be applied.
+- ~~`ROBOTICS_LAB_HOST` and `ROBOTICS_LAB_SIM_LOCK*` remain, and `scripts/sim-lock` is not
+  retired.~~ Done (W3: 788d0400).
 - `sim_deployed.py` and `robots.sim/duck-sim.json` still assemble their own stack, against the core
   model; the deploy does not mount the host service's gate socket.
 - The gate, the truth and the referee listen on loopback with no token: decision 11's rule for
   them beyond loopback is not built.
-- `outpost-host up` and `down` as command-line clients; adopting orphans after a service crash
-  (only pid files today); the referee's scene id when a scene is sent by content.
+- ~~`outpost-host up` and `down` as command-line clients~~ (W3: 788d0400); adopting orphans after a
+  service crash (only pid files today); the referee's scene id when a scene is sent by content.
 - Mission Control has no `down`, and does not keep the environment chosen across a restart.
 - The NXT and the EV3 cannot run the runner's challenge course, before or after phase C.
 - The real robots on the core path (bring-up beside the brick, placement by hand): named in
@@ -80,6 +81,12 @@ belongs. When an item is closed, strike it with the commit that closed it.
 - The sim-first stand-in cannot exist on the core path (`allow_real_runs` is a robot-file key); the
   rule is tested only by `test_sim_first.py`.
 - The simulator targets are not in CI: C2b broke `sim-ev3` and nobody saw it until a later run.
+- W3's findings: `sim-duck` failed twice and passed on the third run (a stand-up yaw out of
+  tolerance in six restarts; one unpaired tick of 299 at max gap 62.9 ms), the same classes as
+  above, untraced. `host-check` has two red lines on this machine's Pollen checkouts that are not
+  W3's (odometry patch files missing from its allowed list; the touches version it asks for is v2,
+  the setup applies v4). The duck's probes need the duck up through the service. The Docker
+  targets and `sim_deployed.py` were not run.
 
 **Values and text:**
 
@@ -129,19 +136,31 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   `check-boundaries` with the new package. Run on 32eeb5c1: see CORE-PATH-PLAN.md, "C2's
   consolidations 2 and 6 as built".
 
-### W3. The host file and the old variables go (needs the operator's go)
+### W3. The host file and the old variables go: done (the operator's go, 2026-12-13)
 
-- `outpost-host init/show/reset/down` replaced by the host service and its command-line clients
+- ~~`outpost-host init/show/reset/down` replaced by the host service and its command-line clients
   (`outpost-host up`, `down`, `status`, `environments`, which call the service); the sim-run skill,
-  its preflight, `scripts/host-setup` and `scripts/host-check` rewritten onto them.
-- `ROBOTICS_LAB_HOST` gone; `ROBOTICS_LAB_SIM_LOCK*` renamed `OUTPOST_SIM_LOCK*`; `scripts/sim-lock`
-  retired (the lock is the library's).
+  its preflight, `scripts/host-setup` and `scripts/host-check` rewritten onto them.~~
+  (788d0400: `outpost-host up|down|place|status|environments|lock`, `outpost_host.running()` for a
+  tool that needs the simulator that is up; the runner's NXT and EV3 simulator tests and
+  `test_no_navigator` stand a host service in, `libs/runner/tests/hostservice.py`; `sim_deployed.py`
+  brings the duck up through a service of its own. edf22b68: the skill, its preflight,
+  `host-setup` and `host-check` read the installation's `simulators.pollen` and its `environments`
+  entry.)
+- ~~`ROBOTICS_LAB_HOST` gone; `ROBOTICS_LAB_SIM_LOCK*` renamed `OUTPOST_SIM_LOCK*`;
+  `scripts/sim-lock` retired (the lock is the library's).~~ (788d0400: `outpost-host lock -- CMD`
+  is the wrapper Make uses; the lock file keeps its name, `robotics-lab-sim.lock`; the lock was
+  free when the variables changed.)
 - The operator's own duck simulator moves to an installation entry; this machine's host file is
-  retired with the operator's go, a copy kept.
-- With the host file gone, `outpost_brick` (the NXT-only code W2 left in `apps/nxt-web` because the
-  host file names that path) moves to `robots/nxt-shooterbot/` (ADR-0041).
+  retired with the operator's go, a copy kept. **Written, not applied:**
+  `docs/wip/W3-MACHINE-STEPS.md` (the entry, `simulators.pollen`, the one command; edf22b68). The
+  coordinator applies it, and moves `host.json` aside afterwards.
+- ~~With the host file gone, `outpost_brick` moves to `robots/nxt-shooterbot/` (ADR-0041).~~
+  (8e0e90bd: the package, its tests, `pyproject.toml` and `uv.lock`; `apps/nxt-web` keeps the NXC
+  programs, the toolchain, the Dockerfile and the brick's setup and recordings.)
 - **Check:** a grep for `ROBOTICS_LAB` and `host.json` finds only history; the sim-run preflight
-  green; `make sim-duck` and `test-core-path` for the three robots.
+  green; `make sim-duck` and `test-core-path` for the three robots. Run on 8e0e90bd: see
+  CORE-PATH-PLAN.md, "W3 as built".
 
 ### W4. Nothing assembles its own stack
 
