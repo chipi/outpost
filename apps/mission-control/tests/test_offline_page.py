@@ -4,6 +4,7 @@ of a robot it had listed offline). No simulator, no robot.
 
 Runs in the viewer's environment (see test_page.py): make test-control-page"""
 
+import os
 import shutil
 import sys
 import tempfile
@@ -23,6 +24,7 @@ from runfile import installation
 
 tmp = Path(tempfile.mkdtemp(prefix="offpage-"))
 path = installation_file(tmp / "installation.json", environments=[{"robot": "duck", "environment": "pollen", "host": "http://127.0.0.1:1"}])
+os.environ["OUTPOST_INSTALLATION"] = str(path)          # the registry reads it: never this machine's installation
 inst = installation.load(path)
 envs = Environments(inst, ttl=0.0, timeout=1.0)
 clock = Clock()

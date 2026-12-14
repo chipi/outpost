@@ -3,6 +3,7 @@ shows the robot offline and loads with no failed request beyond the handled one.
 No simulator, no robot. Run: cd apps/mission-control && uv run python tests/test_offline_routes.py"""
 
 import json
+import os
 import shutil
 import tempfile
 import threading
@@ -19,6 +20,7 @@ from runfile import installation
 
 tmp = Path(tempfile.mkdtemp(prefix="offline-routes-"))
 path = installation_file(tmp / "installation.json", environments=[{"robot": "duck", "environment": "pollen", "host": "http://127.0.0.1:1"}])
+os.environ["OUTPOST_INSTALLATION"] = str(path)          # the registry reads it: never this machine's installation
 inst = installation.load(path)
 envs = Environments(inst, ttl=0.0, timeout=1.0)
 clock = Clock()
