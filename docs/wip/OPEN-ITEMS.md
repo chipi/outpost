@@ -306,7 +306,9 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - W7: the duck's tests run nightly on this machine; the MuJoCo ones join GitHub CI.
 - W10: pids 3421410 and 2872985 stopped (done 2026-12-13, both confirmed gone).
 
-### Then Gate C
+### Then the review, then Gate C
 
-Every gate on HEAD in one run, C1 for the three robots, the before and after comparisons for the
+When W2 to W10 are done (the operator, 2026-12-14): push everything as a check-in, the advisor's
+review on Fable 5.1 of all of phase C's scope, its findings applied. Then Gate C: every gate on HEAD
+in one run, C1 for the three robots, the before and after comparisons for the
 three robots, and the operator's goal per robot by hand from Mission Control's page.
