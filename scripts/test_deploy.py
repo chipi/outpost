@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -285,6 +286,92 @@ with tempfile.TemporaryDirectory() as tmp:
         d.subprocess.run, d._get = real_run, real_get
     check("smoke --no-browser runs no subprocess at all (no uv, no Observatory venv), and passes on healthy answers", ok_nb and calls_nb == [], calls_nb)
     check("... and the browser smoke is the one that runs uv", [c_[0] for c_ in calls] == ["uv"], calls)
+
+    # --- the state the containers migrate: copied before the new ones start, put back by a rollback ---------------------------------------------------
+    # (a found-in-production defect: `up` let Mission Control migrate its sqlite from schema 6 to 7 and kept no copy, so a rollback was impossible)
+    def make_db(path: Path, version: int, rows: list) -> sqlite3.Connection:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(path)
+        con.execute("pragma journal_mode = wal")
+        con.execute("pragma wal_autocheckpoint = 0")        # what was written stays in the -wal file: a file copy of the .sqlite alone would miss it
+        con.execute("create table if not exists t (v text)")
+        con.executemany("insert into t values (?)", [(r,) for r in rows])
+        con.execute(f"pragma user_version = {version}")
+        con.commit()
+        return con
+
+    def read_db(path: Path) -> tuple:
+        con = sqlite3.connect(path)
+        try:
+            return con.execute("pragma user_version").fetchone()[0], [r[0] for r in con.execute("select v from t order by rowid")]
+        finally:
+            con.close()
+
+    S3 = {**S, "deploy_state": str(tmp / "mig-deploy"), "control_state": str(tmp / "mig-cs"), "viewer_state": str(tmp / "mig-vs"), "data": str(tmp / "mig-data"), "project": "mig"}
+    cs_db, ix_db = Path(S3["control_state"]) / "mission-control.sqlite", Path(S3["viewer_state"]) / "index.sqlite"
+    live_cs, live_ix = make_db(cs_db, 6, ["goal-a", "token-a"]), make_db(ix_db, 1, ["run-a"])
+    snap = d.snapshot_state(S3, one)
+    check("a snapshot copies Mission Control's sqlite and the Observatory's index, under the commit that wrote them", sorted(snap["files"]) == ["index.sqlite", "mission-control.sqlite"]
+          and read_db(d.backup_dir(S3, one) / "mission-control.sqlite") == (6, ["goal-a", "token-a"]) and read_db(d.backup_dir(S3, one) / "index.sqlite") == (1, ["run-a"]), snap)
+    check("... consistent while the old container still has the file open: what sits in its -wal file is in the copy, and the copy has no -wal of its own",
+          (Path(S3["control_state"]) / "mission-control.sqlite-wal").stat().st_size > 0 and not list(d.backup_dir(S3, one).glob("*-wal")), list(d.backup_dir(S3, one).iterdir()))
+    check("a state folder with no sqlite yet is nothing to copy, and no error", d.snapshot_state({**S3, "control_state": str(tmp / "no-cs"), "viewer_state": str(tmp / "no-vs")}, one)["files"] == [])
+    live_cs.close(), live_ix.close()
+
+    order, real_run2, real_smoke, real_export, real_solo2 = [], d.run, d.smoke, d.export_tree, d.solo_running
+    migrated, migrating = [], [True]
+
+    def fake_run(cmd, env=None, check=True, capture=False, cwd=None):
+        verb = next((w for w in ("config", "build", "stop", "up") if w in cmd), "?")
+        order.append(verb)
+        if verb == "up" and migrating[0]:       # the new Mission Control migrates its store, and takes a write (the older one a rollback starts does not)
+            con = sqlite3.connect(cs_db)
+            migrated.append(read_db(d.backup_dir(S3, one) / "mission-control.sqlite") if (d.backup_dir(S3, one) / "mission-control.sqlite").is_file() else None)
+            con.execute("insert into t values ('written-after-the-deploy')")
+            con.execute("pragma user_version = 7")
+            con.commit()
+            con.close()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    d.run, d.smoke, d.solo_running = fake_run, lambda *a_, **k_: True, lambda *a_, **k_: []
+    d.export_tree = lambda s_, sha_, repo_=None: d.tree_of(s_, sha_)
+    try:
+        shutil.rmtree(d.backup_dir(S3, one))
+        d.write_state(S3, one, one[:12], d.tree_of(S3, one))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            d.deploy(S3, two, False, browser=False)
+        check("`up` copies the state before the new containers start: the copy (schema 6) was there when `up` ran, and the new store is schema 7",
+              migrated == [(6, ["goal-a", "token-a"])] and order.index("build") < order.index("up") and read_db(cs_db)[0] == 7, (migrated, order))
+        check("... the copy is of the commit that was running (the one the rollback returns to), and says so", f"{one[:12]}" in out.getvalue() and "copied" in out.getvalue(), out.getvalue()[-500:])
+
+        order.clear()
+        migrating[0] = False
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ok_rb = d.cmd_rollback(type("A", (), {"dry_run": False, "no_browser": True, "commit": None}), S3)
+        text = out.getvalue()
+        check("rollback puts back the copy of the commit it returns to: schema 6, and nothing written since", ok_rb and read_db(cs_db) == (6, ["goal-a", "token-a"]) and not Path(str(cs_db) + "-wal").exists(), read_db(cs_db))
+        check("... with the containers stopped first, before the old ones start", "stop" in order and order.index("stop") < order.index("up"), order)
+        check("... it tells the operator what is dropped (what was written since the copy, the copy's time), and where the state it replaced is kept",
+              "dropped" in text and "written since" in text and "restored" in text and str(d.backup_dir(S3, two)) in text, text[-900:])
+        check("... and keeps the replaced state (schema 7, with the write) under the commit that wrote it, so the rollback loses nothing for good",
+              read_db(d.backup_dir(S3, two) / "mission-control.sqlite") == (7, ["goal-a", "token-a", "written-after-the-deploy"]))
+
+        shutil.rmtree(d.backup_dir(S3, one))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            d.write_state(S3, two, two[:12], d.tree_of(S3, two))
+            d.deploy(S3, one, False, browser=False, verb="rollback", one_origin=False)
+        check("a rollback to a commit with no copy says so, and does not touch the state", "no copy of the state" in out.getvalue() and "WARNING" in out.getvalue(), out.getvalue()[-500:])
+
+        dry_before = tree_files(Path(S3["deploy_state"]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            d.deploy({**S3, "project": "mig"}, two, True, browser=False, verb="rollback", one_origin=False)
+        check("a dry run says it would copy and restore, and copies nothing", "would: copy" in out.getvalue() and tree_files(Path(S3["deploy_state"])) == dry_before, out.getvalue()[-600:])
+    finally:
+        d.run, d.smoke, d.export_tree, d.solo_running = real_run2, real_smoke, real_export, real_solo2
 
     # --- the stack's defaults are the deployed one's ---------------------------------------------------------------------------------------
     check("the defaults are the deployed stack's: project robotics-lab, the Observatory on 8070, Mission Control on 8060, loopback",

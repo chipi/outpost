@@ -56,6 +56,17 @@ returns to the one before it. A rollback leaves out the checks of the one origin
 commit it goes back to may predate the proxy; the tokens check stays, so a commit that does not
 know `actions` fails it instead of starting with no tokens.
 
+`up` copies the sqlite state the containers migrate before it starts the new ones: Mission Control's
+store (`mission-control.sqlite`, schema migrated at start) and the Observatory's index
+(`index.sqlite`), by sqlite's backup API (consistent while the old container runs), into
+`<deploy-state>/state-copies/<project>/<sha12>/`, `<sha12>` being the commit that wrote them.
+`rollback` stops the stack, puts back the copy of the commit it returns to, and says what that
+drops: everything written to the store and the index since the copy (the run files stay). The state
+it replaced is kept in the copy folder of the commit being left, so nothing is lost for good. A
+rollback to a commit with no copy says so and leaves the state as it is; an older Mission Control
+refuses a store whose schema is newer than it knows. The profile store holds files, not a schema,
+and is not copied.
+
 The first deploy has nothing to roll back to. Before it, say what runs now was built from
 `36670fb` (`scripts/deploy.py record --commit 36670fb`); a rollback then rebuilds that commit with
 the same overlay.

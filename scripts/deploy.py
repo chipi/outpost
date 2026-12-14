@@ -11,7 +11,7 @@ Why it is a script and not `make stack-up`: that builds whatever the checkout ho
 :8070 has to be taken down by hand first. Here the commit is an argument (there is no default: a deploy names what it deploys), it is exported with
 `git archive` into a folder of its own (<deploy-state>/trees/<sha12>, never the working tree), the images are tagged by it (observatory:<sha12>,
 mission-control:<sha12>), the solo project is taken down after the build and not before it, and the deployed sha is written to
-<deploy-state>/<project>.json, which `rollback` reads.
+<deploy-state>/<project>.json, which `rollback` reads. Before the new containers start, `up` copies the sqlite state they migrate (Mission Control's store, the Observatory's index) to <deploy-state>/state-copies/<project>/<sha12>, and `rollback` restores the copy of the commit it returns to, saying what that drops.
 
 What the stack is, beyond the two compose files (they stay as they are, bridge networking, for `make stack-up`): the two containers share the host's
 network and listen on loopback only. The navigator API is TCP on the host's 127.0.0.1 (the installation names `127.0.0.1:8061`), and a bridged
@@ -31,6 +31,7 @@ import datetime
 import fcntl
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -343,6 +344,94 @@ def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: 
     return not failed
 
 
+# --- the state the containers migrate: copied before the new ones start, put back by a rollback ------------------------
+
+# (the settings key of the folder, the sqlite file in it): Mission Control's store migrates its schema at start (store.py), the Observatory's index
+# adds a column (runfile.index). A newer one refuses to open under the older code, so a rollback needs the file as the older commit left it.
+STATE_FILES = (("control_state", "mission-control.sqlite"), ("viewer_state", "index.sqlite"))
+
+
+def backup_dir(s: dict, sha: str) -> Path:
+    return Path(s["deploy_state"]) / "state-copies" / s["project"] / sha[:12]
+
+
+def read_copy(s: dict, sha: str) -> dict | None:
+    try:
+        return json.loads((backup_dir(s, sha) / "manifest.json").read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def snapshot_state(s: dict, sha: str, now=None) -> dict:
+    """Copy the sqlite state the running containers hold to <deploy-state>/state-copies/<project>/<sha12>/, `sha` being the commit that wrote it. The copy is made
+    with sqlite's backup API, so it is consistent while the old container still has the file open (what is in its -wal file is in the copy). A folder with no
+    sqlite yet has nothing to copy. A copy of the same commit made before is replaced."""
+    dest = backup_dir(s, sha)
+    part = dest.with_name(dest.name + f".part{os.getpid()}")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    files = []
+    for key, name in STATE_FILES:
+        src = Path(s[key]) / name
+        if not src.is_file():
+            continue
+        con, out = sqlite3.connect(f"file:{src}?mode=ro", uri=True), sqlite3.connect(part / name)
+        try:
+            con.backup(out)
+        except sqlite3.Error as exc:
+            raise DeployError(f"cannot copy {src} before the new containers start: {exc}") from None
+        finally:
+            out.close()
+            con.close()
+        files.append(name)
+    at = (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")
+    manifest = {"sha": sha, "at": at, "files": files}
+    (part / "manifest.json").write_text(json.dumps(manifest) + "\n")
+    shutil.rmtree(dest, ignore_errors=True)
+    part.rename(dest)
+    return manifest
+
+
+def restore_state(s: dict, sha: str) -> dict | None:
+    """Put back the copy that belongs to `sha` (the containers must be stopped): each file replaces the live one, and the live one's -wal and -shm go with it.
+    None when there is no copy."""
+    manifest = read_copy(s, sha)
+    if manifest is None:
+        return None
+    for key, name in STATE_FILES:
+        if name not in manifest["files"]:
+            continue
+        live = Path(s[key]) / name
+        live.parent.mkdir(parents=True, exist_ok=True)
+        tmp = live.with_name(name + ".restoring")
+        shutil.copyfile(backup_dir(s, sha) / name, tmp)
+        for extra in ("-wal", "-shm"):
+            Path(str(live) + extra).unlink(missing_ok=True)
+        tmp.rename(live)
+    return manifest
+
+
+def keep_and_restore(s: dict, sha: str, verb: str, c) -> None:
+    """Before the new containers start: copy the state of the commit that runs now; for a rollback, then stop the stack and put back the copy of the commit
+    it returns to, saying what that drops."""
+    cur = read_state(s).get("current")
+    key = cur["sha"] if cur else "unrecorded"
+    made = snapshot_state(s, key)
+    say(f"copied the state the running containers hold ({', '.join(made['files']) or 'none yet'}), as commit {key[:12]} wrote it: {backup_dir(s, key)}")
+    if verb != "rollback":
+        return
+    want = read_copy(s, sha)
+    if want is None:
+        say(f"WARNING: no copy of the state of commit {sha[:12]} exists ({backup_dir(s, sha)}): the state stays as the commit that ran last left it, and an older "
+            f"Mission Control may refuse a store it did not write (schema version newer than it knows)")
+        return
+    c.do("stop")
+    restore_state(s, sha)
+    say(f"restored the state of commit {sha[:12]} ({', '.join(want['files'])}), the copy made at {want['at']}.")
+    say(f"  dropped: everything written since then (Mission Control's goals, runs, tokens, sites and settings in the store, the Observatory's index entries; the run "
+        f"files themselves are the Observatory's data and stay). The state that was replaced is kept in {backup_dir(s, key)}")
+
+
 # --- the deploy ---------------------------------------------------------------------------------------------------------
 
 class Compose:
@@ -416,6 +505,8 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
         say(c.show("build"))
         say(f"would: take down the solo project {s['solo_project']!r} " + (f"(running now: {len(running)} container(s))" if running else "(not running now: nothing to take down)"))
         say("  $ " + " ".join([*docker_cli(s.get("context")), "compose", "-p", s["solo_project"], "down"]) + "   (only when it runs)")
+        say(f"would: copy the control state's sqlite and the Observatory's index (sqlite backup, consistent) to {backup_dir(s, (read_state(s).get('current') or {}).get('sha', 'unrecorded'))} before the new containers start"
+            + (f"; then stop the stack and restore the copy of {sha[:12]} ({backup_dir(s, sha)}) if there is one, saying what that drops" if verb == "rollback" else ""))
         say(c.show("up", "-d", "--wait", "--wait-timeout", str(WAIT_S)))
         say(f"would: record {sha} as current in {state_file(s)} (the one before it is kept for `rollback`)")
         say("would: run the smoke" + (" (without the browser)" if not browser else "") + f": health of both, /lib/, the pages in Chromium ({REPO / 'scripts' / 'smoke_pages.py'})")
@@ -440,6 +531,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
         if solo_running(s["solo_project"], s.get("context")):
             say(f"the solo project {s['solo_project']!r} is running: taking it down (its image and state folder stay)")
             run([*docker_cli(s.get("context")), "compose", "-p", s["solo_project"], "down"])
+        keep_and_restore(s, sha, verb, c)
         c.do("up", "-d", "--wait", "--wait-timeout", str(WAIT_S))
         write_state(s, sha, tag, c.tree)
         say(f"recorded: {state_file(s)}")
