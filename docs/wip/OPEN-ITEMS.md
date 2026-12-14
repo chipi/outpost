@@ -117,6 +117,20 @@ belongs. When an item is closed, strike it with the commit that closed it.
   the new containers start; `rollback` restores the copy of the commit it returns to and says what
   that drops (e9d60725). Not covered: the profile store (files, no schema) is not copied; an
   `up --commit <older>` that is not a `rollback` does not restore.
+- ~~The two offline tests passed here only by reading the operator's installation (they did not set
+  `OUTPOST_INSTALLATION`); CI failed on 7d086c08.~~ Fixed in 2d87ff18, CI green.
+
+**The redeploy itself (2026-12-14):** the installation's `environments` and `simulators` were
+applied with the redeploy, as the operator chose. The first redeploy (59409931) failed its browser
+smoke on the 500 above; the rollback could not run, because the store had been migrated and no copy
+existed, and Mission Control was down for a few minutes; the coordinator rolled forward to 59409931
+(healthy, smoke without the browser), then deployed 7d086c08 with the fixes: full smoke PASS.
+**Process errors in it:** a rollback was promised without checking it could run; 7d086c08 was
+deployed without reading its CI result, which was red (the tests above); the coordinator renamed
+the operator's installation file for a few seconds to test with, and restored it.
+
+**Naming leftovers found on the way (for B2):** the registration entry-point group
+`robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
 
 ## 5. The plan to close sections 3 and 4, before Gate C
 
@@ -258,8 +272,12 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 ### W10. This machine and production (each with the operator's go)
 
 - The links `~/.config/robotics-lab` and `~/.local/state/robotics-lab` removed.
-- Pids 3421410 and 2872985: the operator says whether they are stopped.
-- The X3 stack redeployed from HEAD, with its smoke and a rollback ready.
+- ~~Pids 3421410 and 2872985~~ (stopped 2026-12-13).
+- The X3 stack redeployed from HEAD, with its smoke and a rollback ready: done once on 2026-12-14
+  (7d086c08, section 4a); again at Gate C.
+- `outpost-host serve` on this machine as a lasting service (a systemd user unit), so the duck's
+  entry is reachable from the deployed Mission Control; until then it shows `unreachable`. Needs
+  the operator's go.
 
 ### The operator's decisions (2026-12-13)
 
