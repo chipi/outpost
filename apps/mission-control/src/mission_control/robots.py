@@ -197,10 +197,11 @@ class RobotConfig:
     def real_run_refusal(self) -> str | None:
         """Why a run that moves the real robot is refused (None: it is not one, or the robot file allows it). The default is no: a
         run on the real robot happens because a person read the safety review and wrote the key, never because nobody said no."""
-        if not self.runs_real or self.allow_real_runs:
+        if not self.runs_real or self.allow_real_runs or (self.robot is not None and self.environments is not None
+                                                          and self.environments.allows_real_runs(self.robot)):
             return None
-        return (f"{self.id} runs the real robot and its robot file does not allow real runs: set \"allow_real_runs\": true in the file's "
-                f"adapter block only after the first-run safety review ({REAL_REVIEW}); a calibration walk and a hand drive are real "
+        return (f"{self.id} runs the real robot and nothing allows real runs: set \"allow_real_runs\": true in the robot file's adapter block, "
+                f"or in the installation's entry for its real environment (a robot that has entries), only after the first-run safety review ({REAL_REVIEW}); a calibration walk and a hand drive are real "
                 f"runs too (a calibration walks with no wall or cliff check); STOP is never refused")
 
     def reload(self) -> None:

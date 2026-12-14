@@ -181,6 +181,9 @@ check("environments: `takeover` is the client names that may take the lock, trim
 ref_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}}, "environments": [{**ENTRY, "referee": {"rtf_low": 1.5, "truth": False}}]}, "ref.json"))
 check("environments: `referee` is the referee's settings (rtf_low, truth); absent means none",
       ref_inst.environments[0].referee == {"rtf_low": 1.5, "truth": False} and env_inst.environments[0].referee == {}, ref_inst.environments)
+ar_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}}, "environments": [{**ENTRY, "environment": "real", "allow_real_runs": True}, {**ENTRY, "allow_real_runs": False}]}, "ar.json"))
+check("environments: `allow_real_runs` is true or false; absent means false",
+      ar_inst.environments[0].allow_real_runs is True and ar_inst.environments[1].allow_real_runs is False and env_inst.environments[0].allow_real_runs is False, ar_inst.environments)
 check("environments: looked up by robot and environment; none for another", env_inst.environment("nxt-shooterbot", "pollen") is None
       and env_inst.environment("duck", "mujoco") is None)
 check("no environments key: none", I.load(write(GOOD, "noenv.json")).environments == ())
@@ -196,6 +199,7 @@ for name, d, why in [
         ("a referee with a key it has not", {"environments": [{**ENTRY, "referee": {"camera": 1}}]}, "referee must be an object"),
         ("a referee rtf_low of zero", {"environments": [{**ENTRY, "referee": {"rtf_low": 0}}]}, "referee.rtf_low must be a positive number"),
         ("a referee truth that is a string", {"environments": [{**ENTRY, "referee": {"truth": "no"}}]}, "referee.truth must be true or false"),
+        ("allow_real_runs that is a string", {"environments": [{**ENTRY, "allow_real_runs": "yes"}]}, "allow_real_runs must be true or false"),
         ("a non-list", {"environments": {"a": 1}}, "must be a list"),
         ("an environment name with a space", {"environments": [{**ENTRY, "environment": "my sim"}]}, "environment must be")]:
     p = write({"installation": 1, "robots": {"nxt-shooterbot": {}}, **d}, "badenv.json")

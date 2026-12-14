@@ -19,7 +19,8 @@ runs in that environment (`host`, the URL of the host service on that machine, w
 `scene` file and the `spawn` pose [x, y, yaw] (metres, radians) the robot stands at when it is brought up, and `takeover`, the client names that may take the control lock from its holder
 (RFC-0017 §8 question 1; the host service gives the gate its list at `up`; absent: nobody may). The list is the machine's policy, not the robot's: it is per entry, as the scene is, and the
 profile's `control.takeover` stays empty. `referee` ({"rtf_low": number, "truth": false}) sets the referee's `--rtf-low` (the factor under which a run has no verdict) and `--no-truth` (it reads no truth, as on a real robot). The gate program is the robot's own
-(`robot.json`), not an entry's. A robot that has entries is brought up, and its gate's and navigator's addresses are given, by that host service
+(`robot.json`), not an entry's. `allow_real_runs` (true or false, default false) lets a run that moves the real robot go, in this entry's environment: the
+robot file's key of that name, for a robot that has entries and so no robot file (ADR-0040 decision 4); the first-run safety review comes first. A robot that has entries is brought up, and its gate's and navigator's addresses are given, by that host service
 (Mission Control reads them there): it needs no `navigator`, `gate` or `connections` of its own under `robots`, and has no Mission Control robot file.
 Those keys stay for a robot with no entries (the real duck and bricks, a stack assembled by hand). The robot must be one of `robots` or a registered one; one entry per robot and environment.
 
@@ -52,7 +53,7 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs"}
-ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn", "takeover", "referee"}
+ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn", "takeover", "referee", "allow_real_runs"}
 REFEREE_KEYS = {"rtf_low", "truth"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
 SIGNALS = ("traces", "metrics", "logs")
@@ -98,6 +99,7 @@ class Environment:
     spawn: tuple | None = None            # x, y, yaw: where a simulated robot stands when it is brought up; None: the simulator's own dock
     takeover: tuple = ()                  # client names that may take the control lock from its holder in this environment; (): nobody
     referee: dict = field(default_factory=dict)       # the referee's settings here: rtf_low (the factor under which a run has no verdict), truth (false: it reads none)
+    allow_real_runs: bool = False         # a run that moves the real robot in this environment (`real`) is allowed: the machine's key, written after the safety review
 
 
 @dataclass(frozen=True)
@@ -267,8 +269,11 @@ def _environments(raw, named: set, bad) -> tuple:
             raise bad(f"{where}.referee.rtf_low must be a positive number, not {rtf!r}")
         if "truth" in referee and not isinstance(referee["truth"], bool):
             raise bad(f"{where}.referee.truth must be true or false, not {referee['truth']!r}")
+        allow = e.get("allow_real_runs", False)
+        if not isinstance(allow, bool):
+            raise bad(f"{where}.allow_real_runs must be true or false, not {allow!r}")
         out.append(Environment(robot, env, e["host"].rstrip("/"), scene, tuple(float(v) for v in spawn) if spawn is not None else None,
-                               tuple(n.strip() for n in takeover), dict(referee)))
+                               tuple(n.strip() for n in takeover), dict(referee), allow))
     return tuple(out)
 
 

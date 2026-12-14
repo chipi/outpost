@@ -88,6 +88,11 @@ class Environments:
         """Every client name any of the robot's entries lets take the lock: with `control.takeover`, the names no token may be minted for."""
         return sorted({n for e in self._entries.get(robot, ()) for n in e.takeover})
 
+    def allows_real_runs(self, robot: str) -> bool:
+        """Whether the installation's entry for the environment chosen for the robot allows a run that moves the real robot (`allow_real_runs`, default no)."""
+        entry = self.entry(robot, self.chosen(robot))
+        return entry is not None and entry.allow_real_runs
+
     def entry(self, robot: str, environment: str):
         return next((e for e in self._entries.get(robot, ()) if e.environment == environment), None)
 

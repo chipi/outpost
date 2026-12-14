@@ -248,6 +248,25 @@ envs.choose(NXT, "real")
 rt.cfg.reload()
 check("choosing `real` makes the robot a real one: the profile's real variant, and a real run is refused until the robot's safety rule allows it",
       rt.cfg.variant == "real" and rt.cfg.runs_real and rt.cfg.real_run_refusal() is not None, (rt.cfg.variant, rt.cfg.runs_real))
+
+# `allow_real_runs` as the installation entry's key: a robot with entries has no robot file to carry it (ADR-0040 decision 4)
+def real_installation(**over):
+    raw = json.loads(path.read_text())
+    raw["environments"] = [{**e, **over} if e["environment"] == "real" else e for e in raw["environments"]]
+    return installation.parse(raw, path)
+
+for label, over, allowed in (("an entry that says nothing", {}, False), ("allow_real_runs false", {"allow_real_runs": False}, False),
+                             ("allow_real_runs true on the real entry", {"allow_real_runs": True}, True)):
+    e2 = Environments(real_installation(**over), token=None, ttl=0.0)
+    e2.choose(NXT, "real")
+    cfg2 = robot_configs(e2.inst, e2, set())[0]
+    refusal = cfg2.real_run_refusal()
+    check(f"the real environment with {label}: a real run is {'allowed' if allowed else 'refused, naming the key'}",
+          (refusal is None) if allowed else (refusal is not None and "allow_real_runs" in refusal), refusal)
+e3 = Environments(real_installation(allow_real_runs=True), token=None, ttl=0.0)
+e3.choose(NXT, "mujoco")
+check("the key on the real entry does not make the simulator's runs real, and a simulated robot has nothing to refuse",
+      robot_configs(e3.inst, e3, set())[0].real_run_refusal() is None and not robot_configs(e3.inst, e3, set())[0].runs_real)
 envs.choose(NXT, "mujoco")
 rt.cfg.reload()
 check("... and back to a simulator, the sim variant", rt.cfg.variant == "sim" and not rt.cfg.runs_real)
