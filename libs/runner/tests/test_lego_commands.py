@@ -47,7 +47,9 @@ def run(main, argv):
 
 
 for robot in ("nxt-shooterbot", "ev3-base"):
-    for cmd, main, extra in (("lab-go", go.main, ["1", "1"]), ("lab-explore", explore_run.main, []), ("lab-eval", evaluate.main, [])):
+    out = run(explore_run.main, ["lab-explore", "--robot", "nxt-shooterbot", "--payload", "true"])
+check("lab-explore on the NXT with a navigator named by --payload is not refused for the map (that navigator's own)", out is None or "no live map" not in out, out)
+for cmd, main, extra in (("lab-go", go.main, ["1", "1"]), ("lab-explore", explore_run.main, []), ("lab-eval", evaluate.main, [])):
         out = run(main, [cmd, "--robot", robot, *extra])
         check(f"{cmd} on {robot} is refused, naming the robot, the missing map and the course to use",
               out is not None and robot in out and "no live map" in out and "lab-challenge" in out, out)

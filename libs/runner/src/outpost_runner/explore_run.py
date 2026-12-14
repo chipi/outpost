@@ -51,7 +51,8 @@ def main() -> None:
     add_args(ap)
     args = ap.parse_args()
     robots.select(args.robot)
-    robots.require_apartment("lab-explore")
+    if not args.payload:        # a navigator named by --payload is on its own options, and its own map
+        robots.require_apartment("lab-explore")
     if args.find and args.find not in load_kinds():
         ap.error(f"no kind {args.find!r}; the kinds: {', '.join(sorted(load_kinds()))}")
     if (args.find or args.inventory) and args.no_objects:
