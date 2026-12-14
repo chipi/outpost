@@ -58,16 +58,16 @@ Routes, JSON over HTTP:
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
   `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
   cannot_place`; the dock's own pose, or a scene alone, restarts the simulator there.
-- **The truth port's token** (ADR-0022) is made per `up` and given to the gate program's truth server
-  and to the referee, in their environment, at launch. `/environments` never carries it, for any
-  caller: a test or a tool that must read a LEGO robot's truth asks the referee (`runner.truth`).
-  The duck's body server takes no token (Pollen's code), so its truth address is open and the
-  navigator's connections to it are counted.
+- **The truth port's token** (ADR-0022) is made per `up` and given to the gate program's truth
+  server and to the referee, in their environment, at launch. `/environments` never carries it,
+  for any caller: a test or a tool that must read a LEGO robot's truth asks the referee
+  (`runner.truth`). The duck's body server takes no token (Pollen's code), so its truth address is
+  open and the navigator's connections to it are counted.
 - **A reader during a placement.** While the simulator is restarted (`placing`) the row of
-  `/environments` keeps its `gate`, `truth`, `sockets` and `referee` (a place keeps the ports and the
-  gate's path, and the referee is the same process), says `up: false` and `restarting: true`: they
-  answer again when the entry is `up`, and a reader (STOP, a truth read) waits for that instead of
-  finding none. A `failed` entry has no addresses.
+  `/environments` keeps its `gate`, `truth`, `sockets` and `referee` (a place keeps the ports and
+  the gate's path, and the referee is the same process), says `up: false` and `restarting: true`:
+  they answer again when the entry is `up`, and a reader (STOP, a truth read) waits for that
+  instead of finding none. A `failed` entry has no addresses.
 - **Progress.** While `up` or `place` works, the robot's `/status` row has `progress`: `{phase,
   try?, of?, step}`, what the driver last told (`Job.report`: the duck's `restarting the
   simulator`, try n of 6, `checking that the duck stands at its dock`, `starting lab-gate`; the
@@ -76,10 +76,10 @@ Routes, JSON over HTTP:
   `navapi.PLACE_STALL_S` (a restart's own bound, 420 s, and a minute), not after one bound for the
   whole; a service that reports nothing is waited for that bound from the start. Mission Control
   shows the step on the robot's card.
-- **Lock.** Every `up`, `down` and `place` of an entry that starts a simulator takes the per-machine simulator lock
-  (`outpost_host.lock`), as does the library's `reset` and `down`. A person's or an agent's job
-  takes it with `outpost-host lock -- COMMAND` and is recognised by `OUTPOST_SIM_LOCK_HELD`: it does
-  not wait for itself. The file is `$OUTPOST_SIM_LOCK`, else
+- **Lock.** Every `up`, `down` and `place` of an entry that starts a simulator takes the
+  per-machine simulator lock (`outpost_host.lock`), as does the library's `reset` and `down`. A
+  person's or an agent's job takes it with `outpost-host lock -- COMMAND` and is recognised by
+  `OUTPOST_SIM_LOCK_HELD`: it does not wait for itself. The file is `$OUTPOST_SIM_LOCK`, else
   `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`. A `real` entry starts none (its driver says
   `starts_simulator = False`), so it takes no lock and comes up while another job holds it.
 - **Shutdown.** On SIGTERM or Ctrl-C the service takes down what it brought up.

@@ -84,7 +84,8 @@ runner's own scene (the truth guard's drops, the evaluator's record, the label o
 one. A scene sent by content is named by a checksum of its canonical JSON
 (`runfile.scenefile.content_id`, `scene-` and 16 hex digits of its sha256), not by the id the sender
 gave it: the same content is the same scene, and the run's `evaluator_scene` and its key carry that
-id. A referee started by the host service with a scene by content reads it from `--scene-root`. `truth_connections` counts only the navigator's process (its new pid after a placement); the
+id. A referee started by the host service with a scene by content reads it from `--scene-root`.
+`truth_connections` counts only the navigator's process (its new pid after a placement); the
 referee's one read of the truth is not counted.
 
 The referee reads its simulator host from the host service too, not from a host file: started with

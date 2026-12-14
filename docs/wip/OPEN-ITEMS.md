@@ -212,25 +212,42 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 
 ### W5. Reach and robustness of the host service
 
-- The gate and the referee follow decision 11's rule beyond loopback (a token), as the host service
-  does.
-- Orphan adoption: a restarted host service finds the processes of its entries by their pid files
-  and either adopts or stops them, never leaves them.
-- The referee's scene id when a scene is sent by content (a checksum of the canonical JSON).
-- The host service reports placement progress (`placing`, try n of m), and the referee's wait
-  follows progress, not one 2640 s bound.
-- Mission Control: `down` for an environment, and the chosen environment kept across a restart.
-- The referee's token path: `/environments` gives the truth token to any loopback caller when the
-  service has no token, so a navigator on loopback is kept from it only by never being given the
-  service's URL. The token goes to the referee at launch only, not through `/environments`.
-- `real` entries take the simulator lock during `up`; they start no simulator, so they should not.
-- `sim-duck` after W4: the STOP scenario found no truth address while the host service was placing
-  the simulator (`/environments` gives no addresses while `placing`); a reader during a placement
-  needs one.
-- `test-core-path` (NXT) failed once at stage 5 after W2: `/down` refused 409 `goal_running` while
-  the run was still listed live, after Mission Control had seen the run end. A race between the run's
-  end and the referee's `last_goal` state, cause not found (no timestamps); passed 3 of 3 on rerun.
+- ~~The gate and the referee follow decision 11's rule beyond loopback (a token), as the host
+  service does.~~ (7bdc956f: no start beyond loopback without `OUTPOST_HOST_TOKEN`; the gate's
+  `hello {token}`, STOP open; the referee's `params.token`; loopback open. **For the operator:**
+  the real EV3's gate started with `--host 0.0.0.0` needs the variable now: ADR-0040 amendment 4,
+  proposed.)
+- ~~Orphan adoption: a restarted host service finds the processes of its entries by their pid
+  files and either adopts or stops them, never leaves them.~~ (47bdc1db: `Service.adopt`; tested
+  with real processes, and shown on the NXT: SIGKILL of the service, the next one logs "adopted
+  nxt-shooterbot in mujoco: 3 programs still running". Not run for the duck.)
+- ~~The referee's scene id when a scene is sent by content (a checksum of the canonical JSON).~~
+  (d19d1bc6: `scenefile.content_id`, `scene-` and 16 hex digits; `up` and `runner.place`.)
+- ~~The host service reports placement progress (`placing`, try n of m), and the referee's wait
+  follows progress, not one 2640 s bound.~~ (055fe4c4: `/status` `progress`, the wait per step,
+  480 s without one; Mission Control's row, brief and card.)
+- ~~Mission Control: `down` for an environment, and the chosen environment kept across a
+  restart.~~ (775ca236, e2e2d587: the route, a Take down button, `robot_environments`, schema 8.)
+- ~~The referee's token path: `/environments` gives the truth token to any loopback caller ...~~
+  (64f7f01a: no `truth_token` in `/environments` for anyone; the referee reads it at launch;
+  `runner.truth` for a reader. **Open for W6:** the challenge course, up with `referee: false`,
+  has no way to a LEGO truth now: ADR-0040 amendment 4.)
+- ~~`real` entries take the simulator lock during `up`.~~ (538c5694: `starts_simulator = False`.)
+- ~~`sim-duck` after W4: the STOP scenario found no truth address while the host service was
+  placing the simulator.~~ (a37db6ad: the row says `restarting` and keeps its addresses, Mission
+  Control takes them from it, the test reader waits and names the service's state. **Not
+  reproduced:** the row had the addresses while placing already; a failed place, which has none,
+  is W7's stand-up item.)
+- ~~`test-core-path` (NXT) failed once at stage 5 after W2: `/down` refused 409 `goal_running`.~~
+  (0efa1e6c: the referee finishes the goal's watch before it answers a `goal.status` that reads
+  the end; the interleaving forced in `test_navapi_place.py`, red before, green after; the cause
+  is inferred from the symptom, there is no timestamp of the original.)
 - **Check:** unit tests for each; a restart of the host service with a robot up adopts it.
+  Run on b3aac61b (the rest of the tree is documents): `make ci-fast` 255 `^PASS` lines (250
+  before; five new test files), `test-control`, `test-control-page` (21), `sim-nxt` 53, `sim-ev3`
+  33, `sim-savemap` 29, `sim-duck` 84 (first run, load under 8), `test-core-path` nxt-shooterbot
+  17, 17 and 17 (a fourth, 17, before the last fix), ev3-base 17, duck 19, `check-boundaries`,
+  `docs-validate`.
 
 ### W6. The LEGO robots run the challenge course
 

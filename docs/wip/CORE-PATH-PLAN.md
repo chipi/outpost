@@ -723,3 +723,44 @@ scenario's truth read found no truth address (the host service was placing the s
 row was not `up`). Run 2 (load about 6): robotd reported a 14.4 Hz control loop, under its 45 Hz
 floor, and the guardrail stopped the no-go-area run. Run 3 (load 3.8 at the start) passed. Neither
 was traced further (OPEN-ITEMS W7 holds the duck's reliability items).
+
+## W5 as built (2026-12-14)
+
+Reach and robustness of the host service (OPEN-ITEMS W5). What changes a decision is in ADR-0040
+amendment 4, proposed, for the operator.
+
+- **The token beyond loopback.** `outpost_gate.Server` and `lab-nav-server` do not start bound
+  beyond loopback without `OUTPOST_HOST_TOKEN`. The gate asks `hello {token}` (STOP stays open), the
+  referee `params.token` in each request; neither passes it on. Mission Control's LEGO wire and
+  referee client, lego-connect's gate link and the service's goal-running ask send it when set. The
+  EV3's gate carries a copy of the server (`vendor_gate.py`), written again.
+- **Adoption.** `Service.adopt`, called by `outpost-host serve` before it answers, reads each
+  entry's `host.json` (the driver's, mode 0600, written before the programs start) and `up.json`
+  (the service's) and the pid files: an entry that was up with all its programs still what their
+  pid files name is adopted, anything else is stopped. Shown on the NXT (SIGKILL of the service by
+  its pid, a second service: "adopted nxt-shooterbot in mujoco: 3 programs still running", then
+  `down` ends all three). The duck's programs are named from the record (lab-gate, mapd, the body
+  server, robotd); adopting a duck was not run.
+- **Scene by content:** `scenefile.content_id`; the referee started for an `up` with a scene by
+  content reads it from `--scene-root`, and `runner.place` names it the same way.
+- **Progress:** `Job.report`, `/status` `progress`, the referee's wait per step
+  (`PLACE_STALL_S` = 480 s), Mission Control's row, brief and card. The page reads a robot that has
+  environments every 3 s.
+- **Mission Control:** `POST /robots/{id}/environment/down`, a Take down button, the chosen
+  environment in the store (schema 8).
+- **The truth token** is not in `/environments`; the referee answers `runner.truth`, which the
+  core-path tests read the LEGO truth by.
+- **`real` entries** take no simulator lock (`starts_simulator = False`).
+- **The stage-5 race** (OPEN-ITEMS W5, `/down` 409 `goal_running` after the run ended): a
+  mechanism that gives that symptom, found by reading, then forced. The goal's watch finds the
+  end by polling (0.2 s, and its copy after), while Mission Control reads the end at once through
+  the referee's `goal.status`, so `last_goal` still said `running` and the service refused. The
+  interleaving is a test (`test_navapi_place.py`: the navigator says `reached`, the watch has not
+  run; `last_goal` was `running`), the fix finishes the watch before that answer, and finish is
+  one at a time. That the original failure was this one is inferred from its symptom: there is no
+  timestamp of it. `test-core-path` (NXT) passed 3 of 3 runs after the fix.
+- **A reader during a placement:** the row had the addresses already; it says `restarting` now,
+  Mission Control takes them from the row, and the core-path truth reader waits and names the
+  service's state. The sim_duck STOP failure itself was **not reproduced**: a failed place (a duck
+  that did not stand) leaves an entry with no addresses, which would read the same, and is
+  OPEN-ITEMS W7's.
