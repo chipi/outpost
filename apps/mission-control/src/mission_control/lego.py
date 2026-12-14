@@ -115,6 +115,7 @@ class LegoGate:
         self.recorded: str | None = None
         self.record_error: str | None = None
         self._rec_lock = threading.Lock()
+        self._taking = 0            # connections between the gate's answer to an acquire or a takeover and their saying they hold: the recording is not theirs to end yet
 
     # --- connections: a client of Mission Control is a connection here and a connection at the gate, where its lease lives ----------
 
@@ -176,7 +177,7 @@ class LegoGate:
         if not self._records():
             return
         with self._rec_lock:
-            if self.recorded is None or self._holding():
+            if self.recorded is None or self._holding() or self._taking:
                 return
             self.recorded = None
             try:
@@ -201,8 +202,16 @@ class LegoGate:
     def _call(self, cid: int, method: str, params: dict):
         conn = self._conn(cid)
         if method in ("gate.acquire", "gate.takeover"):
-            reply = self._wire(conn, even_if_lease_lost=True).call(method)
-            conn.holding, conn.lease_id = True, reply["lease_id"]
+            # the gate has a new holder the moment it answers, a poll's `who` then finds the old connection's lease gone and no connection holding until this one says
+            # it does: that window ended the recording of a takeover, which is one session after another (found by sim-nxt under load)
+            with self._lock:
+                self._taking += 1
+            try:
+                reply = self._wire(conn, even_if_lease_lost=True).call(method)
+                conn.holding, conn.lease_id = True, reply["lease_id"]
+            finally:
+                with self._lock:
+                    self._taking -= 1
             self._record_start()
             return {"lease_id": reply["lease_id"], "expires_in_s": reply["expires_in_s"]}
         if method == "gate.release":
