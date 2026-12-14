@@ -30,6 +30,7 @@ from runfile.truthcopy import TruthCopy
 STARTED_S = 60.0         # the payload process answers within this, or it is stopped
 POLL_S = 0.1             # how often a goal's status is asked
 COPY_S = 0.2             # how often the payload's run is copied into the official one (the live view's lag)
+CLIENT = "lab-challenge"  # the name a course's navigator takes a robot's lease under, where the robot's socket is its gate's
 STOP_S = 10.0            # the payload ends this long after `stop`, else SIGTERM, then SIGKILL
 
 
@@ -293,8 +294,11 @@ class Remote:
         # once the run is open and a paired tick gives the clocks' offset, at the run time it is about
         self._early = []
         self._stop = threading.Event()
+        robot = robot or outpost_host.require_socket(host, "robot")
+        if client is None and outpost_host.gate(host) == robot:
+            client = CLIENT       # the robot's socket is its gate's (the LEGO connector relays `gate.*`): the navigator takes the lease under a name, as the referee's does
         cmd = (list(payload) if payload else robots.navigator_command("PAYLOAD")) + [     # the robot's navigator, or any that keeps the contract
-               "--robot", str(robot or outpost_host.require_socket(host, "robot")), "--depth", str(outpost_host.require_socket(host, "depth")),
+               "--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth")),
                *(["--map", str(outpost_host.require_socket(host, "map"))] if robots.declares_map(variant) else []),     # the map socket is the localisation's (RFC-0038 9b)
                "--listen", str(self.sock), "--out", str(self.run_out), "--data", str(self.payload_data),
                "--scene", scene, "--name", name, "--variant", variant] + (["--camera", str(camera)] if camera else []) + \

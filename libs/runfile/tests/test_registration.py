@@ -104,8 +104,9 @@ for name, d, why in (
 nxt = REPO / "robots/nxt-shooterbot/registration.json"
 n = registry.module("nxt-shooterbot", inst({"nxt-shooterbot": {"registration": str(nxt)}}))
 check("the NXT's own registration file registers the NXT: its profile, the core's navigator (navcore's own environment, `-m navcore.generic`; "
-      "RFC-0038 step 10) and no payload, the workstation as its placement",
-      n.PROFILE == REPO / "robots/nxt-shooterbot/profile.json" and n.PAYLOAD is None and n.PLACEMENTS == ["workstation"]
+      "RFC-0038 step 10) and the core's payload for the courses (`-m navcore.generic_payload`), the workstation as its placement",
+      n.PROFILE == REPO / "robots/nxt-shooterbot/profile.json" and n.PAYLOAD is not None and n.PAYLOAD[1:] == ["-m", "navcore.generic_payload"]
+      and Path(n.PAYLOAD[0]).resolve() == (REPO / "libs/navcore/.venv/bin/python").resolve() and n.PLACEMENTS == ["workstation"]
       and n.NAVIGATOR_API is not None and n.NAVIGATOR_API[1:] == ["-m", "navcore.generic"]
       and Path(n.NAVIGATOR_API[0]).resolve() == (REPO / "libs/navcore/.venv/bin/python").resolve(), n)
 

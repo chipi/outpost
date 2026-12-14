@@ -51,6 +51,10 @@ class HostService:
         body = {"robot": robot, **({"start": start} if start is not None else {}), **({"scene": scene} if scene is not None else {})}
         return self._call("/place", body)
 
+    def truth_token(self, robot: str) -> str:
+        """`POST /truth-token {robot}`: the truth port's token, given once per `up` to the caller of an `up` with `referee: False` (ADR-0040 amendment 5); refused `claimed`, `has_referee`, `not_up`, `no_token`."""
+        return self._call("/truth-token", {"robot": robot})["truth_token"]
+
     def environments(self) -> list:
         """`GET /environments`: each robot and environment of this machine, whether up, and an up one's addresses and `host_json`."""
         return self._call("/environments").get("environments") or []

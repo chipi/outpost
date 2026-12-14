@@ -423,18 +423,10 @@ before = sorted(tmp.rglob("*"))
 check("the nxt kind's world is the scene's own scene.json, and it writes nothing (the file need not even exist)",
       outpost_host.world(nh, apartment, tmp / "nxt-out") == tmp / "scenes" / "apartment" / "scene.json"
       and not (tmp / "nxt-out").exists() and sorted(tmp.rglob("*")) == before)
-try:
-    outpost_host.world(nh, OnDisk(None))
-    msg = ""
-except ValueError as e:
-    msg = str(e)
-check("a scene with no file of its own is no world for the nxt kind: refused, not a guess", "scene.json" in msg, msg)
-try:
-    outpost_host.world(nh, lab)
-    msg = ""
-except ValueError as e:
-    msg = str(e)
-check("a scene of the duck's shape (pieces, no file) is refused by the nxt kind the same way", "scene.json" in msg, msg)
+check("a scene with no file of its own (a challenge's, sent to the host service by content) is the world the service wrote for it: the host's own scene file, and nothing is written",
+      outpost_host.world(nh, OnDisk(None), tmp / "nxt-out") == nh.scene and not (tmp / "nxt-out").exists(), outpost_host.world(nh, OnDisk(None)))
+check("a scene of the duck's shape (pieces, no file) is the same: the kind reads no pieces, the service has built the world from the content it was sent",
+      outpost_host.world(nh, lab) == nh.scene)
 try:
     outpost_host.world(type("X", (), {"kind": "gazebo"})(), lab)
     ok = False
@@ -551,7 +543,7 @@ for why, d, says in [("a Pollen key on the nxt kind (a duck file copied over)", 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 
 
-def stand_in(pose, connected=True, truth=True):
+def stand_in(pose, connected=True, truth=True, z=0.052):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -560,7 +552,7 @@ def stand_in(pose, connected=True, truth=True):
             if self.path == "/api/status":
                 body, code = {"connected": connected}, 200
             elif self.path == "/api/sim/truth" and truth:
-                body, code = {"wall_ns": time.time_ns(), "pose": list(pose)}, 200
+                body, code = {"wall_ns": time.time_ns(), "pose": list(pose), **({"z": z} if z is not None else {})}, 200
             else:
                 body, code = {"ok": False}, 404
             data = json.dumps(body).encode()
@@ -582,15 +574,24 @@ nsampler = Sampler(live, on_sample=got.append, hz=50).start()
 first = nsampler.latest
 time.sleep(0.2)
 nsampler.stop()
-check("a Sampler works on an nxt host: z is 0, the quaternion is the yaw alone, there is no sim_time and so no rtf",
-      first.pose == (1.0, 2.0, 0.5) and first.z == 0.0 and first.sim_time is None and nsampler.rtf() is None and first.joints is None
+check("a Sampler works on an nxt host: z is the chassis's height the truth port gave, the quaternion is the yaw alone, there is no sim_time and so no rtf",
+      first.pose == (1.0, 2.0, 0.5) and first.z == 0.052 and first.sim_time is None and nsampler.rtf() is None and first.joints is None
       and abs(first.quat[0] - math.cos(0.25)) < 1e-12 and abs(first.quat[3] - math.sin(0.25)) < 1e-12 and first.quat[1] == first.quat[2] == 0.0
       and len(got) >= 3, first)
 # the reader a caller asks of the host kind (RFC-0028 step 4): the same read() for both kinds, no kind named by the caller
 reader = outpost_host.truth_reader(live)
 r = reader.read()
 reader.close()
-check("the nxt kind's reader: read() gives (pose, z, quat, sim_time) and close() is safe", r[0] == (1.0, 2.0, 0.5) and r[1] == 0.0 and len(r[2]) == 4 and r[3] is None, r)
+check("the nxt kind's reader: read() gives (pose, z, quat, sim_time) and close() is safe", r[0] == (1.0, 2.0, 0.5) and r[1] == 0.052 and len(r[2]) == 4 and r[3] is None, r)
+noz = stand_in((1.0, 2.0, 0.5), z=None)
+blind = outpost_host.parse({**NXT, "gate": f"127.0.0.1:{noz.server_address[1] + 1}", "truth_port": noz.server_address[1]}, tmp / "noz.json")
+try:
+    outpost_host.truth_reader(blind).read()
+    said = ""
+except ValueError as e:
+    said = str(e)
+noz.shutdown()
+check("must fail: a truth port that answers no height is a ValueError naming it (a fall is judged by the height: a 0 in its place would be every run's fall)", "no `z`" in said, said)
 try:
     outpost_host.truth_reader(named)
     refused = None
@@ -865,7 +866,7 @@ class H(socketserver.StreamRequestHandler):
                 self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"ok": True}}) + "\\n").encode())
 class T(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = json.dumps({"wall_ns": time.time_ns(), "pose": pose}).encode() if self.path == "/api/sim/truth" else b"{}"
+        body = json.dumps({"wall_ns": time.time_ns(), "pose": pose, "z": 0.052}).encode() if self.path == "/api/sim/truth" else b"{}"
         self.send_response(200 if self.path == "/api/sim/truth" else 404)
         self.end_headers()
         self.wfile.write(body)

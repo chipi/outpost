@@ -8,6 +8,7 @@ it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.
     POST /up             {robot, environment, scene?, profile_version?, referee?}   202 {"state": "starting"}; poll /status
     POST /down           {robot, force?}                                            202; 409 goal_running while the referee has a goal running
     POST /place          {robot, start?, scene?, force?}                            202 {"state": "placing"}; 409 as /down; 422 cannot_place
+    POST /truth-token    {robot}                                                    200 {"truth_token"}: once per `up`, to the caller of an `up` with `referee: false` (ADR-0040 amendment 5)
     GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?}}, "lock": {held, holder}}
 
 `up` and `place` answer at once and work in a thread; `/status` is how a caller waits. `op` is there while a thread works (`down` is one: the state
@@ -20,7 +21,7 @@ Reach: bound to loopback by default. Bound beyond it, the service refuses to sta
 `Authorization: Bearer <token>`; `environments` and `status` stay open. A token that is set is also required on loopback. The gate, the connector's
 sockets and the referee the service starts listen on loopback in this version, whatever the service is bound to; the gate's server and the referee follow
 the same rule when a program is bound beyond loopback by hand (no start without $OUTPOST_HOST_TOKEN, which the service passes to what it starts).
-The truth port's token is the referee's: `/environments` never carries it. `/status` has `progress` while `up` or `place` works.
+The truth port's token is the referee's: `/environments` never carries it. An `up` with `referee: false` has no referee: its caller is its own and asks `/truth-token` once. `/status` has `progress` while `up` or `place` works.
 A service that was killed leaves its programs: `adopt` (called by `outpost-host serve`) takes an up entry over or stops a half-started one.
 
 The simulators, gates and referee are started by `drivers` (outpost_host.drivers) through the host kinds, as programs, never as imports: this module
@@ -104,6 +105,7 @@ class Slot:
     cancel: bool = False                # a `down` with force while starting: the bring-up ends down, not up
     progress: dict | None = None        # the step the driver told last (`Job.report`) while `up` or `place` works: {phase, try?, of?, step}
     steps: int = 0                      # how many it has told: `progress.step`, which moves with every report
+    truth_claimed: bool = False         # the truth token was given to its one reader (`truth_token`): for the life of this `up`; an adopted entry's is, so a restarted service never gives it out
 
 
 def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
@@ -291,7 +293,7 @@ class Service:
                 raise Refused(409, "up_elsewhere", f"{robot} is up in {slot.environment!r}: take it down first")
             job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
-            slot.cancel, slot.progress, job.progress = False, None, self._reporter(slot)
+            slot.cancel, slot.progress, slot.truth_claimed, job.progress = False, None, False, self._reporter(slot)
         self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None and env != "real")      # no navigator of ours on a real robot
         return 202, {"state": "starting"}
 
@@ -333,6 +335,26 @@ class Service:
             slot.job.progress = self._reporter(slot)
         self._spawn(self._do_place, slot, start, scene)
         return 202, {"state": "placing"}
+
+    def truth_token(self, body: dict) -> tuple:
+        """The truth port's token (ADR-0022, ADR-0040 amendment 5) to the one caller that is the robot's referee: an `up` with `referee: false` has none of ours, so its
+        caller (the challenge course) reads the truth itself and asks for the token here, once per `up`, as `up`, `down` and `place` are asked (the service's token when it has
+        one). A second ask is `claimed`; an entry with a referee (that caller asks the referee, `runner.truth`), one this service adopted, a robot with no truth port
+        (the duck's, a real robot's) and one that is not up are refused. `place` keeps the token and the claim; `down` and a new `up` forget both."""
+        robot = _need(body, "robot")
+        with self._mutex:
+            slot = self.slots.get(robot)
+            if slot is None or slot.state not in ("up", "placing") or slot.running is None:
+                raise Refused(409, "not_up", f"{robot} is not up (state {slot.state if slot else 'down'}): there is no truth token to give")
+            if slot.referee:
+                raise Refused(409, "has_referee", f"{robot} has a referee at {slot.referee}, which holds the truth token: ask it (`runner.truth`)")
+            token = slot.running.truth_token
+            if not token:
+                raise Refused(404, "no_token", f"{robot} in {slot.environment!r} has no truth token: its truth port takes none")
+            if slot.truth_claimed:
+                raise Refused(409, "claimed", f"{robot}'s truth token was given out for this `up` already: it is given once; take the robot down and up again for a new one")
+            slot.truth_claimed = True
+        return 200, {"truth_token": token}
 
     def _refuse_running(self, slot: Slot, force: bool, what: str) -> None:
         if not force and slot.referee and self.ask(slot.referee):
@@ -498,7 +520,7 @@ class Service:
             if up and running is not None and programs and not gone and not (taken and taken.state != "down"):
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
                 with self._mutex:
-                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"))
+                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True)
                 job.progress = self._reporter(slot)
                 self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service")
                 continue
@@ -545,7 +567,7 @@ class Service:
 
             def do_POST(self) -> None:
                 path = urlsplit(self.path).path.rstrip("/")
-                routes = {"/up": service.up, "/down": service.down, "/place": service.place}
+                routes = {"/up": service.up, "/down": service.down, "/place": service.place, "/truth-token": service.truth_token}
                 try:
                     if path not in routes:
                         raise Refused(404, "not_found", f"no route POST {path}")

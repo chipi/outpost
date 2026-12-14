@@ -96,6 +96,17 @@ def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
     return p if p.is_absolute() else REPO / p
 
 
+def _scene_start(scene) -> tuple | None:
+    """The pose a scene sent by content says the robot starts at (`start`: [x, y, yaw] in the scene's own frame; the challenge course's scenes have the robot at the
+    origin facing +x), or None: a scene file, or one that names none. A request's own start wins over it."""
+    if not isinstance(scene, dict) or scene.get("start") is None:
+        return None
+    v = scene["start"]
+    if not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)):
+        raise Refused(400, "bad_scene", f"the scene's 'start' must be [x, y, yaw] in metres and radians, not {v!r}")
+    return tuple(float(x) for x in v)
+
+
 def _profile(job: Job) -> Path:
     from runfile import registry
     from runfile.profilestore import Store
@@ -175,7 +186,7 @@ class Mujoco:
         return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.as_json(), K.gate(host), host, truth_token=host.truth_token)
 
     def up(self, job: Job) -> Running:
-        host = self._host(job, _scene_file(job, job.scene), job.spawn)
+        host = self._host(job, _scene_file(job, job.scene), _scene_start(job.scene) or job.spawn)
         try:
             job.report("starting the gate program and the connector")
             K.reset(host)
@@ -197,7 +208,7 @@ class Mujoco:
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         sc = _scene_file(job, scene) if scene is not None else running.host.scene
-        host = self._host(job, sc, start or running.host.start, running)
+        host = self._host(job, sc, start or _scene_start(scene) or running.host.start, running)
         job.report("restarting the gate program and the connector at the start")
         K.reset(host)
         job.report("measuring the wheel geometry")

@@ -4,6 +4,7 @@ Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_world.py
 Needs the meshes `make robots-lego` builds (not committed): without them it prints SKIP and says why. Every number below is the model's
 (assumed masses, friction, motor), not the brick's."""
 
+import json
 import math
 import sys
 import time
@@ -51,6 +52,9 @@ check("full power for 2 s: 0.30 m/s over the second second, within 3 % (the whee
       abs(speed - 0.3) < 0.009, speed)
 check("and it goes straight: under 1 cm sideways and 0.01 rad of heading in 2 s", abs(w.pose()[1]) < 0.01 and abs(w.pose()[2]) < 0.01, w.pose())
 check("the pose is (x, y, yaw) of the chassis, three floats", len(w.pose()) == 3 and all(isinstance(v, float) for v in w.pose()), w.pose())
+fall_z = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_text())["evaluator"]["fall_z_m"]
+check("the chassis's height is a float above the profile's fall height while it stands and drives (the truth port serves it, a fall is a height under it)",
+      isinstance(w.height(), float) and fall_z < w.height() < 0.2, (w.height(), fall_z))
 w = wall_world(50.0)
 run(w, -100, -100, 2.0)
 check("reverse is reverse", w.pose()[0] < -0.5, w.pose())

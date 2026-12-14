@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -179,6 +180,14 @@ check("a pid file that names another program is never signalled, and the entry i
       and command_of(other.pid) and "somebody-elses-program" in command_of(other.pid), st["r4"])
 check("... its stale records are removed", not (folder("r4") / "up.json").exists() and not (folder("r4") / "host.json").exists())
 check("what the service did is said, per robot", any("adopted" in m and "r1" in m for m in said) and any("r2" in m and "stopped" in m for m in said), said)
+
+svc.slots["r1"].referee = None          # an entry an earlier service brought up with no referee (a course's): its one token reader may be gone
+try:
+    call(url + "/truth-token", {"robot": "r1"})
+    said_code = None
+except urllib.error.HTTPError as exc:
+    said_code = json.loads(exc.read())["error"]["code"]
+check("an adopted entry's truth token is never given out again (ADR-0040 amendment 5): 409 claimed", said_code == "claimed", said_code)
 
 reply = call(url + "/down", {"robot": "r1"})
 check("an adopted entry is taken down like any other: its processes end", wait(lambda: call(url + "/status")["robots"]["r1"]["state"] == "down")

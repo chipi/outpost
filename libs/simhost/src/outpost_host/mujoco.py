@@ -101,16 +101,19 @@ def read_truth(host: MujocoHost) -> tuple:
 
 
 class Truth:
-    """The reader a Sampler uses (the duck's is truth.Body): the same `read()` and `close()`. The truth is a pose on the floor, so z is 0
-    and the orientation is the yaw alone; it is read on the wall clock, so there is no sim_time."""
+    """The reader a Sampler uses (the duck's is truth.Body): the same `read()` and `close()`. The truth is a pose on the floor and the chassis's height (`z`: a
+    fall is a height under the profile's `evaluator.fall_z_m`), and the orientation is the yaw alone; it is read on the wall clock, so there is no sim_time."""
 
     def __init__(self, host: MujocoHost):
         self._host = host
 
     def read(self) -> tuple:
-        _, pose = read_truth(self._host)
+        r = _get(_truth_url(self._host, "/api/sim/truth"), token=_token(self._host))
+        pose = tuple(r["pose"])
+        if "z" not in r:
+            raise ValueError(f"the truth port at {self._host.gate.rpartition(':')[0]}:{self._host.truth_port} answered no `z`: a gate program from before the height was served")
         half = pose[2] / 2
-        return tuple(pose), 0.0, (math.cos(half), 0.0, 0.0, math.sin(half)), None
+        return pose, float(r["z"]), (math.cos(half), 0.0, 0.0, math.sin(half)), None
 
     def close(self) -> None:
         pass
@@ -164,13 +167,10 @@ def socket_of(host: MujocoHost, name: str) -> Path | None:
 
 
 def world(host: MujocoHost, scene, out=None) -> Path:
-    """The world the gate program drives in is the scene's own scene.json: nothing is written, so `out` is not used. A scene with no file of
-    its own (one built in memory, as the duck's challenges are) is no world for this kind."""
+    """The world the gate program drives in is a scene.json: nothing is written, so `out` is not used. The scene's own file when it has one; a scene built in
+    memory (a challenge's) was sent to the host service by content, which wrote it as the file the host runs in (`host.scene`): that is its world."""
     path = getattr(scene, "path", None)
-    if path is None:
-        raise ValueError(f"the mujoco kind's world is the scene's own scene.json, and {getattr(scene, 'id', scene)!r} has no file: "
-                         f"read one with runfile.scenefile")
-    return Path(path)
+    return Path(path) if path is not None else host.scene
 
 
 def contacts(host: MujocoHost, sampler, obstacles=(), floors=(), checker=None) -> Source:

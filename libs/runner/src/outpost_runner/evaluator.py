@@ -39,7 +39,8 @@ class Evaluator:
         self.bounds_margin = p.evaluator.bounds_margin_m
         self.scene = scene
         lay = layout(scene)
-        self.obs = obstacles(lay, overhead_clear_m=p.footprint.overhead_clear_m)
+        # an obstacle whose underside is above this passes over the robot: the profile's `overhead_clear_m`, and for a profile that names none (the LEGO robots') the robot's own height
+        self.obs = obstacles(lay, overhead_clear_m=p.get("footprint.overhead_clear_m", p.footprint.height_m))
         self.drops = [g for g in lay["geoms"] if g["name"].startswith("floor_") and not g["name"].startswith("floor_step")
                       and g["pos"][2] + g["size"][2] < -1e-6]
         self.bounds = scene.bounds()

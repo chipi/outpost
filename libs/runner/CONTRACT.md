@@ -32,6 +32,11 @@ error):
 - **The payload** (one process per course run, its navigator kept from one goal to the next):
   `localise` -> `{pose}` (its pose in its own map: a fix, else a survey), `stop` -> `{ok}` (its run
   is closed, the process ends). `goal.status` adds `pose`.
+  The NXT's and the EV3's payload is `navcore.generic_payload` (their registrations' `payload`):
+  point goals only, on a prior map the course hands it as options (`--map-file`, `--map-sha256`,
+  `--map-source`, `--start-pose x,y,yaw`: the seed's scene converted for the robot, and the pose
+  it stands at on it), the lease taken under a client name (`--client`). It refuses the duck's
+  options it has no use for (`--camera`, `--nav-fix`, `--recover-refusals`, a learned controller).
 - **The navigator API** (one navigator per goal run): `goal.anomaly {kind, summary, values?}` (1.6,
   below), `map` (mapd's grid; in true metres with `units: "site"`, 1.8), `site_pose` (1.8), and
   while a goal runs `state`, `objects`, `inventory` (RFC-0016). `goal.start` takes `seed`,

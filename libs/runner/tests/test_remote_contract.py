@@ -31,11 +31,12 @@ atexit.register(shutil.rmtree, tmp, True)
 SEEN = tmp / "seen.jsonl"
 STAND_IN = tmp / "stand_in.py"
 STAND_IN.write_text('''
-import argparse, json, os, socketserver
+import argparse, json, os, socketserver, sys
 ap = argparse.ArgumentParser()
 ap.add_argument("--listen")
 a, _ = ap.parse_known_args()
 seen = open(os.environ["SEEN"], "a")
+seen.write(json.dumps(["process", {"token_vars": sorted(k for k in os.environ if "TOKEN" in k), "argv": sys.argv}]) + "\\n"); seen.flush()
 class H(socketserver.StreamRequestHandler):
     def handle(self):
         for line in self.rfile:
@@ -87,12 +88,12 @@ host = types.SimpleNamespace(sockets={"robot": tmp / "r.sock", "depth": tmp / "d
 tempfile.tempdir = str(tmp)                           # the payload's socket folder, removed with the rest
 
 
-def payload(contract: str, state: str, n: int):
+def payload(contract: str, state: str, n: int, on=None):
     os.environ.update(SEEN=str(SEEN), CONTRACT=contract, STATE=state)
     SEEN.write_text("")
     out = tmp / f"run{n}"
     out.mkdir()
-    return remote.Remote(host, out, "apartment", f"c{n}", tmp / "data", f"rover/apartment/c{n}", truth_log=types.SimpleNamespace(nearest=None),
+    return remote.Remote(on or host, out, "apartment", f"c{n}", tmp / "data", f"rover/apartment/c{n}", truth_log=types.SimpleNamespace(nearest=None),
                          payload=fake.PAYLOAD)
 
 
@@ -126,6 +127,15 @@ with_map.close()
 own.write_text(json.dumps(profile))
 robots._resolved.clear()
 remote.subprocess.Popen = real_popen
+os.environ.update(OUTPOST_TRUTH_TOKEN="tok-course-only", OUTPOST_HOST_TOKEN="tok-service-only")
+held = types.SimpleNamespace(**{**vars(host), "truth_token": "tok-course-only"})      # the course holds the truth token on its host, and may hold both in its environment
+tokened = payload("1.0", "reached", 23, held)
+process = next(p for m, p in seen() if m == "process")
+check("the course's navigator, a process of the course which holds the truth token, has neither the truth token nor the service's in its environment or its arguments (ADR-0022)",
+      not {"OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN"} & set(process["token_vars"]) and "tok-course-only" not in " ".join(process["argv"]) and "tok-service-only" not in " ".join(process["argv"]), process)
+tokened.close()
+for k in ("OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN"):
+    os.environ.pop(k, None)
 nav.break_goal("contact", "touched the box")
 out = nav.go_to((1.5, -0.5), 7)
 calls = seen()

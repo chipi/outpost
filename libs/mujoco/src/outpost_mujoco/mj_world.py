@@ -124,6 +124,10 @@ class MjWorld:
         w, x, y, z = self.data.qpos[q + 3:q + 7]
         return (float(self.data.qpos[q]), float(self.data.qpos[q + 1]), math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z)))
 
+    def height(self) -> float:
+        """The chassis's height above the floor it stands on, m (the free joint's z): below the profile's `evaluator.fall_z_m` it has fallen."""
+        return float(self.data.qpos[self._free_qpos + 2])
+
     def tacho_deg(self, side: str) -> float:
         """The side's sprocket angle in the tacho's degrees (positive going forward): counts what the wheels turn, which slips on the floor."""
         return math.degrees(float(self.data.qpos[self._sprocket[side]])) * self._tacho_ratio

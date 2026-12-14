@@ -531,6 +531,11 @@ class TokenDriver(FakeDriver):
         running.truth_token = "tok-" + job.robot
         return running
 
+    def place(self, job, running, start, scene):
+        placed = super().place(job, running, start, scene)
+        placed.truth_token = running.truth_token        # the real driver's place keeps the host's token
+        return placed
+
 
 class SeeingReferee(FakeReferee):
     def start(self, job, running):
@@ -556,6 +561,51 @@ check("with a service token, /environments does not give the truth token to an a
       and "tok-r1" not in json.dumps(authed), (anon, authed))
 check("... and the authenticated caller's row is the anonymous one's", authed == anon)
 svc.shutdown()
+
+# the course's route to the token (ADR-0040 amendment 5): `POST /truth-token`, once per `up`, for an `up` with no referee only
+svc, url = start(TokenDriver(), SeeingReferee(), entries=[E1])
+check("a robot that is not up has no token to give: 409 not_up", call(url + "/truth-token", {"robot": "r1"})[:1] == (409,) and call(url + "/truth-token", {"robot": "r1"})[1]["error"]["code"] == "not_up")
+call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+wait(lambda: state(url).get("state") == "up")
+st, body = call(url + "/truth-token", {"robot": "r1"})
+check("an `up` with referee false: the caller is given the truth token the driver made", st == 200 and body == {"ok": True, "truth_token": "tok-r1"}, (st, body))
+st, body = call(url + "/truth-token", {"robot": "r1"})
+check("... once: the second ask is 409 claimed, with no token in the answer", st == 409 and body["error"]["code"] == "claimed" and "tok-r1" not in json.dumps(body), (st, body))
+check("... and /environments and /status never carry it", "tok-r1" not in json.dumps(call(url + "/environments")[1]) and "tok-r1" not in json.dumps(call(url + "/status")[1]))
+call(url + "/place", {"robot": "r1", "start": [0, 2.3, 1.57]})
+wait(lambda: state(url).get("state") == "up")
+st, body = call(url + "/truth-token", {"robot": "r1"})
+check("a `place` keeps the token and the claim: still claimed, nobody else is given it", st == 409 and body["error"]["code"] == "claimed", (st, body))
+call(url + "/down", {"robot": "r1"})
+wait(lambda: state(url).get("state") == "down")
+check("after `down` there is none to give", call(url + "/truth-token", {"robot": "r1"})[1]["error"]["code"] == "not_up")
+call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+wait(lambda: state(url).get("state") == "up")
+check("a new `up` is a new claim", call(url + "/truth-token", {"robot": "r1"})[0] == 200)
+check("a body with no robot is 400", call(url + "/truth-token", {})[0] == 400)
+svc.shutdown()
+svc, url = start(TokenDriver(), SeeingReferee(), entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+wait(lambda: state(url).get("state") == "up")
+st, body = call(url + "/truth-token", {"robot": "r1"})
+check("an `up` with a referee: the referee holds the token, the service gives it to no one (409 has_referee)", st == 409 and body["error"]["code"] == "has_referee"
+      and "tok-r1" not in json.dumps(body), (st, body))
+svc.shutdown()
+svc, url = start(FakeDriver(), FakeReferee(), entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+wait(lambda: state(url).get("state") == "up")
+st, body = call(url + "/truth-token", {"robot": "r1"})
+check("a robot whose truth takes no token (the duck's body server, a real robot's) has none: 404 no_token", st == 404 and body["error"]["code"] == "no_token", (st, body))
+svc.shutdown()
+svc, url = start(TokenDriver(), FakeReferee(), token="s3cret", entries=[E1])
+call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False}, token="s3cret")
+wait(lambda: state(url).get("state") == "up")
+check("with a service token, the ask needs it as `up` does: none, or a wrong one, is 401 and does not spend the claim",
+      call(url + "/truth-token", {"robot": "r1"})[0] == 401 and call(url + "/truth-token", {"robot": "r1"}, token="wrong")[0] == 401)
+st, body = call(url + "/truth-token", {"robot": "r1"}, token="s3cret")
+check("... and with it the token is given", st == 200 and body["truth_token"] == "tok-r1", (st, body))
+svc.shutdown()
+
 # the reader of the LEGO truth sends the token: the host's own (the host service), else the environment's (the referee)
 import http.server
 

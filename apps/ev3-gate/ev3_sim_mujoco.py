@@ -112,10 +112,10 @@ class MujocoHardware(object):
                     "range_cm": None if cm >= 255 else float(cm), "has_range": True, "battery_mv": BATTERY_MV}
 
     def sim_truth(self):
-        """The chassis pose now, from the world itself: read-only, no command, no lease."""
+        """The chassis pose now, and its height `z`, from the world itself: read-only, no command, no lease."""
         with self.lock:
             self._advance()
-            return {"wall_ns": time.time_ns(), "pose": [round(v, 5) for v in self.world.pose()]}
+            return {"wall_ns": time.time_ns(), "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5)}
 
     def sim_geometry(self):
         """(sprocket diameter, effective track width) in metres that read this model's tachos back as its motion: what a recording's

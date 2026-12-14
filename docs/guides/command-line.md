@@ -136,8 +136,10 @@ and `lab-explore` bring the robot up there if it is not up (with no navigator of
 course is its own) and start from where the simulator's duck stands; `lab-challenge` sends each
 seed's scene to the service (`place {robot, scene}`) and takes the robot down at the end
 (`--keep-up` leaves it). A robot the service brought up with its own navigator (Mission Control's
-bring-up) is refused: take it down first. `lab-challenge` runs the duck: its scenes are built in
-memory, which MuJoCo's world (the NXT's and the EV3's) is not.
+bring-up) is refused: take it down first. `lab-challenge` runs the duck, the NXT and the EV3
+(`--robot nxt-shooterbot --environment mujoco`): the seed's scene goes to the service by content,
+and a robot with no live map is handed the scene as its map and the pose it starts at (challenges
+22 and 23 explore, so they are the duck's; 24 to 31 draw their seeds by the duck's footprint).
 
 ```bash
 outpost-host lock -- uv run lab-challenge 14 --runs 1 --seed 1 --depth-impairment 1 \

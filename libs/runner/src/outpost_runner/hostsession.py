@@ -7,10 +7,14 @@ Control's, the operator's `outpost-host serve`, in front of the same simulator.
     host = s.restart(scene=content)                 # up with the scene, or a restart in it when it is up already; the host as the service now describes it
     ...
     s.down()
+
+The course is its own referee: it asks the service for the truth port's token once per `up` (`_claim`, ADR-0040 amendment 5), before any navigator is started, and holds it in
+memory only (on the host the sampler reads the truth by); the navigator it starts is given neither the token nor the service's URL.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 from outpost_runner.placement import HostService, Refused
@@ -65,38 +69,64 @@ class Session:
         self.url = service_url(robot, environment, url).rstrip("/")
         self.svc = HostService(self.url, token)
         self.environment = environment or pick(robot, None, self.svc.environments())["environment"]
+        self.truth_token: str | None = None     # the truth port's token, the course's alone: in this process's memory, never in an environment, an argument or a file
+        self._asked = False
 
     def row(self) -> dict:
         return pick(self.robot, self.environment, self.svc.environments())
 
     def host(self):
-        return host_of(self.row(), self.url)
+        host = host_of(self.row(), self.url)
+        return dataclasses.replace(host, truth_token=self.truth_token) if self.truth_token else host
 
     def _wait(self, timeout: float, what: str) -> None:
         st = self.svc.wait(self.robot, timeout)
         if st.get("state") not in ("up",):
             raise Refused("failed", f"the host service did not {what} {self.robot}: {st.get('state')} {st.get('reason') or ''}".strip())
 
+    def _claim(self) -> bool:
+        """Ask the service for the truth port's token, the one reader's (ADR-0040 amendment 5): this course is the robot's referee. True when this session holds it, or when the
+        robot's truth takes none (the duck's body server, a real robot's); False when it was given out for this `up` already, to someone else."""
+        if self._asked:
+            return True
+        try:
+            self.truth_token = self.svc.truth_token(self.robot)
+        except Refused as exc:
+            if exc.code == "claimed":
+                return False
+            if exc.code != "no_token":
+                raise
+        self._asked = True
+        return True
+
     def up(self, scene=None):
-        """The robot up with no referee, in `scene` (by content) when it is not up yet; the host."""
+        """The robot up with no referee, in `scene` (by content) when it is not up yet; the host, with the truth token when the robot's truth has one. A robot up already whose
+        token went to another caller is taken down and brought up again: the token is given once per `up`."""
         row = self.row()
         if row.get("up"):
             if row.get("referee"):
                 raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator (a referee at {row['referee']}): a course is its own referee. "
                               f"Take it down (`POST {self.url}/down`) or bring it up with referee false")
-            return host_of(row, self.url)
+            if self._claim():
+                return self.host()
+            self.down()
         self.svc.up(self.robot, self.environment, scene=scene, referee=False)
         self._wait(UP_S, "bring up")
+        if not self._claim():
+            raise Refused("claimed", f"{self.robot}'s truth token was given to another caller as it came up")
         return self.host()
 
     def restart(self, scene=None, start=None):
-        """The simulator restarted clean: brought up with `scene` when it is not up, else `place`d (in `scene`, at `start` or the entry's spawn); the host as it is now (a
-        restart may take other ports)."""
+        """The simulator restarted clean: brought up with `scene` when it is not up, else `place`d (in `scene`, at `start` or the entry's spawn; the token is kept); the host as it
+        is now (a restart may take other ports)."""
         row = self.row()
         if not row.get("up"):
             return self.up(scene)
         if row.get("referee"):
             raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator: take it down first, a course is its own referee")
+        if not self._claim():
+            self.down()
+            return self.up(scene)
         start = start if start is not None else (row.get("spawn") if scene is None else None)
         self.svc.place(self.robot, list(start) if start is not None else None, scene)
         self._wait(PLACE_S, "place")
@@ -106,5 +136,6 @@ class Session:
         try:
             self.svc.down(self.robot)
             self.svc.wait(self.robot, 120.0)
+            self.truth_token, self._asked = None, False
         except Refused as exc:
             print(f"hostsession: taking {self.robot} down: {exc}", flush=True)

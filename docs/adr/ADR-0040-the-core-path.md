@@ -360,6 +360,56 @@ the text of amendment 3. Each is built and tested; the operator decides whether 
   the environment the operator chose in its store (schema 8): amends C5's "in memory, not kept
   across a restart".
 
+### Amendment 5 (proposed by W6, 2026-12-14; not accepted)
+
+What the challenge course needed to run the LEGO robots (OPEN-ITEMS W6), and the open point of
+amendment 4. Each is built and tested; the operator decides whether it stands.
+
+- **The truth token has one reader per `up`: resolves amendment 4's open point.** An `up` with
+  `referee: false` has no referee of ours; its caller, the batch course, is its own referee and
+  reads the truth itself. It asks `POST /truth-token {robot}`, authorised as `up`, `down` and
+  `place` are (the service's `OUTPOST_HOST_TOKEN` when it has one, open on loopback otherwise).
+  The service answers `200 {truth_token}` once per `up` and remembers one bit, `truth_claimed`:
+  kept by `place` (the token is kept too), forgotten by `down` and a new `up`, set on an entry the
+  service adopted (a restarted service never gives it out). Refused: `409 claimed`, `409
+  has_referee` (that caller asks the referee, `runner.truth`), `409 not_up`, `404 no_token` (the
+  duck's body server and a real robot's host take none). `/environments` and `host_json` stay
+  free of it.
+- **How the course keeps it from the navigator.** It asks before it starts any navigator, holds
+  the token in the memory of its own process (the sampler's host), and never in an environment
+  variable, an argument, a file or a run's records; a test checks the navigator's environment and
+  arguments with the token held. A navigator that asked the service later would find it claimed.
+- **What this does not stop** (as amendment 3 says of the navigator in general): a process of the
+  same user that reads the course's memory, or `host.json` (mode 0600), or asks the service
+  before the course does when the service has no `OUTPOST_HOST_TOKEN`. The rule against the
+  navigator stays the connection count (`payload_truth_connections`), the environment test and
+  not being given the service's URL. Alternatives rejected: the course reading `host.json` (it
+  would open the installation's state folder again, which amendment 1 closed, and bind itself to
+  a private file's format) and a referee of the course's own (a JSON-RPC hop under a sampler that
+  needs the raw rate, against decision 6).
+- **A scene sent by content says where the robot starts.** A `start: [x, y, yaw]` in the scene
+  (the challenge frame's origin facing +x, `outpost_runner.scene.START`) is the pose the host
+  service stands a LEGO robot at, in `up` and in `place`; a request's own `start` wins, then the
+  entry's `spawn`. Before this the course's scenes were framed for a robot that starts at the
+  entry's spawn, the apartment's (0, 2.3), which is inside a wall of a challenge's world.
+- **The course has a navigator for the LEGO robots.** Their registrations name a `payload`,
+  `navcore.generic_payload` (the core's navigator as the course's payload, the navigator API's
+  counterpart). A robot whose localisation draws no map is handed the seed's scene as its map
+  (`map_mode: scene`'s own conversion, `scenemode.hand_over`) and the pose it stands at on it,
+  the way the referee does for a goal; the course reads the scene, the navigator is given a
+  file. The robot's socket being its gate's, the navigator takes the lease under the name
+  `lab-challenge`.
+- **The LEGO truth port answers the chassis's height** (`z`, beside `pose`), from both gate
+  programs, so the evaluator's fall check (`evaluator.fall_z_m`) reads a height and not the 0 the
+  reader used before (which made every run a fall).
+- **To decide (profiles are the operator's):** the evaluator ignores an obstacle whose underside
+  is above `footprint.overhead_clear_m`; the NXT's and the EV3's profiles name none, so the
+  course uses `footprint.height_m` (0.12 and 0.115 m), the robot's own height, for them, as the
+  evaluator already takes `alert_m` as `radius_m` where it is absent. **Not changed:** the seed
+  draws of challenges 24 to 31 test a path with the duck's footprint and overhead constants
+  (`challenges.PATH_R_M`, `OVERHEAD_M`); a seed's draw is frozen (datasets name it), so the
+  LEGO robots run challenges 1 to 23 as built, and 24 to 31 wait for that decision.
+
 ## Consequences
 
 ### Positive

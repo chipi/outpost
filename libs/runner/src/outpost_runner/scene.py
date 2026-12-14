@@ -17,6 +17,7 @@ TOF_RANGE_M = 4.0             # the simulated depth sensor's range (microduck_rl
 # The trunk stands this far ahead of the start once the duck has settled (truth at a run's start, 2026-11-16's challenge
 # runs: x 0.044-0.058 m, y about 0); contacts are evaluated from the trunk, so a wall close ahead is placed from here.
 TRUNK_START = (0.05, 0.0)
+START = (0.0, 0.0, 0.0)       # the robot's pose in a challenge's frame, a seed's world moved so (`moved`): the origin facing +x
 
 
 def _inside(p: tuple, b) -> bool:
@@ -113,9 +114,10 @@ def miniview_scene(scene: Scene) -> dict:
 
 def scene_content(scene: Scene) -> dict:
     """The scene as the host service takes it by content (ADR-0040 amendment 1): the Observatory's scene beside the floors the world is built from (the slabs, a
-    lower one beyond a drop), which the Observatory's own has no place for."""
+    lower one beyond a drop), which the Observatory's own has no place for, and the pose the robot starts at in this frame (the origin facing +x, as `moved` frames
+    it: a simulator that places a robot, the LEGO robots', stands it there)."""
     floors = [{"name": f.name, "cx": f.cx, "cy": f.cy, "z0": f.z0, "z1": f.z1, "hx": f.hx, "hy": f.hy, "yaw": f.yaw} for f in scene.floors]
-    return {**miniview_scene(scene), "floors": floors}
+    return {**miniview_scene(scene), "floors": floors, "start": list(START)}
 
 
 def layout(scene: Scene) -> dict:

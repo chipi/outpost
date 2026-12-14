@@ -11,6 +11,10 @@ invariants (the first one broken is an `invariant` event in the run), and the ou
 `<robot>/<scene id>/<run>` (`duck/...` for the duck), with its room. The simulator is taken down at the end (--keep-up leaves it up). The service is the
 operator's `outpost-host serve` (ADR-0040 decision 6 and amendment 1): no host file; the truth is read at the address its /environments gives.
 
+Any robot with a profile and a MuJoCo or Pollen entry runs it. A robot with no live map (the NXT, the EV3: dead reckoning) is handed the seed's scene as its map and the pose it stands
+at on it (`scene_map_args`, the referee's `map_mode: scene` conversion), and its payload is the core's (`navcore.generic_payload`); challenges 22 and 23 explore and need a live map, so they are
+the duck's (21, goals in turn, was not run on them). Challenges 24-31 draw their seeds with the duck's footprint (`challenges.PATH_R_M`), so for another robot they are not yet its own (ADR-0040 amendment 5).
+
 Three challenges are not one goal to reach (RFC-0008 §3):
   21  ten goals in turn on one reset, one room with boxes and a hole, goals beside the boxes and the hole: every goal
       within 0.25 m by truth, no invariant broken; the belief's error (truth against belief), in position and in
@@ -30,14 +34,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from outpost_runner import contact, explore, hostsession, robots, sequence
+from outpost_runner import contact, explore, hostsession, robots, scenemode, sequence
 from outpost_runner.challenges import CHALLENGES, build
 from outpost_runner.evaluator import Evaluator
 from outpost_runner.remote import (Remote, add_clearance_arg, add_controller_args, add_impairment_arg, add_nav_fix_arg, add_recover_arg,
                               controller_setting, impairment_seed)
-from outpost_runner.scene import miniview_scene, scene_content
+from outpost_runner.scene import START, miniview_scene, scene_content
 from outpost_runner.frames import compose, inverse
-from runfile import keys
+from runfile import keys, scenefile
 from runfile.catalog import default_data
 from runfile.truthcopy import TruthLog
 import outpost_host
@@ -73,7 +77,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
     host = session.restart(scene=scene_content(scene))      # the service writes the world file from the scene's content and restarts the simulator on it
     guard(host)
     path = outpost_host.world(host, scene, out)             # the same world, written here for the contact checker, which reads the run's own copy
-    shutil.copyfile(path, run_out / "scene.xml")            # the world as simulated: the scenario's file is rewritten by the seed's next run
+    shutil.copyfile(path, run_out / ("scene.json" if path.suffix == ".json" else "scene.xml"))     # the world as simulated (the LEGO robots' is the scene's own JSON): the scenario's file is rewritten by the seed's next run
     key = keys.make_key(robots.get().NAME, scene.id, name)
     obstacles, floors = {b.name for b in scene.boxes}, {f.name for f in scene.floors}
     trail = explore.Trail(scene)
@@ -85,7 +89,8 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         source = outpost_host.contacts(host, sampler, obstacles, floors, contact.checker_script())
         evaluator = Evaluator(scene, contact_by="circle" if source and source.by == "circle" else "mujoco")
         nav = Remote(host, run_out, scene.id, name, data, key, truth_log, payload=payload, scene_file=sc, depth_impairment=depth_impairment,
-                     local_controller=local_controller, recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m)
+                     local_controller=local_controller, recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m,
+                     extra=scene_map_args(sc, run_out, robots.variant(host)) if payload is None else [])      # a navigator named by --payload is on its own options
         evaluator.on_alert = lambda a: nav.anomaly(a["values"]["truth_t"], a)
         evaluator.on_broken = breaker(nav)
         episodes = contact.Episodes(obstacles, source.by, nav.contact) if source is not None and source.by == "simulator" else None
@@ -159,6 +164,19 @@ def guard(host) -> None:
         raise SystemExit(f"--depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
     if CHECKS["local_controller"] and robots.variant(host) != "sim":
         raise SystemExit(f"--local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
+
+
+def scene_map_args(scene_file: Path, run_out: Path, variant: str) -> list:
+    """The payload's options for a robot whose localisation draws no map (dead reckoning: the LEGO robots'): the seed's scene converted to the map this robot plans on
+    (`map_mode: scene`, scenemode.hand_over, the conversion Mission Control's goals get from the referee) and the pose it stands at on it. The course reads the scene, the
+    navigator is handed a file (ADR-0022). A robot with a live map (the duck's mapd) is given none."""
+    if robots.declares_map(variant):
+        return []
+    raw = json.loads(Path(scene_file).read_text())
+    scene = scenefile.from_dict({"rooms": [], **raw}, Path(scene_file))        # a challenge's scene names no rooms: the map is its walls and its drops
+    given, _ = scenemode.hand_over({}, scene, scenefile.checksum(raw), robots.profile(variant), run_out / "scene-map")
+    m = given["map"]
+    return ["--map-file", m["path"], "--map-sha256", m["sha256"], "--map-source", m["source"], "--start-pose", ",".join(repr(v) for v in START)]
 
 
 CHECKS: dict = {"depth_impairment": None, "local_controller": None}

@@ -7,7 +7,7 @@ connections to it (ADR-0022):
 
 | request | answers |
 | --- | --- |
-| `GET /api/sim/truth` | `{wall_ns, pose: [x, y, yaw]}`, the chassis pose from the world; the shape of nxt-web's |
+| `GET /api/sim/truth` | `{wall_ns, pose: [x, y, yaw], z}`, the chassis pose and height from the world; the shape of nxt-web's |
 | `GET /api/sim/geometry` | `{sprocket_diameter_m, track_width_m}`, what the model's tachos imply (measured on first use, a few seconds) |
 
 Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo and outpost_mujoco are in its venv): it prints

@@ -1,4 +1,4 @@
-"""A robot registered with no navigator (the NXT: no `payload`, no `navigator_api`) is refused by the runner's commands in one clear line,
+"""A robot registered with no navigator (no `payload`, no `navigator_api`: the NXT's, until RFC-0038 step 10 and W6) is refused by the runner's commands in one clear line,
 naming the robot, before anything starts: lab-nav-server and lab-go used to die on `list(None)` (or, on the NXT's host, on the
 duck's `sockets`). The real registration of robots/nxt-shooterbot, a test installation and the host service stood in for; nothing starts.
 Run: cd libs/runner && uv run python tests/test_no_navigator.py"""
@@ -93,16 +93,16 @@ check("the nxt host's world for the apartment (a runfile Scene) is its own scene
       outpost_host.world(host, apartment, tmp / "world-out") == REPO / "scenes" / "apartment" / "scene.json" and not (tmp / "world-out").exists()
       and not (tmp / "state").exists(), outpost_host.world(host, apartment))
 
-# --- the NXT's real registration (RFC-0038 step 10): a navigator API, the core's, and still no payload (it takes no course) -------------------------
+# --- the NXT's real registration (RFC-0038 step 10): a navigator API and a payload, the core's (W6) -------------------------
 real_inst = tmp / "real-installation.json"
 real_inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {"registration": str(REAL_REGISTRATION)}}}))
 os.environ[installation.ENV] = str(real_inst)
 cmd = robots.navigator_command("NAVIGATOR_API")
 check("the NXT's registration names the core's navigator API: navcore's own python, `-m navcore.generic`",
       cmd[1:] == ["-m", "navcore.generic"] and Path(cmd[0]) == (REPO / "robots" / "nxt-shooterbot" / "../../libs/navcore/.venv/bin/python"), cmd)
-said = refused(lambda: robots.navigator_command("PAYLOAD"))
-check("... and names no payload: a course for it is refused naming the robot", said is not None and "robot 'nxt-shooterbot' has no navigator API" in said
-      and "payload" in said, said)
+payload = robots.navigator_command("PAYLOAD")
+check("... and the core's payload, the courses' navigator (W6: the NXT takes a course): navcore's own python, `-m navcore.generic_payload`",
+      payload[1:] == ["-m", "navcore.generic_payload"] and Path(payload[0]) == (REPO / "robots" / "nxt-shooterbot" / "../../libs/navcore/.venv/bin/python"), payload)
 
 standin.shutdown()
 standin.server_close()
