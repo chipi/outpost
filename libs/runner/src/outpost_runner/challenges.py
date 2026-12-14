@@ -482,12 +482,12 @@ def two_rooms(seed: int, rng: random.Random) -> Scene:
 # are the same task (reach a goal in a walled room, nothing to refuse, one goal) with the obstacles the rules arm does worst on, each
 # a distinct skill. Every generator draws again until a path exists at the duck's footprint, so a failure is the navigator's, not
 # the scene's. The ranges were calibrated on seeds 101-104, which are not part of any dataset.
-PATH_MARGIN_M = 0.02         # over the footprint radius: what a path must clear
 
 
 def path_r_m() -> float:
-    """What a path must clear: the robot's profile footprint.radius_m and 2 cm (rule 1: the profile's, not the duck's)."""
-    return geometry.profile().footprint.radius_m + PATH_MARGIN_M
+    """What a path must clear: the robot's profile `footprint.lethal_m`, the clearance its navigator plans with (the operator, 2026-12-14; before, radius_m and 2 cm,
+    which the duck's navigator planned tighter than for the LEGO robots)."""
+    return geometry.profile().footprint.lethal_m
 
 
 def overhead_m() -> float:

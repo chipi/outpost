@@ -75,8 +75,8 @@ for robot in ROBOTS:
     robots.select(robot)
     p = robots.profile("sim")
     radii[robot] = challenges.path_r_m()
-    check(f"{robot}: the path test's radius is its profile's footprint radius and 2 cm",
-          abs(radii[robot] - (p.footprint.radius_m + 0.02)) < 1e-9, radii[robot])
+    check(f"{robot}: the path test's radius is its profile's lethal_m",
+          radii[robot] == p.footprint.lethal_m, radii[robot])
     check(f"{robot}: the overhead limit is its profile's overhead_clear_m, else its height",
           challenges.overhead_m() == p.get("footprint.overhead_clear_m", p.footprint.height_m), challenges.overhead_m())
     scenes = [challenges.draw(c, s)[0] for c in ("24", "25", "26", "27", "28") for s in (1, 2)]
