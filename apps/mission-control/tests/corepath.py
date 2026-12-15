@@ -160,7 +160,7 @@ def stop_service(proc: subprocess.Popen, term_s: float = 30.0) -> None:
         pass
 
 
-SCRATCH_ENV = "ROBOTICS_LAB_SCRATCH"      # a folder for the stack's working folder, or "disk" for the TMPDIR (no tmpfs)
+SCRATCH_ENV = "OUTPOST_SCRATCH"      # a folder for the stack's working folder, or "disk" for the TMPDIR (no tmpfs)
 SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES = 2 << 30, 20000     # a full sim-duck run needs under 100 MB; the room is for the machine's other users of it
 SCRATCH_CANDIDATES = ("/dev/shm", f"/run/user/{os.getuid()}")
 
@@ -175,7 +175,7 @@ def _fstype(path: str) -> str | None:
 
 
 def scratch_root(candidates: tuple = SCRATCH_CANDIDATES, fstype=_fstype, statvfs=os.statvfs, usable=lambda p: os.path.isdir(p) and os.access(p, os.W_OK)) -> Path | None:
-    """Where the stack's working folder goes: ROBOTICS_LAB_SCRATCH if set (a folder; "disk" for none), else the first tmpfs with room, else None (the TMPDIR).
+    """Where the stack's working folder goes: OUTPOST_SCRATCH if set (a folder; "disk" for none), else the first tmpfs with room, else None (the TMPDIR).
     The W7 stall trace (2026-12-15): of three full sim-duck runs with the folder on the machine's btrfs on dm-crypt one passed, two failed by guardrail
     stalls with the machine's disk waiting; three on /dev/shm passed, no stall of a second."""
     named = os.environ.get(SCRATCH_ENV)

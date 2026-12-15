@@ -420,7 +420,7 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
     against three supports the cure and does not prove it, and disk run 2 failed with no stall of
     a second in the truth sampler. The harness now chooses the tmpfs root itself
     (`corepath.scratch_root`: `/dev/shm`, else `/run/user/<uid>`, 2 GiB and 20000 inodes free;
-    `ROBOTICS_LAB_SCRATCH=<folder>` or `disk` overrides), so `make sim-duck` and the nightly job
+    `OUTPOST_SCRATCH=<folder>` or `disk` overrides), so `make sim-duck` and the nightly job
     use it; `test_scratch_root.py`; the gates after it: `make ci-fast` 262 PASS, `test-core-path`
     17, 17 and 19, `sim-nxt` 53, `sim-ev3` 33, `check-boundaries` and `docs-validate` EXIT 0.
 
@@ -439,6 +439,11 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
 
 ### W9. Process
 
+- A check that no new environment variable or package carries the old names (`ROBOTICS_LAB_`,
+  `lab`): two new ones slipped in after B1 (`ROBOTICS_LAB_POLLEN_DIR`, `ROBOTICS_LAB_SCRATCH`, both
+  renamed `OUTPOST_*`).
+- `docs/wip/DUCK-SIM-FOR-AGENTS.md`, which the sim-run skill cites for its rule, still describes
+  `scripts/sim-lock` and `ROBOTICS_LAB_SIM_LOCK*`, retired in W3: brought up to date.
 - A pre-commit check that runs the Markdown lint on staged files, so a commit with lint failing
   cannot be made.
 - A guard in the simulator start path that refuses the operator's default state folder and port
