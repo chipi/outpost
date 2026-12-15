@@ -220,6 +220,19 @@ same load it also failed 1 of 3 (the heading at rest, 0.666 rad): the load sensi
 before. Pushed on that evidence and CI's clean runners; the simulator tests' load sensitivity stays
 a W7 item.
 
+**The redeploy of 895502e5, 2026-12-15, and a crash loop it found:** deployed and smoked clean
+(`DEPLOY PASS`, `SMOKE PASS`). The operator's installation then gained `nxt-shooterbot` and
+`ev3-base` with a `mujoco` entry each (the operator's go; backup
+`installation.json.bak-2026-12-15-lego`), and the coordinator restarted the Mission Control
+container to read it: it exited at start nine times in a row ("robot.json names backend None"),
+because a deploy mounts only the robot folders the installation names when it runs, and these were
+not mounted. Mission Control was down about two minutes; the old installation was put back and it
+came up healthy, then the new one and `deploy.py up` again, which mounted the three folders: `DEPLOY
+PASS`, the NXT brought up through it (host `up`, Mission Control `online`). Two items for after Gate
+C: Mission Control stops for one robot it cannot read, instead of listing that robot offline with
+the reason; and an installation change needs a redeploy, not a restart, which nothing says (the
+deploy guide).
+
 **Naming leftovers found on the way (for B2):** the registration entry-point group
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
 
