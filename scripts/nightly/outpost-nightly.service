@@ -5,7 +5,7 @@ Documentation=file:///work/robotics-lab/main/docs/guides/nightly-duck.md
 [Service]
 Type=oneshot
 WorkingDirectory=/work/robotics-lab/main
-ExecStart=/work/robotics-lab/main/scripts/nightly/duck-nightly.sh
+ExecStart=/work/robotics-lab/main/scripts/nightly/nightly-sim.sh
 # a long job, run gently: the simulator is timing-bound, the machine is the operator's
 Nice=10
 TimeoutStartSec=4h

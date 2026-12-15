@@ -5,7 +5,7 @@ Description=robotics-lab: the duck's simulator targets, nightly
 OnCalendar=*-*-* 02:30:00
 RandomizedDelaySec=10min
 Persistent=false
-Unit=robotics-lab-duck-nightly.service
+Unit=outpost-nightly.service
 
 [Install]
 WantedBy=timers.target

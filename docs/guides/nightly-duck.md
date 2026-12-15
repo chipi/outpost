@@ -18,7 +18,7 @@ the meshes are the robots.
 
 ## The nightly run
 
-`scripts/nightly/duck-nightly.sh` runs `make sim-duck` and `make test-core-path ROBOT=duck
+`scripts/nightly/nightly-sim.sh` runs `make sim-duck` and `make test-core-path ROBOT=duck
 ENV=pollen`, one after the other, and ends 0 only when both did.
 
 - **Its own installation, state and ports.** Each target builds a temporary installation, state
@@ -37,7 +37,7 @@ ENV=pollen`, one after the other, and ends 0 only when both did.
   `LOAD_MAX` and `LOAD_WAIT_S` change it for one run, not the unit.
 - **Logs** are `$NIGHTLY_DIR/<date>/nightly.log` and one log per target. Nothing is uploaded.
 
-`scripts/nightly/duck-nightly.sh --dry-run` prints the plan and the guard's reading and starts
+`scripts/nightly/nightly-sim.sh --dry-run` prints the plan and the guard's reading and starts
 nothing. `make test-makefile` runs `scripts/test_nightly.py`, which pins the guard (a loaded
 machine runs nothing, exactly 8 is not below 8, a failing target fails the night) with a stub
 `make`.
@@ -49,21 +49,21 @@ in `/work/pollen`); edit them first if either moved.
 
 ```sh
 mkdir -p ~/.config/systemd/user
-cp scripts/nightly/robotics-lab-duck-nightly.service scripts/nightly/robotics-lab-duck-nightly.timer \
+cp scripts/nightly/outpost-nightly.service scripts/nightly/outpost-nightly.timer \
    ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now robotics-lab-duck-nightly.timer
-systemctl --user list-timers robotics-lab-duck-nightly.timer
+systemctl --user enable --now outpost-nightly.timer
+systemctl --user list-timers outpost-nightly.timer
 ```
 
 To run it once by hand, and to read the result:
 
 ```sh
-systemctl --user start robotics-lab-duck-nightly.service
-journalctl --user -u robotics-lab-duck-nightly.service -e
+systemctl --user start outpost-nightly.service
+journalctl --user -u outpost-nightly.service -e
 ```
 
-To remove it: `systemctl --user disable --now robotics-lab-duck-nightly.timer`, then delete the
+To remove it: `systemctl --user disable --now outpost-nightly.timer`, then delete the
 two files from `~/.config/systemd/user`.
 
 The user manager must keep running when nobody is logged in for a night run

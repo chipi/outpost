@@ -1,4 +1,4 @@
-"""Self-test of scripts/nightly/duck-nightly.sh's load guard and plan, with no simulator and no make: a loaded machine ends 75 and runs nothing,
+"""Self-test of scripts/nightly/nightly-sim.sh's load guard and plan, with no simulator and no make: a loaded machine ends 75 and runs nothing,
 a quiet one reaches the targets (a stub `make` on PATH records what it was asked), a failing target fails the night, and the unit files name the script.
 
     python3 scripts/test_nightly.py"""
@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts" / "nightly" / "duck-nightly.sh"
+SCRIPT = ROOT / "scripts" / "nightly" / "nightly-sim.sh"
 failures = []
 
 
@@ -56,10 +56,10 @@ check("a failing target fails the night (and the next target still runs)", p.ret
 p, asked = run("12.50", args=("--dry-run",))
 check("--dry-run names the plan, says it would wait, and starts nothing", p.returncode == 0 and "would wait" in p.stdout and asked == [], p.stdout[-200:])
 
-service = (ROOT / "scripts" / "nightly" / "robotics-lab-duck-nightly.service").read_text()
-timer = (ROOT / "scripts" / "nightly" / "robotics-lab-duck-nightly.timer").read_text()
+service = (ROOT / "scripts" / "nightly" / "outpost-nightly.service").read_text()
+timer = (ROOT / "scripts" / "nightly" / "outpost-nightly.timer").read_text()
 check("the service runs this script, as a oneshot", "ExecStart=" + str(SCRIPT) in service and "Type=oneshot" in service)
-check("the timer fires that service, nightly", "Unit=robotics-lab-duck-nightly.service" in timer and "OnCalendar=" in timer)
+check("the timer fires that service, nightly", "Unit=outpost-nightly.service" in timer and "OnCalendar=" in timer)
 check("the script is executable", os.access(SCRIPT, os.X_OK))
 print("NIGHTLY SELF-TEST", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

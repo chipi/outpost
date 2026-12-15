@@ -10,7 +10,7 @@
 # waits for the load to fall below it for up to $LOAD_WAIT_S (default 1800), and when it does not, ends 75 (EX_TEMPFAIL) without running
 # anything: a night skipped for load is a failed unit in systemd, never a green night.
 #
-#   scripts/nightly/duck-nightly.sh [--dry-run]     # --dry-run: the plan and the guard's reading, nothing started
+#   scripts/nightly/nightly-sim.sh [--dry-run]     # --dry-run: the plan and the guard's reading, nothing started
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
