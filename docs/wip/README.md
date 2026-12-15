@@ -38,7 +38,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   open items, the audit, the navigator's failures, contact and proximity.
 - [Handover: the learning arc, 2026-11-26](HANDOVER-TRAINING-2026-11-26.md) — where the
   learned-avoidance training and its evaluations stand; read it first when continuing them.
-- Hardware, day 1 (2026-12-08): [the cameras](DAY1-1-CAMERAS.md), [the Pi 5](DAY1-2-PI5.md),
+- Hardware, day 1 (2026-12-08): [the cameras](DAY1-1-CAMERAS.md) (its running notes:
+  [the depth cameras](lego-v1/CAMERAS.md)), [the Pi 5](DAY1-2-PI5.md),
   [the Jetson](DAY1-3-JETSON.md), in that order; with [the Pi module plan](PI-MODULE-PLAN.md) and
   [LEGO v1](LEGO-V1.md).
 - [Handover: the night A/B on challenges 29 to 31, 2026-12-07](HANDOVER-2026-12-07.md) — the

@@ -82,7 +82,7 @@ lidar is on the Pi.
 
 A short note per camera, pasted to me or saved under `~/cameras/`: serial, firmware, the modes
 chosen, the calibration file, the recordings' names and the distances. I turn it into
-`docs/wip/lego-v1/CAMERAS.md` and the first settings files.
+[the cameras' notes](lego-v1/CAMERAS.md) and the first settings files.
 
 ## Not covered today
 
