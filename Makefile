@@ -138,6 +138,8 @@ check-boundaries: ## Which package may import which (RFC-0018): scripts/check_bo
 	@$(PYTHON) scripts/test_check_names.py >/tmp/robotics-lab-test_check_names.log 2>&1 \
 	  || { cat /tmp/robotics-lab-test_check_names.log; echo "check-boundaries FAIL: the names guard's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_names.py || { echo "check-boundaries FAIL: an old name (ROBOTICS_LAB_, NXT_LAB_, MINIVIEW_, lab, a robot's name in a command) came in (ADR-0041 decisions 2 and 6)"; exit 1; }
+	@$(PYTHON) scripts/test_pre_commit.py >/tmp/robotics-lab-test_pre_commit.log 2>&1 \
+	  || { cat /tmp/robotics-lab-test_pre_commit.log; echo "check-boundaries FAIL: the pre-commit hook's self-test"; exit 1; }
 	@echo "check-boundaries PASS"
 
 # One line per test file: PASS, or FAIL with its output. $(1) the project dir, $(2) the test files.
@@ -679,6 +681,10 @@ MARKDOWNLINT ?= $(shell markdownlint --version 2>/dev/null | grep -qx 0.50.0 && 
 .PHONY: docs-lint
 docs-lint: ## Lint every Markdown file (.markdownlint.json)
 	@env -u NODE_OPTIONS $(MARKDOWNLINT) . && echo "docs-lint PASS" || { echo "docs-lint FAIL (make docs-lint-fix fixes most)"; exit 1; }
+
+.PHONY: install-hooks
+install-hooks: ## Install scripts/pre-commit as this checkout's git pre-commit hook (Markdown lint and the names guard on what is staged)
+	@hook=$$(git rev-parse --git-path hooks/pre-commit) && mkdir -p $$(dirname $$hook) && install -m 755 scripts/pre-commit $$hook && echo "install-hooks PASS: $$hook"
 
 .PHONY: docs-lint-fix
 docs-lint-fix: ## Apply markdownlint's own fixes; long lines are left to fix by hand

@@ -1,0 +1,30 @@
+#!/bin/sh
+# The pre-commit check (OPEN-ITEMS W9), installed by `make install-hooks`: a commit that would fail the Markdown lint or the
+# names guard (scripts/check_names.py) cannot be made. It reads what is staged (the index), not the working tree.
+#   scripts/pre-commit          run by git; exit 0 to commit, non-zero to stop it
+set -u
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+staged=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n')
+[ -n "$staged" ] || exit 0
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+printf '%s\n' "$staged" | tr '\n' '\0' | xargs -0 git checkout-index --prefix="$tmp/" -- || exit 1
+for f in .markdownlint.json .markdownlintignore; do
+    git cat-file -e ":$f" 2>/dev/null && git checkout-index --prefix="$tmp/" -- "$f"
+done
+
+status=0
+md=$(printf '%s\n' "$staged" | grep '\.md$' || true)
+if [ -n "$md" ]; then
+    if markdownlint --version 2>/dev/null | grep -qx 0.50.0; then lint="markdownlint"; else lint="npx --yes markdownlint-cli@0.50.0"; fi
+    # shellcheck disable=SC2086
+    (cd "$tmp" && printf '%s\n' "$md" | tr '\n' '\0' | env -u NODE_OPTIONS xargs -0 $lint) || { echo "pre-commit FAIL: the Markdown lint (make docs-lint-fix fixes most)"; status=1; }
+fi
+
+"${PYTHON:-python3}" scripts/check_names.py --root "$tmp" --files $(printf '%s\n' "$staged" | tr '\n' ' ') \
+    || { echo "pre-commit FAIL: the names guard (ADR-0041 decisions 2 and 6)"; status=1; }
+
+[ "$status" -eq 0 ] && echo "pre-commit PASS"
+exit "$status"

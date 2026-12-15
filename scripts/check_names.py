@@ -1,7 +1,7 @@
 """The names guard (ADR-0041 decision 2 and 6, OPEN-ITEMS W9). Run by `make check-boundaries` and by scripts/pre-commit.
 
     python3 scripts/check_names.py [ROOT]            # every tracked file
-    python3 scripts/check_names.py --files F [F...]  # only these (the pre-commit's staged files), paths relative to ROOT
+    python3 scripts/check_names.py [--root R] --files F [F...]  # only these (the pre-commit's staged files), paths relative to R
 
 No new name of the old kind enters the tree. A failure is, in a source, Makefile, script, unit file, Dockerfile or current document:
 
@@ -33,7 +33,7 @@ TARGET = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)[ \t]*:(?!=)")
 VARIABLE = re.compile(r"^([A-Z][A-Z0-9_]*)[ \t]*[:?+]?=")
 
 NOT_READ = ("docs/history/", "docs/wip/", "docs/adr/", "docs/rfc/", "site/", ".git/", ".impeccable/")
-SELF = {"scripts/check_names.py", "scripts/test_check_names.py"}
+SELF = {"scripts/check_names.py", "scripts/test_check_names.py", "scripts/test_pre_commit.py"}
 SUFFIXES = {".py", ".sh", ".js", ".toml", ".yml", ".yaml", ".md", ".service", ".timer", ".html", ".cfg", ".ini", ".mk"}
 NAMES = {"Makefile", "Dockerfile", "compose.yml"}
 
@@ -170,6 +170,9 @@ def tracked(root: Path) -> list:
 
 def main(argv: list) -> int:
     root = Path(__file__).resolve().parents[1]
+    if "--root" in argv:
+        i = argv.index("--root")
+        root, argv = Path(argv[i + 1]).resolve(), argv[:i] + argv[i + 2:]
     if "--files" in argv:
         files, whole = argv[argv.index("--files") + 1:], False
     else:
