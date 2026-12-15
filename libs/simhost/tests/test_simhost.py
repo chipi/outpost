@@ -132,6 +132,24 @@ for proc_root, where in ((Path("/proc"), "with /proc"), (tmp / "no-proc", "with 
             if p.poll() is None:
                 p.kill()
                 p.wait()
+# An exiting process gives up its memory, which empties its command line, before it closes its sockets: gone is its state, not an
+# empty command line (2026-12-15: the stop returned while nxt-web still held its truth port, and the next reset refused the port).
+fake = tmp / "fake-proc"
+for pid, state in ((4242, "R"), (4243, "Z")):
+    (fake / str(pid)).mkdir(parents=True)
+    (fake / str(pid) / "cmdline").write_bytes(b"")
+    (fake / str(pid) / "stat").write_text(f"{pid} (nxt-web) {state} 1 1 1 0 -1\n")
+for tid, state in ((4245, "Z"), (4246, "R")):           # a zombie main thread whose other thread still runs, with the sockets
+    (fake / "4245" / "task" / str(tid)).mkdir(parents=True)
+    (fake / "4245" / "task" / str(tid) / "stat").write_text(f"{tid} (nxt-web) {state} 1 1 1 0 -1\n")
+(fake / "4245" / "cmdline").write_bytes(b"")
+(fake / "4245" / "stat").write_text("4245 (nxt-web) Z 1 1 1 0 -1\n")
+simulator.PROC = fake
+check("a zombie main thread with another thread still running is not gone (the threads share the sockets)", not simulator._gone(4245))
+check("a process with an empty command line that is still running (exiting, its sockets not yet closed) is not gone",
+      not simulator._gone(4242))
+check("a zombie is gone (its sockets are closed), and so is a pid /proc does not have",
+      simulator._gone(4243) and simulator._gone(4244))
 simulator.PROC = Path("/proc")
 
 # RFC-0035: robotd scales its odometry by speed from a table the lab keeps; duck-sim appends it (our patch). The environment names

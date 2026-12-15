@@ -172,6 +172,15 @@ existed, and Mission Control was down for a few minutes; the coordinator rolled 
 deployed without reading its CI result, which was red (the tests above); the coordinator renamed
 the operator's installation file for a few seconds to test with, and restored it.
 
+**Found by the pre-push gate of 2026-12-15, and fixed:** W9's start guard made `test_simhost` fail 2
+runs in 4: `terminate` judged a process gone when its command line was empty, which an exiting process
+is before it closes its sockets (and a zombie main thread is while another thread still holds them);
+gone is now every thread exited, tested red first. And `test_lego_commands`, which assumed nothing
+listens on 127.0.0.1:8050, reached the operator's host service once W10 installed it and brought the
+operator's duck up twice (14:41, 15:15) and hung; the coordinator brought it down again. The test now
+names a port nothing listens on, and `test_map_save`'s entry too; `ci-fast` then EXIT 0 with nothing
+in the service's journal.
+
 **Naming leftovers found on the way (for B2):** the registration entry-point group
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
 

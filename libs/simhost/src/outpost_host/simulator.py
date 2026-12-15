@@ -100,9 +100,26 @@ PLACE_WORST_S = STAND_TRIES * RESTART_S + GATE_S      # the host service's worst
 GRACE_S = 10.0           # how long a program has to leave after SIGTERM before it is killed
 
 
+def _state(stat_file: Path) -> str | None:
+    try:
+        return stat_file.read_text().rpartition(")")[2].split()[0]
+    except (OSError, IndexError):
+        return None
+
+
 def _gone(pid: int) -> bool:
+    """No such process, or a zombie (our own child, not yet waited for) whose every thread has exited, so its sockets are closed. An empty
+    command line is not gone: an exiting process empties it when it gives up its memory, before it closes its sockets; and a zombie main
+    thread is not gone while another thread still runs with the sockets open (2026-12-15: a stop returned with the port still held)."""
     cmd = command_of(pid)
-    return not cmd or "<defunct>" in cmd       # no such process, or a zombie (our own child, not yet waited for: /proc has no command line, ps says <defunct>)
+    if cmd is None:
+        return True
+    if cmd and "<defunct>" not in cmd:
+        return False
+    if not (PROC / str(pid)).exists():
+        return "<defunct>" in cmd
+    tasks = list((PROC / str(pid) / "task").glob("*/stat")) or [PROC / str(pid) / "stat"]
+    return all(_state(t) in (None, "Z", "X") for t in tasks)
 
 
 def terminate(pid_file: Path, name: str, grace_s: float | None = None) -> bool:

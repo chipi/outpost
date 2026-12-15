@@ -8,6 +8,7 @@ import atexit
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -34,9 +35,15 @@ os.environ[installation.ENV] = str(inst)
 os.environ["OBSERVATORY_DATA"] = str(tmp / "data")
 
 
+_probe = socket.socket()
+_probe.bind(("127.0.0.1", 0))
+NO_SERVICE = f"http://127.0.0.1:{_probe.getsockname()[1]}"      # held unlistened, so nothing answers there for the whole test
+# Never the default URL: on 2026-12-15 this test reached the operator's host service on 127.0.0.1:8050 and brought the duck up.
+
+
 def run(main, argv):
     """The command's exit text, or None when it got past its own checks (it then fails on the host service, which does not exist here)."""
-    sys.argv = argv
+    sys.argv = [*argv, "--host-service", NO_SERVICE]
     try:
         main()
     except SystemExit as e:
