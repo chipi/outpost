@@ -5,7 +5,11 @@ same day ([the plan](../wip/WORKSHOP-PLAN.md)); the product is
 [PRD-007](../prd/PRD-007-workshop.md); the sensor profile and unit formats are
 [RFC-0043](RFC-0043-sensor-profiles-and-units.md). Revised 2026-12-09 after the advisor's review
 ([docs/wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md](../wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md));
-the operator accepted all its findings. Nothing here is built.
+the operator accepted all its findings. Revised 2026-12-15 with the cameras' first day and the
+operator's answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)):
+the viewer and its camera reader, one viewer shared with Mission Control and the Observatory, the
+device's own calibration and firmware as inputs, the link, drops and streams, and detection
+benches. Nothing here is built.
 **Date:** 2026-12-09
 **Builds on:** [ADR-0038](../adr/ADR-0038-apps-on-one-platform.md) (apps on one platform,
 section 3.1), [RFC-0033](RFC-0033-seams-and-standards.md) (the seam register),
@@ -101,6 +105,13 @@ never the source.
 A sensor on the desk (a camera on USB) is read by the Workshop directly with the maker's SDK; no
 gate is involved and no robot is leased.
 
+Added 2026-12-15:
+
+| Seam | Use | New? |
+| --- | --- | --- |
+| Camera reader | a process on the machine the camera is plugged into, holding the maker's SDK: it lists the units it sees with their identity and link, starts the streams a session or the viewer names, applies driver settings, and sends frames in the run format's shapes; the Workshop is its only client. The X3 first; the same program on the Mac later if the operator wants one there (decided 2026-12-15) | new, to be registered in RFC-0033's register when designed |
+| Viewer messages (run format, 8) | the shared viewer's input (section 3.8): images (`foxglove.RawImage`, `foxglove.CompressedImage`), point clouds, intrinsics (`foxglove.CameraCalibration`), detections (`foxglove.ImageAnnotations`), as channels added to the run format | extended, additive (ADR-0034 decision 3) |
+
 ### 3.4 The onboarding stages
 
 A sensor goes through eight stages ([Onboarding a sensor](../wip/SENSOR-ONBOARDING.md), where they
@@ -121,6 +132,16 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   order, `needs_render` without a renderer, a dependency not approved, a live rate below the
   bench's); stale (an input changed after it was done: a new adapter version makes stages 3 to 6
   stale for that simulator; a new unit calibration makes stage 6 stale for that unit).
+- **The device's side is an input too** (added 2026-12-15). A live session records the SDK
+  version, the device firmware, the host's OS and **the device's active calibration, by its
+  hash**, read from the device at the start (`rs-enumerate-devices -c`; depthai
+  `readCalibration()`). A device can change its own calibration outside the lab: the OAK-D Lite
+  keeps Factory, External and Recalibration entries and OAK Viewer's Dynamic Calibration wrote one
+  and made it the one used, 2026-12-15. A calibration or firmware that differs from the unit
+  record makes that unit's stages 4 and 6 stale, with the reason ("the device's calibration
+  changed since the last session"); live sessions are not refused (the operator, 2026-12-15). The
+  unit record keeps the factory calibration read at first confirmation, and the depth camera
+  adapter reads the unit's baseline and focal lengths where a unit is named.
 - **A held-out session** is chosen before the fit and never used by it. "The fit" lives in the
   proposal file: the diff, the evidence and the sessions the fit used.
 - The sensor page leads with the stages and the next action. The catalog shows the furthest stage
@@ -151,8 +172,13 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
 - **Standard tests per kind** (the mockup's Kinds board): a range sensor: range error at distances,
   cone width (a post swept across), surfaces (dark, glossy, angled), close range, rate. A 2D lidar:
   range error, dark and glossy, angular step, frame and direction, rate, close range. A depth
-  camera: depth error by distance, fill rate, edges, IR interference, extrinsics to colour. An IMU:
-  bias at rest, scale on a turntable, drift.
+  camera: depth error by distance, fill rate, edges, IR interference, extrinsics to colour, and a
+  recalibration against the factory calibration (the same bench, both restorable on the device; a
+  maker's tool reports its own improvement, which this measures). An IMU: bias at rest, scale on a
+  turntable, drift. **Detections** (a kind, added 2026-12-15, the operator): objects of known
+  classes at known poses, the truth a tape or a marker; how often a box is right and wrong per
+  class and distance, and the box's distance where depth is aligned; the score ranks a model or a
+  threshold.
 - **A session** is a run with `kind: "bench"`, in the one run store (Q4). Its header carries what a
   run's header requires: a `robot {name, radius, height}` and a `scene`
   (`libs/runfile/src/runfile/schemas.py:41-42`, `apps/observatory/CONTRACT.md:33-36`). A stand is
@@ -181,9 +207,16 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
 - **Simulator sessions: `lab-bench`.** A command in `libs/runner`, using `libs/sensorsim` and
   `libs/simhost`, runs a bench in a simulator and writes the session. The Workshop and CI both
   call it; the app never hosts MuJoCo.
-- **Before W1b**, a wall recording (the cameras' first day,
-  [Day 1, part 1](../wip/DAY1-1-CAMERAS.md)) should record the unit label, the tape distances and
-  the number of frames kept per distance, so it imports later as a `baseline` session.
+- **A camera's live session, added 2026-12-15** (what the first day showed,
+  [the evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)): it records the **link** (USB version or
+  speed, the port path, through a hub or not), and a bench whose modes the link cannot carry is
+  blocked with the reason (on USB 2 the D435f offers depth only up to 640x480 at 15 fps); it counts
+  **drops** per stream from the frame sequence numbers, per step, against the bench's limit; it
+  starts only **the streams the bench names** (depth and colour together through a hub dropped
+  frames, depth alone did not); and it keeps the SDK's errors and warnings with their times.
+- **The wall recording waits for live mode** (the operator, 2026-12-15). The makers' recordings
+  (`.bag`, depthai's) are not imported; the first wall sessions are recorded by the Workshop as
+  `baseline` sessions.
 - **Live compare** runs the same bench in a simulator and live and plots both against the truth per
   step, flagging steps outside the gap rules.
 
@@ -221,6 +254,11 @@ proposed:
 | `sim.<simulator>` | noise, dropouts per surface, bias, scale | the held-out live session against the fitted simulator (stage 6) |
 | `driver` | depthai's preset and confidence, RealSense's visual preset and laser power | the live bench score |
 
+A session stores the full driver settings the device ran with, in the maker's own format (a
+RealSense preset file, a depthai pipeline's JSON) with its hash, post-processing filters included
+(each one a `driver` setting, off in a `baseline` session); a `driver` proposal names that file.
+A detection setting (the model's checksum, the threshold) is a `driver` setting too.
+
 A proposal names the field, the old and new value, the sessions as evidence, and the robot
 profiles that name the sensor (RFC-0043 section 3.4). The app writes it as a proposal file in its
 state folder: the diff plus the evidence. For a sensor-page change, the diff is the page and every
@@ -235,6 +273,16 @@ machine through Mission Control. The app has no git write or push rights.
 - The Observatory: sessions as runs; "send to the Workshop" on a moment of a run (the bench case).
 - Mission Control: after the Workshop, the Body inspector (D7) reads sensor pages and units, so a
   part shows its sensor's facts and its unit's calibration.
+- **The viewer, one component in three places** (added 2026-12-15, the operator: "some common
+  viewer"). The Workshop's viewer page (PRD-007 FR10: a unit live, settings changed, learning
+  aids, Record as a session with role `explore` that never counts towards a stage, Snapshot,
+  detection for a device that runs a model) is built as a component of `libs/web`, beside the 3D
+  stage (ADR-0021). It draws the viewer messages of section 3.3 and does not know their source.
+  Three feeds, each its app's: the Workshop's camera reader (a desk unit; settings may change);
+  Mission Control's (a running robot's camera, through the robot's own path; nothing changes
+  during a mission, so the run stays explainable); the Observatory's (a recorded run at the
+  playhead; no commands, ADR-0005). The truth rule holds (ADR-0022): the viewer shows what the
+  sensor gave; simulator truth appears only where a page already shows it.
 
 ## 4. Steps
 
@@ -247,11 +295,13 @@ Ordered as the operator accepted, 2026-12-09 ([the plan](../wip/WORKSHOP-PLAN.md
 | W1a | `libs/sensorsim`: the range fan moved out of nxt-web, the gyro adapter, conformance tests per kind in CI (stage 2); bench stands in scene files | Phase 1, with RFC-0039's lidar step |
 | W1b | Bench files (truth, score, `needs_*`, `fit`), sessions as runs with roles, units and input identities, reports with renders, sweeps (stage 3); `lab-bench` in `libs/runner`; the host check's renderer probe | Phase 1 |
 | W1c | The lidar's and the depth cameras' adapters; the Adapters page | Phase 1 |
-| W2a | Live mode, the cameras first (depthai, pyrealsense2: approval first), then the LEGO sensors through the connector path; unit confirmation; the rate check (stage 4) | Phase 2 |
+| W2a | Live mode, the cameras first (depthai, pyrealsense2: approval first), then the LEGO sensors through the connector path; unit confirmation; the rate check (stage 4); the camera reader; the link, drops and stream checks; the device's calibration and firmware as inputs | Phase 2 |
+| W2a+ | The viewer: the `libs/web` component, the viewer messages in the run format, the Workshop's viewer page with Record and Snapshot, detection for a device that runs a model (added 2026-12-15) | Phase 2, with W2a |
 | W2b | Fitting, held-out confirmation, live compare, comparison sessions (stages 5, 6) | Phase 2 |
 | W2c | Proposals of the three kinds; `needs_motion` benches as Mission Control calibrations, which is real work (below); the navigator A/B for stage 8 | Phase 2 |
 | W2d | The bench case from the Observatory | Phase 2 |
-| W3 | The Body inspector reads sensor pages and units | after the Workshop |
+| W2e | Detection benches (the kind `detections`), added 2026-12-15 | Phase 2, after W2a+ |
+| W3 | The Body inspector reads sensor pages and units; Mission Control's and the Observatory's feeds into the shared viewer | after the Workshop |
 | W4 | The Gazebo column | with MVP 2 |
 
 **W2c is real work.** A calibration is driven by the navigator (`libs/runner/CONTRACT.md`, the
@@ -287,6 +337,14 @@ The EV3 gyro's benches wait for this (PRD-007, success criteria).
    `fit: {min_sessions: 3, held_out: 1}`, plus a spread rule: the held-out score is no worse than
    the worst fit session's by more than a stated fraction (the fraction is set in the bench file
    with the first bench). Revised when the first fits show their spread.
+7. **Where live mode runs.** Decided 2026-12-15: the cameras are plugged into the machine that runs
+   the Workshop, the X3 first; the camera reader is its own process (section 3.3), so a reader on
+   the Mac later is the same program. Whether the Mac gets one: open.
+8. **A device calibration changed outside the lab.** Decided 2026-12-15: the unit's live stages
+   are marked stale; sessions are not refused (section 3.4).
+9. **Detection.** Decided 2026-12-15: viewed (section 3.8) and benched (section 3.5, W2e).
+10. **The makers' recordings.** Decided 2026-12-15: not imported; the wall test waits for live
+    mode (section 3.5).
 
 ## 6. Alternatives considered
 
@@ -314,4 +372,8 @@ The EV3 gyro's benches wait for this (PRD-007, success criteria).
   stand's name is `stand`, its key's first part `workshop`): not checked. The schema types `kind`
   as a string (`schemas.py:41-42`).
 - The live rates in section 3.5 are read from the robot file and the contract, not measured.
-- That depthai and pyrealsense2 install on this machine's Python: not tried (new dependencies).
+- The cameras' libraries on the X3 (2026-12-15, [the notes](../wip/lego-v1/CAMERAS.md)):
+  librealsense 2.58.1 (the C library and its tools, from the AUR with a local fix) and depthai
+  3.13.0 (in a venv of its own, Python 3.12) are installed, outside the lab's venvs, and have not
+  seen a device on the X3; `pyrealsense2` (the Python binding, a Linux wheel on PyPI) is not
+  installed. On the Mac both cameras ran in the makers' viewers.

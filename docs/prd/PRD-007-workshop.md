@@ -4,7 +4,10 @@
 the mockup the same day; the plan, its timing and its phases accepted by the operator 2026-12-09
 ([the plan](../wip/WORKSHOP-PLAN.md)). Revised 2026-12-09 after the advisor's review
 ([the record](../wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md)); the operator accepted all its
-findings. Nothing here is built.
+findings. Revised 2026-12-15 with the cameras' first day on the makers' viewers and the
+operator's four answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md):
+a viewer per unit, detection, one viewer shared with Mission Control and the Observatory, the link,
+drops and the device's own calibration). Nothing here is built.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -63,6 +66,12 @@ place.
    units.
 5. Writing a simulator adapter for a new sensor is a guided job with a test that says when it is
    done, which Claude can be handed.
+6. The daily work with a sensor is done in the Workshop: see a unit live, adjust it and learn what
+   each setting does, record what was seen, bench it, propose. The makers' own tools stay for
+   research (the operator, 2026-12-15: "I can do all in the Workshop for daily work, and research
+   I can do in those two apps").
+7. A camera is seen the same way on the desk, on a running robot and in a recorded run: one viewer,
+   shared by the Workshop, Mission Control and the Observatory.
 
 ## Non-Goals
 
@@ -73,6 +82,11 @@ place.
 - The navigator's own bench (testing a navigator version against scenes): a separate PRD, after
   this one and before MVP 2 (the operator, 2026-12-09).
 - Gazebo before MVP 2.
+- Copying the makers' viewers feature by feature (`realsense-viewer`, OAK Viewer): they stay the
+  research tools. What they change on a device (a recalibration, a firmware update) the Workshop
+  finds at the next session and marks the unit stale.
+- Importing the makers' recordings (`.bag`, depthai's): the first recordings are made in the
+  Workshop's live mode (the operator, 2026-12-15).
 
 ## Personas
 
@@ -172,6 +186,16 @@ step by step, the simulator's value, the live value and the ground truth, and fl
 outside the gap rules. Cameras first (they need depthai and pyrealsense2: new dependencies, the
 operator's approval first).
 
+A live camera session also records and checks what the first day showed matters
+([evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)): the **link** (USB 2 or 3, the port path, a hub:
+two of the operator's USB-C cables gave USB 2, where the D435f offers depth only up to 640x480 at
+15 fps), and a bench whose modes the link cannot carry is blocked with the reason; **drops** per
+stream from the frame sequence numbers, against a limit the bench states (depth and colour
+together through a hub dropped frames, depth alone did not); and only **the streams the bench
+names** are started. Cameras are plugged into the machine that runs the Workshop (the X3 first;
+the camera reader is its own process, so a reader on the Mac later is the same program; the
+operator, 2026-12-15).
+
 ### FR6: Sessions
 
 Every bench run is a session, recorded as a run (the run format, extended): which units (one, or
@@ -180,6 +204,14 @@ step. A live session starts by confirming the unit: from its serial where the de
 by the operator where it has none (LEGO sensors). Image and depth streams keep their statistics
 per step and only a few raw frames. A sessions list with the FR1 list behaviour; each session
 opens in the Observatory.
+
+A live session also keeps: the SDK and firmware versions; **the device's active calibration, by
+its hash** (the OAK-D Lite keeps several calibrations and the maker's viewer rewrote it on its own,
+2026-12-15); the full driver settings in the maker's own format (a RealSense preset file, a
+depthai pipeline's JSON), post-processing included; and the driver's errors and warnings with
+their times. A calibration or firmware that differs from the unit record marks the unit's live
+stages stale (the operator, 2026-12-15: stale, not refused). The unit record keeps the factory
+calibration read at first confirmation.
 
 ### FR7: Our settings and proposals
 
@@ -205,6 +237,43 @@ dropout terms from sessions, and can hand the failing checks to Claude.
 
 A moment of a run (pose, target, window of streams) is sent to the Workshop as a bench case, and a
 session can be run against it.
+
+### FR10: The viewer
+
+A page per unit to see it live with no bench, change it and learn from it (the operator,
+2026-12-15: "so I can see it live, adjust the camera and learn about it"):
+
+- the header: the device's identity, link, SDK, firmware and active calibration;
+- the streams the device offers, each on or off, with resolution, rate and format; depth
+  colourised with a range control, the point cloud with colour, infrared and colour images, the
+  depth and colour fields of view;
+- the driver settings and post-processing changed live, saved as a named preset;
+- rate and drops per stream, and the driver's log;
+- learning: each control says what it does, with its source (the sensor page, the maker's
+  documents); live numbers (fill rate, depth and its spread at a point or region, drops) update as
+  a setting changes; a before and after, a held frame beside the live one with the numbers'
+  difference; a typed note;
+- **Record** (a session with the role `explore`, never counted towards a stage, opened in the
+  Observatory) and **Snapshot**;
+- **Detection**, for a unit whose device runs a model (the OAK-D Lite, not the D435f): the model
+  named by its checksum, never by a path or "the newest"; boxes, labels and confidences over the
+  colour image, a confidence threshold, each box's distance where depth is aligned; recorded with
+  the frames.
+
+**One viewer, three places.** The viewer is a component of the shared web library, beside the 3D
+stage, and draws messages in the run format's shapes (Foxglove image, point cloud, calibration and
+annotation schemas). The Workshop feeds it a desk unit and may change settings; Mission Control
+feeds it a running robot's camera and changes nothing during a mission; the Observatory feeds it a
+recorded run at the playhead and sends no commands. A recording is what the viewer showed, so a
+Workshop recording and a robot's run replay the same way.
+
+### FR11: Detection benches
+
+On-device detection is benched like any sensor (the operator, 2026-12-15): a kind `detections`,
+its benches against a known scene (objects of known classes at known poses; the truth a tape or a
+marker), its numbers how often a box is right and wrong per class and distance, and the score
+ranking a model or a threshold. A detection setting (the model's checksum, the threshold) is a
+`driver` setting, proposed with its sessions like any other.
 
 ## Success Criteria
 
@@ -242,6 +311,14 @@ session can be run against it.
    record (value and evidence) and proposes; Mission Control writes the accepted value as a
    profile version on that machine. A bench that needs motion is Mission Control's calibration
    (the operator, 2026-12-09).
+4. **Where live mode runs.** Decided 2026-12-15: the cameras are plugged into the machine that runs
+   the Workshop, the X3 first; the camera reader is its own process so a reader on the Mac later
+   is the same program. Whether the Mac gets one stays open.
+5. **A device calibration changed outside the lab.** Decided 2026-12-15: the unit is marked stale;
+   live sessions are not refused.
+6. **Detection.** Decided 2026-12-15: in the viewer (FR10) and benched (FR11).
+7. **The makers' recordings.** Decided 2026-12-15: not imported; the wall test waits for the
+   Workshop's live mode.
 
 ## Not covered
 
@@ -255,6 +332,8 @@ session can be run against it.
 ## Related Documents
 
 - [The Workshop plan](../wip/WORKSHOP-PLAN.md)
+- [Requirements from the cameras' first day](../wip/WORKSHOP-FROM-THE-VIEWERS.md), with
+  [the cameras' notes](../wip/lego-v1/CAMERAS.md)
 - [Onboarding a sensor: the stages and the fourteen gaps](../wip/SENSOR-ONBOARDING.md)
 - [The profile's sensor kinds against ROS](../wip/SENSORS-VS-ROS.md)
 - [The architecture: who owns what](../architecture.md#who-owns-what-and-where-each-part-shows-itself)
