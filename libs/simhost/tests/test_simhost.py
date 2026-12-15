@@ -2,6 +2,7 @@
 reset's refusal of a duck-sim that asks sudo; the kinds' resets. No simulator. Run: cd libs/simhost && uv run python tests/test_simhost.py"""
 
 import atexit
+import dataclasses
 import json
 import re
 import os
@@ -145,13 +146,49 @@ simulator.duck_sim = lambda host: "duck-sim"
 try:
     (h.state / f"robotd-{h.robot}.toml").write_text("[policy]\nenabled = true\n")
     try:
-        simulator.reset(h, "backlash")
+        simulator.reset(dataclasses.replace(h, truth_port=7811), "backlash")
         check("must fail: robotd's settings without [odometry] are refused", False)
     except RuntimeError as exc:
         check("must fail: robotd's settings without [odometry] are refused, naming the patch", simulator.ODOMETRY_PATCH in str(exc), str(exc))
 finally:
     simulator.subprocess.run, simulator.duck_sim = _run, _duck_sim
     (h.state / f"robotd-{h.robot}.toml").unlink(missing_ok=True)
+
+# The operator's own simulator: duck-sim's default state folder and body port. A reset or a down that did not name its own would stop it.
+_home = os.environ.get("HOME")
+os.environ["HOME"] = str(tmp / "home")
+calls = []
+_run, _duck_sim = simulator.subprocess.run, simulator.duck_sim
+simulator.subprocess.run = lambda *a, **k: calls.append(a) or subprocess.CompletedProcess(a, 0, "standing\n", "")
+simulator.duck_sim = lambda host: "duck-sim"
+try:
+    mine = dataclasses.replace(h, state=Path.home() / ".cache" / "duck-sim", truth_port=7811)
+    no_port = dataclasses.replace(h, truth_port=None)
+    for what, host in (("its default state folder", mine), ("its default body port", h), ("no body port, which duck-sim defaults", no_port)):
+        for verb in (simulator.reset, simulator.down):
+            try:
+                verb(host, "backlash")
+                msg = ""
+            except RuntimeError as e:
+                msg = str(e)
+            check(f"must fail: {verb.__name__} on {what} is refused, and says it would stop the operator's own simulator",
+                  "operator's own simulator" in msg and "refusing" in msg, msg)
+    check("a refused reset or down ran nothing", calls == [], calls)
+    other = dataclasses.replace(h, truth_port=7811)
+    simulator.refuse_operators_default(other)
+    check("a state folder and a port of its own pass the guard", True)
+    try:
+        simulator.down(h, "backlash", operators_own=True)
+        simulator.down(mine, "backlash", operators_own=True)
+        check("operators_own=True names the operator's simulator as the target: down runs", len(calls) == 2, calls)
+    except RuntimeError as e:
+        check("operators_own=True names the operator's simulator as the target: down runs", False, str(e))
+finally:
+    simulator.subprocess.run, simulator.duck_sim = _run, _duck_sim
+    if _home is None:
+        os.environ.pop("HOME")
+    else:
+        os.environ["HOME"] = _home
 
 # ---- the truth sampler (RFC-0021 step 2): the runner's own reader of the body server ---------------------------------------
 import math  # noqa: E402
@@ -697,6 +734,24 @@ except RuntimeError as e:
 check("something already answering at the address that this reset did not start is an error, not a pass", "did not start" in msg, msg)
 squatter.shutdown()
 squatter.server_close()
+holder = socket.socket()
+holder.bind(("127.0.0.1", 0))
+holder.listen(1)
+held = holder.getsockname()[1]
+spare = socket.socket()
+spare.bind(("127.0.0.1", 0))
+spare_port = spare.getsockname()[1]
+spare.close()
+other_entry = outpost_host.parse({**NXT, "state": str(tmp / "other-entry"), "gate": f"127.0.0.1:{held}", "truth_port": spare_port, "project": str(proj)}, tmp / "held.json")
+try:
+    outpost_host.reset(other_entry)
+    msg = ""
+except RuntimeError as e:
+    msg = str(e)
+check("must fail: a LEGO gate on a port another live process holds is refused before anything starts, naming the port and why",
+      "refusing" in msg and f"127.0.0.1:{held}" in msg and "collide" in msg and not (other_entry.state / "nxt-web.pid").exists(), msg)
+holder.close()
+check("a free gate port passes the guard", mujoco.refuse_held_ports(other_entry) is None)
 outpost_host.down(rh)
 check("down stops it and removes the pid file", not mujoco.command_of(second_pid) and not (rh.state / "nxt-web.pid").exists())
 

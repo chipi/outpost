@@ -44,6 +44,28 @@ def duck_sim(host: Host) -> str:
     return str(script)
 
 
+DEFAULT_STATE = Path("~/.cache/duck-sim")      # duck-sim's own default state folder: the operator's simulator lives there
+DEFAULT_PORT = 7801                            # duck-sim's own default body-server port: the operator's simulator listens there
+
+
+def refuse_operators_default(host: Host, operators_own: bool = False) -> None:
+    """A reset or a down on duck-sim's default state folder or default body port stops what its pid files name: the operator's own simulator,
+    under a test or a baseline that only meant its own. The host service never gets here (it gives every entry a state folder of its own
+    and a free port); a direct caller names a folder and a port of its own, or says `operators_own` when the operator's simulator is the target."""
+    if operators_own:
+        return
+    default = DEFAULT_STATE.expanduser().resolve()
+    if host.state.expanduser().resolve() == default:
+        raise RuntimeError(f"refusing to start or stop duck-sim in its default state folder {DEFAULT_STATE}: it would stop the operator's own simulator "
+                           f"(duck-sim down stops what that folder's pid files name). Name a state folder of your own (the installation entry's `state`), "
+                           f"or pass operators_own=True when the operator's simulator is the target")
+    if host.truth_port in (None, DEFAULT_PORT):
+        raise RuntimeError(f"refusing to start or stop duck-sim on its default body port {DEFAULT_PORT}"
+                           f"{' (the host names no truth port, so duck-sim would use it)' if host.truth_port is None else ''}: it would stop the operator's own "
+                           f"simulator. Name a port of your own (the installation entry's, or a free one), or pass operators_own=True when the operator's "
+                           f"simulator is the target")
+
+
 def _env(host: Host, scene: str) -> dict:
     env = lock.child_env()
     env.update(PATH=f"{host.cargo_bin}:{env.get('PATH', '')}", DUCK_SIM_RL=str(host.microduck_rl), DUCK_SIM_STATE=str(host.state),
@@ -113,14 +135,16 @@ def stop_mapd(host: Host) -> None:
     terminate(host.state / "mapd.pid", "mapd")
 
 
-def down(host: Host, scene: str = DEFAULT_SCENE) -> None:
+def down(host: Host, scene: str = DEFAULT_SCENE, operators_own: bool = False) -> None:
     """mapd and the simulator stopped (duck-sim down stops what its pidfiles name, after checking each is what it says)."""
+    refuse_operators_default(host, operators_own)
     stop_mapd(host)
     subprocess.run([duck_sim(host), "down"], env=_env(host, scene), capture_output=True, timeout=120)
 
 
-def reset(host: Host, scene: str = DEFAULT_SCENE) -> None:
-    """Down, up, fresh mapd. Raises if the duck does not stand or mapd does not answer."""
+def reset(host: Host, scene: str = DEFAULT_SCENE, operators_own: bool = False) -> None:
+    """Down, up, fresh mapd. Raises if the duck does not stand or mapd does not answer, and refuses the operator's default state folder and port."""
+    refuse_operators_default(host, operators_own)
     env = _env(host, scene)
     script = duck_sim(host)
     stop_mapd(host)

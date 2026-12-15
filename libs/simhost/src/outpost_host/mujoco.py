@@ -281,12 +281,41 @@ def _at_start(host: MujocoHost) -> bool:
         abs(math.remainder(host.start[2] - pose[2], math.tau)) <= POSE_TOL[host.gate_program][2]
 
 
+def _own_gate_runs(host: MujocoHost) -> bool:
+    pid_file = host.state / f"{host.gate_program}.pid"
+    try:
+        cmd = command_of(int(pid_file.read_text().strip() or 0))
+    except (OSError, ValueError):
+        return False
+    return bool(cmd) and host.program.name in cmd
+
+
+def refuse_held_ports(host: MujocoHost) -> None:
+    """A gate program started on a port that something else listens on either fails to bind or, worse, is mistaken for the one that answers there.
+    When our own gate program is not what runs (the pid file says so), a gate, truth or page port that accepts a connection is another live
+    simulator's: refused, before anything is stopped."""
+    if _own_gate_runs(host):
+        return
+    ghost, _, gport = host.gate.rpartition(":")
+    for what, port in (("gate", int(gport)), ("truth", host.truth_port), ("page", host.page_port)):
+        if not port:
+            continue
+        try:
+            with socket.create_connection((ghost, port), timeout=1.0):
+                pass
+        except OSError:
+            continue
+        raise RuntimeError(f"refusing to start {host.gate_program} for {host.robot}: its {what} port {ghost}:{port} is held by a live process that this reset did "
+                           f"not start, so the start would collide with another simulator (the operator's or another entry's). Give this entry a port of its own")
+
+
 def reset(host: MujocoHost, scene=None) -> None:
     """The gate program restarted at the host's start pose; `scene` (a scene.json path) replaces the host's for this start. Returns when it
     answers and its truth reads the start pose and, for a host with a connector block, when lego-connect, started after it, answers on the
     robot and depth sockets and has the gate's first state. Raises if it does not."""
     cmd = _command(host, scene)
     connects = _connector_program(host)
+    refuse_held_ports(host)
     stop(host)
     if _answers(host):
         # Not ours (no pid file named it): a restart would fail to bind, and the old server's answers would pass for ours.

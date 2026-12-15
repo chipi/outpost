@@ -111,6 +111,16 @@ the same lock without being told to. (Until W3, 2026-12-13, this was `scripts/si
   that runs the simulator by other means (a probe script, a hand-run `duck-sim`) is under the lock
   only if it is started as `outpost-host lock -- ...`.
 
+## The operator's own simulator
+
+The operator's simulator, when one runs, is in `~/.cache/duck-sim` on port 7801: duck-sim's own
+defaults. A `down` stops what a state folder's pid files name, so a test or a baseline that
+resets with those defaults stops it. `outpost_host.simulator.reset` and `down` therefore refuse
+the default state folder and the default body port (and a host that names no port, which duck-sim
+reads as 7801), unless the caller says `operators_own=True`; and the LEGO gates' reset refuses a
+gate, truth or page port another live process holds. The host service never gets there: it gives
+every entry a folder of its own and free ports.
+
 ## When sudo says "Sorry, try again"
 
 1. Read the tally: `uv run python sim/probes/sudo_free_down.py` (in `robots/duck/`, nothing running),
