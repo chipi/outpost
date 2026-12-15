@@ -19,6 +19,15 @@ belongs. When an item is closed, strike it with the commit that closed it.
 
 ## 2. Gate C, the operator's part
 
+The machine's part ran 2026-12-15 to 2026-12-16 on `968ae03f` (CORE-PATH-PLAN.md, "Gate C: the runs
+(2026-12-15)"): `make ci-fast` 264 PASS, `check-boundaries`, `docs-validate`, `test-control-page`
+(21 PASS at load 8 to 15; failed twice at load 18 to 29), `sim-nxt` 53, `sim-ev3` 33,
+`sim-core-goals` 20 and 20, `test-core-path` 17, 17 and 19 (duck), `sim-savemap` 29, `sim-duck` twice
+86 PASS, all EXIT 0 in the end; the LEGO goal set (4 reached, 1 refused, both sides) and the duck's
+challenges 1 and 4 on five seeds (10 of 10 on both sides) compared before and after. The operator's
+`/status` did not change in 62 reads. One open finding: six of `make test-duck`'s tests read the
+operator's installation (three robots registered) and fail on this machine, not in CI.
+
 - One goal per robot (NXT, EV3, duck) given by hand from Mission Control's page, and its run opened
   in the Observatory. Not done yet.
 

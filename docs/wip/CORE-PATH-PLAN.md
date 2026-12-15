@@ -1077,3 +1077,136 @@ FAIL) and 84 PASS (2 FAIL), the failures stalls of the simulator's robotd and st
 other jobs held the machine (OPEN-ITEMS, W7, "the final gate on e6cd94f3"). The tight-pivot fix
 for the trapped inventory is in this HEAD. Not run: the Docker targets of `make ci`,
 `sim_deployed.py`, the `sim-lego` job on a runner.
+
+## Gate C: the runs (2026-12-15)
+
+The machine's part of Gate C, run 2026-12-15 20:31 to 2026-12-16 00:41 on the main checkout
+(HEAD `1670be98`, then `7af8fbe7` from 21:07 and `968ae03f` from 21:33: after `1670be98` only a
+test and docs), while the operator used the machine: the host service on 8050 (their installation,
+the duck, the NXT and the EV3), the deployed Mission Control and the Observatory. Every command
+named its own installation (`OUTPOST_INSTALLATION`, a missing file for the gates; the stacks write
+their own) and its own host service on a free port; the duck's baseline had its own host file,
+`DUCK_SIM_STATE` and `DUCK_SIM_PORT`. Logs: `~/.cache/gate-c/` (not in the repository).
+
+**The operator's `/status`, before and after each of the 31 runs below** (62 reads): the same every
+time, `{"robots": {"duck": {"state": "down"}, "nxt-shooterbot": {"state": "up", "environment":
+"mujoco"}, "ev3-base": {"state": "down"}}, ...}`. Its `lock` was `{"held": false, "holder": ""}` in
+61 reads and held by this session's own `outpost-host lock` (`duck_side.sh after`) in one. No
+state of the operator's changed during a run of this session. `~/.cache/duck-sim` (the old
+default state of the duck's simulator) was not written (last change 2026-12-12).
+
+| Target | EXIT | Counts | Load (start to end) |
+| --- | --- | --- | --- |
+| `make ci-fast`, first | 2 | `test-unit`: `test_recorder_sim` FAIL ("ticks, one epoch, and it comes before the first tick [(15, 1)]") | 21.6 to 20.9 |
+| `make test-unit` alone | 0 | 10 PASS | 20.9 |
+| `make ci-fast`, second | 2 | 198 PASS, 6 FAIL in `test-duck` (see "Found": the operator's installation) | 17.0 to 27.4 |
+| `make ci-fast`, with `OUTPOST_INSTALLATION` a missing file | 2 | 327 PASS, `test_mcp` FAIL (`run_done`, line 88) | 25.4 to 29.4 |
+| `make test-control` alone; `make test-runner-sim` | 0; 0 | 41 PASS; 2 PASS | 27.0 to 28.3; 28.3 to 19.6 |
+| **`make ci-fast`, final** | **0** | **264 PASS, `ci-fast PASS`** | 22.7 to 8.1 |
+| `make check-boundaries` | 0 | `check-boundaries PASS` | 19.6 to 18.4 |
+| `make docs-validate` | 0 | `docs validate OK` | 18.4 to 17.7 |
+| `make test-control-page`, three runs | 2, 2, **0** | `test_body_duck_page` FAIL twice (screenshot timeout) at load 17.7 to 29.0 and 27.1 to 25.2; 21 PASS at 8.1 to 15.5 | see the row |
+| `make sim-nxt` | 0 | 53 PASS, 0 FAIL | 22.8 to 15.4 |
+| `make sim-ev3` | 0 | 33 PASS, 0 FAIL | 15.4 to 12.3 |
+| `make sim-core-goals` `nxt-shooterbot` / `ev3-base` (mujoco) | 0 / 0 | 20 PASS / 20 PASS | 11.8 to 11.4 / 11.4 to 12.6 |
+| `make test-core-path` `nxt-shooterbot` (mujoco) | 0 | 17 PASS, 0 FAIL | 12.1 to 10.9 |
+| `make test-core-path` `ev3-base` (mujoco) | 0 | 17 PASS, 0 FAIL | 10.9 to 20.6 |
+| `make test-core-path` `duck` (pollen) | 0 | 19 PASS, 0 FAIL | 8.0 to 6.6 |
+| `make sim-savemap` (duck) | 0 | 29 PASS, 0 FAIL | 6.6 to 16.9 |
+| `make sim-duck`, first | 0 | 86 PASS, 0 FAIL (17 min) | 7.6 to 14.9 |
+| `make sim-duck`, second | 0 | 86 PASS, 0 FAIL (16 min) | 7.9 to 7.2 |
+| LEGO goal set, before, NXT and EV3 (below) | 0, 0 | 5 goals each | 17.6 to 13.0; 12.6 to 9.6 |
+| LEGO goal set, after, NXT and EV3 (below) | 0, 0 | 5 goals each | 25.6 to 26.1; 26.1 to 24.0 |
+| duck course, after (below) | 0 | 10 of 10 reached | 7.2 to 39.5 |
+| duck course, before (below) | 0 | 10 of 10 reached | 7.8 to 24.4 |
+
+The duck's targets each started at a load under 8 (an until-loop on `/proc/loadavg`); the load
+rose during them from other users of the machine, which the table shows. The duck course's
+`result.json` have `clock.rtf` 1.0 and `truth_copy.unpaired` 0 on both sides (20 of 20). The LEGO
+runs ran at any load, recorded above.
+
+**Found.**
+
+1. *`make test-duck` reads the operator's installation.* Six files of `robots/duck/tests`
+   (`test_challenge`, `test_world_model`, `test_guardrails`, `test_goals`, `test_camera_server`,
+   `test_scene_layout`) failed with `which robot? give --robot (registered: duck, ev3-base,
+   nxt-shooterbot)` (`libs/runner/src/outpost_runner/robots.py:52`): `robots.get()` takes the only
+   registered robot as the default, and `registry.names()` reads `~/.config/outpost/installation.json`
+   when `OUTPOST_INSTALLATION` is unset. The operator's installation names three registrations
+   since 2026-12-15 20:04 (file mtime), so these six pass in CI and on a machine with no
+   installation, and fail on this one. With `OUTPOST_INSTALLATION` set to a missing file they pass.
+   It reads the file and writes nothing; no service was reached. Not fixed here: the duck tests
+   should name their own installation, as `corepath.Stack` does.
+2. *`test_recorder_sim`* (`robots/nxt-shooterbot/tests`, the "ticks, one epoch" check) failed once
+   at load 21 and passed in the rerun of `make test-unit` and in the final `make ci-fast`. Not
+   diagnosed past that: one failure, not repeated.
+3. *`test_mcp`* (`apps/mission-control/tests/test_mcp.py:252`, `run_done` got a string where a run was
+   expected) failed once at load 25 to 29 and passed in `make test-control` alone and in the final
+   `make ci-fast`. Not diagnosed past that.
+4. *`test_body_duck_page.py:296`* (`page.screenshot`, "Timeout 15000ms exceeded") failed twice at
+   load 17.7 to 29.0 and 27.1 to 25.2 and passed at 8.1 to 15.5: the same load dependence
+   OPEN-ITEMS section 4 records.
+5. *`make test-unit` and its logs.* The Makefile writes `/tmp/robotics-lab-test_*.log` (`Makefile:223`
+   to `234` and after), against the rule that temp files go under the session scratchpad. Not
+   changed here.
+6. *The unix-socket path length.* Stacks that make a working folder under a long `TMPDIR` fail with
+   `AF_UNIX path too long` (a navigator socket; `lego-connect` at `0bdac141`). `corepath.Stack` uses
+   `/dev/shm` and is unaffected; the baseline drivers below used `TMPDIR=/dev/shm/gatec`.
+
+### The LEGO goal set, before and after, again
+
+The same five goals as above, `nxt-shooterbot` and `ev3-base` on MuJoCo in the apartment, scene
+mode, `done_when.within_s` 150, one run per cell. Before is `0bdac141`, a detached worktree of its
+own (own syncs, the ignored meshes copied from the main checkout), the stack of that commit's own
+`test_nxt_navigator_sim.py` and `test_ev3_navigator_sim.py` with their scene-mode block run for each
+of the five goals (a host file per goal, `simhost` reset at its start, `lab-nav-server` by hand,
+the duck's client); after is `corepath.Stack` at this tree, `POST /goal-runs` with a start pose and
+`map_mode: scene`, the referee placing the robot. Each cell: the simulator's truth at the end
+against the goal in m, then the span of the truth log in s. The drivers are not in the repository
+(`~/.cache/gate-c/goalset_*.py`).
+
+| Goal | NXT before | NXT after | EV3 before | EV3 after |
+| --- | --- | --- | --- | --- |
+| G1 (0, 2.3) to (1.0, 2.3) | 0.052 / 12.3 | 0.138 / 11.0 | 0.127 / 9.9 | 0.055 / 9.3 |
+| G2 (-0.4, 2.3) to (1.0, 2.0) | 0.123 / 7.1 | 0.158 / 11.3 | 0.014 / 8.1 | 0.166 / 19.5 |
+| G3 (0, 2.3) to (1.0, 2.6) | refused / 0.4 | refused / 0.4 | refused / 0.4 | refused / 0.4 |
+| G4 (-0.4, 2.3) to (1.0, 2.3) | 0.123 / 10.5 | 0.077 / 10.9 | 0.053 / 13.7 | 0.084 / 14.4 |
+| G5 (0, 2.3) to (0.9, 2.0) | 0.101 / 7.5 | 0.135 / 8.5 | 0.066 / 6.9 | 0.077 / 8.0 |
+
+The outcomes are the same on both sides for both robots: four reached and G3 refused "no path on
+the map" in 0.4 s (a fixed refusal; the cell's 1.044 m is the distance from where the robot stood).
+Every reached goal ends within 0.17 m of the goal (the profiles' `reached_m` is 0.30). Times differ
+by up to 11 s on the same goal (EV3 G2: 8.1 s before, 19.5 s after, the after side at load 26;
+NXT G2: 7.1 s before, 11.3 s after), in both directions elsewhere; with one run per cell and the
+loads above (13 to 17 before, 24 to 26 after) no difference is read as a change. A run repeated at a
+low load would tell whether the EV3 G2 time is load or the path: not done.
+
+### The duck's course, before and after, again
+
+`lab-challenge 1` and `lab-challenge 4`, `--runs 5 --seed 1 --depth-impairment 1` (seeds 1 to 5),
+the duck on Pollen's simulator (`/work/pollen`, the pins' commits), under `outpost-host lock`. Before
+is `0bdac141` (a worktree of its own, `make duck-sync`), the host file of that commit pointing at its
+own state folder and port, `DUCK_SIM_STATE` and `DUCK_SIM_PORT` set (that commit's `lab-challenge`
+passes neither, and stopped the operator's own simulator once); after is this tree against its own
+host service. Each cell: error m / least clearance m.
+
+| Seed | Ch 1 before | Ch 1 after | Ch 4 before | Ch 4 after |
+| --- | --- | --- | --- | --- |
+| 1 | reached 0.045 / 0.272 | reached 0.097 / 0.257 | reached 0.099 / 0.259 | reached 0.114 / 0.247 |
+| 2 | reached 0.120 / 0.264 | reached 0.139 / 0.261 | reached 0.148 / 0.233 | reached 0.106 / 0.227 |
+| 3 | reached 0.140 / 0.323 | reached 0.147 / 0.318 | reached 0.146 / 0.208 | reached 0.104 / 0.178 |
+| 4 | reached 0.113 / 0.288 | reached 0.107 / 0.308 | reached 0.115 / 0.335 | reached 0.103 / 0.211 |
+| 5 | reached 0.126 / 0.256 | reached 0.131 / 0.269 | reached 0.112 / 0.251 | reached 0.141 / 0.259 |
+
+20 of 20 passed, no failed invariant. Batch times 4.5 and 5.2 min before, 5.3 and 6.1 min after (the
+after side at load 28 to 40, the before at 7 to 24). Errors are within 0.15 m on both sides and
+clearances within 0.18 to 0.34 m; the smallest, 0.178 m (ch 4 seed 3 after), is under the smallest
+before (0.208 m) and inside the range the 2026-12-13 table had (0.157 m, ch 4 seed 3). The
+differences are the duck's gait and Pollen's physics, as that table says; one run per cell.
+
+**Not covered.** The operator's goal per robot from Mission Control's page (OPEN-ITEMS section 2).
+The Docker targets of `make ci`, `sim_deployed.py`. Challenges other than 1 and 4. The LEGO robots'
+course (it runs, OPEN-ITEMS W6; not repeated here). A real robot. A repeat of any cell. The first
+two `make ci-fast` runs stopped at their first failing target, so what came after it ran only in
+the third and the final run. `make ci-fast` ran with the working tree's uncommitted docs (not
+mine); no code was uncommitted.
