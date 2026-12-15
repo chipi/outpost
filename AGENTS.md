@@ -57,14 +57,17 @@ tests reach a simulated robot only through the host service and its API
 (`TESTS_EXTRA["mission_control"]` is `{runfile, observatory}`); the runner's batch courses bring
 the robot up and place it through the host service, with no host file.
 
-**Known gaps (2026-12-12):**
+**Known gaps (2026-12-12, rechecked 2026-12-15):**
 
 - `sim_deployed.py` (the deployed container drives the duck) is on the core path (W4): a host
   service brings the duck up, `scripts/deploy.py` mounts the gate socket the service says is up.
   Written and its mounts tested; not run (Docker is the operator's).
-- `lab-challenge` cannot run the NXT or the EV3: the challenge scenes are the duck's, built in
-  memory, and MuJoCo's world is a scene file. Challenge outcomes are compared on the duck.
-- One simulated robot at a time: the host service takes the machine's one simulator lock.
+- `lab-challenge` runs the NXT and the EV3 too (W6, 2c61bc83, ADR-0040 amendment 5: a scene sent
+  by content, the truth token asked of the host service). Its challenges 2, 3 and 5 to 20 were not
+  run on them (OPEN-ITEMS W6).
+- Several simulated robots may be up at once (ADR-0040 amendment 3: a slot per robot, its own state
+  folder and free ports); the machine's simulator lock serialises each bring-up, placement and
+  take-down, not the robots' lives. I found no run with two simulators up at once.
 - The real NXT and EV3 are `real` entries on their registered profiles (`nxt-shooterbot`,
   `ev3-track3r`): the host service's `real` driver gives the gate the installation names and
   starts nothing; nothing has been run. The Track3r's profile declares no speed, so Mission

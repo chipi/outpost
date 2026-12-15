@@ -39,12 +39,15 @@ belongs. When an item is closed, strike it with the commit that closed it.
 - ~~`sim_deployed.py` and `robots.sim/duck-sim.json` still assemble their own stack, against the
   core model; the deploy does not mount the host service's gate socket.~~ Done (W4: f779733c); the
   Docker part of `sim_deployed.py` is written and not run.
-- The gate, the truth and the referee listen on loopback with no token: decision 11's rule for
-  them beyond loopback is not built.
-- ~~`outpost-host up` and `down` as command-line clients~~ (W3: 788d0400); adopting orphans after a
-  service crash (only pid files today); the referee's scene id when a scene is sent by content.
-- Mission Control has no `down`, and does not keep the environment chosen across a restart.
-- The NXT and the EV3 cannot run the runner's challenge course, before or after phase C.
+- ~~The gate, the truth and the referee listen on loopback with no token: decision 11's rule for
+  them beyond loopback is not built.~~ Done (W5-1: 7bdc956f).
+- ~~`outpost-host up` and `down` as command-line clients~~ (W3: 788d0400); ~~adopting orphans
+  after a service crash (only pid files today)~~ (W5-2: 47bdc1db); ~~the referee's scene id when a
+  scene is sent by content~~ (W5-3: d19d1bc6).
+- ~~Mission Control has no `down`, and does not keep the environment chosen across a restart.~~
+  Done (W5-5: 775ca236).
+- ~~The NXT and the EV3 cannot run the runner's challenge course, before or after phase C.~~ Done
+  (W6: 2c61bc83).
 - The real robots on the core path (bring-up beside the brick, placement by hand): named in
   ADR-0040, not built or run.
 
@@ -181,6 +184,33 @@ operator's duck up twice (14:41, 15:15) and hung; the coordinator brought it dow
 names a port nothing listens on, and `test_map_save`'s entry too; `ci-fast` then EXIT 0 with nothing
 in the service's journal.
 
+**Found by the Fable review of phase C (2026-12-15), and fixed:**
+
+- Blocker, 84cb4feb: `corepath.Stack` started its host service on the default 127.0.0.1:8050. With
+  the operator's service there (W10), the stack's could not bind, the operator's answered the
+  readiness check, and every simulator gate and the nightly would have driven the operator's robot.
+  No simulator gate had run since W10 installed the service, so none had met it. The stack's
+  service now takes a free port, and `1. host serves` requires `/environments` to list exactly the
+  stack's entry. The NXT core path was run again after the fix (84cb4feb: 17 PASS, the operator's
+  journal empty) and once more after this review's commits: 17 PASS in a private network
+  namespace where 127.0.0.1:8050 was a logging decoy, with no hit.
+- Mission Control fails a placement when it stands still for 540 s, not after 300 s in all; the
+  duck's `up` or `place` may take 12 restarts of 420 s. The referee's placement carries the host
+  service's `progress` while it places, which is what moves (2cfc5740).
+- The host service asks the referee outside its lock, so `/status` answers while the referee is
+  slow (d883ea79). The referee starts the navigator again after every placement failure that
+  follows its stop, not only `place_timeout` (e32fc6de). A course refuses a robot whose truth token
+  another caller holds (`claimed`, naming `outpost-host down`) instead of taking it down
+  (fefbaeb2). The navigator's connections to the referee's own port are counted with those to the
+  truth (1db17a8d). The duck's dock tolerance is `DOCK_TOL`, its own (4ab44129).
+- The sweep for other routes to 8050 (tests, targets, courses, with the same decoy): one test
+  reached it, `test_tokens` (Mission Control's command line read the operator's installation and
+  asked its host service for its environments); it names its own installation now (6a42925e).
+  The tests that name 8050 as data (entries, a fake's label) never connect. The code defaults
+  stay (`hostsession.DEFAULT_URL`, the client's, the CLI's): they are the service's own address.
+- Not done: a failed navigator start inside a placement is not retried; `.claude/skills/sim-run`'s
+  preflight still names 127.0.0.1:8050 as its default service (it reads, it starts nothing).
+
 **Naming leftovers found on the way (for B2):** the registration entry-point group
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
 
@@ -306,16 +336,16 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
 - ~~The course builds its seeds for any robot with a profile and a MuJoCo entry, through the host
   service's `up` and `place`; the NXT and the EV3 get a before and after like the duck's.~~
   (2c61bc83: seven causes, each found by running the course; CORE-PATH-PLAN "W6 as built". The
-  course's truth route is `POST /truth-token`, ADR-0040 amendment 5, **proposed**. There is no
-  "before" for this course: it could not run at `0bdac141` either; the goal-set comparison above
-  stands for the LEGO robots' before and after, and this is their course table.)
+  course's truth route is `POST /truth-token`, ADR-0040 amendment 5, accepted 2026-12-14. There
+  is no "before" for this course: it could not run at `0bdac141` either; the goal-set comparison
+  above stands for the LEGO robots' before and after, and this is their course table.)
 - **Check:** ~~`lab-challenge` on five seeds for each LEGO robot, passing or failing for a stated
   reason.~~ Challenges 1 and 4, seeds 1 to 5, at 2c61bc83: NXT 10 of 10, EV3 10 of 10 reached by
   truth, the navigator's connections to the truth 0 in all 20; the duck's course on seeds 1 and 2
   of both challenges passes as before. `make ci-fast` EXIT 0, `sim-nxt` 53, `sim-ev3` 33,
   `test-core-path` nxt-shooterbot 17, 17, 17 and ev3-base 17, `check-boundaries`.
 - **Left, for the operator:**
-  - Amendment 5 is proposed, not accepted.
+  - ~~Amendment 5 is proposed, not accepted.~~ Accepted by the operator, 2026-12-14 (ADR-0040).
   - The NXT's and the EV3's profiles name no `footprint.overhead_clear_m`; the evaluator uses the
     robot's `footprint.height_m` for them (W8's new profile version could name it).
   - The NXT's two longest-detour seeds (challenge 4, seeds 4 and 5) ended 0.241 m and 0.293 m

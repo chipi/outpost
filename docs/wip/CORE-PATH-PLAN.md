@@ -833,7 +833,11 @@ m, then the least clearance to a wall in m (as the duck's table above).
 20 of 20 passed (0.7 to 1.1 min a batch of five, the simulator restarted per seed). The
 profiles' `evaluator.reached_m` is 0.30 for both robots. Each run's navigator held 0 connections
 to the truth port (`payload_truth_connections.max`, 4 to 7 checks a run), and the truth copy had
-no unpaired tick. The two largest errors, the NXT's on challenge 4 seeds 4 and 5 (0.241 m and
+no unpaired tick. That count of 0 is weak evidence for the LEGO robots: 4 to 7 checks a run, one
+`/proc` read each, taken about every 2 s, so a connection held for less than that would not show.
+The guard is the truth port's `401` without its token and the test that the navigator's process
+has no token in its environment or arguments (ADR-0040 amendment 3), not this count. The two
+largest errors, the NXT's on challenge 4 seeds 4 and 5 (0.241 m and
 0.293 m, 7 mm inside the radius), are among the longest detours (a box across the way, 2 to 3 m
 to go): the NXT navigator test's note (`test_nxt_navigator_sim.py`) and the profile's
 `evaluator.measured` (0.07 to 0.26 m in 60 runs) name the cause, the dead-reckoned heading of a
