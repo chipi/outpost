@@ -1052,5 +1052,15 @@ was refused ('no room to turn', 0.08 m) from where an earlier failure left the d
 explorer end did not recur. Not measured: the load at the stall (the loop reads it only at the
 start), so the other projects' runners are the order of the evidence, not shown. Thresholds
 unchanged, no retry.
+
+The final gate on 1cd1763f (every row EXIT 0 unless said): `make ci-fast` 261 PASS;
+`test-control-page` three times 21 PASS; `sim-nxt` 53; `sim-ev3` 33; `sim-savemap` 29; `sim-duck`
+run 1 86 PASS, **run 2 EXIT 2 (83 PASS, 3 FAIL: the inventory ended "the robot was trapped")**;
+the LEGO course (challenges 1 and 4, seeds 1 to 5) NXT and EV3 EXIT 0; `test-core-path` NXT 17,
+EV3 17, duck 19; `sim-core-goals` twice per LEGO robot 20 PASS each; `check-boundaries` and
+`docs-validate` EXIT 0. Two more full `sim-duck` runs, folders kept: one clean, one failed
+only "the Flat holds what is confirmed", from the navigator forgetting `red_cylinder_1` in the
+inventory run after 8 looks from 1.1 to 1.6 m without a sighting (see OPEN-ITEMS). The duck's
+full run is not reliable: not closed.
 Not run: the Docker targets of `make ci` (the engines are the operator's), `sim_deployed.py`, the
 `sim-lego` job on a runner.

@@ -340,6 +340,18 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
   evidence's order (clean at load under 1, failed at 8 to 12), not a measurement; nothing in
   Mission Control, the referee or the host service was found to block. No threshold was loosened
   and no retry added.
+  **More runs on the final HEAD (1cd1763f), load under 1 at each start:** of five full runs three
+  were clean and two failed, both at low load. One (the gate's second run, folder not kept: my
+  slip) failed the inventory with "the robot was trapped". The other (`fullb-3`) failed only
+  "the Flat holds what is confirmed": 18 listed against 19 confirmed. The navigator forgot
+  `red_cylinder_1` in the inventory run (`gone` at 44.6 s after 8 misses in a row, n 34; the
+  explore run's 22 sightings of it were from 1.76 to 2.83 m), with the duck 1.1 to 1.6 m from it,
+  bearing 6 to 12 degrees, and not one sighting of it in that run. The site keeps it confirmed, so
+  the two disagree. Whether a close object is unseeable by the camera, or it was occluded, is not
+  shown (the explore never came nearer than 1.76 m); `FORGET_MIN_M` is 0.3 m. Not changed: it
+  is the navigator's forgetting rule and the camera's near range is a robot value (the
+  operator's). So the full `sim-duck` is **not reliable**: two causes seen, one the simulator's
+  stall (run 4), one this forgetting; the "trapped" inventory is not read.
 
 ### W8. Values and text
 
