@@ -177,7 +177,11 @@ class HostService:
             if HostService.timeout:
                 raise Refused("place_timeout", f"the host service reported no progress on {robot} for {stall_s:g} s")
 
-    def wait(self, robot, timeout):
+    progress = {"step": 2, "phase": "restarting", "try": 1, "of": 12}      # what the service says it is doing while `wait` holds
+
+    def wait(self, robot, timeout, on_status=None):
+        if on_status is not None:
+            on_status({"state": "placing", "op": "place", "progress": dict(HostService.progress)})
         if HostService.timeout:
             raise Refused("place_timeout", f"the host service was still placing {robot} after {timeout:g} s")
         if HostService.release is not None:
@@ -249,10 +253,13 @@ try:
     check("a second runner.place while one is in progress is refused `placing`, and the host was asked once",
           r.call("runner.place", {"start_pose": START}).get("error", {}).get("code") == "placing" and len(made["host"]) == 1, made["host"])
     check("runner.status answers while placing (it is the runner's own)", status(r)["placement"]["state"] == "placing")
+    check("while it places, the placement carries the host service's progress step: Mission Control gives a placement up when that stands still, not for taking long",
+          wait_for(lambda: status(r)["placement"].get("progress") == HostService.progress), status(r)["placement"])
     HostService.release.set()
     done = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
     check("the placement ends placed, with the truth read once as truth_pose [x, y, yaw]", done and done["state"] == "placed"
           and done["truth_pose"] == [-0.4, 2.3, 1.5708] and done["pose"] == START and done["reason"] is None, done)
+    check("... and a placed placement has no progress", "progress" not in done, done)
     check("the navigator was started again (a new process), its hello checked", len(made["popen"]) == 2 and made["popen"][1].pid != pid0
           and r.proc is made["popen"][1] and [m for m, _ in made["api"]].count("hello") == 2, [p.pid for p in made["popen"]])
     check("runner.status names the new navigator process", status(r)["navigator_pid"] == made["popen"][1].pid, status(r))

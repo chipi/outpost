@@ -30,7 +30,7 @@ STOP_ALL_WAIT_S = 3.0
 SLOW_CANCEL_S = 5.0
 PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server for the placement (a call each, none longer than CALL_TIMEOUT_S)
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
-PLACE_TIMEOUT_S = 300.0     # a placement not done by then fails the run: the server's own bound is 240 s for the restart, then the navigator's start
+PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
 LEFTOVER_CANCEL_S = 3.0     # at most this long at start for the navigators to take the cancel of a run the last process left
 
 
@@ -58,6 +58,7 @@ class Pending:
         self.sent = False       # runner.place has been answered
         self.since, self.last, self.fails = now, now, 0
         self.shown: dict | None = None      # the placement last copied into the run
+        self.moved = now        # when `shown` last changed: a placement is lost when it stands still, not when it takes long
 
 
 def _map_ids(value, ids: dict):
@@ -845,7 +846,7 @@ class MissionControl:
         """The placement copied into the goal run (GET /goal-runs/{id} -> run.placement), when it changed."""
         if placement is None or placement == act.pending.shown:
             return
-        act.pending.shown = dict(placement)
+        act.pending.shown, act.pending.moved = dict(placement), self.clock()
         self.store.execute("UPDATE goal_runs SET placement = ? WHERE id = ?", (dumps(placement), act.id))
         self.bus.emit("goal-run", robot=rt.cfg.id, goal_run=act.id, state="queued", placement=placement)
 
@@ -857,8 +858,8 @@ class MissionControl:
         """One tick of a queued run: place (once), then poll the placement (each call bounded by CALL_TIMEOUT_S). `placed` or `by_hand` sends
         goal.start (its shape unchanged); `failed` ends the run `refused` with the placement's reason (the duck's is `cannot_place`)."""
         p, nav, now = act.pending, rt.navigator, self.clock()
-        if now - p.since > PLACE_TIMEOUT_S:
-            self._end_unplaced(rt, act, "failed", f"the robot was not placed within {PLACE_TIMEOUT_S:g} s: "
+        if now - p.moved > PLACE_STALL_S:
+            self._end_unplaced(rt, act, "failed", f"the placement did not move for {PLACE_STALL_S:g} s: "
                                f"{(p.shown or {}).get('state', 'no answer')}; the goal never started")
             return
         if not p.sent:

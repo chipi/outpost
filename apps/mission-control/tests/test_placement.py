@@ -156,10 +156,26 @@ check("a server that stops answering for good fails the run (not refused: the go
 mc, clock, rt, nav = boot()
 nav.answers = [PLACING]
 run = start(mc, start_pose=SP)
-run_for(mc, clock, core.PLACE_TIMEOUT_S + 5.0, until=lambda: mc.get_run(run["id"])["state"] != "queued")
+run_for(mc, clock, core.PLACE_STALL_S + 5.0, until=lambda: mc.get_run(run["id"])["state"] != "queued")
 got = mc.get_run(run["id"])
-check("a placement that never ends fails the run after PLACE_TIMEOUT_S, saying where it was", got["state"] == "failed" and "was not placed within" in got["reason"]
+check("a placement that does not move fails the run after PLACE_STALL_S, saying where it stood", got["state"] == "failed" and "did not move" in got["reason"]
       and "placing" in got["reason"] and rt.active is None, got)
+# the duck's up or place can take 12 restarts of 420 s: the bound is on a stall, never on the total (the referee waits by progress too)
+STEP_POLLS = 250       # polls per host step: about 150 s of the fake clock (a poll is 0.5 to 0.6 s), seven steps over 1000 s, against the old fixed 300 s
+mc, clock, rt, nav = boot()
+nav.answers = [{**PLACING, "progress": {"step": n, "phase": "restarting"}} for n in range(1, 8) for _ in range(STEP_POLLS)] + [PLACED]
+run = start(mc, start_pose=SP)
+run_for(mc, clock, 7 * STEP_POLLS * 0.65 + 60.0, until=lambda: mc.get_run(run["id"])["state"] != "queued")
+got = mc.get_run(run["id"])
+check("a placement whose host steps keep coming is waited for past the old fixed 300 s (1000 s here) and the goal then starts",
+      got["state"] == "running" and got["placement"]["state"] == "placed", got)
+mc, clock, rt, nav = boot()
+nav.answers = [{**PLACING, "progress": {"step": n, "phase": "restarting"}} for n in range(1, 3) for _ in range(STEP_POLLS)] + [{**PLACING, "progress": {"step": 3}}]
+run = start(mc, start_pose=SP)
+run_for(mc, clock, 2 * STEP_POLLS * 0.65 + core.PLACE_STALL_S + 60.0, until=lambda: mc.get_run(run["id"])["state"] != "queued")
+got = mc.get_run(run["id"])
+check("a placement that moved and then stands still fails the run a stall bound after its last step, not after the first", got["state"] == "failed"
+      and "did not move" in got["reason"] and got["placement"]["progress"]["step"] == 3, got)
 mc, clock, rt, nav = boot()
 nav.answers = [{"state": "unheard-of"}]
 run = start(mc, start_pose=SP)

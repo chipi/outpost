@@ -553,7 +553,7 @@ class NavRunner:
                 return end("failed", exc.code, f"{exc.code}: {exc.message}")
             self._calibration_stop()
             self._stop_navigator()
-            st = self.host_service.wait(self.robot_name, PLACE_STALL_S)
+            st = self.host_service.wait(self.robot_name, PLACE_STALL_S, on_status=self._show_progress)
             if st.get("state") != "up":
                 return end("failed", "place_failed", f"place_failed: the host service ended {self.robot_name} {st.get('state')}: {st.get('reason')}; "
                                                       f"the navigator stays stopped until the robot is placed or brought up again")
@@ -573,6 +573,13 @@ class NavRunner:
             end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}")
         finally:
             self.placing = False
+
+    def _show_progress(self, st: dict) -> None:
+        """The host service's progress step into the placement while it places: Mission Control gives a placement up when nothing in it has moved for a stall,
+        and the referee's `placing` alone never moves."""
+        progress = st.get("progress")
+        if progress and self.placing and self.placement and self.placement.get("state") == "placing":
+            self.placement = {**self.placement, "progress": dict(progress)}
 
     def _service_idle(self) -> None:
         """A place the service is still working on (the referee gave up on it) is waited for before another is asked: it would be refused `busy`."""

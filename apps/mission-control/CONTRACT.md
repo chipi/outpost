@@ -177,8 +177,10 @@ the robot is put, not only what the navigator believes:
   for every placement failure, never an HTTP error: the duck's simulator cannot place, so a duck
   goal with a start pose other than its dock's turns `refused` with `cannot_place: ...`. A
   `runner.place` the server refuses or cannot be sent is `refused` too; a server that stops
-  answering for 10 polls in a row, or a placement not done within 300 s, is `failed`. No goal was
-  started in any of them.
+  answering for 10 polls in a row, or a placement that has not moved (its state, or the host service's
+  `progress.step` it carries) for 540 s, is `failed`: a placement is given up when it stands still,
+  not when it takes long (the duck's up or place may take 12 restarts). No goal was started in any
+  of them.
 - A cancel, or a STOP, while the run is `queued` ends it `cancelled` at once; the robot is wherever
   the placement had got to.
 - The run's `placement` (`GET /goal-runs/{id}`, the list, the `goal-run` events) is a copy of the

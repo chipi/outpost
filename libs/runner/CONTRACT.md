@@ -67,7 +67,9 @@ them.
 goal with no `start_pose` never calls it: that goal continues where the robot stands.
 
 `placement` is `{state, pose, truth_pose, reason, code}`; `pose` is the start asked, `reason` and
-`code` are null unless the state is `failed`:
+`code` are null unless the state is `failed`. While `placing` it also carries `progress`, the host
+service's (`phase`, `step`, `try`, `of`): the one thing in it that moves, which Mission Control
+reads to tell a long placement from a stalled one:
 
 | `state` | Meaning |
 | --- | --- |
