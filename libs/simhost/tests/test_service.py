@@ -275,6 +275,14 @@ check("the duck's driver refuses nothing when no start is given (a scene alone r
 dock_job = svc.slots["r1"].job
 for pose in ([0.0, 0.0, 0.0], [0.002, -0.002, 0.0005], [0.0, 0.0, 2 * 3.141592653589793]):
     check(f"the duck's driver takes the dock's own pose {pose} (within the pose tolerance)", drivers.Pollen().refuses_place(dock_job, pose) is None)
+from outpost_host import mujoco as lego_world
+real_tol = dict(lego_world.POSE_TOL)
+lego_world.POSE_TOL["ev3-gate"] = (1.0, 1.0, 1.0)       # the EV3's own tolerance moved: the duck's dock is not the EV3's to judge
+try:
+    check("the duck's dock tolerance is the duck's own (drivers.DOCK_TOL), not the EV3 gate's: widening the EV3's takes no other start",
+          drivers.Pollen().refuses_place(dock_job, [0.5, 0.5, 0.0]) is not None and drivers.DOCK_TOL == (3e-3, 3e-3, 1e-3), drivers.Pollen().refuses_place(dock_job, [0.5, 0.5, 0.0]))
+finally:
+    lego_world.POSE_TOL.update(real_tol)
 nodock = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050"), svc.inst, tmp / "duck")
 check("an entry that names no spawn: a start is refused (the dock is not known to compare with)", "dock" in (drivers.Pollen().refuses_place(nodock, [0.0, 0.0, 0.0]) or ""))
 svc.slots["r1"].state = "down"
@@ -815,6 +823,31 @@ call(surl + "/up", {"robot": "r2", "environment": "mujoco"})
 check("`starting` reports progress too (a driver that reports none has none)", "progress" not in state(surl, "r2") or state(surl, "r2")["progress"]["step"] >= 1, state(surl, "r2"))
 wait(lambda: state(surl, "r2").get("state") == "up")
 ssvc.shutdown()
+
+# a place that fails in the driver (the simulator would not restart): the entry is `failed` with the driver's reason, but what was up is kept (the running record, the
+# referee), so a `down` still takes it down properly; another place is refused not_up, and an up is the way back
+class PlaceFails(FakeDriver):
+    def place(self, job, running, start, scene):
+        self.calls.append(("place", start, scene))
+        raise RuntimeError("the simulator did not restart")
+
+
+pdrv, pref = PlaceFails(), FakeReferee()
+psvc, purl = start(pdrv, pref, entries=[E1])
+call(purl + "/up", {"robot": "r1", "environment": "mujoco"})
+wait(lambda: state(purl).get("state") == "up")
+st, body = call(purl + "/place", {"robot": "r1", "start": [-0.4, 2.3, 1.57]})
+check("a place that fails in the driver is answered 202 placing, as any", st == 202 and body["state"] == "placing", (st, body))
+check("... and the entry is `failed`, with the driver's reason and nothing in flight", wait(lambda: state(purl).get("state") == "failed")
+      and "RuntimeError: the simulator did not restart" in state(purl).get("reason", "") and "op" not in state(purl), state(purl))
+check("... what was up is kept: the referee was not stopped and the running record is there (the addresses still show)",
+      ("stop", "r1") not in pref.calls and psvc.slots["r1"].running is not None and psvc.slots["r1"].referee == "127.0.0.1:3333", (pref.calls, psvc.slots["r1"].referee))
+check("another place is refused not_up (the entry failed)", call(purl + "/place", {"robot": "r1", "start": [0, 0, 0]})[1]["error"]["code"] == "not_up")
+st, body = call(purl + "/down", {"robot": "r1"})
+check("a down takes it down with the kept record: the driver is asked to take down what was up", st == 202 and wait(lambda: state(purl).get("state") == "down")
+      and any(c[0] == "down" and c[1] is not None for c in pdrv.calls), (st, body, pdrv.calls))
+check("... and the referee was stopped by it", ("stop", "r1") in pref.calls, pref.calls)
+psvc.shutdown()
 
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")

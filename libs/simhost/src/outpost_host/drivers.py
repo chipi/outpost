@@ -240,6 +240,7 @@ def _duck_scene(path: Path):
 
 
 STAND_TOL = (0.10, 0.10, 0.05)      # m, m, rad: how far the truth may read from the dock. Measured on 30-odd restarts: x 0.05 m ahead and y within 0.01 m every time (the stand-up's
+DOCK_TOL = (3e-3, 3e-3, 1e-3)       # m, m, rad: how near the dock a start is to be taken for the dock's own (a restart at the dock, not a placement elsewhere); the number the EV3 host's pose tolerance has, which this was borrowed from, now the duck's own
                                     # own settle), yaw 0.02 to 0.29 rad; 0.05 rad moves a goal 1.6 m away by 8 cm, 0.29 by 0.46 m, into the cabinet
 
 
@@ -340,14 +341,14 @@ class Pollen:
 
     def refuses_place(self, job: Job, start) -> str | None:
         """ADR-0040 decision 3: a start other than the dock's is refused. The dock is the entry's `spawn`; the pose a start is compared with it by is the
-        LEGO host's (outpost_host.mujoco.POSE_TOL, ev3's: the sim settles a few mm off where it was set), the yaw modulo a turn."""
+        DOCK_TOL, the yaw modulo a turn."""
         if start is None:
             return None
         dock = job.entry.spawn if job is not None else None
         if dock is None:
             return ("Pollen's simulator cannot place the duck, and the entry for it names no spawn pose to compare the start with: it starts at its dock "
                     "(a scene alone restarts it)")
-        tol = mujoco.POSE_TOL["ev3-gate"]
+        tol = DOCK_TOL
         if all(abs(a - b) <= t for a, b, t in zip(start[:2], dock[:2], tol[:2])) and abs(math.remainder(start[2] - dock[2], math.tau)) <= tol[2]:
             return None
         return (f"Pollen's simulator cannot place the duck away from its dock {[round(v, 3) for v in dock]}: the start {[round(v, 3) for v in start]} "
