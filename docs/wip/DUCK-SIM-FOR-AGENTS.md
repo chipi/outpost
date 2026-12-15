@@ -1,12 +1,12 @@
 # Running the simulated duck from an agent
 
-Pollen's `scripts/duck-sim` (in the host's Pollen checkout, named in its host file:
-`/work/pollen/microduck` on the operator's workstation; pinned at `094d4bb4`,
+Pollen's `scripts/duck-sim` (in the Pollen checkout the installation's `simulators.pollen`
+names: `/work/pollen/microduck` on the operator's workstation; pinned at `094d4bb4`,
 `robots/duck/sim/pollen-pins.json`) is written for a person at a terminal. Driven by an agent or a
 script, from a process with no terminal, two of its habits change meaning. This page is how
-robotics-lab runs it unattended: the challenge runner (`lab-challenge`), the evaluation, the
-explorers and the probes all go through the host's reset, `simhost.reset` (`libs/simhost`,
-RFC-0021).
+robotics-lab runs it unattended: the host service (`outpost-host`, `libs/simhost`, ADR-0040
+decision 11) starts and stops it for every caller, the challenge runner, the evaluation, the
+explorers and the probes included.
 
 ## Why: the sudo lockout (2026-11-16)
 
@@ -28,8 +28,8 @@ counted. Only `down_containers` locks. It still broke the rule below: every rese
 sudo in the journal (24 on 2026-12-10, from the S6 and step-11 runs). A second patch,
 [`duck-sim-sudo-free-ether.patch`](https://github.com/chipi/robotics-lab/blob/main/robots/duck/sim/patches/duck-sim-sudo-free-ether.patch),
 asks `systemctl is-active duck-ether` without sudo first; with no such unit (the plain mode) sudo
-is never reached. `simhost.duck_sim()` refuses a `duck-sim` without it, and `scripts/host-setup`
-applies it.
+is never reached. `outpost_host.simulator.duck_sim()` refuses a `duck-sim` without it, and
+`scripts/host-setup` applies it.
 
 ## The rule
 
@@ -40,6 +40,24 @@ means:
 - Never `boot`, `rootfs` or `shell`. These need sudo by design (`systemd-nspawn`, mounts) and
   are a person's commands.
 
+## Bringing the duck up
+
+The duck is brought up and taken down through the host service, never by running `duck-sim`
+yourself. Under the lock (next section), with an installation that has an `environments` entry for
+the duck in `pollen` and `simulators.pollen` (a scratch one, never the operator's):
+
+```bash
+outpost-host serve --bind 127.0.0.1:<port>                       # a service of your own, on a port of your own
+outpost-host up duck pollen --service http://127.0.0.1:<port>    # duck-sim, mapd, lab-gate, the referee
+outpost-host status --service http://127.0.0.1:<port>
+outpost-host down duck --service http://127.0.0.1:<port>
+```
+
+The service gives the entry a state folder under the installation's `state` and a free body port,
+so it never touches the operator's `~/.cache/duck-sim` or port 7801. The `sim-run` skill
+(`.claude/skills/sim-run`) has the preflight and the whole sequence; `make sim-duck` and the other
+`sim-*` targets bring up their own stack.
+
 ## The patch (a local change, not sent upstream)
 
 [`robots/duck/sim/patches/duck-sim-sudo-free-down.patch`](https://github.com/chipi/robotics-lab/blob/main/robots/duck/sim/patches/duck-sim-sudo-free-down.patch)
@@ -48,7 +66,7 @@ drops `sudo` from the `is-active` check. Asking whether a unit runs needs no roo
 a person as before. On this machine no `duck-*` unit exists, so they are never reached.
 
 ```bash
-cd /path/to/pollen/microduck     # the host file's `pollen.microduck` (`simhost show`); scripts/host-setup applies the patch itself
+cd /path/to/pollen/microduck     # the installation's `simulators.pollen.microduck`; scripts/host-setup applies the patch itself
 git apply /path/to/robotics-lab/robots/duck/sim/patches/duck-sim-sudo-free-down.patch          # apply
 git apply --reverse --check /path/to/robotics-lab/robots/duck/sim/patches/duck-sim-sudo-free-down.patch && echo applied
 ```
@@ -58,38 +76,40 @@ Re-apply it after any update or reset of the Pollen checkout. The operator decid
 
 ## The guards
 
-- **`simhost.duck_sim()`** refuses to run a `duck-sim` that still has the sudo check, and names
-  the patch. Every runner fails at its first reset instead of locking the user out.
-  `robots/duck/tests/test_simhost.py` checks it both ways.
-- **`robots/duck/sim/probes/sudo_free_down.py`** runs one real `down` through `simhost.down` and
-  fails if the user's faillock tally was written during it. It also prints the tally's records (time,
-  service or terminal), which is how a lockout is read without root. Run it with no simulator
-  in use: it stops the simulator.
+- **`outpost_host.simulator.duck_sim()`** refuses to run a `duck-sim` that still has the sudo
+  check, and names the patch. Every runner fails at its first reset instead of locking the user
+  out. `robots/duck/tests/test_simhost.py` checks it both ways.
+- **`robots/duck/sim/probes/sudo_free_down.py`** runs one real `down` through
+  `outpost_host.down` and fails if the user's faillock tally was written during it. It also
+  prints the tally's records (time, service or terminal), which is how a lockout is read without
+  root. Run it with no simulator in use: it stops the simulator.
 
-## One simulator job at a time: `scripts/sim-lock`
+## One simulator job at a time: `outpost-host lock`
 
 The simulator is one process set on fixed ports, reset by every run; two jobs at once corrupt each
 other. Every simulator target (`make sim-duck`, `sim-nxt`, `sim-gate-scenarios`, `sim-deployed`) runs
-under `scripts/sim-lock`, an exclusive `fcntl.flock` on one file, so a person and every agent take
-the same lock without being told to.
+under `outpost-host lock`, an exclusive `fcntl.flock` on one file, so a person and every agent take
+the same lock without being told to. (Until W3, 2026-12-13, this was `scripts/sim-lock` and
+`ROBOTICS_LAB_SIM_LOCK*`; both are gone.)
 
-- The file is `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`, or the one `ROBOTICS_LAB_SIM_LOCK`
-  names. Every job on a machine must resolve to the same file: set the variable in the shell
-  profile or the session's environment if the default differs.
+- The file is `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock` (it kept its name), or the one
+  `OUTPOST_SIM_LOCK` names. Every job on a machine must resolve to the same file: set the variable
+  in the shell profile or the session's environment if the default differs.
 - A job that finds the lock held says who holds it (the holder's pid and command) and waits up to
-  7200 s (`--timeout`, or `ROBOTICS_LAB_SIM_LOCK_TIMEOUT`); then it exits 75 without running.
+  7200 s (`--timeout`, or `OUTPOST_SIM_LOCK_TIMEOUT`); then it exits 75 without running.
   With nobody holding the lock it runs at once, and the command's exit status, output and signals
   are its own.
-- Any other command: `scripts/sim-lock -- <command>`. `scripts/sim-lock --path` prints the file.
-- Nested use is safe: a recipe under `sim-lock` that starts `sim-lock` again does not wait for
-  itself (`ROBOTICS_LAB_SIM_LOCK_HELD`).
+- Any other command: `outpost-host lock -- <command>`. `outpost-host lock --path` prints the file.
+- Nested use is safe: a recipe under the lock that takes it again does not wait for itself
+  (`OUTPOST_SIM_LOCK_HELD`).
 - The same lock is what `flock -w 7200 <file> <command>` takes, so an old-style job and a new one
   exclude each other. But do not wrap a `make sim-*` target in `flock(1)` on the same file: the
-  target's own `sim-lock` cannot see that holder and waits for it. Run the target directly (it
-  takes the lock itself), or with `ROBOTICS_LAB_SIM_LOCK_HELD=<the file>` set under an outer
+  target's own `outpost-host lock` cannot see that holder and waits for it. Run the target directly
+  (it takes the lock itself), or with `OUTPOST_SIM_LOCK_HELD=<the file>` set under an outer
   `flock`.
-- Not covered: a job that runs the simulator by other means (`uv run lab-challenge`, a probe
-  script, `simhost reset`) is under the lock only if it is started as `scripts/sim-lock -- ...`.
+- The host service takes the lock itself for an `up`, a `place` and a `down`. Not covered: a job
+  that runs the simulator by other means (a probe script, a hand-run `duck-sim`) is under the lock
+  only if it is started as `outpost-host lock -- ...`.
 
 ## When sudo says "Sorry, try again"
 
