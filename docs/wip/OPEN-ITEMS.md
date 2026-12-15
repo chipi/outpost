@@ -463,19 +463,37 @@ Done 2026-12-15 (0daa7c81), the operator's go of 2026-12-13.
   17 and 19, `sim-core-goals` 20 and 20, `sim-duck` 86, all EXIT 0; the duck's runs need
   `OUTPOST_POLLEN_DIR=/work/pollen` set in the shell.
 
-### W9. Process
+### ~~W9. Process~~ (done 2026-12-15)
 
-- A check that no new environment variable or package carries the old names (`ROBOTICS_LAB_`,
-  `lab`): two new ones slipped in after B1 (`ROBOTICS_LAB_POLLEN_DIR`, `ROBOTICS_LAB_SCRATCH`, both
-  renamed `OUTPOST_*`).
-- `docs/wip/DUCK-SIM-FOR-AGENTS.md`, which the sim-run skill cites for its rule, still describes
-  `scripts/sim-lock` and `ROBOTICS_LAB_SIM_LOCK*`, retired in W3: brought up to date.
-- A pre-commit check that runs the Markdown lint on staged files, so a commit with lint failing
-  cannot be made.
-- A guard in the simulator start path that refuses the operator's default state folder and port
-  unless named, so a test or a baseline cannot stop the operator's simulator.
-- The implementer brief template gains the no-`pkill` rule and "a check is never rewritten to
-  expect broken behaviour".
+- ~~A check that no new environment variable or package carries the old names~~ (e1e7c388):
+  `scripts/check_names.py`, in `make check-boundaries`, with a self-test that plants each name. It
+  fails on `ROBOTICS_LAB_*`, `NXT_LAB_*`, `MINIVIEW_*`, a package, module, import or entry-point
+  group named with `lab`, a robot's name or `lab` in a command, a Make target or a Make variable,
+  a robot-named package outside `robots/`, and an `nxt-lab-*` tag. Not read: `docs/history`,
+  `docs/wip`, dated ADR and RFC text, `site/`, JSON and recorded runs. Its allowlist holds what B2
+  renames (`NXT_LAB_DATA`, `robotics_lab.robots`, the `nxt-lab-nbc` tag, the `lab-*`, `duck-*` and
+  `nxt-web` commands, the Make targets and variables named for a robot) and two retirement notes;
+  an entry that matches nothing fails, so each B2 rename must delete its entries.
+- ~~`docs/wip/DUCK-SIM-FOR-AGENTS.md` brought up to date~~ (0c0677f7): `outpost-host lock`,
+  `OUTPOST_SIM_LOCK*`, the duck brought up through the host service; the rule and the lockout
+  history kept.
+- ~~A pre-commit check~~ (01324085): `scripts/pre-commit` runs the Markdown lint and the names
+  guard on what is staged; `make install-hooks` installs it. **Not installed on this machine:**
+  the coordinator runs `make install-hooks` after review.
+- ~~A guard in the simulator start path~~ (8d7f6108): `outpost_host.simulator.reset` and `down`
+  refuse duck-sim's default state folder `~/.cache/duck-sim`, its default body port 7801 and a
+  host with no port, unless `operators_own=True`; the LEGO gates' reset refuses a gate, truth or
+  page port another live process holds, before anything is stopped. The host service always gives
+  an entry a folder of its own and free ports, so it never meets either.
+- ~~The implementer brief template gains the no-`pkill` rule and "a check is never rewritten to
+  expect broken behaviour"~~: covered, no new file. The global operator rules already forbid
+  `pkill`/`killall` (section 2, the `process-hygiene` skill) and suppressing a new symptom with an
+  old workaround (rule 0.7), and the guards above now fail a name, a Markdown line and a default
+  simulator that the rules only asked agents to avoid.
+- **Check:** `make ci-fast` EXIT 0 (264 passes, as before; the new tests are in existing files and
+  in `test_check_names.py` and `test_pre_commit.py`, run by `check-boundaries`),
+  `check-boundaries` EXIT 0, `docs-validate` EXIT 0, `test-core-path` duck on pollen (19) and
+  nxt-shooterbot on mujoco (17), both EXIT 0.
 
 ### W10. This machine and production (each with the operator's go)
 
