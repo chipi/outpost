@@ -147,7 +147,9 @@ class GoalWatch:
         """The navigator's connections to the truth, counted (ADR-0022). With --no-truth the truth is not read, but the address the host had is still known, and a
         navigator that reaches it is still seen."""
         address = outpost_host.truth_address(self.runner.host) or getattr(self.runner, "truth_known", None)
-        n = truth_connections(self.runner.proc.pid, address) if address else None
+        routes = [a for a in (address, ("127.0.0.1", self.runner.listen_port) if self.runner.listen_port else None) if a]     # `runner.truth` is open on loopback: the referee's own port too
+        counts = [n for n in (truth_connections(self.runner.proc.pid, a) for a in routes) if n is not None]
+        n = sum(counts) if counts else None
         if n is not None:
             self.route["checks"] += 1
             self.route["max"] = max(self.route["max"] or 0, n)
@@ -268,6 +270,7 @@ class NavRunner:
     placing = False             # True while the navigator is stopped for a restart of the simulator (runner.place): its methods answer {error: placing}
     placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
     host_service: HostService | None = None
+    listen_port: int | None = None      # the referee's own TCP port (set by the server that answers on it): the navigator may not connect to it either
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "lab-nav-server",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
@@ -816,6 +819,7 @@ def main() -> None:
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
                        controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
+    runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)
     say(f"{args.listen}, the navigator API pid {runner.proc.pid}, robot "
         f"{runner.robot_socket}, camera {runner.camera.path if runner.camera else 'none (no truth)'}, runs in {args.data}")

@@ -57,7 +57,7 @@ own = tmp / "own.json"
 own.write_text(json.dumps(profile))
 fake = types.SimpleNamespace(NAME="rover", PAYLOAD=["/bin/false"], NAVIGATOR_API=["rover-nav"], SIM=tmp, PROFILE=own)
 
-made = {"popen": [], "api": [], "connections": [], "host": [], "stopped": [], "status": []}
+made = {"popen": [], "api": [], "connections": [], "addresses": [], "host": [], "stopped": [], "status": []}
 
 
 class Proc:
@@ -129,9 +129,14 @@ def copy(src, dst, key, truth, run=None):
     return types.SimpleNamespace(truth=truth, run=run, finish=copy_finish, pump=lambda: None, stats=lambda: {}, truth_ended=lambda ns: None)
 
 
+REFEREE_PORT = 4321
+HELD = {}       # port -> how many connections the navigator holds to it
+
+
 def connections(pid, address):
     made["connections"].append(pid)
-    return 0
+    made["addresses"].append(address)
+    return HELD.get(address[1], 0)
 
 
 def api(self, method, params=None):
@@ -273,6 +278,19 @@ try:
         g._sample(types.SimpleNamespace(wall_ns=1, pose=(0, 0, 0), z=0.0, quat=(1, 0, 0, 0), sim_time=None))
     check("truth_connections still counts the navigator's process only, the new one (the referee's own truth read is not counted)",
           made["connections"] == [made["popen"][1].pid], made["connections"])
+    # runner.truth is open on loopback: a navigator that asked the referee's own port for the truth is the same route as one on the truth port, and is counted
+    r.listen_port = REFEREE_PORT
+    made["addresses"].clear()
+    if g is not None:
+        g._sample(types.SimpleNamespace(wall_ns=1, pose=(0, 0, 0), z=0.0, quat=(1, 0, 0, 0), sim_time=None))
+        g._sample(types.SimpleNamespace(wall_ns=1, pose=(0, 0, 0), z=0.0, quat=(1, 0, 0, 0), sim_time=None))
+        check("the navigator's connections to the referee's own port are counted with its connections to the truth", REFEREE_PORT in [a[1] for a in made["addresses"]]
+              and {a[1] for a in made["addresses"]} >= {REFEREE_PORT, 7000}, made["addresses"])
+        HELD[REFEREE_PORT] = 1
+        g._sample(types.SimpleNamespace(wall_ns=1, pose=(0, 0, 0), z=0.0, quat=(1, 0, 0, 0), sim_time=None))
+        check("... and one held there shows in runner.status's truth_connections max", g.route["max"] == 1, g.route)
+        HELD.clear()
+    r.listen_port = None
     check("while a goal runs, runner.status says last_goal is running (what the host service reads to refuse a place)",
           status(r)["last_goal"]["state"] == "running", status(r)["last_goal"])
     refused = r.call("runner.place", {"start_pose": START})
