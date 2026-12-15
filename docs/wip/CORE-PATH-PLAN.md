@@ -578,7 +578,7 @@ carries no robot's name or "lab". The distribution is `nxt-web`.
 
 **Left by name, for B2 (commands and variables):** the `nxt-web` command and folder, the Docker
 image tag `nxt-lab-nbc` (`scripts/nxc.sh`) and `NXT_LAB_DATA`. The two profiles' "measured" texts
-still say `nxt_lab.world` (they feed the checksum; W8 corrects them with a new profile version),
+said `nxt_lab.world` (they fed the checksum; W8 corrected them with a new profile version, 0daa7c81),
 and `libs/runfile`'s NXT adapter reads `nxt_lab.run` from the metadata of runs already recorded
 (history, not changed).
 

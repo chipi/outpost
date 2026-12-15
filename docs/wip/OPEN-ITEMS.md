@@ -426,16 +426,42 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
 
 ### W8. Values and text
 
-- Battery limits into the profiles, and the stale "why" texts corrected, as a new profile version
-  per robot (the checksums move; the operator's go).
-- The NXT's and the EV3's profile "measured" texts still name `nxt_lab.world` (the package is
-  gone; the texts feed the checksum), corrected in the same new version.
-- `libs/legoconnect`'s `settings.py` and the connector's `robot_file` still read robot-file speeds:
-  they read the profile instead (rule 1).
+Done 2026-12-15 (0daa7c81), the operator's go of 2026-12-13.
+
+- ~~Battery limits into the profiles, and the stale "why" texts corrected, as a new profile version
+  per robot~~ (`battery.empty_mv` 6000 and `full_mv` 8400 in `nxt-shooterbot`, `ev3-base` and
+  `ev3-track3r`, moved unchanged from `lego.py`'s constants, which are gone; the schema gained the
+  block). Texts changed: the NXT 4 (locomotion `measured` and `why`, the ultrasonic's `measured`,
+  the evaluator's `why`), the EV3 base 5 (the same, and the two simulator texts naming
+  `--sim-mujoco`), the duck 5 and its `calibration/sim.json` 2 (modules that moved or are gone). The
+  Track3r and the Spike3r named nothing stale. Checksums, old to new:
+  - `nxt-shooterbot` f64df2ff... to 3b3fdbb2...
+  - `ev3-base` edf575c1... to 661a735a...
+  - `ev3-track3r` 19b04634... to affbeb79...
+  - `duck` df887b05... to a1feef6e...
+  - `ev3-spike3r` 3ac82a04..., unchanged.
+  The schema version stays 3 (the reader reads one); the old files are in git, and a version store
+  keeps its old versions, so runs that name an old checksum stay readable. One run on each of the
+  NXT, the EV3 base and the duck records the new checksum in its `runner.json`.
+- ~~The NXT's and the EV3's "measured" texts naming `nxt_lab.world`~~ (the same commit).
+- ~~`libs/legoconnect`'s `settings.py` and the connector's `robot_file`~~: `settings.load` takes the
+  profile and the geometry only; `--robot-file`, `--full-speed-mps` and `--full-turn-rps` are gone
+  from `lego-connect`, and so is the host file's `connector.robot_file` (it would have done
+  nothing). A guard (`libs/legoconnect/tests/test_profile_only.py`) fails on a robot-file option,
+  a speed read from an adapter block, or a battery constant or literal in the LEGO path; a second
+  test (`libs/runfile/tests/test_profile_texts.py`) fails on a removed name or a cited repo path
+  that does not exist in any profile or calibration text.
 - The Track3r's profile declares no speed, so its Mission Control adapter is refused. Its speeds are
   a real measurement (RFC-0044, phase E); until then it stays refused, which is correct, and this
   item records why.
-- **Check:** the profile tests; the runs record the new versions.
+- **Not done, left by name:** `footprint.overhead_clear_m` for the NXT and the EV3 (the evaluator
+  still uses `footprint.height_m`; a value is a decision, not a text); the odometry geometry flags
+  (`--odom-sprocket-diameter-m`, `--odom-track-width-m`) are still the caller's (RFC-0044 P3); a
+  robot with no profile has no battery percent now (it had the generic span).
+- **Check:** `make ci-fast` EXIT 0 (264 passes, 262 before, plus the two new tests), `test-control`,
+  `test-control-page`, `check-boundaries` EXIT 0, `sim-nxt` 53, `sim-ev3` 33, `test-core-path` 17,
+  17 and 19, `sim-core-goals` 20 and 20, `sim-duck` 86, all EXIT 0; the duck's runs need
+  `OUTPOST_POLLEN_DIR=/work/pollen` set in the shell.
 
 ### W9. Process
 
@@ -464,7 +490,7 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
 ### The operator's decisions (2026-12-13)
 
 - W3: the host file is retired, the operator's copied first.
-- W8: battery limits and corrected texts as a new profile version per robot.
+- ~~W8: battery limits and corrected texts as a new profile version per robot.~~ (0daa7c81)
 - W7: the duck's tests run nightly on this machine; the MuJoCo ones join GitHub CI.
 - W10: pids 3421410 and 2872985 stopped (done 2026-12-13, both confirmed gone).
 
