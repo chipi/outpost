@@ -118,6 +118,22 @@ belongs. When an item is closed, strike it with the commit that closed it.
 **Values and text:**
 
 - Battery limits are generic constants in code: the profiles have none (rule 1, for phase E).
+- **Phase E (RFC-0044), the LEGO prior map's cell:** challenges 24, 25 and 28 are refused "no
+  path on the map" on a gap the continuous test at `lethal_m` passes. Seeds 1 to 30: the
+  continuous test passes NXT 24: 23, 25: 30, 28: 30 (EV3 20, 30, 30); the planner on the
+  profile's 0.05 m cell NXT 0, 24, 15 (EV3 0, 24, 17); on a 0.025 m cell NXT 0, 30, 27 (EV3 0,
+  30, 12; EV3 28 is lower than at 0.05 and not traced). The scene's grid marks every cell a wall
+  overlaps and the ring is measured from the cell's edge, so a 0.31 m doorway reads 0.25 m. The
+  cell is a profile value (`localisation.grid_res_m`) and the overlap rule is RFC-0040's: neither
+  changed. Challenge 24 is also narrower than two lethal rings in 7 (NXT) and 10 (EV3) of 30
+  seeds. The kept refused run: `w7-keep/lego-nxt-shooterbot/out/24/ch24-s1`.
+- **Phase E (RFC-0044), the camera's near range:** it is a profile value the profile does not
+  have. The navigator's forgetting rule (`FORGET_MIN_M` 0.3 m, `semantic_map.py`) assumes the
+  camera sees anything from 0.3 m; in the full `sim-duck` run `fullb-3` it forgot
+  `red_cylinder_1` (gone after 8 looks) from 1.1 to 1.6 m with zero sightings of it in that run,
+  while 22 sightings in the explore run were from 1.76 to 2.83 m. The inventory then listed 18 of
+  the site's 19 confirmed objects. The fix waits for that value (the operator, 2026-12-15);
+  `FORGET_MIN_M` is not changed.
 - Profile "why" texts still name `labrunner`, `duck_lab` and say a robot file's speeds win. They
   feed the profile checksum, so they stay until a profile version changes them.
 - The referee waits up to 2640 s for a placement, to cover the duck driver's worst case (six
@@ -352,6 +368,36 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
   is the navigator's forgetting rule and the camera's near range is a robot value (the
   operator's). So the full `sim-duck` is **not reliable**: two causes seen, one the simulator's
   stall (run 4), one this forgetting; the "trapped" inventory is not read.
+  **Traced 2026-12-15 (the operator: trace now, values to phase E).**
+  - **The trapped inventory is ours** (`t1-2.dir`, `make sim-duck ARGS="--only explore,inventory"`,
+    the second run of two). Leg 2 started a tight pivot at room 0.168 m (the one allowed per spot):
+    from heading -1.92 rad toward a path leaving at +1.74 the short way is clockwise, which
+    swept the nose across the wall at bearing -2.54; the pivot creeps the way the duck faces, so
+    it ended 0.142 m from the wall facing it (the sensor read 84 to 106 mm). Then every later turn
+    was refused (room under `tight_pivot_m` 0.15), creep and arc need a clear sensor, the duck
+    does not walk backwards (`duck_walk.py`), the three stand recoveries moved 0.0 m, and six
+    refusals in 4 s ended the run `trapped`. The wall is real (the apartment's `wB_s`); the
+    doorway beyond it is real.
+  - **The fix:** a tight pivot turns the way that does not sweep the nose across the nearest
+    remembered obstacle (`pivot.turn_away_sign`, `FollowState.avoid_bearing` and `turn_dir`, set
+    by the navigator in the tight branch, used by the duck's `drive`). No threshold, no retry,
+    no profile value. Failing first: `test_pivot.py` (the sign), `test_pivot_rest.py` (the drive,
+    and a leg: it turns +1.2 with the fix and -1.2 without, run both ways).
+  - **Before and after, the duck** (same machine, load sampled each second): challenges 1 to 5,
+    seeds 1 and 2: 9 of 10 after (challenge 3 seed 1: the 3.4 s guardrail) against 10 of 10
+    before; three explore plus inventory runs each side: after 1 clean, 2 failed by the
+    guardrail; before 2 clean, 1 failed by the guardrail (robotd 41 Hz). Every failure on both
+    sides is a stall, none is a navigator decision; the trap did not recur in either side's
+    runs, so these runs do not show the fix working, only not hurting.
+  - **The stalls are the machine's** (item 3): the independent sampler (`top` each 1.25 s, in
+    `w7-keep/ab2-*.load`) slipped to 2.2 to 4.0 s in 8 of the 9 stalls of 1.5 s or more that the
+    truth sampler logged (1.7 to 2.6 s): the whole machine stopped, not the simulator or us. CPU
+    was not the cause (32 cores, load 5 to 9, 79 GB free); for 8 of the 11 stalls of 1 s or more
+    a `btrfs` process at 50 to 96 percent, in disk wait, was within 3 s, with the kernel's
+    `kcryptd` and btrfs flush workers busy, on a btrfs-on-dm-crypt volume where the sim's working
+    folder is (the other 3, on the before side, had none: a stall with no cause shown). The
+    earlier body-server stall of 6.5 s was in a run with no sampler: not measured. Pollen is
+    not patched, nothing else changed.
 
 ### W8. Values and text
 

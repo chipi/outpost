@@ -1530,6 +1530,7 @@ class Navigator:
             nearest_drop = min((math.dist(pose[:2], d) for d in self.drops + self.edges), default=math.inf)
             room = clearance(costs, pose[:2], max(self.pivot_obstacle_m, self.loco.slow_clearance_m))
             pivot_ok = self.locomotion.can_pivot(room, pose[:2], self.drops, self.edges)
+            st.avoid_bearing = None
             tw, done = step(path, pose, now, st, self.loco, self.locomotion, near=near, pivot_ok=pivot_ok,
                             close=room < self.loco.slow_clearance_m)
             self.sense = {"room_m": round(room, 3), "turning": int(st.turning)}
@@ -1580,6 +1581,10 @@ class Navigator:
                     self.locomotion.tight_pivot_ok(room, pose[:2], self.drops, self.edges, now):
                 # Nav2's spin recovery with a collision check, by the tick: in a squeeze (exploration
                 # trial 7, wedged by a cabinet) pivot anyway while the room stays above TIGHT_PIVOT_M.
+                # a pivot creeps the way the robot faces: not through the nearest wall (the duck's trapped inventory, 2026-12-15)
+                wall = min((q for q in self.blocked if math.dist(q, pose[:2]) <= max(self.pivot_obstacle_m, self.loco.slow_clearance_m)),
+                           key=lambda q: math.dist(q, pose[:2]), default=None)
+                st.avoid_bearing = math.atan2(wall[1] - pose[1], wall[0] - pose[0]) if wall else None
                 tw, done = step(path, pose, now, st, self.loco, self.locomotion, near=near, pivot_ok=True,
                                 close=room < self.loco.slow_clearance_m)
                 fw, tw = tw, self._control(tw)

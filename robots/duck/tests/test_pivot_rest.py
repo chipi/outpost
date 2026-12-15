@@ -204,6 +204,17 @@ check("... a restart once the kick is over and the turn has not moved: exactly k
 st = FollowState(turning=True, turn_started=5.0, check_t=9.0, check_yaw=math.pi - 0.01)
 drive(1.0, now=10.0, st=st, yaw=-math.pi + 0.01)
 check("... the gain is the wrapped difference: 0.02 rad across +-pi is a small gain (restart), not 6.26", st.turn_started == 10.0, st)
+st = FollowState(avoid_bearing=-2.54)
+tw = drive(-2.62, yaw=-1.92, st=st)
+check("a tight pivot with the nearest obstacle in the short (clockwise) arc turns the other way: the kick counter-clockwise, the way held",
+      tw == Twist(0.0, KICK) and st.turn_dir == 1.0, (st, tw))
+st.avoid_bearing = None
+tw = drive(-3.0, yaw=-2.3, now=10.5, st=st)
+check("... the way is held for the turn (the error crosses pi as it goes), until the turn ends", tw.vyaw > 0 and st.turn_dir == 1.0, (st, tw))
+st = FollowState(turning=True, turn_started=9.0, turn_dir=1.0, avoid_bearing=-2.54)
+drive(DONE, now=10.0, st=st)
+check("... a finished turn clears the way", not st.turning and st.turn_dir == 0.0, st)
+check("no obstacle named: the short way as before", drive(-2.62, yaw=-1.92, st=FollowState()) == Twist(0.0, -KICK))
 tw = drive(math.radians(120), pivot_ok=False, st=FollowState())
 check("no room to pivot: an arc at the slowest walk (0.2 m/s) at the fastest turn (1.0 rad/s), in the error's sign",
       tw == Twist(0.2, 1.0) and drive(-math.radians(120), pivot_ok=False, st=FollowState()) == Twist(0.2, -1.0), tw)
@@ -306,6 +317,13 @@ check("0.16 m of room (over the tight 0.15, under the usual 0.17), no clear floo
       and tp[0]["decision"] == {"rule": "tight_pivot", "reason": "no clear floor for an arc; pivoting while the room lasts",
                                 "values": {"room_m": 0.16, "min_room_m": 0.15, "nearest_drop_m": math.inf, "drop_clear_m": 0.3,
                                            "edge_clear_m": 0.26, "nearest_mm": 600, "arc_clear_mm": 300}}, (out, sent(nav)[:3], tp))
+# the duck's trapped inventory (2026-12-15): a tight pivot whose short way sweeps the nose across the nearest wall ends facing it
+nav = navigator(nearest_mm=600)
+side = [(0.155 * math.cos(a_), 0.155 * math.sin(a_)) for a_ in (-0.9, -0.75, -0.62, -0.5, -0.4)]
+nav._remember([(x, y / 100) for x in (0.16, 0.30) for y in range(-30, 31, 3)] + side, (1.0, 2.5, 0.0))
+out = nav.go_to((1.0 + 0.6 * math.cos(-2.6), 2.5 + 0.6 * math.sin(-2.6)), 0.5)
+check("a tight pivot to a goal behind and to the right, a wall front right: it turns the other way (counter-clockwise), not through the wall",
+      len(events(nav, "tight_pivot")) == 1 and sent(nav)[:3] == [(0.0, 1.2)] * 3, (out, sent(nav)[:3], events(nav, "tight_pivot")[:1]))
 check("... one spot, kept across the ticks of that pivot (the gap is under 0.5 s)", len(nav.locomotion.tight_spots) == 1 and len(sent(nav)) > 3, nav.locomotion.tight_spots)
 check("... and the pivot is not refused at the end of the leg", events(nav, "refused") == [])
 

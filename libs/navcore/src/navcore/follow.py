@@ -30,6 +30,8 @@ class FollowState:
     check_t: float | None = None     # pivot progress check: when, and the yaw then
     check_yaw: float = 0.0
     steering: bool = False           # a heading correction is going on (the walk's deadband: it starts past the band, ends inside half of it)
+    avoid_bearing: float | None = None   # the nearest obstacle's absolute bearing while a tight pivot is allowed: a plugin turns away from it
+    turn_dir: float = 0.0            # the way this turn goes (+1 counter-clockwise, -1 clockwise), chosen when it starts, 0 when it is not chosen
     log: list = field(default_factory=list)
 
 

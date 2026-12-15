@@ -63,7 +63,7 @@ class DuckWalk:
         slowest speed when the turn is hard (slow_yaw_rad_s) and an obstacle is near (RFC-0012's caution pace)."""
         loco = self.loco
         if st.turning and abs(err) <= math.radians(loco.pivot_done_deg):
-            st.turning, st.turn_started = False, None
+            st.turning, st.turn_started, st.turn_dir = False, None, 0.0
         elif not st.turning and abs(err) > math.radians(loco.pivot_first_deg):
             st.turning, st.turn_started, st.check_t = True, now, None
 
@@ -75,7 +75,10 @@ class DuckWalk:
                     st.turn_started = now
                 st.check_t, st.check_yaw = now, yaw
             kicking = now - st.turn_started < loco.kick_s
-            return Twist(0.0 if kicking else self.pivot_vx, math.copysign(loco.kick_rad_s if kicking else loco.hold_rad_s, err))
+            if not st.turn_dir and st.avoid_bearing is not None:
+                st.turn_dir = pivot.turn_away_sign(yaw, err, st.avoid_bearing)
+            return Twist(0.0 if kicking else self.pivot_vx,
+                         math.copysign(loco.kick_rad_s if kicking else loco.hold_rad_s, st.turn_dir or err))
         vyaw = max(-loco.yaw_max_rad_s, min(loco.yaw_max_rad_s, loco.yaw_gain * err))
         if self.deadband and not close:
             # not in a squeeze: no turn while the heading is within the band, a correction once past it (K1: a turn commanded while the

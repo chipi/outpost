@@ -19,6 +19,20 @@ def can_pivot(room_m: float, xy: tuple, drops: list, edges: list, obstacle_m: fl
     return room_m >= obstacle_m and clear_of_drops(xy, drops, edges, drop_m, edge_m)
 
 
+def turn_away_sign(yaw: float, err: float, obstacle_bearing: float | None) -> float:
+    """The way to turn on the spot, +1 counter-clockwise and -1 clockwise, for a heading error `err` (the short way's sign) when an
+    obstacle lies at `obstacle_bearing` (absolute): the short way unless its arc sweeps the nose across the obstacle, then the other
+    way (a pivot creeps the way the robot faces, so a turn through the nearest wall ends facing it: the duck's trapped inventory,
+    2026-12-15). Exactly one of the two arcs holds the obstacle."""
+    short = 1.0 if err >= 0 else -1.0
+    if obstacle_bearing is None:
+        return short
+    full = 2 * math.pi
+    o, d = (obstacle_bearing - yaw) % full, err % full
+    sweeps = 0.0 < o < d if short > 0 else o > d      # an obstacle dead ahead is left either way, and a tie keeps the short way
+    return -short if sweeps else short
+
+
 def spot_allowed(spots: list, xy: tuple, now: float, spot_m: float, gap_s: float) -> bool:
     """One tight pivot per spot (the operator, 2026-11-18): a turn on the spot creeps 3-4 cm the odometry does not see, so the
     belief's room is no longer the room after one (b7 r2: four tight pivots beside lm_office took it from 0.206 to 0.034 m while it

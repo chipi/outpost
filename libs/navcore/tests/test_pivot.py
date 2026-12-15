@@ -74,5 +74,20 @@ check("exactly on the inner limit (90) refuses, on one degree short of it is cle
 check("exactly on the outer limit (90, a left turn, the hazard on the right) refuses, one degree short is clear",
       not arc(hazards=[(0.0, -0.3)], outer=90.0) and arc(hazards=[(0.0, -0.3)], outer=89.0))
 
+# the way a tight pivot turns: the arc of the turn must not sweep the nose across the nearest obstacle (the duck's trapped inventory,
+# 2026-12-15: facing -1.92 rad, target bearing +1.74, a wall at bearing -2.54: the short way, clockwise, ended facing the wall)
+away = lambda yaw, err, obstacle: pivot.turn_away_sign(yaw, err, obstacle)      # noqa: E731
+check("the short way would sweep the obstacle: turn the other way (the trapped duck's numbers: counter-clockwise)",
+      away(-1.92, math.atan2(math.sin(1.74 + 1.92), math.cos(1.74 + 1.92)), -2.54) == 1.0)
+check("the short way is clear of the obstacle: it is taken (the error's sign)",
+      away(0.0, 1.0, -2.0) == 1.0 and away(0.0, -1.0, 2.0) == -1.0)
+check("an obstacle behind the turn's end, not in its arc: the short way stays",
+      away(0.0, 1.0, 2.0) == 1.0 and away(0.0, -1.0, -2.0) == -1.0)
+check("an obstacle inside a counter-clockwise arc sends it clockwise, inside a clockwise arc counter-clockwise",
+      away(0.0, 2.0, 1.0) == -1.0 and away(0.0, -2.0, -1.0) == 1.0)
+check("an obstacle dead ahead (bearing 0) is left either way: the short way; a hair to one side turns from it",
+      away(0.0, math.pi, 0.0) == 1.0 and away(0.0, 1.0, 0.02) == -1.0 and away(0.0, -1.0, -0.02) == 1.0)
+check("no obstacle (None): the error's sign", away(0.0, 1.0, None) == 1.0 and away(0.0, -1.0, None) == -1.0)
+
 print("PIVOT PASS" if not failures else "PIVOT FAIL " + ", ".join(failures))
 sys.exit(1 if failures else 0)
