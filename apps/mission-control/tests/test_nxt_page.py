@@ -370,7 +370,21 @@ with sync_playwright() as p:
                           and page.locator("#rp-holder").inner_text() == "nobody", (page.locator("#verdict").inner_text(), page.locator("#rp-holder").inner_text()))
 
                     # --- N1: the Goal panel names the map. The NXT has no live map, and no navigator answers here, so none says it senses drops ---------------
+                    def shown(selector):
+                        """Wait for `selector` visible; on a timeout say what the page showed instead (CI on 67a8b679 and 795af115 timed out after the
+                        site change, on #g-x and on the robot's card; neither reproduced locally, even on 2 CPUs)."""
+                        try:
+                            page.wait_for_selector(selector, state="visible", timeout=15000)
+                        except Exception:
+                            seen = page.evaluate("""() => ({hash: location.hash, goalPanelHidden: document.getElementById('goal-panel')?.hidden,
+                                mainHidden: document.querySelector('main.page')?.hidden, robotPageHidden: document.getElementById('robot-page')?.hidden,
+                                kind: document.getElementById('g-kind')?.value, gx: !!document.getElementById('g-x'), robot: window.__mc?.S?.robot,
+                                cards: [...document.querySelectorAll('#robot-list .robot')].map((b) => [b.id, b.disabled, b.getBoundingClientRect().height])})""")
+                            page.screenshot(path=str(SHOTS / "nxt-page-timeout.png"), full_page=True)
+                            raise AssertionError(f"{selector} not visible in 15 s; the page: {seen}") from None
+
                     def goal_body(point):
+                        shown("#g-x")
                         page.fill("#g-x", str(point[0]))
                         page.fill("#g-y", str(point[1]))
                         if not page.is_checked("#g-place"):
@@ -384,6 +398,7 @@ with sync_playwright() as p:
 
                     page.evaluate("location.hash = ''")       # back to the home page's Goal panel; not a reload, which would abort the event stream the check below counts
                     wait(f"!document.getElementById('goal-panel').hidden && !!document.getElementById('robot-{rid}')")
+                    shown(f"#robot-{rid}")
                     page.click(f"#robot-{rid}")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 0")
                     check("[sim] the NXT with no site and no stored map: the scene is its one choice, so the choice is hidden and the reason is on the panel in a line",
@@ -412,6 +427,7 @@ with sync_playwright() as p:
                     mcall("PUT", f"/sites/flat/maps/{stored['id']}", {"default": True})
                     page.evaluate(f"window.__mc.refreshRobot('{rid}')")
                     wait("(window.__mc.S.robots.find((x) => x.id === 'nxt-1') || {}).site === 'flat'")
+                    shown(f"#robot-{rid}")
                     page.click(f"#robot-{rid}")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 1")
                     options = page.eval_on_selector_all("#g-map option", "(els) => els.map((e) => [e.value, e.textContent])")
