@@ -409,7 +409,20 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
     load at the start does not guard a run, because the burst arrives during it. So the full
     `sim-duck` passes on a quiet machine (1 of 3 here, 3 of 3 at load under 1 earlier) and is
     **not a gate to trust on this shared machine**; the cure is a quiet machine or a sim
-    working folder off the busy volume, untested.
+    working folder off the busy volume.
+  - **The cure, tried (the operator's word, 2026-12-15): the whole working folder on `/dev/shm`**
+    (a run needs about 80 MB; 62 GB and 16 million inodes free). Three full runs, load 3.2 to 4.0
+    at the start: 86 PASS each, no truth-sampler stall of 1 s, no gap over 1.8 s in the
+    independent sampler (max 1.75 s). The three on disk: 86, 83 and 84 PASS, with 0, 0 and 3
+    stalls of 1 s or more (max 2.2 s) and 0, 0 and 4 sampler gaps over 1.8 s. The machine's disk
+    waits were as many during the tmpfs runs (24, 30, 24 samples of a process in disk wait,
+    against 6, 19, 45), so the other jobs' I/O was there; the sim no longer felt it. Three
+    against three supports the cure and does not prove it, and disk run 2 failed with no stall of
+    a second in the truth sampler. The harness now chooses the tmpfs root itself
+    (`corepath.scratch_root`: `/dev/shm`, else `/run/user/<uid>`, 2 GiB and 20000 inodes free;
+    `ROBOTICS_LAB_SCRATCH=<folder>` or `disk` overrides), so `make sim-duck` and the nightly job
+    use it; `test_scratch_root.py`; the gates after it: `make ci-fast` 262 PASS, `test-core-path`
+    17, 17 and 19, `sim-nxt` 53, `sim-ev3` 33, `check-boundaries` and `docs-validate` EXIT 0.
 
 ### W8. Values and text
 

@@ -25,6 +25,10 @@ ENV=pollen`, one after the other, and ends 0 only when both did.
   folder and free ports in its own scratch folder (`corepath.Stack`); the script points
   `TMPDIR` at `$NIGHTLY_DIR/tmp` (default `/work/robotics-lab/nightly/tmp`). It never reads or
   writes `~/.config/outpost` or `~/.local/state/outpost`, and unsets `OUTPOST_INSTALLATION`.
+- **Its scratch folder is on a tmpfs when the machine has one with room** (`/dev/shm`, else
+  `/run/user/<uid>`, at least 2 GiB and 20000 inodes free): a full run needs under 100 MB, and
+  on a shared disk the simulator stalled (W7). `ROBOTICS_LAB_SCRATCH=<folder>` names another
+  root, `ROBOTICS_LAB_SCRATCH=disk` keeps the `TMPDIR`.
 - **The lock.** Both targets run under `outpost-host lock`, which the Make targets take
   themselves, so a night waits for the operator's own simulator job rather than stopping it.
 - **The load guard.** The duck's checks are timing-bound; the limit is a 1-minute load under 8.
