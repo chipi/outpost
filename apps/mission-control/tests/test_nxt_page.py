@@ -430,10 +430,14 @@ with sync_playwright() as p:
                     shown(f"#robot-{rid}")
                     page.click(f"#robot-{rid}")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 1")
-                    options = page.eval_on_selector_all("#g-map option", "(els) => els.map((e) => [e.value, e.textContent])")
+                    # one read that never waits: CI once timed out in the failure message's own input_value("#g-map") (15 s, 2026-12-15) and lost what the page showed
+                    shown_map = page.evaluate("""() => { const s = document.getElementById('g-map'), row = document.getElementById('g-map-row'), why = document.getElementById('g-map-why');
+                        return {url: location.href, select: !!s, value: s ? s.value : null, options: s ? [...s.options].map((o) => [o.value, o.textContent]) : null,
+                                row_hidden: row ? row.hidden : null, why: why ? why.textContent : null}; }""")
+                    options = shown_map["options"] or []
                     check("[sim] with a stored map the Map choice appears: the scene (preselected, the reason says why) and the site's map, no empty box",
-                          page.locator("#g-map-row").is_visible() and [o[0] for o in options] == ["scene", f"prior:{stored['id']}"] and page.input_value("#g-map") == "scene"
-                          and "scene" in page.locator("#g-map-why").inner_text() and "default" in options[1][1], (options, page.input_value("#g-map")))
+                          page.locator("#g-map-row").is_visible() and [o[0] for o in options] == ["scene", f"prior:{stored['id']}"] and shown_map["value"] == "scene"
+                          and "scene" in (shown_map["why"] or "") and "default" in options[1][1], shown_map)
                     page.select_option("#g-map", f"prior:{stored['id']}")
                     sent_body, reply = goal_body((1.0, 2.3))
                     check("[sim] choosing the stored map sends map_mode prior and the map {site, id}", sent_body.get("map_mode") == "prior"
