@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import Clock, check, finish, make_mc, robot_file, run_for
+from common import Clock, check, finish, installation_file, make_mc, robot_file, run_for
 
 from mission_control import cli
 from mission_control.api import serve
@@ -22,6 +22,7 @@ from mission_control.auth import Tokens
 from mission_control.errors import ApiError
 from mission_control.mcp_server import Api
 from mission_control.store import SCHEMA_VERSION, Store
+from runfile import installation
 
 POINT = {"kind": "point", "params": {"x": 2.0, "y": 0.0}}
 
@@ -232,6 +233,11 @@ srv.server_close()
 
 # --- the command line ----------------------------------------------------------------------------------------------------
 with tempfile.TemporaryDirectory() as tmp:
+    # the command reads the installation, and with the operator's it asked the host service on 127.0.0.1:8050 for its environments (seen on a decoy there, 2026-12-15)
+    os.environ[installation.ENV] = str(installation_file(Path(tmp) / "installation.json"))
+    check("the command line reads this test's installation, never this machine's (whose host service the command would ask)",
+          installation.where() == Path(tmp) / "installation.json", installation.where())
+
     def run(*argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
