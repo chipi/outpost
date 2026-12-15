@@ -1,0 +1,17 @@
+[Unit]
+Description=outpost: the host service (outpost-host serve) on loopback, for this machine's entries
+Documentation=file:///work/robotics-lab/main/docs/guides/nightly-duck.md
+
+[Service]
+Type=simple
+WorkingDirectory=/work/robotics-lab/main
+ExecStart=/work/robotics-lab/main/libs/simhost/.venv/bin/outpost-host serve --bind 127.0.0.1:8050
+Environment=OUTPOST_POLLEN_DIR=/work/pollen
+# on stop the service takes down what it brought up; on a restart it adopts what still runs
+KillSignal=SIGTERM
+TimeoutStopSec=180
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -106,7 +106,7 @@ belongs. When an item is closed, strike it with the commit that closed it.
   robot, a test assembling its own stack).
 - ~~The simulator targets are not in CI: C2b broke `sim-ev3` and nobody saw it until a later
   run.~~ `ci.yml` job `sim-lego`, and the duck's as a nightly unit written in `scripts/nightly/`
-  (2bd07d0a). **Not run on a GitHub runner; the unit is not installed** (W10).
+  (2bd07d0a). **Not run on a GitHub runner;** the unit installed and enabled 2026-12-15 (W10).
 - W3's findings: `sim-duck` failed twice and passed on the third run (a stand-up yaw out of
   tolerance in six restarts; one unpaired tick of 299 at max gap 62.9 ms), the same classes as
   above, untraced. ~~The stand-up:~~ 17 of 32 restarts stood within 0.05 rad, the yaw is the
@@ -497,13 +497,16 @@ Done 2026-12-15 (0daa7c81), the operator's go of 2026-12-13.
 
 ### W10. This machine and production (each with the operator's go)
 
-- The links `~/.config/robotics-lab` and `~/.local/state/robotics-lab` removed.
+- ~~The links `~/.config/robotics-lab` and `~/.local/state/robotics-lab` removed.~~ (2026-12-15,
+  the operator's go; no container mount, process or unit used them.)
 - ~~Pids 3421410 and 2872985~~ (stopped 2026-12-13).
 - The X3 stack redeployed from HEAD, with its smoke and a rollback ready: done once on 2026-12-14
   (7d086c08, section 4a); again at Gate C.
-- `outpost-host serve` on this machine as a lasting service (a systemd user unit), so the duck's
-  entry is reachable from the deployed Mission Control; until then it shows `unreachable`. Needs
-  the operator's go.
+- ~~`outpost-host serve` on this machine as a lasting service~~ (2026-12-15, the operator's go):
+  `scripts/nightly/outpost-host.service` installed, enabled and running on 127.0.0.1:8050 with the
+  operator's installation (`/status` answers, the duck `down`); the nightly timer
+  `outpost-nightly.timer` enabled, first run 2026-12-16 02:35; linger is on. The deployed Mission
+  Control reaching it is checked at Gate C's redeploy.
 
 ### The operator's decisions (2026-12-13)
 

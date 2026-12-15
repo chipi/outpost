@@ -1,8 +1,8 @@
 # The simulator targets in CI and at night
 
-**Status: written 2026-12-14, not installed.** The files exist in the repository; nothing has been
-enabled on this machine. The operator installs the timer (W10 of
-[`OPEN-ITEMS.md`](../wip/OPEN-ITEMS.md)).
+**Status: installed on this machine 2026-12-15** (the operator's go, W10 of
+[`OPEN-ITEMS.md`](../wip/OPEN-ITEMS.md)): `outpost-nightly.timer` enabled, `outpost-host.service`
+enabled and running, the user manager lingering.
 
 ## What runs where
 
@@ -67,7 +67,21 @@ To remove it: `systemctl --user disable --now outpost-nightly.timer`, then delet
 two files from `~/.config/systemd/user`.
 
 The user manager must keep running when nobody is logged in for a night run
-(`loginctl enable-linger <user>`); that is the operator's choice, and not made here.
+(`loginctl enable-linger <user>`; on this machine it is).
+
+## The host service as a unit
+
+`scripts/nightly/outpost-host.service` runs `outpost-host serve` on 127.0.0.1:8050 with the
+machine's installation, so the deployed Mission Control can bring this machine's entries up. On
+stop it takes down what it brought up; on a restart it adopts what still runs (ADR-0040
+amendment 4).
+
+```sh
+cp scripts/nightly/outpost-host.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now outpost-host.service
+curl -s http://127.0.0.1:8050/status
+```
 
 ## Not covered
 
