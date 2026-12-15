@@ -224,7 +224,7 @@ def host(truth=True):
     return types.SimpleNamespace(source=tmp / "host-source", kind="pollen-duck-sim", truth_port=7000 if truth else None, microduck_rl=None, sockets=socks)
 
 
-def runner(name, truth=True, service="http://127.0.0.1:8050"):
+def runner(name, truth=True, service="http://127.0.0.1:1"):      # a fake HostService answers it; port 1 is dead, never the operator's 8050
     for k in made:
         made[k].clear()
     HostService.refuse, HostService.final, HostService.release, HostService.timeout, HostService.busy_polls = None, {"state": "up"}, None, False, 0
@@ -378,7 +378,7 @@ try:
           st and st["state"] == "failed" and st["code"] == "no_host_service" and made["stopped"] == [] and made["host"] == [], st)
     r.close()
     r = runner("unreachable")
-    HostService.refuse = ("unreachable", "the host service at http://127.0.0.1:8050 did not answer")
+    HostService.refuse = ("unreachable", "the host service at http://127.0.0.1:1 did not answer")
     r.call("runner.place", {"start_pose": START})
     st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
     check("a host service that does not answer: failed `unreachable`", st and st["state"] == "failed" and st["code"] == "unreachable", st)
