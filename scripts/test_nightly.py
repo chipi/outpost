@@ -58,7 +58,10 @@ check("--dry-run names the plan, says it would wait, and starts nothing", p.retu
 
 service = (ROOT / "scripts" / "nightly" / "outpost-nightly.service").read_text()
 timer = (ROOT / "scripts" / "nightly" / "outpost-nightly.timer").read_text()
-check("the service runs this script, as a oneshot", "ExecStart=" + str(SCRIPT) in service and "Type=oneshot" in service)
+exec_start = next((line.split("=", 1)[1] for line in service.splitlines() if line.startswith("ExecStart=")), "")
+# the unit names this machine's checkout; any checkout (a CI runner's) checks the path inside the repository
+check("the service runs this script, as a oneshot",
+      exec_start.endswith("/" + str(SCRIPT.relative_to(ROOT))) and "Type=oneshot" in service, exec_start)
 check("the timer fires that service, nightly", "Unit=outpost-nightly.service" in timer and "OnCalendar=" in timer)
 check("the script is executable", os.access(SCRIPT, os.X_OK))
 print("NIGHTLY SELF-TEST", "FAIL " + ", ".join(failures) if failures else "PASS")
