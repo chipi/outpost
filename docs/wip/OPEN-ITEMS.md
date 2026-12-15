@@ -211,6 +211,15 @@ in the service's journal.
 - Not done: a failed navigator start inside a placement is not retried; `.claude/skills/sim-run`'s
   preflight still names 127.0.0.1:8050 as its default service (it reads, it starts nothing).
 
+**The pre-push `ci-fast` of the review's fixes, 2026-12-15 at load 30 to 74** (other projects' CI on
+this machine): two runs, each with failures that are timing under load: `test_service` (an `up` past
+its 10 s wait), `test_nxt_adapter` (a 0.6 s watchdog check), `test_ev3_navigator_sim` (a refusal to
+turn, then the heading at rest over 0.1 rad). Alone: `test_service` 3 of 3, `test_nxt_adapter` 2 of
+2, `test_ev3_navigator_sim` 2 of 3 at load 55 to 64; on origin/main (795af115) in a worktree at the
+same load it also failed 1 of 3 (the heading at rest, 0.666 rad): the load sensitivity was there
+before. Pushed on that evidence and CI's clean runners; the simulator tests' load sensitivity stays
+a W7 item.
+
 **Naming leftovers found on the way (for B2):** the registration entry-point group
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
 
