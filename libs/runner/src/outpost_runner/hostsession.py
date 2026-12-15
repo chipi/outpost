@@ -99,9 +99,14 @@ class Session:
         self._asked = True
         return True
 
+    def _claimed(self) -> Refused:
+        return Refused("claimed", f"{self.robot}'s truth token went to another caller for this `up`: that caller may be running a course on it, so it is not taken down here. "
+                       f"If it is gone, take the robot down (`outpost-host down {self.robot}`) and run this again")
+
     def up(self, scene=None):
         """The robot up with no referee, in `scene` (by content) when it is not up yet; the host, with the truth token when the robot's truth has one. A robot up already whose
-        token went to another caller is taken down and brought up again: the token is given once per `up`."""
+        token went to another caller is refused `claimed`: the token is given once per `up`, its holder may be running a course, and taking the robot down under it is the
+        operator's (`outpost-host down`)."""
         row = self.row()
         if row.get("up"):
             if row.get("referee"):
@@ -109,11 +114,11 @@ class Session:
                               f"Take it down (`POST {self.url}/down`) or bring it up with referee false")
             if self._claim():
                 return self.host()
-            self.down()
+            raise self._claimed()
         self.svc.up(self.robot, self.environment, scene=scene, referee=False)
         self._wait(UP_S, "bring up")
         if not self._claim():
-            raise Refused("claimed", f"{self.robot}'s truth token was given to another caller as it came up")
+            raise self._claimed()
         return self.host()
 
     def restart(self, scene=None, start=None):
@@ -125,8 +130,7 @@ class Session:
         if row.get("referee"):
             raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator: take it down first, a course is its own referee")
         if not self._claim():
-            self.down()
-            return self.up(scene)
+            raise self._claimed()
         start = start if start is not None else (row.get("spawn") if scene is None else None)
         self.svc.place(self.robot, list(start) if start is not None else None, scene)
         self._wait(PLACE_S, "place")

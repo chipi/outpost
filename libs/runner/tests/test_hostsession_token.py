@@ -1,6 +1,6 @@
 """A course's route to the truth token (ADR-0040 amendment 5): `hostsession.Session` brings the robot up with no referee, asks the host service for the token (given
 once per `up`), keeps it in memory and hands it to the simulator host the sampler reads the truth by; a `place` keeps it; a robot up already whose token went to another
-caller is taken down and brought up again; a robot whose truth takes no token (the duck's) is given none. Against a stand-in service with the real service's rule
+caller is refused `claimed` (not taken down under it); a robot whose truth takes no token (the duck's) is given none. Against a stand-in service with the real service's rule
 (libs/simhost/tests/test_service.py tests the real one); no simulator.
 Run: make test-libs, or cd libs/runner && uv run python tests/test_hostsession_token.py"""
 
@@ -99,9 +99,17 @@ host = s.restart(scene={"id": "c"})
 check("... and the next bring-up is a new `up` with a new token", host.truth_token == "tk-2", host)
 calls.clear()
 other = hostsession.Session("r1", "mujoco", url)
-host = other.restart(scene={"id": "d"})
-check("a robot up already whose token went to another caller is taken down and brought up again, then the token is this session's", [c[0] for c in calls] == ["/truth-token", "/down", "/up", "/truth-token"]
-      and host.truth_token == "tk-3", calls)
+for verb in ("restart", "up"):
+    calls.clear()
+    try:
+        getattr(other, verb)(scene={"id": "d"})
+        refused, said = "", ""
+    except hostsession.Refused as exc:
+        refused, said = exc.code, exc.message
+    check(f"a robot up already whose token went to another caller is refused `claimed` by {verb}: it is not taken down under that caller", refused == "claimed"
+          and [c[0] for c in calls] == ["/truth-token"], (refused, calls))
+    check(f"... the refusal names `outpost-host down r1` as the way out ({verb})", "outpost-host down r1" in said, said)
+check("... and the robot is still up, its first session's token unchanged", other.truth_token is None and s.truth_token == "tk-2" and s.row()["up"] is True, (other.truth_token, s.truth_token))
 srv.shutdown()
 
 srv, url, calls = stand_in(gives_token=False)

@@ -374,7 +374,9 @@ amendment 4. Each is built and tested; the operator decides whether it stands.
   service adopted (a restarted service never gives it out). Refused: `409 claimed`, `409
   has_referee` (that caller asks the referee, `runner.truth`), `409 not_up`, `404 no_token` (the
   duck's body server and a real robot's host take none). `/environments` and `host_json` stay
-  free of it.
+  free of it. A course that finds the token claimed by another caller is refused `claimed` and
+  names `outpost-host down` as the way out: it never takes a robot down under a holder that may be
+  running (Fable review of phase C, 2026-12-15; before it, the course took it down and up again).
 - **How the course keeps it from the navigator.** It asks before it starts any navigator, holds
   the token in the memory of its own process (the sampler's host), and never in an environment
   variable, an argument, a file or a run's records; a test checks the navigator's environment and
