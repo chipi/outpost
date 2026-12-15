@@ -31,8 +31,6 @@ from common import check
 REPO = Path(__file__).resolve().parents[3]
 FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck", "outpost_brick", "simhost", "labrunner", "mission_control")
 API = "/api/v1"
-HOST_ADDRESS = "127.0.0.1:8050"
-HOST = "http://" + HOST_ADDRESS
 SCENE = "scenes/apartment/scene.json"
 UP_WITHIN_S = 180
 SOCKET_PATH_MAX = 107
@@ -111,12 +109,12 @@ def pollen_settings() -> dict:
 TAKEOVER = ["operator-laptop"]      # the test installation policy: the laptop may take the lock; the entry gives it to the gate at up
 
 
-def entry_for(robot: str, environment: str, **over) -> dict:
+def entry_for(robot: str, environment: str, host: str, **over) -> dict:
     """The installation's entry for `robot` in `environment`. Pollen's duck stands at its dock, the origin of Pollen's own scene (no scene named: duck-sim's default, the
     apartment it ships), and is not placed away from it; the LEGO robots stand at the apartment's (0, 2.3) in the lab's scene file."""
     if environment == "pollen":
-        return {"robot": robot, "environment": environment, "host": HOST, "spawn": [0.0, 0.0, 0.0], "takeover": TAKEOVER, **over}
-    return {"robot": robot, "environment": environment, "host": HOST, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708], "takeover": TAKEOVER, **over}
+        return {"robot": robot, "environment": environment, "host": host, "spawn": [0.0, 0.0, 0.0], "takeover": TAKEOVER, **over}
+    return {"robot": robot, "environment": environment, "host": host, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708], "takeover": TAKEOVER, **over}
 
 
 def body_pose(address: tuple) -> tuple:
@@ -213,6 +211,8 @@ class Stack:
         self.tmp = Path(tempfile.mkdtemp(prefix=self.prefix, dir=root))
         print(f"core path: {self.robot} on {self.environment}, working in {self.tmp}", flush=True)
         self.mc, self.obs = f"http://127.0.0.1:{free_port()}", f"http://127.0.0.1:{free_port()}"
+        # never the default 127.0.0.1:8050: that is the operator's host service (W10), and a stack started there drove the operator's robot
+        self.host_url = f"http://127.0.0.1:{free_port()}"
         longest = len(str(self.tmp / "state" / "host" / f"{self.robot}-{self.environment}" / f"{self.robot}-tof.sock"))
         if longest > SOCKET_PATH_MAX:        # a Unix socket's path is at most 107 bytes: the connector would die at start with a traceback that does not say so
             shutil.rmtree(self.tmp, True)
@@ -263,7 +263,7 @@ class Stack:
             Store(self.store).seed(self.robot, self.seed_profile)
             self.extra_robot = {"profile": str(self.store / self.robot), **self.extra_robot}
         settings = {"simulators": {"pollen": pollen_settings()}} if self.environment == "pollen" else {}
-        entry = entry_for(self.robot, self.environment, **self.entry_extra)
+        entry = entry_for(self.robot, self.environment, self.host_url, **self.entry_extra)
         self.spawn = tuple(entry["spawn"])
         self.installed = tmp / "installation.json"
         self.installed.write_text(json.dumps({
@@ -276,14 +276,17 @@ class Stack:
         env = dict(program_env(), OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), NXT_LAB_DATA=str(tmp / "nxt-data"))
         uv = ["uv", "run", "--frozen", "--project"]
         mc_port, obs_port = self.mc.rpartition(":")[2], self.obs.rpartition(":")[2]
-        self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", HOST_ADDRESS], env)
+        self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", self.host_url.removeprefix("http://")], env)
         self._start("observatory", uv + [str(REPO / "apps" / "observatory"), "observatory", "--data", str(data), "serve", "--host", "127.0.0.1", "--port", obs_port], env)
         self._start("mission-control", uv + [str(REPO / "apps" / "mission-control"), "mission-control", "serve", "--robots", str(tmp / "robots"),
                                              "--state", str(self.state / "mc"), "--host", "127.0.0.1", "--port", mc_port, *self.mc_args], env)
-        for i, (name, url) in enumerate((("host", HOST + "/status"), ("observatory", self.obs + API + "/health"), ("mission-control", self.mc + API + "/health"))):
+        for i, (name, url) in enumerate((("host", self.host_url + "/status"), ("observatory", self.obs + API + "/health"), ("mission-control", self.mc + API + "/health"))):
             proc = self.procs[i]
             up = wait_for(lambda: call("GET", url)[0] == 200 or proc.poll() is not None, 60)
             ok = bool(up) and proc.poll() is None
+            if ok and name == "host":       # the service that answers is this stack's: its installation's one entry, not another service on the port
+                rows = call("GET", self.host_url + "/environments")[1].get("environments", [])
+                ok = [(r.get("robot"), r.get("environment")) for r in rows] == [(self.robot, self.environment)]
             check(f"1. {name} serves {url}", ok, self.log_tail(name) if not ok else None)
             if not ok:
                 raise Stop(f"{name} did not come up: " + self.log_tail(name))
@@ -312,7 +315,7 @@ class Stack:
 
     # ---- the host service -------------------------------------------------------------------------------------------------------------------------
     def host(self, method: str, path: str, body=None):
-        return call(method, HOST + path, body)
+        return call(method, self.host_url + path, body)
 
     def env_row(self) -> dict:
         """The host service's /environments row of this robot in this environment: `up`, and when up `gate`, `truth`, `referee`, `sockets`."""
