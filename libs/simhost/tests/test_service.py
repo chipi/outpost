@@ -153,6 +153,30 @@ st, body = call(url + "/place", {"robot": "r1", "start": [-0.4, 2.3, 1.57]})
 check("place is 409 goal_running too", st == 409 and body["error"]["code"] == "goal_running", body)
 svc.ask = lambda address: False
 
+# the referee is asked outside the service's lock: a slow referee (its ask may take 3 s) holds no other request (/status, /environments) behind it
+for verb, body_, busy_verb in (("place", {"robot": "r1", "start": [-0.4, 2.3, 1.57]}, "down"), ("down", {"robot": "r1"}, "place")):
+    asking, release = threading.Event(), threading.Event()
+
+    def slow_ask(address, asking=asking, release=release):
+        asking.set()
+        release.wait(10)
+        return True
+    svc.ask = slow_ask
+    answer = []
+    caller = threading.Thread(target=lambda v=verb, b=body_: answer.append(call(url + "/" + v, b)), daemon=True)
+    caller.start()
+    check(f"{verb}: the referee is being asked", asking.wait(5))
+    t0 = time.monotonic()
+    row_ = state(url)
+    check(f"/status answers at once while the referee is slow to answer a {verb} (the lock is not held across the ask)", time.monotonic() - t0 < 1.0 and row_.get("state") == "up", (row_, time.monotonic() - t0))
+    check(f"{verb}: another verb meanwhile is 409 busy, the robot is reserved", call(url + "/" + busy_verb, {"robot": "r1", "start": [0, 0, 0]})[1].get("error", {}).get("code") == "busy")
+    release.set()
+    caller.join(10)
+    check(f"{verb}: the referee's goal_running is still 409, and the robot is as it was (up, nothing in flight)", answer and answer[0][0] == 409
+          and answer[0][1]["error"]["code"] == "goal_running" and state(url) == {"state": "up", "environment": "mujoco", **({"referee": "127.0.0.1:3333"} if "referee" in state(url) else {})}
+          and "op" not in state(url), (answer, state(url)))
+svc.ask = lambda address: False
+
 drv.cannot_place = "this simulator cannot place"
 st, body = call(url + "/place", {"robot": "r1", "start": [0, 0, 0]})
 check("place on a simulator that cannot is 422 cannot_place, the state unchanged", st == 422 and body["error"]["code"] == "cannot_place" and state(url)["state"] == "up", (st, body))

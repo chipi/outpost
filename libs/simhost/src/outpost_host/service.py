@@ -308,8 +308,13 @@ class Service:
                 return 202, {"state": slot.state, "op": "cancel"}
             if slot.op:
                 raise Refused(409, "busy", f"{robot} is busy ({slot.op}): poll /status")
+            slot.op = "down"            # reserved: the referee is asked outside the lock (its answer may take seconds), and another verb meanwhile is `busy`
+        try:
             self._refuse_running(slot, force, "take it down")
-            slot.op = "down"
+        except Refused:
+            with self._mutex:
+                slot.op = None
+            raise
         self._spawn(self._do_down, slot)
         return 202, {"state": slot.state, "op": "down"}
 
@@ -330,8 +335,15 @@ class Service:
             why = self.drivers[slot.environment].refuses_place(slot.job, start)
             if why:
                 raise Refused(422, "cannot_place", why)
+            slot.op = "place"           # reserved, as in `down`; the state says `placing` once the referee has said no goal is running
+        try:
             self._refuse_running(slot, force, "place it")
-            slot.state, slot.reason, slot.op, slot.progress = "placing", None, "place", None
+        except Refused:
+            with self._mutex:
+                slot.op = None
+            raise
+        with self._mutex:
+            slot.state, slot.reason, slot.progress = "placing", None, None
             slot.job.progress = self._reporter(slot)
         self._spawn(self._do_place, slot, start, scene)
         return 202, {"state": "placing"}
