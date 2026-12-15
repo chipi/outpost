@@ -128,13 +128,16 @@ lint: ## Byte-compile every Python file of every project
 	@echo "lint PASS"
 
 .PHONY: check-boundaries
-check-boundaries: ## Which package may import which (RFC-0018): scripts/check_boundaries.py and its self-test; and that no Mission Control test starts a stack itself (scripts/check_test_stacks.py); part of lint
+check-boundaries: ## Which package may import which (RFC-0018): scripts/check_boundaries.py and its self-test; and that no Mission Control test starts a stack itself (scripts/check_test_stacks.py); and that no old name came in (scripts/check_names.py, ADR-0041); part of lint
 	@$(PYTHON) scripts/test_check_boundaries.py >/tmp/robotics-lab-test_check_boundaries.log 2>&1 \
 	  || { cat /tmp/robotics-lab-test_check_boundaries.log; echo "check-boundaries FAIL: the checker's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_boundaries.py || { echo "check-boundaries FAIL: a package imports one it may not (RFC-0018 section 10)"; exit 1; }
 	@$(PYTHON) scripts/test_check_test_stacks.py >/tmp/robotics-lab-test_check_test_stacks.log 2>&1 \
 	  || { cat /tmp/robotics-lab-test_check_test_stacks.log; echo "check-boundaries FAIL: the test-stacks checker's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_test_stacks.py || { echo "check-boundaries FAIL: a Mission Control test starts a gate, a referee, a connector or a simulator itself (ADR-0040 decision 7)"; exit 1; }
+	@$(PYTHON) scripts/test_check_names.py >/tmp/robotics-lab-test_check_names.log 2>&1 \
+	  || { cat /tmp/robotics-lab-test_check_names.log; echo "check-boundaries FAIL: the names guard's self-test"; exit 1; }
+	@$(PYTHON) scripts/check_names.py || { echo "check-boundaries FAIL: an old name (ROBOTICS_LAB_, NXT_LAB_, MINIVIEW_, lab, a robot's name in a command) came in (ADR-0041 decisions 2 and 6)"; exit 1; }
 	@echo "check-boundaries PASS"
 
 # One line per test file: PASS, or FAIL with its output. $(1) the project dir, $(2) the test files.
