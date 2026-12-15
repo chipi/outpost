@@ -398,6 +398,18 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
     folder is (the other 3, on the before side, had none: a stall with no cause shown). The
     earlier body-server stall of 6.5 s was in a run with no sampler: not measured. Pollen is
     not patched, nothing else changed.
+  - **The final gate on e6cd94f3, three full `sim-duck` runs, each started at load under 4, the
+    load and the top processes sampled each second** (`w7-keep/gate5/sim-duck-N.load`): run 1
+    clean (86 PASS); run 2 failed (83 PASS): robotd's loop read 40.2 Hz in one run and the state
+    stream was silent 3.3 s in another, with `chrome-headless` at 1037 to 1422 percent of a core
+    (other sessions' browsers), `containerd` at 700 to 900 and `kswapd0` at 90 to 98 percent
+    during the second; run 3 failed (84 PASS): robotd's loop at 0.9 Hz in the inventory, the
+    sampler's own cadence slipped to 2 s, processes in disk wait and the `kcryptd` and btrfs
+    flush workers busy. No stall was a navigator decision and none was ours that was found; the
+    load at the start does not guard a run, because the burst arrives during it. So the full
+    `sim-duck` passes on a quiet machine (1 of 3 here, 3 of 3 at load under 1 earlier) and is
+    **not a gate to trust on this shared machine**; the cure is a quiet machine or a sim
+    working folder off the busy volume, untested.
 
 ### W8. Values and text
 

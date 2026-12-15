@@ -1064,3 +1064,12 @@ inventory run after 8 looks from 1.1 to 1.6 m without a sighting (see OPEN-ITEMS
 full run is not reliable: not closed.
 Not run: the Docker targets of `make ci` (the engines are the operator's), `sim_deployed.py`, the
 `sim-lego` job on a runner.
+
+**Final gate on e6cd94f3 (2026-12-15).** `make ci-fast` 261 PASS; `test-control-page` three times 21
+PASS; `sim-nxt` 53; `sim-ev3` 33; `sim-savemap` 29; the LEGO course NXT and EV3 EXIT 0;
+`test-core-path` NXT 17, EV3 17, duck 19; `sim-core-goals` twice per LEGO robot 20 PASS;
+`check-boundaries` and `docs-validate` EXIT 0; `sim-duck` three runs: 86 PASS, then 83 PASS (3
+FAIL) and 84 PASS (2 FAIL), the failures stalls of the simulator's robotd and state stream while
+other jobs held the machine (OPEN-ITEMS, W7, "the final gate on e6cd94f3"). The tight-pivot fix
+for the trapped inventory is in this HEAD. Not run: the Docker targets of `make ci`,
+`sim_deployed.py`, the `sim-lego` job on a runner.
