@@ -75,7 +75,7 @@ reads to tell a long placement from a stalled one:
 | --- | --- |
 | `placing` | the navigator is stopped while the host service restarts the simulator at the pose; every navigator-API method answers `{error: {code: "placing"}}` meanwhile, never "the navigator API died". `runner.status` and `runner.place` are the runner's own and answer |
 | `placed` | the simulator stands at the pose and the navigator is started again, its `hello` checked. `truth_pose` is `[x, y, yaw]`: the simulator's truth read once, by the referee, before any goal. The navigator learns no more than the operator's word, as on a real robot |
-| `failed` | `code` is the host service's (`cannot_place`: the simulator takes no start but its dock's, the duck's; `goal_running`, `busy`, `not_up`, `unreachable`, `place_failed`) or the runner's (`no_host_service`: the referee was not started with `--host-service`). `reason` is `<code>: <why>`. A refusal stops nothing; a restart that failed leaves the navigator stopped until the next `place` or `up` |
+| `failed` | `code` is the host service's (`cannot_place`: the simulator takes no start but its dock's, the duck's; `goal_running`, `busy`, `not_up`, `unreachable`, `place_failed`) or the runner's (`no_host_service`: the referee was not started with `--host-service`). `reason` is `<code>: <why>`. A refusal stops nothing; a placement that failed after the navigator was stopped starts it again (the `reason` says so, or why it could not) |
 | `by_hand` | a host with no truth (a real robot): nothing is restarted or read, `start_pose` keeps RFC-0036's meaning, the operator placed the robot there. `truth_pose` is null |
 
 A placed goal is a clean run: a fresh simulator process at the start. Placing asks the host

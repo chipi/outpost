@@ -542,6 +542,7 @@ class NavRunner:
             self.placing = False       # before the state is published: a caller that reads `placed` and calls the navigator is never told `placing`
             self.placement = {"state": state, "pose": pose, "truth_pose": truth, "code": code, "reason": reason}
 
+        stopped = False         # the navigator is stopped, and a failure from here on starts it again: the robot is never left without one
         try:
             try:
                 if self.host_service is None:
@@ -553,24 +554,26 @@ class NavRunner:
                 return end("failed", exc.code, f"{exc.code}: {exc.message}")
             self._calibration_stop()
             self._stop_navigator()
+            stopped = True
             st = self.host_service.wait(self.robot_name, PLACE_STALL_S, on_status=self._show_progress)
             if st.get("state") != "up":
-                return end("failed", "place_failed", f"place_failed: the host service ended {self.robot_name} {st.get('state')}: {st.get('reason')}; "
-                                                      f"the navigator stays stopped until the robot is placed or brought up again")
+                return end("failed", "place_failed", f"place_failed: the host service ended {self.robot_name} {st.get('state')}: {st.get('reason')}"
+                           + self._restart_after_timeout())
             self._refresh_host()
             truth = self._read_truth()
             if adopted is not None:
                 self._adopt_scene(adopted)
+            stopped = False         # from here the navigator's own start is the step that fails, and is not tried twice
             self._start_navigator()
             end("placed", truth=truth)
         except PlaceRefused as exc:
             reason = f"{exc.code}: {exc.message}"
-            if exc.code == "place_timeout":
+            if stopped:
                 reason += self._restart_after_timeout()
             end("failed", exc.code, reason)
         except Exception as exc:        # noqa: BLE001 - the placement's failure, said where Mission Control reads it
             say(f"placing failed: {type(exc).__name__}: {exc}")
-            end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}")
+            end("failed", type(exc).__name__, f"{type(exc).__name__}: {exc}" + (self._restart_after_timeout() if stopped else ""))
         finally:
             self.placing = False
 
@@ -586,8 +589,8 @@ class NavRunner:
         self.host_service.follow(self.robot_name, PLACE_STALL_S, lambda st: st.get("op") != "place", 0.3)
 
     def _restart_after_timeout(self) -> str:
-        """The placement ran out of time with the navigator stopped: it is started again, so the robot is not left without one; what that
-        says is added to the reason."""
+        """A placement failed with the navigator stopped (it ran out of time, the host service ended the robot `failed`, the truth could not be read): it is
+        started again, so the robot is not left without one; what that says is added to the reason."""
         try:
             self._start_navigator()
             return "; the navigator was started again"

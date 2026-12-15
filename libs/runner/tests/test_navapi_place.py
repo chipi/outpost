@@ -350,6 +350,8 @@ try:
     st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
     check("the host service ends the robot `failed`: the placement fails with its reason, and the call after it is not stuck in `placing`",
           st and st["state"] == "failed" and "nxt-web did not stand" in st["reason"] and r.placing is False, st)
+    check("... and the navigator is started again, not left stopped for the next call to find dead", len(made["popen"]) == 2 and r.proc is made["popen"][1]
+          and "the navigator was started again" in st["reason"] and r.call("goal.status", {}) == {}, (len(made["popen"]), st["reason"]))
     r.close()
     r = runner("nohost", service=None)
     r.call("runner.place", {"start_pose": START})
@@ -369,6 +371,8 @@ try:
     r.call("runner.place", {"start_pose": START})
     st = wait_for(lambda: status(r)["placement"]["state"] != "placing" and status(r)["placement"])
     check("a truth that cannot be read after the restart fails the placement, naming it", st and st["state"] == "failed" and "truth cannot be read" in st["reason"], st)
+    check("... and the navigator, stopped for the restart, is started again: any failure after the stop restarts it", len(made["popen"]) == 2
+          and "the navigator was started again" in st["reason"], (len(made["popen"]), st["reason"]))
     outpost_host.truth_reader = lambda host: Reader()
     r.close()
 
