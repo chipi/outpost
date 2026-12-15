@@ -27,6 +27,12 @@
       "why": "the one sense the model has; the gate's 15 cm stop reads it"
     }
   },
+  "battery": {
+    "empty_mv": 6000,
+    "full_mv": 8400,
+    "measured": "assumed, not measured: where the brick's battery reads 0 % and 100 %. 6000 mV is where the brick gives up, 8400 mV a charged rechargeable pack (the EV3's: assumed, not measured; fresh alkalines read above it). The two numbers were Mission Control's lego adapter's constants (mission_control/lego.py) before this profile held them, moved here unchanged, so the percent a run shows is the same; the pack's own curve is not known (docs/wip/NXT-MVP1.md D1 measures the pack), the simulated brick holds a fixed voltage, and one value serves the simulator and a brick until a measurement separates them (RFC-0044)",
+    "why": "what Mission Control's lego adapter turns the brick's battery in millivolts into a percent by: (mv - empty_mv) / (full_mv - empty_mv), held between 0 and 100. A robot value reaches the code only through the profile (rule 1 of AGENTS.md); an adapter block that names a battery limit is refused"
+  },
   "joints": {
     "names": ["left_wheel", "right_wheel", "rotor"],
     "why": "the joints of robot.urdf that this robot measures, in the order its state would carry them: the two track drive wheels (two EV3 Large Motors, LDraw part 95658, one on each track's drive axle, from robots/ev3-track3r/kinematics.json) and the rotor (one EV3 Medium Motor, part 99455). The two idlers have no motor or encoder and the URDF does not couple them to a track, so they are not named and no angle is made up for them. The motors' ports are the gate's configuration, not the profile's: the EV3 education convention is B left, C right, A for the medium motor, which is not read from the model and not verified; the gate (apps/ev3-gate) has only the two drive motors today, so the rotor's angle has no source yet. A tacho counts its motor's shaft: the gear to a wheel is not measured, so each angle is the motor's"

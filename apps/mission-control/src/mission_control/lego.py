@@ -39,7 +39,6 @@ from .wire import CALL_TIMEOUT_S, NavigatorClient, TOKEN_ENV, Wire
 GATE_NAME = "mission-control"
 DEFAULT_NAVIGATOR = "127.0.0.1:8061"      # lab-nav-server's own default (--listen), the duck's too
 FULL = 100          # the gates drive the tracks in percent, -100 to 100
-BATTERY_EMPTY_MV, BATTERY_FULL_MV = 6000, 8400      # 0 % and 100 %: where the brick gives up, and a charged rechargeable pack (the EV3's: assumed, not measured); fresh alkalines read above
 
 
 @dataclass(frozen=True)
@@ -338,7 +337,7 @@ class LegoAdapter:
     What a full track command is, the forward speed of both tracks at 100 and the turn of the tracks 50 apart each way, is the robot's profile
     (`locomotion.cruise_mps` and `yaw_max_rad_s`; RFC-0044, rule 1 of AGENTS.md: a robot value reaches code only through the profile). An adapter block
     that names `full_speed_mps`, `full_turn_rps` or the battery's span is refused: it would override the profile. A robot with no profile takes them from its
-    factsheet's maximumSpeed and maximumAngularSpeed. The speeds are not measured, so they are assumed values. The robot's capabilities.sensors name the sensors:
+    factsheet's maximumSpeed and maximumAngularSpeed. The speeds are not measured, so they are assumed values. The battery's 0 % and 100 % are the profile's `battery.empty_mv` and `full_mv` (assumed too); a robot with no profile has no battery percent. The robot's capabilities.sensors name the sensors:
     nxt-web's by port, the EV3's by kind, `range` and `gyro`; the gate reports what it finds, and a declared sensor the brick does not have is left out of
     the state."""
 
@@ -376,9 +375,10 @@ class LegoAdapter:
             raise ConfigError(f"{cfg.id}: the LEGO adapter needs the profile's locomotion.cruise_mps and yaw_max_rad_s (or the factsheet's maximumSpeed "
                               f"and maximumAngularSpeed) to turn a speed into a track command; robot {cfg.robot!r} declares none (its profile says what is missing)")
         self.max_vx, self.max_vyaw = float(self.max_vx), float(self.max_vyaw)
-        # the brick's battery in millivolts, as a percent of this span: assumed, not measured (NXT-MVP1.md D1 measures the pack). No profile holds a
-        # battery limit yet: a rule-1 gap for phase E (the tracker), so these two generic constants stay
-        self.empty_mv, self.full_mv = float(BATTERY_EMPTY_MV), float(BATTERY_FULL_MV)
+        # the brick's battery in millivolts, as a percent of the profile's span (battery.empty_mv, full_mv; assumed, not measured); a robot with no
+        # profile has no span, so no percent
+        battery = cfg.profile.data.get("battery") if cfg.profile is not None else None
+        self.empty_mv, self.full_mv = (float(battery["empty_mv"]), float(battery["full_mv"])) if battery else (None, None)
         self._declared_sensors = cfg.capabilities.get("sensors", [])      # read by the gate program's own convention once it has said which it is (`sensors`)
         self.clock = clock
         self._gate = None
@@ -541,7 +541,7 @@ class LegoAdapter:
         return st
 
     def battery_pct(self, mv) -> int | None:
-        if mv is None:
+        if mv is None or self.empty_mv is None:
             return None
         return int(round(max(0.0, min(1.0, (mv - self.empty_mv) / (self.full_mv - self.empty_mv))) * 100))
 

@@ -94,7 +94,7 @@ def truth() -> tuple:
 # MjWorld measures from the model (0.1599 m, as test_nxt_navigator_sim has it); the speeds are the profile's.
 D = 0.3 / (100 * 9.0) * 360.0 / math.pi
 W = 0.15986157215339955
-robot = settings.load(None, PROFILE, sprocket_diameter_m=D, track_width_m=W)
+robot = settings.load(PROFILE, sprocket_diameter_m=D, track_width_m=W)
 SOCK = tmp / "robot.sock"
 
 nxt = start_nxt_web()

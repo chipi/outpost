@@ -224,7 +224,7 @@ def _connector_command(host: MujocoHost) -> list:
     socks = host.connector_sockets
     return [str(c.program), "--gate", host.gate, "--socket", str(socks["robot"]), "--depth-socket", str(socks["depth"]),
             "--profile", str(c.profile), "--odom-sprocket-diameter-m", str(c.sprocket_diameter_m),
-            "--odom-track-width-m", str(c.track_width_m)] + (["--robot-file", str(c.robot_file)] if c.robot_file else [])
+            "--odom-track-width-m", str(c.track_width_m)]
 
 
 def _ask(path: Path, method: str, params: dict | None = None):

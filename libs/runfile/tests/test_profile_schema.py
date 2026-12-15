@@ -230,4 +230,16 @@ check("must fail: footprint.reach_m below radius_m is refused", *refused(with_fo
 check("must fail: footprint.reach_m is a number above 0", *refused(with_footprint(reach_m="far"), "profile.footprint.reach_m"))
 check("must fail: footprint.reach_m is not 0", *refused(with_footprint(reach_m=0), "profile.footprint.reach_m"))
 
+# the battery's span (a LEGO brick reports millivolts): both limits or neither, the empty below the full
+BAT = {"empty_mv": 6000, "full_mv": 8400, "measured": "assumed", "why": "the percent's span"}
+with_battery = lambda **over: {**copy.deepcopy(BASE), "battery": {**BAT, **over}}      # noqa: E731
+check("a battery block validates and reads by attribute", P.Profile(validate_profile(with_battery())).battery.full_mv == 8400)
+check("the battery block is optional: the small profile has none", "battery" not in BASE and validate_profile(copy.deepcopy(BASE)))
+check("must fail: a battery whose empty is not below its full is refused", *refused(with_battery(empty_mv=8400), "empty_mv 8400 is not below battery.full_mv 8400"))
+check("must fail: a battery limit is a number above 0", *refused(with_battery(empty_mv=0), "profile.battery.empty_mv"))
+check("must fail: a battery block with only one limit is refused",
+      *refused({**copy.deepcopy(BASE), "battery": {"empty_mv": 6000}}, "must name both empty_mv and full_mv"))
+check("must fail: an unknown battery field is refused", *refused(with_battery(half_mv=7000), "unknown fields ['half_mv']"))
+check("the battery's limits change the checksum", checksum(with_battery()) != checksum(with_battery(empty_mv=6100)))
+
 check.done()

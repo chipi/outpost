@@ -141,11 +141,18 @@ other = tmp / "nxt-other"
 other.mkdir()
 prof = json.loads((FOLDER / "profile.json").read_text())
 prof["locomotion"]["cruise_mps"], prof["locomotion"]["yaw_max_rad_s"] = 0.2, 2.0
+prof["battery"]["empty_mv"], prof["battery"]["full_mv"] = 7000, 9000
 (other / "profile.json").write_text(json.dumps(prof))
 (other / "registration.json").write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": "profile.json"}))
 install("other.json", registration=other / "registration.json", variant="sim", connections={"nxt-gate": GATE})
 b = LegoAdapter(RobotConfig(POINTER))
 check("a profile with other numbers drives the adapter's", (b.max_vx, b.max_vyaw) == (0.2, 2.0), (b.max_vx, b.max_vyaw))
+check("the battery's percent is the profile's span: 8000 mV is 50 % of 7000 to 9000, 0 at 7000, 100 past 9000, none unread",
+      b.battery_pct(8000) == 50 and b.battery_pct(7000) == 0 and b.battery_pct(9500) == 100 and b.battery_pct(None) is None, (b.battery_pct(8000), b.empty_mv, b.full_mv))
+registered = LegoAdapter(sim)
+check("the registered robot's span is its profile's 6000 to 8400 mV (7200 mV is 50 %)",
+      (registered.empty_mv, registered.full_mv) == (float(raw["battery"]["empty_mv"]), float(raw["battery"]["full_mv"])) == (6000.0, 8400.0)
+      and registered.battery_pct(7200) == 50, (registered.empty_mv, registered.full_mv))
 
 # --- the registration's own words --------------------------------------------------------------------------------------------------
 reg = json.loads((FOLDER / "registration.json").read_text())

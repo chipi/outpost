@@ -335,6 +335,9 @@ SCHEMA = {
                                           "hot_c": "pos", "loop_min_hz": "pos", "loop_slow_s": "pos"}},
     # what the navigator stops a goal on beyond the body's limits (phase 5 B2): a battery under a percent for a time
     "health": {"battery_min_pct": "pos", "battery_low_s": "pos"},
+    # where a brick's battery reads 0 % and 100 %, in millivolts, for a robot that reports volts and no percent (the LEGO bricks; Mission Control's
+    # lego adapter turns the reading into a percent by it): both or neither, the empty below the full (checked in _check_numbers)
+    "battery": {"empty_mv": "pos", "full_mv": "pos"},
     # the robot-side replacement for the truth guardrails (phase 5 B3): the trunk's tilt that is a fall, and how long it is held
     "robot_guards": {"fall_tilt_deg": "pos", "fall_s": "pos"},
     # the robot's parts that run beside the navigator, each with how its state is checked (checked in _check_subsystems)
@@ -530,6 +533,12 @@ def _check_numbers(p: dict, where: str) -> None:
     if "reach_m" in fp and not fp["reach_m"] > fp.get("radius_m", 0):
         raise FormatError(f"{where}.footprint.reach_m {fp['reach_m']:g} is not above footprint.radius_m {fp.get('radius_m', 0):g}: the walking "
                           f"reach (the navigator's sweep guard's disc) is beyond the standing circle")
+    bat = p.get("battery")
+    if bat is not None:
+        if set(bat) - set(META) != {"empty_mv", "full_mv"}:
+            raise FormatError(f"{where}.battery must name both empty_mv and full_mv, or the block be left out")
+        if not bat["empty_mv"] < bat["full_mv"]:
+            raise FormatError(f"{where}.battery.empty_mv {bat['empty_mv']:g} is not below battery.full_mv {bat['full_mv']:g}")
     _check_odometry((p.get("localisation") or {}).get("odometry") or {}, f"{where}.localisation.odometry")
     try:
         check_max_speed(p.get("guardrails") or [], fs)

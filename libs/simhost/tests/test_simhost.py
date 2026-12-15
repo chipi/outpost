@@ -742,9 +742,9 @@ repo = tmp / "repo"                          # a checkout of its own, so the def
 shutil.copytree(proj, repo / "robots" / "nxt-shooterbot")
 MJ = {**MJ, "project": str(repo / "robots" / "nxt-shooterbot")}
 ch = outpost_host.parse({**MJ, "connector": CONN}, tmp / "conn.json")
-check("a connector block: the defaults are the nxt-web checkout's neighbours (lego-connect's venv, the NXT's profile), no robot file",
+check("a connector block: the defaults are the nxt-web checkout's neighbours (lego-connect's venv, the NXT's profile)",
       ch.connector.program == repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
-      and ch.connector.profile == repo / "robots" / "nxt-shooterbot" / "profile.json" and ch.connector.robot_file is None
+      and ch.connector.profile == repo / "robots" / "nxt-shooterbot" / "profile.json"
       and ch.connector.sprocket_diameter_m == 0.0382 and ch.connector.track_width_m == 0.4)
 check("it reads back from its json, the resolved paths written", outpost_host.parse(ch.as_json(), ch.source) == ch and ch.as_json()["connector"]["program"] == str(ch.connector.program))
 check("it names the robot and depth sockets, `<robot>.sock` and `<robot>-tof.sock` in the state folder, and no map, gate or camera socket",
@@ -758,7 +758,7 @@ for why, c, says in [("a width only", {"track_width_m": 0.4}, "connector"),
                      ("a key it does not know", {**CONN, "gate": "x"}, "connector"),
                      ("a width of zero", {**CONN, "track_width_m": 0}, "track_width_m"), ("a width that is text", {**CONN, "track_width_m": "0.4"}, "track_width_m"),
                      ("a diameter that is a bool", {**CONN, "sprocket_diameter_m": True}, "sprocket_diameter_m"),
-                     ("an empty program", {**CONN, "program": ""}, "program"), ("a robot file that is a list", {**CONN, "robot_file": ["a"]}, "robot_file")]:
+                     ("an empty program", {**CONN, "program": ""}, "program"), ("a robot file, which the connector no longer reads", {**CONN, "robot_file": "nxt-1.json"}, "connector")]:
     msg = refused({**MJ, "connector": c})
     check(f"refused: a connector with {why}, the reason named with the file", says in msg and "mj.json" in msg, msg)
 msg = refused({**MJ, "connector": "yes"})
@@ -803,16 +803,15 @@ signal.pause()
 conn_exe.chmod(conn_exe.stat().st_mode | stat.S_IXUSR)
 (tmp / "cmode").write_text("ok")
 (tmp / "mode").write_text("ok")
-robot_file = tmp / "nxt-1.json"
-ch = outpost_host.parse({**MJ, "state": str(tmp / "conn-state"), "connector": {**CONN, "robot_file": str(robot_file)}}, tmp / "conn.json")
+ch = outpost_host.parse({**MJ, "state": str(tmp / "conn-state"), "connector": CONN}, tmp / "conn.json")
 outpost_host.reset(ch)
 clog = (ch.state / "lego-connect.log").read_text()
-check("reset starts lego-connect with the gate nxt-web serves, the host's two sockets, the profile, the geometry and the robot file",
+check("reset starts lego-connect with the gate nxt-web serves, the host's two sockets, the profile and the geometry",
       f"--gate 127.0.0.1:{free + 1} --socket {ch.state / 'nxt-1.sock'} --depth-socket {ch.state / 'nxt-1-tof.sock'} --profile {ch.connector.profile} "
-      f"--odom-sprocket-diameter-m 0.0382 --odom-track-width-m 0.4 --robot-file {robot_file}" in clog and (ch.state / "lego-connect.pid").exists(), clog)
+      f"--odom-sprocket-diameter-m 0.0382 --odom-track-width-m 0.4" in clog and (ch.state / "lego-connect.pid").exists(), clog)
 _profile = json.loads((Path(outpost_host.__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "profile.json").read_text())
 check("the connector gets no turn rate of the host's own: it reads the profile's, which the sim variant does not override",
-      "--full-turn-rps" not in clog and "locomotion" not in _profile["variants"]["sim"] and _profile["locomotion"]["yaw_max_rad_s"] == 1.85)
+      "--full-turn-rps" not in clog and "--robot-file" not in clog and "locomotion" not in _profile["variants"]["sim"] and _profile["locomotion"]["yaw_max_rad_s"] == 1.85)
 check("reset returned with both sockets answering and a state behind them", mujoco._connector_ready(ch))
 cpid, wpid = int((ch.state / "lego-connect.pid").read_text()), int((ch.state / "nxt-web.pid").read_text())
 outpost_host.reset(ch)

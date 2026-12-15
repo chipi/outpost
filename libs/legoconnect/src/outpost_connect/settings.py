@@ -1,7 +1,7 @@
 """The robot's numbers the connector turns a navigator's command and a gate's tachos by (RFC-0038 section 3.4).
 
-None is hard-coded: they come from the robot file's adapter block and the robot's profile, the two places Mission Control's NXT
-adapter reads the same speeds from (`mission_control/lego.py`), and the wheel geometry from the adapter block or the caller.
+None is hard-coded: the speeds come from the robot's profile and nowhere else (rule 1 of AGENTS.md, RFC-0044), the same place Mission
+Control's LEGO adapter reads them from (`mission_control/lego.py`), and the wheel geometry from the caller.
 `joints` are the profile's `joints.names`: the joints the robot's state carries angles for, in the order of its `joints` list (state.py). `gyro` is
 true when the profile declares a sensor of kind `gyro`: the heading is then the gate's gyro, not the tachos' difference (state.py).
 `full_speed_mps` and `full_turn_rps` say what a full track command is: a forward speed of full_speed_mps is both tracks at 100, a
@@ -57,29 +57,28 @@ def to_twist(s: Settings, left: float, right: float) -> tuple:
     return (left + right) / 2 / FULL * s.full_speed_mps, (right - left) / FULL * s.full_turn_rps
 
 
-def load(robot_file: Path | None = None, profile: Path | None = None, **given) -> Settings:
-    """Settings from a robot file's adapter block, then the profile's locomotion block (cruise_mps, yaw_max_rad_s), in Mission
-    Control's order (the adapter's own value wins); `given` (the command line) wins over both. The geometry keys are nxt-web's own
-    config names: odom_sprocket_diameter_m, odom_track_width_m, left, right, invert_left, invert_right."""
-    adapter = json.loads(Path(robot_file).read_text()).get("adapter", {}) if robot_file else {}
-    locomotion = json.loads(Path(profile).read_text()).get("locomotion", {}) if profile else {}
-    pick = lambda key, *alts: next((v for v in (given.get(key), *alts) if v is not None), None)    # noqa: E731
+def load(profile: Path | None = None, **given) -> Settings:
+    """Settings from the profile's locomotion block (cruise_mps, yaw_max_rad_s): a speed is never named by a robot file or a flag. `given`
+    (the command line) names the wheel geometry, and the ports and their directions: sprocket_diameter_m, track_width_m, left, right,
+    invert_left, invert_right."""
+    declared = json.loads(Path(profile).read_text()) if profile else {}
+    locomotion = declared.get("locomotion", {})
+    pick = lambda key: given.get(key)    # noqa: E731
     values = {
-        "full_speed_mps": pick("full_speed_mps", adapter.get("full_speed_mps"), locomotion.get("cruise_mps")),
-        "full_turn_rps": pick("full_turn_rps", adapter.get("full_turn_rps"), locomotion.get("yaw_max_rad_s")),
-        "sprocket_diameter_m": pick("sprocket_diameter_m", adapter.get("odom_sprocket_diameter_m")),
-        "track_width_m": pick("track_width_m", adapter.get("odom_track_width_m")),
+        "full_speed_mps": locomotion.get("cruise_mps"),
+        "full_turn_rps": locomotion.get("yaw_max_rad_s"),
+        "sprocket_diameter_m": pick("sprocket_diameter_m"),
+        "track_width_m": pick("track_width_m"),
     }
     missing = [k for k, v in values.items() if v is None]
     if missing:
-        raise SettingsError(f"no value for {', '.join(missing)}: name them in the robot file's adapter block "
-                            "(full_speed_mps, full_turn_rps, odom_sprocket_diameter_m, odom_track_width_m), the profile's locomotion "
-                            "(cruise_mps, yaw_max_rad_s) or on the command line")
+        where = {"full_speed_mps": "the profile's locomotion.cruise_mps", "full_turn_rps": "the profile's locomotion.yaw_max_rad_s",
+                 "sprocket_diameter_m": "--odom-sprocket-diameter-m", "track_width_m": "--odom-track-width-m"}
+        raise SettingsError(f"no value for {', '.join(missing)}: name {', '.join(where[k] for k in missing)}")
     for key in ("left", "right", "invert_left", "invert_right"):
-        value = pick(key, adapter.get(key))
+        value = pick(key)
         if value is not None:
             values[key] = value
-    declared = json.loads(Path(profile).read_text()) if profile else {}
     values["joints"] = tuple(declared.get("joints", {}).get("names", ()))
     values["gyro"] = any(isinstance(v, dict) and v.get("kind") == "gyro" for v in declared.get("sensors", {}).values())
     return Settings(**values)

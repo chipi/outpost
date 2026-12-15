@@ -982,10 +982,10 @@ are the profile's `locomotion.cruise_mps` and `yaw_max_rad_s` and nothing else: 
 that names either is refused at start (it would override the profile; RFC-0044, rule 1). A
 robot file that holds the robot itself, with no profile, has its factsheet's `maximumSpeed` and
 `maximumAngularSpeed`; no robot file sets `full_speed_mps`, `full_turn_rps` or the battery's span
-(`battery_empty_mv`, `battery_full_mv`: refused). The battery's percent span is two generic
-constants in `lego.py` (6000 and 8400 mV, assumed): no profile holds a battery limit yet, a rule-1
-gap for phase E. A robot whose profile declares no speed (the Track3r's) is refused until one is
-measured. The state has
+(`battery_empty_mv`, `battery_full_mv`: refused). The battery's percent span is the profile's
+`battery.empty_mv` and `full_mv` (6000 and 8400 mV, assumed, in the three LEGO profiles); a robot
+with no profile has no battery percent. A robot whose profile declares no speed (the Track3r's) is
+refused until one is measured. The state has
 `mode`, `velocity` (computed from the tracks), `tracks {left, right}`, `link`, `battery_mv` and no
 `pose`; `battery_pct` is null (the voltage to percent curve of the cells is not known).
 The registered NXT has a navigator (RFC-0038 step 10): its profile's `capabilities.navigator`
