@@ -1,0 +1,155 @@
+"""The D435f through pyrealsense2 (librealsense 2.59.2, the Linux wheel).
+
+UNTESTED ON HARDWARE: written from pyrealsense2's own docstrings (2.59.2.11152). The first run on the
+desk's camera is the test; the lines to check first are marked CHECK.
+"""
+
+import re
+import time
+
+import numpy as np
+import pyrealsense2 as rs  # imported only by the driver's detect()
+
+from outpost_sensor.device import (
+    Device,
+    DeviceError,
+    Frame,
+    Identity,
+    Intrinsics,
+    Link,
+    StreamMode,
+    canonical_hash,
+)
+
+MODES = {
+    "depth": StreamMode("depth", "depth_image", 848, 480, 30, "16UC1"),
+    "color": StreamMode("color", "image", 640, 480, 30, "rgb8"),
+}
+KINDS = {"depth": (rs.stream.depth, rs.format.z16), "color": (rs.stream.color, rs.format.rgb8)}
+
+
+class RealSenseDevice(Device):
+    def __init__(self, dev: "rs.device"):
+        self._dev = dev
+        self.serial = dev.get_info(rs.camera_info.serial_number)
+        self._pipeline = None
+        self._profile = None
+        self._opened = False
+        self._pending: list[Frame] = []
+        self._last_seq: dict[str, int] = {}
+
+    def open(self) -> None:
+        self._opened = True  # the pipeline claims the USB device at start; librealsense has no earlier claim
+
+    def close(self) -> None:
+        self.stop()
+        self._opened = False
+
+    def _info(self, field) -> str:
+        return self._dev.get_info(field) if self._dev.supports(field) else ""
+
+    def identity(self) -> Identity:
+        return Identity(
+            "Intel RealSense",
+            self._info(rs.camera_info.name),
+            self.serial,
+            self._info(rs.camera_info.firmware_version),
+            self._info(rs.camera_info.product_id),  # librealsense has no hardware revision; the product id says the variant
+            rs.__version__,
+        )
+
+    def link(self) -> Link:
+        port = self._info(rs.camera_info.physical_port) or None
+        # CHECK: on Linux the port is a sysfs path ending "/2-1.4/2-1.4:1.0": a dotted bus-port "2-1.4" is behind a hub
+        found = re.search(r"(\d+)-([\d.]+)(?::[\d.]+)?$", port or "")
+        hub = None if found is None else "." in found.group(2)
+        return Link(self._info(rs.camera_info.usb_type_descriptor) or None, port, hub)
+
+    def _intrinsics_of(self, stream: str) -> Intrinsics:
+        mode = self.mode(stream)
+        kind, fmt = KINDS[stream]
+        for sensor in self._dev.query_sensors():
+            for profile in sensor.get_stream_profiles():
+                if (
+                    profile.stream_type() == kind
+                    and profile.format() == fmt
+                    and profile.fps() == mode.fps
+                    and profile.is_video_stream_profile()
+                ):
+                    video = profile.as_video_stream_profile()
+                    if (video.width(), video.height()) == (mode.width, mode.height):
+                        i = video.get_intrinsics()
+                        return Intrinsics(i.width, i.height, i.fx, i.fy, i.ppx, i.ppy)
+        raise DeviceError(f"the device has no {stream} mode {mode.width}x{mode.height} at {mode.fps}")
+
+    def intrinsics(self, stream: str) -> Intrinsics:
+        return self._intrinsics_of(stream)
+
+    def calibration(self) -> tuple[dict, str]:
+        # What librealsense reports for the two modes, not the device's raw calibration table: the hash
+        # moves when the intrinsics or the depth-to-colour extrinsics move.
+        depth, color = self._intrinsics_of("depth"), self._intrinsics_of("color")
+        cal = {"depth": depth.__dict__, "color": color.__dict__}
+        ext = self._extrinsics_depth_to_color()
+        if ext is not None:
+            cal["depth_to_color"] = ext
+        return cal, canonical_hash(cal)
+
+    def _extrinsics_depth_to_color(self) -> dict | None:
+        profiles = {}
+        for sensor in self._dev.query_sensors():
+            for profile in sensor.get_stream_profiles():
+                profiles.setdefault(profile.stream_type(), profile)
+        if rs.stream.depth in profiles and rs.stream.color in profiles:
+            e = profiles[rs.stream.depth].get_extrinsics_to(profiles[rs.stream.color])
+            return {"rotation": list(e.rotation), "translation": list(e.translation)}
+        return None
+
+    def streams(self) -> list[StreamMode]:
+        return list(MODES.values())
+
+    def start(self, names: list[str]) -> None:
+        if not self._opened:
+            raise DeviceError("device not open")
+        for name in names:
+            self.mode(name)
+        self.stop()
+        config = rs.config()
+        config.enable_device(self.serial)
+        for name in names:
+            mode = MODES[name]
+            kind, fmt = KINDS[name]
+            config.enable_stream(kind, mode.width, mode.height, fmt, mode.fps)
+        pipeline = rs.pipeline()
+        pipeline.start(config)
+        self._pipeline = pipeline
+        self._names = list(names)
+        self._last_seq = {}
+
+    def stop(self) -> None:
+        if self._pipeline is not None:
+            self._pipeline.stop()
+            self._pipeline = None
+        self._pending = []
+
+    def read(self, timeout: float) -> Frame | None:
+        if self._pipeline is None:
+            time.sleep(timeout)
+            return None
+        if not self._pending:
+            ok, frames = self._pipeline.try_wait_for_frames(int(timeout * 1000))
+            if not ok:
+                return None
+            for frame in frames:
+                name = "depth" if frame.get_profile().stream_type() == rs.stream.depth else "color"
+                seq = frame.get_frame_number()
+                if self._last_seq.get(name) == seq:
+                    continue  # a composite repeats the slower stream's last frame; deliver each once
+                self._last_seq[name] = seq
+                data = np.asanyarray(frame.get_data()).copy()
+                self._pending.append(Frame(name, seq, int(frame.get_timestamp() * 1e6), data, MODES[name].encoding))
+        return self._pending.pop(0) if self._pending else None
+
+
+def detect() -> list[RealSenseDevice]:
+    return [RealSenseDevice(d) for d in rs.context().query_devices()]
