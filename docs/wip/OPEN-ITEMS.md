@@ -113,8 +113,10 @@ operator's file, all six failed "which robot?".
 - ~~The three page-race fixes and the SIGKILL escalation have no test seen failing first.~~ The
   SIGKILL stub and the truth token seen failing on the commit before their fix (62 checks passed,
   then `TimeoutExpired`; 3 and 12 FAIL), the alarm window's page race forced with a 4 s late boot
-  and failing on the old test every time (b7817e45). Not done: the NXT page's 409 retry, and
-  `18a40035`'s forced repaint (its message says it fails every time; not re-run).
+  and failing on the old test every time (b7817e45). The NXT page's poke and reads (`18a40035`): a
+  state-event storm in the page, 4 FAIL on `c011b912` with it, 133 PASS on the branch. The 409
+  retry (`dc2199a5`) cannot be red: the product is unchanged, the old test only gave up after 20 s;
+  `test_api.py` pins the 409 it waited on.
 - ~~The sim-first stand-in cannot exist on the core path (`allow_real_runs` is a robot-file
   key).~~ `allow_real_runs` is an installation entry key (e743ae8d). **Closed by the operator's
   decision, 2026-12-14:** `test_sim_first.py` (the unit test) plus the entry key are the coverage;
@@ -467,7 +469,8 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
 - **The doorway**: measured, the floor is right (above). ~~**The speed scenario's retry**~~
   (9001d7f3).
 - ~~**Failing first:**~~ done for the SIGKILL stub, the truth token and the alarm-window page race
-  (b7817e45); not for the NXT page's 409 retry and `18a40035`.
+  (b7817e45); `18a40035` (a storm, red on `c011b912`) and the 409 (pinned in
+  `test_api.py`, not red) on fix/nxt-page-tests.
 - ~~**The duck's stand-up after W3:**~~ 12 tries (6b41fdcb).
 - ~~**`host-check` on this machine:**~~ (fc3015e4).
 - ~~**The sim-first stand-in on the core path:**~~ the key (e743ae8d); closed by the operator: the

@@ -1006,8 +1006,11 @@ goal, so a goal moved clear of it would stop testing the doorway. The floor is u
 - The page race (`dc2199a5`): a late page now boots 4 s late (`pageboot.slow_boot`). The old test
   with that delay: `test_robot_page` fails "Overview, opened after an alarm" (`wait_for_function`
   timeout 8000 ms), `test_body_page` exits 1 on the same timeout; HEAD passes both (83 and 93
-  PASS). Not done: the NXT page's 409 retry (`dc2199a5`'s first half, nothing to delay) and
-  `18a40035`'s forced repaint (its message says it fails every time; not re-run).
+  PASS). The NXT page's poke and reads (`18a40035`): a 5 ms state-event storm in the page; on
+  `c011b912` (the commit before it, with the storm added) 4 FAIL, the tile reads `+0.00 rad` in
+  `[sim]` and `[real]`; on the branch 133 PASS. The NXT page's 409 retry (`dc2199a5`'s first half):
+  not red on any commit, the product did not change; `test_api.py` now pins the 409 the wait
+  depends on (a mutant without the busy guard fails it).
 
 **`allow_real_runs`.** An installation entry key, `allow_real_runs` (true or false, default
 false), read for the environment chosen for the robot; tested in `test_installation.py` and
