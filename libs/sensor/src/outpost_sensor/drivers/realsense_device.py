@@ -178,10 +178,16 @@ class RealSenseDevice(Device):
                 OPTIONS_SOURCE, term="emitter.on"))
         if sensor.supports(rs.option.laser_power):
             r = sensor.get_option_range(rs.option.laser_power)
+            minimum, maximum, step = float(r.min), float(r.max), float(r.step) or None
+            now = float(sensor.get_option(rs.option.laser_power))
+            if step is not None:  # the device may report a value between its own steps, which a Setting refuses: declare the nearest step
+                now = minimum + round((now - minimum) / step) * step
+                if now > maximum:
+                    now -= step
             out.append(Setting(
-                "realsense.laser_power", "range", float(sensor.get_option(rs.option.laser_power)),
+                "realsense.laser_power", "range", now,
                 "How strongly the dot projector shines; more power lights farther, flatter surfaces.",
-                OPTIONS_SOURCE, unit="mW", minimum=float(r.min), maximum=float(r.max), step=float(r.step) or None))
+                OPTIONS_SOURCE, unit="mW", minimum=minimum, maximum=maximum, step=step))
         return out
 
     def apply(self, values: dict) -> None:
