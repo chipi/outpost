@@ -1,6 +1,7 @@
-"""Drivers are found at run time through the entry-point group `outpost_sensor.drivers`: a package
-installed into the reader's environment adds a driver with no change here. The built-in drivers
-register the same way."""
+"""Drivers are found at run time through the entry-point group `outpost_sensor.drivers`. In-process
+drivers are this repository's own only: the built-ins register that way, and an entry point from any
+other distribution is refused without being imported (a driver from outside the repository is a
+separate program, CONTRACT.md "Out-of-process drivers")."""
 
 from dataclasses import dataclass
 from importlib.metadata import entry_points
@@ -8,6 +9,10 @@ from importlib.metadata import entry_points
 from outpost_sensor.device import DRIVER_API, KINDS, Device, Driver
 
 GROUP = "outpost_sensor.drivers"
+
+# An installed package would run inside the reader, next to the device and its token, where
+# check_boundaries.py cannot see it: only the repository's own distribution may register a driver.
+OWN_DISTRIBUTIONS = frozenset({"outpost-sensor"})
 
 
 class DriverUnavailable(Exception):
@@ -32,7 +37,19 @@ class Entry:
         return text if self.usable else f"{text}, {self.status}: {self.detail}"
 
 
+def _own(ep) -> bool:
+    name = getattr(getattr(ep, "dist", None), "name", None)
+    return name is not None and name.lower().replace("_", "-") in OWN_DISTRIBUTIONS
+
+
 def _entry(ep) -> Entry:
+    if not _own(ep):
+        dist = getattr(getattr(ep, "dist", None), "name", None) or "unknown"
+        return Entry(
+            ep.name, "refused",
+            f"in-process drivers are the repository's own; run it as a separate program "
+            f"(CONTRACT.md, out-of-process drivers) [from distribution {dist!r}]",
+        )
     try:
         driver = ep.load()()
     except ImportError as exc:
@@ -53,10 +70,13 @@ def _entry(ep) -> Entry:
     return Entry(ep.name, "ok", driver=driver)
 
 
-def discover(eps=None) -> dict[str, Entry]:
-    """Every registered driver by name, usable or not. `eps` replaces the installed entry points."""
+def discover(eps=None, only: str | None = None) -> dict[str, Entry]:
+    """Every registered driver by name, usable or not; with `only`, just that name, and no other
+    driver is loaded. `eps` replaces the installed entry points."""
     found: dict[str, Entry] = {}
     for ep in entry_points(group=GROUP) if eps is None else eps:
+        if only is not None and ep.name != only:
+            continue
         if ep.name in found:
             found[ep.name] = Entry(ep.name, "refused", f"two entry points register {ep.name!r}")
         else:
@@ -65,10 +85,11 @@ def discover(eps=None) -> dict[str, Entry]:
 
 
 def load(name: str, eps=None) -> Driver:
-    entries = discover(eps)
+    entries = discover(eps, only=name)
     entry = entries.get(name)
     if entry is None:
-        raise DriverUnavailable(f"no driver {name!r}; registered: {', '.join(sorted(entries)) or 'none'}")
+        names = sorted({ep.name for ep in (entry_points(group=GROUP) if eps is None else eps)})
+        raise DriverUnavailable(f"no driver {name!r}; registered: {', '.join(names) or 'none'}")
     if not entry.usable:
         raise DriverUnavailable(f"driver {name!r}: {entry.status}: {entry.detail}")
     return entry.driver
