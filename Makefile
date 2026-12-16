@@ -108,6 +108,15 @@ test-libs: libs-sync ## The libraries' own tests, each in its own environment (n
 navigator-schema: ## Write the navigator API's JSON Schema (libs/runfile/src/runfile/schemas/navigator-api-<contract>.json) from runfile.navschema; run it after changing navcontract.py or navschema.py (test-libs fails while the file differs)
 	@cd libs/runfile && uv sync --frozen --quiet && uv run --frozen python -m runfile.navschema --write
 
+.PHONY: test-sensor test-workshop
+test-sensor: ## The sensor reader (libs/sensor, ADR-0042): drivers as plug-ins, the conformance kit, stats, the control seam and the Foxglove face, against a fake device (no camera)
+	@cd libs/sensor && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
+	  then tail -1 $$log; rm -f $$log; echo "test-sensor PASS"; else cat $$log; rm -f $$log; echo "test-sensor FAIL"; exit 1; fi
+
+test-workshop: ## The Workshop (apps/workshop, PRD-007): the sensor pages in sensors/ and a units file, validated
+	@cd apps/workshop && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
+	  then tail -1 $$log; rm -f $$log; echo "test-workshop PASS"; else cat $$log; rm -f $$log; echo "test-workshop FAIL"; exit 1; fi
+
 test-web: ## The shared web library (libs/web, RFC-0024): one token file no app declares again, one three.js (standard library only; its pages' tests are the two apps')
 	@for t in libs/web/tests/test_*.py; do log=$$(mktemp); $(PYTHON) $$t >$$log 2>&1 && echo "PASS $$t" \
 	  || { cat $$log; rm -f $$log; echo "test-web FAIL $$t"; exit 1; }; rm -f $$log; done
@@ -393,7 +402,7 @@ test-control-image: ## Mission Control's image: build it, run it with the fake r
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-deploy test-makefile test-libs test-lego-connector test-simhost-nxt test-lego test-web test-mujoco test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-deploy test-makefile test-libs test-sensor test-workshop test-lego-connector test-simhost-nxt test-lego test-web test-mujoco test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
 	@echo "ci-fast PASS"
 
 .PHONY: ci

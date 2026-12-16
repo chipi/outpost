@@ -1,3 +1,4 @@
+import ast
 import copy
 import json
 import os
@@ -112,12 +113,13 @@ class Fields(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"tst/sensor\.json: maker is required"):
                 sp.load_sensor(Path(d) / "tst" / "sensor.json")
 
-    def test_kinds_match_runfile_when_it_is_importable(self):
-        try:
-            from runfile.profile import SENSOR_KINDS
-        except ImportError:
-            self.skipTest("runfile is not installed here; the copy is checked at integration")
-        self.assertEqual(sp.SENSOR_KINDS, frozenset(SENSOR_KINDS))
+    def test_kinds_match_runfile(self):
+        # read as text, not imported: the Workshop imports nothing of the repository's until integration (check_boundaries.py)
+        source = (Path(__file__).resolve().parents[3] / "libs/runfile/src/runfile/profile.py").read_text()
+        tree = ast.parse(source)
+        found = next(n.value for n in tree.body if isinstance(n, ast.Assign)
+                     and any(isinstance(t, ast.Name) and t.id == "SENSOR_KINDS" for t in n.targets))
+        self.assertEqual(sp.SENSOR_KINDS, frozenset(k.value for k in found.keys))
 
 
 class Catalog(unittest.TestCase):
