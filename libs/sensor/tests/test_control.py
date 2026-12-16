@@ -40,6 +40,24 @@ class ControlCase(unittest.TestCase):
 
 
 class TestControlSeam(ControlCase):
+    def test_a_method_that_raises_answers_a_generic_message_with_a_reference_and_the_reader_logs_the_detail(self):
+        def boom():
+            raise RuntimeError("secret /home/marko/state/path")
+
+        self.reader.current_capabilities = boom
+        with self.assertLogs("outpost_sensor", level="ERROR") as logs:
+            err = self.client().call("device.capabilities")["error"]
+        self.assertEqual(err["code"], -32603)
+        self.assertNotIn("secret", err["message"])
+        self.assertNotIn("RuntimeError", err["message"])
+        ref = err["data"]["ref"]
+        self.assertRegex(ref, r"^[0-9a-f]{8}$")
+        self.assertIn(ref, err["message"])
+        self.assertIn("internal error", err["message"])
+        logged = "\n".join(logs.output)
+        self.assertIn(ref, logged)
+        self.assertIn("secret /home/marko/state/path", logged)
+
     def test_hello_gives_the_protocol_and_contract(self):
         r = self.client().call("hello")["result"]
         self.assertEqual((r["protocol"], r["contract"]), ("outpost-sensor", CONTRACT))

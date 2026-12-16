@@ -4,8 +4,10 @@ a connection's own stats region do not (ADR-0042 decisions 6 and 7). Errors foll
 3.2: -32700, -32600, -32601, -32603, and -32000 for a refusal, its reason in `data.code`."""
 
 import json
+import logging
 import socketserver
 import threading
+import uuid
 from importlib.metadata import version
 
 from outpost_sensor import CONTRACT, PROTOCOL
@@ -14,6 +16,9 @@ from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
 from outpost_sensor.recorder import Refused
 from outpost_sensor.vocabulary import VocabularyError, terms_for
+
+
+log = logging.getLogger("outpost_sensor")
 
 
 class RpcError(Exception):
@@ -121,7 +126,10 @@ class ControlServer:
         except DeviceError as exc:
             return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32000, "message": str(exc), "data": {"code": "device_error"}}}
         except Exception as exc:
-            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32603, "message": repr(exc)}}
+            # what raised is for the reader's log, not for a client: a repr can carry a path or a device's own words
+            ref = uuid.uuid4().hex[:8]
+            log.error("control call failed (ref %s): %r", ref, exc, exc_info=True)
+            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32603, "message": f"internal error (ref {ref}; the reader's log has the detail)", "data": {"ref": ref}}}
         return None if "id" not in call else {"jsonrpc": "2.0", "id": ident, "result": result}
 
     def _hold(self, session: _Session) -> None:
