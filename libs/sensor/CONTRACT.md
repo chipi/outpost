@@ -57,7 +57,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
 | `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise applied to the device, and answers `{settings}`: the settings as the device has them now (the same list as `device.settings`) | yes |
 | `record.start` | `{streams: [..], max_s?, decimate_hz?, note?}` | `record.status`'s answer, recording (below) | yes |
-| `record.stop` | none | `record.status`'s answer, after the file is finished | yes |
+| `record.stop` | none | `record.status`'s answer, after the file is finished (the wait is bounded, 5 s: a stuck writer is logged and the answer says `recording: true` still, never a hung call) | yes |
 | `snapshot` | `{streams: [..]}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own (below) | yes |
 | `record.status` | none | `{recording, folder, folder_set, folder_exists, min_free_bytes, max_s, default_decimate_hz, last, fault, ...}`: what is recording now, and `last`, how the previous one ended | no |
 | `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |

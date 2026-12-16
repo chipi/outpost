@@ -38,6 +38,7 @@ DEFAULT_DECIMATE_HZ = 5.0
 DEFAULT_MIN_FREE_BYTES = 2_000_000_000  # 2 GB (10^9 bytes): below it a recording stops and a new one is refused
 CHECK_S = 1.0  # how often the cap's neighbours (free space, the streams still running) are looked at
 QUEUE_FRAMES = 16
+STOP_WAIT_S = 5.0  # how long a stop waits for the writer to finish the file; a stuck writer is reported, not waited for
 MAX_NOTE = 500
 MAX_READ = 4 << 20  # bytes of one record.read
 # Uncompressed: the viewer's file source reads the chunks in the browser, which has no zstd or lz4, and the standard library has neither
@@ -105,6 +106,7 @@ class _Session:
     reason: str = "stopped"
     free: int | None = None
     done: threading.Event = field(default_factory=threading.Event)
+    stopping: threading.Event = field(default_factory=threading.Event)  # the writer finishes what is queued and ends: a stop that could not queue _STOP
     thread: threading.Thread | None = None
     next_check: float = 0.0
 
@@ -252,8 +254,7 @@ class Recorder:
         if s is None:
             raise Refused("not_recording", "nothing is being recorded")
         s.reason = "stopped"
-        s.q.put(_STOP)
-        s.done.wait(30)
+        self._end(s)
         return self.status()
 
     def close(self) -> None:
@@ -261,8 +262,18 @@ class Recorder:
             s = self._session
         if s is not None:
             s.reason = "reader_closed"
-            s.q.put(_STOP)
-            s.done.wait(30)
+            self._end(s)
+
+    def _end(self, s: _Session) -> None:
+        """Ask the writer to finish and wait a bounded time. A blocking put on a full queue behind a stuck writer would hold the control handler,
+        and the controller with it; the event ends the writer once it has drained what is queued."""
+        s.stopping.set()
+        try:
+            s.q.put_nowait(_STOP)
+        except queue.Full:
+            pass
+        if not s.done.wait(STOP_WAIT_S):
+            log.error("the recording %s did not finish within %s s of the stop: its writer is stuck", s.path, STOP_WAIT_S)
 
     def on_frame(self, frame) -> None:
         """The pump thread's call for every frame the reader got. Cheap: a decimation test and a queue put."""
@@ -324,6 +335,9 @@ class Recorder:
                     item = s.q.get(timeout=0.2)
                 except queue.Empty:
                     item = None
+                    if s.stopping.is_set():
+                        reason = s.reason
+                        break
                 if item is _STOP:
                     reason = s.reason
                     break

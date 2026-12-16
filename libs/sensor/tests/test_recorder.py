@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -358,6 +359,54 @@ class TestListAndRead(RecorderCase):
         name = c.call("record.start", streams=["depth"])["result"]["name"]
         self.assertEqual(c.call("record.read", name=name, offset=0, length=1)["error"]["data"]["code"], "recording_in_progress")
         c.call("record.stop")
+
+
+class TestStopNeverBlocks(RecorderCase):
+    """A writer that is stuck (a disk that hangs) with a full queue must not hold the control handler, and with it the controller."""
+
+    def stuck_writer(self):
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        real = self.reader.recorder._write
+        self.reader.recorder._write = lambda s, item: (gate.wait(30), real(s, item))[1]
+        return gate
+
+    def full_queue(self, c):
+        c.call("record.start", streams=["depth"], decimate_hz=0)
+        s = self.reader.recorder._session
+        deadline = time.monotonic() + 5
+        while not s.q.full():
+            self.assertLess(time.monotonic(), deadline, "the queue never filled")
+            time.sleep(0.01)
+
+    def test_stop_returns_with_the_writer_stuck_and_the_queue_full_and_the_controller_is_free_again(self):
+        self.stuck_writer()
+        with mock.patch.object(recorder, "STOP_WAIT_S", 0.3):
+            c = self.controller(("depth",))
+            self.full_queue(c)
+            t0 = time.monotonic()
+            reply = c.call("record.stop")
+            self.assertLess(time.monotonic() - t0, 1.0)
+            self.assertIn("result", reply)
+            c.call("controller.release")
+            other = self.client()
+            self.assertEqual(other.call("controller.acquire")["result"], {"controller": True})
+
+    def test_closing_the_reader_does_not_hang_on_a_stuck_writer(self):
+        self.stuck_writer()
+        with mock.patch.object(recorder, "STOP_WAIT_S", 0.3):
+            c = self.controller(("depth",))
+            self.full_queue(c)
+            t0 = time.monotonic()
+            self.reader.recorder.close()
+            self.assertLess(time.monotonic() - t0, 1.0)
+
+    def test_a_working_writer_still_ends_cleanly(self):
+        c = self.controller(("depth",))
+        c.call("record.start", streams=["depth"], decimate_hz=0)
+        status = c.call("record.stop")["result"]
+        self.assertFalse(status["recording"])
+        self.assertEqual(status["last"]["reason"], "stopped")
 
 
 if __name__ == "__main__":
