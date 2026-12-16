@@ -1,5 +1,5 @@
 [Unit]
-Description=robotics-lab: the duck's simulator targets (sim-duck, test-core-path duck), nightly
+Description=robotics-lab: the duck's simulator targets (test-core-path ROBOT=duck ENV=pollen), nightly
 Documentation=file:///work/robotics-lab/main/docs/guides/nightly-duck.md
 
 [Service]

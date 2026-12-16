@@ -6,7 +6,7 @@
 # Upload and run it from the web UI (Programs tab), or: uv run nxt-push build/first.rxe
 set -euo pipefail
 
-IMAGE=nxt-lab-nbc:1
+IMAGE=outpost/nbc:1
 here="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [ $# -ne 1 ] || [ ! -f "$1" ]; then

@@ -4,10 +4,10 @@
 # Each job runs the same make targets as on the workstation, so a red job reproduces locally with
 # the target named in its step:
 #   unit   → make check-boundaries ci-fast   package boundaries (RFC-0018), lint, every project's unit tests
-#   pages  → make test-observatory-pages test-control-page test-nxt-page   the Observatory's page, Mission Control's page and nxt-web's page in headless Chromium
+#   pages  → make test-observatory-pages test-mission-control-pages test-gate-pages   the Observatory's page, Mission Control's page and the NXT gate's page in headless Chromium
 #   compat → make test-run-compat    a run opens in Rerun and the Observatory (Lichtblick's checks skipped)
-#   sim-lego → make sim-nxt sim-ev3 test-core-path (nxt-shooterbot, ev3-base)   the LEGO robots on the core path in MuJoCo; the duck's are nightly (docs/guides/nightly-duck.md)
-#   images → make test-integration test-observatory-image test-control-image nxt-programs   the Docker images, the NXC programs
+#   sim-lego → make test-core-path ROBOT=nxt-shooterbot ENV=mujoco, and ROBOT=ev3-base   the LEGO robots on the core path in MuJoCo, then their scenario suites; the duck's run nightly
+#   images → make test-integration test-observatory-image test-mission-control-image build-brick-programs   the Docker images, the NXC programs
 
 name: ci
 
@@ -47,15 +47,15 @@ jobs:
         with:
           path: ~/opt/ldraw
           key: ldraw-${{ steps.ldraw.outputs.sha }}
-      - name: "The LEGO meshes (make ldraw-fetch robots-lego): the MuJoCo robot tests skip without them (RFC-0037), and a skip fails the job below (ADR-0039)"
-        run: make ldraw-fetch robots-lego
+      - name: "The LEGO meshes (make ldraw-fetch build-robot ROBOT=lego): the MuJoCo robot tests skip without them (RFC-0037), and a skip fails the job below (ADR-0039)"
+        run: make ldraw-fetch build-robot ROBOT=lego
       - name: make ci-fast
         run: |
           set -o pipefail
           make ci-fast 2>&1 | tee "$RUNNER_TEMP/ci-fast.log"
-          # a MuJoCo test without its meshes (or without MuJoCo in nxt-web's venv) prints SKIP and exits 0; the NXT has no other simulator
+          # a MuJoCo test without its meshes (or without MuJoCo in the gate's venv) prints SKIP and exits 0; the NXT has no other simulator
           # (ADR-0039), so after the meshes step above no test may skip
-          if grep -E '^SKIP' "$RUNNER_TEMP/ci-fast.log"; then echo "a test skipped: its meshes were not built, or nxt-web's venv has no MuJoCo"; exit 1; fi
+          if grep -E '^SKIP' "$RUNNER_TEMP/ci-fast.log"; then echo "a test skipped: its meshes were not built, or the gate's venv has no MuJoCo"; exit 1; fi
 
   pages:
     name: Observatory pages (Chromium)
@@ -68,8 +68,8 @@ jobs:
           python-version: '3.12'
       - name: Install uv
         run: pip install "uv==${UV_VERSION}"
-      - name: Playwright's Chromium, and nxt-web (test_nxt_page runs it)
-        run: make observatory-sync nxt-sync && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
+      - name: Playwright's Chromium, and the gate (test_nxt_page runs it)
+        run: make sync-observatory sync-gate && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
       - name: make test-observatory-pages
         run: make test-observatory-pages
       # keyed on the Makefile's LDRAW_ZIP_SHA256: ldraw.org is fetched once per library version, not on every run
@@ -80,32 +80,32 @@ jobs:
         with:
           path: ~/opt/ldraw
           key: ldraw-${{ steps.ldraw.outputs.sha }}
-      - name: "The NXT's meshes (make ldraw-fetch robots-lego): test_nxt_page skips without them"
-        run: make ldraw-fetch robots-lego
-      # keyed on the Makefile's DUCK_RL_SHA (and MUJOCO_VERSION for the venv): Pollen's repository is fetched once per pinned commit
+      - name: "The NXT's meshes (make ldraw-fetch build-robot ROBOT=lego): test_nxt_page skips without them"
+        run: make ldraw-fetch build-robot ROBOT=lego
+      # keyed on the Makefile's SIMULATOR_SHA (and MUJOCO_VERSION for the venv): Pollen's repository is fetched once per pinned commit
       - name: The duck's model pins
         id: duck
         run: |
-          echo "sha=$(make -s duck-model-sha)" >> "$GITHUB_OUTPUT"
-          echo "mujoco=$(make -s duck-mujoco-version)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(make -s show-simulator ENV=pollen | sed -n s/^model.//p)" >> "$GITHUB_OUTPUT"
+          echo "mujoco=$(make -s show-simulator ENV=pollen | sed -n s/^mujoco.//p)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: |
             ~/opt/microduck_rl
-            ~/.cache/robotics-lab/duck-mujoco-venv
+            ~/.cache/outpost/simulator-mujoco-venv
           key: duck-${{ steps.duck.outputs.sha }}-mujoco-${{ steps.duck.outputs.mujoco }}
-      - name: "The duck's meshes and their lighter display set (make robots-duck): test_body_duck_page skips without them; the manifest says nothing changed"
-        run: make robots-duck && git diff --exit-code -- robots/duck/robot.urdf robots/duck/fk_fixture.json robots/duck/meshes_light.manifest.json
-      - name: make test-control-page
+      - name: "The duck's meshes and their lighter display set (make build-robot ROBOT=duck): test_body_duck_page skips without them; the manifest says nothing changed"
+        run: make build-robot ROBOT=duck && git diff --exit-code -- robots/duck/robot.urdf robots/duck/fk_fixture.json robots/duck/meshes_light.manifest.json
+      - name: make test-mission-control-pages
         run: |
           # no pipe: the runner's default bash has no pipefail, so a failed make would not fail the step
-          make test-control-page > "$RUNNER_TEMP/control-page.log" 2>&1 || { cat "$RUNNER_TEMP/control-page.log"; exit 1; }
+          make test-mission-control-pages > "$RUNNER_TEMP/control-page.log" 2>&1 || { cat "$RUNNER_TEMP/control-page.log"; exit 1; }
           cat "$RUNNER_TEMP/control-page.log"
           # a missing mesh set prints SKIP and exits 0: after the steps above neither the NXT's nor the duck's must
           if grep -q '^SKIP test_nxt_page' "$RUNNER_TEMP/control-page.log"; then echo "test_nxt_page skipped: its meshes were not built"; exit 1; fi
           if grep -q '^SKIP test_body_duck_page' "$RUNNER_TEMP/control-page.log"; then echo "test_body_duck_page skipped: its meshes were not built"; exit 1; fi
-      - name: make test-nxt-page
-        run: make test-nxt-page
+      - name: make test-gate-pages
+        run: make test-gate-pages
 
   compat:
     name: A run opens in Rerun and the Observatory (Lichtblick skipped)
@@ -118,13 +118,13 @@ jobs:
       - name: Install uv
         run: pip install "uv==${UV_VERSION}"
       - name: Playwright's Chromium
-        run: make observatory-sync && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
+        run: make sync-observatory && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
       - name: make test-run-compat (Rerun from robots/duck/.venv, Observatory)
         run: make test-run-compat
 
   sim-lego:
     name: LEGO robots on the core path (MuJoCo)
-    # the simulator targets the unit job does not run (C2b broke sim-ev3 and nobody saw it): the host service brings each robot up in MuJoCo,
+    # the simulator targets the unit job does not run (C2b broke test-core-path ROBOT=ev3-base ENV=mujoco and nobody saw it): the host service brings each robot up in MuJoCo,
     # Mission Control and the Observatory run over HTTP, as on the workstation. Each target takes the simulator lock and builds its own
     # installation, state folder and ports. The duck's (Pollen's simulator) run nightly on the operator's machine.
     runs-on: ubuntu-latest
@@ -143,13 +143,13 @@ jobs:
         with:
           path: ~/opt/ldraw
           key: ldraw-${{ steps.ldraw.outputs.sha }}
-      - name: "The LEGO meshes (make ldraw-fetch robots-lego): the robots are their meshes (RFC-0037)"
-        run: make ldraw-fetch robots-lego
-      - name: make sim-nxt sim-ev3 and test-core-path for both robots
+      - name: "The LEGO meshes (make ldraw-fetch build-robot ROBOT=lego): the robots are their meshes (RFC-0037)"
+        run: make ldraw-fetch build-robot ROBOT=lego
+      - name: make test-core-path for nxt-shooterbot and ev3-base (the core path, then the robot's scenarios)
         run: |
           # no pipe: the runner's default bash has no pipefail, so a failed make would not fail the step
           fail=0
-          for target in "sim-nxt" "sim-ev3" "test-core-path ROBOT=nxt-shooterbot ENV=mujoco" "test-core-path ROBOT=ev3-base ENV=mujoco"; do
+          for target in "test-core-path ROBOT=nxt-shooterbot ENV=mujoco" "test-core-path ROBOT=ev3-base ENV=mujoco"; do
             log="$RUNNER_TEMP/$(echo "$target" | tr ' =' '__').log"
             echo "::group::make $target"
             make $target > "$log" 2>&1 || { fail=1; echo "FAIL make $target"; }
@@ -173,8 +173,8 @@ jobs:
       - name: Install uv (the image test imports a fixture run on the host, as production does)
         run: pip install "uv==${UV_VERSION}"
       - name: "make test-observatory-image (the Observatory's image: data read only, index on its own volume)"
-        run: make observatory-sync && make test-observatory-image
-      - name: "make test-control-image (Mission Control's image: the fake robot, /health, the page, a clean stop)"
-        run: make test-control-image
-      - name: make nxt-programs
-        run: make nxt-programs
+        run: make sync-observatory && make test-observatory-image
+      - name: "make test-mission-control-image (Mission Control's image: the fake robot, /health, the page, a clean stop)"
+        run: make test-mission-control-image
+      - name: make build-brick-programs
+        run: make build-brick-programs

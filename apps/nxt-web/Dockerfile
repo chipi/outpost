@@ -6,15 +6,15 @@
 #   docker run ... --device /dev/rfcomm0 robotics-lab/nxt-web     # NXT over Bluetooth (bound on the host)
 #   docker run ... robotics-lab/nxt-web nxt-web --fake --host 0.0.0.0   # no robot
 #
-# Recordings are also written as Observatory runs (ADR-0013) into $OBSERVATORY_DATA, which `make nxt-image-run` mounts from the
+# Recordings are also written as Observatory runs (ADR-0013) into $OBSERVATORY_DATA, which `make run-gate-image` mounts from the
 # host's lab data folder; without it they go to /data/miniview, in the nxt-data volume.
-# `make nxt-image` / `make nxt-image-run` wrap these. The UI has no login: publish the port on
+# `make build-gate-image` / `make run-gate-image` wrap these. The UI has no login: publish the port on
 # 127.0.0.1 (as above) and reach it through an ssh tunnel, not on the open network. The gate socket (JSON-RPC, 8001) is Mission
-# Control's way in and moves the robot: publish it on 127.0.0.1 too (-p 127.0.0.1:8001:8001), as `make nxt-image-run` does.
+# Control's way in and moves the robot: publish it on 127.0.0.1 too (-p 127.0.0.1:8001:8001), as `make run-gate-image` does.
 #
 # It runs as root inside the container: talking to the brick needs the USB or rfcomm device node,
 # which the host's udev rule grants to the logged-in user, not to a container user. What it writes
-# into a mounted OBSERVATORY_DATA goes to NXT_DATA_OWNER (uid:gid), which `make nxt-image-run` sets to
+# into a mounted OBSERVATORY_DATA goes to OUTPOST_DATA_OWNER (uid:gid), which `make run-gate-image` sets to
 # the host user; without it those files are root's.
 
 FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
@@ -39,7 +39,7 @@ RUN pip install --no-cache-dir ./libs/runfile ./libs/gate ./libs/gateserver ./li
  && pip install --no-cache-dir ./robots/nxt-shooterbot \
  && nxt-web --help >/dev/null
 
-ENV NXT_LAB_DATA=/data PYTHONUNBUFFERED=1
+ENV OUTPOST_GATE_DATA=/data PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8000 8001
 

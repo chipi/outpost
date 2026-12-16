@@ -1,4 +1,4 @@
-# The Observatory's service: `make observatory-up` / `make observatory-down` (RFC-0009 "Running in Docker", ADR-0012).
+# The Observatory's service: `make up-observatory` / `make down-observatory` (RFC-0009 "Running in Docker", ADR-0012).
 # Published on loopback only. The lab's runs and scenes are mounted READ ONLY: the Observatory cannot change a
 # record. The index is ONE: the host's state folder (OBSERVATORY_STATE, the folder of the commands' OBSERVATORY_INDEX) is
 # mounted writable at /index, so the service and the commands share it; while the service holds it, the commands

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The duck's simulator targets, nightly, on this machine (OPEN-ITEMS W7): `make sim-duck` and `make test-core-path ROBOT=duck ENV=pollen`.
+# The duck's simulator target, nightly, on this machine (OPEN-ITEMS W7): `make test-core-path ROBOT=duck ENV=pollen`, the core path and then the duck's scenarios.
 # GitHub's runners cannot run Pollen's simulator, so these are the targets CI does not carry (the LEGO ones are in ci.yml, job sim-lego).
 #
 # Its own everything: each target builds its own installation, state folder and ports in a scratch folder under $NIGHTLY_DIR (the tests'
@@ -26,7 +26,7 @@ DRY=0
 load() { cut -d' ' -f1 "$LOADAVG"; }
 below() { awk -v l="$1" -v m="$LOAD_MAX" 'BEGIN { exit !(l < m) }'; }
 
-TARGETS=("sim-duck" "test-core-path ROBOT=duck ENV=pollen")
+TARGETS=("test-core-path ROBOT=duck ENV=pollen")
 
 if [ "$DRY" = 1 ]; then
   echo "nightly duck run: repo $REPO, output $OUT, scratch $NIGHTLY_DIR/tmp, load $(load) (limit $LOAD_MAX, wait up to ${LOAD_WAIT_S}s)"

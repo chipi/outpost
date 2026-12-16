@@ -173,12 +173,12 @@ with tempfile.TemporaryDirectory() as tmp:
     ov = d.overlay({**S, "viewer_port": 18070, "control_port": 18060, "robots_dir": "/r"}, inst, t2, mounts, "actions")
     check("both containers share the host's network and publish no port (the published ones are reset)", ov.count("network_mode: host") == 2 and ov.count("ports: !reset []") == 2)
     check("both listen on loopback only: the Observatory's command says 127.0.0.1 and its port, Mission Control's environment too",
-          '"--host", "127.0.0.1", "--port", "18070"' in ov and "MC_HOST: 127.0.0.1" in ov and 'MC_PORT: "18060"' in ov and "0.0.0.0" not in ov)
+          '"--bind", "127.0.0.1:18070"' in ov and 'MISSION_CONTROL_BIND: "127.0.0.1:18060"' in ov and "0.0.0.0" not in ov)
     check("the Observatory is told where Mission Control is; the health checks name the ports", 'OBSERVATORY_CONTROL: "http://127.0.0.1:18060"' in ov
           and "127.0.0.1:18070/api/v1/health" in ov and "127.0.0.1:18060/api/v1/health" in ov)
     check("Mission Control reads the installation by its own path, with HOME set so `~` means the same", f'OUTPOST_INSTALLATION: "{inst_file}"' in ov and "HOME:" in ov)
-    check("tokens for actions: MC_REQUIRE_TOKENS says so; with none asked it is not set", "MC_REQUIRE_TOKENS: actions" in ov
-          and "MC_REQUIRE_TOKENS" not in d.overlay(S, inst, t2, mounts, None))
+    check("tokens for actions: MISSION_CONTROL_REQUIRE_TOKENS says so; with none asked it is not set", "MISSION_CONTROL_REQUIRE_TOKENS: actions" in ov
+          and "MISSION_CONTROL_REQUIRE_TOKENS" not in d.overlay(S, inst, t2, mounts, None))
 
     # Docker drops a loopback resolver from a container's resolv.conf even on the host's network, so systemd-resolved's stub (the tailnet's
     # MagicDNS names, the telemetry hosts) went missing: telemetry could not resolve vm.tail6d0ed4.ts.net (2026-11-24)

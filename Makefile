@@ -1,12 +1,12 @@
 # robotics-lab — Makefile
 #
 # Layered tiers, as in the operator's other projects (flotilla, eval-harness):
-#   - lint / test-unit / test-duck / test-observatory / test-control / test-observatory-pages /
-#     test-integration / test-observatory-image / test-control-image  → atomic (one project, one kind of check)
+#   - lint / test-gate / test-robot ROBOT=duck / test-observatory / test-mission-control / test-observatory-pages /
+#     test-integration / test-observatory-image / test-mission-control-image  → atomic (one project, one kind of check)
 #   - ci-fast                             → what every push must pass (fast feedback)
 #   - ci                                  → what every merge must pass (full gate)
 #   CI (.github/workflows/ci.yml) runs these same targets.
-#   - nxt-*                               → run, package and program the NXT
+#   - run-gate / build-gate-image / run-gate-image / build-brick-programs  → run, package and program the LEGO robots' gate
 #   - test-hardware                       → checks against the real NXT (manual, never in CI)
 #   - docs-*                              → MkDocs site (preview + strict build) and markdownlint
 #
@@ -35,26 +35,28 @@ DOCS_REQS      := requirements-docs.txt
 DOCS_PORT      ?= 8765
 DOCS_BIND      ?= 127.0.0.1
 
-NXT_DIR        := robots/nxt-shooterbot
-NXT_APP_DIR    := apps/nxt-web
-NXT_PY         := $(NXT_DIR)/.venv/bin/python
-EV3_DIR        := apps/ev3-gate
-NXT_HOST       ?= 127.0.0.1
-NXT_PORT       ?= 8000
-NXT_GATE_PORT  ?= 8001
-NXT_LINK       ?= auto
-NXT_IMAGE      ?= robotics-lab/nxt-web:dev
-NXT_DATA       ?= nxt-web-data
+# The gate (ADR-0041): `outpost-gate --robot R --env E --bind HOST:PORT`, installed in the NXT project's venv (GATE_DIR) for the LEGO robots.
+# ROBOT picks the robot a per-robot target runs for (make test-gate ROBOT=ev3-base), ENV the environment (a simulator's name, or real).
+ROBOT          := $(or $(strip $(ROBOT)),nxt-shooterbot)
+ENV            := $(or $(strip $(ENV)),mujoco)
+GATE_DIR        := robots/nxt-shooterbot
+GATE_APP_DIR    := apps/nxt-web
+GATE_PY         := $(GATE_DIR)/.venv/bin/python
+GATE_BRICK_DIR  := apps/ev3-gate
+GATE_PAGE       ?= 127.0.0.1:8000
+GATE_BIND       ?= 127.0.0.1:8001
+GATE_LINK       ?= auto
+GATE_IMAGE      ?= outpost/gate:dev
+GATE_DATA       ?= outpost-gate-data
 
-DUCK_DIR       := robots/duck
 OBSERVATORY_DIR     := apps/observatory
 OBSERVATORY_IMAGE   ?= observatory:ci
-CONTROL_IMAGE       ?= mission-control:ci
-CONTROL_DIR    := apps/mission-control
+MISSION_CONTROL_IMAGE       ?= mission-control:ci
+MISSION_CONTROL_DIR    := apps/mission-control
 # every simulator target runs under this (docs/wip/DUCK-SIM-FOR-AGENTS.md): one simulator job at a time, a human's or an agent's
 SIM_LOCK       := $(abspath libs/simhost)/.venv/bin/outpost-host lock
-CONTROL_PORT   ?= 8060
-CONTROL_STATE  ?= /work/robotics-lab/state/control
+MISSION_CONTROL_PORT   ?= 8060
+MISSION_CONTROL_STATE  ?= /work/robotics-lab/state/control
 
 # ---- Meta --------------------------------------------------------------------
 
@@ -66,39 +68,39 @@ help: ## Show this help (default target)
 
 # ---- Atomic ------------------------------------------------------------------
 
-.PHONY: nxt-sync
-nxt-sync: ## Create/refresh the NXT project's venv from its lock (uv)
-	@cd $(NXT_DIR) && uv sync --frozen --extra mujoco && echo "nxt-sync PASS"
+.PHONY: sync-gate
+sync-gate: ## Create/refresh the NXT project's venv from its lock (uv)
+	@cd $(GATE_DIR) && uv sync --frozen --extra mujoco && echo "sync-gate PASS"
 
-.PHONY: mujoco-sync
-mujoco-sync: ## Create/refresh the MuJoCo world library's venv from its lock (uv, with the mujoco extra)
-	@cd libs/mujoco && uv sync --frozen --extra mujoco --quiet && echo "mujoco-sync PASS"
+.PHONY: sync-mujoco
+sync-mujoco: ## Create/refresh the MuJoCo world library's venv from its lock (uv, with the mujoco extra)
+	@cd libs/mujoco && uv sync --frozen --extra mujoco --quiet && echo "sync-mujoco PASS"
 
 .PHONY: test-mujoco
-test-mujoco: mujoco-sync ## The LEGO robots' MuJoCo world (libs/mujoco, outpost_mujoco): the scene as MJCF, the world's interface, the EV3 base and the odometry, in the library's own environment; a SKIP where the meshes are not built
+test-mujoco: sync-mujoco ## The LEGO robots' MuJoCo world (libs/mujoco, outpost_mujoco): the scene as MJCF, the world's interface, the EV3 base and the odometry, in the library's own environment; a SKIP where the meshes are not built
 	@for t in test_mj_scene test_mj_world test_mj_ev3_base test_mj_odometry; do log=$$(mktemp); \
 	  if (cd libs/mujoco && uv run --frozen --extra mujoco python tests/$$t.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/mujoco/tests/$$t.py"; \
 	  else echo "FAIL libs/mujoco/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-mujoco FAIL"; exit 1; fi; rm -f $$log; done
 	@echo "test-mujoco PASS"
 
-.PHONY: control-sync
-control-sync: ## Create/refresh Mission Control's venv from its lock (uv; the gate and the run format are path sources, no robot's package)
-	@cd $(CONTROL_DIR) && uv sync --frozen && echo "control-sync PASS"
+.PHONY: sync-mission-control
+sync-mission-control: ## Create/refresh Mission Control's venv from its lock (uv; the gate and the run format are path sources, no robot's package)
+	@cd $(MISSION_CONTROL_DIR) && uv sync --frozen && echo "sync-mission-control PASS"
 
-.PHONY: duck-sync observatory-sync libs-sync test-libs test-web
-duck-sync: ## Create/refresh the duck project's venv from its lock (uv, with its dev tools: the tests need rerun-sdk)
-	@cd $(DUCK_DIR) && uv sync --frozen && echo "duck-sync PASS"
+.PHONY: sync-robots sync-observatory sync-libs test-libs test-web
+sync-robots: ## Create/refresh the duck project's venv from its lock (uv, with its dev tools: the tests need rerun-sdk)
+	@cd robots/duck && uv sync --frozen && echo "sync-robots PASS"
 
 # The libraries' own tests (phase 5 step 1, the architecture review of 2026-11-22): each library in its own environment, no robot's
 # package installed, so a library is proven without the duck (test_import: the runner imports with none). Tests of the runner that
 # need a robot (its simulator files, its profile) stay in the duck's.
-LIBS_TESTS := runfile:tests/test_profile_schema.py runfile:tests/test_lag.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_truthcopy.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_lock_command.py simhost:tests/test_service.py simhost:tests/test_adopt.py \
+LIBS_TESTS := simhost:tests/test_check.py gateserver:tests/test_args.py runfile:tests/test_profile_schema.py runfile:tests/test_lag.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_truthcopy.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_lock_command.py simhost:tests/test_service.py simhost:tests/test_adopt.py \
               runfile:tests/test_profilestore.py runfile:tests/test_observatory_paths.py gate:tests/test_gate.py gateserver:tests/test_lease.py gateserver:tests/test_token.py runner:tests/test_gate_proxy.py \
               runfile:tests/test_profile_terms.py runfile:tests/test_profile_texts.py runner:tests/test_profile_source.py runner:tests/test_navapi_notruth.py runner:tests/test_navapi_place.py runner:tests/test_navapi_token.py runner:tests/test_placement_wait.py runfile:tests/test_registration.py runner:tests/test_remote_contract.py runner:tests/test_hostsession_token.py runner:tests/test_course_scene_map.py navcore:tests/test_generic_payload.py runfile:tests/test_stops_before.py runfile:tests/test_store_anomaly.py runfile:tests/test_store_evaluated.py runfile:tests/test_scenefile.py runfile:tests/test_gridfile.py runfile:tests/test_scenemap.py runner:tests/test_import.py runner:tests/test_scenemode.py runner:tests/test_navapi_scene_map.py runner:tests/test_guard_scene_layout.py runner:tests/test_evaluator_layout.py runner:tests/test_contact.py runner:tests/test_proximity_events.py runner:tests/test_run_records.py runner:tests/test_challenge_summary.py runner:tests/test_navapi_calibration.py runner:tests/test_link.py runner:tests/test_navapi_clock.py runner:tests/test_navapi_end.py runner:tests/test_no_navigator.py runner:tests/test_third_kind.py runner:tests/test_measure.py runfile:tests/test_linkcheck.py runfile:tests/test_retention.py runfile:tests/test_dashboard.py runfile:tests/test_build.py runner:tests/test_build_record.py runner:tests/test_scenarios.py runner:tests/test_mine.py runner:tests/test_pool.py runner:tests/test_lego_commands.py missions:tests/test_goals.py missions:tests/test_planner.py navcore:tests/test_import.py navcore:tests/test_guards.py navcore:tests/test_memory.py navcore:tests/test_side_drops.py navcore:tests/test_pivot.py navcore:tests/test_rest.py navcore:tests/test_map_optional.py navcore:tests/test_mapsource.py navcore:tests/test_prior_map.py navcore:tests/test_capability_keys.py navcore:tests/test_universal_keys.py legoconnect:tests/test_import.py legoconnect:tests/test_convert.py legoconnect:tests/test_profile_only.py legoconnect:tests/test_state.py runfile:tests/test_ev3_profiles.py runfile:tests/test_jsonrpc.py runfile:tests/test_jsonrpc_client.py runfile:tests/test_versions.py runner:tests/test_rpc_replies.py runfile:tests/test_navschema.py runfile:tests/test_range_frame.py navcore:tests/test_runlog.py navcore:tests/test_leg_plan.py navcore:tests/test_ticks_rows.py
-libs-sync: ## Create/refresh each library's own venv from its lock (libs/runfile, simhost, gate, gateserver, missions, navcore, legoconnect, runner)
-	@for d in runfile simhost gate gateserver missions navcore legoconnect runner; do (cd libs/$$d && uv sync --frozen --quiet) || exit 1; done; echo "libs-sync PASS"
+sync-libs: ## Create/refresh each library's own venv from its lock (libs/runfile, simhost, gate, gateserver, missions, navcore, legoconnect, runner)
+	@for d in runfile simhost gate gateserver missions navcore legoconnect runner; do (cd libs/$$d && uv sync --frozen --quiet) || exit 1; done; echo "sync-libs PASS"
 
-test-libs: libs-sync ## The libraries' own tests, each in its own environment (no robot installed)
+test-libs: sync-libs ## The libraries' own tests, each in its own environment (no robot installed)
 	@fail=0; for t in $(LIBS_TESTS); do d=$${t%%:*}; f=$${t#*:}; log=$$(mktemp); \
 	  if (cd libs/$$d && uv run --frozen python $$f) >$$log 2>&1; then echo "PASS libs/$$d/$$f"; \
 	  else echo "FAIL libs/$$d/$$f"; cat $$log; fail=1; fi; rm -f $$log; \
@@ -122,14 +124,14 @@ test-web: ## The shared web library (libs/web, RFC-0024): one token file no app 
 	  || { cat $$log; rm -f $$log; echo "test-web FAIL $$t"; exit 1; }; rm -f $$log; done
 	@echo "test-web PASS"
 
-observatory-sync: ## Create/refresh the Observatory's venv from its lock (uv, with Playwright)
-	@cd $(OBSERVATORY_DIR) && uv sync --frozen && echo "observatory-sync PASS"
+sync-observatory: ## Create/refresh the Observatory's venv from its lock (uv, with Playwright)
+	@cd $(OBSERVATORY_DIR) && uv sync --frozen && echo "sync-observatory PASS"
 
 .PHONY: lint
 lint: ## Byte-compile every Python file of every project
-	@$(PYTHON) -m compileall -q $(NXT_DIR)/src $(NXT_APP_DIR)/scripts $(NXT_DIR)/tests $(EV3_DIR) \
-	  $(DUCK_DIR)/src $(DUCK_DIR)/tests $(DUCK_DIR)/sim $(OBSERVATORY_DIR)/src $(OBSERVATORY_DIR)/tests \
-	  $(CONTROL_DIR)/src $(CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/gateserver/src libs/gateserver/tests libs/mujoco/src libs/mujoco/tests libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
+	@$(PYTHON) -m compileall -q $(GATE_DIR)/src $(GATE_APP_DIR)/scripts $(GATE_DIR)/tests $(GATE_BRICK_DIR) \
+	  robots/duck/src robots/duck/tests robots/duck/sim $(OBSERVATORY_DIR)/src $(OBSERVATORY_DIR)/tests \
+	  $(MISSION_CONTROL_DIR)/src $(MISSION_CONTROL_DIR)/tests libs/runfile/src libs/gate/src libs/gateserver/src libs/gateserver/tests libs/mujoco/src libs/mujoco/tests libs/missions/src libs/missions/tests libs/navcore/src libs/navcore/tests libs/legoconnect/src libs/legoconnect/tests libs/worldmodel/src libs/runner/src libs/runner/tests libs/simhost/src libs/simhost/tests scripts >/dev/null \
 	  || { echo "lint FAIL: Python does not compile"; exit 1; }
 	@uv run --no-project --quiet --with pyyaml python scripts/check_workflows.py \
 	  || { echo "lint FAIL: a GitHub workflow does not parse"; exit 1; }
@@ -153,7 +155,7 @@ check-boundaries: ## Which package may import which (RFC-0018): scripts/check_bo
 
 # One line per test file: PASS, or FAIL with its output. $(1) the project dir, $(2) the test files.
 # OUTPOST_INSTALLATION names a file that does not exist: the tests see CI's machine (no installation), never the operator's
-# ~/.config/outpost/installation.json (2026-12-15: test-duck failed once that file registered three robots). A test that needs one writes its own.
+# ~/.config/outpost/installation.json (2026-12-15: test-robot ROBOT=duck failed once that file registered three robots). A test that needs one writes its own.
 define run_tests
 	@fail=0; for t in $(2); do \
 	  log=$$(mktemp); \
@@ -162,25 +164,25 @@ define run_tests
 	done; exit $$fail
 endef
 
-DUCK_TESTS          := tests/test_lighten.py tests/test_nav.py tests/test_payload_replies.py tests/test_model_check.py tests/test_frames.py tests/test_recovery.py tests/test_rest.py tests/test_constants.py tests/test_record.py tests/test_explore.py tests/test_explore_hazards.py tests/test_cliff.py tests/test_probe_imports.py tests/test_step_check.py \
+ROBOT_TESTS          := tests/test_lighten.py tests/test_nav.py tests/test_payload_replies.py tests/test_model_check.py tests/test_frames.py tests/test_recovery.py tests/test_rest.py tests/test_constants.py tests/test_record.py tests/test_explore.py tests/test_explore_hazards.py tests/test_cliff.py tests/test_probe_imports.py tests/test_step_check.py \
                        tests/test_world.py tests/test_miniview.py tests/test_replay.py tests/test_capture_duck.py tests/test_capture_goto.py tests/test_challenge.py tests/test_side_drops.py \
                        tests/test_world_model.py tests/test_stuck.py tests/test_progress.py tests/test_narrow.py tests/test_site.py tests/test_guardrails.py tests/test_profile.py tests/test_plugins.py tests/test_anomaly.py tests/test_goals.py tests/test_probe_rows.py tests/test_pace.py tests/test_payload.py tests/test_camera_server.py tests/test_nav_server.py tests/test_forget_replay.py tests/test_registration_file.py tests/test_contract.py tests/test_scene_layout.py tests/test_body.py tests/test_calibration.py tests/test_depth_impair.py tests/test_run_identity.py tests/test_local_controller.py tests/test_plugin_sets.py tests/test_plugin_direction.py tests/test_contacts_clock.py tests/test_stand_memory.py tests/test_sweep_guard.py tests/test_stop_guards.py tests/test_drop_memory.py tests/test_pivot_rest.py tests/test_small_modules.py tests/test_navigator_scenarios.py tests/test_navigator_construction.py tests/test_navigator_kit.py tests/test_navigator_rules.py tests/test_explorer_scenarios.py tests/test_server_goals.py tests/test_payload_goals.py tests/test_server_defaults.py tests/test_resolved_numbers.py tests/test_run_shape.py
-OBSERVATORY_TESTS       := tests/test_env.py tests/test_duck_adapter.py tests/test_query.py tests/test_mcapio.py tests/test_reading.py \
+OBSERVATORY_TESTS       := tests/test_tools.py tests/test_env.py tests/test_duck_adapter.py tests/test_query.py tests/test_mcapio.py tests/test_reading.py \
                        tests/test_index.py tests/test_review2.py tests/test_server.py tests/test_nxt.py tests/test_depth_frames.py tests/test_range_frames.py \
                        tests/test_kinematics.py tests/test_render_service.py tests/test_robots.py tests/test_ldraw.py \
                        tests/test_semantic.py tests/test_video_semantic.py tests/test_anomalies.py tests/test_clearance.py tests/test_clearance_route.py tests/test_tightest_route.py tests/test_found_route.py tests/test_control_proxy.py tests/test_archive.py tests/test_mcp.py
 OBSERVATORY_PAGE_TESTS   := tests/test_live_page.py tests/test_store_page.py tests/test_ui.py tests/test_nxt_pages.py tests/test_replay_pages.py tests/test_export_pages.py tests/test_explore_pages.py tests/test_eye_pages.py tests/test_clearance_pages.py tests/test_found_pages.py tests/test_evaluated_pages.py tests/test_problems_pages.py tests/test_event_lanes_pages.py \
                        tests/test_semantic_pages.py tests/test_realrun_pages.py tests/test_render_work_pages.py tests/test_palette_verbs_pages.py tests/test_anomaly_pages.py tests/test_body_pages.py tests/test_body_truth_pages.py tests/test_look_ui_pages.py tests/test_look_time_pages.py tests/test_look_shell_pages.py tests/test_look_confirm_pages.py tests/test_look_3d_pages.py tests/test_look_palette_pages.py tests/test_look_signals_pages.py tests/test_look_layout_pages.py tests/test_look_evidence_pages.py tests/test_look_verbs_pages.py tests/test_look_lanes_pages.py tests/test_boot_helper.py tests/test_decision_values_pages.py tests/test_label_declutter_pages.py tests/test_footprint_marker_pages.py tests/test_phone_top_pages.py
 
-CONTROL_TESTS       := tests/test_geometry.py tests/test_lego_record_takeover.py tests/test_scratch_root.py tests/test_goals.py tests/test_vocabulary.py tests/test_sites.py tests/test_floor_plan.py tests/test_api_floor_plan.py tests/test_site_maps_migration.py tests/test_fake.py tests/test_core.py tests/test_api.py tests/test_api_site_maps.py tests/test_run_map.py tests/test_placement.py tests/test_mcp.py tests/test_duck_adapter.py tests/test_teams.py tests/test_planner.py tests/test_planning.py tests/test_characterise_missions.py tests/test_tokens.py tests/test_nxt_adapter.py tests/test_ev3_adapter.py tests/test_adapter_contract.py tests/test_nxt_registered.py tests/test_environments.py tests/test_environments_down.py tests/test_offline_routes.py tests/test_nxt_facts_sim.py tests/test_robotfile.py tests/test_profile_api.py tests/test_calibration_api.py tests/test_sim_first.py tests/test_duck_real.py tests/test_telemetry.py tests/test_telemetry_hook.py tests/test_cancel_unsent.py tests/test_cancel_bounded.py tests/test_tick_stall.py tests/test_ev3_facts_sim.py tests/test_unreadable_robot.py
+CONTROL_TESTS       := tests/test_site_cli.py tests/test_geometry.py tests/test_lego_record_takeover.py tests/test_scratch_root.py tests/test_goals.py tests/test_vocabulary.py tests/test_sites.py tests/test_floor_plan.py tests/test_api_floor_plan.py tests/test_site_maps_migration.py tests/test_fake.py tests/test_core.py tests/test_api.py tests/test_api_site_maps.py tests/test_run_map.py tests/test_placement.py tests/test_mcp.py tests/test_duck_adapter.py tests/test_teams.py tests/test_planner.py tests/test_planning.py tests/test_characterise_missions.py tests/test_tokens.py tests/test_nxt_adapter.py tests/test_ev3_adapter.py tests/test_adapter_contract.py tests/test_nxt_registered.py tests/test_environments.py tests/test_environments_down.py tests/test_offline_routes.py tests/test_nxt_facts_sim.py tests/test_robotfile.py tests/test_profile_api.py tests/test_calibration_api.py tests/test_sim_first.py tests/test_duck_real.py tests/test_telemetry.py tests/test_telemetry_hook.py tests/test_cancel_unsent.py tests/test_cancel_bounded.py tests/test_tick_stall.py tests/test_ev3_facts_sim.py tests/test_unreadable_robot.py
 
-.PHONY: test-control test-duck test-observatory test-observatory-pages
-test-control: control-sync nxt-sync libs-sync ## Mission Control against the fake robot: rules, store, core, the HTTP API and its event stream
-	$(call run_tests,$(CONTROL_DIR),$(CONTROL_TESTS),)
-	@echo "test-control PASS"
+.PHONY: test-mission-control test-observatory test-observatory-pages
+test-mission-control: sync-mission-control sync-gate sync-libs ## Mission Control against the fake robot: rules, store, core, the HTTP API and its event stream
+	$(call run_tests,$(MISSION_CONTROL_DIR),$(CONTROL_TESTS),)
+	@echo "test-mission-control PASS"
 
 .PHONY: test-runner-sim
-test-runner-sim: libs-sync nxt-sync ## The runner and the NXT's and the EV3's navigators end to end on MuJoCo (RFC-0038 steps 10 and 11): the scene mode and a prior map judged by the simulator's truth, the free box refused, the truth guard, the run read as the Observatory reads it; on free loopback ports, taking the simulator lock itself (outpost_host); the goal as Mission Control sends it is sim-core-goals
+test-runner-sim: sync-libs sync-gate ## The runner and the NXT's and the EV3's navigators end to end on MuJoCo (RFC-0038 steps 10 and 11): the scene mode and a prior map judged by the simulator's truth, the free box refused, the truth guard, the run read as the Observatory reads it; on free loopback ports, taking the simulator lock itself (outpost_host); the goal as Mission Control sends it is sim-core-goals
 	@for t in test_nxt_navigator_sim test_ev3_navigator_sim; do \
 	  log=$$(mktemp); \
 	  if (cd libs/runner && uv run --frozen python tests/$$t.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/runner/tests/$$t.py"; \
@@ -189,13 +191,13 @@ test-runner-sim: libs-sync nxt-sync ## The runner and the NXT's and the EV3's na
 	@echo "test-runner-sim PASS"
 
 .PHONY: test-floor-plan-sim
-test-floor-plan-sim: control-sync nxt-sync libs-sync observatory-sync ## RFC-0040 S4's acceptance, on the core path (ADR-0040 decision 7): the host service brings nxt-shooterbot up in mujoco, the simulated apartment's floor plan is imported by hand in the page, a goal is planned on it as a prior map, the run read in the Observatory (MuJoCo, so under the simulator lock, which this target takes)
-	@log=$$(mktemp); if (cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/test_floor_plan_sim.py) >$$log 2>&1; then cat $$log; rm -f $$log; echo "test-floor-plan-sim PASS"; \
+test-floor-plan-sim: sync-mission-control sync-gate sync-libs sync-observatory ## RFC-0040 S4's acceptance, on the core path (ADR-0040 decision 7): the host service brings nxt-shooterbot up in mujoco, the simulated apartment's floor plan is imported by hand in the page, a goal is planned on it as a prior map, the run read in the Observatory (MuJoCo, so under the simulator lock, which this target takes)
+	@log=$$(mktemp); if (cd $(MISSION_CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/test_floor_plan_sim.py) >$$log 2>&1; then cat $$log; rm -f $$log; echo "test-floor-plan-sim PASS"; \
 	  else cat $$log; rm -f $$log; echo "test-floor-plan-sim FAIL"; exit 1; fi
 
 .PHONY: telemetry-send-check
-telemetry-send-check: control-sync ## Send one metric, span and log to the real Victoria stack and poll until each arrives (needs the tailnet; not in CI)
-	@cd $(CONTROL_DIR) && uv run --frozen python ../../scripts/telemetry_send_check.py
+telemetry-send-check: sync-mission-control ## Send one metric, span and log to the real Victoria stack and poll until each arrives (needs the tailnet; not in CI)
+	@cd $(MISSION_CONTROL_DIR) && uv run --frozen python ../../scripts/telemetry_send_check.py
 
 .PHONY: grafana-dry grafana-import
 grafana-dry: ## What grafana-import would post (the dashboard, folder robotics-lab, overwrite): no network, no token
@@ -203,124 +205,123 @@ grafana-dry: ## What grafana-import would post (the dashboard, folder robotics-l
 grafana-import: ## POST dashboards/robotics-lab-live.json to $$GRAFANA_HTTP_URL with $$GRAFANA_API_TOKEN (both from the environment only)
 	@$(PYTHON) scripts/grafana_import.py
 
-test-duck: duck-sync ## The duck's navigator and tools, no simulator
-	$(call run_tests,$(DUCK_DIR),$(DUCK_TESTS),)
-	@echo "test-duck PASS"
-
-test-observatory: observatory-sync ## the Observatory: adapter, queries, MCAP, the API and live service
+test-observatory: sync-observatory ## the Observatory: adapter, queries, MCAP, the API and live service
 	$(call run_tests,$(OBSERVATORY_DIR),$(OBSERVATORY_TESTS),)
 	@echo "test-observatory PASS"
 
-test-observatory-pages: observatory-sync ## the Observatory's page in headless Chromium (OBSERVATORY_CHROMIUM, else Playwright's)
+test-observatory-pages: sync-observatory ## the Observatory's page in headless Chromium (OBSERVATORY_CHROMIUM, else Playwright's)
 	$(call run_tests,$(OBSERVATORY_DIR),$(OBSERVATORY_PAGE_TESTS),)
 	@echo "test-observatory-pages PASS"
 
-.PHONY: test-control-page
-test-control-page: observatory-sync control-sync nxt-sync libs-sync ## Mission Control's page in headless Chromium at phone and desktop width, light and dark (the Observatory's Playwright and OBSERVATORY_CHROMIUM; control has no browser dependency; the floor plan test starts Mission Control in its own environment, where Pillow is)
+.PHONY: test-mission-control-pages
+test-mission-control-pages: sync-observatory sync-mission-control sync-gate sync-libs ## Mission Control's page in headless Chromium at phone and desktop width, light and dark (the Observatory's Playwright and OBSERVATORY_CHROMIUM; control has no browser dependency; the floor plan test starts Mission Control in its own environment, where Pillow is)
 	@for t in test_page test_robot_page test_settings_page test_calibration_page test_body_page test_body_parts_page test_body_duck_page test_nxt_page test_one_origin_page test_look_page test_page_review test_page_objects test_page_gaps test_page_polish test_page_fleet test_page_mc_gaps test_ev3_page test_maps_page test_floor_plan_page test_environments_page test_offline_page; do log=$$(mktemp); lock=; [ "$$t" = test_nxt_page ] && lock="$(SIM_LOCK) --"; \
-	  if (cd $(OBSERVATORY_DIR) && PYTHONPATH=$(abspath $(CONTROL_DIR))/src:$(abspath libs/gate)/src:$(abspath libs/missions)/src $$lock uv run --frozen python $(abspath $(CONTROL_DIR))/tests/$$t.py) >$$log 2>&1; then if grep -q "^SKIP" $$log; then grep "^SKIP" $$log; else echo "PASS $(CONTROL_DIR)/tests/$$t.py"; fi; \
-	  else echo "FAIL $(CONTROL_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; exit 1; fi; rm -f $$log; done
-	@echo "test-control-page PASS"
+	  if (cd $(OBSERVATORY_DIR) && PYTHONPATH=$(abspath $(MISSION_CONTROL_DIR))/src:$(abspath libs/gate)/src:$(abspath libs/missions)/src $$lock uv run --frozen python $(abspath $(MISSION_CONTROL_DIR))/tests/$$t.py) >$$log 2>&1; then if grep -q "^SKIP" $$log; then grep "^SKIP" $$log; else echo "PASS $(MISSION_CONTROL_DIR)/tests/$$t.py"; fi; \
+	  else echo "FAIL $(MISSION_CONTROL_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; exit 1; fi; rm -f $$log; done
+	@echo "test-mission-control-pages PASS"
 
-.PHONY: test-nxt-page
-test-nxt-page: observatory-sync nxt-sync ## nxt-web's page takes, keeps and gives back the control lock, in headless Chromium against nxt-web --fake (the Observatory's Playwright; never a real brick)
+.PHONY: test-gate-pages
+test-gate-pages: sync-observatory sync-gate ## nxt-web's page takes, keeps and gives back the control lock, in headless Chromium against nxt-web --fake (the Observatory's Playwright; never a real brick)
 	@log=$$(mktemp); \
-	  if (cd $(OBSERVATORY_DIR) && uv run --frozen python $(abspath $(NXT_DIR))/tests/test_page_lock.py) >$$log 2>&1; then echo "PASS $(NXT_DIR)/tests/test_page_lock.py"; \
-	  else echo "FAIL $(NXT_DIR)/tests/test_page_lock.py"; cat $$log; rm -f $$log; exit 1; fi; rm -f $$log
-	@echo "test-nxt-page PASS"
+	  if (cd $(OBSERVATORY_DIR) && uv run --frozen python $(abspath $(GATE_DIR))/tests/test_page_lock.py) >$$log 2>&1; then echo "PASS $(GATE_DIR)/tests/test_page_lock.py"; \
+	  else echo "FAIL $(GATE_DIR)/tests/test_page_lock.py"; cat $$log; rm -f $$log; exit 1; fi; rm -f $$log
+	@echo "test-gate-pages PASS"
 
-.PHONY: test-unit
-test-unit: nxt-sync ## The NXT web UI against the simulated brick (never moves a real robot)
-	@$(NXT_PY) $(NXT_DIR)/tests/test_deadman.py >/tmp/robotics-lab-test_deadman.log 2>&1 \
+.PHONY: test-gate
+test-gate: sync-gate ## The gate programs against simulated bricks (never moves a real robot): ROBOT=nxt-shooterbot (the default) the NXT's gate and web UI, ROBOT=ev3-base the EV3's gate program (apps/ev3-gate) against its fake hardware and on MuJoCo hardware where the meshes are built: the lease, the 0.6 s deadman, the 15 cm stop, the Python 3.5 syntax, the shared server it carries equal to libs/gateserver's, the constants against robotgate and runfile (no brick, loopback only)
+ifeq ($(ROBOT),ev3-base)
+	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_gate test_truth_token test_sim_mujoco; do log=$$(mktemp); \
+	  if $(GATE_PY) $(GATE_BRICK_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(GATE_BRICK_DIR)/tests/$$t.py"; \
+	  else echo "FAIL $(GATE_BRICK_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
+else
+	@$(GATE_PY) $(GATE_DIR)/tests/test_deadman.py >/tmp/robotics-lab-test_deadman.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_deadman.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_deadman.py"; cat /tmp/robotics-lab-test_deadman.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_config.py >/tmp/robotics-lab-test_config.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_config.py >/tmp/robotics-lab-test_config.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_config.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_config.py"; cat /tmp/robotics-lab-test_config.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_recorder_v2.py >/tmp/robotics-lab-test_recorder_v2.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_recorder_v2.py >/tmp/robotics-lab-test_recorder_v2.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_recorder_v2.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_recorder_v2.py"; cat /tmp/robotics-lab-test_recorder_v2.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_recorder_sim.py >/tmp/robotics-lab-test_recorder_sim.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_recorder_sim.py >/tmp/robotics-lab-test_recorder_sim.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_recorder_sim.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_recorder_sim.py"; cat /tmp/robotics-lab-test_recorder_sim.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_lock.py >/tmp/robotics-lab-test_lock.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_lock.py >/tmp/robotics-lab-test_lock.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_lock.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_lock.py"; cat /tmp/robotics-lab-test_lock.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_gate_socket.py >/tmp/robotics-lab-test_gate_socket.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_gate_socket.py >/tmp/robotics-lab-test_gate_socket.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_gate_socket.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_gate_socket.py"; cat /tmp/robotics-lab-test_gate_socket.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_truth_token.py >/tmp/robotics-lab-test_truth_token.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_truth_token.py >/tmp/robotics-lab-test_truth_token.log 2>&1 \
 	  && echo "PASS robots/nxt-shooterbot/tests/test_truth_token.py" \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_truth_token.py"; cat /tmp/robotics-lab-test_truth_token.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_sim.py >/tmp/robotics-lab-test_sim.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_sim.py >/tmp/robotics-lab-test_sim.log 2>&1 \
 	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim.log || true; echo "PASS robots/nxt-shooterbot/tests/test_sim.py"; } \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_sim.py"; cat /tmp/robotics-lab-test_sim.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_sim_mujoco.py >/tmp/robotics-lab-test_sim_mujoco.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_sim_mujoco.py >/tmp/robotics-lab-test_sim_mujoco.log 2>&1 \
 	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim_mujoco.log || true; echo "PASS robots/nxt-shooterbot/tests/test_sim_mujoco.py"; } \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_sim_mujoco.py"; cat /tmp/robotics-lab-test_sim_mujoco.log; exit 1; }
-	@$(NXT_PY) $(NXT_DIR)/tests/test_web_smoke.py >/tmp/robotics-lab-test_web_smoke.log 2>&1 \
+	@$(GATE_PY) $(GATE_DIR)/tests/test_web_smoke.py >/tmp/robotics-lab-test_web_smoke.log 2>&1 \
 	  && { grep -E "^SKIP" /tmp/robotics-lab-test_web_smoke.log || true; echo "PASS robots/nxt-shooterbot/tests/test_web_smoke.py"; } \
 	  || { echo "FAIL robots/nxt-shooterbot/tests/test_web_smoke.py"; grep -E "^(FAIL|SMOKE)" /tmp/robotics-lab-test_web_smoke.log; cat /tmp/robotics-lab-test_web_smoke.log; exit 1; }
-	@echo "test-unit PASS"
+endif
+	@echo "test-gate PASS"
 
 LEGO_TESTS := tests/test_diffdrive.py tests/test_range1d.py tests/test_range_memory.py tests/test_range_memory_ev3.py tests/test_capture_pose.py tests/test_capture_replay.py tests/test_capture_profiles.py tests/test_dead_reckoning.py tests/test_plugin_sets.py tests/test_plugin_load.py tests/test_core_nxt.py tests/test_prior_goal.py tests/test_hello_senses.py tests/test_generic.py
 
-.PHONY: test-lego
-test-lego: libs-sync nxt-sync ## The capability plugins in navcore.plugins (RFC-0038 steps 9 and 7a), in navcore's own environment: each on numbers, the NXT and EV3 sets against navcore's Protocols, and the NXT's set in front of lego-connect and nxt-web --sim on free loopback ports (no duck, no brick)
+.PHONY: test-robot
+test-robot: sync-libs sync-gate $(if $(filter duck,$(ROBOT)),sync-robots) ## A robot's own tests, no real robot: ROBOT=duck its navigator and tools (robots/duck/tests, no simulator); ROBOT=nxt-shooterbot or ev3-base the LEGO robots' capability plugins in navcore.plugins (RFC-0038 steps 9 and 7a), each on numbers, the NXT and EV3 sets against navcore's Protocols, and the NXT's set in front of outpost-connect and outpost-gate --env mujoco on free loopback ports (no duck, no brick)
+ifeq ($(ROBOT),duck)
+	$(call run_tests,robots/duck,$(ROBOT_TESTS),)
+else
 	$(call run_tests,libs/navcore,$(LEGO_TESTS),)
 	@log=$$(mktemp); \
-	  if (cd libs/navcore && NXT_WEB=$(abspath $(NXT_DIR))/.venv/bin/nxt-web LEGO_CONNECT=$(abspath libs/legoconnect)/.venv/bin/lego-connect uv run --frozen python tests/test_nxt_sim.py) >$$log 2>&1; then echo "PASS libs/navcore/tests/test_nxt_sim.py"; \
-	  else echo "FAIL libs/navcore/tests/test_nxt_sim.py"; cat $$log; rm -f $$log; echo "test-lego FAIL"; exit 1; fi; rm -f $$log
+	  if (cd libs/navcore && OUTPOST_GATE=$(abspath $(GATE_DIR))/.venv/bin/outpost-gate OUTPOST_CONNECT=$(abspath libs/legoconnect)/.venv/bin/outpost-connect uv run --frozen python tests/test_nxt_sim.py) >$$log 2>&1; then echo "PASS libs/navcore/tests/test_nxt_sim.py"; \
+	  else echo "FAIL libs/navcore/tests/test_nxt_sim.py"; cat $$log; rm -f $$log; echo "test-robot FAIL"; exit 1; fi; rm -f $$log
 	@log=$$(mktemp); \
-	  if (cd libs/navcore && NXT_WEB=$(abspath $(NXT_DIR))/.venv/bin/nxt-web LEGO_CONNECT=$(abspath libs/legoconnect)/.venv/bin/lego-connect uv run --frozen python tests/test_prior_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/navcore/tests/test_prior_sim.py"; \
-	  else echo "FAIL libs/navcore/tests/test_prior_sim.py"; cat $$log; rm -f $$log; echo "test-lego FAIL"; exit 1; fi; rm -f $$log
+	  if (cd libs/navcore && OUTPOST_GATE=$(abspath $(GATE_DIR))/.venv/bin/outpost-gate OUTPOST_CONNECT=$(abspath libs/legoconnect)/.venv/bin/outpost-connect uv run --frozen python tests/test_prior_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/navcore/tests/test_prior_sim.py"; \
+	  else echo "FAIL libs/navcore/tests/test_prior_sim.py"; cat $$log; rm -f $$log; echo "test-robot FAIL"; exit 1; fi; rm -f $$log
 	@log=$$(mktemp); \
-	  if (cd libs/navcore && NXT_WEB=$(abspath $(NXT_DIR))/.venv/bin/nxt-web LEGO_CONNECT=$(abspath libs/legoconnect)/.venv/bin/lego-connect uv run --frozen python tests/test_scene_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/navcore/tests/test_scene_sim.py"; \
-	  else echo "FAIL libs/navcore/tests/test_scene_sim.py"; cat $$log; rm -f $$log; echo "test-lego FAIL"; exit 1; fi; rm -f $$log
-	@echo "test-lego PASS"
+	  if (cd libs/navcore && OUTPOST_GATE=$(abspath $(GATE_DIR))/.venv/bin/outpost-gate OUTPOST_CONNECT=$(abspath libs/legoconnect)/.venv/bin/outpost-connect uv run --frozen python tests/test_scene_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/navcore/tests/test_scene_sim.py"; \
+	  else echo "FAIL libs/navcore/tests/test_scene_sim.py"; cat $$log; rm -f $$log; echo "test-robot FAIL"; exit 1; fi; rm -f $$log
+endif
+	@echo "test-robot PASS"
 
-.PHONY: test-lego-connector
-test-lego-connector: libs-sync nxt-sync ## The LEGO connector (RFC-0038 section 3.4) in front of nxt-web --sim and of the EV3 gate, both on MuJoCo (tacho, ports, gyro heading), on free loopback ports: states, a move, the 15 cm stop, the deadman, the lease, a new epoch (no simulator of the duck, no brick; uses nxt-web's venv for the gate)
+.PHONY: test-connect
+test-connect: sync-libs sync-gate ## The LEGO connector (RFC-0038 section 3.4) in front of nxt-web --sim and of the EV3 gate, both on MuJoCo (tacho, ports, gyro heading), on free loopback ports: states, a move, the 15 cm stop, the deadman, the lease, a new epoch (no simulator of the duck, no brick; uses nxt-web's venv for the gate)
 	@log=$$(mktemp); \
-	  if (cd libs/legoconnect && NXT_WEB=$(abspath $(NXT_DIR))/.venv/bin/nxt-web uv run --frozen python tests/test_nxt_sim.py) >$$log 2>&1; then echo "PASS libs/legoconnect/tests/test_nxt_sim.py"; \
-	  else echo "FAIL libs/legoconnect/tests/test_nxt_sim.py"; cat $$log; rm -f $$log; echo "test-lego-connector FAIL"; exit 1; fi; rm -f $$log
+	  if (cd libs/legoconnect && OUTPOST_GATE=$(abspath $(GATE_DIR))/.venv/bin/outpost-gate uv run --frozen python tests/test_nxt_sim.py) >$$log 2>&1; then echo "PASS libs/legoconnect/tests/test_nxt_sim.py"; \
+	  else echo "FAIL libs/legoconnect/tests/test_nxt_sim.py"; cat $$log; rm -f $$log; echo "test-connect FAIL"; exit 1; fi; rm -f $$log
 	@log=$$(mktemp); \
-	  if (cd libs/legoconnect && NXT_PY=$(abspath $(NXT_DIR))/.venv/bin/python uv run --frozen python tests/test_ev3_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/legoconnect/tests/test_ev3_sim.py"; \
-	  else echo "FAIL libs/legoconnect/tests/test_ev3_sim.py"; cat $$log; rm -f $$log; echo "test-lego-connector FAIL"; exit 1; fi; rm -f $$log
-	@echo "test-lego-connector PASS"
+	  if (cd libs/legoconnect && GATE_PY=$(abspath $(GATE_DIR))/.venv/bin/python uv run --frozen python tests/test_ev3_sim.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/legoconnect/tests/test_ev3_sim.py"; \
+	  else echo "FAIL libs/legoconnect/tests/test_ev3_sim.py"; cat $$log; rm -f $$log; echo "test-connect FAIL"; exit 1; fi; rm -f $$log
+	@echo "test-connect PASS"
 
-.PHONY: test-simhost-nxt
-test-simhost-nxt: libs-sync nxt-sync ## The NXT host kinds start the LEGO connector in front of nxt-web (RFC-0038 step 9b), and the EV3's in front of its gate on MuJoCo (step 11): after a reset a live robot socket answers hello and a depth socket streams range.frame, on MuJoCo (the meshes: make ldraw-fetch robots-lego); down leaves no process and no socket (free loopback ports; no duck, no brick)
+.PHONY: test-host
+test-host: sync-libs sync-gate ## The NXT host kinds start the LEGO connector in front of nxt-web (RFC-0038 step 9b), and the EV3's in front of its gate on MuJoCo (step 11): after a reset a live robot socket answers hello and a depth socket streams range.frame, on MuJoCo (the meshes: make ldraw-fetch build-robot ROBOT=lego); down leaves no process and no socket (free loopback ports; no duck, no brick)
 	@log=$$(mktemp); \
 	  if (cd libs/simhost && uv run --frozen python tests/test_nxt_connector.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_nxt_connector.py"; \
-	  else echo "FAIL libs/simhost/tests/test_nxt_connector.py"; cat $$log; rm -f $$log; echo "test-simhost-nxt FAIL"; exit 1; fi; rm -f $$log
+	  else echo "FAIL libs/simhost/tests/test_nxt_connector.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
 	@log=$$(mktemp); \
 	  if (cd libs/simhost && uv run --frozen python tests/test_ev3_connector.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_ev3_connector.py"; \
-	  else echo "FAIL libs/simhost/tests/test_ev3_connector.py"; cat $$log; rm -f $$log; echo "test-simhost-nxt FAIL"; exit 1; fi; rm -f $$log
-	@echo "test-simhost-nxt PASS"
+	  else echo "FAIL libs/simhost/tests/test_ev3_connector.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
+	@echo "test-host PASS"
 
-.PHONY: test-ev3
-test-ev3: nxt-sync ## The EV3's gate program (apps/ev3-gate) against its fake hardware, and on MuJoCo hardware where the meshes are built (test_sim_mujoco.py): the lease, the 0.6 s deadman, the 15 cm stop, the Python 3.5 syntax, the shared server it carries equal to libs/gateserver's, the constants against robotgate and runfile (no brick, loopback only; uses nxt-web's venv for robotgate and runfile)
-	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_gate test_truth_token test_sim_mujoco; do log=$$(mktemp); \
-	  if $(NXT_PY) $(EV3_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(EV3_DIR)/tests/$$t.py"; \
-	  else echo "FAIL $(EV3_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-ev3 FAIL"; exit 1; fi; rm -f $$log; done
-	@echo "test-ev3 PASS"
+.PHONY: test-gate-mutants
+test-gate-mutants: sync-gate ## NOT in CI (about 40 s): the EV3 gate's safety rules each removed in a copy of the program; every mutant must be killed by a test
+	@$(GATE_PY) $(GATE_BRICK_DIR)/tests/run_mutants.py && echo "test-gate-mutants PASS" || { echo "test-gate-mutants FAIL"; exit 1; }
 
-.PHONY: test-ev3-mutants
-test-ev3-mutants: nxt-sync ## NOT in CI (about 40 s): the EV3 gate's safety rules each removed in a copy of the program; every mutant must be killed by a test
-	@$(NXT_PY) $(EV3_DIR)/tests/run_mutants.py && echo "test-ev3-mutants PASS" || { echo "test-ev3-mutants FAIL"; exit 1; }
-
-.PHONY: nxt-programs
-nxt-programs: ## Compile every NXC program for the brick (nbc in Docker) into apps/nxt-web/build/
-	@for p in $(NXT_APP_DIR)/programs/*.nxc; do $(NXT_APP_DIR)/scripts/nxc.sh $$p; done
-	@echo "nxt-programs PASS"
+.PHONY: build-brick-programs
+build-brick-programs: ## Compile every NXC program for the brick (nbc in Docker) into apps/nxt-web/build/
+	@for p in $(GATE_APP_DIR)/programs/*.nxc; do $(GATE_APP_DIR)/scripts/nxc.sh $$p; done
+	@echo "build-brick-programs PASS"
 
 .PHONY: test-integration
-test-integration: nxt-image ## The packaged image: start it with the simulated brick, check it answers
+test-integration: build-gate-image ## The packaged image: start it with the simulated brick, check it answers
 	@mv=$$(mktemp -d); chmod 755 $$mv; \
-	  cid=$$(docker run -d --rm -p 127.0.0.1::8000 -v $$mv:/observatory -e OBSERVATORY_DATA=/observatory -e NXT_DATA_OWNER=$${NXT_TEST_OWNER-$$(id -u):$$(id -g)} \
-	    $(NXT_IMAGE) nxt-web --fake --host 0.0.0.0 --port 8000); \
-	  trap 'docker stop $$cid >/dev/null; docker run --rm -v $$mv:/d $(NXT_IMAGE) rm -rf /d/runs; rm -rf $$mv' EXIT; \
+	  cid=$$(docker run -d --rm -p 127.0.0.1::8000 -v $$mv:/observatory -e OBSERVATORY_DATA=/observatory -e OUTPOST_DATA_OWNER=$${OUTPOST_TEST_OWNER-$$(id -u):$$(id -g)} \
+	    $(GATE_IMAGE) outpost-gate --robot nxt-shooterbot --fake --bind 0.0.0.0:8001 --page 0.0.0.0:8000); \
+	  trap 'docker stop $$cid >/dev/null; docker run --rm -v $$mv:/d $(GATE_IMAGE) rm -rf /d/runs; rm -rf $$mv' EXIT; \
 	  port=$$(docker port $$cid 8000/tcp | head -1 | sed 's/.*://'); \
 	  for i in $$(seq 1 40); do curl -fs -m 2 http://127.0.0.1:$$port/api/status >/tmp/robotics-lab-image-status.json && break; sleep 0.25; done; \
 	  grep -q '"connected": true' /tmp/robotics-lab-image-status.json && grep -q '"link": "fake"' /tmp/robotics-lab-image-status.json \
@@ -338,12 +339,12 @@ test-integration: nxt-image ## The packaged image: start it with the simulated b
 	@echo "test-integration PASS"
 
 .PHONY: test-run-compat
-test-run-compat: observatory-sync duck-sync ## A run opens fully in Rerun and the Observatory (ADR-0007 Compatibility): explore9 and an NXT run imported, checked in each; Lichtblick's checks are skipped unless COMPAT_LICHTBLICK=1
+test-run-compat: sync-observatory sync-robots ## A run opens fully in Rerun and the Observatory (ADR-0007 Compatibility): explore9 and an NXT run imported, checked in each; Lichtblick's checks are skipped unless COMPAT_LICHTBLICK=1
 	$(call run_tests,$(OBSERVATORY_DIR),tests/test_run_compat.py,)
 	@echo "test-run-compat PASS"
 
 .PHONY: perf-observatory
-perf-observatory: observatory-sync ## NOT in CI: replay robots/duck/runs/phase1-run18 at 20 Hz through the writer with both pages open; prints latency, bytes per page, lock hold time
+perf-observatory: sync-observatory ## NOT in CI: replay robots/duck/runs/phase1-run18 at 20 Hz through the writer with both pages open; prints latency, bytes per page, lock hold time
 	@cd $(OBSERVATORY_DIR) && uv run --frozen python perf/perf_viewer.py $(PERF_ARGS)
 
 .PHONY: test-observatory-image
@@ -380,12 +381,12 @@ test-observatory-image: ## the Observatory's image: build it, run it with the da
 	    || { echo "FAIL Observatory image"; cat /tmp/robotics-lab-observatory-health.json 2>/dev/null; docker logs $$cid; exit 1; }
 	@echo "test-observatory-image PASS"
 
-.PHONY: test-control-image
-test-control-image: ## Mission Control's image: build it, run it with the fake robot's folder read only and a writable state folder, check /health and the page, the store on the host, and a clean stop (RFC-0014 section 3.13)
-	@docker build -q -f $(CONTROL_DIR)/Dockerfile -t $(CONTROL_IMAGE) . >/dev/null
+.PHONY: test-mission-control-image
+test-mission-control-image: ## Mission Control's image: build it, run it with the fake robot's folder read only and a writable state folder, check /health and the page, the store on the host, and a clean stop (RFC-0014 section 3.13)
+	@docker build -q -f $(MISSION_CONTROL_DIR)/Dockerfile -t $(MISSION_CONTROL_IMAGE) . >/dev/null
 	@state=$$(mktemp -d); log=$$(mktemp); page=$$(mktemp); \
-	  cid=$$(docker run -d --memory 512m -p 127.0.0.1::8060 -v $$PWD/$(CONTROL_DIR)/robots.example:/config/robots:ro -v $$state:/state \
-	    --user $$(id -u):$$(id -g) $(CONTROL_IMAGE)); \
+	  cid=$$(docker run -d --memory 512m -p 127.0.0.1::8060 -v $$PWD/$(MISSION_CONTROL_DIR)/robots.example:/config/robots:ro -v $$state:/state \
+	    --user $$(id -u):$$(id -g) $(MISSION_CONTROL_IMAGE)); \
 	  trap 'docker rm -f $$cid >/dev/null 2>&1; rm -rf $$state $$log $$page' EXIT; \
 	  port=$$(docker port $$cid 8060/tcp | head -1 | sed 's/.*://'); \
 	  for i in $$(seq 1 120); do curl -fs -m 2 http://127.0.0.1:$$port/api/v1/health >$$log && break; sleep 0.25; done; \
@@ -397,93 +398,76 @@ test-control-image: ## Mission Control's image: build it, run it with the fake r
 	    && test "$$(docker inspect -f '{{.State.ExitCode}}' $$cid)" = 0 \
 	    && echo "PASS Mission Control image answers /health and serves the page with the fake robot, the robot folder is read only, and it stopped with exit 0: $$(cat $$log)" \
 	    || { echo "FAIL Mission Control image"; cat $$log; docker logs $$cid; exit 1; }
-	@echo "test-control-image PASS"
+	@echo "test-mission-control-image PASS"
 
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-deploy test-makefile test-libs test-sensor test-workshop test-lego-connector test-simhost-nxt test-lego test-web test-mujoco test-unit test-ev3 test-duck test-observatory test-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-deploy test-makefile test-libs test-sensor test-workshop test-connect test-host test-web test-mujoco test-gate test-observatory test-mission-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+	@$(MAKE) --no-print-directory test-robot ROBOT=nxt-shooterbot
+	@$(MAKE) --no-print-directory test-robot ROBOT=duck
+	@$(MAKE) --no-print-directory test-gate ROBOT=ev3-base
 	@echo "ci-fast PASS"
 
 .PHONY: ci
-ci: ci-fast test-observatory-pages test-control-page test-floor-plan-sim test-nxt-page test-run-compat test-integration test-observatory-image test-control-image nxt-programs docs-lint docs-build ## What every merge must pass (full gate)
+ci: ci-fast test-observatory-pages test-mission-control-pages test-floor-plan-sim test-gate-pages test-run-compat test-integration test-observatory-image test-mission-control-image build-brick-programs docs-lint docs-build ## What every merge must pass (full gate)
 	@echo "ci PASS"
 
 # ---- NXT: run and package ----------------------------------------------------
 
-.PHONY: nxt-web
-nxt-web: nxt-sync ## Serve the NXT web UI on the real robot (NXT_HOST, NXT_PORT, NXT_GATE_PORT: Mission Control's socket, NXT_LINK=auto|usb|bluetooth); recordings are live in the Observatory (OBSERVATORY_DATA)
-	cd $(NXT_DIR) && exec .venv/bin/nxt-web --host $(NXT_HOST) --port $(NXT_PORT) --gate-port $(NXT_GATE_PORT) --link $(NXT_LINK) --miniview-data $(OBSERVATORY_DATA)
+.PHONY: run-gate
+run-gate: sync-gate ## Serve a LEGO robot's gate and its page on the real robot (ROBOT=nxt-shooterbot; GATE_PAGE, GATE_BIND: Mission Control's socket, GATE_LINK=auto|usb|bluetooth); FAKE=1 a simulated brick (no robot needed); recordings are live in the Observatory (OBSERVATORY_DATA)
+	cd $(GATE_DIR) && exec .venv/bin/outpost-gate --robot $(ROBOT) --bind $(GATE_BIND) --page $(GATE_PAGE) $(if $(FAKE),--fake,--link $(GATE_LINK) --data $(OBSERVATORY_DATA))
 
-.PHONY: nxt-web-fake
-nxt-web-fake: nxt-sync ## Serve the NXT web UI with a simulated brick (no robot needed)
-	cd $(NXT_DIR) && exec .venv/bin/nxt-web --fake --host $(NXT_HOST) --port $(NXT_PORT) --gate-port $(NXT_GATE_PORT)
-
-.PHONY: nxt-image
-nxt-image: ## Build the NXT web UI image (NXT_IMAGE); the context is the repository root (it installs libs/runfile too, ADR-0013)
-	docker build -f $(NXT_APP_DIR)/Dockerfile -t $(NXT_IMAGE) .
+.PHONY: build-gate-image
+build-gate-image: ## Build the NXT web UI image (GATE_IMAGE); the context is the repository root (it installs libs/runfile too, ADR-0013)
+	docker build -f $(GATE_APP_DIR)/Dockerfile -t $(GATE_IMAGE) .
 
 .PHONY: sim-gate-scenarios
-sim-gate-scenarios: duck-sync libs-sync ## NOT in CI: RFC-0017 step 3 on the real simulator: a second navigator refused, a killed one frees the robot, a frozen one refused after its lease (resets the simulator three times, ~6 min; nobody else may use it)
-	cd $(DUCK_DIR) && $(SIM_LOCK) -- .venv/bin/python sim/probes/gate_scenarios.py
+sim-gate-scenarios: sync-robots sync-libs ## NOT in CI: RFC-0017 step 3 on the real simulator: a second navigator refused, a killed one frees the robot, a frozen one refused after its lease (resets the simulator three times, ~6 min; nobody else may use it)
+	cd robots/duck && $(SIM_LOCK) -- .venv/bin/python sim/probes/gate_scenarios.py
 
-.PHONY: sim-duck
-sim-duck: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: Mission Control on the real simulator, on the core path (ADR-0040 decision 7): the host service brings the duck up in Pollen's simulator (the gate, lab-nav-server and the real navigator behind the API), a client speaks HTTP to Mission Control and reads the truth at the address the host service gives; a goal placed at the dock restarts the simulator (resets it ~45 s each time, ~15 min; nobody else may use it); ARGS="--only point,cancel" picks scenarios
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_duck.py $(ARGS)
-
-.PHONY: sim-savemap
-sim-savemap: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: RFC-0040 step S6 on the real simulator, on the core path (ADR-0040 decision 7): the host service brings the duck up in Pollen's simulator, the duck explores (the goal placed at the dock restarts the simulator), its run's map is saved through Mission Control (read from the Observatory) and a later goal is planned on it as a prior map in the site frame (restarts the simulator twice, ~10 min; nobody else may use it)
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_savemap.py $(ARGS)
-
-.PHONY: sim-nxt
-sim-nxt: control-sync nxt-sync observatory-sync libs-sync ## NOT in CI: Mission Control on the NXT simulator, on the core path (ADR-0040 C6): the host service brings nxt-shooterbot up in mujoco (nxt-web --sim in the apartment), a client drives it by hand through the API, hits a wall, STOP, a takeover (the installation entry's `takeover` names), the deadman, and the run it left opens in the Observatory with the truth (no Pollen, no brick, ~2 min); ARGS="--only wall,stop" picks scenarios
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_nxt.py $(ARGS)
-
-.PHONY: sim-ev3
-sim-ev3: control-sync nxt-sync libs-sync ## NOT in CI: Mission Control on the EV3 base in MuJoCo, on the core path (ADR-0040 C6): the host service brings it up (the EV3 gate on a simulated brick, lego-connect), a client drives it by hand through Mission Control's API, hits a wall, the deadman, a reset to the start pose (~1 min; needs the LDraw meshes: make ldraw-fetch robots-lego)
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_ev3.py $(ARGS)
-
-ROBOT := $(or $(strip $(ROBOT)),nxt-shooterbot)
-ENV   := $(or $(strip $(ENV)),mujoco)
+# The robot's scenario suite that follows the core path (ADR-0040 decision 7, C6): by hand through Mission Control's API on a running simulator.
+SUITE_FILE = $(if $(filter savemap,$(SUITE)),sim_savemap.py,$(if $(filter duck,$(ROBOT)),sim_duck.py,$(if $(filter ev3-base,$(ROBOT)),sim_ev3.py,sim_nxt.py)))
 .PHONY: test-core-path
-test-core-path: control-sync observatory-sync libs-sync ## NOT in CI (ADR-0040 decision 11): the core path as an operator's session over HTTP only: the host service brings ROBOT up in ENV, Mission Control reports it, a goal with a start_pose places the simulator, the run has a verdict in the Observatory, the host service takes it down (ROBOT=nxt-shooterbot ENV=mujoco; the duck: ROBOT=duck ENV=pollen)
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/test_core_path.py --robot $(ROBOT) --env $(ENV)
+test-core-path: sync-mission-control sync-observatory sync-libs $(if $(filter duck,$(ROBOT)),sync-robots,sync-gate) ## NOT in CI (ADR-0040 decision 11): the core path as an operator's session over HTTP only (the host service brings ROBOT up in ENV, Mission Control reports it, a goal with a start_pose places the simulator, the run has a verdict in the Observatory, the host service takes it down), then the robot's scenario suite on the same simulator: the duck's (sim_duck.py: resets it ~45 s each time, ~15 min; SUITE=savemap runs RFC-0040 step S6 instead, ~10 min), the NXT's (sim_nxt.py: a wall, STOP, a takeover, the deadman, ~2 min) or the EV3's (sim_ev3.py: a wall, the deadman, a reset to the start pose, ~1 min; needs the LDraw meshes: make ldraw-fetch build-robot ROBOT=lego); ARGS="--only wall,stop" picks scenarios; nobody else may use the simulator (ROBOT=nxt-shooterbot ENV=mujoco; ROBOT=ev3-base ENV=mujoco; ROBOT=duck ENV=pollen)
+	cd $(MISSION_CONTROL_DIR) && $(SIM_LOCK) -- sh -c 'uv run --frozen python tests/test_core_path.py --robot $(ROBOT) --env $(ENV) && uv run --frozen python tests/$(SUITE_FILE) $(ARGS)'
 
 .PHONY: sim-core-goals
-sim-core-goals: control-sync observatory-sync libs-sync ## NOT in CI: the LEGO robots' goal runs on the core path over HTTP only: a goal with no map is refused with the runner's reason and a placement, map_mode scene runs to reached, judged by the simulator's truth and the Observatory (ROBOT=nxt-shooterbot or ev3-base, ENV=mujoco)
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_core_goals.py --robot $(ROBOT) --env $(ENV)
+sim-core-goals: sync-mission-control sync-observatory sync-libs ## NOT in CI: the LEGO robots' goal runs on the core path over HTTP only: a goal with no map is refused with the runner's reason and a placement, map_mode scene runs to reached, judged by the simulator's truth and the Observatory (ROBOT=nxt-shooterbot or ev3-base, ENV=mujoco)
+	cd $(MISSION_CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_core_goals.py --robot $(ROBOT) --env $(ENV)
 
-.PHONY: control-run
-control-run: control-sync ## Mission Control on 127.0.0.1:$(CONTROL_PORT) in the foreground with the fake robot (apps/mission-control/robots.example), state in $(CONTROL_STATE)
-	@mkdir -p $(CONTROL_STATE)
-	cd $(CONTROL_DIR) && exec uv run --frozen mission-control serve --robots robots.example --state $(CONTROL_STATE) --host 127.0.0.1 --port $(CONTROL_PORT)
+.PHONY: run-mission-control
+run-mission-control: sync-mission-control ## Mission Control on 127.0.0.1:$(MISSION_CONTROL_PORT) in the foreground with the fake robot (apps/mission-control/robots.example), state in $(MISSION_CONTROL_STATE)
+	@mkdir -p $(MISSION_CONTROL_STATE)
+	cd $(MISSION_CONTROL_DIR) && exec uv run --frozen mission-control serve --robots robots.example --state $(MISSION_CONTROL_STATE) --bind 127.0.0.1:$(MISSION_CONTROL_PORT)
 
-CONTROL_ROBOTS ?= $(abspath $(CONTROL_DIR)/robots.example)
-CONTROL_ENV     = MC_PORT=$(CONTROL_PORT) MC_STATE_DIR=$(CONTROL_STATE) MC_ROBOTS_DIR=$(CONTROL_ROBOTS) MC_UID=$$(id -u) MC_GID=$$(id -g)
+MISSION_CONTROL_ROBOTS ?= $(abspath $(MISSION_CONTROL_DIR)/robots.example)
+MISSION_CONTROL_ENV     = MISSION_CONTROL_PORT=$(MISSION_CONTROL_PORT) MISSION_CONTROL_STATE_DIR=$(MISSION_CONTROL_STATE) MISSION_CONTROL_ROBOTS_DIR=$(MISSION_CONTROL_ROBOTS) MISSION_CONTROL_UID=$$(id -u) MISSION_CONTROL_GID=$$(id -g)
 
-.PHONY: control-up control-down
-control-up: ## Mission Control in Docker on 127.0.0.1:$(CONTROL_PORT): robot files from $(CONTROL_ROBOTS) (the fake robot), state in $(CONTROL_STATE); waits for the health check
-	@mkdir -p $(CONTROL_STATE)
-	@$(CONTROL_ENV) docker compose -f $(CONTROL_DIR)/compose.yml up -d --build --wait \
-	  && echo "mission-control at http://127.0.0.1:$(CONTROL_PORT)/" \
-	  || { echo "control-up FAIL"; $(CONTROL_ENV) docker compose -f $(CONTROL_DIR)/compose.yml logs --tail 40; exit 1; }
+.PHONY: up-mission-control down-mission-control
+up-mission-control: ## Mission Control in Docker on 127.0.0.1:$(MISSION_CONTROL_PORT): robot files from $(MISSION_CONTROL_ROBOTS) (the fake robot), state in $(MISSION_CONTROL_STATE); waits for the health check
+	@mkdir -p $(MISSION_CONTROL_STATE)
+	@$(MISSION_CONTROL_ENV) docker compose -f $(MISSION_CONTROL_DIR)/compose.yml up -d --build --wait \
+	  && echo "mission-control at http://127.0.0.1:$(MISSION_CONTROL_PORT)/" \
+	  || { echo "up-mission-control FAIL"; $(MISSION_CONTROL_ENV) docker compose -f $(MISSION_CONTROL_DIR)/compose.yml logs --tail 40; exit 1; }
 
-control-down: ## Stop and remove Mission Control's container (the state folder stays)
-	@$(CONTROL_ENV) docker compose -f $(CONTROL_DIR)/compose.yml down
+down-mission-control: ## Stop and remove Mission Control's container (the state folder stays)
+	@$(MISSION_CONTROL_ENV) docker compose -f $(MISSION_CONTROL_DIR)/compose.yml down
 
 # The Observatory and Mission Control from the root compose file. Ports, state folders and image tags are variables so a second stack can
 # run beside one already holding :8070 (make stack-up STACK_VIEWER_PORT=8170 STACK_CONTROL_PORT=8160 STACK_TAG=test STACK_VIEWER_STATE=... ).
 STACK_VIEWER_PORT  ?= $(OBSERVATORY_PORT)
-STACK_CONTROL_PORT ?= $(CONTROL_PORT)
+STACK_CONTROL_PORT ?= $(MISSION_CONTROL_PORT)
 STACK_VIEWER_STATE ?= $(OBSERVATORY_STATE)
 STACK_TAG          ?= local
 STACK_ENV           = OBSERVATORY_PORT=$(STACK_VIEWER_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(STACK_VIEWER_STATE) OBSERVATORY_IMAGE_TAG=$(STACK_TAG) \
-	MC_PORT=$(STACK_CONTROL_PORT) MC_STATE_DIR=$(CONTROL_STATE) MC_ROBOTS_DIR=$(CONTROL_ROBOTS) MC_IMAGE_TAG=$(STACK_TAG) OBSERVATORY_CONTROL=http://mission-control:8060 \
-	OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g) MC_UID=$$(id -u) MC_GID=$$(id -g)
+	MISSION_CONTROL_PORT=$(STACK_CONTROL_PORT) MISSION_CONTROL_STATE_DIR=$(MISSION_CONTROL_STATE) MISSION_CONTROL_ROBOTS_DIR=$(MISSION_CONTROL_ROBOTS) MISSION_CONTROL_IMAGE_TAG=$(STACK_TAG) OBSERVATORY_CONTROL=http://mission-control:8060 \
+	OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g) MISSION_CONTROL_UID=$$(id -u) MISSION_CONTROL_GID=$$(id -g)
 
 .PHONY: stack-up stack-down
 stack-up: ## The Observatory ($(STACK_VIEWER_PORT)) and Mission Control ($(STACK_CONTROL_PORT)) together from compose.yml, both on loopback, memory capped; waits for both health checks
-	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(STACK_VIEWER_STATE) $(CONTROL_STATE)
+	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(STACK_VIEWER_STATE) $(MISSION_CONTROL_STATE)
 	@$(STACK_ENV) docker compose up -d --build --wait \
 	  && echo "observatory at http://127.0.0.1:$(STACK_VIEWER_PORT)/  mission-control at http://127.0.0.1:$(STACK_CONTROL_PORT)/" \
 	  || { echo "stack-up FAIL"; $(STACK_ENV) docker compose logs --tail 40; exit 1; }
@@ -506,15 +490,13 @@ deploy-dry: ## What `make deploy COMMIT=<sha>` would do, printed, none of it don
 deploy-rollback: ## Deploy the commit that ran before the current one (the record of scripts/deploy.py)
 	@$(PYTHON) scripts/deploy.py rollback $(DEPLOY_ARGS)
 
-deploy-smoke: observatory-sync ## The smoke alone: health of both, /lib/, the pages in headless Chromium, against the stack that runs (DEPLOY_ARGS for its ports)
+deploy-smoke: sync-observatory ## The smoke alone: health of both, /lib/, the pages in headless Chromium, against the stack that runs (DEPLOY_ARGS for its ports)
 	@$(PYTHON) scripts/deploy.py smoke $(DEPLOY_ARGS)
 
 .PHONY: test-makefile
-test-makefile: ## The Makefile's own plans: `make robots` falls back to robots-duck when there is no MuJoCo python (dry run, builds nothing)
+test-makefile: ## The Makefile's own plans: `make robots` falls back to build-robot ROBOT=duck when there is no MuJoCo python (dry run, builds nothing)
 	@$(PYTHON) scripts/test_makefile_robots.py >$(TEST_TMP)/test_makefile_robots.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_makefile_robots.log; echo "test-makefile FAIL"; exit 1; }
-	@$(PYTHON) scripts/test_host_check.py >$(TEST_TMP)/test_host_check.log 2>&1 \
-	  || { cat $(TEST_TMP)/test_host_check.log; echo "test-makefile FAIL: host-check's self-test"; exit 1; }
 	@$(PYTHON) scripts/test_nightly.py >$(TEST_TMP)/test_nightly.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_nightly.log; echo "test-makefile FAIL: the nightly run's self-test"; exit 1; }
 	@echo "test-makefile PASS"
@@ -524,20 +506,20 @@ test-deploy: ## scripts/deploy.py's self-test: a named commit's files, the overl
 	  || { cat $(TEST_TMP)/test_deploy.log; echo "test-deploy FAIL"; exit 1; }
 	@echo "test-deploy PASS"
 
-sim-deployed: control-sync duck-sync libs-sync observatory-sync ## NOT in CI: the deployed Mission Control (a container) drives the simulated duck from the page (phase 5 item 4c unit C2; resets the simulator, ~10 min); COMMIT=<sha> ROOT=<folder> PROJECT=<not robotics-lab> VIEWER_PORT= CONTROL_PORT=
-	cd $(CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_deployed.py --commit $(COMMIT) --root $(ROOT) --project $(PROJECT) --viewer-port $(VIEWER_PORT) --control-port $(CONTROL_PORT)
+sim-deployed: sync-mission-control sync-robots sync-libs sync-observatory ## NOT in CI: the deployed Mission Control (a container) drives the simulated duck from the page (phase 5 item 4c unit C2; resets the simulator, ~10 min); COMMIT=<sha> ROOT=<folder> PROJECT=<not robotics-lab> VIEWER_PORT= MISSION_CONTROL_PORT=
+	cd $(MISSION_CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_deployed.py --commit $(COMMIT) --root $(ROOT) --project $(PROJECT) --viewer-port $(VIEWER_PORT) --control-port $(MISSION_CONTROL_PORT)
 
-.PHONY: viewers viewers-down
-viewers: observatory-up ## The viewers on loopback: the Observatory (:8070), Rerun (:9090) and Lichtblick (:8090) (ADR-0002, ADR-0005)
-	@OBSERVATORY_DATA=$(OBSERVATORY_DATA) scripts/viewers.sh up
+.PHONY: up-viewers down-viewers
+up-viewers: up-observatory ## The up-viewers on loopback: the Observatory (:8070), Rerun (:9090) and Lichtblick (:8090) (ADR-0002, ADR-0005)
+	@OBSERVATORY_DATA=$(OBSERVATORY_DATA) scripts/up-viewers.sh up
 
-viewers-down: observatory-down ## Stop the viewers started by make viewers
-	@scripts/viewers.sh down
+down-viewers: down-observatory ## Stop the up-viewers started by make up-viewers
+	@scripts/up-viewers.sh down
 
 ENGINE ?= mujoco
 VIDEO_SIZE ?= 1280x720
 .PHONY: video
-video: observatory-sync ## A run as a video with the robot's model (ADR-0017): make video RUN=<robot/scene/run> [ENGINE=mujoco] [OUT=file.mp4, default the state folder's videos/] [VIDEO_SIZE=1280x720]
+video: sync-observatory ## A run as a video with the robot's model (ADR-0017): make video RUN=<robot/scene/run> [ENGINE=mujoco] [OUT=file.mp4, default the state folder's videos/] [VIDEO_SIZE=1280x720]
 	@test -n "$(RUN)" || { echo "video: RUN=<robot/scene/run> is needed"; exit 2; }
 	cd $(OBSERVATORY_DIR) && uv run --frozen observatory --data $(OBSERVATORY_DATA) video $(RUN) --engine $(ENGINE) --size $(VIDEO_SIZE) \
 	  -o $(abspath $(or $(OUT),$(OBSERVATORY_STATE)/videos/$(subst /,-,$(RUN))-$(ENGINE).mp4))
@@ -548,52 +530,58 @@ test-contacts: ## The contact check (robots/duck/sim/contacts.py) on a world bui
 	$(MUJOCO_PYTHON) robots/duck/sim/test_contacts.py
 
 .PHONY: test-touches
-test-touches: ## The body server's touches patch applied to a copy of Pollen's body_server.py, on a world built here (Pollen's venv); host-setup's revert of an older one
+test-touches: ## The body server's touches patch applied to a copy of Pollen's body_server.py, on a world built here (Pollen's venv); outpost-host setup's revert of an older one
 	$(MUJOCO_PYTHON) robots/duck/sim/test_touches.py
-	$(PYTHON) scripts/test_host_setup_touches.py
+	cd libs/simhost && uv run --frozen python tests/test_setup_touches.py
 
 .PHONY: robots rerun-export
-# With no MUJOCO_PYTHON (a machine, or a fresh worktree on one, without Pollen's checkout) the target is robots-duck: the pages' "make robots" works anywhere.
+# With no MUJOCO_PYTHON (a machine, or a fresh worktree on one, without Pollen's checkout) the target is `build-robot ROBOT=duck`: the pages' "make robots" works anywhere.
 ifneq ($(wildcard $(MUJOCO_PYTHON)),)
-robots: ## The robots' descriptions (RFC-0011): the duck's URDF and meshes from Pollen's MuJoCo model (MUJOCO_PYTHON); without that python, robots-duck's
+robots: ## The robots' descriptions (RFC-0011): the duck's URDF and meshes from Pollen's MuJoCo model (MUJOCO_PYTHON); without that python, `build-robot ROBOT=duck`'s
 	$(MUJOCO_PYTHON) robots/duck/from_mjcf.py
 else
-robots: robots-duck
+robots:
+	@$(MAKE) --no-print-directory build-robot ROBOT=duck
 endif
+
 
 # The duck's meshes for a machine that has no Pollen checkout (CI): microduck_rl at the commit the committed robot.urdf and fk_fixture.json were
 # built from (0daab160, develop, 2026-11-10; the commit docs/wip/PHASE0-SPIKE.md records), fetched shallow, and the MuJoCo that built them (3.10.0,
 # the version in /work/pollen/microduck_rl/.venv) in a venv of its own, so no lock file changes. A newer commit or MuJoCo shows as a git diff on
-# robot.urdf / fk_fixture.json, not silently. Does nothing for the fetch when the model is already there.
-DUCK_RL_URL    ?= https://github.com/pollen-robotics/microduck_rl.git
-DUCK_RL_SHA    ?= 0daab160d3fb1c2cbaba16a4a19052f36709dd9e
-DUCK_RL_DIR    ?= $(HOME)/opt/microduck_rl
-DUCK_MJCF      ?= $(DUCK_RL_DIR)/src/mjlab_microduck/robot/microduck/robot_allcollisions_backlash.xml
+SIMULATOR_URL  ?= https://github.com/pollen-robotics/microduck_rl.git
+SIMULATOR_SHA  ?= 0daab160d3fb1c2cbaba16a4a19052f36709dd9e
+SIMULATOR_DIR  ?= $(HOME)/opt/microduck_rl
+SIMULATOR_MJCF ?= $(SIMULATOR_DIR)/src/mjlab_microduck/robot/microduck/robot_allcollisions_backlash.xml
 MUJOCO_VERSION ?= 3.10.0
-DUCK_VENV      ?= $(HOME)/.cache/robotics-lab/duck-mujoco-venv
-.PHONY: duck-model-sha
-duck-model-sha: ## Print the pinned microduck_rl commit (CI keys its checkout cache on it)
-	@echo $(DUCK_RL_SHA)
-.PHONY: duck-mujoco-version
-duck-mujoco-version: ## Print the pinned MuJoCo version (CI keys its venv cache on it)
-	@echo $(MUJOCO_VERSION)
-.PHONY: duck-model-fetch
-duck-model-fetch: ## Fetch microduck_rl at DUCK_RL_SHA (shallow) into DUCK_RL_DIR, unless the model is there
-	@if test -f $(DUCK_MJCF); then echo "duck-model-fetch: $(DUCK_RL_DIR) is there"; else \
-	  mkdir -p $(DUCK_RL_DIR) && cd $(DUCK_RL_DIR) && git init -q . \
-	  && git fetch -q --depth 1 $(DUCK_RL_URL) $(DUCK_RL_SHA) && git checkout -q FETCH_HEAD \
-	  && test -f $(DUCK_MJCF) && echo "duck-model-fetch PASS" || { echo "duck-model-fetch FAIL: $(DUCK_RL_SHA) of $(DUCK_RL_URL) did not fetch to $(DUCK_RL_DIR)"; exit 1; }; fi
-.PHONY: robots-duck
-robots-duck: duck-model-fetch ## The duck's meshes without Pollen's venv (make robots-duck): MuJoCo $(MUJOCO_VERSION) in $(DUCK_VENV), the model from duck-model-fetch
-	@test -x $(DUCK_VENV)/bin/python || uv venv -q $(DUCK_VENV)
-	@$(DUCK_VENV)/bin/python -c "import mujoco,sys; sys.exit(mujoco.__version__ != '$(MUJOCO_VERSION)')" 2>/dev/null || uv pip install -q --python $(DUCK_VENV)/bin/python mujoco==$(MUJOCO_VERSION)
-	$(DUCK_VENV)/bin/python robots/duck/from_mjcf.py $(DUCK_MJCF)
+SIMULATOR_VENV ?= $(HOME)/.cache/outpost/simulator-mujoco-venv
+.PHONY: show-simulator
+show-simulator: ## ENV=pollen: print the pinned microduck_rl commit (`model`) and MuJoCo version (`mujoco`), one per line (CI keys its caches on them)
+	@test "$(ENV)" = pollen || { echo "show-simulator: ENV=pollen is the simulator with a pinned checkout"; exit 2; }
+	@echo "model $(SIMULATOR_SHA)"
+	@echo "mujoco $(MUJOCO_VERSION)"
+.PHONY: fetch-simulator
+fetch-simulator: ## ENV=pollen: fetch microduck_rl at SIMULATOR_SHA (shallow) into SIMULATOR_DIR, unless the model is there
+	@test "$(ENV)" = pollen || { echo "fetch-simulator: ENV=pollen is the simulator with a model to fetch"; exit 2; }
+	@if test -f $(SIMULATOR_MJCF); then echo "fetch-simulator: $(SIMULATOR_DIR) is there"; else \
+	  mkdir -p $(SIMULATOR_DIR) && cd $(SIMULATOR_DIR) && git init -q . \
+	  && git fetch -q --depth 1 $(SIMULATOR_URL) $(SIMULATOR_SHA) && git checkout -q FETCH_HEAD \
+	  && test -f $(SIMULATOR_MJCF) && echo "fetch-simulator PASS" || { echo "fetch-simulator FAIL: $(SIMULATOR_SHA) of $(SIMULATOR_URL) did not fetch to $(SIMULATOR_DIR)"; exit 1; }; fi
 
+# `build-robot ROBOT=duck`: the duck's meshes without Pollen's venv: MuJoCo $(MUJOCO_VERSION) in $(SIMULATOR_VENV), the model from `fetch-simulator ENV=pollen`.
+# `build-robot ROBOT=<robot>[ <robot>...]` for the LEGO robots (RFC-0011): URDF and meshes by robots/ldraw/from_ldraw.py from the LDraw parts library in $(LDRAW_DIR)
+# (ldraw.org complete.zip, unpacked in ~/opt/ldraw): ev3-track3r, ev3-spike3r (LDraw OMR 31313), nxt-shooterbot, ev3-base (MOC-155950).
 LDRAW_DIR ?= $(HOME)/opt/ldraw/ldraw
-.PHONY: robots-lego
-robots-lego: observatory-sync ## The LEGO robots' descriptions (RFC-0011): the EV3 Track3r and Spike3r (LDraw OMR 31313), the NXT Shooterbot and the EV3 two-wheel base (MOC-155950), URDF and meshes by robots/ldraw/from_ldraw.py; needs the LDraw parts library in $(LDRAW_DIR) (ldraw.org complete.zip, unpacked in ~/opt/ldraw)
-	@test -f $(LDRAW_DIR)/LDConfig.ldr || { echo "robots-lego: no LDraw library in $(LDRAW_DIR); unpack ldraw.org's complete.zip into ~/opt/ldraw or set LDRAW_DIR"; exit 2; }
-	LDRAW_DIR=$(LDRAW_DIR) $(OBSERVATORY_DIR)/.venv/bin/python robots/ldraw/from_ldraw.py ev3-track3r ev3-spike3r nxt-shooterbot ev3-base
+.PHONY: build-robot
+build-robot: sync-observatory ## ROBOT=duck: its meshes from Pollen's model (fetch-simulator ENV=pollen, MuJoCo in a venv of its own); ROBOT=lego (all four) or one of ev3-track3r, ev3-spike3r, nxt-shooterbot, ev3-base: the LEGO robots' descriptions from the LDraw library
+ifeq ($(ROBOT),duck)
+	@$(MAKE) --no-print-directory fetch-simulator ENV=pollen
+	@test -x $(SIMULATOR_VENV)/bin/python || uv venv -q $(SIMULATOR_VENV)
+	@$(SIMULATOR_VENV)/bin/python -c "import mujoco,sys; sys.exit(mujoco.__version__ != '$(MUJOCO_VERSION)')" 2>/dev/null || uv pip install -q --python $(SIMULATOR_VENV)/bin/python mujoco==$(MUJOCO_VERSION)
+	$(SIMULATOR_VENV)/bin/python robots/duck/from_mjcf.py $(SIMULATOR_MJCF)
+else
+	@test -f $(LDRAW_DIR)/LDConfig.ldr || { echo "build-robot: no LDraw library in $(LDRAW_DIR); unpack ldraw.org's complete.zip into ~/opt/ldraw or set LDRAW_DIR"; exit 2; }
+	LDRAW_DIR=$(LDRAW_DIR) $(OBSERVATORY_DIR)/.venv/bin/python robots/ldraw/from_ldraw.py $(if $(filter lego,$(ROBOT)),ev3-track3r ev3-spike3r nxt-shooterbot ev3-base,$(ROBOT))
+endif
 
 # The parts library the LEGO meshes are built from, for a machine that has none (CI): ldraw.org's complete.zip, checked against the sha256 of the
 # release the committed robot.urdf files were built with (a newer release fails here, loudly, instead of changing the meshes), unpacked so that
@@ -612,10 +600,10 @@ ldraw-fetch: ## Download ldraw.org's complete.zip (sha256 checked) and unpack it
 	  && unzip -q -o $$zip -d $$home && test -f $(LDRAW_DIR)/LDConfig.ldr \
 	  && echo "ldraw-fetch PASS" || { rm -f $$zip; echo "ldraw-fetch FAIL: $(LDRAW_ZIP_URL) did not download, did not match its sha256, or did not unpack to $(LDRAW_DIR)"; exit 1; }; rm -f $$zip; fi
 
-rerun-export: duck-sync ## A run in Rerun with the robot drawn as itself (RFC-0011): make rerun-export RUN=<robot/scene/run> [OUT=file.rrd]
+rerun-export: sync-robots ## A run in Rerun with the robot drawn as itself (RFC-0011): make rerun-export RUN=<robot/scene/run> [OUT=file.rrd]
 	@test -n "$(RUN)" || { echo "rerun-export: RUN=<robot/scene/run> is needed"; exit 2; }
 	@test -d robots/$(firstword $(subst /, ,$(RUN)))/meshes || { echo "no meshes for that robot: make robots"; exit 2; }
-	$(DUCK_DIR)/.venv/bin/python $(OBSERVATORY_DIR)/src/observatory/export/rerun_robot.py $(OBSERVATORY_DATA) $(RUN) \
+	robots/duck/.venv/bin/python $(OBSERVATORY_DIR)/src/observatory/export/rerun_robot.py $(OBSERVATORY_DATA) $(RUN) \
 	  robots/$(firstword $(subst /, ,$(RUN)))/robot.urdf $(abspath $(or $(OUT),$(OBSERVATORY_STATE)/rerun/$(subst /,-,$(RUN)).rrd))
 
 # The OBSERVATORY_* names (the MINIVIEW_* names of before the rename are no longer read, ADR-0041).
@@ -623,47 +611,41 @@ OBSERVATORY_PORT ?= 8070
 OBSERVATORY_DATA ?= /work/robotics-lab/data
 OBSERVATORY_STATE ?= /work/robotics-lab/state/miniview
 RENDER_PORT ?= 8071
-.PHONY: render-up
-render-up: observatory-sync ## The render service on 127.0.0.1:$(RENDER_PORT), in the foreground (ADR-0017): reads $(OBSERVATORY_DATA), writes videos to $(OBSERVATORY_STATE)/videos; the Observatory offers Export video when started with OBSERVATORY_RENDER=http://127.0.0.1:$(RENDER_PORT)
-	cd $(OBSERVATORY_DIR) && OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(OBSERVATORY_STATE) exec uv run --frozen observatory render-serve --host 127.0.0.1 --port $(RENDER_PORT)
+.PHONY: run-render
+run-render: sync-observatory ## The render service on 127.0.0.1:$(RENDER_PORT), in the foreground (ADR-0017): reads $(OBSERVATORY_DATA), writes videos to $(OBSERVATORY_STATE)/videos; the Observatory offers Export video when started with OBSERVATORY_RENDER=http://127.0.0.1:$(RENDER_PORT)
+	cd $(OBSERVATORY_DIR) && OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(OBSERVATORY_STATE) exec uv run --frozen observatory render-serve --bind 127.0.0.1:$(RENDER_PORT)
 
 OBSERVATORY_ENV   = OBSERVATORY_PORT=$(OBSERVATORY_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(OBSERVATORY_STATE) OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g)
 
-.PHONY: observatory-up observatory-down
-observatory-up: ## The Observatory's service in Docker on 127.0.0.1:$(OBSERVATORY_PORT), data from $(OBSERVATORY_DATA) (RFC-0009)
+.PHONY: up-observatory down-observatory
+up-observatory: ## The Observatory's service in Docker on 127.0.0.1:$(OBSERVATORY_PORT), data from $(OBSERVATORY_DATA) (RFC-0009)
 	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(OBSERVATORY_STATE)
 	@$(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml up -d --build --wait \
 	  && echo "observatory at http://127.0.0.1:$(OBSERVATORY_PORT)/" \
-	  || { echo "observatory-up FAIL"; $(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml logs --tail 40; exit 1; }
+	  || { echo "up-observatory FAIL"; $(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml logs --tail 40; exit 1; }
 
-observatory-down: ## Stop the Observatory's service
+down-observatory: ## Stop the Observatory's service
 	@$(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml down
 
-# The names before the rename (RFC-0018), kept for one release: the same targets under their old names.
-.PHONY: viewer-up viewer-down test-viewer
-viewer-up: observatory-up ## (alias of observatory-up, until the next release)
-viewer-down: observatory-down ## (alias of observatory-down, until the next release)
-test-viewer: test-observatory ## (alias of test-observatory, until the next release)
-
-.PHONY: nxt-image-run
-nxt-image-run: nxt-image ## Run the image on this machine with the robot's USB/Bluetooth devices, port on 127.0.0.1 only; recordings go to $(OBSERVATORY_DATA) as Observatory runs
+.PHONY: run-gate-image
+run-gate-image: build-gate-image ## Run the image on this machine with the robot's USB/Bluetooth devices, port on 127.0.0.1 only; recordings go to $(OBSERVATORY_DATA) as Observatory runs
 	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes
-	docker run --rm -it -p 127.0.0.1:$(NXT_PORT):8000 -p 127.0.0.1:$(NXT_GATE_PORT):8001 -v $(NXT_DATA):/data -v $(OBSERVATORY_DATA):/observatory -e OBSERVATORY_DATA=/observatory -e NXT_DATA_OWNER=$$(id -u):$$(id -g) \
+	docker run --rm -it -p $(GATE_PAGE):8000 -p $(GATE_BIND):8001 -v $(GATE_DATA):/data -v $(OBSERVATORY_DATA):/observatory -e OBSERVATORY_DATA=/observatory -e OUTPOST_DATA_OWNER=$$(id -u):$$(id -g) \
 	  $$(test -d /dev/bus/usb && echo --device /dev/bus/usb) \
 	  $$(for d in /dev/rfcomm*; do test -e $$d && echo --device $$d; done) \
-	  $(NXT_IMAGE) nxt-web --host 0.0.0.0 --port 8000 --gate-host 0.0.0.0 --gate-port 8001 --link $(NXT_LINK)
+	  $(GATE_IMAGE) outpost-gate --robot nxt-shooterbot --bind 0.0.0.0:8001 --page 0.0.0.0:8000 --link $(GATE_LINK)
 
 # ---- Hardware (manual, needs the robot; never in CI) -------------------------
 
 .PHONY: test-hardware
-test-hardware: nxt-sync ## Checks on the real NXT: sensors, link speed, the robotd deadman, stop-on-SIGTERM, stop-on-connect (MOVES the tracks briefly: lift the robot; stop nxt-web first)
-	@read -r -p "Robot lifted and nxt-web stopped? [y/N] " ok; test "$$ok" = y || { echo "test-hardware SKIPPED"; exit 1; }
-	$(NXT_APP_DIR)/scripts/nxc.sh $(NXT_APP_DIR)/programs/robotd.nxc
-	$(NXT_PY) $(NXT_DIR)/tests/hw_read_sensors.py
-	@test -e /dev/rfcomm0 && $(NXT_PY) $(NXT_DIR)/tests/hw_link_speed.py || echo "SKIP hw_link_speed.py: no /dev/rfcomm0"
-	$(NXT_PY) $(NXT_DIR)/tests/hw_deadman.py
-	$(NXT_PY) $(NXT_DIR)/tests/hw_stop_on_sigterm.py
-	$(NXT_PY) $(NXT_DIR)/tests/hw_stop_on_connect.py
+test-hardware: sync-gate ## Checks on the real NXT: sensors, link speed, the robotd deadman, stop-on-SIGTERM, stop-on-connect (MOVES the tracks briefly: lift the robot; stop the gate first)
+	@read -r -p "Robot lifted and the gate stopped? [y/N] " ok; test "$$ok" = y || { echo "test-hardware SKIPPED"; exit 1; }
+	$(GATE_APP_DIR)/scripts/nxc.sh $(GATE_APP_DIR)/programs/robotd.nxc
+	$(GATE_PY) $(GATE_DIR)/tests/hw_read_sensors.py
+	@test -e /dev/rfcomm0 && $(GATE_PY) $(GATE_DIR)/tests/hw_link_speed.py || echo "SKIP hw_link_speed.py: no /dev/rfcomm0"
+	$(GATE_PY) $(GATE_DIR)/tests/hw_deadman.py
+	$(GATE_PY) $(GATE_DIR)/tests/hw_stop_on_sigterm.py
+	$(GATE_PY) $(GATE_DIR)/tests/hw_stop_on_connect.py
 	@echo "test-hardware PASS"
 
 # ---- Docs --------------------------------------------------------------------
@@ -709,20 +691,20 @@ docs-validate: docs-lint docs-build ## Markdown lint plus the strict build
 SCREENSHOT_SHOTS ?= observatory-runs-dark-1440,observatory-3d-dark-1440,control-robot-dark-1440
 
 .PHONY: screenshots
-screenshots: observatory-sync ## Retake the README's and docs' screenshots (docs/assets/screenshots) from a fixture run and the fake robot in headless Chromium; no simulator, no robot; the duck's body needs its meshes (make robots)
+screenshots: sync-observatory ## Retake the README's and docs' screenshots (docs/assets/screenshots) from a fixture run and the fake robot in headless Chromium; no simulator, no robot; the duck's body needs its meshes (make robots)
 	@cd $(OBSERVATORY_DIR) && uv run --frozen python ../../scripts/look_shots.py --out ../../docs/assets/screenshots --only $(SCREENSHOT_SHOTS)
 	@rm -f docs/assets/screenshots/shots.json && ls -l docs/assets/screenshots && echo "screenshots PASS"
 
-.PHONY: screenshots-nxt
-screenshots-nxt: observatory-sync nxt-sync ## Retake the NXT web guide's screenshots (docs/assets/screenshots/guides/nxt-web) against nxt-web --fake on port 18210 in headless Chromium; no robot, no USB, no Bluetooth
+.PHONY: screenshots-gate
+screenshots-gate: sync-observatory sync-gate ## Retake the NXT web guide's screenshots (docs/assets/screenshots/guides/nxt-web) against nxt-web --fake on port 18210 in headless Chromium; no robot, no USB, no Bluetooth
 	@cd $(OBSERVATORY_DIR) && uv run --frozen python ../../scripts/nxt_shots.py --out ../../docs/assets/screenshots/guides/nxt-web
-	@echo "screenshots-nxt PASS"
+	@echo "screenshots-gate PASS"
 
 GUIDE_APPS ?= mission-control,observatory
 GUIDE_ONLY ?=
 
 .PHONY: screenshots-guides
-screenshots-guides: observatory-sync ## Retake the user guides' walkthrough shots (docs/assets/screenshots/guides/<app>/, dark, 1440 wide) from a fixture run and the fake robot; GUIDE_APPS=mission-control|observatory, GUIDE_ONLY=<app>-<step>,...; the body steps need the duck's meshes (make robots)
+screenshots-guides: sync-observatory ## Retake the user guides' walkthrough shots (docs/assets/screenshots/guides/<app>/, dark, 1440 wide) from a fixture run and the fake robot; GUIDE_APPS=mission-control|observatory, GUIDE_ONLY=<app>-<step>,...; the body steps need the duck's meshes (make robots)
 	@cd $(OBSERVATORY_DIR) && uv run --frozen python ../../scripts/look_shots.py --out ../../docs/assets/screenshots --guides $(GUIDE_APPS) $(if $(GUIDE_ONLY),--only $(GUIDE_ONLY))
 	@ls -l docs/assets/screenshots/guides/* && echo "screenshots-guides PASS"
 
@@ -733,6 +715,6 @@ docs-clean: ## Remove built site
 
 .PHONY: clean
 clean: docs-clean ## Remove all build artifacts (keeps venvs, recordings and config)
-	rm -rf $(NXT_APP_DIR)/build
-	find . -name __pycache__ -type d -prune -not -path "./.venv/*" -not -path "./$(NXT_DIR)/.venv/*" -exec rm -rf {} +
+	rm -rf $(GATE_APP_DIR)/build
+	find . -name __pycache__ -type d -prune -not -path "./.venv/*" -not -path "./$(GATE_DIR)/.venv/*" -exec rm -rf {} +
 	@echo "clean PASS"

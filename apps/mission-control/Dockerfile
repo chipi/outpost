@@ -3,8 +3,8 @@
 #   docker build -f apps/mission-control/Dockerfile -t mission-control:local .     # from the repository root: it installs libs/runfile, libs/gate and libs/missions too
 #   docker run --rm -p 127.0.0.1:8060:8060 -v $PWD/apps/mission-control/robots.example:/config/robots:ro -v mc-state:/state mission-control:local
 #
-# `make`'s control-up / control-down wrap apps/mission-control/compose.yml. Configuration (the robot files) and data (the SQLite store, the gates'
-# logs) come in by volumes, the listen address and folders by MC_* variables; nothing is tied to a host. Robots are reached over the
+# `make`'s up-mission-control / down-mission-control wrap apps/mission-control/compose.yml. Configuration (the robot files) and data (the SQLite store, the gates'
+# logs) come in by volumes, the listen address and folders by MISSION_CONTROL_* variables; nothing is tied to a host. Robots are reached over the
 # network, never through a device on this host. The API has no login by default: publish the port on loopback (as above) or on the
 # tailnet's address, never on a public interface (RFC-0014 §3.9); `--require-tokens` adds per-client tokens.
 #
@@ -31,7 +31,7 @@ COPY apps/mission-control/src ./apps/mission-control/src
 RUN cd apps/mission-control && uv sync --frozen --no-dev \
  && mission-control serve --help >/dev/null
 
-ENV MC_ROBOTS=/config/robots MC_STATE=/state MC_HOST=0.0.0.0 MC_PORT=8060 PYTHONUNBUFFERED=1
+ENV MISSION_CONTROL_ROBOTS=/config/robots MISSION_CONTROL_STATE=/state MISSION_CONTROL_BIND=0.0.0.0:8060 PYTHONUNBUFFERED=1
 RUN mkdir -p /config/robots /state
 VOLUME /state
 EXPOSE 8060
