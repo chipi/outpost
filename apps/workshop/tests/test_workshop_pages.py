@@ -71,7 +71,7 @@ def settle(page):
     page.evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))")
 
 
-def open_page(browser, url, scheme="dark", width=1100):
+def open_page(browser, url, scheme="dark", width=1100, route=None):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
     page = ctx.new_page()
     problems = []
@@ -79,6 +79,8 @@ def open_page(browser, url, scheme="dark", width=1100):
     page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
     page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
     page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
+    if route:
+        page.route(*route)
     page.goto(url)
     return ctx, page, problems
 
@@ -643,12 +645,25 @@ def desk_checks(browser, base, scratch):
         units = json.loads(units_path.read_text())
         units["FAKE-1"]["firmware"] = "0.9.0"
         units_path.write_text(json.dumps(units))
-        ctx2, page2, problems2 = open_page(browser, base + "/units/FAKE-1")
+        # the reader's answer to vocabulary.terms is held 3 s, so the controls are drawn after the first depth frame on every run, as they
+        # were once on CI's runner (03c4711a, the pages job): the checks below must wait for the controls, not for the depth
+        def slow_vocabulary(route):
+            if '"vocabulary.terms"' in (route.request.post_data or ""):
+                time.sleep(3)
+            route.continue_()
+
+        ctx2, page2, problems2 = open_page(browser, base + "/units/FAKE-1", route=("**/api/v1/readers/*/rpc", slow_vocabulary))
         page2.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
         chips = page2.inner_text("#unit-chips")
         check("a firmware that differs from the unit record shows the unit stale, with the reason, as a status chip",
               page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in chips, chips)
-        check("a stale unit's live view and controls still work", page2.locator("#controls [data-setting]").count() == len(declared) and page2.evaluate("window.viewer.counters.depthUploads") > 0)
+        try:
+            page2.wait_for_function("(n) => document.querySelectorAll('#controls [data-setting]').length === n", arg=len(declared), timeout=30000)
+        except Exception:
+            pass  # the check below says what was drawn
+        check("a stale unit's live view and controls still work",
+              page2.locator("#controls [data-setting]").count() == len(declared) and page2.evaluate("window.viewer.counters.depthUploads") > 0,
+              (page2.locator("#controls [data-setting]").count(), len(declared), page2.evaluate("window.viewer.counters.depthUploads")))
         check("the stale page has no console error or failed request", not problems2, problems2)
         check("a stale unit offers Re-record from the device and says what it writes", page2.locator("#rerecord").count() == 1 and "Nothing else is written" in page2.inner_text("#rerecord-status"))
         page2.click("#rerecord")
@@ -659,6 +674,7 @@ def desk_checks(browser, base, scratch):
               saved["firmware"] == "1.0.0" and "firmware 0.9.0 -> 1.0.0" in saved["history"][-1]["by"] and "re-recorded from the device" in saved["history"][-1]["by"]
               and "firmware 0.9.0 to 1.0.0" in page2.inner_text("#rerecord-done") and "matches its record" in page2.inner_text("#unit-chips")
               and page2.locator("#rerecord").count() == 0 and "re-recorded from the device" in page2.inner_text("main"), (saved["history"][-1], page2.inner_text("#unit-chips")))
+        page2.unroute_all(behavior="ignoreErrors")  # a handler still answering a poll while the context closes raised "Response has been disposed"
         ctx2.close()
 
         # ---- a reader that stopped reading says so on the page (the reader's own fault, here put into its streams.list answer)
@@ -680,6 +696,7 @@ def desk_checks(browser, base, scratch):
         page3.wait_for_function("document.querySelector('#reader-fault') && !document.querySelector('#reader-fault').hidden", timeout=30000)
         check("the unit page says plainly that the reader stopped reading, and why",
               page3.inner_text("#reader-fault").startswith("The reader stopped reading: RuntimeError: usb transfer timed out"), page3.inner_text("#reader-fault"))
+        page3.unroute_all(behavior="ignoreErrors")  # as for page2: the fault poll may be mid-route when the context closes
         ctx3.close()
         units["FAKE-1"]["firmware"] = "1.0.0"
         units_path.write_text(json.dumps(units))
