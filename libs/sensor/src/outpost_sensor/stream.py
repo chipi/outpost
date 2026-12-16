@@ -1,16 +1,19 @@
 """The browser's face: the Foxglove WebSocket protocol (ADR-0042 decision 4). Per sensor `<name>`:
-`/<name>/<stream>` as a RawImage, `/<name>/calibration` as a CameraCalibration, `/<name>/stats` as JSON. A detections stream is
+`/<name>/depth` as a RawImage (16UC1, mm), `/<name>/color` as a CompressedImage (JPEG, encoded here from the driver's rgb8 frame), `/<name>/calibration` as a
+CameraCalibration, `/<name>/stats` as JSON. A detections stream is
 `/<name>/detections` as foxglove.ImageAnnotations (decision 8): a box is a LineLoop in the image's pixels and its label a text, "person 0.87 · 1.42 m".
 The model is named by its sha256 in the channel's metadata (`model.sha256`, `model.name`), in the advertisement and in a recording.
 
 The server has its own foxglove Context, so two readers in one process (the tests) do not share
 channels. Message time is the device's clock (a field); the log time is the host's."""
 
+import io
 import time
 
 import foxglove
 from foxglove import channels as fc
 from foxglove import messages as fm
+from PIL import Image
 
 from outpost_sensor.device import ENCODINGS, KINDS, DetectionSet, Frame, Intrinsics, StreamMode, check_detection_set
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
@@ -88,6 +91,19 @@ def raw_image(name: str, mode: StreamMode, frame: Frame) -> fm.RawImage:
     )
 
 
+JPEG_FORMAT = "jpeg"
+
+
+def compressed_image(name: str, mode: StreamMode, frame: Frame) -> fm.CompressedImage:
+    """The message of a colour frame: the driver's rgb8 array as a JPEG at Pillow's default quality (the reader's current choice, libs/sensor/CONTRACT.md; it is
+    not a decision of the ADR). The reader encodes on the host: a driver hands over rgb8 and never an encoder's output."""
+    if frame.encoding != "rgb8":
+        raise ValueError(f"stream {mode.name!r}: a colour frame is rgb8 from a driver, got {frame.encoding!r}")
+    out = io.BytesIO()
+    Image.fromarray(frame.data).save(out, format="JPEG")
+    return fm.CompressedImage(timestamp=_stamp(frame.device_ns), frame_id=f"{name}_{mode.name}", data=out.getvalue(), format=JPEG_FORMAT)
+
+
 def label_text(label: str, confidence: float, distance_m: float | None) -> str:
     """A box's label: the class, the confidence to two places, and the distance where there is one. ImageAnnotations has no field for either number, so the
     text carries them and the viewer's floor reads the confidence back from it (libs/web/viewer/CONTRACT.md)."""
@@ -128,12 +144,17 @@ class DetectionChannels:
 
 
 class ImageChannel:
+    """A depth stream is a RawImage (decision 8: raw first); a colour image is a CompressedImage."""
+
     def __init__(self, name: str, mode: StreamMode, context):
         self.name, self.mode = name, mode
-        self._channel = fc.RawImageChannel(f"/{name}/{mode.name}", context=context)
+        if mode.kind == "depth_image":
+            self._channel, self._message = fc.RawImageChannel(f"/{name}/{mode.name}", context=context), raw_image
+        else:
+            self._channel, self._message = fc.CompressedImageChannel(f"/{name}/{mode.name}", context=context), compressed_image
 
     def log(self, frame: Frame, log_time: int | None = None) -> None:
-        self._channel.log(raw_image(self.name, self.mode, frame), **({} if log_time is None else {"log_time": log_time}))
+        self._channel.log(self._message(self.name, self.mode, frame), **({} if log_time is None else {"log_time": log_time}))
 
 
 def open_channels(name: str, modes: list[StreamMode], context, offered: list[StreamMode] | None = None, model: dict[str, str] | None = None) -> dict:

@@ -223,3 +223,10 @@ def decode_image_annotations(buf: bytes) -> dict:
 def _point(buf: bytes) -> tuple[float, float]:
     xy = {f: struct.unpack("<d", v)[0] for f, v in _fields(buf)}  # a coordinate of 0 is not on the wire
     return xy.get(1, 0.0), xy.get(2, 0.0)
+
+
+def decode_compressed_image(buf: bytes) -> dict:
+    """foxglove.CompressedImage's protobuf: timestamp 1, data 2, format 3, frame_id 4."""
+    f = dict(_fields(buf))
+    ts = dict(_fields(f.get(1, b"")))
+    return {"device_ns": ts.get(1, 0) * 10**9 + ts.get(2, 0), "frame_id": f[4].decode(), "data": f[2], "format": f[3].decode()}

@@ -330,9 +330,11 @@ def page_checks(browser, url, url_only):
     page.wait_for_function("(a) => window.viewer.counters.images >= a.images + 12 && window.viewer.counters.cloudUpdates >= a.cloudUpdates + 6", arg=a["counters"], timeout=20000)
     b = page.evaluate(SAMPLE)
     d_images = b["counters"]["images"] - a["counters"]["images"]
-    d_put = b["calls"]["putImageData"] - a["calls"]["putImageData"]
+    d_put, d_draw = b["calls"]["putImageData"] - a["calls"]["putImageData"], b["calls"]["drawImage"] - a["calls"]["drawImage"]
+    d_depth, d_colour = b["counters"]["depthUploads"] - a["counters"]["depthUploads"], b["counters"]["colorUploads"] - a["counters"]["colorUploads"]
     check("images keep arriving", d_images >= 5, d_images)
-    check("exactly one putImageData per image frame (3072 pixels, so never per pixel)", d_put == d_images, f"{d_put} calls for {d_images} frames")
+    check("exactly one putImageData per depth frame (3072 pixels, so never per pixel)", d_put == d_depth > 0, f"{d_put} calls for {d_depth} depth frames")
+    check("exactly one drawImage per colour frame drawn: the browser decodes the JPEG, the page does not touch its pixels", d_draw == d_colour > 0 and d_put + d_draw == d_images, f"{d_draw} calls for {d_colour} colour frames, {d_images} images")
     check("no fillRect, ever", b["calls"]["fillRect"] == 0, b["calls"])
     check("no texture upload for the image panels or the cloud, before or since",
           b["calls"]["texImage2D"] == a["calls"]["texImage2D"] and b["calls"]["texSubImage2D"] == a["calls"]["texSubImage2D"], (a["calls"], b["calls"]))
@@ -350,9 +352,9 @@ def page_checks(browser, url, url_only):
     after = page.evaluate(SAMPLE)
     d_rep = after["counters"]["replaced"] - before["counters"]["replaced"]
     d_img = after["counters"]["images"] - before["counters"]["images"]
-    d_put = after["calls"]["putImageData"] - before["calls"]["putImageData"]
+    d_put, d_draw = after["calls"]["putImageData"] - before["calls"]["putImageData"], after["calls"]["drawImage"] - before["calls"]["drawImage"]
     check("frames the page was too slow for were replaced, not queued", d_rep > 0, d_rep)
-    check("and still one upload per image drawn", d_put == d_img, f"{d_put} uploads for {d_img} images")
+    check("and still one upload (a depth putImageData) or one drawImage (a colour frame) per image drawn", d_put + d_draw == d_img, f"{d_put} uploads and {d_draw} draws for {d_img} images")
     shown = page.inner_text(".vw-page-stat")
     check("the page says how many it dropped", "dropped" in shown, shown)
 
@@ -547,7 +549,7 @@ def replay_checks(browser, url, control, recordings, recordings_url):
     # from both streams, however many latest wins kept (the same machine dependence as the detections' count)
     check("images were drawn from both streams and nothing failed to decode", c["depthUploads"] > 0 and c["colorUploads"] > 0 and c["decodeErrors"] == 0, c)
     check("the position slider is at the end and the readout says so", int(page.input_value(".vw-position")) >= int(duration) - 1 and f"{duration / 1000:.1f} / {duration / 1000:.1f} s" in page.inner_text(".vw-time"), page.inner_text(".vw-time"))
-    check("the draw rules hold on a recording: one upload per image drawn, no fillRect", calls["putImageData"] == c["depthUploads"] + c["colorUploads"] and calls["fillRect"] == 0, (calls, c))
+    check("the draw rules hold on a recording: one upload per image drawn, no fillRect", calls["putImageData"] == c["depthUploads"] and calls["drawImage"] == c["colorUploads"] and calls["fillRect"] == 0, (calls, c))
     check("the cloud's geometry was made once", c["cloudGeometries"] == 1, c)
 
     # ---- seek: the slider shows the frames at that position, paused
@@ -624,7 +626,7 @@ def detection_checks(browser, url, control, recordings):
           b["calls"]["strokeRect"] - a["calls"]["strokeRect"] == 3 * d_draw == b["c"]["overlayBoxes"] - a["c"]["overlayBoxes"] and b["calls"]["fillText"] - a["calls"]["fillText"] == 3 * d_draw,
           (a["calls"], b["calls"]))
     check("no DOM node for a box: the colour panel has the same nodes before and after, and its stage holds the two canvases", a["nodes"] == b["nodes"] and b["stage"] == 2, (a["nodes"], b["nodes"], b["stage"]))
-    check("the images are still one upload each, and no fillRect", b["calls"]["fillRect"] == 0 and b["calls"]["putImageData"] == b["c"]["depthUploads"] + b["c"]["colorUploads"], (b["calls"], b["c"]))
+    check("the images are still one upload each, and no fillRect", b["calls"]["fillRect"] == 0 and b["calls"]["putImageData"] == b["c"]["depthUploads"] and b["calls"]["drawImage"] == b["c"]["colorUploads"], (b["calls"], b["c"]))
 
     # ---- the page's floor hides boxes in the page and changes nothing on the device
     r = page.evaluate("""() => { const c0 = { ...window.viewer.counters }, i = document.querySelector('.vw-det input');
@@ -660,7 +662,7 @@ def detection_checks(browser, url, control, recordings):
         early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
         total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
     check("the file has the colour, the boxes as foxglove.ImageAnnotations on /cam/detections, and the stats: no outpost.Detections and no /cam/annotations",
-          schemas == {"/cam/color": "foxglove.RawImage", "/cam/detections": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
+          schemas == {"/cam/color": "foxglove.CompressedImage", "/cam/detections": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
     want = span * 10   # as for the depth above: the file's own span
     check("detections decimated like any stream, at 10 a second", want / 2 <= counts["/cam/detections"] <= want + 2,
           (counts, round(span, 2)))
@@ -679,7 +681,7 @@ def detection_checks(browser, url, control, recordings):
     c, calls = page.evaluate("[{ ...window.viewer.counters }, { ...window.__calls }]")
     check("played to the end: every message arrived once, the boxes drawn once each, and nothing failed to decode",
           c["received"] == total and c["detections"] >= 1 and c["overlayDraws"] == c["detections"] and c["decodeErrors"] == 0, (c, total))
-    check("a replay's draw rules hold: one upload per image, one stroke per box, no fillRect", calls["putImageData"] == c["colorUploads"] and calls["fillRect"] == 0 and calls["strokeRect"] == c["overlayBoxes"], (calls, c))
+    check("a replay's draw rules hold: one upload per image, one stroke per box, no fillRect", calls["drawImage"] == c["colorUploads"] and calls["putImageData"] == 0 and calls["fillRect"] == 0 and calls["strokeRect"] == c["overlayBoxes"], (calls, c))
     page.evaluate("window.viewer.player.seek(0)")
     page.wait_for_function("window.viewer.player.position < 1")
     page.evaluate("() => { const i = document.querySelector('.vw-det input'); i.value = '0.95'; i.dispatchEvent(new Event('input', { bubbles: true })); }")

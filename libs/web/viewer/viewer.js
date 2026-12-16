@@ -2,7 +2,8 @@
 // source advertises (a channel's schema and an image's encoding), never from a maker's name (RFC-0046 section 3.4a).
 //
 // Draw rules (the contract's, and the reason this file is shaped as it is):
-//   - an image is ONE ImageData upload per frame (one putImageData), never a draw per pixel or cell;
+//   - a depth image is ONE ImageData upload per frame (one putImageData), never a draw per pixel or cell; a colour image is a CompressedImage the browser
+//     decodes, drawn with ONE drawImage per frame;
 //   - the point cloud is ONE BufferGeometry made once and updated in place, decimated;
 //   - latest wins: a message only replaces the one waiting for the next animation frame; a frame the page is too slow for is dropped, never queued,
 //     and is not even decoded;
@@ -255,7 +256,7 @@ export function mount(root, { source, controls } = {}) {
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Colour image from ${topic}` });
     const stage = el('div', { class: 'vw-stage' }, canvas);
     sec.append(stage);
-    const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), img: null, sec, stage, overlay: null };
+    const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), shown: false, sec, stage, overlay: null };
     if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
     return p;
   }
@@ -286,7 +287,7 @@ export function mount(root, { source, controls } = {}) {
   function drawOverlay() {
     const m = det.last;
     const p = m && overlayPanel();
-    if (!p || !p.img) return;   // no image to put the boxes on yet: drawn when it arrives
+    if (!p || !p.shown) return;   // no image to put the boxes on yet: drawn when it arrives
     const o = overlayFor(p);
     m.drawn = true;
     const dpr = window.devicePixelRatio || 1, r = p.stage.getBoundingClientRect();
@@ -363,20 +364,15 @@ export function mount(root, { source, controls } = {}) {
     p.ctx.putImageData(p.img, 0, 0);
   }
 
-  function paintColour(p, m) {
-    const w = m.width, h = m.height, d = m.data, step = m.step || w * 3;
-    prepare(p, w, h);
-    const out = p.u32;
-    const enc = m.encoding;
-    const bpp = enc === 'rgba8' ? 4 : enc === 'mono8' ? 1 : 3;
-    for (let y = 0, o = 0; y < h; y++) {
-      for (let x = 0, s = y * step; x < w; x++, o++, s += bpp) {
-        if (bpp === 1) { const v = d[s]; out[o] = (255 << 24) | (v << 16) | (v << 8) | v; }
-        else if (enc === 'bgr8') out[o] = (255 << 24) | (d[s] << 16) | (d[s + 1] << 8) | d[s + 2];
-        else out[o] = (255 << 24) | (d[s + 2] << 16) | (d[s + 1] << 8) | d[s];
-      }
-    }
-    p.ctx.putImageData(p.img, 0, 0);
+  // a colour frame is a JPEG (foxglove.CompressedImage): the browser decodes it, and it is one drawImage. A frame that arrives while this one decodes
+  // replaces the one waiting (the batch is awaited, `latest` holds one per channel), so decodes never queue.
+  async function paintColour(p, m) {
+    const bitmap = await createImageBitmap(new Blob([m.data], { type: `image/${m.format || 'jpeg'}` }));
+    if (destroyed) { bitmap.close(); return; }
+    if (p.canvas.width !== bitmap.width || p.canvas.height !== bitmap.height) { p.canvas.width = bitmap.width; p.canvas.height = bitmap.height; }
+    p.ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    p.shown = true;
     counters.colorUploads++;
   }
 
@@ -527,11 +523,11 @@ export function mount(root, { source, controls } = {}) {
       let m;
       try { m = decode(payload); } catch (e) { counters.decodeErrors++; notes.set(channel.topic, `decode failed: ${e.message}`); paintNotes(); continue; }
       counters.drawn++;
-      handle(channel, m);
+      try { await handle(channel, m); } catch (e) { counters.decodeErrors++; notes.set(channel.topic, `draw failed: ${e.message}`); paintNotes(); }
     }
   }
 
-  function handle(channel, m) {
+  async function handle(channel, m) {
     const topic = channel.topic;
     switch (channel.schemaName) {
       case 'foxglove.RawImage': {
@@ -545,13 +541,15 @@ export function mount(root, { source, controls } = {}) {
             if (!cloud && !cloudLoading && calibration) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
             updateCloud(p);
           }
-        } else if (['rgb8', 'bgr8', 'rgba8', 'mono8'].includes(m.encoding)) {
-          let p = panels.get(topic);
-          if (!p) { p = colourPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
-          counters.images++;
-          paintColour(p, m);
-          if (det.last && !det.last.drawn && p === overlayPanel()) drawOverlay();   // boxes that came before their image
-        } else if (!notes.has(topic)) { notes.set(topic, `image encoding ${m.encoding} is not drawn`); paintNotes(); }
+        } else if (!notes.has(topic)) { notes.set(topic, `image encoding ${m.encoding} is not drawn (colour is a CompressedImage)`); paintNotes(); }
+        break;
+      }
+      case 'foxglove.CompressedImage': {
+        let p = panels.get(topic);
+        if (!p) { p = colourPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
+        await paintColour(p, m);
+        counters.images++;   // after the decode: an image still decoding is not yet drawn
+        if (det.last && !det.last.drawn && p === overlayPanel()) drawOverlay();   // boxes that came before their image
         break;
       }
       case 'foxglove.CameraCalibration':

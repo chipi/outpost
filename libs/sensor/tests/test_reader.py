@@ -7,7 +7,12 @@ import unittest
 
 
 
-from helpers import FoxgloveClient, Rpc, decode_raw_image, free_reader
+import io
+
+import numpy as np
+from PIL import Image
+
+from helpers import FoxgloveClient, Rpc, decode_compressed_image, decode_raw_image, free_reader
 
 FPS = 30
 
@@ -24,6 +29,7 @@ class TestReaderEndToEnd(unittest.TestCase):
         ws.subscribe(*topics)
         schemas = {c["topic"]: c for c in ws.channels.values()}
         self.assertEqual(schemas["/cam/depth"]["schemaName"], "foxglove.RawImage")
+        self.assertEqual(schemas["/cam/color"]["schemaName"], "foxglove.CompressedImage")  # decision 8
         self.assertEqual(schemas["/cam/calibration"]["schemaName"], "foxglove.CameraCalibration")
         self.assertEqual(schemas["/cam/stats"]["encoding"], "json")
         self.assertEqual(json.loads(schemas["/cam/stats"]["schema"])["title"], "outpost.SensorStats")
@@ -52,10 +58,12 @@ class TestReaderEndToEnd(unittest.TestCase):
             self.assertEqual(img["frame_id"], "cam_depth")
             self.assertEqual(img["data"], fake.depth(seq).tobytes())
         for payload in color:
-            img = decode_raw_image(payload)
+            img = decode_compressed_image(payload)
             seq = round(img["device_ns"] * FPS / 1e9)
-            self.assertEqual((img["encoding"], img["step"]), ("rgb8", 192))
-            self.assertEqual(img["data"], fake.color(seq).tobytes())
+            self.assertEqual((img["format"], img["frame_id"], img["data"][:3]), ("jpeg", "cam_color", b"\xff\xd8\xff"))
+            decoded = np.asarray(Image.open(io.BytesIO(img["data"])).convert("RGB"), dtype=int)
+            self.assertEqual(decoded.shape, (48, 64, 3))
+            self.assertLess(np.abs(decoded - fake.color(seq).astype(int)).mean(), 20)  # lossy, and the same picture
         self.assertTrue(calib)
 
         last = json.loads(stats[-1])
