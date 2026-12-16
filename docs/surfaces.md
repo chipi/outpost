@@ -40,7 +40,7 @@ behind the Observatory at `/control/`.
 | Alarms badge and inspector | `app.js` | none (events) | `anomaly` | Mission Control; links to the Observatory | SAFE | RFC-0019, RFC-0023 D5 |
 | Robots list | `app.js` | `GET /robots`, `GET /robots/{id}` | `state`, `robot-online/offline`, `lock` | Mission Control, Gate | - | RFC-0014 §3.3 |
 | Map: site, map, objects, areas; tap for a point goal | `app.js` | `GET /robots/{id}/map`, `GET /sites`, `GET /sites/{s}/objects`, `GET /sites/{s}/areas`, `PUT /robots/{id}/site`, `POST /sites` | `map`, `objects`, `object-named` | World model | LOC | RFC-0014 §3.5-3.6, RFC-0016 |
-| Goal: in words or by kind, must-not, simulator first, run or save | `app.js` | `POST /plan`, `POST /goal-runs`, `POST /goals` | `goal-run` | Mission Control (`libs/missions`), the navigator through `lab-nav-server` | PLAN | RFC-0014 §3.4, RFC-0030, [ADR-0026](adr/ADR-0026-goals-are-the-unit-of-operation.md) |
+| Goal: in words or by kind, must-not, simulator first, run or save | `app.js` | `POST /plan`, `POST /goal-runs`, `POST /goals` | `goal-run` | Mission Control (`libs/missions`), the navigator through `outpost-runner referee` | PLAN | RFC-0014 §3.4, RFC-0030, [ADR-0026](adr/ADR-0026-goals-are-the-unit-of-operation.md) |
 | Goal runs: list, decisions, cancel, save | `app.js` | `GET /goal-runs`, `GET /goal-runs/{id}`, `POST .../cancel`, `POST .../save` | `goal-run`, `decision`, `anomaly` | Mission Control, Navigator, the Observatory (run link) | PLAN | RFC-0014 §3.4.3 |
 | Library of saved goals | `app.js` | `GET /goals`, `POST /goals/{id}/runs`, `DELETE /goals/{id}` | `goal-run` | Mission Control | PLAN | RFC-0014 §3.4.6 |
 | Areas: draw, rename, delete; export and import a site | `app.js` | `POST/PUT/DELETE /sites/{s}/areas[/{a}]`, `POST /sites/{s}/export`, `POST /sites/{s}/import` | `objects` | World model | LOC | RFC-0014 §3.5 |
@@ -78,7 +78,8 @@ does not subscribe to the stream's `error` and `gap` events.
 
 ### The MCP server
 
-An HTTP client of the same API, simulator by default (`MC_MCP_ALLOW_REAL=1` lifts it), with no fire
+An HTTP client of the same API, simulator by default (`MISSION_CONTROL_MCP_ALLOW_REAL=1` lifts it),
+with no fire
 tool. Its 43 tools by group: robots (list, get, map, sighting, facts, actions, description, alarms,
 events, health); profile (get, version, diff, use) and calibration (get, start, cancel, keep), the
 robot profile; lock, renew, release, drive, stop, stop all, the gate and SAFE; goals and goal runs
@@ -110,7 +111,7 @@ its only POST). It forwards Mission Control at `/control/`.
 
 There is no robot page, anomalies page or scenarios page: the robot is Explore's body, anomalies
 are the Alarms lane and the `anomaly` events (computed further by `observatory anomalies`), and
-scenario sets are `lab-scenarios` on the command line. `/web/mockup/` and `/web/proto/` are
+scenario sets are `outpost-runner scenarios` on the command line. `/web/mockup/` and `/web/proto/` are
 prototypes, not the product. The Observatory's MCP server reads runs, scenes and robots only.
 
 ## nxt-web
@@ -125,17 +126,16 @@ Defined in RFC-0001 and RFC-0014 §3.7; `fire` moves under Mission Control by RF
 
 | Command | Piece | Defined in |
 | --- | --- | --- |
-| `lab-challenge`, `lab-eval`, `lab-explore`, `lab-go`, `lab-rooms`, `lab-scenarios` | Runner | RFC-0008, RFC-0021, RFC-0022 |
-| `lab-nav-server` | Runner in front of Mission Control | RFC-0021 step 6 |
-| `lab-gate` | Gate | RFC-0017 |
-| `lab-link` | the robot's link | RFC-0021 |
-| `lab-measure-cpu`, `lab-measure-range`, `lab-measure-walk`, `lab-score-sheet` | Robot profile (measured) | RFC-0023 D11 |
+| `outpost-runner challenge`, `outpost-runner eval`, `outpost-runner explore`, `outpost-runner go`, `outpost-runner rooms`, `outpost-runner scenarios` | Runner | RFC-0008, RFC-0021, RFC-0022 |
+| `outpost-runner referee` | Runner in front of Mission Control | RFC-0021 step 6 |
+| `outpost-gate` | Gate | RFC-0017 |
+| `outpost-runner link` | the robot's link | RFC-0021 |
+| `outpost-runner measure cpu`, `outpost-runner measure range`, `outpost-runner measure walk`, `outpost-runner score-sheet` | Robot profile (measured) | RFC-0023 D11 |
 | `simhost` | Host | RFC-0021 |
 | `mission-control serve, token, mcp` | Mission Control | RFC-0014 |
 | `observatory` (import, index, runs, events, anomalies, state, frame, sensor, video, serve, mcp ...) | Run format and the Observatory | RFC-0009, RFC-0010 |
 | `nxt-web` | the NXT | RFC-0001 |
-| `duck-record`, `duck-to-rerun`, `duck-replay`, `duck-world`, `duck-site`, `duck-pic`, `duck-payload` | the duck's tools | RFC-0022 §8 |
-| `duck-go`, `duck-eval`, `duck-explore`, `duck-rooms`, `duck-challenge`, `duck-gate`, `duck-nav-server` | aliases of the `lab-*` names | RFC-0022 |
+| `observatory record`, `rerun`, `replay`, `picture`, `world` (`--robot duck`) | the robot's own tools, run through its registration's `tools` | ADR-0041, RFC-0022 §8 |
 
 ## What the map shows
 

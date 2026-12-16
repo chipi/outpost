@@ -45,7 +45,7 @@ in the docs I read) on `avoidance_v1`, which training never sees.
 
 | Part | What | In training terms |
 | --- | --- | --- |
-| R7a | Our challenge families as the training distribution. `lab-scenarios` writes a training pool (seeds disjoint from evaluation), microduck-nav loads it by file, one family is held out to test generalisation | New layouts: replaces or joins `layouts.py`'s ten families ([page 3](the-task.md)) |
+| R7a | Our challenge families as the training distribution. `outpost-runner scenarios` writes a training pool (seeds disjoint from evaluation), microduck-nav loads it by file, one family is held out to test generalisation | New layouts: replaces or joins `layouts.py`'s ten families ([page 3](the-task.md)) |
 | R7b | Our guards in the loop. The reflex and the cliff stop run inside training, and each intervention costs reward, so the controller steers before a guard must fire | A new reward term, and the guards' logic in the environment: the controller learns to be careful because the safety layer above it is part of its world |
 | R7c | Failure mining. Failed runs (evaluator verdicts, stops, anomalies) become training scenarios, plus start poses just before the failure; evaluation items are excluded by manifest | The training distribution is aimed at what the rules and earlier models got wrong |
 | R7d | Train in an apartment: Pollen's simulated 6-room apartment as a static training scene, start and goal pairs through its doorways | The survey (done): about 1 to 2 weeks |

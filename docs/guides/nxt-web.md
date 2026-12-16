@@ -40,7 +40,7 @@ sits under Mission Control:
 - **The brick:** the NXT 2.0 on stock firmware. Shooterbot as checked: motors A shooter, B right
   track, C left track; colour sensor on port 3, ultrasonic on port 4.
 - **NXC programs:** C-like programs in `apps/nxt-web/programs/`, compiled to `.rxe` by `nbc` in
-  Docker (`scripts/nxc.sh programs/first.nxc` from `apps/nxt-web/`, or `make nxt-programs` for
+  Docker (`scripts/nxc.sh programs/first.nxc` from `apps/nxt-web/`, or `make build-brick-programs` for
   all). They run on the brick itself.
 - **The simulated brick:** `--fake` gives made-up readings and moves nothing. `--sim` with a
   `--world` scene file also integrates motion and reads the ultrasonic from the world.
@@ -56,10 +56,10 @@ sits under Mission Control:
 
 ## 4. Start it
 
-From the repo root, once: `make nxt-sync`. Then, with no robot:
+From the repo root, once: `make sync-gate`. Then, with no robot:
 
 ```sh
-make nxt-web-fake NXT_PORT=18210        # http://127.0.0.1:18210
+make run-gate FAKE=1 NXT_PORT=18210        # http://127.0.0.1:18210
 ```
 
 `NXT_PORT` defaults to 8000, `NXT_HOST` to `127.0.0.1`. The gate socket, where Mission Control
@@ -70,12 +70,12 @@ with Ctrl-C.
 A simulated brick driving in a world (obstacle stop fires on a real distance):
 
 ```sh
-cd robots/nxt-shooterbot && uv run nxt-web --sim --world ../../scenes/apartment/scene.json --start 0 2 90
+cd robots/nxt-shooterbot && uv run outpost-gate --robot nxt-shooterbot --env mujoco --bind 127.0.0.1:8001 --page 127.0.0.1:8000 --world ../../scenes/apartment/scene.json --start 0 2 90
 ```
 
 ## 5. Walkthrough (simulated brick)
 
-The shots come from `make screenshots-nxt`, which starts its own `nxt-web --fake` on port 18210.
+The shots come from `make screenshots-gate`, which starts its own `outpost-gate --fake` on port 18210.
 
 1. **Open the page.** Browse to the address above. The header shows the brick (`fake`,
    simulated), battery, link, and `Control: free` with Take control. The simulated brick
@@ -131,9 +131,10 @@ Describing only; not run for this guide.
 
 - Install the udev rule from the app's README and replug the brick; for Bluetooth, pair it and
   `sudo rfcomm bind 0 <address>` (lost on reboot).
-- `make nxt-web` (`NXT_LINK=usb|bluetooth|auto`, default auto). Never run a script against the
+- `make run-gate` (`GATE_LINK=usb`, `bluetooth` or `auto`, the default). Never run a script against
+  the
   brick while nxt-web is up: two programs on one link scramble replies.
-- Deadman mode needs `robotd.rxe` on the brick: `make nxt-programs`, upload
+- Deadman mode needs `robotd.rxe` on the brick: `make build-brick-programs`, upload
   `apps/nxt-web/build/robotd.rxe` in Programs. Without it, in direct mode a dropped link leaves
   the motors on their last command. The README says the deadman is not yet checked on the brick.
 - Over Bluetooth set samples per second to 2; USB handles 5.

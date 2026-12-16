@@ -48,14 +48,14 @@ make ci-fast              # lint and every project's unit tests: no simulator, n
 make docs-serve           # this documentation at http://127.0.0.1:8765
 
 # Mission Control with the fake robot, no Docker: http://127.0.0.1:8060/
-make control-run CONTROL_STATE=$HOME/.local/state/outpost/control
+make run-mission-control CONTROL_STATE=$HOME/.local/state/outpost/control
 
 # The Observatory on a folder of runs (in Docker): http://127.0.0.1:8070/
-make observatory-up OBSERVATORY_DATA=$HOME/robotics-lab/data \
+make up-observatory OBSERVATORY_DATA=$HOME/robotics-lab/data \
   OBSERVATORY_STATE=$HOME/.local/state/outpost/observatory
 
 # The NXT web UI with a simulated brick (no robot): http://127.0.0.1:8000/
-make nxt-web-fake
+make run-gate FAKE=1
 
 make screenshots          # retake the pictures above
 ```
@@ -64,10 +64,11 @@ The Observatory has no runs until something records one: a run opens from a fold
 ([the contract](apps/observatory/CONTRACT.md)). The fixture run the screenshots use is built in
 `scripts/look_shots.py`.
 **The simulated duck** needs Pollen's simulator on the machine, which is not in this repository: set
-the machine up with `scripts/host-setup`, check it with `scripts/host-check`, and name the checkouts
+the machine up with `outpost-host setup`, check it with `outpost-host check`, and name the checkouts
 in the installation's `simulators.pollen` (the host service, `outpost-host serve`, brings the duck
 up from it; [RFC-0021](docs/rfc/RFC-0021-sim-host-and-payload.md)). Then
-`lab-challenge`, `lab-explore`, `lab-go` and `make sim-duck` run on it. They reset the simulator and
+`outpost-runner challenge`, `outpost-runner explore`, `outpost-runner go` and
+`make test-core-path ROBOT=duck ENV=pollen` run on it. They reset the simulator and
 are not part of CI.
 
 ## How it fits together
@@ -104,7 +105,7 @@ flowchart LR
 
 The whole map, with how a goal flows on each path and where every seam is:
 [How the platform fits together](docs/architecture.md). The runner is a library of its own
-(`libs/runner`, `lab-*` commands) that finds a robot by name and never imports it:
+(`libs/runner`, `outpost-runner` commands) that finds a robot by name and never imports it:
 [RFC-0022](docs/rfc/RFC-0022-platform-layout-and-names.md).
 
 ## Projects
@@ -114,23 +115,23 @@ Three kinds of folder (RFC-0018). Every project is its own uv project with its o
 
 | Path | What |
 | --- | --- |
-| [apps/observatory/](apps/observatory/) | The Observatory (once called miniview): runs as MCAP, an API with live runs, the workbench pages (`make observatory-up`; [CONTRACT.md](apps/observatory/CONTRACT.md)) |
-| [apps/mission-control/](apps/mission-control/) | Mission Control (RFC-0014): robots, goals, sites and areas behind one API; adapters for a fake robot, the simulated duck (behind `lab-gate` and `lab-nav-server`) and the NXT (`make test-control`, `make control-run`, `make sim-duck`; [CONTRACT.md](apps/mission-control/CONTRACT.md)) |
+| [apps/observatory/](apps/observatory/) | The Observatory (once called miniview): runs as MCAP, an API with live runs, the workbench pages (`make up-observatory`; [CONTRACT.md](apps/observatory/CONTRACT.md)) |
+| [apps/mission-control/](apps/mission-control/) | Mission Control (RFC-0014): robots, goals, sites and areas behind one API; adapters for a fake robot, the simulated duck (behind `outpost-gate` and `outpost-runner referee`) and the NXT (`make test-mission-control`, `make run-mission-control`, `make test-core-path ROBOT=duck ENV=pollen`; [CONTRACT.md](apps/mission-control/CONTRACT.md)) |
 | [apps/nxt-web/](apps/nxt-web/) | The NXT 2.0 brick's NXC programs, its toolchain and Docker image, its setup and recordings; the Python (`outpost_brick`, the web UI and gate) is in [robots/nxt-shooterbot/](robots/nxt-shooterbot/) |
-| [libs/simhost/](libs/simhost/) | The simulator host (RFC-0021) and the host service (`outpost-host serve`, `up`, `down`, `place`, `status`, `environments`, `lock`), the reset, the truth sampler; standard library only. A machine is set up for it by `scripts/host-setup` and checked by `scripts/host-check` |
-| [libs/runner/](libs/runner/) | The runner (RFC-0021, RFC-0022), `outpost_runner`: starts a robot's navigator as a payload, evaluates it by the truth, writes the official run; the course and its evaluator, the scores, the simulated camera, the gate proxy; `lab-challenge`, `lab-eval`, `lab-explore`, `lab-go`, `lab-nav-server`, `lab-gate`, `lab-scenarios` (scenario sets for the eval repository: `export`, and `mine`, which turns failed runs into scenarios) (`--robot duck`; the old `duck-*` names work for one release) |
+| [libs/simhost/](libs/simhost/) | The simulator host (RFC-0021) and the host service (`outpost-host serve`, `up`, `down`, `place`, `status`, `environments`, `lock`), the reset, the truth sampler; standard library only. A machine is set up for it by `outpost-host setup` and checked by `outpost-host check` |
+| [libs/runner/](libs/runner/) | The runner (RFC-0021, RFC-0022), `outpost_runner`: starts a robot's navigator as a payload, evaluates it by the truth, writes the official run; the course and its evaluator, the scores, the simulated camera, the gate proxy; `outpost-runner challenge`, `outpost-runner eval`, `outpost-runner explore`, `outpost-runner go`, `outpost-runner referee`, `outpost-gate`, `outpost-runner scenarios` (scenario sets for the eval repository: `export`, and `mine`, which turns failed runs into scenarios) (`--robot duck`; the old `duck-*` names work for one release) |
 | [libs/runfile/](libs/runfile/) | The run format: schemas, writer and reader, keys, the truth copy, the importers of a robot's log, the catalog |
 | [libs/gate/](libs/gate/) | The robot gate (RFC-0017), `robotgate`: one driver per robot |
 | [libs/gateserver/](libs/gateserver/) | The gate programs' one server (ADR-0041), `outpost_gate`: the lease, the JSON-RPC newline protocol and the socket server of nxt-web and the EV3's gate; standard library only, Python 3.5 clean (the brick's file carries a copy) |
 | [libs/mujoco/](libs/mujoco/) | The LEGO robots' MuJoCo world (RFC-0037), `outpost_mujoco`: `WorldParams`, the scene as MJCF, `MjWorld`; both simulator wrappers import it |
 | [libs/missions/](libs/missions/) | Mission planning (RFC-0030), `missions`: the goal schemas, the guardrail vocabulary and its merge, the planner; data in, data out, no robot; standard library only |
-| [libs/navcore/](libs/navcore/) | The navigator's robot-neutral core (RFC-0038), `navcore`: path following, the cost grid and planner, frames, pace, the stuck and sweep checks, exploration, the goal record, and the capability plugins any robot may name (`navcore.plugins`, RFC-0038 D8: `diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `looking@none`, `rules@1`; `make test-lego`); imports the run format only, never a robot. Being carved out of `duck.nav` step by step |
-| [libs/legoconnect/](libs/legoconnect/) | The LEGO connector (RFC-0038 section 3.4), `outpost_connect`, `lego-connect`: in front of one LEGO gate (the NXT's nxt-web first), it serves the navigator's robot protocol on a Unix socket (`robot.subscribe`, `robot.move {vx, vyaw}`, the gate's lease, a state with `t_ns` and `odom` from the tachos and the gate's own stops) and, with `--depth-socket`, the navigator's depth socket (`range.stream`: the ultrasonic as `{t_ns, range_m, seq}` frames); imports the run format and the gate only |
+| [libs/navcore/](libs/navcore/) | The navigator's robot-neutral core (RFC-0038), `navcore`: path following, the cost grid and planner, frames, pace, the stuck and sweep checks, exploration, the goal record, and the capability plugins any robot may name (`navcore.plugins`, RFC-0038 D8: `diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `looking@none`, `rules@1`; `make test-robot ROBOT=nxt-shooterbot`); imports the run format only, never a robot. Being carved out of `duck.nav` step by step |
+| [libs/legoconnect/](libs/legoconnect/) | The LEGO connector (RFC-0038 section 3.4), `outpost_connect`, `outpost-connect`: in front of one LEGO gate (the NXT's nxt-web first), it serves the navigator's robot protocol on a Unix socket (`robot.subscribe`, `robot.move {vx, vyaw}`, the gate's lease, a state with `t_ns` and `odom` from the tachos and the gate's own stops) and, with `--depth-socket`, the navigator's depth socket (`range.stream`: the ultrasonic as `{t_ns, range_m, seq}` frames); imports the run format and the gate only |
 | [libs/worldmodel/](libs/worldmodel/) | Objects, the semantic map and sites, which know no robot |
 | [libs/web/](libs/web/) | The web library both apps share (RFC-0024): the design tokens and fonts, the three.js stage, the palette, layouts, time, evidence links; plain ES modules, served at `/lib/` (`make test-web`) |
 | [scenes/](scenes/) | The scenes, one folder each with a `scene.json` (bounds, rooms, hazards, boxes), versioned here and read by `libs/runfile` (the scene file, PHASE5-NEXT-PLAN item 2); `scenes/apartment` |
 | [dashboards/](dashboards/) | The Grafana dashboard for the telemetry (`robotics-lab-live.json`; `make grafana-dry`, `make grafana-import`; [TELEMETRY](docs/wip/TELEMETRY.md)) |
-| [robots/duck/](robots/duck/) | Pollen's Microduck: its profile and plugins, its navigator (a payload), its simulator scenes and probes, its tools (`duck-replay`, `duck-site`, `duck-pic` ...); registered for the runner as `duck` |
+| [robots/duck/](robots/duck/) | Pollen's Microduck: its profile and plugins, its navigator (a payload), its simulator scenes and probes, its tools (`observatory record`, `rerun`, `replay`, `picture` and `world` with `--robot duck` ...); registered for the runner as `duck` |
 | [robots/](robots/) | Each robot's description and meshes (RFC-0011): the duck, the EV3s, the NXT Shooterbot |
 
 Which package may import which is checked by `scripts/check_boundaries.py` (run by `make lint`);
@@ -141,7 +142,7 @@ Beside this repository:
 | Repository | What |
 | --- | --- |
 | [chipi/microduck-nav](https://github.com/chipi/microduck-nav) (public) | NVIDIA's obstacle-avoidance task ported to mjlab against Pollen's walker: the training code, its tasks and its tests. This repository's navigator loads what it trains as a plugin of the local-control layer (`robots/duck/src/duck/plugins/learned.py`) |
-| A private eval repository | The datasets of frozen scenarios (exported by `lab-scenarios`), the evaluation runs and their pre-registered comparison, built on eval-harness |
+| A private eval repository | The datasets of frozen scenarios (exported by `outpost-runner scenarios`), the evaluation runs and their pre-registered comparison, built on eval-harness |
 
 ## Status
 
@@ -170,17 +171,17 @@ so a red job reproduces locally with the target it names:
 
 | Target | What |
 | --- | --- |
-| `make ci-fast` | lint (compile, workflows, package boundaries), then `test-deploy`, `test-libs`, `test-web` and every project's unit tests: `test-unit` (nxt), `test-duck`, `test-observatory`, `test-control` |
+| `make ci-fast` | lint (compile, workflows, package boundaries), then `test-deploy`, `test-libs`, `test-web` and every project's unit tests: `test-gate` (nxt), `test-robot ROBOT=duck`, `test-observatory`, `test-mission-control` |
 | `make test-libs` | each library's own tests, each in its own environment (`libs/runfile`, `simhost`, `gate`, `missions`, `runner`) |
 | `make test-web` | the shared web library: one token file, one three.js (standard library only) |
 | `make test-deploy` | `scripts/deploy.py`'s self-test: a named commit's files, the overlay, the record and the rollback (no Docker) |
-| `make test-control-page` | Mission Control's page in headless Chromium at phone and desktop width, light and dark |
+| `make test-mission-control-pages` | Mission Control's page in headless Chromium at phone and desktop width, light and dark |
 | `make test-observatory-pages` | the Observatory's page in headless Chromium (`OBSERVATORY_CHROMIUM`, else Playwright's) |
 | `make test-integration` | the NXT web UI image (built from the repo root) answers with a simulated brick and records an Observatory run |
 | `make test-observatory-image` | the Observatory's image runs with the data mounted read only and its index on its own volume, serves a run, and cannot write the data |
 | `make test-run-compat` | a run opens fully in Rerun (`mcap check`, `mcap convert`), in the Observatory, and in Lichtblick (its image, headless) when `COMPAT_LICHTBLICK=1`; guards ADR-0007's compatibility |
 | `make perf-observatory` | not in CI: replays a real run at 20 Hz through the writer with the page open and prints latency, bytes per page and lock hold time |
-| `make nxt-programs` | every NXC program compiles for the brick |
+| `make build-brick-programs` | every NXC program compiles for the brick |
 | `make ci` | all of the above and the docs (`docs-lint`, `docs-build`) |
 
 `make viewer-up`, `make viewer-down` and `make test-viewer` still work until the commands are

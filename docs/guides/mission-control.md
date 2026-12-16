@@ -63,13 +63,13 @@ From the repo root. Use your own scratch state folder and a spare port; the defa
 is the workstation's.
 
 ```sh
-make control-run CONTROL_PORT=18160 CONTROL_STATE=$HOME/scratch/control-state
+make run-mission-control CONTROL_PORT=18160 CONTROL_STATE=$HOME/scratch/control-state
 ```
 
 This serves `http://127.0.0.1:18160/` in the foreground with the fake robot only
 (`apps/mission-control/robots.example`). There is no login; the tailnet is the authentication
 ([API contract](https://github.com/chipi/robotics-lab/blob/main/apps/mission-control/CONTRACT.md)).
-Ctrl-C stops it. `make control-up` runs it in Docker instead.
+Ctrl-C stops it. `make up-mission-control` runs it in Docker instead.
 
 The shots below use a second robot, a registered robot driven by the fake adapter, so the profile
 pages have something to show. Put the files in a scratch folder:
@@ -87,7 +87,7 @@ OUTPOST_INSTALLATION=$SCRATCH/installation.json \
   uv run --frozen mission-control serve --robots $SCRATCH/robots --state $SCRATCH/state --port 18160
 ```
 
-Run `make control-sync` once first. To have Mission Control and the Observatory on one address,
+Run `make sync-mission-control` once first. To have Mission Control and the Observatory on one address,
 start the Observatory with `OBSERVATORY_CONTROL=http://127.0.0.1:18160` and open
 `http://127.0.0.1:<observatory port>/control/` ([Observatory guide](observatory.md#4-start-it)).
 
@@ -243,10 +243,12 @@ Mission Control and Observatory on free ports.
   real plan's scale is only as good as the length you measure on it.
 - Not run: the Calibration tab, saving or importing a profile version (the scratch setup has no
   version store), Export site and Import site, the LLM planner, access tokens
-  (`--require-tokens`), the MCP server, the Docker image (`make control-up`), the phone layout and
+  (`--require-tokens`), the MCP server, the Docker image (`make up-mission-control`), the phone
+  layout and
   the light theme, and the Observatory links from a run (the fake records no run).
 - The local controller (`rules@1`) has no settings block of its own, and the Modules tab says so;
-  a run may pick another controller (`lab-challenge --local-controller`), which this page does not
+  a run may pick another controller (`outpost-runner challenge --local-controller`), which this page
+  does not
   show.
 - The numbers (battery, poses, durations) are the fake's and are invented.
 - Screenshots are dark theme, 1440 wide.

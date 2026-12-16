@@ -155,7 +155,7 @@ def read_mcap_record(path: Path) -> dict | None:
         if OBS_PYTHON.exists() and os.environ.get("RUN_SUMMARY_REEXEC") != "1":
             os.environ["RUN_SUMMARY_REEXEC"] = "1"
             os.execv(str(OBS_PYTHON), [str(OBS_PYTHON), *sys.argv])
-        return {"unread": "the mcap package is not importable (apps/observatory/.venv is missing: make observatory-sync)"}
+        return {"unread": "the mcap package is not importable (apps/observatory/.venv is missing: make sync-observatory)"}
     out = {}
     try:
         with path.open("rb") as fh:

@@ -50,7 +50,7 @@ alarm.
 
 ## 4. Start it
 
-From the repo root, once: `make observatory-sync`. The Observatory needs a data folder of runs.
+From the repo root, once: `make sync-observatory`. The Observatory needs a data folder of runs.
 To try it with no robot, write the fixture the screenshots use (one run with its scene, and a
 second short one):
 
@@ -73,7 +73,7 @@ in an installation file (`OUTPOST_INSTALLATION`, keys `data` and `index`). The s
 to loopback and has no login; reach it from elsewhere through a tunnel.
 
 Add `OBSERVATORY_CONTROL=http://127.0.0.1:18160` to serve [Mission Control](mission-control.md)
-at `/control/` of the same address. On the workstation, `make observatory-up` runs the service in
+at `/control/` of the same address. On the workstation, `make up-observatory` runs the service in
 Docker over `/work/robotics-lab/data` (override `OBSERVATORY_DATA`, `OBSERVATORY_STATE`,
 `OBSERVATORY_PORT`).
 
@@ -159,7 +159,7 @@ fixture and serves it on a free port.
     as `serve`, `observatory state shots1 --at 2.6`, `observatory events shots1` and
     `observatory frame shots1 --at 2.6 --view three -o moment.png` answer from the same data (all
     three were run on the fixture). *Export* in the bar, a video, needs the render service
-    (`make render-up`, then `OBSERVATORY_RENDER=http://127.0.0.1:8071`); it is disabled without it
+    (`make run-render`, then `OBSERVATORY_RENDER=http://127.0.0.1:8071`); it is disabled without it
     and was not run here.
 
 12. **From Mission Control.** A goal run's *Watch* link and each alarm's *Open in the Observatory

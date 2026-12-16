@@ -350,7 +350,7 @@ Each criterion is checkable by a command, a test or the operator's acceptance.
 **The platform, per RFC-0025 section 6's proofs:**
 
 - **Step 1:** one contract test runs green against the fake, duck-gate and NXT adapters, and
-   `make sim-duck` is unchanged.
+   `make test-core-path ROBOT=duck ENV=pollen` is unchanged.
 - **Step 2:** every stored profile loads; the duck's numbers are unchanged; a plugin-less stub
    profile validates; `grep` finds no `plugins` for the profile block outside recorded runs (read
    through `upgrade`) and RFCs written before it with an amendment note.

@@ -21,8 +21,9 @@ You need nothing from this page to use the web apps. You need all of it to repea
 
 ## Before you start
 
-- Run commands from the repository root. The runner's commands (`lab-*`) and `simhost` are
-  installed into the duck's environment: `make duck-sync` once, then `uv run lab-go ...` from
+- Run commands from the repository root. The runner's commands (`outpost-runner`) and `simhost` are
+  installed into the duck's environment: `make sync-robots` once, then
+  `uv run outpost-runner go ...` from
   `robots/duck`, or call the binary in `robots/duck/.venv/bin/`.
 - A run is written under a **data folder** that an installation file names. Do not point
   experiments at your real one. Make a scratch file and set it:
@@ -54,23 +55,24 @@ themselves, through the service (about 45 s per run).
 
 | Command | What it does |
 | --- | --- |
-| `scripts/host-setup [--dry-run] [--pollen-dir DIR] [--installation FILE]` | Make this machine a host: Pollen's two checkouts at the pinned commits, `mapd`, our patch to `duck-sim`, our environments, and a check of the installation's `simulators.pollen` (printed as the JSON to add when missing: the script never writes the installation). Run once; safe to repeat. `--dry-run` prints each step and changes nothing. |
-| `scripts/host-check [--installation FILE]` | Read-only. One PASS/FAIL line per requirement, then `HOST-CHECK PASS` or `FAIL`. |
+| `outpost-host setup [--dry-run] [--pollen-dir DIR] [--installation FILE]` | Make this machine a host: Pollen's two checkouts at the pinned commits, `mapd`, our patch to `duck-sim`, our environments, and a check of the installation's `simulators.pollen` (printed as the JSON to add when missing: the script never writes the installation). Run once; safe to repeat. `--dry-run` prints each step and changes nothing. |
+| `outpost-host check [--installation FILE]` | Read-only. One PASS/FAIL line per requirement, then `HOST-CHECK PASS` or `FAIL`. |
 | `outpost-host serve` | The host service, on `127.0.0.1:8050` (`--bind` another). |
 | `outpost-host up duck pollen` | Bring the duck up in Pollen's simulator and wait (`--no-wait`: answer at once). |
 | `outpost-host environments`, `status` | The machine's robots and environments and whether each is up; the state per robot and who holds the lock. |
 | `outpost-host place duck [--start x,y,yaw]` | Restart the simulator (the duck only at its dock). |
 | `outpost-host down duck` | Stop the simulator and `mapd`. |
 
-`host-check` on a machine that is set up, run from a fresh checkout that has not been synced yet
-(so the last two FAILs are expected, and `make duck-sync` and `make observatory-sync` clear them):
+`outpost-host check` on a machine that is set up, run from a fresh checkout that has not been synced
+yet
+(so the last two FAILs are expected, and `make sync-robots` and `make sync-observatory` clear them):
 
 ```text
 PASS     the installation's simulators.pollen  — ~/.config/outpost/installation.json: microduck /work/pollen/microduck, ...
 PASS     microduck at the pinned commit  — /work/pollen/microduck 094d4bb4
 PASS     duck-sim is patched (no sudo on down)
 PASS     the simulator environment imports (mujoco, onnxruntime, mjlab_microduck)  — mujoco 3.10.0
-FAIL     our environment robots/duck  — no .../robots/duck/.venv/bin/python: make duck-sync
+FAIL     our environment robots/duck  — no .../robots/duck/.venv/bin/python: make sync-robots
 NOT RUN  the simulator's real-time factor  — needs the simulator up; measured by a course run
 HOST-CHECK FAIL (15 pass, 2 fail, 1 not run)
 ```
@@ -85,8 +87,8 @@ so a second job would wreck the first. `outpost-host lock` is the lock: it runs 
 holding an exclusive `flock` on one file, waits if someone else holds it, and says who.
 
 ```bash
-outpost-host lock -- make sim-duck ARGS="--only point"
-outpost-host lock --timeout 600 -- uv run lab-challenge 1 --runs 3
+outpost-host lock -- make test-core-path ROBOT=duck ENV=pollen ARGS="--only point"
+outpost-host lock --timeout 600 -- uv run outpost-runner challenge 1 --runs 3
 outpost-host lock --path        # the lock file's path ($OUTPOST_SIM_LOCK, else the runtime folder), nothing else
 ```
 
@@ -97,7 +99,7 @@ preflight, which reads `/proc/locks` and takes nothing:
 ```text
 $ .claude/skills/sim-run/scripts/preflight.py
 FAIL  lock  /run/user/1000/robotics-lab-sim.lock is HELD by pid 3424263 (...): its record:
-      pid 3424263 lab-challenge 24 --runs 3 --seed 201 ...: wait for it, do not start a second job
+      pid 3424263 outpost-runner challenge 24 --runs 3 --seed 201 ...: wait for it, do not start a second job
 PASS  installation entry  duck/pollen: host service http://127.0.0.1:8050, scene None, spawn [0, 0, 0]
 PASS  simulators.pollen  microduck /work/pollen/microduck, microduck_rl /work/pollen/microduck_rl
 PASS  duck-sim sudo patch  applied (the unpatched sudo check is absent)
@@ -123,31 +125,36 @@ seed. Take the sim lock first, set your scratch installation, and run in the for
 
 | Command | One run of |
 | --- | --- |
-| `lab-go X Y` | one goal, in the navigator's map, `X Y` metres |
-| `lab-explore --minutes N` | the apartment's exploration; `--find KIND` explores until an object (say `fridge`) is found, then goes to it; `--inventory` lists what is where |
-| `lab-challenge N --runs 1 --seed S` | challenge `N` on seed `S`, evaluated |
+| `outpost-runner go X Y` | one goal, in the navigator's map, `X Y` metres |
+| `outpost-runner explore --minutes N` | the apartment's exploration; `--find KIND` explores until an object (say `fridge`) is found, then goes to it; `--inventory` lists what is where |
+| `outpost-runner challenge N --runs 1 --seed S` | challenge `N` on seed `S`, evaluated |
 
-Common to all three: `--miniview-data DIR` (the data folder the run is written to while it runs;
+Common to all three: `--data DIR` (the data folder the run is written to while it runs;
 default `$OBSERVATORY_DATA`), `--out DIR` (the navigator's own files), `--run NAME`, `--robot NAME`,
 `--host-service URL` and `--environment NAME`. The courses go through the host service
 (`outpost-host serve`, ADR-0040 decision 6): start it first, with an installation that has the
-robot's `environments` entry and, for the duck, `simulators.pollen`. There is no host file. `lab-go`
-and `lab-explore` bring the robot up there if it is not up (with no navigator of its own: the
-course is its own) and start from where the simulator's duck stands; `lab-challenge` sends each
+robot's `environments` entry and, for the duck, `simulators.pollen`. There is no host file.
+`outpost-runner go`
+and `outpost-runner explore` bring the robot up there if it is not up (with no navigator of its own:
+the
+course is its own) and start from where the simulator's duck stands; `outpost-runner challenge`
+sends each
 seed's scene to the service (`place {robot, scene}`) and takes the robot down at the end
 (`--keep-up` leaves it). A robot the service brought up with its own navigator (Mission Control's
-bring-up) is refused: take it down first. `lab-challenge` runs the duck, the NXT and the EV3
+bring-up) is refused: take it down first. `outpost-runner challenge` runs the duck, the NXT and the
+EV3
 (`--robot nxt-shooterbot --environment mujoco`): the seed's scene goes to the service by content,
 and a robot with no live map is handed the scene as its map and the pose it starts at (challenges
 22 and 23 explore, so they are the duck's; 24 to 31 draw their seeds by the duck's footprint).
 
 ```bash
-outpost-host lock -- uv run lab-challenge 14 --runs 1 --seed 1 --depth-impairment 1 \
-    --miniview-data ~/scratch/lab/data --out ~/scratch/lab/out
+outpost-host lock -- uv run outpost-runner challenge 14 --runs 1 --seed 1 --depth-impairment 1 \
+    --data ~/scratch/lab/data --out ~/scratch/lab/out
 ```
 
 **Sensor impairments.** By default the simulated depth sensor is perfect. `--depth-impairment SEED`
-(on `lab-challenge` and `lab-explore`) gives it the real sensor's imperfections, using the robot
+(on `outpost-runner challenge` and `outpost-runner explore`) gives it the real sensor's
+imperfections, using the robot
 profile's numbers and the seed to draw them; in a batch, run `i` uses `SEED + i`. The run's build id
 records it as `tof@nvidia-s1`. A real robot refuses the flag. There is no list of presets to pick
 from on the command line.
@@ -235,7 +242,8 @@ scene) or a `collision`; otherwise the status says why it did not pass (`stalled
 `trapped`, `time`, `missed_goal`). A run whose simulator ran slower than real time (`rtf` under
 0.95) has `pass: null` and is not a result.
 
-**A batch.** One `lab-challenge N --runs R --seed S` per challenge, all with the same seeds and
+**A batch.** One `outpost-runner challenge N --runs R --seed S` per challenge, all with the same
+seeds and
 sensor, is a batch; `--out` per arm. To turn a folder of runs into rows you can compare, use the
 scorer from the `challenge-batch` skill, which reads only:
 
@@ -255,24 +263,24 @@ is a rate, not a comparison; the skill's "Never" list is the rule for what you m
 **Purpose.** A scenario set is a list of challenge scenes written as plain files: one canonical
 JSON per scenario (start, goal, obstacles, limits, sensor seed) and a `manifest.json` with each
 file's sha256, the commit it was made from and the command. It lets another program (a trainer, an
-evaluator) use our scenes without our simulator. `lab-scenarios` needs no simulator.
+evaluator) use our scenes without our simulator. `outpost-runner scenarios` needs no simulator.
 
 **When you use it.** To freeze an evaluation set, to build a training pool, or to turn failures
 into new scenarios.
 
 | Command | Makes |
 | --- | --- |
-| `lab-scenarios export --challenges 4,14 --seeds 1-5 [--depth-impairment SEED\|off] --out DIR` | one file per challenge and seed, and the manifest |
-| `lab-scenarios pool --challenges 1,2,3,4,14,15 --seeds 1000-5999 [--exclude-dataset MANIFEST] --out FILE.jsonl` | the training distribution: the same items, one line each, plus `FILE.manifest.json` |
-| `lab-scenarios mine --runs DIR --out DIR [--variants N] [--exclude-dataset MANIFEST]` | each failed run becomes the scenario it failed in, with variant starts just before the failure |
+| `outpost-runner scenarios export --challenges 4,14 --seeds 1-5 [--depth-impairment SEED\|off] --out DIR` | one file per challenge and seed, and the manifest |
+| `outpost-runner scenarios pool --challenges 1,2,3,4,14,15 --seeds 1000-5999 [--exclude-dataset MANIFEST] --out FILE.jsonl` | the training distribution: the same items, one line each, plus `FILE.manifest.json` |
+| `outpost-runner scenarios mine --runs DIR --out DIR [--variants N] [--exclude-dataset MANIFEST]` | each failed run becomes the scenario it failed in, with variant starts just before the failure |
 
 ```text
-$ lab-scenarios export --challenges 14 --seeds 1 --depth-impairment 1 --out scratch/ex
+$ outpost-runner scenarios export --challenges 14 --seeds 1 --depth-impairment 1 --out scratch/ex
 EXPORT: 1 items into scratch/ex
 $ ls scratch/ex
 manifest.json  thin_legs-s1.json
 $ cat scratch/ex/manifest.json
-{"command": "lab-scenarios export --challenges 14 ...", "format": "robotics-scenario-set/1",
+{"command": "outpost-runner scenarios export --challenges 14 ...", "format": "robotics-scenario-set/1",
  "items": [{"challenge": 14, "file": "thin_legs-s1.json", "item_id": "thin_legs-s1", "seed": 1,
             "sha256": "9675d869f71ad..."}], "robotics_lab": {"commit": "57633bd87cfd", "dirty": false}}
 ```
@@ -299,7 +307,8 @@ batch as in section 3.
 Training a controller does not happen in this repository. [Training the controller](../training/index.md)
 teaches the task, the rewards and the DGX flow from zero; the code is in the public
 [chipi/microduck-nav](https://github.com/chipi/microduck-nav). What this repository gives it is
-the scenario pool (`lab-scenarios pool`), the failures to learn from (`mine`), and the way to try
+the scenario pool (`outpost-runner scenarios pool`), the failures to learn from (`mine`), and the
+way to try
 the result: `--local-controller learned --model PATH.onnx` on a challenge. The `dgx-training-run`
 skill is the checklist for asking for a training run.
 
@@ -309,7 +318,7 @@ skill is the checklist for asking for a training run.
 body in 3D, what the robot believed against what was true, and the timeline of every stream.
 
 ```bash
-make observatory-up OBSERVATORY_DATA=~/scratch/lab/data OBSERVATORY_STATE=~/scratch/lab/state
+make up-observatory OBSERVATORY_DATA=~/scratch/lab/data OBSERVATORY_STATE=~/scratch/lab/state
 # http://127.0.0.1:8070/
 ```
 
@@ -346,10 +355,10 @@ was never told to stop, and its belief of where it was stayed within 6 cm of the
 | --- | --- | --- |
 | `make ci-fast` | lint, the deploy self-test, the libraries, the NXT, the duck, the Observatory and Mission Control unit tests | no simulator, no robot |
 | `make ci` | `ci-fast` plus the pages in headless Chromium, run compatibility, the images, `docs-lint` and `docs-build` | Docker, Chromium |
-| `make test-libs`, `test-duck`, `test-observatory`, `test-control` | one project each | its `*-sync` first |
+| `make test-libs`, `test-robot ROBOT=duck`, `test-observatory`, `test-mission-control` | one project each | its `sync-*` first |
 | `make docs-validate` | markdownlint and the strict docs build | `make docs-install` |
-| `make test-core-path ROBOT=R ENV=E` | the core path as an operator's session over HTTP: the host service brings R up in E, Mission Control reports it, a goal with a `start_pose` is placed, the run has a verdict in the Observatory, the host service takes it down (`nxt-shooterbot mujoco`, `ev3-base mujoco`, `duck pollen`) | the sim lock; not in CI |
-| `make sim-duck`, `sim-nxt`, `sim-ev3`, `sim-core-goals`, `sim-savemap` | Mission Control on the simulator, on the same path: the sessions in `apps/mission-control/tests` (about 15, 1, 1, 3 and 10 min) | the sim lock; not in CI |
+| `make test-core-path ROBOT=R ENV=E` | the core path as an operator's session over HTTP: the host service brings R up in E, Mission Control reports it, a goal with a `start_pose` is placed, the run has a verdict in the Observatory, the host service takes it down, then the robot's scenario suite on the same simulator, `SUITE=savemap` the duck's RFC-0040 session instead (`nxt-shooterbot mujoco`, `ev3-base mujoco`, `duck pollen`) | the sim lock; not in CI |
+| `make sim-core-goals` | the LEGO robots' goal runs on the same path: the session in `apps/mission-control/tests/sim_core_goals.py` | the sim lock; not in CI |
 | `make test-runner-sim` | the referee and the navigator on the NXT and the EV3 in MuJoCo, judged by the simulator's truth (`libs/runner/tests/test_*_navigator_sim.py`) | in `ci-fast`; no sim lock |
 
 Run `make <target>; echo "MAKE_EXIT=$?"` so an unattended run ends with an exit line. The `sim-*`
@@ -358,7 +367,9 @@ targets are not in CI and take the lock themselves.
 ## What this page does not cover
 
 The NXT and the LEGO robots; the real duck and any hardware; Mission Control's and the Observatory's
-own use; `lab-gate`, `lab-nav-server`, the `lab-measure-*` tools and the `duck-*` tools; the
+own use; `outpost-gate`, `outpost-runner referee`, the `outpost-runner measure` tools and the duck's
+own tools (`observatory record|rerun|replay|picture|world --robot duck`); the
 `evh` import and comparison flow (it needs the private evaluation repository); and
-the fault-injection test flags of `lab-explore`. The simulator-dependent output blocks here were
+the fault-injection test flags of `outpost-runner explore`. The simulator-dependent output blocks
+here were
 not produced by this page's author running them.

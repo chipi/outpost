@@ -1,7 +1,8 @@
 # LEGO robots from LDraw
 
 `from_ldraw.py` turns an LDraw model and a hand-written `kinematics.json` into a robot description
-(`robot.urdf` and STL meshes per link and colour, RFC-0011). Run `make robots-lego`; it needs the
+(`robot.urdf` and STL meshes per link and colour, RFC-0011). Run `make build-robot ROBOT=lego`; it
+needs the
 LDraw parts library in `~/opt/ldraw/ldraw` (ldraw.org's `complete.zip`) or `LDRAW_DIR`. Meshes are
 generated, not committed. A robot whose `kinematics.json` has an `mjcf` block (the Shooterbot, and the
 wheeled `ev3-base` with `wheels`, `caster` and `sites`) also gets `robot.xml`, its MuJoCo model

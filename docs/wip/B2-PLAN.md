@@ -86,9 +86,9 @@ rule named (a name the tables do not list; the coordinator may overrule).
 | Old | New | From |
 | --- | --- | --- |
 | `MC_*` (`MC_ROBOTS`, `MC_STATE`, `MC_HOST`, `MC_PORT`, `MC_REQUIRE_TOKENS`, `MC_MCP_ALLOW_REAL`, `MC_MCP_CLIENT`, `MC_TOKEN`, `MC_URL`, `MC_SHOTS`, `MC_ONLY`, `MC_ROBOT_FOLDER`; compose: `MC_PORT`, `MC_BIND`, `MC_ROBOTS_DIR`, `MC_STATE_DIR`, `MC_UID`, `MC_GID`, `MC_MEM`, `MC_IMAGE_TAG`) | `MISSION_CONTROL_*` with the same suffix | ADR 6 |
-| `NXT_LAB_DATA` | `--data` / `OBSERVATORY_DATA` | TA (`--data` replaces it) |
+| `NXT_LAB_DATA` | `OUTPOST_GATE_DATA` | TA: `--data` is the Observatory folder in the same program, so the gate's own folder is a variable |
 | `NXT_DATA_OWNER` | `OUTPOST_DATA_OWNER` | ADR 6 (machine-wide) |
-| `DUCK_SITES` | `OUTPOST_SITES` | ADR 6 |
+| `OUTPOST_SITES` | `OUTPOST_SITES` | ADR 6 |
 | `NXT_WEB`, `NXT_PY`, `LEGO_CONNECT` (test plumbing: the program's path) | `OUTPOST_GATE`, `OUTPOST_GATE_PY`, `OUTPOST_CONNECT` | ADR 6; D |
 | group `robotics_lab.robots` | `outpost.robots` | ADR 2 |
 | image tag `nxt-lab-nbc` | `outpost/nbc` | ADR 2 |
@@ -139,7 +139,7 @@ The Observatory's boundary is not widened. `runfile.registry` gains the optional
 | gate programs, connector | `robots/nxt-shooterbot` (pyproject, `outpost_brick/web.py`, tests), `libs/gateserver` (`args.py`), `apps/ev3-gate/ev3_sim.py`, `apps/nxt-web/{Dockerfile,README.md,scripts}`, `libs/legoconnect` (pyproject, `cli.py`), `robots/*/robot.json` (`ports`/`backend` comments only), the host's spawn of both, `libs/navcore/tests/test_*_sim.py`, `libs/legoconnect/tests`, `libs/simhost/tests`, `apps/mission-control/tests` (stack plumbing: `corepath.py`, `standin.py`) |
 | duck, registrations | `robots/duck/pyproject.toml` (scripts removed), `registration.json` (`tools`), `libs/runfile/src/runfile/registry.py` and its test, `apps/observatory/src/observatory/cli.py` (the five verbs), `apps/mission-control/src/mission_control/cli.py` (`site`), `duck/model_cli.py` to the runner, docstrings |
 | Make, CI | `Makefile`, `.github/workflows/ci.yml` (job targets, cache keys), `scripts/test_makefile_robots.py`, `scripts/deploy.py` and `scripts/test_deploy.py` (images, `MC_*`), `compose.yml` and `apps/*/compose.yml`, `apps/*/Dockerfile`, `scripts/nightly/nightly-sim.sh` and `outpost-nightly.service` (`sim-duck`), `scripts/viewers.sh`, `scripts/nxt_shots.py`, `scripts/look_shots.py` |
-| env, flags, ports | `apps/mission-control/src/mission_control/cli.py` and tests (`MC_*`), `libs/runfile/src/runfile/{installation,registry}.py`, `robots/duck/src/duck/robot.py` (`DUCK_SITES`), `robots/nxt-shooterbot/.../recorder.py` (`NXT_DATA_OWNER`) |
+| env, flags, ports | `apps/mission-control/src/mission_control/cli.py` and tests (`MC_*`), `libs/runfile/src/runfile/{installation,registry}.py`, `robots/duck/src/duck/robot.py` (`OUTPOST_SITES`), `robots/nxt-shooterbot/.../recorder.py` (`NXT_DATA_OWNER`) |
 | docs | `docs/guides/command-line.md`, `AGENTS.md`, `README.md`, the `CONTRACT.md` files (runner, Mission Control, Observatory), `.claude/skills/*` (`sim-run`, `challenge-batch`, `robotics-run-read`), `docs/guides/nightly-duck.md`, `docs/surfaces.md` (current, not history) |
 | guard | `scripts/check_names.py`: the B2 entries of `ALLOW` removed (`NXT_LAB_DATA`, `nxt-lab-nbc`, `robotics_lab.robots`, the runner, duck and nxt-web commands, every robot-named target and variable); only the two non-B2 notes stay (`ROBOTICS_LAB_HOST` in `libs/simhost/README.md`, `MINIVIEW_*` in `apps/observatory/tests/test_env.py`); `scripts/test_check_names.py` follows |
 
@@ -191,6 +191,8 @@ In order, after the branch is merged to main and the operator has no run in prog
    it starts `outpost-runner referee` and `outpost-gate` by their new names.
 4. The environment: rename `MC_*` to `MISSION_CONTROL_*` wherever the deployed Mission Control's
    environment is set (the deploy overlay and any unit), `DUCK_SITES` to `OUTPOST_SITES`,
+   `NXT_LAB_DATA` to `OUTPOST_GATE_DATA`, the compose variable `MC_BIND` (the published interface)
+   to `MISSION_CONTROL_PUBLISH`,
    `NXT_DATA_OWNER` to `OUTPOST_DATA_OWNER`; no change in `~/.config/outpost/installation.json`
    (it names registrations, not commands).
 5. Redeploy the stack with a rollback ready: `make deploy-dry COMMIT=<sha>`, `make deploy
@@ -200,3 +202,25 @@ In order, after the branch is merged to main and the operator has no run in prog
    `systemctl --user start outpost-nightly.service` once, by hand, under the lock.
 7. Smoke by hand: `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco`.
 8. Anything that calls the old names (shell aliases, the operator's notes) is the operator's.
+
+## 8. What was built differently from sections 1 to 6
+
+Found while building; the plan above is the intent, this is the record.
+
+- `NXT_LAB_DATA` became `OUTPOST_GATE_DATA`, not a flag (`--data` is the Observatory's folder in
+  the same program).
+- `outpost-gate` has `--page HOST:PORT`, optional: without it the NXT's gate has a socket and no
+  page. `--env` is `mujoco` or `real`; Pollen's gate proxy takes `--env pollen`.
+- `observatory serve` and `render-serve` take `--bind`; `render-serve --state` is `--out`;
+  `outpost-runner link --dir` is `--out`. `mission-control serve --bind` replaces `--host` and
+  `--port`; its container variable is `MISSION_CONTROL_BIND`, and the compose file's published
+  interface is `MISSION_CONTROL_PUBLISH`.
+- `test-core-path` takes the robot's scenario suite after the core path (`sim_nxt.py`,
+  `sim_ev3.py`, `sim_duck.py`; `SUITE=savemap` the duck's S6), so the nightly runs one target.
+  `sim-core-goals` stays a target of its own.
+- `show-simulator ENV=pollen` prints two lines (`model <sha>` and `mujoco <version>`); the CI
+  cache keys read them.
+- `build-robot ROBOT=lego` builds the four LEGO robots; `ROBOT=<name>` builds one.
+- The Make variables `ROBOT` and `ENV` default to `nxt-shooterbot` and `mujoco`.
+- `mission-control site` is an API client of a running Mission Control, so `duck-site`'s file
+  access is gone; `sim-areas` keeps its frames arithmetic (`site_cli.room_outlines`).

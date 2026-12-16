@@ -2,12 +2,14 @@
 
 **Version 1.12.** What a navigator answers to its runner and to Mission Control: the duck's payload
 (`duck.payload`, the courses' navigator) and its navigator API (`duck.nav.server`, Mission
-Control's, behind `lab-nav-server`) both keep it, and another robot's navigator can. The names are in
+Control's, behind `outpost-runner referee`) both keep it, and another robot's navigator can. The
+names are in
 code once, in `runfile.navcontract`; the contract test (`robots/duck/tests/test_contract.py`) runs
 the same checks against both.
 
 Newline-framed JSON-RPC 2.0, one request per line, on a unix socket (or TCP for the navigator
-API: open on loopback; bound beyond it, `lab-nav-server` needs `OUTPOST_HOST_TOKEN` to start and
+API: open on loopback; bound beyond it, `outpost-runner referee` needs `OUTPOST_HOST_TOKEN` to start
+and
 refuses a request without `params.token` as `unauthorized`, ADR-0040 decision 11; the runner and
 the navigator behind it never see the token). The navigator never reads the simulator's truth or
 this machine's installation file: it is given the robot's sockets (the camera's only when its
@@ -100,7 +102,8 @@ The referee reads its simulator host from the host service too, not from a host 
 row's `host_json` (`outpost_runner.navapi.referee_host`), and asks again after a placement, which may
 take other ports (the duck's). `--host FILE` stays for a referee started by hand.
 
-The batch courses (`lab-challenge`, `lab-evaluate`, `lab-go`, `lab-explore`) are clients of the same
+The batch courses (`outpost-runner challenge`, `outpost-runner eval`, `outpost-runner go`,
+`outpost-runner explore`) are clients of the same
 service (`outpost_runner.hostsession`): `up {robot, environment, scene, referee: false}` (a course is
 its own referee, so the service starts no navigator), `place {robot, scene}` per seed, the host
 from `/environments`, `down`. They have `--host-service` and `--environment` and no host file.
@@ -202,7 +205,7 @@ did not say.
 
 A robot whose profile declares no live map (no `localisation.source`: the LEGO robots' dead
 reckoning) plans, when a goal names neither a `map` nor a `map_mode`, on the core's all-free box
-(RFC-0040 Q10). `lab-nav-server` refuses such a `goal.start` on a host that has a truth (a
+(RFC-0040 Q10). `outpost-runner referee` refuses such a `goal.start` on a host that has a truth (a
 simulator, which simulates its `--scene`) when that scene holds a hazard the robot cannot sense:
 a `drop` hazard, or a box that ends at or under the floor (`runfile.scenemap.hazards`, RFC-0040
 Q3's definition), and the robot's navigator says in `hello` that it senses no drops
@@ -250,7 +253,7 @@ refuses the run for a navigator below 1.10. The payload takes none.
 
 ### `map_mode: scene`, the runner's (RFC-0040 step S2)
 
-`goal.start` of the **runner** (`lab-nav-server`) takes `map_mode: "scene"`: plan on the simulator's
+`goal.start` of the **runner** (`outpost-runner referee`) takes `map_mode: "scene"`: plan on the simulator's
 scene as a known map. The navigator never sees the mode or the scene: the runner converts the scene
 (`runfile.scenemap`: the boxes in the robot's band, the boxes below the floor and the drops
 occupied, the rest of the scene's bounds free; the cell is the profile's `localisation.grid_res_m`,
@@ -330,12 +333,13 @@ measured and the navigator cannot see, recorded once per kind in the run (source
 served in `goal.status`'s `anomalies` as any other (phase 5 item 4b unit B8). The only kind is
 `rtf_low`: the simulator's real-time factor (its simulated seconds per wall second since the
 goal's first truth sample) read under the runner's threshold (`outpost_host.truth.RTF_LOW`, 0.95, a
-guess; `lab-nav-server --rtf-low`) after 5 s of wall time, with `values {sim_s, wall_s, rtf,
+guess; `outpost-runner referee --rtf-low`) after 5 s of wall time, with `values {sim_s, wall_s, rtf,
 below}`. Severity `minor`: the robot is not unfit, the simulator is slow. The goal goes on; **the
 run has no verdict**: the runner records `no_verdict` and the clock in the run's `runner.json`, and
 Mission Control ends the run with `as_expected` null. Another kind is `{error: {code:
 "bad_anomaly"}}`, and a goal that is not running ignores it. A runner tells a navigator only if its
-`hello` names 1.6 or later; the payload answers none (`lab-challenge` withholds the verdict itself:
+`hello` names 1.6 or later; the payload answers none (`outpost-runner challenge` withholds the
+verdict itself:
 `pass` null and `no_verdict` in the row). A host with no simulated time (the NXT's) has no factor
 and no check. The runner keeps the clock for every goal: `clock {sim_s, wall_s, rtf}` in
 `runner.json`, and `sim_time` beside `wall_ns` in each line of the run's `truth.jsonl`.

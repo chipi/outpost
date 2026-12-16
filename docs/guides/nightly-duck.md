@@ -8,18 +8,20 @@ enabled and running, the user manager lingering.
 
 | Targets | Where | Why there |
 | --- | --- | --- |
-| `sim-nxt`, `sim-ev3`, `test-core-path` for `nxt-shooterbot` and `ev3-base` | GitHub Actions, job `sim-lego` in `.github/workflows/ci.yml` | MuJoCo is a locked Python dependency of the projects; nothing else is needed |
-| `sim-duck`, `test-core-path` for `duck` | this machine, nightly | Pollen's simulator, its checkouts and a Rust toolchain are the operator's |
+| `test-core-path ROBOT=nxt-shooterbot ENV=mujoco`, `test-core-path ROBOT=ev3-base ENV=mujoco` | GitHub Actions, job `sim-lego` in `.github/workflows/ci.yml` | MuJoCo is a locked Python dependency of the projects; nothing else is needed |
+| `test-core-path ROBOT=duck ENV=pollen` | this machine, nightly | Pollen's simulator, its checkouts and a Rust toolchain are the operator's |
 
-The LEGO job exists because the C2b change broke `sim-ev3` and nobody saw it until a later run.
+The LEGO job exists because the C2b change broke `test-core-path ROBOT=ev3-base ENV=mujoco` and
+nobody saw it until a later run.
 It uses the repository's own targets, the same ones a person runs, with the LDraw meshes the unit
 job already fetches (cached by the hash in the Makefile). A test that prints `SKIP` fails the job:
 the meshes are the robots.
 
 ## The nightly run
 
-`scripts/nightly/nightly-sim.sh` runs `make sim-duck` and `make test-core-path ROBOT=duck
-ENV=pollen`, one after the other, and ends 0 only when both did.
+`scripts/nightly/nightly-sim.sh` runs `make test-core-path ROBOT=duck ENV=pollen`: the core
+path, then
+the duck's scenarios on the same simulator. It ends 0 only when it did.
 
 - **Its own installation, state and ports.** Each target builds a temporary installation, state
   folder and free ports in its own scratch folder (`corepath.Stack`); the script points
@@ -87,5 +89,5 @@ curl -s http://127.0.0.1:8050/status
 
 The Docker targets (`test-integration`, the image tests) are not part of either run, and a nightly
 run does not report to anything but the journal and its logs: a red night is seen by looking.
-The duck's `host-check` is not in the script; it needs the policy file the first `duck-sim up`
+The duck's `outpost-host check` is not in the script; it needs the policy file the first `duck-sim up`
 fetches.

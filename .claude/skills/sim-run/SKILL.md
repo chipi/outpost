@@ -1,6 +1,6 @@
 ---
 name: sim-run
-description: Run a job on the simulated duck (Pollen's duck-sim) without locking the operator out of sudo and without two jobs corrupting each other. Preflight (lock, installation entry, simulators.pollen, patch), start under `outpost-host lock`, bring the duck up through the host service (`outpost-host up duck pollen`), use only duck-sim up/down/drive/status/ctl/stand, check the real-time factor and the truth. Use when asked to "run the simulator", "run sim-duck / sim-nxt / a challenge / an explore", "start the sim", "is the sim free", "why is my sudo locked", or before any command that resets the simulator. Do not use to read a finished run (use robotics-run-read) or to run a scored batch (use challenge-batch, which builds on this).
+description: Run a job on the simulated duck (Pollen's duck-sim) without locking the operator out of sudo and without two jobs corrupting each other. Preflight (lock, installation entry, simulators.pollen, patch), start under `outpost-host lock`, bring the duck up through the host service (`outpost-host up duck pollen`), use only duck-sim up/down/drive/status/ctl/stand, check the real-time factor and the truth. Use when asked to "run the simulator", "run test-core-path ROBOT=duck ENV=pollen / test-core-path ROBOT=nxt-shooterbot ENV=mujoco / a challenge / an explore", "start the sim", "is the sim free", "why is my sudo locked", or before any command that resets the simulator. Do not use to read a finished run (use robotics-run-read) or to run a scored batch (use challenge-batch, which builds on this).
 metadata:
   permissions:
     read: [docs/wip/DUCK-SIM-FOR-AGENTS.md, "~/.config/outpost/installation.json", "/proc"]
@@ -12,9 +12,12 @@ metadata:
 
 ## The rule (docs/wip/DUCK-SIM-FOR-AGENTS.md, "The rule")
 
-**An agent never runs a command that can make sudo ask with no terminal.** Of `duck-sim`, use only `up`, `down`, `drive`, `status`, `ctl`
-and `stand`, with the sudo-free patch applied. Never `boot`, `rootfs` or `shell`: they need sudo by design and are a person's commands.
-Why: on 2026-11-16 every `down` asked sudo sixteen times with no terminal, `pam_faillock` (10 failures, 120 s) locked the operator's
+**An agent never runs a command that can make sudo ask with no terminal.** Of `duck-sim`, use only
+`up`, `down`, `drive`, `status`, `ctl`
+and `stand`, with the sudo-free patch applied. Never `boot`, `rootfs` or `shell`: they need sudo by
+design and are a person's commands.
+Why: on 2026-11-16 every `down` asked sudo sixteen times with no terminal, `pam_faillock` (10
+failures, 120 s) locked the operator's
 sudo for as long as the challenge runs lasted, and a correct password read as "Sorry, try again".
 
 ## Preflight
@@ -28,32 +31,44 @@ sudo for as long as the challenge runs lasted, and a correct password read as "S
 | `lock` FAIL, held | another job (a person's or an agent's) has the simulator | wait; never start a second job, never delete the lock file |
 | `installation` WARN | `OUTPOST_INSTALLATION` unset, or it is the operator's file or shares its data/index/state | write a scratch installation (below) and set the variable |
 | `installation entry` FAIL | the installation has no `environments` entry for `duck` in `pollen`: the host service cannot bring the duck up | add it to the scratch installation; for the operator's own, `docs/wip/W3-MACHINE-STEPS.md` |
-| `simulators.pollen` FAIL | no `simulators.pollen` with `microduck` and `microduck_rl`, or they are not folders | add it; `scripts/host-setup` clones Pollen's checkouts |
-| `duck-sim sudo patch` FAIL | unpatched `duck-sim` still asks sudo | stop; the operator applies `robots/duck/sim/patches/duck-sim-sudo-free-down.patch` (`scripts/host-setup` does it) |
-| `duck venv` FAIL | `robots/duck/.venv` is missing (a fresh git worktree has none); the navigator runs from it | `make duck-sync` in the worktree, then run the preflight again |
+| `simulators.pollen` FAIL | no `simulators.pollen` with `microduck` and `microduck_rl`, or they are not folders | add it; `outpost-host setup` clones Pollen's checkouts |
+| `duck-sim sudo patch` FAIL | unpatched `duck-sim` still asks sudo | stop; the operator applies `robots/duck/sim/patches/duck-sim-sudo-free-down.patch` (`outpost-host setup` does it) |
+| `duck venv` FAIL | `robots/duck/.venv` is missing (a fresh git worktree has none); the navigator runs from it | `make sync-robots` in the worktree, then run the preflight again |
 | `host service` INFO | whether a host service answers at the entry's URL, and the duck's state | with a free lock and the duck `up` it is a leftover or a hand session: ask before a job restarts it |
 
-The preflight is evidence, not a verdict: READY says the lock is free and the installation and Pollen's checkouts are in order, not that the simulator will start.
-There is no host file: the duck's simulator, its sockets and its state folder are the host service's, under the installation's `state` (`outpost-host status`).
+The preflight is evidence, not a verdict: READY says the lock is free and the installation and
+Pollen's checkouts are in order, not that the simulator will start.
+There is no host file: the duck's simulator, its sockets and its state folder are the host
+service's, under the installation's `state` (`outpost-host status`).
 
 ## Run
 
-0. A fresh git worktree needs `make duck-sync` before `lab-challenge` (or any job that starts the navigator): the navigator runs from
+0. A fresh git worktree needs `make sync-robots` before `outpost-runner challenge` (or any job that
+   starts the navigator): the navigator runs from
    `robots/duck/.venv`, which a new worktree does not have. The preflight fails on it.
-1. Scratch installation, outside the repo (`docs/wip/NXT-SIM.md`, "A test installation file"): a JSON file with `installation: 1`, a scratch
-   `data`, `index` and `state`, the `robots` the job needs, an `environments` entry for the duck in `pollen` and `simulators.pollen`.
+1. Scratch installation, outside the repo (`docs/wip/NXT-SIM.md`, "A test installation file"): a
+   JSON file with `installation: 1`, a scratch
+   `data`, `index` and `state`, the `robots` the job needs, an `environments` entry for the duck in
+   `pollen` and `simulators.pollen`.
    **Never edit `~/.config/outpost/installation.json`.** `export OUTPOST_INSTALLATION=<scratch file>`.
-2. One job, under the lock, in the foreground with an exit line (`long-job` for anything over a few minutes):
-   `libs/simhost/.venv/bin/outpost-host lock -- <command>` (or `make sim-duck` and the other `sim-*` targets, which take the lock themselves; do not wrap those in `flock`).
-   It exits 75 when the lock was not free in its timeout (default 7200 s, `OUTPOST_SIM_LOCK_TIMEOUT`) and the command did not run.
-3. The duck is brought up and taken down through the host service: `outpost-host serve` (a scratch one, on a port of its own: `--bind 127.0.0.1:<port>`),
-   then `outpost-host up duck pollen --service http://127.0.0.1:<port>`, `status`, `down duck`. A target or a test that starts its own service needs none of this.
+2. One job, under the lock, in the foreground with an exit line (`long-job` for anything over a few
+   minutes):
+   `libs/simhost/.venv/bin/outpost-host lock -- <command>` (or
+   `make test-core-path ROBOT=duck ENV=pollen` and the other `sim-*` targets, which take the lock
+   themselves; do not wrap those in `flock`).
+   It exits 75 when the lock was not free in its timeout (default 7200 s,
+   `OUTPOST_SIM_LOCK_TIMEOUT`) and the command did not run.
+3. The duck is brought up and taken down through the host service: `outpost-host serve` (a scratch
+   one, on a port of its own: `--bind 127.0.0.1:<port>`),
+   then `outpost-host up duck pollen --service http://127.0.0.1:<port>`, `status`, `down duck`. A
+   target or a test that starts its own service needs none of this.
 4. Watch it live; on the first failure read the log and diagnose while the rest runs.
 
 ## Success: signals that must agree
 
 1. The job's own exit status, ending `EXIT=0` in your log.
-2. `result.json` `clock.rtf` at least 0.95 (`RTF_LOW`); under it the run has `pass: null` and `no_verdict: rtf_low` and is not a result.
+2. `result.json` `clock.rtf` at least 0.95 (`RTF_LOW`); under it the run has `pass: null` and
+   `no_verdict: rtf_low` and is not a result.
 3. `truth_copy.unpaired` 0 and `evaluator_truth.available` true (`robotics-run-read`).
 4. No sudo prompt or `pam_unix(sudo:auth)` failure appeared in the journal during the job.
 5. The lock is free again afterwards (`preflight.py`: `lock ... is free`).
@@ -63,16 +78,20 @@ There is no host file: the duck's simulator, its sockets and its state folder ar
 ## Never
 
 - `duck-sim boot|rootfs|shell`, any `sudo`, or `sudo -n` probing from a job.
-- A second simulator job while the lock is held; `rm` on the lock file; wrapping a `make sim-*` target in `flock`.
+- A second simulator job while the lock is held; `rm` on the lock file; wrapping a `make sim-*`
+  target in `flock`.
 - Edit the operator's installation file; run a job against the default installation by accident.
-- Start the simulator "to look" in a session that was asked only to read. Real hardware and the real robot are not this skill.
+- Start the simulator "to look" in a session that was asked only to read. Real hardware and the real
+  robot are not this skill.
 
 ## When sudo says "Sorry, try again"
 
-Stop every job, then follow the last section of `docs/wip/DUCK-SIM-FOR-AGENTS.md`: read the faillock tally, find the caller with `ps -o pid,ppid,args`,
+Stop every job, then follow the last section of `docs/wip/DUCK-SIM-FOR-AGENTS.md`: read the faillock
+tally, find the caller with `ps -o pid,ppid,args`,
 wait the 2 minutes, try once. Do not retry in a loop.
 
 ## Not covered
 
-The real-time factor check before a run (`scripts/host-check` does not measure it: a course run does), macOS hosts, the NXT simulator's details,
+The real-time factor check before a run (`outpost-host check` does not measure it: a course run
+does), macOS hosts, the NXT simulator's details,
 Rerun and Lichtblick. `references/sim-host.md` has the files and commands.

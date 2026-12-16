@@ -32,9 +32,10 @@ Routes, JSON over HTTP:
   to the programs it starts, in their environment, never as an argument; the navigator is not
   given it. Loopback stays open.
 - **What `up` does.** For the NXT and the EV3 (`mujoco`): the robot's gate program (`backend` in its
-  `robot.json`) on MuJoCo at the entry's spawn, `lego-connect` in front, then the referee
-  (`lab-nav-server`, started as a program) unless `referee: false`. For the duck (`pollen`): Pollen's
-  simulator through the `pollen-duck-sim` kind, `lab-gate`, the referee (run for real in C6: `make
+  `robot.json`) on MuJoCo at the entry's spawn, `outpost-connect` in front, then the referee
+  (`outpost-runner referee`, started as a program) unless `referee: false`. For the duck (`pollen`):
+  Pollen's
+  simulator through the `pollen-duck-sim` kind, `outpost-gate`, the referee (run for real in C6: `make
   test-core-path ROBOT=duck ENV=pollen`).
 - **Where the old host file's values come from.** The entry's folder is
   `<installation.state>/host/<robot>-<environment>/`; ports are free ones picked at `up`; project
@@ -53,7 +54,7 @@ Routes, JSON over HTTP:
   (`runfile.scenefile.content_id`: `scene-` and 16 hex digits of the sha256, sorted keys, no
   spacing): its runs, the Observatory's copy of the scene and `evaluator_scene` carry that id, so
   the same content is the same scene and another content is another, whatever the sender called it.
-- **Placing.** The referee asks for it: `lab-nav-server` is started with `--host-service <this
+- **Placing.** The referee asks for it: `outpost-runner referee` is started with `--host-service <this
   service's URL>` (and `OUTPOST_HOST_TOKEN` when one is set), and its `runner.place` posts `/place`
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
   `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
@@ -70,7 +71,7 @@ Routes, JSON over HTTP:
   instead of finding none. A `failed` entry has no addresses.
 - **Progress.** While `up` or `place` works, the robot's `/status` row has `progress`: `{phase,
   try?, of?, step}`, what the driver last told (`Job.report`: the duck's `restarting the
-  simulator`, try n of 6, `checking that the duck stands at its dock`, `starting lab-gate`; the
+  simulator`, try n of 6, `checking that the duck stands at its dock`, `starting outpost-gate`; the
   LEGO robots' gate program and connector; the referee). `step` moves with every report. A caller's
   wait is per step: the referee gives a placement up only when `step` has not moved for
   `navapi.PLACE_STALL_S` (a restart's own bound, 420 s, and a minute), not after one bound for the
@@ -111,11 +112,11 @@ URL` names another); the token, when the service has one, is `$OUTPOST_HOST_TOKE
 
 There is no host file: `outpost-host show | init | reset | down`, `$ROBOTICS_LAB_HOST` and
 `scripts/sim-lock` were retired with it (W3, 2026-12-13). A tool that needs the simulator that is up
-(`lab-gate`, the duck's probes) calls `outpost_host.running()`, which reads the service's
+(`outpost-gate`, the duck's probes) calls `outpost_host.running()`, which reads the service's
 `/environments`.
 
 ## Tests
 
 `tests/test_lock.py`, `tests/test_lock_command.py` and `tests/test_service.py` (fake drivers, no
-simulator) run in `make test-libs`; `make test-simhost-nxt` runs the kinds on real MuJoCo; `make
+simulator) run in `make test-libs`; `make test-host` runs the kinds on real MuJoCo; `make
 test-core-path` is the whole path.

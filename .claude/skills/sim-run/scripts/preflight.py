@@ -99,12 +99,12 @@ def check_lock() -> bool:
 
 
 def check_venv(root: Path) -> None:
-    """The navigator a challenge starts runs from robots/duck/.venv; a fresh git worktree has none until `make duck-sync`."""
+    """The navigator a challenge starts runs from robots/duck/.venv; a fresh git worktree has none until `make sync-robots`."""
     py = root / "robots" / "duck" / ".venv" / "bin" / "python"
     if py.exists():
         line("PASS", "duck venv", f"{py} exists")
     else:
-        line("FAIL", "duck venv", f"{py} is missing: the navigator runs from it and `lab-challenge` cannot start; run `make duck-sync` in {root}")
+        line("FAIL", "duck venv", f"{py} is missing: the navigator runs from it and `outpost-runner challenge` cannot start; run `make sync-robots` in {root}")
 
 
 def check_installation() -> tuple:
@@ -157,11 +157,11 @@ def check_pollen(f: Path, inst: dict | None) -> None:
     cfg = ((inst or {}).get("simulators") or {}).get("pollen")
     if not isinstance(cfg, dict) or not {"microduck", "microduck_rl"} <= set(cfg):
         line("FAIL", "simulators.pollen", f"{f} names no `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's checkouts): the duck cannot be brought up "
-             "(docs/wip/W3-MACHINE-STEPS.md; `scripts/host-setup` clones them)")
+             "(docs/wip/W3-MACHINE-STEPS.md; `outpost-host setup` clones them)")
         return
     missing = [k for k in ("microduck", "microduck_rl") if not Path(os.path.expanduser(str(cfg[k]))).is_dir()]
     if missing:
-        line("FAIL", "simulators.pollen", f"{f}: {', '.join(f'{k} {cfg[k]}' for k in missing)} is not a folder (`scripts/host-setup` clones Pollen's checkouts)")
+        line("FAIL", "simulators.pollen", f"{f}: {', '.join(f'{k} {cfg[k]}' for k in missing)} is not a folder (`outpost-host setup` clones Pollen's checkouts)")
         return
     line("PASS", "simulators.pollen", f"microduck {cfg['microduck']}, microduck_rl {cfg['microduck_rl']}")
     script = Path(os.path.expanduser(str(cfg["microduck"]))) / "scripts" / "duck-sim"

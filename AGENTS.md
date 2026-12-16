@@ -35,17 +35,18 @@ does not fit it is a bug, not a second design.
    registration supports, or `real`); underneath, the installation keeps one entry per robot and
    environment (`environments`, ADR-0040 decisions 4 and 11, built in C3 and C5): the entry's host
    service brings the environment up when Mission Control asks, and gives the robot's gate and
-   `lab-nav-server` addresses (`apps/mission-control/src/mission_control/environments.py`). A robot
+   `outpost-runner referee` addresses (`apps/mission-control/src/mission_control/environments.py`).
+   A robot
    with entries has no robot file; one with none (the fake, the real duck and bricks) keeps its
    file, which still binds its environment. Mission Control gives the goal
-   to the robot's `lab-nav-server`; the navigator runs it. Test runs (RFC-0045's passes) give
-   their goals to the same `lab-nav-server` over the same API, without Mission Control.
+   to the robot's `outpost-runner referee`; the navigator runs it. Test runs (RFC-0045's passes) give
+   their goals to the same `outpost-runner referee` over the same API, without Mission Control.
 4. **Every run lands in the Observatory**, with what produced it.
 
 Test runs, challenges, before and after comparisons and the Workshop's benches use the same
 bring-up, placement and navigator path. A path that works only in a test, a script or a runner that
 assembles its own stack is a gap in the core path, fixed there, not a second way to run. The
-runner's batch courses (`lab-challenge` and the others) are the evaluator's path to the same
+runner's batch courses (`outpost-runner challenge` and the others) are the evaluator's path to the same
 navigator; they must use the same bring-up and placement, not their own.
 
 **Built (2026-12-12, C3 to C6):** the host service (`outpost-host serve`) brings a robot up in
@@ -62,7 +63,8 @@ the robot up and place it through the host service, with no host file.
 - `sim_deployed.py` (the deployed container drives the duck) is on the core path (W4): a host
   service brings the duck up, `scripts/deploy.py` mounts the gate socket the service says is up.
   Written and its mounts tested; not run (Docker is the operator's).
-- `lab-challenge` runs the NXT and the EV3 too (W6, 2c61bc83, ADR-0040 amendment 5: a scene sent
+- `outpost-runner challenge` runs the NXT and the EV3 too (W6, 2c61bc83, ADR-0040 amendment 5: a
+  scene sent
   by content, the truth token asked of the host service). Its challenges 2, 3 and 5 to 20 were not
   run on them (OPEN-ITEMS W6).
 - Several simulated robots may be up at once (ADR-0040 amendment 3: a slot per robot, its own state
@@ -91,7 +93,8 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 2. **The navigator sees only what a real robot gives it** (ADR-0022). No simulator truth, no host
    file, no installation file, no scene file reaches it. Kept by three checks: the import table
    (`scripts/check_boundaries.py`: `navcore` may not import `simhost`), `FORBIDDEN_MODULES` (the
-   installation, the registry, the scene file), and `lab-nav-server`'s count of connections to the
+   installation, the registry, the scene file), and `outpost-runner referee`'s count of connections
+   to the
    truth (`truth_connections`, `libs/runner/src/outpost_runner/navapi.py`). A simulator-only
    method on a robot's gate port is a hole in the third: the EV3's `sim.truth` was one, moved to
    its own port (ADR-0040 decision 8).
@@ -117,7 +120,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | Layer | Choice | Reason |
 | --- | --- | --- |
 | Language | Python 3.10+, standard library first | every project in the repo |
-| Packages | one `uv` project per app, lib and robot, each with its own lock and venv | `make *-sync` |
+| Packages | one `uv` project per app, lib and robot, each with its own lock and venv | `make sync-<project>` |
 | Simulators | MuJoCo (LEGO), Pollen's duck simulator (pinned, `robots/duck/sim/pollen-pins.json`) | ADR-0039, RFC-0021 |
 | Run format | MCAP plus a JSON record (`libs/runfile`) | the Observatory reads it |
 | Tests | each project's own tests, run by Make; Playwright for pages | `make ci-fast` every push, `make ci` every merge |
@@ -134,7 +137,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | `apps/observatory/` | the Observatory: the run index, replay, its page, API and MCP |
 | `robots/nxt-shooterbot/src/outpost_brick/`, `apps/nxt-web/`, `apps/ev3-gate/` | the NXT's brick program (its page, gate and recorder; a robot's own code is in its folder, ADR-0041), the NXT's NXC programs and Docker, the EV3's gate program; both on MuJoCo |
 | `libs/runfile/` | the run format, profiles, the profile store, the installation file |
-| `libs/runner/` | the navigator server (`lab-nav-server`), the runner's courses, scenario sets |
+| `libs/runner/` | the navigator server (`outpost-runner referee`), the runner's courses, scenario sets |
 | `libs/simhost/` | simulator hosts: one kind per simulator, `outpost-host serve` and `reset` |
 | `libs/navcore/`, `libs/legoconnect/`, `libs/gate/` | the robot-neutral navigator, the LEGO connector, the gate protocol |
 | `libs/gateserver/`, `libs/mujoco/` | the gate programs' one server (`outpost_gate`), the LEGO robots' MuJoCo world (`outpost_mujoco`) |

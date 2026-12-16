@@ -8,8 +8,8 @@ syntax. Never run on a brick yet.
 ## On this machine, against the fake
 
 ```sh
-make test-ev3            # the lease, the 0.6 s deadman, the 15 cm stop, the 3.5 syntax, the constants
-make test-ev3-mutants    # each safety rule broken on a copy; every mutant must be killed
+make test-gate ROBOT=ev3-base            # the lease, the 0.6 s deadman, the 15 cm stop, the 3.5 syntax, the constants
+make test-gate-mutants    # each safety rule broken on a copy; every mutant must be killed
 python3 apps/ev3-gate/ev3_gate.py --fake --port 8001    # a fake brick to point Mission Control at
 ```
 
@@ -19,17 +19,19 @@ python3 apps/ev3-gate/ev3_gate.py --fake --port 8001    # a fake brick to point 
 it on a simulated brick, `ev3_sim_mujoco.py`, which drives the EV3 base model
 (`robots/ev3-base/robot.xml`, through `outpost_mujoco.MjWorld`) in real time. The brick's file has no
 simulator code in it. The gate's own rules run on the simulated brick: the 0.6 s deadman, the 15 cm
-forward stop, the lease. It needs nxt-web's venv (MuJoCo and `outpost_mujoco`: `make nxt-sync`)
-and the meshes (`make ldraw-fetch robots-lego`).
+forward stop, the lease. It runs in the NXT gate's venv (`outpost-gate --robot ev3-base` starts it)
+(MuJoCo and `outpost_mujoco`: `make sync-gate`)
+and the meshes (`make ldraw-fetch build-robot ROBOT=lego`).
 
 ```sh
-apps/nxt-web/.venv/bin/python apps/ev3-gate/ev3_sim.py --model robots/ev3-base/robot.xml \
-    --world scenes/apartment/scene.json --start 0 2 90 --port 8101 --truth-port 8100
+robots/nxt-shooterbot/.venv/bin/outpost-gate --robot ev3-base --env mujoco --model robots/ev3-base/robot.xml \
+    --world scenes/apartment/scene.json --start 0 2 90 --bind 127.0.0.1:8101 --truth-port 8100
 ```
 
 `--world` is a scene.json (default: a bare floor), `--start` is x, y in metres and yaw in degrees.
 The world's truth is not on the gate's port (ADR-0040 decision 8): the wrapper serves it over HTTP
-on `--truth-port`, read-only and with no lease, as nxt-web serves the NXT's. `GET /api/sim/truth`
+on `--truth-port`, read-only and with no lease, as `outpost-gate --env mujoco` serves the NXT's.
+`GET /api/sim/truth`
 answers `{wall_ns, pose: [x, y, yaw]}` (the chassis from the world) and `GET /api/sim/geometry` the
 wheel diameter and the effective track width the model's own odometry needs (measured by a turn on
 the spot, a few seconds). `robot.state` says `simulated: true` and `fake: false`.
@@ -47,7 +49,8 @@ What the simulated sensors are, none of it measured on a brick:
   stop tips the robot onto its nose.
 
 Mission Control reaches it as the EV3 base's `mujoco` environment (an installation entry; the host
-service brings it up); `make sim-ev3` is the end-to-end test through the host's kind `mujoco`
+service brings it up); `make test-core-path ROBOT=ev3-base ENV=mujoco` is the end-to-end test
+through the host's kind `mujoco`
 (`gate_program` `ev3-gate`), and `make test-core-path ROBOT=ev3-base ENV=mujoco` the operator's path.
 
 ## On the brick (not tried yet)

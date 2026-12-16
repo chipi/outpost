@@ -49,7 +49,7 @@ recording. The navigator gets the robot's connections (its sensors, its motors, 
 Since RFC-0021 step 6 (2026-11-21) every path keeps this rule: a course, an exploration, and
 Mission Control. The navigator's process is checked while it runs: it held no connection to the
 truth's port in any run since (583 checks in the proof batch, 150 in an exploration, 282 over
-`make sim-duck`'s 15 goals).
+`make test-core-path ROBOT=duck ENV=pollen`'s 15 goals).
 
 ## The layers
 
@@ -99,8 +99,8 @@ layer view, the Burger's `robot` providers and the Observatory's shares (RFC-002
 | **Robot profile and its layers' plugins** | What a robot is: its size, speeds, sensors, error budget; which plugin fills each layer, and who provides it | The robot | Any machine, any run | `robots/duck/profile.json`, `duck/plugins/`, `libs/navcore/src/navcore/plugins/` (the capability plugins any robot names, `diffdrive@1` and the rest, RFC-0038 D8; the interfaces are `navcore.interfaces`) (the profile block is `layers` after RFC-0025 step 2) | [RFC-0020](rfc/RFC-0020-robot-profiles-and-plugins.md), [RFC-0025 §3.12](rfc/RFC-0025-mvp1-to-mvp2.md) |
 | **Host** (a simulator kind) | A machine that runs a simulator: the robot's sockets, a reset, the truth (the pose, the joints and, with our patch to Pollen's body server, the touches of every physics step), the scenes, the simulated camera | The machine and its simulator | Any navigator | `libs/simhost` (the host file), `libs/runner` (`outpost_runner.camera`: the simulated camera it serves) | [RFC-0021 §3](rfc/RFC-0021-sim-host-and-payload.md) |
 | **Navigator** (the payload) | The brain: localise, plan, walk to a goal, explore, recognise objects | The robot's sockets and profile | The truth, the host file | `libs/navcore` (the robot-neutral core, RFC-0038), `libs/legoconnect` (the LEGO robots' robot side, RFC-0038 section 3.4), `navcore.plugins` (their plugins, step 9, D8), `duck/nav/`, `duck/payload.py`, `duck/nav/server.py` | the payload contract (`duck/payload.py`); the navigator API ([Mission Control's contract](https://github.com/chipi/robotics-lab/blob/main/apps/mission-control/CONTRACT.md)) |
-| **Runner** | The evaluator: starts the navigator, gives it goals, reads the truth, evaluates (contact and the proximity alert: [ADR-0029](adr/ADR-0029-contact-and-proximity.md)), stops it when a guardrail breaks, writes the official run | The host, the truth, the course's rules | How the navigator thinks | `libs/runner` (`outpost_runner`): `lab-challenge`, `lab-eval`, `lab-explore`, `lab-go`, `lab-nav-server` (in front of Mission Control), `lab-scenarios` (`export` scenario sets, `mine` failed runs into scenarios; no simulator) | [RFC-0021 step 2 and 6](rfc/RFC-0021-sim-host-and-payload.md), [RFC-0008](rfc/RFC-0008-challenge-course.md) |
-| **Gate** | The one lock in front of a robot: one driver at a time, a STOP that always works, takeover by name | Who holds the robot | What they do with it | `libs/gate` (`robotgate`, the rules), `libs/runner` (`lab-gate`, the proxy) | [RFC-0017](rfc/RFC-0017-robot-access.md) |
+| **Runner** | The evaluator: starts the navigator, gives it goals, reads the truth, evaluates (contact and the proximity alert: [ADR-0029](adr/ADR-0029-contact-and-proximity.md)), stops it when a guardrail breaks, writes the official run | The host, the truth, the course's rules | How the navigator thinks | `libs/runner` (`outpost_runner`): `outpost-runner challenge`, `outpost-runner eval`, `outpost-runner explore`, `outpost-runner go`, `outpost-runner referee` (in front of Mission Control), `outpost-runner scenarios` (`export` scenario sets, `mine` failed runs into scenarios; no simulator) | [RFC-0021 step 2 and 6](rfc/RFC-0021-sim-host-and-payload.md), [RFC-0008](rfc/RFC-0008-challenge-course.md) |
+| **Gate** | The one lock in front of a robot: one driver at a time, a STOP that always works, takeover by name | Who holds the robot | What they do with it | `libs/gate` (`robotgate`, the rules), `libs/runner` (`outpost-gate`, the proxy) | [RFC-0017](rfc/RFC-0017-robot-access.md) |
 | **Run format and the Observatory** | Every run recorded one way (format 2, MCAP); the viewer and its API, live and replay | Runs | Robots, hosts | `libs/runfile`, `apps/observatory` | [ADR-0007](adr/ADR-0007-run-file-format-2.md), [the Observatory's contract](https://github.com/chipi/robotics-lab/blob/main/apps/observatory/CONTRACT.md) |
 | **World model** | Objects, the semantic map, sites and their areas, for any robot | Places and things | Robots | `libs/worldmodel` | [RFC-0016](rfc/RFC-0016-objects-and-semantic-map.md) |
 | **Mission Control** | The operator's control panel: robots, sites, goals, live status, STOP | Robots through their adapters | How a navigator works, the truth | `apps/mission-control`; the goal schemas, guardrail vocabulary and planner it uses are `libs/missions` ([RFC-0030](rfc/RFC-0030-missions.md)) | [RFC-0014](rfc/RFC-0014-mission-control.md) |
@@ -110,7 +110,7 @@ table in [RFC-0018 §10](rfc/RFC-0018-lab-projects-and-seams.md)): the navigator
 payload, the plugins, the profile) may import neither the runner (`outpost_runner`) nor the host library;
 the runner has no import of a robot's package, it finds a robot by name: a registration file the
 installation names (`robots.<name>.registration`, a JSON file with the robot's name, profile and
-commands; phase 5 step 1), else the entry-point group `robotics_lab.robots`
+commands; phase 5 step 1), else the entry-point group `outpost.robots`
 ([RFC-0022](rfc/RFC-0022-platform-layout-and-names.md)), which loads the robot's small registration
 module when the runner starts (the check cannot see that, by design). The navigator may not import
 `runfile.installation` or `runfile.registry`: it gets everything as arguments;
@@ -145,7 +145,8 @@ In one line: **Mission Control operates it, the Observatory shows what it did, a
 makes sure what it senses is true.**
 
 What is missing is a place to test the navigator itself on purpose. Today that is the command line
-(`lab-challenge`, frozen scenarios, the A/B nights). A browser form of it would be a challenge bench
+(`outpost-runner challenge`, frozen scenarios, the A/B nights). A browser form of it would be a
+challenge bench
 (a navigator version against chosen scenes, runs compared), the navigator's equivalent of the
 Workshop. **Decided 2026-12-09 (the operator):** it gets its own proposal, built after the Workshop
 and before MVP 2, so the portfolio (Mission Control, the Observatory, the Workshop, the navigator's
@@ -192,10 +193,12 @@ Dotted lines read the truth; only the runner's pieces have them.
 
 ### A course: a challenge, the phase 1 evaluation, an exploration
 
-`lab-challenge`, `lab-eval`, `lab-explore` and `lab-go` are runners (`--robot duck`). Each starts
+`outpost-runner challenge`, `outpost-runner eval`, `outpost-runner explore` and `outpost-runner go`
+are runners (`--robot duck`). Each starts
 the navigator as a payload process with only the robot's sockets (and the camera's, for objects)
-and drives it over the payload contract; `lab-challenge` and `lab-eval` reset the host for each
-goal first (`lab-explore` starts where the robot stands: reset it before,
+and drives it over the payload contract; `outpost-runner challenge` and `outpost-runner eval` reset
+the host for each
+goal first (`outpost-runner explore` starts where the robot stands: reset it before,
 `robots/duck/sim/reset_sim.py`):
 
 ```mermaid
@@ -241,19 +244,21 @@ in) separates two things the footprint circle used to be at once:
   the feet never on the floor (a dead op), gets `pass: null` rather than the circle's guess. A host
   whose body is the circle (the NXT's) keeps the circle as contact.
 
-**Not yet everywhere:** `lab-challenge` evaluates this way; `lab-eval`, `lab-explore`, a sequence and
+**Not yet everywhere:** `outpost-runner challenge` evaluates this way; `outpost-runner eval`,
+`outpost-runner explore`, a sequence and
 Mission Control's live `contact` guardrail (`outpost_runner.guard`) still use the circle.
 
 ### Mission Control
 
-The operator starts `lab-gate` and `lab-nav-server`, and Mission Control talks to
-`lab-nav-server` as its robot's navigator. `lab-nav-server` is the runner; the navigator API
+The operator starts `outpost-gate` and `outpost-runner referee`, and Mission Control talks to
+`outpost-runner referee` as its robot's navigator. `outpost-runner referee` is the runner; the
+navigator API
 behind it is its own process:
 
 ```mermaid
 sequenceDiagram
   participant MC as Mission Control
-  participant R as lab-nav-server (runner)
+  participant R as outpost-runner referee (runner)
   participant N as Navigator API
   participant G as Gate
   participant H as Host (simulator, truth)
@@ -326,7 +331,8 @@ runner without the truth and the installation file).
 - **The runner reads its robot's numbers once, when it starts** (the evaluator's footprint and
   thresholds): with one robot registered that is it; a second robot needs its `--robot` read before
   the course's modules load ([RFC-0022](rfc/RFC-0022-platform-layout-and-names.md)).
-- **The duck's operator tools and the apartment stay the duck's** (`duck-record`, `duck-replay`,
-  `duck-world`, `duck-pic`, `duck-site`; the apartment's layout in `robots/duck/sim/`): they read
+- **The duck's operator tools and the apartment stay the duck's** (`observatory record`, `rerun`, `replay`,
+  `picture` and `world` with `--robot duck`, which run the tools its registration names;
+  `mission-control site`; the apartment's layout in `robots/duck/sim/`): they read
   the duck's own perception or the simulated apartment (RFC-0022 §8).
 - **The real robot's path is designed, not run.**

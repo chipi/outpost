@@ -10,7 +10,7 @@ Generalising across robots (a 3D pose, a world that plugs in, detectors that dec
 need) follows ADR-0031: an abstraction is built when three different cases have recorded runs. The
 ledger of what is in hand and what is still needed is `docs/wip/PLATFORM-ROADMAP.md`.
 
-`observatory serve` (or `make observatory-up`, in Docker) serves the pages and the API over the
+`observatory serve` (or `make up-observatory`, in Docker) serves the pages and the API over the
 lab's data folder (`--data`, else `OBSERVATORY_DATA`, else the installation file's `data`,
 `runfile.installation`; no machine's path in the code, the workstation's `/work/robotics-lab/data`
 is the default of the compose file and the Makefile only). The service's own index is at
@@ -315,7 +315,8 @@ in a scene the repository describes; a challenge's scene has none.
 A scene the repository describes (the apartment) is versioned at `scenes/<id>/scene.json` and checked
 by `runfile.scenefile`; `observatory scene <id>` copies it into the data folder, so the Observatory,
 the runner's evaluator, guard and scores read one description.
-A runner (`lab-nav-server`, `lab-explore`, `lab-go`) that starts a run on a data folder with no
+A runner (`outpost-runner referee`, `outpost-runner explore`, `outpost-runner go`) that starts a run
+on a data folder with no
 file for the run's scene writes that copy itself (`runfile.scenefile.provide`); a copy already
 there is never replaced (ADR-0034: runs recorded its checksum). The apartment's boxes are made
 from the duck's simulator layout (`runfile.scenefile.boxes_from_layout`; the duck's `test_scene_layout`
@@ -348,7 +349,8 @@ fails when the two part).
   poses; the stream carries no later pose of a body that moves). The runner also copies the file
   into the data folder as `layouts/<sha256>.json`, named by its content, so a changed layout is
   another file and a recorded run keeps its own (ADR-0034); a run written before it has none.
-  lab-nav-server reads the layout file when each goal starts (not once at server start), so a
+  outpost-runner referee reads the layout file when each goal starts (not once at server start), so
+  a
   layout changed while it runs is the next goal's record.
 - `t0`, `t1`: the span of every record (poses, signals, plans, maps, events), not only the poses.
   While a run is live,
@@ -357,7 +359,7 @@ fails when the two part).
   `evaluated` event; `null` for a run with none or recorded before its fields. `verdict` is the
   navigator's own end, which a challenge run ends `ended` whether it passed or failed, so the page's
   badge shows the outcome where there is one (STABILIZE-E, E1b). A goal run the runner copied
-  (`lab-nav-server`) ends with the goal's state, the one the runner saw: `reached`, `refused`,
+  (`outpost-runner referee`) ends with the goal's state, the one the runner saw: `reached`, `refused`,
   `timeout`, `stalled`, `failed`, `cancelled`, `stopped_by_guardrail` (acceptance pass 2026-12-09,
   N8); no evaluator judged it, so its `outcome` stays `null` and the badge shows that word.
   The data keeps `refused` (the navigator contract's word for a goal that would not start or go on);

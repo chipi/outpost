@@ -6,7 +6,7 @@ be imported. Read only on the runs; writes only the --out file you name. Starts 
     batch_scores.py DIR [DIR ...] --dataset /work/robotics-evals/data/datasets/avoidance_v1.json --arm rules --out rules.scores.jsonl
     batch_scores.py DIR --min-items 10 --json
 
-A run is a folder with a result.json (lab-challenge writes it) and its ticks.jsonl. Per run, one row:
+A run is a folder with a result.json (outpost-runner challenge writes it) and its ticks.jsonl. Per run, one row:
   item_id          the frozen dataset's item for the run's scene (with --dataset), else the scene id (then the set is not frozen: said so)
   success          1 when result.json `pass` is true, 0 when false; a run with `pass: null` (no verdict, rtf_low) has no row and fails the batch
   collisions       1 when a failed entry starts with "contact" (the evaluator records only the FIRST broken invariant), else 0
@@ -215,7 +215,7 @@ def main() -> int:
         if build_ref:
             print(f"--build-ref {build_ref}")
             print(f"evh import-run --dataset-id <id> --system-id {a.arm} --scores {a.out or '<scores.jsonl>'} --primary-metric success "
-                  f"--metric-kind stand_still=descriptive --metric-kind pivot_fail=descriptive --build-ref '{build_ref}' --source '<the lab-challenge command line>' --scorer-id batch_scores@<lab commit> --by agent:<name>")
+                  f"--metric-kind stand_still=descriptive --metric-kind pivot_fail=descriptive --build-ref '{build_ref}' --source '<the outpost-runner challenge command line>' --scorer-id batch_scores@<lab commit> --by agent:<name>")
         print("BATCH-SCORES " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 

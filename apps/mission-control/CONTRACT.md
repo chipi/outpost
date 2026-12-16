@@ -1,11 +1,12 @@
 # The contract: Mission Control's API (version 1, RFC-0014 §3.2)
 
-`mission-control serve` (or `make control-run`; the image of `apps/mission-control/Dockerfile`)
+`mission-control serve` (or `make run-mission-control`; the image of `apps/mission-control/Dockerfile`)
 serves the API on
-`--host`/`MC_HOST` (default `127.0.0.1`) and `--port`/`MC_PORT` (default 8060). The robot files are
-read from `--robots`/`MC_ROBOTS` (a folder that may be empty: a robot that has `environments`
+`--host`/`MISSION_CONTROL_HOST` (default `127.0.0.1`) and `--port`/`MISSION_CONTROL_PORT` (default
+8060). The robot files are
+read from `--robots`/`MISSION_CONTROL_ROBOTS` (a folder that may be empty: a robot that has `environments`
 entries in the installation has no robot file, see Environments), the SQLite store and the gates'
-logs are kept in `--state`/`MC_STATE`. By default there is no login: the tailnet is the
+logs are kept in `--state`/`MISSION_CONTROL_STATE`. By default there is no login: the tailnet is the
 authentication (RFC-0014 §3.9);
 `--require-tokens` adds per-client tokens (below).
 `tests/test_api.py` drives the API over a real socket; no test reads this file, so a change to
@@ -632,7 +633,8 @@ A severity the stack does not know is sent as `info`.
 
 ## The MCP server
 
-`mission-control mcp [--url http://127.0.0.1:8060]` (stdio; env `MC_URL`) is the way in for an
+`mission-control mcp [--url http://127.0.0.1:8060]` (stdio; env `MISSION_CONTROL_URL`) is the way in
+for an
 outside
 agent. It is a client of this API: every tool is one allowed call, and the server calls nothing else
 (`ALLOWED` in `mcp_server.py`, 42 routes; `tests/test_mcp.py` holds the count). It needs the `mcp`
@@ -663,7 +665,8 @@ may not do, and how:
 - **Fire** (O21, RFC-0014 §3.8): there is no tool for it and no allowed route could do it.
 - **Take a robot another client holds** (RFC-0017 §3.5.7): there is no takeover tool; the client
   name
-  is fixed by the operator (`--client` or `MC_MCP_CLIENT`, default `mcp-agent`) and no tool takes
+  is fixed by the operator (`--client` or `MISSION_CONTROL_MCP_CLIENT`, default `mcp-agent`) and no
+  tool takes
   one.
   A held robot is refused to the agent, naming the holder.
 - **Draw, change or delete areas, make or delete sites, import a site, set a site's guardrails,
@@ -676,7 +679,8 @@ may not do, and how:
   the operator's tape (`reference`), discard a run, edit or retire a goal, plan in words (`/plan`),
   or touch tokens.
 - **Run on a real robot** (RFC-0014 §3.8, RFC-0002 §3.5): `target` is `sim` unless the operator
-  started the server with `--allow-real` or `MC_MCP_ALLOW_REAL=1`; anything else is refused before
+  started the server with `--allow-real` or `MISSION_CONTROL_MCP_ALLOW_REAL=1`; anything else is
+  refused before
   the
   call leaves the process. Without the switch, `drive`, `run_goal`, `run_adhoc_goal`, a calibration
   start or keep and `use_profile_version` are also refused for a robot whose `real` (in `GET /robots`
@@ -690,7 +694,8 @@ may not do, and how:
 
 ## Per-client tokens
 
-`mission-control serve --require-tokens` (env `MC_REQUIRE_TOKENS=1`; `true`, `yes`, `on` and `all`
+`mission-control serve --require-tokens` (env `MISSION_CONTROL_REQUIRE_TOKENS=1`; `true`, `yes`,
+`on` and `all`
 in any case mean the same, `0`, `false`, `no`, `off` or empty mean none, and any other value refuses
 to start, so a typo never turns tokens off) makes every call carry a token that names its client:
 `Authorization: Bearer mc_...`, or `?token=` on the event stream, which a browser cannot give a
@@ -698,7 +703,8 @@ header. It refuses to start while no token exists. Without the flag nothing chan
 works and a client names itself in the body.
 
 - **A token for actions only** (RFC-0024 question 4): `--require-tokens actions` (env
-  `MC_REQUIRE_TOKENS=actions`). Every read, `GET`, is open, the event stream included (reading and
+  `MISSION_CONTROL_REQUIRE_TOKENS=actions`). Every read, `GET`, is open, the event stream included
+  (reading and
   watching stay open on the LAN and the tailnet); every call that is not a read (moving the robot,
   the lock, a goal, a site, a profile save, a token) needs one. STOP stays open. `GET /tokens` says
   `required` and `scope` (`all` or `actions`; `null` when none). It refuses to start with no token
@@ -722,7 +728,7 @@ works and a client names itself in the body.
   token's client, whatever `client` the body says. A takeover is therefore for the names on a
   robot's
   list only by token. The run carries `client`; so do the `goal-run` and `stop` events.
-- **The MCP server** takes `--token` / `MC_TOKEN` and speaks as that client.
+- **The MCP server** takes `--token` / `MISSION_CONTROL_TOKEN` and speaks as that client.
 - **The page** shows a token box when a call is answered 401, keeps the token in `localStorage`
   (`mc-token`), and STOP and STOP ALL work before any token is entered.
 - Tokens are not encryption: over plain HTTP a token is as visible as the tailnet lets it be.
@@ -810,20 +816,22 @@ The adapter type `duck-sim` (`duck.py`; a robot with environment entries gets it
 `robot.json`, with no robot file) puts two processes
 between Mission Control and the simulator, both the runner's (`libs/runner`, RFC-0022):
 
-- **`lab-gate`** (RFC-0017; `duck-gate` for one release): the one door to robotd. Mission Control
+- **`outpost-gate`** (RFC-0017; `duck-gate` for one release): the one door to robotd. Mission Control
   is a client of it as `mission-control`; the lock, STOP and takeover of the API are the gate's own
   (the robot file's `lease_s` and `takeover` do not apply: they are the gate's flags). A robot's
   `lock` is the gate's `who`; `unreachable` appears in it when the gate does not answer, and the
   robot is then offline. A gate socket that is missing at start does not stop Mission Control: the
   robot is offline with the reason (`the gate does not answer at <path>: ...`), Mission Control's
   own connection is made again every 2 s, and the robot comes online when the gate is there.
-- **`lab-nav-server`** (O22; RFC-0021 step 6, RFC-0022: `outpost_runner.navapi`; `duck-nav-server` for
+- **`outpost-runner referee`** (O22; RFC-0021 step 6, RFC-0022: `outpost_runner.navapi`;
+  `duck-nav-server` for
   one release): the runner in front of the navigator, JSON-RPC over TCP on loopback (newline
   framed, RFC-0003's shape). It reads the host file and the simulator's truth, serves the simulated
   camera on the host file's camera socket, and starts the robot's navigator API
   (`duck/nav/server.py` for the duck) as its own process with only the robot's sockets; every
   call below passes through to it. The navigator takes the lease from the gate (as
-  `lab-nav-server`) at `goal.start` and gives it back at the end. Each goal run's Observatory run,
+  `outpost-runner referee`) at `goal.start` and gives it back at the end. Each goal run's
+  Observatory run,
   `duck/<scene>/mc<id>-<time>`, is the runner's copy of the navigator's run with the truth put in,
   and the guardrails only the truth can check (`contact`, `fall`, `drop_clearance`, the robot inside
   a `no_go_area`) are the runner's. On a host file with `truth_port: null` (a real robot) it has no
@@ -907,17 +915,20 @@ exploring first is a goal of its own.
 
 The adapter type `duck-real` (`duck_real.py`, `RealDuckAdapter`; example
 `robots.real/duck-real.json`) is `duck-sim` for the Microduck on its own board. The way to the
-robot is the same: every command passes the gate (`lab-gate` on this machine, upstream the
-robotd socket that `lab-link` forwards over ssh), the navigator API is `lab-nav-server` run from
+robot is the same: every command passes the gate (`outpost-gate` on this machine, upstream the
+robotd socket that `outpost-runner link` forwards over ssh), the navigator API is
+`outpost-runner referee` run from
 a host file with `truth_port: null` (so no truth, no truth guardrails and no camera: see above),
 and the state is the gate's subscription. The robot file is a pointer too; its adapter block
-takes the options of `duck-sim` and `link_dir` (default `~/.cache/duck-real`, where `lab-link`
+takes the options of `duck-sim` and `link_dir` (default `~/.cache/duck-real`, where
+`outpost-runner link`
 puts `<robot>.sock`, `<robot>-tof.sock` and `<robot>-map.sock`), and `allow_real_runs` (below).
 What differs is that the robot is far away and can go away:
 
 - **The link can be down and Mission Control starts without it.** The ssh window lasts 30
   minutes and the gate exits when its upstream closes. The adapter asks the four sockets (the
-  robot's, its depth and map daemons and the gate's: the read-only questions of `lab-link check`,
+  robot's, its depth and map daemons and the gate's: the read-only questions of
+  `outpost-runner link check`,
   every 5 s, on a thread of its own) and while any is dead the robot is **offline**, with the
   failed ones named in the reason. That is a 503 `robot_offline` for a command, never an error
   that stops Mission Control. The gate's socket may be missing at start; Mission Control's own
@@ -992,7 +1003,7 @@ refused until one is measured. The state has
 `pose`; `battery_pct` is null (the voltage to percent curve of the cells is not known).
 The registered NXT has a navigator (RFC-0038 step 10): its profile's `capabilities.navigator`
 (point goals, `within_s`) gives it one, the core's own (`python -m navcore.generic`, which
-`lab-nav-server` starts, from the NXT's registration), reached by the duck's client at the
+`outpost-runner referee` starts, from the NXT's registration), reached by the duck's client at the
 adapter block's `navigator`, else the installation's `robots.<robot>.navigator`, else
 `127.0.0.1:8061`. A goal for it is judged by the simulator's truth in a simulator and runs on a
 map the goal names (`map_mode: scene` or a `map`: the free box is refused where the scene has a
@@ -1032,7 +1043,7 @@ runs. A robot that has entries is **environment-driven**:
   ("not up in mujoco: it is not up; bring it up"), and `bring_up` true on its row.
 - While the chosen environment is up the robot's addresses are the host service's, read each time
   they are used: the **gate** (`gate`, host:port; a Unix socket path for the duck) and the
-  **navigator** (`referee`, host:port, `lab-nav-server`). A restart of the service's simulator
+  **navigator** (`referee`, host:port, `outpost-runner referee`). A restart of the service's simulator
   (`placing`) keeps both: the service's own row gives them with `restarting: true`, and what
   Mission Control saw while the robot was up is the fallback, so a Mission Control that restarted
   during a placement has them too. The service's `truth` address is not used: the truth is the
@@ -1079,7 +1090,7 @@ the field went.
 | Field | What |
 | --- | --- |
 | `id`, `label`, `kind` | ours. `id` is lower case, digits and dashes (no `manufacturer` or `serialNumber` until a VDA robot is added); `kind` keys `robots/<kind>/` |
-| `robot`, `variant` | a pointer (phase 5 step 1): the robot's registered name (`robotics_lab.robots`). The profile's environment is not the file's: it is the installation's `robots.<robot>.variant`, else `sim` for the `duck-sim` adapter (it runs on a host with a truth; Mission Control does not read the host file) and `real` for any other adapter. A file that names a `variant` other than that is refused, saying which; one that names the same is accepted. `kind`, `factsheet`, `control`, `capabilities`, `guardrails` and `rates` are then the profile's, from the version this machine runs (the installation's `robots.<robot>.profile`, else the robot's own file), and the file may not repeat them; `label` defaults to the profile's |
+| `robot`, `variant` | a pointer (phase 5 step 1): the robot's registered name (`outpost.robots`). The profile's environment is not the file's: it is the installation's `robots.<robot>.variant`, else `sim` for the `duck-sim` adapter (it runs on a host with a truth; Mission Control does not read the host file) and `real` for any other adapter. A file that names a `variant` other than that is refused, saying which; one that names the same is accepted. `kind`, `factsheet`, `control`, `capabilities`, `guardrails` and `rates` are then the profile's, from the version this machine runs (the installation's `robots.<robot>.profile`, else the robot's own file), and the file may not repeat them; `label` defaults to the profile's |
 | `adapter {type, call_timeout_s?, allow_real_runs?, ...}` | ours: `fake`, `duck-sim`, `duck-real`, `lego` (the gate's own `hello` name, `nxt-web` or `ev3-gate`, says which robot; ADR-0040 decision 10 and amendment 2; the file names no gate program), and each one's options; `allow_real_runs` is a boolean (default false) for a real robot: one whose variant is `real`, or, with no `robot` pointer (the file holds the robot itself, as the NXT's does), any adapter but `fake` |
 | `factsheet.typeSpecification` | VDA: `seriesName`, `seriesDescription`, `mobileRobotKinematics` (`DIFFERENTIAL`, `OMNIDIRECTIONAL`, `THREE_WHEEL`, and **`LEGGED`, which is ours** and not in VDA), `localizationTypes` (VDA's list), `navigationTypes` (open) |
 | `factsheet.physicalParameters` | VDA: `maximumSpeed` [m/s], `maximumAngularSpeed` [rad/s], `maximumAcceleration`, `maximumDeceleration`, `width`, `length`, each a number above 0. Left out when not measured |

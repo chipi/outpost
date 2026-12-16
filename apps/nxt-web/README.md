@@ -12,7 +12,7 @@ Drives an NXT brick (stock LEGO firmware) from Python using
    sudo udevadm control --reload-rules
    ```
 
-2. Python env: `make nxt-sync` (`uv sync` in `robots/nxt-shooterbot/`, where the Python lives)
+2. Python env: `make sync-gate` (`uv sync` in `robots/nxt-shooterbot/`, where the Python lives)
 
 3. Bluetooth instead of USB (optional). Needs `rfcomm` (Arch: `bluez-deprecated-tools`).
    On the brick: Bluetooth → On, and Visibility → Visible. Then pair once (the NXT's default
@@ -38,36 +38,39 @@ uv run scripts/hello.py --motor A    # turn motor A 180 degrees at low power
 ## Web UI
 
 ```sh
-make nxt-web                       # real brick, http://127.0.0.1:8000, gate socket 127.0.0.1:8001 (from the repo root)
-make nxt-web NXT_LINK=bluetooth    # or usb / auto; NXT_HOST, NXT_PORT too
-make nxt-web-fake                  # simulated brick with made-up readings, nothing moves
-uv run nxt-web --help              # the same, from apps/nxt-web/
-uv run nxt-web --sim --world ../../scenes/apartment/scene.json --start 0 2 90   # a simulated brick driving in a world, on MuJoCo
+make run-gate                      # real brick, http://127.0.0.1:8000, gate socket 127.0.0.1:8001 (from the repo root)
+make run-gate GATE_LINK=bluetooth   # or usb / auto; GATE_PAGE, GATE_BIND too
+make run-gate FAKE=1                  # simulated brick with made-up readings, nothing moves
+uv run outpost-gate --help          # the flags, from robots/nxt-shooterbot/
+uv run outpost-gate --robot nxt-shooterbot --env mujoco --bind 127.0.0.1:8001 --page 127.0.0.1:8000 --world ../../scenes/apartment/scene.json --start 0 2 90   # a simulated brick driving in a world, on MuJoCo
 ```
 
-`--sim` (RFC-0037, ADR-0039; `libs/mujoco`, `outpost_mujoco.mj_world`) runs the brick on MuJoCo, the
+`--env mujoco` (RFC-0037, ADR-0039; `libs/mujoco`, `outpost_mujoco.mj_world`) runs the brick on
+MuJoCo, the
 lab's one simulator of the LEGO robots: the Shooterbot model `robots/nxt-shooterbot/robot.xml` (made
 from its LDraw model by `robots/ldraw/from_ldraw.py`; level 1, tracks as rows of driven wheels, an
 assumed 0.7 kg) drives on the scene's floor and boxes, the pose is the chassis', the tachos are the
 wheels' angles, and the ultrasonic is nine rangefinder rays, so the 15 cm obstacle stop fires on a
-real distance. It needs MuJoCo, an optional extra (`make nxt-sync` installs it; elsewhere `uv sync
---extra mujoco` in this folder), and the model's meshes (`make ldraw-fetch robots-lego`); without
+real distance. It needs MuJoCo, an optional extra (`make sync-gate` installs it; elsewhere `uv sync
+--extra mujoco` in this folder), and the model's meshes (`make ldraw-fetch build-robot
+ROBOT=lego`); without
 them `--sim` says so and stops. The Pi never needs either. The model turns by its own geometry and
 contact: its effective track width is 0.16 m, measured from the model. `--sim-params` takes a JSON
 file that overrides WorldParams (the speed, the sensor's cone and rays); `turn_rad_s`, `turn_slip`
 and `track_geometry` of the removed 2D kinematic world are refused by name. Every number of the
 model is an assumption until measured (RFC-0037, level 2). Colour is not simulated.
 
-Under Mission Control, simhost's host kind `mujoco` (`gate_program` `nxt-web`) starts nxt-web
-with `--sim`, and a recording made in `--sim` says what ran it in its run: `simulator.engine`,
+Under Mission Control, simhost's host kind `mujoco` starts `outpost-gate --env mujoco`
+with its `--world`, and a recording made on MuJoCo says what ran it in its run: `simulator.engine`,
 `mujoco` (a run from before ADR-0039 may say `kinematic`), which the Observatory serves with the
 run.
 
-**Anywhere, in Docker** (`apps/nxt-web/Dockerfile`; config and recordings in the `nxt-web-data` volume):
+**Anywhere, in Docker** (`apps/nxt-web/Dockerfile`; config and recordings in the `outpost-gate-data`
+volume):
 
 ```sh
-make nxt-image                     # build robotics-lab/nxt-web:dev
-make nxt-image-run                 # run it with this machine's USB and /dev/rfcomm* devices
+make build-gate-image                     # build outpost/gate:dev
+make run-gate-image                 # run it with this machine's USB and /dev/rfcomm* devices
 ```
 
 The image runs as root inside the container, because it needs the robot's device nodes, and
@@ -84,7 +87,7 @@ Tabs (also reachable as `#drive`, `#sensors`, `#programs`, `#setup` in the URL):
 - **Sensors & log** — live readings and chart of sensors, motor power and tacho counts.
   *Start recording* writes every sample to `runs/run-<date>-<time>.csv` and, at the same time, the
   samples plus the command log as an Observatory run, `nxt/unmapped/run-<date>-<time>`, in the lab
-  data folder (`OBSERVATORY_DATA` or `--miniview-data`, else
+  data folder (`OBSERVATORY_DATA` or `--data`, else
   `miniview/` beside `runs/`; not committed): it is live in the Observatory while recording,
   compacted when you stop, and opens in Rerun and Lichtblick
   too (ADR-0013). With the wheel geometry set in Setup (Odometry) the run also has a pose from
@@ -124,8 +127,8 @@ for this page. Both transports front **one** lock, deadman and STOP: a lease tak
 seen, and refused or ended, on the other.
 
 ```sh
-make nxt-web NXT_GATE_PORT=8001    # the default: nxt-web's HTTP port plus one
-uv run nxt-web --gate-host 127.0.0.1 --gate-port 8001   # the flags; --gate-port 0 is any free port
+make run-gate GATE_BIND=127.0.0.1:8001   # the gate socket (JSON-RPC); GATE_PAGE is the page
+uv run outpost-gate --robot nxt-shooterbot --bind 127.0.0.1:8001   # the flag; port 0 is any free port
 ```
 
 The socket listens on `127.0.0.1` by default and, like the page, has no login: leave it on the
@@ -168,7 +171,8 @@ speed to tracks conversion needs the robot's calibration, which is Mission Contr
   about 41 ms per command over Bluetooth with nothing else running; set the sample rate to 2/s
   for Bluetooth (5/s is fine on USB).
 - **Drive through the deadman program** (Setup → Drive through: deadman, the default). It needs
-  `robotd.rxe` on the brick: `make nxt-programs`, then upload `apps/nxt-web/build/robotd.rxe` in Programs;
+  `robotd.rxe` on the brick: `make build-brick-programs`, then upload
+  `apps/nxt-web/build/robotd.rxe` in Programs;
   Connect starts it. In direct mode, if the link drops, the motors keep their last command.
 
 ## The robot as checked (2026-11-14)
