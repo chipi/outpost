@@ -150,17 +150,17 @@ lint: ## Byte-compile every Python file of every project
 
 .PHONY: check-boundaries
 check-boundaries: ## Which package may import which (RFC-0018): scripts/check_boundaries.py and its self-test; and that no Mission Control test starts a stack itself (scripts/check_test_stacks.py); and that no old name came in (scripts/check_names.py, ADR-0041); part of lint
-	@$(PYTHON) scripts/test_check_boundaries.py >/tmp/robotics-lab-test_check_boundaries.log 2>&1 \
-	  || { cat /tmp/robotics-lab-test_check_boundaries.log; echo "check-boundaries FAIL: the checker's self-test"; exit 1; }
+	@log=$$(mktemp); $(PYTHON) scripts/test_check_boundaries.py >$$log 2>&1 \
+	  && rm -f $$log || { cat $$log; rm -f $$log; echo "check-boundaries FAIL: the checker's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_boundaries.py || { echo "check-boundaries FAIL: a package imports one it may not (RFC-0018 section 10)"; exit 1; }
-	@$(PYTHON) scripts/test_check_test_stacks.py >/tmp/robotics-lab-test_check_test_stacks.log 2>&1 \
-	  || { cat /tmp/robotics-lab-test_check_test_stacks.log; echo "check-boundaries FAIL: the test-stacks checker's self-test"; exit 1; }
+	@log=$$(mktemp); $(PYTHON) scripts/test_check_test_stacks.py >$$log 2>&1 \
+	  && rm -f $$log || { cat $$log; rm -f $$log; echo "check-boundaries FAIL: the test-stacks checker's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_test_stacks.py || { echo "check-boundaries FAIL: a Mission Control test starts a gate, a referee, a connector or a simulator itself (ADR-0040 decision 7)"; exit 1; }
-	@$(PYTHON) scripts/test_check_names.py >/tmp/robotics-lab-test_check_names.log 2>&1 \
-	  || { cat /tmp/robotics-lab-test_check_names.log; echo "check-boundaries FAIL: the names guard's self-test"; exit 1; }
+	@log=$$(mktemp); $(PYTHON) scripts/test_check_names.py >$$log 2>&1 \
+	  && rm -f $$log || { cat $$log; rm -f $$log; echo "check-boundaries FAIL: the names guard's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_names.py || { echo "check-boundaries FAIL: an old name (ROBOTICS_LAB_, NXT_LAB_, MINIVIEW_, lab, a robot's name in a command) came in (ADR-0041 decisions 2 and 6)"; exit 1; }
-	@$(PYTHON) scripts/test_pre_commit.py >/tmp/robotics-lab-test_pre_commit.log 2>&1 \
-	  || { cat /tmp/robotics-lab-test_pre_commit.log; echo "check-boundaries FAIL: the pre-commit hook's self-test"; exit 1; }
+	@log=$$(mktemp); $(PYTHON) scripts/test_pre_commit.py >$$log 2>&1 \
+	  && rm -f $$log || { cat $$log; rm -f $$log; echo "check-boundaries FAIL: the pre-commit hook's self-test"; exit 1; }
 	@echo "check-boundaries PASS"
 
 # One line per test file: PASS, or FAIL with its output. $(1) the project dir, $(2) the test files.
@@ -244,36 +244,9 @@ ifeq ($(ROBOT),ev3-base)
 	  if $(GATE_PY) $(GATE_BRICK_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(GATE_BRICK_DIR)/tests/$$t.py"; \
 	  else echo "FAIL $(GATE_BRICK_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
 else
-	@$(GATE_PY) $(GATE_DIR)/tests/test_deadman.py >/tmp/robotics-lab-test_deadman.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_deadman.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_deadman.py"; cat /tmp/robotics-lab-test_deadman.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_config.py >/tmp/robotics-lab-test_config.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_config.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_config.py"; cat /tmp/robotics-lab-test_config.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_recorder_v2.py >/tmp/robotics-lab-test_recorder_v2.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_recorder_v2.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_recorder_v2.py"; cat /tmp/robotics-lab-test_recorder_v2.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_recorder_sim.py >/tmp/robotics-lab-test_recorder_sim.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_recorder_sim.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_recorder_sim.py"; cat /tmp/robotics-lab-test_recorder_sim.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_lock.py >/tmp/robotics-lab-test_lock.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_lock.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_lock.py"; cat /tmp/robotics-lab-test_lock.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_gate_socket.py >/tmp/robotics-lab-test_gate_socket.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_gate_socket.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_gate_socket.py"; cat /tmp/robotics-lab-test_gate_socket.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_truth_token.py >/tmp/robotics-lab-test_truth_token.log 2>&1 \
-	  && echo "PASS robots/nxt-shooterbot/tests/test_truth_token.py" \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_truth_token.py"; cat /tmp/robotics-lab-test_truth_token.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_sim.py >/tmp/robotics-lab-test_sim.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim.log || true; echo "PASS robots/nxt-shooterbot/tests/test_sim.py"; } \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_sim.py"; cat /tmp/robotics-lab-test_sim.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_sim_mujoco.py >/tmp/robotics-lab-test_sim_mujoco.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_sim_mujoco.log || true; echo "PASS robots/nxt-shooterbot/tests/test_sim_mujoco.py"; } \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_sim_mujoco.py"; cat /tmp/robotics-lab-test_sim_mujoco.log; exit 1; }
-	@$(GATE_PY) $(GATE_DIR)/tests/test_web_smoke.py >/tmp/robotics-lab-test_web_smoke.log 2>&1 \
-	  && { grep -E "^SKIP" /tmp/robotics-lab-test_web_smoke.log || true; echo "PASS robots/nxt-shooterbot/tests/test_web_smoke.py"; } \
-	  || { echo "FAIL robots/nxt-shooterbot/tests/test_web_smoke.py"; grep -E "^(FAIL|SMOKE)" /tmp/robotics-lab-test_web_smoke.log; cat /tmp/robotics-lab-test_web_smoke.log; exit 1; }
+	@for t in test_deadman test_config test_recorder_v2 test_recorder_sim test_lock test_gate_socket test_truth_token test_sim test_sim_mujoco test_web_smoke; do log=$$(mktemp); \
+	  if $(GATE_PY) $(GATE_DIR)/tests/$$t.py >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS robots/nxt-shooterbot/tests/$$t.py"; \
+	  else echo "FAIL robots/nxt-shooterbot/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
 endif
 	@echo "test-gate PASS"
 
@@ -328,15 +301,15 @@ build-brick-programs: ## Compile every NXC program for the brick (nbc in Docker)
 
 .PHONY: test-integration
 test-integration: build-gate-image ## The packaged image: start it with the simulated brick, check it answers
-	@mv=$$(mktemp -d); chmod 755 $$mv; \
+	@mv=$$(mktemp -d); st=$$(mktemp); chmod 755 $$mv; \
 	  cid=$$(docker run -d --rm -p 127.0.0.1::8000 -v $$mv:/observatory -e OBSERVATORY_DATA=/observatory -e OUTPOST_DATA_OWNER=$${OUTPOST_TEST_OWNER-$$(id -u):$$(id -g)} \
 	    $(GATE_IMAGE) outpost-gate --robot nxt-shooterbot --fake --bind 127.0.0.1:8001 --page 0.0.0.0:8000); \
-	  trap 'docker stop $$cid >/dev/null; docker run --rm -v $$mv:/d $(GATE_IMAGE) rm -rf /d/runs; rm -rf $$mv' EXIT; \
+	  trap 'docker stop $$cid >/dev/null; docker run --rm -v $$mv:/d $(GATE_IMAGE) rm -rf /d/runs; rm -rf $$mv; rm -f $$st' EXIT; \
 	  port=$$(docker port $$cid 8000/tcp | head -1 | sed 's/.*://'); \
-	  for i in $$(seq 1 40); do curl -fs -m 2 http://127.0.0.1:$$port/api/status >/tmp/robotics-lab-image-status.json && break; sleep 0.25; done; \
-	  grep -q '"connected": true' /tmp/robotics-lab-image-status.json && grep -q '"link": "fake"' /tmp/robotics-lab-image-status.json \
-	    && echo "PASS image answers: $$(cat /tmp/robotics-lab-image-status.json | head -c 120)" \
-	    || { echo "FAIL image did not answer as expected"; cat /tmp/robotics-lab-image-status.json 2>/dev/null; docker logs $$cid; exit 1; }; \
+	  for i in $$(seq 1 40); do curl -fs -m 2 http://127.0.0.1:$$port/api/status >$$st && break; sleep 0.25; done; \
+	  grep -q '"connected": true' $$st && grep -q '"link": "fake"' $$st \
+	    && echo "PASS image answers: $$(cat $$st | head -c 120)" \
+	    || { echo "FAIL image did not answer as expected"; cat $$st 2>/dev/null; docker logs $$cid; exit 1; }; \
 	  curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:$$port/api/record/start >/dev/null \
 	    && for i in $$(seq 1 60); do curl -fs -m 2 http://127.0.0.1:$$port/api/status | grep -Eq '"rows": [3-9]' && break; sleep 0.25; done \
 	    && curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:$$port/api/record/stop >/dev/null \
@@ -360,15 +333,15 @@ perf-observatory: sync-observatory ## NOT in CI: replay robots/duck/runs/phase1-
 .PHONY: test-observatory-image
 test-observatory-image: ## the Observatory's image: build it, run it with the data read only and the host's state folder (the one index) mounted writable, check what it serves and that it cannot write the data (ADR-0012)
 	@docker build -q -f $(OBSERVATORY_DIR)/Dockerfile -t $(OBSERVATORY_IMAGE) . >/dev/null
-	@data=$$(mktemp -d); idx=$$(mktemp -d); state=$$(mktemp -d); mkdir -p $$data/runs $$data/scenes; \
+	@data=$$(mktemp -d); idx=$$(mktemp -d); state=$$(mktemp -d); hl=$$(mktemp); mkdir -p $$data/runs $$data/scenes; \
 	  (cd $(OBSERVATORY_DIR) && OBSERVATORY_INDEX=$$idx/host.sqlite uv run --frozen observatory --data $$data import tests/fixtures/explore9 --scene apartment >/dev/null) \
 	    || { echo "FAIL could not import the fixture run on the host"; rm -rf $$data $$idx; exit 1; }; \
 	  cid=$$(docker run -d --rm -p 127.0.0.1::8070 -v $$data/runs:/data/runs:ro -v $$data/scenes:/data/scenes:ro -v $$state:/index \
 	    --user $$(id -u):$$(id -g) $(OBSERVATORY_IMAGE)); \
-	  trap 'docker stop $$cid >/dev/null; rm -rf $$data $$idx $$state' EXIT; \
+	  trap 'docker stop $$cid >/dev/null; rm -rf $$data $$idx $$state; rm -f $$hl' EXIT; \
 	  port=$$(docker port $$cid 8070/tcp | head -1 | sed 's/.*://'); \
-	  for i in $$(seq 1 60); do curl -fs -m 2 http://127.0.0.1:$$port/api/v1/health >/tmp/robotics-lab-observatory-health.json && break; sleep 0.25; done; \
-	  grep -q '"ok":true' /tmp/robotics-lab-observatory-health.json \
+	  for i in $$(seq 1 60); do curl -fs -m 2 http://127.0.0.1:$$port/api/v1/health >$$hl && break; sleep 0.25; done; \
+	  grep -q '"ok":true' $$hl \
 	    && curl -fs -m 5 http://127.0.0.1:$$port/api/v1/scenes | grep -q '"format":2' \
 	    && curl -fs -m 5 http://127.0.0.1:$$port/api/v1/runs | grep -q 'duck/apartment/explore9' \
 	    && curl -fs -m 5 http://127.0.0.1:$$port/api/v1/runs/duck/apartment/explore9 | grep -q '"ticks":116' \
@@ -387,8 +360,8 @@ test-observatory-image: ## the Observatory's image: build it, run it with the da
 	    && test -d $$data/runs/duck \
 	    && docker exec $$cid sh -c 'touch /index/probe && rm /index/probe' \
 	    && test -f $$state/index.sqlite \
-	    && echo "PASS Observatory image answers; the data mount is read only, the state folder (the index) is writable and shows on the host: $$(cat /tmp/robotics-lab-observatory-health.json)" \
-	    || { echo "FAIL Observatory image"; cat /tmp/robotics-lab-observatory-health.json 2>/dev/null; docker logs $$cid; exit 1; }
+	    && echo "PASS Observatory image answers; the data mount is read only, the state folder (the index) is writable and shows on the host: $$(cat $$hl)" \
+	    || { echo "FAIL Observatory image"; cat $$hl 2>/dev/null; docker logs $$cid; exit 1; }
 	@echo "test-observatory-image PASS"
 
 .PHONY: test-mission-control-image
