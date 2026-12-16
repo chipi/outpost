@@ -184,6 +184,7 @@ st, b = call("GET", f"/robots/{NXT}/environments")
 check("a placing robot is up still, and keeps the addresses it had (its referee is polled for the placement)", b["environments"][0]["state"] == "placing"
       and b["environments"][0]["up"] is True and adapter.gate_address == ("127.0.0.1", 8002) and rt.navigator.address == ("127.0.0.1", 8062), b)
 
+check("`placing` says the host service is restarting the robot's simulator now", envs.placing(NXT) is True)
 HOST["status"][NXT]["progress"] = {"phase": "restarting the simulator", "try": 2, "of": 6, "step": 4}
 st, b = call("GET", f"/robots/{NXT}/environments")
 check("a placing robot's listing carries the step the host service is at (phase, try n of m): Mission Control shows it",
@@ -194,6 +195,7 @@ check("... and the robot's brief has it beside the environment's state", brief["
 say_up(NXT, "mujoco")
 st, b = call("GET", f"/robots/{NXT}/environments")
 check("a robot that is up shows no progress (the host service's last step is not news)", "progress" not in b["environments"][0], b["environments"][0])
+check("`placing` is read from the service each time, not from the cache: up again, it is not placing at once", envs.placing(NXT) is False)
 say_up(NXT, "mujoco", "placing")
 HOST["rows"][(NXT, "mujoco")]["up"] = False
 HOST["rows"][(NXT, "mujoco")].pop("gate"), HOST["rows"][(NXT, "mujoco")].pop("referee")

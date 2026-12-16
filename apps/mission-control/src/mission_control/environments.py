@@ -186,6 +186,13 @@ class Environments:
             out.append(row)
         return out
 
+    def placing(self, robot: str) -> bool:
+        """Whether the host service is restarting the chosen environment's simulator for a placement now, read from the service and not from the cache:
+        the robot's gate is away on purpose and comes back. False when the service does not answer."""
+        env = self.chosen(robot)
+        entry = self.entry(robot, env) if env else None
+        return entry is not None and self._state(entry, self._read(entry.host, fresh=True))[0] == "placing"
+
     def addresses(self, robot: str) -> dict | None:
         """The chosen environment's addresses as the host service gives them (`gate`, `referee`, `truth`, `sockets`), None when it is not up. A placing
         one is up still: the service answers `up: false` while it restarts the simulator, and the robot's gate and referee are where they were."""

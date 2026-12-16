@@ -283,10 +283,13 @@ class LegoWatcher:
 
     GAP_S = {"obstacle_stop": 10.0, "deadman_stop": 10.0, "link_lost": 10.0}
 
-    def __init__(self, program: "Program | str | Callable | None" = None):
+    def __init__(self, program: "Program | str | Callable | None" = None, placing: Callable[[], bool] | None = None):
         """`program` is the gate program the words come from: a `Program`, its name, or a function that gives it (or None) when asked, which is how the
-        adapter's watcher follows the gate's own `hello`. None until a gate has said: only the battery's rule runs before then, in the generic words."""
+        adapter's watcher follows the gate's own `hello`. None until a gate has said: only the battery's rule runs before then, in the generic words.
+        `placing` says whether the host service is restarting the simulator for a placement: the gate is away on purpose for 2 to 8 s (measured, 12
+        placements on this machine unloaded), longer than the two seconds a link may be silent, so that loss is no `link_lost`."""
         self._program = program
+        self._placing = placing
         self._last: dict = {}
         self._flags = {"obstacle_stop": False, "deadman_stop": False}
         self.battery_rule = BatteryRule("lego", "; the brick will stop driving soon")      # the one rule every robot gets (battery.py); the runtime reads its view
@@ -309,7 +312,7 @@ class LegoWatcher:
             return self.battery_rule.update(status, now) if status is not None else []
         self.battery_rule.module = p.module
         out = []
-        if self._was_online and not online:
+        if self._was_online and not online and not (self._placing is not None and self._placing()):
             out += self._raise("link_lost", "major", p.module, p.link_lost, now)
         self._was_online = online
         if status is None:
@@ -507,7 +510,7 @@ class LegoAdapter:
         return self._gate
 
     def make_watcher(self) -> LegoWatcher:
-        return LegoWatcher(lambda: self.program)
+        return LegoWatcher(lambda: self.program, None if self._env is None else (lambda: self._env.placing(self._robot)))
 
     def make_navigator(self, gate, clock=time.monotonic) -> NavigatorClient:
         """The navigator API of RFC-0014 §3.7 over TCP to outpost-runner referee, as the duck's: the same client, since the server in front of the

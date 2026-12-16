@@ -251,7 +251,14 @@ second (59 with the grid layer off); Playwright polls on animation frames, so it
 (19,200 before, 5 after). The pages job passed 3 of 3 on the branch, main's run 49697394208 passed
 every job, and 459af395 is deployed. Seen on the way and open: `sim-nxt` failed once on a GitHub
 runner (branch run 49694444783) with a `link_lost` alarm instead of the obstacle stop, the load
-stall already in this list, its first sighting on a runner.
+stall already in this list, its first sighting on a runner. **Cause found (2026-12-16), and not
+load:** the suite's own `place` (the host service restarts the simulator) takes the gate away for
+1.5 to 6.4 s (30 placements, no load: 7 took 3.8 s or more, which is when Mission Control, silent for
+`online_after_s` = 2 s, went offline); a major `link_lost` in the last 60 s outranked the minor
+obstacle stop on the robot's `alarms.worst` (12 placements before the fix: 2 raised it; the
+same 30 after: 0). Mission Control's watcher no longer raises `link_lost` while the host service
+says `placing` (`Environments.placing`, `LegoWatcher(placing=)`); a loss with no placement is raised
+as before. The `link_lost` of the W7 line above (2 of 8 at load) may be the same, not checked.
 
 **Two more Gate C findings (2026-12-15):** the Makefile wrote test logs and status files to fixed
 paths under `/tmp` (check-boundaries, test-gate, test-integration, the Observatory image test):
