@@ -113,7 +113,7 @@ are written from their SDKs' docs and have **not been run against a camera**; th
 first are marked `CHECK` in `drivers/oak_device.py` and `drivers/realsense_device.py`.
 
 The viewer page's test needs a browser and runs apart: `make test-viewer-pages` (the Observatory's
-Playwright; not in `ci-fast` or `ci` yet).
+Playwright; in `ci` and its pages job, not in `ci-fast`).
 
 ## Layout
 

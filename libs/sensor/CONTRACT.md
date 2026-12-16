@@ -7,7 +7,9 @@ below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. **V7 added,
 `detections` kind (a stream, two channels, the model named by its checksum; "Detections" below), and
 `refused` in `streams.list`. Not built here: TLS and a token
 (ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot, a recording
-as a run in the run store (V5b).
+as a run in the run store (V5b), and the navigator's face (seam 7: `camera.info`, `camera.detect`,
+ADR-0042 decision 4): the reader serves none of it, and a `DetectionSet` has no mapping yet to
+`camera.detect`'s records (in a simulator the face is `outpost_runner.camera`).
 
 ## The loopback rule and ports
 
