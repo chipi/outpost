@@ -152,14 +152,18 @@ export function mount(root, { source, controls } = {}) {
   }
 
   // ---- panels
-  function panelShell(topic, title) {
-    const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic }, el('h3', { text: title }));
-    panelsEl.append(sec);
+  // panels are made when a channel's first message arrives, and which arrives first changes from one session to the next: the rank keeps the
+  // layout the same every time (depth, colour, the cloud), panels of one rank in the order they came
+  const RANK = { depth: 0, colour: 1, points: 2 };
+  function panelShell(topic, title, kind) {
+    const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, el('h3', { text: title }));
+    const after = [...panelsEl.children].find((s) => +s.dataset.rank > RANK[kind]);
+    panelsEl.insertBefore(sec, after || null);
     return sec;
   }
 
   function depthPanelFor(topic) {
-    const sec = panelShell(topic, `Depth ${topic}`);
+    const sec = panelShell(topic, `Depth ${topic}`, 'depth');
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Depth image from ${topic}` });
     const readout = el('output', { class: 'vw-readout', text: ' ' });
     const near = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.near, id: idPrefix + 'near-' + panels.size });
@@ -246,7 +250,7 @@ export function mount(root, { source, controls } = {}) {
   }
 
   function colourPanelFor(topic) {
-    const sec = panelShell(topic, `Colour ${topic}`);
+    const sec = panelShell(topic, `Colour ${topic}`, 'colour');
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Colour image from ${topic}` });
     const stage = el('div', { class: 'vw-stage' }, canvas);
     sec.append(stage);
@@ -365,7 +369,7 @@ export function mount(root, { source, controls } = {}) {
     const THREE = await import('three');
     const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
     if (destroyed) return;
-    const sec = panelShell('points', 'Point cloud (from depth and the calibration)');
+    const sec = panelShell('points', 'Point cloud (from depth and the calibration)', 'points');
     const wrap = el('div', { class: 'vw-stage vw-cloud' });
     sec.append(wrap);
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: false });

@@ -62,7 +62,10 @@ const replay = mount(element, { source: recorded('recordings/cam-20261216T101500
 Panels are made from what the source advertises, never from a maker's or a model's name (RFC-0046
 section 3.4a). A channel's schema (the `FileDescriptorSet` in its advertisement, decoded with
 protobufjs reflection, so no Foxglove message has a decoder written by hand) and an image's
-`encoding` decide the panel.
+`encoding` decide the panel. A panel is made when its channel's first message arrives, but the
+layout is the same every time: depth panels, then colour panels, then the point cloud, panels of
+one kind in the order they came (`test_viewer_page.py` starts the colour stream before the depth
+to check it).
 
 | Channel | Panel |
 | --- | --- |

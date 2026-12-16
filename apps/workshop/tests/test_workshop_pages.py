@@ -353,8 +353,10 @@ def learn_before_after(page):
     px = page.evaluate("(() => { const c = document.querySelector('.vw-held-stage canvas'); const g = c.getContext('2d'); return [c.width, c.height, g.getImageData(40, 30, 1, 1).data[3], g.getImageData(10, 10, 1, 1).data[3]]; })()")
     check("the held frame has the depth's pixels: a reading where the wall is, none in the hole", px == [64, 48, 255, 0], px)
     check("the note is shown with the held comparison", "before the noise change" in page.inner_text("#held-note"), page.inner_text("#held-note"))
-    page.evaluate("(() => { const i = document.querySelector('.vw-range input'); i.value = 1500; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
-    page.wait_for_function("window.viewer.counters.heldUploads >= 2", timeout=15000)
+    # the depth panel's own range: the detections confidence control is a .vw-range too, and a bare '.vw-range input' took whichever panel came
+    # first (it timed out once, 2026-12-16); the range redraws the held frame in its input handler, so no wait beyond a moment is needed
+    page.evaluate("(() => { const i = document.querySelector('.vw-range:not(.vw-det) input'); i.value = 1500; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    page.wait_for_function("window.viewer.counters.heldUploads === 2", timeout=5000)
     check("a change of the colour range draws the held frame once more, not once a live frame", page.evaluate("window.viewer.counters.heldUploads") == 2)
     page.fill("#vw-region-x0", "28"); page.fill("#vw-region-y0", "8"); page.fill("#vw-region-x1", "60"); page.fill("#vw-region-y1", "44")
     page.click("text=Set region")

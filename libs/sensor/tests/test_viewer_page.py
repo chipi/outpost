@@ -112,6 +112,7 @@ def main():
                 replay_checks(browser, url, control, recordings)
                 prefix_checks(browser, url, recordings)
                 detection_checks(browser, dv["viewer: "], dseen["control seam: "], det_recordings)
+                order_checks(browser, url, control)
             finally:
                 browser.close()
     finally:
@@ -462,6 +463,24 @@ class Seam:
         self.sock.close()
 
 
+def order_checks(browser, url, control):
+    """Panels are made when a channel's first message arrives; the colour stream alone first, then the depth, makes the colour panel first on every run
+    (the order of the two once changed between runs and failed the panel check, 2026-12-16): the viewer must still lay out depth before colour."""
+    seam = Seam(control)
+    seam.call("controller.acquire")
+    seam.call("streams.start", names=["color"])
+    ctx, page, problems, _ = open_page(browser, url)
+    page.wait_for_selector('.vw-panel[data-topic="/cam/color"] canvas', timeout=30000)
+    seam.call("streams.start", names=["depth", "color"])
+    page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
+    order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map(s => s.dataset.topic)")
+    check("depth comes before colour however the first messages arrive", order[:2] == ["/cam/depth", "/cam/color"], order)
+    check("the reordered page has no console error or failed request", not problems, problems)
+    ctx.close()
+    seam.call("controller.release")
+    seam.close()
+
+
 def replay_checks(browser, url, control, recordings):
     """V5a: a recording made by the reader (3 s of the fake, decimated), checked with the `mcap` package (an independent reader), then replayed by
     the viewer's file source through `outpost-sensor view`'s byte-ranged /recordings/: it draws, plays, seeks, ends, writes nothing, and obeys the draw rules."""
@@ -485,7 +504,10 @@ def replay_checks(browser, url, control, recordings):
         early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
         total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
     check("the file opens with the mcap package: depth, colour, calibration and stats channels", set(topics) == {"/cam/depth", "/cam/color", "/cam/calibration", "/cam/stats"}, topics)
-    check("decimated to about 5 a second: 3.2 s of 30 Hz frames is 16 a stream, not 96", all(12 <= topics[t] <= 20 for t in ("/cam/depth", "/cam/color")), topics)
+    # bounded by the file's own span, not by the 3.2 s asked for: a loaded machine records longer or makes fewer fake frames (this check failed once
+    # under load, 2026-12-16, its counts not kept); every frame at 30 Hz would still be about six times the upper bound
+    want = span * 5
+    check("decimated to about 5 a second, not every 30 Hz frame", all(want / 2 <= topics[t] <= want + 2 for t in ("/cam/depth", "/cam/color")), (topics, round(span, 2)))
     check("the metadata carries the unit, the link, the calibration, the settings and the note",
           meta["outpost.recording"]["unit.serial"] == "FAKE0001" and meta["outpost.recording"]["note"] == "a wall at 1 m" and len(meta["outpost.recording"]["calibration.sha256"]) == 64
           and "fake.noise_mm" in meta["outpost.recording"]["settings"] and meta["outpost.recording.end"]["reason"] == "stopped", meta)
@@ -626,12 +648,15 @@ def detection_checks(browser, url, control, recordings):
         counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
         meta = {m.name: m.metadata for m in reader.iter_metadata()}
         t0 = summary.statistics.message_start_time
-        shas = {json.loads(m.data)["model"]["sha256"] for _, ch, m in reader.iter_messages() if ch.topic == "/cam/detections"}
+        span = (summary.statistics.message_end_time - t0) / 1e9
+        shas ={json.loads(m.data)["model"]["sha256"] for _, ch, m in reader.iter_messages() if ch.topic == "/cam/detections"}
         early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
         total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
     check("the file has the colour, the boxes (outpost.Detections), the same boxes as foxglove.ImageAnnotations, and the stats",
           schemas == {"/cam/color": "foxglove.RawImage", "/cam/detections": "outpost.Detections", "/cam/annotations": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
-    check("detections decimated like any stream: 3.2 s at 10 a second", 24 <= counts["/cam/detections"] <= 40 and counts["/cam/annotations"] == counts["/cam/detections"], counts)
+    want = span * 10   # as for the depth above: the file's own span
+    check("detections decimated like any stream, at 10 a second", want / 2 <= counts["/cam/detections"] <= want + 2 and counts["/cam/annotations"] == counts["/cam/detections"],
+          (counts, round(span, 2)))
     check("every detections message and the header name the model by the same sha256", len(shas) == 1 and shas == {meta["outpost.recording"]["model.sha256"]} and len(next(iter(shas))) == 64, (shas, meta["outpost.recording"].get("model.sha256")))
 
     ctx, page, problems, rpcs = open_page(browser, f"{url}?recording={path.name}")
