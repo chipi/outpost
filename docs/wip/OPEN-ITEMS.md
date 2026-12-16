@@ -257,9 +257,9 @@ stall already in this list, its first sighting on a runner.
 paths under `/tmp` (`/tmp/robotics-lab-test_*.log`, the Makefile's test-unit recipe), against the
 rule that temp files never go to `/tmp` (the X3's `/tmp` is a tmpfs with a fixed inode count) and
 racy when two checkouts run it at once; to be moved to `mktemp` like `run_tests`, after B2 lands (B2
-rewrites the Makefile's targets). And `test_body_duck_page` timed out once under load (load average
-above 20) and passed alone; not yet diagnosed; whether it shared the cause fixed in 459af395 (the
-map drawn per grid cell) is not checked.
+rewrites the Makefile's targets). And `test_body_duck_page` timed out once during a `ci-fast` under
+heavy load (the figure not recorded) and passed alone; not yet diagnosed; whether it shared the
+cause fixed in 459af395 (the map drawn per grid cell) is not checked.
 
 **Naming leftovers found on the way (for B2):** the registration entry-point group
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
