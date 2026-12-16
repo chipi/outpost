@@ -496,8 +496,8 @@ def detection_checks(page, base):
           page.locator("#viewer .vw-overlay").count() == 1 and sha[:12] in page.inner_text("#viewer .vw-det-summary") and page.locator("#viewer .vw-det input").count() == 1)
     page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='detections.threshold'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "0.6")
     page.wait_for_function("document.querySelector('#control-status').textContent.includes('detections.threshold = 0.6')", timeout=15000)
-    page.wait_for_function("window.viewer.debug.overlay && window.viewer.debug.overlay.threshold === 0.6", timeout=15000)
-    check("Detection: the device's threshold set from the page reaches the device and the boxes carry it; the viewer's own floor is a different control",
+    page.wait_for_function("window.viewer.debug.overlay && window.viewer.debug.overlay.total === 1", timeout=15000)
+    check("Detection: the device's threshold set from the page reaches the device and it sends only the boxes above it; the viewer's own floor is a different control",
           {s["name"]: s["value"] for s in rpc(base, "device.settings")}["detections.threshold"] == 0.6 and page.evaluate("window.viewer.debug.overlay.shown") == 1
           and page.evaluate("window.viewer.debug.overlay.min") == 0)
     page.click("#release")

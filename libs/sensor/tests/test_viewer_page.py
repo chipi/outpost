@@ -591,16 +591,16 @@ def detection_checks(browser, url, control, recordings):
     check("the overlay is one canvas on the colour panel and the depth panel has none",
           page.locator('[data-topic="/cam/color"] canvas.vw-overlay').count() == 1 and page.locator('[data-topic="/cam/depth"] .vw-overlay').count() == 0)
     check("the confidence control is there, from the advertised channel, and it is a range from 0 to 1", page.get_attribute(".vw-det input", "max") == "1" and page.get_attribute(".vw-det input", "step") == "0.05")
-    check("detections and annotations are not 'not drawn' notes: the page draws the first and leaves the second to other viewers", page.locator(".vw-notes li").count() == 0,
+    check("the detections channel (foxglove.ImageAnnotations) is drawn by the page, not left as a 'not drawn' note", page.locator(".vw-notes li").count() == 0,
           page.inner_text(".vw-notes"))
     ov = page.evaluate("window.viewer.debug.overlay")
-    check("three boxes arrived, all shown at a floor of 0, from a device threshold of 0.25", (ov["total"], ov["shown"], ov["min"], ov["threshold"]) == (3, 3, 0, 0.25), ov)
+    check("three boxes arrived, all shown at a floor of 0, and the model's sha256 is the channel's metadata", (ov["total"], ov["shown"], ov["min"]) == (3, 3, 0) and len(ov["sha256"] or "") == 64, ov)
     pixels = page.evaluate("""() => { const c = document.querySelector('.vw-overlay'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { n, w: c.width, h: c.height }; }""")
     check("the overlay has pixels of the boxes and is at the display's size, not the image's 64 x 48", 100 < pixels["n"] < pixels["w"] * pixels["h"] / 2 and pixels["w"] > 64, pixels)
     texts = page.evaluate("window.__texts.slice(0, 3)")
     check("each box's label is its class and confidence, and its distance where depth has a reading",
-          texts[0].startswith("block 9") and texts[0].endswith(" m") and "1.00 m" in texts[0] and texts[1] == "disc 55%" and texts[2].startswith("block 30%"), texts)
+          texts[0].startswith("block 0.9") and texts[0].endswith(" \u00b7 1.00 m") and texts[1] == "disc 0.55" and texts[2].startswith("block 0.30"), texts)
     summary, sha_title = page.inner_text(".vw-det-summary"), page.get_attribute(".vw-det-summary", "title")
     check("the model is named by its checksum on the page, the full one on demand", "fake-detector" in summary and sha_title.startswith("model sha256 ") and len(sha_title.split()[-1]) == 64
           and sha_title.split()[-1][:12] in summary, (summary, sha_title))
@@ -629,12 +629,12 @@ def detection_checks(browser, url, control, recordings):
     check("its readout follows", page.inner_text(".vw-det output") == "0.60" and page.inner_text(".vw-det-summary").startswith("1 of 3 boxes shown"), page.inner_text(".vw-det-summary"))
     time.sleep(0.6)
     ov = page.evaluate("window.viewer.debug.overlay")
-    check("later messages are drawn at the page's floor, and the device's own threshold is still 0.25", (ov["shown"], ov["min"], ov["threshold"]) == (1, 0.6, 0.25), ov)
+    check("later messages are drawn at the page's floor", (ov["shown"], ov["min"]) == (1, 0.6), ov)
     check("the page asked the device for nothing: no settings request, no controller", not any("settings" in (x or "") or "acquire" in (x or "") for x in rpcs), rpcs)
     check("no page error, console error, failed or 4xx request", not problems, problems)
     ctx.close()
 
-    # ---- a recording keeps the boxes, the annotations and the model, and the viewer replays them
+    # ---- a recording keeps the boxes and the model (in the channel's metadata and the header), and the viewer replays them
     seam = Seam(control)
     seam.call("controller.acquire")
     seam.call("record.start", streams=["color", "detections"], note="boxes", decimate_hz=10)
@@ -650,15 +650,15 @@ def detection_checks(browser, url, control, recordings):
         meta = {m.name: m.metadata for m in reader.iter_metadata()}
         t0 = summary.statistics.message_start_time
         span = (summary.statistics.message_end_time - t0) / 1e9
-        shas ={json.loads(m.data)["model"]["sha256"] for _, ch, m in reader.iter_messages() if ch.topic == "/cam/detections"}
+        shas = {c.metadata["model.sha256"] for c in summary.channels.values() if c.topic == "/cam/detections"}
         early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
         total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
-    check("the file has the colour, the boxes (outpost.Detections), the same boxes as foxglove.ImageAnnotations, and the stats",
-          schemas == {"/cam/color": "foxglove.RawImage", "/cam/detections": "outpost.Detections", "/cam/annotations": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
+    check("the file has the colour, the boxes as foxglove.ImageAnnotations on /cam/detections, and the stats: no outpost.Detections and no /cam/annotations",
+          schemas == {"/cam/color": "foxglove.RawImage", "/cam/detections": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
     want = span * 10   # as for the depth above: the file's own span
-    check("detections decimated like any stream, at 10 a second", want / 2 <= counts["/cam/detections"] <= want + 2 and counts["/cam/annotations"] == counts["/cam/detections"],
+    check("detections decimated like any stream, at 10 a second", want / 2 <= counts["/cam/detections"] <= want + 2,
           (counts, round(span, 2)))
-    check("every detections message and the header name the model by the same sha256", len(shas) == 1 and shas == {meta["outpost.recording"]["model.sha256"]} and len(next(iter(shas))) == 64, (shas, meta["outpost.recording"].get("model.sha256")))
+    check("the detections channel's metadata and the header name the model by the same sha256", len(shas) == 1 and shas == {meta["outpost.recording"]["model.sha256"]} and len(next(iter(shas))) == 64, (shas, meta["outpost.recording"].get("model.sha256")))
 
     ctx, page, problems, rpcs = open_page(browser, f"{url}?recording={path.name}")
     page.wait_for_function("window.viewer && window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
@@ -671,7 +671,7 @@ def detection_checks(browser, url, control, recordings):
     # the counters and the canvas calls in one evaluate, as in replay_checks; and latest wins may replace boxes as it replaces images, so how many
     # sets are drawn depends on the machine (7 under load once, 2026-12-16, against a "more than 10" this check had): each drawn set once is the rule
     c, calls = page.evaluate("[{ ...window.viewer.counters }, { ...window.__calls }]")
-    check("played to the end: every message arrived once (the annotations are received and not decoded), the boxes drawn once each, and nothing failed to decode",
+    check("played to the end: every message arrived once, the boxes drawn once each, and nothing failed to decode",
           c["received"] == total and c["detections"] >= 1 and c["overlayDraws"] == c["detections"] and c["decodeErrors"] == 0, (c, total))
     check("a replay's draw rules hold: one upload per image, one stroke per box, no fillRect", calls["putImageData"] == c["colorUploads"] and calls["fillRect"] == 0 and calls["strokeRect"] == c["overlayBoxes"], (calls, c))
     page.evaluate("window.viewer.player.seek(0)")

@@ -13,7 +13,7 @@ from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, chec
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
 from outpost_sensor.stats import StreamStats, region_stats
-from outpost_sensor.stream import BrowserFace
+from outpost_sensor.stream import BrowserFace, model_metadata
 from outpost_sensor.vocabulary import validate_capabilities
 
 log = logging.getLogger("outpost_sensor")
@@ -61,7 +61,7 @@ class Reader:
             validate_settings(self.settings, kinds)
             if "detections" in kinds and self.capabilities.get("compute.inference") is not True:
                 raise ValueError("the device offers a detections stream and does not declare compute.inference")
-            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host)
+            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host, model_metadata(self.capabilities))
             self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
             self._defaults = {s.name: s.value for s in self.settings}  # what the device had at open: a controller's changes revert to it
             self._changed: set[str] = set()
@@ -212,6 +212,8 @@ class Reader:
             if isinstance(frame, DetectionSet):
                 try:
                     check_detection_set(frame)
+                    if frame.model_sha256 != self.capabilities.get("model.sha256"):  # the channel's metadata names the declared model: another's boxes never go out under it
+                        raise ValueError(f"detections #{frame.sequence} name the model {frame.model_sha256}, and the device declares model.sha256 {self.capabilities.get('model.sha256')!r}")
                 except ValueError as e:  # nothing unnamed is published or recorded; the reason is kept for streams.list
                     if frame.stream not in self.refused:
                         log.error("detections stream %s refused: %s", frame.stream, e)

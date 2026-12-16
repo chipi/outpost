@@ -185,3 +185,41 @@ def decode_raw_image(buf: bytes) -> dict:
         "step": out[5],
         "data": out[6],
     }
+
+
+def _fields(buf: bytes) -> list[tuple[int, int | bytes]]:
+    """(field number, value) of each field of a protobuf message: a varint as an int, any other wire type as its bytes."""
+    out, i = [], 0
+    while i < len(buf):
+        key, i = _varint(buf, i)
+        field, wire = key >> 3, key & 7
+        if wire == 0:
+            value, i = _varint(buf, i)
+        elif wire == 1:
+            value, i = buf[i : i + 8], i + 8
+        elif wire == 5:
+            value, i = buf[i : i + 4], i + 4
+        elif wire == 2:
+            n, i = _varint(buf, i)
+            value, i = buf[i : i + n], i + n
+        else:
+            raise ValueError(f"wire type {wire}")
+        out.append((field, value))
+    return out
+
+
+def decode_image_annotations(buf: bytes) -> dict:
+    """foxglove.ImageAnnotations' protobuf, the fields the tests read: points 2 (each: points 3, of Point2 x 1 and y 2, doubles) and texts 3 (each: position 2,
+    text 3). -> {"boxes": [[(x, y), ...]], "texts": [str]}"""
+    boxes, texts = [], []
+    for field, value in _fields(buf):
+        if field == 2:
+            boxes.append([_point(p) for g, p in _fields(value) if g == 3])
+        elif field == 3:
+            texts.extend(t.decode() for g, t in _fields(value) if g == 3)
+    return {"boxes": boxes, "texts": texts}
+
+
+def _point(buf: bytes) -> tuple[float, float]:
+    xy = {f: struct.unpack("<d", v)[0] for f, v in _fields(buf)}  # a coordinate of 0 is not on the wire
+    return xy.get(1, 0.0), xy.get(2, 0.0)

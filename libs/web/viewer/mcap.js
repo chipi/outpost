@@ -39,7 +39,8 @@ function httpReadable(url, signal) {
 }
 
 // openMcap(url, { signal }) -> { channels, chunks, metadata, startNs, endNs, durationMs, chunk(i) }
-//   channels: the advertisement the live source gives (id, topic, encoding, schemaName, schemaEncoding, schema as base64), so makeDecoder reads both
+//   channels: the advertisement the live source gives (id, topic, encoding, schemaName, schemaEncoding, schema as base64, metadata: the channel's own, the model's
+//     sha256 on a detections channel), so makeDecoder reads both
 //   chunks: [{ startMs, endMs }] in time order; chunk(i) -> Promise<[{ channelId, ms, t, data }]> in time order
 export async function openMcap(url, { signal } = {}) {
   const { McapIndexedReader } = await loadLib();
@@ -52,7 +53,7 @@ export async function openMcap(url, { signal } = {}) {
   }
   const channels = [...reader.channelsById.values()].map((c) => {
     const s = reader.schemasById.get(c.schemaId);
-    return { id: c.id, topic: c.topic, encoding: c.messageEncoding, schemaName: s ? s.name : '', schemaEncoding: s ? s.encoding : '', schema: s ? base64(s.data) : '' };
+    return { id: c.id, topic: c.topic, encoding: c.messageEncoding, schemaName: s ? s.name : '', schemaEncoding: s ? s.encoding : '', schema: s ? base64(s.data) : '', metadata: Object.fromEntries(c.metadata) };
   });
   const startNs = reader.statistics ? reader.statistics.messageStartTime : 0n, endNs = reader.statistics ? reader.statistics.messageEndTime : 0n;
   const ms = (ns) => Number(ns - startNs) / 1e6;

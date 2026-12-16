@@ -18,9 +18,9 @@ from outpost_sensor.conformance import check_device
 from outpost_sensor.device import Box, DetectionSet, check_detection_set
 from outpost_sensor.drivers import oak_models
 from outpost_sensor.drivers.fake import MODEL_FILE, MODEL_NAME, MODEL_SHA256, FakeDevice, FakeDriver
-from outpost_sensor.stream import DETECTIONS_SCHEMA
+from outpost_sensor.stream import label_text
 
-from helpers import FoxgloveClient, Rpc, free_reader
+from helpers import FoxgloveClient, Rpc, decode_image_annotations, free_reader
 
 FILE_SHA256 = "982053e097bb98f8e1db50f5e908bb0bf80cc8b0ef037b2b14c5b4132fa30e28"  # sha256sum drivers/fake_model.bin; a change to the file must change this line
 
@@ -132,40 +132,42 @@ class ReaderCase(unittest.TestCase):
 
 
 class TestTheChannels(ReaderCase):
-    def test_the_json_channel_and_the_annotations_channel(self):
+    def test_the_detections_channel_is_foxglove_image_annotations_and_names_its_model_in_its_metadata(self):
         self.build(noise_mm=0.0, wall_mm=1000)
         rpc, ws = self.rpc(), FoxgloveClient(self.reader.ws_port)
         self.clients.append(ws)
-        ws.subscribe("/cam/detections", "/cam/annotations", "/cam/color")
+        ws.subscribe("/cam/detections", "/cam/color")
         by_topic = {c["topic"]: c for c in ws.channels.values()}
-        self.assertEqual((by_topic["/cam/detections"]["encoding"], by_topic["/cam/annotations"]["schemaName"]), ("json", "foxglove.ImageAnnotations"))
-        self.assertEqual(json.loads(by_topic["/cam/detections"]["schema"]), DETECTIONS_SCHEMA)
-        self.assertEqual(DETECTIONS_SCHEMA["title"], "outpost.Detections")
+        self.assertEqual((by_topic["/cam/detections"]["encoding"], by_topic["/cam/detections"]["schemaName"]), ("protobuf", "foxglove.ImageAnnotations"))
+        self.assertEqual(by_topic["/cam/detections"]["metadata"], {"model.sha256": MODEL_SHA256, "model.name": MODEL_NAME})
+        self.assertNotIn("/cam/annotations", by_topic)
+        self.assertFalse([c for c in by_topic.values() if c.get("schemaName") == "outpost.Detections"])
         rpc.call("controller.acquire")
         rpc.call("streams.start", names=["color", "detections"])
-        got = {"/cam/detections": [], "/cam/annotations": [], "/cam/color": []}
+        got = {"/cam/detections": [], "/cam/color": []}
         deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and min(len(got["/cam/detections"]), len(got["/cam/annotations"])) < 8:
+        while time.monotonic() < deadline and len(got["/cam/detections"]) < 8:
             kind, *rest = ws.next(2.0)
             if kind == "data":
                 got[rest[0]].append(rest[2])
         self.assertGreaterEqual(len(got["/cam/detections"]), 8)
-        self.assertGreaterEqual(len(got["/cam/annotations"]), 8)
         for payload in got["/cam/detections"]:
-            m = json.loads(payload)
-            self.assertEqual(set(m), {"sensor", "timestamp_ns", "image", "boxes", "model", "threshold"})
-            self.assertEqual(m["model"], {"sha256": MODEL_SHA256, "name": MODEL_NAME})
-            self.assertEqual(m["threshold"], 0.25)
-            seq = m["image"]["sequence"]
-            self.assertEqual(m["image"], {"stream": "color", "sequence": seq, "frame_id": "cam_color", "width": 64, "height": 48})
-            self.assertEqual(m["timestamp_ns"], int(seq * 1e9 / 30))
-            expected = self.reader.device.detections(seq)
-            self.assertEqual([(b["class"], b["confidence"], b["distance_m"]) for b in m["boxes"]], [(b.label, b.confidence, b.distance_m) for b in expected])
-            self.assertEqual([b["class"] for b in m["boxes"]], ["block", "disc", "block"])
-            self.assertTrue(all(set(b) == {"class", "confidence", "x", "y", "w", "h", "distance_m"} for b in m["boxes"]))
-            self.assertIsNone(m["boxes"][1]["distance_m"])
-            self.assertAlmostEqual(m["boxes"][0]["distance_m"], 1.0, places=3)
+            m = decode_image_annotations(payload)
+            self.assertEqual(len(m["boxes"]), 3)
+            self.assertTrue(all(len(box) == 4 for box in m["boxes"]))
+            self.assertEqual([t.split(" ")[0] for t in m["texts"]], ["block", "disc", "block"])
+            texts = {t.split(" ")[0]: t for t in m["texts"]}
+            self.assertRegex(texts["disc"], r"^disc \d\.\d\d$")  # the disc is in the depth hole: no distance in its label
+            self.assertRegex(texts["block"], r"^block \d\.\d\d \u00b7 1\.00 m$")
+            x0, y0 = m["boxes"][0][0]
+            self.assertTrue(0 <= x0 <= 64 and 0 <= y0 <= 48)  # in the image's pixels, 64 x 48
+            self.assertGreater(max(x for x, _ in m["boxes"][0]), 1.0)
         self.assertTrue(got["/cam/color"])
+
+    def test_a_label_carries_the_class_the_confidence_and_the_distance(self):
+        self.assertEqual(label_text("person", 0.87, 1.42), "person 0.87 \u00b7 1.42 m")
+        self.assertEqual(label_text("person", 0.875, None), "person 0.88")
+        self.assertEqual(label_text("traffic light", 1.0, 0.5), "traffic light 1.00 \u00b7 0.50 m")
 
     def test_a_set_that_does_not_name_its_model_is_never_published_and_the_reader_says_why(self):
         self.build(model_sha256=None)
@@ -240,9 +242,10 @@ class TestTheRecorderKeepsDetections(ReaderCase):
             for _, ch, m in reader.iter_messages():
                 msgs.setdefault(ch.topic, []).append(m.data)
             schemas = {c.topic: summary.schemas[c.schema_id].name for c in summary.channels.values()}
+            self.channel_meta = {c.topic: dict(c.metadata) for c in summary.channels.values()}
         return meta, msgs, schemas
 
-    def test_a_recording_has_the_boxes_the_annotations_and_the_model_in_every_message_and_the_header(self):
+    def test_a_recording_has_the_boxes_as_annotations_and_the_model_in_the_channel_and_the_header(self):
         self.build_with_folder()
         a = self.rpc()
         a.call("controller.acquire")
@@ -252,15 +255,15 @@ class TestTheRecorderKeepsDetections(ReaderCase):
         status = a.call("record.stop")["result"]
         (path,) = self.folder.glob("cam-*.mcap")
         meta, msgs, schemas = self.read(path)
-        self.assertEqual(set(msgs), {"/cam/color", "/cam/detections", "/cam/annotations", "/cam/stats"})
-        self.assertEqual((schemas["/cam/detections"], schemas["/cam/annotations"]), ("outpost.Detections", "foxglove.ImageAnnotations"))
+        self.assertEqual(set(msgs), {"/cam/color", "/cam/detections", "/cam/stats"})
+        self.assertEqual(schemas["/cam/detections"], "foxglove.ImageAnnotations")
+        self.assertNotIn("outpost.Detections", schemas.values())
         n = status["last"]["frames"]["detections"]
-        self.assertEqual((len(msgs["/cam/detections"]), len(msgs["/cam/annotations"])), (n, n))
+        self.assertEqual(len(msgs["/cam/detections"]), n)
         self.assertGreaterEqual(n, 10)
+        self.assertEqual(self.channel_meta["/cam/detections"], {"model.sha256": MODEL_SHA256, "model.name": MODEL_NAME})
         for data in msgs["/cam/detections"]:
-            m = json.loads(data)
-            self.assertEqual(m["model"], {"sha256": MODEL_SHA256, "name": MODEL_NAME})
-            self.assertEqual(m["image"]["stream"], "color")
+            self.assertEqual([t.split(" ")[0] for t in decode_image_annotations(data)["texts"]], ["block", "disc", "block"])
         head = meta["outpost.recording"]
         self.assertEqual((head["model.sha256"], head["model.name"]), (MODEL_SHA256, MODEL_NAME))
         self.assertEqual(json.loads(head["capabilities"])["model.sha256"], MODEL_SHA256)
@@ -288,8 +291,9 @@ class TestTheRecorderKeepsDetections(ReaderCase):
         self.assertTrue(wait_for(lambda: self.reader.latest_frame("detections") is not None))
         snap = a.call("snapshot", streams=["color", "detections"])["result"]
         meta, msgs, schemas = self.read(self.folder / snap["name"])
-        self.assertEqual({t: len(v) for t, v in msgs.items() if t != "/cam/stats"}, {"/cam/color": 1, "/cam/detections": 1, "/cam/annotations": 1})
-        self.assertEqual(json.loads(msgs["/cam/detections"][0])["model"]["sha256"], MODEL_SHA256)
+        self.assertEqual({t: len(v) for t, v in msgs.items() if t != "/cam/stats"}, {"/cam/color": 1, "/cam/detections": 1})
+        self.assertEqual(self.channel_meta["/cam/detections"]["model.sha256"], MODEL_SHA256)
+        self.assertEqual(meta["outpost.recording"]["model.sha256"], MODEL_SHA256)
 
     def test_a_recording_is_decimated_like_any_stream(self):
         self.build_with_folder()

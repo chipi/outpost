@@ -20,7 +20,7 @@ DRIVER_API = 1
 KINDS = ("depth_image", "image", "detections")  # a stream's kind: a 16-bit depth image in mm, a colour image, the boxes a model found in one
 # encoding -> (numpy dtype, channels); the frame's array is height x width (1 channel) or x channels
 ENCODINGS = {"16UC1": ("<u2", 1), "rgb8": ("u1", 3)}
-DETECTION_ENCODING = "json"  # a detections stream's messages are JSON (stream.DETECTIONS_SCHEMA), not an array
+DETECTION_ENCODING = "foxglove.ImageAnnotations"  # a detections stream's messages are the boxes and their labels, not an image array
 
 
 class DeviceError(Exception):
@@ -59,7 +59,7 @@ class StreamMode:
     width: int
     height: int
     fps: int
-    encoding: str  # "16UC1" (millimetres), "rgb8", or "json" for a detections stream
+    encoding: str  # "16UC1" (millimetres), "rgb8", or "foxglove.ImageAnnotations" for a detections stream
     image: str | None = None  # a detections stream: the image stream its boxes are in (width and height are that image's)
 
     def to_dict(self) -> dict:
@@ -88,8 +88,8 @@ class Box:
 
 @dataclass(frozen=True)
 class DetectionSet:
-    """What a model found in one image: the message of a detections stream, as `read` returns it beside `Frame`. A set that does not name its
-    model by checksum is refused (`check_detection_set`): AGENTS.md rule 7."""
+    """What a model found in one image, as `read` returns it beside `Frame`: the in-process shape the drivers hand the reader, which publishes it as
+    foxglove.ImageAnnotations (stream.py). A set that does not name its model by checksum is refused (`check_detection_set`): AGENTS.md rule 7."""
 
     stream: str
     sequence: int  # the device's own number for this message: a gap is a drop
