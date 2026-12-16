@@ -373,6 +373,13 @@ class Rules(Base):
         for path in ("/web/common.js", "/web/style.css", "/lib/tokens.css", "/lib/ui.css", "/lib/status.js", "/lib/brand.js", "/lib/fonts/fonts.css"):
             self.assertEqual(self.get(path)[0], 200, path)
 
+    def test_lib_serves_the_extensions_a_page_needs_and_not_the_readmes_and_licences_beside_them(self):
+        for path in ("/lib/vendor/npm/README.md", "/lib/vendor/npm/LICENSE-protobufjs.txt", "/lib/viewer/CONTRACT.md", "/lib/viewer/standalone.html", "/lib/fonts/OFL-Inter.txt"):
+            self.assertEqual(self.get(path)[0], 404, path)
+        for path in ("/lib/viewer/viewer.js", "/lib/viewer/viewer.css", "/lib/vendor/npm/protobufjs@7.5.4/ext/descriptor/+esm", "/lib/fonts/Inter-400-latin.woff2"):
+            self.assertEqual(self.get(path)[0], 200, path)
+        self.assertEqual(self.get("/lib/fonts/Inter-400-latin.woff2")[1]["Content-Type"], "font/woff2")
+
 
 class Imports(unittest.TestCase):
     def test_the_app_imports_only_the_standard_library_and_itself(self):

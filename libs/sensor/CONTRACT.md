@@ -20,8 +20,10 @@ required, `0` asks the system for a free one, and the chosen port is printed (`s
 
 JSON-RPC 2.0 over TCP, one JSON object per line ([RFC-0033](../../docs/rfc/RFC-0033-seams-and-standards.md)
 section 3.1). Errors follow section 3.2: `-32700` not JSON, `-32600` not a request (or params not an
-object), `-32601` no such method, `-32603` the method raised; `-32602` (standard) a param missing or
-of the wrong type; `-32000` a refusal the server means to make, its reason in `error.data.code`:
+object), `-32601` no such method, `-32603` the method raised (the message is only "internal error"
+and a reference, `error.data.ref`; the exception is in the reader's log under that reference),
+`-32602` (standard) a param missing or of the wrong type; `-32000` a refusal the server means to
+make, its reason in `error.data.code`:
 
 | `data.code` | When |
 | --- | --- |
@@ -61,7 +63,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `snapshot` | `{streams: [..]}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own (below) | yes |
 | `record.status` | none | `{recording, folder, folder_set, folder_exists, min_free_bytes, max_s, default_decimate_hz, last, fault, ...}`: what is recording now, and `last`, how the previous one ended | no |
 | `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |
-| `record.read` | `{name, offset?, length}` | `{name, size, offset, length, data}`: up to 4 MiB of one file of the recordings folder, `data` base64; `length: 0` asks the size. Read only, by name only (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`, no path) | no |
+| `record.read` | `{name, offset?, length}` | `{name, size, offset, length, data}`: up to 4 MiB of one file of the recordings folder, `data` base64; `length: 0` asks the size. Read only, by name only (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`, no path), and only a regular file of the folder: a symbolic link there is neither read nor listed, whatever it points at | no |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
@@ -445,7 +447,7 @@ the reader's own faces are, and anything else is refused with exit code 2. It re
 | --- | --- |
 | `/` | `libs/web/viewer/standalone.html` |
 | `/config.json` | `{ws, control}`: the reader's browser face, and whether a control address was given |
-| `/lib/...` | files of `libs/web`, an allowlist only: `tokens.css`, `ui.css`, `fonts/`, `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`. A file named `+esm` is served as JavaScript |
+| `/lib/...` | files of `libs/web`, an allowlist only: `tokens.css`, `ui.css`, `fonts/`, `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`; of those only the files a page loads (`.js`, `.mjs`, `.css`, `.json`, `.woff2`, `.woff`, `.png`, `.svg`, `.jpg`, `.webp`, and a file named `+esm`, served as JavaScript): the READMEs and licence texts beside them are `404` |
 | `POST /rpc` | only with `--control`: one JSON-RPC request object per POST, forwarded as one line to the control seam, its reply line returned |
 | `GET /recordings/<name>` | only with `--control` (V5a): a recording of the reader's, `Range: bytes=` answered `206` with `Content-Range` (`-N` for the last N bytes; `416` when it cannot be satisfied), the whole file without one, streamed a piece at a time (a reader that ends early or fails mid-way closes the connection short of its `Content-Length`). A request with no `id` to `/rpc` is `400` (a notification has no reply). Read through the seam's `record.read`, so `view` never opens a file; `<name>` is a recording's name and nothing else (`404` otherwise). `/?recording=<name>` replays one in the viewer's file source |
 

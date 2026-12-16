@@ -73,6 +73,16 @@ class ViewTest(unittest.TestCase):
         for path in ("/lib/brand.js", "/lib/../../sensor/pyproject.toml", "/lib/%2e%2e/%2e%2e/sensor/pyproject.toml", "/lib/viewer/../brand.js", "/etc/passwd", "/lib/vendor/renderers/CSS2DRenderer.js"):
             self.assertEqual(request(server, "GET", path)[0], 404, path)
 
+    def test_lib_serves_the_extensions_a_page_needs_and_not_the_readmes_and_licences_beside_them(self):
+        server = self.serve()
+        for path in ("/lib/vendor/npm/README.md", "/lib/vendor/npm/LICENSE-protobufjs.txt", "/lib/viewer/CONTRACT.md", "/lib/viewer/standalone.html"):
+            self.assertEqual(request(server, "GET", path)[0], 404, path)
+        for path in ("/lib/viewer/viewer.js", "/lib/viewer/viewer.css", "/lib/tokens.css", "/lib/vendor/npm/protobufjs@7.5.4/ext/descriptor/+esm"):
+            self.assertEqual(request(server, "GET", path)[0], 200, path)
+        fonts = sorted((view_module.WEB / "fonts").glob("*.woff2"))
+        self.assertTrue(fonts)
+        self.assertEqual(request(server, "GET", "/lib/fonts/" + fonts[0].name)[:2], (200, "font/woff2"))
+
     def test_config_says_where_the_reader_is(self):
         server = self.serve()
         cfg = json.loads(request(server, "GET", "/config.json")[2])

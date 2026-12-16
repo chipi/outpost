@@ -24,6 +24,8 @@ LIB = Path(__file__).resolve().parents[4] / "libs" / "web"
 # what /lib/ serves of libs/web: what the pages import and the viewer with what it imports (three.js, the decoder), no other app's files
 LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "motion.js", "viewer", "stage", "vendor/three.module.js", "vendor/three.core.js",
                "vendor/controls", "vendor/npm")
+# what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
+LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
 PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html"}
 MAX_BODY = 1 << 20
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
@@ -196,7 +198,8 @@ class Handler(BaseHTTPRequestHandler):
                 inside = target.relative_to(LIB.resolve()).as_posix()
             except ValueError:
                 inside = ""
-            if inside and any(inside == a or inside.startswith(a + "/") for a in LIB_ALLOWED) and target.is_file():
+            served = target.suffix in LIB_SUFFIXES or target.name == "+esm"  # a jsDelivr bundle has no extension (libs/web/vendor/npm/README.md)
+            if inside and served and any(inside == a or inside.startswith(a + "/") for a in LIB_ALLOWED) and target.is_file():
                 return self._file(target)
         raise api.ApiError(404, "not_found", f"no such route {self.path}")
 

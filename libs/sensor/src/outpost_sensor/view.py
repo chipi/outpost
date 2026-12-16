@@ -23,6 +23,9 @@ WEB = Path(__file__).resolve().parents[4] / "libs" / "web"
 # what /lib/ serves, relative to libs/web: the viewer's own files and what it imports, nothing else of libs/web
 LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "viewer", "stage", "vendor/three.module.js", "vendor/three.core.js", "vendor/controls", "vendor/npm")
 
+# what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
+LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
+
 # the read methods and the one view parameter (a region): the page never takes the controller
 RPC_ALLOWED = frozenset(
     {"hello", "devices.list", "device.identity", "device.capabilities", "device.settings", "device.link", "calibration.read", "streams.list", "stats.region"}
@@ -159,7 +162,8 @@ class _Handler(BaseHTTPRequestHandler):
                 inside = target.relative_to(WEB.resolve()).as_posix()
             except ValueError:
                 return self._send(404, b"not found", "text/plain")
-            if any(inside == a or inside.startswith(a + "/") for a in LIB_ALLOWED):
+            served = target.suffix in LIB_SUFFIXES or target.name == "+esm"  # a jsDelivr bundle has no extension (libs/web/vendor/npm/README.md)
+            if served and any(inside == a or inside.startswith(a + "/") for a in LIB_ALLOWED):
                 return self._file(target)
         self._send(404, b"not found", "text/plain")
 
