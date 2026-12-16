@@ -146,7 +146,9 @@ def checks(browser, base):
     kinds = get_json(base, "/kinds")
     units = get_json(base, "/units")
     sensors = get_json(base, "/sensors")
-    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == {"d435", "oak", "tof"}
+    # the repository's pages (copied into the scratch folder) and the test's own third page: a page added to sensors/ is no edit here
+    repo_pages = {p.name for p in (REPO / "sensors").iterdir() if (p / "sensor.json").is_file()}
+    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == repo_pages | {"tof"}
           and {u["label"] for u in units["units"]} == {"D435F-1", "OAK-1", "GHOST-1"}
           and next(k for k in kinds["kinds"] if k["kind"] == "depth_image")["maturity"]["live"]["value"] is True)
 

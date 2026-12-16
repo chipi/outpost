@@ -152,7 +152,7 @@ class Sensors(Base):
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.shutdown)
         with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/api/v1/sensors") as r:
-            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {"d435", "oak"})
+            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {"d435", "iphone15pro", "oak"})
 
 
 class Units(Base):

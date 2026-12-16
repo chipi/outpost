@@ -1,0 +1,113 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "iphone15pro",
+  "name": "Apple iPhone 15 Pro",
+  "maker": "Apple",
+  "provides": [
+    {
+      "kind": "depth_image",
+      "id": "lidar"
+    },
+    {
+      "kind": "image",
+      "id": "main"
+    },
+    {
+      "kind": "imu",
+      "id": "imu"
+    }
+  ],
+  "documents": [
+    {
+      "title": "iPhone 15 Pro - Tech Specs - Apple Support",
+      "kind": "product-page",
+      "url": "https://support.apple.com/en-us/111829",
+      "read_at": "2026-12-17",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "lidar_scanner": {
+      "value": true,
+      "unit": null,
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "LiDAR Scanner",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "main_camera_mp": {
+      "value": 48,
+      "unit": "MP",
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "48MP Main: 24 mm, ƒ/1.78 aperture, second‑generation sensor‑shift optical image stabilization, 100% Focus Pixels, support for super‑high‑resolution photos (24MP and 48MP)",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "ultra_wide_fov_deg": {
+      "value": 120,
+      "unit": "deg",
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "12MP Ultra Wide: 13 mm, ƒ/2.2 aperture and 120° field of view, 100% Focus Pixels",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "video_4k_fps": {
+      "value": [
+        24,
+        25,
+        30,
+        60
+      ],
+      "unit": "fps",
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "4K video recording at 24 fps, 25 fps, 30 fps, or 60 fps",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "gyro": {
+      "value": true,
+      "unit": null,
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "High dynamic range gyro",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "accelerometer": {
+      "value": true,
+      "unit": null,
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "High-g accelerometer",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "barometer": {
+      "value": true,
+      "unit": null,
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "Barometer",
+      "read_at": "2026-12-17",
+      "official": true
+    },
+    "usb_gbps": {
+      "value": 10,
+      "unit": "Gb/s",
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "USB 3 (up to 10Gb/s)",
+      "read_at": "2026-12-17",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {
+      "range_min_m": {
+        "value": null,
+        "evidence": [],
+        "why": "not set"
+      }
+    },
+    "driver": {}
+  }
+}

@@ -25,6 +25,7 @@ cameras' notes): the Intel vendor id is in none of the repository's documents, s
 | --- | --- |
 | `oak` | Luxonis OAK-D Lite (OAK-D-LITE-AF) |
 | `d435` | RealSense D435f |
+| `iphone15pro` | Apple iPhone 15 Pro: LiDAR depth, cameras, IMU (no driver yet) |
 
 ## History
 

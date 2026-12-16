@@ -33,7 +33,7 @@ class RealPages(unittest.TestCase):
             self.assertEqual(sp.load_sensor(SENSORS / sid / "sensor.json")["id"], sid)
 
     def test_catalog_of_the_folder(self):
-        self.assertEqual(set(sp.catalog(SENSORS)), {"oak", "d435"})
+        self.assertEqual(set(sp.catalog(SENSORS)), {"oak", "d435", "iphone15pro"})
 
     def test_every_fact_has_its_source(self):
         for raw in sp.catalog(SENSORS).values():
