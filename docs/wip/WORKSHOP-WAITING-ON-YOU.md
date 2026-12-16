@@ -10,8 +10,8 @@ Newest state first; an item leaves the list when it is answered. Last updated 20
 | --- | --- |
 | V1, the open sensor catalog | on main (`de61673e`); CI green |
 | V2, the sensor reader | on main (`de61673e`); CI green; the OAK and RealSense drivers not run on a camera |
-| BYO-2, the capability vocabulary and typed settings | on main (`066f570f`); its CI running when this was written |
-| V3, the viewer component and the standalone page | being built on `workshop-mvp` |
+| BYO-2, the capability vocabulary and typed settings | on main (`066f570f`); its own CI run was cancelled by later pushes; proven by the first green run on a later commit |
+| V3, the viewer component and the standalone page | on main (`87ab13fc`); its page test (`make test-viewer-pages`) passes locally, not in CI yet; drawn from a fake 64x48 camera only |
 | V4 to V7 (the Workshop app, local recordings, learning aids, detection) | next, in that order |
 
 Each step is gated locally (`make ci-fast`, or the targets that cover it) and pushed to main with
@@ -31,9 +31,18 @@ no pull request (the operator, 2026-12-16).
    uv run outpost-sensor serve --device oak --name oak1 --ws-port 8765 --control-port 8766 --start depth,color
    ```
 
-   Paste the output of `drivers` and `list`, and of `serve` if it fails. To see it: a
-   Foxglove-compatible viewer on `ws://localhost:8765` (Lichtblick for the Mac, or Foxglove's web
-   app); once V3 is on main, `outpost-sensor view` replaces that (its commands will be added here).
+   Then, in a second terminal, our own viewer page:
+
+   ```sh
+   cd ~/robotics-lab/libs/sensor
+   uv run outpost-sensor view --port 8080 --ws ws://127.0.0.1:8765 --control 127.0.0.1:8766
+   ```
+
+   and open <http://127.0.0.1:8080> in the browser: depth, colour, the point cloud, the stats and
+   the device header. Paste the output of `drivers` and `list`, of `serve` and `view` if they fail,
+   and a screenshot of the page. Ctrl-C stops each. A Foxglove-compatible viewer also works on
+   `ws://localhost:8765`, but our server speaks only the subprotocol `foxglove.sdk.v1`, so a client
+   offering only `foxglove.websocket.v1` is refused (not checked against Lichtblick).
 2. **The D435f, when the X3 is reachable again.** Its Python binding has no Mac build, so its first
    run is on the X3: plug it into the X3 and say so; the commands are the same with
    `--extra realsense` and `--device realsense`.
@@ -50,6 +59,15 @@ no pull request (the operator, 2026-12-16).
    dependency) or a small forwarder of our own. Not needed while everything runs on one machine.
 4. **The mockup's Viewer board**: show a "declared by this camera" panel (capabilities and
    settings from the declaration) in place of OAK-flavoured settings. Optional.
+
+## Decided while you were away (veto if you disagree)
+
+- **The page's protobuf decoder** (V3, 2026-12-16): protobufjs's single-file build cannot read the
+  schema the reader advertises (`fromDescriptor` lives in a separate CommonJS file). Taken instead:
+  protobufjs 7.5.4's own prebuilt ES-module build from jsDelivr, vendored unchanged under
+  `libs/web/vendor/npm/` with its licence and sha256s, loaded through an import map. No decoder code
+  of ours. The alternatives were a small converter of our own, wrapping the CommonJS file, or the
+  protocol's JSON encoding (a third more bytes for images).
 
 ## Answered (kept for the record)
 
