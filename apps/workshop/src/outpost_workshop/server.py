@@ -33,6 +33,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
+# a copy of libs/sensor net.py's `require_port` (and see seam.py: `require_loopback` and `parse_range` are copies too); integration makes one copy
+# (VIEWER-PLATFORM-PLAN step 7), and libs/sensor/tests/test_copies_agree.py holds them to the same answers
 def require_port(port) -> int:
     """There is no default port: the caller names one, or 0 for a free one."""
     if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:

@@ -6,6 +6,8 @@ import ipaddress
 LOOPBACK = "127.0.0.1"
 
 
+# `require_loopback` and `require_port` are copied in apps/workshop (seam.py, server.py), `parse_range` in view.py and seam.py: the Workshop imports nothing of
+# the repository, by design. Integration makes one copy (VIEWER-PLATFORM-PLAN step 7); libs/sensor/tests/test_copies_agree.py holds them to the same answers.
 def require_loopback(host: str) -> str:
     try:
         ok = ipaddress.ip_address(host).is_loopback

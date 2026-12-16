@@ -105,6 +105,8 @@ class ControlProxy:
             self._drop()
 
 
+# Copied in apps/workshop/src/outpost_workshop/seam.py (the Workshop imports nothing of the repository, by design); integration makes one copy
+# (VIEWER-PLATFORM-PLAN step 7). libs/sensor/tests/test_copies_agree.py runs a table of headers through both so they cannot drift.
 def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
     """(first, last) bytes, inclusive, of a single `Range: bytes=...`; None for no header (the whole file). ValueError when it cannot be
     satisfied. A header that is not a single byte range is ignored, as RFC 9110 lets a server do."""

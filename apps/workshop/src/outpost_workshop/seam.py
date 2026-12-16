@@ -32,6 +32,8 @@ class RangeNotSatisfiable(Exception):
         self.size = size
 
 
+# `require_loopback` and `parse_range` below, and `require_port` in server.py, are copies of libs/sensor's (net.py, view.py): this app imports nothing of the repository,
+# by design. Integration makes one copy (VIEWER-PLATFORM-PLAN step 7); libs/sensor/tests/test_copies_agree.py holds the copies to the same answers.
 def require_loopback(host: str) -> str:
     try:
         ok = ipaddress.ip_address(host).is_loopback
@@ -92,6 +94,7 @@ def ask(address, methods, timeout: float = 1.5) -> dict:
     return answers
 
 
+# a copy of libs/sensor view.py's `parse_range` (see the note above `require_loopback`)
 def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
     """(first, last) bytes, inclusive, of a single `Range: bytes=...`; None for no usable header (the whole file); ValueError when it cannot
     be satisfied."""
