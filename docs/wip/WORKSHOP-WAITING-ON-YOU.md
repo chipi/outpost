@@ -147,8 +147,17 @@ no pull request (the operator, 2026-12-16).
 - **C5, the dependencies taken without a veto line: approved.** `mcap` 1.6.0 and `numpy` 2.5.5
   (`libs/sensor/pyproject.toml`), and the vendored `@mcap/core` 2.4.0, `@foxglove/crc` 0.0.3 and
   `heap-js` 2.7.1 (`libs/web/vendor/npm/README.md`, with their licences and sha256s).
-- **C4, every path relative.** In progress: the robotics lab session does the other apps and
-  `libs/web` outside the viewer.
+- **C4, every path relative: done.** The Workshop and the viewer (`c43266cd`, `840ec441`), the
+  other apps and `libs/web` by the robotics lab session (`1af8548b`); `scripts/check_web_paths.py`
+  checks all of them in `make lint`.
+- **B13 and B14: go.** The viewer's live source uses Foxglove's own client,
+  `@foxglove/ws-protocol` 0.8.0, with `debug` 4.4.0, `eventemitter3` 5.0.1 and `ms` 2.1.3, all MIT
+  (`8b9b992c`); the OAK-1 calibration file is a committed test fixture (`faec3671`).
+- **The code pass's choices: approved.** The OAK's device detection threshold is 0.05 and the
+  setting filters above it on the host; a sensor page's links are `https://` only; the drivers
+  listed are the reader's; the standalone viewer's top bar is static markup.
+- **The documents pass's two proposals: confirmed.** RFC-0033 seams 22 to 24; the installation
+  keys `units` and `recordings` in VIEWER-PLATFORM-PLAN step 3.
 - **A4, "Re-record from the device" and the history.** It keeps the old firmware and calibration
   hash in the history entry's `by` text, because a history entry is fixed at `{at, where, by}`
   (RFC-0043 section 3.3); no field is added.

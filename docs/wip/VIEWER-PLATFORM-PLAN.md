@@ -435,7 +435,7 @@ Change:
    (the reader's entry, item 2), so they ride with it, added to `KEYS` additively. `units` is the
    units file's path and replaces `--units`; `recordings` is the one per-machine folder every
    program that writes sensor streams uses, and the reader's flag stays as an override. The
-   placement in this step is a proposal for the operator.
+   placement in this step was confirmed by the operator, 2026-12-16.
 
 Touches:
 

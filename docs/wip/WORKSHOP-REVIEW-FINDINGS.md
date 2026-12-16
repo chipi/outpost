@@ -39,19 +39,22 @@ date)`, `decided (operator, date)`.
 - B7 (R2-18): on shutdown a controller's settings may not be reverted. `fixed eed1508d`
 - B8 (R2-13 part): `allow_reuse_address` set on the shared class. `fixed 873d1c14`
 - B9 (R2-11): every threshold change rebuilds the OAK pipeline and reloads the model; a recording
-  sees the streams restart. `open` (document it, or filter the threshold on the host)
+  sees the streams restart. `fixed 470a7522`: the threshold
+  applied on the host over a device floor of 0.05; stereo confidence and median through the node's
+  config input; preset, extended disparity and subpixel still rebuild (`libs/sensor/CONTRACT.md`).
 - B10 (R2-12): after a partial stop, a device whose counter continues shows one false gap.
-  `open`
+  `fixed fe1c9947`
 - B11 (R2-13 part): `parse_range`, `require_loopback`, `require_port` copied in three places
-  (by design: the Workshop imports nothing). `open` (one shared copy at integration, or say so)
+  (by design: the Workshop imports nothing). `fixed 8913eec1`: each copy names the others; a
+  test runs them over the same inputs.
 - B12 (R2-15): a `-32603` error returns `repr(exc)`; `/lib/vendor/npm` serves README and LICENSE
   files; a sensor page's `url` is checked only as text; `record.read` follows symlinks inside
-  the recordings folder. `open`
+  the recordings folder. `fixed f118b999 dcb3c157 d9829deb a279e2ac`
 - B13 (R2-16): `foxglove.js` hand-builds the Foxglove WebSocket client where
   `@foxglove/ws-protocol` exists; the tests hand-build WebSocket framing and a varint decoder.
-  `open` (operator: a new vendored library needs a go)
+  `fixed 8b9b992c` (operator's go, 2026-12-16): `@foxglove/ws-protocol` 0.8.0 vendored.
 - B14 (R2-17): the OAK-1 fixture's hash is checked only on the X3 (the file is in
-  `/home/marko/cameras`). `open`
+  `/home/marko/cameras`). `fixed faec3671` (operator's go, 2026-12-16): a committed fixture.
 
 ## C. Decisions for the operator
 
@@ -64,6 +67,7 @@ date)`, `decided (operator, date)`.
   `open`: discussed after D and E
 - C4 (R3-20): every path relative. `decided (operator, 2026-12-16)`: every path relative;
   the robotics lab session does the other apps and `libs/web` outside the viewer
+  Built: `c43266cd`, `840ec441`; `scripts/check_web_paths.py` covers both folders.
 - C5 (R1-12): `mcap`, `@mcap/core`, `@foxglove/crc`, `heap-js`, `numpy` taken without a veto
   line. `decided (operator, 2026-12-16)`: approved
 - C6 (R1-15): the page decides better or worse with tolerances of its own. `open`
@@ -94,6 +98,7 @@ against the reader or a recording; every "Built" line says so.
   `camera.info`, `camera.detect`). The mapping is more than a rename: box fractions and
   `distance_m` become a robot-relative `x, y, radius, z0, z1, range_m`, which needs the camera's
   field of view and mount from the profile.
+  Code side `fixed 81b50b5b` (`libs/sensor/CONTRACT.md`).
 - D4 (R1-5): ADR-0042 decision 11 against the boundary table; no FORBIDDEN_MODULES row; no
   `check_test_stacks` row. `fixed 368e8f8c`: ADR-0042 Correction 11. Checked:
   `scripts/check_boundaries.py` gives `outpost_sensor` and `outpost_workshop` an empty set;
@@ -113,10 +118,11 @@ against the reader or a recording; every "Built" line says so.
 - D9 (R1-17): recordings: a per-reader flag, not a per-machine setting; no installation keys in
   the plan. `fixed 368e8f8c`: RFC-0042 section 3.5 says as built; the platform plan's step 3 gains
   item 9 (`units`, `recordings`). The plan had no step that adds installation keys; step 3 is the
-  first to touch `installation.py`, so the placement is a proposal.
+  first to touch `installation.py`, confirmed by the operator, 2026-12-16.
 - D10 (R1-18): the unit fixture's `stereo_baseline_m` under `calibration` with no evidence.
   **Needs the code pass** (`apps/workshop/tests/fixtures/units.json`, both units: the D435f's
   0.0500882 and the OAK's 0.07473, each `evidence: []`). The document side: none.
+  Code side `fixed 74f68aee`.
 - D11 (R1-20): "renders headless for bench reports" not built and not listed.
   `fixed 368e8f8c`: ADR-0042's Built line.
 - D12 (R1, the integration list): VIEWER-PLATFORM-PLAN names `libs/sensorread`, the old channel
@@ -140,12 +146,37 @@ says the viewer page's test is "not in `ci-fast` or `ci` yet", and since `03c471
 
 ## E. Pages
 
-- E1 (R3-8): "all wheres", "all statuss". `open`
-- E2 (R3-9): two headings called "Record" on the unit page. `open`
+- E1 (R3-8): "all wheres", "all statuss". `fixed 840ec441`
+- E2 (R3-9): two headings called "Record" on the unit page. `fixed 840ec441`
 - E3 (R3-7): the Sensors page shows eight empty kinds with the same boilerplate; kinds have no
-  one-line meaning. `open`
-- E4 (R3-12): the Drivers page always says `outpost-sensor` is not installed. `open`
-- E5 (R3-14): the standalone viewer page has no top bar, its own styles and toggle. `open`
-- E6 (R3-10): the unit page's order: Hold far from the settings. `open`
-- E7 (R3-13): Discover's new-model steps link nothing. `open`
-- E8 (R3-15): the numbers table at 390 px is six five-row cards. `open`
+  one-line meaning. `fixed 840ec441`
+- E4 (R3-12): the Drivers page always says `outpost-sensor` is not installed.
+  `fixed b4492dbb 840ec441`
+- E5 (R3-14): the standalone viewer page has no top bar, its own styles and toggle. `fixed c43266cd`
+- E6 (R3-10): the unit page's order: Hold far from the settings. `fixed 840ec441`
+- E7 (R3-13): Discover's new-model steps link nothing. `fixed 840ec441`
+- E8 (R3-15): the numbers table at 390 px is six five-row cards. `fixed 840ec441`
+
+## Found while fixing
+
+- F1: the viewer laid out its panels in the order their first messages arrived, so depth and
+  colour swapped between sessions; it also made two page checks flaky (a panel order check, and a
+  held-frame check whose `.vw-range input` could be the detections slider). `fixed 8b0da4db`: a
+  fixed order (depth, colour, the cloud); `order_checks` starts the colour stream first and fails
+  the old viewer every time.
+- F2: page-test flakes found once the page tests ran in CI and under load, each fixed at its
+  cause: a check that counted the controls before they were drawn (`026aaa13`, forced red first);
+  a route answering while its context closed (`026aaa13`); two reads of counters that a queued
+  draw ran between, and replay counts that assumed no frame is replaced (`6d1a4107`).
+
+## Decided by the operator, 2026-12-16
+
+- B9's floor: the OAK's device threshold is 0.05; the setting filters boxes on the host above it.
+- B12c: a sensor page's document url and fact source are `https://` only.
+- E4: the drivers listed are the reader's (`drivers.list`), not the Workshop's environment.
+- E5: the standalone viewer's top bar is static markup (`brand.js` knows the three apps only).
+- D6: RFC-0033 seams 22 to 24 (the reader's control seam, its browser face, the driver API).
+- D9: the installation keys `units` and `recordings` belong to VIEWER-PLATFORM-PLAN step 3.
+- B13 and B14: go (above).
+
+Still open: C1 to C3 (to discuss), C6 to C8.
