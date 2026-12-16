@@ -289,8 +289,9 @@ class Device:
         """The settings the device offers, each describing itself, with the current value."""
         raise NotImplementedError
 
-    def apply(self, values: dict) -> None:
-        """Apply these settings, `{name: value}`, already checked against `settings()` by the reader. A device that declares none applies none."""
+    def apply(self, values: dict) -> bool | None:
+        """Apply these settings, `{name: value}`, already checked against `settings()` by the reader. A device that declares none applies none.
+        Returns True when applying restarted the running streams (the reader then takes the next frame's sequence number as a new baseline, not a gap)."""
         raise DeviceError("this device declares no settings to apply")
 
     def start(self, names: list[str]) -> None:

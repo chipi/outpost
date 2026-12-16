@@ -54,8 +54,9 @@ class FakeDevice(Device):
         inference: bool = True,  # False: a camera that runs no model, and offers no detections stream
         threshold: float = 0.25,
         model_sha256: str | None = MODEL_SHA256,  # None makes a broken fake: a detections stream that does not name its model
+        restart_jump: int = 0,  # a device whose counter goes on across a restart, this many numbers further: the reader must not call that a gap
     ):
-        self.inference, self.threshold, self.model_sha256 = inference, threshold, model_sha256
+        self.inference, self.threshold, self.model_sha256, self.restart_jump = inference, threshold, model_sha256, restart_jump
         self.serial = serial
         self.width, self.height, self.fps = width, height, fps
         self.wall_mm, self.hole, self.noise_mm, self.seed = wall_mm, hole, noise_mm, seed
@@ -65,7 +66,9 @@ class FakeDevice(Device):
         self._preset = "default"
         self._names: list[str] = []
         self._seq = 0
-        self._next = 0  # the next sequence number of every started stream
+        self._next = 0  # how many sets this start has delivered; the sequence number is `_base` and this
+        self._base = 0
+        self._started = False
         self._pending: list[str] = []
         self._t0 = 0.0
 
@@ -182,6 +185,8 @@ class FakeDevice(Device):
         for name in names:
             self.mode(name)
         self._names = list(names)
+        self._base = self._seq + 1 + self.restart_jump if self._started and self.restart_jump else 0
+        self._started = True
         self._next = 0
         self._pending = []
         self._t0 = time.monotonic()
@@ -236,7 +241,7 @@ class FakeDevice(Device):
                     return None
                 if wait > 0:
                     time.sleep(wait)
-            seq, self._next = self._next, self._next + 1
+            seq, self._next = self._base + self._next, self._next + 1
             self._pending = [n for n in self._names if seq not in self.drop.get(n, ())]
             self._seq = seq
         if not self._pending:

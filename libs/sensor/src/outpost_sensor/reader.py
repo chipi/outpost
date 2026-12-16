@@ -120,6 +120,8 @@ class Reader:
         with self._lock:
             self._active = keep
             self._stats = {n: s for n, s in self._stats.items() if n in keep}
+            for s in self._stats.values():
+                s.restart()  # `device.start(keep)` restarted these, and a device's counter need not continue where it was
             self._depth = {n: d for n, d in self._depth.items() if n in keep}
             self._latest = {n: f for n, f in self._latest.items() if n in keep}
             self.refused = {n: why for n, why in self.refused.items() if n in keep}
@@ -148,8 +150,10 @@ class Reader:
     def apply_settings(self, values: dict) -> None:
         """Apply settings the control seam has already checked; the controller's changes last until `revert_settings`."""
         with self._device_lock:
-            self.device.apply(dict(values))
+            restarted = self.device.apply(dict(values))
             self._changed.update(values)
+            if restarted:
+                self._rebase()
 
     def revert_settings(self) -> None:
         """Put back what the device had at open, for every setting a controller changed (ADR-0042 decision 7: a desk session's settings
@@ -158,11 +162,19 @@ class Reader:
             if not self._changed:
                 return
             try:
-                self.device.apply({n: self._defaults[n] for n in self._changed})
+                restarted = self.device.apply({n: self._defaults[n] for n in self._changed})
             except Exception:
                 log.exception("settings could not be reverted: %s", sorted(self._changed))
                 return
             self._changed.clear()
+            if restarted:
+                self._rebase()
+
+    def _rebase(self) -> None:
+        """The device restarted its streams (`Device.apply` said so): a counter that continues or begins elsewhere is no gap."""
+        with self._lock:
+            for s in self._stats.values():
+                s.restart()
 
     def set_region(self, owner: int, region: Region) -> None:
         mode = self.modes.get(region.stream)

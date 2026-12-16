@@ -94,6 +94,45 @@ class TestReaderEndToEnd(unittest.TestCase):
         reader.stop_streams()
         self.assertEqual(reader.stats_message()["streams"], {})
 
+    def test_a_stream_kept_through_a_partial_stop_is_not_charged_a_gap_for_a_counter_that_jumped_on_the_restart(self):
+        reader, server = free_reader(fps=FPS, restart_jump=500)
+        self.addCleanup(lambda: (server.close(), reader.close()))
+        reader.start_streams(["depth", "color"])
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and reader.stats_message()["streams"].get("color", {}).get("frames", 0) < 3:
+            time.sleep(0.02)
+        reader.stop_streams(["depth"])
+        before = reader.stats_message()["streams"]["color"]["frames"]
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and reader.stats_message()["streams"]["color"]["frames"] < before + 3:
+            time.sleep(0.02)
+        color = reader.stats_message()["streams"]["color"]
+        self.assertGreaterEqual(color["frames"], before + 3)
+        self.assertEqual(color["drops"], 0)
+
+    def test_a_setting_that_restarts_the_streams_resets_their_baseline_too(self):
+        reader, server = free_reader(fps=FPS, restart_jump=500)
+        self.addCleanup(lambda: (server.close(), reader.close()))
+        device = reader.device
+        original = device.apply
+
+        def apply_with_restart(values):  # a device that rebuilds its pipeline for a setting, as the OAK does for the stereo preset
+            original(values)
+            device.start(list(device._names))
+            return True
+
+        device.apply = apply_with_restart
+        reader.start_streams(["depth"])
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and reader.stats_message()["streams"]["depth"]["frames"] < 3:
+            time.sleep(0.02)
+        reader.apply_settings({"fake.noise_mm": 1.0})
+        before = reader.stats_message()["streams"]["depth"]["frames"]
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and reader.stats_message()["streams"]["depth"]["frames"] < before + 3:
+            time.sleep(0.02)
+        self.assertEqual(reader.stats_message()["streams"]["depth"]["drops"], 0)
+
     def test_close_releases_the_device(self):
         reader, server = free_reader()
         server.close()

@@ -20,6 +20,10 @@ class StreamStats:
         self.fill: float | None = None  # depth only: share of nonzero pixels in the last frame
         self._arrivals: deque[float] = deque()
 
+    def restart(self) -> None:
+        """The device's streams were restarted: its sequence numbers may continue or begin anywhere, so the next frame sets the baseline and is no gap."""
+        self.last_sequence = None
+
     def record(self, sequence: int, arrived_s: float, depth: np.ndarray | None = None) -> None:
         """`arrived_s` is the host's monotonic clock; `depth` is passed for a depth frame."""
         if self.last_sequence is not None and sequence > self.last_sequence + 1:
