@@ -9,17 +9,7 @@ the operator accepted all its findings. Revised 2026-12-15 with the cameras' fir
 operator's answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)):
 the viewer and its sensor reader, one viewer shared with Mission Control and the Observatory, the
 device's own calibration and firmware as inputs, the link, drops and streams, and detection
-benches.
-
-**Built (2026-12-16, main at `03c4711a`), in part:** the sensor reader (`libs/sensor`), the viewer
-component (`libs/web/viewer`), the Workshop's Inventory, Sensors by kind, sensor, Drivers and live
-unit pages (`apps/workshop`) and two sensor pages (`sensors/oak`, `sensors/d435`): steps V1 to V4,
-V5a, V6 and V7 of [the build plan](../wip/WORKSHOP-BUILD-PLAN.md), with the commits. A Record is an
-MCAP file the reader writes, not a session in the run store. **Not built:** benches, adapters,
-sessions as runs, `lab-bench`, fitting and proposals, `libs/sensorsim`, stages 2 to 8, the SQLite
-index, the Workshop's MCP server, the `/workshop/` mount, the installation's `units` and
-`recordings` keys, the bench case, and the other fourteen of the sixteen sensor pages. **Nothing
-has run on a real camera.**
+benches. Built in part, 2026-12-16: see "Built" at the end.
 **Date:** 2026-12-09
 **Builds on:** [ADR-0038](../adr/ADR-0038-apps-on-one-platform.md) (apps on one platform,
 section 3.1), [RFC-0033](RFC-0033-seams-and-standards.md) (the seam register),
@@ -225,9 +215,7 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   frames decimated to a few a second unless the operator asks for the full stream, and a duration
   cap (5 minutes until measured otherwise), since a recorded run is never rewritten. It carries the
   same input identities as a bench session and never counts towards a stage. The standalone page
-  does not record (ADR-0042 decision 9). **As built:** a Record is an MCAP file in the reader's
-  recordings folder (V5a), with the unit, link, calibration and settings in its metadata; it is not
-  a run in the run store, and the Observatory does not list it (V5b).
+  does not record (ADR-0042 decision 9).
 - **Where sensor streams are written** (added 2026-12-16, the operator: video streams bring a lot of
   data, so the folder they go to is a global setting). Every program that writes sensor streams (the
   Workshop's recordings now; a robot run's full stream on request later, ADR-0042 decision 9) writes
@@ -240,10 +228,6 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   created (an unplugged disk shows this way); and recording stops cleanly when free space falls
   under a stated minimum. The run store's own folders are not moved by this setting; how a recording
   that becomes a session (V5b) references its streams is designed with V5b.
-  **As built (2026-12-16):** the setting is each reader's `--recordings` flag, not one per-machine
-  setting; unset, `<state>/recordings` (`--state`, else the platform's per-user folder). The
-  installation's `recordings` key is integration's, and so is the Workshop's pointer to it
-  ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 3).
 - **Simulator sessions: `lab-bench`.** A command in `libs/runner`, using `libs/sensorsim` and
   `libs/simhost`, runs a bench in a simulator and writes the session. The Workshop and CI both
   call it; the app never hosts MuJoCo.
@@ -326,19 +310,6 @@ machine through Mission Control. The app has no git write or push rights.
   (`outpost-sensor view`) connects to a reader with no app running and does not record. No app
   forwards a stream. The truth rule holds (ADR-0022): the viewer shows what the sensor gave;
   simulator truth appears only where a page already shows it.
-
-**Not built in the viewer and the Workshop's unit page (2026-12-16)**, from PRD-007 FR10 and this
-section:
-
-- the driver's log channel (the SDK's errors and warnings with their times);
-- the depth and colour fields of view drawn in the viewer;
-- the channels `/<sensor>/infra1`, `/infra2`, `/points`, `/scan` and `/video`, and so infrared
-  images and any viewer panel for them; the point cloud is built from the depth image and coloured
-  by depth, not by the colour image;
-- named presets: a preset is a file named by the sha256 of its settings, with a note;
-- the installation file's `units` key: the Workshop takes `--units PATH`;
-- the SQLite index (the Workshop reads its files at each request) and the Workshop's MCP server;
-- Mission Control's and the Observatory's viewer pages; the Observatory's replay of a recorded run.
 
 ## 4. Steps
 
@@ -433,3 +404,45 @@ The EV3 gyro's benches wait for this (PRD-007, success criteria).
   3.13.0 (in a venv of its own, Python 3.12) are installed, outside the lab's venvs, and have not
   seen a device on the X3; `pyrealsense2` (the Python binding, a Linux wheel on PyPI) is not
   installed. On the Mac both cameras ran in the makers' viewers.
+
+## Built
+
+Built in part, 2026-12-16 (main at `03c4711a`, and the code pass after it). **Nothing has run on a
+real camera.** The decisions above stand as written; this section says what is built, and where
+the code differs from them.
+
+**Built:** the sensor reader (`libs/sensor`), the viewer component (`libs/web/viewer`), the
+Workshop's Inventory, Sensors by kind, sensor, Drivers, Discover and live unit pages
+(`apps/workshop`) and two sensor pages (`sensors/oak`, `sensors/d435`): steps V1 to V4, V5a, V6 and
+V7 of [the build plan](../wip/WORKSHOP-BUILD-PLAN.md), with the commits. A Record is an MCAP file
+the reader writes, not a session in the run store.
+
+**Where the code differs from section 3.5:**
+
+- **An `explore` session** (the Record bullet): a Record is an MCAP file in the reader's recordings
+  folder (V5a), with the unit, link, calibration and settings in its metadata; it is not a run in
+  the run store, and the Observatory does not list it (V5b).
+- **Where sensor streams are written:** the setting is each reader's `--recordings` flag, not one
+  per-machine setting; unset, `<state>/recordings` (`--state`, else the platform's per-user
+  folder). The Workshop's own installation-style file (`--installation`, a stand-in: it is not
+  `runfile`'s installation) has a `recordings` key, the machine's one folder, and the Workshop
+  asks each reader's `record.status` and warns on the unit page when a reader records elsewhere;
+  it starts no reader, so it cannot pass the folder on. The installation's `recordings` key
+  (`runfile.installation`) is integration's, and so is the Workshop's pointer to it
+  ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 3).
+
+**Not built:** benches, adapters, sessions as runs, `lab-bench`, fitting and proposals,
+`libs/sensorsim`, stages 2 to 8, the SQLite index (the Workshop reads its files at each request),
+the Workshop's MCP server, the `/workshop/` mount, the installation's `units` and `recordings`
+keys (the Workshop takes `--units PATH`), the bench case, and the other fourteen of the sixteen
+sensor pages. In the viewer and the Workshop's unit page, from PRD-007 FR10 and section 3.8:
+
+- the driver's log channel (the SDK's errors and warnings with their times);
+- the depth and colour fields of view drawn in the viewer;
+- the channels `/<sensor>/infra1`, `/infra2`, `/points`, `/scan` and `/video`, and so infrared
+  images and any viewer panel for them; the point cloud is built from the depth image and coloured
+  by depth, not by the colour image;
+- named presets: a preset is a file named by the sha256 of its settings, with a note, not a name
+  the operator chooses; with the reader's help it keeps the maker's own dump of the settings
+  beside it (R10), and applying it applies our name and value list only;
+- Mission Control's and the Observatory's viewer pages; the Observatory's replay of a recorded run.

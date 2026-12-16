@@ -100,9 +100,9 @@ against the reader or a recording; every "Built" line says so.
   field of view and mount from the profile.
   Code side `fixed 81b50b5b` (`libs/sensor/CONTRACT.md`).
 - D4 (R1-5): ADR-0042 decision 11 against the boundary table; no FORBIDDEN_MODULES row; no
-  `check_test_stacks` row. `fixed 368e8f8c`: ADR-0042 Correction 11. Checked:
-  `scripts/check_boundaries.py` gives `outpost_sensor` and `outpost_workshop` an empty set;
-  `make check-boundaries` PASS on 2026-12-16.
+  `check_test_stacks` row. `fixed 368e8f8c`: ADR-0042 "Built", departure 11 (it was Correction
+  11). Checked: `scripts/check_boundaries.py` gives `outpost_sensor` and `outpost_workshop` an
+  empty set; `make check-boundaries` PASS on 2026-12-16.
 - D5 (R1-9): RFC-0043: no JSON Schema; the unit record's `desk` and `factory_calibration`.
   `fixed 368e8f8c`: section 3.3 gains both as built, section 3.6 says the MVP validates in Python
   and the schema files are integration's (or C7 and D14).

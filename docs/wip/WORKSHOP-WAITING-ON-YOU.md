@@ -101,8 +101,11 @@ no pull request (the operator, 2026-12-16).
      below). The D435f's record holds no hash yet, so its check says "not recorded", not stale.
    - **The OAK's stereo settings** (A5). Its settings list now declares the stereo node's five
      options (`depthai.stereo_preset`, `depthai.extended_disparity`, `depthai.subpixel`,
-     `depthai.confidence_threshold`, `depthai.median_filter`) and `detections.threshold`, all read
-     from what the pipeline runs and none ever run on a camera. depthai reads the stereo options
+     `depthai.confidence_threshold`, `depthai.median_filter`), its post-processing filters
+     (`depthai.spatial_filter`, `depthai.temporal_filter`, `depthai.speckle_filter`,
+     `depthai.decimation_factor`, `depthai.threshold_min_mm`, `depthai.threshold_max_mm`, all off
+     at the start) and `detections.threshold`, all read from what the pipeline runs and none ever
+     run on a camera. depthai reads the stereo options
      when the pipeline is built, so **changing one rebuilds the running pipeline** and the streams
      restart (a recording sees the restart: finding B9, open). Try each once; say which the camera
      refuses.
@@ -174,7 +177,10 @@ no pull request (the operator, 2026-12-16).
   on after the controller releases, the reader-name rule and its reserved names, the `list` and
   `check` commands, the Host, Origin and size checks.
 - **R10, the settings a session ran with: both.** Our name/value list and the maker's own dump
-  (RealSense advanced-mode JSON, the OAK's serialised pipeline) with its sha256. Not built yet.
+  (RealSense advanced-mode JSON, the OAK's serialised pipeline) with its sha256. Built (the code
+  pass after 2026-12-16): a recording has the dump as an MCAP attachment with its hash in the
+  header, a preset keeps it beside it by its sha256, and the unit page shows the hash; neither
+  driver's dump has run on a device.
 - **Lichtblick against the reader:** tested at the very end, when everything else is done.
 
 ## Answered (kept for the record)

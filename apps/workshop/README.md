@@ -89,7 +89,8 @@ integration they move there and the kind table (`kinds.json`, a copy of `libs/se
   its errors, over a temporary sensors folder and units file, with a fake reader on the control
   seam (and its recordings, served by byte range).
 - `make test-workshop-pages`: the pages in headless Chromium, both themes and 390 px, against a
-  reader over the fake device (the Observatory's Playwright; in neither `ci-fast` nor `ci` yet),
-  including a recording of 3 s, its listing, its replay and the files read with the `mcap` package.
+  reader over the fake device (the Observatory's Playwright; in `ci`, run by the CI pages job,
+  and not in `ci-fast`), including a recording of 3 s, its listing, its replay and the files read
+  with the `mcap` package.
 
 Not run or covered: a real camera, the Mac, a reader on another machine.

@@ -4,8 +4,8 @@
 of a type we support … think of it as bring your own sensor to the Workshop, without the need to
 rebuild the solution to support new ones." Choices marked "(the operator)" were decided in that
 conversation, including the rule of section 3.3 after the advisor's review the same day. The
-registry and the conformance kit of section 3.3 are built and merged (V2, 2026-12-16); "Built" in
-section 4 says which steps.
+registry and the conformance kit of section 3.3 are built and merged (V2, 2026-12-16); "Built" at
+the end says which steps.
 **Date:** 2026-12-16
 **Builds on:** [PRD-007](../prd/PRD-007-workshop.md) (FR2, FR3), [RFC-0042](RFC-0042-the-workshop.md)
 (sections 3.5, 3.6), [RFC-0043](RFC-0043-sensor-profiles-and-units.md) (the sensor page, units),
@@ -248,24 +248,6 @@ cannot claim what is not there.
 | BYO-7 | The agent drafting a page from the maker's documents | the Workshop (PRD-007 FR3) |
 | BYO-8 | The ROS 2 bridge, a separate program with its explicit topic list | its own project; its dependencies (`rclpy` comes with a ROS 2 installation) for the operator's approval |
 
-**Built (2026-12-16, main at `03c4711a`).**
-
-| Step | State |
-| --- | --- |
-| BYO-1 | built: `0b52f472`, `de61673e`. The RFC-0033 row is added with this change |
-| BYO-2 | built in `outpost_sensor` and `outpost_workshop`: `driver`, `match`, `usb_vid`, `usb_pid`, the vocabularies and typed settings (`066f570f`), and the `detections` kind (V7 `95101a7b`). The `touch` kind has a vocabulary and is not a reader kind; neither is a kind in `runfile` |
-| BYO-3 | built: discovery and the four offers (V4b `2a6f181a`); the agent drafts no page |
-| BYO-4 | the page by kind, with its maturity columns from `GET /kinds` (V4a `a5e86a9b`); not checked: a test of a kind's maturity against what exists |
-| BYO-5 | not built: the wire-level kit and the installation's address. The reader's two seams are in RFC-0033's register |
-| BYO-6 to BYO-8 | not built |
-
-**No JSON Schema yet, and no worked example on the docs site.** `sensor.json` and the units file
-are validated in Python (`sensorpage.py`, `units.py`); nobody outside the repository has a schema
-file to check a page against, and the docs site has no walk-through of adding a sensor, only
-[the guide](../guides/bring-your-own-sensor.md), which links the folders' own READMEs and
-contracts. Both are tracked as C7 and D14 of
-[the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md). Nothing here has run on a real camera.
-
 ## 5. Open questions
 
 1. **Where separate-program drivers are found:** a list in the documentation, or an index the
@@ -296,3 +278,36 @@ contracts. Both are tracked as C7 and D14 of
   and the OAK's product name, read on 2026-12-15.
 - That Lichtblick draws the reader's `detections` channel: the fields were read from the schema the
   SDK advertises, and the viewer in `libs/web/viewer` draws it, but Lichtblick was never opened on it.
+
+## Built
+
+Built in part, 2026-12-16 (main at `03c4711a`, and the code pass after it). **Nothing here has run
+on a real camera.** The decisions above stand as written; this section says what is built.
+
+| Step | State |
+| --- | --- |
+| BYO-1 | built: `0b52f472`, `de61673e`. The RFC-0033 row is added with this change |
+| BYO-2 | built in `outpost_sensor` and `outpost_workshop`: `driver`, `match`, `usb_vid`, `usb_pid`, the vocabularies and typed settings (`066f570f`), and the `detections` kind (V7 `95101a7b`). The `touch` kind has a vocabulary and is not a reader kind; neither is a kind in `runfile`; the one kind table (section 3.2) is in `libs/sensor`, and the Workshop holds a copy of it, with `touch` and `detections` before `runfile` does, as section 3.2 allows |
+| BYO-3 | built: discovery and the four offers (V4b `2a6f181a`); the agent drafts no page. The new-unit offer carries the identity, serial, firmware, link, the modes and the factory calibration with its hash, and accepting it saves the calibration file beside the units file, named by its sha256; the "nothing" offer lists each running reader's installed drivers and the kinds they read |
+| BYO-4 | built: the page by kind (V4a `a5e86a9b`), from the kind table, with its maturity checked by a test against what exists (a viewer panel, `libs/sensorsim`, `sensors/benches/<kind>/`), and the drivers that read each kind, installed or not, SDK present or not, from the running readers |
+| BYO-5 | not built: the wire-level kit and the installation's address. The reader's two seams are in RFC-0033's register |
+| BYO-6 to BYO-8 | not built |
+
+**Sections 3.4a and 3.6, built:** every capability value carries its origin, `device` or a
+maker's document with its URL and a verbatim quote (`device.origins`; the reader and the kit
+refuse a value with none), and the Workshop shows it. Two values are declared from documents
+(the D435f's projector wavelength, the OAK-D-LITE-AF's colour shutter), each with a quote found
+in the document as fetched on 2026-12-16. **Not built:** a sensor page's facts are not yet
+checked against a driver's declarations, and measurement (bench sessions) as an origin.
+
+**Not verified on a device**, none of it has run on one: the `oak` and `realsense` drivers'
+modes, lens, post-processing filters and settings dumps are written from the SDKs' documents and
+headers (the RealSense binding was not installed where they were written), and each `CHECK` in
+the drivers says what to look at; `libs/sensor/CONTRACT.md` lists them.
+
+**No JSON Schema yet, and no worked example on the docs site.** `sensor.json` and the units file
+are validated in Python (`sensorpage.py`, `units.py`); nobody outside the repository has a schema
+file to check a page against, and the docs site has no walk-through of adding a sensor, only
+[the guide](../guides/bring-your-own-sensor.md), which links the folders' own READMEs and
+contracts. Both are tracked as C7 and D14 of
+[the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md).

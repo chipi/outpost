@@ -8,11 +8,12 @@ Amends [ADR-0002](ADR-0002-viewers-rerun-and-lichtblick.md) decision 5,
 protocol, and limits [ADR-0038](ADR-0038-apps-on-one-platform.md) rule 5 for sensor streams.
 Decides the direction of an amendment to [ADR-0022](ADR-0022-the-truth-rule.md) decision 3, to be
 written after Gate C closes (decision 9). Built in part, as the Workshop MVP, 2026-12-16: see
-"Built" below for what and what not. **Corrected 2026-12-16 against
-the code** (the operator: "fix the ADR's errors against the code"): ten statements the platform plan
-found wrong ([VIEWER-PLATFORM-PLAN](../wip/VIEWER-PLATFORM-PLAN.md) section 11) are fixed in the
-Context and decisions 3, 4, 5, 8, 9, 10 and 11; the list is under "Corrections" at the end.
-**Date:** 2026-12-15, revised and corrected 2026-12-16
+"Built" at the end for what is built, what is not, and where the code or the world differs from a
+decision. **The decisions below are as the operator accepted them** (711d7f89); on 2026-12-16 the
+Context was corrected against the code (the operator: "fix the ADR's errors against the code"),
+and what the platform plan found wrong in the decisions is listed under "Built", not written into
+them.
+**Date:** 2026-12-15, revised 2026-12-16 (the Context corrected against the code)
 **Context documents:** [PRD-007](../prd/PRD-007-workshop.md) FR10,
 [RFC-0042](../rfc/RFC-0042-the-workshop.md) sections 3.3 and 3.8, [RFC-0033](../rfc/RFC-0033-seams-and-standards.md),
 [ADR-0003](ADR-0003-miniview-drawing-three-js.md), [ADR-0007](ADR-0007-run-file-format-2.md),
@@ -61,13 +62,9 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
    - **On a robot** the host service starts it as a program, as the mujoco kind starts the LEGO
      connector: its pid and sockets go into `Running.addresses` and the adoption files (ADR-0040
      amendment 4), so a service restart neither orphans it nor leaves the USB device held; it stops
-     by `terminate()`, whose exit check waits until every thread of the process is gone
-     (`simulator.py`'s `_gone`). It runs on the machine the device is plugged into, so that entry's
-     `host` is that machine's service. For a `real` robot it is the first program the `real`
-     driver starts, and it takes **no simulator lock**. As built, the `real` driver starts nothing
-     and has no `restore` or `programs`, and `Service.adopt` skips such a driver
-     (`outpost_host/service.py`), so a restart would orphan the reader: this needs an ADR-0040
-     amendment (the `real` driver's programs and restore), written after Gate C.
+     by `terminate()` with the exit test that waits for every thread. It runs on the machine the
+     device is plugged into, so that entry's `host` is that machine's service. For a `real` robot it
+     is the first program the `real` driver starts, and it takes **no simulator lock**.
    - **On the desk** `outpost-sensor serve` runs on the machine with the device (the X3 first, the
      Mac later if wanted, the operator); the Workshop's installation names its address.
    - **Addresses** come from the host service or the installation only; there is no default port,
@@ -76,14 +73,9 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
 4. **Two faces.**
    - **The navigator's face** is seam 7: JSON-RPC, `hello` with `CAMERA_CONTRACT`, `camera.info`,
      `camera.detect`; detections and derived values, never raw frames. It is a host-kind socket
-     handed to the payload as one of the robot's sockets (ADR-0022 decision 1). **In a simulator
-     the face is not `outpost_sensor`'s**: it is `outpost_runner.camera`, which reads the simulator
-     and so may not live in `outpost_sensor` (decision 11). Today it runs in the referee's process;
-     it becomes a program the host service starts (the platform plan's step 4). The duck's body
-     server takes no token (ADR-0040 amendment 3) and the LEGO kinds have no camera socket yet, so
-     no truth token applies to it today. A simulated sensor never runs in the payload. One reader
-     program per real device; one simulated face per simulated robot; no second path to the
-     navigator.
+     handed to the payload as one of the robot's sockets (ADR-0022 decision 1). In a simulator the
+     runner's `outpost_runner.camera` *is* this face, host-side, under the truth token; a simulated
+     sensor never runs in the payload. No second path.
    - **The browser's face** is the Foxglove WebSocket protocol (the operator), protobuf-encoded as
      the record is (ADR-0007), so Lichtblick shows a live sensor and a recording is what the stream
      carried. It is reached over TLS (`wss://`): either the reader carries TLS or a `tailscale serve`
@@ -91,15 +83,11 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
      `OUTPOST_*` variable, beyond loopback only with it, as ADR-0040 decision 11's pattern.
 
 5. **Streams go from the reader to the page directly (the operator).** Mission Control gives its
-   page the reader's browser address and never carries frames. That address cannot be derived from
-   what exists: an entry's `host` is the configuration URL of a host service
-   (`runfile/installation.py`) and a service's addresses are loopback ports. Where the browser
-   address comes from (the installation naming a `wss://` base per reader, or the reader carrying
-   TLS) is open, with the TLS path of decision 4. A missing or unreachable address leaves the robot
-   listed with the reason; it never stops Mission Control. No app forwards a stream (the Workshop
-   and the Observatory included). This limits ADR-0038 rule 5 (one origin) for sensor streams only.
-   Mission Control's page loads the viewer and three.js only when it is opened (ADR-0021
-   decision 3).
+   page the reader's address as it gives `host` in `GET /robots/{id}/environments`, and never carries
+   frames. A missing or unreachable address leaves the robot listed with the reason; it never stops
+   Mission Control. No app forwards a stream (the Workshop and the Observatory included). This limits
+   ADR-0038 rule 5 (one origin) for sensor streams only. Mission Control's page loads the viewer and
+   three.js only when it is opened (ADR-0021 decision 3).
 
 6. **Derived numbers come from the source (the operator).** Fill rate, drops and rate per stream,
    depth and its spread at a point or region: a channel `/<sensor>/stats` of our own schema. A point
@@ -129,24 +117,20 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
    new sensors use per-sensor names; the duck's channels move when it gets a reader. Until then the
    component reads old runs through this table:
 
-   | Old channel | What it is | Read as |
-   | --- | --- | --- |
-   | `/depth/raw`, `/depth/status`, `/miniview/depth_frame` | one depth-frame record of three messages (`wire.py`): the duck's raw 8 x 8 ToF distances, their statuses, the frame's pairing | the duck's sensor depth image |
-   | `/depth` | the navigator's derived depth points in frame `map`, written inside a tick (`wire.py`) | a navigator layer, not a sensor channel: drawn as the Observatory draws it today |
+   | Old channel | Read as |
+   | --- | --- |
+   | `/depth/raw` (with `/depth/status`, `/miniview/depth_frame`) | the duck's ToF depth frame |
+   | `/depth` | the duck's points |
 
 9. **Who writes, and what a goal run keeps.**
    - **Direction decided now:** each source program writes its own part; the runner is the official
-     run's one writer, merges the parts in log-time order, adds truth to the payload's ticks only,
-     cuts a reader's stream at its own goal boundaries, and remaps channel and schema ids. Each part
-     is written in wall-clock time (a sensor's own clock is a field, never the log time); the
-     official run's time is not wall-clock after the first goal of a multi-goal run
-     (`truthcopy.py`), so the merge maps each part's wall time through that goal's window and
-     offset. A reader's records never carry truth.
+     run's one writer, merges the parts by wall-clock log time (a sensor's own clock is a field,
+     never the log time), adds truth to the payload's ticks only, cuts a reader's stream at its own
+     goal boundaries, and remaps channel and schema ids. A reader's records never carry truth.
    - **After Gate C closes** (the robotics lab session: Gate C validates `TruthCopy` as built): the
      formal amendment of ADR-0022 decision 3, and the runner's change (a second follower merged by
      log time; today `TruthCopy` follows one source at a time, `libs/runfile/src/runfile/truthcopy.py`).
-   - **A goal run keeps:** every `camera.detect` answer the navigator used, at the rate it used it
-     (built already: the navigator's `sighting` records);
+   - **A goal run keeps:** every `camera.detect` answer the navigator used, at the rate it used it;
      stats always; frames decimated to a few a second, the rate written into the run's conditions;
      the full stream only on request, with a duration cap, under the existing retention.
    - **On the desk** the reader's recording is a Workshop session (role `explore`, RFC-0042).
@@ -154,20 +138,14 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
 
 10. **The component's contract** is `libs/web/viewer/CONTRACT.md`: a page gives it an element, a
     source (live: a `wss://` URL and token; recorded: a run key and playhead through the
-    Observatory's API, which needs a new seek path: today's raw-frame path sends whole JSON frames
-    and a 24 MB/s stream cannot take it) and whether controls are on. Three.js vendored, no build
-    step; it renders headless for bench reports (ADR-0003). It draws an image as one texture upload
-    and a point cloud as one buffer updated in place, never one draw per pixel, cell or point, and
-    drops a frame it is too slow for. Its page tests are a target of their own,
-    `test-viewer-pages` (`test-viewer` is taken by an alias until B2), separate from Mission
-    Control's at first.
+    Observatory's API) and whether controls are on. Three.js vendored, no build step; it renders
+    headless for bench reports (ADR-0003). Its page tests are separate from Mission Control's at
+    first.
 
-11. **Boundaries** (`make check-boundaries`): `outpost_sensor` may import `runfile` and
-    `robotgate` only, and a `FORBIDDEN_MODULES` entry keeps the truth's modules out of it
-    (`runfile` itself holds `truthcopy` and `scenefile`, so the allowed set alone does not);
-    `navcore`'s and `outpost_host`'s allowed sets stay as they are, which keeps the reader out of
-    the navigator. `libs/web/viewer` imports nothing from an app: `check_boundaries.py` reads
-    Python only, so a test in `make test-web` checks it.
+11. **Boundaries** (`make check-boundaries`): `libs/web/viewer` imports nothing from an app;
+    `outpost_sensor` may import `runfile` and `robotgate` only; `navcore`'s and `outpost_host`'s
+    allowed sets stay as they are, which keeps the reader out of the navigator and the truth out of
+    the reader.
 
 12. **Amendments.** ADR-0002 decision 5: Rerun and Lichtblick stay the external viewers on the
     same MCAP (decisions 1 to 4 stand; the compatibility test gains the new channels); the lab's
@@ -230,7 +208,9 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
 - **Decision 4, the browser's face, in part.** The Foxglove WebSocket on loopback, protobuf for the
   Foxglove schemas and for `/<name>/stats` (`outpost.SensorStats`: a `.proto` in `libs/sensor`, its
   descriptor advertised like theirs; it was JSON until 2026-12-16). No TLS and no token.
-- **Decision 6.** `outpost.SensorStats` at the source, a region as a view parameter.
+- **Decision 6.** `outpost.SensorStats` at the source, a region as a view parameter, and a held
+  reading's difference and verdict from the reader too (`stats.hold`, `stats.compare`), so the
+  Workshop's page only draws them.
 - **Decision 7, on the desk.** The control seam with one controller; settings revert when the
   controller releases (`eed1508d`).
 - **Decision 5, the recordings.** The reader serves its own recordings over HTTP on a loopback port
@@ -240,8 +220,10 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   installation, TLS, is not built.)
 - **Decision 8, in part.** Per sensor `/<name>/depth` (`foxglove.RawImage`, `16UC1`),
   `/<name>/color` (`foxglove.CompressedImage`, JPEG, encoded by the reader at Pillow's default
-  quality: the reader's current choice, not a decision of this ADR), `/calibration`, `/stats`
-  (protobuf), and for a model on the chip `/<name>/detections`
+  quality: the reader's current choice, not a decision of this ADR), `/calibration` (one
+  `foxglove.CameraCalibration` for each image stream, its `frame_id` the image's, with the device's
+  own distortion model, coefficients and rectification rotation where the driver reads them: not
+  checked on a device), `/stats` (protobuf), and for a model on the chip `/<name>/detections`
   (`foxglove.ImageAnnotations`: an outline and a label "person 0.87 · 1.42 m" for each box, the
   model's sha256 in the channel's metadata).
 - **Decision 9, the desk's half.** The reader records and snapshots to uncompressed MCAP in its
@@ -274,8 +256,11 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   not yet list it as not built.
 - **Decision 3, the Workshop's readers.** The Workshop takes its readers from an installation-style
   file (`outpost-workshop serve --installation`: `readers` with their `control`, `ws` and `recordings`
-  ports, and the machine's `recordings` folder); the flag `--reader` is removed. The file is the
-  Workshop's own stand-in: `runfile`'s installation file does not have the key yet.
+  ports, and the machine's `recordings` folder); the flag `--reader` is removed. **That file is the
+  Workshop's own stand-in, not `runfile`'s installation**: `runfile.installation` has no `readers`,
+  `units` or `recordings` key (its keys are `installation`, `data`, `index`, `observatory`, `state`,
+  `robots`, `environments`, `simulators`, `telemetry` and `runs`), and the Workshop reads none of
+  it.
 - **Decision 11, the boundary row.** `scripts/check_boundaries.py` has a `FORBIDDEN_MODULES` row for
   `outpost_sensor` (`runfile.truthcopy`, `runfile.scenefile`, `runfile.scenemap`), with a self-test.
   The allowed set stays empty (stricter than the decision's "`runfile` and `robotgate` only"). There
@@ -291,41 +276,61 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
 - **Decision 10, the rest.** A recorded source from a run key and a playhead through the
   Observatory's API, and "renders headless for bench reports (ADR-0003)": the page tests draw the
   component in headless Chromium, but nothing renders it for a bench report.
-- **Decision 11, as written.** The boundary row and the `FORBIDDEN_MODULES` entry: Correction 11.
+- **Decision 11, as written.** `outpost_sensor` allowed `runfile` and `robotgate`: a departure, item
+  11 below.
 - **Decision 12.** The compatibility test (`test_run_compat`) has no sensor channel yet.
 
-## Corrections (2026-12-16, against the code)
+### Where the code or the world differs from a decision (found 2026-12-16)
 
 Found by the robotics lab session while planning the platform work
-([VIEWER-PLATFORM-PLAN](../wip/VIEWER-PLATFORM-PLAN.md) section 11); fixed at the operator's word.
+([VIEWER-PLATFORM-PLAN](../wip/VIEWER-PLATFORM-PLAN.md) section 11), and by the review of the
+Workshop MVP ([the findings](../wip/WORKSHOP-REVIEW-FINDINGS.md)). **Each is a note beside a
+decision, which stands as accepted**; none of these was written into the decision's text, and where
+the code departs the operator has not decided it.
 
-1. Decision 8's table said `/depth` was "the duck's points"; it is the navigator's derived points in
-   frame `map`, and `/depth/raw` is one of a three-message record.
-2. The Context named only `apps/observatory/web/three/`; the raw depth frame is a 2D canvas fed by
-   JSON, held whole in the server's memory. Decision 10's recorded source needs a new seek path.
-3. Decision 4 put the simulated face "under the truth token"; no token applies to what exists (the
-   duck's body server takes none, the LEGO kinds have no camera socket).
-4. Decisions 4 and 11 read as if one reader program had both faces; the simulated face reads the
-   simulator and stays `outpost_runner`'s.
-5. Decision 3 implied a `real` robot's reader would survive a service restart; as built it would be
-   orphaned, and the `real` driver starts nothing: an ADR-0040 amendment is needed.
-6. Decision 5 said Mission Control gives the reader's address "as it gives `host`"; `host` is
-   configuration, not a browser address. Where the address comes from is open.
-7. Decision 9 said the merge is by wall-clock log time; the official run is not wall-clock after the
-   first goal, so wall time is mapped through each goal's window and offset.
-8. Decision 9 did not say the navigator already records every `camera.detect` answer (`sighting`).
-9. Decision 11 said the allowed set keeps the truth out of the reader; it does not (`runfile`
-   holds `truthcopy`): a `FORBIDDEN_MODULES` entry does, and the viewer's rule needs a JS test.
-10. Decision 10 implied a test name; `test-viewer` is taken by an alias until B2:
-    `test-viewer-pages`.
-11. Found by the review of the Workshop MVP, 2026-12-16
-    ([the findings](../wip/WORKSHOP-REVIEW-FINDINGS.md), D4): decision 11 says `outpost_sensor` may
-    import `runfile` and `robotgate`, with a `FORBIDDEN_MODULES` entry. As built,
-    `scripts/check_boundaries.py` gives both `outpost_sensor` and `outpost_workshop` an empty
-    allowed set, and there is no `FORBIDDEN_MODULES` row and no
-    `check_test_stacks.py` row for either. The MVP imports nothing of the repository, by the
-    operator's choice (new code beside the core path, 2026-12-16). Integration widens
-    `outpost_sensor` to `{runfile, robotgate}` and adds the `FORBIDDEN_MODULES` entry and the
-    `check_test_stacks.py` row in the same change
-    ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 7). Until then decision 11's first
-    sentence is a rule for integration, not what is checked.
+1. **Decision 8's table** says `/depth` is "the duck's points". It is the navigator's derived depth
+   points in frame `map`, written inside a tick (`wire.py`), and `/depth/raw`, `/depth/status` and
+   `/miniview/depth_frame` are one depth-frame record of three messages: the duck's raw 8 x 8 ToF
+   distances, their statuses and the frame's pairing.
+2. **The Context** named only `apps/observatory/web/three/`; the raw depth frame is a 2D canvas fed
+   by JSON arrays from `GET .../sensor?t=` and held whole in the server's memory. The Context is
+   corrected. **Decision 10's recorded source** (a run key and a playhead through the Observatory's
+   API) needs a seek path that does not exist: today's raw-frame path sends whole JSON frames, and a
+   24 MB/s stream cannot take it.
+3. **Decision 4** puts the simulated face "under the truth token". No token applies to what exists:
+   the duck's body server takes none (ADR-0040 amendment 3) and the LEGO kinds have no camera
+   socket yet.
+4. **Decisions 4 and 11** can be read as one reader program with both faces. The simulated face
+   reads the simulator and so stays `outpost_runner`'s (`outpost_runner.camera`, today in the
+   referee's process; the platform plan's step 4 makes it a program the host service starts); the
+   reader's two faces are the browser's and the control seam.
+5. **Decision 3** says a `real` robot's reader survives a service restart. As built, the `real`
+   driver starts nothing and has no `restore` or `programs`, and `Service.adopt` skips such a
+   driver (`outpost_host/service.py`), so a restart would orphan the reader. This needs an
+   ADR-0040 amendment (the `real` driver's programs and restore), written after Gate C.
+6. **Decision 5** says Mission Control gives its page the reader's address "as it gives `host` in
+   `GET /robots/{id}/environments`"; `host` is configuration (the configuration URL of a host
+   service, `runfile/installation.py`; a service's addresses are loopback ports), not a browser
+   address. Where the browser address comes from (the installation naming a `wss://` base per
+   reader, or the reader carrying TLS) is open, with the TLS path of decision 4.
+7. **Decision 9** says the merge is by wall-clock log time. The official run's time is not
+   wall-clock after the first goal of a multi-goal run (`truthcopy.py`), so the merge has to map
+   each part's wall time through that goal's window and offset.
+8. **Decision 9** does not say that the navigator already records every `camera.detect` answer it
+   used, as a `sighting` record (`navcore/navigator.py`): "a goal run keeps" that part is built.
+9. **Decision 11** says the allowed set keeps the truth out of the reader. It does not: `runfile`
+   itself holds `truthcopy` and `scenefile`. A `FORBIDDEN_MODULES` entry does, and the viewer's
+   import rule needs a JS test (`libs/web/tests/test_viewer_imports.py`).
+10. **Decision 10** implies no test name; `test-viewer` is taken by an alias until B2, and the
+    target is `test-viewer-pages`.
+11. **Decision 11, as built: a departure.** It says `outpost_sensor` may import `runfile` and
+    `robotgate` only, with a `FORBIDDEN_MODULES` entry. `scripts/check_boundaries.py` gives both
+    `outpost_sensor` and `outpost_workshop` an **empty** allowed set (stricter than the decision),
+    has the `FORBIDDEN_MODULES` entry for `outpost_sensor` (`runfile.truthcopy`,
+    `runfile.scenefile`, `runfile.scenemap`) with a self-test, and has no `check_test_stacks.py` row
+    for either. The MVP imports nothing of the repository. **No operator decision to import nothing
+    is quoted in the documents** (`docs/architecture.md` calls the MVP "new code beside the core
+    path": it imports nothing of the lab; that is a description, not a decision), so this is a
+    departure from decision 11 until the operator accepts it or says otherwise. Integration widens `outpost_sensor`
+    to `{runfile, robotgate}` and adds the `check_test_stacks.py` row in the same change
+    ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 7).

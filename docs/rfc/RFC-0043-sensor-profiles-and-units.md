@@ -124,20 +124,6 @@ adds the line).
   record's `where`, so a swap is one edit to one file.
 - Units live per machine because they describe this lab's hardware, not the code.
 
-**As built (2026-12-16, `apps/workshop/src/outpost_workshop/units.py`).** The unit record has two
-things this section's example does not show:
-
-- `where` is `"on_order"` or an object of one of three forms: `{robot, port}`, `{shelf}` or
-  `{desk}`. `{desk: "<where>"}` is the cameras' place off a robot, for example
-  `{"desk": "the operator's"}`; a history entry's `where` takes the same forms.
-- `factory_calibration` (optional): `{file, sha256, sha256_reason, read_at}`. `file` is the saved
-  calibration or a note on where the hash came from, `read_at` a date. `sha256` is 64 lower-case hex
-  digits, the reader's hash of its canonical calibration JSON, or `null` when it is not yet read, and
-  then `sha256_reason` is required and says why (a saved text dump cannot reproduce the reader's
-  hash); `sha256_reason` is refused beside a hash. The unit page's "Re-record from the device"
-  replaces it with the reader's current hash; the old values stay in a history entry's `by` text,
-  because a history entry is fixed at `{at, where, by}`.
-
 ### 3.4 The robot profile refers; a number is resolved when it is accepted
 
 ```json
@@ -219,17 +205,6 @@ things this section's example does not show:
 - RFC-0033's register: seam 19 (sensor page) and seam 20 (unit record), each added in the change
   that makes it (ADR-0036 decision 1), step 1 below.
 
-**As built (2026-12-16).** The MVP validates in Python: the sensor page in
-`apps/workshop/src/outpost_workshop/sensorpage.py`, the units file in `units.py`, both on a shared
-`_check.py`, run when a file is read and by `make test-workshop`. The JSON Schema files
-`sensor-1.json` and `units-1.json`, the builder and the test that the file is what the builder
-writes are **not built**: they belong to integration (when `runfile` holds the kinds), or to the
-follow-up that adds a worked example and the schemas (C7 and D14 of
-[the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md)). The rows for seams 19 and 20 are in
-RFC-0033's register, marked as built with Python validation and no JSON Schema. Not built either:
-the `sensors` block's JSON Schema, the CI check of profiles against pages, the proposal writer and
-the provenance block in a run header (steps 3 and 4 below).
-
 ### 3.7 Corrections that wait for benches
 
 The inline values in `robots/ev3-base/profile.json` (`range_m` 2.55) and
@@ -239,10 +214,6 @@ sensor pages state the maker's numbers; the robot profiles keep theirs, marked b
 disagreeing with the page until a bench settles it.
 
 ## 4. Steps
-
-**Built (2026-12-16):** step 2 in part (two of the sixteen pages, `oak` and `d435`) and step 1 in
-Python only (above). Not built: step 3, step 4, and the installation's `units` key (the Workshop
-takes `--units PATH`).
 
 1. The schemas, the builder and their test; `sensor_version` 1.
 2. The sixteen sensor pages from the 2026-12-09 research (facts with sources and quotes).
@@ -282,3 +253,38 @@ takes `--units PATH`).
   tried.
 - Which writer records the provenance block for a robot's goal run (Mission Control, the runner or
   the navigator): not designed here.
+
+## Built
+
+Built in part, 2026-12-16 (`apps/workshop/src/outpost_workshop`). The decisions above stand as
+written; this section says what is built, and where the code differs from them.
+
+**Steps:** step 2 in part (two of the sixteen pages, `oak` and `d435`) and step 1 in Python only.
+Not built: step 3, step 4, and the installation's `units` key (the Workshop takes `--units PATH`).
+
+**Where the code differs from section 3.3 (`units.py`).** The unit record has two things this
+section's example does not show:
+
+- `where` is `"on_order"` or an object of one of three forms: `{robot, port}`, `{shelf}` or
+  `{desk}`. `{desk: "<where>"}` is the cameras' place off a robot, for example
+  `{"desk": "the operator's"}`; a history entry's `where` takes the same forms.
+- `factory_calibration` (optional): `{file, sha256, sha256_reason, read_at}`. `file` is the saved
+  calibration or a note on where the hash came from, `read_at` a date. `sha256` is 64 lower-case hex
+  digits, the reader's hash of its canonical calibration JSON, or `null` when it is not yet read, and
+  then `sha256_reason` is required and says why (a saved text dump cannot reproduce the reader's
+  hash); `sha256_reason` is refused beside a hash. The unit page's "Re-record from the device"
+  replaces it with the reader's current hash; the old values stay in a history entry's `by` text,
+  because a history entry is fixed at `{at, where, by}` (decided by the operator, 2026-12-16: no
+  field is added). A new unit accepted from Discover has the reader's calibration file saved beside
+  the units file, named by its sha256, and `file` names it.
+
+**Where the code differs from section 3.6.** The MVP validates in Python: the sensor page in
+`apps/workshop/src/outpost_workshop/sensorpage.py`, the units file in `units.py`, both on a shared
+`_check.py`, run when a file is read and by `make test-workshop`. The JSON Schema files
+`sensor-1.json` and `units-1.json`, the builder and the test that the file is what the builder
+writes are **not built**: they belong to integration (when `runfile` holds the kinds), or to the
+follow-up that adds a worked example and the schemas (C7 and D14 of
+[the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md)). The rows for seams 19 and 20 are in
+RFC-0033's register, marked as built with Python validation and no JSON Schema. Not built either:
+the `sensors` block's JSON Schema, the CI check of profiles against pages, the proposal writer and
+the provenance block in a run header (steps 3 and 4).

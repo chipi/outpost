@@ -38,8 +38,9 @@ does.
 
 A driver is a class in this repository, registered under the entry-point group
 `outpost_sensor.drivers` in `libs/sensor/pyproject.toml`, and accepted when it passes the
-conformance kit. The interface, the kit and the rules (a driver declares only what it reads from the
-device; the registry loads only this repository's own) are in
+conformance kit. The interface, the kit and the rules (a value is declared only when the device says
+it or the maker's document does, with its origin and, for a document, a verbatim quote; a stream
+has its modes, a setting its bounds; the registry loads only this repository's own) are in
 [`libs/sensor/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/sensor/CONTRACT.md),
 "Drivers" and "Capabilities and settings". To try one on the desk, from `libs/sensor`:
 

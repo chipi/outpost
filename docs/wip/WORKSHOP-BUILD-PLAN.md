@@ -61,7 +61,7 @@ dependency named with its version for the operator's go (AGENTS.md: no new depen
 
 | # | Step | Where | Waits on | Done when |
 | --- | --- | --- | --- | --- |
-| V1 | **Sensor pages and units, the minimum** (W0a, cameras first): RFC-0043's schemas for `sensor.json` and the units file; the sixteen ids; the pages `oak` and `d435` from the 2026-12-09 research and the facts read on 2026-12-15 (baselines, FOVs, firmware); the units file with the two cameras (serials, firmware, factory calibration hashes) | `sensors/`, the schemas in `apps/workshop` until integration moves them to `libs/runfile` (RFC-0043 is Proposed), the units file in the Workshop's state folder | — | the schemas validate both pages and the units file in CI; the Workshop reads them |
+| V1 | **Sensor pages and units, the minimum** (W0a, cameras first): RFC-0043's schemas for `sensor.json` and the units file; ~~the sixteen ids~~ (dropped by the operator, 2026-12-16: pages are added as hardware comes); the pages `oak` and `d435` from the 2026-12-09 research and the facts read on 2026-12-15 (baselines, FOVs, firmware); the units file with the two cameras (serials, firmware, factory calibration hashes) | `sensors/`, the schemas in `apps/workshop` until integration moves them to `libs/runfile` (RFC-0043 is Proposed), the units file in the Workshop's state folder | — | the schemas validate both pages and the units file in CI; the Workshop reads them |
 | V2 | **The sensor reader, desk mode** (ADR-0042 decisions 3, 4, 7): `outpost_sensor` with a RealSense and a depthai driver; device list with identity, link (USB speed, port path, hub), firmware and the calibration's hash; start and stop named streams; the `/stats` channel (rate, drops from sequence numbers, fill); the control seam (JSON-RPC, `hello`); the browser face (Foxglove WebSocket, protobuf); `outpost-sensor serve` | `libs/sensor` (package `outpost_sensor`), its own uv project and venv | approval: pyrealsense2, depthai, the Foxglove WebSocket server, protobuf | on the Mac, the OAK-D Lite's (then the D435f's) depth and colour seen live through the reader, first in Lichtblick (a ready-made viewer that reads the Foxglove stream, so the reader is proven before V3 exists); tests with a fake device (no hardware in CI) pass; `make check-boundaries` with the new row |
 | V3 | **The viewer component, first version** (ADR-0042 decisions 1, 6, 8, 10): depth colourised with a range control, colour, the point cloud on the 3D stage, the header (identity, link, firmware, calibration), stats and drops; the live source (`wss://`, token); `outpost-sensor view`, the standalone page | `libs/web/viewer` | V2; approval: a protobuf decoder, vendored; the TLS path decided (reader TLS or a `tailscale serve` path) | the operator sees both cameras in the Mac's browser from a reader on the same Mac; a headless test draws a recorded fixture |
 | V4 | **The Workshop app, the skeleton** (W0b): the process behind the origin at `/workshop/`; Inventory and Sensors read only, from V1; the Workshop API and its MCP (seam 21); a unit's page with the viewer and the controls (streams on and off, driver settings, presets saved by checksum); unit confirmation by serial; the calibration and firmware checked against the unit record, the unit marked stale on a change (RFC-0042 section 3.4) | `apps/workshop`, `apps/workshop/CONTRACT.md` | V1 to V3 | the operator opens a unit, changes the D435f's preset and sees the effect; a changed calibration shows the unit stale |
@@ -84,7 +84,7 @@ document.
 
 | # | Code merged | Gated | Done when met? |
 | --- | --- | --- | --- |
-| V1 | `fa5fdf46`; `driver` and `match` in `066f570f`; two pages (`oak`, `d435`), not sixteen | `test-workshop` | **No.** Validation is Python rules; the JSON Schema files the row names are not built |
+| V1 | `fa5fdf46`; `driver` and `match` in `066f570f`; two pages (`oak`, `d435`); the sixteen ids are dropped (the operator, 2026-12-16) | `test-workshop` | **No.** Validation is Python rules; the JSON Schema files the row names are not built |
 | V2 | `0b52f472`, `de61673e`, `420cf93c` (wired into `ci-fast`), `066f570f` (capabilities and typed settings), `9f50d546` (`outpost-sensor check`) | `test-sensor`; `check-boundaries` has the row with an empty allowed set | **No.** Needs the OAK on the Mac, seen in Lichtblick; the drivers have not touched a camera |
 | V3 | `87ab13fc`, `984a8f74` | `test-viewer-pages`, `test-web` | **No.** Needs both cameras in the Mac's browser; drawn from a fake 64 x 48 camera only |
 | V4 | V4a `a5e86a9b`, `7e5a8275`; V4b `2a6f181a`; `eac7502c` (Re-record from the device) | `test-workshop`, `test-workshop-pages` | **No.** Needs the operator to change the D435f's preset on a unit and see a changed calibration shown stale; the stale check ran on fixtures only |
@@ -130,8 +130,10 @@ Versions are named in each step's change for the go; none is installed by this p
 
 ## How each step is checked
 
-- No hardware in CI: the reader's drivers have a fake device that replays a recorded fixture; the
-  live checks on the X3 are run by hand and recorded in the step's change.
+- No hardware in CI: the reader's drivers have a fake device, **synthetic** (the operator,
+  2026-12-16: it stays synthetic until a fixture is recorded from a real camera; then it replays
+  that fixture; the plan's earlier "replays a recorded fixture" is not built); the live checks on
+  the X3 are run by hand and recorded in the step's change.
 - The viewer's page tests are separate from Mission Control's `test-control-page` at first
   (the robotics lab session, 2026-12-16).
 - Docs for each step: `make docs-validate`; imports: `make check-boundaries`; every push:
