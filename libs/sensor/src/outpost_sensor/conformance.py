@@ -15,7 +15,8 @@ import unittest
 
 import numpy as np
 
-from outpost_sensor.device import DRIVER_API, ENCODINGS, KINDS, Device, Driver, Frame, Identity, Link, canonical_hash
+from outpost_sensor.device import DRIVER_API, ENCODINGS, KINDS, Device, Driver, Frame, Identity, Link, canonical_hash, validate_settings
+from outpost_sensor.vocabulary import validate_capabilities
 
 
 def check_driver(driver: Driver) -> None:
@@ -46,6 +47,10 @@ def check_device(device: Device, driver: Driver | None = None, frames: int = 5, 
         assert isinstance(ident.hardware_revision, str) and isinstance(ident.sdk, str)
         assert ident.serial == device.serial, "identity.serial is the device's serial"
 
+        for field in ("usb_vid", "usb_pid"):
+            value = getattr(ident, field)
+            assert value is None or (isinstance(value, str) and re.fullmatch(r"[0-9A-Fa-f]{4}", value)), f"identity.{field} is four hex digits or None, not {value!r}"
+
         link = device.link()
         assert isinstance(link, Link)
         assert link.usb_speed is None or isinstance(link.usb_speed, str)
@@ -64,6 +69,16 @@ def check_device(device: Device, driver: Driver | None = None, frames: int = 5, 
             assert m.kind in KINDS and (driver is None or m.kind in driver.kinds), f"stream {m.name}: kind {m.kind!r}"
             assert m.encoding in ENCODINGS, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}"
             assert m.width > 0 and m.height > 0 and m.fps > 0
+
+        kinds = sorted(driver.kinds if driver is not None else {m.kind for m in modes})
+        caps = device.capabilities()
+        try:
+            validate_capabilities(caps, kinds)
+            validate_settings(device.settings(), kinds)
+        except ValueError as exc:
+            raise AssertionError(f"the declaration breaks the vocabulary: {exc}") from None
+        if "identity.serial" in caps:
+            assert caps["identity.serial"] == device.serial, "capability identity.serial is the device's serial"
 
         names = [m.name for m in modes]
         device.start(names)

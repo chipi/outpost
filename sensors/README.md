@@ -13,6 +13,12 @@ Every fact on a page carries a source URL, a verbatim quote, the date it was rea
 source is the maker's. A number measured on one of the operator's own units is unit data, not a fact
 of the page.
 
+A page may also name its `driver` (a driver id: `realsense`, `oak`) and a `match`
+([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor.md) section 3.4): `model`, the product string
+the driver reports (an exact string or a pattern), and optionally `usb` with a `vid` and a `pid`, four
+hexadecimal digits each. A `match` needs a `driver`. `d435` gives only its `pid` (`0B07`, from the
+cameras' notes): the Intel vendor id is in none of the repository's documents, so it is left out.
+
 ## The pages now
 
 | id | Sensor |

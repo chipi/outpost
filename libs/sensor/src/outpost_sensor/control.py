@@ -123,6 +123,17 @@ class ControlServer:
             if self._controller != session.id:
                 raise refusal("not_controller", "this call needs the controller: call controller.acquire")
 
+    def _check_settings(self, wanted: dict) -> None:
+        """Refuse -32602 naming the setting and why, before the not-built refusal: a client learns now that its call is wrong."""
+        declared = {s.name: s for s in self.reader.settings}
+        for name, value in wanted.items():
+            if name not in declared:
+                raise RpcError(-32602, f"no setting {name!r}; the device declares {sorted(declared)}", {"setting": name})
+            try:
+                declared[name].check(value)
+            except ValueError as exc:
+                raise RpcError(-32602, str(exc), {"setting": name}) from None
+
     def _call(self, method: str, params: dict, session: _Session):
         r = self.reader
         if method == "hello":
@@ -133,6 +144,10 @@ class ControlServer:
             return r.identity.to_dict()
         if method == "device.link":
             return r.link.to_dict()
+        if method == "device.capabilities":
+            return r.capabilities
+        if method == "device.settings":
+            return [s.to_dict() for s in r.settings]
         if method == "calibration.read":
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
         if method == "streams.list":
@@ -166,5 +181,6 @@ class ControlServer:
                 if names is not None and not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
                     raise RpcError(-32602, "param 'names' must be a list of stream names")
                 return {"active": r.stop_streams(names)}
-            raise refusal("not_implemented", "settings.apply is not built yet")
+            self._check_settings(_need(params, "settings", dict))
+            raise refusal("not_implemented", "settings.apply is not built yet: the arguments are valid")
         raise RpcError(-32601, f"no method {method!r}")

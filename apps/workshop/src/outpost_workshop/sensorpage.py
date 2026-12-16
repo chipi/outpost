@@ -16,6 +16,8 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SENSOR_KINDS = frozenset({"tof8x8", "camera", "range", "colour", "gyro", "imu", "odometry", "scan2d", "image", "depth_image"})
 
 REQUIRED = ("sensor_version", "revision", "id", "name", "maker", "provides", "documents", "facts", "pictures", "sim", "settings")
+OPTIONAL = ("driver", "match")  # RFC-0046 section 3.4: the driver that reads the model and how a plugged-in device is recognised as it
+USB_ID = re.compile(r"^[0-9A-Fa-f]{4}$")
 
 
 def _where(path) -> str:
@@ -24,7 +26,7 @@ def _where(path) -> str:
 
 def validate_sensor(raw, where: str = "sensor") -> None:
     """Raise ValueError naming the path of the first thing wrong; return None."""
-    c.obj(raw, where, REQUIRED)
+    c.obj(raw, where, REQUIRED, OPTIONAL)
     if raw["sensor_version"] != SENSOR_VERSION or isinstance(raw["sensor_version"], bool):
         raise ValueError(f"{where}.sensor_version is {raw['sensor_version']!r}; this reader reads version {SENSOR_VERSION} only")
     c.integer(raw["revision"], f"{where}.revision", 1)
@@ -39,6 +41,27 @@ def validate_sensor(raw, where: str = "sensor") -> None:
     if not isinstance(raw["sim"], dict):
         raise ValueError(f"{where}.sim must be an object")
     _settings(raw["settings"], f"{where}.settings")
+    if "driver" in raw:
+        if not (isinstance(raw["driver"], str) and ID.match(raw["driver"])):
+            raise ValueError(f"{where}.driver must be a driver id (lower-case letters, digits and hyphens), not {raw['driver']!r}")
+    if "match" in raw:
+        if "driver" not in raw:
+            raise ValueError(f"{where}.match is how the driver recognises the device: a page with a match names its driver")
+        _match(raw["match"], f"{where}.match")
+
+
+def _match(v, where: str) -> None:
+    """`model` (the device's own product string: an exact string or a pattern) and optionally `usb`, its vendor and product ids as four hex digits."""
+    c.obj(v, where, ("model",), ("usb",))
+    c.text(v["model"], f"{where}.model")
+    if "usb" in v:
+        u = v["usb"]
+        c.obj(u, f"{where}.usb", (), ("vid", "pid"))
+        if not u:
+            raise ValueError(f"{where}.usb must give a vid or a pid")
+        for k, x in u.items():
+            if not (isinstance(x, str) and USB_ID.match(x)):
+                raise ValueError(f"{where}.usb.{k} must be four hexadecimal digits, not {x!r}")
 
 
 def _provides(v, where: str) -> None:

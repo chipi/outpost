@@ -7,9 +7,12 @@ refuses any other. The kinds and encodings below are what the browser face knows
 import hashlib
 import importlib
 import json
+import math
 from dataclasses import dataclass, asdict
 
 import numpy as np
+
+from outpost_sensor.vocabulary import terms_for
 
 DRIVER_API = 1
 
@@ -30,6 +33,8 @@ class Identity:
     firmware: str
     hardware_revision: str
     sdk: str  # the maker SDK's version: a session records it (WORKSHOP-FROM-THE-VIEWERS R3)
+    usb_vid: str | None = None  # four hex digits, when the device reports them (RFC-0046 section 3.4)
+    usb_pid: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -83,6 +88,106 @@ def canonical_hash(calibration: dict) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+SETTING_TYPES = ("bool", "enum", "range")
+
+
+@dataclass(frozen=True)
+class Setting:
+    """A device setting that describes itself (RFC-0046 section 3.4a): the Workshop draws a control from this and has no code for a
+    maker. `term` names the vocabulary term it controls (`emitter.power`); a maker's own setting leaves it None (`depthai.stereo_preset`)."""
+
+    name: str
+    type: str  # one of SETTING_TYPES
+    value: object  # the current value
+    what: str  # one sentence: what it does
+    source: str  # a URL: where the maker says so
+    values: tuple[str, ...] | None = None  # an enum's allowed values
+    unit: str | None = None  # a range's unit, and its bounds and step
+    minimum: float | None = None
+    maximum: float | None = None
+    step: float | None = None  # None: any value between the bounds
+    term: str | None = None
+
+    def __post_init__(self):
+        for field in ("name", "what", "source"):
+            if not (isinstance(getattr(self, field), str) and getattr(self, field).strip()):
+                raise ValueError(f"setting {self.name!r}: {field} must be a non-empty string")
+        if not self.source.startswith(("http://", "https://")):
+            raise ValueError(f"setting {self.name!r}: source must be a URL, not {self.source!r}")
+        if self.type not in SETTING_TYPES:
+            raise ValueError(f"setting {self.name!r}: type {self.type!r} is not one of {list(SETTING_TYPES)}")
+        own = {"enum": ("values",), "range": ("unit", "minimum", "maximum", "step")}.get(self.type, ())
+        for field in ("values", "unit", "minimum", "maximum", "step"):
+            if field not in own and getattr(self, field) is not None:
+                raise ValueError(f"setting {self.name!r}: a {self.type} setting has no {field}")
+        if self.type == "enum":
+            if not (isinstance(self.values, tuple) and self.values and all(isinstance(v, str) and v for v in self.values)):
+                raise ValueError(f"setting {self.name!r}: an enum needs its values, a non-empty tuple of strings")
+        if self.type == "range":
+            if not (isinstance(self.unit, str) and self.unit.strip()):
+                raise ValueError(f"setting {self.name!r}: a range needs its unit")
+            for field in ("minimum", "maximum"):
+                if not _is_number(getattr(self, field)):
+                    raise ValueError(f"setting {self.name!r}: a range needs a numeric {field}")
+            if self.minimum > self.maximum:
+                raise ValueError(f"setting {self.name!r}: minimum {self.minimum} is above maximum {self.maximum}")
+            if self.step is not None and not (_is_number(self.step) and self.step > 0):
+                raise ValueError(f"setting {self.name!r}: step must be a positive number, not {self.step!r}")
+        self.check(self.value)
+
+    def check(self, value) -> None:
+        """Raise ValueError saying why `value` is not a value of this setting."""
+        if self.type == "bool":
+            if not isinstance(value, bool):
+                raise ValueError(f"setting {self.name!r}: {value!r} is not true or false")
+        elif self.type == "enum":
+            if value not in self.values:
+                raise ValueError(f"setting {self.name!r}: {value!r} is not one of {list(self.values)}")
+        else:
+            if not _is_number(value):
+                raise ValueError(f"setting {self.name!r}: {value!r} is not a number")
+            if not self.minimum <= value <= self.maximum:
+                raise ValueError(f"setting {self.name!r}: {value!r} {self.unit} is outside {self.minimum} to {self.maximum} {self.unit}")
+            if self.step is not None:
+                steps = (value - self.minimum) / self.step
+                if abs(steps - round(steps)) > 1e-9:
+                    raise ValueError(f"setting {self.name!r}: {value!r} {self.unit} is not on the step {self.step} from {self.minimum}")
+
+    def to_dict(self) -> dict:
+        out = asdict(self)
+        if self.values is not None:
+            out["values"] = list(self.values)
+        return out
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+# the vocabulary type a setting of each type may control
+_TERM_TYPES = {"bool": ("bool",), "enum": ("enum", "text"), "range": ("number",)}
+
+
+def validate_settings(settings, kinds) -> None:
+    """Raise ValueError naming the first setting that is not a `Setting`, is named twice, or controls a term that is unknown, of a kind
+    the driver does not declare, or of a type its own does not fit."""
+    if not isinstance(settings, (list, tuple)):
+        raise ValueError(f"settings must be a list of Setting, not {type(settings).__name__}")
+    allowed = terms_for(kinds)
+    seen = set()
+    for s in settings:
+        if not isinstance(s, Setting):
+            raise ValueError(f"settings must hold Setting objects, not {type(s).__name__}")
+        if s.name in seen:
+            raise ValueError(f"setting {s.name!r} is declared twice")
+        seen.add(s.name)
+        if s.term is not None:
+            if s.term not in allowed:
+                raise ValueError(f"setting {s.name!r}: term {s.term!r} is not in the vocabulary of {sorted(kinds)} and the common block")
+            if not any(t.type in _TERM_TYPES[s.type] for t in allowed[s.term]):
+                raise ValueError(f"setting {s.name!r}: a {s.type} setting cannot control the term {s.term!r}")
+
+
 class Driver:
     """What a driver package registers under the entry-point group `outpost_sensor.drivers`: this
     class, or a subclass, named by the entry point. It carries no SDK import at module level."""
@@ -129,6 +234,15 @@ class Device:
     def streams(self) -> list[StreamMode]:
         raise NotImplementedError
 
+    def capabilities(self) -> dict:
+        """What the device is and can do, term to value, in the fixed vocabulary (`vocabulary.py`) for the common block and the kinds of its
+        streams. A term not known from the device is left out, never guessed."""
+        raise NotImplementedError
+
+    def settings(self) -> list[Setting]:
+        """The settings the device offers, each describing itself, with the current value."""
+        raise NotImplementedError
+
     def start(self, names: list[str]) -> None:
         """Run only these streams (WORKSHOP-FROM-THE-VIEWERS R8); a second call replaces the set."""
         raise NotImplementedError
@@ -145,3 +259,13 @@ class Device:
             if mode.name == name:
                 return mode
         raise DeviceError(f"no stream {name!r}; the device offers {[m.name for m in self.streams()]}")
+
+
+def usb_link_kind(word: str | None) -> str | None:
+    """The vocabulary's `link.kind` for a maker's USB speed word ("3.2", "2.1", "SUPER", "HIGH"), or None when the word says no generation."""
+    w = (word or "").strip().upper()
+    if w[:1] == "3" or w.startswith("SUPER"):
+        return "usb3"
+    if w[:1] == "2" or w in ("HIGH", "FULL", "LOW"):
+        return "usb2"
+    return None

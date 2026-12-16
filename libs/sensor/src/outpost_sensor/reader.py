@@ -5,10 +5,11 @@ import threading
 import time
 from dataclasses import dataclass
 
-from outpost_sensor.device import Device, DeviceError, Frame
+from outpost_sensor.device import Device, DeviceError, Frame, validate_settings
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.stats import StreamStats, region_stats
 from outpost_sensor.stream import BrowserFace
+from outpost_sensor.vocabulary import validate_capabilities
 
 TICK_S = 0.5  # how often the stats and the calibration are published
 POLL_S = 0.05
@@ -33,6 +34,11 @@ class Reader:
             self.link = device.link()
             self.calibration, self.calibration_sha256 = device.calibration()
             self.modes = {m.name: m for m in device.streams()}
+            self.capabilities = device.capabilities()
+            self.settings = device.settings()
+            kinds = sorted({m.kind for m in self.modes.values()})
+            validate_capabilities(self.capabilities, kinds)  # a driver that breaks the vocabulary is refused at open
+            validate_settings(self.settings, kinds)
             self.face = BrowserFace(name, list(self.modes.values()), ws_port, host)
         except BaseException:
             device.close()

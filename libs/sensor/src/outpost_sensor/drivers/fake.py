@@ -16,6 +16,7 @@ from outpost_sensor.device import (
     Identity,
     Intrinsics,
     Link,
+    Setting,
     StreamMode,
     canonical_hash,
 )
@@ -43,6 +44,7 @@ class FakeDevice(Device):
         self.drop = {k: set(v) for k, v in (drop or {}).items()}
         self.realtime = realtime
         self._opened = False
+        self._preset = "default"
         self._names: list[str] = []
         self._seq = 0
         self._next = 0  # the next sequence number of every started stream
@@ -78,6 +80,50 @@ class FakeDevice(Device):
         return [
             StreamMode("depth", "depth_image", self.width, self.height, self.fps, "16UC1"),
             StreamMode("color", "image", self.width, self.height, self.fps, "rgb8"),
+        ]
+
+    def capabilities(self) -> dict:
+        # A passive stereo pair with no emitter, a colour camera with a fixed lens: the shape of the OAK-D Lite, on made-up numbers.
+        return {
+            "identity.maker": "Fake",
+            "identity.model": "FakeCam",
+            "identity.serial": self.serial,
+            "identity.hardware_revision": "A",
+            "link.kind": "usb3",
+            "link.speed": "3.2",
+            "link.port_path": "fake-1-2",
+            "power.external": False,
+            "firmware.version": "1.0.0",
+            "firmware.updatable": False,
+            "rate.modes_hz": [self.fps],
+            "rate.set": False,
+            "calibration.read": True,
+            "calibration.write": False,
+            "calibration.self": False,
+            "depth.method": "passive_stereo",
+            "depth.baseline_m": 0.05,
+            "depth.where": "device",
+            "emitter.present": False,
+            "depth.preset": self._preset,
+            "streams.color": True,
+            "streams.infrared": False,
+            "color.focus": "fixed",
+            "color.shutter": "global",
+            "exposure.auto": True,
+            "imu.present": False,
+            "compute.inference": False,
+        }
+
+    def settings(self) -> list[Setting]:
+        return [
+            Setting(
+                "fake.preset", "enum", self._preset, "How the fake trades depth noise against holes; changes nothing here.",
+                "https://chipi.github.io/robotics-lab/", values=("default", "high_accuracy", "high_density"), term="depth.preset",
+            ),
+            Setting(
+                "fake.noise_mm", "range", self.noise_mm, "The standard deviation of the depth noise the fake adds.",
+                "https://chipi.github.io/robotics-lab/", unit="mm", minimum=0.0, maximum=10.0, step=0.5,
+            ),
         ]
 
     def start(self, names: list[str]) -> None:

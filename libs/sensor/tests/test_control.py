@@ -38,7 +38,7 @@ class TestControlSeam(ControlCase):
         c = self.client()
         ident = c.call("device.identity")["result"]
         self.assertEqual(ident["serial"], "FAKE0001")
-        self.assertEqual(set(ident), {"maker", "model", "serial", "firmware", "hardware_revision", "sdk"})
+        self.assertEqual(set(ident), {"maker", "model", "serial", "firmware", "hardware_revision", "sdk", "usb_vid", "usb_pid"})
         self.assertEqual(c.call("device.link")["result"], {"usb_speed": "3.2", "port_path": "fake-1-2", "through_hub": False})
         cal = c.call("calibration.read")["result"]
         self.assertEqual(len(cal["sha256"]), 64)
@@ -75,6 +75,41 @@ class TestControlSeam(ControlCase):
         a = self.client()
         a.call("controller.acquire")
         self.assertEqual(a.call("settings.apply", settings={})["error"]["data"]["code"], "not_implemented")
+
+    def test_capabilities_and_settings_are_reads(self):
+        c = self.client()  # no controller
+        caps = c.call("device.capabilities")["result"]
+        self.assertEqual(caps, self.reader.device.capabilities())
+        self.assertEqual(caps["depth.method"], "passive_stereo")
+        self.assertIs(caps["emitter.present"], False)
+        settings = c.call("device.settings")["result"]
+        self.assertEqual([s["name"] for s in settings], ["fake.preset", "fake.noise_mm"])
+        self.assertEqual(settings[0]["values"], ["default", "high_accuracy", "high_density"])
+        self.assertEqual(settings[1]["unit"], "mm")
+        self.assertEqual(settings[0]["term"], "depth.preset")
+
+    def test_settings_apply_names_the_setting_that_is_wrong(self):
+        a = self.client()
+        a.call("controller.acquire")
+        err = a.call("settings.apply", settings={"fake.preset": "turbo"})["error"]
+        self.assertEqual((err["code"], err["data"]), (-32602, {"setting": "fake.preset"}))
+        self.assertIn("'fake.preset'", err["message"])
+        self.assertIn("high_accuracy", err["message"])
+        err = a.call("settings.apply", settings={"fake.noise_mm": 0.3})["error"]
+        self.assertEqual((err["code"], err["data"]), (-32602, {"setting": "fake.noise_mm"}))
+        self.assertIn("step", err["message"])
+        err = a.call("settings.apply", settings={"fake.noise_mm": 99})["error"]
+        self.assertIn("outside", err["message"])
+        err = a.call("settings.apply", settings={"nope": 1})["error"]
+        self.assertEqual((err["code"], err["data"]), (-32602, {"setting": "nope"}))
+        self.assertIn("fake.preset", err["message"])
+        self.assertEqual(a.call("settings.apply", settings=[1])["error"]["code"], -32602)
+
+    def test_settings_apply_with_valid_arguments_is_still_not_implemented(self):
+        a = self.client()
+        a.call("controller.acquire")
+        err = a.call("settings.apply", settings={"fake.preset": "high_density", "fake.noise_mm": 1.5})["error"]
+        self.assertEqual(err["data"]["code"], "not_implemented")
 
     def test_release_lets_another_acquire(self):
         a, b = self.client(), self.client()

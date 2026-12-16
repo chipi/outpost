@@ -2,8 +2,9 @@
 
 **Contract number: 1** (`hello` answers it). **Driver API: 1** (`DRIVER_API`). Status: built in V2
 of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. Not built here:
-settings (`settings.apply` answers `not_implemented`), record and snapshot (V5a), TLS and a token
-(ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot.
+settings applied (`settings.apply` checks its argument and answers `not_implemented`), record and
+snapshot (V5a), TLS and a token (ADR-0042 decisions 4 and 5, open), a reader started by the host
+service on a robot.
 
 ## The loopback rule and ports
 
@@ -24,7 +25,7 @@ of the wrong type; `-32000` a refusal the server means to make, its reason in `e
 | `held` | `controller.acquire` while another connection holds the controller |
 | `not_controller` | a controller method called without holding the controller |
 | `device_error` | the device refused: no such stream, a region on a non-depth stream, the SDK failed |
-| `not_implemented` | `settings.apply` (V4 builds it) |
+| `not_implemented` | `settings.apply` with valid arguments (V4 builds it) |
 
 One connection at a time holds the **controller**. It is released by `controller.release` or when its
 connection closes. Reads and a connection's own stats region need no controller.
@@ -33,7 +34,9 @@ connection closes. Reads and a connection's own stats region need no controller.
 | --- | --- | --- | --- |
 | `hello` | none | `{protocol: "outpost-sensor", contract: 1, version}` | no |
 | `devices.list` | none | `[{identity, link, name, ws_port}]`: the device this reader owns | no |
-| `device.identity` | none | `{maker, model, serial, firmware, hardware_revision, sdk}` | no |
+| `device.identity` | none | `{maker, model, serial, firmware, hardware_revision, sdk, usb_vid, usb_pid}`; the last two may be `null` | no |
+| `device.capabilities` | none | `{term: value}`: what the device is and can do, in the fixed vocabulary (below) | no |
+| `device.settings` | none | `[Setting]`: the settings the device offers, each describing itself (below) | no |
 | `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
 | `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact) | no |
 | `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding}], active: [name]}` | no |
@@ -42,7 +45,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `controller.release` | none | `{controller: false}` | n/a |
 | `streams.start` | `{names: [..]}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs) | yes |
 | `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
-| `settings.apply` | `{settings}` | refused `not_implemented` | yes |
+| `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise refused `not_implemented` | yes |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
@@ -102,7 +105,7 @@ mycam = "my_package.driver:MyCamDriver"
   size, fps, encoding `16UC1` or `rgb8`), `start(names)` (runs exactly those), `stop`, and `read(timeout)`
   returning a `Frame(stream, sequence, device_ns, data, encoding)` or `None`. `sequence` is the device's
   own frame number (gaps are drops); `data` is height x width (`16UC1`, uint16) or
-  height x width x 3 (`rgb8`, uint8).
+  height x width x 3 (`rgb8`, uint8).  `capabilities()` and `settings()`: below.
 - **The kit**: `outpost_sensor.conformance`. A new in-process driver family is accepted when its
   tests subclass `DriverConformance` (or call `check_device`) and pass against a device or a fake
   of it:
@@ -120,11 +123,55 @@ mycam = "my_package.driver:MyCamDriver"
   equals the device's); the link's types; the calibration `(dict, sha256)` with a hash that matches
   and is stable; streams non-empty with known kinds and encodings; frames from every stream with
   strictly increasing sequence numbers, non-decreasing device timestamps, and the shape, dtype and
-  encoding the stream declares; no frame after `stop()`; a restart after `stop()`.
+  encoding the stream declares; no frame after `stop()`; a restart after `stop()`; the capabilities
+  and settings validate against the vocabulary for the driver's kinds; `identity.usb_vid` and
+  `usb_pid`, when given, are four hex digits; a declared `identity.serial` is the device's.
 
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
 3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;
 they are not covered by the kit in CI.
+
+## Capabilities and settings
+
+The rule (RFC-0046 section 3.4a): nothing downstream has code for a maker or a model, for any kind.
+A driver declares what its device is and can do in a **fixed vocabulary**, and its **settings** each
+describe themselves; the control seam, the Workshop and any bench that needs a capability read the
+declaration. `DRIVER_API` stays 1: the additions are not yet released.
+
+**Capabilities.** `Device.capabilities()` returns a dict of term to value. The terms are in
+`outpost_sensor.vocabulary`: `COMMON` (identity, link and power, firmware, time and sync, rate,
+calibration, mount, recording) for every sensor, and one block per kind (`depth_image`, `image`,
+`scan2d`, `tof8x8`, `range`, `imu`, `gyro`, `colour`, `touch`, `detections`, `odometry`).
+A term has a name, a type (`bool`, `enum` with its allowed values, `number` with its unit, `text` a
+non-empty string, `list`) and a one-sentence meaning. `validate_capabilities(capabilities, kinds)`
+refuses a term that is not in the vocabulary (a driver never invents one), a term of a kind the
+driver does not
+declare, and a value of the wrong type. The reader checks it at open, with the kinds of the device's
+streams, and refuses a device whose declaration fails; the conformance kit checks it against the
+driver's kinds. A term the device does not know is left out, never guessed: the oak and realsense
+drivers leave out time and sync (not checked), and what they do not read from the device is the
+static fact the RFC's table gives, marked in the code. Adding a term is a change to the kind in the
+vocabulary, reviewed like code.
+
+`touch` and `detections` have vocabularies here but are not in `device.KINDS` (what the reader can
+publish) and not in the Workshop's `SENSOR_KINDS` copy: they become profile kinds at integration,
+when `runfile` holds the kinds (RFC-0046 section 3.2).
+
+**Settings.** `Device.settings()` returns `Setting`s (`outpost_sensor.device`): `name`, `type`
+(`bool`, `enum` or `range`), the current `value`, `what` (one sentence), `source` (a URL to the
+maker's document), for an enum its `values`, for a range its `unit`, `minimum`, `maximum` and
+`step` (absent: any value in the bounds; present: the value is the minimum plus a whole number of
+steps), and optionally `term`, the vocabulary term it controls (`emitter.power`; a maker's own
+setting, such as `depthai.stereo_preset`, names none). A setting that is invalid at construction (a
+value outside its values, off its step, an empty `what` or `source`) raises `ValueError`;
+`validate_settings(settings, kinds)` also refuses a duplicate name and a `term` that is not in the
+vocabulary of the driver's kinds or whose type a setting of that type cannot control. The oak and
+realsense drivers declare none yet: a setting's value is read from the device, and settings are
+built with `settings.apply` (V4).
+
+`settings.apply` still needs the controller and is not built, but it checks its argument first: an
+undeclared name or an invalid value answers `-32602` with the setting's name in `error.data.setting`
+and the reason in the message.
 
 ## Out-of-process drivers
 

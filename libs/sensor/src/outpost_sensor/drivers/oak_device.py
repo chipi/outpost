@@ -16,8 +16,10 @@ from outpost_sensor.device import (
     Identity,
     Intrinsics,
     Link,
+    Setting,
     StreamMode,
     canonical_hash,
+    usb_link_kind,
 )
 
 DEPTH_SIZE = (640, 400)  # StereoDepth's default size on the OAK-D Lite
@@ -89,6 +91,67 @@ class OakDevice(Device):
             StreamMode("depth", "depth_image", *DEPTH_SIZE, FPS, "16UC1"),
             StreamMode("color", "image", *COLOR_SIZE, FPS, "rgb8"),
         ]
+
+    def capabilities(self) -> dict:
+        """What is read from the device, plus the static facts of the OAK-D Lite (RFC-0046 section 3.4a: depth by passive stereo, no
+        emitter, depth and its filters on the device). Time and sync are not checked, so they are left out."""
+        ident = self.identity()
+        link = self.link()
+        caps = {
+            "identity.maker": ident.maker,
+            "identity.model": ident.model,
+            "identity.serial": ident.serial,
+            "identity.hardware_revision": ident.hardware_revision,
+            "firmware.version": ident.firmware,
+            "rate.modes_hz": sorted({m.fps for m in self.streams()}),
+            "calibration.read": True,
+            "calibration.write": True,
+            "calibration.self": True,
+            "record.native": "depthai record and replay",
+            "depth.method": "passive_stereo",
+            "depth.where": "device",
+            "emitter.present": False,
+            "depth.extended_range": True,
+            "depth.subpixel": True,
+            "depth.confidence": True,
+            "filters.spatial": "device",  # CHECK: the RFC says "on the device"; which filters depthai offers is read from its StereoDepth config
+            "filters.temporal": "device",
+            "filters.decimation": "device",
+            "streams.color": True,
+            "streams.mono": True,
+            "color.focus": "auto",  # the AF variant (OAK-D-LITE-AF, CAMERAS.md); a fixed-focus unit would say otherwise
+            "align.depth_to_color": "device",
+            "exposure.auto": True,
+            "exposure.roi": True,
+            "exposure.manual_us": True,
+            "gain": True,
+            "hdr": True,
+            "compute.inference": True,
+            "compute.encode": ["H.264", "MJPEG"],
+        }
+        kind = usb_link_kind(link.usb_speed)
+        if kind:
+            caps["link.kind"] = kind
+        if link.usb_speed:
+            caps["link.speed"] = link.usb_speed
+        if link.port_path:
+            caps["link.port_path"] = link.port_path
+        try:
+            baseline_cm = self._calibration.getBaselineDistance()  # CHECK: depthai gives centimetres, between the two monos
+            caps["depth.baseline_m"] = round(float(baseline_cm) / 100.0, 5)
+        except Exception:
+            pass  # not read, so not declared
+        try:
+            imu = str(self._need().getConnectedIMU())  # CHECK: the IMU part's name, or "NONE"; unverified on this unit
+            caps["imu.present"] = imu.upper() not in ("", "NONE")
+            if caps["imu.present"]:
+                caps["imu.part"] = imu
+        except Exception:
+            pass
+        return caps
+
+    def settings(self) -> list[Setting]:
+        return []  # a setting's current value is read from the device; they are declared when settings.apply is built (V4)
 
     def start(self, names: list[str]) -> None:
         device = self._need()

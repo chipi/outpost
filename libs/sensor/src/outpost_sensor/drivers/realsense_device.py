@@ -17,8 +17,10 @@ from outpost_sensor.device import (
     Identity,
     Intrinsics,
     Link,
+    Setting,
     StreamMode,
     canonical_hash,
+    usb_link_kind,
 )
 
 MODES = {
@@ -56,6 +58,8 @@ class RealSenseDevice(Device):
             self._info(rs.camera_info.firmware_version),
             self._info(rs.camera_info.product_id),  # librealsense has no hardware revision; the product id says the variant
             rs.__version__,
+            None,  # the vendor id is not read here, and not guessed
+            self._info(rs.camera_info.product_id) or None,  # the USB product id, as the hardware_revision above
         )
 
     def link(self) -> Link:
@@ -107,6 +111,58 @@ class RealSenseDevice(Device):
 
     def streams(self) -> list[StreamMode]:
         return list(MODES.values())
+
+    def capabilities(self) -> dict:
+        """What is read from the device, plus the static facts of the D435f (RFC-0046 section 3.4a: active stereo with an 850 nm dot
+        projector, filters and alignment in the SDK on the host, no IMU). Time and sync are not checked, so they are left out; the
+        on-chip self-calibration exists but was not tried, so it is not declared."""
+        ident = self.identity()
+        link = self.link()
+        caps = {
+            "identity.maker": ident.maker,
+            "identity.model": ident.model,
+            "identity.serial": ident.serial,
+            "identity.hardware_revision": ident.hardware_revision,
+            "firmware.version": ident.firmware,
+            "firmware.updatable": True,
+            "rate.modes_hz": sorted({m.fps for m in self.streams()}),
+            "calibration.read": True,
+            "record.native": ".bag",
+            "depth.method": "active_stereo",
+            "depth.where": "device",
+            "emitter.present": True,
+            "emitter.kind": "dot_projector",
+            "emitter.wavelength_m": 850e-9,
+            "depth.extended_range": True,  # disparity shift
+            "filters.spatial": "host",
+            "filters.temporal": "host",
+            "filters.hole_filling": "host",
+            "filters.decimation": "host",
+            "streams.color": True,
+            "streams.infrared": True,
+            "align.depth_to_color": "host",
+            "exposure.auto": True,
+            "exposure.roi": True,
+            "exposure.manual_us": True,
+            "gain": True,
+            "hdr": True,
+            "imu.present": False,  # `IMU_Unknown` in rs-enumerate-devices: the D435f has none (CAMERAS.md)
+            "compute.inference": False,
+            "compute.encode": [],
+        }
+        if ident.hardware_revision:
+            caps["identity.usb_pid"] = ident.hardware_revision
+        kind = usb_link_kind(link.usb_speed)
+        if kind:
+            caps["link.kind"] = kind
+        if link.usb_speed:
+            caps["link.speed"] = link.usb_speed
+        if link.port_path:
+            caps["link.port_path"] = link.port_path
+        return caps
+
+    def settings(self) -> list[Setting]:
+        return []  # a setting's current value is read from the device; they are declared when settings.apply is built (V4)
 
     def start(self, names: list[str]) -> None:
         if not self._opened:

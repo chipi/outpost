@@ -52,6 +52,42 @@ class Fields(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, rf"sensor: {k} is required"):
                 sp.validate_sensor(raw)
 
+    def test_driver_and_match_are_optional_and_validated(self):
+        sp.validate_sensor(page())
+        sp.validate_sensor(page(driver="uvc", match={"model": "Logi*"}))
+        sp.validate_sensor(page(driver="realsense", match={"model": "RealSense D435F", "usb": {"vid": "8086", "pid": "0b07"}}))
+        sp.validate_sensor(page(driver="x", match={"model": "m", "usb": {"pid": "0B07"}}))
+
+    def test_bad_driver_refused(self):
+        for bad in ("", "Real Sense", 3, None):
+            with self.assertRaisesRegex(ValueError, "sensor.driver must be a driver id"):
+                sp.validate_sensor(page(driver=bad))
+
+    def test_match_needs_a_driver(self):
+        with self.assertRaisesRegex(ValueError, "names its driver"):
+            sp.validate_sensor(page(match={"model": "m"}))
+
+    def test_bad_match_refused(self):
+        for match, message in (
+            ("RealSense", r"sensor\.match must be an object"),
+            ({}, r"sensor\.match: model is required"),
+            ({"model": " "}, r"sensor\.match\.model must be a non-empty string"),
+            ({"model": "m", "extra": 1}, r"unknown fields \['extra'\]"),
+            ({"model": "m", "usb": {}}, r"usb must give a vid or a pid"),
+            ({"model": "m", "usb": "0B07"}, r"sensor\.match\.usb must be an object"),
+            ({"model": "m", "usb": {"pid": "B07"}}, r"usb\.pid must be four hexadecimal digits"),
+            ({"model": "m", "usb": {"vid": "0x8086"}}, r"usb\.vid must be four hexadecimal digits"),
+            ({"model": "m", "usb": {"pid": 2823}}, r"usb\.pid must be four hexadecimal digits"),
+            ({"model": "m", "usb": {"pid": "0B07", "serial": "1"}}, r"unknown fields \['serial'\]"),
+        ):
+            with self.subTest(match), self.assertRaisesRegex(ValueError, message):
+                sp.validate_sensor(page(driver="d", match=match))
+
+    def test_the_two_real_pages_name_their_driver_and_how_they_are_recognised(self):
+        pages = sp.catalog(SENSORS)
+        self.assertEqual((pages["d435"]["driver"], pages["d435"]["match"]), ("realsense", {"model": "RealSense D435F", "usb": {"pid": "0B07"}}))
+        self.assertEqual((pages["oak"]["driver"], pages["oak"]["match"]), ("oak", {"model": "OAK-D-LITE-AF"}))
+
     def test_unknown_field_refused(self):
         with self.assertRaisesRegex(ValueError, "unknown fields"):
             sp.validate_sensor(page(colour="red"))
