@@ -1,11 +1,10 @@
 # B2: the commands that survive (plan)
 
-**Status:** plan, 2026-12-16, for [MACRO-PLAN](MACRO-PLAN.md) "Phase B2" and "Gate B2". Written on
-branch `b2-commands` from origin/main `ea319fe2`. The names are
-[ADR-0041](../adr/ADR-0041-one-ecosystem-one-naming.md) decisions 2, 4, 5, 6, 7, 11, 12 and
-[TARGET-ARCHITECTURE](TARGET-ARCHITECTURE.md) section 4; nothing here invents a name, and each
-place where the mapping is silent or the code as built contradicts it is in "Open names" (section 6),
-left unchanged and not guessed. Recorded runs and history keep their strings (decision 10).
+**Status:** Built and switched over, 2026-12-16: merged as 921c4c43 (CI `VERDICT GREEN — success
+7`), the X3's venvs synced, the host service restarted, the three simulated robots brought up under
+the new names, the stack deployed (`DEPLOY PASS`) and the nightly unit reloaded. Written as the plan
+for [MACRO-PLAN](MACRO-PLAN.md) "Phase B2" and "Gate B2"; section 8 records what was built
+differently.
 
 ## 1. Choices made where the mapping gives a name but not a shape
 

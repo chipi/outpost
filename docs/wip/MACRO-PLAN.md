@@ -1,9 +1,11 @@
 # The macro plan: from here to RFC-0044's reference runs
 
-**Status:** Living plan, 2026-12-11. It tracks every phase between today and the goal, so the work
-does not get lost in its own detours. Each phase has its own document; this one holds only the
-order, the dependencies, the gates and the status. Update the tracker (section 4) when a phase
-moves.
+**Status:** Living plan, started 2026-12-11, updated 2026-12-16. Where it stands: phase C is built
+and its machine gate passed (2026-12-15); the operator's goal per robot by hand is open. B2 is
+built, merged (921c4c43) and switched over on the X3. Phase D is next: its scope is being reassessed
+against what C and B2 built before anything is written. The Workshop runs in parallel (section 3).
+Each phase has its own document; this one holds only the order, the dependencies, the gates and the
+status. Update the tracker (section 4) when a phase moves.
 
 ## 1. The goal, and why we went backwards
 
@@ -201,8 +203,11 @@ it touches: step 1 after Gate C, steps 2 to 6 after B2, each released by the ope
 | C | C6 the tests on the core path + hardening | built; hardening 2026-12-13, final HEAD 0e7ba818 (+ docs): `make ci` EXIT 0 (332 PASS), test-control-page x3 EXIT 0 (20 PASS each), sim-nxt 53, sim-ev3 33, sim-savemap 29, sim-duck full 84 PASS (started at load 7.96), test-core-path nxt 16 / ev3 16 / duck 18, sim-core-goals nxt 20 / ev3 20, test-deploy, check-boundaries, docs-validate: all EXIT 0. The duck stands within tolerance by the host driver (Pollen._stand_up). Open: see CORE-PATH-PLAN.md "Hardening" | CORE-PATH-PLAN.md |
 | C | review of phase C, 2026-12-13 | applied: host service cleanup and `_is_me`; the referee's place timeout; `OUTPOST_POLLEN_DIR`; ADR-0040 amendment 3 recorded and built (the truth port token, the measured start pose, `--no-truth` counting, the `real` driver); the real NXT and EV3 are entries on `nxt-shooterbot` and `ev3-track3r` (registered), no robot file sets a speed or a battery value. Gate C LEGO comparison at `0bdac141` and here: five goals, NXT and EV3, same outcomes (four reached, one refused "no path on the map"), final errors 0.02 to 0.11 m both sides, see CORE-PATH-PLAN.md "Gate C: the LEGO goal set". Rule-1 gaps left for phase E: no profile holds a battery limit (`lego.py` keeps two generic constants, 6000 and 8400 mV); `ev3-track3r`'s profile declares no speed, so its adapter is refused until one is measured; `libs/legoconnect` `settings.py` and the connector's `robot_file` still read a robot file's speeds; the profiles' locomotion "why" texts still say a robot file's speeds win (known-stale, the checksum) | CORE-PATH-PLAN.md |
 | C | found 2026-12-12 | `sim-duck`'s speed scenario: diagnosed 2026-12-13, see CORE-PATH-PLAN.md "Hardening" (stand-up yaw, a marginal doorway, a cap equal to the caution pace) | |
+| C | W1 to W10, the core path finished | built 2026-12-13 to 2026-12-15: see CORE-PATH-PLAN.md "W2" to "W7 as built" and OPEN-ITEMS.md (W8 to W10: the host service as a systemd unit on 127.0.0.1:8050, the nightly duck run, the old links removed) | CORE-PATH-PLAN.md |
+| C | the advisor's review of all of phase C, 2026-12-15 | applied: 2cfc5740, d883ea79, e32fc6de, fefbaeb2, 1db17a8d, 4ab44129, c4d4f832, 6a42925e, a2dbf1ae; CI green on 895502e5 | |
+| C | Gate C | the machine's part passed 2026-12-15 (b9f295aa): every gate on one HEAD, C1 for the three robots, the LEGO goal set and the duck's challenges 1 and 4 the same before and after, the operator's host service untouched. Open: the operator's one goal per robot by hand from Mission Control's page | CORE-PATH-PLAN.md "Gate C: the runs" |
 | B2 | the commands that survive | built and switched over, 2026-12-16: merged 921c4c43, CI `VERDICT GREEN — success 7`; on the branch `ci-fast`, `check-boundaries` (the names guard with no B2 entry left), `docs-validate`, and `test-core-path` for nxt-shooterbot/mujoco, ev3-base/mujoco and duck/pollen, all EXIT 0 (the implementer's runs); `make ci`'s Docker targets ran in CI only. Switch-over: venvs synced, the host service restarted, the three robots brought up under the new names, 921c4c43 deployed (`DEPLOY PASS`, all four robots online), the nightly unit reloaded, not run by hand. Gate C's by-hand goals are still the operator's | B2-PLAN.md |
-| D | the test runs | waits for gate B2 | |
+| D | the test runs | next; Gate B2 passed. Its scope is being reassessed against the code (what C and B2 already built, what phase E's step 0 needs) before it is built | RFC-0045 |
 | E | step 0 and steps 1 to 7 | waits for gate D (and A5) | RFC-0044-PLAN.md |
 | F | later consolidations | unscheduled | |
 | W | the Workshop MVP (new code only), parallel to B2, D and E | in progress (the Computer vision session) | WORKSHOP-BUILD-PLAN.md, VIEWER-PLATFORM-PLAN.md |

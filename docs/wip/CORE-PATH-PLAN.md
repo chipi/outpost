@@ -1,8 +1,12 @@
 # The core path: the plan to make it true and keep it written down
 
-**Status:** Draft, 2026-12-11, revised after the advisor's review (Fable 5.1, overseen by the
-operator). Built: the repo's `AGENTS.md` and `CLAUDE.md` (workstream A). The rest is for building in
-the order below; ADR-0040 goes to the advisor and then the operator before the fix.
+**Status:** Built, 2026-12-16. Workstreams C1 to C6 and W1 to W10 are built (the sections "as built"
+below), the advisor's review of phase C is applied, and the machine's part of Gate C passed on
+2026-12-15 ("Gate C: the runs"); the operator's goal per robot by hand is open. B2 renamed the
+commands on 2026-12-16 (921c4c43, [B2-PLAN](B2-PLAN.md)): this document's sections keep the names of
+their day (`lab-nav-server` is `outpost-runner referee`, `nxt-web` and `lab-gate` are
+`outpost-gate`, `lego-connect` is `outpost-connect`, `sim-*` targets are `test-core-path` and its
+suites; B2-PLAN's table has the full mapping). Open leftovers are in [OPEN-ITEMS](OPEN-ITEMS.md).
 
 ## Why
 

@@ -23,6 +23,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   [the Workshop and the viewer: the build plan](WORKSHOP-BUILD-PLAN.md), with the platform half,
   [the viewer platform plan](VIEWER-PLATFORM-PLAN.md); what is waiting on the operator:
   [the Workshop: waiting on you](WORKSHOP-WAITING-ON-YOU.md).
+- [B2: the commands that survive](B2-PLAN.md) — the rename table from the old commands, targets,
+  flags and variables to the new ones (built 2026-12-16), and what was built differently.
 - [The core path: the plan](CORE-PATH-PLAN.md) — why sessions keep designing around the lab's core
   model, what is missing (bring-up, placement, a linchpin document), and the workstreams to fix it;
   2026-12-11, for review.
