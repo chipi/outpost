@@ -92,18 +92,22 @@ redraw helper are the stage's.
 
 A recording the reader wrote (an MCAP file: [`libs/sensor/CONTRACT.md`](../../sensor/CONTRACT.md),
 "Recording and snapshots"), played into the same panels by the same code. `url` is any same-origin
-address of a server that answers **HTTP byte ranges** with `206` and `Content-Range` (`Range: bytes=-N`
-for the last N bytes included): the Workshop's `/api/v1/readers/{name}/recordings/{file}` and
-`outpost-sensor view`'s `/recordings/{file}` do. The source only sends `GET`s: the page writes
-nothing, and the server it reads from opens no file (it asks the reader, `record.read`).
+address of a server that answers **HTTP byte ranges** with `206` and `Content-Range` (`Range:
+bytes=-N` for the last N bytes included, which the reader asks first for the size): the Workshop's
+`/api/v1/readers/{name}/recordings/{file}` and `outpost-sensor view`'s `/recordings/{file}` do. The
+source only sends `GET`s: the page writes nothing, and the server it reads from opens no file (it
+asks the reader, `record.read`).
 
-`libs/web/viewer/mcap.js` reads the **footer, the summary and the metadata** first, then **one chunk
-at a time** as the playhead or a seek needs it (four are kept), so a recording of a gigabyte is
-never held whole. A channel's schema in the file is the same protobuf `FileDescriptorSet` the live
-advertisement carries, so the same decoder and the same panels apply: nothing about a maker is
-read. **The chunks must be uncompressed**, as the recorder writes them (the browser has no zstd or
-lz4): a compressed chunk is refused, naming the compression, and the link says so. The viewer reads
-the recorder's files, not every MCAP file; Lichtblick reads any.
+`libs/web/viewer/mcap.js` reads the file with the official **`@mcap/core`** (vendored, MIT; see
+[`libs/web/vendor/npm/README.md`](../vendor/npm/README.md)): its indexed reader, over an
+`IReadable` made of the byte ranges, takes the **footer, the summary and the metadata** first, then
+**one chunk at a time** as the playhead or a seek needs it (four are kept), so a recording of a
+gigabyte is never held whole. The page's import map maps `/npm/` as for the decoder. A channel's
+schema in the file is the same protobuf `FileDescriptorSet` the live advertisement carries, so the
+same decoder and the same panels apply: nothing about a maker is read. **The chunks must be
+uncompressed**, as the recorder writes them (the browser has no zstd or lz4): no decompress handler
+is given, so a compressed chunk is refused, naming the compression, and the link says so. The
+viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
 
 - **The header** is the file's `outpost.recording` metadata: unit (maker, model, serial, firmware),
   link, the first 12 characters of the calibration hash (the whole one in the tooltip), the

@@ -13,6 +13,7 @@ import os
 import queue
 import re
 import shutil
+import struct
 import sys
 import threading
 import time
@@ -24,9 +25,10 @@ from pathlib import Path
 import foxglove
 from foxglove import channels as fc
 from foxglove.mcap import MCAPWriteOptions
+from mcap.exceptions import McapError
+from mcap.reader import make_reader
 
 from outpost_sensor import CONTRACT
-from outpost_sensor import mcapread
 from outpost_sensor.stream import STATS_SCHEMA, camera_calibration, raw_image
 
 log = logging.getLogger("outpost_sensor")
@@ -433,13 +435,16 @@ class Recorder:
                 continue
             try:
                 with open(p, "rb") as f:
-                    summary = mcapread.read_summary(f)
-                    meta = mcapread.metadata(f, summary)
+                    reader = make_reader(f)
+                    summary = reader.get_summary()
+                    if summary is None or summary.statistics is None:
+                        raise ValueError("no summary: the file was not finished")
+                    meta = {m.name: m.metadata for m in reader.iter_metadata()}
                 head, end = meta.get("outpost.recording", {}), meta.get("outpost.recording.end", {})
                 out.append({"name": p.name, "bytes": size, "kind": head.get("kind"), "created": head.get("created_utc") or _utc(mtime).isoformat(timespec="milliseconds"),
-                            "duration_s": round((summary.end_ns - summary.start_ns) / 1e9, 3), "streams": json.loads(head.get("streams") or "[]"),
+                            "duration_s": round((summary.statistics.message_end_time - summary.statistics.message_start_time) / 1e9, 3), "streams": json.loads(head.get("streams") or "[]"),
                             "note": head.get("note", ""), "serial": head.get("unit.serial"), "reason": end.get("reason")})
-            except (mcapread.McapError, OSError, ValueError) as e:
+            except (McapError, OSError, ValueError, EOFError, struct.error) as e:  # a file that is not a finished recording is listed with why, not hidden
                 out.append({"name": p.name, "bytes": size, "error": str(e)})
         return sorted(out, key=lambda r: (r.get("created") or "", r["name"]), reverse=True)
 

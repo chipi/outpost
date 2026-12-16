@@ -1,44 +1,18 @@
 // The viewer's file source (V5a; contract: CONTRACT.md): a recording the sensor reader wrote, an MCAP file, read by HTTP byte ranges and played
-// into the same callbacks the live source calls. It reads the file's footer, summary and metadata, and one chunk at a time (a seek or the
-// playhead asks for it), so a recording of a gigabyte is never held whole. It writes nothing and sends only GETs.
+// into the same callbacks the live source calls. The MCAP is read by the official @mcap/core (vendored, libs/web/vendor/npm): its indexed
+// reader takes the file's footer, summary and metadata, and one chunk at a time (a seek or the playhead asks for it), so a recording of a
+// gigabyte is never held whole. It writes nothing and sends only GETs.
 //
-// It reads what the reader's recorder writes: chunks stored uncompressed, which the file says in each chunk's `compression` field; a chunk
-// compressed with zstd or lz4 is refused with its name, as a browser has neither. Lichtblick reads any MCAP; this reads the recorder's.
-const FOOTER_LEN = 1 + 8 + 20 + 8;   // the Footer record (opcode, length, 20 bytes) and the closing magic
-const MAGIC = [0x89, 0x4d, 0x43, 0x41, 0x50, 0x30, 0x0d, 0x0a];
-const OP = { schema: 0x03, channel: 0x04, message: 0x05, chunk: 0x06, chunkIndex: 0x08, metadata: 0x0c, statistics: 0x0b, metadataIndex: 0x0d };
+// It reads what the reader's recorder writes: chunks stored uncompressed. No decompress handler is given, so a chunk compressed with zstd
+// or lz4 is refused with its name, as a browser has neither. Lichtblick reads any MCAP; this reads the recorder's.
+// loaded when a recording is opened, as proto.js loads protobufjs: a page that only imports this module need not map "/npm/"
+let lib = null;
+const loadLib = () => (lib ??= import('/npm/@mcap/core@2.4.0/+esm'));
+
 const SEEK_SLACK_MS = 50;       // a seek shows the frames within this of the position (a frame is a few tens of ms)
 const OPEN_SLACK_MS = 250;      // opening shows the first frame of every channel, whatever their rates
 const SEEK_LOOKBACK = 8;        // chunks a seek walks back to find a channel's latest message before it gives up on that channel
 const KEEP_CHUNKS = 4;
-
-const text = new TextDecoder();
-
-class Reader {
-  constructor(u8) { this.u8 = u8; this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.i = 0; }
-  u16() { const v = this.dv.getUint16(this.i, true); this.i += 2; return v; }
-  u32() { const v = this.dv.getUint32(this.i, true); this.i += 4; return v; }
-  u64() { const v = this.dv.getBigUint64(this.i, true); this.i += 8; return v; }
-  num() { return Number(this.u64()); }   // an offset or a length: below 2^53
-  str() { const n = this.u32(); const s = text.decode(this.u8.subarray(this.i, this.i + n)); this.i += n; return s; }
-  bytes() { const n = this.u32(); const b = this.u8.subarray(this.i, this.i + n); this.i += n; return b; }
-  map() {
-    const end = this.u32() + this.i, out = {};
-    while (this.i < end) { const k = this.str(); out[k] = this.str(); }
-    return out;
-  }
-}
-
-function* records(u8, from = 0, to = u8.length) {
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  for (let i = from; i < to;) {
-    if (to - i < 9) throw new Error('a record is cut short');
-    const op = u8[i], n = Number(dv.getBigUint64(i + 1, true));
-    if (i + 9 + n > to) throw new Error('a record is cut short');
-    yield [op, u8.subarray(i + 9, i + 9 + n)];
-    i += 9 + n;
-  }
-}
 
 function base64(u8) {
   let s = '';
@@ -46,63 +20,58 @@ function base64(u8) {
   return btoa(s);
 }
 
-async function ranged(url, header, signal) {
-  const r = await fetch(url, { headers: { Range: header }, signal });
-  if (r.status !== 206) throw new Error(`${url}: the server answered ${r.status} to a byte range; a recording needs 206 (a server that does byte ranges)`);
-  const total = Number(/\/(\d+)$/.exec(r.headers.get('Content-Range') || '')?.[1]);
-  return { bytes: new Uint8Array(await r.arrayBuffer()), total };
+// an IReadable over HTTP byte ranges: size from the Content-Range of the last byte, read(offset, length) a Range request
+function httpReadable(url, signal) {
+  let total = null;
+  const ranged = async (header) => {
+    const r = await fetch(url, { headers: { Range: header }, signal });
+    if (r.status !== 206) throw new Error(`${url}: the server answered ${r.status} to a byte range; a recording needs 206 (a server that does byte ranges)`);
+    total = Number(/\/(\d+)$/.exec(r.headers.get('Content-Range') || '')?.[1]);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+  return {
+    async size() { if (total === null) await ranged('bytes=-1'); return BigInt(total); },
+    async read(offset, length) {
+      const a = Number(offset), n = Number(length);
+      return n === 0 ? new Uint8Array(0) : ranged(`bytes=${a}-${a + n - 1}`);
+    },
+  };
 }
 
 // openMcap(url, { signal }) -> { channels, chunks, metadata, startNs, endNs, durationMs, chunk(i) }
 //   channels: the advertisement the live source gives (id, topic, encoding, schemaName, schemaEncoding, schema as base64), so makeDecoder reads both
-//   chunks: [{ startMs, endMs, offset, length }] in time order; chunk(i) -> Promise<[{ channelId, ms, t, data }]> in time order
+//   chunks: [{ startMs, endMs }] in time order; chunk(i) -> Promise<[{ channelId, ms, t, data }]> in time order
 export async function openMcap(url, { signal } = {}) {
-  const tail = await ranged(url, `bytes=-${FOOTER_LEN}`, signal);
-  const { bytes: t, total } = tail;
-  if (t.length < FOOTER_LEN || MAGIC.some((b, i) => t[t.length - 8 + i] !== b) || t[0] !== 0x02) throw new Error('not a finished MCAP file: it has no footer');
-  const summaryStart = Number(new DataView(t.buffer, t.byteOffset).getBigUint64(9, true));
-  if (!summaryStart) throw new Error('not a finished MCAP file: it has no summary');
-  const summary = (await ranged(url, `bytes=${summaryStart}-${total - FOOTER_LEN - 1}`, signal)).bytes;
-
-  const schemas = new Map(), channels = [], chunks = [], metaIndex = [];
-  let startNs = 0n, endNs = 0n;
-  for (const [op, body] of records(summary)) {
-    const r = new Reader(body);
-    if (op === OP.schema) { const id = r.u16(); const name = r.str(); const encoding = r.str(); schemas.set(id, { name, encoding, data: r.bytes() }); }
-    else if (op === OP.channel) {
-      const id = r.u16(), schemaId = r.u16(), topic = r.str(), encoding = r.str();
-      const s = schemas.get(schemaId);
-      channels.push({ id, topic, encoding, schemaName: s ? s.name : '', schemaEncoding: s ? s.encoding : '', schema: s ? base64(s.data) : '' });
-    } else if (op === OP.statistics) { r.u64(); r.u16(); r.u32(); r.u32(); r.u32(); r.u32(); startNs = r.u64(); endNs = r.u64(); }
-    else if (op === OP.chunkIndex) { const start = r.u64(), end = r.u64(); chunks.push({ start, end, offset: r.num(), length: r.num() }); }
-    else if (op === OP.metadataIndex) { const offset = r.num(), length = r.num(); metaIndex.push({ offset, length, name: r.str() }); }
+  const { McapIndexedReader } = await loadLib();
+  let reader;
+  try {
+    reader = await McapIndexedReader.Initialize({ readable: httpReadable(url, signal) });
+  } catch (e) {
+    if (/footer|summary|magic|not an? mcap/i.test(e.message)) throw new Error(`not a finished MCAP file: ${e.message}`);
+    throw e;
   }
+  const channels = [...reader.channelsById.values()].map((c) => {
+    const s = reader.schemasById.get(c.schemaId);
+    return { id: c.id, topic: c.topic, encoding: c.messageEncoding, schemaName: s ? s.name : '', schemaEncoding: s ? s.encoding : '', schema: s ? base64(s.data) : '' };
+  });
+  const startNs = reader.statistics ? reader.statistics.messageStartTime : 0n, endNs = reader.statistics ? reader.statistics.messageEndTime : 0n;
   const ms = (ns) => Number(ns - startNs) / 1e6;
-  chunks.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-  for (const c of chunks) { c.startMs = ms(c.start); c.endMs = ms(c.end); }
+  const chunks = [...reader.chunkIndexes].sort((a, b) => (a.messageStartTime < b.messageStartTime ? -1 : a.messageStartTime > b.messageStartTime ? 1 : 0))
+    .map((c, i, all) => ({ start: c.messageStartTime, until: i + 1 < all.length ? all[i + 1].messageStartTime : c.messageEndTime + 1n, startMs: ms(c.messageStartTime), endMs: ms(c.messageEndTime) }));
 
   const metadata = {};
-  for (const m of metaIndex) {
-    const rec = (await ranged(url, `bytes=${m.offset}-${m.offset + m.length - 1}`, signal)).bytes;
-    for (const [op, body] of records(rec)) if (op === OP.metadata) { const r = new Reader(body); const name = r.str(); metadata[name] = r.map(); }
-  }
+  for await (const m of reader.readMetadata()) metadata[m.name] = Object.fromEntries(m.metadata);
 
   const cache = new Map();
   async function load(i) {
-    const c = chunks[i];
-    const [op, body] = records((await ranged(url, `bytes=${c.offset}-${c.offset + c.length - 1}`, signal)).bytes).next().value;
-    if (op !== OP.chunk) throw new Error(`the chunk index points at a record of type ${op}`);
-    const r = new Reader(body);
-    r.u64(); r.u64(); r.u64(); r.u32();
-    const compression = r.str();
-    if (compression) throw new Error(`this recording is compressed with ${compression}, which the browser viewer does not read: open it in Lichtblick, or record again`);
-    const n = r.num(), out = [];
-    for (const [mop, mb] of records(body, r.i, r.i + n)) {
-      if (mop !== OP.message) continue;
-      const m = new Reader(mb);
-      const channelId = m.u16(); m.u32();
-      const logNs = m.u64(); m.u64();
-      out.push({ channelId, t: logNs, ms: ms(logNs), data: mb.subarray(m.i) });
+    const c = chunks[i], out = [];
+    try {
+      // the messages from this chunk's first to the next chunk's first: the reader fetches only the chunks that range touches
+      for await (const m of reader.readMessages({ startTime: c.start, endTime: c.until - 1n })) out.push({ channelId: m.channelId, t: m.logTime, ms: ms(m.logTime), data: m.data });
+    } catch (e) {
+      const k = /Unsupported compression (\S*)/.exec(e.message);
+      if (k) throw new Error(`this recording is compressed with ${k[1] || 'an unknown method'}, which the browser viewer does not read: open it in Lichtblick, or record again`);
+      throw e;
     }
     return out.sort((a, b) => a.ms - b.ms);
   }

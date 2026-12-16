@@ -1,0 +1,8 @@
+/**
+ * Bundled by jsDelivr using Rollup v4.62.2 and esbuild v0.28.1.
+ * Original file: /npm/@foxglove/crc@0.0.3/dist/esm/src/index.js
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+function b({polynomial:f,numTables:i}){const n=new Uint32Array(256*i);for(let e=0;e<256;e++){let t=e;t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,t=(t&1)*f^t>>>1,n[e]=t}for(let e=256;e<n.length;e++){const t=n[e-256];n[e]=n[t&255]^t>>>8}return n}const c=b({polynomial:3988292384,numTables:8});function g(){return-1}function o(f,i){const n=i.byteLength,e=new DataView(i.buffer,i.byteOffset,n);let t=f,r=0;const s=-e.byteOffset&3;for(;r<s&&r<n;r++)t=c[(t^e.getUint8(r))&255]^t>>>8;if(r===n)return t;r=s;let x=n-r;for(;x>=8;r+=8,x-=8){t^=e.getUint32(r,!0);const u=e.getUint32(r+4,!0);t=c[0*256+(u>>>24&255)]^c[1*256+(u>>>16&255)]^c[2*256+(u>>>8&255)]^c[3*256+(u>>>0&255)]^c[4*256+(t>>>24&255)]^c[5*256+(t>>>16&255)]^c[6*256+(t>>>8&255)]^c[7*256+(t>>>0&255)]}for(let u=r;u<n;u++)t=c[(t^e.getUint8(u))&255]^t>>>8;return t}function U(f){return(f^-1)>>>0}function w(f){return U(o(g(),f))}export{w as crc32,U as crc32Final,b as crc32GenerateTables,g as crc32Init,o as crc32Update};
+//# sourceMappingURL=/sm/fef77cade1114e736adf0b48c5513fc7a9d1c84f2d74e22e98960948f327ccba.map

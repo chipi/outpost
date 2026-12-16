@@ -1,4 +1,4 @@
-# libs/web/vendor/npm: protobufjs, for the viewer's page
+# libs/web/vendor/npm: protobufjs and @mcap/core, for the viewer's page
 
 Vendored for ADR-0042 decision 10 (a protobuf decoder for the page, no build step, no npm at run
 time; approved by the operator, 2026-12-16). The page decodes the Foxglove channels with the schema
@@ -37,6 +37,26 @@ differ between files).
 `@protobufjs/aspromise@1.1.1` is imported by `@protobufjs/fetch@1.1.0`;
 `@protobufjs/aspromise@1.1.2` by the descriptor bundle. Both are kept because each importer names
 its own.
+
+## @mcap/core, for the viewer's file source (V5a)
+
+Vendored for the viewer's recorded source ([`../../viewer/CONTRACT.md`](../../viewer/CONTRACT.md)):
+the official MCAP reader, so no MCAP parser is written by hand. Operator's instruction, 2026-12-16.
+Fetched with `curl` on 2026-12-16 from jsDelivr, **unmodified**, at the same path segments, so the
+bundles' own absolute imports (`/npm/@foxglove/crc@0.0.3/+esm`) load without rewriting. `@mcap/core`
+2.4.0 is the newest stable (`latest`) on npm that day.
+
+| File | Source URL | sha256 |
+| --- | --- | --- |
+| `@mcap/core@2.4.0/+esm` | <https://cdn.jsdelivr.net/npm/@mcap/core@2.4.0/+esm> | `7a95e07288372c7b84f05f01bf1e794698a65f414effe778cf5805762bfceda0` |
+| `@foxglove/crc@0.0.3/+esm` | <https://cdn.jsdelivr.net/npm/@foxglove/crc@0.0.3/+esm> | `7a03bfe4b0d72b3eb6d8a7af4a0a21fa94e9960bd23146f0cf19f64110fa3e41` |
+| `heap-js@2.7.1/+esm` | <https://cdn.jsdelivr.net/npm/heap-js@2.7.1/+esm> | `ced1c410eb1a4aea85d22b4a31561dc5568ed7b5b866850835537c08229bdbfd` |
+
+`@mcap/core` imports `@foxglove/crc` and `heap-js`, and these import nothing. Licences, each file
+fetched from `https://cdn.jsdelivr.net/npm/<package>/LICENSE` (`LICENSE.md` for crc) and kept here:
+`LICENSE-mcap-core.txt` (@mcap/core, MIT, Copyright (c) Foxglove Technologies Inc),
+`LICENSE-foxglove-crc.txt` (@foxglove/crc, MIT) and `LICENSE-heap-js.txt` (heap-js, BSD-3-Clause,
+Copyright (c) 2017, Ignacio Lago).
 
 ## Licence
 

@@ -357,8 +357,8 @@ def replay_checks(browser, url, control, recordings):
     time.sleep(0.5)
     check("and it stays where it was", page.evaluate("window.viewer.player.position") == held)
     check("a replay has no console error, failed or 4xx request", not problems, problems)
-    check("the page asked the server for byte ranges with GET only: the footer first, then pieces",
-          RANGES and all(m == "GET" and r and r.startswith("bytes=") for m, r in RANGES) and RANGES[0][1] == "bytes=-37", RANGES[:3])
+    check("the page asked the server for byte ranges with GET only",
+          RANGES and all(m == "GET" and r and r.startswith("bytes=") for m, r in RANGES), RANGES[:3])
     ctx.close()
 
     # ---- the file route is read only and by name only; the page with a control address passes no record method

@@ -1,6 +1,6 @@
 """The sensor viewer imports nothing outside libs/web (ADR-0042 decision 11): `scripts/check_boundaries.py` reads Python only, so this reads the
 viewer's JavaScript. A specifier is allowed when it is relative and resolves inside libs/web, or is `three`, `three/addons/...` or the vendored
-protobuf decoder under `/npm/`; anything that names an app, or resolves outside libs/web, is not. Standard library only.
+protobuf decoder and the MCAP reader under `/npm/`; anything that names an app, or resolves outside libs/web, is not. Standard library only.
 Run: python3 libs/web/tests/test_viewer_imports.py"""
 
 import re
@@ -22,12 +22,12 @@ SPEC = re.compile(r"""(?:^|[\s;(])(?:import\s+(?:[^'"]*?\s+from\s+)?|import\(\s*
 
 
 def refused(spec: str, src: Path) -> str:
-    if spec == "three" or spec.startswith("three/addons/") or spec.startswith("/npm/protobufjs@"):
+    if spec == "three" or spec.startswith("three/addons/") or spec.startswith(("/npm/protobufjs@", "/npm/@mcap/core@")):
         return ""
     if spec.startswith("."):
         target = (src.parent / spec).resolve()
         return "" if WEB.resolve() in target.parents else f"resolves to {target}"
-    return "not relative, not three, not the vendored decoder"
+    return "not relative, not three, not the vendored decoder or MCAP reader"
 
 
 files = sorted(VIEWER.glob("*.js"))

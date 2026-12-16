@@ -1,6 +1,6 @@
-"""The reader's recorder (V5a): record and snapshot over the control seam against the fake device, the files read back with the standard
-library's MCAP reader (mcapread; the page test checks the same files with the `mcap` package), the cap, the free-space stop, the folder
-rules and the controller rule. Every recording goes to a temporary folder or state folder: a test never writes to the user's own."""
+"""The reader's recorder (V5a): record and snapshot over the control seam against the fake device, the files read back with the
+official `mcap` package, the cap, the free-space stop, the folder rules and the controller rule. Every recording goes to a temporary
+folder or state folder: a test never writes to the user's own."""
 
 import base64
 import json
@@ -12,19 +12,22 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from outpost_sensor import mcapread, recorder
+from mcap.reader import make_reader
+
+from outpost_sensor import recorder
 
 from helpers import Rpc, free_reader
 
 
 def read(path: Path):
-    """(summary, metadata, {topic: [log_time, ...]}) of a finished recording."""
+    """(summary, metadata, {topic: [log_time, ...]}) of a finished recording, read with the official `mcap` package."""
     with open(path, "rb") as f:
-        summary = mcapread.read_summary(f)
-        meta = mcapread.metadata(f, summary)
+        reader = make_reader(f)
+        summary = reader.get_summary()
+        meta = {m.name: m.metadata for m in reader.iter_metadata()}
         times = {}
-        for topic, t, _ in mcapread.messages(f, summary):
-            times.setdefault(topic, []).append(t)
+        for _, channel, message in reader.iter_messages():
+            times.setdefault(channel.topic, []).append(message.log_time)
     return summary, meta, times
 
 

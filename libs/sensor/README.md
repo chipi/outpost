@@ -6,8 +6,9 @@ Foxglove WebSocket protocol, answers a JSON-RPC control seam, and computes the n
 fill, a region's depth) at the source. Built for the Workshop's desk mode (V2 of
 [WORKSHOP-BUILD-PLAN](../../docs/wip/WORKSHOP-BUILD-PLAN.md)). The contract is [CONTRACT.md](CONTRACT.md).
 
-Imports: the standard library, `numpy`, `foxglove` (the SDK) and each driver's own SDK, and nothing
-else of the lab. Python 3.12 or later.
+Imports: the standard library, `numpy`, `foxglove` (the SDK), `mcap` (the run format's own reader,
+to list recordings; it brings `lz4` and `zstandard`) and each driver's own SDK, and nothing else of
+the lab. Python 3.12 or later.
 
 ## Run
 
@@ -89,6 +90,5 @@ Playwright; not in `ci-fast` or `ci` yet).
 | `stream.py` | the browser face (Foxglove WebSocket) |
 | `control.py` | the control seam (JSON-RPC over TCP) |
 | `recorder.py` | the recorder: `record.*` and `snapshot`, the recordings folder, the free-space minimum, the file's metadata |
-| `mcapread.py` | the standard-library reader of the recorder's own files (the listing and the tests) |
 | `view.py` | `view`: the standalone page's static server and its control proxy |
 | `reader.py`, `cli.py` | the program: device, face, seam, pump; `outpost-sensor` |
