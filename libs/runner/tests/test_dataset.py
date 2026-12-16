@@ -79,7 +79,6 @@ check("a thin seed that is not one of the item's seeds is refused", refused(with
 check("a dataset with no items is refused; a rev that is not a whole number too", refused(mutate(items=[]), "items") and refused(mutate(rev="1"), "rev"))
 
 check("the duck placed off its dock is refused cannot_place", refused(with_item(start=[1.0, 2.0, 0.0]), "cannot_place", "duck-ch1"))
-check("a start on a LEGO challenge item says goal items are not built", refused(with_item(1, start=[0.0, 2.3, 0.0]), "nxt-ch4", "goal items"))
 
 LEGO = {"22": "live map", "23": "live map", "29": "min_passage_width_m", "30": "min_passage_width_m", "31": "min_passage_width_m"}
 FAILS = {"21": "reached", "24": "no path", "25": "no path", "28": "no path"}
@@ -96,6 +95,34 @@ for robot in ("nxt-shooterbot", "ev3-base"):
         check(f"{robot} on challenge {ch} loads", ok is True, ok)
 check("the duck on the challenges the LEGO robots refuse loads (they are the duck's)", all(not refused(with_item(challenge=c)) for c in (21, 22, 23, 24, 29)))
 
+
+# ---- goal items (RFC-0045 Amendment 1, decision 1; Amendment 2: the door-gap goal) ---------------------------------------------------------------
+GOAL_ITEM = {"id": "nxt-gap", "robot": "nxt-shooterbot", "env": "mujoco", "start": [-0.4, 2.3, 1.5708], "goal": {"x": 1.0, "y": 2.0, "within_s": 150}, "map": "prior", "repeats": 6, "band": 1}
+
+
+def with_goal(**over):
+    item = {**GOAL_ITEM, **over}
+    return {**GOOD, "items": [*GOOD["items"], {k: v for k, v in item.items() if v is not None}]}
+
+
+gds = dataset.load(write(with_goal()))
+g = next(i for i in gds.items if i.id == "nxt-gap")
+check("a goal item loads: its kind, robot, environment, start, goal, map and repeats (its seeds are 1 to repeats)",
+      (g.kind, g.robot, g.env, g.start, g.goal, g.map, g.seeds, g.band, g.challenge) == ("goal", "nxt-shooterbot", "mujoco", (-0.4, 2.3, 1.5708), {"x": 1.0, "y": 2.0, "within_s": 150.0},
+                                                                                     "prior", (1, 2, 3, 4, 5, 6), 1, None), g)
+check("a challenge item's kind is `challenge`, with no start, goal or map", all(i.kind == "challenge" and i.start is None and i.goal is None and i.map is None for i in ds.items))
+check("the EV3 and the scene map load too", not refused(with_goal(id="ev3-gap", robot="ev3-base", map="scene")))
+check("the duck's goal item is refused cannot_place (Pollen's simulator cannot place the trunk)", refused(with_goal(robot="duck", env="pollen"), "nxt-gap", "cannot_place"))
+check("a goal item in `real` is refused", refused(with_goal(env="real"), "nxt-gap", "never"))
+check("an unknown map is refused, naming what is known", refused(with_goal(map="live"), "nxt-gap", "map", "prior", "scene"))
+check("a goal item names a map: none is the free box, which the runner refuses on the apartment", refused(with_goal(map=None), "nxt-gap", "map"))
+check("a start that is not [x, y, yaw] numbers is refused", all(refused(with_goal(start=s), "nxt-gap", "start") for s in ([1, 2], "a", [1, 2, "c"], None)))
+check("a goal that is not {x, y, within_s} numbers is refused", all(refused(with_goal(goal=s), "nxt-gap", "goal") for s in ({"x": 1.0}, {"x": 1, "y": 2}, {"x": 1, "y": 2, "within_s": 0}, {"x": 1, "y": 2, "within_s": 5, "z": 1}, 3)))
+check("repeats must be a whole number from 1; the band cannot exceed it", all(refused(with_goal(repeats=r), "nxt-gap", "repeats") for r in (0, -1, 1.5, "6", None)) and refused(with_goal(band=7), "nxt-gap", "band"))
+check("a goal item that also names a challenge or seeds is refused: it is one kind or the other", refused(with_goal(challenge=1), "nxt-gap", "challenge") and refused(with_goal(seeds=[1]), "nxt-gap", "seeds"))
+check("a challenge item that names a map or repeats is refused", refused(with_item(1, map="prior"), "nxt-ch4", "map") and refused(with_item(1, repeats=3), "nxt-ch4", "repeats"))
+check("a challenge item with a start is refused: a start belongs to a goal item", refused(with_item(1, start=[0.0, 2.3, 0.0]), "nxt-ch4", "start"))
+check("a goal item names no thin seeds beyond its repeats", refused(with_goal(thin=[9]), "nxt-gap", "thin") and not refused(with_goal(thin=[2])))
 ref = dataset.load(REPO / "datasets" / "profile-check.json")
 duck = [i for i in ref.items if i.robot == "duck"]
 lego = [i for i in ref.items if i.robot != "duck"]
