@@ -267,6 +267,31 @@ work with a sensor (view, adjust, record, bench, propose); the makers' tools sta
 are not copied feature by feature. What they change on a device (a recalibration, a firmware
 update) the Workshop finds at the next session and marks stale (R3, R4).
 
+## ADR-0042 reviews
+
+[ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) (one sensor viewer, R18) was reviewed three times
+before it was accepted, 2026-12-15 and 16:
+
+1. **An advisor (Fable)** against the cited ADRs and contracts: three blockers (who writes a
+   robot's sensor frames into its run, against ADR-0022 decision 3; a navigator-facing seam with no
+   transport, contract, starter or boundary rows; settings that could bypass the profile, and a
+   wrong lease condition) and eight should-fixes (TLS from an HTTPS page, the protobuf encoding and
+   its browser decoder, a false precedent for addresses, RFC-0042 contradicting the ADR in four
+   places, `explore` sessions outside RFC-0042's session rules, the reader's scope, ADR-0005's
+   reversed alternative, ADR-0041's naming).
+2. **A second advisor (Fable)** verifying each finding: the three blockers confirmed; six
+   citations corrected; the first fix for who writes ("the navigator records what it consumed")
+   refused, since it puts about 24 MB/s through the navigator and records nothing when the navigator
+   consumes only detections; the reader asks the gate, not Mission Control, since test runs and
+   courses have no Mission Control; the navigator's face is the existing seam 7.
+3. **The robotics lab session** from the core path: the runner's merge is new code (`TruthCopy`
+   follows one source at a time), with wall-clock log time, goal-boundary cuts and id remapping;
+   land the ADR-0022 amendment after Gate C; the reader in the host service's adoption files, no
+   simulator lock for a real robot, no default port; a recording policy for goal runs; decide the
+   channel naming rule now, migrate the duck later.
+
+The operator accepted the three resulting decisions (ADR-0042 decisions 8 and 9), 2026-12-16.
+
 ## Not covered
 
 - Everything here comes from one evening with two viewers on one Mac, read from screenshots and

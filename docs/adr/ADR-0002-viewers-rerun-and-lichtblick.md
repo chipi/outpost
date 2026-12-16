@@ -1,7 +1,9 @@
 # ADR-0002 — Viewers: Rerun first, Lichtblick kept usable, MCAP the record
 
 **Status:** Accepted (operator, 2026-11-14): "I like Rerun more for now, but let's keep making sure
-I can use both."
+I can use both." Decision 5 amended by [ADR-0042](ADR-0042-one-sensor-viewer.md) (2026-12-16): the
+lab's own pages draw sensors with one shared component; Rerun and Lichtblick stay the external
+viewers on the same MCAP.
 **Date:** 2026-11-14
 **Context from:** [RFC-0007](../rfc/RFC-0007-platform.md) §4 (the viewer spike),
 [VIEWER-SPIKE.md](../wip/VIEWER-SPIKE.md); amends [ADR-0001](ADR-0001-ros-aligned-foxglove.md)

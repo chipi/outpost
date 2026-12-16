@@ -7,7 +7,7 @@ same day ([the plan](../wip/WORKSHOP-PLAN.md)); the product is
 ([docs/wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md](../wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md));
 the operator accepted all its findings. Revised 2026-12-15 with the cameras' first day and the
 operator's answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)):
-the viewer and its camera reader, one viewer shared with Mission Control and the Observatory, the
+the viewer and its sensor reader, one viewer shared with Mission Control and the Observatory, the
 device's own calibration and firmware as inputs, the link, drops and streams, and detection
 benches. Nothing here is built.
 **Date:** 2026-12-09
@@ -35,7 +35,7 @@ it runs, what it reads and writes, which seams it uses or adds, and in what orde
   read with no lease (`apps/mission-control/CONTRACT.md`), at the robot's `rates.state_hz` (2 in
   `apps/mission-control/robots.ev3/ev3-1.json:20`), at most `max_state_hz` (10). The LEGO connector
   streams the range as frames on a second socket
-  (`libs/legoconnect/src/legoconnect/connector.py:92-154`), polling the gate at `POLL_HZ` 20
+  (`libs/legoconnect/src/outpost_connect/connector.py:92-154`), polling the gate at `POLL_HZ` 20
   (line 27).
 - **Leases** are the gate's; Mission Control's `POST /robots/{id}/lock` acquires one; STOP needs
   none (`apps/mission-control/CONTRACT.md:90-100`).
@@ -61,6 +61,8 @@ a lidar on order). Under its rules:
    program that records them writes them.
 2. **Same platform (rule 5):** one more process behind the same origin and shell (`/workshop/`,
    forwarded as `/control/` is), the same `libs/web`, ADR-0021's design system. No new container.
+   The sensor reader is a separate program on each machine with sensors, whose streams pages reach
+   outside the origin (ADR-0042 decision 5).
 3. **What it never does (rules 1 to 3):** drive, hold STOP, write a profile version, edit a
    robot profile's robot-side numbers (port, mount, reflex), or write to git. It asks Mission
    Control for a lease or a motion bench (rule 2), and writes proposals as files (section 3.7).
@@ -95,22 +97,24 @@ never the source.
 | Sensor profile (`runfile`, JSON Schema) | read by Mission Control, the runner and the navigator; the Workshop proposes changes | new, 19 in RFC-0033's register, added with W0a |
 | Unit record (the Workshop's units file) | read by Mission Control (the Body inspector, later) and the runner | new, 20, added with W0a |
 | Run format (8) | a session is a run: `kind: "bench"`, `units`, `bench`, `mode` (simulator name or `live`), `role`, and its inputs (section 3.4), added to `libs/runfile/src/runfile/schemas.py` additively (ADR-0034 decision 3) | extended, additive |
-| Gate and leases (3), LEGO connector (18), camera socket (7) | every live session on a robot takes the lease (`POST /robots/{id}/lock`) and never calls drive, so no mission starts on it; a unit on the desk takes none. The LEGO connector's own `robot.state` read takes no lease (`legoconnect.connector`, its module docstring; `robot.state` is one of the gate's lease-free reads), so a live session reads LEGO sensors while Mission Control holds the lease | existing |
+| Gate and leases (3), LEGO connector (18), camera socket (7) | every live session on a robot takes the lease (`POST /robots/{id}/lock`) and never calls drive, so no mission starts on it; a unit on the desk takes none. The LEGO connector's own `robot.state` read takes no lease (`outpost_connect.connector`, its module docstring; `robot.state` is one of the gate's lease-free reads), so a live session reads LEGO sensors while another client holds the lease | existing |
 | Simulator host (5), scene file (12) | bench scenes are scene files; one simulator job under the lock | existing |
 | Bench case | the Observatory hands a run key, a tick window, a pose and a target to the Workshop | new, small: a URL with the run key and window, no new store |
 | Mission Control calibration (10) | a `needs_motion` bench: the Workshop asks Mission Control to run it as a calibration of kind `bench`, which takes the lease, drives, and records the session | existing API, a new calibration kind |
 | Navigator A/B | stage 8: a proposal of navigator numbers runs the navigator's bench (today `lab-challenge` A/B) with the old and the new profile | existing command; navigators already take `--profile`, so the override is new for `lab-challenge` only, and the new profile is the proposal branch's file (RFC-0043 section 3.4) |
 | Workshop API | pages and agents ↔ the Workshop: HTTP JSON, versioned in `apps/workshop/CONTRACT.md`, an MCP server like the Observatory's | new, 21, added with W0b |
 
-A sensor on the desk (a camera on USB) is read by the Workshop directly with the maker's SDK; no
-gate is involved and no robot is leased.
+A sensor on the desk (a camera on USB) is read by the sensor reader on the machine it is plugged
+into, never by the Workshop's process ([ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) decision
+3); no gate is involved and no robot is leased.
 
-Added 2026-12-15:
+Added 2026-12-15, aligned with [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) (accepted
+2026-12-16), which governs where the two disagree:
 
 | Seam | Use | New? |
 | --- | --- | --- |
-| Camera reader | a process on the machine the camera is plugged into, holding the maker's SDK: it lists the units it sees with their identity and link, starts the streams a session or the viewer names, applies driver settings, and sends frames in the run format's shapes; the Workshop is its only client. The X3 first; the same program on the Mac later if the operator wants one there (decided 2026-12-15) | new, to be registered in RFC-0033's register when designed |
-| Viewer messages (run format, 8) | the shared viewer's input (section 3.8): images (`foxglove.RawImage`, `foxglove.CompressedImage`), point clouds, intrinsics (`foxglove.CameraCalibration`), detections (`foxglove.ImageAnnotations`), as channels added to the run format | extended, additive (ADR-0034 decision 3) |
+| Sensor reader | the one process that opens a device read with its maker's SDK (the two cameras, the RPLIDAR, the Pi's ToF and IMU; not the duck's or the LEGO sensors), on the machine it is plugged into (the X3 first; the Mac later if the operator wants one). Its clients: the Workshop (the control seam, one controller), a robot's navigator (seam 7, `CAMERA_CONTRACT`, detections only), the viewer in any page and Lichtblick (the browser face: Foxglove WebSocket over TLS), and its own recording. On a robot the host service starts it (ADR-0042 decision 3) | browser face and control seam new, to be registered in RFC-0033's register when built; the navigator's face is seam 7 |
+| Viewer messages (run format, 8) | the shared viewer's input (section 3.8), per sensor: images (`foxglove.RawImage`, `foxglove.CompressedImage`, `foxglove.CompressedVideo`), point clouds, intrinsics (`foxglove.CameraCalibration`), detections (`foxglove.ImageAnnotations`), scans (`foxglove.LaserScan`), and `/<sensor>/stats` (ours), named and mapped as ADR-0042 decision 8 says | extended, additive (ADR-0034 decision 3) |
 
 ### 3.4 The onboarding stages
 
@@ -167,8 +171,8 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   The same file runs in every simulator and live; live replaces the target moves with prompts to
   the operator ("put the board at 0.50 m").
   A LEGO sensor's live reading goes through the connector, whose `robot.state` read takes no lease
-  (`libs/legoconnect/src/legoconnect/connector.py`, its module docstring), so a live session reads
-  while Mission Control holds the lease.
+  (`libs/legoconnect/src/outpost_connect/connector.py`, its module docstring), so a live session reads
+  while another client holds the lease.
 - **Standard tests per kind** (the mockup's Kinds board): a range sensor: range error at distances,
   cone width (a post swept across), surfaces (dark, glossy, angled), close range, rate. A 2D lidar:
   range error, dark and glossy, angular step, frame and direction, rate, close range. A depth
@@ -185,7 +189,8 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   the run's robot: `{name: "stand", radius, height}` from the bench scene, under the key
   `workshop/<bench>/<run>`. It adds its `units` (a list: one, or several in a comparison session,
   two cameras on one bench), its `bench`, `mode` and role (`sweep`, `baseline`, `fit`,
-  `held_out`), the input identities of section 3.4, the readings, the truth, the settings used, a
+  `held_out`, or `explore`, below), the input identities of section 3.4, the readings, the truth,
+  the settings used, a
   result per step and the score, and a report (`report.json` and renders of the bench scene: the
   sensor, its beam, frustum or rays, the targets, the hits). The Observatory lists and opens
   sessions like any run; the Workshop links to them (ADR-0038 rule 6).
@@ -204,13 +209,21 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   recorded run is never rewritten (ADR-0034 decision 4; `libs/runfile/src/runfile/retention.py`
   moves old runs out whole and deletes none). N is decided at record time by role: `sweep` keeps 0
   raw frames; `baseline`, `fit` and `held_out` keep N (5).
+- **An `explore` session** (added 2026-12-16; the viewer's Record, PRD-007 FR10) is a session with
+  no bench: `bench` null, the run's robot the stand (`{name: "stand"}`) or, for a unit on a robot,
+  that robot, `scene` null, one step from Record to stop. It keeps the streams the viewer showed,
+  frames decimated to a few a second unless the operator asks for the full stream, and a duration
+  cap (5 minutes until measured otherwise), since a recorded run is never rewritten. It carries the
+  same input identities as a bench session and never counts towards a stage. The standalone page
+  does not record (ADR-0042 decision 9).
 - **Simulator sessions: `lab-bench`.** A command in `libs/runner`, using `libs/sensorsim` and
   `libs/simhost`, runs a bench in a simulator and writes the session. The Workshop and CI both
   call it; the app never hosts MuJoCo.
 - **A camera's live session, added 2026-12-15** (what the first day showed,
   [the evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)): it records the **link** (USB version or
   speed, the port path, through a hub or not), and a bench whose modes the link cannot carry is
-  blocked with the reason (on USB 2 the D435f offers depth only up to 640x480 at 15 fps); it counts
+  blocked with the reason (on USB 2 the D435f offered depth only up to 640x480 at 15 fps, seen once
+  on one cable); it counts
   **drops** per stream from the frame sequence numbers, per step, against the bench's limit; it
   starts only **the streams the bench names** (depth and colour together through a hub dropped
   frames, depth alone did not); and it keeps the SDK's errors and warnings with their times.
@@ -273,16 +286,18 @@ machine through Mission Control. The app has no git write or push rights.
 - The Observatory: sessions as runs; "send to the Workshop" on a moment of a run (the bench case).
 - Mission Control: after the Workshop, the Body inspector (D7) reads sensor pages and units, so a
   part shows its sensor's facts and its unit's calibration.
-- **The viewer, one component in three places** (added 2026-12-15, the operator: "some common
-  viewer"). The Workshop's viewer page (PRD-007 FR10: a unit live, settings changed, learning
-  aids, Record as a session with role `explore` that never counts towards a stage, Snapshot,
-  detection for a device that runs a model) is built as a component of `libs/web`, beside the 3D
-  stage (ADR-0021). It draws the viewer messages of section 3.3 and does not know their source.
-  Three feeds, each its app's: the Workshop's camera reader (a desk unit; settings may change);
-  Mission Control's (a running robot's camera, through the robot's own path; nothing changes
-  during a mission, so the run stays explainable); the Observatory's (a recorded run at the
-  playhead; no commands, ADR-0005). The truth rule holds (ADR-0022): the viewer shows what the
-  sensor gave; simulator truth appears only where a page already shows it.
+- **The viewer, one component in four places** (added 2026-12-15, the operator: "some common
+  viewer"; governed by [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md)). The Workshop's viewer
+  page (PRD-007 FR10: a unit live, settings changed, learning aids, Record as an `explore`
+  session, Snapshot, detection for a device that runs a model) is built as a component of
+  `libs/web`, beside the 3D stage (ADR-0021). It draws the viewer messages of section 3.3 and does
+  not know their source. The Workshop's page connects to the desk's sensor reader and may change
+  settings through the control seam; Mission Control's page connects to a robot's sensor reader
+  directly, at the address Mission Control gives it, and changes nothing; the Observatory's replays
+  a recorded run at the playhead (no commands, ADR-0005); the standalone page
+  (`outpost-sensor view`) connects to a reader with no app running and does not record. No app
+  forwards a stream. The truth rule holds (ADR-0022): the viewer shows what the sensor gave;
+  simulator truth appears only where a page already shows it.
 
 ## 4. Steps
 
@@ -295,7 +310,7 @@ Ordered as the operator accepted, 2026-12-09 ([the plan](../wip/WORKSHOP-PLAN.md
 | W1a | `libs/sensorsim`: the range fan moved out of nxt-web, the gyro adapter, conformance tests per kind in CI (stage 2); bench stands in scene files | Phase 1, with RFC-0039's lidar step |
 | W1b | Bench files (truth, score, `needs_*`, `fit`), sessions as runs with roles, units and input identities, reports with renders, sweeps (stage 3); `lab-bench` in `libs/runner`; the host check's renderer probe | Phase 1 |
 | W1c | The lidar's and the depth cameras' adapters; the Adapters page | Phase 1 |
-| W2a | Live mode, the cameras first (depthai, pyrealsense2: approval first), then the LEGO sensors through the connector path; unit confirmation; the rate check (stage 4); the camera reader; the link, drops and stream checks; the device's calibration and firmware as inputs | Phase 2 |
+| W2a | Live mode, the cameras first (depthai, pyrealsense2: approval first), then the LEGO sensors through the connector path; unit confirmation; the rate check (stage 4); the sensor reader (ADR-0042); the link, drops and stream checks; the device's calibration and firmware as inputs | Phase 2 |
 | W2a+ | The viewer: the `libs/web` component, the viewer messages in the run format, the Workshop's viewer page with Record and Snapshot, detection for a device that runs a model (added 2026-12-15) | Phase 2, with W2a |
 | W2b | Fitting, held-out confirmation, live compare, comparison sessions (stages 5, 6) | Phase 2 |
 | W2c | Proposals of the three kinds; `needs_motion` benches as Mission Control calibrations, which is real work (below); the navigator A/B for stage 8 | Phase 2 |
@@ -338,7 +353,7 @@ The EV3 gyro's benches wait for this (PRD-007, success criteria).
    the worst fit session's by more than a stated fraction (the fraction is set in the bench file
    with the first bench). Revised when the first fits show their spread.
 7. **Where live mode runs.** Decided 2026-12-15: the cameras are plugged into the machine that runs
-   the Workshop, the X3 first; the camera reader is its own process (section 3.3), so a reader on
+   the Workshop, the X3 first; the sensor reader is its own process (section 3.3), so a reader on
    the Mac later is the same program. Whether the Mac gets one: open.
 8. **A device calibration changed outside the lab.** Decided 2026-12-15: the unit's live stages
    are marked stale; sessions are not refused (section 3.4).

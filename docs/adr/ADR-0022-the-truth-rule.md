@@ -2,6 +2,10 @@
 
 **Status:** Accepted (2026-11-19 and 2026-11-21) by the operator, with
 [RFC-0021](../rfc/RFC-0021-sim-host-and-payload.md); written as an ADR on 2026-11-30.
+**Amendment in preparation:** decision 3 is to read "each source program writes its own part; the
+runner is the official run's one writer", decided in direction by
+[ADR-0042](ADR-0042-one-sensor-viewer.md) decision 9 (2026-12-16) and written after Gate C. The
+text below is still what is built.
 **Amended 2026-12-08** ([ADR-0035](ADR-0035-a-robot-is-a-type-of-robot.md) decision 3,
 [RFC-0038](../rfc/RFC-0038-navigator-for-any-robot.md) D9): "a goal, and nothing else" in decision 1
 gains a map. A navigator may be given a map a real robot could be given (a prior map from a file, a

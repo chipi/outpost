@@ -70,8 +70,9 @@ place.
    each setting does, record what was seen, bench it, propose. The makers' own tools stay for
    research (the operator, 2026-12-15: "I can do all in the Workshop for daily work, and research
    I can do in those two apps").
-7. A camera is seen the same way on the desk, on a running robot and in a recorded run: one viewer,
-   shared by the Workshop, Mission Control and the Observatory.
+7. A camera is seen the same way on the desk, on a running robot, in a recorded run and on its own:
+   one viewer, shared by the Workshop, Mission Control, the Observatory and a standalone page
+   ([ADR-0042](../adr/ADR-0042-one-sensor-viewer.md)).
 
 ## Non-Goals
 
@@ -188,12 +189,13 @@ operator's approval first).
 
 A live camera session also records and checks what the first day showed matters
 ([evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md)): the **link** (USB 2 or 3, the port path, a hub:
-two of the operator's USB-C cables gave USB 2, where the D435f offers depth only up to 640x480 at
-15 fps), and a bench whose modes the link cannot carry is blocked with the reason; **drops** per
+two of the operator's USB-C cables gave USB 2, where the D435f offered depth only up to 640x480 at
+15 fps, seen once on one cable), and a bench whose modes the link cannot carry is blocked with
+the reason; **drops** per
 stream from the frame sequence numbers, against a limit the bench states (depth and colour
 together through a hub dropped frames, depth alone did not); and only **the streams the bench
 names** are started. Cameras are plugged into the machine that runs the Workshop (the X3 first;
-the camera reader is its own process, so a reader on the Mac later is the same program; the
+the sensor reader is its own process, so a reader on the Mac later is the same program; the
 operator, 2026-12-15).
 
 ### FR6: Sessions
@@ -260,12 +262,14 @@ A page per unit to see it live with no bench, change it and learn from it (the o
   colour image, a confidence threshold, each box's distance where depth is aligned; recorded with
   the frames.
 
-**One viewer, three places.** The viewer is a component of the shared web library, beside the 3D
-stage, and draws messages in the run format's shapes (Foxglove image, point cloud, calibration and
-annotation schemas). The Workshop feeds it a desk unit and may change settings; Mission Control
-feeds it a running robot's camera and changes nothing during a mission; the Observatory feeds it a
-recorded run at the playhead and sends no commands. A recording is what the viewer showed, so a
-Workshop recording and a robot's run replay the same way.
+**One viewer, four places** ([ADR-0042](../adr/ADR-0042-one-sensor-viewer.md)). The viewer is a
+component of the shared web library, beside the 3D stage, and draws messages in the run format's
+shapes (Foxglove schemas). Each page connects it to a source: the Workshop's to the desk's sensor
+reader, with settings changes; Mission Control's to a running robot's sensor reader, directly, and
+changes nothing during a mission; the Observatory's to a recorded run at the playhead, with no
+commands; a standalone page to a reader with no app running, and it does not record. A Workshop
+recording and a robot's run replay the same way, at the frame rate their recording policy kept
+(ADR-0042 decision 9).
 
 ### FR11: Detection benches
 
@@ -312,7 +316,7 @@ ranking a model or a threshold. A detection setting (the model's checksum, the t
    profile version on that machine. A bench that needs motion is Mission Control's calibration
    (the operator, 2026-12-09).
 4. **Where live mode runs.** Decided 2026-12-15: the cameras are plugged into the machine that runs
-   the Workshop, the X3 first; the camera reader is its own process so a reader on the Mac later
+   the Workshop, the X3 first; the sensor reader is its own process so a reader on the Mac later
    is the same program. Whether the Mac gets one stays open.
 5. **A device calibration changed outside the lab.** Decided 2026-12-15: the unit is marked stale;
    live sessions are not refused.

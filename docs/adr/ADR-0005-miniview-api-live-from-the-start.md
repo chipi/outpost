@@ -3,7 +3,10 @@
 > Now the Observatory (RFC-0018, built 2026-11-19): the product, package and command were renamed;
 > this text keeps the names of its time.
 
-**Status:** Accepted (2026-11-15, by the operator); in part superseded by [RFC-0010](../rfc/RFC-0010-run-store-v2.md)
+**Status:** Accepted (2026-11-15, by the operator); in part superseded by [RFC-0010](../rfc/RFC-0010-run-store-v2.md);
+the alternative "The Foxglove WebSocket protocol to the page" amended by
+[ADR-0042](ADR-0042-one-sensor-viewer.md) (2026-12-16): a sensor reader serves it to pages, with
+derived numbers computed at the source
 **Date:** 2026-11-15
 **Context documents:** [RFC-0009](../rfc/RFC-0009-miniview.md) §2,
 [ADR-0004](ADR-0004-runs-in-mcap-with-derived-index.md) (MCAP the record, SQLite the index),

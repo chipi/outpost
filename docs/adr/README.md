@@ -136,5 +136,9 @@ hold ADR-0022's and ADR-0038's boundaries in code; they have no ADR of their own
   2026-12-11)
 - [ADR-0041 — One ecosystem, one naming: outpost, components by role, no robot names in
   commands](ADR-0041-one-ecosystem-one-naming.md) (Accepted, 2026-12-11)
+- [ADR-0042 — One sensor viewer: four layers, one sensor reader with two faces, a Foxglove stream,
+  four places to view](ADR-0042-one-sensor-viewer.md) (Accepted, 2026-12-16; amends ADR-0002
+  decision 5, ADR-0005's alternative and ADR-0038 rule 5; ADR-0022 decision 3's amendment after
+  Gate C)
 
 Accepted RFCs ([Proposals](../rfc/README.md)) become ADRs here, or rows of the inventory.

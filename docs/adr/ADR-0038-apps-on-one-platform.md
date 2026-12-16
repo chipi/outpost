@@ -1,7 +1,10 @@
 # ADR-0038 — Apps on one platform: one writer per kind of state, a small STOP path, viewers never command
 
 **Status:** Accepted by the operator on 2026-12-09 ("write ADR-0038 and supersede ADR-0025 that
-way"). **Supersedes** [ADR-0025](ADR-0025-three-surfaces.md).
+way"). **Supersedes** [ADR-0025](ADR-0025-three-surfaces.md). Amended by
+[ADR-0042](ADR-0042-one-sensor-viewer.md) (2026-12-16): rule 5 (one origin) does not cover a
+sensor reader's streams, which pages reach directly; rule 2's table gains "a device's live
+settings: its sensor reader, one controller".
 **Date:** 2026-12-09
 **Scope:** architecture: how the lab's apps divide state and talk to each other; what any new app
 must keep.
@@ -35,6 +38,7 @@ This ADR keeps every rule of ADR-0025 that protects something and drops the coun
    | Runs (and bench sessions, which are runs) | the program that records the run (the runner, the navigator); append-only, never rewritten ([ADR-0034](ADR-0034-one-version-of-each-file-format.md)); the runner's content-addressed layout copies (`layouts/<sha256>.json`) sit beside them, by the same rule |
    | Sensor pages, bench files, adapters | the repository, by reviewed change; the Workshop proposes |
    | Units (each physical sensor) | the Workshop, on the operator's accept |
+   | A device's live settings (a sensor read with its maker's SDK) | its sensor reader, one controller at a time ([ADR-0042](ADR-0042-one-sensor-viewer.md) decision 7) |
    | Long-term health and telemetry | the operator's observability stack; the full record stays in the run |
 
    A program that must change state it does not own asks the owner through its API (the Workshop
