@@ -34,6 +34,7 @@ FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck"
 API = "/api/v1"
 SCENE = "scenes/apartment/scene.json"
 UP_WITHIN_S = 180
+DOWN_WITHIN_S = 60
 SOCKET_PATH_MAX = 107
 ENDED = ("reached", "failed", "cancelled", "stopped", "timeout", "refused", "aborted", "done", "interrupted", "not_found", "stalled", "stopped_by_guardrail")
 
@@ -190,7 +191,38 @@ class Stack:
             raise
         return self
 
+    def take_down(self) -> bool:
+        """The robot down through this stack's own host service, before the service is stopped: a service killed mid-takedown leaves the robot's programs running (they
+        have process groups of their own, 2026-12-16). True when /status says `down` (or the service has nothing up) within DOWN_WITHIN_S, the last try forced."""
+        def state():
+            st, body = self.host("GET", "/status")
+            return None if st is None else (body.get("robots", {}).get(self.robot) or {}).get("state", "down")
+
+        if self.procs and self.procs[0].poll() is None and state() not in (None, "down"):
+            for force in (False, True):
+                self.host("POST", "/down", {"robot": self.robot, **({"force": True} if force else {})})
+                if wait_for(lambda: state() in (None, "down"), DOWN_WITHIN_S, 1.0):
+                    break
+        return state() in (None, "down")
+
+    def leftovers(self) -> dict:
+        """pid -> command line of every live process still holding the scratch folder in its command line or environment (what a stopped stack left)."""
+        found, needle = {}, str(self.tmp).encode()
+        for p in Path("/proc").iterdir():
+            if not p.name.isdigit() or int(p.name) == os.getpid():
+                continue
+            try:
+                cmd = (p / "cmdline").read_bytes()
+                if needle in cmd + (p / "environ").read_bytes() and (p / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z":
+                    found[int(p.name)] = cmd.replace(b"\0", b" ").decode(errors="replace").strip()[-90:]
+            except OSError:
+                continue
+        return found
+
     def __exit__(self, *exc):
+        down = self.take_down() if self.tmp is not None else True
+        if not down:
+            print(f"core path: {self.robot} did not go down through its host service; the programs are stopped below", flush=True)
         for p in self.procs:
             if p.poll() is None:
                 try:
@@ -205,7 +237,10 @@ class Stack:
                     os.killpg(p.pid, signal.SIGKILL)
                 except OSError:
                     pass
-        if self.tmp is not None and not self.keep:
+        left = self.leftovers() if self.tmp is not None else {}
+        if left:
+            print(f"core path: programs of {self.tmp} still running after the stack stopped (pid: command): {left}; the folder is kept", flush=True)
+        elif self.tmp is not None and not self.keep:
             shutil.rmtree(self.tmp, True)
         return False
 
