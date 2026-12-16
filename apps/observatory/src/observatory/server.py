@@ -498,7 +498,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         q = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query, errors="strict").items()}
         parts = [urllib.parse.unquote(p, errors="strict") for p in url.path.split("/") if p]
         if not parts:
-            self._send(302, b"", "text/plain", {"Location": "/web/three/"})
+            self._send(302, b"", "text/plain", {"Location": "web/three/"})        # relative: where this server is mounted is not its to know
         elif parts[0] == "web":
             self._static(parts[1:])
         elif parts[0] == "lib":
@@ -533,6 +533,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if len(rest) != 3:
             raise HttpError(404, "not found")
         robot, scene, run = rest
+        if self.path.split("?")[0].endswith("/"):      # the page finds its files from its own address (its <base>), which has this depth
+            return self._send(301, b"", "text/plain", {"Location": "../" + urllib.parse.quote(run)})
         try:
             key = keys.make_key(robot, scene, run)
         except ValueError as e:
@@ -550,7 +552,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise HttpError(404, "not found")
         if p.is_dir():
             if not self.path.split("?")[0].endswith("/"):
-                return self._send(301, b"", "text/plain", {"Location": self.path.split("?")[0] + "/"})
+                return self._send(301, b"", "text/plain", {"Location": self.path.split("?")[0].rsplit("/", 1)[1] + "/"})
             p = p / "index.html"
         if not p.is_file():
             raise HttpError(404, "not found")
@@ -670,7 +672,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise HttpError(404, "no Mission Control behind this Observatory (OBSERVATORY_CONTROL names none)")
         url = urllib.parse.urlsplit(self.path)
         if url.path == "/control":
-            return self._send(301, b"", "text/plain", {"Location": "/control/" + ("?" + url.query if url.query else "")})
+            return self._send(301, b"", "text/plain", {"Location": "control/" +("?" + url.query if url.query else "")})
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:

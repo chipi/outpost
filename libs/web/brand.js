@@ -1,16 +1,21 @@
 // The apps' names and addresses: step 5 renames the products by editing this one file.
-// href is where the app lives behind the Observatory's one origin; on its own port Mission Control is at '/' (see hrefOf).
-export const APPS = { control: { name: 'Mission Control', href: '/control/' }, observatory: { name: 'Observatory', href: '/' }, workshop: { name: 'Workshop', href: '/workshop/' } };
+// href is where the app lives from the Observatory's root, relative like every address in the lab's pages (hrefOf resolves it for the page it is shown on).
+export const APPS = { control: { name: 'Mission Control', href: 'control/' }, observatory: { name: 'Observatory', href: './' }, workshop: { name: 'Workshop', href: 'workshop/' } };
 
-// The address of an app from the page it is shown on: a page under /control/ is Mission Control behind the Observatory, so Mission Control is at '/control/'
-// and the Observatory at '/'. Any other page is an app on its own origin, where Mission Control is at '/'; a link to the other app is only meaningful behind the proxy.
-// The Workshop is the same as Mission Control: at '/workshop/' behind the Observatory, at '/' on its own port.
-export function hrefOf(key, path = location.pathname) {
+// The root of the app that serves this file: the shared library is served at lib/ of every app's own root, so the root is the folder above this one.
+const MOUNT = new URL('../', import.meta.url);
+
+// The address of an app from the page it is shown on, worked out from where this library was loaded (never from a root the page assumes): an app mounted
+// at .../control/ or .../workshop/ is behind the Observatory, whose root is the folder above; the Observatory is that root, and Mission Control and the
+// Workshop are its control/ and workshop/. An app at any other mount is on its own origin or prefix: its own home is its root, and a link to the
+// other app is only meaningful behind the Observatory. `root` (a URL) names the mount for a test; the answer is a path.
+export function hrefOf(key, root = MOUNT) {
+  const behind = /\/(control|workshop)\/$/.test(root.pathname);
+  const observatory = behind ? new URL('../', root) : root;
   if (key === 'control' || key === 'workshop') {
-    const base = APPS[key].href;
-    return path === base.slice(0, -1) || path.startsWith(base) ? base : '/';
+    return (behind && !root.pathname.endsWith(`/${key}/`) ? new URL(APPS[key].href, observatory) : root).pathname;
   }
-  return APPS.observatory.href;
+  return observatory.pathname;
 }
 
 // The top bar's two content slots. Mission Control keeps STOP as static HTML in the same bar, so this fills the brand and nav slots only and

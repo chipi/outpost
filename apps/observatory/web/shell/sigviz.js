@@ -1,7 +1,7 @@
 // What the Signals view draws besides a line (step 4.5, U15, ADR-0021): threshold bands, state-duration bars and the token ramps.
 // signals.js calls these from short hooks; the colours are the tokens' (--status-*, --ramp-*), never a hand-made value, so both themes work.
 // A status band is never colour alone: it has a label with its glyph and its word (status.js), and a title for a pointer.
-import { glyph, label } from '/lib/status.js';
+import { glyph, label } from '../../lib/status.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}) => {

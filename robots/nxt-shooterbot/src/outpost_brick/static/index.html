@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NXT Lab</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #f4f4f2; --fg: #1d1d1b; --muted: #5f5f5a; --card: #ffffff; --edge: #d6d6d0;
@@ -152,7 +153,7 @@
     <div class="card">
       <div class="row" style="justify-content: space-between">
         <h2>Command log</h2>
-        <a href="/api/events/download"><button>Download log</button></a>
+        <a href="api/events/download"><button>Download log</button></a>
       </div>
       <p class="hint">Every command sent to the robot, newest first: drive changes, stops, safety stops, fire, programs, uploads, setup and connection changes, errors. Saved to <code>apps/nxt-web/runs/events.jsonl</code>.</p>
       <div style="max-height: 320px; overflow: auto">
@@ -261,7 +262,7 @@ function toast(msg) {
 
 // ---- the control lock (RFC-0017): this page takes it to drive, keeps it alive and gives it back. STOP is always open.
 const CLIENT = "nxt-page";
-const LOCKED = ["/api/drive", "/api/fire", "/api/program/start", "/api/program/stop", "/api/files/upload", "/api/files/delete"];
+const LOCKED = ["api/drive", "api/fire", "api/program/start", "api/program/stop", "api/files/upload", "api/files/delete"];
 let session = null, myLease = null, lockInfo = { holder: null };
 try { session = sessionStorage.getItem("nxt-session"); myLease = Number(sessionStorage.getItem("nxt-lease")) || null; } catch (e) {}
 function setSession(s, lease) {
@@ -269,7 +270,7 @@ function setSession(s, lease) {
   try { if (s) { sessionStorage.setItem("nxt-session", s); sessionStorage.setItem("nxt-lease", String(lease)); } else { sessionStorage.removeItem("nxt-session"); sessionStorage.removeItem("nxt-lease"); } } catch (e) {}
 }
 async function lockCall(action) {
-  const r = await fetch("/api/lock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, client: CLIENT, session }) });
+  const r = await fetch("api/lock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, client: CLIENT, session }) });
   return { ok: r.ok, data: await r.json() };
 }
 async function ensureLock() {
@@ -298,7 +299,7 @@ function renderLock() {
 }
 async function refreshLock() {
   try {
-    lockInfo = await (await fetch("/api/lock")).json();
+    lockInfo = await (await fetch("api/lock")).json();
   } catch (e) { return; }
   if (session && (lockInfo.holder === null || lockInfo.lease_id !== myLease)) {
     let reason = "";
@@ -315,7 +316,7 @@ $("lock-take").addEventListener("click", async () => { if (await ensureLock()) t
 $("lock-release").addEventListener("click", async () => {
   const s = session;
   setSession(null);
-  try { await fetch("/api/lock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "release", session: s }) }); } catch (e) {}
+  try { await fetch("api/lock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "release", session: s }) }); } catch (e) {}
   refreshLock();
 });
 
@@ -338,7 +339,7 @@ async function api(path, body, raw) {
   } catch (e) { toast(String(e)); return null; }
 }
 async function stopAll() {
-  const res = await api("/api/stop", { client: CLIENT });   // STOP ends the holder's lease, this page's too
+  const res = await api("api/stop", { client: CLIENT });   // STOP ends the holder's lease, this page's too
   setSession(null);
   renderLock();
   return res;
@@ -361,7 +362,7 @@ let status = {};
 async function refreshStatus() {
   refreshLock();
   let s;
-  try { s = await (await fetch("/api/status")).json(); } catch (e) { s = { connected: false, error: "server unreachable" }; }
+  try { s = await (await fetch("api/status")).json(); } catch (e) { s = { connected: false, error: "server unreachable" }; }
   status = s;
   const parts = [];
   if (s.connected) {
@@ -393,11 +394,11 @@ async function refreshStatus() {
   recordingWas = !!s.recording;
 }
 let recordingWas = false;
-$("connect").addEventListener("click", async () => { await api("/api/connect", {}); refreshStatus(); });
+$("connect").addEventListener("click", async () => { await api("api/connect", {}); refreshStatus(); });
 $("estop").addEventListener("click", async () => {
   release(false);
   await stopAll();
-  if (status.program && !(status.deadman && status.deadman.running)) await api("/api/program/stop", {});
+  if (status.program && !(status.deadman && status.deadman.running)) await api("api/program/stop", {});
   refreshStatus();
 });
 
@@ -405,7 +406,7 @@ $("estop").addEventListener("click", async () => {
 const MIX = { fwd: [1, 1], back: [-1, -1], left: [-1, 1], right: [1, -1] };
 let held = null, timer = null;
 const power = () => Number($("power").value);
-function sendDrive() { const [l, r] = MIX[held]; api("/api/drive", { left: l * power(), right: r * power() }).then((res) => { if (!res) release(false); }); }
+function sendDrive() { const [l, r] = MIX[held]; api("api/drive", { left: l * power(), right: r * power() }).then((res) => { if (!res) release(false); }); }
 function press(dir) {
   if (held === dir) return;
   release(false);
@@ -418,7 +419,7 @@ function release(sendStop = true) {
   if (timer) clearInterval(timer);
   timer = null;
   document.querySelectorAll(".held").forEach((b) => b.classList.remove("held"));
-  if (held && sendStop && session) api("/api/drive", { left: 0, right: 0 });   // the lease stays: letting go is not giving up control
+  if (held && sendStop && session) api("api/drive", { left: 0, right: 0 });   // the lease stays: letting go is not giving up control
   held = null;
 }
 document.querySelectorAll("[data-dir]").forEach((b) => {
@@ -427,7 +428,7 @@ document.querySelectorAll("[data-dir]").forEach((b) => {
   b.addEventListener("pointercancel", () => release());
 });
 $("stop").addEventListener("click", () => { release(false); stopAll(); });
-$("fire").addEventListener("click", () => api("/api/fire", {}));
+$("fire").addEventListener("click", () => api("api/fire", {}));
 $("power").addEventListener("input", () => ($("powerval").textContent = power()));
 const KEYS = { ArrowUp: "fwd", w: "fwd", ArrowDown: "back", s: "back", ArrowLeft: "left", a: "left", ArrowRight: "right", d: "right" };
 addEventListener("keydown", (e) => {
@@ -454,7 +455,7 @@ function seriesFromSample(s) {
 }
 
 async function pollLive() {
-  const data = await fetch(`/api/live?since=${lastSeq}`).then((r) => r.json()).catch(() => null);
+  const data = await fetch(`api/live?since=${lastSeq}`).then((r) => r.json()).catch(() => null);
   if (data && data.samples.length) {
     if (data.samples[0].seq <= lastSeq) samples = [];
     samples.push(...data.samples);
@@ -567,41 +568,41 @@ function showFrozen(title, text) {
 
 // ---- recording + runs
 $("rec").addEventListener("click", async () => {
-  await api(status.recording ? "/api/record/stop" : "/api/record/start", {});
+  await api(status.recording ? "api/record/stop" : "api/record/start", {});
   refreshStatus(); loadRuns();
 });
 async function loadRuns() {
-  const data = await api("/api/runs");
+  const data = await api("api/runs");
   if (!data) return;
   $("runs").innerHTML = data.runs.length ? data.runs.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${kb(r.size)}</td><td class="actions">
-    <button data-plot="${esc(r.name)}">Plot</button> <a href="/api/runs/download?name=${encodeURIComponent(r.name)}"><button>CSV</button></a>${r.mcap ? ` <a href="/api/runs/download?name=${encodeURIComponent(r.mcap)}" title="Open in Foxglove, Lichtblick or Rerun"><button>MCAP</button></a>` : ""}</td></tr>`).join("")
+    <button data-plot="${esc(r.name)}">Plot</button> <a href="api/runs/download?name=${encodeURIComponent(r.name)}"><button>CSV</button></a>${r.mcap ? ` <a href="api/runs/download?name=${encodeURIComponent(r.mcap)}" title="Open in Foxglove, Lichtblick or Rerun"><button>MCAP</button></a>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="3" class="hint">No runs yet.</td></tr>`;
   $("runs").querySelectorAll("[data-plot]").forEach((b) => b.addEventListener("click", async () => {
-    const text = await fetch(`/api/runs/download?name=${encodeURIComponent(b.dataset.plot)}`).then((r) => r.text());
+    const text = await fetch(`api/runs/download?name=${encodeURIComponent(b.dataset.plot)}`).then((r) => r.text());
     showFrozen(b.dataset.plot, text);
   }));
 }
 
 // ---- programs + files
 async function loadFiles() {
-  const data = await api("/api/files");
+  const data = await api("api/files");
   if (!data) { $("files").innerHTML = `<tr><td colspan="3" class="hint">Not connected.</td></tr>`; return; }
   const rows = data.files.sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
     const n = esc(f.name), isProg = /\.rxe$/i.test(f.name), isText = /\.(txt|csv|log|dat)$/i.test(f.name);
     return `<tr><td>${n}</td><td class="num">${kb(f.size)}</td><td class="actions">
       ${isProg ? `<button class="primary" data-run="${n}">Run</button>` : ""}
       ${isText ? `<button data-view="${n}">View</button>` : ""}
-      <a href="/api/files/download?name=${encodeURIComponent(f.name)}"><button>Download</button></a>
+      <a href="api/files/download?name=${encodeURIComponent(f.name)}"><button>Download</button></a>
       <button class="danger" data-del="${n}">Delete</button></td></tr>`;
   });
   $("files").innerHTML = rows.join("") || `<tr><td colspan="3" class="hint">No files.</td></tr>`;
-  $("files").querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", async () => { if (await api("/api/program/start", { name: b.dataset.run })) toast(`Started ${b.dataset.run}`); refreshStatus(); }));
+  $("files").querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", async () => { if (await api("api/program/start", { name: b.dataset.run })) toast(`Started ${b.dataset.run}`); refreshStatus(); }));
   $("files").querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm(`Delete ${b.dataset.del} from the brick?`)) return;
-    await api("/api/files/delete", { name: b.dataset.del }); loadFiles();
+    await api("api/files/delete", { name: b.dataset.del }); loadFiles();
   }));
   $("files").querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
-    const d = await api(`/api/files/view?name=${encodeURIComponent(b.dataset.view)}`);
+    const d = await api(`api/files/view?name=${encodeURIComponent(b.dataset.view)}`);
     if (!d) return;
     $("viewer").hidden = false; $("viewer-title").textContent = d.name; $("viewer-text").textContent = d.text;
   }));
@@ -609,18 +610,18 @@ async function loadFiles() {
 $("files-refresh").addEventListener("click", loadFiles);
 $("viewer-close").addEventListener("click", () => ($("viewer").hidden = true));
 $("viewer-plot").addEventListener("click", () => showFrozen($("viewer-title").textContent, $("viewer-text").textContent));
-$("prog-stop").addEventListener("click", async () => { await api("/api/program/stop", {}); refreshStatus(); });
+$("prog-stop").addEventListener("click", async () => { await api("api/program/stop", {}); refreshStatus(); });
 $("upload").addEventListener("click", async () => {
   const f = $("upload-file").files[0];
   if (!f) { toast("Choose a file first"); return; }
   const buf = await f.arrayBuffer();
-  if (await api(`/api/files/upload?name=${encodeURIComponent(f.name)}`, buf, true)) { toast(`Uploaded ${f.name}`); loadFiles(); refreshStatus(); }
+  if (await api(`api/files/upload?name=${encodeURIComponent(f.name)}`, buf, true)) { toast(`Uploaded ${f.name}`); loadFiles(); refreshStatus(); }
 });
 
 // ---- setup
 const FIELDS = ["left", "right", "shooter", "invert_left", "invert_right", "fire_power", "fire_degrees", "shooter_enabled", "sample_hz", "drive_mode", "odom_sprocket_diameter_m", "odom_track_width_m"];
 async function loadConfig() {
-  const data = await api("/api/config");
+  const data = await api("api/config");
   if (!data) return;
   config = data.config;
   for (const id of ["left", "right", "shooter"]) $(`cfg-${id}`).innerHTML = ["A", "B", "C"].map((p) => `<option>${p}</option>`).join("");
@@ -632,14 +633,14 @@ $("cfg-save").addEventListener("click", async () => {
   const body = { sensors: {} };
   for (const k of FIELDS) { const el = $(`cfg-${k}`); body[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? (k.startsWith("odom_") && el.value === "" ? null : Number(el.value)) : el.value; }
   for (const p of Object.keys(config.sensors)) body.sensors[p] = $(`cfg-s${p}`).value;
-  const res = await api("/api/config", body);
+  const res = await api("api/config", body);
   if (res) { config = res.config; renderLegend.sig = null; toast("Setup saved"); refreshStatus(); }
 });
 
 // ---- command log
 let events = [], lastEventSeq = 0;
 async function pollEvents() {
-  const data = await fetch(`/api/events?since=${lastEventSeq}`).then((r) => r.json()).catch(() => null);
+  const data = await fetch(`api/events?since=${lastEventSeq}`).then((r) => r.json()).catch(() => null);
   if (!data || !data.events.length) return;
   if (data.events[0].seq <= lastEventSeq) events = [];
   events.push(...data.events);
@@ -655,7 +656,7 @@ async function pollEvents() {
 // ---- connection + diagnostics
 const yesNo = (v) => (v ? `<span class="ok">yes</span>` : `<span class="bad">no</span>`);
 async function loadDiagnostics() {
-  const d = await fetch("/api/diagnostics").then((r) => r.json()).catch(() => null);
+  const d = await fetch("api/diagnostics").then((r) => r.json()).catch(() => null);
   if (!d) return;
   document.querySelectorAll("[data-link]").forEach((b) => b.classList.toggle("primary", b.dataset.link === d.link_pref));
   const bt = d.host.bluetooth;
@@ -678,12 +679,12 @@ async function loadDiagnostics() {
 }
 document.querySelectorAll("[data-link]").forEach((b) => b.addEventListener("click", async () => {
   b.disabled = true;
-  if (await api("/api/connect", { link: b.dataset.link })) toast(`Connected via ${b.dataset.link}`);
+  if (await api("api/connect", { link: b.dataset.link })) toast(`Connected via ${b.dataset.link}`);
   b.disabled = false;
   refreshStatus(); loadDiagnostics();
 }));
 $("linktest").addEventListener("click", async () => {
-  const r = await api("/api/linktest", {});
+  const r = await api("api/linktest", {});
   if (r) toast(`Link: median ${r.linktest.median_ms} ms (min ${r.linktest.min_ms}, max ${r.linktest.max_ms}) over ${r.linktest.n} reads`);
   loadDiagnostics();
 });

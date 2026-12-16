@@ -5,10 +5,10 @@
 // overview (a phone's first page) never fetches three.js or the stage.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createBody, jointStates, tokenColors } from '/lib/body/body.js';
-import { createStage, STAGE_LAYER } from '/lib/stage/stage.js';
-import { presetPose, fitPose, moveTo } from '/lib/stage/camera.js';
-import { createRedraw, PIXELS } from '/lib/stage/redraw.js';
+import { createBody, jointStates, tokenColors } from '../lib/body/body.js';
+import { createStage, STAGE_LAYER } from '../lib/stage/stage.js';
+import { presetPose, fitPose, moveTo } from '../lib/stage/camera.js';
+import { createRedraw, PIXELS } from '../lib/stage/redraw.js';
 import { buildParts, simOf } from './bodyparts.js';
 import { createPanels } from './bodypanels.js';
 import { createOverlay } from './bodylabels.js';

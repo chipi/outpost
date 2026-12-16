@@ -5,7 +5,7 @@
 // The rows are DOM (a few dozen, for the labels and the keyboard); everything drawn in them is one canvas, so a long run costs a pass over its samples, not nodes.
 // Colour: a muted tone per section from the categorical ramp tokens; full colour only for a status (warn, alert, error), the selected stream and the playhead.
 // A status is never colour alone: the glyph and the word are in the label (status.js).
-import { glyph, label, statusOf } from '/lib/status.js';
+import { glyph, label, statusOf } from '../../lib/status.js';
 import { jointLimits, NEAR } from './sigviz.js';
 import { prefs, savePrefs } from './layout.js';
 import { withEvaluatedContacts } from './problems.js';

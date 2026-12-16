@@ -1006,7 +1006,7 @@ with sync_playwright() as p:
         dp2.fill("#save-name", "my goal")
         dp2.evaluate("window.__typed = document.getElementById('save-name')")
         check("a run's box with its link still loading holds an empty slot, not a link, and evidence.js is asked for once", len(held) == 1 and dp2.locator("#run-detail .evidence-slot").count() == 1 and dp2.locator("#run-detail a.evidence").count() == 0, len(held))
-        held[0].continue_()
+        held[0].continue_(url=held[0].request.url.replace("/control/", "/", 1))      # the test server is Mission Control itself: the Observatory's /control/ is not stripped by anyone else
         wait(dp2, "!!document.querySelector('#run-detail a.evidence')")
         check("the late link fills its slot only: the box is not rebuilt, so the name typed meanwhile is still there in the same input",
               dp2.evaluate("document.getElementById('save-name') === window.__typed && window.__typed.value === 'my goal'") and dp2.locator("#run-detail .evidence-slot").count() == 0, dp2.input_value("#save-name"))
@@ -1041,7 +1041,7 @@ with sync_playwright() as p:
         op.set_default_timeout(5000)
         op.route(UNDER, lambda r: r.continue_(url=r.request.url.replace("/control/", "/", 1)))
         boot(op, BASE + "/control/", "window.__mc && window.__mc.ready && !!window.__mc.KIT.brand")
-        href = op.evaluate("window.__mc.KIT.brand.APPS.observatory.href")
+        href = op.evaluate("window.__mc.KIT.brand.hrefOf('observatory')")
         op.keyboard.press("Control+k")
         wait(op, "!!document.querySelector('.pal') && !document.querySelector('.pal').hidden && document.querySelectorAll('.pal-row').length > 0")
         op.keyboard.type("observatory")
@@ -1059,8 +1059,8 @@ with sync_playwright() as p:
     lazy_typing = re.findall(r"const TYPING = ('[^\n]*');", (lib_dir / "lazy.js").read_text())
     check("the Ctrl+K typing guard is defined once, in /lib/lazy.js; the palette lib imports it and the page defines none",
           len(lazy_typing) == 1 and "import { TYPING } from '../lazy.js'" in (lib_dir / "palette" / "palette.js").read_text() and "const TYPING" not in app_js and "const TYPING" not in (lib_dir / "palette" / "palette.js").read_text(), lazy_typing)
-    check("'is this page behind the Observatory' is asked in one place: the only /control path literals in the page's code are behindObservatory's own", len(re.findall(r'"/control/?"', app_js)) == 2
-          and re.search(r'const behindObservatory = .*"/control".*"/control/"', app_js) is not None and "/control" not in verbs_js, re.findall(r".*/control.*", app_js))
+    check("'is this page behind the Observatory' is asked in one place: the only \"control\" literal in the page's code is behindObservatory's own", len(re.findall(r'=== "control"', app_js)) == 1
+          and re.search(r'const behindObservatory = .*=== "control"', app_js) is not None and '"control"' not in verbs_js, re.findall(r'.*"control".*', app_js))
 
     # reduced motion: the chevron's transition is gone
     def chevron_ms(reduced):

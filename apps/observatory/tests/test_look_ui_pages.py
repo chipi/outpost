@@ -207,13 +207,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     check("the brand link carries the kit's mark: 12 px, the belief-to-truth gradient, hidden from a screen reader",
           mark is not None and mark["w"] == "12px" and mark["h"] == "12px" and mark["bg"] == mark["want"] and "gradient" in mark["bg"] and mark["hidden"] == "true", mark)
     hrefs = page.evaluate("""import('/lib/brand.js').then((m) => {
-      const run = (app, path) => { history.replaceState(null, '', path); const d = document.createElement('div'); d.innerHTML = '<span data-slot="brand"></span><nav data-slot="nav"></nav>';
-        m.mountTopBar(d, {app}); return d.querySelector('[data-slot=brand] a').getAttribute('href'); };
-      const out = [run('control', '/'), run('control', '/control/'), run('control', '/control'), run('observatory', '/web/three/'), run('observatory', '/control/')];
-      history.replaceState(null, '', '/web/three/'); return out; })""")
-    check("the brand link resolves in both deployments: Mission Control is '/' on its own port and '/control/' behind the Observatory; the Observatory is '/'",
-          hrefs == ["/", "/control/", "/control/", "/", "/"], hrefs)
-    check("APPS is the contract's", res["apps"] == ["control:Mission Control:/control/", "observatory:Observatory:/", "workshop:Workshop:/workshop/"], res["apps"])
+      const at = (p) => new URL(p, 'http://h/'), of = (key, where) => m.hrefOf(key, at(where));
+      return [of('control', '/'), of('control', '/control/'), of('observatory', '/'), of('observatory', '/control/'),
+              of('control', '/edge/control/'), of('observatory', '/edge/control/'), of('workshop', '/edge/control/'), of('observatory', '/edge/'),
+              of('workshop', '/workshop/'), of('observatory', '/workshop/'), of('control', '/workshop/')]; })""")
+    check("a link is worked out from the mount the library was loaded from, whatever prefix is above it: Mission Control is its own root on its own port and the Observatory's control/ "
+          "behind it; the Observatory is that root; the Workshop is the same as Mission Control",
+          hrefs == ["/", "/control/", "/", "/", "/edge/control/", "/edge/", "/edge/workshop/", "/edge/", "/workshop/", "/", "/control/"], hrefs)
+    check("APPS is the contract's, relative to the Observatory's root", res["apps"] == ["control:Mission Control:control/", "observatory:Observatory:./", "workshop:Workshop:workshop/"], res["apps"])
     guard = page.evaluate("""import('/lib/brand.js').then((m) => {
       const mk = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
       const run = (el, o) => { try { m.mountTopBar(el, o); return 'no error'; } catch (e) { return e.message; } };

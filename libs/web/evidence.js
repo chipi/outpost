@@ -1,7 +1,7 @@
 // Evidence links (step 4.5, U17 and U24): a URL that opens a run at a moment, `#scene=<s>&run=<robot/scene/run>&view=3d&t=<s>&focus=robot`.
 // `t` is the playhead in seconds and was the link between the two apps already; `focus=robot` asks the 3D camera to frame the robot at that
 // moment (U12's fit). Any other `focus` value is ignored. The Observatory makes and reads the link, Mission Control makes it, so the format
-// lives here and nowhere else: both apps serve this file at /lib/evidence.js. Pure, but for copyText's clipboard.
+// lives here and nowhere else: both apps serve this file at lib/evidence.js of their own root. Pure, but for copyText's clipboard.
 
 export const FOCUS = ['robot'];
 
@@ -20,12 +20,13 @@ export function momentLink({ loc, scene, run, view, t, focus }) {
 }
 
 // The Observatory's 3D page at a moment of one run, from another page: origin is the Observatory's, runKey is `<robot>/<scene>/<run>` (a goal
-// run's run_key). No time reads as the run's start; a key that is not three parts makes no link (null) rather than a wrong one.
-export function evidenceHref({ origin, runKey, t, focus = 'robot' }) {
+// run's run_key). No time reads as the run's start; a key that is not three parts makes no link (null) rather than a wrong one. `observatory` is the
+// path of the Observatory's root as the calling page works it out (brand.js's hrefOf('observatory')); left out, this file's own app is taken to be it.
+export function evidenceHref({ origin, runKey, t, focus = 'robot', observatory = new URL('../', import.meta.url).pathname }) {
   const parts = typeof runKey === 'string' ? runKey.split('/') : [];
   if (parts.length !== 3 || !parts.every(Boolean)) return null;
   const at = Number.isFinite(+t) && t !== null && t !== '' ? +t : 0;
-  return momentLink({ loc: { origin, pathname: '/web/three/' }, scene: parts[1], run: runKey, view: '3d', t: Math.max(0, at), focus });
+  return momentLink({ loc: { origin, pathname: `${observatory}web/three/` }, scene: parts[1], run: runKey, view: '3d', t: Math.max(0, at), focus });
 }
 
 // the clipboard write may be refused (no permission, not a secure context): the caller shows what happened

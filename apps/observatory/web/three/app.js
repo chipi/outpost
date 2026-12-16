@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { createShell } from '../shell/shell.js';
 import { Views } from './views.js';
 import { buildScene, buildRun, readPalette, C } from './build.js';
-import { createStage, STAGE_LAYER } from '/lib/stage/stage.js';
-import { createTrail } from '/lib/stage/trail.js';
-import { createBody, jointStates, tokenColors } from '/lib/body/body.js';
-import { mountInspector } from '/lib/body/inspector.js';
+import { createStage, STAGE_LAYER } from '../../lib/stage/stage.js';
+import { createTrail } from '../../lib/stage/trail.js';
+import { createBody, jointStates, tokenColors } from '../../lib/body/body.js';
+import { mountInspector } from '../../lib/body/inspector.js';
 import { axes as sensorAxes } from '../shell/eye.js';
 
 // One three.js layer bit per drawable stream: a camera shows a stream only when its layer is on,
@@ -660,5 +660,5 @@ const adapter = {
   },
 };
 
-createShell(adapter, { title: 'miniview - three.js', eye: true, watch: location.pathname.startsWith('/watch/') });
+createShell(adapter, { title: 'miniview - three.js', eye: true, watch: document.documentElement.hasAttribute('data-watch') });
 

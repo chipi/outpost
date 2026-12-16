@@ -4,6 +4,9 @@ Mission Control asks for a token on actions only (question 4). What is checked: 
 API, the body's script), its live stream comes through, STOP works with no token, an action asks for one and works with it, the body mounts, the
 Observatory's 3D page loads from the same address, and neither page logs an error or fails a request.
 
+The whole stack is behind a prefix-stripping proxy at /lab/ (the operator's rule of 2026-12-16: every web path is relative, so an app works under any
+mount): a request outside /lab/ is a 404 the proxy lists, and none may be made. Mission Control alone is also put at /mc/ and its page loaded there.
+
 Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
@@ -21,6 +24,7 @@ from playwright.sync_api import sync_playwright
 
 from common import DUCK_REGISTRATION, FAKE_FILE, check, finish, installation_file
 from pageboot import boot
+from prefix_proxy import PrefixProxy
 
 from observatory.server import make_server
 from observatory.shots import launch
@@ -69,7 +73,9 @@ os.environ["OBSERVATORY_CONTROL"] = f"http://127.0.0.1:{control.server_address[1
 cat = Catalog(tmp / "data", index=tmp / "index.sqlite")
 obs = make_server(cat, "127.0.0.1", 0, follow=False)
 threading.Thread(target=obs.serve_forever, daemon=True).start()
-BASE = f"http://127.0.0.1:{obs.server_address[1]}"
+proxy = PrefixProxy(f"http://127.0.0.1:{obs.server_address[1]}", "/lab")
+alone = PrefixProxy(os.environ["OBSERVATORY_CONTROL"], "/mc")
+BASE = proxy.base
 
 
 def raw(method, path, body=None, token=None):
@@ -117,12 +123,13 @@ with sync_playwright() as p:
         wait("document.querySelector('#robot-fake-1')?.getAttribute('data-online') === 'true'")
         check("Mission Control's page loads from the Observatory's address, its robots live over the stream that came through the proxy",
               page.url == BASE + "/control/" and page.locator("#robot-fake-1").get_attribute("data-online") == "true", page.url)
-        check("its style and scripts came from /control/web/ and the library from /lib/ of the same origin",
-              BASE + "/control/web/app.js" in requests and BASE + "/control/web/style.css" in requests and BASE + "/lib/tokens.css" in requests
+        check("its style and scripts came from /control/web/ and the library from /control/lib/ (the Observatory forwards it to Mission Control's own)",
+              BASE + "/control/web/app.js" in requests and BASE + "/control/web/style.css" in requests and BASE + "/control/lib/tokens.css" in requests
               and BASE + "/control/api/v1/events" in "".join(u.split("?")[0] for u in requests), [u for u in requests if "control" in u][:6])
         links = page.evaluate("""() => ({brand: document.querySelector('header [data-slot=brand] a.ui-brand')?.getAttribute('href'),
             nav: [...document.querySelectorAll('header [data-slot=nav] a')].map((a) => [a.textContent, a.getAttribute('href')])})""")
-        check("behind the Observatory the brand link goes to /control/ and the nav's Observatory link to /", links["brand"] == "/control/" and ["Observatory", "/"] in links["nav"], links)
+        check("behind the Observatory the brand link goes to its /control/ and the nav's Observatory link to its root, both under the prefix",
+              links["brand"] == "/lab/control/" and ["Observatory", "/lab/"] in links["nav"], links)
         check("the tokens of the one library reached the page (a coloured background, not the browser's white)",
               page.evaluate("getComputedStyle(document.body).backgroundColor") != "rgba(0, 0, 0, 0)")
         page.click("#stop-all")
@@ -150,6 +157,15 @@ with sync_playwright() as p:
         page.screenshot(path=str(SHOTS / "mc-one-origin-observatory.png"))
         boot(page, BASE + "/control", "window.__mc && window.__mc.ready")
         check("/control with no slash lands on the page at /control/", page.url == BASE + "/control/", page.url)
+
+        boot(page, alone.base + "/", "window.__mc && window.__mc.ready")
+        wait("document.querySelector('#robot-fake-1')?.getAttribute('data-online') === 'true'")
+        own = page.evaluate("""() => ({brand: document.querySelector('header [data-slot=brand] a.ui-brand')?.getAttribute('href'),
+            nav: [...document.querySelectorAll('header [data-slot=nav] a')].map((a) => a.textContent)})""")
+        check("Mission Control on its own under /mc/: its page, library and stream by their own mount, its brand link its own root, no link to an Observatory",
+              own["brand"] == "/mc/" and "Observatory" not in own["nav"] and alone.base + "/lib/tokens.css" in requests, own)
+        check("no request left either mount (a path that assumes the root)", proxy.escaped == [] and alone.escaped == [], (proxy.escaped[:6], alone.escaped[:6]))
+        check("no script error, no console error and no failed request on any page of either mount", errors == [], errors)
     finally:
         browser.close()
 

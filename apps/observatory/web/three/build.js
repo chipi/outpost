@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { gapCells } from '../shell/gaps.js';
 import { LANDMARK_MIN } from '../shell/semantic.js';
 import { problemSpans, withEvaluatedContacts } from '../shell/problems.js';
-import { readStageTokens, parseColor } from '/lib/stage/stage.js';
+import { readStageTokens, parseColor } from '../../lib/stage/stage.js';
 
 // The scene's colours, read from the tokens (--data-*, --axis-*, --scene-*, --hud-*, --status-*) by readPalette: CSS text (THREE.Color takes
 // it), read again on a theme change. The semantic map's (--data-object and the four after it, RFC-0016) do not change with the theme; the legend uses the same tokens.

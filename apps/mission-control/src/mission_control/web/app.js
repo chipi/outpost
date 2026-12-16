@@ -59,7 +59,7 @@ function noteServerTime(t) {
 const KIT = {};
 function loadKit() {
   const one = (key, url) => import(url).then((m) => { KIT[key] = m; }).catch((e) => { KIT[key + "Error"] = e.message; });
-  return Promise.all([one("status", "/lib/status.js"), one("brand", "/lib/brand.js"), one("motion", "/lib/motion.js"), one("lazy", "/lib/lazy.js")]).then(() => { if (KIT.lazy) wirePalette(); paintKit(); });
+  return Promise.all([one("status", "../lib/status.js"), one("brand", "../lib/brand.js"), one("motion", "../lib/motion.js"), one("lazy", "../lib/lazy.js")]).then(() => { if (KIT.lazy) wirePalette(); paintKit(); });
 }
 
 // A freshness check with the signature of libs/web/time/freshness.js (U6, built at the same time): replace this with an import of it.
@@ -142,9 +142,10 @@ function toast(msg, err) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, err ? 7000 : 3500);
 }
-// The one answer to "is the Observatory this page's own origin" (Mission Control is served at /control/ there): the top bar, the evidence links and the
+// The one answer to "is the Observatory this page's own origin" (Mission Control is served at control/ of the Observatory's root there, whatever the prefix
+// above it): the top bar, the evidence links and the
 // palette's Observatory verb all ask it.
-const behindObservatory = () => location.pathname === "/control" || location.pathname.startsWith("/control/");
+const behindObservatory = () => new URL("./", location.href).pathname.split("/").at(-2) === "control";
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
 
 // A press that moves a real robot needs a second one, in the page (never window.confirm): the first arms the button for 6 s, a blur or the time disarms it,
@@ -186,8 +187,8 @@ function paintStop() {
 // phone overview fetches neither. A press that cannot load them does nothing: the safe side. STOP, STOP ALL and the alarm's stop never come here.
 let confirmLoad = null;
 function loadConfirm() {
-  confirmLoad ||= Promise.all([import("/lib/confirm.js"), new Promise((ok, no) => {
-    const l = h("link", { rel: "stylesheet", href: "/lib/confirm.css" });
+  confirmLoad ||= Promise.all([import("../lib/confirm.js"), new Promise((ok, no) => {
+    const l = h("link", { rel: "stylesheet", href: "lib/confirm.css" });
     l.onload = ok; l.onerror = () => no(new Error("confirm.css")); document.head.append(l);
   })]).then(([m]) => m).catch((e) => { confirmLoad = null; throw e; });
   return confirmLoad;
@@ -265,7 +266,7 @@ function paintConn() {
 function paintBar() {
   if (!KIT.brand) return;
   const nav = [{ label: "Robots", href: "#", current: !route() }];
-  if (behindObservatory()) nav.unshift({ label: KIT.brand.APPS.observatory.name, href: KIT.brand.APPS.observatory.href });
+  if (behindObservatory()) nav.unshift({ label: KIT.brand.APPS.observatory.name, href: KIT.brand.hrefOf("observatory") });
   const sig = JSON.stringify(nav);
   if (S.barSig === sig && document.querySelector("header.top [data-slot=nav] a")) return;      // the bar is rebuilt only when its links change: a rebuilt link loses the focus
   S.barSig = sig;
@@ -738,7 +739,7 @@ function loadJointLib() {
   if (jointBusy) return;
   jointBusy = true;
   import("./bodyparts.js").then((m) => { partsMod = m; renderRobotPage(); }).catch(() => {});      // the kind's words (Joints or Motors); without them the page says Joints
-  import("/lib/body/body.js").then((m) => { jointMod = m; renderRobotPage(); }).catch((e) => { jointErr = `The joint states could not be loaded: ${e.message}`; renderRobotPage(); });
+  import("../lib/body/body.js").then((m) => { jointMod = m; renderRobotPage(); }).catch((e) => { jointErr = `The joint states could not be loaded: ${e.message}`; renderRobotPage(); });
 }
 
 async function openBody(id) {
@@ -870,7 +871,7 @@ let evidenceMod = null, evidenceBusy = null, evidenceWarned = false, evidenceTri
 const slots = new WeakMap();      // an evidence slot -> what it stands for while evidence.js loads
 function loadEvidence() {
   // a failed import is kept by the browser for its address, so a retry asks for a new one (the module has no state of its own to duplicate)
-  evidenceBusy ||= import(evidenceTries++ ? `/lib/evidence.js?retry=${evidenceTries}` : "/lib/evidence.js").then((m) => { evidenceMod = m; }).catch((e) => {
+  evidenceBusy ||= import(evidenceTries++ ? `../lib/evidence.js?retry=${evidenceTries}` : "../lib/evidence.js").then((m) => { evidenceMod = m; }).catch((e) => {
     // reset so the next repaint tries again; the slots stop waiting (the alarm's own watch link, else nothing) and the failure is said once
     evidenceBusy = null;
     if (!evidenceWarned) { evidenceWarned = true; toast("The Observatory links could not be loaded: " + e.message, true); }
@@ -888,7 +889,7 @@ const runKeyOf = (watch) => (typeof watch === "string" ? (/\/watch\/([^#?]+)/.ex
 // the run key of a goal run this page has listed (the robot view carries only the run's number)
 const runKeyOfRun = (id) => (S.runs.find((x) => x.id === id) || {}).run_key || null;
 function evidenceLink(runKey, t) {
-  const href = evidenceMod.evidenceHref({ origin: location.origin, runKey, t });
+  const href = evidenceMod.evidenceHref({ origin: location.origin, runKey, t, observatory: new URL("../", location.href).pathname });
   return href ? h("a", { class: "btn sm evidence", href, target: "_blank", rel: "noopener" }, "Open in the Observatory at this moment") : null;
 }
 // t: seconds into the run; a missing time is the run's start. fallback: what stands in when there is no evidence link (null: nothing)
@@ -913,7 +914,7 @@ function wirePalette() {
     load: () => import("./palette-verbs.js").then((m) => m.mount({
       robots: () => S.robots, route, tabs: TABS, tabsOf: (id) => TABS.filter((t) => t !== "actions" || ((S.robots.find((r) => r.id === id) || {}).reads || {}).actions), hashOf, stopRobotId: () => (robot() || {}).id ?? null,
       layout: () => (layoutMod ? layoutMod.act : null),
-      observatoryHref: () => (KIT.brand ? KIT.brand.APPS.observatory.href : "/"), behindObservatory,
+      observatoryHref: () => (KIT.brand ? KIT.brand.hrefOf("observatory") : "../"), behindObservatory,
       go: (hash) => { location.hash = hash; }, visit: (href) => location.assign(href),
       stop: () => $("stop-robot").click(), stopAll: () => $("stop-all").click(),
       theme: () => $("theme").click(), themeNow: effectiveTheme, toast,

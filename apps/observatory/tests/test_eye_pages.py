@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     for path in ("/watch/duck/pit-floor/eye1", "/watch/duck/pit-floor/latest"):
         code, body, hdrs = status(path)
-        check(f"GET {path} is the watch page", code == 200 and hdrs["Content-Type"].startswith("text/html") and '<base href="/web/three/">' in body and "Content-Security-Policy" in hdrs, code)
+        check(f"GET {path} is the watch page", code == 200 and hdrs["Content-Type"].startswith("text/html") and '<base href="../../../web/three/">' in body and "Content-Security-Policy" in hdrs, code)
     check("a run that does not exist is a 404, a scene with no run for `latest` too",
           status("/watch/duck/pit-floor/nope")[0] == 404 and status("/watch/duck/nowhere/latest")[0] == 404 and status("/watch/duck/pit-floor")[0] == 404)
     check("a part that is not a name is a 400", status("/watch/Duck/pit-floor/eye1")[0] == 400 and status("/watch/duck/pit-floor/a%20b")[0] == 400)
@@ -347,8 +347,8 @@ with tempfile.TemporaryDirectory() as tmp:
         # ---- the links, both ways, at the same moment --------------------------------------------------------------
         call(page, "window.miniview.setTime(2.05)")
         wl = page.evaluate("document.getElementById('watchLink').getAttribute('href')")
-        check("the explorer links to the watch page at the playhead", wl == "/watch/duck/pit-floor/eye1#t=2.05" and page.evaluate("!document.getElementById('watchLink').hidden"), wl)
-        w = open_page(b, base + wl, whole=False)
+        check("the explorer links to the watch page at the playhead", wl == "../../watch/duck/pit-floor/eye1#t=2.05" and page.evaluate("!document.getElementById('watchLink').hidden"), wl)
+        w = open_page(b, page.evaluate("document.getElementById('watchLink').href"), whole=False)
         w.wait_for_function("Math.abs(window.miniview.state().t - 2.05) < 1e-6", timeout=15000)
         ws = w.evaluate("window.miniview.state()")
         check("the watch page opens at that moment: the run, the watch view, follow off (a moment was named), the decisions beside it",
@@ -364,10 +364,10 @@ with tempfile.TemporaryDirectory() as tmp:
         check("the eye of the watch page is the recorded sensor pose too", near(w.evaluate("window.miniview.state().eye")["position"], expected_eye(10)[0], 2e-3))
         el = w.evaluate("document.getElementById('exploreLink').getAttribute('href')")
         check("the watch page links to the explorer at the same moment, on the eye",
-              el == "/web/three/#scene=pit-floor&run=duck%2Fpit-floor%2Feye1&view=eye&frame=world&t=2.05" and w.evaluate("!document.getElementById('exploreLink').hidden")
+              el == "./#scene=pit-floor&run=duck%2Fpit-floor%2Feye1&view=eye&frame=world&t=2.05" and w.evaluate("!document.getElementById('exploreLink').hidden")
               and w.evaluate("document.getElementById('watchLink').hidden"), el)
         shot(w, "watch")
-        back = open_page(b, base + el, whole=False)
+        back = open_page(b, w.evaluate("document.getElementById('exploreLink').href"), whole=False)
         back.wait_for_function("Math.abs(window.miniview.state().t - 2.05) < 1e-6", timeout=15000)
         check("... and the explorer opens there: the same run, the eye, the same time", back.evaluate("window.miniview.state().view") == "eye"
               and back.evaluate("window.miniview.state().run") == "duck/pit-floor/eye1" and back.evaluate("document.querySelector('.app').classList.contains('watch')") is False)

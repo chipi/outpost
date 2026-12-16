@@ -787,7 +787,7 @@ now,
 the operator's tape where the runner had no truth, what keeping it changes, and Keep as the next
 settings version. three.js is loaded only when
 a robot with a description is opened. The shared web library, `libs/web`, is served at `/lib/`
-(`/lib/tokens.css`, `/lib/ui.css`, `/lib/fonts/`, `/lib/vendor/`, `/lib/body/` and the other
+(`lib/tokens.css`, `lib/ui.css`, `lib/fonts/`, `lib/vendor/`, `lib/body/` and the other
 modules named below). The page fits a 390 px phone. `window.__mc` is a hook for the page test.
 
 **The shared UI.** The pages of Mission Control and of the Observatory are built from the same
@@ -808,7 +808,13 @@ are in [LOOK-AND-FEEL-PLAN](../../docs/wip/LOOK-AND-FEEL-PLAN.md) (Frozen contra
 the
 same page works at `/` here and at `/control/` behind the Observatory, which forwards `/control/...`
 to this server as it is (the page, the API, the event stream, the `Authorization` header). The
-library stays absolute, `/lib/`: the Observatory serves the same files.
+library is relative too (the operator's rule of 2026-12-16: every web path in the lab's apps is
+relative, so an app works under any mount): `lib/` from the page, `../lib/` from a file in `web/`,
+an import map of `./lib/...`. This server serves `/lib/` at its own root, so behind the
+Observatory the page's `/control/lib/...` arrives here as `/lib/...`, and a proxy prefix above
+`/control/` changes nothing. Whether the Observatory is the origin is worked out from the page's
+own address (a folder named `control`), never from a root. `make lint` fails on a root-absolute
+path in these files (`scripts/check_web_paths.py`).
 
 ## The simulated duck and the navigator API
 

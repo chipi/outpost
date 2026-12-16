@@ -6,8 +6,8 @@
 // true or false) and `hidden:<id>` (true when the card is hidden); `widths` holds `joints` and `cards` in px. An absent key is the default, so the
 // default layout is the empty one and a reset is the store's own defaults. A layout saved before the fit card went (its `fit` key) loads: a key
 // naming no panel is never read.
-import { createLayoutStore, DEFAULTS } from '/lib/layout/store.js';
-import { createLayoutMenu, FIRST, clone } from '/lib/layout/menu.js';
+import { createLayoutStore, DEFAULTS } from '../lib/layout/store.js';
+import { createLayoutMenu, FIRST, clone } from '../lib/layout/menu.js';
 
 const PANELS = [
   { id: 'readiness', label: 'Readiness', tab: 'Overview', fold: true },

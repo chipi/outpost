@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { C, RES, declutterLabels } from './build.js';
-import { presetPose, fitPose, followPose, snapFromGizmo, moveTo } from '/lib/stage/camera.js';
+import { presetPose, fitPose, followPose, snapFromGizmo, moveTo } from '../../lib/stage/camera.js';
 
 // after the top (or bottom) view the camera keeps z up, tipped this far (rad) off the vertical so the orbit has a defined azimuth: 0.03 degrees, far
 // below what the eye sees, far above OrbitControls' own pole guard (1e-6)

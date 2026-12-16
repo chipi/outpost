@@ -21,7 +21,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from observatory.shots import launch
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps" / "observatory" / "tests"))
+from observatory.shots import launch  # noqa: E402
+from prefix_proxy import PrefixProxy  # noqa: E402
 
 NXT_DIR = Path(__file__).resolve().parents[1]
 GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
@@ -86,6 +88,25 @@ try:
     errors = []
     with sync_playwright() as p:
         browser = launch(p)
+        # the page under a path prefix (the operator's rule of 2026-12-16: every web path is relative): behind a proxy that strips /nxt/, its API calls and download
+        # links stay under the prefix; a request outside it is a 404 the proxy lists
+        proxy = PrefixProxy(BASE, "/nxt")
+        pp_errors = []
+        pp = browser.new_context(viewport={"width": 900, "height": 800}).new_page()
+        pp.on("pageerror", lambda e: pp_errors.append(str(e)))
+        pp.on("response", lambda r: pp_errors.append(f"http {r.status}: {r.url}") if r.status >= 400 else None)
+        pp.goto(proxy.base + "/")
+        wait(pp, "document.getElementById('lock-state').textContent.includes('free')")
+        pp.click("#lock-take")
+        check("under /nxt/ the page takes the lock through its relative API", until(lambda: holder() == "nxt-page"), holder())
+        pp.click("#lock-release")
+        check("... and gives it back", until(lambda: holder() is None), holder())
+        dl = pp.evaluate("document.querySelector('a[href*=\"events/download\"]').href")
+        check("its download link stays under the prefix", dl == proxy.base + "/api/events/download", dl)
+        check("no request left the mount and nothing failed", proxy.escaped == [] and pp_errors == [], (proxy.escaped, pp_errors))
+        pp.context.close()
+        proxy.close()
+
         page = browser.new_context(viewport={"width": 900, "height": 800}).new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(BASE + "/")

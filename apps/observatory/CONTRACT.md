@@ -435,7 +435,8 @@ stream a chunk at a time: `/control/` is its page, `/control/api/v1/...` its API
 most 1 MB, else 413), and the headers `Authorization`, `Content-Type`, `Accept`, `If-None-Match`,
 `Last-Event-ID` and `X-Client`; nothing else of the request (no cookie). The Observatory holds no
 token, makes no decision and reads nothing of Mission Control's: its tokens, STOP and lock stay its
-own. `/control` is a 301 to `/control/`. A Mission Control that does not answer is a 502,
+own. `/control` is a 301 to `control/` (a relative `Location`). A Mission Control that does not
+answer is a 502,
 `{"ok": false, "error": {"code": "control_unreachable", "message": ...}}`, in its own error shape.
 With no `OBSERVATORY_CONTROL` the path is a 404. The Observatory's own routes keep their rules:
 `GET` and `HEAD`, and the one video `POST`.
@@ -471,9 +472,18 @@ anomalies`; through the MCP they are the run's `anomaly` events, an enter and an
 ## The pages (ADR-0011)
 
 The pages share a web library with Mission Control, `libs/web` (RFC-0024), served at `/lib/` like `/web/`:
-the design tokens (`/lib/tokens.css`, loaded before `shell.css`), the vendored three.js (`/lib/vendor/`,
-cached for a day; the pages' import maps point at it) and the robot body component (`/lib/body/`). The
+the design tokens (`lib/tokens.css`, loaded before `shell.css`), the vendored three.js (`lib/vendor/`,
+cached for a day; the pages' import maps point at it) and the robot body component (`lib/body/`). The
 CSP is unchanged: it is the same origin.
+
+**Every address in the pages is relative** (the operator's rule of 2026-12-16), so the Observatory
+works under any mount: at `/`, or behind a proxy prefix, and its pages are the same files either
+way. A page in `web/three/` finds the library at `../../lib/`, the API at `../../api/v1/`, and a
+module imports `../../lib/...` from its own file; the import maps are relative to the page. Every
+`Location` the server sends is relative too: `/` is a 302 to `web/three/`, a folder with no slash
+is a 301 to its name and a slash, `/control` a 301 to `control/`. `make lint` runs
+`scripts/check_web_paths.py`, which fails on a root-absolute path in these files, and
+`tests/test_prefix_pages.py` loads the pages behind a prefix-stripping proxy.
 
 **The shared UI.** The Observatory's pages and Mission Control's are built from the same kit: the
 design tokens and the stylesheet of shared components (`tokens.css`, `ui.css`), the status
@@ -667,15 +677,18 @@ exploreSnapshot() -> the body as a PNG data URL
     `state().eye` is the eye camera as drawn `{source, frame_t, position, forward, up, fov}` while
     `eye` or `watch` is the view, else null.
   - **The watch page**: `GET /watch/<robot>/<scene>/<run>` or `.../latest` serves
-    `web/three/watch.html` (the same `app.js`, which reads the run from the path; `<base>` keeps
-    its files under `/web/three/`). Layout: the `watch` view (the eye, the top view inset, real
+    `web/three/watch.html` (the same `app.js`, which reads the run from the last three parts of the
+    path; `<base href="../../../web/three/">`, relative to an address of that depth, keeps its files
+    under `web/three/`, so a trailing slash is a 301 to `../<run>`; `data-watch` on `<html>` marks
+    the page). Layout: the `watch` view (the eye, the top view inset, real
     hazards on), the Decided tab as the whole right panel, the timeline with the events marked (no
     data rows), buttons Eye, Above (top) and Both (watch); Follow live is on, as in the explorer, and
     a live run is followed. `latest` opens the scene's newest run (`/api/v1/runs?robot=&scene=`,
     newest first) and, once that run is not live, checks every 4 s for a newer one and opens it.
   - **Links at the same moment**: the explorer's `#watchLink` ("Watch") is
-    `/watch/<robot>/<scene>/<run>#t=<playhead>`; the watch page's `#exploreLink` ("Explorer") is
-    `/web/three/#scene=&run=&view=eye&frame=world&t=<playhead>`. A page opened with `#t=<seconds>` in
+    `../../watch/<robot>/<scene>/<run>#t=<playhead>`; the watch page's `#exploreLink` ("Explorer")
+    is `./#scene=&run=&view=eye&frame=world&t=<playhead>` (both resolve against `web/three/`). A
+    page opened with `#t=<seconds>` in
     its hash puts the playhead there once the run is open (Follow live turns off, as with any seek).
 - **Explore** (RFC-0011 §3.3): the right panel's third tab (`#tabExplore`, `#explore`), a detail
   view whose first kind is a robot's body (the run's robot, or any of `GET /api/v1/robots`). The

@@ -3,8 +3,8 @@
 // the selection, the next run of the scene (any, failed, without a verdict), the keys, the detectors and the video export. The shell loads this on the first Ctrl/Cmd+K or press of the palette button and hands it `app`.
 // The Observatory has no STOP and no robot action: every verb is plain, and none acts on a robot. The script API (window.miniview) does the work wherever it
 // has a call for it; `app` carries only what it has not: the model (read), play, the way back to live, theme, the layout's `act`.
-import { createRegistry } from '/lib/palette/registry.js';
-import { createPalette } from '/lib/palette/palette.js';
+import { createRegistry } from '../../lib/palette/registry.js';
+import { createPalette } from '../../lib/palette/palette.js';
 import { problemSpans } from './problems.js';
 
 const OVERLAYS = [

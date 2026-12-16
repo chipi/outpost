@@ -15,7 +15,7 @@
 // i and `sig.v[name][i]` its value (null where that sample had none). They are small: every sample is loaded when the run
 // opens (in windows of SIG_WINDOW_S), the later ones come by record.
 
-const API = '/api/v1/';
+const API = '../../api/v1/';
 export const WINDOW_S = 60;
 export const AHEAD_S = 30;
 const SIG_WINDOW_S = 1800;

@@ -26,19 +26,19 @@ import { svgI, paintIcons } from './icons.js';
 import { RunStore, endWord } from './runstore.js';
 import { createSignalsView, sigColor, sampleAt } from './signals.js';
 import { seqScale, inkOn, jointLimits, catVar } from './sigviz.js';
-import { chainsOf } from '/lib/body/robot.js';
+import { chainsOf } from '../../lib/body/robot.js';
 import { sensorFromFrame, sensorFromTrunk, trunkQuat, axes as sensorAxes, FOV_DEG, attentionAt } from './eye.js';
-import { statusOf, glyph, label } from '/lib/status.js';
+import { statusOf, glyph, label } from '../../lib/status.js';
 import { aboutT, problemSpans } from './problems.js';
 import { lowest, clearanceAt, segmentsOf, scaleOf } from './clearance.js';
-import { mountTopBar } from '/lib/brand.js';
-import { lazyOpen } from '/lib/lazy.js';
+import { mountTopBar } from '../../lib/brand.js';
+import { lazyOpen } from '../../lib/lazy.js';
 import { createTimeMode } from './timemode.js';
 import { parseMoment, momentLink as buildLink, copyText } from './evidence.js';
 import { mountLayout, prefs, savePrefs } from './layout.js';
 import { createLanes } from './lanes.js';
 
-const API = '/api/v1/';
+const API = '../../api/v1/';
 const json = (u, o) => fetch(u, o).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
 const noScene = (id) => ({ id, name: id, kind: 'no layout', frame: 'world', bounds: [-4, 4, -3, 3], boxes: [], hazards: [] });   // a run whose scene has no layout (ADR-0013 `unmapped`)
 // each hazard's outline for the renderers: its rectangle, turned by `yaw` about its centre when it has one (ADR-0015's scenes)
@@ -606,8 +606,8 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const t = M.t.toFixed(2);
     $('watchLink').hidden = !eye || M.watch;
     $('exploreLink').hidden = !M.watch;
-    $('watchLink').href = `/watch/${M.runId}#${new URLSearchParams({ t })}`;
-    $('exploreLink').href = `/web/three/#${new URLSearchParams({ scene: M.sceneId, run: M.runId, view: M.view === 'watch' ? 'eye' : M.view, frame: 'world', t })}`;
+    $('watchLink').href = `../../watch/${M.runId}#${new URLSearchParams({ t })}`;
+    $('exploreLink').href = `./#${new URLSearchParams({ scene: M.sceneId, run: M.runId, view: M.view === 'watch' ? 'eye' : M.view, frame: 'world', t })}`;
   }
 
   // ---- loading (ADR-0011): the run store loads by window, then by record; the renderers take appends ----------
@@ -2169,7 +2169,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   }
   app.classList.toggle('watch', watch);
   // the watch page names its run in the path: /watch/<robot>/<scene>/<run>, or `latest` for the scene's newest (and the next, once this one has ended)
-  const wp = watch ? location.pathname.split('/').filter(Boolean).slice(1) : null;
+  const wp = watch ? location.pathname.split('/').filter(Boolean).slice(-3) : null;
   const newest = async () => (await json(`${API}runs?robot=${encodeURIComponent(wp[0])}&scene=${encodeURIComponent(wp[1])}`))[0]?.key;
   renderChrome(); renderProps(); renderInsp(); renderTransport();
   window.__ready = false;

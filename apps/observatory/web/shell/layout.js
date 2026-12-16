@@ -4,8 +4,8 @@
 // The store's observatory shape is {panels: {left, right, open: {}, angles}, widths: {left, right}}. `open` is a free map of scalars: it holds the left panel's
 // open sections (what miniview.left kept), and here `hidden:<id>` / `fold:<id>` (true) for the streams and the properties and `split` (px) for the splitter.
 // An absent key is the default, so a reset is the defaults and an old layout from before this unit loads as it was.
-import { createLayoutStore, DEFAULTS } from '/lib/layout/store.js';
-import { createLayoutMenu, FIRST, clone } from '/lib/layout/menu.js';
+import { createLayoutStore, DEFAULTS } from '../../lib/layout/store.js';
+import { createLayoutMenu, FIRST, clone } from '../../lib/layout/menu.js';
 
 // the shell's right column was always 280 px; the store's own default (320) would move it on the first load
 const SHAPE = { ...DEFAULTS.observatory, widths: { left: 280, right: 280 } };

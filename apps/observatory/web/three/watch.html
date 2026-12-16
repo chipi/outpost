@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="en" data-density="compact">
+<html lang="en" data-density="compact" data-watch>
 <head>
 <link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- served at /watch/<robot>/<scene>/<run|latest> (RFC-0013): the base keeps the page's own files under /web/three/; app.js reads the run from the path -->
-<base href="/web/three/">
+<!-- served at /watch/<robot>/<scene>/<run|latest> (RFC-0013), three folders deep: the base (relative to that address) keeps the page's own files under web/three/; app.js reads the run from the last three parts of the path -->
+<base href="../../../web/three/">
 <title>miniview - watch</title>
-<link rel="stylesheet" href="/lib/fonts/fonts.css">
-<link rel="stylesheet" href="/lib/tokens.css">
-<link rel="stylesheet" href="/lib/ui.css">
+<link rel="stylesheet" href="../../lib/fonts/fonts.css">
+<link rel="stylesheet" href="../../lib/tokens.css">
+<link rel="stylesheet" href="../../lib/ui.css">
 <link rel="stylesheet" href="../shell/shell.css">
 <script type="importmap">
 {"imports": {
-  "three": "/lib/vendor/three.module.js",
-  "three/addons/": "/lib/vendor/"
+  "three": "../../lib/vendor/three.module.js",
+  "three/addons/": "../../lib/vendor/"
 }}
 </script>
 </head>

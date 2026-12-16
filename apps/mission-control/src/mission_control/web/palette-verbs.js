@@ -4,8 +4,8 @@
 // No verb starts a goal, takes over, takes a lease or moves a robot: the only verbs that touch a robot are STOP and STOP ALL, and they press the
 // page's own STOP buttons, so they take the same path (and the same toast) as a tap and run on the first Enter, never confirmed.
 // The verbs are derived from the app's state each time the palette lists them, so a new robot or a saved layout is there without any bookkeeping.
-import { createRegistry } from '/lib/palette/registry.js';
-import { createPalette } from '/lib/palette/palette.js';
+import { createRegistry } from '../lib/palette/registry.js';
+import { createPalette } from '../lib/palette/palette.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 

@@ -107,8 +107,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         src = page.evaluate("document.querySelector('#xResult video').getAttribute('src')")
         href = page.evaluate("document.querySelector('#xResult a.dl').getAttribute('href')")
         got = page.evaluate(f"fetch('{src}').then(async (r) => [r.status, r.headers.get('content-type'), (await r.text()).slice(0, 12)])")
-        check("done: a <video controls> of /api/v1/videos/{id}/file appears, with a download link to the same file",
-              src == f"/api/v1/videos/{job_id}/file" and href == src and page.evaluate("document.querySelector('#xResult video').controls") is True
+        check("done: a <video controls> of api/v1/videos/{id}/file (relative to the page) appears, with a download link to the same file",
+              src == f"../../api/v1/videos/{job_id}/file" and href == src and page.evaluate("document.querySelector('#xResult video').controls") is True
               and page.evaluate("document.querySelector('#xResult a.dl').hasAttribute('download')"), (src, href))
         check("... and that URL serves the video (200, video/mp4)", got[0] == 200 and got[1] == "video/mp4" and "ftypmp42" in got[2], got)
         check("the status says done and Start is enabled again", "done" in page.inner_text("#xStatus") and page.is_enabled("#xGo"))

@@ -3,8 +3,8 @@
 // The badge is also the Follow live switch (a button, pressed while following; the shell wires its click).
 // The shell owns `M.t` and draws; this module mirrors M.t into libs/web/time/timemodel.js (the one time model), which says the mode and
 // the gap, and paints the mode control. Live and Replay are the Observatory's only (RFC-0023 D1: Mission Control is now, a run is replayed here).
-import { createTimeModel } from '/lib/time/timemodel.js';
-import { glyph } from '/lib/status.js';
+import { createTimeModel } from '../../lib/time/timemodel.js';
+import { glyph } from '../../lib/status.js';
 
 const LEAVE = 1e-5;       // how far short of the edge "stay here, stop following" parks the model; the model leaves live only by a seek away from the edge
 

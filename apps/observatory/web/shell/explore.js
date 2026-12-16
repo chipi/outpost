@@ -3,10 +3,10 @@
 // by hand, parts picked in the body or in the list of parts, with their details; isolate, hide, focus. three.js is loaded
 // when Explore first opens (the 2D page does not otherwise need it). Its other two kinds are the depth frame at the playhead
 // (exploredepth.js) and the world grid at the playhead (exploremap.js), both read from `data()`, the shell's account of the run now.
-import { chainsOf, linkPoses } from '/lib/body/robot.js';
-import { createBody } from '/lib/body/body.js';
-import { parseColor, readStageTokens } from '/lib/stage/stage.js';
-import { createRedraw } from '/lib/stage/redraw.js';
+import { chainsOf, linkPoses } from '../../lib/body/robot.js';
+import { createBody } from '../../lib/body/body.js';
+import { parseColor, readStageTokens } from '../../lib/stage/stage.js';
+import { createRedraw } from '../../lib/stage/redraw.js';
 import { createDepthView } from './exploredepth.js';
 import { createMapView } from './exploremap.js';
 
