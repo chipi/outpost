@@ -25,6 +25,15 @@ failures = []
 RANGES = []  # (method, Range header) of every request for a recording
 
 
+def until_recorded(seam, seconds, timeout=15.0):
+    """Wait until the reader's own recording clock says `seconds`, not for a sleep that may be shorter than the recording's start-up."""
+    deadline = time.monotonic() + timeout
+    while seam.call("record.status").get("elapsed_s", 0) < seconds:
+        if time.monotonic() > deadline:
+            raise AssertionError(f"the recording was not {seconds} s long after {timeout} s")
+        time.sleep(0.05)
+
+
 def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
     if not cond:
@@ -172,7 +181,7 @@ def page_checks(browser, url, url_only):
 
     # ---- the draw rules
     a = page.evaluate(SAMPLE)
-    time.sleep(1.5)
+    page.wait_for_function("(a) => window.viewer.counters.images >= a.images + 12 && window.viewer.counters.cloudUpdates >= a.cloudUpdates + 6", arg=a["counters"], timeout=20000)
     b = page.evaluate(SAMPLE)
     d_images = b["counters"]["images"] - a["counters"]["images"]
     d_put = b["calls"]["putImageData"] - a["calls"]["putImageData"]
@@ -184,14 +193,14 @@ def page_checks(browser, url, url_only):
     check("the cloud's geometry was made once and is the same one", b["counters"]["cloudGeometries"] == 1 and a["geometry"] == b["geometry"] != None, (a["geometry"], b["geometry"]))
     check("the cloud is updated in place: updates grow", b["counters"]["cloudUpdates"] - a["counters"]["cloudUpdates"] >= 5)
     same = page.evaluate("""() => { const g = window.viewer.debug.cloud.geometry, arr = g.attributes.position.array; window.__arr = arr; return arr.length; }""")
-    time.sleep(0.6)
+    page.wait_for_function("(n) => window.viewer.counters.cloudUpdates >= n + 3", arg=page.evaluate("window.viewer.counters.cloudUpdates"), timeout=20000)
     check("the position buffer is the same array object after more frames, and fixed in size",
           page.evaluate("() => window.viewer.debug.cloud.geometry.attributes.position.array === window.__arr") and same == 20000 * 3, same)
 
     # latest wins: the main thread is busy for 600 ms; the frames that arrive meanwhile replace each other and are not queued
     before = page.evaluate(SAMPLE)
     page.evaluate("() => { const t = performance.now(); while (performance.now() - t < 600); }")
-    time.sleep(0.5)
+    page.wait_for_function("(n) => window.viewer.counters.replaced > n", arg=before["counters"]["replaced"], timeout=20000)
     after = page.evaluate(SAMPLE)
     d_rep = after["counters"]["replaced"] - before["counters"]["replaced"]
     d_img = after["counters"]["images"] - before["counters"]["images"]
@@ -320,7 +329,7 @@ def replay_checks(browser, url, control, recordings):
     seam = Seam(control)
     seam.call("controller.acquire")
     started = seam.call("record.start", streams=["depth", "color"], note="a wall at 1 m", decimate_hz=5)
-    time.sleep(3.2)
+    until_recorded(seam, 3.0)
     seam.call("record.stop")
     seam.close()
     (path,) = recordings.glob("cam-*.mcap")
@@ -465,7 +474,7 @@ def detection_checks(browser, url, control, recordings):
     seam = Seam(control)
     seam.call("controller.acquire")
     seam.call("record.start", streams=["color", "detections"], note="boxes", decimate_hz=10)
-    time.sleep(3.2)
+    until_recorded(seam, 3.0)
     seam.call("record.stop")
     seam.close()
     (path,) = recordings.glob("cam-*.mcap")

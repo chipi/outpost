@@ -120,12 +120,12 @@ test-workshop: ## The Workshop (apps/workshop, PRD-007): the sensor pages in sen
 	  then tail -1 $$log; rm -f $$log; echo "test-workshop PASS"; else cat $$log; rm -f $$log; echo "test-workshop FAIL"; exit 1; fi
 
 .PHONY: test-viewer-pages
-test-viewer-pages: sync-observatory ## The sensor viewer's page (libs/web/viewer, ADR-0042) in headless Chromium: a reader over the fake device and `outpost-sensor view`, the draw rules counted; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in neither ci-fast nor ci yet
+test-viewer-pages: sync-observatory ## The sensor viewer's page (libs/web/viewer, ADR-0042) in headless Chromium: a reader over the fake device and `outpost-sensor view`, the draw rules counted; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in `ci`, run by the pages job
 	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_page.py) >$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-pages PASS"; else cat $$log; rm -f $$log; echo "test-viewer-pages FAIL"; exit 1; fi
 
 .PHONY: test-workshop-pages
-test-workshop-pages: sync-observatory ## The Workshop's pages (apps/workshop, V4a) in headless Chromium: `outpost-workshop serve` over a temporary sensors folder and units file and a reader over the fake device; both themes, 390 px, no console error; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in neither ci-fast nor ci yet
+test-workshop-pages: sync-observatory ## The Workshop's pages (apps/workshop, V4a) in headless Chromium: `outpost-workshop serve` over a temporary sensors folder and units file and a reader over the fake device; both themes, 390 px, no console error; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in `ci`, run by the pages job
 	@cd libs/sensor && uv sync --frozen --quiet && cd ../../apps/workshop && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath apps/workshop/tests/test_workshop_pages.py) >$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-workshop-pages PASS"; else cat $$log; rm -f $$log; echo "test-workshop-pages FAIL"; exit 1; fi
 
@@ -393,7 +393,7 @@ ci-fast: lint test-deploy test-makefile test-libs test-sensor test-workshop test
 	@echo "ci-fast PASS"
 
 .PHONY: ci
-ci: ci-fast test-observatory-pages test-mission-control-pages test-floor-plan-sim test-gate-pages test-run-compat test-integration test-observatory-image test-mission-control-image build-brick-programs docs-lint docs-build ## What every merge must pass (full gate)
+ci: ci-fast test-observatory-pages test-viewer-pages test-workshop-pages test-mission-control-pages test-floor-plan-sim test-gate-pages test-run-compat test-integration test-observatory-image test-mission-control-image build-brick-programs docs-lint docs-build ## What every merge must pass (full gate)
 	@echo "ci PASS"
 
 # ---- NXT: run and package ----------------------------------------------------

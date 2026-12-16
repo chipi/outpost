@@ -66,6 +66,11 @@ def get_json(base, path):
         return json.load(r)
 
 
+def settle(page):
+    """Layout is done when the fonts have loaded and two frames have been painted after it: a measurement of the page's width follows, not a guess in milliseconds."""
+    page.evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))")
+
+
 def open_page(browser, url, scheme="dark", width=1100):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
     page = ctx.new_page()
@@ -233,7 +238,7 @@ def checks(browser, base):
     for path in ("/", "/sensors", "/sensors/d435", "/drivers", "/units/OAK-1", "/units/GHOST-1"):
         ctx, page, problems = open_page(browser, base + path, "dark", width=390)
         page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
-        page.wait_for_timeout(150)
+        settle(page)
         w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
         check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
         check(f"phone width: {path} has no console error", not problems, problems)
@@ -690,7 +695,7 @@ def desk_checks(browser, base, scratch):
             page.wait_for_function("window.viewer.stats", timeout=15000)
             page.click("#hold")
             page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
-        page.wait_for_timeout(300)
+        settle(page)
         w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
         check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
         if "units" in path:

@@ -4,7 +4,7 @@
 # Each job runs the same make targets as on the workstation, so a red job reproduces locally with
 # the target named in its step:
 #   unit   → make check-boundaries ci-fast   package boundaries (RFC-0018), lint, every project's unit tests
-#   pages  → make test-observatory-pages test-mission-control-pages test-gate-pages   the Observatory's page, Mission Control's page and the NXT gate's page in headless Chromium
+#   pages  → make test-observatory-pages test-viewer-pages test-workshop-pages test-mission-control-pages test-gate-pages   the Observatory's page, the sensor viewer's and the Workshop's pages, Mission Control's page and the NXT gate's page in headless Chromium
 #   compat → make test-run-compat    a run opens in Rerun and the Observatory (Lichtblick's checks skipped)
 #   sim-lego → make test-core-path ROBOT=nxt-shooterbot ENV=mujoco, and ROBOT=ev3-base   the LEGO robots on the core path in MuJoCo, then their scenario suites; the duck's run nightly
 #   images → make test-integration test-observatory-image test-mission-control-image build-brick-programs   the Docker images, the NXC programs
@@ -72,6 +72,9 @@ jobs:
         run: make sync-observatory sync-gate && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
       - name: make test-observatory-pages
         run: make test-observatory-pages
+      # the sensor reader's and the Workshop's pages run over the fake device (no camera) with the Observatory's Playwright and the Chromium installed above
+      - name: make test-viewer-pages test-workshop-pages
+        run: make test-viewer-pages test-workshop-pages
       # keyed on the Makefile's LDRAW_ZIP_SHA256: ldraw.org is fetched once per library version, not on every run
       - name: The LDraw library's pinned hash
         id: ldraw
