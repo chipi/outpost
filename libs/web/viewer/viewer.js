@@ -530,6 +530,12 @@ export function mount(root, { source, controls } = {}) {
     }
   }
 
+  // the stats message on the wire has its streams as a repeated message; the page's readers (and the Workshop's) see them by name, as the reader's own dict has them
+  function normalizeStats(m) {
+    return { sensor: m.sensor, time_ns: m.time_ns ?? 0, streams: Object.fromEntries((m.streams || []).map(({ name, ...rest }) => [name, rest])), regions: m.regions || [],
+      ...(m.fault ? { fault: m.fault } : {}) };
+  }
+
   async function handle(channel, m) {
     const topic = channel.topic;
     switch (channel.schemaName) {
@@ -568,6 +574,7 @@ export function mount(root, { source, controls } = {}) {
         drawOverlay();
         break;
       case 'outpost.SensorStats':
+        m = normalizeStats(m);
         statsMsg = m;
         paintStats(m);
         for (const fn of statsListeners) fn(m);

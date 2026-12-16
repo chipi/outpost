@@ -230,3 +230,28 @@ def decode_compressed_image(buf: bytes) -> dict:
     f = dict(_fields(buf))
     ts = dict(_fields(f.get(1, b"")))
     return {"device_ns": ts.get(1, 0) * 10**9 + ts.get(2, 0), "frame_id": f[4].decode(), "data": f[2], "format": f[3].decode()}
+
+
+def decode_sensor_stats(buf: bytes) -> dict:
+    """outpost.SensorStats' protobuf (src/outpost_sensor/SensorStats.proto), read with the wire reader above and not with the encoder's table, into the dict
+    `Reader.stats_message()` makes: `streams` by name, an absent optional left out."""
+    def dbl(b):
+        return struct.unpack("<d", b)[0]
+
+    stream_fields = {1: "name", 2: "frames", 3: "drops", 4: "rate_hz", 5: "fill"}
+    region_fields = {1: "id", 2: "stream", 3: "x0", 4: "y0", 5: "x1", 6: "y1", 7: "pixels", 8: "valid", 9: "fill", 10: "mean_mm", 11: "std_mm"}
+    out = {"sensor": "", "time_ns": 0, "streams": {}, "regions": []}
+    for f, v in _fields(buf):
+        if f == 1:
+            out["sensor"] = v.decode()
+        elif f == 2:
+            out["time_ns"] = v
+        elif f == 3:
+            s = {stream_fields[g]: (w.decode() if g == 1 else dbl(w) if g in (4, 5) else w) for g, w in _fields(v)}
+            out["streams"][s.pop("name")] = s
+        elif f == 4:
+            fault = dict(_fields(v))
+            out["fault"] = {"reason": fault[1].decode(), "time_ns": fault.get(2, 0)}
+        elif f == 5:
+            out["regions"].append({region_fields[g]: (w.decode() if g == 2 else dbl(w) if g >= 9 else w) for g, w in _fields(v)})
+    return out

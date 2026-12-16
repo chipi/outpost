@@ -350,8 +350,8 @@ def learn_before_after(page):
     check("the page names the setting that changed since the hold", "fake.noise_mm: 2 to 8" in page.inner_text("#held-settings"), page.inner_text("#held-settings"))
     check("the held frame was uploaded once, however many live frames came since", page.evaluate("window.viewer.counters.heldUploads") == 1 and page.evaluate("window.viewer.counters.depthUploads") > 10,
           page.evaluate("[window.viewer.counters.heldUploads, window.viewer.counters.depthUploads]"))
-    px = page.evaluate("(() => { const c = document.querySelector('.vw-held-stage canvas'); const g = c.getContext('2d'); return [c.width, c.height, g.getImageData(40, 30, 1, 1).data[3], g.getImageData(10, 10, 1, 1).data[3]]; })()")
-    check("the held frame has the depth's pixels: a reading where the wall is, none in the hole", px == [64, 48, 255, 0], px)
+    px = page.evaluate("(() => { const c = document.querySelector('.vw-held-stage canvas'); const g = c.getContext('2d'); return [c.width, c.height, g.getImageData(40, 30, 1, 1).data.slice(0, 3).join(), g.getImageData(10, 10, 1, 1).data.join()]; })()")
+    check("the held frame has the depth's pixels: a ramp colour where the wall is, opaque black in the hole (R14)", px[:2] == [64, 48] and px[2] != "0,0,0" and px[3] == "0,0,0,255", px)
     check("the note is shown with the held comparison", "before the noise change" in page.inner_text("#held-note"), page.inner_text("#held-note"))
     # the depth panel's own range: the detections confidence control is a .vw-range too, and a bare '.vw-range input' took whichever panel came
     # first (it timed out once, 2026-12-16); the range redraws the held frame in its input handler, so no wait beyond a moment is needed

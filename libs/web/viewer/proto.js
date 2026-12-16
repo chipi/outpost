@@ -24,5 +24,7 @@ export async function makeDecoder(channel) {
     type = root.lookupType(channel.schemaName);
     types.set(key, type);
   }
+  // our own stats message is read as a plain object with its int64 fields as numbers (a protobufjs Long is not arithmetic); a field the sender left off is absent
+  if (channel.schemaName === 'outpost.SensorStats') return (payload) => type.toObject(type.decode(payload), { longs: Number, arrays: true });
   return (payload) => type.decode(payload);
 }

@@ -29,7 +29,7 @@ from mcap.exceptions import McapError
 from mcap.reader import make_reader
 
 from outpost_sensor import CONTRACT
-from outpost_sensor.stream import STATS_SCHEMA, camera_calibration, model_metadata, open_channels
+from outpost_sensor.stream import StatsChannel, camera_calibration, model_metadata, open_channels
 
 log = logging.getLogger("outpost_sensor")
 
@@ -194,7 +194,7 @@ class Recorder:
         try:
             channels = open_channels(name, [self.reader.modes[s] for s in streams], ctx, list(self.reader.modes.values()), model_metadata(self.reader.current_capabilities()))
             calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=ctx)
-            stats = foxglove.Channel(f"/{name}/stats", schema=STATS_SCHEMA, message_encoding="json", context=ctx)
+            stats = StatsChannel(name, ctx)
         except BaseException:
             writer.close()
             raise

@@ -12,7 +12,7 @@ import io
 import numpy as np
 from PIL import Image
 
-from helpers import FoxgloveClient, Rpc, decode_compressed_image, decode_raw_image, free_reader
+from helpers import FoxgloveClient, Rpc, decode_compressed_image, decode_raw_image, decode_sensor_stats, free_reader
 
 FPS = 30
 
@@ -31,8 +31,8 @@ class TestReaderEndToEnd(unittest.TestCase):
         self.assertEqual(schemas["/cam/depth"]["schemaName"], "foxglove.RawImage")
         self.assertEqual(schemas["/cam/color"]["schemaName"], "foxglove.CompressedImage")  # decision 8
         self.assertEqual(schemas["/cam/calibration"]["schemaName"], "foxglove.CameraCalibration")
-        self.assertEqual(schemas["/cam/stats"]["encoding"], "json")
-        self.assertEqual(json.loads(schemas["/cam/stats"]["schema"])["title"], "outpost.SensorStats")
+        self.assertEqual((schemas["/cam/stats"]["encoding"], schemas["/cam/stats"]["schemaName"], schemas["/cam/stats"]["schemaEncoding"]),
+                         ("protobuf", "outpost.SensorStats", "protobuf"))  # decision 4: protobuf, as the record is
 
         rpc.call("controller.acquire")
         rpc.call("streams.start", names=["depth", "color"])
@@ -66,7 +66,7 @@ class TestReaderEndToEnd(unittest.TestCase):
             self.assertLess(np.abs(decoded - fake.color(seq).astype(int)).mean(), 20)  # lossy, and the same picture
         self.assertTrue(calib)
 
-        last = json.loads(stats[-1])
+        last = decode_sensor_stats(stats[-1])
         self.assertEqual(last["sensor"], "cam")
         self.assertEqual(last["streams"]["depth"]["drops"], len(dropped))
         self.assertEqual(last["streams"]["color"]["drops"], 0)
@@ -75,7 +75,7 @@ class TestReaderEndToEnd(unittest.TestCase):
         self.assertNotIn("fill", last["streams"]["color"])
         (region,) = last["regions"]
         self.assertEqual((region["id"], region["stream"], region["pixels"], region["valid"]), (hole, "depth", 256, 0))
-        self.assertIsNone(region["mean_mm"])
+        self.assertNotIn("mean_mm", region)  # no reading: the optional field is off the wire
 
     def test_a_region_on_the_wall_reads_the_walls_distance(self):
         reader, server = free_reader(wall_mm=1500, noise_mm=0.0)

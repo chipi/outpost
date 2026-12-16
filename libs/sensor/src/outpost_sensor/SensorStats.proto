@@ -1,0 +1,38 @@
+// Generated from outpost_sensor/statsproto.py (`proto_text()`); a test holds the two equal.
+syntax = "proto3";
+package outpost;
+
+message SensorStats {
+  string sensor = 1;
+  int64 time_ns = 2;
+  repeated StreamStats streams = 3;
+  Fault fault = 4;
+  repeated Region regions = 5;
+}
+
+message StreamStats {
+  string name = 1;
+  int64 frames = 2;
+  int64 drops = 3;
+  double rate_hz = 4;
+  optional double fill = 5;
+}
+
+message Fault {
+  string reason = 1;
+  int64 time_ns = 2;
+}
+
+message Region {
+  int64 id = 1;
+  string stream = 2;
+  int64 x0 = 3;
+  int64 y0 = 4;
+  int64 x1 = 5;
+  int64 y1 = 6;
+  int64 pixels = 7;
+  int64 valid = 8;
+  optional double fill = 9;
+  optional double mean_mm = 10;
+  optional double std_mm = 11;
+}

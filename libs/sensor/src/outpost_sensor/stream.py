@@ -1,6 +1,6 @@
 """The browser's face: the Foxglove WebSocket protocol (ADR-0042 decision 4). Per sensor `<name>`:
 `/<name>/depth` as a RawImage (16UC1, mm), `/<name>/color` as a CompressedImage (JPEG, encoded here from the driver's rgb8 frame), `/<name>/calibration` as a
-CameraCalibration, `/<name>/stats` as JSON. A detections stream is
+CameraCalibration, `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py). A detections stream is
 `/<name>/detections` as foxglove.ImageAnnotations (decision 8): a box is a LineLoop in the image's pixels and its label a text, "person 0.87 · 1.42 m".
 The model is named by its sha256 in the channel's metadata (`model.sha256`, `model.name`), in the advertisement and in a recording.
 
@@ -15,6 +15,7 @@ from foxglove import channels as fc
 from foxglove import messages as fm
 from PIL import Image
 
+from outpost_sensor import statsproto
 from outpost_sensor.device import ENCODINGS, KINDS, DetectionSet, Frame, Intrinsics, StreamMode, check_detection_set
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 
@@ -22,53 +23,15 @@ OUTLINE = fm.Color(r=0.16, g=0.85, b=0.45, a=1.0)
 LABEL_BG = fm.Color(r=0.0, g=0.0, b=0.0, a=0.6)
 LABEL_FG = fm.Color(r=1.0, g=1.0, b=1.0, a=1.0)
 
-STATS_SCHEMA = {
-    "title": "outpost.SensorStats",
-    "type": "object",
-    "properties": {
-        "sensor": {"type": "string"},
-        "time_ns": {"type": "integer", "description": "the host's wall clock when the message was made"},
-        "streams": {
-            "type": "object",
-            "description": "by stream name; `fill` is for depth streams only",
-            "additionalProperties": {
-                "type": "object",
-                "properties": {
-                    "frames": {"type": "integer"},
-                    "drops": {"type": "integer", "description": "gaps in the device's frame numbers since the stream started; always 0 for a detections stream, whose numbers skip at the model's pace"},
-                    "rate_hz": {"type": "number"},
-                    "fill": {"type": "number", "description": "share of nonzero depth pixels in the last frame"},
-                },
-                "required": ["frames", "drops", "rate_hz"],
-            },
-        },
-        "fault": {
-            "type": "object",
-            "description": "present when the reader stopped the streams because the device or a face raised: `reason`, and `time_ns` on the host's wall clock",
-            "properties": {"reason": {"type": "string"}, "time_ns": {"type": "integer"}},
-        },
-        "regions": {
-            "type": "array",
-            "description": "one per control connection that asked for one; `id` is what its stats.region answered",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "integer"},
-                    "stream": {"type": "string"},
-                    "x0": {"type": "integer"}, "y0": {"type": "integer"},
-                    "x1": {"type": "integer"}, "y1": {"type": "integer"},
-                    "pixels": {"type": "integer"},
-                    "valid": {"type": "integer"},
-                    "fill": {"type": ["number", "null"]},
-                    "mean_mm": {"type": ["number", "null"]},
-                    "std_mm": {"type": ["number", "null"], "description": "population standard deviation"},
-                },
-                "required": ["id", "stream", "x0", "y0", "x1", "y1", "pixels", "valid", "fill", "mean_mm", "std_mm"],
-            },
-        },
-    },
-    "required": ["sensor", "time_ns", "streams", "regions"],
-}
+class StatsChannel:
+    """`/<name>/stats`: `outpost.SensorStats` as protobuf (statsproto.py), its schema advertised like the Foxglove ones. `log` takes the dict `Reader.stats_message()` makes."""
+
+    def __init__(self, name: str, context):
+        schema = foxglove.Schema(name=f"{statsproto.PACKAGE}.{statsproto.NAME}", encoding="protobuf", data=statsproto.descriptor_set())
+        self._channel = foxglove.Channel(f"/{name}/stats", schema=schema, message_encoding="protobuf", context=context)
+
+    def log(self, message: dict, log_time: int | None = None) -> None:
+        self._channel.log(statsproto.encode(message), **({} if log_time is None else {"log_time": log_time}))
 
 
 def _stamp(ns: int) -> fm.Timestamp:
@@ -201,9 +164,7 @@ class BrowserFace:
         self._context = foxglove.Context()
         self._images = open_channels(name, modes, self._context, model=model)
         self._calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=self._context)
-        self._stats = foxglove.Channel(
-            f"/{name}/stats", schema=STATS_SCHEMA, message_encoding="json", context=self._context
-        )
+        self._stats = StatsChannel(name, self._context)
         self._server = foxglove.start_server(name=name, host=host, port=port, context=self._context)
 
     @property
