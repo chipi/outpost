@@ -7,11 +7,14 @@ subclasses `DriverConformance` in a test, gives it `make_device` (their device, 
         def make_device(self):
             return MyDevice(...)
 
-`check_device` is the same checks as a plain function that raises AssertionError."""
+`check_device` is the same checks as a plain function that raises AssertionError at the first one that fails. `run_device_checks` is
+the same checks all made, each recorded as PASS or FAIL with the value it saw and every value read printed beside them: it is what
+`outpost-sensor check` runs against a real camera, so that one paste says what the driver's CHECK lines needed to know."""
 
 import re
 import time
 import unittest
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -38,91 +41,230 @@ def _frames(device: Device, names: list[str], count: int, timeout: float) -> dic
     return got
 
 
-def check_device(device: Device, driver: Driver | None = None, frames: int = 5, timeout: float = 10.0) -> None:
-    assert isinstance(device.serial, str) and device.serial, "the device has a serial before it is opened"
-    device.open()
+@dataclass(frozen=True)
+class Result:
+    name: str
+    ok: bool
+    seen: str  # the raw value the check looked at
+    why: str = ""  # the rule's words, when it failed
+
+
+def _raw(value, limit: int = 400) -> str:
+    text = repr(value)
+    return text if len(text) <= limit else text[:limit] + f"... ({len(text)} characters)"
+
+
+class Run:
+    """The checks of one device as they are made. Strict, the first failure raises AssertionError with the rule's words (`check_device`);
+    otherwise every check is made and recorded, and `on_fact` and `on_result` hear each as it happens (a camera that hangs midway still
+    leaves what came before)."""
+
+    def __init__(self, strict: bool = False, on_fact=None, on_result=None):
+        self.strict, self.on_fact, self.on_result = strict, on_fact, on_result
+        self.results: list[Result] = []
+
+    def fact(self, label: str, value) -> None:
+        if self.on_fact:
+            self.on_fact(label, value)
+
+    def check(self, name: str, ok, seen, why: str | None = None) -> bool:
+        result = Result(name, bool(ok), _raw(seen), "" if ok else (why or name))
+        self.results.append(result)
+        if self.on_result:
+            self.on_result(result)
+        if self.strict and not ok:
+            raise AssertionError(why or name)
+        return bool(ok)
+
+    def section(self, name: str, fn) -> None:
+        """Run a group of checks; an exception in one (the SDK raising, a device that answers nothing) is a FAIL of the group, and the next group runs."""
+        if self.strict:
+            return fn()
+        try:
+            fn()
+        except Exception as exc:
+            self.check(f"{name}: completes", False, f"{type(exc).__name__}: {exc}", f"{name}: {type(exc).__name__}: {exc}")
+
+    @property
+    def failed(self) -> list[Result]:
+        return [r for r in self.results if not r.ok]
+
+
+def run_device_checks(device: Device, driver: Driver | None = None, frames: int = 5, timeout: float = 10.0, streams: list[str] | None = None,
+                      run: Run | None = None) -> Run:
+    """Open the device, make every check, close it. `streams` limits the frames checks to these streams (all when None)."""
+    run = run or Run()
+    run.check("serial before open", isinstance(device.serial, str) and device.serial, device.serial, "the device has a serial before it is opened")
+    try:
+        device.open()
+    except Exception as exc:
+        if run.strict:
+            raise
+        run.check("open", False, f"{type(exc).__name__}: {exc}", f"the device did not open: {exc}")
+        return run
     try:
         ident = device.identity()
-        assert isinstance(ident, Identity)
-        for field in ("maker", "model", "serial", "firmware"):
-            assert getattr(ident, field), f"identity.{field} is empty"
-        assert isinstance(ident.hardware_revision, str) and isinstance(ident.sdk, str)
-        assert ident.serial == device.serial, "identity.serial is the device's serial"
-
-        for field in ("usb_vid", "usb_pid"):
-            value = getattr(ident, field)
-            assert value is None or (isinstance(value, str) and re.fullmatch(r"[0-9A-Fa-f]{4}", value)), f"identity.{field} is four hex digits or None, not {value!r}"
-
-        link = device.link()
-        assert isinstance(link, Link)
-        assert link.usb_speed is None or isinstance(link.usb_speed, str)
-        assert link.port_path is None or isinstance(link.port_path, str)
-        assert link.through_hub is None or isinstance(link.through_hub, bool)
-
-        cal, sha = device.calibration()
-        assert isinstance(cal, dict) and re.fullmatch(r"[0-9a-f]{64}", sha), "calibration() is (dict, sha256 hex)"
-        assert sha == canonical_hash(cal), "the hash is the sha256 of the calibration's canonical JSON"
-        assert device.calibration()[1] == sha, "the hash is stable between reads"
-
-        modes = device.streams()
-        assert modes, "streams() offers at least one mode"
-        assert len({m.name for m in modes}) == len(modes), "stream names are unique"
-        for m in modes:
-            assert m.kind in KINDS and (driver is None or m.kind in driver.kinds), f"stream {m.name}: kind {m.kind!r}"
-            if m.kind == "detections":
-                assert m.encoding == DETECTION_ENCODING, f"stream {m.name}: a detections stream's encoding is {DETECTION_ENCODING!r}, not {m.encoding!r}"
-                image = next((o for o in modes if o.name == m.image), None)
-                assert image is not None and image.kind == "image", f"stream {m.name}: image {m.image!r} is not a colour image stream of the device"
-                assert (m.width, m.height) == (image.width, image.height), f"stream {m.name}: its size is its image's ({image.width} x {image.height})"
-            else:
-                assert m.encoding in ENCODINGS, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}"
-            assert m.width > 0 and m.height > 0 and m.fps > 0
-
-        kinds = sorted(driver.kinds if driver is not None else {m.kind for m in modes})
-        caps = device.capabilities()
-        try:
-            validate_capabilities(caps, kinds)
-            validate_settings(device.settings(), kinds)
-        except ValueError as exc:
-            raise AssertionError(f"the declaration breaks the vocabulary: {exc}") from None
-        if "identity.serial" in caps:
-            assert caps["identity.serial"] == device.serial, "capability identity.serial is the device's serial"
-
-        if any(m.kind == "detections" for m in modes):
-            assert caps.get("compute.inference") is True, "a detections stream needs the capability compute.inference"
-            assert isinstance(caps.get("model.sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", caps["model.sha256"]), "a detections stream's device declares model.sha256 (AGENTS.md rule 7)"
-
-        names = [m.name for m in modes]
-        device.start(names)
-        got = _frames(device, names, frames, timeout)
-        for m in modes:
-            seqs = [f.sequence for f in got[m.name]]
-            assert all(b > a for a, b in zip(seqs, seqs[1:])), f"stream {m.name}: sequence numbers must increase, got {seqs}"
-            times = [f.device_ns for f in got[m.name]]
-            assert all(b >= a for a, b in zip(times, times[1:])), f"stream {m.name}: device timestamps must not go back"
-            if m.kind == "detections":
-                for f in got[m.name]:
-                    assert isinstance(f, DetectionSet), f"stream {m.name}: a message is a DetectionSet, not {type(f).__name__}"
-                    try:
-                        check_detection_set(f)
-                    except ValueError as exc:
-                        raise AssertionError(f"stream {m.name}: {exc}") from None
-                    assert f.model_sha256 == caps["model.sha256"], f"stream {m.name}: the messages name the model {f.model_sha256}, the capability model.sha256 is {caps['model.sha256']}"
-                continue
-            dtype, channels = ENCODINGS[m.encoding]
-            for f in got[m.name]:
-                shape = (m.height, m.width) if channels == 1 else (m.height, m.width, channels)
-                assert isinstance(f.data, np.ndarray) and f.data.shape == shape, f"stream {m.name}: shape {getattr(f.data, 'shape', None)}, declared {shape}"
-                assert f.data.dtype == np.dtype(dtype), f"stream {m.name}: dtype {f.data.dtype}, declared {np.dtype(dtype)}"
-                assert f.encoding == m.encoding, f"stream {m.name}: encoding {f.encoding!r}, declared {m.encoding!r}"
-
-        device.stop()
-        assert device.read(0.2) is None, "after stop() no frame arrives"
-        device.start(names[:1])  # stop() released the streams: the device starts again
-        _frames(device, names[:1], 1, timeout)
-        device.stop()
+        run.section("identity", lambda: _identity(run, device, ident))
+        run.section("link", lambda: _link(run, device))
+        calibration = {}
+        run.section("calibration", lambda: calibration.update(sha=_calibration(run, device)))
+        modes = []
+        run.section("streams", lambda: modes.extend(_modes(run, device, driver)))
+        caps = {}
+        run.section("capabilities and settings", lambda: caps.update(_declaration(run, device, driver, modes)))
+        if modes:
+            run.section("frames", lambda: _stream_checks(run, device, modes, caps, frames, timeout, streams))
     finally:
         device.close()
+    return run
+
+
+def _identity(run: Run, device: Device, ident: Identity) -> None:
+    run.fact("identity", ident.to_dict())
+    run.check("identity is an Identity", isinstance(ident, Identity), ident)
+    for field in ("maker", "model", "serial", "firmware"):
+        run.check(f"identity.{field} is not empty", getattr(ident, field), getattr(ident, field), f"identity.{field} is empty")
+    run.check("identity.hardware_revision and sdk are strings", isinstance(ident.hardware_revision, str) and isinstance(ident.sdk, str), (ident.hardware_revision, ident.sdk),
+              "identity.hardware_revision and identity.sdk are strings")
+    run.check("identity.serial is the device's serial", ident.serial == device.serial, (ident.serial, device.serial), "identity.serial is the device's serial")
+    for field in ("usb_vid", "usb_pid"):
+        value = getattr(ident, field)
+        run.check(f"identity.{field} is four hex digits or None", value is None or (isinstance(value, str) and re.fullmatch(r"[0-9A-Fa-f]{4}", value)), value,
+                  f"identity.{field} is four hex digits or None, not {value!r}")
+
+
+def _link(run: Run, device: Device) -> None:
+    link = device.link()
+    run.fact("link", link.to_dict() if isinstance(link, Link) else link)
+    run.check("link is a Link", isinstance(link, Link), link)
+    run.check("link.usb_speed is a string or None", link.usb_speed is None or isinstance(link.usb_speed, str), link.usb_speed)
+    run.check("link.port_path is a string or None", link.port_path is None or isinstance(link.port_path, str), link.port_path)
+    run.check("link.through_hub is a bool or None", link.through_hub is None or isinstance(link.through_hub, bool), link.through_hub)
+
+
+def _calibration(run: Run, device: Device) -> str:
+    cal, sha = device.calibration()
+    run.fact("calibration sha256", sha)
+    run.fact("calibration", cal)
+    run.check("calibration() is (dict, sha256 hex)", isinstance(cal, dict) and re.fullmatch(r"[0-9a-f]{64}", sha) is not None, (type(cal).__name__, sha),
+              "calibration() is (dict, sha256 hex)")
+    run.check("the hash is the sha256 of the calibration's canonical JSON", sha == canonical_hash(cal), sha, "the hash is the sha256 of the calibration's canonical JSON")
+    again = device.calibration()[1]
+    run.check("the hash is stable between reads", again == sha, (sha, again), "the hash is stable between reads")
+    return sha
+
+
+def _modes(run: Run, device: Device, driver: Driver | None) -> list:
+    modes = device.streams()
+    for m in modes:
+        run.fact("stream", m.to_dict())
+    run.check("streams() offers at least one mode", modes, [m.name for m in modes], "streams() offers at least one mode")
+    run.check("stream names are unique", len({m.name for m in modes}) == len(modes), [m.name for m in modes], "stream names are unique")
+    for m in modes:
+        run.check(f"stream {m.name}: kind", m.kind in KINDS and (driver is None or m.kind in driver.kinds), m.kind, f"stream {m.name}: kind {m.kind!r}")
+        if m.kind == "detections":
+            run.check(f"stream {m.name}: encoding", m.encoding == DETECTION_ENCODING, m.encoding,
+                      f"stream {m.name}: a detections stream's encoding is {DETECTION_ENCODING!r}, not {m.encoding!r}")
+            image = next((o for o in modes if o.name == m.image), None)
+            run.check(f"stream {m.name}: its image is a colour image stream", image is not None and image.kind == "image", m.image,
+                      f"stream {m.name}: image {m.image!r} is not a colour image stream of the device")
+            if image is not None:
+                run.check(f"stream {m.name}: its size is its image's", (m.width, m.height) == (image.width, image.height), (m.width, m.height),
+                          f"stream {m.name}: its size is its image's ({image.width} x {image.height})")
+        else:
+            run.check(f"stream {m.name}: encoding", m.encoding in ENCODINGS, m.encoding, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}")
+        run.check(f"stream {m.name}: width, height and fps are above 0", m.width > 0 and m.height > 0 and m.fps > 0, (m.width, m.height, m.fps),
+                  f"stream {m.name}: width, height and fps must be above 0")
+    return modes
+
+
+def _declaration(run: Run, device: Device, driver: Driver | None, modes: list) -> dict:
+    kinds = sorted(driver.kinds if driver is not None else {m.kind for m in modes})
+    caps = device.capabilities()
+    settings = device.settings()
+    for term, value in caps.items():
+        run.fact("capability", (term, value))
+    for s in settings:
+        run.fact("setting", s.to_dict())
+    try:
+        validate_capabilities(caps, kinds)
+        validate_settings(settings, kinds)
+        failure = None
+    except ValueError as exc:
+        failure = f"the declaration breaks the vocabulary: {exc}"
+    run.check("the declaration is in the vocabulary", failure is None, failure or f"{len(caps)} capabilities, {len(settings)} settings", failure)
+    if "identity.serial" in caps:
+        run.check("capability identity.serial is the device's serial", caps["identity.serial"] == device.serial, caps["identity.serial"],
+                  "capability identity.serial is the device's serial")
+    if any(m.kind == "detections" for m in modes):
+        run.check("compute.inference is declared with a detections stream", caps.get("compute.inference") is True, caps.get("compute.inference"),
+                  "a detections stream needs the capability compute.inference")
+        sha = caps.get("model.sha256")
+        run.check("model.sha256 is declared with a detections stream", isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) is not None, sha,
+                  "a detections stream's device declares model.sha256 (AGENTS.md rule 7)")
+    return caps
+
+
+def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: int, timeout: float, only: list[str] | None) -> None:
+    chosen = [m for m in modes if only is None or m.name in only]
+    unknown = sorted(set(only or ()) - {m.name for m in modes})
+    run.check("the streams asked for exist", not unknown, unknown, f"no stream {unknown}; the device offers {[m.name for m in modes]}")
+    names = [m.name for m in chosen]
+    if not names:
+        return
+    device.start(names)
+    got = _frames(device, names, frames, timeout)
+    for m in chosen:
+        first = got[m.name][0]
+        if isinstance(first, Frame):
+            run.fact("first frame", (m.name, {"shape": getattr(first.data, "shape", None), "dtype": str(getattr(first.data, "dtype", None)), "encoding": first.encoding,
+                                              "bytes": getattr(first.data, "nbytes", None), "sequence": first.sequence, "device_ns": first.device_ns}))
+        else:
+            run.fact("first message", (m.name, {"boxes": len(first.boxes), "sequence": first.sequence, "device_ns": first.device_ns}))
+        if m.kind != "detections":
+            run.fact("intrinsics", (m.name, device.intrinsics(m.name)))
+    for m in chosen:
+        seqs = [f.sequence for f in got[m.name]]
+        run.check(f"stream {m.name}: sequence numbers increase", all(b > a for a, b in zip(seqs, seqs[1:])), seqs, f"stream {m.name}: sequence numbers must increase, got {seqs}")
+        times = [f.device_ns for f in got[m.name]]
+        run.check(f"stream {m.name}: device timestamps do not go back", all(b >= a for a, b in zip(times, times[1:])), times, f"stream {m.name}: device timestamps must not go back")
+        messages = got[m.name]
+        if m.kind == "detections":
+            wrong = [type(f).__name__ for f in messages if not isinstance(f, DetectionSet)]
+            run.check(f"stream {m.name}: a message is a DetectionSet", not wrong, wrong[0] if wrong else "DetectionSet",
+                      f"stream {m.name}: a message is a DetectionSet, not {wrong[0] if wrong else None}")
+            bad = None
+            for f in messages:
+                try:
+                    check_detection_set(f)
+                except ValueError as exc:
+                    bad = f"stream {m.name}: {exc}"
+                    break
+            run.check(f"stream {m.name}: a message names its model and its boxes are inside the image", bad is None, bad or f"{[len(f.boxes) for f in messages]} boxes", bad)
+            shas = sorted({f.model_sha256 for f in messages})
+            run.check(f"stream {m.name}: the messages name the capability's model", shas == [caps.get("model.sha256")], shas,
+                      f"stream {m.name}: the messages name the model {shas[0] if shas else None}, the capability model.sha256 is {caps.get('model.sha256')}")
+            continue
+        dtype, channels = ENCODINGS[m.encoding]
+        shape = (m.height, m.width) if channels == 1 else (m.height, m.width, channels)
+        shapes = [getattr(f.data, "shape", None) for f in messages if not (isinstance(f.data, np.ndarray) and f.data.shape == shape)]
+        run.check(f"stream {m.name}: frame shape", not shapes, shapes[0] if shapes else shape, f"stream {m.name}: shape {shapes[0] if shapes else None}, declared {shape}")
+        dtypes = [str(f.data.dtype) for f in messages if isinstance(f.data, np.ndarray) and f.data.dtype != np.dtype(dtype)]
+        run.check(f"stream {m.name}: frame dtype", not dtypes, dtypes[0] if dtypes else str(np.dtype(dtype)), f"stream {m.name}: dtype {dtypes[0] if dtypes else None}, declared {np.dtype(dtype)}")
+        encodings = [f.encoding for f in messages if f.encoding != m.encoding]
+        run.check(f"stream {m.name}: frame encoding", not encodings, encodings[0] if encodings else m.encoding, f"stream {m.name}: encoding {encodings[0] if encodings else None!r}, declared {m.encoding!r}")
+
+    device.stop()
+    after = device.read(0.2)
+    run.check("after stop() no frame arrives", after is None, after if after is None else type(after).__name__, "after stop() no frame arrives")
+    device.start(names[:1])  # stop() released the streams: the device starts again
+    _frames(device, names[:1], 1, timeout)
+    device.stop()
+    run.check("the device starts again after stop()", True, names[:1])
+
+
+def check_device(device: Device, driver: Driver | None = None, frames: int = 5, timeout: float = 10.0) -> None:
+    run_device_checks(device, driver, frames, timeout, run=Run(strict=True))
 
 
 class DriverConformance(unittest.TestCase):

@@ -218,6 +218,21 @@ mycam = "my_package.driver:MyCamDriver"
   message names its model by a sha256 equal to the declared one** (a message without one, or with
   another, fails the kit; `tests/test_detections.py` runs it against broken fakes).
 
+- **`outpost-sensor check`**: the same kit against a real device, with no reader running:
+
+  ```sh
+  uv run outpost-sensor check --device oak [--serial S] [--streams depth,color] [--frames 5] [--timeout 10]
+  ```
+
+  It opens the device (the driver's own `detect()`), prints every value it reads (`READ identity`,
+  `link`, `calibration`, each `capability` and `setting`, each `stream` mode, and for each stream
+  its `first frame` with shape, dtype, encoding and bytes, and its `intrinsics`), and each check as
+  `PASS <check>  seen: <raw value>` or `FAIL <check>  seen: <raw value>  because: <the rule>`, then
+  `CHECK <driver>: N passed, M failed`. Every check is made (an SDK exception is a `FAIL` of its
+  group, not a traceback), so one paste from the operator settles the driver's `CHECK` lines. Exit
+  code 0 when all pass, 1 on any `FAIL`, 2 when the driver or device is not there. `check_device`
+  is the same checks, raising at the first failure (`conformance.run_device_checks` makes them all).
+
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
 3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;
 they are not covered by the kit in CI.

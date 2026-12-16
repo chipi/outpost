@@ -98,5 +98,74 @@ class TestName(unittest.TestCase):
             reader.close()
 
 
+class WrongDtype(FakeDevice):
+    def depth(self, sequence):
+        return super().depth(sequence).astype("int32")
+
+
+class TestCheck(unittest.TestCase):
+    """`outpost-sensor check`: the conformance kit against a device, with what it read printed."""
+
+    def check(self, device, **over):
+        args = argparse.Namespace(device="fake", serial=None, streams=None, frames=3, timeout=5.0)
+        for k, v in over.items():
+            setattr(args, k, v)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(cli.registry, "find", return_value=device), redirect_stdout(out), redirect_stderr(err):
+            code = cli.cmd_check(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_conforming_device_prints_what_it_read_and_every_check_passes(self):
+        code, out, _ = self.check(FakeDevice())
+        self.assertEqual(code, 0, out)
+        for line in ("READ identity: ", "READ link: ", "READ calibration sha256: ", "READ capability: ", "READ setting: ", "READ stream: ",
+                     "READ first frame: depth: ", "READ first frame: color: ", "READ intrinsics: depth: ", "PASS identity.firmware is not empty  seen: '1.0.0'"):
+            self.assertIn(line, out)
+        self.assertIn('"shape": [48, 64]', out)
+        self.assertIn('"dtype": "uint16"', out)
+        self.assertNotIn("FAIL", out)
+        self.assertRegex(out, r"CHECK fake: \d+ passed, 0 failed")
+
+    def test_a_broken_device_fails_the_check_with_the_value_seen_and_every_other_check_still_runs(self):
+        code, out, _ = self.check(WrongDtype())
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"FAIL stream depth: frame dtype  seen: 'int32'  because: stream depth: dtype int32, declared uint16")
+        self.assertIn("PASS stream color: frame dtype", out)
+        self.assertRegex(out, r"CHECK fake: \d+ passed, [1-9]\d* failed")
+
+    def test_a_device_whose_sdk_raises_is_a_fail_of_that_group_not_a_traceback(self):
+        class Boom(FakeDevice):
+            def link(self):
+                raise RuntimeError("libusb error -3")
+
+        code, out, _ = self.check(Boom())
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL link: completes  seen: 'RuntimeError: libusb error -3'", out)
+        self.assertIn("PASS identity.firmware is not empty", out)
+
+    def test_streams_limits_the_frames_checked(self):
+        code, out, _ = self.check(FakeDevice(), streams="depth")
+        self.assertEqual(code, 0, out)
+        self.assertIn("READ first frame: depth: ", out)
+        self.assertNotIn("READ first frame: color", out)
+
+    def test_a_stream_the_device_does_not_offer_fails(self):
+        code, out, _ = self.check(FakeDevice(), streams="depth,nope")
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL the streams asked for exist  seen: ['nope']", out)
+
+    def test_a_driver_that_is_not_there_is_exit_2(self):
+        err = io.StringIO()
+        with mock.patch.object(cli.registry, "find", side_effect=cli.registry.DriverUnavailable("no driver 'x'")), redirect_stderr(err):
+            self.assertEqual(cli.cmd_check(argparse.Namespace(device="x", serial=None, streams=None, frames=3, timeout=1.0)), 2)
+        self.assertIn("no driver 'x'", err.getvalue())
+
+    def test_the_subcommand_is_registered(self):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(cli.registry, "find", return_value=FakeDevice()):
+            self.assertEqual(cli.main(["check", "--device", "fake", "--frames", "2"]), 0)
+        self.assertIn("CHECK fake:", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

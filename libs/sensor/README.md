@@ -17,6 +17,7 @@ uv sync --frozen                       # add --extra oak and/or --extra realsens
 uv run outpost-sensor drivers          # what is registered, its api and kinds, whether its SDK imports
 uv run outpost-sensor list             # the devices plugged in: identity, link, calibration hash
 uv run outpost-sensor list --fake      # the fake driver's device, no hardware
+uv run outpost-sensor check --device oak   # the conformance kit against the real camera: every value read, each check PASS or FAIL with what it saw
 uv run outpost-sensor serve --device fake --name cam --ws-port 0 --control-port 0 --start depth,color
 uv run outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> --control 127.0.0.1:<control-port>   # the standalone viewer page
 ```

@@ -1,12 +1,14 @@
-"""`outpost-sensor`: drivers, list, serve, view."""
+"""`outpost-sensor`: drivers, list, check, serve, view."""
 
 import argparse
+import json
 import signal
 import sys
 import threading
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
-from outpost_sensor import registry
+from outpost_sensor import conformance, registry
 from outpost_sensor.control import ControlServer
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
@@ -52,6 +54,44 @@ def cmd_list(args) -> int:
     if not found:
         print("no device found", file=sys.stderr)
     return 0 if found else 1
+
+
+def _show(value) -> str:
+    if hasattr(value, "to_dict"):
+        value = value.to_dict()
+    elif is_dataclass(value) and not isinstance(value, type):
+        value = asdict(value)
+    elif isinstance(value, tuple) and len(value) == 2 and isinstance(value[0], str):
+        return f"{value[0]}: {_show(value[1])}"
+    return json.dumps(value, sort_keys=True, default=repr) if isinstance(value, (dict, list)) else repr(value)
+
+
+def cmd_check(args) -> int:
+    """The driver conformance kit against the real device, no reader running: every value read is printed, and each check with the value it saw."""
+    try:
+        device = registry.find(args.device, args.serial)
+    except registry.DriverUnavailable as exc:
+        print(f"outpost-sensor: {exc}", file=sys.stderr)
+        return 2
+    only = [s for s in args.streams.split(",") if s] if args.streams else None
+    try:
+        driver = registry.load(args.device)
+    except registry.DriverUnavailable:
+        driver = None
+
+    def on_result(r) -> None:
+        print(f"{'PASS' if r.ok else 'FAIL'} {r.name}  seen: {r.seen}" + ("" if r.ok else f"  because: {r.why}"), flush=True)
+
+    run = conformance.Run(on_fact=lambda label, value: print(f"READ {label}: {_show(value)}", flush=True), on_result=on_result)
+    print(f"checking {args.device} {device.serial}" + (f", streams {','.join(only)}" if only else ""), flush=True)
+    try:
+        conformance.run_device_checks(device, driver, frames=args.frames, timeout=args.timeout, streams=only, run=run)
+    except Exception as exc:  # the kit records what it can; a failure outside a check is still one
+        print(f"FAIL the checks ran to completion  seen: {type(exc).__name__}: {exc}", flush=True)
+        return 1
+    failed = run.failed
+    print(f"CHECK {args.device}: {len(run.results) - len(failed)} passed, {len(failed)} failed", flush=True)
+    return 1 if failed else 0
 
 
 def cmd_serve(args) -> int:
@@ -119,6 +159,14 @@ def main(argv: list[str] | None = None) -> int:
     ls.add_argument("--fake", action="store_true", help="list the fake drivers' devices instead of the hardware's")
     ls.add_argument("--device", help="only this driver")
     ls.set_defaults(run=cmd_list)
+
+    check = sub.add_parser("check", help="open the real device (no reader running) and run the driver conformance kit: every value read is printed, each check is PASS or FAIL with the value it saw; exits 1 on any FAIL")
+    check.add_argument("--device", required=True, help="a registered driver (see `drivers`)")
+    check.add_argument("--serial", help="the device's serial, when more than one is plugged in")
+    check.add_argument("--streams", help="only these streams' frames are checked, comma separated (default: every stream the device offers)")
+    check.add_argument("--frames", type=int, default=5, help="frames to read from each stream (default %(default)s)")
+    check.add_argument("--timeout", type=float, default=10.0, help="seconds to wait for those frames (default %(default)g)")
+    check.set_defaults(run=cmd_check)
 
     serve = sub.add_parser("serve", help="own a device: the browser face and the control seam, on loopback")
     serve.add_argument("--device", required=True, help="a registered driver (see `drivers`)")
