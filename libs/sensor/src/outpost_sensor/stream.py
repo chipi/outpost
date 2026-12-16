@@ -73,7 +73,7 @@ STATS_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "frames": {"type": "integer"},
-                    "drops": {"type": "integer", "description": "gaps in the device's frame numbers since the stream started"},
+                    "drops": {"type": "integer", "description": "gaps in the device's frame numbers since the stream started; always 0 for a detections stream, whose numbers skip at the model's pace"},
                     "rate_hz": {"type": "number"},
                     "fill": {"type": "number", "description": "share of nonzero depth pixels in the last frame"},
                 },

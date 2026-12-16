@@ -116,5 +116,20 @@ class TestReaderInitFailure(unittest.TestCase):
         self.assertFalse(device._opened)
 
 
+class TestDetectionsAreNotCountedByGaps(unittest.TestCase):
+    """A model answers slower than the camera shoots, so its numbers skip; a gap there is the model's pace, not a lost frame."""
+
+    def test_a_detections_stream_with_skipped_numbers_has_no_drops_and_the_images_still_do(self):
+        reader = Reader(FakeDevice(drop={"detections": {1, 2, 3, 6, 7}, "color": {4}}), "cam", 0)
+        server = ControlServer(reader, 0)
+        rpc = Rpc(server.port)
+        self.addCleanup(lambda: (rpc.close(), server.close(), reader.close()))
+        rpc.call("controller.acquire")
+        rpc.call("streams.start", names=["color", "detections"])
+        stats = wait_for(lambda: (m := reader.stats_message()["streams"]).get("detections", {}).get("frames", 0) >= 6 and m, "six detection messages")
+        self.assertEqual(stats["detections"]["drops"], 0)
+        self.assertEqual(stats["color"]["drops"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

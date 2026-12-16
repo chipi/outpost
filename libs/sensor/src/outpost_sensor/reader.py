@@ -205,7 +205,8 @@ class Reader:
                         log.error("detections stream %s refused: %s", frame.stream, e)
                     self.refused[frame.stream] = str(e)
                     return
-            stats.record(frame.sequence, time.monotonic(), depth)
+            # a model answers slower than the camera shoots, so its own numbers skip: counted by arrival, a detections stream has no gaps to call drops
+            stats.record(stats.frames if isinstance(frame, DetectionSet) else frame.sequence, time.monotonic(), depth)
             if depth is not None:
                 self._depth[frame.stream] = depth
             self._latest[frame.stream] = frame
