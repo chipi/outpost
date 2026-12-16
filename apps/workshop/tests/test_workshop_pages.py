@@ -256,6 +256,83 @@ def spread(page):
     return page.evaluate("""(() => { const r = document.querySelector('.vw-region-stat'); const m = r && /spread ([0-9.]+) mm/.exec(r.textContent); return m ? Number(m[1]) : null; })()""")
 
 
+def learn_basics(page, base, declared, scheme):
+    """V6, in both themes: each control's short line and its full words on demand, from the declaration and the reader's vocabulary; the numbers
+    panel, drawn from the reader's /stats; Hold and Release hold, the held frame drawn once."""
+    vocab = rpc(base, "vocabulary.terms")
+    for s in declared:
+        row = f"[data-setting='{s['name']}']"
+        more = f"[data-more='{s['name']}']"
+        page.click(more + " summary")
+        got = {k: page.inner_text(f"{more} [data-k={k}]") for k in ("what", "term", "source")}
+        meanings = [d["meaning"] for d in vocab.get(s["term"], [])] if s.get("term") else []
+        check(f"{scheme}: {s['name']} says what it does, its term's meaning and its source on demand, all from the declaration and the vocabulary",
+              got["what"] == s["what"] and got["source"] == s["source"] and (any(m in got["term"] for m in meanings) if s.get("term") else "not in the vocabulary" in got["term"]), got)
+        check(f"{scheme}: {s['name']}'s visible line is one line and carries the source link",
+              page.evaluate("(sel) => { const w = document.querySelector(sel + ' .what'); const c = getComputedStyle(w); return c.whiteSpace === 'nowrap' && c.textOverflow === 'ellipsis'; }", row)
+              and page.get_attribute(row + " .why-line a", "href") == s["source"])
+        page.click(more + " summary")
+    check(f"{scheme}: a setting with a term shows that term's meaning from the vocabulary", any(s.get("term") for s in declared) and all(vocab[s["term"]] for s in declared if s.get("term")))
+    page.wait_for_function("document.querySelector('#numbers [data-key=rate] [data-k=live]').textContent.includes('Hz')", timeout=15000)
+    rows = page.evaluate("[...document.querySelectorAll('#numbers tbody tr')].map(r => r.dataset.key)")
+    check(f"{scheme}: the numbers panel has the reader's rate, drops, fill and the region's valid share, mean depth and spread", rows == ["rate", "drops", "fill", "valid", "mean", "spread"], rows)
+    check(f"{scheme}: the whole-frame fill is the reader's own number (the fake's hole is 256 of 3072 pixels)", page.inner_text("#numbers [data-key=fill] [data-k=live]") == "91.7 %",
+          page.inner_text("#numbers [data-key=fill] [data-k=live]"))
+    check(f"{scheme}: before a hold the held and difference cells are empty", page.inner_text("#numbers [data-key=fill] [data-k=held]") == "-" and page.locator("#numbers .ui-badge").count() == 0)
+    check(f"{scheme}: the note says where it goes and that it goes with the page", "next recording" in page.inner_text("#note-help") and "gone when you close the page" in page.inner_text("#note-help"))
+    if scheme == "light":
+        page.click("#hold")
+        page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
+        page.wait_for_function("document.querySelector('#numbers [data-key=fill] [data-k=verdict]').textContent.includes('unchanged')", timeout=10000)
+        check("light: a held frame is drawn beside the live one, once, and the table says fill is unchanged",
+              page.locator(".vw-held-stage canvas").count() == 1 and page.evaluate("window.viewer.counters.heldUploads") == 1)
+        page.click("#hold")
+        page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
+        check("light: Release hold clears the held frame and the held cells", page.locator(".vw-held-stage").count() == 0 and page.inner_text("#numbers [data-key=fill] [data-k=held]") == "-")
+
+
+def learn_region_numbers(page):
+    """The region's numbers are the reader's, and they update as frames arrive."""
+    page.wait_for_function("(() => { const t = document.querySelector('#numbers [data-key=spread] [data-k=live]').textContent; return /mm/.test(t); })()", timeout=15000)
+    cell = lambda k: page.inner_text(f"#numbers [data-key={k}] [data-k=live]")
+    check("the region's valid share, depth and spread are read from the reader and shown with their units", cell("valid") == "100.0 %" and cell("mean").endswith(" mm")
+          and abs(float(cell("mean").split()[0]) - 1000) < 3 and cell("spread").endswith(" mm"), [cell("valid"), cell("mean"), cell("spread")])
+    first = page.evaluate("window.viewer.stats.time_ns")
+    page.wait_for_function("(t) => window.viewer.stats.time_ns !== t", arg=first, timeout=15000)
+    page.wait_for_function("(() => { const m = /Region ([0-9]+),/.exec(document.querySelector('#learn-status').textContent); return !!m; })()", timeout=5000)
+    check("the numbers follow the reader's next message (the page does not poll or compute them)", page.inner_text("#numbers [data-key=spread] [data-k=live]").endswith(" mm"))
+
+
+def learn_before_after(page):
+    """With a hold active and the fake's noise raised: the table shows the spread up and worse, the fill unchanged, the held frame still the held one."""
+    row = lambda k, c: page.inner_text(f"#numbers [data-key={k}] [data-k={c}]")
+    page.wait_for_function("(() => { const t = document.querySelector('#numbers [data-key=spread] [data-k=verdict]').textContent; return t.includes('worse'); })()", timeout=20000)
+    held, live, diff = (float(row("spread", c).split()[0]) for c in ("held", "live", "diff"))
+    check("a hold, then noise 2 to 8 mm: the spread's live number is above the held one by the difference the table shows", live > held + 3 and abs((live - held) - diff) < 0.02, [held, live, diff])
+    check("the difference is marked worse, through the warn status token", page.locator("#numbers [data-key=spread] .ui-badge[data-status=warn]").count() == 1
+          and page.get_attribute("#numbers [data-key=spread]", "data-verdict") == "worse")
+    check("the fill is unchanged and so is the region's valid share, neutral", row("fill", "diff") == "0.0 %" and "unchanged" in row("fill", "verdict")
+          and page.locator("#numbers [data-key=fill] .ui-badge[data-status=neutral]").count() == 1 and "unchanged" in row("valid", "verdict"), [row("fill", "diff"), row("fill", "verdict")])
+    check("the depth's mean has no direction, so it is never better or worse", "better" not in row("mean", "verdict") and "worse" not in row("mean", "verdict"), row("mean", "verdict"))
+    check("the page names the setting that changed since the hold", "fake.noise_mm: 2 to 8" in page.inner_text("#held-settings"), page.inner_text("#held-settings"))
+    check("the held frame was uploaded once, however many live frames came since", page.evaluate("window.viewer.counters.heldUploads") == 1 and page.evaluate("window.viewer.counters.depthUploads") > 10,
+          page.evaluate("[window.viewer.counters.heldUploads, window.viewer.counters.depthUploads]"))
+    px = page.evaluate("(() => { const c = document.querySelector('.vw-held-stage canvas'); const g = c.getContext('2d'); return [c.width, c.height, g.getImageData(40, 30, 1, 1).data[3], g.getImageData(10, 10, 1, 1).data[3]]; })()")
+    check("the held frame has the depth's pixels: a reading where the wall is, none in the hole", px == [64, 48, 255, 0], px)
+    check("the note is shown with the held comparison", "before the noise change" in page.inner_text("#held-note"), page.inner_text("#held-note"))
+    page.evaluate("(() => { const i = document.querySelector('.vw-range input'); i.value = 1500; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    page.wait_for_function("window.viewer.counters.heldUploads === 2", timeout=5000)
+    check("a change of the colour range draws the held frame once more, not once a live frame", page.evaluate("window.viewer.counters.heldUploads") == 2)
+    page.fill("#vw-region-x0", "28"); page.fill("#vw-region-y0", "8"); page.fill("#vw-region-x1", "60"); page.fill("#vw-region-y1", "44")
+    page.click("text=Set region")
+    page.wait_for_function("document.querySelector('#numbers [data-key=spread] [data-k=verdict]').textContent.includes('different region')", timeout=15000)
+    check("a different region than the held one is not compared", "different region" in row("spread", "verdict") and "unchanged" in row("fill", "verdict"), row("spread", "verdict"))
+    page.click("#hold")
+    page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
+    check("Release hold clears the held frame, its numbers and what changed since", page.locator(".vw-held-stage").count() == 0 and row("spread", "held") == "-"
+          and page.locator("#numbers .ui-badge").count() == 0 and page.inner_text("#held-settings") == "")
+
+
 def control_ok(page, s):
     """The control drawn for a declared setting is of its type and holds its value, bounds and unit."""
     row = f"[data-setting='{s['name']}']"
@@ -284,7 +361,7 @@ def record_checks(page, base, recordings, state):
     check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
           and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))
     page.select_option("#rec-rate", "2")
-    page.fill("#rec-note", "page test, 2 a second")
+    page.fill("#note", "page test, 2 a second")
     page.click("#rec-start")
     page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
     check("while recording: Record and the choices are off, Stop is on", page.is_disabled("#rec-start") and page.is_disabled("#rec-rate") and page.is_enabled("#rec-stop"))
@@ -425,6 +502,7 @@ def desk_checks(browser, base, scratch):
             row = f"[data-setting='{s['name']}']"
             check(f"{scheme}: {s['name']} is drawn as its type ({s['type']}) from the declaration, with its sentence and its source link",
                   control_ok(page, s) and s["what"] in page.inner_text(row) and page.get_attribute(row + " a", "href") == s["source"], page.inner_text(row))
+        learn_basics(page, base, declared, scheme)
         check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
         check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
         check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)
@@ -438,8 +516,13 @@ def desk_checks(browser, base, scratch):
         page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
         page.wait_for_timeout(1200)
         quiet = spread(page)
+        learn_region_numbers(page)
+        page.click("#hold")
+        page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
+        page.fill("#note", "before the noise change")
         page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "8")
         page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Applied')", timeout=15000)
+        learn_before_after(page)
         page.wait_for_function("(q) => { const m = /spread ([0-9.]+) mm/.exec((document.querySelector('.vw-region-stat') || {}).textContent || ''); return m && Number(m[1]) > q + 2; }", arg=quiet, timeout=20000)
         check("applying noise 8 mm reaches the device: the viewer's spread rises from the quiet one", spread(page) > quiet + 2, [quiet, spread(page)])
         check("the reader says the new value over the proxy and the control redraws with it", {s["name"]: s["value"] for s in rpc(base, "device.settings")}["fake.noise_mm"] == 8.0
@@ -495,9 +578,16 @@ def desk_checks(browser, base, scratch):
         if "units" in path:
             page.wait_for_selector("#controls [data-setting]", timeout=20000)
             page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+            page.wait_for_function("window.viewer.stats", timeout=15000)
+            page.click("#hold")
+            page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
         page.wait_for_timeout(300)
         w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
         check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
+        if "units" in path:
+            check("phone width: the held frame is beside the live one or under it, and the table is readable as cards",
+                  page.locator(".vw-held-stage canvas").count() == 1 and page.locator("#numbers tbody tr").count() == 6
+                  and page.evaluate("[...document.querySelectorAll('#numbers td')].every(td => td.getBoundingClientRect().right <= innerWidth + 1)"))
         check(f"phone width: {path} has no console error", not problems, problems)
         ctx.close()
 

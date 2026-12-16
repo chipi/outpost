@@ -33,3 +33,7 @@
 .vw-position { flex: 1 1 12em; min-width: 0; accent-color: var(--accent); }
 .vw-time { font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); min-width: 11ch; text-align: right; }
 .vw-btn:disabled { opacity: 0.5; cursor: default; }
+.vw-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.vw-pair[data-held] { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.vw-panel[data-held] { grid-column: 1 / -1; }
+.vw-held-tag { position: absolute; top: var(--sp-1); left: var(--sp-1); padding: 0 var(--sp-2); line-height: var(--lh-body); font-size: var(--fs-2); border-radius: var(--radius-pill); background: var(--status-neutral-soft); color: var(--status-neutral-on); }

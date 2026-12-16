@@ -1,7 +1,8 @@
 # The Workshop's contract
 
 **Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps V4a,
-V4b and V5a of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
+V4b, V5a and V6 of the
+[Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
 [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b added, and
 the number stays 1 because every change is additive:** the routes `/units/{label}/live`, `/discover`,
 `/presets` and the three POSTs below, the `--state` flag and the `/WSPORT` of `--reader`. The
@@ -88,8 +89,9 @@ control requests here, and the Workshop forwards them over **one connection per 
 the controller for the Workshop**: it takes the controller (`controller.acquire`) before the first
 `streams.start`, `streams.stop` or `settings.apply`, and keeps it. It passes the reads (`hello`,
 `devices.list`, `device.identity`, `device.capabilities`, `device.settings`, `device.link`,
-`calibration.read`, `streams.list`), `stats.region` (a region lives as long as that connection, so
-tabs share one), `record.status` and `record.list` (reads), `streams.start`, `streams.stop`,
+`calibration.read`, `streams.list`, and (V6) `vocabulary.terms`), `stats.region` (a region lives
+as long as that connection, so tabs share one), `record.status` and `record.list` (reads),
+`streams.start`, `streams.stop`,
 `settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
 is **not** passed (the file route above uses it); any other method, `controller.acquire` by name
 included, is answered `-32601` and never sent. A reader
@@ -173,18 +175,50 @@ Every error is `{"error": {"code", "message"}}`:
 
 **The controls are drawn from the reader's declaration, with no code for a maker or a model**
 (RFC-0046 section 3.4a): a setting of type `bool` is a switch, `enum` a select of its `values`,
-`range` a slider with its `unit`, `minimum`, `maximum` and `step`, each with its `what` sentence and
-its `source` link; the streams are a switch for each of `streams.list`'s `offered`; the device's
-capabilities are listed as the reader gives them. The page test counts the controls against
-`device.settings` and checks the pages' code for a maker's name.
+`range` a slider with its `unit`, `minimum`, `maximum` and `step`; the streams are a switch for each
+of `streams.list`'s `offered`; the device's capabilities are listed as the reader gives them. The
+page test counts the controls against `device.settings` and checks the pages' code for a maker's
+name.
+
+**Each setting explains itself (V6).** Its short line is its `what` sentence (the stylesheet cuts
+it to one line) and a link to its `source`; **More** opens the full sentence, the vocabulary term it
+controls with that term's meaning (from the reader's `vocabulary.terms`, never written into the
+page; a setting with no `term` says it is not in the vocabulary), its values or bounds and unit,
+and the source URL. A stream switch has no `what` or `source` in the declaration, so it shows only
+its mode.
+
+**Learning the camera (V6)**, under the viewer: the page draws what the reader measured and
+computes nothing but the difference of two readings (ADR-0042 decision 6).
+
+- **The numbers table**: rate, drops (total), fill (the whole frame) from the reader's `/stats`,
+  and the valid share, mean depth and spread of this connection's region (`stats.region`: dragged
+  on the depth image or typed under it, in the viewer), each with its unit, updated with each
+  stats message.
+- **Hold** keeps, in the page only, a copy of the depth frame on show and the numbers now, and
+  the settings in force. The held frame is drawn beside the live one (one upload when held, and
+  one more when the colour range or the theme changes; never per live frame). The table then shows
+  held, live, the difference and a verdict. **Release hold** clears all of it. Nothing is written.
+- **The verdict** needs a direction for each number, which is in the page's `NUMBERS` table: a
+  higher rate, fill and valid share are better; more drops and more spread are worse; the mean depth
+  has no direction (it says `changed`). A change smaller than a tolerance (1 Hz, 0.5 %, 0.1 mm) is
+  `unchanged`. Status tokens only: `ok` better, `warn` worse, `neutral` unchanged, `info` changed,
+  `unknown` for a number that is missing on a side or a region that is not the held one's.
+- **The note** is attached to the next recording started on the page (`record.start`'s `note`; the
+  one note field of the page). With no recording it stays with the held comparison, in the page,
+  until it closes; the page says so.
 
 The pages use root-absolute paths (`/api/v1`, `/web`, `/lib`); the `/workshop/` mount behind the
 origin comes at integration. They draw what the API returns and compute nothing (ADR-0005).
 
 ## Not covered
 
-A real camera: the realsense driver's projector settings and the oak driver's none are untested on
-hardware, so no live page has been seen on a real device. The Mac. A reader on another machine
+The numbers table and Hold on a real camera (the page tests use the fake, whose fill is constant
+and whose spread follows its noise setting); a held frame of a colour stream (only depth is held);
+a held comparison across a reload (it is gone with the page, by design); two tabs with different
+regions (the Workshop's one connection to a reader holds one region); a verdict's tolerances
+(chosen, not measured on a camera). A real camera: the realsense driver's projector settings and
+the oak driver's none are untested on hardware, so no live page has been seen on a real device.
+The Mac. A reader on another machine
 (loopback only). Two browsers controlling at once (one Workshop holds the controller; a second
 client gets `held`). A page for a model the catalog lacks (no agent). The viewer under several
 tabs sharing one region. Record and Replay on a real camera and at a real frame size (the page

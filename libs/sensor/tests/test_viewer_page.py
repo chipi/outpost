@@ -215,6 +215,25 @@ def page_checks(browser, url, url_only):
     page.click("text=Set region")
     page.wait_for_function("document.querySelector('.vw-region-stat') && document.querySelector('.vw-region-stat').textContent.includes('valid 0 %')", timeout=15000)
     check("typed into the form (the keyboard's way), the hole reads valid 0 %", True)
+    reg = page.evaluate("window.viewer.region")
+    check("the page may read this connection's region as the reader measured it (valid share, mean, spread), and not another's", bool(reg) and (reg["x0"], reg["x1"], reg["fill"]) == (8, 24, 0), reg)
+    seen = page.evaluate("new Promise((ok) => { const off = window.viewer.onStats((m) => { off(); ok(Object.keys(m.streams)); }); })")
+    check("onStats calls back with each stats message the reader sends, until it is told to stop", "depth" in seen, seen)
+
+    # ---- a held depth frame: copied, drawn beside the live one with the live range, one upload each time it is drawn
+    page.evaluate("window.heldFrame = window.viewer.hold()")
+    check("hold copies the depth frame on show and draws it beside the live one", page.evaluate("window.heldFrame") == {"topic": "/cam/depth", "width": 64, "height": 48}
+          and page.locator('[data-topic="/cam/depth"] .vw-held-stage canvas').count() == 1 and page.evaluate("window.viewer.held.width") == 64)
+    page.wait_for_timeout(1200)
+    held_n = page.evaluate("window.viewer.counters.heldUploads")
+    check("the held frame is drawn once while live frames keep arriving", held_n == 1 and page.evaluate("window.viewer.counters.depthUploads") > 5, held_n)
+    page.click("#theme")
+    page.wait_for_function("window.viewer.counters.heldUploads === 2", timeout=5000)
+    check("a theme change draws the held frame once more, with the new colours", page.evaluate("window.viewer.counters.heldUploads") == 2)
+    page.click("#theme")
+    page.evaluate("window.viewer.release()")
+    check("release removes the held frame and holding twice keeps one", page.locator(".vw-held-stage").count() == 0 and page.evaluate("window.viewer.held") is None
+          and page.evaluate("(() => { window.viewer.hold(); window.viewer.hold(); const n = document.querySelectorAll('.vw-held-stage').length; window.viewer.release(); return n; })()") == 1)
     page.click("text=Clear region")
     page.wait_for_function("!document.querySelector('.vw-region-stat')", timeout=15000)
     check("clearing the region removes its stats", True)

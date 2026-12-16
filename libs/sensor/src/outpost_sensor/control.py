@@ -13,6 +13,7 @@ from outpost_sensor.device import DeviceError
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
 from outpost_sensor.recorder import Refused
+from outpost_sensor.vocabulary import VocabularyError, terms_for
 
 
 class RpcError(Exception):
@@ -173,6 +174,17 @@ class ControlServer:
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
         if method == "streams.list":
             return {"offered": [m.to_dict() for m in r.modes.values()], "active": r.active()}
+        if method == "vocabulary.terms":
+            # the meaning of every term a driver of these kinds may declare (the device's own kinds when none are named): what a page shows
+            # beside a setting that names a term, read from the vocabulary and never written into a page
+            kinds = params.get("kinds", sorted({m.kind for m in r.modes.values()}))
+            if not (isinstance(kinds, list) and all(isinstance(k, str) for k in kinds)):
+                raise RpcError(-32602, "param 'kinds' must be a list of kind names")
+            try:
+                terms = terms_for(kinds)
+            except VocabularyError as exc:
+                raise RpcError(-32602, str(exc)) from None
+            return {name: [{"type": t.type, "meaning": t.meaning, "values": list(t.values), "unit": t.unit} for t in defs] for name, defs in terms.items()}
         if method == "stats.region":
             if params.get("clear"):
                 r.clear_region(session.id)

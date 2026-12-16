@@ -147,6 +147,12 @@ class Proxy(Desk):
         self.assertEqual((status, reply["id"], reply["result"][0]["name"]), (200, 5, "x.mode"))
         self.assertEqual(fake.methods(), ["device.settings"])
 
+    def test_the_vocabulary_is_a_read_with_its_params_and_takes_no_controller(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.assertEqual(self.rpc("r1", "vocabulary.terms", kinds=["depth_image"])[0], 200)
+        self.assertEqual(fake.methods(), ["vocabulary.terms"])
+
     def test_the_workshop_takes_the_controller_for_a_control_call_once_on_one_connection(self):
         fake = ControlFake()
         self.start_with(fake)

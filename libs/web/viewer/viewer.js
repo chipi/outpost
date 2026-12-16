@@ -64,7 +64,7 @@ export function mount(root, { source, controls } = {}) {
     document.head.append(l);
   }
 
-  const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0 };
+  const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0 };
   const debug = { cloudGeometryId: null, panels: [] };
   const latest = new Map();        // topic -> { channel, payload } waiting for the next frame
   const decoders = new Map();      // channel id -> Promise<decoder>
@@ -74,6 +74,8 @@ export function mount(root, { source, controls } = {}) {
   let lut = buildLut(document.documentElement);
   let range = { near: 0, far: 3000 };
   let regionId = null, rafId = null, destroyed = false, statsMsg = null, busy = false;
+  const statsListeners = new Set();
+  let held = null;                 // { panel, frame, canvas, ... } while a depth frame is held beside the live one
 
   // ---- the DOM
   const linkEl = el('span', { class: 'vw-link', 'data-state': 'connecting', role: 'status', text: 'connecting' });
@@ -158,15 +160,17 @@ export function mount(root, { source, controls } = {}) {
     const far = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.far, id: idPrefix + 'far-' + panels.size });
     const nearOut = el('output', { text: `${range.near} mm` }), farOut = el('output', { text: `${range.far} mm` });
     const wrap = el('div', { class: 'vw-stage' }, canvas);
-    sec.append(wrap, readout,
+    const pair = el('div', { class: 'vw-pair' }, wrap);
+    sec.append(pair, readout,
       el('div', { class: 'vw-range' },
         el('label', { for: near.id, text: 'Near' }), near, nearOut,
         el('label', { for: far.id, text: 'Far' }), far, farOut));
-    const p = { kind: 'depth', topic, canvas, ctx: canvas.getContext('2d'), img: null, u32: null, last: null, readout, sec, wrap };
+    const p = { kind: 'depth', topic, canvas, ctx: canvas.getContext('2d'), img: null, u32: null, last: null, readout, sec, wrap, pair };
     const redraw = () => {
       range = { near: +near.value, far: Math.max(+far.value, +near.value + 50) };
       nearOut.textContent = `${range.near} mm`; farOut.textContent = `${range.far} mm`;
       if (p.last) paintDepth(p, p.last);
+      paintHeld();
     };
     near.addEventListener('input', redraw);
     far.addEventListener('input', redraw);
@@ -252,7 +256,11 @@ export function mount(root, { source, controls } = {}) {
 
   // the whole image goes through one loop over typed arrays and then one putImageData: a texture upload, not a draw per pixel
   function paintDepth(p, last) {
-    const { m, samples } = last, { u16, stride } = samples, w = m.width, h = m.height;
+    paintSamples(p, last.m.width, last.m.height, last.samples.u16, last.samples.stride);
+    counters.depthUploads++;
+  }
+
+  function paintSamples(p, w, h, u16, stride) {
     prepare(p, w, h);
     const { near, far } = range, k = 255 / (far - near), out = p.u32;
     for (let y = 0, o = 0; y < h; y++) {
@@ -262,7 +270,6 @@ export function mount(root, { source, controls } = {}) {
       }
     }
     p.ctx.putImageData(p.img, 0, 0);
-    counters.depthUploads++;
   }
 
   function paintColour(p, m) {
@@ -462,6 +469,7 @@ export function mount(root, { source, controls } = {}) {
       case 'outpost.SensorStats':
         statsMsg = m;
         paintStats(m);
+        for (const fn of statsListeners) fn(m);
         break;
       default:
         if (!notes.has(topic)) { notes.set(topic, `${channel.schemaName} is not drawn yet`); paintNotes(); }
@@ -496,9 +504,47 @@ export function mount(root, { source, controls } = {}) {
 
   if (isRecorded) ui = transportUi();
 
+  // ---- a held depth frame (V6): a copy of the depth frame on show, drawn beside the live one with the live range and theme, one upload each time it is
+  // drawn (it is drawn when held, and again when the range or the theme changes: never per live frame). Held in this page only; nothing is written.
+  function paintHeld() {
+    if (!held) return;
+    paintSamples(held, held.width, held.height, held.u16, held.width);
+    counters.heldUploads++;
+  }
+
+  function hold() {
+    const p = depthPanel;
+    if (!p || !p.last) return null;
+    release();
+    const { m, samples } = p.last, w = m.width, h = m.height;
+    const u16 = new Uint16Array(w * h);   // contiguous: the message's own buffer is not kept
+    for (let y = 0; y < h; y++) u16.set(samples.u16.subarray(y * samples.stride, y * samples.stride + w), y * w);
+    const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Held depth image from ${p.topic}` });
+    const tag = el('span', { class: 'vw-held-tag', text: 'Held' });
+    const stage = el('div', { class: 'vw-stage vw-held-stage', 'data-held': '' }, canvas, tag);
+    const liveTag = el('span', { class: 'vw-held-tag', text: 'Live' });
+    p.wrap.append(liveTag);
+    p.pair.append(stage);
+    p.pair.dataset.held = '';
+    p.sec.dataset.held = '';
+    held = { topic: p.topic, width: w, height: h, u16, canvas, ctx: canvas.getContext('2d'), img: null, u32: null, stage, liveTag };
+    paintHeld();
+    return { topic: p.topic, width: w, height: h };
+  }
+
+  function release() {
+    if (!held) return;
+    held.stage.remove();
+    held.liveTag.remove();
+    const p = panels.get(held.topic);
+    if (p) { delete p.pair.dataset.held; delete p.sec.dataset.held; }
+    held = null;
+  }
+
   const rebuildTheme = () => {
     lut = buildLut(document.documentElement);
     if (depthPanel && depthPanel.last) paintDepth(depthPanel, depthPanel.last);
+    paintHeld();
     if (cloud) cloud.theme();
   };
   const mo = new MutationObserver(rebuildTheme);
@@ -512,8 +558,15 @@ export function mount(root, { source, controls } = {}) {
     debug,
     player,   // a recorded source's playhead: play(), pause(), seek(ms), position, duration; null for a live one
     get stats() { return statsMsg; },
+    // this connection's own region as the reader last measured it, or null: { id, stream, x0, y0, x1, y1, pixels, valid, fill, mean_mm, std_mm }
+    get region() { return regionId === null || !statsMsg ? null : statsMsg.regions.find((x) => x.id === regionId) || null; },
+    onStats(fn) { statsListeners.add(fn); return () => statsListeners.delete(fn); },
+    hold,
+    release,
+    get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
       destroyed = true;
+      statsListeners.clear();
       client.close(); mo.disconnect(); mq.removeEventListener('change', rebuildTheme);
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (cloud) { cloud.ro.disconnect(); cloud.renderer.dispose(); cloud.geometry.dispose(); }

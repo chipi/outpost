@@ -60,3 +60,12 @@ ol { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
   .control { grid-template-columns: minmax(0, 1fr); }
 }
 .ctl { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+
+/* a control's help: one line (the sentence cut to the width, and its source), the full words under More */
+.why-box { min-width: 0; display: grid; gap: var(--sp-1); }
+.why-line { display: flex; gap: var(--sp-2); min-width: 0; }
+.why-line .what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.why-line a { flex: none; }
+.more > summary { font-size: var(--fs-2); }
+.more dl.facts { font-size: var(--fs-2); margin-top: var(--sp-1); }
+#numbers td[data-k] { font-family: var(--font-mono); font-size: var(--fs-2); }

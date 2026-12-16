@@ -25,6 +25,18 @@ const replay = mount(element, { source: recorded('/recordings/cam-20261216T10150
   no header from the device, no region, nothing sent anywhere. With it the viewer calls the read
   methods (`device.identity`, `device.link`, `calibration.read`) and `stats.region`; it never takes
   the controller and never starts a stream or applies a setting.
+- **What the page may read back (V6)**, from the object `mount` returns: `stats` (the latest
+  `outpost.SensorStats` message), `region` (this connection's own region as the reader measured it:
+  `{id, stream, x0, y0, x1, y1, pixels, valid, fill, mean_mm, std_mm}`, or `null`), and
+  `onStats(fn)`, which calls `fn(message)` after each stats message is drawn and returns a function
+  that stops it. The numbers are the reader's; the page does not compute them.
+- **`hold()` and `release()` (V6)**: `hold()` copies the depth frame on show and draws the copy in
+  a second stage beside the live canvas (labelled Held and Live), with the live colour range and
+  theme; it answers `{topic, width, height}`, or `null` when no depth frame has arrived. Holding
+  again replaces the held frame. The held frame is **one upload** when held and one more when the
+  range or the theme changes (`counters.heldUploads`), never one per live frame; the live frame's
+  rules are unchanged (`counters.depthUploads`). `held` is the same description or `null`. Nothing
+  is written anywhere: the copy lives in the page.
 - **The page's import map** must map three and the vendored decoder:
 
   ```json

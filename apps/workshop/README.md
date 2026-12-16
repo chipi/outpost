@@ -71,7 +71,9 @@ page says no reader has it, and Drivers says no reader is configured. Not run on
 - `units`: `load_units`, `validate_units` for the per-machine units file
   ([RFC-0043](../../docs/rfc/RFC-0043-sensor-profiles-and-units.md) section 3.3); pass the catalog's
   ids and a unit naming a sensor with no page is refused. A unit may carry `factory_calibration`
-  (`file`, `sha256`, `read_at`).
+  (`file`, `sha256`, `read_at`). `sha256` is the reader's hash of the calibration it reads
+  (canonical JSON of what `calibration.read` returns), or `null` with a `sha256_reason` when the
+  reader has not read it yet; the stale check then says `not_recorded`, not stale.
 - `api`, `server`, `cli`, `seam`: the app. The API lists a bad page or a bad unit with its reason
   instead of refusing the whole folder or file. `web/`: the pages, ES modules with no build step, on
   `libs/web`'s tokens and kit (ADR-0021), both themes, a phone width.

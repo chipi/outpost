@@ -83,6 +83,27 @@ class TestControlSeam(ControlCase):
         self.assertEqual(settings[1]["unit"], "mm")
         self.assertEqual(settings[0]["term"], "depth.preset")
 
+    def test_vocabulary_terms_is_a_read_that_gives_each_terms_meaning(self):
+        c = self.client()  # no controller
+        own = c.call("vocabulary.terms")["result"]
+        self.assertEqual(own["depth.preset"], [{"type": "text", "meaning": "The depth preset in use, by the maker's name.", "values": [], "unit": None}])
+        self.assertEqual(own["emitter.power"][0]["unit"], "fraction")
+        self.assertEqual(own["filters.spatial"][0]["values"], ["device", "host"])
+        self.assertIn("identity.serial", own)  # the common block is always there
+        self.assertNotIn("scan.method", own)  # a kind the device does not have is not
+        self.assertEqual(c.call("vocabulary.terms", kinds=["scan2d"])["result"]["scan.method"][0]["type"], "enum")
+        both = c.call("vocabulary.terms", kinds=["depth_image", "image"])["result"]
+        self.assertEqual(len(both["exposure.auto"]), 2)  # a name two kinds define lists each definition
+        for declared in self.reader.settings:
+            if declared.term:
+                self.assertIn(declared.term, own, declared.name)
+
+    def test_vocabulary_terms_refuses_a_kind_it_has_no_vocabulary_for(self):
+        c = self.client()
+        for kinds in (["laser_pointer"], "depth_image", [3]):
+            err = c.call("vocabulary.terms", kinds=kinds)["error"]
+            self.assertEqual(err["code"], -32602, kinds)
+
     def test_settings_apply_names_the_setting_that_is_wrong(self):
         a = self.client()
         a.call("controller.acquire")

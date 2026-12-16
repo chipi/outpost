@@ -47,6 +47,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
 | `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact) | no |
 | `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding}], active: [name]}` | no |
+| `vocabulary.terms` | `{kinds?: [..]}` (the device's own kinds when absent) | `{term: [{type, meaning, values, unit}]}`: the common block's terms and each kind's, as the vocabulary defines them (a name two kinds define lists each definition). `-32602` for a kind with no vocabulary or a `kinds` that is not a list of names. What a page shows beside a setting that names a term (V6) | no |
 | `stats.region` | `{stream, x0, y0, x1, y1}` or `{clear: true}` | `{id}`: this connection's id in the stats channel | no |
 | `controller.acquire` | none | `{controller: true}`; again by the holder is fine | n/a |
 | `controller.release` | none | `{controller: false}` | n/a |
