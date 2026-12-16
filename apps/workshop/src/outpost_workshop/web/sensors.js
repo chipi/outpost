@@ -1,22 +1,31 @@
-// Sensors (RFC-0046 section 3.7): the catalog by kind, from `GET /kinds`. The maturity columns, their reasons and the filter are the API's.
+// Sensors (RFC-0046 section 3.7): the catalog by kind, from `GET /kinds`. The maturity columns, their reasons and the filter are the API's. A kind with no
+// model page is one line, not a card; a reason every kind shares (recorded, simulated) is said once at the top, not under each card.
 import { api, badge, fail, h, link, sensorHref, shell, table, unitHref, put } from './common.js';
 
 const main = shell('Sensors');
 const COLUMNS = ['live', 'recorded', 'simulated', 'benched'];
 const owned = h('input', { type: 'checkbox', id: 'owned' });
+const everyKind = h('input', { type: 'checkbox', id: 'every-kind' });
 const body = h('div', { id: 'kinds' });
 let seq = 0;
 
 const dot = (m) => m.value === true ? badge('ok', 'yes') : m.value === false ? badge('neutral', 'not yet') : badge('unknown', 'unknown');
+const line = (c, m) => h('li', { 'data-column': c }, h('span', null, c, ' ', dot(m)), h('span', { class: 'why' }, m.why));
 
-function kindCard(k) {
+// the columns whose answer and reason are the same for every kind and that are not a yes: said once
+function shared(kinds) {
+  return COLUMNS.filter((c) => kinds.length > 1 && kinds[0].maturity[c].value !== true
+    && kinds.every((k) => k.maturity[c].value === kinds[0].maturity[c].value && k.maturity[c].why === kinds[0].maturity[c].why));
+}
+
+function kindCard(k, columns) {
   const models = k.models.length
     ? table(['Model', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
     : h('p', { class: 'muted' }, 'No model page for this kind yet.');
   return h('section', { class: 'card', 'data-kind': k.kind },
     h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models, ${k.units.length} units`)),
-    h('ul', { class: 'maturity', 'aria-label': `Maturity of ${k.kind}` },
-      COLUMNS.map((c) => h('li', { 'data-column': c }, h('span', null, c, ' ', dot(k.maturity[c])), h('span', { class: 'why' }, k.maturity[c].why)))),
+    k.meaning ? h('p', { class: 'muted kind-meaning' }, k.meaning) : null,
+    h('ul', { class: 'maturity', 'aria-label': `Maturity of ${k.kind}` }, columns.map((c) => line(c, k.maturity[c]))),
     models,
     k.units.length ? h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Units:'), k.units.map((u) => h('a', { href: unitHref(u.label) }, badge(u.badge, u.label)))) : null);
 }
@@ -24,15 +33,23 @@ function kindCard(k) {
 async function load() {
   const mine = ++seq;
   try {
-    const r = await api('/kinds' + (owned.checked ? '?owned=1' : ''));
+    const r = await api('kinds' + (owned.checked ? '?owned=1' : ''));
     if (mine !== seq) return;
-    put(body, 
+    const said = shared(r.kinds);
+    const columns = COLUMNS.filter((c) => !said.includes(c));
+    const shown = everyKind.checked ? r.kinds : r.kinds.filter((k) => k.models.length);
+    const empty = r.kinds.filter((k) => !k.models.length);
+    put(body,
       r.problems.map((p) => h('p', { class: 'error', role: 'alert' }, badge('error', 'page refused'), ` ${p.folder}: ${p.reason}`)),
-      r.kinds.length ? r.kinds.map(kindCard) : h('p', { class: 'muted' }, 'You own no unit of any kind yet.'));
+      said.length ? h('section', { class: 'card', id: 'all-kinds' }, h('h2', null, 'For every kind'),
+        h('ul', { class: 'maturity', 'aria-label': 'What holds for every kind' }, said.map((c) => line(c, r.kinds[0].maturity[c])))) : null,
+      shown.length ? shown.map((k) => kindCard(k, columns)) : h('p', { class: 'muted' }, r.kinds.length ? 'No kind has a model page yet.' : 'You own no unit of any kind yet.'),
+      !everyKind.checked && empty.length ? h('p', { class: 'muted', id: 'empty-kinds' }, `No model page yet for: ${empty.map((k) => k.kind).join(', ')}.`) : null);
   } catch (e) { fail(body, e); }
 }
 
 owned.addEventListener('change', load);
+everyKind.addEventListener('change', load);
 put(main, h('h1', null, 'Supported sensors, by kind'),
-  h('div', { class: 'toolbar' }, h('label', { class: 'check' }, owned, 'Kinds I own')), body);
+  h('div', { class: 'toolbar' }, h('label', { class: 'check' }, owned, 'Kinds I own'), h('label', { class: 'check' }, everyKind, 'Show every kind, those with no model page too')), body);
 load();

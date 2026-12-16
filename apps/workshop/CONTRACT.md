@@ -52,9 +52,9 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/sensors/{id}` | `{sensor, stage, kinds, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
 | `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
-| `/kinds?owned=1` | `{kinds: [{kind, maturity, models, units}], owned_only, problems}`: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
-| `/drivers` | `{configured, note, readers, installed}` |
-| `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the same-origin proxy below, `recordings` the route above without the file name (V5a), `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
+| `/kinds?owned=1` | `{kinds: [{kind, meaning, maturity, models, units}], owned_only, problems}`: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
+| `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
+| `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name or that is not a preset. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
 | `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
@@ -73,7 +73,7 @@ others are unaffected. A units file that cannot be read at all is `500 units_unr
 
 | Column | Computed from |
 | --- | --- |
-| `live` | `true` when a configured reader's `streams.list` offers a stream of the kind. Otherwise `null`: the Workshop does not import `outpost_sensor`, and the kinds an installed driver declares are in its class, so a kind no reader offers is **unknown**, not false. `why` says which reader, or that none is configured, or that none answered |
+| `live` | `true` when a configured reader's `streams.list` offers a stream of the kind. Otherwise `null`: the Workshop does not import `outpost_sensor` and reads no driver of its own, so a kind no reader offers is **unknown**, not false. `why` says which reader, or that none is configured, or that none answered |
 | `recorded` | `false`: a reader records a unit's streams (V5a) to its own recordings folder, listed on the unit's page, but a recording is not yet a session (V5b), so no kind counts as recorded |
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `true` when `<sensors>/benches/<kind>/` holds a `*.json` bench file |
@@ -82,17 +82,18 @@ others are unaffected. A units file that cannot be read at all is `500 units_unr
 Workshop opens a short connection to the reader's control seam
 ([`libs/sensor/CONTRACT.md`](../../libs/sensor/CONTRACT.md)), asks `hello`, `devices.list` and
 `streams.list` (and `calibration.read` for the hash), and closes it; these reads never take the
-controller. A reader that does not answer is listed `reachable: false` with the reason. `installed`
-is the entry points of the `outpost-sensor` distribution read with `importlib.metadata` (names
-only), or why there are none. With no reader, `configured` is `false` and `note` says so.
+controller. A reader that does not answer is listed `reachable: false` with the reason. `/drivers`
+also asks each reachable reader `drivers.list` (a read), for the drivers *that reader's*
+environment registers. With no reader, `configured` is `false` and `note` says the drivers are the
+reader's and a reader must be started to see them.
 
 **The reader proxy** (`POST /readers/{name}/rpc`). A browser cannot open raw TCP, so the page sends
 control requests here, and the Workshop forwards them over **one connection per reader that holds
 the controller for the Workshop**: it takes the controller (`controller.acquire`) before the first
 `streams.start`, `streams.stop` or `settings.apply`, and keeps it. It passes the reads (`hello`,
 `devices.list`, `device.identity`, `device.capabilities`, `device.settings`, `device.link`,
-`calibration.read`, `streams.list`, and (V6) `vocabulary.terms`), `stats.region` (a region lives
-as long as that connection, so tabs share one), `record.status` and `record.list` (reads),
+`calibration.read`, `streams.list`, and (V6) `vocabulary.terms`, `drivers.list`), `stats.region` (a
+region lives as long as that connection, so tabs share one), `record.status` and `record.list` (reads),
 `streams.start`, `streams.stop`,
 `settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
 is **not** passed (the file route above uses it); any other method, `controller.acquire` by name
@@ -119,8 +120,8 @@ without regard to case):
 | --- | --- | --- |
 | `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader` |
 | `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved, and `notes` with the maker, SDK, link and port), `needs: ["label", "where"]` |
-| `new_model` | no page fits | `steps` (adding the page by hand), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
-| `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers`, `installed` drivers and `how` to bring one: the Workshop does not look at USB itself |
+| `new_model` | no page fits | `steps` (adding the page by hand), `links` (`[{label, url}]`: `sensors/README.md` and a page to copy, `sensors/oak/sensor.json`, on GitHub, and RFC-0043 section 3.2 on the docs site), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
+| `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers` and `how` to bring one: the Workshop does not look at USB itself |
 
 Discovery never writes a profile or a page, and writes the units file only when the operator accepts
 a `new_unit` with `POST /units`.
@@ -170,11 +171,11 @@ Every error is `{"error": {"code", "message"}}`:
 | Path | Page |
 | --- | --- |
 | `/` | Inventory: the units, searched and faceted by `/units` |
-| `/sensors` | Sensors: the catalog by kind, from `/kinds`; "Kinds I own" asks `?owned=1` |
+| `/sensors` | Sensors: the catalog by kind, from `/kinds`. A card for each kind that has a model page (with its one-line `meaning`) and one line naming those that have none; what holds for every kind (recorded, simulated: the same answer and reason) is said once at the top, not under each card; "Show every kind" draws the empty ones in full; "Kinds I own" asks `?owned=1` |
 | `/sensors/{id}` | a sensor page: driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
-| `/drivers` | Drivers: the readers and what they say |
+| `/drivers` | Drivers: the readers, what they say, and each reader's own drivers |
 | `/discover` | Discover: the four offers; a new unit is given a label and a place and added to the inventory |
-| `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, the viewer (`libs/web/viewer`, which opens the reader's browser face itself), the streams as switches, the settings as controls and the presets; and (V5a) **Record** (a rate: 5 a second by default, 10, 2, 1 or every frame; a note; Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Snapshot**, the reader's **Recordings** list (`record.list`: name, kind, created, length, streams, size, note) and **Replay**, a second viewer beside the live one reading the file source |
+| `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, in this order: the viewer (`libs/web/viewer`, which opens the reader's browser face itself), **Controls** (the streams as switches and the settings as controls) directly under it, **Learning the camera**, **Record** with **Recordings** and **Replay**, the **Presets**, then the unit's own record (**Unit record**), **History** and **Calibration**. **Record** (V5a) (a rate: 5 a second by default, 10, 2, 1 or every frame; a note; Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Snapshot**, the reader's **Recordings** list (`record.list`: name, kind, created, length, streams, size, note) and **Replay**, a second viewer beside the live one reading the file source |
 | `/web/{file}` | the pages' own files |
 | `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `motion.js`, and for the viewer `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`; of those only the files a page loads (`.js`, `.mjs`, `.css`, `.json`, `.woff2`, `.woff`, `.png`, `.svg`, `.jpg`, `.webp`, and a file named `+esm`, served as JavaScript): the READMEs and licence texts beside them are `404` |
 
@@ -206,7 +207,7 @@ The viewer draws the boxes over the colour image with its own confidence floor, 
 boxes in the page ([`libs/web/viewer/CONTRACT.md`](../../libs/web/viewer/CONTRACT.md)). The pages'
 code names no maker or model; the model is the device's data.
 
-**Learning the camera (V6)**, under the viewer: the page draws what the reader measured and
+**Learning the camera (V6)**, under Controls: the page draws what the reader measured and
 computes nothing but the difference of two readings (ADR-0042 decision 6).
 
 - **The numbers table**: rate, drops (total), fill (the whole frame) from the reader's `/stats`,
@@ -226,8 +227,17 @@ computes nothing but the difference of two readings (ADR-0042 decision 6).
   one note field of the page). With no recording it stays with the held comparison, in the page,
   until it closes; the page says so.
 
-The pages use root-absolute paths (`/api/v1`, `/web`, `/lib`); the `/workshop/` mount behind the
-origin comes at integration. They draw what the API returns and compute nothing (ADR-0005).
+**Every address in the pages is relative**, so the Workshop works at `/` and mounted under
+`/workshop/` (behind a proxy that strips the prefix): the pages' own `<base href>` is the Workshop's
+root (`./` on `/`, `/sensors`, `/drivers`, `/discover`; `../` on `/units/{label}` and
+`/sensors/{id}`), so a link, a stylesheet, a script, an import map entry and an API call
+(`api/v1/...`) are written without a leading slash and resolve against it; a module's own imports
+(`../lib/brand.js`) are relative to the module. One exception stays: the vendored bundles import each
+other by `/npm/...`, so the import map keys `/npm/` and maps it to `./lib/vendor/npm/`.
+`scripts/check_web_paths.py` (run by `make lint`) checks every page and module for a root-absolute
+address, `tests/test_page_bases.py` the bases, and the page test opens every page, a live view and
+a replay behind a prefix-stripping proxy and asserts no request leaves `/workshop/`. A path with a
+trailing slash (`/sensors/`) is not a page. They draw what the API returns and compute nothing (ADR-0005).
 
 ## Not covered
 

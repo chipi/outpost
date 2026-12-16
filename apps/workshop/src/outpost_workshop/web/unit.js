@@ -7,7 +7,7 @@
 // (it writes the file, in its recordings folder); this page asks and shows what the reader says, and a replay is the viewer's file source
 // reading the reader's recording through the Workshop by byte ranges. The page writes nothing.
 import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
-import { mount, live as liveSource, recorded } from '/lib/viewer/viewer.js';
+import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const main = shell('Inventory');
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -43,7 +43,7 @@ function rpcTo(url) {
 
 async function load() {
   try {
-    const [r, lv] = await Promise.all([api('/units/' + encodeURIComponent(label)), api('/units/' + encodeURIComponent(label) + '/live')]);
+    const [r, lv] = await Promise.all([api(`units/${encodeURIComponent(label)}`), api(`units/${encodeURIComponent(label)}/live`)]);
     const u = r.unit, rec = r.record;
     document.title = `${u.label} · Workshop`;
     const fact = (k, v) => [h('dt', null, k), h('dd', null, v)];
@@ -56,7 +56,7 @@ async function load() {
     put(main,
       h('header', { class: 'card' }, h('h1', null, u.label), h('div', { class: 'chips', id: 'unit-chips' }, chips)),
       liveCard,
-      h('section', { class: 'card', id: 'record' }, h('h2', null, 'Record'), h('dl', { class: 'facts' },
+      h('section', { class: 'card', id: 'record' }, h('h2', null, 'Unit record'), h('dl', { class: 'facts' },
         fact('Sensor', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)), fact('Maker', text(u.maker)), fact('Kind', u.kinds.join(', ') || 'none'),
         fact('Where', u.where), fact('Since', text(u.since)), fact('Serial', text(u.serial)), fact('Firmware', text(u.firmware)),
         fact('Hardware revision', text(rec.hardware_revision)), fact('Acquired', text(rec.acquired)), fact('Notes', text(rec.notes)))),
@@ -82,7 +82,7 @@ function rerecord(unitLabel) {
   button.addEventListener('click', async () => {
     button.disabled = true;
     try {
-      const r = await post('/units/' + encodeURIComponent(unitLabel) + '/record', {});
+      const r = await post(`units/${encodeURIComponent(unitLabel)}/record`, {});
       try { sessionStorage.setItem('rl.recorded', `Recorded from the device: ${r.recorded.map((c) => `${c.name} ${c.was} to ${c.now}`).join('; ')}. The old values are in the history.`); } catch (e) { /* storage may be off */ }
       location.reload();
     } catch (e) {
@@ -115,9 +115,10 @@ async function liveView(card, reader, unit) {
   const recordingsBox = h('div', { id: 'recordings' });
   const replayBox = h('div', { id: 'replay' });
   const faultNote = h('p', { class: 'error', id: 'reader-fault', role: 'alert', hidden: true });
+  // the order of the work: look, change a setting, see what moved, keep it (record), and the saved presets; the unit's own record, its history and its calibration follow the card
   card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), faultNote, viewerBox,
-    h('h3', null, 'Learning the camera'), learnBox, h('h3', null, 'Controls'), controls, status, h('h3', null, 'Presets'), presets,
-    h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox);
+    h('h3', null, 'Controls'), controls, status, h('h3', null, 'Learning the camera'), learnBox,
+    h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox, h('h3', null, 'Presets'), presets);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (--reader NAME=HOST:PORT/WSPORT), so nothing is drawn.'));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
   const viewer = window.viewer || null;
@@ -209,7 +210,7 @@ async function liveView(card, reader, unit) {
       // says "Applied" before the controls are redrawn
       const now = await rpc('device.settings');
       if (!now.length) throw new Error('this device declares no settings to save');
-      const p = await post('/presets', { sensor: unit.sensor, settings: Object.fromEntries(now.map((s) => [s.name, s.value])), ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
+      const p = await post('presets', { sensor: unit.sensor, settings: Object.fromEntries(now.map((s) => [s.name, s.value])), ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
       say(`Saved preset ${p.sha256.slice(0, 12)}.`);
       await drawPresets();
     }));
@@ -250,7 +251,7 @@ async function liveView(card, reader, unit) {
   }
 
   async function drawPresets() {
-    const r = await api('/presets?sensor=' + encodeURIComponent(unit.sensor));
+    const r = await api('presets?sensor=' + encodeURIComponent(unit.sensor));
     put(presets, r.presets.length ? r.presets.map((p) => {
       const go = h('button', { class: 'ui-btn', type: 'button' }, 'Apply');
       go.addEventListener('click', guarded(() => apply(p.settings)));

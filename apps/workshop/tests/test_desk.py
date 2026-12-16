@@ -78,6 +78,9 @@ class ControlFake(socketserver.ThreadingTCPServer):
                            "link": {"usb_speed": "3.2", "port_path": "1-2", "through_hub": False}, "name": "cam", "ws_port": self.ws_port}]
             elif method == "streams.list":
                 result = {"offered": [{"name": "depth", "kind": "depth_image", "width": 4, "height": 4, "fps": 5, "encoding": "16UC1"}], "active": []}
+            elif method == "drivers.list":
+                result = [{"name": "fake", "status": "ok", "detail": "", "api": 1, "kinds": ["depth_image"], "hardware": False},
+                          {"name": "oak", "status": "sdk missing", "detail": "No module named 'depthai'", "api": 1, "kinds": ["depth_image", "image", "detections"], "hardware": True}]
             elif method == "calibration.read":
                 result = {"calibration": {}, "sha256": self.sha}
             elif method == "device.settings":
@@ -120,6 +123,27 @@ class Desk(Base):
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
         self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def test_a_reader_gives_its_own_drivers_and_the_page_asked_only_for_the_read(self):
+        reader = ControlFake()
+        self.start_with(reader)
+        (r,) = self.j("/api/v1/drivers")[1]["readers"]
+        self.assertEqual([(d["name"], d["status"]) for d in r["drivers"]], [("fake", "ok"), ("oak", "sdk missing")])
+        self.assertIsNone(r["drivers_why"])
+        self.assertIn("drivers.list", reader.methods())
+        self.assertNotIn("controller.acquire", reader.methods())  # a read: the Workshop took no controller to ask it
+        status, body = self.post("/api/v1/readers/r1/rpc", {"jsonrpc": "2.0", "id": 1, "method": "drivers.list"})
+        self.assertEqual((status, [d["name"] for d in body["result"]]), (200, ["fake", "oak"]))
+
+    def test_a_reader_that_is_down_has_no_drivers_and_says_why(self):
+        reader = ControlFake()
+        port = reader.port
+        reader.shutdown()
+        reader.server_close()
+        self.start({"gone": ("127.0.0.1", port)})
+        (r,) = self.j("/api/v1/drivers")[1]["readers"]
+        self.assertEqual((r["reachable"], r["drivers"]), (False, None))
+        self.assertTrue(r["drivers_why"])
 
     def post(self, path, body, headers=None, raw=None):
         h = {"Content-Type": "application/json", **(headers or {})}
@@ -279,7 +303,7 @@ class Live(Desk):
         self.put_units({"T-1": unit("tst", serial="SER-1", firmware="1.0.0", factory_calibration={"file": "f", "sha256": SHA_A, "read_at": "2026-12-15"})})
         self.start_with(ControlFake(), ControlFake(serial="OTHER"), ws={"r1": 9999})
         body = self.j("/api/v1/units/T-1/live")[1]
-        self.assertEqual((body["reader"]["name"], body["reader"]["ws"], body["reader"]["rpc"]), ("r1", "ws://127.0.0.1:9999", "/api/v1/readers/r1/rpc"))
+        self.assertEqual((body["reader"]["name"], body["reader"]["ws"], body["reader"]["rpc"]), ("r1", "ws://127.0.0.1:9999", "api/v1/readers/r1/rpc"))
         self.assertEqual(body["stale"]["stale"], False)
 
     def test_the_browser_address_falls_back_to_the_one_the_reader_reports(self):
@@ -352,11 +376,14 @@ class Discover(Desk):
         self.assertEqual((o["offer"], o["agent"], o["device"]["identity"]["model"]), ("new_model", False, "Strange 9"))
         self.assertTrue(any("sensor.json" in s for s in o["steps"]))
         self.assertTrue(any("calls no agent" in s for s in o["steps"]))
+        urls = [link["url"] for link in o["links"]]
+        self.assertEqual(urls[:2], ["https://github.com/chipi/robotics-lab/blob/main/sensors/README.md", "https://github.com/chipi/robotics-lab/blob/main/sensors/oak/sensor.json"])
+        self.assertEqual(urls[2], "https://chipi.github.io/robotics-lab/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson")
 
     def test_nothing_seen_lists_the_readers_the_drivers_and_how_to_bring_one(self):
         (o,) = self.offers()
         self.assertEqual((o["offer"], o["summary"], o["readers"]), ("nothing", "no reader is configured", []))
-        self.assertIn("installed", o["installed"])
+        self.assertNotIn("installed", o)
         self.assertIn("outpost-sensor serve", o["how"])
         down = ControlFake()
         port = down.port

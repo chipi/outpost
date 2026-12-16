@@ -180,4 +180,4 @@ class LiveCarriesTheRecordingsAddress(Desk):
         self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
         self.put_units({"T-1": unit("tst", serial="SER-1")})
         self.start_with(ControlFake())
-        self.assertEqual(self.j("/api/v1/units/T-1/live")[1]["reader"]["recordings"], "/api/v1/readers/r1/recordings")
+        self.assertEqual(self.j("/api/v1/units/T-1/live")[1]["reader"]["recordings"], "api/v1/readers/r1/recordings")

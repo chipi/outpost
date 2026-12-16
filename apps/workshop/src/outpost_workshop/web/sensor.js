@@ -32,7 +32,7 @@ function drawSettings(settings) {
 
 async function load() {
   try {
-    const r = await api('/sensors/' + encodeURIComponent(id));
+    const r = await api('sensors/' + encodeURIComponent(id));
     const p = r.sensor;
     document.title = `${p.name} · Workshop`;
     put(main, 

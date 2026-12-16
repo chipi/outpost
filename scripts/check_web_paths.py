@@ -8,8 +8,7 @@ root: `"/lib/x.js"`, `fetch('/api/v1/')`, `href="/control/"`, `url(/lib/fonts/x.
 apps, a `Location` header that does. A page finds its neighbours from its own address (`../lib/x.js`, `api/v1/`), or from where its library was loaded
 (libs/web/brand.js's hrefOf).
 
-Not read, until the Computer vision session's change lands (it owns them and is making them relative): libs/web/viewer and apps/workshop. Not read, because
-they are not the lab's pages: vendored code (`vendor/`), fonts, the tests. Not seen: a path built from pieces (`'/' + name`), one in a comment (comments are
+Not read, because they are not the lab's pages: vendored code (`vendor/`), fonts, the tests. Not seen: a path built from pieces (`'/' + name`), one in a comment (comments are
 stripped first, in the way a line comment, a block comment and an HTML comment are written; a `//` inside a string is kept), a root-absolute path that is
 data and not an address."""
 
@@ -22,14 +21,17 @@ ROOTS = (
     "apps/observatory/web",
     "robots/nxt-shooterbot/src/outpost_brick/static",
     "libs/web",
+    "apps/workshop/src/outpost_workshop/web",
 )
 SERVERS = ("apps/mission-control/src/mission_control/api.py", "apps/observatory/src/observatory/server.py", "robots/nxt-shooterbot/src/outpost_brick/web.py")
-SKIP_PARTS = {"vendor", "fonts", "tests", "viewer", ".venv", "node_modules"}      # viewer: the Computer vision session's, until its change lands
+SKIP_PARTS = {"vendor", "fonts", "tests", ".venv", "node_modules"}
 SUFFIXES = {".js", ".mjs", ".html", ".css"}
 
 # A quote (or `url(`) and then `/` and one of the roots an app serves (the first folder of an address in the lab: its library, pages, API and neighbours), or the root itself as
 # a whole attribute value. A route handed to Mission Control's api() (`"/robots"`) is the API's own, relative to its base, so it is not here.
-SERVED = "lib|web|api|control|workshop|watch|static"
+# the Workshop's pages (units, sensors, discover, drivers) and the viewer's page (config.json, rpc, recordings) have roots of their own to name; `/npm/` is not one: the vendored
+# bundles import each other by it and an import map keys it (libs/web/vendor/npm/README.md)
+SERVED = "lib|web|api|control|workshop|watch|static|units|sensors|discover|drivers|rpc|recordings|config\\.json"
 ABSOLUTE = re.compile(r"""(?:["'`]|url\(\s*["']?)/(?:%s)(?=[/"'`)?#]|\s|$)|(?:href|src|action|poster|content)\s*=\s*["']/["']""" % SERVED)
 LOCATION = re.compile(r"""["']Location["']\s*:\s*(?:f?["']/|\w+\s*\+\s*["']/)""")
 BLOCK = re.compile(r"/\*.*?\*/|<!--.*?-->", re.S)

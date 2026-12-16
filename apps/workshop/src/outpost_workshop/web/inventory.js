@@ -2,7 +2,8 @@
 import { api, badge, fail, h, link, shell, sensorHref, table, unitHref, put } from './common.js';
 
 const main = shell('Inventory');
-const FACETS = [['kind', 'Kind'], ['maker', 'Maker'], ['where', 'Where'], ['status', 'Status']];
+// each facet's own words for "no filter": a name made plural by an `s` reads wrong for 'where' and 'status'
+const FACETS = [['kind', 'Kind', 'all kinds'], ['maker', 'Maker', 'all makers'], ['where', 'Where', 'anywhere'], ['status', 'Status', 'any status']];
 const state = { q: '', kind: '', maker: '', where: '', status: '' };
 let seq = 0;
 
@@ -18,9 +19,9 @@ search.addEventListener('input', () => { state.q = search.value; load(); });
 for (const [k] of FACETS) selects[k].addEventListener('change', () => { state[k] = selects[k].value; load(); });
 
 function drawFacets(facets) {
-  for (const [k, text] of FACETS) {
+  for (const [k, , any] of FACETS) {
     const keep = state[k];
-    put(selects[k], h('option', { value: '' }, `all ${text.toLowerCase()}s`),
+    put(selects[k], h('option', { value: '' }, any),
       Object.entries(facets[k]).map(([v, n]) => h('option', { value: v, selected: v === keep }, `${v} (${n})`)));
   }
 }
@@ -43,7 +44,7 @@ async function load() {
   const mine = ++seq;
   const params = new URLSearchParams(Object.entries(state).filter(([, v]) => v));
   try {
-    const r = await api('/units' + (params.size ? '?' + params : ''));
+    const r = await api('units' + (params.size ? '?' + params : ''));
     if (mine !== seq) return;
     if (!selects.kind.options.length) drawFacets(r.facets);
     draw(r);

@@ -4,7 +4,6 @@ here is stored, and a page never recomputes any of it (ADR-0005)."""
 import copy
 import json
 import threading
-from importlib import metadata
 from pathlib import Path
 
 from . import desk, seam, sensorpage, units
@@ -14,8 +13,30 @@ CONTRACT = 1
 # RFC-0042 section 3.4: the eight onboarding stages. Only the first can be reached today: the rest need sessions, adapters and benches.
 STAGES = ("listed", "modelled", "sensitivity", "live baseline", "fitted", "confirmed", "settings", "in use")
 STATUS_BADGE = {"ok": "ok", "unsure": "warn", "broken": "error"}  # a unit's status as the shared status vocabulary (libs/web/status.js)
-DRIVER_GROUP = "outpost_sensor.drivers"
-OWN_DISTRIBUTION = "outpost-sensor"
+# One line for what each kind is, for the Sensors page. There is no description of a kind in code (libs/sensor's vocabulary.py has terms, not kinds), so these
+# are written from the profile's own words: libs/runfile/src/runfile/profile.py (the comments above SENSOR_KINDS: "the 8x8 depth grid and the camera stand-in",
+# "one distance (an ultrasonic), a colour, a 2D scan, an IMU, odometry, an image, a depth image", and the field lists) and docs/wip/SENSORS-VS-ROS.md (each kind
+# against the ROS message it follows). A kind added to SENSOR_KINDS and not here is shown with no line, and a test says so.
+KIND_MEANING = {
+    "tof8x8": "the duck's 8x8 grid of distances (a time-of-flight sensor), with the navigator's numbers for it",
+    "camera": "the camera stand-in the navigator sees: detections of objects in range, with their noise",
+    "range": "one distance, as an ultrasonic sensor gives it (follows ROS's Range message)",
+    "colour": "a colour reading",
+    "gyro": "a turn rate about its axes, in rad/s",
+    "imu": "an inertial unit: turn rate and acceleration, and orientation when it gives it (follows ROS's Imu message)",
+    "odometry": "where the robot has moved to from its wheels, in a frame, with the child frame it is the position of (follows ROS's Odometry message)",
+    "scan2d": "a 2D scan: a distance every angle step across an arc (follows ROS's LaserScan message)",
+    "image": "an image: width, height, horizontal field of view and its encoding (follows ROS's Image message)",
+    "depth_image": "an image whose pixels are distances, with a minimum range (the RealSense and the OAK give this)",
+}
+# where a person making a sensor page looks (the Workshop serves none of these): the repository's own files on GitHub and the docs site, whose anchor is the one
+# mkdocs makes for "3.2 The sensor page: `sensor.json`" (checked in the built site, 2026-12-16)
+REPO_URL = "https://github.com/chipi/robotics-lab/blob/main"
+NEW_MODEL_LINKS = [
+    {"label": "sensors/README.md: what a sensor page is and how it is added", "url": f"{REPO_URL}/sensors/README.md"},
+    {"label": "sensors/oak/sensor.json: a page to copy", "url": f"{REPO_URL}/sensors/oak/sensor.json"},
+    {"label": "RFC-0043 section 3.2: the sensor page", "url": "https://chipi.github.io/robotics-lab/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson"},
+]
 RECORDED_WHY = "a reader records a unit's streams to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
 SIMULATED_WHY = "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
 
@@ -232,8 +253,8 @@ class Workshop:
                 ident = d.get("identity") or {}
                 if serial and ident.get("serial") == serial:
                     sha = self._calibration_hash(p["name"])
-                    return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"/api/v1/readers/{p['name']}/rpc",
-                                                       "recordings": f"/api/v1/readers/{p['name']}/recordings", "device": d},
+                    return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"api/v1/readers/{p['name']}/rpc",
+                                                       "recordings": f"api/v1/readers/{p['name']}/recordings", "device": d},
                             "why": None, "stale": stale_check(record, ident, sha)}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
         if not serial:
@@ -270,15 +291,14 @@ class Workshop:
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
                     continue
                 offers.append({**base, "offer": "new_model", "agent": False,
-                               "summary": f"{ident.get('maker')} {ident.get('model')} is read by an installed driver and has no catalog page",
+                               "summary": f"{ident.get('maker')} {ident.get('model')} is read by the reader's driver and has no catalog page", "links": NEW_MODEL_LINKS,
                                "steps": ["Add sensors/<id>/sensor.json for this model (RFC-0043 section 3.2), each fact with a quote and a link to the maker's document.",
                                          f"Give it `driver` (the reader's driver) and `match.model` \"{ident.get('model')}\" so a device is recognised as it.",
                                          "Plug it in again: the Workshop will then offer the unit.",
                                          "Not built in this step: the Workshop drafts no page and calls no agent; the steps are the manual way (RFC-0046 section 3.5 describes the agent's)."]})
         if not offers:
-            installed = self._installed()
             how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS; then start the Workshop with --reader NAME=127.0.0.1:CONTROL/WS."
-            offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "installed": installed, "how": how,
+            offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "how": how,
                            "summary": "no reader sees a device" if probes else "no reader is configured"})
         return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
 
@@ -396,27 +416,29 @@ class Workshop:
             link.close()
 
     # ---- the kinds ----
-    def _installed(self) -> dict:
-        """The drivers the `outpost-sensor` distribution registers, from its entry points: names only. A driver's kinds are declared in its
-        class, and loading it would import outpost_sensor, which the Workshop does not do."""
-        try:
-            eps = [ep for ep in metadata.entry_points(group=DRIVER_GROUP)
-                   if (getattr(getattr(ep, "dist", None), "name", "") or "").lower().replace("_", "-") == OWN_DISTRIBUTION]
-        except Exception as e:  # a broken metadata folder is an environment fault, not an answer
-            return {"installed": None, "drivers": [], "why": f"the installed packages could not be read: {e}"}
-        if not eps:
-            return {"installed": False, "drivers": [], "why": f"the {OWN_DISTRIBUTION} distribution is not installed in the Workshop's environment (it need not be: a reader is a separate program)"}
-        return {"installed": True, "drivers": sorted(ep.name for ep in eps), "why": None}
-
     def _probes(self) -> list:
         return [seam.probe(name, addr) for name, addr in self.readers.items()]
 
     def drivers(self) -> dict:
         readers = self._probes()
-        return {"configured": bool(readers), "note": None if readers else "no reader configured (start the Workshop with --reader NAME=HOST:PORT)",
-                "readers": readers, "installed": self._installed()}
+        for p in readers:
+            p["drivers"], p["drivers_why"] = self._drivers_of(p)
+        return {"configured": bool(readers), "readers": readers,
+                "note": None if readers else "no reader configured: the drivers are the reader's, not the Workshop's; start a reader and name it with --reader NAME=HOST:PORT to see them"}
 
-    def _live(self, kind: str, probes: list, installed: dict) -> dict:
+    def _drivers_of(self, probe: dict):
+        """(the reader's own driver list, why not): the drivers are what the reader's environment registers, asked of it with `drivers.list` (a read), never read here."""
+        if not probe["reachable"]:
+            return None, probe["why"]
+        try:
+            listed = seam.ask(self.readers[probe["name"]], ("drivers.list",))["drivers.list"]
+        except seam.SeamError as e:
+            return None, f"this reader did not list its drivers ({e}); an older reader has no drivers.list"
+        if not isinstance(listed, list):
+            return None, f"this reader answered drivers.list with {listed!r}, not a list"
+        return listed, None
+
+    def _live(self, kind: str, probes: list) -> dict:
         giving = [p["name"] for p in probes if p["reachable"] and kind in p["kinds"]]
         if giving:
             return {"value": True, "why": f"reader {', '.join(giving)} offers a {kind} stream"}
@@ -426,8 +448,6 @@ class Workshop:
             why = "no configured reader answered"
         else:
             why = f"no configured reader offers a {kind} stream"
-        if installed["installed"]:
-            why += f"; the installed drivers ({', '.join(installed['drivers'])}) declare their kinds in code, which the Workshop does not import"
         return {"value": None, "why": f"unknown: {why}"}
 
     def _benched(self, kind: str) -> dict:
@@ -440,15 +460,14 @@ class Workshop:
         pages, problems = load_pages(self.sensors)
         rows = self._unit_rows(pages)
         probes = self._probes()
-        installed = self._installed()
         out = []
         for kind in sorted(sensorpage.SENSOR_KINDS):
             mine = [r for r in rows if kind in r["kinds"]]
             if owned and not mine:
                 continue
             out.append({
-                "kind": kind,
-                "maturity": {"live": self._live(kind, probes, installed), "recorded": {"value": False, "why": RECORDED_WHY},
+                "kind": kind, "meaning": KIND_MEANING.get(kind),
+                "maturity": {"live": self._live(kind, probes), "recorded": {"value": False, "why": RECORDED_WHY},
                              "simulated": {"value": False, "why": SIMULATED_WHY}, "benched": self._benched(kind)},
                 "models": [{"id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p)} for p in pages.values() if kind in kinds_of(p)],
                 "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine]})

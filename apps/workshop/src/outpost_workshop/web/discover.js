@@ -24,7 +24,7 @@ function newUnit(o) {
       if (!label.value.trim() || !place.value.trim()) throw new Error('give the unit a label and say where it is');
       if (kind.value === 'robot' && !port.value.trim()) throw new Error('a unit on a robot needs its port');
       const where = whereOf(kind.value, place.value.trim(), port.value.trim());
-      const r = await post('/units', { label: label.value.trim(), unit: { ...o.draft, where } });
+      const r = await post('units', { label: label.value.trim(), unit: { ...o.draft, where } });
       put(card, h('p', { id: 'accepted' }, badge('ok', 'added'), ' ', link(r.unit.label, unitHref(r.unit.label)), ' is in the inventory.'));
     } catch (e) { note.textContent = e.message; note.classList.add('error'); }
   });
@@ -54,19 +54,19 @@ function offer(o) {
       h('header', null, h('h2', null, 'A model the catalog lacks'), badge('warn', 'no page')),
       h('p', null, `${who(o.device)} (reader ${o.reader}). ${o.summary}.`),
       h('p', { class: 'why' }, 'The Workshop does not draft the page yet and calls no agent; these are the steps by hand.'),
-      h('ol', null, o.steps.map((s) => h('li', null, s))));
+      h('ol', null, o.steps.map((s) => h('li', null, s))),
+      h('ul', { class: 'links', 'data-new-model-links': '' }, o.links.map((l) => h('li', null, link(l.label, l.url, true)))));
   }
   return h('section', { class: 'card', 'data-offer': 'nothing' },
     h('header', null, h('h2', null, 'Nothing seen'), badge('neutral', o.summary)),
     o.readers.map((r) => h('p', { class: r.reachable ? 'muted' : 'error' }, `Reader ${r.name} (${r.address}): ${r.reachable ? 'reachable, no device' : r.why}`)),
-    h('p', null, 'The Workshop does not look at USB itself: a reader that has the device does. ',
-      o.installed.installed ? `Drivers installed here: ${o.installed.drivers.join(', ')}.` : o.installed.why),
+    h('p', null, 'The Workshop does not look at USB itself: a reader that has the device does. The drivers are the reader\'s own (the Drivers page lists them).'),
     h('p', null, o.how));
 }
 
 async function load() {
   try {
-    const r = await api('/discover');
+    const r = await api('discover');
     put(main, h('header', { class: 'toolbar' }, h('h1', null, 'Discover'), h('button', { class: 'ui-btn', type: 'button', id: 'rescan' }, 'Look again')), r.offers.map(offer));
     document.getElementById('rescan').addEventListener('click', load);
   } catch (e) { fail(main, e); }

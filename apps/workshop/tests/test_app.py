@@ -51,8 +51,9 @@ class FakeReader(socketserver.ThreadingTCPServer):
                     req = json.loads(line)
                     result = {"hello": {"protocol": "outpost-sensor", "contract": 1, "version": "0.1.0"},
                               "devices.list": [{"identity": {"maker": "Fake", "model": "Fake cam", "serial": "F1", "firmware": "1"}, "link": {}, "name": "cam", "ws_port": 9}],
-                              "streams.list": {"offered": [{"name": k, "kind": k, "width": 1, "height": 1, "fps": 1, "encoding": "x"} for k in kinds], "active": []}}[req["method"]]
-                    h.wfile.write(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": result}).encode() + b"\n")
+                              "streams.list": {"offered": [{"name": k, "kind": k, "width": 1, "height": 1, "fps": 1, "encoding": "x"} for k in kinds], "active": []}}.get(req["method"])
+                    reply = {"result": result} if result is not None else {"error": {"code": -32601, "message": f"no method {req['method']!r}"}}  # an older reader
+                    h.wfile.write(json.dumps({"jsonrpc": "2.0", "id": req["id"], **reply}).encode() + b"\n")
         super().__init__(("127.0.0.1", 0), H)
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
 
@@ -254,6 +255,15 @@ class Kinds(Base):
         self.assertIs(by["range"]["value"], True)
         self.assertIs(by["gyro"]["value"], False)
 
+    def test_every_kind_has_its_one_line_meaning_and_the_api_gives_it(self):
+        from outpost_workshop import sensorpage
+
+        self.assertEqual(set(api.KIND_MEANING), sensorpage.SENSOR_KINDS)
+        by = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        for kind, k in by.items():
+            self.assertTrue(k["meaning"] and "\n" not in k["meaning"], kind)
+        self.assertNotIn("installed drivers", json.dumps(by))
+
     def test_live_is_true_for_a_kind_a_reader_offers(self):
         reader = FakeReader(("depth_image",))
         self.addCleanup(reader.server_close)
@@ -271,7 +281,8 @@ class Drivers(Base):
         body = self.j("/api/v1/drivers")[1]
         self.assertEqual((body["configured"], body["readers"]), (False, []))
         self.assertIn("no reader configured", body["note"])
-        self.assertIn("installed", body["installed"])
+        self.assertNotIn("installed", body)  # the Workshop looks at none of its own environment: the drivers are each reader's
+        self.assertIn("the drivers are the reader's", body["note"])
 
     def test_a_reader_is_asked_hello_and_devices(self):
         reader = FakeReader()
@@ -281,6 +292,8 @@ class Drivers(Base):
         (r,) = self.j("/api/v1/drivers")[1]["readers"]
         self.assertEqual((r["name"], r["reachable"], r["hello"]["contract"], r["kinds"]), ("desk", True, 1, ["depth_image"]))
         self.assertEqual(r["devices"][0]["identity"]["serial"], "F1")
+        self.assertIsNone(r["drivers"])  # this fake reader has no drivers.list: an older reader, said so and not guessed at
+        self.assertIn("did not list its drivers", r["drivers_why"])
 
     def test_a_reader_that_is_down_is_listed_unreachable_with_the_reason(self):
         reader = FakeReader()
@@ -369,7 +382,7 @@ class Rules(Base):
             status, headers, body = self.get(path)
             self.assertEqual(status, 200, path)
             self.assertIn(needle, body)
-            self.assertIn(b'href="/lib/tokens.css"', body)
+            self.assertIn(b'href="lib/tokens.css"', body)
         for path in ("/web/common.js", "/web/style.css", "/lib/tokens.css", "/lib/ui.css", "/lib/status.js", "/lib/brand.js", "/lib/fonts/fonts.css"):
             self.assertEqual(self.get(path)[0], 200, path)
 

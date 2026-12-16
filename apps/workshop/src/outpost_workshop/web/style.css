@@ -69,3 +69,12 @@ ol { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
 .more > summary { font-size: var(--fs-2); }
 .more dl.facts { font-size: var(--fs-2); margin-top: var(--sp-1); }
 #numbers td[data-k] { font-family: var(--font-mono); font-size: var(--fs-2); }
+
+/* a phone: the numbers table is six small cards, the number's name over its live and held values side by side and its difference and verdict under them */
+@media (max-width: 700px) {
+  #numbers tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+  #numbers td { display: block; padding: 0; }
+  #numbers td[data-label="Number"] { grid-column: 1 / -1; font-weight: 500; }
+  #numbers td[data-label="Number"]::before { content: none; }
+}
+ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }

@@ -1,10 +1,11 @@
 // What every Workshop page shares: the top bar (libs/web's brand.js), the theme switch, the one fetch of the API and the few element
 // builders. A page draws what the API returned (ADR-0005): nothing here computes a status, a stage or a filter.
-import { mountTopBar } from '/lib/brand.js';
-import { glyph, label } from '/lib/status.js';
+import { mountTopBar } from '../lib/brand.js';
+import { glyph, label } from '../lib/status.js';
 
+// an API path has no leading slash: it is appended to `api/v1/`, which is relative to the page's <base>
 export async function api(path) {
-  const r = await fetch('/api/v1' + path);
+  const r = await fetch('api/v1/' + path);
   const body = await r.json();
   if (!r.ok) throw new Error(`${body.error.code}: ${body.error.message}`);
   return body;
@@ -12,7 +13,7 @@ export async function api(path) {
 
 // the Workshop's few writes (a unit, a preset): a POST of JSON, answered as the API answers
 export async function post(path, body) {
-  const r = await fetch('/api/v1' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch('api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const out = await r.json();
   if (!r.ok) throw new Error(`${out.error.code}: ${out.error.message}`);
   return out;
@@ -31,11 +32,15 @@ export function badge(status, word) {
   return h('span', { class: 'ui-badge', 'data-status': status }, h('span', { class: 'ui-glyph', 'aria-hidden': 'true' }, glyph(status)), word ?? label(status));
 }
 
-export const link = (text, href, external = false) => h('a', { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, text);
-export const unitHref = (label) => '/units/' + encodeURIComponent(label);
-export const sensorHref = (id) => '/sensors/' + encodeURIComponent(id);
+// an external link is an https:// one (a sensor page is validated so, a reader's own words are not): anything else is shown as text, never as a link that could run
+export const link = (text, href, external = false) => (external && !/^https:\/\/[^\s/?#]/.test(href) ? h('span', { class: 'why' }, text, ' (not a link)')
+  : h('a', { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, text));
+export const unitHref = (label) => 'units/' + encodeURIComponent(label);
+export const sensorHref = (id) => 'sensors/' + encodeURIComponent(id);
 
-const NAV = [['Inventory', '/'], ['Sensors', '/sensors'], ['Discover', '/discover'], ['Drivers', '/drivers']];
+// every address in the Workshop is relative to the page's <base> (the Workshop's root: `./` on a page at one level, `../` on /units/x and /sensors/x), so it can be
+// mounted under a prefix; a module's own imports are relative to the module
+const NAV = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers']];
 
 export function shell(current) {
   const theme = h('button', { class: 'ui-btn', type: 'button', 'aria-label': 'Switch between light and dark' });

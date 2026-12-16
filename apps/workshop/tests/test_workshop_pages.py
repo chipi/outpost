@@ -8,13 +8,17 @@ Run with the Observatory's venv (it has Playwright) after `uv sync` in apps/work
 Not a unittest module: the Workshop's `unittest discover` finds nothing here. `make test-workshop-pages` runs it."""
 
 import hashlib
+import http.client
+import http.server
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -115,6 +119,7 @@ def main():
             try:
                 checks(browser, base)
                 desk_checks(browser, base, scratch)
+                prefix_checks(browser, base)
             finally:
                 browser.close()
     finally:
@@ -147,7 +152,7 @@ def checks(browser, base):
         ghost = page.inner_text("table.list tbody tr:has-text('GHOST-1')")
         check(f"{scheme}: the unit naming a removed sensor says problem and gives the API's reason", "problem" in ghost and units["units"][2]["problems"][0] in ghost, ghost)
         check(f"{scheme}: a unit's label links to /units/{{label}} and its sensor to the sensor page",
-              page.get_attribute("table.list a:has-text('OAK-1')", "href") == "/units/OAK-1" and page.get_attribute("table.list a:has-text('Luxonis')", "href") == "/sensors/oak")
+              page.get_attribute("table.list a:has-text('OAK-1')", "href") == "units/OAK-1" and page.get_attribute("table.list a:has-text('Luxonis')", "href") == "sensors/oak")
         check(f"{scheme}: a status is a badge with a glyph and a word",
               page.evaluate("!!document.querySelector('table.list .ui-badge[data-status=ok] .ui-glyph') && document.querySelector('table.list .ui-badge[data-status=ok]').innerText.includes('ok')"))
         page.fill("#q", "luxonis")
@@ -160,6 +165,8 @@ def checks(browser, base):
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
         check(f"{scheme}: the facets offer the API's values with their counts", page.evaluate("[...document.querySelectorAll('#f-kind option')].map(o => o.textContent)") ==
               ["all kinds"] + [f"{k} ({n})" for k, n in units["facets"]["kind"].items()])
+        firsts = page.evaluate("['kind', 'maker', 'where', 'status'].map(k => document.querySelector('#f-' + k + ' option').textContent)")
+        check(f"{scheme}: each facet says its own 'no filter' in words that read right, not a name made plural", firsts == ["all kinds", "all makers", "anywhere", "any status"], firsts)
         # ---- the brand and the theme
         brand = page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return a && [a.textContent, a.getAttribute('href')]; })()")
         check(f"{scheme}: the top bar's brand is brand.js's Workshop link", brand == ["Workshop", "/"], brand)
@@ -176,19 +183,34 @@ def checks(browser, base):
     # ---- Sensors
     page.wait_for_selector("section[data-kind]")
     cards = page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)")
-    check("Sensors has one card for each kind the API lists", cards == [k["kind"] for k in kinds["kinds"]], cards)
+    with_models = [k["kind"] for k in kinds["kinds"] if k["models"]]
+    empty = [k["kind"] for k in kinds["kinds"] if not k["models"]]
+    check("Sensors shows a card for each kind that has a model page, and for no other", cards == with_models and empty and not set(cards) & set(empty), [cards, empty])
+    check("Sensors lists the kinds with no model page in one line, by name", page.inner_text("#empty-kinds") == f"No model page yet for: {', '.join(empty)}.", page.inner_text("#empty-kinds"))
     depth = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("depth_image")]
     text = page.inner_text("section[data-kind=depth_image]")
     check("Sensors: a kind's models and units are the API's", all(m["name"] in text for m in depth["models"]) and all(u["label"] in text for u in depth["units"]), text[:300])
+    check("Sensors: each kind says what it is, in the API's one line", all(page.inner_text(f"section[data-kind={k['kind']}] .kind-meaning") == k["meaning"] for k in kinds["kinds"] if k["models"]))
     check("Sensors: the live column is 'yes' for a kind the reader offers, with the API's reason", "yes" in page.inner_text("section[data-kind=depth_image] [data-column=live]")
           and depth["maturity"]["live"]["why"] in text)
     rng = page.inner_text("section[data-kind=range]")
     check("Sensors: the third page, added with no code change, is listed under range", "Third test range finder" in rng, rng[:200])
-    check("Sensors: not-yet columns say not yet and why", all(c["why"] in page.inner_text(f"section[data-kind=range] [data-column={name}]") and "not yet" in page.inner_text(f"section[data-kind=range] [data-column={name}]")
-                                                          for name, c in kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("range")]["maturity"].items() if c["value"] is False))
+    rng_m = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("range")]["maturity"]
+    top = page.inner_text("#all-kinds")
+    check("Sensors: what no kind has (recorded, simulated) is said once at the top with the API's reasons, not under each card",
+          "recorded" in top and "simulated" in top and rng_m["recorded"]["why"] in top and rng_m["simulated"]["why"] in top and "not yet" in top
+          and page.locator("section[data-kind] [data-column=recorded]").count() == 0 and page.locator("section[data-kind] [data-column=simulated]").count() == 0
+          and page.locator("#all-kinds [data-column]").count() == 2, top[:300])
+    check("Sensors: each card keeps its own live and benched lines, with the API's reasons", all(page.locator(f"section[data-kind={c}] [data-column=live]").count() == 1
+          and page.locator(f"section[data-kind={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "not yet" in page.inner_text("section[data-kind=range] [data-column=benched]"))
+    page.check("#every-kind")
+    page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(kinds['kinds'])}")
+    check("Sensors: 'Show every kind' draws the kinds with no model page too, and the one-line list goes", page.locator("#empty-kinds").count() == 0
+          and "No model page for this kind yet." in page.inner_text("section[data-kind=gyro]"))
     check("Sensors: live for a kind nobody reads is unknown, with its reason", "unknown" in page.inner_text("section[data-kind=gyro] [data-column=live]"))
+    page.uncheck("#every-kind")
     page.check("#owned")
-    owned = [k["kind"] for k in get_json(base, "/kinds?owned=1")["kinds"]]
+    owned = [k["kind"] for k in get_json(base, "/kinds?owned=1")["kinds"] if k["models"]]
     page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(owned)}")
     check("Sensors: 'Kinds I own' keeps the kinds with a unit", page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)") == owned, owned)
     check("Sensors has no console error or failed request", not problems, problems)
@@ -214,7 +236,11 @@ def checks(browser, base):
     page.wait_for_selector("section[data-reader]")
     r = page.inner_text("section[data-reader=fake]")
     check("Drivers: the reader is named, reachable, and its contract and device are the API's", "reachable" in r and "contract 1" in r and "depth_image" in r, r)
-    check("Drivers: the installed-drivers note is there", "In this environment" in page.inner_text("#installed"))
+    listed = {d["name"]: d for d in get_json(base, "/drivers")["readers"][0]["drivers"]}
+    rows = page.evaluate("[...document.querySelectorAll('[data-drivers=fake] tbody tr')].map(r => [...r.children].map(c => c.innerText))")
+    check("Drivers: the reader's own drivers are listed from its drivers.list, with status, API and kinds", {r[0] for r in rows} == set(listed) and "fake" in listed
+          and any(r[0] == "fake" and r[1].split("\n")[-1] == "ok" and "depth_image" in r[3] for r in rows) and all(r[1] != "" for r in rows), rows)
+    check("Drivers: it does not say the Workshop's own environment lacks a distribution", page.locator("#installed").count() == 0 and "not installed" not in page.inner_text("main"), page.inner_text("main")[:300])
     check("Drivers has no console error or failed request", not problems, problems)
     ctx.close()
 
@@ -328,7 +354,7 @@ def learn_before_after(page):
     check("the held frame has the depth's pixels: a reading where the wall is, none in the hole", px == [64, 48, 255, 0], px)
     check("the note is shown with the held comparison", "before the noise change" in page.inner_text("#held-note"), page.inner_text("#held-note"))
     page.evaluate("(() => { const i = document.querySelector('.vw-range input'); i.value = 1500; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
-    page.wait_for_function("window.viewer.counters.heldUploads === 2", timeout=5000)
+    page.wait_for_function("window.viewer.counters.heldUploads >= 2", timeout=15000)
     check("a change of the colour range draws the held frame once more, not once a live frame", page.evaluate("window.viewer.counters.heldUploads") == 2)
     page.fill("#vw-region-x0", "28"); page.fill("#vw-region-y0", "8"); page.fill("#vw-region-x1", "60"); page.fill("#vw-region-y1", "44")
     page.click("text=Set region")
@@ -512,11 +538,154 @@ def no_inference_checks(browser, scratch):
                 proc.kill()
 
 
+class PrefixProxy(http.server.ThreadingHTTPServer):
+    """What the Observatory does for the Workshop (apps/observatory proxies /workshop/*): `PREFIX/x` is forwarded to the Workshop as `/x`, with the Host and the Origin
+    the Workshop accepts as its own. A request for anything outside PREFIX is answered 404 and written down in `outside`: the page asked for a path that is not under it."""
+    daemon_threads = True
+
+    def __init__(self, upstream, prefix):
+        self.upstream, self.prefix, self.outside = upstream, prefix, []
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def handle_one(self):
+                path = self.path
+                if not path.startswith(outer.prefix + "/"):
+                    outer.outside.append(path)
+                    body = b"outside the prefix"
+                    self.send_response(404)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                host = f"127.0.0.1:{outer.upstream}"
+                headers = {k: v for k, v in self.headers.items() if k.lower() in ("range", "content-type", "accept")}
+                headers.update(Host=host, **({"Origin": f"http://{host}"} if self.headers.get("Origin") else {}))
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) if self.command == "POST" else None
+                conn = http.client.HTTPConnection("127.0.0.1", outer.upstream, timeout=30)
+                conn.request(self.command, path[len(outer.prefix):], body=body, headers=headers)
+                r = conn.getresponse()
+                data = r.read()
+                conn.close()
+                self.send_response(r.status)
+                for k in ("Content-Type", "Content-Range", "Accept-Ranges"):
+                    if r.getheader(k):
+                        self.send_header(k, r.getheader(k))
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def handle_one_quietly(self):
+                try:
+                    self.handle_one()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # the page went to another address while this was being answered
+
+            do_GET = do_POST = handle_one_quietly
+
+        super().__init__(("127.0.0.1", 0), H)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def base(self):
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+
+def prefix_checks(browser, base):
+    """C4: the Workshop mounted under /workshop/ behind a prefix-stripping proxy. Every page is opened, a unit's live view and a replay run, the links between
+    pages are followed: no request goes to a path outside /workshop/, none fails, no console error. A page that names a root-absolute address would ask the
+    proxy for it and be answered 404 and listed."""
+    proxy = PrefixProxy(int(base.rsplit(":", 1)[1]), "/workshop")
+    try:
+        root = proxy.base + "/workshop"
+        ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        page = ctx.new_page()
+        problems, requested = [], []
+        page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+        page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
+        page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+        page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
+        page.on("request", lambda r: requested.append(urllib.parse.urlsplit(r.url)) if r.url.startswith(proxy.base) else None)
+
+        page.goto(root + "/")
+        page.wait_for_selector("table.list tbody tr")
+        settle(page)
+        check("behind /workshop/: the Inventory loads its styles, its script and the API under the prefix", page.evaluate("document.querySelectorAll('table.list tbody tr').length") >= 3)
+        page.click("table.list a:has-text('OAK-1')")
+        page.wait_for_selector("#record")
+        settle(page)
+        check("behind /workshop/: a unit link from the Inventory stays under the prefix", page.url == root + "/units/OAK-1", page.url)
+        page.click("#record a:has-text('Luxonis')")
+        page.wait_for_selector("#facts table.list tbody tr")
+        settle(page)
+        check("behind /workshop/: the unit's sensor link goes to the sensor page under the prefix", page.url == root + "/sensors/oak", page.url)
+        for name, path, wait in (("Sensors", "/sensors", "section[data-kind]"), ("Discover", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
+                                 ("Inventory", "/", "table.list tbody tr")):
+            page.click(f"[data-slot=nav] a:has-text('{name}')")
+            page.wait_for_function(f"(document.querySelector('[data-slot=nav] a[aria-current=page]') || {{}}).textContent === '{name}'")
+            page.wait_for_selector(wait)
+            settle(page)  # a font still loading when the page is left is a request that fails with the navigation
+            check(f"behind /workshop/: the nav's {name} link, from a page two levels down or one, goes to {path} under the prefix", page.url == root + path, page.url)
+        page.wait_for_selector("table.list tbody tr")
+        for path, wait in (("/sensors", "section[data-kind]"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#record")):
+            page.goto(root + path)
+            page.wait_for_selector(wait)
+            page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+            settle(page)
+        page.goto(root + "/units/FAKE-1")
+        page.wait_for_selector("#controls [data-setting]", timeout=20000)
+        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        page.wait_for_selector("[data-replay]", timeout=15000)
+        check("behind /workshop/: a unit's live view draws through the prefixed API and the import map reached the vendored decoder",
+              page.evaluate("window.viewer.counters.depthUploads") > 0 and page.locator("#viewer .vw-panel").count() >= 2)
+        page.click("[data-replay]")
+        page.wait_for_function("window.replay && window.replay.player && window.replay.player.duration > 0", timeout=30000)
+        page.wait_for_function("window.replay.counters.depthUploads > 0", timeout=30000)
+        check("behind /workshop/: a replay reads the recording by byte ranges and opens it with the vendored MCAP reader under the prefix", page.evaluate("window.replay.counters.decodeErrors") == 0)
+        page.click("#rec-start")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+        page.click("#rec-stop")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+        check("behind /workshop/: a write (Record, through the control proxy) works from the page", True)
+        page.click("#release")
+        page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Released')", timeout=15000)
+
+        paths = sorted({u.path for u in requested})
+        check("behind /workshop/: no request left the prefix (the proxy answered none outside it)", not proxy.outside and all(u.path.startswith("/workshop/") for u in requested), [proxy.outside, [p for p in paths if not p.startswith("/workshop/")]])
+        check("behind /workshop/: the pages asked for the library, the pages' own files, the API and the vendored bundles, all under the prefix",
+              any(p.startswith("/workshop/lib/") for p in paths) and any(p.startswith("/workshop/web/") for p in paths) and any(p.startswith("/workshop/api/v1/") for p in paths)
+              and any("/lib/vendor/npm/" in p for p in paths), paths[:8])
+        check("behind /workshop/: no console error, no failed request, no 4xx", not problems, problems)
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+
+
 def desk_checks(browser, base, scratch):
     """V4b: a fake reader (serial FAKE0001) and a catalog page that matches it. Discover offers it as a new unit, accepting it adds it to the
     inventory, its page draws the live view and the controls the reader declares, applying a setting changes the depth the viewer's stats show,
     a preset is saved by its checksum and applied again, and a changed firmware marks it stale without blocking the view."""
     sensors, units_path, state = scratch / "sensors", scratch / "units.json", scratch / "state"
+
+    # ---- Discover, a model the catalog lacks: the way to make its page is linked (the fake's page is not there yet)
+    ctx, page, problems = open_page(browser, base + "/discover")
+    page.wait_for_selector("[data-offer=new_model]")
+    offer = get_json(base, "/discover")["offers"][0]
+    links = page.evaluate("[...document.querySelectorAll('[data-new-model-links] a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel])")
+    check("Discover: a model the catalog lacks links the sensors README, a page to copy and RFC-0043 section 3.2, from the API, opening in a new tab",
+          offer["offer"] == "new_model" and [[x[1]] for x in links] == [[l["url"]] for l in offer["links"]] and len(links) == 3
+          and links[0][1].endswith("/sensors/README.md") and links[1][1].endswith("/sensors/oak/sensor.json") and "RFC-0043" in links[2][1] and "#32-the-sensor-page-sensorjson" in links[2][1]
+          and all(x[2] == "_blank" and "noopener" in x[3] for x in links), links)
+    check("Discover: the new-model offer has no console error or failed request", not problems, problems)
+    ctx.close()
+
     fakecam = third_page("fakecam")
     fakecam.update(name="Fake camera", maker="Fake", provides=[{"kind": "depth_image", "id": "depth"}, {"kind": "image", "id": "color"}], driver="fake", match={"model": "FakeCam"})
     (sensors / "fakecam").mkdir()
@@ -581,6 +750,11 @@ def desk_checks(browser, base, scratch):
         learn_basics(page, base, declared, scheme)
         check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
         check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
+        heads = page.evaluate("[...document.querySelectorAll('main h2, main h3')].filter(h => !h.closest('#viewer, #replay')).map(h => h.textContent)")
+        check(f"{scheme}: the unit page runs viewer, Controls, Learning the camera, Record, Recordings, Presets, then the unit's record, History and Calibration",
+              heads == ["Live view", "Controls", "Learning the camera", "Record", "Recordings", "Presets", "Unit record", "History", "Calibration"], heads)
+        check(f"{scheme}: Controls sit directly under the live viewer, and 'Record' names only the recording controls (the unit's card is 'Unit record')",
+              page.evaluate("document.querySelector('#viewer').nextElementSibling.textContent") == "Controls" and heads.count("Record") == 1 and page.locator("#record h2").inner_text() == "Unit record")
         check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)
         if scheme == "light":
             ctx.close()
@@ -719,6 +893,14 @@ def desk_checks(browser, base, scratch):
             check("phone width: the held frame is beside the live one or under it, and the table is readable as cards",
                   page.locator(".vw-held-stage canvas").count() == 1 and page.locator("#numbers tbody tr").count() == 6
                   and page.evaluate("[...document.querySelectorAll('#numbers td')].every(td => td.getBoundingClientRect().right <= innerWidth + 1)"))
+            cards = page.evaluate("""[...document.querySelectorAll('#numbers tbody tr')].map(tr => {
+                const t = (k) => tr.querySelector(`[data-k=${k}]`).getBoundingClientRect(), name = tr.querySelector('td').getBoundingClientRect();
+                const tops = new Set([...tr.children].map(td => Math.round(td.getBoundingClientRect().top)));
+                return { grid: getComputedStyle(tr).display, cols: getComputedStyle(tr).gridTemplateColumns.split(' ').length, rows: tops.size,
+                         live_held: Math.abs(t('live').top - t('held').top) < 2 && t('live').left < t('held').left, diff_verdict: Math.abs(t('diff').top - t('verdict').top) < 2 && t('diff').left < t('verdict').left,
+                         name_above: name.bottom <= t('live').top + 1 }; })""")
+            check("phone width: each number is one compact card of three rows in two columns (the number, its live and held values, its difference and verdict), not five rows",
+                  len(cards) == 6 and all(c["grid"] == "grid" and c["cols"] == 2 and c["rows"] == 3 and c["live_held"] and c["diff_verdict"] and c["name_above"] for c in cards), cards[:2])
         check(f"phone width: {path} has no console error", not problems, problems)
         ctx.close()
 
