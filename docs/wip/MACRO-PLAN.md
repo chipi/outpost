@@ -145,6 +145,12 @@ path: the test runs are missions and courses, never a second way to run.
 shown together in the Observatory. Running the same pass twice gives the same outcomes within the
 seeds' spread.
 
+**Minimum scope (operator, 2026-12-16; RFC-0045 Amendment 1):** what phase E's step 0 needs and
+no more: the dataset file and loader, the tag hook, a private host service per arm, `pass run`,
+`pass compare`. The gate above is met in two stages: the minimum, then the reference passes on a
+quiet machine, the LEGO door-gap goal items, and the MCP server, `--json` and the Observatory's
+tag filter.
+
 ### Phase E. RFC-0044: the values
 
 1. **Step 0, the reference pass:** the agreed dataset for each robot, on today's profiles: the
@@ -207,7 +213,7 @@ it touches: step 1 after Gate C, steps 2 to 6 after B2, each released by the ope
 | C | the advisor's review of all of phase C, 2026-12-15 | applied: 2cfc5740, d883ea79, e32fc6de, fefbaeb2, 1db17a8d, 4ab44129, c4d4f832, 6a42925e, a2dbf1ae; CI green on 895502e5 | |
 | C | Gate C | the machine's part passed 2026-12-15 (b9f295aa): every gate on one HEAD, C1 for the three robots, the LEGO goal set and the duck's challenges 1 and 4 the same before and after, the operator's host service untouched. Open: the operator's one goal per robot by hand from Mission Control's page | CORE-PATH-PLAN.md "Gate C: the runs" |
 | B2 | the commands that survive | built and switched over, 2026-12-16: merged 921c4c43, CI `VERDICT GREEN — success 7`; on the branch `ci-fast`, `check-boundaries` (the names guard with no B2 entry left), `docs-validate`, and `test-core-path` for nxt-shooterbot/mujoco, ev3-base/mujoco and duck/pollen, all EXIT 0 (the implementer's runs); `make ci`'s Docker targets ran in CI only. Switch-over: venvs synced, the host service restarted, the three robots brought up under the new names, 921c4c43 deployed (`DEPLOY PASS`, all four robots online), the nightly unit reloaded, not run by hand. Gate C's by-hand goals are still the operator's | B2-PLAN.md |
-| D | the test runs | next; Gate B2 passed. Its scope is being reassessed against the code (what C and B2 already built, what phase E's step 0 needs) before it is built | RFC-0045 |
+| D | the test runs | minimum scope decided 2026-12-16 (RFC-0045 Amendment 1): challenge items only (the LEGO door-gap goal items later), a private host service per arm, `pass run` and `pass compare`, bands stated beforehand and the load recorded, no MCP, JSON, resume or Observatory column yet. Steps: dataset and loader, tag hook, private service, `pass run`, `pass compare` (not yet built) | RFC-0045 |
 | E | step 0 and steps 1 to 7 | waits for gate D (and A5) | RFC-0044-PLAN.md |
 | F | later consolidations | unscheduled | |
 | W | the Workshop MVP (new code only), parallel to B2, D and E | in progress (the Computer vision session) | WORKSHOP-BUILD-PLAN.md, VIEWER-PLATFORM-PLAN.md |

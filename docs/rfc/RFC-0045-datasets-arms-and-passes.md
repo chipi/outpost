@@ -377,3 +377,56 @@ referee over their APIs; it does not import the host library to bring anything u
   - the spawn pose in place of the dock.
 - **Superseded:** F1. The runner no longer assembles anything: the host service brings robots up
   and places them. F3 (Mission Control out) still holds.
+
+## Amendment 1 (2026-12-16): the minimum phase D
+
+The operator, 2026-12-16, after the planner's reassessment of phase D against main at c53cf227
+and what phase E's step 0 (the reference pass) needs. Sections 1 to 8 stand; this amendment
+narrows what is built first and records four decisions. Where it differs from section 4 or 5,
+the amendment is the plan for this build.
+
+**Built already** (checked against the code on 2026-12-16):
+
+- The duck's challenge course with `result.json`, a summary and the `no_verdict` rows
+  (`libs/runner/src/outpost_runner/challenge.py`); the LEGO robots run it by scene content (W6).
+- Bring-up and placement through the host service (`hostsession.py`), no host file.
+- Every run records its `build`, `evaluator_profile` and `evaluator_scene` checksum
+  (`remote.py`).
+
+**Missing** (the minimum phase D builds these): the dataset file and its loader; a tag hook on
+the course (`one()` passed no `run=` to `Remote`, so no run carried a `goal_run`); `pass run`;
+`pass compare`.
+
+**Found while reassessing:** the host service runs its own checkout's code (`REPO` in
+`libs/simhost/src/outpost_host/drivers.py` is taken from the module's own path), so an arm in a
+worktree needs its own host service. Decision 2 follows from that.
+
+**The four decisions:**
+
+1. The first dataset's LEGO items are challenge items (challenges 1 and 4, then 2, 3 and 5)
+   through the existing course. Door-gap goal items come second.
+2. A pass runs on a private host service per arm, started by `pass run` from the arm's checkout
+   on a free port, with its own installation file and scratch folder. The operator's service on
+   127.0.0.1:8050 is never used, and `pass run` takes the arm's robots down before it stops the
+   service.
+3. "Shown together" is, for now, `pass.json` listing its runs, each with its tag. An additive
+   Observatory tag column and a `?tag=` filter come after the first reference pass.
+4. "The same outcomes twice" means within a band stated beforehand for each item (the difference
+   in the passed count of its seeds), not exact equality. Seeds with a thin margin are named in
+   the dataset (the NXT's challenge 4 seeds 4 and 5 pass by about 7 mm), the load is recorded at
+   the start and at each item, and a pass is refused above the load limit, as the nightly is.
+
+**What the minimum builds, in order:** the dataset file, loader and validator, with
+`datasets/profile-check.json` (1); the tag hook (2); the private host service (3);
+`outpost-runner pass run` (4); `outpost-runner pass compare` (5).
+
+**What stays with the course:** a pass runs each challenge item as `outpost-runner challenge` in
+a child process of the runner that runs the pass, with `OUTPOST_INSTALLATION` set to the private
+installation. The course and the evaluator are therefore the same code on both arms; the arm is
+the host service, the registrations (the navigator's command, the profile, the models) and the
+simulators it names. `pass.json` records both checkouts.
+
+**Deferred, not built:** `--profile-version` through the referee and the course; `pass mcp`;
+`--json` and `PASSES.md`; `--resume`; an Observatory pass page; frozen-scene copies; `pass check`,
+`status` and `list`; goal items (the LEGO door-gap items, step 3 of section 5); and the two
+reference passes (a quiet machine is needed for them).
