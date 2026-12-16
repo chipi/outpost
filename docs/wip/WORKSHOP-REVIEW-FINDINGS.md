@@ -74,32 +74,69 @@ date)`, `decided (operator, date)`.
 
 ## D. Documents
 
+All of D is `fixed 368e8f8c` unless a note says more. The documents say what is built and what is
+not; none of this changes code. Nothing has run on a real camera, and Lichtblick was never opened
+against the reader or a recording; every "Built" line says so.
+
 - D1 (R1-1): ADR-0042, RFC-0042, RFC-0043, PRD-007 say nothing is built; RFC-0046 says "not
-  merged"; the build plan says "nothing built". `open`
-- D2 (R1-2): the waiting list says "on main" for rows whose "done when" is not met. `open`
-- D3 (R1-3): seam 7 (the navigator's face) is not built and not in any not-built list; the
-  plan's step 4 needs a mapping from `DetectionSet`. `open`
+  merged"; the build plan says "nothing built". `fixed 368e8f8c`: a "Built" line or section in each
+  (and in WORKSHOP-PLAN and WORKSHOP-FROM-THE-VIEWERS, which said the same).
+- D2 (R1-2): the waiting list says "on main" for rows whose "done when" is not met.
+  `fixed 368e8f8c`: the build plan has a per-step table (code merged, gated, done when met: none
+  yet); the waiting list says "merged, not done" and why, puts `outpost-sensor check --device oak`
+  before `serve`, names the stale result and "Re-record from the device", the OAK's stereo
+  settings, `uv sync --frozen --extra oak`, `--state` and `--recordings`; "Decided by you" records
+  C5, C4 and the A4 note.
+- D3 (R1-3): seam 7 (the navigator's face) is not built and not in any not-built list; the plan's
+  step 4 needs a mapping from `DetectionSet`. `fixed 368e8f8c` for the documents (ADR-0042's Built
+  line, the platform plan's step 4 item 2, RFC-0033's note under the register). **Needs the code
+  pass:** `libs/sensor/CONTRACT.md` must list the face as not built (`CAMERA_CONTRACT`,
+  `camera.info`, `camera.detect`). The mapping is more than a rename: box fractions and
+  `distance_m` become a robot-relative `x, y, radius, z0, z1, range_m`, which needs the camera's
+  field of view and mount from the profile.
 - D4 (R1-5): ADR-0042 decision 11 against the boundary table; no FORBIDDEN_MODULES row; no
-  `check_test_stacks` row. `open`
+  `check_test_stacks` row. `fixed 368e8f8c`: ADR-0042 Correction 11. Checked:
+  `scripts/check_boundaries.py` gives `outpost_sensor` and `outpost_workshop` an empty set;
+  `make check-boundaries` PASS on 2026-12-16.
 - D5 (R1-9): RFC-0043: no JSON Schema; the unit record's `desk` and `factory_calibration`.
-  `open`
-- D6 (R1-10): RFC-0033's register has no rows for the new seams. `open`
-- D7 (R1-11): the command guide and `architecture.md` do not know the new programs. `open`
-- D8 (R1-16): FR10 and RFC-0042 items not built and not listed (the driver's log, fields of
-  view, infra and point channels, named presets, the installation's `units` key, the index,
-  MCP). `open`
+  `fixed 368e8f8c`: section 3.3 gains both as built, section 3.6 says the MVP validates in Python
+  and the schema files are integration's (or C7 and D14).
+- D6 (R1-10): RFC-0033's register has no rows for the new seams. `fixed 368e8f8c`: rows 19 to 24
+  (sensor page, unit record, Workshop API, the reader's control seam, its browser face, the driver
+  API), built; seam 7's sensor face not built. 19 to 21 are the numbers RFC-0042 and RFC-0043
+  named; 22 to 24 are new.
+- D7 (R1-11): the command guide and `architecture.md` do not know the new programs.
+  `fixed 368e8f8c`: section 8 of the command guide and four Make targets; `architecture.md` says
+  what is built.
+- D8 (R1-16): FR10 and RFC-0042 items not built and not listed. `fixed 368e8f8c`: not-built lists
+  under PRD-007 FR10 and in RFC-0042 section 3.8.
 - D9 (R1-17): recordings: a per-reader flag, not a per-machine setting; no installation keys in
-  the plan. `open`
+  the plan. `fixed 368e8f8c`: RFC-0042 section 3.5 says as built; the platform plan's step 3 gains
+  item 9 (`units`, `recordings`). The plan had no step that adds installation keys; step 3 is the
+  first to touch `installation.py`, so the placement is a proposal.
 - D10 (R1-18): the unit fixture's `stereo_baseline_m` under `calibration` with no evidence.
-  `open`
-- D11 (R1-20): "renders headless for bench reports" not built and not listed. `open`
+  **Needs the code pass** (`apps/workshop/tests/fixtures/units.json`, both units: the D435f's
+  0.0500882 and the OAK's 0.07473, each `evidence: []`). The document side: none.
+- D11 (R1-20): "renders headless for bench reports" not built and not listed.
+  `fixed 368e8f8c`: ADR-0042's Built line.
 - D12 (R1, the integration list): VIEWER-PLATFORM-PLAN names `libs/sensorread`, the old channel
-  table, the reader's flags, kinds, installation keys. `open`
+  table, the reader's flags, kinds, installation keys. `fixed 368e8f8c`: `libs/sensor` throughout;
+  dated "as built, differs" notes on the channels, the recorder's metadata, the reader's flags and
+  kinds and the Workshop's flags. The plan's decisions are not changed: that is C3, still `open`.
 - D13 (R3-5): the waiting list's `uv sync` without `--frozen`; the reader without `--state`
-  writes to the internal disk. `open`
+  writes to the internal disk. `fixed 368e8f8c` in the waiting list (covered by D2); the default
+  itself is unchanged.
 - D14 (R3-17): no JSON Schema for `sensor.json` and the units file; no worked example in the
-  docs site. `open`
-- D15 (R1-19, R2-15 part): rules 1, 2, 3 and 7 checked with no breach: record it. `open`
+  docs site. `fixed 368e8f8c` as a statement (RFC-0046, RFC-0043 3.6) and a short guide,
+  `docs/guides/bring-your-own-sensor.md`, wired into the nav. The schema files and a worked example
+  are not built: C7.
+- D15 (R1-19, R2-15 part): rules 1, 2, 3 and 7 checked with no breach. `fixed 368e8f8c`: recorded
+  in ADR-0042's Built line. Nothing writes a profile or sets a robot value; no truth path; both
+  packages import nothing of the repository (`make check-boundaries` PASS, 2026-12-16); the OAK
+  model is pinned by sha256.
+
+**For the code pass, found while writing D** (not in the review's lists): `libs/sensor/README.md`
+says the viewer page's test is "not in `ci-fast` or `ci` yet", and since `03c4711a` it is in `ci`.
 
 ## E. Pages
 
