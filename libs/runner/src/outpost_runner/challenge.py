@@ -301,7 +301,7 @@ def main() -> None:
             row = one(session, args.challenge, args.seed + (0 if probe else i), args.data, args.out,
                       shlex.split(args.payload) if args.payload else None, start=args.start, goal=args.goal,
                       depth_impairment=impairment_seed(args.depth_impairment, i, probe), local_controller=local_controller,
-                      recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m)
+                      recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m, tag=args.tag)
             rows.append(row)
             keys = ("scene", "run", "pass", "failed", "status", "error_m", "min_clearance_m", "min_drop_m")
             more = ("reached", "belief_error_m", "heading_error_deg", "coverage", "end", "entered", "no_verdict")      # challenges 21-23

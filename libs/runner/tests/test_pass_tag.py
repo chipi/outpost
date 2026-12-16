@@ -6,6 +6,7 @@ Run: cd libs/runner && uv run python tests/test_pass_tag.py"""
 import argparse
 import atexit
 import shutil
+import sys
 import tempfile
 import types
 from pathlib import Path
@@ -92,6 +93,39 @@ check("one() with no tag gives Remote no goal_run", "goal_run" not in (untagged.
 ap = argparse.ArgumentParser()
 challenge.add_tag_arg(ap)
 check("challenge --tag TEXT is an option of the course; default none", ap.parse_args(["--tag", "pass:x/y"]).tag == "pass:x/y" and ap.parse_args([]).tag is None)
+
+# ---- the command's own wiring: `main()` hands each run its tag (found by the first live pass: the record had no goal_run while one() alone passed this test) ----------------------------
+def command(*argv):
+    """`outpost-runner challenge ARGV` up to `one()`: the keyword arguments each call of `one()` got."""
+    calls = []
+
+    def one(session, challenge, seed, data, out, payload=None, **kw):
+        calls.append({"challenge": challenge, "seed": seed, **kw})
+        return {"scene": "s", "run": "r", "pass": True, "failed": [], "status": "reached", "error_m": 0.1, "min_clearance_m": 1.0, "min_drop_m": None}
+    fakes = {challenge: {"one": one, "refuse_unsupported": lambda *a: None, "summary": lambda *a: {}, "hostsession": types.SimpleNamespace(Session=lambda *a, **k: types.SimpleNamespace(down=lambda: None),
+                                                                                                                                        add_args=challenge.hostsession.add_args)},
+             robots: {"select": lambda name: None, "get": lambda name=None: types.SimpleNamespace(NAME="rover")}}
+    real = {m: {k: getattr(m, k) for k in over} for m, over in fakes.items()}
+    for m, over in fakes.items():
+        for k, v in over.items():
+            setattr(m, k, v)
+    old = sys.argv
+    sys.argv = ["outpost-runner challenge", *argv, "--data", str(tmp / "cdata"), "--out", str(tmp / "cout"), "--robot", "rover"]
+    try:
+        challenge.main()
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = old
+        for m, over in real.items():
+            for k, v in over.items():
+                setattr(m, k, v)
+    return calls
+
+
+calls = command("1", "--runs", "2", "--seed", "3", "--tag", "pass:p/x")
+check("the command hands every run its tag: one() is called with tag= for seeds 3 and 4", [(c["seed"], c.get("tag")) for c in calls] == [(3, "pass:p/x"), (4, "pass:p/x")], calls)
+check("a command with no --tag hands none", [c.get("tag") for c in command("1", "--runs", "1")] == [None])
 
 print("test_pass_tag FAIL" if failures else "test_pass_tag PASS")
 raise SystemExit(1 if failures else 0)
