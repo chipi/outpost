@@ -274,7 +274,14 @@ cause fixed in 459af395 (the map drawn per grid cell) is not checked.
   is listed but cannot be reached until the next deploy; the deploy says so in a NOTE, the page does
   not.
 - `test_duck_adapter` times out on `POST /goal-runs` (15 s) under load: in `ci-fast` on main
-  (2026-12-15) and on B2 (2026-12-16); 3 of 3 alone pass. Not diagnosed.
+  (2026-12-15) and on B2 (2026-12-16); 3 of 3 alone pass. Diagnosed 2026-12-16, not reproduced: the
+  request does a facts read (3 gate calls), three SQLite writes, the navigator's `hello` and
+  `goal.start` (5 s timeout each) and `gate.who()` under `rt.mutex`, which the drive thread also
+  takes; timed, no step over 0.25 s under one CPU with 30 busy loops, 24 parallel copies with 16
+  burners, or fsync pressure on the disk. Open lead, not tested: a whole-process stall from the zram
+  swap (55 GB used, swappiness 150). The test now dumps every thread when a call waits 8 s, so the
+  next failure names the step. Found on the way: the test's state folder is under `/tmp`, against
+  the rule.
 - The live follower counted a replaced file twice (stat, then open): fixed in 99b5acca.
 - Tonight's nightly brings up its own Pollen duck; whether it can while the operator's duck is up
   is not checked.

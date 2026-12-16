@@ -14,6 +14,7 @@ import socketserver
 import struct
 import shutil
 import atexit
+import faulthandler
 import tempfile
 import threading
 import time
@@ -274,11 +275,16 @@ mc.start()
 def call(method, path, body=None):
     req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, method=method,
                                  headers={"Content-Type": "application/json"})
+    # the 15 s timeout on POST /goal-runs has no known cause (2026-12-16: not reproduced under CPU, disk or parallel load);
+    # a call still waiting at 8 s dumps every thread, the server's handler included, so the next one shows where it waits
+    faulthandler.dump_traceback_later(8)
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as exc:
         return json.loads(exc.read())
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def start_run(body):
