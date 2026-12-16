@@ -70,7 +70,9 @@ the connection closes.
 ## The browser's face
 
 The Foxglove WebSocket protocol, protobuf for the Foxglove schemas, on the `--ws-port`. Per sensor
-`<name>` (from `--name`):
+`<name>` (from `--name`: lower case letters, digits and hyphens, the Workshop's rule, and never
+`belief`, `truth`, `depth`, `map`, `tf` or `miniview`, the run format's channel roots; anything else
+is refused with exit code 2):
 
 | Channel | Schema | Content |
 | --- | --- | --- |

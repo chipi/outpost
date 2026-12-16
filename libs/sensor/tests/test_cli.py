@@ -11,6 +11,7 @@ from unittest import mock
 
 from outpost_sensor import cli
 from outpost_sensor.drivers.fake import FakeDevice
+from outpost_sensor.reader import Reader
 
 from helpers import Rpc
 
@@ -67,6 +68,34 @@ class TestServeShutdown(unittest.TestCase):
         self.assertEqual(result["code"], 0)
         self.assertEqual(device.noise_mm, 2.0, "the revert must be done when serve returns, not on a handler thread that dies with the process")
         self.assertTrue(device.reverted.is_set())
+
+
+class TestName(unittest.TestCase):
+    """A sensor's name is a channel root (/<name>/depth) and the Workshop's reader name: one rule, the Workshop's, and the run format's roots are not for a sensor."""
+
+    def serve(self, name, device=None):
+        device = device or FakeDevice()
+        with mock.patch.object(cli.registry, "find", return_value=device), redirect_stderr(io.StringIO()) as err:
+            return cli.cmd_serve(serve_args(name=name)), err.getvalue(), device
+
+    def test_a_name_the_workshop_cannot_hold_is_refused_before_the_device_is_opened(self):
+        for bad in ("Cam", "my cam", "a/b", "-x", "", "cam_1", "cam.1"):
+            code, err, device = self.serve(bad)
+            self.assertEqual(code, 2, bad)
+            self.assertIn("lower case", err, bad)
+            self.assertFalse(device._opened, bad)
+
+    def test_the_run_formats_roots_are_reserved(self):
+        for root in ("belief", "truth", "depth", "map", "tf", "miniview"):
+            code, err, _ = self.serve(root)
+            self.assertEqual(code, 2, root)
+            self.assertIn("reserved", err)
+            self.assertIn(root, err)
+
+    def test_a_good_name_is_accepted_by_the_reader(self):
+        for name in ("cam", "oak-d-lite", "d435", "0"):
+            reader = Reader(FakeDevice(), name, 0)
+            reader.close()
 
 
 if __name__ == "__main__":

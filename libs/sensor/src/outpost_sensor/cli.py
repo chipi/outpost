@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     serve = sub.add_parser("serve", help="own a device: the browser face and the control seam, on loopback")
     serve.add_argument("--device", required=True, help="a registered driver (see `drivers`)")
     serve.add_argument("--serial", help="the device's serial, when more than one is plugged in")
-    serve.add_argument("--name", required=True, help="the sensor's name: its channels are /<name>/...")
+    serve.add_argument("--name", required=True, help="the sensor's name: its channels are /<name>/...; lower case letters, digits and hyphens (the Workshop's rule), and not belief, truth, depth, map, tf or miniview")
     serve.add_argument("--ws-port", required=True, type=int, help="the browser face's port; 0 for a free one")
     serve.add_argument("--control-port", required=True, type=int, help="the control seam's port; 0 for a free one")
     serve.add_argument("--start", help="streams to start at once, comma separated (else a controller starts them)")

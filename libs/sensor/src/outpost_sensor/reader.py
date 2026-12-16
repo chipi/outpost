@@ -2,6 +2,7 @@
 to the channels while it computes the stats. The control seam (`control.py`) drives it."""
 
 import logging
+import re
 import shutil
 import threading
 import time
@@ -20,6 +21,18 @@ TICK_S = 0.5  # how often the stats and the calibration are published
 POLL_S = 0.05
 
 
+NAME = re.compile(r"[a-z0-9][a-z0-9-]*")  # the Workshop's reader-name rule (apps/workshop seam.NAME): a name the Workshop cannot hold cannot be listed there
+RESERVED_NAMES = ("belief", "truth", "depth", "map", "tf", "miniview")  # channel roots the run format owns: a sensor must never shadow /depth/raw
+
+
+def check_name(name: str) -> None:
+    """Raise ValueError saying why `name` may not be a sensor's name, the root of its channels (`/<name>/depth`)."""
+    if not (isinstance(name, str) and NAME.fullmatch(name)):
+        raise ValueError(f"the sensor's name {name!r} must be lower case letters, digits and hyphens, starting with a letter or a digit (the Workshop's rule)")
+    if name in RESERVED_NAMES:
+        raise ValueError(f"the sensor's name {name!r} is reserved: {', '.join(RESERVED_NAMES)} are channel roots of the run format")
+
+
 @dataclass(frozen=True)
 class Region:
     stream: str
@@ -32,6 +45,7 @@ class Region:
 class Reader:
     def __init__(self, device: Device, name: str, ws_port: int, host: str = LOOPBACK, *, recordings: Path | None = None, state: Path | None = None,
                  min_free_bytes: int = DEFAULT_MIN_FREE_BYTES, disk_usage=shutil.disk_usage):
+        check_name(name)
         self.device = device
         self.name = name
         device.open()
