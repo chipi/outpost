@@ -4,7 +4,7 @@
 #   docker run --rm -p 127.0.0.1:8000:8000 -v nxt-data:/data -v /work/robotics-lab/data:/observatory -e OBSERVATORY_DATA=/observatory \
 #     --device /dev/bus/usb outpost/gate                 # NXT over USB
 #   docker run ... --device /dev/rfcomm0 outpost/gate     # NXT over Bluetooth (bound on the host)
-#   docker run ... outpost/gate outpost-gate --robot nxt-shooterbot --fake --bind 0.0.0.0:8001 --page 0.0.0.0:8000   # no robot
+#   docker run ... outpost/gate outpost-gate --robot nxt-shooterbot --fake --bind 127.0.0.1:8001 --page 0.0.0.0:8000   # no robot
 #
 # Recordings are also written as Observatory runs (ADR-0013) into $OBSERVATORY_DATA, which `make run-gate-image` mounts from the
 # host's lab data folder; without it they go to /data/miniview, in the nxt-data volume.

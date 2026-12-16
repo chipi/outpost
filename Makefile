@@ -320,7 +320,7 @@ build-brick-programs: ## Compile every NXC program for the brick (nbc in Docker)
 test-integration: build-gate-image ## The packaged image: start it with the simulated brick, check it answers
 	@mv=$$(mktemp -d); chmod 755 $$mv; \
 	  cid=$$(docker run -d --rm -p 127.0.0.1::8000 -v $$mv:/observatory -e OBSERVATORY_DATA=/observatory -e OUTPOST_DATA_OWNER=$${OUTPOST_TEST_OWNER-$$(id -u):$$(id -g)} \
-	    $(GATE_IMAGE) outpost-gate --robot nxt-shooterbot --fake --bind 0.0.0.0:8001 --page 0.0.0.0:8000); \
+	    $(GATE_IMAGE) outpost-gate --robot nxt-shooterbot --fake --bind 127.0.0.1:8001 --page 0.0.0.0:8000); \
 	  trap 'docker stop $$cid >/dev/null; docker run --rm -v $$mv:/d $(GATE_IMAGE) rm -rf /d/runs; rm -rf $$mv' EXIT; \
 	  port=$$(docker port $$cid 8000/tcp | head -1 | sed 's/.*://'); \
 	  for i in $$(seq 1 40); do curl -fs -m 2 http://127.0.0.1:$$port/api/status >/tmp/robotics-lab-image-status.json && break; sleep 0.25; done; \
