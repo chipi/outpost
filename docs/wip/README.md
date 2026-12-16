@@ -21,7 +21,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   live), its seams and its phases, accepted 2026-12-09; the PRD and RFCs to write. Its build plan,
   the viewer first and in parallel with B2, D and E (2026-12-16):
   [the Workshop and the viewer: the build plan](WORKSHOP-BUILD-PLAN.md), with the platform half,
-  [the viewer platform plan](VIEWER-PLATFORM-PLAN.md).
+  [the viewer platform plan](VIEWER-PLATFORM-PLAN.md); what is waiting on the operator:
+  [the Workshop: waiting on you](WORKSHOP-WAITING-ON-YOU.md).
 - [The core path: the plan](CORE-PATH-PLAN.md) — why sessions keep designing around the lab's core
   model, what is missing (bring-up, placement, a linchpin document), and the workstreams to fix it;
   2026-12-11, for review.
