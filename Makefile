@@ -143,10 +143,12 @@ check-boundaries: ## Which package may import which (RFC-0018): scripts/check_bo
 	@echo "check-boundaries PASS"
 
 # One line per test file: PASS, or FAIL with its output. $(1) the project dir, $(2) the test files.
+# OUTPOST_INSTALLATION names a file that does not exist: the tests see CI's machine (no installation), never the operator's
+# ~/.config/outpost/installation.json (2026-12-15: test-duck failed once that file registered three robots). A test that needs one writes its own.
 define run_tests
 	@fail=0; for t in $(2); do \
 	  log=$$(mktemp); \
-	  if (cd $(1) && uv run --frozen $(3) python $$t) >$$log 2>&1; then echo "PASS $(1)/$$t"; \
+	  if (cd $(1) && OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen $(3) python $$t) >$$log 2>&1; then echo "PASS $(1)/$$t"; \
 	  else echo "FAIL $(1)/$$t"; cat $$log; fail=1; fi; rm -f $$log; \
 	done; exit $$fail
 endef
