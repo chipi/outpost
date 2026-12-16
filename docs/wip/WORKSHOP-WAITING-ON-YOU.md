@@ -55,11 +55,11 @@ no pull request (the operator, 2026-12-16).
 
    and open <http://127.0.0.1:8090>: Inventory (your two cameras), Sensors by kind, Discover (the
    OAK found as your unit `OAK-1`), and `OAK-1`'s page: live view, settings generated from what the
-   camera declares, presets, and the stale check. Expect the stale check to say the calibration
-   changed whatever the camera holds: the sample units file keeps the hash of the saved calibration
-   file, and the reader hashes the calibration in its own canonical form, so the two never match. A
-   unit added through Discover keeps the reader's hash and is checked properly; the sample file is to
-   be regenerated from the reader's hash (a known gap, fixed in the build).
+   camera declares, presets, and the stale check. The OAK's record holds the
+   reader's hash of its saved calibration, so it shows not stale; the D435f's holds no hash yet
+   (the reader hashes what librealsense reports, which the saved dump cannot give), so its check
+   says "not recorded", not stale. The gap is fixed. A unit added through Discover keeps the
+   reader's hash and is checked properly.
 
    A Foxglove-compatible viewer also works on `ws://localhost:8765`, but our server speaks only
    the subprotocol `foxglove.sdk.v1`, so a client offering only `foxglove.websocket.v1` is refused

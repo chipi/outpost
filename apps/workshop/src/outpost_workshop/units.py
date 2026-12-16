@@ -70,13 +70,18 @@ def _calibration(v, where: str) -> None:
 
 
 def _factory(v, where: str) -> None:
-    """The factory calibration read at first confirmation (RFC-0042 section 3.4): the file, its hash and when it was read."""
+    """The factory calibration read at first confirmation (RFC-0042 section 3.4): the file, its hash (the reader's, or null with the reason it is not yet read) and when it was read."""
     if v is None:
         return
-    c.obj(v, where, ("file", "sha256", "read_at"))
+    c.obj(v, where, ("file", "sha256", "read_at"), ("sha256_reason",))
     c.text(v["file"], f"{where}.file")
-    if not (isinstance(v["sha256"], str) and SHA256.match(v["sha256"])):
-        raise ValueError(f"{where}.sha256 must be 64 lowercase hex digits, not {v['sha256']!r}")
+    if v["sha256"] is None:
+        # the hash is the reader's (canonical JSON of what `calibration.read` returns); a saved text dump cannot reproduce it, so null says so
+        c.text(v.get("sha256_reason"), f"{where}.sha256_reason (required when sha256 is null)")
+    elif "sha256_reason" in v:
+        raise ValueError(f"{where}.sha256_reason is only for a null sha256")
+    elif not (isinstance(v["sha256"], str) and SHA256.match(v["sha256"])):
+        raise ValueError(f"{where}.sha256 must be 64 lowercase hex digits, or null with a sha256_reason, not {v['sha256']!r}")
     c.date(v["read_at"], f"{where}.read_at")
 
 

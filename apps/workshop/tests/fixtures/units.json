@@ -11,7 +11,8 @@
     "history": [{"at": "2026-12-15", "where": {"desk": "the operator's"}, "by": "operator"}],
     "calibration": {"stereo_baseline_m": {"value": 0.0500882, "evidence": []}},
     "factory_calibration": {"file": "d435f-calibration.txt",
-                            "sha256": "aef32d037890ccbd798e60cf1249e2dea25946ab204669a2d157634b74112659",
+                            "sha256": null,
+                            "sha256_reason": "not yet read by the reader: it hashes what librealsense reports, which the saved text dump cannot reproduce",
                             "read_at": "2026-12-15"},
     "notes": "No IMU (the D435f has none). Read with rs-enumerate-devices, librealsense 2.59.2."
   },
@@ -27,7 +28,7 @@
     "history": [{"at": "2026-12-15", "where": {"desk": "the operator's"}, "by": "operator"}],
     "calibration": {"stereo_baseline_m": {"value": 0.07473, "evidence": []}},
     "factory_calibration": {"file": "oakd-lite-calibration.json",
-                            "sha256": "792a0bb6701b0e65fd599a98953c32e0ce3a0037b354ad3b97e8a0891256647d",
+                            "sha256": "7c4d1e48b71b9944929d9235c80b24c6bd2c67a865dbd03ed970d8660cca35a0",
                             "read_at": "2026-12-15"},
     "notes": "Model OAK-D-LITE-AF. Dynamic Calibration was run on 2026-12-15 19:57; the file above was saved before it (the factory one)."
   }

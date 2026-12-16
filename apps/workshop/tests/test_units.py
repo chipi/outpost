@@ -86,6 +86,21 @@ class Fields(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "factory_calibration: file is required"):
             units.validate_units(unit(factory_calibration={"sha256": "a" * 64, "read_at": "2026-12-15"}))
 
+    def test_a_null_hash_needs_its_reason_and_a_reason_needs_a_null_hash(self):
+        good = {"file": "f", "sha256": None, "sha256_reason": "not yet read by the reader", "read_at": "2026-12-15"}
+        units.validate_units(unit(factory_calibration=good))
+        with self.assertRaisesRegex(ValueError, "sha256_reason"):
+            units.validate_units(unit(factory_calibration={k: v for k, v in good.items() if k != "sha256_reason"}))
+        with self.assertRaisesRegex(ValueError, "only for a null sha256"):
+            units.validate_units(unit(factory_calibration={**good, "sha256": "a" * 64}))
+
+    def test_the_fixtures_d435f_hash_is_not_recorded_so_its_check_is_not_stale(self):
+        from outpost_workshop import desk
+        rec = units.load_units(FIXTURE)["D435F-1"]
+        self.assertIsNone(rec["factory_calibration"]["sha256"])
+        s = desk.stale_check(rec, {"firmware": rec["firmware"]}, "f" * 64)
+        self.assertEqual((s["stale"], [c["state"] for c in s["checks"]]), (False, ["same", "not_recorded"]))
+
     def test_calibration_entry_shape(self):
         with self.assertRaisesRegex(ValueError, r"calibration\.x: evidence is required"):
             units.validate_units(unit(calibration={"x": {"value": 1}}))
