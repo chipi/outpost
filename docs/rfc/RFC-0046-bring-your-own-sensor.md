@@ -116,7 +116,53 @@ RFC-0043 section 3.2's page gains:
 
 A model whose driver is installed is data only.
 
-### 3.5 Discovery: plug it in
+### 3.4a Device specifics: declared in a shared vocabulary, never coded per maker (the operator)
+
+The operator, 2026-12-16: the difference between the OAK and the RealSense in the Workshop should
+be minimal, only where it is deserved; any camera can have its own specifics, and we anticipate
+what they are. So the Workshop has no page, control or branch for a maker. A driver declares what
+its device is and can do, in a vocabulary each kind defines, and the Workshop draws from the
+declaration: a control appears only where the device declares the capability behind it, and a
+bench that needs a capability (IR interference needs an emitter) is offered only where it is
+declared.
+
+Two parts, both returned by the driver and recorded with every session:
+
+- **Capabilities**, from the kind's fixed vocabulary, with standard names and meanings. Adding a
+  term to the vocabulary is a change to the kind (section 3.2); a driver never invents one.
+- **Settings**, each typed and self-describing: a name, a type (`bool`, `enum` with its values,
+  `range` with its unit, minimum, maximum and step), the current value, what it does in one sentence,
+  and where that comes from (a link to the maker's documents). A setting may name the vocabulary
+  term it controls (`emitter.power`) or be the maker's own (`depthai.stereo_preset`). The Workshop
+  renders either without code, and its learning aids (PRD-007 FR10) read the description and the
+  source from here.
+
+**The depth camera's vocabulary, anticipated** (what the two cameras showed on 2026-12-15, the
+makers' documents, and the kinds of depth camera on the market):
+
+| Area | Terms | The OAK-D Lite | The D435f |
+| --- | --- | --- | --- |
+| How depth is made | `depth.method`: `passive_stereo`, `active_stereo`, `structured_light`, `itof`, `dtof`; `depth.baseline_m`; `depth.where`: on the device or the host | passive stereo, 75 mm, on the device | active stereo, on the device |
+| Light it adds | `emitter.present`, `emitter.kind` (dot projector, flood), `emitter.wavelength_m`, `emitter.on`, `emitter.power` | none | dot projector, 850 nm |
+| Range modes | `depth.min_z_m` per mode, `depth.extended_range` (extended disparity, disparity shift), `depth.subpixel`, `depth.confidence` | extended disparity, subpixel, confidence | disparity shift, presets |
+| Presets | `depth.preset` with the maker's names | stereo presets | visual presets |
+| Filters | `filters.*` (spatial, temporal, hole filling, decimation), each with `where`: device or host | on the device | in the SDK, on the host |
+| Other streams | `streams.color`, `streams.infrared`, `streams.mono`; per stream its modes; `color.focus`: fixed or auto; `color.shutter`: global or rolling | colour (autofocus), two mono | colour, two infrared |
+| Alignment | `align.depth_to_color`: on the device or the host | on the device | in the SDK |
+| Exposure | `exposure.auto`, `exposure.roi`, `exposure.manual_us`, `gain`, `hdr` | yes | yes |
+| Motion | `imu.present`, `imu.part`, `imu.rate_hz` | BMI270 on later units, unverified on this one | none |
+| On-device compute | `compute.inference` (detections, by model checksum), `compute.encode` (H.264, MJPEG) | both | none |
+| Calibration | `calibration.read`, `calibration.write`, `calibration.slots` (several stored, one used), `calibration.self` (the device recalibrates itself), `calibration.restore_factory` | read, write, slots, self | read; on-chip self-calibration (not tried) |
+| Time and sync | `time.domain` (device, host, global), `sync.hardware` | not checked | not checked |
+| Link and power | `link.kind` (USB 2, USB 3, Ethernet/PoE), `link.speed`, `power.external` | USB 3 | USB 3 |
+| Firmware | `firmware.version`, `firmware.updatable` | bundled with the SDK | separate, updatable |
+| Recording | `record.native` (the maker's format) | depthai's record and replay | `.bag` |
+
+Values marked "not checked" or "not tried" are not facts yet; the table's cells become a driver's
+declaration only when read from the device or the maker's documents, with the source (section
+3.6). The same exercise is due for every kind before its first driver (`scan2d`: rotation rate,
+angular resolution, range modes, motor control, intensity; `imu`: axes, ranges, fusion on the
+device; `range`: beam width, modes).
 
 The Workshop asks every installed driver to list devices (`devices.list`) and compares each with
 the catalog and the units file:
@@ -158,7 +204,7 @@ cannot claim what is not there.
 | Step | What | Where |
 | --- | --- | --- |
 | BYO-1 | The registry (the repository's drivers only, loaded lazily), `DRIVER_API` 1, `outpost-sensor drivers`, the Python conformance kit; the RFC-0033 row | `outpost_sensor` (V2) |
-| BYO-2 | `driver`, `match` in the page; `usb_vid`, `usb_pid` in `Identity`; the `touch` and `detections` kinds with their schemas and SENSORS-VS-ROS rows | `outpost_workshop` and `outpost_sensor`, `runfile` at integration |
+| BYO-2 | `driver`, `match` in the page; `usb_vid`, `usb_pid` in `Identity`; the `touch` and `detections` kinds with their schemas and SENSORS-VS-ROS rows; the depth camera's capability vocabulary and typed settings (section 3.4a) in `DRIVER_API` 1, the oak and realsense drivers declaring theirs | `outpost_workshop` and `outpost_sensor`, `runfile` at integration |
 | BYO-3 | Discovery and the four offers of section 3.5 | the Workshop (V4) |
 | BYO-4 | The catalog page by kind, with the maturity test | the Workshop (V4) |
 | BYO-5 | Separate-program drivers: the wire-level conformance kit, the installation's address, the RFC-0033 row | the reader, the Workshop |
