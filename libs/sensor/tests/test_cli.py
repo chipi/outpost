@@ -34,7 +34,7 @@ class SlowRevert(FakeDevice):
 
 
 def serve_args(**over):
-    base = dict(device="fake", serial=None, name="cam", ws_port=0, control_port=0, start=None, recordings=None, state=None, min_free_gb=0.0)
+    base = dict(device="fake", serial=None, name="cam", ws_port=0, control_port=0, recordings_port=0, start=None, recordings=None, state=None, min_free_gb=0.0)
     base.update(over)
     return argparse.Namespace(**base)
 

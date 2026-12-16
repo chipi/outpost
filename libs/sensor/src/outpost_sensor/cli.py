@@ -12,6 +12,7 @@ from outpost_sensor import conformance, registry
 from outpost_sensor.control import ControlServer
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
+from outpost_sensor.recordings import RecordingsServer
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES
 from outpost_sensor.view import ViewServer
 
@@ -110,6 +111,13 @@ def cmd_serve(args) -> int:
         reader.close()
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
+    try:
+        served = RecordingsServer(reader.recorder, args.recordings_port, LOOPBACK)
+    except (ValueError, OSError) as exc:
+        control.close()
+        reader.close()
+        print(f"outpost-sensor: {exc}", file=sys.stderr)
+        return 2
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -120,10 +128,12 @@ def cmd_serve(args) -> int:
         print(f"{ident.maker} {ident.model} {ident.serial} as {args.name!r}")
         print(f"browser face: ws://{LOOPBACK}:{reader.ws_port}")
         print(f"control seam: {LOOPBACK}:{control.port}")
+        print(f"recordings: http://{LOOPBACK}:{served.port}/")
         rec = reader.recorder
-        print(f"recordings: {rec.folder}" + ("" if args.recordings is None else " (set)") + ("" if rec.folder.is_dir() or args.recordings is None else " (does not exist: recording will be refused)"), flush=True)
+        print(f"recordings folder: {rec.folder}" + ("" if args.recordings is None else " (set)") + ("" if rec.folder.is_dir() or args.recordings is None else " (does not exist: recording will be refused)"), flush=True)
         stop.wait()
     finally:
+        served.close()
         control.close()
         reader.revert_settings()  # a closed connection's handler does this too, but on a daemon thread that nothing joins: the process can exit before it is done
         reader.close()
@@ -132,7 +142,7 @@ def cmd_serve(args) -> int:
 
 def cmd_view(args) -> int:
     try:
-        server = ViewServer(args.ws, args.control, args.port)
+        server = ViewServer(args.ws, args.control, args.port, recordings=args.recordings)
     except (ValueError, OSError) as exc:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
@@ -174,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--name", required=True, help="the sensor's name: its channels are /<name>/...; lower case letters, digits and hyphens (the Workshop's rule), and not belief, truth, depth, map, tf or miniview")
     serve.add_argument("--ws-port", required=True, type=int, help="the browser face's port; 0 for a free one")
     serve.add_argument("--control-port", required=True, type=int, help="the control seam's port; 0 for a free one")
+    serve.add_argument("--recordings-port", required=True, type=int, help="the port the reader serves its recordings on, GET only and byte-ranged, for a page to replay (printed as recordings: http://127.0.0.1:PORT/); 0 for a free one")
     serve.add_argument("--start", help="streams to start at once, comma separated (else a controller starts them)")
     serve.add_argument("--recordings", type=Path, help="the folder recordings and snapshots are written to, on any disk (an external one too); it must exist, and one that is set and missing is reported, never created. Unset: <state>/recordings")
     serve.add_argument("--state", type=Path, help="the reader's state folder (default: the platform's per-user one, outpost/ under XDG_STATE_HOME or ~/.local/state, ~/Library/Application Support on macOS); recordings go to its recordings/ folder when --recordings is unset, and that folder is created")
@@ -184,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     view.add_argument("--port", required=True, type=int, help="the page's port; 0 for a free one (printed)")
     view.add_argument("--ws", required=True, help="the reader's browser face, ws://127.0.0.1:PORT (loopback only)")
     view.add_argument("--control", help="the reader's control seam, 127.0.0.1:PORT: the page then shows the device and may set a stats region; without it the page is view only")
+    view.add_argument("--recordings", help="the reader's recordings address, http://127.0.0.1:PORT/ (its --recordings-port): the page then replays a recording from the reader itself; this server forwards nothing")
     view.set_defaults(run=cmd_view)
 
     args = parser.parse_args(argv)

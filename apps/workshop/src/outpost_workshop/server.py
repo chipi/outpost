@@ -1,7 +1,6 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages, standard library only.
 
     GET /api/v1/sensors  /sensors/{id}  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
-    GET /api/v1/readers/{name}/recordings/{file}                       a reader's recording, byte-ranged (the viewer's file source)
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc                          JSON, see api.py
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -33,7 +32,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
-# a copy of libs/sensor net.py's `require_port` (and see seam.py: `require_loopback` and `parse_range` are copies too); integration makes one copy
+# a copy of libs/sensor net.py's `require_port` (and see seam.py: `require_loopback` is a copy too); integration makes one copy
 # (VIEWER-PLATFORM-PLAN step 7), and libs/sensor/tests/test_copies_agree.py holds them to the same answers
 def require_port(port) -> int:
     """There is no default port: the caller names one, or 0 for a free one."""
@@ -59,26 +58,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
-
-    def _stream(self, status: int, length: int, chunks, ctype: str, extra: dict | None = None) -> None:
-        """A body of `length` bytes written as its pieces arrive. A reader that fails after the status line cannot be reported in it: the
-        connection is closed short of the length, which a client sees as an incomplete read and never as a whole file."""
-        try:
-            self.send_response(status)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(length))
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("X-Workshop-Contract", str(api.CONTRACT))
-            for k, v in (extra or {}).items():
-                self.send_header(k, v)
-            self.end_headers()
-            for piece in chunks:
-                self.wfile.write(piece)
-        except (OSError, seam.SeamError) as e:
-            log.warning("a recording stopped short of its length on %s: %s", self.path, e)
-            self.close_connection = True
-        finally:
-            chunks.close()
 
     def _json(self, status: int, value) -> None:
         self._send(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -134,9 +113,6 @@ class Handler(BaseHTTPRequestHandler):
                 status, value = self._post(segs[2:], self._body())
                 return self._json(status, value)
             if segs[:2] == ["api", "v1"]:
-                if len(segs) == 6 and segs[2] == "readers" and segs[4] == "recordings":
-                    status, headers, length, chunks = self.server.workshop.recording(segs[3], segs[5], self.headers.get("Range"))
-                    return self._stream(status, length, chunks, "application/octet-stream" if length else "text/plain", headers)
                 return self._json(200, self._api(segs[2:], {k: v[-1] for k, v in parse_qs(url.query).items()}))
             self._page(segs)
         except api.ApiError as e:

@@ -1,13 +1,13 @@
-"""The copies of `parse_range`, `require_loopback` and `require_port` agree. The Workshop imports nothing of the repository (apps/workshop/CONTRACT.md), so
-`apps/workshop/seam.py` and `server.py` keep their own copies of what `libs/sensor` has in `view.py` and `net.py`; VIEWER-PLATFORM-PLAN step 7 makes them one.
-Until then this table, run through each copy, is what stops them drifting: the same inputs, the same answers (an exception counts by its type, the wording is each
-copy's own)."""
+"""The copies of `require_loopback` and `require_port` agree, and `parse_range` has one use. The Workshop imports nothing of the repository (apps/workshop/CONTRACT.md),
+so `apps/workshop/seam.py` and `server.py` keep their own copies of what `libs/sensor` has in `net.py`; VIEWER-PLATFORM-PLAN step 7 makes them one. Until then this
+table, run through each copy, is what stops them drifting: the same inputs, the same answers (an exception counts by its type, the wording is each copy's own).
+`parse_range` is the reader's recordings server's alone (the Workshop no longer serves a recording, ADR-0042 decision 5): its table is kept, against `net.parse_range`."""
 import importlib
 import sys
 import unittest
 from pathlib import Path
 
-from outpost_sensor import net, view
+from outpost_sensor import net, recordings
 
 WORKSHOP_SRC = Path(__file__).resolve().parents[3] / "apps" / "workshop" / "src"
 sys.path.insert(0, str(WORKSHOP_SRC))
@@ -31,10 +31,12 @@ def outcome(fn, *args):
 
 
 class CopiesAgree(unittest.TestCase):
-    def test_parse_range_in_view_and_in_the_workshops_seam_answer_every_header_alike(self):
-        for header in RANGES:
-            for size in SIZES:
-                self.assertEqual(outcome(view.parse_range, header, size), outcome(seam.parse_range, header, size), f"Range {header!r} of {size} bytes")
+    def test_parse_range_is_the_one_the_recordings_server_uses_and_the_workshop_has_none(self):
+        self.assertIs(recordings.parse_range, net.parse_range)
+        self.assertFalse(hasattr(seam, "parse_range"))
+        self.assertEqual(outcome(net.parse_range, "bytes=0-9", 100), ("ok", (0, 9)))
+        self.assertEqual(outcome(net.parse_range, "bytes=-5", 100), ("ok", (95, 99)))
+        self.assertEqual(outcome(net.parse_range, "bytes=100-", 100), ("raised", "ValueError"))
 
     def test_require_loopback_in_net_and_in_the_workshops_seam_accept_the_same_hosts(self):
         for host in HOSTS:
@@ -49,9 +51,9 @@ class CopiesAgree(unittest.TestCase):
         self.assertEqual(outcome(net.require_port, 65536), ("raised", "ValueError"))
 
     def test_the_table_is_not_empty_of_both_kinds_of_answer(self):
-        answers = {outcome(view.parse_range, h, s)[0] for h in RANGES for s in SIZES}
+        answers = {outcome(net.parse_range, h, s)[0] for h in RANGES for s in SIZES}
         self.assertEqual(answers, {"ok", "raised"})
-        self.assertIn(("ok", None), {outcome(view.parse_range, h, 10) for h in RANGES})
+        self.assertIn(("ok", None), {outcome(net.parse_range, h, 10) for h in RANGES})
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
 // numbers beside the live ones, and a note; the reader computes every number, this page only subtracts two of them. Whether the unit is stale
 // (its firmware or calibration differs from its record) is the API's answer; it never blocks the view. Record and Snapshot are the reader's
 // (it writes the file, in its recordings folder); this page asks and shows what the reader says, and a replay is the viewer's file source
-// reading the reader's recording through the Workshop by byte ranges. The page writes nothing.
+// reading the recording from the reader's own recordings address (the Workshop gives the address and forwards nothing). The page writes nothing.
 import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
@@ -119,7 +119,7 @@ async function liveView(card, reader, unit) {
   card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), faultNote, viewerBox,
     h('h3', null, 'Controls'), controls, status, h('h3', null, 'Learning the camera'), learnBox,
     h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox, h('h3', null, 'Presets'), presets);
-  if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (--reader NAME=HOST:PORT/WSPORT), so nothing is drawn.'));
+  if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (--reader NAME=HOST:CONTROL/WS/RECORDINGS), so nothing is drawn.'));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
   const viewer = window.viewer || null;
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
@@ -418,11 +418,12 @@ async function liveView(card, reader, unit) {
 
   function replay(name) {
     if (replayer) replayer.destroy();
+    if (!reader.recordings) { put(replayBox, h('p', { class: 'error', id: 'replay-why' }, 'This reader has no recordings address (--reader NAME=HOST:CONTROL/WS/RECORDINGS), so a recording cannot be replayed here.')); return; }
     const close = h('button', { class: 'ui-btn', type: 'button', id: 'replay-close' }, 'Close replay');
     const box = h('div', { id: 'replay-viewer' });
     put(replayBox, h('h3', null, `Replay ${name}`), box, close);
     close.addEventListener('click', () => { replayer.destroy(); replayer = window.replay = null; put(replayBox); });
-    replayer = window.replay = mount(box, { source: recorded(`${reader.recordings}/${encodeURIComponent(name)}`) });
+    replayer = window.replay = mount(box, { source: recorded(`${reader.recordings}${encodeURIComponent(name)}`) });
     box.scrollIntoView({ block: 'nearest' });
   }
 

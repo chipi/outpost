@@ -109,17 +109,17 @@ class ControlFake(socketserver.ThreadingTCPServer):
 
 
 class Desk(Base):
-    def start_with(self, *readers, state=None, ws=None):
+    def start_with(self, *readers, state=None, ws=None, recordings=None):
         """A Workshop over these ControlFakes, named r1, r2 ..."""
         fakes = {f"r{i}": r for i, r in enumerate(readers, 1)}
         for r in readers:
             self.addCleanup(r.server_close)
             self.addCleanup(r.shutdown)
-        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {})
+        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {}, recordings_ports=recordings or {})
         return self
 
-    def start(self, readers=None, state=None, ws_ports=None):
-        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports))
+    def start(self, readers=None, state=None, ws_ports=None, recordings_ports=None):
+        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports, recordings_ports))
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
         self.base = f"http://127.0.0.1:{self.server.port}"
@@ -159,13 +159,18 @@ class Desk(Base):
 
 
 class ReaderFlag(unittest.TestCase):
-    def test_reader_flag_carries_the_control_and_the_browser_port(self):
-        spec = "a=127.0.0.1:5/6,b=localhost:7"
+    def test_reader_flag_carries_the_control_the_browser_and_the_recordings_port(self):
+        spec = "a=127.0.0.1:5/6/8,b=localhost:7"
         self.assertEqual(seam.parse_readers(spec), {"a": ("127.0.0.1", 5), "b": ("localhost", 7)})
         self.assertEqual(seam.parse_ws_ports(spec), {"a": 6})
-        for bad in ("a=127.0.0.1:5/0", "a=127.0.0.1:5/x", "a=127.0.0.1:5/", "a=10.0.0.1:5/6", "a=127.0.0.1:5/70000"):
+        self.assertEqual(seam.parse_recordings_ports(spec), {"a": 8})
+        for bad in ("a=127.0.0.1:5/0/8", "a=127.0.0.1:5/x/8", "a=127.0.0.1:5/6/", "a=127.0.0.1:5//8", "a=10.0.0.1:5/6/8", "a=127.0.0.1:5/6/70000", "a=127.0.0.1:5/6/8/9"):
             with self.assertRaises(ValueError, msg=bad):
                 seam.parse_readers(bad)
+
+    def test_the_old_form_with_the_browser_port_alone_is_refused_and_says_why(self):
+        with self.assertRaisesRegex(ValueError, "no recordings port.*--recordings-port.*NAME=HOST:CONTROL/WS/RECORDINGS"):
+            seam.parse_readers("a=127.0.0.1:5/6")
 
     def test_the_command_needs_a_state_folder_and_has_no_default(self):
         with self.assertRaises(SystemExit) as e, mock.patch("sys.stderr"):

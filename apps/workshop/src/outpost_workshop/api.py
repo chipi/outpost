@@ -89,10 +89,12 @@ def where_of(v):
 
 
 class Workshop:
-    def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None):
+    def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
+                 recordings_ports: dict | None = None):
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
         self.state = Path(state) if state is not None else None  # presets only; the units file is --units
-        self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from --reader NAME=HOST:PORT/WSPORT
+        self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from --reader NAME=HOST:CONTROL/WS/RECORDINGS
+        self.recordings_ports = dict(recordings_ports or {})  # the readers' own recordings servers: a page opens them, the Workshop forwards nothing
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self._write_lock = threading.Lock()
 
@@ -202,33 +204,6 @@ class Workshop:
             raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
         return {"jsonrpc": "2.0", "id": request.get("id"), **{k: v for k, v in reply.items() if k in ("result", "error")}}
 
-    def recording(self, name: str, file: str, range_header: str | None) -> tuple[int, dict, int, object]:
-        """(status, headers, length, chunks) of a reader's recording, or of the byte range asked for: the viewer's file source reads it by ranges.
-        The bytes come through the reader's `record.read`, a piece at a time, so the Workshop never opens a reader's disk, never holds a whole
-        recording, and a page can write nothing here."""
-        self._link(name)
-        try:
-            size, rng, length, chunks = seam.open_recording(self.readers[name], file, range_header)
-            lead = next(chunks, b"")  # the first piece is read before the status line, so a reader that fails is still a 502
-        except seam.RangeNotSatisfiable as e:
-            return 416, {"Content-Range": f"bytes */{e.size}"}, 0, (b for b in ())
-        except LookupError as e:
-            raise ApiError(404, "not_found", f"{file}: {e}") from None
-        except seam.SeamError as e:
-            raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
-        headers = {"Accept-Ranges": "bytes"}
-        if rng:
-            headers["Content-Range"] = f"bytes {rng[0]}-{rng[1]}/{size}"
-
-        def body():
-            try:
-                yield lead
-                yield from chunks
-            finally:
-                chunks.close()  # the reader's connection, when the client goes away mid-way too
-
-        return (206 if rng else 200), headers, length, body()
-
     def _calibration_hash(self, name: str) -> str | None:
         try:
             return (seam.ask(self.readers[name], ("calibration.read",))["calibration.read"] or {}).get("sha256")
@@ -238,6 +213,10 @@ class Workshop:
     def _ws_url(self, name: str, device: dict) -> str | None:
         port = self.ws_ports.get(name) or device.get("ws_port")
         return f"ws://{self.readers[name][0]}:{port}" if port else None
+
+    def _recordings_url(self, name: str) -> str | None:
+        port = self.recordings_ports.get(name)
+        return f"http://{self.readers[name][0]}:{port}/" if port else None
 
     def live(self, label: str) -> dict:
         """The reader that has this unit, matched by serial, with the stale check of the unit against that device; or why no reader has it.
@@ -254,13 +233,13 @@ class Workshop:
                 if serial and ident.get("serial") == serial:
                     sha = self._calibration_hash(p["name"])
                     return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"api/v1/readers/{p['name']}/rpc",
-                                                       "recordings": f"api/v1/readers/{p['name']}/recordings", "device": d},
+                                                       "recordings": self._recordings_url(p["name"]), "device": d},
                             "why": None, "stale": stale_check(record, ident, sha)}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
         if not serial:
             why = "the unit record has no serial, so no device can be matched to it"
         elif not self.readers:
-            why = "no reader configured (start the Workshop with --reader NAME=HOST:PORT/WSPORT)"
+            why = "no reader configured (start the Workshop with --reader NAME=HOST:CONTROL/WS/RECORDINGS)"
         else:
             why = f"no reader has a device with serial {serial}: " + "; ".join(seen)
         return {"label": label, "reader": None, "why": why, "stale": None}
@@ -297,7 +276,7 @@ class Workshop:
                                          "Plug it in again: the Workshop will then offer the unit.",
                                          "Not built in this step: the Workshop drafts no page and calls no agent; the steps are the manual way (RFC-0046 section 3.5 describes the agent's)."]})
         if not offers:
-            how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS; then start the Workshop with --reader NAME=127.0.0.1:CONTROL/WS."
+            how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS --recordings-port RECORDINGS; then start the Workshop with --reader NAME=127.0.0.1:CONTROL/WS/RECORDINGS."
             offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "how": how,
                            "summary": "no reader sees a device" if probes else "no reader is configured"})
         return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}

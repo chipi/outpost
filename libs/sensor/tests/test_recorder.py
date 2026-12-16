@@ -2,7 +2,6 @@
 official `mcap` package, the cap, the free-space stop, the folder rules and the controller rule. Every recording goes to a temporary
 folder or state folder: a test never writes to the user's own."""
 
-import base64
 import json
 import os
 import tempfile
@@ -202,7 +201,7 @@ class TestControllerRule(RecorderCase):
         self.assertEqual(other.call("record.stop")["error"]["data"]["code"], "not_controller")  # a reader of the status cannot end it
         holder.call("record.stop")
         self.assertEqual(len(other.call("record.list")["result"]["recordings"]), 1)
-        self.assertEqual(other.call("record.read", name=self.files()[0].name, offset=0, length=8)["result"]["length"], 8)
+        self.assertEqual(other.call("record.read", name=self.files()[0].name, offset=0, length=8)["error"]["code"], -32601)  # the bytes are the recordings server's, not the seam's
 
 
 class TestFreeSpace(RecorderCase):
@@ -335,26 +334,22 @@ class TestListAndRead(RecorderCase):
         self.assertRegex(row["created"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+00:00$")
         self.assertIn("error", by["broken.mcap"])  # listed with why, not hidden
 
-    def test_a_recording_is_read_in_pieces_and_only_by_name(self):
+    def test_a_recording_path_is_a_finished_regular_file_of_the_folder_and_nothing_else(self):
         c = self.controller(("depth",))
-        c.call("record.start", streams=["depth"])
-        time.sleep(0.4)
+        name = c.call("record.start", streams=["depth"])["result"]["name"]
+        rec = self.reader.recorder
+        with self.assertRaises(recorder.Refused) as e:
+            rec.recording_path(name)
+        self.assertEqual(e.exception.code, "recording_in_progress")
         c.call("record.stop")
         path = self.files()[0]
-        data = path.read_bytes()
-        head = c.call("record.read", name=path.name, offset=0, length=0)["result"]
-        self.assertEqual((head["size"], head["length"], head["data"]), (len(data), 0, ""))
-        mid = c.call("record.read", name=path.name, offset=10, length=100)["result"]
-        self.assertEqual(base64.b64decode(mid["data"]), data[10:110])
-        end = c.call("record.read", name=path.name, offset=len(data) - 5, length=100)["result"]
-        self.assertEqual(base64.b64decode(end["data"]), data[-5:])
-        for bad in ("../x.mcap", "/etc/passwd", "cam.txt", "a/b.mcap", ".hidden.mcap", ""):
-            self.assertEqual(c.call("record.read", name=bad, offset=0, length=1)["error"]["code"], -32602, bad)
-        self.assertEqual(c.call("record.read", name=path.name, offset=0, length=recorder.MAX_READ + 1)["error"]["code"], -32602)
-        self.assertEqual(c.call("record.read", name=path.name, offset=-1, length=1)["error"]["code"], -32602)
-        self.assertEqual(c.call("record.read", name="absent.mcap", offset=0, length=1)["error"]["data"]["code"], "no_such_recording")
+        self.assertEqual(rec.recording_path(path.name), path)
+        for bad in ("../x.mcap", "/etc/passwd", "cam.txt", "a/b.mcap", ".hidden.mcap", "", "absent.mcap"):
+            with self.subTest(bad), self.assertRaises(recorder.Refused) as e:
+                rec.recording_path(bad)
+            self.assertEqual(e.exception.code, "no_such_recording")
 
-    def test_a_symlink_in_the_folder_is_neither_read_nor_listed_whether_it_points_outside_or_inside(self):
+    def test_a_symlink_in_the_folder_is_neither_served_nor_listed_whether_it_points_outside_or_inside(self):
         c = self.controller(("depth",))
         c.call("record.start", streams=["depth"])
         time.sleep(0.4)
@@ -365,15 +360,10 @@ class TestListAndRead(RecorderCase):
         (self.folder / "out.mcap").symlink_to(outside)
         (self.folder / "in.mcap").symlink_to(real)
         for name in ("out.mcap", "in.mcap"):
-            self.assertEqual(c.call("record.read", name=name, offset=0, length=1)["error"]["data"]["code"], "no_such_recording", name)
+            with self.assertRaises(recorder.Refused, msg=name):
+                self.reader.recorder.recording_path(name)
         self.assertEqual({r["name"] for r in c.call("record.list")["result"]["recordings"]}, {real.name})
-        self.assertEqual(c.call("record.read", name=real.name, offset=0, length=1)["result"]["length"], 1)
-
-    def test_a_recording_being_written_is_listed_and_not_readable(self):
-        c = self.controller(("depth",))
-        name = c.call("record.start", streams=["depth"])["result"]["name"]
-        self.assertEqual(c.call("record.read", name=name, offset=0, length=1)["error"]["data"]["code"], "recording_in_progress")
-        c.call("record.stop")
+        self.assertEqual(self.reader.recorder.recording_path(real.name), real)
 
 
 class TestStopNeverBlocks(RecorderCase):

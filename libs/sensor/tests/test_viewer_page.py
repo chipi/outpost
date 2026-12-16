@@ -26,7 +26,7 @@ from pathlib import Path
 SENSOR = Path(__file__).resolve().parents[1]
 VENV_BIN = SENSOR / ".venv" / "bin"
 failures = []
-RANGES = []  # (method, Range header) of every request for a recording
+RANGES = []  # (method, Range header, URL) of every request for a recording
 
 
 def until_recorded(seam, seconds, timeout=15.0):
@@ -89,15 +89,15 @@ def main():
     recordings = Path(tempfile.mkdtemp(prefix="viewer-recordings-", dir=os.environ.get("TMPDIR")))
     det_recordings = Path(tempfile.mkdtemp(prefix="viewer-detections-", dir=os.environ.get("TMPDIR")))
     try:
-        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: "])
+        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         # a second reader whose camera runs a model and whose detections stream is on, with its own recordings folder and its own `view`
-        det_reader, dseen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(det_recordings), "detections"], ["browser face: ", "control seam: "])
+        det_reader, dseen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(det_recordings), "detections"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(det_reader)
-        det_view, dv = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", dseen["browser face: "], "--control", dseen["control seam: "]], ["viewer: "])
+        det_view, dv = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", dseen["browser face: "], "--control", dseen["control seam: "], "--recordings", dseen["recordings: "]], ["viewer: "])
         procs.append(det_view)
         ws, control = seen["browser face: "], seen["control seam: "]
-        view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws, "--control", control], ["viewer: "])
+        view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws, "--control", control, "--recordings", seen["recordings: "]], ["viewer: "])
         procs.append(view)
         view_only, vo = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws], ["viewer: "])
         procs.append(view_only)
@@ -109,8 +109,8 @@ def main():
             try:
                 page_checks(browser, url, url_only)
                 shell_checks(browser, url)
-                replay_checks(browser, url, control, recordings)
-                prefix_checks(browser, url, recordings)
+                replay_checks(browser, url, control, recordings, seen["recordings: "])
+                prefix_checks(browser, url, recordings, seen["recordings: "])
                 detection_checks(browser, dv["viewer: "], dseen["control seam: "], det_recordings)
                 order_checks(browser, url, control)
             finally:
@@ -138,7 +138,7 @@ def open_page(browser, url, scheme="dark"):
     page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
     rpcs = []
     page.on("request", lambda r: r.url.endswith("/rpc") and rpcs.append(r.post_data))
-    page.on("request", lambda r: "/recordings/" in r.url and RANGES.append((r.method, r.headers.get("range"))))
+    page.on("request", lambda r: ".mcap" in r.url and "?recording=" not in r.url and RANGES.append((r.method, r.headers.get("range"), r.url)))
     page.goto(url)
     return ctx, page, problems, rpcs
 
@@ -238,21 +238,23 @@ class PrefixProxy(http.server.ThreadingHTTPServer):
         return f"http://127.0.0.1:{self.server_address[1]}"
 
 
-def prefix_checks(browser, url, recordings):
+def prefix_checks(browser, url, recordings, recordings_url):
     """C4: `view` behind a prefix-stripping proxy at /sensor-view/: the live page (config, rpc, every library file and the import map's vendored bundles) and a
-    recording replayed (ranged reads, the MCAP reader): no request goes to a path outside the prefix, none fails, no console error."""
+    recording replayed (ranged reads of the reader's own recordings address, the MCAP reader): no request of the page's origin goes to a path outside the prefix,
+    none fails, no console error."""
     proxy = PrefixProxy(int(url.rstrip("/").rsplit(":", 1)[1]), "/sensor-view")
     try:
         (recording,) = sorted(recordings.glob("*.mcap"))[:1]
         for label, target in (("live", proxy.base + "/sensor-view/"), ("recorded", f"{proxy.base}/sensor-view/?recording={recording.name}")):
             ctx = browser.new_context(viewport={"width": 1100, "height": 900})
             page = ctx.new_page()
-            problems, requested = [], []
+            problems, requested, to_reader = [], [], []
             page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
             page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
             page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
             page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
             page.on("request", lambda r: requested.append(urllib.parse.urlsplit(r.url)) if r.url.startswith(proxy.base) else None)
+            page.on("request", lambda r: to_reader.append((r.method, r.url)) if r.url.startswith(recordings_url) else None)
             page.goto(target)
             if label == "live":
                 page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
@@ -269,8 +271,10 @@ def prefix_checks(browser, url, recordings):
             paths = sorted({u.path for u in requested})
             check(f"behind /sensor-view/ ({label}): no request left the prefix", not proxy.outside and all(u.path.startswith("/sensor-view") for u in requested), [proxy.outside, paths[:6]])
             want = ("/sensor-view/config.json", "/sensor-view/lib/viewer/viewer.js") + (("/sensor-view/rpc",) if label == "live" else ())
-            check(f"behind /sensor-view/ ({label}): the page asked for its config, its library and " + ("the control proxy" if label == "live" else "the recording by range"),
-                  all(w in paths for w in want) and any("/lib/vendor/npm/" in p for p in paths) and (label == "live" or any("/sensor-view/recordings/" in p for p in paths)), paths)
+            check(f"behind /sensor-view/ ({label}): the page asked for its config, its library and " + ("the control proxy" if label == "live" else "the recording by range, from the reader and not through the prefix"),
+                  all(w in paths for w in want) and any("/lib/vendor/npm/" in p for p in paths)
+                  and (label == "live" or (to_reader and all(m in ("GET", "OPTIONS") and u.startswith(recordings_url + recording.name) for m, u in to_reader) and not any("recordings" in p or ".mcap" in p for p in paths))),
+                  (paths, to_reader[:3]))
             check(f"behind /sensor-view/ ({label}): no console error, no failed request, no 4xx", not problems, problems)
             ctx.close()
     finally:
@@ -481,9 +485,10 @@ def order_checks(browser, url, control):
     seam.close()
 
 
-def replay_checks(browser, url, control, recordings):
+def replay_checks(browser, url, control, recordings, recordings_url):
     """V5a: a recording made by the reader (3 s of the fake, decimated), checked with the `mcap` package (an independent reader), then replayed by
-    the viewer's file source through `outpost-sensor view`'s byte-ranged /recordings/: it draws, plays, seeks, ends, writes nothing, and obeys the draw rules."""
+    the viewer's file source reading the reader's own recordings address (`outpost-sensor view` only tells the page where): it draws, plays, seeks, ends, writes
+    nothing, and obeys the draw rules."""
     from mcap.reader import make_reader
 
     seam = Seam(control)
@@ -512,7 +517,7 @@ def replay_checks(browser, url, control, recordings):
           meta["outpost.recording"]["unit.serial"] == "FAKE0001" and meta["outpost.recording"]["note"] == "a wall at 1 m" and len(meta["outpost.recording"]["calibration.sha256"]) == 64
           and "fake.noise_mm" in meta["outpost.recording"]["settings"] and meta["outpost.recording.end"]["reason"] == "stopped", meta)
 
-    ctx, page, problems, rpcs = open_page(browser, f"{url}?recording={path.name}")  # the file route is the server's, over its control seam
+    ctx, page, problems, rpcs = open_page(browser, f"{url}?recording={path.name}")  # the file is the reader's: the page asks its recordings address, cross-origin
     page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
     page.wait_for_selector('.vw-panel[data-topic="/cam/color"] canvas', timeout=30000)
     page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
@@ -561,14 +566,15 @@ def replay_checks(browser, url, control, recordings):
     time.sleep(0.5)
     check("and it stays where it was", page.evaluate("window.viewer.player.position") == held)
     check("a replay has no console error, failed or 4xx request", not problems, problems)
-    check("the page asked the server for byte ranges with GET only",
-          RANGES and all(m == "GET" and r and r.startswith("bytes=") for m, r in RANGES), RANGES[:3])
+    check("the page asked the reader for byte ranges with GET only, and nothing went to view's own origin",
+          RANGES and all(m == "GET" and r and r.startswith("bytes=") and u.startswith(recordings_url + path.name) for m, r, u in RANGES) and not any(u.startswith(url) for _, _, u in RANGES),
+          (RANGES[:3], url))
     ctx.close()
 
-    # ---- the file route is read only and by name only; the page with a control address passes no record method
+    # ---- view has no recordings route: it forwards nothing, not even a name the reader has
     base = url.rstrip("/")
     names = [p.name for p in recordings.glob("*")]
-    for method, path_, code in (("GET", "/recordings/nope.mcap", 404), ("GET", "/recordings/..%2Fx.mcap", 404), ("POST", f"/recordings/{path.name}", 404)):
+    for method, path_, code in (("GET", "/recordings/nope.mcap", 404), ("GET", "/recordings/..%2Fx.mcap", 404), ("GET", f"/recordings/{path.name}", 404), ("POST", f"/recordings/{path.name}", 404)):
         req = urllib.request.Request(base + path_, method=method, data=b"{}" if method == "POST" else None)
         try:
             got = urllib.request.urlopen(req).status

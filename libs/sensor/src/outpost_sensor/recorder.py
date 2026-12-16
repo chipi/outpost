@@ -6,7 +6,6 @@ Frames come from the reader's pump thread and are queued to a writer thread of t
 and never slows the live stream. Each recording has its own foxglove Context, so what is recorded is decimated independently of what
 the browser face publishes."""
 
-import base64
 import json
 import logging
 import os
@@ -40,7 +39,6 @@ CHECK_S = 1.0  # how often the cap's neighbours (free space, the streams still r
 QUEUE_FRAMES = 16
 STOP_WAIT_S = 5.0  # how long a stop waits for the writer to finish the file; a stuck writer is reported, not waited for
 MAX_NOTE = 500
-MAX_READ = 4 << 20  # bytes of one record.read
 # Uncompressed: the viewer's file source reads the chunks in the browser, which has no zstd or lz4, and the standard library has neither
 # (libs/web/viewer/CONTRACT.md). The cost is disk, which the cap and the free-space minimum bound. Lichtblick reads either.
 COMPRESSION = None
@@ -466,25 +464,12 @@ class Recorder:
                 out.append({"name": p.name, "bytes": size, "error": str(e)})
         return sorted(out, key=lambda r: (r.get("created") or "", r["name"]), reverse=True)
 
-    def read(self, name, offset, length) -> dict:
-        """A piece of one recording, base64, for a page that replays it: the Workshop and `view` turn these into HTTP ranges. Read only; the
-        name is a file of the recordings folder and nothing else."""
-        if not isinstance(name, str) or not NAME.fullmatch(name):
-            raise ValueError("param 'name' must be the name of a recording, such as cam-20261216T101500Z.mcap")
-        for key, v in (("offset", offset), ("length", length)):
-            if not isinstance(v, int) or isinstance(v, bool) or v < 0:
-                raise ValueError(f"param {key!r} must be an integer of 0 or more")
-        if length > MAX_READ:
-            raise ValueError(f"param 'length' is at most {MAX_READ} bytes")
+    def recording_path(self, name: str) -> Path:
+        """The file of a recording the reader's recordings server may send: a finished regular file of this folder and nothing else. Raises Refused."""
         if self._session is not None and self._session.path.name == name:
             raise Refused("recording_in_progress", f"{name} is being written")
         path = self.folder / name
-        # the name cannot climb out, but a link in the folder can point anywhere: a recording is a regular file of this folder, never a link to one
-        if path.is_symlink() or not path.is_file() or path.resolve().parent != self.folder.resolve():
+        # the name cannot climb out (the server matches NAME), but a link in the folder can point anywhere: a recording is a regular file of this folder, never a link to one
+        if not NAME.fullmatch(name) or path.is_symlink() or not path.is_file() or path.resolve().parent != self.folder.resolve():
             raise Refused("no_such_recording", f"no recording {name!r} in {self.folder}")
-        with open(path, "rb") as f:
-            f.seek(0, 2)
-            size = f.tell()
-            f.seek(min(offset, size))
-            data = f.read(length)
-        return {"name": name, "size": size, "offset": offset, "length": len(data), "data": base64.b64encode(data).decode()}
+        return path

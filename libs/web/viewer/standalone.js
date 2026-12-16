@@ -18,9 +18,10 @@ if (document.documentElement.dataset.page === 'sensor-view') {
   paint();
 
   const cfg = await (await fetch('config.json')).json();
-  // ?recording=NAME replays one of the reader's recordings (read only, through the server's recordings/); without it, the live face
+  // ?recording=NAME replays one of the reader's recordings, read from the reader's own recordings address (cfg.recordings: the page asks the reader, not this
+  // server); without it, the live face
   const recording = new URLSearchParams(location.search).get('recording');
-  window.viewer = mount(document.getElementById('app'), recording
-    ? { source: recorded('recordings/' + encodeURIComponent(recording)) }
+  window.viewer = mount(document.getElementById('app'), recording && cfg.recordings
+    ? { source: recorded(cfg.recordings + encodeURIComponent(recording)) }
     : { source: live(cfg.ws), controls: cfg.control ? { url: 'rpc' } : undefined });
 }

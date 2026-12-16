@@ -2,13 +2,10 @@
 the stage, the tokens, three.js and the protobuf decoder), a `/config.json` that says where the reader's browser face
 is, and, when a control address is given, `/rpc`: one JSON-RPC request per POST, forwarded to the control seam. A
 browser cannot open raw TCP, so the page cannot reach the seam itself. It does not record, and it never controls: the
-proxy passes the read methods and `stats.region` only (`record.*` and `snapshot` never pass). With a control address it also serves
-`GET /recordings/<name>`, read-only and byte-ranged, from the reader's `record.read`, so the viewer's file source can replay a recording
-without the page or this server touching the reader's disk. Loopback only, like `serve`."""
+proxy passes the read methods and `stats.region` only (`record.*` and `snapshot` never pass). It forwards no stream and no recording
+(ADR-0042 decision 5): with `--recordings` it tells the page the reader's own recordings address, which the page opens itself. Loopback only, like `serve`."""
 
-import base64
 import json
-import re
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +13,6 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
-from outpost_sensor.recorder import MAX_READ, NAME as RECORDING_NAME
 
 WEB = Path(__file__).resolve().parents[4] / "libs" / "web"
 
@@ -46,6 +42,14 @@ def parse_ws(url: str) -> str:
         raise ValueError(f"--ws must be ws://127.0.0.1:PORT, got {url!r}")
     require_loopback(parts.hostname)
     return url
+
+
+def parse_recordings(url: str) -> str:
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.port is None or parts.path not in ("", "/") or parts.query:
+        raise ValueError(f"--recordings must be http://127.0.0.1:PORT/ (the reader's --recordings-port), got {url!r}")
+    require_loopback(parts.hostname)
+    return f"{parts.scheme}://{parts.netloc}/"
 
 
 def parse_control(address: str) -> tuple[str, int]:
@@ -105,26 +109,6 @@ class ControlProxy:
             self._drop()
 
 
-# Copied in apps/workshop/src/outpost_workshop/seam.py (the Workshop imports nothing of the repository, by design); integration makes one copy
-# (VIEWER-PLATFORM-PLAN step 7). libs/sensor/tests/test_copies_agree.py runs a table of headers through both so they cannot drift.
-def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
-    """(first, last) bytes, inclusive, of a single `Range: bytes=...`; None for no header (the whole file). ValueError when it cannot be
-    satisfied. A header that is not a single byte range is ignored, as RFC 9110 lets a server do."""
-    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
-    if not m or not (m[1] or m[2]):
-        return None
-    if not m[1]:  # the last N bytes
-        n = int(m[2])
-        if n == 0 or size == 0:
-            raise ValueError("unsatisfiable")
-        return max(0, size - n), size - 1
-    first = int(m[1])
-    last = min(int(m[2]), size - 1) if m[2] else size - 1
-    if first >= size or last < first:
-        raise ValueError("unsatisfiable")
-    return first, last
-
-
 class _Handler(BaseHTTPRequestHandler):
     server: "ViewServer"
     protocol_version = "HTTP/1.1"
@@ -153,10 +137,8 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self._file(WEB / "viewer" / "standalone.html")
         if path == "/config.json":
-            cfg = {"ws": self.server.ws, "control": self.server.proxy is not None}
+            cfg = {"ws": self.server.ws, "control": self.server.proxy is not None, "recordings": self.server.recordings}
             return self._send(200, json.dumps(cfg).encode(), "application/json")
-        if path.startswith("/recordings/"):
-            return self._recording(path[len("/recordings/"):])
         if path.startswith("/lib/"):
             rel = path[len("/lib/"):]
             target = (WEB / rel).resolve()
@@ -168,55 +150,6 @@ class _Handler(BaseHTTPRequestHandler):
             if served and any(inside == a or inside.startswith(a + "/") for a in LIB_ALLOWED):
                 return self._file(target)
         self._send(404, b"not found", "text/plain")
-
-    def _piece(self, name: str, offset: int, length: int) -> dict:
-        request = {"jsonrpc": "2.0", "id": 1, "method": "record.read", "params": {"name": name, "offset": offset, "length": length}}
-        return json.loads(self.server.proxy.call(json.dumps(request).encode()))
-
-    def _recording(self, name: str) -> None:
-        """A recording of the reader's, by byte range, read through its control seam: nothing here opens a file."""
-        if self.server.proxy is None or not RECORDING_NAME.fullmatch(name):
-            return self._send(404, b"not found", "text/plain")
-        try:
-            head = self._piece(name, 0, 0)
-            if "error" in head:
-                return self._send(404 if head["error"].get("data", {}).get("code") == "no_such_recording" else 409, b"not available", "text/plain")
-            size = head["result"]["size"]
-            try:
-                rng = parse_range(self.headers.get("Range"), size)
-            except ValueError:
-                return self._send(416, b"", "text/plain", {"Content-Range": f"bytes */{size}"})
-            first, last = rng if rng else (0, size - 1)
-            pieces = self._pieces(name, first, last)
-            lead = next(pieces, b"")  # the first piece is read before the status line, so a reader that refuses is still a 502
-        except (OSError, ValueError) as exc:
-            return self._send(502, f"the control seam is unreachable: {exc}".encode(), "text/plain")
-        self.send_response(206 if rng else 200)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(max(0, last - first + 1)))
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Accept-Ranges", "bytes")
-        if rng:
-            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
-        self.end_headers()
-        try:  # a piece at a time: a whole recording is never held in memory
-            self.wfile.write(lead)
-            for piece in pieces:
-                self.wfile.write(piece)
-        except (OSError, ValueError):  # the Content-Length was promised and cannot be kept: the connection is the only way to say so
-            self.close_connection = True
-
-    def _pieces(self, name: str, first: int, last: int):
-        sent = 0
-        while first + sent <= last:
-            reply = self._piece(name, first + sent, min(MAX_READ, last - first - sent + 1))
-            if "error" in reply:
-                raise OSError("the reader refused")
-            data = base64.b64decode(reply["result"]["data"])
-            if not data:  # the file is shorter than the reader said: asking again would never end
-                raise OSError(f"the reader gave no bytes at offset {first + sent}")
-            sent += len(data)
-            yield data
 
     def _file(self, path: Path) -> None:
         if not path.is_file():
@@ -249,8 +182,9 @@ class _Handler(BaseHTTPRequestHandler):
 class ViewServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, ws: str, control: str | None, port: int, host: str = LOOPBACK):
+    def __init__(self, ws: str, control: str | None, port: int, host: str = LOOPBACK, recordings: str | None = None):
         self.ws = parse_ws(ws)
+        self.recordings = parse_recordings(recordings) if recordings else None
         self.proxy = ControlProxy(*parse_control(control)) if control else None
         if not (WEB / "viewer" / "standalone.html").is_file():
             raise ValueError(f"the viewer's files are not at {WEB}: `view` runs from a checkout of the repository")

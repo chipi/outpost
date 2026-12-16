@@ -104,12 +104,12 @@ def main():
         (scratch / "units.json").write_text(json.dumps(units))
 
         (scratch / "recordings").mkdir()
-        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings")], ["browser face: ", "control seam: "])
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings")], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
                            "--sensors", str(sensors), "--state", str(scratch / "state"),
-                           "--reader", f"fake={control}/{seen['browser face: '].rsplit(':', 1)[1]}"], ["workshop: "])
+                           "--reader", f"fake={control}/{seen['browser face: '].rsplit(':', 1)[1]}/{seen['recordings: '].rstrip('/').rsplit(':', 1)[1]}"], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         print("workshop", base, "reader", control)
@@ -118,7 +118,7 @@ def main():
             browser = launch(p)
             try:
                 checks(browser, base)
-                desk_checks(browser, base, scratch)
+                desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
             finally:
                 browser.close()
@@ -381,7 +381,7 @@ def control_ok(page, s):
     return page.is_checked(row + " input[role=switch]") == s["value"]
 
 
-def record_checks(page, base, recordings, state):
+def record_checks(page, base, recordings, state, recordings_url):
     """V5a on the unit page (the dark pass, the live view running, noise 8 mm applied): Record with a rate and a note, the status while it runs,
     Stop, the file the reader wrote read with the `mcap` package, Snapshot, the list from the reader, a replay in the viewer's file source
     beside the live view, and that the page and the Workshop wrote nothing (the reader's folder holds only what the reader wrote)."""
@@ -389,7 +389,7 @@ def record_checks(page, base, recordings, state):
 
     posts, ranges = [], []
     page.on("request", lambda r: r.method == "POST" and posts.append((r.url.replace(base, ""), r.post_data)))
-    page.on("request", lambda r: "/recordings/" in r.url and ranges.append((r.method, r.headers.get("range"), r.url)))
+    page.on("request", lambda r: (".mcap" in r.url or "/recordings" in r.url) and ranges.append((r.method, r.headers.get("range"), r.url)))
     state_before = sorted(p.name for p in state.rglob("*") if p.is_file())
 
     check("Recordings starts empty and says where the reader writes", "No recordings in" in page.inner_text("#recordings") and str(recordings) in page.inner_text("#recordings"), page.inner_text("#recordings"))
@@ -446,8 +446,9 @@ def record_checks(page, base, recordings, state):
     page.wait_for_function("(b) => window.viewer.counters.depthUploads > b", arg=live_before, timeout=15000)
     c = page.evaluate("({ ...window.replay.counters })")
     check("the replay plays and seeks, decodes everything it was given, and the live view kept drawing", c["decodeErrors"] == 0 and c["images"] >= 3 and page.evaluate("window.viewer.counters.depthUploads") > live_before, c)
-    check("the replay asked the Workshop for byte ranges with GET only, and for no other file",
-          ranges and all(m == "GET" and r and r.startswith("bytes=") and u.endswith(f"/api/v1/readers/fake/recordings/{name}") for m, r, u in ranges), ranges[:3])
+    check("the replay asked the reader itself for byte ranges with GET only, and for no other file: no recordings request went to the Workshop's origin",
+          ranges and all(m == "GET" and r and r.startswith("bytes=") and u == f"{recordings_url}{name}" for m, r, u in ranges) and not any(u.startswith(base) for _, _, u in ranges)
+          and not recordings_url.startswith(base), (ranges[:3], recordings_url, base))
     page.click("#replay-close")
     check("closing the replay removes it and leaves the live viewer", page.locator("#replay .vw-panel").count() == 0 and page.locator("#viewer .vw-panel").count() >= 2)
 
@@ -513,10 +514,10 @@ def no_inference_checks(browser, scratch):
     recordings.mkdir()
     procs = []
     try:
-        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: "])
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"), "--sensors", str(scratch / "sensors"),
-                           "--state", str(scratch / "state-plain"), "--reader", f"plain={seen['control seam: ']}/{seen['browser face: '].rsplit(':', 1)[1]}"], ["workshop: "])
+                           "--state", str(scratch / "state-plain"), "--reader", f"plain={seen['control seam: ']}/{seen['browser face: '].rsplit(':', 1)[1]}/{seen['recordings: '].rstrip('/').rsplit(':', 1)[1]}"], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         ctx, page, problems = open_page(browser, base + "/units/FAKE-1")
@@ -670,7 +671,7 @@ def prefix_checks(browser, base):
         proxy.server_close()
 
 
-def desk_checks(browser, base, scratch):
+def desk_checks(browser, base, scratch, recordings_url):
     """V4b: a fake reader (serial FAKE0001) and a catalog page that matches it. Discover offers it as a new unit, accepting it adds it to the
     inventory, its page draws the live view and the controls the reader declares, applying a setting changes the depth the viewer's stats show,
     a preset is saved by its checksum and applied again, and a changed firmware marks it stale without blocking the view."""
@@ -813,7 +814,7 @@ def desk_checks(browser, base, scratch):
         page.wait_for_function("document.querySelector(\"[data-setting='fake.noise_mm'] input\").value === '8'", timeout=15000)
         check("a saved preset is applied again from the list", float(page.input_value("[data-setting='fake.noise_mm'] input")) == 8.0 and page.input_value("[data-setting='fake.preset'] select") == "high_density")
 
-        record_checks(page, base, scratch / "recordings", state)
+        record_checks(page, base, scratch / "recordings", state, recordings_url)
         detection_checks(page, base)
         no_inference_checks(browser, scratch)
 

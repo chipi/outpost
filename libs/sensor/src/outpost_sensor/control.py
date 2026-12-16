@@ -155,8 +155,6 @@ class ControlServer:
                 return rec.status()
             if method == "record.list":
                 return {"folder": str(rec.folder), "recordings": rec.list()}
-            if method == "record.read":
-                return rec.read(params.get("name"), params.get("offset", 0), params.get("length"))
             if method == "record.stop":
                 return rec.stop()
             if method == "snapshot":
@@ -219,7 +217,7 @@ class ControlServer:
                     r.revert_settings()
                     self._controller = None
             return {"controller": False}
-        if method in ("record.status", "record.list", "record.read"):
+        if method in ("record.status", "record.list"):
             return self._record(method, params)
         if method in ("record.start", "record.stop", "snapshot"):
             self._hold(session)

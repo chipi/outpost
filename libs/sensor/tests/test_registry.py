@@ -98,7 +98,7 @@ class TestForeignDriverIsRefused(unittest.TestCase):
         self.assertNotIn("THIRD-42", done.stdout)
         done = self.cli("list", "--device", "third")
         self.assertIn("separate program", done.stderr)
-        done = self.cli("serve", "--device", "third", "--name", "x", "--ws-port", "0", "--control-port", "0")
+        done = self.cli("serve", "--device", "third", "--name", "x", "--ws-port", "0", "--control-port", "0", "--recordings-port", "0")
         self.assertEqual(done.returncode, 2)
         self.assertIn("in-process drivers are the repository's own", done.stderr)
         self.assertFalse(self.marker.exists(), "the foreign module was imported")
@@ -117,7 +117,7 @@ class TestForeignDriverIsRefused(unittest.TestCase):
     def test_serve_runs_a_repository_driver_and_stops_cleanly_on_sigint(self):
         proc = subprocess.Popen(
             [sys.executable, "-m", "outpost_sensor.cli", "serve", "--device", "fake", "--name", "t",
-             "--ws-port", "0", "--control-port", "0", "--start", "depth"],
+             "--ws-port", "0", "--control-port", "0", "--recordings-port", "0", "--start", "depth"],
             env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:

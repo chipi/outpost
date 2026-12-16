@@ -3,8 +3,6 @@ object per line. The Workshop imports nothing of the repository's, so this speak
 `streams.list`, the calibration) each open their own short connection and take no controller. The Workshop's controls go through
 `ReaderLink`: one connection per reader that holds the controller for the Workshop, taken when the first control call comes and given up
 by `controller.release` or when the Workshop stops (the reader then puts back every setting the Workshop changed)."""
-import base64
-import contextlib
 import ipaddress
 import json
 import re
@@ -18,21 +16,13 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 READS = frozenset({"hello", "devices.list", "device.identity", "device.capabilities", "device.settings", "device.link", "calibration.read",
                    "streams.list", "stats.region", "record.status", "record.list", "vocabulary.terms", "drivers.list"})
 CONTROLS = frozenset({"streams.start", "streams.stop", "settings.apply", "controller.release", "record.start", "record.stop", "snapshot"})
-RECORDING = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.mcap")
-MAX_PIECE = 4 << 20  # the reader's record.read gives at most this much at once
 
 
 class SeamError(Exception):
     """The reader could not be asked, or answered an error; the message says which."""
 
 
-class RangeNotSatisfiable(Exception):
-    def __init__(self, size: int):
-        super().__init__(f"the recording is {size} bytes")
-        self.size = size
-
-
-# `require_loopback` and `parse_range` below, and `require_port` in server.py, are copies of libs/sensor's (net.py, view.py): this app imports nothing of the repository,
+# `require_loopback` below and `require_port` in server.py are copies of libs/sensor's (net.py): this app imports nothing of the repository,
 # by design. Integration makes one copy (VIEWER-PLATFORM-PLAN step 7); libs/sensor/tests/test_copies_agree.py holds the copies to the same answers.
 def require_loopback(host: str) -> str:
     try:
@@ -49,29 +39,40 @@ def _port(text: str) -> bool:
 
 
 def _entries(spec: str):
-    """(name, host, control port, browser port or None) of each `NAME=HOST:PORT` or `NAME=HOST:PORT/WSPORT`; a name twice, a port out of
-    range or a host that is not loopback is refused. WSPORT is the port of the reader's browser face (Foxglove), which a page opens itself."""
+    """(name, host, control port, browser port or None, recordings port or None) of each `NAME=HOST:CONTROL` or `NAME=HOST:CONTROL/WS/RECORDINGS`; a name
+    twice, a port out of range or a host that is not loopback is refused. WS is the port of the reader's browser face (Foxglove) and RECORDINGS the port it
+    serves its recordings on (`--recordings-port`): the page opens both itself, the Workshop forwards neither (ADR-0042 decision 5). The form with the
+    browser port alone (`HOST:CONTROL/WS`), from before the reader served its recordings, is refused."""
     seen = set()
     for part in filter(None, (s.strip() for s in spec.split(","))):
         name, eq, address = part.partition("=")
-        address, slash, ws = address.partition("/")
+        address, slash, rest = address.partition("/")
         host, sep, port = address.rpartition(":")
-        if not (eq and sep and NAME.match(name) and _port(port) and (not slash or _port(ws))):
-            raise ValueError(f"--reader wants NAME=HOST:PORT or NAME=HOST:PORT/WSPORT (a name of lower-case letters, digits and hyphens; ports from 1 to 65535), got {part!r}")
+        ports = rest.split("/") if slash else []
+        if slash and len(ports) == 1 and _port(ports[0]):
+            raise ValueError(f"--reader {part!r} has the browser port and no recordings port: a reader serves its own recordings (outpost-sensor serve --recordings-port), so the form is "
+                             "NAME=HOST:CONTROL/WS/RECORDINGS")
+        if not (eq and sep and NAME.match(name) and _port(port) and (not slash or (len(ports) == 2 and all(_port(x) for x in ports)))):
+            raise ValueError(f"--reader wants NAME=HOST:CONTROL or NAME=HOST:CONTROL/WS/RECORDINGS (a name of lower-case letters, digits and hyphens; ports from 1 to 65535), got {part!r}")
         if name in seen:
             raise ValueError(f"--reader names {name!r} twice")
         seen.add(name)
-        yield name, require_loopback(host), int(port), int(ws) if ws else None
+        yield name, require_loopback(host), int(port), int(ports[0]) if ports else None, int(ports[1]) if ports else None
 
 
 def parse_readers(spec: str) -> dict:
     """{name: (host, control port)}"""
-    return {name: (host, port) for name, host, port, _ in _entries(spec)}
+    return {name: (host, port) for name, host, port, _, _ in _entries(spec)}
 
 
 def parse_ws_ports(spec: str) -> dict:
     """{name: browser-face port} for the readers that gave one."""
-    return {name: ws for name, _, _, ws in _entries(spec) if ws}
+    return {name: ws for name, _, _, ws, _ in _entries(spec) if ws}
+
+
+def parse_recordings_ports(spec: str) -> dict:
+    """{name: recordings port} for the readers that gave one."""
+    return {name: rec for name, _, _, _, rec in _entries(spec) if rec}
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:
@@ -92,83 +93,6 @@ def ask(address, methods, timeout: float = 1.5) -> dict:
     except (OSError, ValueError) as e:  # a refused or timed-out connection, or a line that is not JSON
         raise SeamError(f"{address[0]}:{address[1]}: {e}") from None
     return answers
-
-
-# a copy of libs/sensor view.py's `parse_range` (see the note above `require_loopback`)
-def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
-    """(first, last) bytes, inclusive, of a single `Range: bytes=...`; None for no usable header (the whole file); ValueError when it cannot
-    be satisfied."""
-    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
-    if not m or not (m[1] or m[2]):
-        return None
-    if not m[1]:  # the last N bytes
-        n = int(m[2])
-        if n == 0 or size == 0:
-            raise ValueError("unsatisfiable")
-        return max(0, size - n), size - 1
-    first = int(m[1])
-    last = min(int(m[2]), size - 1) if m[2] else size - 1
-    if first >= size or last < first:
-        raise ValueError("unsatisfiable")
-    return first, last
-
-
-def open_recording(address, name: str, header: str | None, timeout: float = 5.0):
-    """(size, range or None, length, chunks) of a recording of a reader, or of the byte range asked for, through the reader's `record.read`: the
-    Workshop never opens a reader's disk. `chunks` yields the bytes a piece at a time over the connection this opened, and closes it when
-    done or dropped, so a whole recording is never held in memory; a reader that ends the file early or fails mid-way raises SeamError from it.
-    Raises SeamError (the reader could not be asked), LookupError (no such recording, or it is being written: the reader's words),
-    RangeNotSatisfiable (the range cannot be satisfied)."""
-    if not RECORDING.fullmatch(name):
-        raise LookupError(f"{name!r} is not the name of a recording")
-    where = f"{address[0]}:{address[1]}"
-    stack = contextlib.ExitStack()
-    n = 0
-
-    def piece(f, offset: int, length: int) -> dict:
-        nonlocal n
-        n += 1
-        f.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "record.read", "params": {"name": name, "offset": offset, "length": length}}).encode() + b"\n")
-        f.flush()
-        line = f.readline()
-        if not line:
-            raise SeamError("the reader closed the connection")
-        reply = json.loads(line)
-        if "error" in reply:
-            raise LookupError(reply["error"].get("message", "the reader refused"))
-        return reply["result"]
-
-    try:
-        sock = stack.enter_context(socket.create_connection(address, timeout=timeout))
-        f = stack.enter_context(sock.makefile("rwb"))
-        size = piece(f, 0, 0)["size"]
-        try:
-            rng = parse_range(header, size)
-        except ValueError:
-            raise RangeNotSatisfiable(size) from None
-        first, last = rng if rng else (0, size - 1)
-    except (OSError, ValueError, KeyError) as e:
-        stack.close()
-        raise SeamError(f"{where}: {e}") from None
-    except BaseException:
-        stack.close()
-        raise
-
-    def chunks():
-        sent = 0
-        try:
-            while size and first + sent <= last:
-                data = base64.b64decode(piece(f, first + sent, min(MAX_PIECE, last - first - sent + 1))["data"])
-                if not data:  # the file is shorter than the reader said: asking again would never end
-                    raise SeamError(f"the reader gave no bytes at offset {first + sent}")
-                sent += len(data)
-                yield data
-        except (OSError, ValueError, LookupError) as e:
-            raise SeamError(f"{where}: {e}") from None
-        finally:
-            stack.close()
-
-    return size, rng, max(0, last - first + 1), chunks()
 
 
 def probe(name: str, address) -> dict:
