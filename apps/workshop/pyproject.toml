@@ -1,0 +1,13 @@
+[project]
+name = "outpost-workshop"
+version = "0.1.0"
+description = "The Workshop (RFC-0042): its sensor page and units schemas (RFC-0043); the app itself comes later; standard library only"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/outpost_workshop"]
