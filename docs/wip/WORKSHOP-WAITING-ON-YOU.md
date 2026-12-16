@@ -11,8 +11,11 @@ Newest state first; an item leaves the list when it is answered. Last updated 20
 | V1, the open sensor catalog | on main (`de61673e`); CI green |
 | V2, the sensor reader | on main (`de61673e`); CI green; the OAK and RealSense drivers not run on a camera |
 | BYO-2, the capability vocabulary and typed settings | on main (`066f570f`); its own CI run was cancelled by later pushes; proven by the first green run on a later commit |
-| V3, the viewer component and the standalone page | on main (`87ab13fc`); its page test (`make test-viewer-pages`) passes locally, not in CI yet; drawn from a fake 64x48 camera only |
-| V4 to V7 (the Workshop app, local recordings, learning aids, detection) | next, in that order |
+| V3, the viewer component and the standalone page | on main (`87ab13fc`, its import-check regression fixed in `984a8f74`); page test passes locally; drawn from a fake 64x48 camera only |
+| V4a, the Workshop app, read only (Inventory, Sensors by kind, sensor page, Drivers) | on main (`7e5a8275`); main's CI green on it (attempt 2: the first failed installing Chromium, a 403 from Microsoft's package repository) |
+| V4b, the live unit page, generated controls, presets, the stale check, Plug it in | on main (`2a6f181a`); its CI running when this was written |
+| V5a, local recordings | being built |
+| V6, V7 (learning aids, detection) | next |
 
 Each step is gated locally (`make ci-fast`, or the targets that cover it) and pushed to main with
 no pull request (the operator, 2026-12-16).
@@ -40,9 +43,27 @@ no pull request (the operator, 2026-12-16).
 
    and open <http://127.0.0.1:8080> in the browser: depth, colour, the point cloud, the stats and
    the device header. Paste the output of `drivers` and `list`, of `serve` and `view` if they fail,
-   and a screenshot of the page. Ctrl-C stops each. A Foxglove-compatible viewer also works on
-   `ws://localhost:8765`, but our server speaks only the subprotocol `foxglove.sdk.v1`, so a client
-   offering only `foxglove.websocket.v1` is refused (not checked against Lichtblick).
+   and a screenshot of the page. Ctrl-C stops each.
+
+   **Then the Workshop itself** (V4b), with the same reader still running, in place of `view`:
+
+   ```sh
+   mkdir -p ~/workshop-state && cp ~/robotics-lab/apps/workshop/tests/fixtures/units.json ~/workshop-state/units.json
+   cd ~/robotics-lab/apps/workshop && uv sync --frozen
+   uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --reader oak1=127.0.0.1:8766/8765
+   ```
+
+   and open <http://127.0.0.1:8090>: Inventory (your two cameras), Sensors by kind, Discover (the
+   OAK found as your unit `OAK-1`), and `OAK-1`'s page: live view, settings generated from what the
+   camera declares, presets, and the stale check. Expect the stale check to say the calibration
+   changed whatever the camera holds: the sample units file keeps the hash of the saved calibration
+   file, and the reader hashes the calibration in its own canonical form, so the two never match. A
+   unit added through Discover keeps the reader's hash and is checked properly; the sample file is to
+   be regenerated from the reader's hash (a known gap, fixed in the build).
+
+   A Foxglove-compatible viewer also works on `ws://localhost:8765`, but our server speaks only
+   the subprotocol `foxglove.sdk.v1`, so a client offering only `foxglove.websocket.v1` is refused
+   (not checked against Lichtblick).
 2. **The D435f, when the X3 is reachable again.** Its Python binding has no Mac build, so its first
    run is on the X3: plug it into the X3 and say so; the commands are the same with
    `--extra realsense` and `--device realsense`.
