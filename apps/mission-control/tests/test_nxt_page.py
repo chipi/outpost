@@ -438,6 +438,13 @@ with sync_playwright() as p:
                     check("[sim] with a stored map the Map choice appears: the scene (preselected, the reason says why) and the site's map, no empty box",
                           page.locator("#g-map-row").is_visible() and [o[0] for o in options] == ["scene", f"prior:{stored['id']}"] and shown_map["value"] == "scene"
                           and "scene" in (shown_map["why"] or "") and "default" in options[1][1], shown_map)
+                    # the scene's grid (160 x 120 cells) drawn as one fillRect per cell kept Chromium's compositor at 8 frames a second (swap-bound, the main thread idle), and in CI
+                    # Playwright's frame-driven locator polling timed out right after the map was shown (2026-12-16): the grid must reach the canvas as one image
+                    wait("!!window.__mc.S.map")
+                    cells = page.evaluate("() => { const m = window.__mc.S.map; return m.width * m.height; }")
+                    rects = page.evaluate("""() => { const p = CanvasRenderingContext2D.prototype, f = p.fillRect; let n = 0;
+                        p.fillRect = function (...a) { n++; return f.apply(this, a); }; window.__mc.draw(); p.fillRect = f; return n; }""")
+                    check("[sim] drawing the map's grid costs a handful of canvas operations, not one per cell", cells > 1000 and rects < 100, (cells, rects))
                     page.select_option("#g-map", f"prior:{stored['id']}")
                     sent_body, reply = goal_body((1.0, 2.3))
                     check("[sim] choosing the stored map sends map_mode prior and the map {site, id}", sent_body.get("map_mode") == "prior"

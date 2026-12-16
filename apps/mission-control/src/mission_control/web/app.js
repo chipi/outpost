@@ -1440,6 +1440,24 @@ function renderFleetHint(off) {
 }
 const toWorld = (px, py) => [(px - V.ox) / V.scale, (V.oy - py) / V.scale];
 
+// The occupancy grid as one image, a pixel a cell, made once per map and colour pair: a fillRect per cell (19 200 for the NXT's scene) left Chromium's
+// compositor at 8 frames a second with the main thread idle, which starved Playwright's frame-driven polling in CI.
+let gridCache = null;
+function gridImage(m, free, occupied) {
+  if (gridCache && gridCache.m === m && gridCache.free === free && gridCache.occupied === occupied) return gridCache.cv;
+  const rgba = (c) => { const t = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); t.fillStyle = c; t.fillRect(0, 0, 1, 1); return t.getImageData(0, 0, 1, 1).data; };
+  const cv = document.createElement("canvas"); cv.width = m.width; cv.height = m.height;
+  const cx = cv.getContext("2d"), img = cx.createImageData(m.width, m.height), colours = [rgba(free), rgba(occupied)];
+  for (let j = 0; j < m.height; j++) for (let i = 0; i < m.width; i++) {
+    const v = m.data[j * m.width + i];
+    if (v < 0) continue;
+    img.data.set(colours[v >= 50 ? 1 : 0], ((m.height - 1 - j) * m.width + i) * 4);      // row 0 of the image is the map's top: the largest y
+  }
+  cx.putImageData(img, 0, 0);
+  gridCache = { m, free, occupied, cv };
+  return cv;
+}
+
 function draw() {
   const cv = $("map"), dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, hh = cv.clientHeight;
@@ -1460,14 +1478,10 @@ function draw() {
 
   Maps.paint(ctx, col, V);
   if ($("layer-grid").checked && S.map) {
-    const m = S.map, res = m.resolution_m;
-    for (let j = 0; j < m.height; j++) for (let i = 0; i < m.width; i++) {
-      const v = m.data[j * m.width + i];
-      if (v < 0) continue;
-      ctx.fillStyle = v >= 50 ? col("--data-occupied") : col("--data-free");
-      const [sx, sy] = toScreen(m.origin[0] + i * res, m.origin[1] + (j + 1) * res);
-      ctx.fillRect(sx, sy, res * V.scale + 0.5, res * V.scale + 0.5);
-    }
+    const m = S.map, res = m.resolution_m, [sx, sy] = toScreen(m.origin[0], m.origin[1] + m.height * res);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(gridImage(m, col("--data-free"), col("--data-occupied")), sx, sy, m.width * res * V.scale, m.height * res * V.scale);
+    ctx.imageSmoothingEnabled = true;
   }
 
   ctx.font = "11px " + col("--font-ui"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
