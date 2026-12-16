@@ -28,7 +28,7 @@ from pathlib import Path
 
 from runfile import registry
 
-from .robots import ConfigError, RobotConfig
+from .robots import ConfigError, RobotConfig, unreadable_config
 
 TOKEN_ENV = "OUTPOST_HOST_TOKEN"
 READ_TTL_S = 1.0        # how long a read of a host service is kept: the state loops of several robots share it
@@ -246,15 +246,28 @@ class Environments:
 
 def robot_configs(inst, environments: Environments, taken: set) -> list:
     """The configuration of each robot that has environment entries and no robot file: id and robot are the registered name, the adapter follows
-    the robot's `backend`. A robot with a file already (`taken`: the registered names the robot files point at) is a conflict, not a second copy."""
+    the robot's `backend`. A robot with a file already (`taken`: the registered names the robot files point at) is a conflict, not a second copy.
+    A robot that cannot be read (not registered, its registration folder not there, no robot.json, a backend Mission Control has no adapter for, a
+    profile that does not load) does not stop the others: it is an `unreadable` robot, offline with the reason."""
     out = []
     for robot in environments.robots():
         if robot in taken:
             raise ConfigError(f"robot {robot!r}: the installation has environment entries for it ({inst.source}) and a robot file points at it too: "
                               f"remove the robot file (the entries say where it runs)")
-        backend = backend_of(robot, inst)
-        if backend not in ADAPTERS:
-            raise ConfigError(f"robot {robot!r}: its robot.json names backend {backend!r}; Mission Control has an adapter for {sorted(ADAPTERS)} "
-                              f"(or the robot is not registered, or has no robot.json beside its registration)")
-        out.append(RobotConfig({"id": robot, "robot": robot, "adapter": {"type": ADAPTERS[backend], "call_timeout_s": 5.0}}, environments=environments))
+        try:
+            out.append(_robot_config(robot, inst, environments))
+        except ConfigError as exc:
+            out.append(unreadable_config(robot, str(exc)))
     return out
+
+
+def _robot_config(robot: str, inst, environments: Environments) -> RobotConfig:
+    try:
+        registry.module(robot, inst)
+    except LookupError as exc:
+        raise ConfigError(f"robot {robot!r} cannot be read: {exc}") from None
+    backend = backend_of(robot, inst)
+    if backend not in ADAPTERS:
+        raise ConfigError(f"robot {robot!r} cannot be read: its robot.json names backend {backend!r}; Mission Control has an adapter for "
+                          f"{sorted(ADAPTERS)} (or the robot has no robot.json beside its registration)")
+    return RobotConfig({"id": robot, "robot": robot, "adapter": {"type": ADAPTERS[backend], "call_timeout_s": 5.0}}, environments=environments)

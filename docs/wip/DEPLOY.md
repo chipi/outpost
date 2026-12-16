@@ -94,6 +94,16 @@ refuses to start with tokens required and none made. Make the first with
 `docker compose -p <project> exec mission-control mission-control token create --client page`, then
 deploy again. The page asks for the token when an action is refused; STOP never needs one.
 
+**An installation change needs `scripts/deploy.py up` again, not a container restart.** The overlay
+is computed from the installation when `up` runs: the gate socket of each robot and the folder of
+each registration are mounted from what the file names then. A robot added to the installation
+after a deploy has no mount, so a restart of the container reads the new file and finds the robot's
+registration folder missing (2026-12-15: `nxt-shooterbot` and `ev3-base` added, the container
+restarted, and Mission Control exited nine times until `up` mounted the folders). Since 2026-12-16
+a robot Mission Control cannot read is listed offline with the reason (`offline_reason`: the
+registration it could not find) and the others are served, but it stays offline until `up` runs
+again.
+
 ## What it does not do
 
 - It does not start the gate, the navigator or the simulator; they run on the host.

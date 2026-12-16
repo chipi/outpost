@@ -1038,6 +1038,15 @@ runs. A robot that has entries is **environment-driven**:
   during a placement has them too. The service's `truth` address is not used: the truth is the
   runner's and the navigator's never (ADR-0022). Nothing else names them: `robots.<robot>.gate`,
   `.navigator` and `.connections` of the installation are read only for a robot with no entries.
+- A robot whose configuration cannot be read at start (not registered, its registration folder not
+  there as when a container does not mount it, no `robot.json`, a `backend` with no adapter, a
+  profile that does not load) does not stop Mission Control: it is listed with `kind`
+  `unreadable`, **offline**, with `offline_reason` naming the registration (`RobotUnreadable: robot
+  'x' cannot be read: <file>: no registration file ...`), no environment fields and no
+  capabilities; a goal for it is `503 robot_offline`. Every other robot is served and `/health` is
+  ok. It stays so until Mission Control starts again with the robot readable (a deploy with the
+  folder mounted: `scripts/deploy.py up`, docs/wip/DEPLOY.md). `real` is true for it: nothing
+  is known to say otherwise, so what a real robot refuses is refused.
 - The profile's variant follows the environment: a simulator is `sim`, `real` is `real` (the
   installation's `robots.<robot>.variant` still wins). A real environment's runs stay refused
   (`real_runs_not_allowed`) until the safety rule that allows them is built for a robot with no

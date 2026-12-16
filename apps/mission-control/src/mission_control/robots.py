@@ -673,6 +673,26 @@ class RobotRuntime:
         return {"robot": self.cfg.id, "confirmed": confirmed, "online": self.online()}
 
 
+class RobotUnreadable(OSError):
+    """The robot's configuration could not be read: every call to it fails with why, so it is offline with the reason (an OSError: link trouble, not a bug)."""
+
+
+class UnreadableAdapter:
+    """The adapter of a robot that could not be read (a registration folder that is not mounted, say): it answers nothing and says why, and the rest of
+    the installation is served."""
+
+    def __init__(self, cfg: "RobotConfig"):
+        self.reason = cfg.adapter["reason"]
+
+    def call(self, method: str, params: dict | None = None):
+        raise RobotUnreadable(self.reason)
+
+
+def unreadable_config(robot: str, reason: str) -> "RobotConfig":
+    """The configuration of a robot that could not be read: its id, no profile, an `unreadable` adapter that carries the reason."""
+    return RobotConfig({"id": robot, "label": robot, "kind": "unreadable", "adapter": {"type": "unreadable", "reason": reason}})
+
+
 def make_adapter(cfg: RobotConfig, clock) -> RobotAdapter:
     """The adapter for a robot file's adapter type. Built: fake; duck-sim (the simulated duck behind lab-gate and lab-nav-server,
     RFC-0014 step 2); lego (a LEGO robot behind its gate, JSON-RPC in the gate protocol, the gate's own `hello` name saying which: the NXT
@@ -689,4 +709,6 @@ def make_adapter(cfg: RobotConfig, clock) -> RobotAdapter:
     if cfg.adapter["type"] == "lego":
         from .lego import LegoAdapter
         return LegoAdapter(cfg, clock)
-    raise ConfigError(f"{cfg.id}: no adapter for the type {cfg.adapter['type']!r} (built: fake, duck-sim, duck-real, lego)")
+    if cfg.adapter["type"] == "unreadable":
+        return UnreadableAdapter(cfg)
+    raise ConfigError(f"{cfg.id}: no adapter for the type {cfg.adapter['type']!r} (built: fake, duck-sim, duck-real, lego, unreadable)")

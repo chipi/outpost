@@ -19,7 +19,7 @@ container cannot reach a host loopback port; with the host's network the install
 Observatory is told where Mission Control is (OBSERVATORY_CONTROL) and proxies it at /control/ (RFC-0024 step 3). Mission Control's container gets,
 from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket (a robot with environments: the one its host service says is up), its registration's folder
 (description and meshes, read only) and the profile store (read write). It gets no data folder, no index: it reads runs only through the Observatory's
-API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run.
+API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added) needs `up` again: a container restart reads the new file against the old mounts.
 
 `--context NAME` (the X3's prod engine: `--context prod`) puts `--context NAME` on every docker call; a DOCKER_CONTEXT in the environment that differs from it is refused. `--robots-dir` may be a folder outside
 the checkout (the generated meshes are not in git).
