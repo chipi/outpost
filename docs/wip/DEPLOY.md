@@ -64,8 +64,10 @@ store (`mission-control.sqlite`, schema migrated at start) and the Observatory's
 drops: everything written to the store and the index since the copy (the run files stay). The state
 it replaced is kept in the copy folder of the commit being left, so nothing is lost for good. A
 rollback to a commit with no copy says so and leaves the state as it is; an older Mission Control
-refuses a store whose schema is newer than it knows. The profile store holds files, not a schema,
-and is not copied.
+refuses a store whose schema is newer than it knows. The profile store (`<state>/profiles`, files, no
+schema) is copied the same way into `profiles/` of that folder and is never put back: a rollback
+leaves the live store as it is, and the copy is for the operator to read or restore by hand
+(operator, 2026-12-16: copy, no restore).
 
 The first deploy has nothing to roll back to. Before it, say what runs now was built from
 `36670fb` (`scripts/deploy.py record --commit 36670fb`); a rollback then rebuilds that commit with
@@ -81,7 +83,9 @@ prints it). The repository's files stay as they are for `make stack-up`.
 | Both containers on the host's network, 127.0.0.1 only, published ports reset | The navigator API is TCP on the host's loopback (`127.0.0.1:8061` in the installation file): a bridged container cannot reach it. With the host's network the file's addresses mean the same inside as outside. |
 | `OBSERVATORY_CONTROL=http://127.0.0.1:<control port>` | The Observatory proxies Mission Control at `/control/` (RFC-0024 step 3). |
 | The installation file, read only, at its own path; `HOME` as the host's | `~` in the file means the same path inside. |
-| Each robot's gate: the socket's folder when nothing else that is a socket lives there, else the socket alone, else nothing | The container reaches the robot only through the gate (RFC-0017). The sim's `~/.cache/duck-sim/` holds robotd's own socket: its gate needs a folder of its own, or a restart of Mission Control after the gate restarts. |
+| Each robot's gate: the socket's folder when nothing else that is a socket lives there, else the socket alone, else nothing | The container reaches the robot only through the gate (RFC-0017). |
+| A robot with a `pollen` environment: the host service's sockets folder `<state>/host/<robot>-pollen/sim/`, read only, made at the deploy, mounted whether the robot is up or not | A robot brought up after the deploy is reached without a deploy: the folder is the same directory across every up and down (the host service and duck-sim only unlink and bind files in it), so the mount follows. A socket connects through a read only mount. The folder holds the robot's own sockets beside the gate's (`duck-a.sock`, `-config`, `-updater`, `-tof`, `-map`, `-camera`): Mission Control can reach them and does not use them. The truth is the body server's TCP port, and the truth token is in the slot folder above (`up.json`), which is not mounted: nothing the navigator must not have (ADR-0022) is in the folder. A gate of its own folder would close the first part; it is not built. |
+| A robot with a `mujoco` environment: nothing | Its gate is `host:port` on the host's network. |
 | Each robot's registration folder, read only | The description and the meshes. |
 | The profile store `<state>/profiles`, read write, made if missing | Mission Control saves versions. |
 | Under the same UID | `MISSION_CONTROL_UID` and `MISSION_CONTROL_GID` are the deploying user's. |
@@ -95,8 +99,11 @@ refuses to start with tokens required and none made. Make the first with
 deploy again. The page asks for the token when an action is refused; STOP never needs one.
 
 **An installation change needs `scripts/deploy.py up` again, not a container restart.** The overlay
-is computed from the installation when `up` runs: the gate socket of each robot and the folder of
-each registration are mounted from what the file names then. A robot added to the installation
+is computed from the installation when `up` runs: the gate socket (or the sockets folder) of each
+robot and the folder of each registration are mounted from what the file names then. A robot already
+in the installation needs no deploy to be brought up or down, and a new gate socket in a folder
+already mounted is seen at once; a container restart is needed only for a gate socket mounted alone
+(a robot file, or a gate whose folder holds other sockets). A robot added to the installation
 after a deploy has no mount, so a restart of the container reads the new file and finds the robot's
 registration folder missing (2026-12-15: `nxt-shooterbot` and `ev3-base` added, the container
 restarted, and Mission Control exited nine times until `up` mounted the folders). Since 2026-12-16
@@ -110,8 +117,8 @@ again.
 - It does not make the profile store's first version (`runfile.profilestore.Store.seed`).
 - It does not give Mission Control robot files of its own: the default is the commit's
   `robots.example` (the fake robot). A robot with `environments` entries in the installation has
-  none: the deploy mounts the gate socket its host service says is up (the entry's
-  `/environments` row), and Mission Control reads the rest from that service.
+  none: the deploy mounts the folder its host service keeps the gate's socket in (above), and
+  Mission Control reads the rest from that service.
 - The Observatory's `robots/` (descriptions, meshes) is the checkout's, because `make robots`
   makes the meshes there and git does not hold them: `--robots-dir`.
 

@@ -11,15 +11,15 @@ Why it is a script and not `make stack-up`: that builds whatever the checkout ho
 :8070 has to be taken down by hand first. Here the commit is an argument (there is no default: a deploy names what it deploys), it is exported with
 `git archive` into a folder of its own (<deploy-state>/trees/<sha12>, never the working tree), the images are tagged by it (observatory:<sha12>,
 mission-control:<sha12>), the solo project is taken down after the build and not before it, and the deployed sha is written to
-<deploy-state>/<project>.json, which `rollback` reads. Before the new containers start, `up` copies the sqlite state they migrate (Mission Control's store, the Observatory's index) to <deploy-state>/state-copies/<project>/<sha12>, and `rollback` restores the copy of the commit it returns to, saying what that drops.
+<deploy-state>/<project>.json, which `rollback` reads. Before the new containers start, `up` copies the sqlite state they migrate (Mission Control's store, the Observatory's index) to <deploy-state>/state-copies/<project>/<sha12>, and `rollback` restores the copy of the commit it returns to, saying what that drops. The profile store (<installation state>/profiles) is copied into the same folder (`profiles/`) and never restored.
 
 What the stack is, beyond the two compose files (they stay as they are, bridge networking, for `make stack-up`): the two containers share the host's
 network and listen on loopback only. The navigator API is TCP on the host's 127.0.0.1 (the installation names `127.0.0.1:8061`), and a bridged
 container cannot reach a host loopback port; with the host's network the installation file's addresses mean the same in the container as outside. The
 Observatory is told where Mission Control is (OBSERVATORY_CONTROL) and proxies it at /control/ (RFC-0024 step 3). Mission Control's container gets,
-from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket (a robot with environments: the one its host service says is up), its registration's folder
+from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket (a robot with a `pollen` environment: the host service's whole sockets folder `<state>/host/<robot>-pollen/sim/`, read only and made at the deploy, up or not, so a robot brought up later is reached; one on MuJoCo: nothing, its gate is host:port), its registration's folder
 (description and meshes, read only) and the profile store (read write). It gets no data folder, no index: it reads runs only through the Observatory's
-API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added) needs `up` again: a container restart reads the new file against the old mounts.
+API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added, a gate moved) needs `up` again: a container restart reads the new file against the old mounts. A robot already in the installation needs no `up` to be brought up or down.
 
 `--context NAME` (the X3's prod engine: `--context prod`) puts `--context NAME` on every docker call; a DOCKER_CONTEXT in the environment that differs from it is refused. `--robots-dir` may be a folder outside
 the checkout (the generated meshes are not in git).
@@ -129,6 +129,11 @@ def _sockets_in(folder: Path, but: Path) -> list:
 
 
 HOST_READ_S = 3.0
+# Where an environment's host service keeps its gate's Unix socket, under <installation state>/host/<robot>-<environment>/ (libs/simhost service.py `_state_dir`): Pollen's
+# driver puts duck-sim's own folder there (`sim`, drivers.py `Pollen._host`) and never removes it (a restart unlinks and binds files in it); the slot folder above it holds the
+# truth token (up.json) and is not for the container. A LEGO robot's gate on MuJoCo is host:port on the host's network: nothing to mount.
+SOCKET_FOLDERS = {"pollen": "sim"}
+TCP_GATES = {"mujoco"}
 
 
 def _environment_gate(entry) -> tuple:
@@ -152,7 +157,7 @@ def installation_mounts(inst, create: bool) -> tuple:
     """(the mounts, the notes) Mission Control's container needs for the robots this installation runs. A gate's socket is mounted by its folder when
     nothing else that is a socket lives there (the gate may then restart; its new socket is seen), by the socket itself when the folder holds
     other sockets (the robot's own: the container must reach the robot only through the gate, RFC-0017), else not at all. The profile store is
-    the one writable mount; `create` makes it on the host when it is not there."""
+    the one writable mount; `create` makes it on the host when it is not there, and the folder a host service keeps its gate's socket in (SOCKET_FOLDERS)."""
     mounts, notes = [], []
     seen: set = set()
 
@@ -186,6 +191,20 @@ def installation_mounts(inst, create: bool) -> tuple:
         if r.profile and r.profile.parent != store:
             add(r.profile.parent, False)
     for e in inst.environments:     # a robot with environments: its gate is the host service's, in the service's own folder (ADR-0040 decision 11)
+        if e.environment in TCP_GATES:
+            continue
+        sub = SOCKET_FOLDERS.get(e.environment)
+        if sub is not None and inst.state:
+            folder = Path(inst.state) / "host" / f"{e.robot}-{e.environment}" / sub
+            if create:
+                folder.mkdir(parents=True, exist_ok=True)       # a bind mount's source must be there (create_host_path false), and the robot may come up after this deploy
+            add(folder, True)
+            gate, _ = _environment_gate(e)
+            if gate is not None and gate.parent != folder:
+                notes.append(f"{e.robot} in {e.environment}: the host service's gate socket {gate} is not in {folder}: NOT reachable; the deploy's idea of the service's folder is out of date")
+            notes.append(f"{e.robot} in {e.environment}: {folder} is mounted read only, whether the robot is up or not (a gate brought up after the deploy is reached); it holds the robot's own "
+                         f"sockets beside the gate's, which Mission Control can reach but must not use (RFC-0017); the slot folder above it, with the truth token, is not mounted")
+            continue
         gate, why = _environment_gate(e)
         if why:
             notes.append(f"{e.robot} in {e.environment}: its gate's socket is not mounted ({why}); bring it up, then deploy again")
@@ -392,10 +411,11 @@ def read_copy(s: dict, sha: str) -> dict | None:
         return None
 
 
-def snapshot_state(s: dict, sha: str, now=None) -> dict:
+def snapshot_state(s: dict, sha: str, now=None, profiles: Path | None = None) -> dict:
     """Copy the sqlite state the running containers hold to <deploy-state>/state-copies/<project>/<sha12>/, `sha` being the commit that wrote it. The copy is made
     with sqlite's backup API, so it is consistent while the old container still has the file open (what is in its -wal file is in the copy). A folder with no
-    sqlite yet has nothing to copy. A copy of the same commit made before is replaced."""
+    sqlite yet has nothing to copy. The profile store (`profiles`, <installation state>/profiles) is copied into it as `profiles/`, when it is there: a copy for the operator, never
+    put back (`restore_state` does not read it). A copy of the same commit made before is replaced."""
     dest = backup_dir(s, sha)
     part = dest.with_name(dest.name + f".part{os.getpid()}")
     shutil.rmtree(part, ignore_errors=True)
@@ -414,6 +434,9 @@ def snapshot_state(s: dict, sha: str, now=None) -> dict:
             out.close()
             con.close()
         files.append(name)
+    if profiles is not None and profiles.is_dir():
+        shutil.copytree(profiles, part / "profiles", symlinks=True)
+        files.append("profiles")
     at = (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")
     manifest = {"sha": sha, "at": at, "files": files}
     (part / "manifest.json").write_text(json.dumps(manifest) + "\n")
@@ -441,13 +464,13 @@ def restore_state(s: dict, sha: str) -> dict | None:
     return manifest
 
 
-def keep_and_restore(s: dict, sha: str, verb: str, c) -> None:
+def keep_and_restore(s: dict, sha: str, verb: str, c, profiles: Path | None = None) -> None:
     """Before the new containers start: copy the state of the commit that runs now; for a rollback, then stop the stack and put back the copy of the commit
     it returns to, saying what that drops."""
     cur = read_state(s).get("current")
     key = cur["sha"] if cur else "unrecorded"
-    made = snapshot_state(s, key)
-    say(f"copied the state the running containers hold ({', '.join(made['files']) or 'none yet'}), as commit {key[:12]} wrote it: {backup_dir(s, key)}")
+    made = snapshot_state(s, key, profiles=profiles)
+    say(f"copied the state the running containers hold ({', '.join('the profile store (never restored)' if f == 'profiles' else f for f in made['files']) or 'none yet'}), as commit {key[:12]} wrote it: {backup_dir(s, key)}")
     if verb != "rollback":
         return
     want = read_copy(s, sha)
@@ -457,7 +480,8 @@ def keep_and_restore(s: dict, sha: str, verb: str, c) -> None:
         return
     c.do("stop")
     restore_state(s, sha)
-    say(f"restored the state of commit {sha[:12]} ({', '.join(want['files'])}), the copy made at {want['at']}.")
+    say(f"restored the state of commit {sha[:12]} ({', '.join(f for f in want['files'] if f != 'profiles')}), the copy made at {want['at']}."
+        + (" The profile store is not restored: its copy is kept for the operator." if "profiles" in want["files"] else ""))
     say(f"  dropped: everything written since then (Mission Control's goals, runs, tokens, sites and settings in the store, the Observatory's index entries; the run "
         f"files themselves are the Observatory's data and stay). The state that was replaced is kept in {backup_dir(s, key)}")
 
@@ -489,6 +513,11 @@ class Compose:
 def solo_running(project: str, context: str | None = None) -> list:
     p = subprocess.run([*docker_cli(context), "ps", "-q", "--filter", f"label=com.docker.compose.project={project}"], text=True, capture_output=True)
     return p.stdout.split() if p.returncode == 0 else []
+
+
+def profile_store(inst) -> Path | None:
+    """The profile store the installation names (runfile's profilestore: <state>/profiles); None without an installation or a `state`."""
+    return Path(inst.state) / "profiles" if inst is not None and inst.state else None
 
 
 def plan(s: dict, sha: str, create: bool) -> dict:
@@ -530,12 +559,15 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
         say("DRY RUN: nothing below is done.")
         say(f"--- the overlay, {ov_file}:\n{pl['text']}---")
         say(f"would: export {sha[:12]} with `git archive` into {tree} (kept)" + ("   [already there: reused]" if tree.exists() else ""))
-        say("would: write the overlay above; mkdir -p the data, state and profile store folders that are missing")
+        say("would: write the overlay above; mkdir -p the data, state and profile store folders and the folders the host services keep their gates' sockets in (mounted whether the robot is up or not) that are missing")
         say(c.show("config", "-q"))
         say(c.show("build"))
         say(f"would: take down the solo project {s['solo_project']!r} " + (f"(running now: {len(running)} container(s))" if running else "(not running now: nothing to take down)"))
         say("  $ " + " ".join([*docker_cli(s.get("context")), "compose", "-p", s["solo_project"], "down"]) + "   (only when it runs)")
-        say(f"would: copy the control state's sqlite and the Observatory's index (sqlite backup, consistent) to {backup_dir(s, (read_state(s).get('current') or {}).get('sha', 'unrecorded'))} before the new containers start"
+        store = profile_store(pl["inst"])
+        say(f"would: copy the control state's sqlite and the Observatory's index (sqlite backup, consistent)" + (f" and the profile store {store}" if store else "")
+            + f" to {backup_dir(s, (read_state(s).get('current') or {}).get('sha', 'unrecorded'))} before the new containers start"
+            + (" (the profile store's copy is never put back: a rollback does not restore it)" if store else "")
             + (f"; then stop the stack and restore the copy of {sha[:12]} ({backup_dir(s, sha)}) if there is one, saying what that drops" if verb == "rollback" else ""))
         say(c.show("up", "-d", "--wait", "--wait-timeout", str(WAIT_S)))
         say(f"would: record {sha} as current in {state_file(s)} (the one before it is kept for `rollback`)")
@@ -561,7 +593,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
         if solo_running(s["solo_project"], s.get("context")):
             say(f"the solo project {s['solo_project']!r} is running: taking it down (its image and state folder stay)")
             run([*docker_cli(s.get("context")), "compose", "-p", s["solo_project"], "down"])
-        keep_and_restore(s, sha, verb, c)
+        keep_and_restore(s, sha, verb, c, profile_store(pl["inst"]))
         c.do("up", "-d", "--wait", "--wait-timeout", str(WAIT_S))
         write_state(s, sha, tag, c.tree)
         say(f"recorded: {state_file(s)}")

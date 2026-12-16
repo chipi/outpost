@@ -129,11 +129,15 @@ with tempfile.TemporaryDirectory() as tmp:
     m3, n3 = d.installation_mounts(inst2, create=False)
     check("... and with no gate socket yet it is not mounted at all, and it is said", not any(str(shared) in m for m in m3) and any("NOT mounted" in n for n in n3), (m3, n3))
 
-    # a robot with environments: its gate is the host service's (ADR-0040 decision 11), in the service's own folder beside the robot's socket
-    svc_dir = tmp / "host-state" / "duck-pollen"
+    # a robot with environments: its gate is the host service's (ADR-0040 decision 11), in the sim folder of the service's slot folder, beside the robot's own sockets;
+    # the slot folder itself holds the truth token (up.json) and is never mounted
+    st4 = tmp / "st4"
+    slot_dir = st4 / "host" / "duck-pollen"
+    svc_dir = slot_dir / "sim"
     svc_dir.mkdir(parents=True)
-    svc_gate = svc_dir / "duck-gate.sock"
-    keep += [listen(svc_gate), listen(svc_dir / "duck.sock")]
+    (slot_dir / "up.json").write_text('{"truth_token": "secret"}')
+    svc_gate = svc_dir / "duck-a-gate.sock"
+    keep += [listen(svc_gate), listen(svc_dir / "duck-a.sock")]
     rows = {"environments": [{"robot": "duck", "environment": "pollen", "up": True, "gate": str(svc_gate)},
                              {"robot": "nxt-shooterbot", "environment": "mujoco", "up": True, "gate": "127.0.0.1:8001"},
                              {"robot": "ev3-base", "environment": "mujoco", "up": False}]}
@@ -152,20 +156,40 @@ with tempfile.TemporaryDirectory() as tmp:
     httpd = http.server.HTTPServer(("127.0.0.1", 0), Service)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     host = f"http://127.0.0.1:{httpd.server_address[1]}"
-    inst4 = d.inst_mod.parse({"installation": 1, "robots": {"duck": {}, "nxt-shooterbot": {}, "ev3-base": {}, "dead": {}},
+    inst4 = d.inst_mod.parse({"installation": 1, "state": str(st4), "robots": {"duck": {}, "nxt-shooterbot": {}, "ev3-base": {}, "dead": {}},
                               "environments": [{"robot": r_, "environment": e_, "host": h_} for r_, e_, h_ in
                                                (("duck", "pollen", host), ("nxt-shooterbot", "mujoco", host), ("ev3-base", "mujoco", host), ("dead", "pollen", "http://127.0.0.1:1"))]},
                              tmp / "i4.json")
+    sim_of = lambda robot: st4 / "host" / f"{robot}-pollen" / "sim"      # the host service's folder for the duck's sockets (libs/simhost drivers.py, Pollen._host)
+
+    def folder_mounts(ms, folder):
+        return [m for m in ms if f'source: "{folder}", target: "{folder}"' in m]
+
     m4, n4 = d.installation_mounts(inst4, create=False)
     t4 = "\n".join(m4)
-    check("a robot with an environment that is up: its gate socket, which the host service names, is mounted (the socket alone: its folder holds the robot's own)",
-          f'source: "{svc_gate}", target: "{svc_gate}"' in t4 and str(svc_dir) + '"' not in t4.replace(str(svc_gate), ""), m4)
-    check("a LEGO robot's gate is host:port on the host's own network: nothing to mount", "8001" not in t4 and "nxt-shooterbot" not in t4)
-    check("a robot that is not up, and a host service that does not answer, are each said and mounted for nobody",
-          any("ev3-base in mujoco" in n and "not up" in n for n in n4) and any("dead in pollen" in n and "did not answer" in n for n in n4), n4)
-    svc_gate.unlink()
+    check("a robot with an environment that is up: the FOLDER the host service keeps its gate socket in is mounted, once, read only (a socket connects through a read only mount)",
+          len(folder_mounts(m4, svc_dir)) == 1 and "read_only: true" in folder_mounts(m4, svc_dir)[0] and "create_host_path: false" in folder_mounts(m4, svc_dir)[0], m4)
+    check("... not the socket file, and not the service's slot folder (it holds the truth token, up.json: the container must never read it)",
+          f'source: "{svc_gate}"' not in t4 and not folder_mounts(m4, slot_dir) and "up.json" not in t4, m4)
+    check("a LEGO robot's gate is host:port on the host's own network: nothing to mount and nothing to say, up or not", "8001" not in t4 and "nxt-shooterbot" not in t4
+          and not any("mujoco" in n for n in n4), n4)
+    check("a host service that does not answer: the folder is mounted all the same (its place is the installation's, not the service's answer)",
+          len(folder_mounts(m4, sim_of("dead"))) == 1, m4)
+    rows["environments"][0].pop("gate")
+    rows["environments"][0]["up"] = False
+    shutil.rmtree(slot_dir)
     m5, n5 = d.installation_mounts(inst4, create=False)
-    check("... and a socket the service names that is not there is not mounted, and it is said", not any(str(svc_gate) in m for m in m5) and any("is not there" in n for n in n5), (m5, n5))
+    check("a robot DOWN at deploy time, its folder not made yet: still mounted (a robot brought up after the deploy is reached without a deploy), and a look makes no folder",
+          len(folder_mounts(m5, svc_dir)) == 1 and not svc_dir.exists() and not any("bring it up, then deploy again" in n for n in n5), (m5, n5))
+    m6, n6 = d.installation_mounts(inst4, create=True)
+    check("... and at the deploy the folder is made, so the mount has a source (create_host_path stays false)", svc_dir.is_dir() and len(folder_mounts(m6, svc_dir)) == 1, m6)
+    ino = svc_dir.stat().st_ino
+    d.installation_mounts(inst4, create=True)
+    keep += [listen(svc_gate)]
+    svc_gate.unlink()
+    keep += [listen(svc_gate)]
+    check("the folder is the same directory after another deploy and a socket made, removed and made again in it (a bind mount follows the inode; the host service only unlinks and "
+          "binds files there, it removes no folder)", svc_dir.stat().st_ino == ino and svc_gate.exists())
     httpd.shutdown()
     for s_ in keep:
         s_.close()
@@ -357,6 +381,24 @@ with tempfile.TemporaryDirectory() as tmp:
     check("... consistent while the old container still has the file open: what sits in its -wal file is in the copy, and the copy has no -wal of its own",
           (Path(S3["control_state"]) / "mission-control.sqlite-wal").stat().st_size > 0 and not list(d.backup_dir(S3, one).glob("*-wal")), list(d.backup_dir(S3, one).iterdir()))
     check("a state folder with no sqlite yet is nothing to copy, and no error", d.snapshot_state({**S3, "control_state": str(tmp / "no-cs"), "viewer_state": str(tmp / "no-vs")}, one)["files"] == [])
+    # the profile store (<installation state>/profiles) is copied beside the sqlite, and never put back by a rollback (the operator, 2026-12-16: copy, no restore)
+    store = tmp / "state" / "profiles"
+    (store / "duck").mkdir(parents=True, exist_ok=True)
+    (store / "duck" / "1.json").write_text('{"v": 1}')
+    (store / "duck" / "current").write_text("1\n")
+    snap_p = d.snapshot_state(S3, one, profiles=store)
+    check("a snapshot copies the profile store too, under the same commit, and says so in its manifest",
+          (d.backup_dir(S3, one) / "profiles" / "duck" / "1.json").read_text() == '{"v": 1}' and (d.backup_dir(S3, one) / "profiles" / "duck" / "current").read_text() == "1\n"
+          and "profiles" in snap_p["files"], snap_p)
+    check("... with no profile store (none yet, or no installation) there is nothing to copy, and no error", "profiles" not in d.snapshot_state(S3, one, profiles=tmp / "no-store")["files"]
+          and "profiles" not in d.snapshot_state(S3, one)["files"])
+    snap_p = d.snapshot_state(S3, one, profiles=store)
+    (store / "duck" / "2.json").write_text('{"v": 2}')
+    (store / "duck" / "1.json").unlink()
+    check("... and a restore never touches the store: the live store is as the operator left it", d.restore_state(S3, one) is not None and (store / "duck" / "2.json").is_file()
+          and not (store / "duck" / "1.json").exists())
+    (store / "duck" / "1.json").write_text('{"v": 1}')
+    (store / "duck" / "2.json").unlink()
     live_cs.close(), live_ix.close()
 
     order, real_run2, real_smoke, real_export, real_solo2 = [], d.run, d.smoke, d.export_tree, d.solo_running
@@ -385,6 +427,8 @@ with tempfile.TemporaryDirectory() as tmp:
         check("`up` copies the state before the new containers start: the copy (schema 6) was there when `up` ran, and the new store is schema 7",
               migrated == [(6, ["goal-a", "token-a"])] and order.index("build") < order.index("up") and read_db(cs_db)[0] == 7, (migrated, order))
         check("... the copy is of the commit that was running (the one the rollback returns to), and says so", f"{one[:12]}" in out.getvalue() and "copied" in out.getvalue(), out.getvalue()[-500:])
+        check("... and so is the profile store's: the deploy copied it before the containers started",
+              (d.backup_dir(S3, one) / "profiles" / "duck" / "1.json").is_file() and "profile store" in out.getvalue(), out.getvalue()[-600:])
 
         order.clear()
         migrating[0] = False
@@ -411,6 +455,8 @@ with tempfile.TemporaryDirectory() as tmp:
         with contextlib.redirect_stdout(out):
             d.deploy({**S3, "project": "mig"}, two, True, browser=False, verb="rollback", one_origin=False)
         check("a dry run says it would copy and restore, and copies nothing", "would: copy" in out.getvalue() and tree_files(Path(S3["deploy_state"])) == dry_before, out.getvalue()[-600:])
+        check("... and names the profile store it would copy, and that a rollback does not restore it", f"the profile store {store}" in out.getvalue() and "does not restore" in out.getvalue(),
+              out.getvalue()[-900:])
     finally:
         d.run, d.smoke, d.export_tree, d.solo_running = real_run2, real_smoke, real_export, real_solo2
 
