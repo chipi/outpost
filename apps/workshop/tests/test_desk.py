@@ -6,6 +6,7 @@ import json
 import os
 import socketserver
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -13,6 +14,15 @@ from unittest import mock
 
 from outpost_workshop import api, cli, desk, seam
 from test_app import Base, page, unit
+
+def wait_until(cond, what, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if cond():
+            return
+        time.sleep(0.01)
+    raise AssertionError(f"not within {timeout} s: {what}")
+
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
@@ -211,10 +221,7 @@ class Proxy(Desk):
         self.rpc("r1", "settings.apply", settings={"x.level": 2.0})
         link = self.server.workshop._links["r1"]
         link._sock.shutdown(2)  # the reader restarted: the Workshop's end is dead
-        for _ in range(100):  # the fake's handler notices the close and gives the controller up
-            if fake.controller is None:
-                break
-            threading.Event().wait(0.01)
+        wait_until(lambda: fake.controller is None, "the fake's handler noticed the close and gave the controller up")
         reply = self.rpc("r1", "settings.apply", settings={"x.mode": "two"})[1]
         self.assertIn("result", reply)
         self.assertEqual(fake.connections, 2)
@@ -225,10 +232,7 @@ class Proxy(Desk):
         self.rpc("r1", "settings.apply", settings={"x.level": 2.0})
         self.assertEqual(fake.open, 1)
         self.server.workshop.close()
-        for _ in range(100):
-            if fake.open == 0:
-                break
-            threading.Event().wait(0.01)
+        wait_until(lambda: fake.open == 0, "the fake's handler noticed the close")
         self.assertEqual((fake.open, fake.controller, fake.applied), (0, None, {}))
 
     def test_a_post_must_be_json_from_our_own_origin_and_well_formed(self):

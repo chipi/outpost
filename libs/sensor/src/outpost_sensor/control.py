@@ -40,6 +40,10 @@ class _Session:
         self.id = ident
 
 
+class _Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True  # a restart does not wait out TIME_WAIT; set here, not on the standard class every other server in the process shares
+
+
 class ControlServer:
     def __init__(self, reader: Reader, port: int, host: str = LOOPBACK):
         require_loopback(host)
@@ -55,8 +59,7 @@ class ControlServer:
             def handle(self):
                 outer._serve(self)
 
-        socketserver.ThreadingTCPServer.allow_reuse_address = True
-        self._server = socketserver.ThreadingTCPServer((host, port), Handler)
+        self._server = _Server((host, port), Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever, name="control", daemon=True)
         self._thread.start()

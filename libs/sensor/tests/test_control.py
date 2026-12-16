@@ -1,3 +1,5 @@
+import socketserver
+import time
 import unittest
 
 from outpost_sensor import CONTRACT
@@ -26,6 +28,15 @@ class ControlCase(unittest.TestCase):
         c = Rpc(self.server.port)
         self.clients.append(c)
         return c
+
+    def wait_until_free(self, client, timeout=5.0):
+        """Acquire the controller as soon as its holder's connection has been noticed closed (the revert is under the same lock)."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if "result" in client.call("controller.acquire"):
+                return
+            time.sleep(0.01)
+        self.fail(f"the controller was not released within {timeout} s")
 
 
 class TestControlSeam(ControlCase):
@@ -124,12 +135,6 @@ class TestControlSeam(ControlCase):
     def values(self, client) -> dict:
         return {s["name"]: s["value"] for s in client.call("device.settings")["result"]}
 
-    def wait_until_free(self, client):
-        for _ in range(100):
-            if "result" in client.call("controller.acquire"):
-                return
-        self.fail("the controller was not released")
-
     def test_settings_apply_reaches_the_device_and_reads_back(self):
         a, reader = self.client(), self.client()
         a.call("controller.acquire")
@@ -194,11 +199,7 @@ class TestControlSeam(ControlCase):
         a, b = self.client(), self.client()
         a.call("controller.acquire")
         a.close()
-        for _ in range(100):
-            if "result" in b.call("controller.acquire"):
-                break
-        else:
-            self.fail("the controller was not released when its connection closed")
+        self.wait_until_free(b)
 
     def test_the_region_is_any_clients_and_per_connection(self):
         a, b = self.client(), self.client()
@@ -253,6 +254,13 @@ class TestLoopbackAndPorts(unittest.TestCase):
         ports = {r1.ws_port, r2.ws_port, s1.port, s2.port}
         self.assertEqual(len(ports), 4)
         self.assertTrue(all(p > 0 and p != 8050 for p in ports))
+
+    def test_address_reuse_is_the_control_servers_own_not_the_standard_librarys(self):
+        reader, server = free_reader()
+        self.addCleanup(reader.close)
+        self.addCleanup(server.close)
+        self.assertFalse(socketserver.ThreadingTCPServer.allow_reuse_address)
+        self.assertTrue(server._server.allow_reuse_address)
 
 
 if __name__ == "__main__":
