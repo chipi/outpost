@@ -110,8 +110,20 @@ class Fields(unittest.TestCase):
             sp.validate_sensor(raw)
         raw = page()
         raw["facts"]["f"]["source"] = "the datasheet"
-        with self.assertRaisesRegex(ValueError, r"facts\.f\.source must be a URL"):
+        with self.assertRaisesRegex(ValueError, r"facts\.f\.source must be an https:// link"):
             sp.validate_sensor(raw)
+
+    def test_a_document_url_and_a_fact_source_are_https_links_and_nothing_a_browser_would_run(self):
+        for bad in ("javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,x", "http://x", "ftp://x", " https://x", "//x", "https:", "https://", "the datasheet"):
+            raw = page()
+            raw["documents"][0]["url"] = bad
+            with self.assertRaisesRegex(ValueError, r"documents\[0\]\.url must be an https:// link"):
+                sp.validate_sensor(raw)
+            raw = page()
+            raw["facts"]["f"]["source"] = bad
+            with self.assertRaisesRegex(ValueError, r"facts\.f\.source must be an https:// link"):
+                sp.validate_sensor(raw)
+        sp.validate_sensor(page())
 
     def test_bad_date_and_bare_year_refused(self):
         for bad in ("2026-13-01", "16/12/2026", "2026-02-30", "2026", 2026, None):

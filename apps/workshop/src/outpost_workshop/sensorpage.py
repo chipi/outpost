@@ -17,6 +17,7 @@ SENSOR_KINDS = frozenset({"tof8x8", "camera", "range", "colour", "gyro", "imu", 
 
 REQUIRED = ("sensor_version", "revision", "id", "name", "maker", "provides", "documents", "facts", "pictures", "sim", "settings")
 OPTIONAL = ("driver", "match")  # RFC-0046 section 3.4: the driver that reads the model and how a plugged-in device is recognised as it
+HTTPS = re.compile(r"https://[^\s/?#]+\S*")  # a page shows these as links: only https, so a link can never be javascript: or data:
 USB_ID = re.compile(r"^[0-9A-Fa-f]{4}$")
 
 
@@ -80,6 +81,11 @@ def _provides(v, where: str) -> None:
         seen.add(p["id"])
 
 
+def _https(v: str, where: str) -> None:
+    if not HTTPS.fullmatch(v):
+        raise ValueError(f"{where} must be an https:// link, not {v!r}")
+
+
 def _documents(v, where: str) -> None:
     c.array(v, where)
     for i, d in enumerate(v):
@@ -87,6 +93,7 @@ def _documents(v, where: str) -> None:
         c.obj(d, w, ("title", "kind", "url", "read_at", "archive"))
         for k in ("title", "kind", "url"):
             c.text(d[k], f"{w}.{k}")
+        _https(d["url"], f"{w}.url")
         c.date(d["read_at"], f"{w}.read_at")
         c.flag(d["archive"], f"{w}.archive")
 
@@ -103,8 +110,7 @@ def _facts(v, where: str) -> None:
         if f["unit"] is not None:
             c.text(f["unit"], f"{w}.unit")
         c.text(f["source"], f"{w}.source")
-        if not f["source"].startswith(("http://", "https://")):
-            raise ValueError(f"{w}.source must be a URL, not {f['source']!r}")
+        _https(f["source"], f"{w}.source")
         c.text(f["quote"], f"{w}.quote")
         if "locator" in f:
             c.text(f["locator"], f"{w}.locator")
