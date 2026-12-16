@@ -89,19 +89,24 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise api.ApiError(400, "bad_request", "the body is not JSON") from None
 
+    def _refuse(self, status: int, code: str, message: str, extra: dict | None = None) -> None:
+        """A refusal sent before the request's body is read: the connection is closed, or the unread body would be parsed as the next request."""
+        self.close_connection = True
+        self._error(status, code, message, {"Connection": "close", **(extra or {})})
+
     def _handle(self) -> None:
         if self.command not in ("GET", "POST"):
-            return self._error(405, "method_not_allowed", f"{self.command} is not allowed: the API reads with GET and writes only by the POSTs of CONTRACT.md", {"Allow": "GET, POST"})
+            return self._refuse(405, "method_not_allowed", f"{self.command} is not allowed: the API reads with GET and writes only by the POSTs of CONTRACT.md", {"Allow": "GET, POST"})
         if not self._host_ok():
-            return self._error(403, "bad_host", "the Host header must be this server's own loopback address")
+            return self._refuse(403, "bad_host", "the Host header must be this server's own loopback address")
         url = urlsplit(self.path)
         segs = [unquote(s) for s in (url.path[1:] if url.path != "/" else "").rstrip("/").split("/")]
         try:
             if self.command == "POST":
                 if segs[:2] != ["api", "v1"]:
-                    return self._error(405, "method_not_allowed", "POST is for /api/v1 only", {"Allow": "GET"})
+                    return self._refuse(405, "method_not_allowed", "POST is for /api/v1 only", {"Allow": "GET"})
                 if not self._origin_ok():
-                    return self._error(403, "bad_origin", "the Origin of a POST must be this server's own")
+                    return self._refuse(403, "bad_origin", "the Origin of a POST must be this server's own")
                 status, value = self._post(segs[2:], self._body())
                 return self._json(status, value)
             if segs[:2] == ["api", "v1"]:
