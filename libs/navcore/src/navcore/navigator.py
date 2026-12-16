@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, rest, universal
+from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, pivot, rest, universal
 from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
 from navcore.decision import decision
 from navcore.follow import FollowState, Twist, step, wrap
@@ -1379,6 +1379,7 @@ class Navigator:
             return {"status": "refused", "why": "no pose on the map yet"}
         self._tell_map()
         path, planned_at, st = None, 0.0, FollowState()
+        plan_took = 0.0      # how long the last plan took: the first leg's has not been made
         stuck = StuckWatch(self.loco.stuck.window_s, self.loco.stuck.moved_max_m,
                            max_gap_s=STUCK_MAX_GAP_S if "stuck-gap" in self.nav_fixes else None)
         following = None     # the path being followed; a replan keeps it unless it is blocked or much longer
@@ -1406,6 +1407,10 @@ class Navigator:
             now = time.monotonic()
             pose = self.localisation.pose()
             if path is None or now - planned_at > REPLAN_S:
+                # a plan longer than a tick (the last one was: 0.2 s idle and 1.2 s under load on the EV3's prior-map goal) is a pause in this loop while the
+                # robot keeps its last command until its deadman: a pivot sent before it would run on, unwatched, through the pause and past its heading
+                if plan_took > TICK_S and self._applied.vyaw and not self._applied.vx:
+                    self.move(Twist())
                 # what the sensor saw since the last tick is in the memory before the plan and the pivot gate use it: a
                 # duck that has not moved yet had none (challenge 7: the room read from whole cells alone)
                 self._take_placed(pose)
@@ -1514,6 +1519,11 @@ class Navigator:
                     return {"status": "stalled", "why": STALLED_WHY,
                             "time_s": round(now - start, 1), "reflex_stops": reflex_stops}
                 st.target_index = 0
+                # the tick goes on from where the robot is after the pause, and a tight pivot the pause cut is the same pivot, not a new one at its spot
+                plan_took = time.monotonic() - now
+                pivot.carry_pause(self.locomotion.tight_spots, now, plan_took, self.locomotion.tight_gap_s)
+                now = time.monotonic()
+                pose = self.localisation.pose()
             if self.edges and self.suspects.suspected:
                 self.edges.extend(self.suspects.confirm_near(self.edges, self.absorb_m))
             if not st.turning:

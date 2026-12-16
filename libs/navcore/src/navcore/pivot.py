@@ -48,6 +48,14 @@ def spot_allowed(spots: list, xy: tuple, now: float, spot_m: float, gap_s: float
     return True
 
 
+def carry_pause(spots: list, since: float, paused_s: float, gap_s: float) -> None:
+    """The navigator paused `paused_s` from `since` (a plan, with the robot held): a pivot that was going on at `since` (its last tick within gap_s)
+    is still going on after it, not a new one at the same spot. The pause is the navigator's own, not a gap in the robot's turning."""
+    for spot in spots:
+        if since - spot[1] <= gap_s:
+            spot[1] += paused_s
+
+
 def tight_pivot_ok(room_m: float, xy: tuple, drops: list, edges: list, now: float, tight_m: float, drop_m: float, edge_m: float,
                    spots: list, spot_m: float, gap_s: float) -> bool:
     """No room for the usual turn: pivot anyway while room_m stays at least tight_m, clear of the drops, once per spot."""

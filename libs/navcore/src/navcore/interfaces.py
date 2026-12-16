@@ -91,6 +91,7 @@ class Locomotion(Protocol):
     tight_pivot_m: float       # the least room a tight pivot is still allowed in
     arc: ArcLimits
     tight_spots: list          # [(x, y), last tick] of each tight pivot, one per spot (tight_pivot_ok)
+    tight_gap_s: float         # a tight pivot whose last tick is older than this is over: the next is a new one (one per spot)
     step_over_m: float | None  # the highest part it walks over (the objects' limit); None for a robot with no objects
 
     def bind(self, robot) -> None:

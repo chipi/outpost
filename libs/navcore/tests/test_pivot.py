@@ -34,6 +34,15 @@ check("tight: a hair under the room is refused and leaves no spot; at the limit 
       not ok(below(TIGHT), O, 10.0) and spots == [] and ok(TIGHT, O, 10.0) and spots == [[O, 10.0]], spots)
 check("a tick exactly gap_s later continues it and moves the spot's time", ok(1.0, O, 10.5) and spots == [[O, 10.5]], spots)
 check("a tick a hair past the gap is refused, the time unchanged", not ok(1.0, O, math.nextafter(11.0, 12.0)) and spots == [[O, 10.5]], spots)
+pivoting = [[O, 30.0]]
+check("a plan that paused the navigator 1.2 s after a tight pivot's last tick (0.1 s before) is a new pivot at the same spot: refused",
+      not pivot.spot_allowed(pivoting, O, 31.3, SPOT, GAP) and pivoting == [[O, 30.0]], pivoting)
+pivot.carry_pause(pivoting, 30.1, 1.2, GAP)
+check("carry_pause moves a pivot that was going on past the pause, so the tick after it continues it", pivoting == [[O, 31.2]]
+      and pivot.spot_allowed(pivoting, O, 31.3, SPOT, GAP) and pivoting == [[O, 31.3]], pivoting)
+stale = [[O, 30.0]]
+pivot.carry_pause(stale, 30.0 + GAP + 0.01, 1.2, GAP)
+check("carry_pause leaves a pivot that had already ended before the pause (its last tick more than gap_s before) as it was", stale == [[O, 30.0]], stale)
 check("a pose exactly spot_m away is the same spot (refused after the gap), a hair further is a new spot",
       not ok(1.0, (SPOT, 0.0), 20.0) and ok(1.0, (math.nextafter(SPOT, 1.0), 0.0), 20.0) and len(spots) == 2, spots)
 n = len(spots)
