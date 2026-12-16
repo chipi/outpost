@@ -64,7 +64,7 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/sensors/{id}` | `{sensor, stage, kinds, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
 | `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
-| `/kinds?owned=1` | `{kinds: [{kind, meaning, maturity, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
+| `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
 | `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
@@ -79,15 +79,30 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 schema, is listed with `problems` (the reasons, each naming the unit) and `badge: "alert"`; the
 others are unaffected. A units file that cannot be read at all is `500 units_unreadable`.
 
-**Maturity** (`/kinds`): four columns, each `{value, why}`, `value` `true`, `false` or `null`
-(unknown), `why` always said:
+**The kinds and their maturity** (`/kinds`) come from **the kind table**: `outpost_workshop/kinds.json`,
+a copy of `libs/sensor/src/outpost_sensor/kinds.json` (RFC-0046 section 3.2) that
+`libs/sensor/tests/test_kinds.py` keeps byte-equal, since this app imports nothing of the
+repository's. The kinds of the table are the kinds a sensor page may provide
+(`sensorpage.SENSOR_KINDS`): the ten of `runfile.profile.SENSOR_KINDS` and `touch` and
+`detections`, which RFC-0046 section 3.2 lets this copy hold before `runfile` does, so a page of
+those two is accepted here and `runfile` would refuse it (`in_runfile` says which). For each kind
+the API gives `meaning` (one line) and `parts`: its **message shape and channels**, **viewer
+panel**, **simulator adapter**, **standard benches** and **conformance test**, each `{state:
+"built", what, where, needs}` or `{state: "not built", what, why}`, and `maturity`: four columns,
+each `{value, why}` with `value` `true` or `false`. The repository's test checks every claim
+against what exists (a built part is a file holding the text it needs; `libs/sensorsim` and
+`sensors/benches/<kind>/` are absent while their parts are not built; `live` is a message and a
+panel both built), so a kind cannot claim what is not there. The Workshop computes none of it, and
+a folder of bench files in a `--sensors` folder does not change it. What a running reader offers
+at this moment is a line of its own, `offered_now` (`value` `true` with the reader, or `null`:
+unknown, not false, and `why` says which reader or that none is configured or answered).
 
-| Column | Computed from |
+| Column | The table says |
 | --- | --- |
-| `live` | `true` when a configured reader's `streams.list` offers a stream of the kind. Otherwise `null`: the Workshop does not import `outpost_sensor` and reads no driver of its own, so a kind no reader offers is **unknown**, not false. `why` says which reader, or that none is configured, or that none answered |
-| `recorded` | `false`: a reader records a unit's streams (V5a) to its own recordings folder, listed on the unit's page, but a recording is not yet a session (V5b), so no kind counts as recorded |
+| `live` | `true` for a kind whose message the reader publishes and a viewer panel draws: `depth_image`, `image`, `detections`; `false` for the others |
+| `recorded` | `false` for every kind: a reader records a unit's streams (V5a) to its own recordings folder, listed on the unit's page, but a recording is not yet a session (V5b) |
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
-| `benched` | `true` when `<sensors>/benches/<kind>/` holds a `*.json` bench file |
+| `benched` | `false`: no `sensors/benches/<kind>/` holds a bench file |
 
 **Readers** (`/drivers`, `live`, `/discover`): for each reader of `--installation` the
 Workshop opens a short connection to the reader's control seam

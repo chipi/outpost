@@ -30,6 +30,19 @@ function drivers(k) {
     h('p', { class: 'muted' }, 'Separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built.'));
 }
 
+const PARTS = [['message', 'Message shape and channels'], ['viewer_panel', 'Viewer panel'], ['simulator_adapter', 'Simulator adapter'], ['benches', 'Standard benches'], ['conformance_test', 'Conformance test']];
+
+// what the kind table says each kind carries (RFC-0046 section 3.2): built, with where, or "not built" with why; nothing here is written in the page
+function parts(k) {
+  return h('details', { class: 'kind-parts', 'data-parts-of': k.kind }, h('summary', null, 'What this kind carries'),
+    h('dl', { class: 'facts' }, PARTS.flatMap(([key, label]) => {
+      const p = k.parts[key];
+      return [h('dt', null, label), h('dd', { 'data-part': key, 'data-state': p.state },
+        p.state === 'built' ? [badge('ok', 'built'), ' ', p.what, ' ', h('span', { class: 'mono muted' }, p.where)] : [badge('neutral', 'not built'), ' ', p.what === 'not built' ? p.why : `${p.what}: ${p.why}`])];
+    })),
+    k.in_runfile ? null : h('p', { class: 'muted' }, 'Not yet a kind in runfile: the Workshop holds it before runfile does (RFC-0046 section 3.2), and a page of it is accepted here that runfile would refuse.'));
+}
+
 function kindCard(k, columns) {
   const models = k.models.length
     ? table(['Model', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
@@ -38,6 +51,8 @@ function kindCard(k, columns) {
     h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models, ${k.units.length} units`)),
     k.meaning ? h('p', { class: 'muted kind-meaning' }, k.meaning) : null,
     h('ul', { class: 'maturity', 'aria-label': `Maturity of ${k.kind}` }, columns.map((c) => line(c, k.maturity[c]))),
+    h('p', { class: 'muted', 'data-offered-now': k.kind }, `Right now: ${k.offered_now.why}.`),
+    parts(k),
     drivers(k),
     models,
     k.units.length ? h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Units:'), k.units.map((u) => h('a', { href: unitHref(u.label) }, badge(u.badge, u.label)))) : null);

@@ -14,22 +14,6 @@ CONTRACT = 1
 # RFC-0042 section 3.4: the eight onboarding stages. Only the first can be reached today: the rest need sessions, adapters and benches.
 STAGES = ("listed", "modelled", "sensitivity", "live baseline", "fitted", "confirmed", "settings", "in use")
 STATUS_BADGE = {"ok": "ok", "unsure": "warn", "broken": "error"}  # a unit's status as the shared status vocabulary (libs/web/status.js)
-# One line for what each kind is, for the Sensors page. There is no description of a kind in code (libs/sensor's vocabulary.py has terms, not kinds), so these
-# are written from the profile's own words: libs/runfile/src/runfile/profile.py (the comments above SENSOR_KINDS: "the 8x8 depth grid and the camera stand-in",
-# "one distance (an ultrasonic), a colour, a 2D scan, an IMU, odometry, an image, a depth image", and the field lists) and docs/wip/SENSORS-VS-ROS.md (each kind
-# against the ROS message it follows). A kind added to SENSOR_KINDS and not here is shown with no line, and a test says so.
-KIND_MEANING = {
-    "tof8x8": "the duck's 8x8 grid of distances (a time-of-flight sensor), with the navigator's numbers for it",
-    "camera": "the camera stand-in the navigator sees: detections of objects in range, with their noise",
-    "range": "one distance, as an ultrasonic sensor gives it (follows ROS's Range message)",
-    "colour": "a colour reading",
-    "gyro": "a turn rate about its axes, in rad/s",
-    "imu": "an inertial unit: turn rate and acceleration, and orientation when it gives it (follows ROS's Imu message)",
-    "odometry": "where the robot has moved to from its wheels, in a frame, with the child frame it is the position of (follows ROS's Odometry message)",
-    "scan2d": "a 2D scan: a distance every angle step across an arc (follows ROS's LaserScan message)",
-    "image": "an image: width, height, horizontal field of view and its encoding (follows ROS's Image message)",
-    "depth_image": "an image whose pixels are distances, with a minimum range (the RealSense and the OAK give this)",
-}
 # where a person making a sensor page looks (the Workshop serves none of these): the repository's own files on GitHub and the docs site, whose anchor is the one
 # mkdocs makes for "3.2 The sensor page: `sensor.json`" (checked in the built site, 2026-12-16)
 REPO_URL = "https://github.com/chipi/robotics-lab/blob/main"
@@ -38,8 +22,6 @@ NEW_MODEL_LINKS = [
     {"label": "sensors/oak/sensor.json: a page to copy", "url": f"{REPO_URL}/sensors/oak/sensor.json"},
     {"label": "RFC-0043 section 3.2: the sensor page", "url": "https://chipi.github.io/robotics-lab/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson"},
 ]
-RECORDED_WHY = "a reader records a unit's streams to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
-SIMULATED_WHY = "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
 
 
 class ApiError(Exception):
@@ -510,23 +492,18 @@ class Workshop:
             return None, f"this reader answered drivers.list with {listed!r}, not a list"
         return listed, None
 
-    def _live(self, kind: str, probes: list) -> dict:
+    def _offered_now(self, kind: str, probes: list) -> dict:
+        """Which running readers offer a stream of the kind now: not the kind's maturity (that is the kind table's), what is plugged in at this moment."""
         giving = [p["name"] for p in probes if p["reachable"] and kind in p["kinds"]]
         if giving:
-            return {"value": True, "why": f"reader {', '.join(giving)} offers a {kind} stream"}
+            return {"value": True, "why": f"reader {', '.join(giving)} offers a {kind} stream", "readers": giving}
         if not probes:
             why = "no reader configured"
         elif not any(p["reachable"] for p in probes):
             why = "no configured reader answered"
         else:
             why = f"no configured reader offers a {kind} stream"
-        return {"value": None, "why": f"unknown: {why}"}
-
-    def _benched(self, kind: str) -> dict:
-        folder = self.sensors / "benches" / kind
-        if folder.is_dir() and any(folder.glob("*.json")):
-            return {"value": True, "why": f"{folder.name}: bench files in {folder}"}
-        return {"value": False, "why": f"no bench file in {folder}"}
+        return {"value": None, "why": f"unknown: {why}", "readers": []}
 
     def _kind_drivers(self, kind: str, pages: dict, listings: list) -> dict:
         """The drivers that read a kind (RFC-0046 section 3.7): those the running readers list (`drivers.list`) with `kind` among theirs, each with whether it is
@@ -560,10 +537,11 @@ class Workshop:
             mine = [r for r in rows if kind in r["kinds"]]
             if owned and not mine:
                 continue
+            table = sensorpage.KIND_TABLE[kind]
             out.append({
-                "kind": kind, "meaning": KIND_MEANING.get(kind),
-                "maturity": {"live": self._live(kind, probes), "recorded": {"value": False, "why": RECORDED_WHY},
-                             "simulated": {"value": False, "why": SIMULATED_WHY}, "benched": self._benched(kind)},
+                "kind": kind, "meaning": table["meaning"], "in_runfile": table["in_runfile"],
+                "maturity": table["maturity"], "offered_now": self._offered_now(kind, probes),
+                "parts": {part: table[part] for part in ("message", "viewer_panel", "simulator_adapter", "benches", "conformance_test")},
                 **self._kind_drivers(kind, pages, listings),
                 "models": [{"id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p)} for p in pages.values() if kind in kinds_of(p)],
                 "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine]})

@@ -1,0 +1,606 @@
+{
+  "kinds_version": 1,
+  "note": "The one kind table (RFC-0046 section 3.2): what each kind carries. libs/sensor holds it; apps/workshop/src/outpost_workshop/kinds.json is a copy kept byte-equal by libs/sensor/tests/test_kinds.py, which also checks every claim against what exists in the repository.",
+  "kinds": {
+    "tof8x8": {
+      "meaning": "the duck's 8x8 grid of distances (a time-of-flight sensor), with the navigator's numbers for it",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/tof8x8/"
+        }
+      }
+    },
+    "camera": {
+      "meaning": "the camera stand-in the navigator sees: detections of objects in range, with their noise",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/camera/"
+        }
+      }
+    },
+    "range": {
+      "meaning": "one distance, as an ultrasonic sensor gives it (follows ROS's Range message)",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/range/"
+        }
+      }
+    },
+    "colour": {
+      "meaning": "a colour reading",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/colour/"
+        }
+      }
+    },
+    "gyro": {
+      "meaning": "a turn rate about its axes, in rad/s",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/gyro/"
+        }
+      }
+    },
+    "imu": {
+      "meaning": "an inertial unit: turn rate and acceleration, and orientation when it gives it (follows ROS's Imu message)",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/imu/"
+        }
+      }
+    },
+    "odometry": {
+      "meaning": "where the robot has moved to from its wheels, in a frame, with the child frame it is the position of (follows ROS's Odometry message)",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/odometry/"
+        }
+      }
+    },
+    "scan2d": {
+      "meaning": "a 2D scan: a distance every angle step across an arc (follows ROS's LaserScan message)",
+      "in_runfile": true,
+      "message": {
+        "state": "not built",
+        "what": "foxglove.LaserScan on /<sensor>/scan (decided, not built)",
+        "why": "ADR-0042 decision 8 decides foxglove.LaserScan on /<sensor>/scan and no driver or reader publishes it"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/scan2d/"
+        }
+      }
+    },
+    "image": {
+      "meaning": "an image: width, height, horizontal field of view and its encoding (follows ROS's Image message)",
+      "in_runfile": true,
+      "message": {
+        "state": "built",
+        "what": "foxglove.CompressedImage, JPEG, on /<sensor>/color (ADR-0042 decision 8); /<sensor>/video (foxglove.CompressedVideo), /<sensor>/infra1 and /<sensor>/infra2 are not built",
+        "where": "libs/sensor/src/outpost_sensor/stream.py",
+        "needs": [
+          "CompressedImage",
+          "jpeg"
+        ]
+      },
+      "viewer_panel": {
+        "state": "built",
+        "what": "the colour image",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "foxglove.CompressedImage"
+        ]
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "built",
+        "what": "the driver kit: rgb8 frames of the declared shape",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "frame shape",
+          "frame encoding"
+        ]
+      },
+      "maturity": {
+        "live": {
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/image/"
+        }
+      }
+    },
+    "depth_image": {
+      "meaning": "an image whose pixels are distances, with a minimum range (the RealSense and the OAK give this)",
+      "in_runfile": true,
+      "message": {
+        "state": "built",
+        "what": "foxglove.RawImage, encoding 16UC1 (millimetres), on /<sensor>/depth, with foxglove.CameraCalibration on /<sensor>/calibration (ADR-0042 decision 8); /<sensor>/points (foxglove.PointCloud) is not built",
+        "where": "libs/sensor/src/outpost_sensor/stream.py",
+        "needs": [
+          "RawImage",
+          "CameraCalibration",
+          "16UC1"
+        ]
+      },
+      "viewer_panel": {
+        "state": "built",
+        "what": "the depth image (colourised, with a range control), the stats and a region, and a point cloud from the depth and the calibration",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "foxglove.RawImage",
+          "foxglove.CameraCalibration"
+        ]
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "built",
+        "what": "the driver kit: 16UC1 frames of the declared shape, increasing sequence numbers, a calibration with a stable hash",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "sequence numbers increase",
+          "frame shape",
+          "calibration() is (dict, sha256 hex)"
+        ]
+      },
+      "maturity": {
+        "live": {
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/depth_image/"
+        }
+      }
+    },
+    "touch": {
+      "meaning": "a pressed state and its changes (the LEGO touch sensors, read today only through the gate and the connector)",
+      "in_runfile": false,
+      "message": {
+        "state": "not built",
+        "what": "not built",
+        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+      },
+      "viewer_panel": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no viewer panel draws this kind"
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+      },
+      "maturity": {
+        "live": {
+          "value": false,
+          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/touch/"
+        }
+      }
+    },
+    "detections": {
+      "meaning": "boxes, classes and confidences in an image's frame, from a model the device runs, named by its sha256 (the OAK's, on the camera)",
+      "in_runfile": false,
+      "message": {
+        "state": "built",
+        "what": "foxglove.ImageAnnotations on /<sensor>/detections, the model's sha256 in the channel's metadata (ADR-0042 decision 8)",
+        "where": "libs/sensor/src/outpost_sensor/stream.py",
+        "needs": [
+          "ImageAnnotations",
+          "model.sha256"
+        ]
+      },
+      "viewer_panel": {
+        "state": "built",
+        "what": "boxes and labels over the colour image, with a confidence floor of the page's own",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "foxglove.ImageAnnotations"
+        ]
+      },
+      "simulator_adapter": {
+        "state": "not built",
+        "what": "not built",
+        "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
+      },
+      "benches": {
+        "state": "not built",
+        "what": "not built",
+        "why": "no bench file in sensors/benches/<kind>/"
+      },
+      "conformance_test": {
+        "state": "built",
+        "what": "the driver kit: a detections stream declares compute.inference and model.sha256, and every message names that model",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "check_detection_set",
+          "model.sha256"
+        ]
+      },
+      "maturity": {
+        "live": {
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
+        },
+        "recorded": {
+          "value": false,
+          "why": "a reader records the stream to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
+        },
+        "simulated": {
+          "value": false,
+          "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
+        },
+        "benched": {
+          "value": false,
+          "why": "no bench file in sensors/benches/detections/"
+        }
+      }
+    }
+  }
+}

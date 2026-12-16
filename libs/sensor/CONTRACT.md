@@ -431,20 +431,34 @@ checked, so they are left out. Adding a term is a change to the kind in the voca
 like code.
 
 `touch` and `detections` have vocabularies here. `detections` is in `device.KINDS` since V7 (the
-reader publishes and records it); `touch` is not, and neither is in the Workshop's `SENSOR_KINDS`
-copy: they become profile kinds at integration, when `runfile` holds the kinds (RFC-0046 section
-3.2).
+reader publishes and records it); `touch` is not. Both are kinds of the kind table below and of the
+Workshop's copy of it, which RFC-0046 section 3.2 lets hold them before `runfile` does; they become
+profile kinds at integration, when `runfile` holds the kinds.
+
+**The kind table** (RFC-0046 section 3.2, `outpost_sensor/kinds.json`, loaded and checked by
+`outpost_sensor.kinds`): one place for what each of the twelve kinds carries. For each kind: its
+`meaning` in one line, `in_runfile`, and the parts **message** (the shape and the channel names,
+ADR-0042 decision 8), **viewer_panel**, **simulator_adapter**, **benches** and
+**conformance_test**, each `{state: "built", what, where, needs}` (a repository file and the text
+it must contain) or `{state: "not built", what, why}`, and its **maturity** (`live`, `recorded`,
+`simulated`, `benched`, each `{value, why}`). Built today: the message, the viewer panel and the
+kit's checks for `depth_image`, `image` and `detections`; everything else says "not built".
+`tests/test_kinds.py` checks the table against what exists (a built part's file holds its text; no
+`libs/sensorsim` and no bench files exist while those parts say not built; `live` is a message and
+a panel built; the reader's kinds are viewable and kit-checked), holds the keys to `runfile`'s
+`SENSOR_KINDS` read as text (the ten, and `touch` and `detections` the two it lacks), and holds
+the Workshop's copy, `apps/workshop/src/outpost_workshop/kinds.json`, byte-equal.
 
 **Settings.** `Device.settings()` returns `Setting`s (`outpost_sensor.device`): `name`, `type`
 (`bool`, `enum` or `range`), the current `value`, `what` (one sentence), `source` (a URL to the
 maker's document), for an enum its `values`, for a range its `unit`, `minimum`, `maximum` and
 `step` (absent: any value in the bounds; present: the value is the minimum plus a whole number of
 steps), and optionally `term`, the vocabulary term it controls (`emitter.power`; a maker's own
-setting, such as `depthai.stereo_preset`, names none). A setting that is invalid at construction (a
-value outside its values, off its step, an empty `what` or `source`) raises `ValueError`;
+setting, such as `depthai.stereo_preset`, names none). A setting that is invalid at construction
+(a value outside its values, off its step, an empty `what` or `source`) raises `ValueError`;
 `validate_settings(settings, kinds)` also refuses a duplicate name and a `term` that is not in the
-vocabulary of the driver's kinds or whose type a setting of that type cannot control. The
-`fake` driver declares three (`fake.preset`, `fake.noise_mm`, which its depth frames reflect, and
+vocabulary of the driver's kinds or whose type a setting of that type cannot control. The `fake`
+driver declares three (`fake.preset`, `fake.noise_mm`, which its depth frames reflect, and
 `detections.threshold`, which its boxes do). The `realsense` driver declares the projector's
 `realsense.emitter_enabled` and `realsense.laser_power`, read from the device with its own bounds
 and set with `set_option`; the `oak` driver declares `detections.threshold` and the stereo node's

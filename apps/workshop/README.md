@@ -79,9 +79,9 @@ page says no reader has it, and Drivers says no reader is configured. Not run on
   `libs/web`'s tokens and kit (ADR-0021), both themes, a phone width.
 
 RFC-0043 is Proposed, so the schemas live here and import nothing from `libs/runfile`; at
-integration they move there and `SENSOR_KINDS` is imported instead of copied, the installation
-file's `units` key replaces `--units`, and the app is mounted at `/workshop/` behind the
-Observatory's origin.
+integration they move there and the kind table (`kinds.json`, a copy of `libs/sensor`'s) and
+`SENSOR_KINDS` are imported instead of copied, the installation file's `units` key replaces
+`--units`, and the app is mounted at `/workshop/` behind the Observatory's origin.
 
 ## Tests
 

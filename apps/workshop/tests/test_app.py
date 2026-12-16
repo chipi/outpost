@@ -243,37 +243,36 @@ class Kinds(Base):
     def test_owned_keeps_the_kinds_with_a_unit(self):
         self.assertEqual([k["kind"] for k in self.j("/api/v1/kinds?owned=1")[1]["kinds"]], ["range"])
 
-    def test_live_is_unknown_without_a_reader_and_says_why(self):
-        live = {k["kind"]: k["maturity"]["live"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
-        self.assertEqual({v["value"] for v in live.values()}, {None})
-        self.assertIn("no reader configured", live["range"]["why"])
-
-    def test_benched_is_computed_from_the_bench_files(self):
-        (self.sensors / "benches" / "range").mkdir(parents=True)
-        (self.sensors / "benches" / "range" / "sweep.json").write_text("{}")
-        by = {k["kind"]: k["maturity"]["benched"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
-        self.assertIs(by["range"]["value"], True)
-        self.assertIs(by["gyro"]["value"], False)
-
-    def test_every_kind_has_its_one_line_meaning_and_the_api_gives_it(self):
-        from outpost_workshop import sensorpage
-
-        self.assertEqual(set(api.KIND_MEANING), sensorpage.SENSOR_KINDS)
+    def test_the_maturity_is_the_kind_tables_and_a_reader_offering_a_stream_is_a_separate_line(self):
         by = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
-        for kind, k in by.items():
-            self.assertTrue(k["meaning"] and "\n" not in k["meaning"], kind)
-        self.assertNotIn("installed drivers", json.dumps(by))
+        self.assertEqual({v["maturity"]["live"]["value"] for k, v in by.items() if k in ("depth_image", "image", "detections")}, {True})
+        self.assertEqual({v["maturity"]["live"]["value"] for k, v in by.items() if k not in ("depth_image", "image", "detections")}, {False})
+        self.assertEqual(by["range"]["maturity"], api.sensorpage.KIND_TABLE["range"]["maturity"])
+        self.assertEqual(by["depth_image"]["offered_now"]["value"], None)  # unknown with no reader: not the kind's maturity
+        self.assertIn("no reader configured", by["range"]["offered_now"]["why"])
 
-    def test_live_is_true_for_a_kind_a_reader_offers(self):
-        reader = FakeReader(("depth_image",))
-        self.addCleanup(reader.server_close)
-        self.addCleanup(reader.shutdown)
-        self.start({"desk": ("127.0.0.1", reader.port)})
-        live = {k["kind"]: k["maturity"]["live"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
-        self.assertIs(live["depth_image"]["value"], True)
-        self.assertIn("desk", live["depth_image"]["why"])
-        self.assertIsNone(live["range"]["value"])
-        self.assertIn("no configured reader offers", live["range"]["why"])
+    def test_benched_is_the_tables_and_a_folder_of_bench_files_does_not_change_it(self):
+        (self.sensors / "benches" / "range").mkdir(parents=True)
+        (self.sensors / "benches" / "range" / "sweep.json").write_text("{}")  # the repository's test checks the table against its own folder
+        by = {k["kind"]: k["maturity"]["benched"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertIs(by["range"]["value"], False)
+        self.assertEqual(by["range"]["why"], api.sensorpage.KIND_TABLE["range"]["maturity"]["benched"]["why"])
+
+    def test_every_kind_has_its_meaning_and_its_parts_from_the_table_and_the_api_gives_them(self):
+        by = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertEqual(set(by), set(api.sensorpage.KIND_TABLE))
+        self.assertEqual(len(by), 12)
+        for kind, k in by.items():
+            self.assertEqual(k["meaning"], api.sensorpage.KIND_TABLE[kind]["meaning"])
+            self.assertEqual(set(k["parts"]), {"message", "viewer_panel", "simulator_adapter", "benches", "conformance_test"})
+            self.assertTrue(all(p["state"] in ("built", "not built") for p in k["parts"].values()), kind)
+        self.assertFalse(by["touch"]["in_runfile"] or by["detections"]["in_runfile"])
+        self.assertEqual(by["gyro"]["parts"]["simulator_adapter"]["state"], "not built")
+
+    def test_the_workshops_copy_of_the_table_is_well_formed(self):
+        for kind, k in api.sensorpage.KIND_TABLE.items():
+            self.assertTrue(k["meaning"] and "\n" not in k["meaning"], kind)
+            self.assertEqual(set(k["maturity"]), {"live", "recorded", "simulated", "benched"})
 
 
 class Drivers(Base):

@@ -167,7 +167,11 @@ class Fields(unittest.TestCase):
         tree = ast.parse(source)
         found = next(n.value for n in tree.body if isinstance(n, ast.Assign)
                      and any(isinstance(t, ast.Name) and t.id == "SENSOR_KINDS" for t in n.targets))
-        self.assertEqual(sp.SENSOR_KINDS, frozenset(k.value for k in found.keys))
+        runfile_kinds = frozenset(k.value for k in found.keys)
+        # the Workshop's table also holds touch and detections, which RFC-0046 section 3.2 lets it hold before runfile does
+        self.assertEqual(sp.SENSOR_KINDS - {"touch", "detections"}, runfile_kinds)
+        self.assertEqual(sp.SENSOR_KINDS & {"touch", "detections"}, {"touch", "detections"})
+        self.assertEqual({k for k, v in sp.KIND_TABLE.items() if v["in_runfile"]}, runfile_kinds)
 
 
 class Catalog(unittest.TestCase):
