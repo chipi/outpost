@@ -503,5 +503,119 @@ class Presets(Desk):
         self.assertEqual([p for p in after if p not in before], [str(next((self.state / "presets").glob("*.json")))])
 
 
+class AtomicWrite(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(d.cleanup)
+        self.root = __import__("pathlib").Path(d.name)
+
+    def test_the_new_file_keeps_the_old_files_mode(self):
+        f = self.root / "units.json"
+        f.write_text("old")
+        os.chmod(f, 0o640)
+        desk.atomic_write(f, b"new")
+        self.assertEqual((f.read_bytes(), os.stat(f).st_mode & 0o777), (b"new", 0o640))
+
+    def test_a_file_that_is_a_symlink_is_written_through_to_its_target_and_stays_a_link(self):
+        real = self.root / "real" / "units.json"
+        real.parent.mkdir()
+        real.write_text("old")
+        os.chmod(real, 0o664)
+        link = self.root / "units.json"
+        link.symlink_to(real)
+        desk.atomic_write(link, b"new")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual((real.read_bytes(), os.stat(real).st_mode & 0o777), (b"new", 0o664))
+        self.assertEqual([p.name for p in real.parent.iterdir()], ["units.json"])  # the temp file was made beside the target and renamed over it
+        self.assertEqual([p.name for p in self.root.iterdir() if p.name != "real"], ["units.json"])
+
+    def test_a_file_that_does_not_exist_yet_is_created(self):
+        f = self.root / "new.json"
+        desk.atomic_write(f, b"x")
+        self.assertEqual(f.read_bytes(), b"x")
+
+
+class RecordFromDevice(Desk):
+    """The unit page's "Re-record from the device": the live firmware and calibration hash replace the record's, the old ones kept in a history entry."""
+
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
+        self.stale = unit("tst", serial="SER-1", firmware="0.9", factory_calibration={"file": "factory.json", "sha256": SHA_B, "read_at": "2026-12-01"})
+        self.put_units({"T-1": self.stale, "T-2": unit("tst", serial="OTHER")})
+
+    def record(self, label="T-1", body=None, **kw):
+        return self.post(f"/api/v1/units/{label}/record", {} if body is None else body, **kw)
+
+    def file(self):
+        return json.loads(self.units_file.read_text())
+
+    def test_the_firmware_and_the_calibration_hash_are_replaced_and_the_old_ones_kept_in_a_history_entry(self):
+        self.start_with(ControlFake(firmware="1.0.0", sha=SHA_A))
+        status, body = self.record()
+        self.assertEqual(status, 200)
+        saved = self.file()["T-1"]
+        self.assertEqual((saved["firmware"], saved["factory_calibration"]["sha256"], saved["factory_calibration"]["read_at"]), ("1.0.0", SHA_A, desk.today()))
+        self.assertIn("reader r1", saved["factory_calibration"]["file"])
+        entry = saved["history"][-1]
+        self.assertEqual((entry["at"], entry["where"]), (desk.today(), self.stale["where"]))
+        for kept in ("re-recorded from the device", "0.9", "1.0.0", SHA_B, SHA_A, "factory.json"):
+            self.assertIn(kept, entry["by"])
+        self.assertEqual(saved["history"][:-1], self.stale["history"])  # what was there is still there
+        self.assertEqual(body["recorded"], [{"name": "firmware", "was": "0.9", "now": "1.0.0"}, {"name": "calibration", "was": SHA_B, "now": SHA_A}])
+        self.assertEqual(self.file()["T-2"], unit("tst", serial="OTHER"))  # the other units are as they were
+        self.assertFalse(self.j("/api/v1/units/T-1/live")[1]["stale"]["stale"])
+
+    def test_no_sensor_page_and_no_profile_is_written(self):
+        self.start_with(ControlFake(firmware="1.0.0", sha=SHA_A))
+        snapshot = lambda: {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in self.sensors.rglob("*") if p.is_file()}
+        before = snapshot()
+        self.assertEqual(self.record()[0], 200)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["sensors", "units.json"])
+
+    def test_a_record_that_already_matches_the_device_is_refused_and_nothing_is_written(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1", firmware="1.0.0", factory_calibration={"file": "f", "sha256": SHA_A, "read_at": "2026-12-01"})})
+        self.start_with(ControlFake(firmware="1.0.0", sha=SHA_A))
+        before = self.units_file.read_text()
+        status, body = self.record()
+        self.assertEqual((status, body["error"]["code"]), (409, "nothing_differs"))
+        self.assertEqual(self.units_file.read_text(), before)
+
+    def test_a_value_the_record_never_had_is_recorded_and_one_the_device_did_not_give_is_left(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1", firmware=None)})
+        self.start_with(ControlFake(firmware="1.0.0", sha=SHA_A))
+        self.assertEqual(self.record()[0], 200)
+        saved = self.file()["T-1"]
+        self.assertEqual((saved["firmware"], saved["factory_calibration"]["sha256"]), ("1.0.0", SHA_A))
+
+    def test_a_unit_no_reader_has_is_refused_with_the_reason(self):
+        self.start_with(ControlFake(serial="ELSEWHERE"))
+        before = self.units_file.read_text()
+        status, body = self.record()
+        self.assertEqual((status, body["error"]["code"]), (409, "no_reader"))
+        self.assertIn("ELSEWHERE", body["error"]["message"])
+        self.assertEqual(self.units_file.read_text(), before)
+
+    def test_an_unknown_unit_a_bad_body_and_the_post_rules(self):
+        self.start_with(ControlFake(firmware="1.0.0", sha=SHA_A))
+        self.assertEqual(self.record("nope")[0], 404)
+        for bad in ([], {"x": 1}, "text"):
+            self.assertEqual(self.record(body=bad)[0], 400, bad)
+        self.assertEqual(self.record(headers={"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.record(headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.record(headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(self.j("/api/v1/units/T-1/record")[0], 404)  # a GET is no such route, as for the reader proxy: it writes nothing
+        self.assertEqual(json.loads(self.units_file.read_text())["T-1"], self.stale)
+
+    def test_the_write_is_atomic(self):
+        self.start_with(ControlFake(firmware="1.0.0", sha=SHA_A))
+        with mock.patch("os.replace", side_effect=OSError("disk gone")), self.assertLogs("outpost_workshop", "ERROR"):
+            self.assertEqual(self.record()[0], 500)
+        self.assertEqual(self.file()["T-1"], self.stale)
+        self.assertEqual([p.name for p in self.root.iterdir() if p.name.endswith(".tmp")], [])
+
+
 if __name__ == "__main__":
     unittest.main()

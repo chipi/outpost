@@ -40,8 +40,9 @@ outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--read
 
 ## The API, `/api/v1`
 
-`GET` reads; the three `POST`s below are the only writes (and the reader proxy); any other method is
-`405`. JSON, UTF-8. A `POST` must be `application/json` (`415` otherwise, which also keeps a
+`GET` reads; the `POST`s below are the only writes (and the reader proxy); any other method is
+`405`. A refusal sent before the body is read (`405`, `403 bad_host`, `403 bad_origin`) closes the
+connection. JSON, UTF-8. A `POST` must be `application/json` (`415` otherwise, which also keeps a
 cross-origin page from sending one without a preflight), its `Origin` when present must be the
 Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 
@@ -57,6 +58,7 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name or that is not a preset. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
 | `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
+| `POST /units/{label}/record` | body `{}`. "Re-record from the device": the live reader's firmware and calibration hash replace the record's `firmware` and `factory_calibration.sha256`, and a history entry `{at: today, where, by}` keeps the old values (`by` says "operator: re-recorded from the device (firmware a -> b; calibration x -> y ...)"). `200` with the `/units/{label}` answer and `recorded: [{name, was, now}]`; `409 no_reader` (no reader has the unit: the reason), `409 nothing_differs`, `404`, `400` for a body that is not `{}`. The units file only, atomically; never a profile or a sensor page |
 | `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?}`; `201` and the preset, or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
 | `GET /readers/{name}/recordings/{file}` (V5a) | a recording of the reader, `application/octet-stream`, **byte-ranged**: `Range: bytes=a-b`, `a-` and `-N` are answered `206` with `Content-Range` and `Accept-Ranges: bytes`, no `Range` is `200` with the whole file, streamed a piece at a time (never held in memory; a reader that fails after the status line closes the connection short of its `Content-Length`), a range that cannot be satisfied is `416` with `Content-Range: bytes */size`. The bytes come from the reader's `record.read` over its control seam: **the Workshop never opens a reader's disk.** `404` for a reader not configured, a name that is not a recording's (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`) or not there, or one being written; `502 reader_unreachable`. This is the viewer's file source |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
@@ -131,7 +133,9 @@ against the catalog, refuses a label or a serial the file already has (`409 dupl
 replaces the units file **atomically**: a temporary file in the same folder, `fsync`, rename, so a
 reader of the file sees the old one or the new. The file is rewritten with its units' content
 as it was (JSON, two-space indent: the file's own formatting is normalised); a unit that was
-invalid stays as it was. The write is under a lock, so two accepts at once both land.
+invalid stays as it was. The write is under a lock, so two accepts at once both land. The new file
+has the old one's mode, and a units file that is a symlink is written through to its target (the
+link stays a link).
 
 **Presets** (`/presets`): the current settings of one model saved as
 `<state>/presets/<sha256>.json`, named by the sha256 of the file's bytes (canonical JSON: sorted
@@ -152,6 +156,7 @@ Every error is `{"error": {"code", "message"}}`:
 | 404 | `not_found` | no such API route, sensor, unit, reader or file |
 | 405 | `method_not_allowed` | a method the route does not take |
 | 409 | `duplicate_label`, `duplicate_serial` | `POST /units` for a label or a serial the file has |
+| 409 | `no_reader`, `nothing_differs` | `POST /units/{label}/record`: no reader has the unit; the device says what the record does |
 | 413 | `too_large` | a POST body over 1 MiB |
 | 415 | `unsupported_media_type` | a POST that is not `application/json` |
 | 422 | `invalid_unit`, `invalid_preset` | the record or the preset fails its checks; the message is the validator's |

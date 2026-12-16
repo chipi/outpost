@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -72,13 +73,18 @@ def draft_unit(page: dict, reader: str, device: dict, calibration_sha256: str | 
 
 
 def atomic_write(path: Path, data: bytes) -> None:
-    """Write beside the target, flush it to disk, then rename over it: a reader sees the old file or the new, never half of one."""
-    path = Path(path)
+    """Write beside the target, flush it to disk, then rename over it: a reader sees the old file or the new, never half of one. The new file has
+    the old one's mode (mkstemp makes 0600), and a path that is a symlink is written through to its target: renaming over the link would replace the link."""
+    path = Path(os.path.realpath(path)) if Path(path).is_symlink() else Path(path)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
+            try:
+                os.fchmod(f.fileno(), stat.S_IMODE(os.stat(path).st_mode))
+            except FileNotFoundError:
+                pass  # a new file keeps mkstemp's 0600
             os.fsync(f.fileno())
         os.replace(tmp, path)
     except BaseException:

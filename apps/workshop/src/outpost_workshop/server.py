@@ -2,7 +2,7 @@
 
     GET /api/v1/sensors  /sensors/{id}  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
     GET /api/v1/readers/{name}/recordings/{file}                       a reader's recording, byte-ranged (the viewer's file source)
-    POST /api/v1/units  /presets  /readers/{name}/rpc                                                JSON, see api.py
+    POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc                          JSON, see api.py
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
     GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
@@ -153,6 +153,8 @@ class Handler(BaseHTTPRequestHandler):
             return (201 if created else 200), preset
         if len(rest) == 3 and rest[0] == "readers" and rest[2] == "rpc":
             return 200, w.rpc(rest[1], body)
+        if len(rest) == 3 and rest[0] == "units" and rest[2] == "record":
+            return 200, w.record_from_device(rest[1], body)
         if rest and rest[0] in ("sensors", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET
             raise api.ApiError(405, "method_not_allowed", f"/api/v1/{'/'.join(rest)} is not a POST route")
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")

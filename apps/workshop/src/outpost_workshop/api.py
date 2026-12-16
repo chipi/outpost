@@ -1,6 +1,7 @@
 """What the Workshop's API answers (contract 1, apps/workshop/CONTRACT.md): plain functions from the sensors folder, the units file and the
 configured readers to JSON-ready values. Everything is read at the request, so a page added to the folder shows without a restart; nothing
 here is stored, and a page never recomputes any of it (ADR-0005)."""
+import copy
 import json
 import threading
 from importlib import metadata
@@ -304,6 +305,46 @@ class Workshop:
                 raise ApiError(422, "invalid_unit", str(e)) from None
             desk.atomic_write(self.units_file, desk.units_bytes({**existing, label: record}))
         return self.unit(label)
+
+    def record_from_device(self, label: str, body) -> dict:
+        """The unit page's "Re-record from the device": the live reader's firmware and calibration hash replace the record's (a calibration that
+        was redone on the device, a firmware that was updated), and a history entry keeps the old values and says who and when. The operator's own
+        act, like adding a unit; it writes the units file only, never a profile or a sensor page."""
+        if body != {}:
+            raise ApiError(400, "bad_request", "the body is {}: the values come from the device, not from the page")
+        live = self.live(label)  # asks the reader now; a unit no reader has is refused with the reason
+        if live["reader"] is None:
+            raise ApiError(409, "no_reader", f"nothing to record from: {live['why']}")
+        name = live["reader"]["name"]
+        checks = {c["name"]: c for c in live["stale"]["checks"]}
+        now = {"firmware": checks["firmware"]["device"], "calibration": checks["calibration"]["device"]}
+        with self._write_lock:
+            existing = self._read_units()
+            if label not in existing:
+                raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+            record = copy.deepcopy(existing[label])
+            was_factory = record.get("factory_calibration") if isinstance(record.get("factory_calibration"), dict) else {}
+            was = {"firmware": record.get("firmware"), "calibration": was_factory.get("sha256")}
+            changes = [{"name": k, "was": was[k], "now": now[k]} for k in ("firmware", "calibration") if now[k] is not None and now[k] != was[k]]
+            if not changes:
+                raise ApiError(409, "nothing_differs", f"the device's firmware and calibration are what the record of {label} says: nothing to record")
+            for c in changes:
+                if c["name"] == "firmware":
+                    record["firmware"] = c["now"]
+                else:
+                    record["factory_calibration"] = {"file": f"reader {name}: calibration.read (re-recorded; the hash only, no file was saved)",
+                                                     "sha256": c["now"], "read_at": today()}
+            kept = "; ".join(f"{c['name']} {c['was']} -> {c['now']}" for c in changes)
+            old_file = was_factory.get("file")
+            by = f"operator: re-recorded from the device ({kept}" + (f"; the factory calibration was {old_file}" if old_file and any(c["name"] == "calibration" for c in changes) else "") + ")"
+            record["history"] = [*(record.get("history") if isinstance(record.get("history"), list) else []), {"at": today(), "where": record["where"], "by": by}]
+            pages, _ = load_pages(self.sensors)
+            try:
+                units.validate_units({label: record}, "unit", sensor_ids=set(pages))
+            except ValueError as e:
+                raise ApiError(422, "invalid_unit", str(e)) from None
+            desk.atomic_write(self.units_file, desk.units_bytes({**existing, label: record}))
+        return {**self.unit(label), "recorded": changes}
 
     # ---- presets: settings saved by checksum, in the state folder, never in a profile ----
     def _presets_dir(self) -> Path:

@@ -645,7 +645,37 @@ def desk_checks(browser, base, scratch):
               page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in chips, chips)
         check("a stale unit's live view and controls still work", page2.locator("#controls [data-setting]").count() == len(declared) and page2.evaluate("window.viewer.counters.depthUploads") > 0)
         check("the stale page has no console error or failed request", not problems2, problems2)
+        check("a stale unit offers Re-record from the device and says what it writes", page2.locator("#rerecord").count() == 1 and "Nothing else is written" in page2.inner_text("#rerecord-status"))
+        page2.click("#rerecord")
+        page2.wait_for_selector("#rerecord-done", timeout=15000)
+        page2.wait_for_selector("#unit-chips .ui-badge[data-status=ok]", timeout=15000)
+        saved = json.loads(units_path.read_text())["FAKE-1"]
+        check("Re-record from the device writes the device's firmware, keeps the old one in a history entry, and the page then matches its record",
+              saved["firmware"] == "1.0.0" and "firmware 0.9.0 -> 1.0.0" in saved["history"][-1]["by"] and "re-recorded from the device" in saved["history"][-1]["by"]
+              and "firmware 0.9.0 to 1.0.0" in page2.inner_text("#rerecord-done") and "matches its record" in page2.inner_text("#unit-chips")
+              and page2.locator("#rerecord").count() == 0 and "re-recorded from the device" in page2.inner_text("main"), (saved["history"][-1], page2.inner_text("#unit-chips")))
         ctx2.close()
+
+        # ---- a reader that stopped reading says so on the page (the reader's own fault, here put into its streams.list answer)
+        ctx3 = browser.new_context(viewport={"width": 1100, "height": 900})
+        page3 = ctx3.new_page()
+
+        def with_fault(route):
+            response = route.fetch()
+            body = response.text()
+            if '"streams.list"' in (route.request.post_data or ""):
+                reply = json.loads(body)
+                reply["result"]["fault"] = {"reason": "RuntimeError: usb transfer timed out", "time_ns": 1}
+                reply["result"]["active"] = []
+                body = json.dumps(reply)
+            route.fulfill(response=response, body=body)
+
+        page3.route("**/api/v1/readers/*/rpc", with_fault)
+        page3.goto(base + "/units/FAKE-1")
+        page3.wait_for_function("document.querySelector('#reader-fault') && !document.querySelector('#reader-fault').hidden", timeout=30000)
+        check("the unit page says plainly that the reader stopped reading, and why",
+              page3.inner_text("#reader-fault").startswith("The reader stopped reading: RuntimeError: usb transfer timed out"), page3.inner_text("#reader-fault"))
+        ctx3.close()
         units["FAKE-1"]["firmware"] = "1.0.0"
         units_path.write_text(json.dumps(units))
         ctx.close()

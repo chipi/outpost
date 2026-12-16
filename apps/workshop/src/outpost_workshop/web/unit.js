@@ -66,9 +66,36 @@ async function load() {
         r.calibration.length ? table(['Name', 'Value', 'Evidence'], r.calibration.map((c) => [h('span', { class: 'mono' }, c.name), text(c.value), `${c.evidence} sessions`])) : h('p', { class: 'muted' }, 'None recorded.'),
         rec.factory_calibration ? h('p', { class: 'muted' }, `Factory calibration: ${rec.factory_calibration.file}, sha256 ${rec.factory_calibration.sha256 || `not recorded (${rec.factory_calibration.sha256_reason})`}, read ${rec.factory_calibration.read_at}`) : null));
     if (lv.stale) liveCard.append(staleTable(lv.stale));
+    if (lv.stale && lv.stale.stale) liveCard.append(rerecord(u.label));
+    const recorded = takeNotice();
+    if (recorded) liveCard.append(h('p', { class: 'muted', id: 'rerecord-done', role: 'status' }, recorded));
     if (!lv.reader) return liveCard.append(h('p', { class: 'muted', id: 'live-why' }, lv.why));
     await liveView(liveCard, lv.reader, u);
   } catch (e) { fail(main, e); }
+}
+
+// the unit's record says a firmware or a calibration the device no longer has: the operator may write the device's into the record (the old ones stay in its history)
+function rerecord(unitLabel) {
+  const button = h('button', { class: 'ui-btn', type: 'button', id: 'rerecord' }, 'Re-record from the device');
+  const status = h('p', { class: 'muted', id: 'rerecord-status', role: 'status' },
+    'Writes what the device says now (its firmware and its calibration hash) into this unit\'s record and adds a history entry with the old values. Nothing else is written: no profile, no sensor page.');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const r = await post('/units/' + encodeURIComponent(unitLabel) + '/record', {});
+      try { sessionStorage.setItem('rl.recorded', `Recorded from the device: ${r.recorded.map((c) => `${c.name} ${c.was} to ${c.now}`).join('; ')}. The old values are in the history.`); } catch (e) { /* storage may be off */ }
+      location.reload();
+    } catch (e) {
+      status.textContent = e.message;
+      status.classList.add('error');
+      button.disabled = false;
+    }
+  });
+  return h('div', { id: 'rerecord-box' }, button, status);
+}
+
+function takeNotice() {
+  try { const n = sessionStorage.getItem('rl.recorded'); sessionStorage.removeItem('rl.recorded'); return n; } catch (e) { return null; }
 }
 
 function staleTable(stale) {
