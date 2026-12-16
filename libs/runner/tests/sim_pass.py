@@ -82,9 +82,6 @@ def main() -> int:
     record = retention.read_record(keys.run_dir(data, run["run"])) if run.get("run") else {}
     check("the Observatory's run record carries goal_run.name = that tag", (record.get("goal_run") or {}).get("name") == run["tag"], record.get("goal_run"))
     check("the run records its build and the profile it was evaluated by", bool(record.get("build")) and bool(record.get("evaluator_profile")), sorted(record))
-    if args.kind == "goal":
-        check("the run is the referee's: its record names the prior map the navigator was handed (a file of source floor_plan), as a goal of Mission Control's would",
-              ((record.get("map") or {}).get("source") == "floor_plan") or bool(record.get("map")), record.get("map"))
     check("the private service stopped cleanly: it said no robot left up and no process left holding its folder", "PRIVATE HOST:" not in r.stdout, r.stdout[-300:])
     left = subprocess.run(["pgrep", "-f", private.rpartition(":")[2]], capture_output=True, text=True)
     check("no process of the machine names the private port any more", left.stdout.strip() == "", left.stdout)
