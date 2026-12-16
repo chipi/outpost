@@ -7,7 +7,8 @@ Amends [ADR-0002](ADR-0002-viewers-rerun-and-lichtblick.md) decision 5,
 [ADR-0005](ADR-0005-miniview-api-live-from-the-start.md)'s alternative on the Foxglove WebSocket
 protocol, and limits [ADR-0038](ADR-0038-apps-on-one-platform.md) rule 5 for sensor streams.
 Decides the direction of an amendment to [ADR-0022](ADR-0022-the-truth-rule.md) decision 3, to be
-written after Gate C closes (decision 9). Nothing here is built. **Corrected 2026-12-16 against
+written after Gate C closes (decision 9). Built in part, as the Workshop MVP, 2026-12-16: see
+"Built" below for what and what not. **Corrected 2026-12-16 against
 the code** (the operator: "fix the ADR's errors against the code"): ten statements the platform plan
 found wrong ([VIEWER-PLATFORM-PLAN](../wip/VIEWER-PLATFORM-PLAN.md) section 11) are fixed in the
 Context and decisions 3, 4, 5, 8, 9, 10 and 11; the list is under "Corrections" at the end.
@@ -205,6 +206,69 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
 - **A separate repository now.** The design system, stage and boundary checks are here; extract
   later if the boundary holds.
 
+## Built
+
+Partly: the Workshop MVP, on main at `03c4711a` (2026-12-16), as new code that changes nothing on
+the core path. **Nothing has run on a real camera**: the OAK and RealSense drivers are written from
+their SDKs' documents, and Lichtblick was never opened against the reader or a recording. The tests
+run on a fake device.
+
+Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`):
+
+- **Decisions 1 to 3, on the desk.** The reader `outpost_sensor` (`libs/sensor`, `outpost-sensor
+  drivers|list|check|serve|view`) with the drivers `fake`, `oak` and `realsense`: V2 `0b52f472`,
+  `de61673e`, the capability vocabulary and typed settings `066f570f`, `outpost-sensor check`
+  `9f50d546`. The Workshop (`apps/workshop`, `outpost-workshop serve`): V4a `a5e86a9b`, V4b
+  `2a6f181a`. The sensor pages (`sensors/oak`, `sensors/d435`): V1 `fa5fdf46`.
+- **Decision 4, the browser's face.** The Foxglove WebSocket on loopback, protobuf for the Foxglove
+  schemas and JSON for ours. No TLS and no token.
+- **Decision 6.** `outpost.SensorStats` at the source, a region as a view parameter.
+- **Decision 7, on the desk.** The control seam with one controller; settings revert when the
+  controller releases (`eed1508d`).
+- **Decision 8, in part.** Per sensor `/<name>/depth` (`RawImage`, `16UC1`), `/<name>/color`
+  (`RawImage`, `rgb8`), `/calibration`, `/stats`, and for a model on the chip `/detections` (ours)
+  and `/annotations` (`foxglove.ImageAnnotations`).
+- **Decision 9, the desk's half.** The reader records and snapshots to uncompressed MCAP in its
+  recordings folder (V5a `02612837`, `be2b3b2b`).
+- **Decision 10, the component.** `libs/web/viewer`: V3 `87ab13fc`, the file source (V5a), learning
+  aids (V6 `2b05a4d1`), detection (V7 `95101a7b`). Its import rule is `libs/web/tests/test_viewer_imports.py`,
+  run by `make test-web`. Its page tests are `make test-viewer-pages` (and the Workshop's,
+  `make test-workshop-pages`), in `ci` and the CI pages job since `03c4711a`.
+- **Decision 13.** A detections message names its model by the sha256 of its archive, or the reader
+  refuses to publish or record it; the OAK driver runs one pinned model and refuses a file whose
+  hash differs.
+- **The review's fixes**, A1 to A8 and B1 to B8 of
+  [the findings](../wip/WORKSHOP-REVIEW-FINDINGS.md) (`c82f386f` to `03c4711a`).
+- **The rules, checked.** The review of 2026-12-16 checked AGENTS.md rules 1, 2, 3 and 7 against
+  the MVP and found no breach (R1 findings 18 and 19, R2 finding 15). Nothing writes a profile or
+  sets a robot value (the Workshop writes its units file and its presets, the reader its
+  recordings); no path reaches simulator truth; `outpost_sensor` and `outpost_workshop` import
+  nothing of the repository (`make check-boundaries`: PASS, run on 2026-12-16); the OAK's model is
+  pinned by sha256.
+
+**Not built:**
+
+- **The navigator's face (decision 4, seam 7).** `outpost_sensor` does not answer `hello` with
+  `CAMERA_CONTRACT`, `camera.info` or `camera.detect`; nothing hands a real camera's detections
+  to a navigator. The simulated face stays `outpost_runner.camera`. Before it can be built, the
+  reader's `DetectionSet` (boxes as fractions of the image, `distance_m`, `model.sha256`) needs a
+  mapping to `camera.detect`'s `{wall_ns, detections}`
+  ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 4). `libs/sensor/CONTRACT.md` does
+  not yet list it as not built.
+- **Decisions 3 and 5, on a robot.** The host service does not start or adopt a reader, the `real`
+  driver is unchanged, Mission Control and the Observatory have no viewer page, and no browser
+  address comes from the installation. TLS (`wss://`) and the token are not built.
+- **Decision 7, on a robot.** The lease rule (`gate.who`): the reader imports no `robotgate`.
+- **Decision 8, the rest.** `/video`, `/infra1`, `/infra2`, `/points`, `/scan`; colour as
+  `CompressedImage`; the channels in `runfile`'s run format (`libs/runfile` is untouched).
+- **Decision 9, the rest.** The runner's merge, a goal run's kept frames, the run record's `parts`,
+  a recording as a run in the run store (V5b), the ADR-0022 amendment.
+- **Decision 10, the rest.** A recorded source from a run key and a playhead through the
+  Observatory's API, and "renders headless for bench reports (ADR-0003)": the page tests draw the
+  component in headless Chromium, but nothing renders it for a bench report.
+- **Decision 11, as written.** The boundary row and the `FORBIDDEN_MODULES` entry: Correction 11.
+- **Decision 12.** The compatibility test (`test_run_compat`) has no sensor channel yet.
+
 ## Corrections (2026-12-16, against the code)
 
 Found by the robotics lab session while planning the platform work
@@ -229,3 +293,14 @@ Found by the robotics lab session while planning the platform work
    holds `truthcopy`): a `FORBIDDEN_MODULES` entry does, and the viewer's rule needs a JS test.
 10. Decision 10 implied a test name; `test-viewer` is taken by an alias until B2:
     `test-viewer-pages`.
+11. Found by the review of the Workshop MVP, 2026-12-16
+    ([the findings](../wip/WORKSHOP-REVIEW-FINDINGS.md), D4): decision 11 says `outpost_sensor` may
+    import `runfile` and `robotgate`, with a `FORBIDDEN_MODULES` entry. As built,
+    `scripts/check_boundaries.py` gives both `outpost_sensor` and `outpost_workshop` an empty
+    allowed set, and there is no `FORBIDDEN_MODULES` row and no
+    `check_test_stacks.py` row for either. The MVP imports nothing of the repository, by the
+    operator's choice (new code beside the core path, 2026-12-16). Integration widens
+    `outpost_sensor` to `{runfile, robotgate}` and adds the `FORBIDDEN_MODULES` entry and the
+    `check_test_stacks.py` row in the same change
+    ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 7). Until then decision 11's first
+    sentence is a rule for integration, not what is checked.

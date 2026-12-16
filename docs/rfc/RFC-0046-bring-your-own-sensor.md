@@ -4,8 +4,8 @@
 of a type we support … think of it as bring your own sensor to the Workshop, without the need to
 rebuild the solution to support new ones." Choices marked "(the operator)" were decided in that
 conversation, including the rule of section 3.3 after the advisor's review the same day. The
-registry and the conformance kit of section 3.3 are built on the branch `workshop-mvp` (V2), not
-merged.
+registry and the conformance kit of section 3.3 are built and merged (V2, 2026-12-16); "Built" in
+section 4 says which steps.
 **Date:** 2026-12-16
 **Builds on:** [PRD-007](../prd/PRD-007-workshop.md) (FR2, FR3), [RFC-0042](RFC-0042-the-workshop.md)
 (sections 3.5, 3.6), [RFC-0043](RFC-0043-sensor-profiles-and-units.md) (the sensor page, units),
@@ -30,10 +30,10 @@ means code in the repository. It should mean code only when the sensor is a new 
   the same ten (`outpost_workshop.sensorpage`, checked against runfile's as text); and the reader's
   `KINDS` (`outpost_sensor.device`: `depth_image` and `image`, the two its browser face can
   publish). No `touch`, no `detections`.
-- **Models (V1, `workshop-mvp`):** `sensors/<id>/sensor.json`, an open folder scanned by
+- **Models (V1, merged):** `sensors/<id>/sensor.json`, an open folder scanned by
   `catalog()`; pages for `oak` and `d435`; every fact with a source and a verbatim quote, and a
   `locator` where a quote is a table row.
-- **Drivers (V2, `workshop-mvp`):** `outpost_sensor`, drivers registered through the entry-point
+- **Drivers (V2, merged):** `outpost_sensor`, drivers registered through the entry-point
   group `outpost_sensor.drivers`, `DRIVER_API = 1`, `outpost-sensor drivers`, a conformance kit for
   a Python driver (`outpost_sensor.conformance`), `libs/sensor/CONTRACT.md`.
 - **The robots' plug-ins:** a profile names its plug-ins by `name@version` (its `layers`); the
@@ -244,6 +244,24 @@ cannot claim what is not there.
 | BYO-6 | The `uvc` and `foxglove` generic drivers (the `uvc` binding for the operator's approval) | `outpost_sensor` |
 | BYO-7 | The agent drafting a page from the maker's documents | the Workshop (PRD-007 FR3) |
 | BYO-8 | The ROS 2 bridge, a separate program with its explicit topic list | its own project; its dependencies (`rclpy` comes with a ROS 2 installation) for the operator's approval |
+
+**Built (2026-12-16, main at `03c4711a`).**
+
+| Step | State |
+| --- | --- |
+| BYO-1 | built: `0b52f472`, `de61673e`. The RFC-0033 row is added with this change |
+| BYO-2 | built in `outpost_sensor` and `outpost_workshop`: `driver`, `match`, `usb_vid`, `usb_pid`, the vocabularies and typed settings (`066f570f`), and the `detections` kind (V7 `95101a7b`). The `touch` kind has a vocabulary and is not a reader kind; neither is a kind in `runfile` |
+| BYO-3 | built: discovery and the four offers (V4b `2a6f181a`); the agent drafts no page |
+| BYO-4 | the page by kind, with its maturity columns from `GET /kinds` (V4a `a5e86a9b`); not checked: a test of a kind's maturity against what exists |
+| BYO-5 | not built: the wire-level kit and the installation's address. The reader's two seams are in RFC-0033's register |
+| BYO-6 to BYO-8 | not built |
+
+**No JSON Schema yet, and no worked example on the docs site.** `sensor.json` and the units file
+are validated in Python (`sensorpage.py`, `units.py`); nobody outside the repository has a schema
+file to check a page against, and the docs site has no walk-through of adding a sensor, only
+[the guide](../guides/bring-your-own-sensor.md), which links the folders' own READMEs and
+contracts. Both are tracked as C7 and D14 of
+[the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md). Nothing here has run on a real camera.
 
 ## 5. Open questions
 

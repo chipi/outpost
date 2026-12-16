@@ -1,8 +1,9 @@
 # The Workshop: plan
 
 **Status:** plan, accepted by the operator 2026-12-09 (timing and phases). The PRD and RFCs below
-are drafted (Proposed); nothing is built. The stages a sensor goes through, and the fourteen gaps a
-walk-through found: [Onboarding a sensor](SENSOR-ONBOARDING.md). Mockup:
+are drafted (Proposed); built in part on 2026-12-16 (their "Built" lines). The stages a sensor
+goes through, and the fourteen gaps a walk-through found:
+[Onboarding a sensor](SENSOR-ONBOARDING.md). Mockup:
 <https://claude.ai/artifact/GaQCaduKNDyq88t3TSakJg> (inventory, the ultrasonic's bench, kinds,
 live compare, sessions, profiles). The advisor reviewed the PRD and the RFCs on 2026-12-09 and the
 operator accepted all its findings

@@ -4,6 +4,14 @@
 read on that commit unless it says another. Nothing here changes behaviour until a step is built;
 each step is a change of its own, with its tests written first (AGENTS.md, `repro-first`).
 
+**Note, 2026-12-16: the new code is built, this plan's steps are not.** The Workshop MVP built the
+reader as `libs/sensor` (`outpost_sensor`), the viewer component as `libs/web/viewer` and the app
+as `apps/workshop`, on main at `03c4711a` ([the build plan](WORKSHOP-BUILD-PLAN.md), "Where each
+step stands"); none of the steps below is. Where the build differs from what the steps assume, a
+dated "as built, differs" note says so. **The notes do not change the plan's decisions:** whether
+the plan follows the build or the build follows the plan is decision C3 of
+[the review's findings](WORKSHOP-REVIEW-FINDINGS.md), pending the operator.
+
 This is the platform half of [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) (Accepted
 2026-12-16). The other half, the new code (the sensor reader, the viewer component, the Workshop
 app), is `WORKSHOP-BUILD-PLAN.md` (a draft in the same folder, another session's). The steps here are
@@ -62,8 +70,9 @@ builds a step after B2 uses the right column.
 | unchanged | `test-libs`, `test-web`, `test-observatory`, `test-observatory-pages`, `test-run-compat`, `test-runner-sim`, `sim-core-goals`, `test-core-path`, `check-boundaries`, `docs-validate`, `ci-fast` |
 
 The reader's own names, `outpost_sensor` and `outpost-sensor serve|view`, are ADR-0042 decision 3's.
-The directory `libs/sensorread` is the one the brief for this plan named; ADR-0042 itself names only
-the package and the command, and ADR-0041 was not checked for the folder.
+The reader was built as `libs/sensor`, not `libs/sensorread`, the directory the brief for this plan
+named; every `libs/sensorread` in this plan now reads `libs/sensor` (2026-12-16). ADR-0041 was not
+checked for the folder.
 
 ## 3. Step 1: the viewer messages in the run format
 
@@ -116,6 +125,17 @@ Change (decided by ADR-0042 decisions 8 and 9; the shapes below are proposed):
    `depth`, `map`, `tf`, `miniview`) are reserved so a sensor can never shadow `/depth/raw`.
    The table lives in `runfile` because `runfile` imports nothing (`check_boundaries.py:79`) and
    both the reader that writes and the Observatory that reads must import it.
+
+   **As built, differs (2026-12-16; the build plan's V2 to V7, not a change to this plan):** the
+   reader's channels are `/<name>/depth` (`foxglove.RawImage`, `16UC1`), `/<name>/color`
+   (`foxglove.RawImage`, `rgb8`; the plan says `CompressedImage`), `/<name>/calibration`
+   (`foxglove.CameraCalibration`, republished about every 0.5 s while a stream runs),
+   `/<name>/stats` (JSON, schema title `outpost.SensorStats`; the plan says a `miniview.*` schema
+   in `schemas.MINIVIEW`), `/<name>/detections` (JSON, `outpost.Detections`, naming its model by
+   sha256; the plan says `ImageAnnotations`) and `/<name>/annotations` (`foxglove.ImageAnnotations`,
+   the same boxes, which the plan's list has no entry for). `/video`, `/infra1`, `/infra2`,
+   `/points` and `/scan` are not built. The reserved roots of item 3 are refused by
+   `serve --name`. Whether the plan follows the build is decision C3.
 4. **A record kind `sensor`**, passed through, not assembled: `{topic, schema, ns, data}` for the
    copy (`keep_raw=True`, which is how `TruthCopy` builds its `Follower`, `truthcopy.py:94`), and a
    small `{topic, ns, bytes}` entry for every other reader. `validate.CHECKS` gains it;
@@ -142,6 +162,13 @@ Change (decided by ADR-0042 decisions 8 and 9; the shapes below are proposed):
    program and version, host, device identity and link, calibration checksum, settings checksum,
    and the rate written. `schemas.MINIVIEW["run"]` has an open `source` object today
    (`schemas.py:47`); `parts` is a separate key so no old reader changes.
+
+   **As built, differs (2026-12-16):** the recorder writes two MCAP metadata records, not a `parts`
+   entry: `outpost.recording` (kind, sensor, streams, decimation, `reader.*`, `unit.*`, `link.*`,
+   `calibration.sha256` and the calibration, the capabilities, the settings in force) and
+   `outpost.recording.end` (reason, duration, frames, dropped frames), listed in
+   `libs/sensor/CONTRACT.md`, "Recording and snapshots". `parts` is to be derived from them at
+   integration; the settings are recorded as values, not as a checksum.
 8. **Compression stays open**, as the ADR leaves it: raw first. The chunk compression of
    `compact` (`mcapio.py:291`) is already lossless; a lossless image format is the build plan's
    measurement, not decided here.
@@ -386,6 +413,14 @@ Change:
    referee refuse without `OUTPOST_HOST_TOKEN` (ADR-0040 amendment 4). Its tests take free ports and
    run once in a private network namespace with a logging decoy on `127.0.0.1:8050`, as the NXT core
    path did on 2026-12-15 (OPEN-ITEMS section 4a).
+
+   **As built, differs (2026-12-16):** `outpost-sensor serve` requires `--ws-port` and
+   `--control-port` (`0` is a free one), binds `127.0.0.1` only and refuses any other host; it has
+   no `--bind` and no token, and `NOT_INHERITED` is unchanged. Its reader kinds are `depth_image`,
+   `image` and `detections`; `touch` has a vocabulary and is not a reader kind, and neither is a
+   kind in `runfile`. The Workshop's `--units`, `--state` and `--reader NAME=HOST:PORT/WSPORT` are
+   flags; at integration they become installation entries (`units`, the existing `state`, and an
+   entry per reader: items 2 and 9). Decision C3.
 7. **One reader per entry, on the entry's `host`.** A robot with a camera on one machine and its
    simulator or connector on another cannot be described by one `host`; this plan does not widen
    that.
@@ -393,12 +428,21 @@ Change:
    robot reader therefore waits on RFC-0043's `driver` settings reaching the profile, or starts
    with the maker's defaults and no setting at all; a constant in the host or the reader would be a
    rule 1 bug.
+9. **The installation's keys `units` and `recordings`** (RFC-0043 section 3.3, RFC-0042 section
+   3.5). Both are built today as flags (`outpost-workshop serve --units`, `outpost-sensor serve
+   --recordings`, defaulting to `<state>/recordings`). No step of this plan added installation keys
+   before 2026-12-16; this one is the first to touch `libs/runfile/src/runfile/installation.py`
+   (the reader's entry, item 2), so they ride with it, added to `KEYS` additively. `units` is the
+   units file's path and replaces `--units`; `recordings` is the one per-machine folder every
+   program that writes sensor streams uses, and the reader's flag stays as an override. The
+   placement in this step is a proposal for the operator.
 
 Touches:
 
 `libs/simhost/src/outpost_host/{service.py, drivers.py, mujoco.py, simulator.py}` (the last only to
 reuse `terminate`), `libs/simhost/README.md`, `libs/simhost/tests/` (`test_service`, `test_simhost`),
-the installation reference (`libs/runfile/src/runfile/installation.py` docstring), ADR-0040 gets an
+the installation reference and `KEYS` (`libs/runfile/src/runfile/installation.py`, item 9),
+ADR-0040 gets an
 amendment 6 (the `real` driver starts one program; the row gains `sensors`).
 
 Gate:
@@ -469,6 +513,18 @@ Change:
    checksum (ADR-0042 decisions 4 and 13). One **contract test**, in `runfile`'s tests against
    `CAMERA_CONTRACT`, runs against both faces: `hello`'s contract, the keys of `camera.info`, the
    shape of `camera.detect`. This is the "no second path" check.
+
+   **Not built (2026-12-16), and not a rename.** The reader answers no `CAMERA_CONTRACT`: it has no
+   `hello` of seam 7, no `camera.info` and no `camera.detect`. What it holds is a `DetectionSet`:
+   boxes in fractions of an image (`x`, `y`, `w`, `h`), a class, a confidence, a `distance_m` that
+   may be `null`, the model's `sha256` and the device's `threshold`. `camera.detect` answers
+   `{wall_ns, detections}`, a detection being `{kind, x, y, radius, z0, z1, range_m, confidence,
+   source}` relative to the robot. The step therefore needs a **mapping**: from a box and its
+   distance to a robot-relative position and radius (which needs the camera's field of view and
+   mount, from the profile, AGENTS.md rule 1), from a class to a `kind`, from the device's clock
+   to `wall_ns`, and a place for `model.sha256` (rule 7); and `camera.info`'s `hfov_deg`,
+   `range_m` and `period_s` from the profile. `libs/sensor/CONTRACT.md` does not list the face as
+   not built; the code pass adds it.
 3. **The truth token**: where a face needs one (LEGO, none today) it takes it from its environment
    at launch, as the referee does (`drivers.py:403`). This makes the token's holders the referee and
    the face, which amendment 5's "one reader per `up`" does not say; amendment 6 (step 3's) says it.
@@ -622,12 +678,12 @@ only, `libs/runfile/pyproject.toml`). I did not query PyPI, so no version below 
 
 | Dependency | Lands in | Step | Why |
 | --- | --- | --- | --- |
-| A Foxglove WebSocket server for Python (the maker's `foxglove-sdk` or the older `foxglove-websocket`; the builder picks and names a version) | `libs/sensorread`'s venv only | V2 (new code); step 3 starts it | the browser face (ADR-0042 decision 4) |
+| A Foxglove WebSocket server for Python (the maker's `foxglove-sdk` or the older `foxglove-websocket`; the builder picks and names a version) | `libs/sensor`'s venv only | V2 (new code); step 3 starts it | the browser face (ADR-0042 decision 4) |
 | A protobuf decoder for the page, vendored (for example `protobufjs`'s one-file build), **or** the protocol's JSON encoding, which needs none | `libs/web/vendor/` | 5a | decode the messages in the browser (decision 10: vendored, no build step) |
-| `pyrealsense2` (Linux wheel) | `libs/sensorread`'s venv | V2 | the D435f (decision 2) |
-| `depthai` (3.13.0 seen on 2026-12-15, per the build plan) | `libs/sensorread`'s venv | V2 | the OAK-D Lite |
-| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensorread`'s venv | V2 | `/<sensor>/color` as `CompressedImage` |
-| `numpy`, if the reader computes stats and points itself (fill rate and spread over 848 x 480 at 30 Hz is not practical in pure Python) | `libs/sensorread`'s venv | V2 | decision 6; not checked whether `depthai` or `pyrealsense2` already require it |
+| `pyrealsense2` (Linux wheel) | `libs/sensor`'s venv | V2 | the D435f (decision 2) |
+| `depthai` (3.13.0 seen on 2026-12-15, per the build plan) | `libs/sensor`'s venv | V2 | the OAK-D Lite |
+| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage` |
+| `numpy`, if the reader computes stats and points itself (fill rate and spread over 848 x 480 at 30 Hz is not practical in pure Python) | `libs/sensor`'s venv | V2 | decision 6; not checked whether `depthai` or `pyrealsense2` already require it |
 
 The platform steps themselves need no new dependency: step 1 uses what `runfile` locks, steps 2 to 4
 and 6 are standard library, and the Observatory's Playwright runs the new page tests.
@@ -696,4 +752,4 @@ for the operator), not something this plan papers over.
 - Estimates of effort: not made.
 - The `Real` driver on a real robot, any real-robot run and any calibration: the operator's
   (AGENTS.md rule 6).
-- ADR-0041's folder for the reader (`libs/sensorread`) and PyPI's current versions: not checked.
+- ADR-0041's folder for the reader (`libs/sensor`) and PyPI's current versions: not checked.

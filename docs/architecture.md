@@ -130,8 +130,16 @@ that?", answered here so it is not asked again.
   and the run it writes. A screen of its own would be a second way out of it, round the seam.
 - **The Observatory** owns reading runs. It is where the navigator's work is seen afterwards: the
   plan, the obstacle memory, belief against the truth, its decisions over time.
-- **The Workshop** (planned, [the plan](wip/WORKSHOP-PLAN.md)) owns sensors: units, bench sessions,
-  and proposals to change a sensor profile. It never drives a robot.
+- **The Workshop** ([the plan](wip/WORKSHOP-PLAN.md)) owns sensors: units, bench sessions, and
+  proposals to change a sensor profile. It never drives a robot. **Built (2026-12-16, in part):**
+  its first part, a sensor on the desk: the sensor reader (`libs/sensor`, one program owns a camera
+  and serves it as the Foxglove WebSocket and a JSON-RPC control seam), the viewer component
+  (`libs/web/viewer`) and the Workshop app (`apps/workshop`: Inventory, Sensors by kind, sensor
+  pages, Drivers and a live unit page), with the sensor pages in `sensors/`
+  ([ADR-0042](adr/ADR-0042-one-sensor-viewer.md), [RFC-0042](rfc/RFC-0042-the-workshop.md)). It is
+  new code beside the core path: it imports nothing of the lab, it is not behind the Observatory's
+  origin, and nothing has run on a real camera. **Not built:** benches and sessions, the simulator
+  adapters, proposals, a reader on a robot, and the viewer in Mission Control and the Observatory.
 
 So the navigator shows itself in three places, none of them its own:
 

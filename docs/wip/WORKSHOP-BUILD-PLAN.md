@@ -1,6 +1,11 @@
 # The Workshop and the viewer: the build plan
 
-**Status:** a draft for the operator, 2026-12-16; nothing built. It turns
+**Status:** a draft for the operator, 2026-12-16. **Built (2026-12-16, main at `03c4711a`):** the
+MVP, V1 to V4, V5a, V6 and V7, in `libs/sensor`, `libs/web/viewer`, `apps/workshop` and `sensors/`,
+with the review's fixes A1 to A8 and B1 to B8 ([the findings](WORKSHOP-REVIEW-FINDINGS.md)); "Where
+each step stands" below gives the commits and the gates. **Not built:** V5b and V8 to V10, and the
+platform plan's integration. **No step's "done when" is met yet**: nothing has run on a real
+camera, and Lichtblick was never opened against the reader or a recording. It turns
 [PRD-007](../prd/PRD-007-workshop.md), [RFC-0042](../rfc/RFC-0042-the-workshop.md),
 [RFC-0043](../rfc/RFC-0043-sensor-profiles-and-units.md) and
 [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) into steps that stand the Workshop up. It covers
@@ -67,6 +72,26 @@ dependency named with its version for the operator's go (AGENTS.md: no new depen
 | V8 | **The wall bench, live** (W1b's minimum, W2a): the bench file (truth `tape` ±2 mm, steps 0.3 to 3 m and the textured surface, gap rules, score); `baseline` sessions for both cameras; the factory against the recalibrated OAK (R6) | `sensors/benches/depth/`, `apps/workshop` | V5b | stage 4 (live baseline) for both cameras; the report per step; the wall test of [Day 1](DAY1-1-CAMERAS.md) done |
 | V9 | **The depth camera in MuJoCo** (W1a, W1c): `libs/sensorsim`'s depth adapter (stereo error by distance from the unit's baseline and focal length, holes, MinZ, the projector term), its conformance test, the wall bench's stand scene; `lab-bench`; the renderer probe (`needs_render`) | `libs/sensorsim`, `libs/runner`, `scenes/` | V1, V8; the platform plan's host service and simulated-face steps | stages 2 and 3 for both cameras; the same bench side by side, simulator and live, in one viewer |
 | V10 | **Fit, confirm, propose** (W2b, W2c): fit the adapter's terms from three sessions, a held-out session, a `sim.mujoco` and a `driver` proposal file | `apps/workshop`, `libs/sensorsim` | V8, V9 | stage 6 for one camera with its evidence on the sensor page |
+
+### Where each step stands (2026-12-16, main at `03c4711a`)
+
+Three parts per step: the code merged (the commits), gated locally and in CI (which targets), and
+whether the "done when" above is met. Gates: `make test-sensor` and `make test-workshop` are in
+`ci-fast`; `make test-viewer-pages` and `make test-workshop-pages` are in `ci` and the CI pages job
+since `03c4711a`; `make test-web` (in `ci-fast`) holds the viewer's import rule. The `ci` run of
+`03c4711a` was in progress when this was written, and I did not re-run the gates for this
+document.
+
+| # | Code merged | Gated | Done when met? |
+| --- | --- | --- | --- |
+| V1 | `fa5fdf46`; `driver` and `match` in `066f570f`; two pages (`oak`, `d435`), not sixteen | `test-workshop` | **No.** Validation is Python rules; the JSON Schema files the row names are not built |
+| V2 | `0b52f472`, `de61673e`, `420cf93c` (wired into `ci-fast`), `066f570f` (capabilities and typed settings), `9f50d546` (`outpost-sensor check`) | `test-sensor`; `check-boundaries` has the row with an empty allowed set | **No.** Needs the OAK on the Mac, seen in Lichtblick; the drivers have not touched a camera |
+| V3 | `87ab13fc`, `984a8f74` | `test-viewer-pages`, `test-web` | **No.** Needs both cameras in the Mac's browser; drawn from a fake 64 x 48 camera only |
+| V4 | V4a `a5e86a9b`, `7e5a8275`; V4b `2a6f181a`; `eac7502c` (Re-record from the device) | `test-workshop`, `test-workshop-pages` | **No.** Needs the operator to change the D435f's preset on a unit and see a changed calibration shown stale; the stale check ran on fixtures only |
+| V5a | `02612837`, `be2b3b2b` | `test-sensor`, `test-workshop`, `test-viewer-pages` | **No.** Needs a recording of each camera replayed and opened in Lichtblick; fake frames only |
+| V6 | `2b05a4d1`, `8e2f2051` | `test-workshop-pages`, `test-viewer-pages` | **No.** Needs the D435f's laser power changed on the X3 and the fill rate read |
+| V7 | `95101a7b`, `ab5683be` | `test-sensor` (`test_detections`), `test-viewer-pages` | **No.** Needs the OAK's detections over its colour, recorded and replayed; the pipeline cannot be built without a device, so the chip's path is unrun |
+| V5b, V8 to V10 | not built | none | No |
 
 **Later, in this order unless the operator says otherwise:** the RPLIDAR C1 when it arrives (a
 `scan` driver in the reader, the scan panel, its MuJoCo fan); detection benches (W2e); the LEGO

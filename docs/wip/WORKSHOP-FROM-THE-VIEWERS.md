@@ -6,9 +6,9 @@ drawn from what the makers' own tools showed on 2026-12-15: `realsense-viewer` 2
 D435f and OAK Viewer 1.6.3 with the OAK-D Lite, on the operator's Mac. The evidence is in
 [the cameras' notes](lego-v1/CAMERAS.md). **Status: the operator answered the four questions
 2026-12-15 (below); the accepted items are folded into PRD-007 and RFC-0042 the same day, which
-are the documents of record. Nothing here is built.** This file keeps the evidence behind each
-item. Each item says whether it confirms what PRD-007 and RFC-0042 already said, adds to them, or
-changes them.
+are the documents of record. Built in part, 2026-12-16: see their "Built" lines.** This file keeps
+the evidence behind each item. Each item says whether it confirms what PRD-007 and RFC-0042
+already said, adds to them, or changes them.
 
 ## What the two tools do, in short
 

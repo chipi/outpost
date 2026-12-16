@@ -379,20 +379,59 @@ was never told to stop, and its belief of where it was stayed within 6 cm of the
 
 | Target | What it checks | Needs |
 | --- | --- | --- |
-| `make ci-fast` | lint, the deploy self-test, the libraries, the NXT, the duck, the Observatory and Mission Control unit tests | no simulator, no robot |
-| `make ci` | `ci-fast` plus the pages in headless Chromium, run compatibility, the images, `docs-lint` and `docs-build` | Docker, Chromium |
+| `make ci-fast` | lint, the deploy self-test, the libraries, the NXT, the duck, the sensor reader, the Workshop, the Observatory and Mission Control unit tests | no simulator, no robot |
+| `make ci` | `ci-fast` plus the pages in headless Chromium (the sensor viewer's and the Workshop's too), run compatibility, the images, `docs-lint` and `docs-build` | Docker, Chromium |
 | `make test-libs`, `test-robot ROBOT=duck`, `test-observatory`, `test-mission-control` | one project each | its `sync-*` first |
 | `make docs-validate` | markdownlint and the strict docs build | `make docs-install` |
 | `make test-core-path ROBOT=R ENV=E` | the core path as an operator's session over HTTP: the host service brings R up in E, Mission Control reports it, a goal with a `start_pose` is placed, the run has a verdict in the Observatory, the host service takes it down, then the robot's scenario suite on the same simulator, `SUITE=savemap` the duck's RFC-0040 session instead (`nxt-shooterbot mujoco`, `ev3-base mujoco`, `duck pollen`) | the sim lock; not in CI |
 | `make sim-core-goals` | the LEGO robots' goal runs on the same path: the session in `apps/mission-control/tests/sim_core_goals.py` | the sim lock; not in CI |
+| `make test-sensor` | the sensor reader (`libs/sensor`): drivers as plug-ins, the conformance kit, stats, the control seam, the Foxglove face and the recorder, against a fake device | in `ci-fast`; no camera |
+| `make test-workshop` | the Workshop (`apps/workshop`): the sensor pages in `sensors/`, a units file, the API and its server | in `ci-fast`; no camera |
+| `make test-viewer-pages` | the sensor viewer's page (`libs/web/viewer`) in headless Chromium: a reader over the fake device and `outpost-sensor view`, the draw rules counted | in `ci`, run by the pages job; the Observatory's Playwright and Chromium |
+| `make test-workshop-pages` | the Workshop's pages in headless Chromium: both themes, 390 px, no console error | in `ci`, run by the pages job; the Observatory's Playwright and Chromium |
 | `make test-runner-sim` | the referee and the navigator on the NXT and the EV3 in MuJoCo, judged by the simulator's truth (`libs/runner/tests/test_*_navigator_sim.py`) | in `ci-fast`; no sim lock |
 
 Run `make <target>; echo "MAKE_EXIT=$?"` so an unattended run ends with an exit line. The `sim-*`
 targets are not in CI and take the lock themselves.
 
+## 8. The sensor reader and the Workshop
+
+**Purpose.** The Workshop is the lab's third app, for sensors on the desk: a camera is read by one
+program, the sensor reader (`outpost-sensor`, ADR-0042), which owns the device and serves its
+streams to a browser and its control to the Workshop. **Built so far:** the OAK-D Lite and the D435f
+on the desk, seen live, adjusted, recorded to a file and replayed. **Nothing has run on a real
+camera**: the two drivers are written from their SDKs' documents, and every test uses a fake device.
+Both programs listen on `127.0.0.1` only and have no default port: `0` asks for a free one, and the
+port taken is printed. [Bring your own sensor](bring-your-own-sensor.md) says how to add one.
+
+**When you use it.** To look at a camera, change its settings and see the effect, or to check that
+a driver reads a device. Run `outpost-sensor` from `libs/sensor` (`uv sync --frozen` first, with
+`--extra oak` or `--extra realsense` for a maker's SDK) and `outpost-workshop` from `apps/workshop`.
+
+| Command | What it does |
+| --- | --- |
+| `outpost-sensor drivers` | The registered drivers, their API and kinds, and whether each one's SDK imports. |
+| `outpost-sensor list [--fake] [--device NAME]` | The devices plugged in: identity, link, calibration hash. `--fake` lists the fake driver's device instead of the hardware's; `--device` only this driver. Exit 1 when none is found. |
+| `outpost-sensor check --device NAME [--serial S] [--streams depth,color] [--frames 5] [--timeout 10]` | Open the real device with no reader running and run the driver conformance kit: every value read is printed, each check is PASS or FAIL with the value it saw. `--frames` is how many frames to read from each stream (default 5), `--timeout` the seconds to wait for them (default 10). Exit 0 when all pass, 1 on any FAIL, 2 when the driver or device is not there. |
+| `outpost-sensor serve --device NAME --name NAME --ws-port P --control-port P [--serial S] [--start depth,color] [--recordings DIR] [--state DIR] [--min-free-gb 2]` | Own a device: the browser face (the Foxglove WebSocket, `--ws-port`) and the control seam (`--control-port`). `--name` gives the channels `/<name>/...`: lower case letters, digits and hyphens, and not `belief`, `truth`, `depth`, `map`, `tf` or `miniview`. `--start` starts those streams at once. `--recordings` is the folder recordings are written to, on any disk; it must exist and is never created. Unset, recordings go to `<state>/recordings`, and `--state` is the reader's state folder (default `~/.local/state/outpost`, or `~/Library/Application Support/outpost` on macOS). A recording is refused, or stops cleanly, when the recordings disk has less than `--min-free-gb` free. |
+| `outpost-sensor view --port P --ws ws://127.0.0.1:PORT [--control 127.0.0.1:PORT]` | The standalone viewer page on loopback; prints its URL. `--control` shows the device and lets the page set a stats region and replay a recording of the reader's, read only (`?recording=NAME`); without it the page is view only. It records nothing. It runs from a checkout. |
+| `outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--reader NAME=HOST:PORT/WSPORT,...] [--host 127.0.0.1]` | The Workshop's pages and API on loopback. `--units` is the units file, `--state` the folder presets are kept in (`presets/<sha256>.json`), `--sensors` the sensor pages' folder (default the repository's `sensors/`). `--reader` names each reader's control seam (`HOST:PORT`) and, after a slash, its browser face; both loopback, comma separated. Accepting a unit in Discover rewrites the `--units` file, so give it a copy. |
+
+```bash
+cd libs/sensor
+uv run outpost-sensor serve --device fake --name cam --ws-port 8765 --control-port 8766 --start depth,color
+uv run outpost-sensor view --port 8080 --ws ws://127.0.0.1:8765 --control 127.0.0.1:8766
+```
+
+The first shows the fake device's streams; the second serves the page at `http://127.0.0.1:8080/`.
+The reader's contract is `libs/sensor/CONTRACT.md` and the Workshop's `apps/workshop/CONTRACT.md`.
+The targets that test them are in section 7.
+
 ## What this page does not cover
 
-The NXT and the LEGO robots; the real duck and any hardware; Mission Control's and the Observatory's
+The NXT and the LEGO robots; the real duck and any hardware (the cameras in section 8 included:
+their flags are read from the programs' argument parsers, not from a run on a camera);
+Mission Control's and the Observatory's
 own use; `outpost-gate`, `outpost-runner referee`, the `outpost-runner measure` tools and the duck's
 own tools (`observatory record|rerun|replay|picture|world --robot duck`); the
 `evh` import and comparison flow (it needs the private evaluation repository); and

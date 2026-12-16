@@ -2,20 +2,28 @@
 
 **What this is:** the running list of what the Workshop's build needs from the operator, kept by
 the session building it ([the build plan](WORKSHOP-BUILD-PLAN.md)) while the operator travels.
-Newest state first; an item leaves the list when it is answered. Last updated 2026-12-16.
+Newest state first; an item leaves the list when it is answered. Last updated 2026-12-16, main at
+`03c4711a`. Every finding of the three reviews of the MVP and where it stands:
+[the findings](WORKSHOP-REVIEW-FINDINGS.md).
 
 ## Where the build is
 
+"Merged" means the code is on main and its tests pass on a fake device. **None of these is done**:
+each "done when" in the build plan needs a camera, Lichtblick or you, and nothing has run on a real
+camera. Lichtblick was never opened against the reader or a recording.
+
 | Step | State |
 | --- | --- |
-| V1, the open sensor catalog | on main (`de61673e`); CI green |
-| V2, the sensor reader | on main (`de61673e`); CI green; the OAK and RealSense drivers not run on a camera |
-| BYO-2, the capability vocabulary and typed settings | on main (`066f570f`); its own CI run was cancelled by later pushes; proven by the first green run on a later commit |
-| V3, the viewer component and the standalone page | on main (`87ab13fc`, its import-check regression fixed in `984a8f74`); page test passes locally; drawn from a fake 64x48 camera only |
-| V4a, the Workshop app, read only (Inventory, Sensors by kind, sensor page, Drivers) | on main (`7e5a8275`); main's CI green on it (attempt 2: the first failed installing Chromium, a 403 from Microsoft's package repository) |
-| V4b, the live unit page, generated controls, presets, the stale check, Plug it in | on main (`2a6f181a`); its CI running when this was written |
-| V5a, local recordings | being built |
-| V6, V7 (learning aids, detection) | next |
+| V1, the open sensor catalog | merged (`fa5fdf46`), not done: validation is Python rules, there are no JSON Schema files, and two pages exist, not sixteen |
+| V2, the sensor reader | merged (`0b52f472`, `de61673e`), not done: the OAK and RealSense drivers have not touched a camera, and the reader has not been opened in Lichtblick |
+| BYO-2, the capability vocabulary and typed settings | merged (`066f570f`), not done: the drivers' `CHECK` lines wait for `outpost-sensor check` on a real device |
+| V3, the viewer component and the standalone page | merged (`87ab13fc`, `984a8f74`), not done: drawn from a fake 64 x 48 camera only; you have not seen either camera in it |
+| V4a, the Workshop app, read only (Inventory, Sensors by kind, sensor page, Drivers) | merged (`a5e86a9b`, `7e5a8275`), not done: nobody has opened it on the Mac |
+| V4b, the live unit page, generated controls, presets, the stale check, Plug it in | merged (`2a6f181a`, and `eac7502c`, Re-record from the device), not done: the stale check ran on fixtures; the D435f needs the X3 |
+| V5a, local recordings | merged (`02612837`, `be2b3b2b`), not done: fake frames only; no file opened in Lichtblick; the disk rate of an 848 x 480 stream is not measured |
+| V6, learning aids | merged (`2b05a4d1`, `8e2f2051`), not done: needs the D435f's laser power changed on the X3 and the fill rate read |
+| V7, detection | merged (`95101a7b`, `ab5683be`), not done: the OAK's pipeline cannot be built without a device; the pinned model is checked by hash only |
+| The review's fixes, A1 to A8 and B1 to B8 | merged (`c82f386f` to `03c4711a`); their evidence is in [the findings](WORKSHOP-REVIEW-FINDINGS.md); the page tests are in `ci` since `03c4711a` |
 
 Each step is gated locally (`make ci-fast`, or the targets that cover it) and pushed to main with
 no pull request (the operator, 2026-12-16).
@@ -23,18 +31,38 @@ no pull request (the operator, 2026-12-16).
 ## Needs you at the laptop
 
 1. **The OAK through our own reader, on the Mac.** The first time the `oak` driver touches a
-   camera; its `CHECK` lines (firmware field, hub guess, frame shapes, baseline units, IMU query,
-   filter names) need what the camera says. With the OAK on the hub, its own cable:
+   camera. With the OAK on the hub, its own cable, in this order:
 
    ```sh
    cd ~/robotics-lab && git checkout main && git pull
-   cd libs/sensor && uv sync --extra oak
+   cd libs/sensor && uv sync --frozen --extra oak
    uv run outpost-sensor drivers
    uv run outpost-sensor list
-   uv run outpost-sensor serve --device oak --name oak1 --ws-port 8765 --control-port 8766 --start depth,color
+   uv run outpost-sensor check --device oak
    ```
 
-   Then, in a second terminal, our own viewer page:
+   **`check` comes before `serve`.** It opens the camera with no reader running, prints every value
+   it reads (identity, link, calibration, each capability and setting, each stream's first frame and
+   intrinsics) and each check as `PASS` or `FAIL` with what it saw, then
+   `CHECK oak: N passed, M failed`. Its exit code is 0 when all pass, 1 on any FAIL, 2 when the
+   driver or the camera is not found. It settles the driver's `CHECK` lines (firmware field, hub
+   guess, frame shapes, baseline units, IMU query, filter names). Paste the whole output, FAILs
+   included; do not trim it. Options when needed: `--serial S`, `--streams depth,color`,
+   `--frames 5`, `--timeout 10`.
+
+   Then the reader. **Pass `--state` and `--recordings`**: without them recordings go to
+   `~/Library/Application Support/outpost/recordings`, on the Mac's internal disk. `--recordings`
+   takes any folder on any disk and the folder must exist (it is reported, never created);
+   `--state` is the reader's state folder.
+
+   ```sh
+   mkdir -p ~/workshop-state
+   uv run outpost-sensor serve --device oak --name oak1 --ws-port 8765 --control-port 8766 \
+     --start depth,color --state ~/workshop-state --recordings /Volumes/Sensors/recordings
+   ```
+
+   (Replace `/Volumes/Sensors/recordings` with your external disk's folder. `serve` prints
+   `recordings: <folder>` last.) Then, in a second terminal, our own viewer page:
 
    ```sh
    cd ~/robotics-lab/libs/sensor
@@ -55,25 +83,42 @@ no pull request (the operator, 2026-12-16).
 
    and open <http://127.0.0.1:8090>: Inventory (your two cameras), Sensors by kind, Discover (the
    OAK found as your unit `OAK-1`), and `OAK-1`'s page: live view, settings generated from what the
-   camera declares, presets, and the stale check. The OAK's record holds the
-   reader's hash of its saved calibration, so it shows not stale; the D435f's holds no hash yet
-   (the reader hashes what librealsense reports, which the saved dump cannot give), so its check
-   says "not recorded", not stale. The gap is fixed. A unit added through Discover keeps the
-   reader's hash and is checked properly.
+   camera declares, presets, and the stale check.
+
+   **What to expect on `OAK-1`'s page, and what to do.**
+
+   - **The unit will most likely show stale** ("the device's calibration changed since the unit
+     record's", with the first 12 characters of both hashes). The record holds the hash of the
+     calibration file saved on 2026-12-15 before Dynamic Calibration, which then rewrote the
+     calibration on the camera (`apps/workshop/tests/fixtures/units.json`, `OAK-1`'s notes). Stale
+     never blocks the view. Read
+     the stale line, which names what differs, and paste it. If the camera's calibration is the one
+     you want recorded, press **Re-record from the device**: it replaces the record's firmware and
+     calibration hash with the reader's and writes the units file (a copy, in `~/workshop-state`).
+     The old firmware and the old hash stay in the history entry's `by` text (see "Decided"
+     below). The D435f's record holds no hash yet, so its check says "not recorded", not stale.
+   - **The OAK's stereo settings** (A5). Its settings list now declares the stereo node's five
+     options (`depthai.stereo_preset`, `depthai.extended_disparity`, `depthai.subpixel`,
+     `depthai.confidence_threshold`, `depthai.median_filter`) and `detections.threshold`, all read
+     from what the pipeline runs and none ever run on a camera. depthai reads the stereo options
+     when the pipeline is built, so **changing one rebuilds the running pipeline** and the streams
+     restart (a recording sees the restart: finding B9, open). Try each once; say which the camera
+     refuses.
 
    A Foxglove-compatible viewer also works on `ws://localhost:8765`, but our server speaks only
    the subprotocol `foxglove.sdk.v1`, so a client offering only `foxglove.websocket.v1` is refused
    (not checked against Lichtblick).
 2. **The D435f, when the X3 is reachable again.** Its Python binding has no Mac build, so its first
    run is on the X3: plug it into the X3 and say so; the commands are the same with
-   `--extra realsense` and `--device realsense`.
+   `uv sync --frozen --extra realsense`, `--device realsense`, and `check --device realsense`
+   before `serve`.
 
 ## Decisions, none blocking
 
 0. **Your recordings folders**, when convenient: the folder on your external disk for sensor
-   recordings on the Mac and on the X3, to set in each machine's configuration (RFC-0042 section
-   3.5, "Where sensor streams are written"). Until then recordings go to the default folder in the
-   machine's state folder.
+   recordings on the Mac and on the X3. Today it is the `--recordings` flag of each reader (RFC-0042
+   section 3.5, "Where sensor streams are written"); the installation file's `recordings` key
+   comes with integration. Until then a reader without the flag writes to `<state>/recordings`.
 
 1. **Intel's USB vendor id on the D435f's page.** Its `match` has the product id `0B07` and no
    vendor id, because `8086` is written nowhere in the repository. Add it (with a source), or leave
@@ -85,6 +130,8 @@ no pull request (the operator, 2026-12-16).
    dependency) or a small forwarder of our own. Not needed while everything runs on one machine.
 4. **The mockup's Viewer board**: show a "declared by this camera" panel (capabilities and
    settings from the declaration) in place of OAK-flavoured settings. Optional.
+5. **The review's open decisions** (C1 to C3, C6 to C8 in
+   [the findings](WORKSHOP-REVIEW-FINDINGS.md)): discussed after the documents and the pages.
 
 ## Decided while you were away (veto if you disagree)
 
@@ -94,6 +141,17 @@ no pull request (the operator, 2026-12-16).
   `libs/web/vendor/npm/` with its licence and sha256s, loaded through an import map. No decoder code
   of ours. The alternatives were a small converter of our own, wrapping the CommonJS file, or the
   protocol's JSON encoding (a third more bytes for images).
+
+## Decided by you, 2026-12-16 (recorded)
+
+- **C5, the dependencies taken without a veto line: approved.** `mcap` 1.6.0 and `numpy` 2.5.5
+  (`libs/sensor/pyproject.toml`), and the vendored `@mcap/core` 2.4.0, `@foxglove/crc` 0.0.3 and
+  `heap-js` 2.7.1 (`libs/web/vendor/npm/README.md`, with their licences and sha256s).
+- **C4, every path relative.** In progress: the robotics lab session does the other apps and
+  `libs/web` outside the viewer.
+- **A4, "Re-record from the device" and the history.** It keeps the old firmware and calibration
+  hash in the history entry's `by` text, because a history entry is fixed at `{at, where, by}`
+  (RFC-0043 section 3.3); no field is added.
 
 ## Answered (kept for the record)
 

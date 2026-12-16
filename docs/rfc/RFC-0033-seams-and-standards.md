@@ -78,6 +78,19 @@ means a machine-readable description of the messages. "Test" means one that runs
 | 16 | Profile | the robot file ↔ every part | `runfile` profile | `profile_version` 1 and checksum | schema rules | `test_profile_schema.py` |
 | 17 | EV3 | Mission Control ↔ the EV3 | the NXT's JSON-RPC through the gate (`apps/ev3-gate/ev3_gate.py`, `mission_control/ev3.py`) | `hello` protocol 1 | none | `test_ev3_adapter.py`, `apps/ev3-gate/tests/test_gate.py` |
 | 18 | LEGO connector | the navigator ↔ a LEGO gate | `libs/legoconnect` (RFC-0038 3.4): `hello`, `gate.*`, `robot.move {vx, vyaw}`, `robot.state`, `robot.subscribe` on one Unix socket, `range.stream` / `range.frame` on a second | `hello` protocol 1 (the gate's); the robot methods have no number | none | `test_nxt_sim.py` (nxt-web `--sim` behind it), `test_state.py`, `test_convert.py`; no test for the EV3 |
+| 19 | Sensor page | the Workshop ↔ `sensors/<id>/sensor.json` | `sensors/README.md`, `outpost_workshop.sensorpage` (RFC-0043 3.2) | `sensor_version` 1 | schema rules in Python; the JSON Schema is not built | `apps/workshop/tests/test_sensorpage.py` |
+| 20 | Unit record | the Workshop ↔ its units file | `outpost_workshop.units` (RFC-0043 3.3) | none: the file has no version key | schema rules in Python; the JSON Schema is not built | `apps/workshop/tests/test_units.py` |
+| 21 | Workshop API | pages, agents ↔ the Workshop | `apps/workshop/CONTRACT.md` (RFC-0042 3.3) | contract 1 (`X-Workshop-Contract` header) | none; its MCP server is not built | `apps/workshop/tests/test_app.py`, `test_server_http.py` |
+| 22 | Sensor reader: control seam | the Workshop, `outpost-sensor view`, a controller ↔ a sensor reader | `libs/sensor/CONTRACT.md` (ADR-0042 decision 7) | `hello` contract 1 | none | `libs/sensor/tests/test_control.py`, `test_view.py` |
+| 23 | Sensor reader: browser face | pages, Lichtblick ↔ a sensor reader | `libs/sensor/CONTRACT.md`, `outpost_sensor.stream` (ADR-0042 decision 4) | contract 1, with the control seam | the Foxglove schemas as the reader advertises them; `outpost.SensorStats` and `outpost.Detections` as JSON Schema in `stream.py` | `libs/sensor/tests/test_reader.py`, `test_detections.py`, `test_viewer_page.py` |
+| 24 | Sensor driver API | the sensor reader ↔ its in-process drivers | `outpost_sensor.device`; the entry-point group `outpost_sensor.drivers` (RFC-0046 3.3) | `DRIVER_API` 1 | none | the conformance kit `outpost_sensor.conformance`, `test_conformance.py`, `test_registry.py` |
+
+*Rows 19 to 24 added 2026-12-16, **built** in the Workshop MVP (`fa5fdf46`, `0b52f472`, `066f570f`,
+`a5e86a9b`, `2a6f181a`, `02612837`; main at `03c4711a`). The numbers 19 to 21 are the ones RFC-0042
+and RFC-0043 named; 22 to 24 are the next free ones. All of them have run against a fake device
+only: nothing has run on a real camera. Row 7 has a second face in ADR-0042 decision 4, the sensor
+reader's `camera.detect` for a real camera; it is **not built**, and the sensor reader answers no
+`CAMERA_CONTRACT`.*
 
 *Rows 17 and 18 added 2026-12-08: the register's sixteen rows predate the EV3's gate and the
 connector (RFC-0036 2.2, RFC-0038 step 9). Row 18's robot methods are the one seam here with no

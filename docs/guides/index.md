@@ -10,7 +10,8 @@ ends with what it does not cover yet.
 | [Mission Control](mission-control.md) | Operating robots: readiness, sites and areas, goals, watching a run, STOP |
 | [The Observatory](observatory.md) | Watching and replaying every run: the 3D scene, belief against truth, the timeline, alarms |
 | [The NXT web app](nxt-web.md) | Driving and debugging the NXT directly; the brick's gate that Mission Control drives through |
-| [The lab from the command line](command-line.md) | The simulator, one run, the challenge course, scenario sets, training, the checks |
+| [The lab from the command line](command-line.md) | The simulator, one run, the challenge course, scenario sets, training, the checks, the sensor reader and the Workshop |
+| [Bring your own sensor](bring-your-own-sensor.md) | A sensor page, a driver and a unit for the Workshop: what each is and how it is checked |
 
 Start with Mission Control and the Observatory: a run started in one is watched in the other.
 
