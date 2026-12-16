@@ -85,6 +85,7 @@ def cmd_serve(args) -> int:
         stop.wait()
     finally:
         control.close()
+        reader.revert_settings()  # a closed connection's handler does this too, but on a daemon thread that nothing joins: the process can exit before it is done
         reader.close()
     return 0
 
