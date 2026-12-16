@@ -1,0 +1,47 @@
+/* The Workshop's own layout, on libs/web's tokens and kit only (ADR-0021): no colour, font, size, radius or shadow of its own. */
+body { margin: 0; background: var(--surface-0); color: var(--text-1); font: var(--fs-base) / var(--lh-body) var(--font-ui); }
+.top { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); }
+.page { display: grid; gap: var(--sp-4); padding: var(--sp-4); max-width: 1200px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+h1 { font-size: var(--fs-5); margin: 0; }
+h2 { font-size: var(--fs-4); margin: 0; }
+h3 { font-size: var(--fs-3); margin: 0; }
+a { color: var(--accent-text); }
+.muted, .why { color: var(--text-2); font-size: var(--fs-2); }
+.mono { font-family: var(--font-mono); }
+.error { color: var(--status-error-on); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: end; }
+.toolbar label { display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
+.toolbar .ui-input { width: auto; min-width: 10em; }
+.toolbar .grow { flex: 1 1 14em; }
+.toolbar .grow .ui-input { width: 100%; }
+.toolbar .check { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text-1); font-size: var(--fs-base); }
+
+table.list { width: 100%; border-collapse: collapse; }
+table.list th, table.list td { text-align: left; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); vertical-align: top; }
+table.list th { color: var(--text-2); font-weight: 500; font-size: var(--fs-2); }
+.card { min-width: 0; overflow-wrap: anywhere; background: var(--surface-1); border: 1px solid var(--line-subtle); border-radius: var(--radius-2); padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-3); }
+.card > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+.maturity { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.maturity li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); align-items: start; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin: 0; }
+dl.facts dt { color: var(--text-2); }
+dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+pre { overflow-x: auto; margin: 0; padding: var(--sp-3); background: var(--surface-field); border-radius: var(--radius-2); font: var(--fs-2) / var(--lh-body) var(--font-mono); }
+details > summary { cursor: pointer; color: var(--text-2); }
+q { quotes: "\201C" "\201D"; }
+.fact-quote { color: var(--text-2); }
+
+/* a phone: a table's rows become cards, each cell labelled by its column, so nothing scrolls sideways */
+@media (max-width: 700px) {
+  .page { padding: var(--sp-3); }
+  table.list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.list, table.list tbody, table.list tr, table.list td { display: block; width: 100%; box-sizing: border-box; }
+  table.list tr { border: 1px solid var(--line-subtle); border-radius: var(--radius-2); margin-bottom: var(--sp-3); padding: var(--sp-1) 0; }
+  table.list td { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: var(--sp-3); border-bottom: 0; overflow-wrap: anywhere; }
+  table.list td::before { content: attr(data-label); color: var(--text-2); font-size: var(--fs-2); }
+  .maturity li, dl.facts { grid-template-columns: minmax(0, 1fr); }
+  .toolbar .ui-input { min-width: 0; width: 100%; }
+  .toolbar label { flex: 1 1 8em; }
+}
+#kinds { display: grid; gap: var(--sp-4); }

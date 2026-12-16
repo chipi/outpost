@@ -262,8 +262,9 @@ for th, t in (("dark", first), ("light", light), ("light (system)", media)):
           not faint, faint)
 
 # ---- no app declares a token again; no hex in an app stylesheet ----
+WORKSHOP_WEB = ROOT / "apps" / "workshop" / "src" / "outpost_workshop" / "web"
 SHEETS = [ROOT / "apps" / "mission-control" / "src" / "mission_control" / "web" / "style.css",
-          *sorted((ROOT / "apps" / "observatory" / "web").rglob("*.css"))]
+          *sorted((ROOT / "apps" / "observatory" / "web").rglob("*.css")), *sorted(WORKSHOP_WEB.rglob("*.css"))]
 redeclared = {}
 for sheet in SHEETS:
     own = set(decls(strip(sheet.read_text()))) & (set(first) | set(light) | set(compact) | MOTION)
@@ -276,7 +277,7 @@ check("no app stylesheet declares a token again (the values live in libs/web/tok
 # the vendored libraries, the font files, the standalone mockup/ and proto/ pages (they declare their own variables and load no token file),
 # and the tests. The cap per file is 0 for every file; a file may not be added here.
 HEX_ALLOWED: dict = {}
-WEB_DIRS = [ROOT / "apps" / "mission-control" / "src" / "mission_control" / "web", ROOT / "apps" / "observatory" / "web", LIB]
+WEB_DIRS = [ROOT / "apps" / "mission-control" / "src" / "mission_control" / "web", ROOT / "apps" / "observatory" / "web", WORKSHOP_WEB, LIB]
 SKIP_DIRS = {"vendor", "fonts", "mockup", "proto", "tests", "__pycache__"}
 CODE = [p for base in WEB_DIRS for p in sorted(base.rglob("*"))
         if p.is_file() and p.suffix in (".css", ".js", ".html") and not (set(p.relative_to(base).parts[:-1]) & SKIP_DIRS) and p != LIB / "tokens.css"]
@@ -314,7 +315,7 @@ check("no page or script uses a token name from before tokens v2 (--bg-*, --bord
 declared = set(first) | set(light)
 check("none of those names is declared in tokens.css either", not [n for n in LEGACY if "--" + n in declared], [n for n in LEGACY if "--" + n in declared])
 
-PAGES = [ROOT / "apps" / "mission-control" / "src" / "mission_control" / "web" / "index.html", *(ROOT / "apps" / "observatory" / "web" / p for p in ("three/index.html", "three/watch.html"))]
+PAGES = [ROOT / "apps" / "mission-control" / "src" / "mission_control" / "web" / "index.html", *(ROOT / "apps" / "observatory" / "web" / p for p in ("three/index.html", "three/watch.html")), *sorted(WORKSHOP_WEB.glob("*.html"))]
 check("every page that uses the tokens loads them from /lib/tokens.css, before its own stylesheet",
       all(re.search(r'href="/lib/tokens\.css".*?href="[^"]*(?:style|shell)\.css"', p.read_text(), re.S) for p in PAGES), [p.name for p in PAGES if "/lib/tokens.css" not in p.read_text()])
 

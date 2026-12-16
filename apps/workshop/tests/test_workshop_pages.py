@@ -1,0 +1,240 @@
+"""The Workshop's four pages and a unit's page in headless Chromium (V4a): `outpost-workshop serve` over a temporary sensors folder (the
+repository's two pages and a third added beside them) and a units file (the fixture's two units and one naming a sensor with no page), with a
+reader over the fake device as a separate program. Each page is opened and checked against what the API returns: it draws that, in both
+themes, with no console error, no failed request, and at 390 px without a sideways scroll.
+
+Run with the Observatory's venv (it has Playwright) after `uv sync` in apps/workshop and libs/sensor:
+  cd apps/observatory && uv run --frozen python ../../apps/workshop/tests/test_workshop_pages.py
+Not a unittest module: the Workshop's `unittest discover` finds nothing here. `make test-workshop-pages` runs it."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+WORKSHOP = Path(__file__).resolve().parents[1]
+REPO = WORKSHOP.parents[1]
+SENSOR = REPO / "libs" / "sensor"
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+def launch(p):
+    """The Observatory's way to a Chromium (apps/observatory/src/observatory/shots.py), restated: the Workshop's tests may not import an app."""
+    path = os.environ.get("OBSERVATORY_CHROMIUM", "").strip()
+    if not path and os.environ.get("CI", "").lower() != "true" and Path("/usr/bin/chromium").exists():
+        path = "/usr/bin/chromium"
+    return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"])
+
+
+def start(argv, wait_for):
+    """A program, started with its own PID, read until it has printed every prefix in `wait_for`."""
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    seen = {}
+    deadline = time.monotonic() + 30
+    while len(seen) < len(wait_for):
+        if time.monotonic() > deadline or (line := proc.stdout.readline()) == "":
+            proc.kill()
+            raise RuntimeError(f"{argv}: did not print {wait_for}; got {seen}")
+        for key in wait_for:
+            if line.startswith(key):
+                seen[key] = line[len(key):].strip()
+    return proc, seen
+
+
+def third_page(sid):
+    page = json.loads((REPO / "sensors" / "d435" / "sensor.json").read_text())
+    page.update(id=sid, name="Third test range finder", maker="Test Maker", provides=[{"kind": "range", "id": "range"}])
+    page.pop("driver", None)
+    page.pop("match", None)
+    return page
+
+
+def get_json(base, path):
+    with urllib.request.urlopen(base + "/api/v1" + path) as r:
+        return json.load(r)
+
+
+def open_page(browser, url, scheme="dark", width=1100):
+    ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+    page = ctx.new_page()
+    problems = []
+    page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
+    page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+    page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
+    page.goto(url)
+    return ctx, page, problems
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+
+    scratch = Path(tempfile.mkdtemp(prefix="workshop-pages-", dir=os.environ.get("TMPDIR")))
+    procs = []
+    try:
+        sensors = scratch / "sensors"
+        shutil.copytree(REPO / "sensors", sensors, ignore=shutil.ignore_patterns("README.md"))
+        (sensors / "tof").mkdir()
+        (sensors / "tof" / "sensor.json").write_text(json.dumps(third_page("tof")))
+        units = json.loads((WORKSHOP / "tests" / "fixtures" / "units.json").read_text())
+        units["GHOST-1"] = {**units["OAK-1"], "sensor": "removed-model", "serial": "G1"}
+        (scratch / "units.json").write_text(json.dumps(units))
+
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py")], ["browser face: ", "control seam: "])
+        procs.append(reader)
+        control = seen["control seam: "]
+        ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
+                           "--sensors", str(sensors), "--reader", f"fake={control}"], ["workshop: "])
+        procs.append(ws)
+        base = wport["workshop: "].rstrip("/")
+        print("workshop", base, "reader", control)
+
+        with sync_playwright() as p:
+            browser = launch(p)
+            try:
+                checks(browser, base)
+            finally:
+                browser.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        shutil.rmtree(scratch, ignore_errors=True)
+    print("WORKSHOP PAGES", "FAIL " + ", ".join(failures) if failures else "PASS")
+    sys.exit(1 if failures else 0)
+
+
+def checks(browser, base):
+    kinds = get_json(base, "/kinds")
+    units = get_json(base, "/units")
+    sensors = get_json(base, "/sensors")
+    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == {"d435", "oak", "tof"}
+          and {u["label"] for u in units["units"]} == {"D435F-1", "OAK-1", "GHOST-1"}
+          and next(k for k in kinds["kinds"] if k["kind"] == "depth_image")["maturity"]["live"]["value"] is True)
+
+    for scheme in ("dark", "light"):
+        ctx, page, problems = open_page(browser, base + "/", scheme)
+        # ---- Inventory
+        page.wait_for_selector("table.list tbody tr")
+        rows = page.evaluate("[...document.querySelectorAll('table.list tbody tr')].map(r => r.querySelector('td').innerText)")
+        check(f"{scheme}: Inventory draws every unit the API lists, the one with no page too", sorted(rows) == sorted(u["label"] for u in units["units"]), rows)
+        ghost = page.inner_text("table.list tbody tr:has-text('GHOST-1')")
+        check(f"{scheme}: the unit naming a removed sensor says problem and gives the API's reason", "problem" in ghost and units["units"][2]["problems"][0] in ghost, ghost)
+        check(f"{scheme}: a unit's label links to /units/{{label}} and its sensor to the sensor page",
+              page.get_attribute("table.list a:has-text('OAK-1')", "href") == "/units/OAK-1" and page.get_attribute("table.list a:has-text('Luxonis')", "href") == "/sensors/oak")
+        check(f"{scheme}: a status is a badge with a glyph and a word",
+              page.evaluate("!!document.querySelector('table.list .ui-badge[data-status=ok] .ui-glyph') && document.querySelector('table.list .ui-badge[data-status=ok]').innerText.includes('ok')"))
+        page.fill("#q", "luxonis")
+        page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
+        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1 of 3 units", page.inner_text("#count"))
+        page.fill("#q", "")
+        page.select_option("#f-status", "ok")
+        page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
+        page.select_option("#f-where", "desk")
+        page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
+        check(f"{scheme}: the facets offer the API's values with their counts", page.evaluate("[...document.querySelectorAll('#f-kind option')].map(o => o.textContent)") ==
+              ["all kinds"] + [f"{k} ({n})" for k, n in units["facets"]["kind"].items()])
+        # ---- the brand and the theme
+        brand = page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return a && [a.textContent, a.getAttribute('href')]; })()")
+        check(f"{scheme}: the top bar's brand is brand.js's Workshop link", brand == ["Workshop", "/"], brand)
+        check(f"{scheme}: the Workshop's nav marks the current page", page.evaluate("document.querySelector('[data-slot=nav] a[aria-current=page]').textContent") == "Inventory")
+        bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        page.click("[data-slot=theme] button")
+        flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme'), getComputedStyle(document.body).backgroundColor]")
+        check(f"{scheme}: the theme button flips the theme, keeps it under the shared key rl.theme and changes the page's ground",
+              flipped[0] == ("light" if scheme == "dark" else "dark") and flipped[1] == flipped[0] and flipped[2] != bg, [bg, flipped])
+        check(f"{scheme}: Inventory has no console error or failed request", not problems, problems)
+        ctx.close()
+
+    ctx, page, problems = open_page(browser, base + "/sensors")
+    # ---- Sensors
+    page.wait_for_selector("section[data-kind]")
+    cards = page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)")
+    check("Sensors has one card for each kind the API lists", cards == [k["kind"] for k in kinds["kinds"]], cards)
+    depth = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("depth_image")]
+    text = page.inner_text("section[data-kind=depth_image]")
+    check("Sensors: a kind's models and units are the API's", all(m["name"] in text for m in depth["models"]) and all(u["label"] in text for u in depth["units"]), text[:300])
+    check("Sensors: the live column is 'yes' for a kind the reader offers, with the API's reason", "yes" in page.inner_text("section[data-kind=depth_image] [data-column=live]")
+          and depth["maturity"]["live"]["why"] in text)
+    rng = page.inner_text("section[data-kind=range]")
+    check("Sensors: the third page, added with no code change, is listed under range", "Third test range finder" in rng, rng[:200])
+    check("Sensors: not-yet columns say not yet and why", all(c["why"] in page.inner_text(f"section[data-kind=range] [data-column={name}]") and "not yet" in page.inner_text(f"section[data-kind=range] [data-column={name}]")
+                                                          for name, c in kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("range")]["maturity"].items() if c["value"] is False))
+    check("Sensors: live for a kind nobody reads is unknown, with its reason", "unknown" in page.inner_text("section[data-kind=gyro] [data-column=live]"))
+    page.check("#owned")
+    owned = [k["kind"] for k in get_json(base, "/kinds?owned=1")["kinds"]]
+    page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(owned)}")
+    check("Sensors: 'Kinds I own' keeps the kinds with a unit", page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)") == owned, owned)
+    check("Sensors has no console error or failed request", not problems, problems)
+    ctx.close()
+
+    # ---- a sensor page
+    d435 = get_json(base, "/sensors/d435")["sensor"]
+    ctx, page, problems = open_page(browser, base + "/sensors/d435", "light")
+    page.wait_for_selector("#facts table.list tbody tr")
+    check("a sensor page draws every fact the API holds", page.evaluate("document.querySelectorAll('#facts tbody tr').length") == len(d435["facts"]), len(d435["facts"]))
+    name, fact = next(iter(d435["facts"].items()))
+    row = page.inner_text("#facts tbody tr:first-child")
+    check("a fact shows its name, value, unit, quote and locator", name in row and str(fact["value"]) in row and (fact["unit"] or "") in row and fact["quote"] in row and fact.get("locator", "") in row, row)
+    check("a fact's source is a link to the maker's page", page.get_attribute("#facts tbody tr:first-child a", "href") == fact["source"])
+    drv = page.inner_text("#driver")
+    check("the driver and the match are the page's own", d435["driver"] in drv and d435["match"]["model"] in drv and d435["match"]["usb"]["pid"] in drv, drv)
+    check("the sensor page lists its unit", page.inner_text("#units") .find("D435F-1") >= 0)
+    check("a sensor page has no console error or failed request", not problems, problems)
+    ctx.close()
+
+    # ---- Drivers
+    ctx, page, problems = open_page(browser, base + "/drivers")
+    page.wait_for_selector("section[data-reader]")
+    r = page.inner_text("section[data-reader=fake]")
+    check("Drivers: the reader is named, reachable, and its contract and device are the API's", "reachable" in r and "contract 1" in r and "depth_image" in r, r)
+    check("Drivers: the installed-drivers note is there", "In this environment" in page.inner_text("#installed"))
+    check("Drivers has no console error or failed request", not problems, problems)
+    ctx.close()
+
+    # ---- a unit, and one that is not there
+    ctx, page, problems = open_page(browser, base + "/units/OAK-1")
+    page.wait_for_selector("#record")
+    t = page.inner_text("main")
+    check("a unit's page shows its record and says the live view comes in V4b, drawing no viewer", "OAK-1" in t and "1944301011F7077E00" in t and "The live view comes in V4b" in t
+          and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
+    check("a unit's page has no console error or failed request", not problems, problems)
+    ctx.close()
+    ctx, page, problems = open_page(browser, base + "/units/GHOST-1")
+    page.wait_for_selector("#record")
+    check("a unit naming a removed sensor shows the reason on its page", "no page" in page.inner_text("main") and "removed-model" in page.inner_text("main"))
+    ctx.close()
+    ctx, page, problems = open_page(browser, base + "/sensors/nope")
+    page.wait_for_selector(".error")
+    check("a sensor that is not there shows the API's error", "not_found" in page.inner_text(".error"), page.inner_text(".error"))
+    check("an unknown sensor page raises no script error", not [p for p in problems if p.startswith("pageerror")], problems)
+    ctx.close()
+
+    # ---- a phone: no sideways scroll on any page
+    for path in ("/", "/sensors", "/sensors/d435", "/drivers", "/units/OAK-1", "/units/GHOST-1"):
+        ctx, page, problems = open_page(browser, base + path, "dark", width=390)
+        page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+        page.wait_for_timeout(150)
+        w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+        check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
+        check(f"phone width: {path} has no console error", not problems, problems)
+        ctx.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,386 @@
+"""The Workshop app (V4a): the API of contract 1 over a temporary sensors folder and units file, the loopback and no-default-port rules, the
+404s and the JSON errors, with a fake reader on the control seam. Standard library only; no camera, no browser."""
+import ast
+import copy
+import io
+import json
+import os
+import socketserver
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from contextlib import redirect_stderr
+from pathlib import Path
+
+from outpost_workshop import api, cli, seam
+from outpost_workshop.server import WorkshopServer
+
+HERE = Path(__file__).resolve().parent
+REPO_SENSORS = HERE.parents[2] / "sensors"
+
+
+def page(pid="tst", kind="range", **over):
+    p = {"sensor_version": 1, "revision": 1, "id": pid, "name": f"Test {pid}", "maker": "Maker", "provides": [{"kind": kind, "id": "r"}],
+         "documents": [{"title": "T", "kind": "datasheet", "url": "https://x", "read_at": "2026-12-16", "archive": False}],
+         "facts": {"f": {"value": 1, "unit": "m", "source": "https://x", "quote": "one", "read_at": "2026-12-16", "official": True}},
+         "pictures": [], "sim": {}, "settings": {"navigator": {}, "driver": {}}}
+    p.update(over)
+    return p
+
+
+def unit(sensor="tst", **over):
+    u = {"sensor": sensor, "serial": "1", "hardware_revision": None, "firmware": None, "where": {"desk": "mine"}, "since": "2026-12-15",
+         "acquired": None, "status": "ok", "history": [{"at": "2026-12-15", "where": {"desk": "mine"}, "by": "operator"}],
+         "calibration": {"offset_m": {"value": 0.01, "evidence": []}}, "notes": ""}
+    u.update(over)
+    return u
+
+
+class FakeReader(socketserver.ThreadingTCPServer):
+    """Answers the three read methods of the control seam, as libs/sensor/CONTRACT.md says."""
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, kinds=("depth_image",)):
+        class H(socketserver.StreamRequestHandler):
+            def handle(h):
+                for line in h.rfile:
+                    req = json.loads(line)
+                    result = {"hello": {"protocol": "outpost-sensor", "contract": 1, "version": "0.1.0"},
+                              "devices.list": [{"identity": {"maker": "Fake", "model": "Fake cam", "serial": "F1", "firmware": "1"}, "link": {}, "name": "cam", "ws_port": 9}],
+                              "streams.list": {"offered": [{"name": k, "kind": k, "width": 1, "height": 1, "fps": 1, "encoding": "x"} for k in kinds], "active": []}}[req["method"]]
+                    h.wfile.write(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": result}).encode() + b"\n")
+        super().__init__(("127.0.0.1", 0), H)
+        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    @property
+    def port(self):
+        return self.server_address[1]
+
+
+class Base(unittest.TestCase):
+    readers = None
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        self.sensors, self.units_file = self.root / "sensors", self.root / "units.json"
+        self.sensors.mkdir()
+        self.put_page(page("tst"))
+        self.units_file.write_text(json.dumps({"T-1": unit("tst")}))
+        self.start()
+
+    def start(self, readers=None):
+        self.server = WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers))
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+        self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def put_page(self, raw, folder=None):
+        (self.sensors / (folder or raw["id"])).mkdir(exist_ok=True)
+        (self.sensors / (folder or raw["id"]) / "sensor.json").write_text(json.dumps(raw))
+
+    def put_units(self, raw):
+        self.units_file.write_text(raw if isinstance(raw, str) else json.dumps(raw))
+
+    def get(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def j(self, path):
+        status, _, body = self.get(path)
+        return status, json.loads(body)
+
+
+class Sensors(Base):
+    def test_catalog_entry_has_what_the_page_names(self):
+        self.put_page(page("tst", driver="fake", match={"model": "Fake", "usb": {"vid": "1234"}}))
+        status, body = self.j("/api/v1/sensors")
+        self.assertEqual(status, 200)
+        (s,) = body["sensors"]
+        self.assertEqual({k: s[k] for k in ("id", "name", "maker", "kinds", "driver", "match")},
+                         {"id": "tst", "name": "Test tst", "maker": "Maker", "kinds": ["range"], "driver": "fake", "match": {"model": "Fake", "usb": {"vid": "1234"}}})
+        self.assertEqual(s["stage"], {"n": 1, "name": "listed", "of": 8})
+
+    def test_a_third_page_appears_with_no_code_change_and_no_restart(self):
+        self.put_page(page("one"))
+        self.put_page(page("two", kind="gyro"))
+        self.assertEqual({s["id"] for s in self.j("/api/v1/sensors")[1]["sensors"]}, {"tst", "one", "two"})
+        self.assertEqual(self.j("/api/v1/sensors/two")[1]["kinds"], ["gyro"])
+
+    def test_sensor_is_the_page_as_validated_with_its_units(self):
+        status, body = self.j("/api/v1/sensors/tst")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["sensor"], page("tst"))
+        self.assertEqual(body["units"], ["T-1"])
+        self.assertEqual(body["stage"]["name"], "listed")
+
+    def test_unknown_sensor_is_a_404_naming_the_pages(self):
+        status, body = self.j("/api/v1/sensors/nope")
+        self.assertEqual((status, body["error"]["code"]), (404, "not_found"))
+        self.assertIn("tst", body["error"]["message"])
+
+    def test_a_bad_page_is_reported_not_dropped_and_does_not_hide_the_others(self):
+        bad = page("bad")
+        del bad["facts"]
+        self.put_page(bad)
+        self.put_page(page("other"), folder="wrong-folder")
+        body = self.j("/api/v1/sensors")[1]
+        self.assertEqual([s["id"] for s in body["sensors"]], ["tst"])
+        self.assertEqual(sorted(p["folder"] for p in body["problems"]), ["bad", "wrong-folder"])
+        self.assertIn("facts", next(p for p in body["problems"] if p["folder"] == "bad")["reason"])
+        status, one = self.j("/api/v1/sensors/bad")
+        self.assertEqual(status, 404)
+        self.assertIn("refused", one["error"]["message"])
+
+    def test_the_benches_folder_is_not_a_model(self):
+        (self.sensors / "benches" / "range").mkdir(parents=True)
+        self.assertEqual(self.j("/api/v1/sensors")[1]["problems"], [])
+
+    def test_the_repositorys_own_pages_are_served(self):
+        server = WorkshopServer(0, api.Workshop(REPO_SENSORS, self.units_file))
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/api/v1/sensors") as r:
+            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {"d435", "oak"})
+
+
+class Units(Base):
+    def test_units_and_one_unit(self):
+        status, body = self.j("/api/v1/units")
+        self.assertEqual(status, 200)
+        (u,) = body["units"]
+        self.assertEqual((u["label"], u["sensor_name"], u["maker"], u["kinds"], u["where"], u["badge"], u["problems"]),
+                         ("T-1", "Test tst", "Maker", ["range"], "desk: mine", "ok", []))
+        status, one = self.j("/api/v1/units/T-1")
+        self.assertEqual(one["record"], unit("tst"))
+        self.assertEqual(one["history"], [{"at": "2026-12-15", "where": "desk: mine", "by": "operator"}])
+        self.assertEqual(one["calibration"], [{"name": "offset_m", "value": 0.01, "evidence": 0}])
+
+    def test_a_unit_naming_a_removed_sensor_is_listed_with_the_reason(self):
+        self.put_units({"T-1": unit("tst"), "GONE-1": unit("removed")})
+        rows = {u["label"]: u for u in self.j("/api/v1/units")[1]["units"]}
+        self.assertEqual(set(rows), {"T-1", "GONE-1"})
+        gone = rows["GONE-1"]
+        self.assertEqual((gone["sensor"], gone["sensor_name"], gone["badge"]), ("removed", None, "alert"))
+        self.assertTrue(any("'removed'" in p and "no page" in p for p in gone["problems"]), gone["problems"])
+        self.assertEqual(rows["T-1"]["problems"], [])
+        self.assertEqual(self.j("/api/v1/units/GONE-1")[1]["unit"]["problems"], gone["problems"])
+        self.assertEqual(self.j("/api/v1/sensors/tst")[1]["units"], ["T-1"])
+
+    def test_removing_the_page_from_the_folder_marks_its_unit(self):
+        (self.sensors / "tst" / "sensor.json").unlink()
+        (self.sensors / "tst").rmdir()
+        self.assertEqual(self.j("/api/v1/units/T-1")[1]["unit"]["badge"], "alert")
+
+    def test_a_unit_that_fails_the_schema_is_listed_with_the_reason_beside_valid_ones(self):
+        broken = unit("tst", status="melting")
+        self.put_units({"T-1": unit("tst"), "B-1": broken, "C-1": "not an object"})
+        rows = {u["label"]: u for u in self.j("/api/v1/units")[1]["units"]}
+        self.assertEqual(set(rows), {"T-1", "B-1", "C-1"})
+        self.assertTrue(any("status" in p for p in rows["B-1"]["problems"]))
+        self.assertTrue(rows["C-1"]["problems"])
+        self.assertEqual(rows["T-1"]["problems"], [])
+
+    def test_search_and_facets(self):
+        self.put_page(page("cam", kind="depth_image", maker="Other"))
+        self.put_units({"T-1": unit("tst"), "CAM-1": unit("cam", where="on_order", status="unsure", serial="XYZ9")})
+        body = self.j("/api/v1/units")[1]
+        self.assertEqual(body["facets"], {"kind": {"depth_image": 1, "range": 1}, "maker": {"Maker": 1, "Other": 1}, "where": {"desk": 1, "on_order": 1}, "status": {"ok": 1, "unsure": 1}})
+        labels = lambda q: [u["label"] for u in self.j("/api/v1/units?" + q)[1]["units"]]
+        self.assertEqual(labels("q=xyz9"), ["CAM-1"])
+        self.assertEqual(labels("kind=range"), ["T-1"])
+        self.assertEqual(labels("where=on_order"), ["CAM-1"])
+        self.assertEqual(labels("status=unsure&q=cam"), ["CAM-1"])
+        self.assertEqual(labels("q=nothing"), [])
+        self.assertEqual(self.j("/api/v1/units?q=nothing")[1]["total"], 2)
+
+    def test_a_label_with_a_slash_or_a_space_is_one_segment(self):
+        self.put_units({"A/B 1": unit("tst")})
+        self.assertEqual(self.j("/api/v1/units/A%2FB%201")[1]["unit"]["label"], "A/B 1")
+
+    def test_unknown_unit_404(self):
+        status, body = self.j("/api/v1/units/NOPE")
+        self.assertEqual((status, body["error"]["code"]), (404, "not_found"))
+
+    def test_an_unreadable_units_file_is_a_json_error_with_its_code(self):
+        self.put_units("{not json")
+        status, body = self.j("/api/v1/units")
+        self.assertEqual((status, body["error"]["code"]), (500, "units_unreadable"))
+        self.put_units("[]")
+        self.assertEqual(self.j("/api/v1/units/X")[1]["error"]["code"], "units_unreadable")
+        self.units_file.unlink()
+        self.assertEqual(self.j("/api/v1/kinds")[1]["error"]["code"], "units_unreadable")
+
+
+class Kinds(Base):
+    def test_every_kind_of_the_vocabulary_with_its_models_and_units(self):
+        status, body = self.j("/api/v1/kinds")
+        self.assertEqual(status, 200)
+        by = {k["kind"]: k for k in body["kinds"]}
+        self.assertEqual(set(by), set(api.sensorpage.SENSOR_KINDS))
+        self.assertEqual([m["id"] for m in by["range"]["models"]], ["tst"])
+        self.assertEqual([u["label"] for u in by["range"]["units"]], ["T-1"])
+        self.assertEqual(by["gyro"]["models"], [])
+        for k in by.values():
+            self.assertEqual(set(k["maturity"]), {"live", "recorded", "simulated", "benched"})
+            for col in k["maturity"].values():
+                self.assertIn(col["value"], (True, False, None))
+                self.assertTrue(col["why"])
+            self.assertIs(k["maturity"]["recorded"]["value"], False)
+            self.assertIs(k["maturity"]["simulated"]["value"], False)
+
+    def test_owned_keeps_the_kinds_with_a_unit(self):
+        self.assertEqual([k["kind"] for k in self.j("/api/v1/kinds?owned=1")[1]["kinds"]], ["range"])
+
+    def test_live_is_unknown_without_a_reader_and_says_why(self):
+        live = {k["kind"]: k["maturity"]["live"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertEqual({v["value"] for v in live.values()}, {None})
+        self.assertIn("no reader configured", live["range"]["why"])
+
+    def test_benched_is_computed_from_the_bench_files(self):
+        (self.sensors / "benches" / "range").mkdir(parents=True)
+        (self.sensors / "benches" / "range" / "sweep.json").write_text("{}")
+        by = {k["kind"]: k["maturity"]["benched"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertIs(by["range"]["value"], True)
+        self.assertIs(by["gyro"]["value"], False)
+
+    def test_live_is_true_for_a_kind_a_reader_offers(self):
+        reader = FakeReader(("depth_image",))
+        self.addCleanup(reader.server_close)
+        self.addCleanup(reader.shutdown)
+        self.start({"desk": ("127.0.0.1", reader.port)})
+        live = {k["kind"]: k["maturity"]["live"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertIs(live["depth_image"]["value"], True)
+        self.assertIn("desk", live["depth_image"]["why"])
+        self.assertIsNone(live["range"]["value"])
+        self.assertIn("no configured reader offers", live["range"]["why"])
+
+
+class Drivers(Base):
+    def test_no_reader_is_said_so(self):
+        body = self.j("/api/v1/drivers")[1]
+        self.assertEqual((body["configured"], body["readers"]), (False, []))
+        self.assertIn("no reader configured", body["note"])
+        self.assertIn("installed", body["installed"])
+
+    def test_a_reader_is_asked_hello_and_devices(self):
+        reader = FakeReader()
+        self.addCleanup(reader.server_close)
+        self.addCleanup(reader.shutdown)
+        self.start({"desk": ("127.0.0.1", reader.port)})
+        (r,) = self.j("/api/v1/drivers")[1]["readers"]
+        self.assertEqual((r["name"], r["reachable"], r["hello"]["contract"], r["kinds"]), ("desk", True, 1, ["depth_image"]))
+        self.assertEqual(r["devices"][0]["identity"]["serial"], "F1")
+
+    def test_a_reader_that_is_down_is_listed_unreachable_with_the_reason(self):
+        reader = FakeReader()
+        port = reader.port
+        reader.shutdown()
+        reader.server_close()
+        self.start({"gone": ("127.0.0.1", port)})
+        (r,) = self.j("/api/v1/drivers")[1]["readers"]
+        self.assertEqual((r["name"], r["reachable"]), ("gone", False))
+        self.assertTrue(r["why"])
+
+    def test_the_workshop_never_imports_outpost_sensor(self):
+        self.j("/api/v1/drivers")
+        self.j("/api/v1/kinds")
+        self.assertNotIn("outpost_sensor", sys.modules)
+
+    def test_reader_flag_is_parsed_and_loopback_only(self):
+        self.assertEqual(seam.parse_readers("a=127.0.0.1:5,b-1=localhost:6"), {"a": ("127.0.0.1", 5), "b-1": ("localhost", 6)})
+        self.assertEqual(seam.parse_readers(""), {})
+        for bad in ("a=10.0.0.5:5", "a=127.0.0.1", "A=127.0.0.1:5", "a=127.0.0.1:0", "a=127.0.0.1:5,a=127.0.0.1:6", "127.0.0.1:5"):
+            with self.assertRaises(ValueError, msg=bad):
+                seam.parse_readers(bad)
+
+
+class Rules(Base):
+    def test_loopback_only(self):
+        for host in ("0.0.0.0", "192.168.1.5", "example.com"):
+            with self.assertRaisesRegex(ValueError, "loopback"):
+                WorkshopServer(0, api.Workshop(self.sensors, self.units_file), host)
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+
+    def test_no_default_port(self):
+        for bad in (None, -1, 70000, "80", True):
+            with self.assertRaises(ValueError):
+                WorkshopServer(bad, api.Workshop(self.sensors, self.units_file))
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
+            cli.main(["serve", "--units", str(self.units_file)])
+        self.assertEqual(e.exception.code, 2)
+
+    def test_port_zero_prints_the_chosen_one(self):
+        self.assertGreater(self.server.port, 0)
+
+    def test_the_command_refuses_a_non_loopback_host_and_missing_inputs(self):
+        for argv in (["--host", "0.0.0.0", "--units", str(self.units_file), "--sensors", str(self.sensors)],
+                     ["--units", str(self.root / "nope.json"), "--sensors", str(self.sensors)],
+                     ["--units", str(self.units_file), "--sensors", str(self.root / "nope")],
+                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--reader", "r=10.1.1.1:4"]):
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(cli.main(["serve", "--port", "0", *argv]), 2, argv)
+            self.assertIn("outpost-workshop:", err.getvalue())
+
+    def test_a_foreign_host_header_is_refused(self):
+        status, _, body = self.get("/api/v1/sensors", {"Host": "evil.example:80"})
+        self.assertEqual((status, json.loads(body)["error"]["code"]), (403, "bad_host"))
+
+    def test_unknown_routes_404_in_json(self):
+        for path in ("/api/v1/nope", "/api/v1", "/api/v1/sensors/a/b", "/nope", "/web/nope.js", "/web/../api.py", "/lib/viewer/viewer.js", "/lib/vendor/three.module.js", "/lib/../../../etc/passwd"):
+            status, headers, body = self.get(path)
+            self.assertEqual(status, 404, path)
+            self.assertEqual(json.loads(body)["error"]["code"], "not_found", path)
+            self.assertIn("application/json", headers["Content-Type"])
+
+    def test_other_methods_are_405_in_json(self):
+        for method in ("POST", "PUT", "DELETE", "PATCH"):
+            req = urllib.request.Request(self.base + "/api/v1/units", method=method, data=b"{}")
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual(e.exception.code, 405)
+            self.assertEqual(json.loads(e.exception.read())["error"]["code"], "method_not_allowed")
+
+    def test_an_internal_fault_is_a_json_500_with_an_id(self):
+        self.server.workshop.drivers = lambda: 1 / 0
+        with self.assertLogs("outpost_workshop", "ERROR"):
+            status, body = self.j("/api/v1/drivers")
+        self.assertEqual((status, body["error"]["code"]), (500, "internal"))
+        self.assertRegex(body["error"]["message"], r"log id [0-9a-f]{8}")
+
+    def test_the_contract_number_is_a_header(self):
+        self.assertEqual(self.get("/api/v1/sensors")[1]["X-Workshop-Contract"], "1")
+
+    def test_pages_and_their_files_are_served_and_libs_web_only_by_allowlist(self):
+        for path, needle in (("/", b"inventory.js"), ("/sensors", b"sensors.js"), ("/sensors/d435", b"sensor.js"), ("/units/T-1", b"unit.js"), ("/drivers", b"drivers.js")):
+            status, headers, body = self.get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn(needle, body)
+            self.assertIn(b'href="/lib/tokens.css"', body)
+        for path in ("/web/common.js", "/web/style.css", "/lib/tokens.css", "/lib/ui.css", "/lib/status.js", "/lib/brand.js", "/lib/fonts/fonts.css"):
+            self.assertEqual(self.get(path)[0], 200, path)
+
+
+class Imports(unittest.TestCase):
+    def test_the_app_imports_only_the_standard_library_and_itself(self):
+        std = set(sys.stdlib_module_names)
+        for f in sorted((HERE.parent / "src" / "outpost_workshop").glob("*.py")):
+            for node in ast.walk(ast.parse(f.read_text())):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
+                for n in names:
+                    self.assertIn(n.split(".")[0], std, f"{f.name} imports {n}")
+
+
+if __name__ == "__main__":
+    unittest.main()

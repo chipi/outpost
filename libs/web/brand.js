@@ -1,12 +1,16 @@
 // The apps' names and addresses: step 5 renames the products by editing this one file.
 // href is where the app lives behind the Observatory's one origin; on its own port Mission Control is at '/' (see hrefOf).
-export const APPS = { control: { name: 'Mission Control', href: '/control/' }, observatory: { name: 'Observatory', href: '/' } };
+export const APPS = { control: { name: 'Mission Control', href: '/control/' }, observatory: { name: 'Observatory', href: '/' }, workshop: { name: 'Workshop', href: '/workshop/' } };
 
 // The address of an app from the page it is shown on: a page under /control/ is Mission Control behind the Observatory, so Mission Control is at '/control/'
 // and the Observatory at '/'. Any other page is an app on its own origin, where Mission Control is at '/'; a link to the other app is only meaningful behind the proxy.
+// The Workshop is the same as Mission Control: at '/workshop/' behind the Observatory, at '/' on its own port.
 export function hrefOf(key, path = location.pathname) {
-  const behind = path === '/control' || path.startsWith('/control/');
-  return key === 'control' ? (behind ? APPS.control.href : '/') : APPS.observatory.href;
+  if (key === 'control' || key === 'workshop') {
+    const base = APPS[key].href;
+    return path === base.slice(0, -1) || path.startsWith(base) ? base : '/';
+  }
+  return APPS.observatory.href;
 }
 
 // The top bar's two content slots. Mission Control keeps STOP as static HTML in the same bar, so this fills the brand and nav slots only and

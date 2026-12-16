@@ -124,6 +124,11 @@ test-viewer-pages: sync-observatory ## The sensor viewer's page (libs/web/viewer
 	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_page.py) >$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-pages PASS"; else cat $$log; rm -f $$log; echo "test-viewer-pages FAIL"; exit 1; fi
 
+.PHONY: test-workshop-pages
+test-workshop-pages: sync-observatory ## The Workshop's pages (apps/workshop, V4a) in headless Chromium: `outpost-workshop serve` over a temporary sensors folder and units file and a reader over the fake device; both themes, 390 px, no console error; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in neither ci-fast nor ci yet
+	@cd libs/sensor && uv sync --frozen --quiet && cd ../../apps/workshop && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath apps/workshop/tests/test_workshop_pages.py) >$$log 2>&1; \
+	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-workshop-pages PASS"; else cat $$log; rm -f $$log; echo "test-workshop-pages FAIL"; exit 1; fi
+
 test-web: ## The shared web library (libs/web, RFC-0024): one token file no app declares again, one three.js (standard library only; its pages' tests are the two apps')
 	@for t in libs/web/tests/test_*.py; do log=$$(mktemp); $(PYTHON) $$t >$$log 2>&1 && echo "PASS $$t" \
 	  || { cat $$log; rm -f $$log; echo "test-web FAIL $$t"; exit 1; }; rm -f $$log; done
