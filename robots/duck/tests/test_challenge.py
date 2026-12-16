@@ -1,6 +1,7 @@
 """The scenario runner's parts, no simulator (ADR-0015): each challenge's scene from its seed, the start's jitter as a moved
 world, the three outputs of a scene, and the evaluator's invariants and verdicts. Run: cd robots/duck && uv run python tests/test_challenge.py"""
 
+import own_installation  # noqa: F401  (first: the registry reads the installation the first time it is asked)
 import json
 import math
 import sys

@@ -4,6 +4,7 @@ layout's treads are, its rooms are between the layout's walls; the guard stops a
 with no drop it has none (before, it added the apartment's stairwell to any layout without a drop: the architecture review's
 finding). Run: cd robots/duck && uv run python tests/test_scene_layout.py"""
 
+import own_installation  # noqa: F401  (first: the registry reads the installation the first time it is asked)
 import json
 import sys
 import tempfile

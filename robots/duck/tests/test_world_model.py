@@ -1,5 +1,6 @@
 """The world model (RFC-0016): objects, the semantic map, the simulated camera, and the evaluator's view of landmarks."""
 
+import own_installation  # noqa: F401  (first: the registry reads the installation the first time it is asked)
 import json
 import math
 import sys

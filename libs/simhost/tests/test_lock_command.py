@@ -91,7 +91,7 @@ try:
     check("the default is ${XDG_RUNTIME_DIR}/robotics-lab-sim.lock", r.stdout.strip() == "/run/user/xyz/robotics-lab-sim.lock", r.stdout)
     del e["XDG_RUNTIME_DIR"]
     r = subprocess.run([*SIM_LOCK, "--path"], env=e, capture_output=True, text=True)
-    check("... and /tmp/robotics-lab-sim.lock with no XDG_RUNTIME_DIR", r.stdout.strip() == "/tmp/robotics-lab-sim.lock", r.stdout)
+    check("... and /tmp/robotics-lab-sim.lock with no XDG_RUNTIME_DIR", r.stdout.strip() == "/tmp/robotics-lab-sim.lock", r.stdout)   # tmp-ok: the lock file's default is what is tested
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -25,7 +25,7 @@ from observatory.shots import launch
 FIX = Path(__file__).resolve().parent / "fixtures" / "nxt"
 CSV_A, CSV_B = "run-20261114-094243", "run-20261114-145402"
 A, B = f"nxt/unmapped/{CSV_A}", f"nxt/unmapped/{CSV_B}"
-SHOTS = Path("/tmp/claude-1000/nxt-runs") if os.environ.get("NXT_SHOTS", "1") != "0" else None
+SHOTS = Path(tempfile.gettempdir()) / "nxt-runs" if os.environ.get("NXT_SHOTS", "1") != "0" else None
 fails, lib = [], "?"
 
 

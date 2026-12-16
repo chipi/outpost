@@ -149,6 +149,9 @@ lint: ## Byte-compile every Python file of every project
 	@log=$$(mktemp); $(PYTHON) scripts/test_check_web_paths.py >$$log 2>&1 \
 	  && rm -f $$log || { cat $$log; rm -f $$log; echo "lint FAIL: the relative-paths guard's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_web_paths.py || { echo "lint FAIL: a web path starts at the root; every path in the apps' pages is relative (the operator's rule of 2026-12-16)"; exit 1; }
+	@log=$$(mktemp); $(PYTHON) scripts/test_check_test_tmp.py >$$log 2>&1 \
+	  && rm -f $$log || { cat $$log; rm -f $$log; echo "lint FAIL: the tests' temp-folder guard's self-test"; exit 1; }
+	@$(PYTHON) scripts/check_test_tmp.py || { echo "lint FAIL: a test names a path under /tmp, or the Makefile's TMPDIR is not on the disk (temp files never under /tmp on this machine; mark a line that must name it with '# tmp-ok: why')"; exit 1; }
 	@echo "lint PASS"
 
 .PHONY: check-boundaries

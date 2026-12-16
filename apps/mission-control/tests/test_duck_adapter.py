@@ -32,6 +32,7 @@ from runfile import installation
 from runfile.navcontract import CONTRACT
 from runfile.profile import checksum, open_methods
 from runfile.profilestore import Store
+from runfile.scratch import scratch_root
 
 DUCK_READS = open_methods(Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json")   # the duck's own reads, from its profile (RFC-0033 gap 5)
 
@@ -250,7 +251,7 @@ class StubNav:
         self.server.server_close()
 
 
-tmp = Path(tempfile.mkdtemp(prefix="mc-duck-"))
+tmp = Path(tempfile.mkdtemp(prefix="mc-duck-", dir=scratch_root()))
 atexit.register(shutil.rmtree, tmp, True)
 # the test's own installation, the duck registered by its file and nothing else: this machine's would point Mission Control at the
 # real gate, and the duck's package is not installed beside Mission Control

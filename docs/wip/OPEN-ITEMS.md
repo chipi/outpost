@@ -25,8 +25,12 @@ The machine's part ran 2026-12-15 to 2026-12-16 on `968ae03f` (CORE-PATH-PLAN.md
 `sim-core-goals` 20 and 20, `test-core-path` 17, 17 and 19 (duck), `sim-savemap` 29, `sim-duck` twice
 86 PASS, all EXIT 0 in the end; the LEGO goal set (4 reached, 1 refused, both sides) and the duck's
 challenges 1 and 4 on five seeds (10 of 10 on both sides) compared before and after. The operator's
-`/status` did not change in 62 reads. One open finding: six of `make test-duck`'s tests read the
-operator's installation (three robots registered) and fail on this machine, not in CI.
+`/status` did not change in 62 reads. One finding, fixed on `fix/test-hygiene`: six of the duck's
+tests (`test_challenge`, `test_world_model`, `test_guardrails`, `test_goals`, `test_camera_server`,
+`test_scene_layout`) asked the robot registry which robots exist and, run by hand, were answered by
+the operator's installation; each now names its own (`robots/duck/tests/own_installation.py`).
+Under make the Makefile's `OUTPOST_INSTALLATION` already hid it; run by hand on a copy of the
+operator's file, all six failed "which robot?".
 
 - One goal per robot (NXT, EV3, duck) given by hand from Mission Control's page, and its run opened
   in the Observatory. Not done yet.
@@ -288,8 +292,9 @@ recorded) and passed alone; not yet diagnosed.
   takes; timed, no step over 0.25 s under one CPU with 30 busy loops, 24 parallel copies with 16
   burners, or fsync pressure on the disk. Open lead, not tested: a whole-process stall from the zram
   swap (55 GB used, swappiness 150). The test now dumps every thread when a call waits 8 s, so the
-  next failure names the step. Found on the way: the test's state folder is under `/tmp`, against
-  the rule.
+  next failure names the step. Found on the way: the test's state folder was under `/tmp` when run
+  by hand, against the rule; fixed (the scratch root), and `scripts/check_test_tmp.py` (in `make
+  lint`) now fails a test that names a path under `/tmp`.
 - The live follower counted a replaced file twice (stat, then open): fixed in 99b5acca.
 - `test_recorder_sim` (NXT) failed once in `ci-fast` at load about 49 ("ticks, one epoch, and it
   comes before the first tick", 12 against 1), 2026-12-16; 3 of 3 alone at load 18. Not diagnosed.

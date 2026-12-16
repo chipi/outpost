@@ -19,7 +19,7 @@ from runfile import keys
 from runfile.mcapio import Recorder
 from observatory.shots import launch
 
-SHOTS = Path("/tmp/claude-1000/replay") if os.environ.get("REPLAY_SHOTS", "1") != "0" else None
+SHOTS = Path(tempfile.gettempdir()) / "replay" if os.environ.get("REPLAY_SHOTS", "1") != "0" else None
 KEY = "duck/apartment/native1"
 SIGNALS = [{"name": "pitch_deg", "kind": "number", "unit": "deg"}, {"name": "roll_deg", "kind": "number", "unit": "deg"},
            {"name": "pitch_rate_dps", "kind": "number", "unit": "deg/s"}, {"name": "nearest_mm", "kind": "number", "unit": "mm"},
