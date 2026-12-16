@@ -101,7 +101,8 @@ ALLOWED = {
     "outpost_mujoco": {"runfile"},
     "duck_nav": {"runfile", "robotgate", "worldmodel", "navcore"},
     # the sensor reader (ADR-0042) and the Workshop: built in parallel with B2, D and E as new code that imports nothing of the
-    # repository's (the operator, 2026-12-16); at integration the reader gains runfile and robotgate, with runfile's truth modules forbidden
+    # repository's (the operator, 2026-12-16); at integration the reader gains runfile and robotgate (decision 11), and runfile's truth modules are
+    # already forbidden to it (FORBIDDEN_MODULES). The empty set is stricter than the decision's "runfile and robotgate only", which it satisfies
     "outpost_sensor": set(),
     "outpost_workshop": set(),
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
@@ -128,6 +129,9 @@ FORBIDDEN_MODULES = {
     # Mission Control reads runs only through the Observatory's API, never the files (RFC-0024 question 5, the operator's rule of 2026-11-23):
     # nothing that opens the data folder, the index or a run's record. Its container mounts no data folder either (compose).
     "mission_control": ("runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store", "runfile.truthcopy", "runfile.signals"),
+    # the sensor reader (ADR-0042 decision 11): the truth's modules stay out of it, since `runfile` itself holds them and the allowed set alone would let
+    # them in at integration, when the reader gains `runfile`: the copy of the simulator's truth into a run, and the scene file and its converter
+    "outpost_sensor": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
 }
 
 # by importing module, each with its retiring RFC; none now (the last, Mission Control's duck adapter importing the duck's

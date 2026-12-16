@@ -222,6 +222,14 @@ for unit, nm in (("navcore", "navcore/a.py"), ("navcore.plugins", "navcore/plugi
               len(got) == 1 and "runfile.scenefile" in got[0] and "FORBIDDEN_MODULES" in got[0] and f"libs/navcore/src/{nm}" in got[0], got)
     got = run(lambda r: (project(r, "libs/navcore", "navcore", {nm.split("/", 1)[1]: "from runfile import jsonrpc\n"}), project(r, "libs/runfile", "runfile", {})))
     check(f"... and {unit} may still import the rest of runfile", got == [], got)
+# ADR-0042 decision 11: runfile holds the truth's modules, so the reader's allowed set alone would not keep them out once it gains runfile
+for mod in ("truthcopy", "scenefile", "scenemap"):
+    for form in (f"from runfile import {mod}\n", f"import runfile.{mod}\n", f"from runfile.{mod} import x\n"):
+        got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": form}), project(r, "libs/runfile", "runfile", {})))
+        check(f"outpost_sensor may not import runfile.{mod}: {form.strip()!r} fails the check, naming FORBIDDEN_MODULES",
+              any("FORBIDDEN_MODULES" in g and f"runfile.{mod}" in g and "libs/sensor/src/outpost_sensor/a.py" in g for g in got), got)
+got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import json\n"}), project(r, "libs/runfile", "runfile", {})))
+check("... and a reader that imports none of them passes", got == [], got)
 got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"a.py": "from runfile import scenefile\n"}), project(r, "libs/runfile", "runfile", {})))
 check("the runner, which holds the scene, still imports it", got == [], got)
 # RFC-0040 step S2 (3.5 condition 3): the converter that makes the scene a map is the runner's, never the core's or its plugins'
