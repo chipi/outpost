@@ -1,8 +1,8 @@
 """Run a challenge N times on its generated scenes, evaluated by truth, and report its pass rate (RFC-0008 step 1, ADR-0015).
 
-    uv run lab-challenge 1 --runs 10                       # into $OBSERVATORY_DATA (the lab data folder)
-    uv run lab-challenge 8 --runs 3 --seed 5 --miniview-data /work/robotics-lab/data
-    uv run lab-challenge 22 --runs 3 --miniview-data /work/robotics-lab/data
+    uv run outpost-runner challenge 1 --runs 10                       # into $OBSERVATORY_DATA (the lab data folder)
+    uv run outpost-runner challenge 8 --runs 3 --seed 5 --data /work/robotics-lab/data
+    uv run outpost-runner challenge 22 --runs 3 --data /work/robotics-lab/data
 
 Each run: the seed's scene written (Observatory's scene in the data folder) and sent by content to the host service, which writes the simulator's
 world file and restarts the simulator on it (~40 s: `place {robot, scene}`; the first run brings the robot up with `up {robot, environment, scene,
@@ -233,15 +233,15 @@ def refuse_unsupported(challenge: str, depth_impairment, payload) -> None:
     with an impairment stage (the LEGO robots' one-beam range sensor has none). A navigator named by --payload is on its own options."""
     name = robots.get().NAME
     if challenge in ("22", "23") and not payload and not robots.declares_map("sim"):
-        raise SystemExit(f"lab-challenge {challenge}: robot {name!r} has no live map (its profile names no localisation.source): challenge {challenge} explores, "
+        raise SystemExit(f"outpost-runner challenge {challenge}: robot {name!r} has no live map (its profile names no localisation.source): challenge {challenge} explores, "
                          f"which builds a map the robot's navigator does not have; the course is the duck's")
     if challenge in challenges_mod.FLOOR_PARENT:
         try:
             challenges_mod.floor_clearance_m()
         except RuntimeError as e:
-            raise SystemExit(f"lab-challenge {challenge}: robot {name!r}: {e}") from None
+            raise SystemExit(f"outpost-runner challenge {challenge}: robot {name!r}: {e}") from None
     if depth_impairment is not None and str(geometry_profile().get("plugins.range_sensing", "")).startswith("range1d"):
-        raise SystemExit(f"lab-challenge: robot {name!r} has a one-beam range sensor (range1d@1), which has no impairment stage: --depth-impairment is the "
+        raise SystemExit(f"outpost-runner challenge: robot {name!r} has a one-beam range sensor (range1d@1), which has no impairment stage: --depth-impairment is the "
                          f"8x8 sensor's")
 
 
@@ -250,7 +250,7 @@ def main() -> None:
     ap.add_argument("challenge", choices=sorted(CHALLENGES))
     ap.add_argument("--runs", type=int, default=10)
     ap.add_argument("--seed", type=int, default=1, help="the first seed; run i uses seed + i")
-    ap.add_argument("--miniview-data", type=Path, default=default_data())
+    ap.add_argument("--data", type=Path, default=default_data())
     ap.add_argument("--out", type=Path, default=Path("runs/challenges"), help="per run: ticks.jsonl and result.json")
     ap.add_argument("--keep-up", action="store_true", help="leave the simulator running at the end")
     hostsession.add_args(ap)
@@ -269,8 +269,8 @@ def main() -> None:
     args = ap.parse_args()
     robots.select(args.robot)
     refuse_unsupported(args.challenge, args.depth_impairment, args.payload)
-    if args.miniview_data is None:
-        raise SystemExit("no miniview data folder (--miniview-data or OBSERVATORY_DATA): every challenge run is a miniview run")
+    if args.data is None:
+        raise SystemExit("no miniview data folder (--data or OBSERVATORY_DATA): every challenge run is a miniview run")
     session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
     local_controller = controller_setting(args, ap)
     CHECKS.update(depth_impairment=args.depth_impairment, local_controller=local_controller)
@@ -279,7 +279,7 @@ def main() -> None:
     started = time.monotonic()
     try:
         for i in range(args.runs):
-            row = one(session, args.challenge, args.seed + (0 if probe else i), args.miniview_data, args.out,
+            row = one(session, args.challenge, args.seed + (0 if probe else i), args.data, args.out,
                       shlex.split(args.payload) if args.payload else None, start=args.start, goal=args.goal,
                       depth_impairment=impairment_seed(args.depth_impairment, i, probe), local_controller=local_controller,
                       recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m)

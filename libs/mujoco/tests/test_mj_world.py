@@ -1,7 +1,7 @@
 """The MuJoCo world (outpost_mujoco.mj_world, RFC-0037 step 2): its interface (pose, step, range_cm, reset, tacho_deg) over the Shooterbot's physics model.
 Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_world.py
 
-Needs the meshes `make robots-lego` builds (not committed): without them it prints SKIP and says why. Every number below is the model's
+Needs the meshes `make build-robot ROBOT=lego` builds (not committed): without them it prints SKIP and says why. Every number below is the model's
 (assumed masses, friction, motor), not the brick's."""
 
 import json
@@ -24,7 +24,7 @@ def check(name, cond, detail=""):
 
 
 if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl").is_file():
-    print("SKIP the MuJoCo world: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
+    print("SKIP the MuJoCo world: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(0)
 
 from outpost_mujoco.mj_world import MjWorld

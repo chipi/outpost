@@ -1,12 +1,12 @@
 """RFC-0014 step 2 on the real simulator, on the core path (ADR-0040 decision 7): Mission Control's API, the host service, the gate, the referee and the real
 navigator, end to end, as an operator's session.
 
-    cd apps/mission-control && uv run python tests/sim_duck.py [--only point,cancel,...]      # make sim-duck
+    cd apps/mission-control && uv run python tests/sim_duck.py [--only point,cancel,...]      # make test-core-path ROBOT=duck ENV=pollen
 
-NOT in `make test-control`: it brings Pollen's simulator up through the host service (~45 s, and again for every goal placed at the dock), moves the duck for minutes and
+NOT in `make test-mission-control`: it brings Pollen's simulator up through the host service (~45 s, and again for every goal placed at the dock), moves the duck for minutes and
 needs nobody else using it. Everything it writes goes to a folder of its own in the user's cache: the Observatory's runs, the referee's output, Mission Control's state.
 
-The processes are the ones an operator starts (corepath.Stack): `outpost-host serve` (which starts the simulator, the gate and the referee, `lab-nav-server`, with the real
+The processes are the ones an operator starts (corepath.Stack): `outpost-host serve` (which starts the simulator, the gate and the referee, `outpost-runner referee`, with the real
 navigator behind it), `observatory serve` and `mission-control serve`. This test speaks HTTP to them, and reads the simulator's truth at the address the host service gives,
 as the challenge evaluator does; the navigator has no route to it (the last section). "Clean" is the standard path's: a goal given with a start_pose at the dock is a
 restart of the simulator at the dock, a fresh map (ADR-0040 decision 3); a duck placed anywhere else is refused (`placed`)."""
@@ -103,7 +103,7 @@ def scenarios(S: Stack) -> None:
         return math.dist(a[:2], S.truth()[:2]) < 0.03
 
     def runner_json(run):
-        """lab-nav-server's record of a goal: the profile it evaluated by, and the one the navigator said it runs."""
+        """outpost-runner referee's record of a goal: the profile it evaluated by, and the one the navigator said it runs."""
         p = S.nav_folder() / run["run_key"].rsplit("/", 1)[-1] / "runner.json"
         wait_for(p.exists, 20)
         return json.loads(p.read_text()) if p.exists() else {}
@@ -119,7 +119,7 @@ def scenarios(S: Stack) -> None:
         run = start({"kind": "point", "params": {"x": 1.5, "y": 0.5}})
         check("the run starts with its Observatory run key at once and a Watch link", run["state"] == "running" and (run["run_key"] or "").startswith("duck/apartment/mc")
               and run["watch"] == S.obs + "/watch/" + run["run_key"], run)
-        check("the navigator holds the lease while it moves the robot", wait_for(lambda: robot()["lock"]["holder"] == "lab-nav-server", 60) is not None, robot()["lock"])
+        check("the navigator holds the lease while it moves the robot", wait_for(lambda: robot()["lock"]["holder"] == "outpost-runner referee", 60) is not None, robot()["lock"])
         end = finished(run["id"], 180)
         check("the real navigator reaches the point (truth within 0.5 m)", end and end["state"] == "reached" and math.dist(S.truth()[:2], (1.5, 0.5)) < 0.5,
               end and (end["state"], end["reason"], S.truth()))
@@ -170,7 +170,7 @@ def scenarios(S: Stack) -> None:
     def long_goal():
         need_clean()
         run = start({"kind": "explore", "params": {"site": True}, "budget": {"minutes": 5}})
-        wait_for(lambda: robot()["lock"]["holder"] == "lab-nav-server", PLACE_S + 60)
+        wait_for(lambda: robot()["lock"]["holder"] == "outpost-runner referee", PLACE_S + 60)
         t0 = S.truth()
         wait_for(lambda: math.dist(S.truth()[:2], t0[:2]) > 0.2, 120)       # the survey turns first; it walks after
         return run
@@ -469,7 +469,7 @@ def scenarios(S: Stack) -> None:
               and view["procedures"][0]["current"] == 1.0, view["procedures"])
         r = call("POST", "/robots/duck/calibration", {"procedure": "odometry_scale", "params": {"seconds": 5}})
         check("the start is accepted", r.get("run", {}).get("phase") == "running", r)
-        check("the navigator holds the lease while the robot walks", wait_for(lambda: robot()["lock"]["holder"] == "lab-nav-server", 20) is not None, robot()["lock"])
+        check("the navigator holds the lease while the robot walks", wait_for(lambda: robot()["lock"]["holder"] == "outpost-runner referee", 20) is not None, robot()["lock"])
         goal = start({"kind": "point", "params": {"x": 0.0, "y": 2.0}})
         check("a goal asked meanwhile is refused (busy), the walk goes on", goal["state"] == "refused" and "calibration" in (goal.get("reason") or ""), (goal["state"], goal.get("reason")))
         run = wait_for(lambda: (lambda v: v if v["phase"] != "running" else None)(call("GET", "/robots/duck/calibration")["calibration"]["run"]), 90, 1.0)
@@ -572,7 +572,7 @@ def scenarios(S: Stack) -> None:
         rec = next((p for _, kind, p in mcapio.read(S.data / "runs" / end["run_key"]) if kind == "run"), None) if end else None
         check("the Observatory run's record says the truth it was evaluated by: none, and what was not enforced",
               rec is not None and (rec.get("evaluator_truth") or {}).get("unenforced") == ["drop_clearance", "contact", "fall"], rec and rec.get("evaluator_truth"))
-        check("the referee served no camera", "camera none" in (S.entry_folder / "lab-nav-server.log").read_text())
+        check("the referee served no camera", "camera none" in (S.entry_folder / "referee.log").read_text())
         # the robot's own drop guardrail, no truth: an exploration glances at the stairwell from the dock, so a clearance of 1.0 m is broken by the rim it has seen
         # (0.2 to 0.5 m off); evaluated here by the truth: the trunk stays out of the stairwell (y over -0.7)
         clean[0] = False
@@ -602,7 +602,7 @@ def scenarios(S: Stack) -> None:
         check("the last goal's official run is the runner's copy with the truth put in: every tick paired", copy.get("ticks", 0) > 0 and copy.get("paired") == copy.get("ticks"), copy)
     key = last.get("key")
     check("that run is in the Observatory's data folder under the key goal.start answered with", bool(key) and (S.data / "runs" / key).is_dir(), key)
-    # RFC-0017 §3.8: the gate's own jsonl log (the host service starts lab-gate with --log), appended across the placements' restarts
+    # RFC-0017 §3.8: the gate's own jsonl log (the host service starts outpost-gate with --log), appended across the placements' restarts
     watch = [x for x in (S.entry_folder / "gate.jsonl").read_text().splitlines() if '"not_watched"' in x or '"someone_else_drives"' in x]
     print("the other-doors watch (the gate's log):\n" + "\n".join(watch), flush=True)
     check("the other-doors watch fired nothing on a normal run (RFC-0017 §3.8)", not any('"someone_else_drives"' in x for x in watch), watch)

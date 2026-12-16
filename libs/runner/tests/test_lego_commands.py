@@ -1,4 +1,4 @@
-"""The runner's apartment commands (lab-go, lab-explore, lab-eval) refuse a robot with no live map (the LEGO robots', dead reckoning) in one
+"""The runner's apartment commands (outpost-runner go, outpost-runner explore, outpost-runner eval) refuse a robot with no live map (the LEGO robots', dead reckoning) in one
 line naming the robot and the reason, before the host service is asked for anything; the duck passes the check. And challenges 24-31 draw
 their seeds from the robot's profile (footprint.radius_m, overhead_clear_m or height_m), not the duck's constants (rule 1). The profiles are
 the repository's; no simulator, no host service.
@@ -54,28 +54,28 @@ def run(main, argv):
 
 
 for robot in ("nxt-shooterbot", "ev3-base"):
-    out = run(explore_run.main, ["lab-explore", "--robot", "nxt-shooterbot", "--payload", "true"])
-check("lab-explore on the NXT with a navigator named by --payload is not refused for the map (that navigator's own)", out is None or "no live map" not in out, out)
-for cmd, main, extra in (("lab-go", go.main, ["1", "1"]), ("lab-explore", explore_run.main, []), ("lab-eval", evaluate.main, [])):
+    out = run(explore_run.main, ["outpost-runner explore", "--robot", "nxt-shooterbot", "--payload", "true"])
+check("outpost-runner explore on the NXT with a navigator named by --payload is not refused for the map (that navigator's own)", out is None or "no live map" not in out, out)
+for cmd, main, extra in (("outpost-runner go", go.main, ["1", "1"]), ("outpost-runner explore", explore_run.main, []), ("outpost-runner eval", evaluate.main, [])):
         out = run(main, [cmd, "--robot", robot, *extra])
         check(f"{cmd} on {robot} is refused, naming the robot, the missing map and the course to use",
-              out is not None and robot in out and "no live map" in out and "lab-challenge" in out, out)
-for cmd, main, extra in (("lab-go", go.main, ["1", "1"]), ("lab-explore", explore_run.main, []), ("lab-eval", evaluate.main, [])):
+              out is not None and robot in out and "no live map" in out and "outpost-runner challenge" in out, out)
+for cmd, main, extra in (("outpost-runner go", go.main, ["1", "1"]), ("outpost-runner explore", explore_run.main, []), ("outpost-runner eval", evaluate.main, [])):
     out = run(main, [cmd, "--robot", "duck", *extra])
     check(f"{cmd} on the duck is not refused by the robot check", out is None or "no live map" not in out, out)
 
 for robot in ("nxt-shooterbot", "ev3-base"):
     for c in ("22", "23"):
-        out = run(challenge.main, ["lab-challenge", c, "--robot", robot])
-        check(f"lab-challenge {c} on {robot} is refused: it explores and the robot has no live map", out is not None and "no live map" in out and robot in out, out)
-    out = run(challenge.main, ["lab-challenge", "29", "--robot", robot])
-    check(f"lab-challenge 29 on {robot} is refused, naming the missing profile value", out is not None and "min_passage_width_m" in out and robot in out, out)
-    out = run(challenge.main, ["lab-challenge", "1", "--robot", robot, "--depth-impairment", "1"])
-    check(f"lab-challenge 1 --depth-impairment on {robot} is refused: a one-beam sensor has no impairment stage", out is not None and "range1d" in out, out)
-out = run(challenge.main, ["lab-challenge", "29", "--robot", "duck"])
-check("lab-challenge 29 on the duck is not refused by these checks", out is None or "min_passage_width_m" not in out, out)
-out = run(challenge.main, ["lab-challenge", "22", "--robot", "duck"])
-check("lab-challenge 22 on the duck is not refused by these checks", out is None or "no live map" not in out, out)
+        out = run(challenge.main, ["outpost-runner challenge", c, "--robot", robot])
+        check(f"outpost-runner challenge {c} on {robot} is refused: it explores and the robot has no live map", out is not None and "no live map" in out and robot in out, out)
+    out = run(challenge.main, ["outpost-runner challenge", "29", "--robot", robot])
+    check(f"outpost-runner challenge 29 on {robot} is refused, naming the missing profile value", out is not None and "min_passage_width_m" in out and robot in out, out)
+    out = run(challenge.main, ["outpost-runner challenge", "1", "--robot", robot, "--depth-impairment", "1"])
+    check(f"outpost-runner challenge 1 --depth-impairment on {robot} is refused: a one-beam sensor has no impairment stage", out is not None and "range1d" in out, out)
+out = run(challenge.main, ["outpost-runner challenge", "29", "--robot", "duck"])
+check("outpost-runner challenge 29 on the duck is not refused by these checks", out is None or "min_passage_width_m" not in out, out)
+out = run(challenge.main, ["outpost-runner challenge", "22", "--robot", "duck"])
+check("outpost-runner challenge 22 on the duck is not refused by these checks", out is None or "no live map" not in out, out)
 
 radii = {}
 for robot in ROBOTS:

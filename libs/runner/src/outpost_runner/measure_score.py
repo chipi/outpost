@@ -2,8 +2,8 @@
 RFC-0002 phase 5: "the same score sheet, simulator vs real, with the commanded/measured speed gain as the first comparison"). Read-only:
 it opens finished format 2 runs and changes nothing.
 
-    lab-score-sheet --sim /work/robotics-lab/data/runs/duck/ch10-s1 --real ~/real-runs/duck/room-a      # a folder: every run in it
-    lab-score-sheet --sim DIR ... --real DIR ... --json                                                 # JSON for the profile's `measured` notes
+    outpost-runner score-sheet --sim /work/robotics-lab/data/runs/duck/ch10-s1 --real ~/real-runs/duck/room-a      # a folder: every run in it
+    outpost-runner score-sheet --sim DIR ... --real DIR ... --json                                                 # JSON for the profile's `measured` notes
 
 An arm is the runs under the paths given (a run folder holds run.mcap; a run still being written is skipped and said). What it scores, per arm:
 
@@ -15,7 +15,7 @@ An arm is the runs under the paths given (a run folder holds run.mcap; a run sti
   (the simulated arm only; a real run has none). A speed is a stretch's net displacement over its time (summed 10 Hz steps count the pose's
   sway across the walk as distance and read ~20 % fast); a one-tick jump over STEP_MAX_M is a position fix, not a step, and cuts the stretch. 1.0 is a duck that walks the speed it is asked; STATUS.md has the simulator walking about 0.13 m/s when asked 0.3.
 
-The real duck has no truth, so its gain by truth is "-" until a tape-measured walk fills it: `lab-measure-walk --tape` records one, and
+The real duck has no truth, so its gain by truth is "-" until a tape-measured walk fills it: `outpost-runner measure walk --tape` records one, and
 the odometry scale it gives is what the calibration card keeps. Not scored here: a contact (needs the scene and the truth), a fall by
 truth, and the time of a goal that never ended."""
 

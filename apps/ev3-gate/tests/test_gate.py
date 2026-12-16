@@ -1,7 +1,7 @@
 """The EV3's gate against its fake hardware (RFC-0036 section 2.2): the program runs as a subprocess with --fake on a free loopback port
 and is driven over the socket, as Mission Control will. Nothing here touches a brick or a motor.
 Covers the methods, the lease rules, the two deadmen (measured), a dropped lease-holding connection and the range stop.
-Run: make test-ev3, or python apps/ev3-gate/tests/test_gate.py (the program is found on PYTHONPATH first: tests/run_mutants.py)."""
+Run: make test-gate ROBOT=ev3-base, or python apps/ev3-gate/tests/test_gate.py (the program is found on PYTHONPATH first: tests/run_mutants.py)."""
 
 import time
 

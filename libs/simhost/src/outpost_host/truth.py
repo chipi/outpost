@@ -78,7 +78,7 @@ class Body:
 
     def touches(self) -> list | None:
         """The simulator's touches since the last call, then forgotten by it; None from a body server without the op (Pollen's
-        own: robotics-lab's patch adds it, robots/duck/sim/patches/body-server-touches.patch, scripts/host-setup)."""
+        own: robotics-lab's patch adds it, robots/duck/sim/patches/body-server-touches.patch, outpost-host setup)."""
         r = self._call({"op": "touches"})
         if "error" in r:
             if "unknown op" in r["error"]:

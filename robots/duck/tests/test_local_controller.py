@@ -596,12 +596,12 @@ try:
     except ValueError as e:
         refused = "simulator" in str(e)
     check("must fail: the payload for the real duck refuses it", refused and not (tmp / "real").exists())
-    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--listen", str(tmp / "p.sock"),
+    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--bind", str(tmp / "p.sock"),
                           "--out", str(tmp / "cli"), "--data", str(tmp / "cli-data"), "--scene", "apartment", "--name", "n", "--variant", "real",
                           "--local-controller", "learned", "--model", str(RANDOM)], capture_output=True, text=True, timeout=120)
     check("must fail: duck-payload --variant real --local-controller learned is refused at the command line, naming the simulator",
           cli.returncode == 2 and "simulator" in cli.stderr and not (tmp / "cli").exists(), (cli.returncode, cli.stderr[-200:]))
-    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--listen", str(tmp / "p.sock"),
+    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--bind", str(tmp / "p.sock"),
                           "--out", str(tmp / "cli2"), "--data", str(tmp / "cli-data"), "--scene", "apartment", "--name", "n", "--variant", "sim",
                           "--local-controller", "learned"], capture_output=True, text=True, timeout=120)
     check("must fail: --local-controller learned with no --model is refused", cli.returncode == 2 and "--model" in cli.stderr, cli.stderr[-200:])

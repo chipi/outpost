@@ -1,12 +1,13 @@
-"""Web UI to drive the NXT, watch and record its sensors, and manage programs on the brick.
+"""The NXT's gate program: Mission Control's gate socket, and optionally a web UI to drive the NXT, watch and record its sensors, and manage programs on the brick.
+Started as `outpost-gate --robot nxt-shooterbot` (outpost_brick.cli); this module is its body.
 
-    uv run nxt-web            # real brick over USB, http://127.0.0.1:8000
-    uv run nxt-web --fake     # no hardware; a simulated brick with made-up readings
-    uv run nxt-web --sim --world scenes/apartment/scene.json   # no hardware; a simulated brick driving in a world, on MuJoCo (RFC-0037, ADR-0039: needs `make nxt-sync` and the meshes of `make robots-lego`)
-    uv run nxt-web --sim --world ... --truth-port 8100   # also the simulator's truth, read-only and nothing else, on a port of its own (GET /api/sim/truth, /api/sim/geometry; ADR-0040 amendment 2)
+    outpost-gate --robot nxt-shooterbot --bind 127.0.0.1:8001 --page 127.0.0.1:8000   # real brick over USB
+    outpost-gate --robot nxt-shooterbot --bind 127.0.0.1:8001 --page 127.0.0.1:8000 --fake   # no hardware; a simulated brick with made-up readings
+    outpost-gate --robot nxt-shooterbot --env mujoco --bind 127.0.0.1:8001 --world scenes/apartment/scene.json   # a simulated brick driving in a world, on MuJoCo (RFC-0037, ADR-0039: needs `make sync-gate`)
+    ... --truth-port 8100   # also the simulator's truth, read-only and nothing else, on a port of its own (GET /api/sim/truth, /api/sim/geometry)
 
-The page's HTTP API and the gate socket (JSON-RPC 2.0 in the gate protocol, outpost_brick/gate.py; --gate-host,
---gate-port, default the HTTP port + 1) front one Controller: one lock, one deadman, one STOP. Mission Control uses the socket.
+The page's HTTP API (--page) and the gate socket (JSON-RPC 2.0 in the gate protocol, outpost_brick/gate.py; --bind) front one Controller: one lock,
+one deadman, one STOP. Mission Control uses the socket.
 """
 
 import argparse
@@ -24,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from outpost_gate import GateError, Lease, Server
+from outpost_gate.args import parse_bind
 from outpost_gate.names import load_names
 from robotgate import PROTOCOL
 from runfile import lag
@@ -166,7 +168,7 @@ class Controller:
             if program is None:
                 if deadman.PROGRAM not in {f["name"] for f in self.call(lambda r: r.list_files())}:
                     self.event("deadman start", ok=False,
-                               error=f"{deadman.PROGRAM} is not on the brick: make nxt-programs, "
+                               error=f"{deadman.PROGRAM} is not on the brick: make build-brick-programs, "
                                      "then upload apps/nxt-web/build/robotd.rxe in Programs")
                 else:
                     self.call(lambda r: r.start_program(deadman.PROGRAM))
@@ -573,49 +575,52 @@ def truth_server(host: str, port: int, get_robot) -> ThreadingHTTPServer:
     return server
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach it from a phone on the LAN")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--gate-host", default="127.0.0.1", help="where the gate socket (JSON-RPC, Mission Control's way in) listens; its own "
-                        "option, so --host 0.0.0.0 for a phone does not open it: it moves the robot")
-    parser.add_argument("--gate-port", type=int, help="the gate socket's port (default: --port + 1; 0: any free port, printed at start)")
-    parser.add_argument("--truth-port", dest="truth_listen", type=int, help="with --sim: serve the simulator's truth (GET /api/sim/truth, /api/sim/geometry, read-only, "
-                        "nothing else) on this port of its own (0: any free port, printed at start); without it there is no truth")
-    parser.add_argument("--fake", action="store_true", help="simulated brick, nothing moves")
-    parser.add_argument("--sim", action="store_true", help="simulated brick in a world (needs --world): it drives, hits walls, and its ultrasonic sees them")
-    parser.add_argument("--world", type=Path, help="the scene for --sim, e.g. scenes/apartment/scene.json")
+def add_arguments(parser: argparse.ArgumentParser) -> None:
+    """The NXT's own flags, after outpost_gate.args.add_common (`--robot`, `--env`, `--bind`, `--fake`)."""
+    parser.add_argument("--page", metavar="HOST:PORT", help="serve the NXT's page and API here (0.0.0.0 to reach it from a phone on the LAN); without it there is "
+                        "the gate socket and nothing else")
+    parser.add_argument("--truth-port", dest="truth_listen", type=int, help="with --env mujoco: serve the simulator's truth (GET /api/sim/truth, /api/sim/geometry, "
+                        "read-only, nothing else) on this port of its own, on the --bind host (0: any free port, printed at start); without it there is no truth")
+    parser.add_argument("--world", type=Path, help="the scene for --env mujoco, e.g. scenes/apartment/scene.json")
     parser.add_argument("--start", type=float, nargs=3, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0),
                         help="the simulated robot's start pose: metres, metres, degrees counter-clockwise (default 0 0 0)")
     parser.add_argument("--sim-params", type=Path, help="JSON file overriding the world's parameters (outpost_mujoco.world.WorldParams): speed, the ultrasonic's cone")
     parser.add_argument("--config", type=Path, default=config_mod.CONFIG_PATH, help="port setup file")
-    parser.add_argument("--miniview-data", type=Path, help="the lab data folder the recordings are written to as miniview runs (default: $OBSERVATORY_DATA, else miniview/ in this program's data folder)")
+    parser.add_argument("--data", type=Path, help="the lab data folder the recordings are written to as Observatory runs (default: $OBSERVATORY_DATA, else observatory/ in this program's data folder)")
     parser.add_argument("--takeover-names", type=Path, help="file of client names (one per line) that may take the control lock from its holder; empty: nobody")
     parser.add_argument("--link", choices=sorted(LINK_BACKENDS), default="auto",
                         help="auto tries USB, then Bluetooth (/dev/rfcomm*)")
-    args = parser.parse_args()
-    if args.sim and (args.fake or not args.world):
-        parser.error("--sim takes --world and is not combined with --fake")
-    if (args.world or args.sim_params) and not args.sim:
-        parser.error("--world and --sim-params only go with --sim")
-    if args.truth_listen is not None and not args.sim:
-        parser.error("--truth-port only goes with --sim: a fake or a real brick has no truth")
+
+
+def serve(args, parser: argparse.ArgumentParser) -> None:
+    """The NXT's gate program: `args` are outpost_gate.args.add_common's and add_arguments'."""
+    sim = args.env == "mujoco"
+    if sim and (args.fake or not args.world):
+        parser.error("--env mujoco takes --world and is not combined with --fake")
+    if (args.world or args.sim_params) and not sim:
+        parser.error("--world and --sim-params only go with --env mujoco")
+    if args.truth_listen is not None and not sim:
+        parser.error("--truth-port only goes with --env mujoco: a fake or a real brick has no truth")
     # bound first: a port in use stops the start before the brick is touched
-    gate_port = args.port + 1 if args.gate_port is None else args.gate_port
-    if gate_port == args.port and gate_port != 0:
-        parser.error("--gate-port is the HTTP port: give the gate socket a port of its own")
     try:
-        gate = Server(args.gate_host, gate_port)
+        gate_host, gate_port = parse_bind(args.bind)
+        page = parse_bind(args.page, "--page") if args.page else None
+    except ValueError as exc:
+        parser.error(str(exc))
+    if page is not None and page[1] == gate_port != 0:
+        parser.error("--page and --bind are the same port: give the gate socket a port of its own")
+    try:
+        gate = Server(gate_host, gate_port)
     except (OSError, ValueError) as exc:
-        parser.error(f"the gate socket cannot listen on {args.gate_host}:{gate_port}: {exc} (--gate-host, --gate-port)")
+        parser.error(f"the gate socket cannot listen on {gate_host}:{gate_port}: {exc} (--bind)")
     truth = None
     if args.truth_listen is not None:
         try:
-            truth = truth_server(args.host, args.truth_listen, lambda: controller.robot)
+            truth = truth_server(gate_host, args.truth_listen, lambda: controller.robot)
         except OSError as exc:
-            parser.error(f"the truth port cannot listen on {args.host}:{args.truth_listen}: {exc} (--truth-port)")
+            parser.error(f"the truth port cannot listen on {gate_host}:{args.truth_listen}: {exc} (--truth-port)")
     world = None
-    if args.sim:
+    if sim:
         try:
             params = WorldParams.from_dict(json.loads(args.sim_params.read_text())) if args.sim_params else None
         except ValueError as exc:
@@ -625,21 +630,21 @@ def main() -> None:
         try:
             from outpost_mujoco.mj_world import MjWorld
         except ImportError as exc:
-            parser.error(f"--sim needs MuJoCo ({exc}): run `uv sync --extra mujoco` in robots/nxt-shooterbot (make nxt-sync does)")
+            parser.error(f"--env mujoco needs MuJoCo ({exc}): run `uv sync --extra mujoco` in robots/nxt-shooterbot (make sync-gate does)")
         try:
             world = MjWorld.from_scene(args.world, params, start)
         except FileNotFoundError as exc:
             parser.error(str(exc))
 
-    controller = Controller(config_mod.load(args.config), fake=args.fake or args.sim, world=world, config_path=args.config, link=args.link, miniview_data=args.miniview_data,
+    controller = Controller(config_mod.load(args.config), fake=args.fake or sim, world=world, config_path=args.config, link=args.link, miniview_data=args.data,
                             takeover_names=load_names(args.takeover_names))
     controller.connect()
     gate.attach(Gate(controller))
     gate.serve_in_background()
     if truth is not None:
         threading.Thread(target=truth.serve_forever, name="truth", daemon=True).start()
-        print(f"sim truth: {args.host}:{truth.server_address[1]}  read-only, no lease", flush=True)
-    lag.watch("nxt-web")        # a stall of this process is said, with its time: the logs of one run are compared by it (the load stalls)
+        print(f"sim truth: {gate_host}:{truth.server_address[1]}  read-only, no lease", flush=True)
+    lag.watch("outpost-gate")        # a stall of this process is said, with its time: the logs of one run are compared by it (the load stalls)
     threading.Thread(target=controller.watchdog, daemon=True).start()
     threading.Thread(target=controller.recorder.run_forever, daemon=True).start()
 
@@ -647,13 +652,17 @@ def main() -> None:
     # dies. SIGTERM (kill, systemd, a test harness) must take the same stop-the-motors path as Ctrl-C.
     signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
 
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(controller))
+    server = ThreadingHTTPServer(page, make_handler(controller)) if page is not None else None
     robot = controller.robot
     via = f"{robot.link} ({robot.link_detail})" if robot else f"not connected: {controller.error}"
-    print(f"{'SIM robot' if args.sim else 'FAKE robot' if args.fake else 'NXT'}: http://{args.host}:{server.server_address[1]}  via {via}", flush=True)
-    print(f"gate socket: {args.gate_host}:{gate.server_address[1]}  JSON-RPC 2.0, gate protocol {PROTOCOL}", flush=True)
+    what = 'SIM robot' if sim else 'FAKE robot' if args.fake else 'NXT'
+    print(f"{what}: " + (f"http://{page[0]}:{server.server_address[1]}  via {via}" if server is not None else f"no page  via {via}"), flush=True)
+    print(f"gate socket: {gate_host}:{gate.server_address[1]}  JSON-RPC 2.0, gate protocol {PROTOCOL}", flush=True)
     try:
-        server.serve_forever()
+        if server is not None:
+            server.serve_forever()
+        else:
+            threading.Event().wait()
     except KeyboardInterrupt:
         pass
     finally:
@@ -666,7 +675,3 @@ def main() -> None:
         if controller.robot is not None:
             controller.robot.close()
         print("stopped: motors idled", flush=True)
-
-
-if __name__ == "__main__":
-    main()

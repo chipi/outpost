@@ -259,21 +259,21 @@ with tempfile.TemporaryDirectory() as tmp:
     robots = Path(tmp) / "robots"
     robots.mkdir()
     (robots / "fake-1.json").write_text(json.dumps(robot_file("fake-1")))
-    code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty"), "--require-tokens", "--port", "0")
+    code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty"), "--require-tokens", "--bind", "127.0.0.1:0")
     check("serve --require-tokens with no token made refuses to start, and says how to make one", code == 2 and "token create" in err, err)
-    code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty2"), "--require-tokens", "actions", "--port", "0")
+    code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty2"), "--require-tokens", "actions", "--bind", "127.0.0.1:0")
     check("... and so does --require-tokens actions (an action nobody could authorise)", code == 2 and "token create" in err, err)
     try:
-        code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty3"), "--require-tokens", "sometimes", "--port", "0")
+        code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty3"), "--require-tokens", "sometimes", "--bind", "127.0.0.1:0")
     except SystemExit as exc:           # argparse's own refusal
         code, err = exc.code, "invalid choice"
     check("... and a scope that is neither all nor actions is refused by the parser", code == 2 and "invalid choice" in err, err)
-    check("the scope is the flag's value, or the environment's MC_REQUIRE_TOKENS (1 and all: every call; actions: the actions)",
+    check("the scope is the flag's value, or the environment's MISSION_CONTROL_REQUIRE_TOKENS (1 and all: every call; actions: the actions)",
           [cli.token_scope(v) for v in (None, "", "0", "1", "all", "actions")] == [False, False, False, True, True, "actions"])
     check("the usual spellings of yes and no are read as such, in any case",
           [cli.token_scope(v) for v in ("true", "TRUE", "yes", "On", "false", "No", "OFF")] == [True, True, True, True, False, False, False])
-    old_env = os.environ.get("MC_REQUIRE_TOKENS")
-    os.environ["MC_REQUIRE_TOKENS"] = "ture"
+    old_env = os.environ.get("MISSION_CONTROL_REQUIRE_TOKENS")
+    os.environ["MISSION_CONTROL_REQUIRE_TOKENS"] = "ture"
     real_serve = cli.serve
 
     def would_serve(*_a, **_k):
@@ -281,15 +281,15 @@ with tempfile.TemporaryDirectory() as tmp:
 
     cli.serve = would_serve
     try:
-        code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty4"), "--port", "0")
+        code, _, err = run("serve", "--robots", str(robots), "--state", str(Path(tmp) / "empty4"), "--bind", "127.0.0.1:0")
     except RuntimeError as exc:
         code, err = "started", str(exc)
     finally:
         cli.serve = real_serve
-        os.environ.pop("MC_REQUIRE_TOKENS", None)
+        os.environ.pop("MISSION_CONTROL_REQUIRE_TOKENS", None)
         if old_env is not None:
-            os.environ["MC_REQUIRE_TOKENS"] = old_env
-    check("an unrecognised MC_REQUIRE_TOKENS refuses to start rather than turn tokens off, and names the value", code == 2 and "MC_REQUIRE_TOKENS" in err and "ture" in err, (code, err))
+            os.environ["MISSION_CONTROL_REQUIRE_TOKENS"] = old_env
+    check("an unrecognised MISSION_CONTROL_REQUIRE_TOKENS refuses to start rather than turn tokens off, and names the value", code == 2 and "MISSION_CONTROL_REQUIRE_TOKENS" in err and "ture" in err, (code, err))
 
 # --- the migration --------------------------------------------------------------------------------------------------------
 with tempfile.TemporaryDirectory() as tmp:

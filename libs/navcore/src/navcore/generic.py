@@ -1,8 +1,8 @@
 """The navigator API for a robot whose navigation is all the core's (RFC-0038 step 10, ADR-0035: one navigator for every robot): the NXT's
 and the EV3's, whose plugin set is `navcore.plugins` and whose profile names it. No robot package is installed for them: this module is
-what their registration's `navigator_api` runs, behind `lab-nav-server`.
+what their registration's `navigator_api` runs, behind `outpost-runner referee`.
 
-    python -m navcore.generic --robot CONNECTOR.sock --depth RANGE.sock --listen API.sock --data DIR --out DIR --profile FILE [--variant sim]
+    python -m navcore.generic --robot CONNECTOR.sock --depth RANGE.sock --bind API.sock --data DIR --out DIR --profile FILE [--variant sim]
 
 The server, its methods and its goal runs are navcore.server's. What a robot gives them here is read from its profile and nothing else: the
 robot's name (the profile's `id`: the first part of its runs' keys), the run's robot record (that name and the footprint), the plugin set
@@ -100,7 +100,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     for k, what in (("robot", "the robot's socket: a connector's or a gate's"), ("depth", "the range sensor's socket")):
         ap.add_argument(f"--{k}", type=Path, required=True, help=what)
-    ap.add_argument("--listen", required=True, help="a unix socket's path, or host:port (loopback: the API has no login)")
+    ap.add_argument("--bind", required=True, help="a unix socket's path, or host:port (loopback: the API has no login)")
     ap.add_argument("--client", default="nav-server", help="the name the navigator takes the lease under")
     ap.add_argument("--data", type=Path, required=True, help="where each goal run's own run is written (its runner copies it on)")
     ap.add_argument("--out", type=Path, default=Path("state/nav"), help="the navigator's own output folders, one per goal run")
@@ -111,7 +111,7 @@ def main() -> None:
     args = ap.parse_args()
     nav = NavServer({"robot": args.robot, "depth": args.depth}, args.data, args.out, args.scene, args.client, args.variant, args.profile,
                     args.depth_impairment)
-    core.serve(nav, args.listen)
+    core.serve(nav, args.bind)
 
 
 if __name__ == "__main__":

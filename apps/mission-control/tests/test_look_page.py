@@ -27,7 +27,7 @@ no palette module until then; STOP and STOP ALL are listed first and run on the 
 and layouts (through layout.js and the store), the theme; a verb that fails shows its error in the toast; no verb starts a goal, takes over, takes a lease or
 moves a robot; with the palette open nothing covers STOP, on a phone and on the desktop.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -87,7 +87,7 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "mission_control" / "web"
 FAKE = mc.robots["duck-1"].adapter.robot
 STOPS = {"stop-robot": "/robots/duck-1/stop", "stop-all": "/stop"}
 errors = []
-SHOTS_U24 = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests")) / "u24-shots"
+SHOTS_U24 = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests")) / "u24-shots"
 SHOTS_U24.mkdir(parents=True, exist_ok=True)
 
 with sync_playwright() as p:

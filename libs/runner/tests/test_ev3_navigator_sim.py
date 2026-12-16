@@ -4,8 +4,8 @@ The runner's and the referee's own checks; the goal as Mission Control sends it 
 
     cd libs/runner && uv run --frozen python tests/test_ev3_navigator_sim.py [--keep]
 
-The processes, all started here on free loopback ports and stopped by pid at the end: ev3_sim.py in the apartment and `lego-connect` in front of
-it (simhost's `reset`), `lab-nav-server` (outpost_runner.navapi) and, under it, the navigator the EV3's registration names (`python -m navcore.generic`). This process
+The processes, all started here on free loopback ports and stopped by pid at the end: ev3_sim.py in the apartment and `outpost-connect` in front of
+it (simhost's `reset`), `outpost-runner referee` (outpost_runner.navapi) and, under it, the navigator the EV3's registration names (`python -m navcore.generic`). This process
 is the client of the runner's own API (goal.start, goal.status), polled as Mission Control polls it, with a small JSON-RPC client of its own. Nothing of the duck is started or read.
 
 One run per goal, each on a freshly reset simulator: the scene mode (the robot at (0, 2.3), the goal at (1.0, 2.3) across the bedroom's wall: through the door gap),
@@ -13,7 +13,7 @@ and a prior map (a floor plan as a file of its own). The free box is refused (th
 the navigator's belief: the runner's truth log (the simulator's `/api/sim/truth`, on a port of its own) ends within the profile's evaluator.reached_m of the goal, the runner's truth guard finds no
 contact and no drop approached, and, at the end, the heading the connector took from the gyro is the truth's within 0.1 rad. Each run is read back as the
 Observatory reads it (runfile.catalog): range frames, the wheels' joints, no reject, the map record.
-Needs robots/nxt-shooterbot (make nxt-sync), libs/legoconnect and libs/navcore (make libs-sync) and the built meshes (make ldraw-fetch robots-lego); without them it says SKIP."""
+Needs robots/nxt-shooterbot (make sync-gate), libs/legoconnect and libs/navcore (make sync-libs) and the built meshes (make ldraw-fetch build-robot ROBOT=lego); without them it says SKIP."""
 
 import argparse
 import atexit
@@ -72,14 +72,14 @@ ap.add_argument("--keep", action="store_true", help="keep the working folders to
 ARGS = ap.parse_args()
 
 if not MESHES.is_file():
-    print(f"SKIP the EV3 navigator in MuJoCo: no meshes in {MESHES.parent} (make ldraw-fetch robots-lego builds them)")
+    print(f"SKIP the EV3 navigator in MuJoCo: no meshes in {MESHES.parent} (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(0)
-for exe in (NXT_PROJECT / ".venv" / "bin" / "python", REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect", REPO / "libs" / "navcore" / ".venv" / "bin" / "python"):
+for exe in (NXT_PROJECT / ".venv" / "bin" / "python", REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect", REPO / "libs" / "navcore" / ".venv" / "bin" / "python"):
     if not exe.is_file():
-        print(f"FAIL {exe} is not there: make nxt-sync libs-sync builds it")
+        print(f"FAIL {exe} is not there: make sync-gate sync-libs builds it")
         sys.exit(1)
 if not list((NXT_PROJECT / ".venv").glob("lib/python*/site-packages/mujoco")):
-    print("SKIP the EV3 navigator in MuJoCo: nxt-web's venv has no mujoco (make nxt-sync)")
+    print("SKIP the EV3 navigator in MuJoCo: nxt-web's venv has no mujoco (make sync-gate)")
     sys.exit(0)
 
 
@@ -145,7 +145,7 @@ tally: list = []
 
 
 def description_for(start: tuple) -> dict:
-    return {"host": 1, "kind": "mujoco", "robot": "ev3-t", "state": str(tmp / "sim-state"),
+    return {"host": 1, "kind": "mujoco", "robot": "ev3-base", "state": str(tmp / "sim-state"),
             "gate_program": "ev3-gate", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT), "scene": str(SCENE_FILE),
             "start": list(start), "connector": {"sprocket_diameter_m": GEOMETRY[0], "track_width_m": GEOMETRY[1]}}
 
@@ -176,7 +176,7 @@ try:
     restart(SCENE_RUN["start"])
     env = dict(os.environ, OUTPOST_INSTALLATION=str(installed))
     standin, standin_url = hostservice.serve("ev3-base", "mujoco", lambda: current["description"], place=restart)
-    runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "ev3-base", "--listen", nav_address, "--data", str(obs),
+    runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "ev3-base", "--bind", nav_address, "--data", str(obs),
                                "--out", str(tmp / "nav"), "--scene", "apartment", "--host-service", standin_url], env=env, stdout=open(tmp / "runner.log", "w"),
                               stderr=subprocess.STDOUT)
     up = None
@@ -186,7 +186,7 @@ try:
             up = rpc(nav_address, "hello", timeout=3)
         except (OSError, ValueError):
             time.sleep(0.3)
-    check("lab-nav-server is up for the EV3 (its registration names a navigator: no 501, no exit): the core's server, contract 1.12, a robot that senses no drops",
+    check("outpost-runner referee is up for the EV3 (its registration names a navigator: no 501, no exit): the core's server, contract 1.12, a robot that senses no drops",
           up and up["contract"] == "1.12" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
 
     def drive(spec: dict) -> dict:

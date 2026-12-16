@@ -1,6 +1,6 @@
-"""lab-nav-server: the runner in front of Mission Control's navigator API (RFC-0021 step 6, RFC-0022).
+"""outpost-runner referee: the runner in front of Mission Control's navigator API (RFC-0021 step 6, RFC-0022).
 
-    lab-nav-server --data /work/robotics-lab/data --out state/nav --host-service http://127.0.0.1:8050      # the sockets the host service gives for the robot
+    outpost-runner referee --data /work/robotics-lab/data --out state/nav --host-service http://127.0.0.1:8050      # the sockets the host service gives for the robot
 
 Mission Control talks to this as it talked to the navigator API (the same methods, on the same TCP address), and every
 call passes through unchanged to the navigator API (the robot's registered NAVIGATOR_API: duck.nav.server for the
@@ -65,7 +65,7 @@ from outpost_host.truth import RTF_LOW, Sampler
 
 def say(text: str) -> None:
     """One line of the referee's log, with the wall-clock time it was said at (the gate's and the sampler's lines carry theirs: a stall is found by comparing them)."""
-    print(f"{lag.stamp()} lab-nav-server: {text}", flush=True)
+    print(f"{lag.stamp()} outpost-runner referee: {text}", flush=True)
 
 
 def no_truth(wall_ns, max_gap_ns):
@@ -272,7 +272,7 @@ class NavRunner:
     host_service: HostService | None = None
     listen_port: int | None = None      # the referee's own TCP port (set by the server that answers on it): the navigator may not connect to it either
 
-    def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "lab-nav-server",
+    def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "outpost-runner referee",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
                  local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False,
                  scene_root: Path | None = None):
@@ -325,7 +325,7 @@ class NavRunner:
 
     def _command(self) -> list:
         return self._api_cmd + self._cmd_tail + \
-            ["--listen", str(self.sock), "--client", self.client, "--data", str(self.payload_data), "--out", str(self.out), "--scene", self.scene_id,
+            ["--bind", str(self.sock), "--client", self.client, "--data", str(self.payload_data), "--out", str(self.out), "--scene", self.scene_id,
              "--variant", self.variant] + \
             (["--camera", str(self.camera.path)] if self.camera else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
@@ -751,7 +751,7 @@ def listen_token(host: str, token: str | None) -> str | None:
         return None
     token = token or os.environ.get(TOKEN_ENV) or None
     if not token:
-        raise ValueError(f"lab-nav-server is to listen on {host or 'every interface'}, beyond loopback: set ${TOKEN_ENV} (each request carries it) or listen on 127.0.0.1")
+        raise ValueError(f"outpost-runner referee is to listen on {host or 'every interface'}, beyond loopback: set ${TOKEN_ENV} (each request carries it) or listen on 127.0.0.1")
     return token
 
 
@@ -779,22 +779,22 @@ def referee_host(service_url: str | None, wait_s: float = 60.0):
                 return hostsession.host_of(row, service_url)
         except Refused as exc:
             if time.monotonic() > end:
-                sys.exit(f"lab-nav-server: the host service at {service_url} gave no host for {name}: {exc}")
+                sys.exit(f"outpost-runner referee: the host service at {service_url} gave no host for {name}: {exc}")
         if time.monotonic() > end:
-            sys.exit(f"lab-nav-server: the host service at {service_url} has no running simulator for {name} after {wait_s:g} s")
+            sys.exit(f"outpost-runner referee: the host service at {service_url} has no running simulator for {name} after {wait_s:g} s")
         time.sleep(0.5)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--listen", default="127.0.0.1:8061", help="host:port (loopback by default, open; beyond loopback it needs $OUTPOST_HOST_TOKEN and each request carries it)")
-    ap.add_argument("--robot-socket", type=Path, help="the robot's socket: a gate's (default: the installation's robots.<robot>.gate, where Mission Control reads it, "
+    ap.add_argument("--bind", default="127.0.0.1:8061", help="host:port (loopback by default, open; beyond loopback it needs $OUTPOST_HOST_TOKEN and each request carries it)")
+    ap.add_argument("--gate", type=Path, help="the robot's socket: a gate's (default: the installation's robots.<robot>.gate, where Mission Control reads it, "
                     "else the simulator's gate socket from the host service)")
     ap.add_argument("--rtf-low", type=float, default=RTF_LOW, help="the real-time factor under which a run has no verdict (the anomaly rtf_low); "
                     "a test raises it to prove the check on a simulator that is not slow")
     ap.add_argument("--no-truth", action="store_true", help="run as on a real robot: read no truth from the simulator host (a simulated duck, for the runner's "
                     "no-truth path; the host service passes it for an entry whose `referee` says `truth: false`)")
-    ap.add_argument("--client", default="lab-nav-server", help="the name the navigator takes the lease under")
+    ap.add_argument("--client", default="outpost-runner referee", help="the name the navigator takes the lease under")
     ap.add_argument("--host-service", help="the host service's URL (http://127.0.0.1:8050), which restarts the simulator at a start pose for runner.place: the host "
                     "service gives it when it starts this (ADR-0040 decision 11); without it a placement fails no_host_service")
     ap.add_argument("--data", type=Path, default=default_data(),
@@ -809,21 +809,21 @@ def main() -> None:
     args = ap.parse_args()
     robots.select(args.robot)
     if args.data is None:
-        sys.exit("lab-nav-server: --data (or OBSERVATORY_DATA): where the runs are written")
-    listen, _, port = args.listen.rpartition(":")
+        sys.exit("outpost-runner referee: --data (or OBSERVATORY_DATA): where the runs are written")
+    listen, _, port = args.bind.rpartition(":")
     try:
         token = listen_token(listen or "127.0.0.1", None)         # before anything starts: a refusal leaves no navigator behind
     except ValueError as exc:
         sys.exit(str(exc))
     host = referee_host(args.host_service)
-    runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.robot_socket, args.rtf_low, args.depth_impairment,
+    runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
                        controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)
-    say(f"{args.listen}, the navigator API pid {runner.proc.pid}, robot "
+    say(f"{args.bind}, the navigator API pid {runner.proc.pid}, robot "
         f"{runner.robot_socket}, camera {runner.camera.path if runner.camera else 'none (no truth)'}, runs in {args.data}")
-    lag.watch("lab-nav-server", say=lambda line: print(line, flush=True))
+    lag.watch("outpost-runner referee", say=lambda line: print(line, flush=True))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

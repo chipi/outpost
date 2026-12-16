@@ -51,7 +51,7 @@ STAND_IN = tmp / "stand_in.py"
 STAND_IN.write_text('''
 import argparse, json, os, socketserver, time
 ap = argparse.ArgumentParser()
-ap.add_argument("--listen")
+ap.add_argument("--bind")
 a, _ = ap.parse_known_args()
 class H(socketserver.StreamRequestHandler):
     def handle(self):
@@ -72,7 +72,7 @@ class H(socketserver.StreamRequestHandler):
             self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": r}) + "\\n").encode()); self.wfile.flush()
             if m == "stop":
                 os._exit(0)
-socketserver.UnixStreamServer(a.listen, H).serve_forever()
+socketserver.UnixStreamServer(a.bind, H).serve_forever()
 ''')
 fake_robot = types.SimpleNamespace(NAME="rover", PAYLOAD=[sys.executable, str(STAND_IN)], NAVIGATOR_API=["/bin/false"], SIM=tmp / "sim", PROFILE=own)
 robots.get = lambda name=None: fake_robot
@@ -311,7 +311,7 @@ try:
           row["pass"] is None and row["contact"]["by"] == "simulator" and row["contact"]["checked"] is False, row.get("contact"))
     where["touches"] = None
 
-    # ---- lab-explore on the fake kind: its truth log and its guard get every sample from the sampler's t=0, as a challenge's do
+    # ---- outpost-runner explore on the fake kind: its truth log and its guard get every sample from the sampler's t=0, as a challenge's do
     import outpost_host.truth
     from outpost_runner import explore_run
 
@@ -335,18 +335,18 @@ try:
     RecordingSampler.seen.clear()
     calls["payload_closed"] = 0
     explore_out = tmp / "explore-out"
-    sys.argv = ["lab-explore", "--minutes", "0.1", "--out", str(explore_out), "--miniview-data", str(tmp / "explore-data"), "--no-objects",
+    sys.argv = ["outpost-runner explore", "--minutes", "0.1", "--out", str(explore_out), "--data", str(tmp / "explore-data"), "--no-objects",
                 "--payload", f"{sys.executable} {STAND_IN}"]
     try:
         explore_run.main()
     finally:
         remote.Remote, outpost_host.truth.Sampler, sys.argv, hostsession.Session = saved
     elog = [json.loads(x) for x in (explore_out / "truth.jsonl").read_text().splitlines()]
-    check("lab-explore: the truth log starts with the sampler's first sample, whatever the runner's setup takes after it",
+    check("outpost-runner explore: the truth log starts with the sampler's first sample, whatever the runner's setup takes after it",
           elog and elog[0]["wall_ns"] == RecordingSampler.seen[0].wall_ns, (elog[0]["wall_ns"] - RecordingSampler.seen[0].wall_ns) / 1e9 if elog else None)
-    check("lab-explore: ... and every sample the sampler took is in the log, in order, and the log ends with the run (no verdict, no checker after it)",
+    check("outpost-runner explore: ... and every sample the sampler took is in the log, in order, and the log ends with the run (no verdict, no checker after it)",
           [r["wall_ns"] for r in elog] == [x.wall_ns for x in RecordingSampler.seen], (len(elog), len(RecordingSampler.seen)))
-    check("lab-explore: the copy is told the truth ended at the log's last sample, before the navigator is closed",
+    check("outpost-runner explore: the copy is told the truth ended at the log's last sample, before the navigator is closed",
           Copy.ended and Copy.ended[-1] == (elog[-1]["wall_ns"], 0), (Copy.ended[-1:], elog[-1]["wall_ns"]))
 
     # ---- a host of the kind with no truth (a real robot's host file, said by the kind): nothing reads one

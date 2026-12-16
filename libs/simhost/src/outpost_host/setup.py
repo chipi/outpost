@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
 """Make this machine a host that runs our navigator on Pollen's simulator (RFC-0021 section 4). Run once on a new machine,
 safe to run again: each step skips what is already done, prints what it did, and the script stops at the first failure.
 
-    scripts/host-setup --dry-run                     # what each step would do; changes nothing
-    scripts/host-setup                               # Pollen's checkouts under ~/pollen
-    scripts/host-setup --pollen-dir /work/pollen     # or where they are (or go)
-    scripts/host-setup --installation FILE           # the installation whose `simulators.pollen` is checked (default: the operator's)
+    outpost-host setup --dry-run                     # what each step would do; changes nothing
+    outpost-host setup                               # Pollen's checkouts under ~/pollen
+    outpost-host setup --pollen-dir /work/pollen     # or where they are (or go)
+    outpost-host setup --installation FILE           # the installation whose `simulators.pollen` is checked (default: the operator's)
 
 The steps:
   1. tools: git, python3, a C toolchain, cargo, uv. A missing one is printed with the command that installs it on this
@@ -16,10 +15,10 @@ The steps:
   4. our patches to duck-sim (robots/duck/sim/patches/duck-sim-sudo-free-down.patch and -ether.patch), our patch to robotd's odometry (its scale by
      speed, robots/duck/sim/patches/robotd-odometry-scale.patch, RFC-0035), our patch to the body server (the simulator's
      touches, robots/duck/sim/patches/body-server-touches.patch: the evaluator's contact, ADR-0029) and our apartment scene in Pollen's tree.
-  5. our environments (make duck-sync observatory-sync control-sync).
+  5. our environments (make sync-robots sync-observatory sync-mission-control).
   6. the installation's `simulators.pollen` (Pollen's two checkouts and cargo_bin): checked, and when it is missing printed as the JSON to add. The installation is
      the operator's file (never written by this script), `--installation FILE` or $OUTPOST_INSTALLATION or ~/.config/outpost/installation.json; there is no host file.
-  7. scripts/host-check.
+  7. outpost-host check.
 The network is used by steps 2, 3 and 5 (clones, crates, wheels) and by the first `duck-sim up` (the walking policy).
 Standard library only."""
 
@@ -34,9 +33,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "libs" / "simhost" / "src"))
-from outpost_host.simulator import SUDO_ASK, SUDO_ETHER  # noqa: E402
+ROOT = Path(__file__).resolve().parents[4]
+from outpost_host.simulator import SUDO_ASK, SUDO_ETHER
 
 PINS = json.loads((ROOT / "robots" / "duck" / "sim" / "pollen-pins.json").read_text())
 PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "duck-sim-sudo-free-down.patch"
@@ -124,20 +122,20 @@ def tool(name: str, cargo_bin: Path) -> str | None:
     return None
 
 
-def main() -> int:
+def main(argv=None) -> int:
     global DRY
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--pollen-dir", type=Path, default=Path.home() / "pollen", help="where Pollen's two checkouts are or go")
     ap.add_argument("--installation", type=Path, help="the installation whose `simulators.pollen` is checked (default: $OUTPOST_INSTALLATION, else the operator's)")
     ap.add_argument("--dry-run", action="store_true", help="print what each step would do; change nothing")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     DRY = a.dry_run
     installation = (a.installation or Path(os.environ.get("OUTPOST_INSTALLATION") or INSTALLATION)).expanduser()
     cargo_bin = Path.home() / ".cargo" / "bin"
-    print(f"host-setup on {platform.system()} {platform.machine()}" + (" (dry run: nothing is changed)" if DRY else ""), flush=True)
+    print(f"outpost-host setup on {platform.system()} {platform.machine()}" + (" (dry run: nothing is changed)" if DRY else ""), flush=True)
 
     # 1. tools: checked, never installed
-    hc = subprocess.run([sys.executable, str(ROOT / "scripts" / "host-check")], capture_output=True, text=True)
+    hc = subprocess.run([sys.executable, "-m", "outpost_host.check"], capture_output=True, text=True)
     missing = [line for line in hc.stdout.splitlines() if line.startswith("FAIL") and " tool " in line]
     for name in ("git", "python3", "cc", "cargo", "uv"):
         p = tool(name, cargo_bin)
@@ -213,7 +211,7 @@ def main() -> int:
         run("4 ours", ["sh", paths["microduck"] / "scripts" / "seed-policies.sh", state / "policies"])
 
     # 5. our environments
-    run("5 ours", ["make", "duck-sync", "observatory-sync", "control-sync", "libs-sync"], cwd=ROOT)
+    run("5 ours", ["make", "sync-robots", "sync-observatory", "sync-mission-control", "sync-libs"], cwd=ROOT)
 
     # 6. the installation's simulators.pollen: the host service reads Pollen's checkouts there. The installation is the operator's file: checked, never written.
     cfg = pollen_settings(installation)
@@ -226,11 +224,11 @@ def main() -> int:
 
     # 7. the check
     if DRY:
-        say("7 check", f"would run: {ROOT / 'scripts' / 'host-check'} --installation {installation}")
+        say("7 check", f"would run: outpost-host check --installation {installation}")
         print("HOST-SETUP DRY RUN (nothing was changed)", flush=True)
         return 0
-    code = subprocess.run([sys.executable, str(ROOT / "scripts" / "host-check"), "--installation", str(installation)]).returncode
-    print("HOST-SETUP " + ("PASS" if code == 0 else "FAIL (host-check, above)"), flush=True)
+    code = subprocess.run([sys.executable, "-m", "outpost_host.check", "--installation", str(installation)]).returncode
+    print("HOST-SETUP " + ("PASS" if code == 0 else "FAIL (outpost-host check, above)"), flush=True)
     return code
 
 

@@ -31,9 +31,9 @@ def default_miniview_data() -> Path:
 
 
 def data_owner() -> tuple | None:
-    """$NXT_DATA_OWNER as (uid, gid): who the runs written into the lab's data folder belong to. The image runs as root (the
+    """$OUTPOST_DATA_OWNER as (uid, gid): who the runs written into the lab's data folder belong to. The image runs as root (the
     brick's device nodes need it), so without it a host bind mount fills with root's files (ADR-0013)."""
-    v = os.environ.get("NXT_DATA_OWNER", "").strip()
+    v = os.environ.get("OUTPOST_DATA_OWNER", "").strip()
     if not v:
         return None
     uid, _, gid = v.partition(":")
@@ -219,7 +219,7 @@ class Recorder:
         self._hand_over()
 
     def _hand_over(self) -> None:
-        """The run's folder and files to $NXT_DATA_OWNER; a failure is the run's error, never the recording's."""
+        """The run's folder and files to $OUTPOST_DATA_OWNER; a failure is the run's error, never the recording's."""
         try:
             hand_over(self.miniview_data, keys.run_dir(self.miniview_data, self._run["key"]), data_owner())
         except (OSError, ValueError) as exc:

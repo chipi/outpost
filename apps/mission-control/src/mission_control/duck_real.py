@@ -1,23 +1,23 @@
-"""The real duck (RFC-0014 step 8, phase 5 item 4b unit B6): the simulated duck's adapter over the sockets `lab-link` forwards from the robot.
+"""The real duck (RFC-0014 step 8, phase 5 item 4b unit B6): the simulated duck's adapter over the sockets `outpost-runner link` forwards from the robot.
 
-Nothing about the way to the robot changes: every command passes the gate (lab-gate on this machine, upstream the forwarded robotd
-socket), the navigator API is lab-nav-server run from a host file with `truth_port: null`, the state is the gate's subscription. What
+Nothing about the way to the robot changes: every command passes the gate (outpost-gate on this machine, upstream the forwarded robotd
+socket), the navigator API is outpost-runner referee run from a host file with `truth_port: null`, the state is the gate's subscription. What
 differs is that the robot is a long way away and can go away:
 
 - **The link can be down, and Mission Control starts without it.** The ssh window of the robot's face button lasts 30 minutes
   (RFC-0002 §3.3), and the gate exits when its upstream closes. So the adapter asks the four sockets (the same read-only questions as
-  `lab-link check`) in the background, and while any is dead the robot is offline and says which and why: the reason an offline robot's
+  `outpost-runner link check`) in the background, and while any is dead the robot is offline and says which and why: the reason an offline robot's
   page shows, never an error that stops Mission Control. The gate's socket may be missing at start: the connection of Mission Control's
   own is made when the gate is there (`RealGate`).
 - **A run on it is refused unless the robot file allows it** (`allow_real_runs`, robots.RobotConfig.real_run_refusal; core and calibration
   ask it). The adapter does not ask: a robot file whose adapter is another type but whose variant is real is held to the same rule.
 - **It never reads the simulator's addresses.** The installation's entry for the robot is used only when it names the variant real; the
-  defaults are the real folder's (`~/.cache/duck-real`, `lab-link`'s) and a navigator port of its own (8062), so a gate or a navigator of
+  defaults are the real folder's (`~/.cache/duck-real`, `outpost-runner link`'s) and a navigator port of its own (8062), so a gate or a navigator of
   the simulator cannot answer for the real duck. A robot file that finds the installation running the duck as the simulator is refused.
 - It needs no truth: the odometry scale is the profile's (the real variant's), the map is mapd's through the navigator API, and a
   calibration reference is the operator's tape.
 
-The question the link check asks is lab-link's, one function in `runfile.linkcheck` that both use."""
+The question the link check asks is outpost-runner link's, one function in `runfile.linkcheck` that both use."""
 
 import threading
 import time
@@ -28,9 +28,9 @@ from runfile.linkcheck import CHECK_TIMEOUT_S as LINK_TIMEOUT_S, check_socket as
 
 from .duck import DuckAdapter, RemoteGate
 
-LINK_DIR = "~/.cache/duck-real"     # lab-link's default folder: apart from the simulator's, so one never answers for the other
-NAVIGATOR = "127.0.0.1:8062"        # the simulator's navigator is 8061 (lab-nav-server's default)
-LINK_EVERY_S = 5.0                  # between the checks: lab-link asks robotd every 2 s already, and a second asker is a cost on the robot
+LINK_DIR = "~/.cache/duck-real"     # outpost-runner link's default folder: apart from the simulator's, so one never answers for the other
+NAVIGATOR = "127.0.0.1:8062"        # the simulator's navigator is 8061 (outpost-runner referee's default)
+LINK_EVERY_S = 5.0                  # between the checks: outpost-runner link asks robotd every 2 s already, and a second asker is a cost on the robot
 RECIPE = "docs/wip/REAL-DUCK-LINK.md"
 
 # (name, file under the link folder, the read-only question). The names, files and questions are outpost_runner.link.duck_forwards'
@@ -60,7 +60,7 @@ class LinkWatch:
             time.sleep(self.every_s)
 
     def failures(self) -> list:
-        """What is wrong with the link, one line each; empty when every socket answered lately (lab-link check: PASS)."""
+        """What is wrong with the link, one line each; empty when every socket answered lately (outpost-runner link check: PASS)."""
         with self._lock:
             if self._thread is None:
                 self._thread = threading.Thread(target=self._run, daemon=True, name="duck-real-link-watch")
@@ -94,7 +94,7 @@ class RealGate(RemoteGate):
 class RealDuckAdapter(DuckAdapter):
     """Robot file: {"id": "duck-real", "robot": "duck", "adapter": {"type": "duck-real", "allow_real_runs": false}}: a pointer to the robot's
     profile, its variant the installation's (`robots.duck.variant`) else real. Addresses, each the adapter block's when it names one: `gate_socket`
-    (else `<link_dir>/<robot>-gate.sock`), `navigator` (else 127.0.0.1:8062), `link_dir` (else ~/.cache/duck-real: where `lab-link` puts
+    (else `<link_dir>/<robot>-gate.sock`), `navigator` (else 127.0.0.1:8062), `link_dir` (else ~/.cache/duck-real: where `outpost-runner link` puts
     `<robot>.sock`, `<robot>-tof.sock` and `<robot>-map.sock`), `observatory`. The installation's `robots.<robot>.gate` and `.navigator` are
     read only when that entry's variant is real. `allow_real_runs` (default false) is the rule of robots.RobotConfig.real_run_refusal."""
 
@@ -126,5 +126,5 @@ class RealDuckAdapter(DuckAdapter):
     def state(self) -> dict:
         down = self.watch.failures()
         if down:
-            raise ConnectionError(f"the real duck's link is down (lab-link check: FAIL): {'; '.join(down)}. Bring it up as in {RECIPE}")
+            raise ConnectionError(f"the real duck's link is down (outpost-runner link check: FAIL): {'; '.join(down)}. Bring it up as in {RECIPE}")
         return super().state()

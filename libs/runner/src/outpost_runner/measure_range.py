@@ -2,9 +2,9 @@
 K34, RANGE.md, REAL-DUCK.md section 2.) mapd assumes axial, the simulator is radial, the real VL53L5CX is not known. Read-only: it
 asks the depth socket for frames (`tof.stream`) and sends nothing else; it never moves the robot or its head.
 
-    lab-measure-range --socket ~/.cache/duck-real/duck-tof.sock --tape-m 0.5       # the real duck, through lab-link's forward
-    lab-measure-range                                                                # the simulator's depth socket (from the host service)
-    lab-measure-range --frames-file frames.json                                      # frames saved by robots/duck/sim/probes/tof_rows.py
+    outpost-runner measure range --socket ~/.cache/duck-real/duck-tof.sock --tape-m 0.5       # the real duck, through outpost-runner link's forward
+    outpost-runner measure range                                                                # the simulator's depth socket (from the host service)
+    outpost-runner measure range --frames-file frames.json                                      # frames saved by robots/duck/sim/probes/tof_rows.py
 
 The setup: the duck standing still, its head held where it will walk, and a FLAT, VERTICAL, matt board or wall square to the duck, big
 enough to fill the zones you give with --rows and --cols (the sensor looks about 3 degrees down and is 45 degrees square: at 0.5 m the
@@ -192,7 +192,7 @@ def read_frames(path: Path, n: int, timeout_s: float = 30.0) -> list:
     try:
         while len(frames) < n:
             if time.monotonic() > end:
-                raise SystemExit(f"{len(frames)} of {n} frames in {timeout_s:.0f} s from {path}: is the link up (lab-link check)?")
+                raise SystemExit(f"{len(frames)} of {n} frames in {timeout_s:.0f} s from {path}: is the link up (outpost-runner link check)?")
             line = f.readline()
             if not line:
                 raise SystemExit(f"{path} closed after {len(frames)} frames")

@@ -1,5 +1,5 @@
 """Ev3devHardware against a folder laid out as ev3dev's sysfs (docs.ev3dev.org "Motors" and "Sensors"): the ports it finds the motors by, and the tacho's
-position and speed it reports. Not a brick: the file names are from the documentation. Run: make test-ev3"""
+position and speed it reports. Not a brick: the file names are from the documentation. Run: make test-gate ROBOT=ev3-base"""
 
 import tempfile
 from pathlib import Path

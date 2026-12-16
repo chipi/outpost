@@ -2,7 +2,7 @@
 Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_ev3_base.py
 EV3_BASE_DIR=<copy of robots/ev3-base> runs the same checks on a copy (the mutation runs); PYTHONPATH may point at a copy of outpost_mujoco.
 
-Needs the meshes `make robots-lego` builds (not committed): without them it prints SKIP and says why. Every number below is the model's
+Needs the meshes `make build-robot ROBOT=lego` builds (not committed): without them it prints SKIP and says why. Every number below is the model's
 assumption, not the brick's: the motor's no-load speed (17.8 rad/s = 170 rpm, from memory of LEGO's spec, not a source read), the 0.85 kg,
 the 56 mm tyre (read off the PDF by eye), the friction. What the tests pin is that the model does what its own numbers say, and that those
 numbers come from the LDraw placement and not from a constant typed twice. The EV3 itself runs behind apps/ev3-gate: this is the world
@@ -28,7 +28,7 @@ def check(name, cond, detail=None):
 
 
 if not (BASE / "meshes" / "chassis_collision.stl").is_file():
-    print(f"SKIP the EV3 base in MuJoCo: no meshes in {BASE}/meshes (make ldraw-fetch robots-lego builds them)")
+    print(f"SKIP the EV3 base in MuJoCo: no meshes in {BASE}/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(0)
 
 import mujoco
@@ -255,7 +255,7 @@ else:
 
     with tempfile.TemporaryDirectory() as tmp:
         from_ldraw.build(BASE, from_ldraw.Library(library), out=Path(tmp))
-        check("robot.xml is what robots/ldraw/from_ldraw.py writes from kinematics.json and base.ldr (regenerate with make robots-lego)",
+        check("robot.xml is what robots/ldraw/from_ldraw.py writes from kinematics.json and base.ldr (regenerate with make build-robot ROBOT=lego)",
               (Path(tmp) / "robot.xml").read_text() == XML.read_text())
         check("and robot.urdf too", (Path(tmp) / "robot.urdf").read_text() == (BASE / "robot.urdf").read_text())
 

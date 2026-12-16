@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 # The platform's libraries are path sources (RFC-0018); a robot's package is never a dependency: robots are found by name
-# (the entry-point group robotics_lab.robots, outpost_runner.robots).
+# (the entry-point group outpost.robots, outpost_runner.robots).
 [tool.uv.sources]
 robotgate = { path = "../gate", editable = true }
 runfile = { path = "../runfile", editable = true }
@@ -19,19 +19,8 @@ outpost-host = { path = "../simhost", editable = true }
 worldmodel = { path = "../worldmodel", editable = true }
 
 [project.scripts]
-lab-challenge = "outpost_runner.challenge:main"
-lab-eval = "outpost_runner.evaluate:main"
-lab-explore = "outpost_runner.explore_run:main"
-lab-go = "outpost_runner.go:main"
-lab-nav-server = "outpost_runner.navapi:main"
-lab-gate = "outpost_runner.gate:main"
-lab-link = "outpost_runner.link:main"
-lab-measure-cpu = "outpost_runner.measure_cpu:main"
-lab-measure-range = "outpost_runner.measure_range:main"
-lab-measure-walk = "outpost_runner.measure_walk:main"
-lab-score-sheet = "outpost_runner.measure_score:main"
-lab-rooms = "outpost_runner.rooms:main"
-lab-scenarios = "outpost_runner.scenarios:main"
+outpost-runner = "outpost_runner.main:main"
+outpost-gate = "outpost_runner.gate:main"
 
 [build-system]
 requires = ["hatchling"]

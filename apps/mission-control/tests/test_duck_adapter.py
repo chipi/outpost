@@ -397,7 +397,7 @@ for name in ("ConnectionRefusedError", "ConnectionResetError", "BrokenPipeError"
     exc = map_raises(f"{name}: [Errno 111] Connection refused")
     check(f"the navigator's {name} on `map` is link loss (an OSError), not an adapter bug", isinstance(exc, OSError), repr(exc))
 exc = map_raises("RpcError: map: {'code': -32603, 'message': 'ConnectionRefusedError: [Errno 111] Connection refused'}")
-check("lab-nav-server's own words around a simulator reset (its client's RpcError, the refusal inside) are link loss too",
+check("outpost-runner referee's own words around a simulator reset (its client's RpcError, the refusal inside) are link loss too",
       isinstance(exc, OSError), repr(exc))
 exc = map_raises("no map yet")
 check("any other error of the navigator on `map` stays what it was (a RuntimeError)", type(exc) is RuntimeError and "no map yet" in str(exc), repr(exc))

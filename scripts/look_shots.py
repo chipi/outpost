@@ -61,12 +61,12 @@ NOT_COVERED = [
     "control-alarm: not staged, but not a robot fault either: the fake's battery is run down under the server's low_battery rule, so the alarm is the real rule's",
     "control-nxt-*: the registered NXT (robots/nxt-shooterbot, a pointer robot file made in code) in the SIM variant only, behind nxt-web --sim in the apartment; the real variant "
     "(nxt-web --fake, its colour sensor and robotd-lite part) is not shot; the NXT runs in a second Mission Control of its own (so the duck views keep their robot list), at its root, not behind the Observatory's /control/; "
-    "no drive, no STOP, no obstacle stop; skipped with a SKIP line when the NXT meshes (`make robots-lego`) or nxt-web's venv (`make nxt-sync`) are missing",
+    "no drive, no STOP, no obstacle stop; skipped with a SKIP line when the NXT meshes (`make build-robot ROBOT=lego`) or nxt-web's venv (`make sync-gate`) are missing",
     "control-objects, control-objectgoal: the objects are merged into the site by the sites store as a run's survey would (no survey is run); the name is typed in the page",
 ]
 STAGED_VIEWS = ("real", "realpage", "objects", "objectgoal", "cancelling-staged", "stopfail-staged", "alarm")
 NXT_VIEWS = ("nxt-overview", "nxt-robot", "nxt-body", "nxt-modules")
-NXT_WEB = Path(os.environ.get("NXT_WEB", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
+GATE = Path(os.environ.get("OUTPOST_GATE", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "outpost-gate"))
 SHOTS_SITE = "Shots flat"                        # the site the staged views pick; take_all makes it when it takes the views (the guides make their own)
 
 
@@ -567,7 +567,7 @@ def start_maps_control(tmp: Path):
         port = sk.getsockname()[1]
     env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT")}
     env["OUTPOST_INSTALLATION"] = str(folder / "installation.json")      # a scratch installation: never this machine's, which would name its telemetry
-    proc = subprocess.Popen(["uv", "run", "--frozen", "mission-control", "serve", "--robots", str(folder / "robots"), "--state", str(folder / "state"), "--port", str(port)],
+    proc = subprocess.Popen(["uv", "run", "--frozen", "mission-control", "serve", "--robots", str(folder / "robots"), "--state", str(folder / "state"), "--bind", f"127.0.0.1:{port}"],
                             cwd=REPO / "apps" / "mission-control", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
     for _ in range(300):
@@ -576,7 +576,7 @@ def start_maps_control(tmp: Path):
             break
         except Exception:
             if proc.poll() is not None:
-                raise SystemExit("the floor plan Mission Control did not start (`make control-sync`?)")
+                raise SystemExit("the floor plan Mission Control did not start (`make sync-mission-control`?)")
             threading.Event().wait(0.2)
     mc_call(base, "POST", "/sites", {"name": "Test flat", "kind": "apartment"})
     mc_call(base, "PUT", "/robots/fake-1/site", {"site": "test-flat"})
@@ -730,11 +730,11 @@ def take_all(out: Path, only: str | None, skip_light_wide_flat: bool, html_index
         nxt_folder = REPO / "robots" / "nxt-shooterbot"
         nxt_desc = description.describe_folder(nxt_folder, "nxt-1") if (nxt_folder / "robot.urdf").is_file() and any((nxt_folder / "meshes").glob("*.stl")) else None
         if nxt_desc is None or nxt_desc["meshes_missing"]:
-            print(f"SKIP the NXT views: no built NXT meshes in {nxt_folder / 'meshes'} (`make robots-lego`)", flush=True)
-            skipped.append("control-nxt-*: the NXT meshes are not built (robots/nxt-shooterbot/meshes; `make robots-lego`)")
-        elif not NXT_WEB.exists():
-            print(f"SKIP the NXT views: {NXT_WEB} is missing (`make nxt-sync`)", flush=True)
-            skipped.append("control-nxt-*: nxt-web is not installed (`make nxt-sync`)")
+            print(f"SKIP the NXT views: no built NXT meshes in {nxt_folder / 'meshes'} (`make build-robot ROBOT=lego`)", flush=True)
+            skipped.append("control-nxt-*: the NXT meshes are not built (robots/nxt-shooterbot/meshes; `make build-robot ROBOT=lego`)")
+        elif not GATE.exists():
+            print(f"SKIP the NXT views: {GATE} is missing (`make sync-gate`)", flush=True)
+            skipped.append("control-nxt-*: nxt-web is not installed (`make sync-gate`)")
         else:
             ports = []
             for _ in range(2):
@@ -743,9 +743,9 @@ def take_all(out: Path, only: str | None, skip_light_wide_flat: bool, html_index
                     ports.append(sk.getsockname()[1])
             nxt_dir = tmp / "nxt"
             nxt_dir.mkdir()
-            nxt_procs.append(subprocess.Popen([str(NXT_WEB), "--sim", "--world", str(REPO / "scenes" / "apartment" / "scene.json"), "--start", "0", "2", "90", "--host", "127.0.0.1",
-                                               "--port", str(ports[0]), "--gate-port", str(ports[1]), "--config", str(nxt_dir / "config.json")],
-                                              env=dict(os.environ, NXT_LAB_DATA=str(nxt_dir), OBSERVATORY_DATA=str(nxt_dir / "obs")),
+            nxt_procs.append(subprocess.Popen([str(GATE), "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(REPO / "scenes" / "apartment" / "scene.json"), "--start", "0", "2", "90",
+                                               "--page", f"127.0.0.1:{ports[0]}", "--bind", f"127.0.0.1:{ports[1]}", "--config", str(nxt_dir / "config.json")],
+                                              env=dict(os.environ, OUTPOST_GATE_DATA=str(nxt_dir), OBSERVATORY_DATA=str(nxt_dir / "obs")),
                                               stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT))
             installation_file(inst, {"duck": {"variant": "sim"}, "nxt-shooterbot": {"registration": str(nxt_folder / "registration.json"), "variant": "sim", "placement": "workstation",
                                                                                   "connections": {"nxt-web": f"http://127.0.0.1:{ports[0]}", "nxt-gate": f"127.0.0.1:{ports[1]}"}}},

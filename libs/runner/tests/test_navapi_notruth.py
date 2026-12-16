@@ -1,4 +1,4 @@
-"""lab-nav-server on a host with and without the truth (phase 5, "Before step 6"): the host file's `truth_port: null` is the one signal.
+"""outpost-runner referee on a host with and without the truth (phase 5, "Before step 6"): the host file's `truth_port: null` is the one signal.
 With truth: the camera server, `--camera`, a sampler, a TruthLog, a TruthGuard and the truth_connections check per goal. Without: none
 of them, the official copy made unpaired. A stand-in robot, host and navigator process: nothing starts.
 Run: cd libs/runner && uv run python tests/test_navapi_notruth.py"""

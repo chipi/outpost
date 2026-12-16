@@ -10,7 +10,7 @@ lease before it does anything. The simulator is the shared one and needs no one 
   b. the first navigator is killed (SIGKILL): the robot stops and is free at once;
   c. a client frozen (SIGSTOP) past its lease, then resumed, is refused: the robot was stopped and freed while it slept.
 
-Not in `make test-duck`: it needs the simulator and moves it. Prints PASS/FAIL per check and exits 1 on any FAIL."""
+Not in `make test-robot ROBOT=duck`: it needs the simulator and moves it. Prints PASS/FAIL per check and exits 1 on any FAIL."""
 
 import json
 import math

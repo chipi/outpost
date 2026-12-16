@@ -1,8 +1,8 @@
 """SimRobot on the MuJoCo world (RFC-0037 step 3, ADR-0039): the SimRobot tests the 2D world once had, on the physics world that is now the only one.
-Run: make test-unit, or robots/nxt-shooterbot/.venv/bin/python robots/nxt-shooterbot/tests/test_sim_mujoco.py from the repo.
+Run: make test-gate, or robots/nxt-shooterbot/.venv/bin/python robots/nxt-shooterbot/tests/test_sim_mujoco.py from the repo.
 
 Same injected clock as test_sim.py, so a 10 s drive takes a fraction of a second of wall time; the one server test runs in real time.
-Needs the meshes `make robots-lego` builds (not committed): without them it prints SKIP and says why. The numbers are the physics
+Needs the meshes `make build-robot ROBOT=lego` builds (not committed): without them it prints SKIP and says why. The numbers are the physics
 model's assumptions, not the brick's."""
 
 import json
@@ -32,7 +32,7 @@ def check(name, cond, detail=""):
 
 
 if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl").is_file():
-    print("SKIP SimRobot on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
+    print("SKIP SimRobot on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(0)
 
 from outpost_brick.config import Config
@@ -174,9 +174,9 @@ def http(base, path, body=None):
         return exc.code, json.loads(exc.read())
 
 
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 tmp = Path(tempfile.mkdtemp())
-env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
+env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
 for name in ("turn_rad_s", "turn_slip", "track_geometry"):
     try:
         WorldParams.from_dict({name: 1.0})
@@ -186,11 +186,11 @@ for name in ("turn_rad_s", "turn_slip", "track_geometry"):
     check(f"WorldParams refuses {name}, naming it as removed with the kinematic engine (ADR-0039)", name in said and "removed" in said and "kinematic" in said, said)
 check("the kinematic world is gone: outpost_mujoco.world has WorldParams, Box, load_scene and no World", not hasattr(world_module, "World") and not hasattr(world_module, "ray_box_distance")
       and not hasattr(WorldParams(), "turn_slip"))
-bad = subprocess.run([NXT_WEB, "--engine", "mujoco", "--fake"], capture_output=True, text=True, env=env)
+bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--bind", "127.0.0.1:0", "--engine", "mujoco", "--fake"], capture_output=True, text=True, env=env)
 check("--engine is not an option any more (MuJoCo is the only engine)", bad.returncode == 2 and "unrecognized arguments: --engine" in bad.stderr, bad.stderr[-160:])
 (tmp / "params.json").write_text(json.dumps({"turn_slip": 0.9}))
 try:
-    bad = subprocess.run([NXT_WEB, "--sim", "--world", str(APARTMENT), "--sim-params", str(tmp / "params.json"), "--port", "9184", "--gate-port", "0"],
+    bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--sim-params", str(tmp / "params.json"), "--page", "127.0.0.1:9184", "--bind", "127.0.0.1:0"],
                          capture_output=True, text=True, env=env, timeout=30)
     check("--sim-params naming turn_slip is refused with the reason, before the world is built",
           bad.returncode == 2 and "turn_slip" in bad.stderr and "removed" in bad.stderr and "kinematic" in bad.stderr, bad.stderr[-200:])
@@ -199,8 +199,8 @@ except subprocess.TimeoutExpired:
 
 (tmp / "config.json").write_text(json.dumps(Config().to_dict()))
 port, truth_port = 9181, 9185
-proc = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2", "90", "--port", str(port),
-                         "--truth-port", str(truth_port), "--gate-port", "0", "--config", str(tmp / "config.json")],
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}",
+                         "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     print("server:", proc.stdout.readline().strip())

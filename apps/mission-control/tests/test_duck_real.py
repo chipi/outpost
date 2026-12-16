@@ -1,8 +1,8 @@
 """The real duck's adapter (phase 5 item 4b unit B6) against stand-ins for everything behind it: a robotd, a tofd and a mapd on Unix sockets in
-a folder of the test's own (the folder lab-link forwards into, on the real duck), the real gate proxy (outpost_runner.gate) in front of the
+a folder of the test's own (the folder outpost-runner link forwards into, on the real duck), the real gate proxy (outpost_runner.gate) in front of the
 robotd, and a navigator API. No ssh, no simulator, no robot. What is tested: the robot offline with the link's reason (never an error) while
 sockets are missing, online when they answer, offline again when one drops and when the gate goes, with STOP still reaching the robot;
-the link check (runfile.linkcheck, one function for lab-link and Mission Control) on the same dead ends; a real run refused unless the robot file
+the link check (runfile.linkcheck, one function for outpost-runner link and Mission Control) on the same dead ends; a real run refused unless the robot file
 says allow_real_runs, a goal and a calibration both, the navigator never asked; simulator-first still on top of it; and that the
 addresses are the real duck's and never the simulator's.
 Run: cd apps/mission-control && uv run python tests/test_duck_real.py"""
@@ -164,7 +164,7 @@ atexit.register(shutil.rmtree, tmp, True)
 BARE = installation_file(tmp / "bare-installation.json")
 os.environ[installation.ENV] = str(BARE)
 
-# --- the link check says what lab-link says ---------------------------------------------------------------------------------------------
+# --- the link check says what outpost-runner link says ---------------------------------------------------------------------------------------------
 par = tmp / "parity"
 par.mkdir()
 cases = {}
@@ -206,7 +206,7 @@ check("the answering one is alive and each dead end is dead", [linkcheck.check_s
 check("the gate's dead ends say gate, not ssh (a gate is a process here)",
       "the gate is not running" in linkcheck.check_socket(cases["missing"], "gate.who", gate=True)[1]
       and "ssh" not in linkcheck.check_socket(cases["stale"], "gate.who", gate=True)[1])
-check("the probes are lab-link's own (libs/runner/tests/test_link.py holds the same three): the names, the files and the questions of the duck's three forwards",
+check("the probes are outpost-runner link's own (libs/runner/tests/test_link.py holds the same three): the names, the files and the questions of the duck's three forwards",
       [(n, f.format(robot="duck"), m) for n, f, m in duck_real.FORWARDS]
       == [("robot", "duck.sock", "robot.health"), ("depth", "duck-tof.sock", "tof.stream"), ("map", "duck-map.sock", "map.status")])
 for d in (hang, silent, talks, garbage):
@@ -232,7 +232,7 @@ a = adapter_with({"duck": {**sim_entry["duck"], "variant": "real"}})
 check("an installation entry that says its variant is real is read: its gate and navigator",
       a.gate_socket == tmp / "SIM-gate.sock" and a.nav_address == "127.0.0.1:8061", (a.gate_socket, a.nav_address))
 a = adapter_with(sim_entry, {"gate_socket": str(tmp / "mine.sock"), "navigator": "10.0.0.2:9000", "link_dir": str(tmp / "elsewhere")})
-check("the robot file's adapter block names its own: gate, navigator and the folder lab-link forwards into",
+check("the robot file's adapter block names its own: gate, navigator and the folder outpost-runner link forwards into",
       a.gate_socket == tmp / "mine.sock" and a.nav_address == "10.0.0.2:9000" and a.link_dir == tmp / "elsewhere"
       and [p[1] for p in a.watch.probes][:3] == [tmp / "elsewhere" / n for n in ("duck.sock", "duck-tof.sock", "duck-map.sock")], a.watch.probes)
 try:
@@ -282,7 +282,7 @@ def run_of(rid):
 
 why = wait_for(lambda: robot().get("offline_reason"), 10)
 check("Mission Control started with no socket at all, and the robot is offline with the link's reason",
-      robot()["online"] is False and why and "link is down" in why and "lab-link check: FAIL" in why, why)
+      robot()["online"] is False and why and "link is down" in why and "outpost-runner link check: FAIL" in why, why)
 check("the reason names every socket and what is wrong with it, and where the recipe is",
       all(f"{n}: no socket file" in why for n in ("robot", "depth", "map", "gate")) and "REAL-DUCK-LINK.md" in why, why)
 check("it is not an error: no `error` event on the bus for the robot (the loop caught nothing)",

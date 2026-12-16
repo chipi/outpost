@@ -4,7 +4,7 @@ serves the navigator what it speaks to robotd and to a gate, on a Unix socket: `
 
 Each client of the socket gets its own connection to the gate, under the client's own name, so the lease is the client's: the gate
 grants it to the navigator at `gate.acquire`, renews it at each `robot.move`, and ends it, with a stop, when the navigator's
-connection closes. The connector holds nothing for the navigator and sends nothing on its own: like lab-gate it never resends a
+connection closes. The connector holds nothing for the navigator and sends nothing on its own: like outpost-gate it never resends a
 command and never holds the last one, so a navigator that goes quiet is stopped by the gate's own deadman. The one connection of
 its own reads the gate's state; it takes no lease.
 
@@ -24,7 +24,7 @@ from runfile import jsonrpc
 from .settings import Settings, to_tracks
 from .state import NoTachos, StateBuilder, range_frame
 
-NAME = "lego-connector"
+NAME = "outpost-connector"
 POLL_HZ = 20.0
 RECONNECT_S = 0.5
 CALL_TIMEOUT_S = 5.0
@@ -93,7 +93,7 @@ class Hub:
         self.seq, self.latest, self.error = 0, None, None
         self.range_frame = None          # the newest range frame, published with the state of the same seq; None: no ranger on the gate
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="lego-connector-state", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="outpost-connector-state", daemon=True)
 
     def start(self) -> "Hub":
         self._thread.start()
@@ -343,7 +343,7 @@ class RangeServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 def serve_range(path: Path, hub: Hub) -> RangeServer:
     """The depth socket on the hub `serve` returned, its loop on a daemon thread; `shutdown()` and `server_close()` end it."""
     server = RangeServer(path, hub)
-    threading.Thread(target=server.serve_forever, name="lego-connector-range", daemon=True).start()
+    threading.Thread(target=server.serve_forever, name="outpost-connector-range", daemon=True).start()
     return server
 
 
@@ -352,5 +352,5 @@ def serve(path: Path, address: tuple, settings: Settings, poll_hz: float = POLL_
     `hub.close()` end them."""
     hub = Hub(address, settings, poll_hz).start()
     server = Server(path, address, settings, hub)
-    threading.Thread(target=server.serve_forever, name="lego-connector", daemon=True).start()
+    threading.Thread(target=server.serve_forever, name="outpost-connector", daemon=True).start()
     return server, hub

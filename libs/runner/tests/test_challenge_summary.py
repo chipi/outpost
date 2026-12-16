@@ -1,4 +1,4 @@
-"""`ch<N>-summary.json` counts every run of challenge N in its folder (STABILIZE-E, E1a): a batch calls `lab-challenge` once a seed
+"""`ch<N>-summary.json` counts every run of challenge N in its folder (STABILIZE-E, E1a): a batch calls `outpost-runner challenge` once a seed
 into one --out, and the file used to hold the last call's runs only (110 of 595 on disk disagreed with their folder). A run with no
 verdict is neither passed nor failed."""
 

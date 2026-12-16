@@ -1,7 +1,7 @@
 """nxt-web's gate socket (RFC-0033 gap 4): JSON-RPC 2.0, one object per line, in the gate's protocol (RFC-0017), against nxt-web --fake.
 It fronts the same lock, deadman and STOP as the HTTP API, so each check reads the other transport too. Nothing here touches a real
 brick: nxt-web runs --fake in a scratch data folder on free loopback ports.
-Run: make test-unit, or python robots/nxt-shooterbot/tests/test_gate_socket.py from the repo."""
+Run: make test-gate, or python robots/nxt-shooterbot/tests/test_gate_socket.py from the repo."""
 
 import atexit
 import json
@@ -20,7 +20,7 @@ from pathlib import Path
 from robotgate import PROTOCOL, check_protocol
 
 NXT_DIR = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 
 failures = []
 
@@ -90,10 +90,10 @@ atexit.register(shutil.rmtree, tmp, True)
 (tmp / "takeover.txt").write_text("operator\n")
 HTTP_PORT, GATE_PORT = free_port(), free_port()
 base = f"http://127.0.0.1:{HTTP_PORT}"
-proc = subprocess.Popen([NXT_WEB, "--fake", "--port", str(HTTP_PORT), "--gate-port", str(GATE_PORT), "--config", str(tmp / "config.json"),
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{HTTP_PORT}", "--bind", f"127.0.0.1:{GATE_PORT}", "--config", str(tmp / "config.json"),
                          "--takeover-names", str(tmp / "takeover.txt")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                        env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")))
+                        env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")))
 print("server:", proc.stdout.readline().strip())
 wires = []
 
@@ -221,10 +221,10 @@ try:
     n.call("gate.release")
 
     # a gate port in use stops a second nxt-web at start, before it touches the brick
-    second = subprocess.run([NXT_WEB, "--fake", "--port", str(free_port()), "--gate-port", str(GATE_PORT), "--config", str(tmp / "config2.json")],
-                            capture_output=True, text=True, timeout=30, env=dict(os.environ, NXT_LAB_DATA=str(tmp)))
+    second = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{free_port()}", "--bind", f"127.0.0.1:{GATE_PORT}", "--config", str(tmp / "config2.json")],
+                            capture_output=True, text=True, timeout=30, env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp)))
     check("a gate port already in use stops nxt-web at start, saying which option", second.returncode == 2
-          and "gate socket cannot listen" in second.stderr and "--gate-port" in second.stderr, (second.returncode, second.stderr[-200:]))
+          and "gate socket cannot listen" in second.stderr and "--bind" in second.stderr, (second.returncode, second.stderr[-200:]))
 finally:
     for w in wires:
         try:

@@ -1,9 +1,9 @@
-"""lab-explore: the apartment's exploration, the robot's navigator as a payload behind this runner (RFC-0021 step 6,
+"""outpost-runner explore: the apartment's exploration, the robot's navigator as a payload behind this runner (RFC-0021 step 6,
 RFC-0022). The navigator gets the robot's sockets and the camera's; this process has the host file and the truth, serves
 the camera, keeps the drop guard (the scene's drops, runfile.scenefile) and writes the official run with the truth put in.
 
-    uv run lab-explore --minutes 20 --out runs/explore13 --miniview-data /work/robotics-lab/data   # the run is the record
-    uv run lab-explore --find fridge --site home --minutes 6 ...                                     # objects, a site
+    uv run outpost-runner explore --minutes 20 --out runs/explore13 --data /work/robotics-lab/data   # the run is the record
+    uv run outpost-runner explore --find fridge --site home --minutes 6 ...                                     # objects, a site
 
 Reset the simulator first (it starts where the robot stands). The format 2 run (Observatory, ADR-0014) is the record."""
 
@@ -52,16 +52,16 @@ def main() -> None:
     args = ap.parse_args()
     robots.select(args.robot)
     if not args.payload:        # a navigator named by --payload is on its own options, and its own map
-        robots.require_apartment("lab-explore")
+        robots.require_apartment("outpost-runner explore")
     if args.find and args.find not in load_kinds():
         ap.error(f"no kind {args.find!r}; the kinds: {', '.join(sorted(load_kinds()))}")
     if (args.find or args.inventory) and args.no_objects:
         ap.error("--find and --inventory need the objects (drop --no-objects)")
     if args.fix_fault and args.frame_fault:
         ap.error("--fix-fault and --frame-fault are one fault: give one")
-    data = args.miniview_data or default_data()
+    data = args.data or default_data()
     if data is None:
-        ap.error("the run is the record: give --miniview-data (or OBSERVATORY_DATA)")
+        ap.error("the run is the record: give --data (or OBSERVATORY_DATA)")
     try:
         scene = scenefile.load(args.scene)
     except scenefile.SceneError as e:
@@ -77,17 +77,17 @@ def main() -> None:
 
     host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up()     # brought up through the host service with no referee of its own: this course is it
     if not outpost_host.has_truth(host):
-        sys.exit(f"lab-explore: {host.source} has no truth: the runner needs it for the guard and the run")
+        sys.exit(f"outpost-runner explore: {host.source} has no truth: the runner needs it for the guard and the run")
     if args.depth_impairment is not None and robots.variant(host) != "sim":
-        sys.exit(f"lab-explore: --depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
+        sys.exit(f"outpost-runner explore: --depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
     local_controller = controller_setting(args, ap)
     if local_controller and robots.variant(host) != "sim":
-        sys.exit(f"lab-explore: --local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
+        sys.exit(f"outpost-runner explore: --local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
     args.out.mkdir(parents=True, exist_ok=True)
     name = args.run or args.out.name
     key = keys.make_key(robots.get().NAME, args.scene, name)
     if keys.run_dir(Path(data), key).exists():
-        sys.exit(f"lab-explore: the run {key} exists in {data}: give another --run or --out")
+        sys.exit(f"outpost-runner explore: the run {key} exists in {data}: give another --run or --out")
     extra = (["--sites", str(args.sites)] if args.sites else []) + (["--no-fix-gate"] if args.no_fix_gate else []) + \
         (["--no-frames"] if args.no_frames else []) + (["--fix-fault", args.fix_fault] if args.fix_fault else []) + \
         (["--frame-fault", args.frame_fault] if args.frame_fault else [])
@@ -125,7 +125,7 @@ def main() -> None:
         (args.out / "start.json").write_text(json.dumps({"map": list(pose) if pose else None, "truth": list(sampler.latest.pose),
                                                           "scale": nav.scale}))
         if pose is None:
-            sys.exit("lab-explore: no pose on the map after the survey")
+            sys.exit("outpost-runner explore: no pose on the map after the survey")
         opts = {} if args.no_objects else {"objects": True, "find": args.find, "site": args.site,
                                            "object_costs": args.object_costs, "relocalise": not args.no_relocalise}
         result = nav.explore(args.minutes, **opts)

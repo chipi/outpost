@@ -318,7 +318,7 @@ async def wrap_up(c):
     err, j = await tool(c, "use_profile_version", robot_id="duck-1", version=7)
     check("must fail: a version there is not is an error and nothing changes", err and http("GET", "/robots/duck-1/profile")["profile"]["current"] == 1, j)
     err, j = await tool(c, "use_profile_version", robot_id="duck-real", version=2)
-    check("must fail: choosing the profile a real robot runs is refused without MC_MCP_ALLOW_REAL, before it leaves the process",
+    check("must fail: choosing the profile a real robot runs is refused without MISSION_CONTROL_MCP_ALLOW_REAL, before it leaves the process",
           err and "refused" in j and "real" in j and http("GET", "/robots/duck-real/profile")["profile"]["current"] == 1, j)
     for bad in ("save_profile", "import_profile", "update_profile"):
         err, msg = await tool(c, bad)
@@ -343,7 +343,7 @@ async def wrap_up(c):
     check("keep_calibration: the measured value as the next profile version, current from the next goal", not err and j["run"]["kept"]["version"] == 3
           and http("GET", "/robots/duck-1/profile")["profile"]["current"] == 3, str(j)[:200])
     err, j = await tool(c, "start_calibration", robot_id="duck-real", procedure="odometry_scale", params={"seconds": 2})
-    check("must fail: a calibration walks the robot blind: on a real robot it is refused without MC_MCP_ALLOW_REAL, and no run is made",
+    check("must fail: a calibration walks the robot blind: on a real robot it is refused without MISSION_CONTROL_MCP_ALLOW_REAL, and no run is made",
           err and "refused" in j and mc.robot("duck-real").calibration is None, j)
     err, j = await tool(c, "keep_calibration", robot_id="duck-real")
     check("must fail: nor may it keep one for a real robot", err and "refused" in j, j)
@@ -408,18 +408,18 @@ async def wrap_up(c):
     check("and the fake is not", not err and j["robot"]["real"] is False, str(j)[:200])
     before = len(http("GET", "/goal-runs")["runs"])
     err, j = await tool(c, "run_goal", goal_id=gid, robot_id="duck-real", target="sim")
-    check("must fail: target sim does not make a real robot a simulator: refused without MC_MCP_ALLOW_REAL, no run made",
+    check("must fail: target sim does not make a real robot a simulator: refused without MISSION_CONTROL_MCP_ALLOW_REAL, no run made",
           err and "refused" in j and "real robot" in j and len(http("GET", "/goal-runs")["runs"]) == before, j)
     err, j = await tool(c, "run_adhoc_goal", goal={"kind": "point", "params": {"x": 0.5, "y": 0.0}}, robot_id="duck-real")
     check("must fail: nor an ad hoc goal", err and "refused" in j and len(http("GET", "/goal-runs")["runs"]) == before, j)
     err, j = await tool(c, "acquire_lock", robot_id="duck-real")
     session = None if err else j["lock"]["session"]
     err, j = await tool(c, "drive", robot_id="duck-real", session=session or "x", vx=0.1)
-    check("must fail: driving a real robot by hand is refused without MC_MCP_ALLOW_REAL", err and "refused" in j and "real robot" in j, j)
+    check("must fail: driving a real robot by hand is refused without MISSION_CONTROL_MCP_ALLOW_REAL", err and "refused" in j and "real robot" in j, j)
     if session:
         await tool(c, "release_lock", robot_id="duck-real", session=session)
     err, j = await tool(c, "stop_robot", robot_id="duck-real")
-    check("STOP on a real robot is never refused, even without MC_MCP_ALLOW_REAL", not err, j)
+    check("STOP on a real robot is never refused, even without MISSION_CONTROL_MCP_ALLOW_REAL", not err, j)
     nogid = http("POST", "/goals", {"name": "operator opted out", "kind": "point", "params": {"x": 0.5, "y": 0.0}, "sim_first": False})["goal"]["id"]
     async with Client(build_server(URL, allow_real=True)) as real:
         before = len(http("GET", "/goal-runs")["runs"])

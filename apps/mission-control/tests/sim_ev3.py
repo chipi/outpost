@@ -1,10 +1,10 @@
 """Mission Control on the EV3 base in MuJoCo, end to end, on the core path (ADR-0040 decision 7, C6; LEGO-V1 step 2): the EV3's `sim_nxt`.
 
-    cd apps/mission-control && uv run --frozen python tests/sim_ev3.py [--only start,drive,...] [--keep]      # make sim-ev3
+    cd apps/mission-control && uv run --frozen python tests/sim_ev3.py [--only start,drive,...] [--keep]      # make test-core-path ROBOT=ev3-base ENV=mujoco
 
-NOT in `make test-control`: it starts the programs of an operator's session (corepath.py: `outpost-host serve`, the Observatory and `mission-control serve`, over a scratch
-installation), asks Mission Control to bring ev3-base up in `mujoco` (the host service starts the EV3 gate on a simulated brick, apps/ev3-gate/ev3_sim.py, and lego-connect), and
-drives for about a minute. It needs no brick and no Pollen, and moves nothing real. Needs the meshes (make ldraw-fetch robots-lego). Everything it writes goes to a folder of its own.
+NOT in `make test-mission-control`: it starts the programs of an operator's session (corepath.py: `outpost-host serve`, the Observatory and `mission-control serve`, over a scratch
+installation), asks Mission Control to bring ev3-base up in `mujoco` (the host service starts the EV3 gate on a simulated brick, apps/ev3-gate/ev3_sim.py, and outpost-connect), and
+drives for about a minute. It needs no brick and no Pollen, and moves nothing real. Needs the meshes (make ldraw-fetch build-robot ROBOT=lego). Everything it writes goes to a folder of its own.
 
 The test speaks HTTP to Mission Control (the lock, the drive, STOP, the events) and to the host service (`place` puts the simulator back at a start pose); it reads the simulator's
 truth at the address /environments gives (`Stack.truth`) and the gate's own state (`robot.state`, `gate.who`) on the gate address /environments gives, as a client of the gate
@@ -122,9 +122,9 @@ def session(s: Stack) -> None:
     if wanted("drive"):
         print("\n--- drive by hand through Mission Control's API", flush=True)
         fresh_sim()
-        sess = acquire("sim-ev3")
-        check("a client takes the lock through Mission Control, and the gate's lock names it", sess is not None and wait_for(lambda: robot()["lock"]["holder"] == "sim-ev3", 5)
-              and gate_call("gate.who")["holder"] == "sim-ev3", robot()["lock"])
+        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
+        check("a client takes the lock through Mission Control, and the gate's lock names it", sess is not None and wait_for(lambda: robot()["lock"]["holder"] == "test-core-path ROBOT=ev3-base ENV=mujoco", 5)
+              and gate_call("gate.who")["holder"] == "test-core-path ROBOT=ev3-base ENV=mujoco", robot()["lock"])
         a = truth()
         hold(sess, 0.25, 0.0, 1.0)
         check("Mission Control's state follows while it drives: moving, 0.25 m/s from the wheels", status().get("mode") == "moving"
@@ -151,7 +151,7 @@ def session(s: Stack) -> None:
     if wanted("wall"):
         print("\n--- hit a wall: the obstacle stop", flush=True)
         fresh_sim()
-        sess = acquire("sim-ev3")
+        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
         face = north_wall_face(START[0], START[1])
         r0 = face - (truth()[1] + 0.086)            # the distance to the wall by the truth, before the drive
         hold(sess, 0.5, 0.0, 12.0, until=lambda: status().get("flags", {}).get("obstacle_stop"))
@@ -176,7 +176,7 @@ def session(s: Stack) -> None:
     if wanted("deadman"):
         print("\n--- the deadman", flush=True)
         fresh_sim()
-        sess = acquire("sim-ev3")
+        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
         hold(sess, 0.25, 0.0, 1.0)
         check("with the client silent the deadman stop is held at the gate and shown on Mission Control's flags", wait_for(lambda: gate_state()["stops"]["deadman_stop"], 5)
               and wait_for(lambda: status()["flags"]["deadman_stop"], 5), (gate_state().get("stops"), status().get("flags")))
@@ -185,14 +185,14 @@ def session(s: Stack) -> None:
               and robot()["alarms"]["worst"]["anomaly"]["anomaly"] == "deadman_stop", robot()["alarms"])
         before = truth()
         code = hold(sess, 0.25, 0.0, 1.0)
-        check("the lease is still the client's, and the next command drives again: the truth moves", robot()["lock"]["holder"] == "sim-ev3"
+        check("the lease is still the client's, and the next command drives again: the truth moves", robot()["lock"]["holder"] == "test-core-path ROBOT=ev3-base ENV=mujoco"
               and code == 200 and truth()[1] > before[1] + 0.05, (before, truth(), code, {k: gate_state()[k] for k in ("left", "right", "stops", "mode", "range_m", "positions")}))
         release(sess)
 
     if wanted("reset"):
         print("\n--- reset", flush=True)
         fresh_sim()
-        sess = acquire("sim-ev3")
+        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
         hold(sess, 0.25, 0.0, 1.5)
         hold(sess, 0.0, 1.0, 1.0)
         away = truth()

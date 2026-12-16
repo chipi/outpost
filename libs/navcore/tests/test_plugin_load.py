@@ -1,7 +1,7 @@
 """The core's plugin loader (RFC-0038 step 7): a profile's `plugins` block names what a robot runs, and `navcore.plugins.load` resolves each name
 through the robot's own registry and then the core's, building it from the profile. The NXT's and the EV3's profiles name the capabilities
 (`diffdrive@1`, `range1d@1`, `dead_reckoning@1`, `looking@none`, `rules@1`), not a robot's; a name nothing has is refused, naming it, and an old
-LEGO name is one of those. No robot's package, no simulator. Run: make test-lego, or `uv run python tests/test_plugin_load.py` in libs/navcore."""
+LEGO name is one of those. No robot's package, no simulator. Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_plugin_load.py` in libs/navcore."""
 
 import sys
 

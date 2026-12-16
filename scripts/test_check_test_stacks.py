@@ -29,11 +29,10 @@ def run(files: dict) -> list:
 
 
 PLANTED = {
-    "lab-gate": 'import subprocess\nsubprocess.Popen(["/x/.venv/bin/lab-gate", "--robot", "duck"])\n',
-    "lab-nav-server": 'import subprocess\nsubprocess.run(["lab-nav-server", "--listen", "127.0.0.1:1"])\n',
-    "nxt-web --fake": 'import subprocess\nsubprocess.Popen(["/r/.venv/bin/nxt-web", "--fake"])\n',
-    "nxt-web --sim": 'from subprocess import Popen\nPopen(["/r/.venv/bin/nxt-web", "--sim"])\n',
-    "lego-connect": 'import os\nos.system("lego-connect --gate 127.0.0.1:8001")\n',
+    "outpost-gate": 'import subprocess\nsubprocess.Popen(["/x/.venv/bin/outpost-gate", "--robot", "duck"])\n',
+    "outpost-runner referee": 'import subprocess\nsubprocess.run(["outpost-runner", "referee", "--bind", "127.0.0.1:1"])\n',
+    "the gate on a fake brick": 'import subprocess\nsubprocess.Popen(["/r/.venv/bin/outpost-gate", "--robot", "nxt-shooterbot", "--fake"])\n',
+    "outpost-connect": 'import os\nos.system("outpost-connect --gate 127.0.0.1:8001")\n',
     "ev3 gate program": 'import subprocess, sys\nsubprocess.Popen([sys.executable, "apps/ev3-gate/ev3_gate.py", "--port", "0"])\n',
     "the host service": 'import subprocess\nsubprocess.Popen(["uv", "run", "outpost-host", "serve"])\n',
     "an import of a gate": "import ev3_gate\n",
@@ -43,15 +42,15 @@ for what, text in PLANTED.items():
     found = run({"test_planted.py": text})
     check(f"must fail: a test that starts or imports {what}", len(found) >= 1 and "test_planted.py" in found[0], found)
 
-check("corepath.py and standin.py may start them", run({"corepath.py": PLANTED["the host service"], "standin.py": PLANTED["lab-gate"]}) == [])
+check("corepath.py and standin.py may start them", run({"corepath.py": PLANTED["the host service"], "standin.py": PLANTED["outpost-gate"]}) == [])
 check("a docstring or a comment that names a program runs nothing",
-      run({"test_ok.py": '"""Mission Control against lab-gate and lab-nav-server, brought up by `outpost-host serve`."""\nimport subprocess\n# nxt-web --fake\n'
+      run({"test_ok.py": '"""Mission Control against outpost-gate and outpost-runner referee, brought up by `outpost-host serve`."""\nimport subprocess\n# nxt-web --fake\n'
                          'subprocess.run(["git", "status"])\n'}) == [])
 check("a robot's field that is called nxt-web, in a test that starts only git, is not a program", run({
     "test_ok.py": 'import subprocess\nPARTS = {"sim": ["nxt-web"], "real": ["nxt-web", "robotd-lite"]}\nsubprocess.run(["git", "rev-parse"])\n'}) == [])
 check("a test that starts Mission Control and the Observatory is not a violation",
       run({"test_ok.py": 'import subprocess\nsubprocess.Popen(["uv", "run", "--frozen", "mission-control", "serve", "--port", "1"])\n'}) == [])
-check("a program named in a file that starts nothing is not a violation (a name is data)", run({"test_ok.py": 'ADAPTERS = {"nxt-web": "lego", "lab-gate": 1}\n'}) == [])
+check("a program named in a file that starts nothing is not a violation (a name is data)", run({"test_ok.py": 'ADAPTERS = {"nxt-web": "lego", "outpost-gate": 1}\n'}) == [])
 
 real = cts.check(Path(__file__).resolve().parents[1])
 check("the tree: no Mission Control test starts a gate, a referee, a connector or a simulator itself", real == [], real)

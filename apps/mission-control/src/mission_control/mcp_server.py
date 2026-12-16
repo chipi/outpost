@@ -16,7 +16,7 @@ start_calibration, cancel_calibration, keep_calibration).
 
 - **No firing** (O21, §3.8): there is no fire tool, and no allowed route could fire.
 - **No takeover** (RFC-0017 §3.5.7): an agent is on no takeover list; no tool and no allowed route takes a robot another
-  client holds. It has one client name (`mcp-agent`, or MC_MCP_CLIENT) and cannot choose another.
+  client holds. It has one client name (`mcp-agent`, or MISSION_CONTROL_MCP_CLIENT) and cannot choose another.
 - **No areas, no sites, no import** (§3.5.3: only the operator draws and deletes areas): read-only, plus naming an object,
   which §3.5.2 gives the MCP tool. Nor assigning a robot to a site, editing or retiring a goal, planning in words, or
   tokens.
@@ -24,7 +24,7 @@ start_calibration, cancel_calibration, keep_calibration).
   diffs them, and chooses among the ones the operator saved; it saves and imports none. A calibration's keep writes only
   the value its procedure measured, inside the procedure's bounds; the operator's tape (`reference`) is not a tool.
 - **No real robots by default** (§3.8, RFC-0002 §3.5: a real run needs the operator in the room): unless the operator
-  started this server with MC_MCP_ALLOW_REAL=1, `target` is `sim`, and every tool that moves or reconfigures a robot (a
+  started this server with MISSION_CONTROL_MCP_ALLOW_REAL=1, `target` is `sim`, and every tool that moves or reconfigures a robot (a
   goal, driving, a calibration, which walks with no wall or cliff check, the choice of a profile version) is refused for a
   robot Mission Control says is `real`. `target: sim` does not make a real robot a simulator: Mission Control runs a real
   robot's goal as real whatever the target.
@@ -107,7 +107,7 @@ class Api:
     def target(self, target: str) -> str:
         if target != "sim" and not self.allow_real:
             raise Refused("refused: an agent runs goals on the simulator only; a real robot needs the operator in the room "
-                          "(start this server with MC_MCP_ALLOW_REAL=1 to allow it)")
+                          "(start this server with MISSION_CONTROL_MCP_ALLOW_REAL=1 to allow it)")
         return target
 
     def is_real(self, robot_id: str) -> bool:
@@ -121,12 +121,12 @@ class Api:
             return
         if self.is_real(robot_id):
             raise Refused(f"refused: {robot_id} is a real robot; an agent may not do this to one (start this server with "
-                          "MC_MCP_ALLOW_REAL=1 to allow it)")
+                          "MISSION_CONTROL_MCP_ALLOW_REAL=1 to allow it)")
 
 
 def build_server(base_url: str | None = None, client: str | None = None, allow_real: bool | None = None, token: str | None = None) -> MCPServer:
-    api = Api(base_url or os.environ.get("MC_URL", DEFAULT_URL), client or os.environ.get("MC_MCP_CLIENT", DEFAULT_CLIENT),
-              os.environ.get("MC_MCP_ALLOW_REAL") == "1" if allow_real is None else allow_real, token or os.environ.get("MC_TOKEN"))
+    api = Api(base_url or os.environ.get("MISSION_CONTROL_URL", DEFAULT_URL), client or os.environ.get("MISSION_CONTROL_MCP_CLIENT", DEFAULT_CLIENT),
+              os.environ.get("MISSION_CONTROL_MCP_ALLOW_REAL") == "1" if allow_real is None else allow_real, token or os.environ.get("MISSION_CONTROL_TOKEN"))
     mcp = MCPServer("mission-control", instructions=(
         "Mission Control: the operator's robots, goals, sites and areas. Read first (list_robots, get_robot, list_sites), "
         "then set a goal with run_goal or run_adhoc_goal and follow it with get_run. stop_robot and stop_all are always allowed. "

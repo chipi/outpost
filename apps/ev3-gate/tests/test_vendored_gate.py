@@ -2,7 +2,7 @@
 JSON-RPC protocol, the error table, the socket server) as a verbatim copy between its BEGIN and END markers. This holds the copy equal to the
 library's file, so the brick and nxt-web cannot serve different rules, and holds the library's file to what the copy needs (no import of the
 lab's own packages). `python3 apps/ev3-gate/vendor_gate.py` rewrites the copy.
-Run: make test-ev3"""
+Run: make test-gate ROBOT=ev3-base"""
 
 import ast
 import sys

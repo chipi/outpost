@@ -2,8 +2,8 @@
 gate's own rules (the 15 cm forward stop, the 0.6 s deadman) act on what the physics reads. The program runs as a subprocess on a free
 loopback port and is driven over the socket, as Mission Control drives it. Nothing here touches a brick.
 
-Needs the meshes `make robots-lego` builds and MuJoCo in nxt-web's venv (make nxt-sync): without them it prints SKIP and says why.
-Run: make test-ev3, or robots/nxt-shooterbot/.venv/bin/python apps/ev3-gate/tests/test_sim_mujoco.py (ev3_gate.py and ev3_sim_mujoco.py are found
+Needs the meshes `make build-robot ROBOT=lego` builds and MuJoCo in nxt-web's venv (make sync-gate): without them it prints SKIP and says why.
+Run: make test-gate ROBOT=ev3-base, or robots/nxt-shooterbot/.venv/bin/python apps/ev3-gate/tests/test_sim_mujoco.py (ev3_gate.py and ev3_sim_mujoco.py are found
 on PYTHONPATH first: tests/run_mutants.py)."""
 
 import json
@@ -24,12 +24,12 @@ SCENE = REPO / "scenes" / "apartment" / "scene.json"
 START = (0.0, 2.0, math.pi / 2)             # facing north, down the corridor to the north wall
 
 if not (XML.parent / "meshes" / "chassis_collision.stl").is_file():
-    print("SKIP the EV3 gate on MuJoCo: no meshes in {}/meshes (make ldraw-fetch robots-lego builds them)".format(XML.parent))
+    print("SKIP the EV3 gate on MuJoCo: no meshes in {}/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)".format(XML.parent))
     sys.exit(0)
 try:
     import mujoco  # noqa: F401
 except ImportError:
-    print("SKIP the EV3 gate on MuJoCo: this interpreter has no mujoco (nxt-web's venv does: make nxt-sync)")
+    print("SKIP the EV3 gate on MuJoCo: this interpreter has no mujoco (nxt-web's venv does: make sync-gate)")
     sys.exit(0)
 
 import ev3_gate  # noqa: E402

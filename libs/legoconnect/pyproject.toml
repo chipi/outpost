@@ -6,7 +6,7 @@ requires-python = ">=3.10"
 dependencies = ["runfile", "robotgate"]
 
 [project.scripts]
-lego-connect = "outpost_connect.cli:main"
+outpost-connect = "outpost_connect.cli:main"
 
 [tool.uv.sources]
 runfile = { path = "../runfile", editable = true }

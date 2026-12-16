@@ -1,4 +1,4 @@
-"""The scenario-set exporter (outpost_runner.scenarios, `lab-scenarios export`): one canonical JSON file per item, a manifest with each
+"""The scenario-set exporter (outpost_runner.scenarios, `outpost-runner scenarios export`): one canonical JSON file per item, a manifest with each
 file's sha256, the commit and the command line; the same commit and arguments give the same bytes; an unknown challenge is refused
 before anything is written. No simulator. Run: cd libs/runner && uv run python tests/test_scenarios.py"""
 
@@ -112,7 +112,7 @@ check("the manifest lists every item with the sha256 of its file",
       [i["item_id"] for i in m["items"]] == sorted(n[:-5] for n in want)
       and all(i["file"] == i["item_id"] + ".json" and i["sha256"] == hashlib.sha256(fa[i["file"]]).hexdigest() for i in m["items"]))
 check("the manifest names the commit and the command line", m["robotics_lab"]["commit"] == head[:12] and isinstance(m["robotics_lab"]["dirty"], bool)
-      and m["command"].startswith("lab-scenarios export ") and "--challenges " + ALL in m["command"] and str(a) in m["command"], m["command"])
+      and m["command"].startswith("outpost-runner scenarios export ") and "--challenges " + ALL in m["command"] and str(a) in m["command"], m["command"])
 export(a, "--challenges", ALL, "--seeds", "1-5", "--depth-impairment", "1")
 check("an export again into the same folder is byte-identical, manifest included", files(a) == fa)
 

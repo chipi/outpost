@@ -1,4 +1,4 @@
-"""The training pool (outpost_runner.scenarios, `lab-scenarios pool`, R7a): one canonical item per line, the same format as `export`, for a
+"""The training pool (outpost_runner.scenarios, `outpost-runner scenarios pool`, R7a): one canonical item per line, the same format as `export`, for a
 list of challenges and seeds; a manifest beside it (the file's sha256, the commit, the command, the counts); an evaluation set's
 (challenge, seed) never enters (`--exclude-dataset`, as `mine` has it). No simulator. Run: cd libs/runner && uv run python tests/test_pool.py"""
 
@@ -76,7 +76,7 @@ head = subprocess.run(["git", "-C", str(Path(scenarios.__file__).parent), "rev-p
 check("the manifest has the file's sha256, its name, the item count", m["format"] == scenarios.POOL_FORMAT and m["file"] == "a.jsonl"
       and m["sha256"] == hashlib.sha256(a.read_bytes()).hexdigest() and m["items"] == 30)
 check("the manifest names the commit, dirty or not, and the command line", m["robotics_lab"]["commit"] == head[:12]
-      and isinstance(m["robotics_lab"]["dirty"], bool) and m["command"].startswith("lab-scenarios pool ") and "--seeds 1000-1004" in m["command"])
+      and isinstance(m["robotics_lab"]["dirty"], bool) and m["command"].startswith("outpost-runner scenarios pool ") and "--seeds 1000-1004" in m["command"])
 check("the manifest counts by challenge: layout, items, excluded",
       m["challenges"] == {c: {"layout": n, "items": 5, "excluded": 0} for c, n in FAMILIES.items()}, m["challenges"])
 check("the manifest records the most obstacles any item holds (the slot count the training needs)",

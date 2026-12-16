@@ -4,7 +4,7 @@ Rerun imports MCAP but keeps JSON messages as opaque blobs; it decodes protobuf 
 reads our JSON topics and logs them with Rerun's own types: poses as 3D transforms and paths, numbers
 as scalar plots, the command log as text.
 
-    uv run duck-to-rerun runs/duck-apartment-walk.mcap -o duck.rrd
+    uv run python -m duck.to_rerun runs/duck-apartment-walk.mcap -o duck.rrd
     uv run rerun duck.rrd --web-viewer     # or open the .rrd in the Rerun app
 """
 

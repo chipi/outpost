@@ -1,5 +1,5 @@
 """dead_reckoning@1 on numbers (RFC-0038 step 9; no robot): the pose from the odometry, `place`, and that it draws no map (step 6e: the grid
-and the scene read it once had are gone; the core's free box is tested in libs/navcore/tests/test_mapsource.py). Run: make test-lego, or
+and the scene read it once had are gone; the core's free box is tested in libs/navcore/tests/test_mapsource.py). Run: make test-robot ROBOT=nxt-shooterbot, or
 `uv run python tests/test_dead_reckoning.py` in libs/navcore."""
 
 import ast

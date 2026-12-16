@@ -1,4 +1,4 @@
-"""The link check (phase 5 item 4e unit E9): the one question lab-link and Mission Control both ask a socket, `runfile.linkcheck.check_socket`.
+"""The link check (phase 5 item 4e unit E9): the one question outpost-runner link and Mission Control both ask a socket, `runfile.linkcheck.check_socket`.
 A live end answers (a JSON-RPC error counts), and each way to be dead names itself, in the words of a forward (ssh) or of the gate (a process
 here). Real Unix sockets, no ssh, no robot. Run: cd libs/runfile && uv run python tests/test_linkcheck.py"""
 

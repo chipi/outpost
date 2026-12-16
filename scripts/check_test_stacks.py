@@ -4,13 +4,13 @@
 
 Every Python file of `apps/mission-control/tests/` is read with `ast`. A robot that is simulated for real is reached through
 `tests/corepath.py` (the host service and Mission Control's API); a gate on stand-in hardware for an adapter's protocol is started in
-`tests/standin.py`. Those two files are the only ones allowed to start a gate, a referee (`lab-nav-server`), a connector or a simulator.
+`tests/standin.py`. Those two files are the only ones allowed to start a gate, a referee (`outpost-runner referee`), a connector or a simulator.
 In any other test file a failure is:
 
 - an import of a module that is a stack's own (`ev3_gate`, `ev3_sim`, `outpost_host`, `outpost_runner`, `outpost_connect`, `simhost`, ...);
 - a file that starts a process (`subprocess.*`, `os.system`, `os.exec*`, `os.spawn*`, `asyncio.create_subprocess_*`) and names one of
-  those programs (`lab-gate`, `lab-nav-server`, `lab-up`, `lego-connect`, `outpost-host`, `ev3_gate.py`, `ev3_sim.py`, a path ending in `/nxt-web`
-  or `/duck-sim`, `NXT_WEB`) or one of their stand-in flags (`--fake`, `--sim`) in a string. Docstrings and comments are not strings that run.
+  those programs (`outpost-gate`, `outpost-runner`, `outpost-connect`, `outpost-host`, `ev3_gate.py`, `ev3_sim.py`, a path ending in
+  `/duck-sim`, `OUTPOST_GATE`) or one of their stand-in flags (`--fake`) in a string. Docstrings and comments are not strings that run.
 
 It is a lint for honest code, not a wall: a program named by a computed string is not seen."""
 
@@ -27,7 +27,7 @@ SPAWN = {"subprocess": {"Popen", "run", "call", "check_call", "check_output", "g
          "os": {"system", "popen", "execv", "execve", "execvp", "execvpe", "execl", "execle", "execlp", "execlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
                 "spawnl", "spawnle", "spawnlp", "spawnlpe", "posix_spawn", "posix_spawnp"},
          "asyncio": {"create_subprocess_exec", "create_subprocess_shell"}}
-PROGRAM = re.compile(r"\b(lab-gate|lab-nav-server|lab-up|lego-connect|outpost-connect|outpost-host)\b|(^|/)(ev3_gate|ev3_sim)\.py$|/(nxt-web|duck-sim)$|^NXT_WEB$|^--(fake|sim)$")
+PROGRAM = re.compile(r"\b(outpost-gate|outpost-runner|outpost-connect|outpost-host)\b|(^|/)(ev3_gate|ev3_sim)\.py$|/duck-sim$|^OUTPOST_GATE$|^--fake$")
 
 
 def _docstrings(tree: ast.AST) -> set:

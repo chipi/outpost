@@ -2,7 +2,7 @@
 The NXT's and the EV3's ultrasonic reports no drop (NO_DROPS) and says `drops: false`; a sensor with drop rules of its own says `drops: true`;
 a sensor whose rules merely equal NO_DROPS is still blind; the server's hello and the payload's carry it, and a server that gives no range plugin
 is not given a made-up answer. No robot's package, no simulator, no connector.
-Run: make test-lego, or `uv run python tests/test_hello_senses.py` in libs/navcore."""
+Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_hello_senses.py` in libs/navcore."""
 
 import dataclasses
 import types

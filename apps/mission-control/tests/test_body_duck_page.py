@@ -3,10 +3,10 @@ description (robots/duck/robot.urdf and its meshes/, which `make robots` writes)
 description names is loaded once and none fails, the page logs no error; then an alarm naming a real joint turns that joint's meshes the
 error colour and the not-ok list names it. Pictures at phone and desktop width, dark and light.
 
-The built meshes are not in git. The folder is MC_ROBOT_FOLDER, else robots/duck in this checkout, else in the main checkout this one is a
+The built meshes are not in git. The folder is MISSION_CONTROL_ROBOT_FOLDER, else robots/duck in this checkout, else in the main checkout this one is a
 worktree of; the installation named is this test's own (this machine's is never read). With no built meshes it prints SKIP and exits 0.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -25,8 +25,8 @@ REPO = Path(__file__).resolve().parents[3]
 
 def built_folder() -> Path | None:
     candidates = []
-    if os.environ.get("MC_ROBOT_FOLDER"):
-        candidates.append(Path(os.environ["MC_ROBOT_FOLDER"]))
+    if os.environ.get("MISSION_CONTROL_ROBOT_FOLDER"):
+        candidates.append(Path(os.environ["MISSION_CONTROL_ROBOT_FOLDER"]))
     candidates.append(REPO / "robots" / "duck")
     try:
         common = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=10).stdout.strip()
@@ -42,7 +42,7 @@ def built_folder() -> Path | None:
 
 FOLDER = built_folder()
 if FOLDER is None:
-    print("SKIP test_body_duck_page: no built duck meshes (robots/duck/meshes; `make robots` builds them, or name a robot folder in MC_ROBOT_FOLDER)")
+    print("SKIP test_body_duck_page: no built duck meshes (robots/duck/meshes; `make robots` builds them, or name a robot folder in MISSION_CONTROL_ROBOT_FOLDER)")
     sys.exit(0)
 
 from playwright.sync_api import sync_playwright
@@ -64,7 +64,7 @@ if desc["meshes_missing"]:
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-body-duck-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 
 inst = tmp / "installation.json"

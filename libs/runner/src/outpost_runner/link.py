@@ -3,17 +3,17 @@ robot's Unix sockets to this workstation, a check asks each socket a question th
 restarts the session with back-off when it dies. Nothing here is the duck's: a forward is a named socket on a host (a local path,
 the remote path, the method that proves it alive); `duck_forwards` is the duck's three.
 
-    lab-link up --host microduck@duck              # open the forwards, check them, reconnect with back-off until stopped
-    lab-link check --host microduck@duck           # one pass: exit 0 if every socket answers, else 1 and why
-    lab-link up --host microduck@duck --dry-run    # print the ssh command; run nothing
-    lab-link up --host microduck@duck --gate G.sock --restart-gate    # also run lab-gate on the forwarded robot socket (see below)
+    outpost-runner link up --host microduck@duck              # open the forwards, check them, reconnect with back-off until stopped
+    outpost-runner link check --host microduck@duck           # one pass: exit 0 if every socket answers, else 1 and why
+    outpost-runner link up --host microduck@duck --dry-run    # print the ssh command; run nothing
+    outpost-runner link up --host microduck@duck --gate G.sock --restart-gate    # also run outpost-gate on the forwarded robot socket (see below)
 
 Why a check asks, not only connects: when the robot's end of an ssh forward is gone, the local socket file stays and a connect still
 succeeds; the connection is closed a moment later. Only a request that gets an answer (or an end of stream) tells a live socket from a
 dead one. The probes are read-only (`robot.health`, `map.status`, `tof.stream`); the gate's own socket is asked `gate.who`.
 
 The ssh window the robot's face button opens lasts 30 minutes (RFC-0002 section 3.3), so ssh exiting is an expected event, not a
-fault: the supervisor retries with growing waits until the window is open again. It never resends a command. `lab-gate` closes its
+fault: the supervisor retries with growing waits until the window is open again. It never resends a command. `outpost-gate` closes its
 upstream when the forward dies and exits (it does not reconnect), so with `--restart-gate` (or `--gate-cmd`) the supervisor starts it
 once the forwards answer and again after each reconnect, never while the link is down; without either option it does not touch the gate.
 The gate's lease dies with the old gate: after a reconnect the robot stays stopped until a client acquires again.
@@ -123,7 +123,7 @@ class Link:
         self._check = check or (lambda: check_all(self.forwards, self.local_only))
         self.stop = stop or threading.Event()
         self._clock = clock
-        self.report = report or (lambda msg: print(f"lab-link: {msg}", flush=True))
+        self.report = report or (lambda msg: print(f"outpost-runner link: {msg}", flush=True))
         self.backoff = backoff or Backoff()
         self.poll_s, self.fails_to_drop, self.up_timeout_s, self.stable_s = poll_s, fails_to_drop, up_timeout_s, stable_s
         self.argv = ssh_command(host, self.forwards, ssh, options)
@@ -231,19 +231,19 @@ def main(argv=None) -> int:
     ap.add_argument("command", choices=["up", "check"], help="up: open and keep the link; check: ask each socket once")
     ap.add_argument("--host", required=True, help="the robot's ssh address, like microduck@duck")
     ap.add_argument("--robot", default="duck", help="the robot's name: the local socket files are <robot>.sock, -tof.sock, -map.sock")
-    ap.add_argument("--dir", type=Path, default=Path("~/.cache/duck-real"), help="where the local socket files go "
+    ap.add_argument("--out", type=Path, default=Path("~/.cache/duck-real"), help="where the local socket files go "
                     "(default ~/.cache/duck-real: apart from the simulator's ~/.cache/duck-sim, so one never answers for the other)")
     ap.add_argument("--forward", action="append", default=[], metavar="NAME=LOCAL=REMOTE=METHOD",
                     help="a forward in place of the duck's three (repeat); METHOD is a read-only JSON-RPC call that proves it alive")
     ap.add_argument("--gate", type=Path, help="the gate's socket, also checked (never a reason to restart ssh)")
-    ap.add_argument("--restart-gate", action="store_true", help="up: run lab-gate (needs --gate for its socket; upstream: the robot forward) once the "
+    ap.add_argument("--restart-gate", action="store_true", help="up: run outpost-gate (needs --gate for its socket; upstream: the robot forward) once the "
                     "forwards answer, and again after each reconnect; never while the link is down")
-    ap.add_argument("--gate-cmd", help="up: the command to run as the gate instead of lab-gate's default (implies --restart-gate), split like a shell line")
+    ap.add_argument("--gate-cmd", help="up: the command to run as the gate instead of outpost-gate's default (implies --restart-gate), split like a shell line")
     ap.add_argument("--ssh", default="ssh", help="the ssh command")
     ap.add_argument("-o", dest="options", action="append", default=[], help="an ssh -o option (a port, a key); repeat")
     ap.add_argument("--dry-run", action="store_true", help="up: print the ssh command and exit")
     args = ap.parse_args(argv)
-    directory = args.dir.expanduser()
+    directory = args.out.expanduser()
     if args.forward:
         forwards = []
         for spec in args.forward:
@@ -267,7 +267,7 @@ def main(argv=None) -> int:
         robot = next((f for f in forwards if f.name == "robot"), None)
         if args.gate is None or robot is None:
             ap.error("--restart-gate needs --gate (the gate's socket) and a forward named robot; or give --gate-cmd")
-        gate_argv = [sys.executable, "-m", "outpost_runner.gate", "--listen", str(args.gate.expanduser()), "--upstream", str(robot.local)]
+        gate_argv = [sys.executable, "-m", "outpost_runner.gate", "--bind", str(args.gate.expanduser()), "--gate", str(robot.local)]
     link = Link(args.host, forwards, local_only=local_only, ssh=args.ssh, options=args.options, gate_argv=gate_argv)
     if args.dry_run:
         print(" ".join(link.argv))

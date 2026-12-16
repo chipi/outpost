@@ -1,12 +1,12 @@
 """RFC-0040 step S6 on the real simulator, on the core path (ADR-0040 decision 7): a duck explores a site, its run's map is saved through Mission Control's API, and a
 later goal is planned on that map as a prior map, in the site frame.
 
-    cd apps/mission-control && uv run python tests/sim_savemap.py [--keep]      # make sim-savemap
+    cd apps/mission-control && uv run python tests/sim_savemap.py [--keep]      # make test-core-path ROBOT=duck ENV=pollen SUITE=savemap
 
-NOT in `make test-control`: it brings Pollen's simulator up through the host service (~45 s, and again for every goal placed at the dock), moves the duck for minutes and needs
+NOT in `make test-mission-control`: it brings Pollen's simulator up through the host service (~45 s, and again for every goal placed at the dock), moves the duck for minutes and needs
 nobody else using it (`outpost-host lock`). Everything it writes goes to a folder of its own in the system temp dir.
 
-The processes are the ones an operator starts (corepath.Stack): `outpost-host serve` (the simulator, the gate and `lab-nav-server` with the real navigator), `observatory serve`
+The processes are the ones an operator starts (corepath.Stack): `outpost-host serve` (the simulator, the gate and `outpost-runner referee` with the real navigator), `observatory serve`
 (over the scratch data folder: Mission Control reads the run's map through its API, ADR-0038 rule 4) and `mission-control serve`. This test speaks HTTP to them and reads the
 simulator's truth at the address the host service gives. The site frame is the simulator's world: a goal given with a start_pose at the dock is a restart of the simulator
 there (ADR-0040 decision 3), so the start pose of the first run and of the second are the same frame. The navigator never reads the truth."""

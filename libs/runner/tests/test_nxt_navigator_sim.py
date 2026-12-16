@@ -3,8 +3,8 @@ and a goal judged by the simulator's truth. The runner's and the referee's own c
 
     cd libs/runner && uv run --frozen python tests/test_nxt_navigator_sim.py [--keep]
 
-The processes, all started here on free loopback ports and stopped by pid at the end: nxt-web --sim in the apartment and `lego-connect` in front of
-it (simhost, the host kind's `reset`), `lab-nav-server` (outpost_runner.navapi, the runner with the truth) and, under it, the navigator the NXT's
+The processes, all started here on free loopback ports and stopped by pid at the end: nxt-web --sim in the apartment and `outpost-connect` in front of
+it (simhost, the host kind's `reset`), `outpost-runner referee` (outpost_runner.navapi, the runner with the truth) and, under it, the navigator the NXT's
 registration names (`python -m navcore.generic`, navcore's own environment). This process is the client of the runner's own API (goal.start, goal.status):
 it polls the goal as Mission Control does, with a small JSON-RPC client of its own. Nothing of the duck is started or read: not its simulator, its lock,
 its gate or its fixtures.
@@ -24,7 +24,7 @@ Then the free box: a goal that names no map, on a host whose scene has stairs, f
 within the profile's evaluator.reached_m of the goal, and the runner's truth guard (outpost_runner.guard.TruthGuard, from the profile's evaluator block)
 finds no contact and no drop approached along the whole track. The run is read back as the Observatory reads it (runfile.catalog): range frames,
 no reject, the map record.
-Needs robots/nxt-shooterbot (make nxt-sync), libs/legoconnect and libs/navcore (make libs-sync); it runs on MuJoCo: the built meshes (make ldraw-fetch robots-lego), else SKIP (CI fails on one)."""
+Needs robots/nxt-shooterbot (make sync-gate), libs/legoconnect and libs/navcore (make sync-libs); it runs on MuJoCo: the built meshes (make ldraw-fetch build-robot ROBOT=lego), else SKIP (CI fails on one)."""
 
 import argparse
 import atexit
@@ -82,9 +82,9 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--keep", action="store_true", help="keep the working folders to read after a failure")
 ARGS = ap.parse_args()
 
-for exe in (NXT_PROJECT / ".venv" / "bin" / "nxt-web", REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect", REPO / "libs" / "navcore" / ".venv" / "bin" / "python"):
+for exe in (NXT_PROJECT / ".venv" / "bin" / "outpost-gate", REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect", REPO / "libs" / "navcore" / ".venv" / "bin" / "python"):
     if not exe.is_file():
-        print(f"FAIL {exe} is not there: make nxt-sync libs-sync builds it")
+        print(f"FAIL {exe} is not there: make sync-gate sync-libs builds it")
         sys.exit(1)
 
 
@@ -145,11 +145,11 @@ def prove(engine: str) -> None:
         "registration": str(REGISTRATION), "variant": "sim", "placement": "workstation", "navigator": nav_address,
         "connections": {"nxt-gate": f"127.0.0.1:{gate}", "nxt-web": f"http://127.0.0.1:{web}"}}}}))
     os.environ[installation.ENV] = str(installed)
-    os.environ.update(NXT_LAB_DATA=str(tmp / "nxt-data"), OBSERVATORY_DATA=str(obs))
+    os.environ.update(OUTPOST_GATE_DATA=str(tmp / "nxt-data"), OBSERVATORY_DATA=str(obs))
     diameter, width = GEOMETRY[engine]
 
     def description_for(start: tuple) -> dict:
-        return {"host": 1, "kind": kind, "robot": "nxt-t", "state": str(tmp / "sim-state"),
+        return {"host": 1, "kind": kind, "robot": "nxt-shooterbot", "state": str(tmp / "sim-state"),
                 "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT),
                 "scene": str(SCENE_FILE), "start": list(start), "params": None,
                 "connector": {"sprocket_diameter_m": diameter, "track_width_m": width}}
@@ -170,7 +170,7 @@ def prove(engine: str) -> None:
         env = dict(os.environ, OUTPOST_INSTALLATION=str(installed))
         log = open(tmp / "runner.log", "w")
         standin, standin_url = hostservice.serve("nxt-shooterbot", "mujoco", lambda: current["description"], place=restart)
-        runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--listen", nav_address, "--data", str(obs),
+        runner = subprocess.Popen([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--bind", nav_address, "--data", str(obs),
                                    "--out", str(tmp / "nav"), "--scene", "apartment", "--host-service", standin_url], env=env, stdout=log, stderr=subprocess.STDOUT)
         up = None
         end = time.monotonic() + 90
@@ -179,7 +179,7 @@ def prove(engine: str) -> None:
                 up = rpc(nav_address, "hello", timeout=3)
             except (OSError, ValueError):
                 time.sleep(0.3)
-        check(f"{engine}: lab-nav-server is up for the NXT (the registration names its navigator: no 501, no exit), and its navigator's hello says contract 1.11, "
+        check(f"{engine}: outpost-runner referee is up for the NXT (the registration names its navigator: no 501, no exit), and its navigator's hello says contract 1.11, "
               f"the core's server, and a robot that senses no drops",
               up and up["contract"] == "1.12" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
 
@@ -333,9 +333,9 @@ def prove(engine: str) -> None:
 
 
 if not MESHES.is_file():
-    print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch robots-lego builds them)")
+    print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch build-robot ROBOT=lego builds them)")
 elif not list((NXT_PROJECT / ".venv").glob("lib/python*/site-packages/mujoco")):
-    print("SKIP mujoco: nxt-web's venv has no mujoco (make nxt-sync)")
+    print("SKIP mujoco: nxt-web's venv has no mujoco (make sync-gate)")
 else:
     prove("mujoco")
 print(f"runs that reached their goal by the truth: {tally}")

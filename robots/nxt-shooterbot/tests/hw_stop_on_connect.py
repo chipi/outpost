@@ -16,7 +16,7 @@ import nxt.locator
 import nxt.motor
 
 PORT = 8764
-NXT_WEB = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "nxt-web"
+GATE = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "outpost-gate"
 
 with nxt.locator.find(backends=["usb", "devfile"]) as brick:
     try:
@@ -27,7 +27,7 @@ with nxt.locator.find(backends=["usb", "devfile"]) as brick:
         brick.get_motor(port).run(25)
     print("tracks started at 25 and the connection dropped")
 
-p = subprocess.Popen([str(NXT_WEB), "--port", str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+p = subprocess.Popen([str(GATE), "--robot", "nxt-shooterbot", "--page", f"127.0.0.1:{PORT}", "--bind", "127.0.0.1:0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 try:
     print("server:", p.stdout.readline().strip())
     time.sleep(1.0)

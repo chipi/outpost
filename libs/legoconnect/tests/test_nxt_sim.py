@@ -4,8 +4,8 @@ duck's navigator is built on (runfile.jsonrpc's Client and Stream, as navcore.cl
 robot.move {vx, vyaw}, robot.subscribe). The truth is read from nxt-web's own /api/sim/truth, which the connector never sees.
 It drives, turns, goes quiet (the gate's deadman), drives at the wall (the gate's 15 cm stop), closes the client (the lease) and
 restarts nxt-web (a new epoch). Nothing touches a brick: --sim has none.
-Needs nxt-web's venv (make nxt-sync); NXT_WEB names another binary.
-Run: make test-lego-connector, or `uv run python tests/test_nxt_sim.py` in libs/legoconnect."""
+Needs nxt-web's venv (make sync-gate); GATE names another binary.
+Run: make test-outpost-connector, or `uv run python tests/test_nxt_sim.py` in libs/legoconnect."""
 
 import atexit
 import json
@@ -26,7 +26,7 @@ from runfile import jsonrpc
 from outpost_connect import connector, settings
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "outpost-gate"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 PROFILE = REPO / "robots" / "nxt-shooterbot" / "profile.json"
 WALL_Y = 2.94           # the apartment's north wall's inner face (wall_north: cy 3.0, hy 0.06)
@@ -56,21 +56,21 @@ def wait(cond, seconds=5.0, every=0.05):
     return None
 
 
-if not Path(NXT_WEB).is_file():
-    print(f"FAIL nxt-web is not at {NXT_WEB}: make nxt-sync builds it")
+if not Path(GATE).is_file():
+    print(f"FAIL nxt-web is not at {GATE}: make sync-gate builds it")
     sys.exit(1)
 
 tmp = Path(tempfile.mkdtemp(prefix="lc-"))
 atexit.register(shutil.rmtree, tmp, True)
 (tmp / "config.json").write_text(json.dumps({"sample_hz": 20.0}))      # the gate's sampler: the tachos are as fresh as it reads them
 TRUTH_PORT, GATE_PORT = free_port(), free_port()
-env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
+env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
 procs = []
 
 
 def start_nxt_web() -> subprocess.Popen:
-    p = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", "0", "--truth-port", str(TRUTH_PORT),
-                          "--gate-port", str(GATE_PORT), "--config", str(tmp / "config.json")],
+    p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(TRUTH_PORT),
+                          "--bind", f"127.0.0.1:{GATE_PORT}", "--config", str(tmp / "config.json")],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     procs.append(p)
     p.stdout.readline()
@@ -237,7 +237,7 @@ try:
 
     # a command-line connector: the same, started the way it is run
     cli_sock = tmp / "cli.sock"
-    cli = subprocess.Popen([sys.executable, "-m", "outpost_connect.cli", "--gate", f"127.0.0.1:{GATE_PORT}", "--socket", str(cli_sock),
+    cli = subprocess.Popen([sys.executable, "-m", "outpost_connect.cli", "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(cli_sock),
                             "--profile", str(PROFILE), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     procs.append(cli)
@@ -249,13 +249,14 @@ try:
             return None        # the first state is not in yet
 
     c = jsonrpc.Client(cli_sock, hello={"client": "cli-probe"}, check_hello=check_protocol)
-    check("lego-connect: the same socket protocol from the command line", wait(lambda: state_or_none(c), 5) is not None)
+    check("outpost-connect: the same socket protocol from the command line", wait(lambda: state_or_none(c), 5) is not None)
     c.close()
     cli.terminate()
     cli.wait(timeout=5)
-    cli_bare = subprocess.run([sys.executable, "-m", "outpost_connect.cli", "--gate", f"127.0.0.1:{GATE_PORT}", "--socket", str(tmp / "x.sock")],
+    cli_bare = subprocess.run([sys.executable, "-m", "outpost_connect.cli", "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(tmp / "x.sock"),
+                               "--profile", str(REPO / "robots" / "nxt-shooterbot" / "profile.json")],
                               capture_output=True, text=True)
-    check("lego-connect with no wheel geometry refuses to start, naming what is missing", cli_bare.returncode == 2
+    check("outpost-connect with no wheel geometry refuses to start, naming what is missing", cli_bare.returncode == 2
           and "sprocket_diameter_m" in cli_bare.stderr, cli_bare.stderr[-200:])
 
     # a gate that restarts: its tachos start again, so the dead-reckoning frame does too, under a new epoch

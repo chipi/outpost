@@ -124,7 +124,7 @@ def declaration(path: Path, metadata: dict, sha256: str) -> dict:
     robot, layer = metadata.get("robot") or side.get("robot"), metadata.get("layer") or side.get("layer")
     if not (robot and layer):
         raise ValueError(f"{path}: the model does not declare its robot and layer (ADR-0028 decision 3): neither its ONNX metadata nor "
-                         f"a sidecar {sidecar} names them; write the sidecar with `duck-model declare {path}`")
+                         f"a sidecar {sidecar} names them; write the sidecar with `outpost-runner model declare --robot duck {path}`")
     return {"robot": robot, "layer": layer, "source": "metadata" if metadata.get("robot") and metadata.get("layer") else "sidecar"}
 
 

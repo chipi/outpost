@@ -4,10 +4,10 @@ brick, no simulator). Each of the page's tabs is opened and the page logs no con
 "Failed to load resource" out; this one does not): the Calibration tab used to ask for a calibration a robot with no navigator does not have (404
 no_calibration, logged by the browser); since RFC-0038 step 11 the EV3 has a navigator, and the tab shows its odometry scale. The Facts say the robot is the MuJoCo simulation, and the readiness card knows the link the gate reports.
 
-The built meshes are not in git (`make robots-lego` writes them). The folder is MC_ROBOT_FOLDER, else robots/ev3-base in this checkout, else in the main
+The built meshes are not in git (`make build-robot ROBOT=lego` writes them). The folder is MISSION_CONTROL_ROBOT_FOLDER, else robots/ev3-base in this checkout, else in the main
 checkout this one is a worktree of; with none it prints SKIP and exits 0.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -24,8 +24,8 @@ REPO = Path(__file__).resolve().parents[3]
 
 def built_folder() -> Path | None:
     candidates = []
-    if os.environ.get("MC_ROBOT_FOLDER"):
-        candidates.append(Path(os.environ["MC_ROBOT_FOLDER"]))
+    if os.environ.get("MISSION_CONTROL_ROBOT_FOLDER"):
+        candidates.append(Path(os.environ["MISSION_CONTROL_ROBOT_FOLDER"]))
     candidates.append(REPO / "robots" / "ev3-base")
     try:
         common = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=10).stdout.strip()
@@ -41,7 +41,7 @@ def built_folder() -> Path | None:
 
 FOLDER = built_folder()
 if FOLDER is None:
-    print("SKIP test_ev3_page: no built EV3 meshes (robots/ev3-base/meshes; `make robots-lego` builds them, or name a robot folder in MC_ROBOT_FOLDER)")
+    print("SKIP test_ev3_page: no built EV3 meshes (robots/ev3-base/meshes; `make build-robot ROBOT=lego` builds them, or name a robot folder in MISSION_CONTROL_ROBOT_FOLDER)")
     sys.exit(0)
 
 from playwright.sync_api import sync_playwright
@@ -58,7 +58,7 @@ from runfile import installation
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-ev3-page-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 
 

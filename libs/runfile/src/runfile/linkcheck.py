@@ -1,4 +1,4 @@
-"""The link check (phase 5 item 4e unit E9): the one question `lab-link` and Mission Control both ask a robot's socket, so a forward's
+"""The link check (phase 5 item 4e unit E9): the one question `outpost-runner link` and Mission Control both ask a robot's socket, so a forward's
 liveness is evaluated the same way on both sides. Standard library only.
 
 Why it asks, not only connects: when the robot's end of an ssh forward is gone, the local socket file stays and a connect still succeeds;

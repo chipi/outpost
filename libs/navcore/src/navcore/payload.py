@@ -2,10 +2,10 @@
 connections, a socket to answer the runner on, and a folder for its own run. It names no host path, no port and never reads the
 simulator's truth; the runner, which has the truth, evaluates it and writes the official run (runfile.truthcopy). What is a robot's own
 comes through the hooks of its subclass: the run log and the navigator (`new_runlog`, `new_navigator`) and the payload's name. The
-duck's is duck.payload, which is also its command: `duck-payload --robot R.sock --depth T.sock --map M.sock [--camera C.sock]
---listen P.sock --out DIR --data DATA --scene S --name N`.
+duck's is duck.payload, which is also its command: `python -m duck.payload --robot R.sock --depth T.sock --map M.sock [--camera C.sock]
+--bind P.sock --out DIR --data DATA --scene S --name N`.
 
-It keeps the navigator contract (libs/runner/CONTRACT.md: newline JSON-RPC 2.0 on --listen), as a payload: hello, goal.start,
+It keeps the navigator contract (libs/runner/CONTRACT.md: newline JSON-RPC 2.0 on --bind), as a payload: hello, goal.start,
 goal.status, goal.cancel, goal.break, and its own localise and stop. Its goal kinds: point {params {x, y} in its map,
 conditions.done_when.within_s}; explore {budget.minutes, and with a camera params objects, find (a kind), site (an id in
 --sites), object_costs, relocalise}, whose `result` is the explorer's. One goal at a time; the navigator (its map and its

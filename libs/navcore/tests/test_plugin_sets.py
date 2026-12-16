@@ -1,6 +1,6 @@
 """The plugin-set contract for the LEGO robots (RFC-0038 step 9; no robot, no simulator): the NXT's set and the EV3's each held to the same
 list the duck's set is (robots/duck/tests/test_plugin_sets.py, step 1 and 4), against navcore's Protocols (`navcore.interfaces`), with no
-duck loaded. The set is the one the profile's `plugins` block names, loaded by the core's loader (step 7), the local controller `rules@1` in it. Run: make test-lego, or
+duck loaded. The set is the one the profile's `plugins` block names, loaded by the core's loader (step 7), the local controller `rules@1` in it. Run: make test-robot ROBOT=nxt-shooterbot, or
 `uv run python tests/test_plugin_sets.py` in libs/navcore.
 
 Parametrised over robots and their profiles' variants: a robot's set joins SETS and is held to the same list."""

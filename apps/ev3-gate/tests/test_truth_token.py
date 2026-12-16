@@ -1,6 +1,6 @@
 """The EV3 simulator's truth port answers only with the token (ADR-0022): a request without `Authorization: Bearer <token>` is 401, the referee's, with it 200.
 The token is $OUTPOST_TRUTH_TOKEN, set by the host service (never an argument). No MuJoCo: a stand-in hardware.
-Run: make test-ev3"""
+Run: make test-gate ROBOT=ev3-base"""
 
 import json
 import os

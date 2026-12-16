@@ -2,7 +2,7 @@
 MJCF that robots/ldraw/from_ldraw.py writes beside robot.urdf.
 Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_scene.py
 
-The robot half needs the meshes `make robots-lego` builds (they are not committed); without them it prints SKIP and says why."""
+The robot half needs the meshes `make build-robot ROBOT=lego` builds (they are not committed); without them it prints SKIP and says why."""
 
 import json
 import math
@@ -80,7 +80,7 @@ robot_xml = SHOOTERBOT / "robot.xml"
 kin = json.loads((SHOOTERBOT / "kinematics.json").read_text())
 check("robot.xml is committed beside robot.urdf", robot_xml.is_file())
 if not (SHOOTERBOT / "meshes" / "chassis_collision.stl").is_file():
-    print("SKIP the Shooterbot's MJCF: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
+    print("SKIP the Shooterbot's MJCF: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
 else:
     robot = mujoco.MjModel.from_xml_path(str(robot_xml))
     urdf = ET.parse(SHOOTERBOT / "robot.urdf").getroot()
@@ -156,7 +156,7 @@ else:
     import from_ldraw
     with tempfile.TemporaryDirectory() as tmp:
         from_ldraw.build(SHOOTERBOT, from_ldraw.Library(library), out=Path(tmp))
-        check("robot.xml is what robots/ldraw/from_ldraw.py writes from kinematics.json (regenerate with make robots-lego)",
+        check("robot.xml is what robots/ldraw/from_ldraw.py writes from kinematics.json (regenerate with make build-robot ROBOT=lego)",
               (Path(tmp) / "robot.xml").read_text() == robot_xml.read_text())
         check("and robot.urdf too: the MJCF output changed nothing of the URDF", (Path(tmp) / "robot.urdf").read_text() == (SHOOTERBOT / "robot.urdf").read_text())
 

@@ -1,6 +1,6 @@
 """nxt-web's exclusive control lock (RFC-0017 step 4) over HTTP: /api/lock and the commands it gates, against the simulated brick (--fake;
 nothing here touches a real robot). The rules themselves, with a fake clock, are libs/gateserver/tests/test_lease.py.
-Run: make test-unit, or python robots/nxt-shooterbot/tests/test_lock.py from the repo."""
+Run: make test-gate, or python robots/nxt-shooterbot/tests/test_lock.py from the repo."""
 
 import json
 import os
@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 NXT_DIR = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 
 failures = []
 
@@ -30,7 +30,7 @@ names = tmp / "takeover.txt"
 names.write_text("# the operator's own\noperator\n\n  phone  # mine\n")
 
 # --- /api/lock against the simulated brick ----------------------------------------------------
-ENV = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"))
+ENV = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"))
 
 
 def call(base, path, body=None):
@@ -60,7 +60,7 @@ def on_brick(base):
 
 
 port = 8764
-p = subprocess.Popen([NXT_WEB, "--fake", "--port", str(port), "--gate-port", "0", "--config", str(tmp / "config.json"), "--takeover-names", str(names)],
+p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json"), "--takeover-names", str(names)],
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=ENV)
 print("server:", p.stdout.readline().strip())
 base = f"http://127.0.0.1:{port}"

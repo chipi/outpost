@@ -1,8 +1,8 @@
 """Record a Microduck run as MCAP (RFC-0007): robotd's state stream, and in the simulator its ground
 truth, so the same file opens in Foxglove, Lichtblick or Rerun.
 
-    uv run duck-record runs/duck-run.mcap --seconds 30            # simulator (the host file's sockets, RFC-0021)
-    uv run duck-record out.mcap --robot-socket /run/robotd.sock --no-truth   # a real duck
+    uv run python -m duck.record runs/duck-run.mcap --seconds 30            # simulator (the host file's sockets, RFC-0021)
+    uv run python -m duck.record out.mcap --gate /run/robotd.sock --no-truth   # a real duck
 
 Topics (JSON with JSON Schemas):
 - /duck/state  every robot.state notification from robotd (robot.subscribe), as robotd sends it
@@ -11,7 +11,7 @@ Topics (JSON with JSON Schemas):
 - /tf          the same poses as foxglove.FrameTransform (world → trunk_truth, odom → trunk_odom,
                and world → odom with each), which 3D panels need to know the frames
 
-    uv run duck-record --add-frames old.mcap new.mcap   # add /tf to a file recorded without it
+    uv run python -m duck.record --add-frames old.mcap new.mcap   # add /tf to a file recorded without it
 """
 
 import argparse
@@ -176,7 +176,7 @@ def main() -> None:
     ap.add_argument("--add-frames", nargs=2, type=Path, metavar=("OLD", "NEW"))
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("--host-service", help="the host service's URL (default: the installation's entry for the duck, else http://127.0.0.1:8050): where the simulator that is up is read")
-    ap.add_argument("--robot-socket", type=Path, help="robotd's socket (default: the running simulator's, from the host service)")
+    ap.add_argument("--gate", type=Path, help="robotd's socket (default: the running simulator's, from the host service)")
     ap.add_argument("--hz", type=int, default=20, help="robotd state rate")
     ap.add_argument("--body-port", type=int, help="the body server's port (default: the running simulator's truth, from the host service)")
     ap.add_argument("--no-truth", action="store_true", help="a real duck: no simulator to ask")
@@ -189,10 +189,10 @@ def main() -> None:
         ap.error("the output file is required")
 
     truth = ("127.0.0.1", args.body_port)       # the --body-port flag's: the body server listens on loopback
-    if args.robot_socket is None or (args.body_port is None and not args.no_truth):
+    if args.gate is None or (args.body_port is None and not args.no_truth):
         import outpost_host
         sim = outpost_host.running("duck", url=args.host_service)
-        args.robot_socket = args.robot_socket or outpost_host.require_socket(sim, "robot")
+        args.gate = args.gate or outpost_host.require_socket(sim, "robot")
         if args.body_port is None and not args.no_truth:
             if not outpost_host.has_truth(sim):
                 ap.error(f"{sim.source}: this host has no truth: --no-truth")
@@ -201,7 +201,7 @@ def main() -> None:
     rec = Recorder(args.out, {"robot": "microduck", "simulator": not args.no_truth,
                               "scene": os.environ.get("DUCK_SIM_SCENE", ""), "state_hz": args.hz})
     stop = threading.Event()
-    threads = [threading.Thread(target=record_state, args=(rec, args.robot_socket, args.hz, stop), daemon=True)]
+    threads = [threading.Thread(target=record_state, args=(rec, args.gate, args.hz, stop), daemon=True)]
     if not args.no_truth:
         threads.append(threading.Thread(target=record_truth, args=(rec, truth, 10, stop), daemon=True))
     for t in threads:

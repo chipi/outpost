@@ -359,7 +359,7 @@ NXT = {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "nxt-st
        "truth_port": 8123, "project": str(tmp / "nxt-web"), "scene": str(tmp / "scene.json"), "start": [0.5, -1, 1.5], "params": None}
 nh = load(write(NXT, "nxt.json"))
 check("an nxt host file loads as a MujocoHost, the kind kept, the nxt-web program found in the project's venv",
-      isinstance(nh, outpost_host.MujocoHost) and nh.kind == "mujoco" and nh.gate_program == "nxt-web" and nh.program == tmp / "nxt-web" / ".venv" / "bin" / "nxt-web"
+      isinstance(nh, outpost_host.MujocoHost) and nh.kind == "mujoco" and nh.gate_program == "nxt-web" and nh.program == tmp / "nxt-web" / ".venv" / "bin" / "outpost-gate"
       and nh.model is None and nh.start == (0.5, -1.0, 1.5) and nh.scene == tmp / "scene.json" and nh.params is None, nh)
 check("its truth port is nxt-web's own, and it names two connections: the truth and the gate socket",
       nh.truth_port == 8123 and nh.connections() == {"truth": "http://127.0.0.1:8123", "gate": "127.0.0.1:8124"}, nh.connections())
@@ -534,7 +534,7 @@ check("must fail: the duck with no touches and no checker script given: no sourc
       outpost_host.contacts(h, sampler, {"door_s"}, {"floor"}, None) is None)
 check("must fail: ... nor with a script that is not there", outpost_host.contacts(h, sampler, {"door_s"}, {"floor"}, tmp / "nothing.py") is None)
 checkout_py.unlink()
-check("must fail: ... nor with no MuJoCo python in the host's checkout (scripts/host-setup not run)",
+check("must fail: ... nor with no MuJoCo python in the host's checkout (outpost-host setup not run)",
       outpost_host.contacts(h, sampler, {"door_s"}, {"floor"}, script) is None)
 bare = outpost_host.contacts(h, tsampler, {"door_s"}, {"floor"}, script)
 check("the simulator's touches without the checker: still the simulator's, no command (no gaps, no pairs)",
@@ -696,7 +696,7 @@ web.server_close()
 # The reset: a stand-in nxt-web (a script of that name serving the truth at --start on --truth-port) is started, answered, and found settled.
 proj = tmp / "nxt-web"
 (proj / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
-exe = proj / ".venv" / "bin" / "nxt-web"
+exe = proj / ".venv" / "bin" / "outpost-gate"
 exe.write_text(f"""#!{sys.executable}
 import json, math, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -726,8 +726,7 @@ mujoco.SETTLE_S["nxt-web"] = 3.0
 outpost_host.reset(rh)
 log = (rh.state / "nxt-web.log").read_text()
 check("reset starts nxt-web --sim with the host's scene, port and start pose (yaw in degrees), and returns settled at it",
-      f"--sim --world {tmp / 'scene.json'}" in log and f"--port 0 --truth-port {free}" in log and "--start 0.5 -1.0 85.9" in log
-      and f"--gate-host 127.0.0.1 --gate-port {free + 1}" in log
+      f"--env mujoco --bind 127.0.0.1:{free + 1} --world {tmp / 'scene.json'}" in log and f"--truth-port {free}" in log and "--start 0.5 -1.0 85.9" in log
       and mujoco._at_start(rh) and (rh.state / "nxt-web.pid").exists(), log)
 check("with no takeover_names nxt-web is not given the flag (nobody may take the lock)", "--takeover-names" not in log, log)
 first_pid = int((rh.state / "nxt-web.pid").read_text())
@@ -800,23 +799,23 @@ mh = outpost_host.parse(MJ, tmp / "mj.json")
 check("with MuJoCo importable it loads as a MujocoHost, and reads back from its json",
       isinstance(mh, outpost_host.MujocoHost) and mh.kind == "mujoco" and outpost_host.parse(mh.as_json(), mh.source) == mh)
 cmd_mj = mujoco._command(mh, None)
-check("the command line it builds is nxt-web --sim, and names no engine (nxt-web has one)", "--sim" in cmd_mj and "--engine" not in cmd_mj, cmd_mj)
+check("the command line it builds is outpost-gate --env mujoco, and names no engine (MuJoCo is the only one)", "--env" in cmd_mj and cmd_mj[cmd_mj.index("--env") + 1] == "mujoco" and "--engine" not in cmd_mj, cmd_mj)
 outpost_host.reset(mh)
-check("reset starts nxt-web and settles at the start pose", "--sim" in (mh.state / "nxt-web.log").read_text() and mujoco._at_start(mh),
+check("reset starts nxt-web and settles at the start pose", "--env mujoco" in (mh.state / "nxt-web.log").read_text() and mujoco._at_start(mh),
       (mh.state / "nxt-web.log").read_text())
 outpost_host.down(mh)
 check("a host with no connector block starts no connector and has no robot or depth socket",
-      not (mh.state / "lego-connect.pid").exists() and outpost_host.socket(mh, "robot") is None and outpost_host.socket(mh, "depth") is None
+      not (mh.state / "outpost-connect.pid").exists() and outpost_host.socket(mh, "robot") is None and outpost_host.socket(mh, "depth") is None
       and "connector" not in mh.as_json())
 
-# ---- the connector block (RFC-0038 step 9b): lego-connect started in front of the gate once nxt-web has settled ----------------------
+# ---- the connector block (RFC-0038 step 9b): outpost-connect started in front of the gate once nxt-web has settled ----------------------
 CONN = {"sprocket_diameter_m": 0.0382, "track_width_m": 0.4}
 repo = tmp / "repo"                          # a checkout of its own, so the defaults land inside the test's folder: <repo>/robots/nxt-shooterbot
 shutil.copytree(proj, repo / "robots" / "nxt-shooterbot")
 MJ = {**MJ, "project": str(repo / "robots" / "nxt-shooterbot")}
 ch = outpost_host.parse({**MJ, "connector": CONN}, tmp / "conn.json")
-check("a connector block: the defaults are the nxt-web checkout's neighbours (lego-connect's venv, the NXT's profile)",
-      ch.connector.program == repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
+check("a connector block: the defaults are the nxt-web checkout's neighbours (outpost-connect's venv, the NXT's profile)",
+      ch.connector.program == repo / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
       and ch.connector.profile == repo / "robots" / "nxt-shooterbot" / "profile.json"
       and ch.connector.sprocket_diameter_m == 0.0382 and ch.connector.track_width_m == 0.4)
 check("it reads back from its json, the resolved paths written", outpost_host.parse(ch.as_json(), ch.source) == ch and ch.as_json()["connector"]["program"] == str(ch.connector.program))
@@ -837,8 +836,8 @@ for why, c, says in [("a width only", {"track_width_m": 0.4}, "connector"),
 msg = refused({**MJ, "connector": "yes"})
 check("refused: a connector that is not a block", "connector" in msg, msg)
 
-# a stand-in lego-connect: the arguments it was given in its log, the two sockets (hello, and robot.state once `cmode` allows) until SIGTERM
-conn_exe = repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
+# a stand-in outpost-connect: the arguments it was given in its log, the two sockets (hello, and robot.state once `cmode` allows) until SIGTERM
+conn_exe = repo / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
 conn_exe.parent.mkdir(parents=True)
 conn_exe.write_text(f"""#!{sys.executable}
 import json, os, signal, socket, sys, threading
@@ -847,7 +846,7 @@ mode = open("{tmp}/cmode").read().strip()
 if mode == "die":
     sys.exit(4)
 print(" ".join(a[1:]), flush=True)
-paths = [a[a.index("--socket") + 1], a[a.index("--depth-socket") + 1]]
+paths = [a[a.index("--bind") + 1], a[a.index("--depth-socket") + 1]]
 def serve(path):
     s = socket.socket(socket.AF_UNIX)
     s.bind(path)
@@ -878,24 +877,24 @@ conn_exe.chmod(conn_exe.stat().st_mode | stat.S_IXUSR)
 (tmp / "mode").write_text("ok")
 ch = outpost_host.parse({**MJ, "state": str(tmp / "conn-state"), "connector": CONN}, tmp / "conn.json")
 outpost_host.reset(ch)
-clog = (ch.state / "lego-connect.log").read_text()
-check("reset starts lego-connect with the gate nxt-web serves, the host's two sockets, the profile and the geometry",
-      f"--gate 127.0.0.1:{free + 1} --socket {ch.state / 'nxt-1.sock'} --depth-socket {ch.state / 'nxt-1-tof.sock'} --profile {ch.connector.profile} "
-      f"--odom-sprocket-diameter-m 0.0382 --odom-track-width-m 0.4" in clog and (ch.state / "lego-connect.pid").exists(), clog)
+clog = (ch.state / "outpost-connect.log").read_text()
+check("reset starts outpost-connect with the gate nxt-web serves, the host's two sockets, the profile and the geometry",
+      f"--robot nxt-1 --gate 127.0.0.1:{free + 1} --bind {ch.state / 'nxt-1.sock'} --depth-socket {ch.state / 'nxt-1-tof.sock'} --profile {ch.connector.profile} "
+      f"--odom-sprocket-diameter-m 0.0382 --odom-track-width-m 0.4" in clog and (ch.state / "outpost-connect.pid").exists(), clog)
 _profile = json.loads((Path(outpost_host.__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "profile.json").read_text())
 check("the connector gets no turn rate of the host's own: it reads the profile's, which the sim variant does not override",
       "--full-turn-rps" not in clog and "--robot-file" not in clog and "locomotion" not in _profile["variants"]["sim"] and _profile["locomotion"]["yaw_max_rad_s"] == 1.85)
 check("reset returned with both sockets answering and a state behind them", mujoco._connector_ready(ch))
-cpid, wpid = int((ch.state / "lego-connect.pid").read_text()), int((ch.state / "nxt-web.pid").read_text())
+cpid, wpid = int((ch.state / "outpost-connect.pid").read_text()), int((ch.state / "nxt-web.pid").read_text())
 outpost_host.reset(ch)
 check("a second reset stops the first connector and nxt-web and starts both anew",
-      not mujoco.command_of(cpid) and not mujoco.command_of(wpid) and int((ch.state / "lego-connect.pid").read_text()) != cpid and mujoco._connector_ready(ch))
-cpid = int((ch.state / "lego-connect.pid").read_text())
+      not mujoco.command_of(cpid) and not mujoco.command_of(wpid) and int((ch.state / "outpost-connect.pid").read_text()) != cpid and mujoco._connector_ready(ch))
+cpid = int((ch.state / "outpost-connect.pid").read_text())
 outpost_host.down(ch)
 check("down stops the connector and nxt-web: no process, no pid file, no socket",
-      not mujoco.command_of(cpid) and not (ch.state / "lego-connect.pid").exists() and not (ch.state / "nxt-web.pid").exists()
+      not mujoco.command_of(cpid) and not (ch.state / "outpost-connect.pid").exists() and not (ch.state / "nxt-web.pid").exists()
       and not outpost_host.socket(ch, "robot").exists() and not outpost_host.socket(ch, "depth").exists())
-for mode, says in [("die", "lego-connect exited (4)"), ("silent", "lego-connect did not answer"), ("nostate", "lego-connect did not answer")]:
+for mode, says in [("die", "outpost-connect exited (4)"), ("silent", "outpost-connect did not answer"), ("nostate", "outpost-connect did not answer")]:
     (tmp / "cmode").write_text(mode)
     try:
         outpost_host.reset(ch)
@@ -903,7 +902,7 @@ for mode, says in [("die", "lego-connect exited (4)"), ("silent", "lego-connect 
     except RuntimeError as e:
         msg = str(e)
     check(f"a connector that is {mode}: the reset raises saying so, and leaves neither it nor nxt-web running",
-          says in msg and not (ch.state / "lego-connect.pid").exists() and not (ch.state / "nxt-web.pid").exists(), msg)
+          says in msg and not (ch.state / "outpost-connect.pid").exists() and not (ch.state / "nxt-web.pid").exists(), msg)
 (tmp / "cmode").write_text("ok")
 conn_exe.unlink()
 try:
@@ -911,7 +910,7 @@ try:
     msg = ""
 except RuntimeError as e:
     msg = str(e)
-check("no lego-connect installed says which folder to `uv sync`, before anything is started",
+check("no outpost-connect installed says which folder to `uv sync`, before anything is started",
       "uv sync" in msg and str(repo / "libs" / "legoconnect") in msg and not (ch.state / "nxt-web.pid").exists(), msg)
 (tmp / "mode").write_text("drift")
 try:
@@ -927,7 +926,7 @@ try:
 except RuntimeError as e:
     msg = str(e)
 check("an nxt-web that exits on start is an error carrying its log", "exited (3)" in msg, msg)
-(proj / ".venv" / "bin" / "nxt-web").unlink()
+(proj / ".venv" / "bin" / "outpost-gate").unlink()
 try:
     outpost_host.reset(rh)
     msg = ""
@@ -940,10 +939,11 @@ check("no nxt-web installed in the project says which folder to `uv sync`", "uv 
 eproj = tmp / "ev3-apps" / "robots" / "nxt-shooterbot"          # <repo>/robots/nxt-shooterbot: the gate program (<repo>/apps/ev3-gate) and the model are found beside it
 (eproj / ".venv" / "bin").mkdir(parents=True)
 (tmp / "ev3-apps" / "apps" / "ev3-gate").mkdir(parents=True)
-program = tmp / "ev3-apps" / "apps" / "ev3-gate" / "ev3_sim.py"
-program.write_text("""import http.server, json, math, socketserver, sys, threading, time
+program = eproj / ".venv" / "bin" / "outpost-gate"
+program.write_text("""#!/usr/bin/env python3
+import http.server, json, math, socketserver, sys, threading, time
 a = sys.argv
-host, port = a[a.index("--host") + 1], int(a[a.index("--port") + 1])
+host, _, port = a[a.index("--bind") + 1].rpartition(":"); port = int(port)
 start = [float(v) for v in a[a.index("--start") + 1:a.index("--start") + 4]]
 mode = open("%s/mode").read().strip()
 if mode == "die":
@@ -971,6 +971,7 @@ threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", truth_port
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 socketserver.ThreadingTCPServer((host, port), H).serve_forever()
 """ % tmp)
+program.chmod(program.stat().st_mode | stat.S_IXUSR)
 epy = eproj / ".venv" / "bin" / "python"             # the gate runs under nxt-web's interpreter; `-c` is the import check (fails at first), anything else runs the stand-in
 epy.write_text(f"#!/bin/sh\n[ \"$1\" = -c ] && exit 1\nexec {sys.executable} \"$@\"\n")
 epy.chmod(epy.stat().st_mode | stat.S_IXUSR)
@@ -989,7 +990,7 @@ check("an ev3 host is refused when nxt-web's venv cannot import MuJoCo, naming t
 epy.write_text(f"#!/bin/sh\n[ \"$1\" = -c ] && exit 0\nexec {sys.executable} \"$@\"\n")
 eh = outpost_host.parse(EV3, tmp / "ev3.json")
 check("with MuJoCo importable it loads as a MujocoHost, the gate program and the model found beside the checkout, and reads back from its json",
-      isinstance(eh, outpost_host.MujocoHost) and eh.kind == "mujoco" and eh.gate_program == "ev3-gate" and eh.program == tmp / "ev3-apps" / "apps" / "ev3-gate" / "ev3_sim.py"
+      isinstance(eh, outpost_host.MujocoHost) and eh.kind == "mujoco" and eh.gate_program == "ev3-gate" and eh.program == eproj / ".venv" / "bin" / "outpost-gate"
       and eh.model == tmp / "ev3-apps" / "robots" / "ev3-base" / "robot.xml" and outpost_host.parse(eh.as_json(), eh.source) == eh, eh)
 check("it has no Pollen fields and no HTTP url: a duck field is an AttributeError at once", not any(hasattr(eh, a) for a in ("microduck", "sockets", "url", "scenarios")))
 k = outpost_host.KINDS["mujoco"]
@@ -1009,15 +1010,15 @@ for what, d, fragment in (("a gate that is a URL", {**EV3, "gate": "http://127.0
     msg = refused(d)
     check(f"the parse refuses {what}, naming it", fragment in msg and str(tmp / "mj.json") in msg, msg)
 cmd = mujoco._command(eh, None)
-check("the command line is ev3_sim.py under nxt-web's interpreter with --model, the scene, the gate's host and port, the truth port, and the start (yaw in degrees)",
-      cmd[:3] == [str(epy), str(eh.program), "--model"] and cmd[3] == str(eh.model) and cmd[cmd.index("--world") + 1] == str(tmp / "scene.json")
-      and cmd[cmd.index("--host") + 1] == "127.0.0.1" and cmd[cmd.index("--port") + 1] == str(efree) and cmd[cmd.index("--truth-port") + 1] == str(etruth)
-      and cmd[cmd.index("--start") + 1:] == ["0.5", "-1.0", str(math.degrees(1.5))], cmd)
+check("the command line is outpost-gate for the robot with --env mujoco, --model, the scene, --bind, the truth port, and the start (yaw in degrees)",
+      cmd[0] == str(eh.program) and cmd[cmd.index("--robot") + 1] == "ev3-mj-1" and cmd[cmd.index("--env") + 1] == "mujoco" and cmd[cmd.index("--model") + 1] == str(eh.model) and cmd[cmd.index("--world") + 1] == str(tmp / "scene.json")
+      and cmd[cmd.index("--bind") + 1] == f"127.0.0.1:{efree}" and cmd[cmd.index("--truth-port") + 1] == str(etruth)
+      and cmd[cmd.index("--start") + 1:cmd.index("--start") + 4] == ["0.5", "-1.0", str(math.degrees(1.5))], cmd)
 (tmp / "ev3-names.txt").write_text("operator-laptop  # may take the lock back\n\nphone-2\n")
 eht = outpost_host.parse({**EV3, "takeover_names": str(tmp / "ev3-names.txt")}, tmp / "ev3t.json")
 cmd = mujoco._command(eht, None)
 check("an ev3 host's takeover_names file gives the gate one --takeover per name, comments and blank lines skipped, and survives its json",
-      cmd[cmd.index("--start") + 4:] == ["--takeover", "operator-laptop", "--takeover", "phone-2"] and outpost_host.parse(eht.as_json(), eht.source) == eht, cmd)
+      cmd[cmd.index("--model") + 2:] == ["--takeover", "operator-laptop", "--takeover", "phone-2"] and outpost_host.parse(eht.as_json(), eht.source) == eht, cmd)
 mujoco.SETTLE_S["ev3-gate"] = 5.0
 (tmp / "mode").write_text("ok")
 outpost_host.reset(eh)

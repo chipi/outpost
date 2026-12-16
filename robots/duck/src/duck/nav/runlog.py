@@ -32,7 +32,7 @@ class RunLog(core.RunLog):
 
 
 def add_args(ap) -> None:
-    ap.add_argument("--miniview-data", type=Path, default=None,
+    ap.add_argument("--data", type=Path, default=None,
                     help="the lab's data folder: the run is written there as a miniview run (format 2) while it runs; "
                          "default $OBSERVATORY_DATA, else only ticks.jsonl is written")
     ap.add_argument("--scene", default="apartment", help="the miniview run's scene (default apartment)")
@@ -41,9 +41,9 @@ def add_args(ap) -> None:
 
 def open_from_args(args, default_name: str, kind: str, out_dir: Path | None, evaluation: bool = False) -> RunLog | None:
     """The run log the command line asks for, or None (no data folder given); a run that exists is an exit, not an overwrite."""
-    data = args.miniview_data or data_from_env()        # never the installation file's: the navigator does not read it (decision i)
+    data = args.data or data_from_env()        # never the installation file's: the navigator does not read it (decision i)
     if data is None:
-        print("no miniview data folder (--miniview-data or OBSERVATORY_DATA): only ticks.jsonl is written", file=sys.stderr)
+        print("no miniview data folder (--data or OBSERVATORY_DATA): only ticks.jsonl is written", file=sys.stderr)
         return None
     try:
         rl = RunLog(data, args.scene, args.run or default_name, kind, out_dir, evaluation)

@@ -1,5 +1,5 @@
 """A robot registered with no navigator (no `payload`, no `navigator_api`: the NXT's, until RFC-0038 step 10 and W6) is refused by the runner's commands in one clear line,
-naming the robot, before anything starts: lab-nav-server and lab-go used to die on `list(None)` (or, on the NXT's host, on the
+naming the robot, before anything starts: outpost-runner referee and outpost-runner go used to die on `list(None)` (or, on the NXT's host, on the
 duck's `sockets`). The real registration of robots/nxt-shooterbot, a test installation and the host service stood in for; nothing starts.
 Run: cd libs/runner && uv run python tests/test_no_navigator.py"""
 
@@ -66,7 +66,7 @@ for kind in ("NAVIGATOR_API", "PAYLOAD"):
     check(f"{kind}: the registry's answer is a refusal that names the robot and says it has no navigator API, not a None", said is not None and WHY in said, said)
 
 said = refused(lambda: NavRunner(duckish, tmp / "data", tmp / "out"))
-check("lab-nav-server's runner refuses before it starts anything (no camera, no process, no output folder)", said is not None and WHY in said
+check("outpost-runner referee's runner refuses before it starts anything (no camera, no process, no output folder)", said is not None and WHY in said
       and not (tmp / "out").exists(), said)
 said = refused(lambda: remote.Remote(duckish, tmp / "run", "apartment", "go-1", tmp / "data", "nxt-shooterbot/apartment/go-1", truthcopy.TruthLog(tmp / "t.jsonl")))
 check("the payload's remote refuses the same way, not on list(None)", said is not None and WHY in said, said)
@@ -74,7 +74,7 @@ check("the payload's remote refuses the same way, not on list(None)", said is no
 standin, standin_url = hostservice.serve("nxt-shooterbot", "mujoco", lambda: description)          # the host service the referee asks for its simulator: it has to get that far
 env = dict(os.environ)
 for cmd in ([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--data", str(tmp / "d1"), "--out", str(tmp / "o1"), "--host-service", standin_url],
-            [sys.executable, "-m", "outpost_runner.go", "1", "1", "--robot", "nxt-shooterbot", "--miniview-data", str(tmp / "d2"), "--out", str(tmp / "o2")]):
+            [sys.executable, "-m", "outpost_runner.go", "1", "1", "--robot", "nxt-shooterbot", "--data", str(tmp / "d2"), "--out", str(tmp / "o2")]):
     p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
     check(f"{cmd[2].rsplit('.', 1)[1]} on the command line: exit 1, one line naming the robot, no traceback",
           p.returncode == 1 and WHY in p.stderr and "Traceback" not in p.stderr, (p.returncode, p.stderr[-300:]))

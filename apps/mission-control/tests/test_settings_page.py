@@ -5,7 +5,7 @@ group (base, the running variant, the other), edits a copy in a drawer and saves
 close it, the focus goes back), shows the server's refusal at the field, compares two versions in the History drawer, makes one current,
 exports one (a download) and imports an edited file. Every number goes through the profile API. Phone width has no sideways scrolling.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 from contextlib import contextmanager
@@ -33,7 +33,7 @@ from runfile.profilestore import Store
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-settings-page-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 REPO_FILE = Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json"
 # The sim variant's odometry scale went to robotd (RFC-0035): its profile now carries 1.0 and no table. Calibrating it is checked

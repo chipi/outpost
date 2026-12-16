@@ -4,7 +4,7 @@ now), `GET /status` (the robot's state) and `POST /place` (a restart at the star
 one is tested in libs/simhost/tests/test_service.py and on the core path.
 
     srv, url = hostservice.serve("nxt-shooterbot", "mujoco", lambda: description, place=lambda start: restart(start))
-    ... lab-nav-server --host-service {url} ...
+    ... outpost-runner referee --host-service {url} ...
     srv.shutdown(); srv.server_close()
 """
 

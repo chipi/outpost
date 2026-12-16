@@ -119,4 +119,19 @@ check("the duck's own registration file registers the duck where its package is 
       and d.NAVIGATOR_API[1:] == ["-m", "duck.nav.server"], d)
 check("... and its profile is the one this machine runs when the installation names none", registry.profile_file("duck", i) == d.PROFILE)
 
+with_tools = dict(GOOD, tools={"record": [".venv/bin/python", "-m", "rover.record"], "picture": ["rover-pic"]})
+t = registry.module("rover", inst({"rover": {"registration": str(reg(with_tools, "r3.json"))}}))
+check("a registration's tools are commands like its payload: a relative program is the file's folder's",
+      t.TOOLS == {"record": [str(rover / ".venv/bin/python"), "-m", "rover.record"], "picture": ["rover-pic"]}, t.TOOLS)
+check("a robot with no tools registers none", registry.module("rover", inst({"rover": {"registration": str(reg(GOOD))}})).TOOLS == {})
+for why, bad in (("a tool that is not a list", {"record": "rover-record"}), ("a tool with an empty command", {"record": []})):
+    try:
+        registry.module("rover", inst({"rover": {"registration": str(reg(dict(GOOD, tools=bad), "r4.json"))}}))
+        said = "accepted"
+    except RegistrationError as exc:
+        said = str(exc)
+    check(f"refused: {why}", "tool" in said and "accepted" not in said, said)
+d2 = registry.module("duck", inst({"duck": {"registration": str(REPO / "robots/duck/registration.json")}}))
+check("the duck registers the five tools the Observatory's verbs run", sorted(d2.TOOLS) == ["picture", "record", "replay", "rerun", "world"], d2.TOOLS)
+
 check.done()

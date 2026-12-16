@@ -56,7 +56,7 @@ try:
     except ValueError as e:
         refused = "simulator" in str(e)
     check("must fail: the payload for the real duck refuses it", refused)
-    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--listen", str(tmp / "p.sock"),
+    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--bind", str(tmp / "p.sock"),
                           "--out", str(tmp / "cli"), "--data", str(tmp / "cli-data"), "--scene", "apartment", "--name", "n",
                           "--variant", "real", "--depth-impairment", "5"], capture_output=True, text=True, timeout=120)
     check("must fail: duck-payload --variant real --depth-impairment is refused at the command line, before anything starts",

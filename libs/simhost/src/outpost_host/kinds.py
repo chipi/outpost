@@ -108,7 +108,7 @@ def socket(host, name):
 
 def gate(host):
     """The Unix socket a navigator takes the robot's lease at: the host's `gate` socket; for a kind whose robot socket is the gate (the LEGO robots':
-    lego-connect relays `gate.*` and the robot protocol on it, RFC-0038 step 9) that `robot` socket; None when the host has neither. A kind
+    outpost-connect relays `gate.*` and the robot protocol on it, RFC-0038 step 9) that `robot` socket; None when the host has neither. A kind
     that has a gate and none named is not given its `robot` socket, which for the duck is robotd's, a robot with no lease."""
     path = socket(host, "gate")
     if path is None and KINDS[host.kind].gate_is_robot:

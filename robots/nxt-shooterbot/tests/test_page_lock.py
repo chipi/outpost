@@ -3,7 +3,7 @@ gives it back, and its STOP stays open. Headless Chromium against nxt-web --fake
 folder of this test's own); never a real brick.
 
 Needs Chromium and Playwright, which are the viewer's, so it runs in the viewer's environment:
-  make test-nxt-page      (see the Makefile: it runs in the Observatory's environment)"""
+  make test-gate-pages      (see the Makefile: it runs in the Observatory's environment)"""
 
 import json
 import os
@@ -24,7 +24,7 @@ from playwright.sync_api import sync_playwright
 from observatory.shots import launch
 
 NXT_DIR = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 failures = []
 
 
@@ -40,8 +40,8 @@ with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     PORT = s.getsockname()[1]
 BASE = f"http://127.0.0.1:{PORT}"
-proc = subprocess.Popen([NXT_WEB, "--fake", "--host", "127.0.0.1", "--port", str(PORT), "--gate-port", "0", "--config", str(tmp / "config.json")],
-                        env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{PORT}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
+                        env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
 def api(path, body=None):

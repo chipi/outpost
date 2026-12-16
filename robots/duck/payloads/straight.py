@@ -3,7 +3,7 @@ ours alone. Straight to the goal on the robot's own odometry; it stops, and says
 nearer than STOP_MM ahead. No map, no planner, nothing of duck: the standard library, the robot's three sockets, and
 the run format (runfile) for its own run, which the runner copies with the truth put in.
 
-    python straight.py --robot R.sock --depth T.sock --map M.sock --listen P.sock --out DIR --data DATA --scene S --name N
+    python straight.py --robot R.sock --depth T.sock --map M.sock --bind P.sock --out DIR --data DATA --scene S --name N
 
 It keeps the navigator contract as a payload (libs/runner/CONTRACT.md, as duck.payload does): hello, goal.start {kind:
 point, params {x, y}, conditions.done_when.within_s}, goal.status, goal.cancel, goal.break, localise, stop."""
@@ -195,11 +195,11 @@ def main() -> int:
     ap.add_argument("--variant", default="sim")
     a = ap.parse_args()
     nav = Straight(a)
-    a.listen.unlink(missing_ok=True)
-    srv = socketserver.ThreadingUnixStreamServer(str(a.listen), Handler)
+    a.bind.unlink(missing_ok=True)
+    srv = socketserver.ThreadingUnixStreamServer(str(a.bind), Handler)
     srv.daemon_threads = True
     srv.nav = nav
-    print(f"straight: listening on {a.listen}", flush=True)
+    print(f"straight: listening on {a.bind}", flush=True)
     try:
         srv.serve_forever()
     finally:

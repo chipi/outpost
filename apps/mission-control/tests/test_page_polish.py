@@ -8,7 +8,7 @@ test_page_gaps.py does it: the real server (a fake robot and a duck behind the f
   5  the robot picker's text fits at 390 px; the area draft's two fields have visible labels; History and compare, with no versions, says so
   6  an alarm of no run (the battery rule's) shows no "s into the run" and no "(?)" detector; raised again, it is a second row
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import os

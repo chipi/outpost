@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The deploy's browser smoke (phase 5 item 4c, unit C3): the pages of a running stack in headless Chromium, with no console error, no page error and
-no failed request. Run by `scripts/deploy.py smoke` in the Observatory's environment (it has Playwright; `make observatory-sync`):
+no failed request. Run by `scripts/deploy.py smoke` in the Observatory's environment (it has Playwright; `make sync-observatory`):
 
     cd apps/observatory && uv run --frozen python ../../scripts/smoke_pages.py --viewer http://127.0.0.1:8070 --control http://127.0.0.1:8060
 

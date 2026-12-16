@@ -6,7 +6,7 @@ an answer rewritten by the browser's own route where the check is how the page s
          runs, and the map shows the scene it was offered
   N7(b)  a goal run that ended `refused` after it had moved is said "stopped after N s: no path on the map", not "refused", N the navigator's result.time_s (the Observatory's run page says it too); one that never started stays refused
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -32,7 +32,7 @@ from runfile import installation
 
 ROOT = Path(__file__).resolve().parents[3]
 
-SHOTS = Path(os.environ.get("MC_SHOTS", tempfile.mkdtemp(prefix="mc-shots-")))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", tempfile.mkdtemp(prefix="mc-shots-")))
 SHOTS.mkdir(parents=True, exist_ok=True)
 tmp = Path(tempfile.mkdtemp(prefix="mc-page-mc-gaps-"))
 atexit.register(shutil.rmtree, tmp, True)

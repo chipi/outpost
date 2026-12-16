@@ -1,0 +1,47 @@
+"""outpost-runner SUBCOMMAND [ARGS]: the runner's one command (ADR-0041 decision 4). Each subcommand is the module that was a command of
+its own (`lab-challenge` and the others); its flags are its own, and `--robot R --env E` mean what they mean everywhere.
+
+    referee        the navigator server in front of one robot's navigator (RFC-0022)
+    challenge, explore, go, eval, rooms, scenarios, score-sheet, link, model
+    measure cpu | range | walk
+"""
+
+import importlib
+import sys
+
+# subcommand -> (module, what the module's main() takes)
+COMMANDS = {
+    ("referee",): "outpost_runner.navapi",
+    ("challenge",): "outpost_runner.challenge",
+    ("explore",): "outpost_runner.explore_run",
+    ("go",): "outpost_runner.go",
+    ("eval",): "outpost_runner.evaluate",
+    ("rooms",): "outpost_runner.rooms",
+    ("scenarios",): "outpost_runner.scenarios",
+    ("score-sheet",): "outpost_runner.measure_score",
+    ("link",): "outpost_runner.link",
+    ("model",): "outpost_runner.model",
+    ("measure", "cpu"): "outpost_runner.measure_cpu",
+    ("measure", "range"): "outpost_runner.measure_range",
+    ("measure", "walk"): "outpost_runner.measure_walk",
+}
+
+
+def usage() -> str:
+    names = [" ".join(k) for k in COMMANDS]
+    return "usage: outpost-runner SUBCOMMAND [ARGS]\nsubcommands: " + ", ".join(names)
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for key in sorted(COMMANDS, key=len, reverse=True):
+        if tuple(argv[:len(key)]) == key:
+            sys.argv = ["outpost-runner " + " ".join(key), *argv[len(key):]]
+            code = importlib.import_module(COMMANDS[key]).main()
+            return code if isinstance(code, int) else 0
+    print(usage(), file=sys.stderr)
+    return 0 if argv[:1] in (["-h"], ["--help"]) else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

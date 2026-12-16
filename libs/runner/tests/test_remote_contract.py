@@ -33,7 +33,7 @@ STAND_IN = tmp / "stand_in.py"
 STAND_IN.write_text('''
 import argparse, json, os, socketserver, sys
 ap = argparse.ArgumentParser()
-ap.add_argument("--listen")
+ap.add_argument("--bind")
 a, _ = ap.parse_known_args()
 seen = open(os.environ["SEEN"], "a")
 seen.write(json.dumps(["process", {"token_vars": sorted(k for k in os.environ if "TOKEN" in k), "argv": sys.argv}]) + "\\n"); seen.flush()
@@ -55,7 +55,7 @@ class H(socketserver.StreamRequestHandler):
             self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": r}) + "\\n").encode()); self.wfile.flush()
             if m == "stop":
                 os._exit(0)
-socketserver.UnixStreamServer(a.listen, H).serve_forever()
+socketserver.UnixStreamServer(a.bind, H).serve_forever()
 ''')
 
 profile = {"profile_version": 3, "id": "rover", "label": "Rover", "kind": "rover",

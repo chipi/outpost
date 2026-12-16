@@ -3,7 +3,7 @@ catalog while it is being recorded, its ticks grow, the pose comes from the fake
 set and is absent with the reason when it is not, the file is compacted when the recording stops, a second recording in the
 same second gets its own name, the CSV is always written, and an Observatory data folder that cannot be written costs the run,
 never the recording. It never opens a real brick: every server here is started with --fake.
-Run: make test-unit (or python robots/nxt-shooterbot/tests/test_recorder_v2.py)."""
+Run: make test-gate (or python robots/nxt-shooterbot/tests/test_recorder_v2.py)."""
 
 import json
 import math
@@ -24,7 +24,7 @@ from outpost_brick import config as cfgmod
 from outpost_brick.config import Config
 
 NXT_DIR = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 failures = []
 
 
@@ -63,8 +63,8 @@ class Server:
         self.root, self.port = root, port
         root.mkdir(parents=True, exist_ok=True)
         cfgmod.save(config, root / "config.json")
-        env = dict(os.environ, NXT_LAB_DATA=str(root), OBSERVATORY_DATA=str(miniview_data))
-        self.p = subprocess.Popen([NXT_WEB, "--fake", "--port", str(port), "--gate-port", "0", "--config", str(root / "config.json")], stdout=subprocess.PIPE,
+        env = dict(os.environ, OUTPOST_GATE_DATA=str(root), OBSERVATORY_DATA=str(miniview_data))
+        self.p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(root / "config.json")], stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, env=env)
         self.p.stdout.readline()
         self.base = f"http://127.0.0.1:{port}"
@@ -208,7 +208,7 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
-# The image runs as root: what it writes into a host bind mount goes to $NXT_DATA_OWNER (ADR-0013). Recorded, not done:
+# The image runs as root: what it writes into a host bind mount goes to $OUTPOST_DATA_OWNER (ADR-0013). Recorded, not done:
 # this test does not run as root.
 from outpost_brick import recorder as rmod  # noqa: E402
 
@@ -228,13 +228,13 @@ try:
     rmod.hand_over(own, run_dir, None)
     st = run_dir.stat()
     rmod.hand_over(own, run_dir / "run.mcap", (st.st_uid, st.st_gid))
-    check("without NXT_DATA_OWNER, or when the owner is already right, nothing is changed", calls == [], calls)
-    os.environ["NXT_DATA_OWNER"] = "1000:1001"
+    check("without OUTPOST_DATA_OWNER, or when the owner is already right, nothing is changed", calls == [], calls)
+    os.environ["OUTPOST_DATA_OWNER"] = "1000:1001"
     a = rmod.data_owner()
-    os.environ["NXT_DATA_OWNER"] = "1000"
+    os.environ["OUTPOST_DATA_OWNER"] = "1000"
     b = rmod.data_owner()
-    del os.environ["NXT_DATA_OWNER"]
-    check("NXT_DATA_OWNER is uid:gid (or uid alone, gid the same)", (a, b, rmod.data_owner()) == ((1000, 1001), (1000, 1000), None), (a, b))
+    del os.environ["OUTPOST_DATA_OWNER"]
+    check("OUTPOST_DATA_OWNER is uid:gid (or uid alone, gid the same)", (a, b, rmod.data_owner()) == ((1000, 1001), (1000, 1000), None), (a, b))
 finally:
     os.chown = real_chown
     shutil.rmtree(own, ignore_errors=True)

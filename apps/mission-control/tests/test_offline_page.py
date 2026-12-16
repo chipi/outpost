@@ -2,7 +2,7 @@
 console error, no script error and no failed request or 4xx/5xx (a found-in-production defect: the map read answered 500, and the page asked for it
 of a robot it had listed offline). No simulator, no robot.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import os
 import shutil

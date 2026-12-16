@@ -1,6 +1,6 @@
 """The duck's navigator API, for Mission Control (RFC-0014 §3.7, O22): navcore.server with the duck's own (RFC-0038 step 6c).
 
-    python -m duck.nav.server --robot GATE.sock --depth T.sock --map M.sock [--camera C.sock] --listen API.sock \
+    python -m duck.nav.server --robot GATE.sock --depth T.sock --map M.sock [--camera C.sock] --bind API.sock \
         --data DIR --out DIR
 
 The server, its methods and its goal runs are navcore.server's (its docstring is the API); this module gives them what is the duck's:
@@ -89,7 +89,7 @@ def main() -> None:
     for k, what in (("robot", "the robot's socket: a gate's"), ("depth", "the depth sensor's socket"), ("map", "mapd's socket")):
         ap.add_argument(f"--{k}", type=Path, required=True, help=what)
     ap.add_argument("--camera", type=Path, help="the camera's socket (the host's, RFC-0021 step 6); none: no goal that looks for objects")
-    ap.add_argument("--listen", required=True, help="a unix socket's path, or host:port (loopback: the API has no login)")
+    ap.add_argument("--bind", required=True, help="a unix socket's path, or host:port (loopback: the API has no login)")
     ap.add_argument("--client", default="duck-nav-server", help="the name the navigator takes the lease under")
     ap.add_argument("--data", type=Path, required=True, help="where each goal run's own run is written (its runner copies it on)")
     ap.add_argument("--out", type=Path, default=Path("state/nav"), help="the navigator's own output folders, one per goal run")
@@ -102,7 +102,7 @@ def main() -> None:
     sockets = {"robot": args.robot, "depth": args.depth, "map": args.map, **({"camera": args.camera} if args.camera else {})}
     nav = NavServer(sockets, args.data, args.out, args.scene, args.client, None if args.variant == "real" else args.variant,
                     args.profile, args.depth_impairment, controller_args.setting(args, ap))
-    core.serve(nav, args.listen)
+    core.serve(nav, args.bind)
 
 
 if __name__ == "__main__":

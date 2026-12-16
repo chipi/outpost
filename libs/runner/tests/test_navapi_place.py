@@ -1,4 +1,4 @@
-"""lab-nav-server's `runner.place` (ADR-0040 decision 3, amendment 2 change 3; outpost_runner/navapi.py, placement.py), through the runner's own call path
+"""outpost-runner referee's `runner.place` (ADR-0040 decision 3, amendment 2 change 3; outpost_runner/navapi.py, placement.py), through the runner's own call path
 with a stand-in robot, host, navigator process and host service (nothing starts, as test_navapi_notruth does).
 
 A placement is answered at once (`placing`); the navigator is stopped while the host service restarts the simulator, and its methods answer

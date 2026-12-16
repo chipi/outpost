@@ -25,17 +25,17 @@ MuJoCo does not import in nxt-web's venv). `gate_program` names which program is
 simulator's truth (`GET /api/sim/truth` and `/api/sim/geometry`, read-only, on the gate's host; never the gate's port, ADR-0040 decisions 8 and
 10): the `--truth-port` of both gate programs (nxt-web and ev3_sim.py), a port that serves nothing else; absent, the gate's port less one.
 nxt-web's own page and API (`--port`) are on `page_port` when the file names one (nxt-web only), else on a free port. `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the robots/nxt-shooterbot checkout (the nxt-web program's project)
-whose venv runs the simulator (MuJoCo, outpost_mujoco). The optional `program` is the gate program's file (default `.venv/bin/nxt-web` in `project`,
+whose venv runs the simulator (MuJoCo, outpost_mujoco). The optional `program` is the gate program's file (default `.venv/bin/outpost-gate` in `project`,
 or `apps/ev3-gate/ev3_sim.py` beside it); `model` (EV3 only; default robots/ev3-base/robot.xml) is the robot's MuJoCo model, which
 nxt-web has built in; `params` (nxt-web only) is a JSON overriding outpost_mujoco.world.WorldParams, passed as `--sim-params`; `takeover_names`
 (both gate programs) is a file of client names (one per line) that may take the control lock from its holder, passed as `--takeover-names` (nxt-web) or `--takeover` per name (the EV3);
 absent or null: nobody may.
 
 A host file with a `connector` block (RFC-0038 steps 9b and 11) also has the robot's `robot` and `depth` sockets, `<robot>.sock` and
-`<robot>-tof.sock` in `state`: a reset starts lego-connect in front of the gate after the gate program has settled, and stops it with it.
+`<robot>-tof.sock` in `state`: a reset starts outpost-connect in front of the gate after the gate program has settled, and stops it with it.
 The block names the effective wheel geometry of the simulated tachos (MuJoCo's own, measured from the model: about 0.16 m of track for the
 NXT; the truth port's `/api/sim/geometry` measures it for either), which the connector never guesses, and optionally `program` (default
-`libs/legoconnect/.venv/bin/lego-connect` beside the nxt-web checkout), `profile` (default `robots/nxt-shooterbot/profile.json`, or
+`libs/legoconnect/.venv/bin/outpost-connect` beside the nxt-web checkout), `profile` (default `robots/nxt-shooterbot/profile.json`, or
 `robots/ev3-base/profile.json` for the EV3): the profile is the only source of the connector's speeds (RFC-0044).
 Without the block the host has neither socket and no connector is started. The truth stays on its own port: the connector never carries
 it (ADR-0022).
@@ -107,7 +107,7 @@ class Connector:
     effective one of the simulated world's own tachos, never guessed (outpost_connect.settings): the host file names it."""
     sprocket_diameter_m: float | None   # None (both): measured from the running simulator's own tachos (/api/sim/geometry) at the reset
     track_width_m: float | None
-    program: Path           # <repo>/libs/legoconnect/.venv/bin/lego-connect
+    program: Path           # <repo>/libs/legoconnect/.venv/bin/outpost-connect
     profile: Path           # the robot's profile: locomotion.cruise_mps and yaw_max_rad_s, the connector's only source of its speeds
 
 
@@ -120,10 +120,10 @@ class MujocoHost:
     robot: str
     state: Path             # where our restart keeps the gate program's pid file and log
     gate_program: str       # "nxt-web" or "ev3-gate"
-    gate: str               # host:port the gate listens on: where Mission Control reaches the robot, and lego-connect's upstream
+    gate: str               # host:port the gate listens on: where Mission Control reaches the robot, and outpost-connect's upstream
     truth_port: int         # the HTTP port of the truth (/api/sim/truth), on the gate's host
-    project: Path           # robots/nxt-shooterbot: <project>/.venv/bin/python runs ev3_sim.py, and <project>/.venv/bin/nxt-web is nxt-web
-    program: Path           # what is started: .venv/bin/nxt-web, or apps/ev3-gate/ev3_sim.py
+    project: Path           # robots/nxt-shooterbot: <project>/.venv/bin/python runs ev3_sim.py, and <project>/.venv/bin/outpost-gate is nxt-web
+    program: Path           # what is started: .venv/bin/outpost-gate, or apps/ev3-gate/ev3_sim.py
     scene: Path             # scene.json for --world
     start: tuple            # x, y, yaw: metres, metres, radians (the unit of the truth's pose)
     model: Path | None = None               # the robot's MuJoCo model (--model), where the gate program takes one: the EV3's; None for nxt-web
@@ -193,7 +193,7 @@ def _connector(c, project: Path, bad, robot: str = "nxt-shooterbot") -> Connecto
     geometry = {"sprocket_diameter_m", "track_width_m"}
     if not isinstance(c, dict) or not set(c) <= CONNECTOR_KEYS or len(geometry & set(c)) == 1:
         raise bad("'connector' must be {\"sprocket_diameter_m\", \"track_width_m\": the effective wheel geometry of the simulated tachos (both, or neither: "
-                  "the simulator then measures it), and optionally \"program\": lego-connect, \"profile\": the robot's profile.json}")
+                  "the simulator then measures it), and optionally \"program\": outpost-connect, \"profile\": the robot's profile.json}")
     for k in geometry & set(c):
         if isinstance(c[k], bool) or not isinstance(c[k], (int, float)) or not math.isfinite(c[k]) or c[k] <= 0:
             raise bad(f"'connector.{k}' must be a number above 0, not {c[k]!r}")
@@ -203,7 +203,7 @@ def _connector(c, project: Path, bad, robot: str = "nxt-shooterbot") -> Connecto
     repo = project.parents[1]          # <repo>/robots/nxt-shooterbot: the checkout's own neighbours are the defaults
     return Connector(float(c["sprocket_diameter_m"]) if "sprocket_diameter_m" in c else None,
                      float(c["track_width_m"]) if "track_width_m" in c else None,
-                     _path(c["program"]) if c.get("program") else repo / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect",
+                     _path(c["program"]) if c.get("program") else repo / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect",
                      _path(c["profile"]) if c.get("profile") else repo / "robots" / robot / "profile.json")
 
 
@@ -249,7 +249,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     project = _path(d["project"])
     nxt = program_name == "nxt-web"
     program = _path(d["program"]) if d.get("program") else \
-        project / ".venv" / "bin" / "nxt-web" if nxt else project.parents[1] / "apps" / "ev3-gate" / "ev3_sim.py"
+        project / ".venv" / "bin" / "outpost-gate"
     model = None if nxt else _path(d["model"]) if d.get("model") else project.parents[1] / "robots" / "ev3-base" / "robot.xml"
     return MujocoHost(source, d["kind"], robot, _path(d["state"]), program_name, d["gate"], truth_port, project, program, _path(d["scene"]),
                       tuple(float(v) for v in start), model, _path(d["params"]) if d.get("params") else None,

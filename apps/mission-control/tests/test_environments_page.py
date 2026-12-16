@@ -3,7 +3,7 @@ installation entries shows an environment chooser and, while its chosen environm
 for /up and the card follows the state to up. A robot with no entries (the fake) has no chooser. A queued run shows the placement the navigator server is making,
 and the placed run its truth. No simulator, no robot.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import json
 import os

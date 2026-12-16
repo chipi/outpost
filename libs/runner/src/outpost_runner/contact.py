@@ -114,7 +114,7 @@ def by_source(verdict: dict, source, run_out: Path, obstacles: set, listed: list
     """The run's verdict with its contact evaluated from the host kind's source (outpost_host.contacts; None: the host has none). The source
     says what it is (`by`) and its resolution (`step_s`), and the result's `contact` records both. `listed`: the touches that decided it, for `replay`."""
     if source is None:
-        return unchecked(verdict, "this host's kind gave no contact source (the duck's needs the simulator's touches or the checker: scripts/host-setup)", by="none")
+        return unchecked(verdict, "this host's kind gave no contact source (the duck's needs the simulator's touches or the checker: outpost-host setup)", by="none")
     if source.by == "simulator":
         verdict = from_touches(verdict, source.touches, obstacles, source.floor_samples, source.step_s, listed)
         return evaluated(verdict, source.command, run_out, decide=False) if source.command else verdict

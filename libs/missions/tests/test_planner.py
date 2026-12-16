@@ -148,8 +148,8 @@ check("the planner module imports no robot, gate, adapter, core or API: it has n
       not any(m and any(x in m for x in ("robots", "core", "api", "duck", "fake", "gate")) for m in imports), sorted(m for m in imports if m))
 with tempfile.TemporaryDirectory() as tmp:
     check("no planner.json: no LLM", planner.load_planner(Path(tmp) / "planner.json") is None and planner.load_planner(None) is None)
-    Path(tmp, "planner.json").write_text(json.dumps({"base_url": "http://127.0.0.1:1/v1", "model": "m", "api_key_env": "MC_TEST_PLANNER_KEY"}))
-    os.environ["MC_TEST_PLANNER_KEY"] = "from-the-environment"
+    Path(tmp, "planner.json").write_text(json.dumps({"base_url": "http://127.0.0.1:1/v1", "model": "m", "api_key_env": "MISSION_CONTROL_TEST_PLANNER_KEY"}))
+    os.environ["MISSION_CONTROL_TEST_PLANNER_KEY"] = "from-the-environment"
     p = planner.load_planner(Path(tmp) / "planner.json")
     check("planner.json: the address, the model and the key from the environment", p.base_url == "http://127.0.0.1:1/v1" and p.model == "m" and p.api_key == "from-the-environment")
     Path(tmp, "key.txt").write_text("from-a-file\n")

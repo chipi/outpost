@@ -37,7 +37,7 @@ down() {
 }
 
 up() {
-    [ -x "$duck/duck-to-rerun" ] || { echo "run: cd robots/duck && uv sync" >&2; exit 2; }
+    [ -x "$duck/python" ] || { echo "run: cd robots/duck && uv sync" >&2; exit 2; }
     # The binary itself, not the Python launcher: the launcher starts it and exits, so its pid
     # would not be the server's.
     rerun_bin="$(ls "$here"/robots/duck/.venv/lib/python*/site-packages/rerun_cli/rerun 2>/dev/null | head -1)"
@@ -58,7 +58,7 @@ up() {
     done
     for f in "${duck_runs[@]}"; do
         cp "$f" "$view/mcap/"
-        "$duck/duck-to-rerun" "$f" -o "$view/rrd/$(basename "$f" .mcap).rrd" 2>/dev/null | sed 's|^|  |'
+        "$duck/python" -m duck.to_rerun "$f" -o "$view/rrd/$(basename "$f" .mcap).rrd" 2>/dev/null | sed 's|^|  |'
     done
     chmod -R a+rX "$view/mcap"
     # The brain's world model for the newest duck runs (VIEWER_RUNS, default 4): duck-world.

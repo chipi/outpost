@@ -1,6 +1,6 @@
 """The row's proof for RFC-0040 step S2: a goal planned on the scene's own map before the robot moves, the NXT in a simulator. The same rig as
 test_prior_sim (S1): nxt-web runs the simulated NXT in the apartment (on MuJoCo, where its meshes are built and nxt-web's venv has it: else a SKIP line says
-so), lego-connect serves the robot and depth sockets in front of its gate, and the navigator API (NavServer, the NXT's
+so), outpost-connect serves the robot and depth sockets in front of its gate, and the navigator API (NavServer, the NXT's
 profile and the core's LEGO plugin set) is given `goal.start` with a start pose and a `map`; but the map is what the runner hands for
 `map_mode: scene`: runfile.scenemap's conversion of scenes/apartment/scene.json for this robot (its cell 0.05 and its height 0.12), written as a
 PGM + YAML pair, source `grid_file`, the identity anchor. (The runner's own call, outpost_runner.scenemode.hand_over, is proved in the runner's
@@ -13,7 +13,7 @@ the placed pose before the robot has moved, by the simulator's own truth (nxt-we
 never sees it, ADR-0022, this test reads it as the runner would); then the robot drives. A drop in the scene is in the map (the operator's Q3): the
 stairs' cells are occupied in what the navigator plans on. It never touches the duck's simulator, its lock or port 8060 or 8070: free loopback ports
 of its own.
-Run: make test-lego, or `uv run python tests/test_scene_sim.py` in libs/navcore (needs nxt-web's and lego-connect's venvs: make nxt-sync libs-sync)."""
+Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_scene_sim.py` in libs/navcore (needs nxt-web's and outpost-connect's venvs: make sync-gate sync-libs)."""
 
 import atexit
 import json
@@ -38,8 +38,8 @@ from runfile import gridfile, scenefile, scenemap
 
 from support import REPO, ROBOTS, check, finish, profile, ticks_rows
 
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
-LEGO_CONNECT = os.environ.get("LEGO_CONNECT", str(REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"))
+GATE = os.environ.get("OUTPOST_GATE", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "outpost-gate"))
+OUTPOST_CONNECT = os.environ.get("OUTPOST_CONNECT", str(REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
 START = (0.0, 2.3, math.pi / 2)                 # the robot's start in the apartment, facing north, in the site frame (the apartment's)
@@ -47,9 +47,9 @@ GOAL = (1.0, 2.3)
 D = 0.3 / (100 * 9.0) * 360.0 / math.pi         # the model's tachos' geometry, as test_nxt_sim gives its connector
 W = 0.15986157215339955
 
-for binary in (NXT_WEB, LEGO_CONNECT):
+for binary in (GATE, OUTPOST_CONNECT):
     if not Path(binary).is_file():
-        print(f"FAIL {binary} is not there: make nxt-sync and make libs-sync build it")
+        print(f"FAIL {binary} is not there: make sync-gate and make sync-libs build it")
         sys.exit(1)
 
 
@@ -82,7 +82,7 @@ def prove(engine: str) -> None:
     atexit.register(shutil.rmtree, tmp, True)
     (tmp / "config.json").write_text(json.dumps({"sample_hz": 20.0}))
     truth_port, gate = free_port(), free_port()
-    env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
+    env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
     procs, run = [], None
     robot_sock, depth_sock = tmp / "robot.sock", tmp / "depth.sock"
     prof = profile("nxt")
@@ -120,14 +120,14 @@ def prove(engine: str) -> None:
             return Goal(self, spec)
 
     try:
-        cmd = [NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", "0", "--truth-port", str(truth_port), "--gate-port", str(gate),
+        cmd = [GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(truth_port), "--bind", f"127.0.0.1:{gate}",
                "--config", str(tmp / "config.json")]
-        for c in (cmd, [LEGO_CONNECT, "--gate", f"127.0.0.1:{gate}", "--socket", str(robot_sock), "--depth-socket", str(depth_sock),
+        for c in (cmd, [OUTPOST_CONNECT, "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{gate}", "--bind", str(robot_sock), "--depth-socket", str(depth_sock),
                        "--profile", str(ROBOTS["nxt"]), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)]):
             p = subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
             procs.append(p)
             p.stdout.readline()
-        check(f"{engine}: nxt-web and lego-connect are up on free ports, the robot socket and the depth socket exist",
+        check(f"{engine}: nxt-web and outpost-connect are up on free ports, the robot socket and the depth socket exist",
               wait_for(lambda: robot_sock.exists() and depth_sock.exists(), 20) and all(p.poll() is None for p in procs), [p.poll() for p in procs])
         t0 = wait_for(lambda: truth(), 30)
         check(f"{engine}: the simulator's truth reads the start (0, 2.3) facing north",
@@ -193,9 +193,9 @@ def prove(engine: str) -> None:
 
 
 if not MESHES.is_file():
-    print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch robots-lego builds them)")
+    print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch build-robot ROBOT=lego builds them)")
 elif not list((REPO / "robots" / "nxt-shooterbot" / ".venv").glob("lib/python*/site-packages/mujoco")):
-    print("SKIP mujoco: nxt-web's venv has no mujoco (make nxt-sync)")
+    print("SKIP mujoco: nxt-web's venv has no mujoco (make sync-gate)")
 else:
     prove("mujoco")
 

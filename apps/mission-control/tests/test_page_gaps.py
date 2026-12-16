@@ -7,7 +7,7 @@ late or odd one does not win. No fixed sleeps: a wait is for a condition; a chec
       repainted in place, so a focused row keeps focus; the REAL badge, the STOP NOT SENT banner and an armed button fit a 400 px phone
   and a run whose cancel the navigator took (`cancel_requested_at` set, state still running) shows as "cancelling"
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -69,7 +69,7 @@ def until(pg, pred, timeout=4.0):
     return pred()
 
 
-ONLY = {x for x in os.environ.get("MC_ONLY", "").split(",") if x}      # MC_ONLY=late,alarm runs only those sections (a mutant's run)
+ONLY = {x for x in os.environ.get("MISSION_CONTROL_ONLY", "").split(",") if x}      # MISSION_CONTROL_ONLY=late,alarm runs only those sections (a mutant's run)
 want = lambda *tags: not ONLY or bool(ONLY & set(tags))   # noqa: E731
 
 errors = []

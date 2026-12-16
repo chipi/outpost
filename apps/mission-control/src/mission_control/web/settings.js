@@ -94,7 +94,7 @@ function paintModules(r) {
           h("div", { class: "kvgrid" }, m.vals.map(([k, v, o]) => h("div", {}, h("span", { class: "mono dim" }, k), h("span", { class: "mono" + (o ? " ovr" : "") }, v)))),
           m.block ? h("div", { class: "prov" }, h("a", { href: hashOf(r.id, "settings"), onclick: () => { ST.block = m.block; if (ST.shownProfile) { stViewer(); stMark(); } } }, `All of ${m.block} in Settings`),
             m.more > 0 ? ` (${m.more} more values there)` : "")
-            : h("div", { class: "prov dim" }, "Chosen in the profile's plugins; a run may pick another (lab-challenge --local-controller).")),
+            : h("div", { class: "prov dim" }, "Chosen in the profile's plugins; a run may pick another (outpost-runner challenge --local-controller).")),
         "mhead")))),
     h("div", { class: "hint" }, `Configured, as the ${variant} variant runs them. Mission Control is not told what a plugin does while a goal runs.`)));
 }

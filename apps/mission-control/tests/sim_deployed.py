@@ -3,7 +3,7 @@
     cd apps/mission-control && uv run python tests/sim_deployed.py --commit <sha> --root <a folder of this test's own> \\
         --project robotics-lab-test --viewer-port 18070 --control-port 18060                         # make sim-deployed
 
-NOT in `make test-control`: it resets the simulator (~45 s), builds and starts a stack, moves the duck for about a minute, and needs nobody else using the
+NOT in `make test-mission-control`: it resets the simulator (~45 s), builds and starts a stack, moves the duck for about a minute, and needs nobody else using the
 simulator (run it under the simulator's lock). It touches only what is under --root, the simulator, and the compose project named: never `robotics-lab`.
 
 What it does: one installation file, the one an operator's machine has: the duck registered, its profile store, an `environments` entry for the duck in `pollen`

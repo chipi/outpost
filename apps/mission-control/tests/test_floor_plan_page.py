@@ -3,7 +3,7 @@ canvas (a length, the origin, +x skipped, a point inside), the preview drawn ove
 drawn on the site's map in the site frame once it is placed by hand, and an ad hoc site made with a floor plan. The server is Mission Control as its own process
 in its own environment (`uv run mission-control serve`): Pillow, the floor plan's reader, is Mission Control's and not the Observatory's, where the page tests run.
 
-Runs in the viewer's environment (see test_page.py), after control-sync: make test-control-page"""
+Runs in the viewer's environment (see test_page.py), after sync-mission-control: make test-mission-control-pages"""
 
 import atexit
 import base64
@@ -49,7 +49,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT")}
 (tmp / "installation.json").write_text(json.dumps({"installation": 1, "robots": {}}))
 env["OUTPOST_INSTALLATION"] = str(tmp / "installation.json")      # a scratch installation: never this machine's, which would name its telemetry
-server = subprocess.Popen(["uv", "run", "--frozen", "mission-control", "serve", "--robots", str(tmp / "robots"), "--state", str(tmp / "state"), "--port", str(PORT)],
+server = subprocess.Popen(["uv", "run", "--frozen", "mission-control", "serve", "--robots", str(tmp / "robots"), "--state", str(tmp / "state"), "--bind", f"127.0.0.1:{PORT}"],
                           cwd=CONTROL, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 atexit.register(lambda: (server.terminate(), server.wait(timeout=10)))
 end = time.time() + 60
@@ -247,7 +247,7 @@ with sync_playwright() as p:
     browser.close()
 
 check("the page logged no error", not errors, errors[:3])
-shots = os.environ.get("MC_SHOTS")
+shots = os.environ.get("MISSION_CONTROL_SHOTS")
 if shots:
     shutil.copy(tmp / "apartment-map.png", shots)
 finish("test_floor_plan_page")

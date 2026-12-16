@@ -1,6 +1,6 @@
 """The NXT's MuJoCo world (RFC-0037, ADR-0039), the only world the simulated NXT has: pose, step, range_cm, reset, tacho_deg, scene_id and
 params, over the Shooterbot's physics model, robots/nxt-shooterbot/robot.xml, which SimRobot drives. Needs MuJoCo (this library's `mujoco` extra) and
-the meshes `make robots-lego` builds.
+the meshes `make build-robot ROBOT=lego` builds.
 
 What is physics here and what is not. The pose is the chassis body's, whatever the wheels and the floor make of the commands. Each track is
 a row of velocity-driven wheels (the model's own, from from_ldraw.py): a power sets the row's wheel speed to power/100 * speed_m_s / the
@@ -35,7 +35,7 @@ class MjWorld:
         self.bounds = bounds
         robot = Path(robot or DEFAULT_ROBOT)
         if not (robot.is_file() and (robot.parent / "meshes" / "chassis_collision.stl").is_file()):
-            raise FileNotFoundError(f"{robot} or its meshes are missing: the MuJoCo world needs `make ldraw-fetch robots-lego`")
+            raise FileNotFoundError(f"{robot} or its meshes are missing: the MuJoCo world needs `make ldraw-fetch build-robot ROBOT=lego`")
         # a start pose inside a box or outside the bounds is refused here, in the same words as ever
         self._boxes = boxes
         check_start(boxes, bounds, self.params, start)

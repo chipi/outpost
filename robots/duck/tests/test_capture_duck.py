@@ -1,6 +1,6 @@
 """The duck's depth frames placed with the pose at their capture time (docs/wip/EV3-NOPATH.md, stage 5), on a recorded run: no simulator, no robot.
 
-fixtures/capture_duck.json: 24 consecutive depth frames of a simulated duck's point goal (apartment, 2026-12-10, rtf 1.0), as lab-nav-server wrote them to the run:
+fixtures/capture_duck.json: 24 consecutive depth frames of a simulated duck's point goal (apartment, 2026-12-10, rtf 1.0), as outpost-runner referee wrote them to the run:
 the raw frame, the state it was paired with, the pose it was placed with, and the `capture` block with the stamps and odometry poses of the states round it.
 The states and frames go through the duck's navigator in the order of the run (the state after a frame arrives after it, on its own socket); the frame's pose,
 the block, and the points must come out as recorded, and the pose it would have had before (the paired state's) is shown to be the other one.

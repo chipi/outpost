@@ -1,4 +1,4 @@
-"""A batch course's session with the host service (ADR-0040 decision 6 and amendment 1): `lab-challenge` and the other courses bring the robot up through the
+"""A batch course's session with the host service (ADR-0040 decision 6 and amendment 1): `outpost-runner challenge` and the other courses bring the robot up through the
 service's `up {robot, environment, scene, referee: false}` (no referee: the course is its own), restart it per seed with `place {robot, scene}`, read the simulator host
 from `/environments` (`host_json`, parsed by the library's own reader) and take it down. No host file, no reset of its own: the same bring-up and placement as Mission
 Control's, the operator's `outpost-host serve`, in front of the same simulator.

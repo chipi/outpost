@@ -2,7 +2,7 @@
 is their payload, RFC-0021 §3): the courses' navigator, one process per course run, its navigator kept from one goal to the next. A robot's profile and the
 robot's own sockets are all it is given; no robot package is installed for these robots.
 
-    python -m navcore.generic_payload --robot CONNECTOR.sock --depth RANGE.sock --listen P.sock --out DIR --data DATA --scene S --name N --profile FILE
+    python -m navcore.generic_payload --robot CONNECTOR.sock --depth RANGE.sock --bind P.sock --out DIR --data DATA --scene S --name N --profile FILE
         [--variant sim] [--client NAME] [--map-file GRID.yaml --map-sha256 HEX --map-source scene --start-pose X,Y,YAW]
 
 A robot with no live map (its localisation draws none: dead reckoning) plans on the prior map the course hands it with `--map-file` and stands at `--start-pose` on
@@ -53,7 +53,7 @@ class Payload(core.Payload):
                 self._plan_on(nav, self.prior)
             elif not nav.localisation.live_map:
                 raise ValueError(f"this robot's localisation ({nav.localisation.name}) draws no map and the payload was given none (--map-file): its navigator would plan on the "
-                                 f"free box, blind to every wall. The course that hands it the scene is lab-challenge")
+                                 f"free box, blind to every wall. The course that hands it the scene is outpost-runner challenge")
         except BaseException:
             nav.close()
             raise
@@ -78,7 +78,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     for k in ("robot", "depth"):
         ap.add_argument(f"--{k}", type=Path, required=True, help=f"the robot's {k} socket")
-    ap.add_argument("--listen", type=Path, required=True, help="the socket the runner calls")
+    ap.add_argument("--bind", type=Path, required=True, help="the socket the runner calls")
     ap.add_argument("--out", type=Path, required=True, help="the navigator's own files (ticks.jsonl)")
     ap.add_argument("--data", type=Path, required=True, help="where its own run is written (not the Observatory's data folder)")
     ap.add_argument("--scene", required=True)
@@ -110,7 +110,7 @@ def main() -> None:
         ap.error("--start-pose is X,Y,YAW")
     payload = Payload({"robot": a.robot, "depth": a.depth}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
                       depth_impairment=a.depth_impairment, prior=prior)
-    core.serve(payload, a.listen, "navcore-payload")
+    core.serve(payload, a.bind, "navcore-payload")
 
 
 if __name__ == "__main__":

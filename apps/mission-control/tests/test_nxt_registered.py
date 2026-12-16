@@ -2,7 +2,7 @@
 that points at them, the variants sim and real, the two speeds and nxt-web's address read from the profile and the installation instead of
 the robot file, and the old robot file (robots.nxt/nxt-1.json, which holds the robot itself) still loading as it did. No nxt-web runs here
 and no brick is touched; the page is test_nxt_page.py.
-Run: make test-control"""
+Run: make test-mission-control"""
 
 import atexit
 import copy
@@ -88,11 +88,11 @@ check("a real-brick registration gets the same profile values as the simulator, 
 install(variant="sim", placement="workstation", connections={"nxt-gate": GATE})
 check("nxt-web's gate socket is the installation's connection, not a localhost in the code", a.address_text == GATE, a.address_text)
 nav = a.make_navigator(None)
-check("make_navigator is the duck's client to lab-nav-server (RFC-0038 step 10, no longer a 501): at its own default address when nothing names one",
+check("make_navigator is the duck's client to outpost-runner referee (RFC-0038 step 10, no longer a 501): at its own default address when nothing names one",
       type(nav).__name__ == "NavigatorClient" and nav.address == ("127.0.0.1", 8061) and a.nav_address == "127.0.0.1:8061", (type(nav).__name__, nav.address))
 install("navigator.json", variant="sim", connections={"nxt-gate": GATE}, navigator="127.0.0.1:18061")
 a2 = LegoAdapter(RobotConfig(POINTER))
-check("the installation's robots.<robot>.navigator is lab-nav-server's address", a2.nav_address == "127.0.0.1:18061"
+check("the installation's robots.<robot>.navigator is outpost-runner referee's address", a2.nav_address == "127.0.0.1:18061"
       and a2.make_navigator(None).address == ("127.0.0.1", 18061), a2.nav_address)
 install("navigator-block.json", variant="sim", connections={"nxt-gate": GATE}, navigator="127.0.0.1:18061")
 blk = LegoAdapter(RobotConfig({**POINTER, "adapter": {**POINTER["adapter"], "navigator": "127.0.0.1:19999"}}))
@@ -173,7 +173,7 @@ check("the registration finds the NXT's description (its robot.urdf is beside it
 check("each visual's mesh is under the API as robots/nxt-1/meshes/<file>", all(v["url"].startswith("robots/nxt-1/meshes/") for l in d["links"] for v in l["visuals"]))
 built = not d["meshes_missing"]
 print(("built meshes: all " + str(sum(len(l["visuals"]) for l in d["links"])) + " visuals have their STL") if built
-      else f"meshes not built ({len(d['meshes_missing'])} missing; `make robots-lego` writes them): the page test skips")
+      else f"meshes not built ({len(d['meshes_missing'])} missing; `make build-robot ROBOT=lego` writes them): the page test skips")
 check("a mesh outside the folder is never served", description.mesh_file("nxt-shooterbot", "../registration.json") is None
       and description.mesh_file("nxt-shooterbot", "../../duck/profile.json") is None)
 finish("test_nxt_registered")

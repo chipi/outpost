@@ -321,13 +321,13 @@ gate.close()
 # ---- the command line: check prints one line per socket and PASS or FAIL, exit 0 or 1; --dry-run runs nothing ----
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
-    rc = link.main(["check", "--host", "h", "--dir", str(tmp / "empty"), "--robot", "duck"])
-check("lab-link check with nothing up: FAIL, exit 1, one line per socket",
+    rc = link.main(["check", "--host", "h", "--out", str(tmp / "empty"), "--robot", "duck"])
+check("outpost-runner link check with nothing up: FAIL, exit 1, one line per socket",
       rc == 1 and out.getvalue().count("DEAD") == 3 and out.getvalue().strip().endswith("link FAIL"), out.getvalue())
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
-    rc = link.main(["up", "--host", "microduck@duck", "--dir", str(tmp / "dry"), "--dry-run"])
-check("lab-link up --dry-run prints the ssh command and runs nothing", rc == 0 and out.getvalue().startswith("ssh -N") and
+    rc = link.main(["up", "--host", "microduck@duck", "--out", str(tmp / "dry"), "--dry-run"])
+check("outpost-runner link up --dry-run prints the ssh command and runs nothing", rc == 0 and out.getvalue().startswith("ssh -N") and
       out.getvalue().strip().endswith("microduck@duck") and not (tmp / "dry").exists(), out.getvalue())
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
@@ -337,7 +337,7 @@ check("--forward replaces the duck's three with a named socket (a robot other th
 
 # ---- --restart-gate: the gate starts once the forwards answer, again after each reconnect, never while the link is down ----
 class FakeGate:
-    """A lab-gate stand-in: records the link's state and whether the robot forward answered at the moment it was started."""
+    """A outpost-gate stand-in: records the link's state and whether the robot forward answered at the moment it was started."""
 
     def __init__(self, argv, lk):
         self.argv, self.rc, self.pid = argv, None, 4242
@@ -361,13 +361,13 @@ sessions.clear()
 said3: list = []
 stop4 = threading.Event()
 lk = Link("microduck@duck", real, spawn=spawn_real, stop=stop4, report=said3.append, poll_s=0.05, fails_to_drop=3, up_timeout_s=5.0,
-          backoff=Backoff(0.05, 2, 0.2), gate_argv=["lab-gate", "--listen", "g.sock", "--upstream", "u.sock"],
+          backoff=Backoff(0.05, 2, 0.2), gate_argv=["outpost-gate", "--bind", "g.sock", "--gate", "u.sock"],
           spawn_gate=lambda argv: gates.append(FakeGate(argv, lk)) or gates[-1])
 t = threading.Thread(target=lk.run, daemon=True)
 t.start()
 check("the gate is started once the link is up, on the forwards that answer",
       wait_for(lambda: len(gates) == 1) and gates[0].state_at_start == "up" and gates[0].answered_at_start and
-      gates[0].argv[0] == "lab-gate", (gates, said3))
+      gates[0].argv[0] == "outpost-gate", (gates, said3))
 check("... and says the lease is gone", any("gate started" in m and "acquire again" in m for m in said3), said3)
 sessions[0].break_remote("robot")
 check("a dead tunnel ends the old gate", wait_for(lambda: gates[0].terminated), said3)
@@ -393,7 +393,7 @@ def spawn_shut(argv):
 
 
 Link("h", fw, spawn=spawn_shut, check=lambda: [link.Check(f.name, False, "closed") for f in fw], stop=stop5, clock=lambda: clock5.t,
-     report=lambda m: None, gate_argv=["lab-gate"], spawn_gate=lambda argv: gates5.append(argv)).run()
+     report=lambda m: None, gate_argv=["outpost-gate"], spawn_gate=lambda argv: gates5.append(argv)).run()
 check("no gate is started while the link never comes up", len(procs5) >= 3 and not gates5, (len(procs5), gates5))
 
 # without gate_argv the supervisor never touches the gate (the old behaviour)
@@ -403,9 +403,9 @@ check("with no gate command given there is no gate to start", lk6.gate_argv is N
 
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
-    rc = link.main(["up", "--host", "h", "--dir", str(tmp / "dry2"), "--gate", str(tmp / "g.sock"), "--restart-gate", "--dry-run"])
-check("--restart-gate --dry-run prints the gate's command: lab-gate on the gate socket and the forwarded robot socket",
-      rc == 0 and "outpost_runner.gate --listen" in out.getvalue() and str(tmp / "g.sock") in out.getvalue() and
+    rc = link.main(["up", "--host", "h", "--out", str(tmp / "dry2"), "--gate", str(tmp / "g.sock"), "--restart-gate", "--dry-run"])
+check("--restart-gate --dry-run prints the gate's command: outpost-gate on the gate socket and the forwarded robot socket",
+      rc == 0 and "outpost_runner.gate --bind" in out.getvalue() and str(tmp / "g.sock") in out.getvalue() and
       str(tmp / "dry2" / "duck.sock") in out.getvalue(), out.getvalue())
 out = io.StringIO()
 with contextlib.redirect_stdout(out):

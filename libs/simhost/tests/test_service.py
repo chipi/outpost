@@ -335,7 +335,7 @@ class Seen(Exception):
     pass
 
 
-def spy(argv, state, name, env=None):
+def spy(argv, state, name, env=None, program=None):
     seen.update(argv=argv, env=env)
     raise Seen
 

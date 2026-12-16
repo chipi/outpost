@@ -4,7 +4,7 @@ chassis' pose on a straight drive, a turn on the spot and a square. The kinemati
 the model's, which turns on its own 0.157 m: the belief then turned by a third of what the robot did.
 Run: make test-mujoco, or cd libs/mujoco && uv run python tests/test_mj_odometry.py
 
-Needs the meshes `make robots-lego` builds: without them it prints SKIP. No server, no clock: the world's own steps."""
+Needs the meshes `make build-robot ROBOT=lego` builds: without them it prints SKIP. No server, no clock: the world's own steps."""
 
 import math
 import sys
@@ -23,7 +23,7 @@ def check(name, cond, detail=""):
 
 
 if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl").is_file():
-    print("SKIP NXT odometry on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
+    print("SKIP NXT odometry on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(0)
 
 from outpost_mujoco.mj_world import MjWorld

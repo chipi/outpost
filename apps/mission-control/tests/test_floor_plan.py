@@ -2,7 +2,7 @@
 points, the origin and +x, a one pixel wall at a cell five times its size, the flood fill and a gap in the wall leaking, the thresholds, the inputs
 Pillow reads (grey, RGBA, JPEG, an EXIF turn), each refusal, and that Pillow is imported only when a plan is read.
 
-Runs in Mission Control's environment (the `runfile[maps]` extra): make test-control"""
+Runs in Mission Control's environment (the `runfile[maps]` extra): make test-mission-control"""
 
 import io
 import math

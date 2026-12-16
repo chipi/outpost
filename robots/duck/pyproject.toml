@@ -25,18 +25,9 @@ runfile = { path = "../../libs/runfile", editable = true }
 outpost-host = { path = "../../libs/simhost", editable = true }
 worldmodel = { path = "../../libs/worldmodel", editable = true }
 
-[project.scripts]
-duck-record = "duck.record:main"
-duck-to-rerun = "duck.to_rerun:main"
-duck-site = "duck.site_cli:main"
-duck-replay = "duck.replay:main"
-duck-model = "duck.model_cli:main"
-duck-world = "duck.world:main"
-duck-payload = "duck.payload:main"
-duck-pic = "duck.miniview:main"
 
 # The duck as a robot the runner can find by name (outpost_runner.robots, RFC-0022)
-[project.entry-points."robotics_lab.robots"]
+[project.entry-points."outpost.robots"]
 duck = "duck.robot"
 
 [build-system]

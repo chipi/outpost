@@ -40,7 +40,7 @@ import tempfile
 from pathlib import Path
 
 from runfile import env, installation, keys, mcapio, retention, scenefile
-from observatory import query
+from observatory import query, tools
 from runfile.catalog import Catalog, default_data
 from runfile.validate import BrokenRun
 from observatory.importer import import_duck
@@ -482,13 +482,21 @@ def cmd_mcp(args) -> None:
     build_server(args.url).run("stdio")
 
 
+def _bind(text: str) -> tuple:
+    host, sep, port = str(text).rpartition(":")
+    if not sep or not port.isdigit():
+        raise SystemExit(f"--bind is HOST:PORT (127.0.0.1:8070), not {text!r}")
+    return host or "127.0.0.1", int(port)
+
+
 def cmd_serve(args) -> None:
     from observatory.server import make_server
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cat = _cat(args, owner=True)
-    httpd = make_server(cat, args.host, args.port)
-    print(f"observatory at http://{args.host}:{args.port}/ (API /api/v1), data {cat.data}, index {cat.index.path}", flush=True)
+    host, port = _bind(args.bind)
+    httpd = make_server(cat, host, port)
+    print(f"observatory at http://{host}:{port}/ (API /api/v1), data {cat.data}, index {cat.index.path}", flush=True)
     httpd.serve_forever()
 
 
@@ -506,12 +514,13 @@ def cmd_video(args) -> None:
 def cmd_render_serve(args) -> None:
     from observatory.video import service
 
-    state = args.state or env.get("STATE")
+    state = args.out or env.get("STATE")
     if not args.data:
         raise SystemExit("no data folder: OBSERVATORY_DATA or --data")
     if not state:
-        raise SystemExit("no state folder for the videos: OBSERVATORY_STATE or --state")
-    service.serve(Path(args.data), Path(state), args.host, args.port)
+        raise SystemExit("no state folder for the videos: OBSERVATORY_STATE or --out")
+    host, port = _bind(args.bind)
+    service.serve(Path(args.data), Path(state), host, port)
 
 
 def main() -> None:
@@ -607,12 +616,13 @@ def main() -> None:
     p.add_argument("--at", type=float, required=True)
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_sensor)
+    tools.add_arguments(sub)
+
     p = sub.add_parser("mcp", help="the read-only MCP server for an agent, over stdio, a client of a running Observatory")
     p.add_argument("--url", default=os.environ.get("OBSERVATORY_URL", "http://127.0.0.1:8070"), help="the Observatory's address (OBSERVATORY_URL)")
     p.set_defaults(fn=cmd_mcp)
     p = sub.add_parser("serve", help="the pages and the API (ADR-0005)")
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=8070)
+    p.add_argument("--bind", default="127.0.0.1:8070", metavar="HOST:PORT", help="where the pages and the API listen")
     p.set_defaults(fn=cmd_serve)
     p = sub.add_parser("video", help="a run rendered as a video by an engine, with the robot's model (ADR-0017)")
     p.add_argument("run")
@@ -630,11 +640,13 @@ def main() -> None:
                                   "discovered map), objects (their dots on the map), labels (their names in the view), trail, wedge")
     p.set_defaults(fn=cmd_video)
     p = sub.add_parser("render-serve", help="the render service: runs to videos for the pages, one job at a time (ADR-0017)")
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=8071)
-    p.add_argument("--state", help="where the videos go, in videos/ (OBSERVATORY_STATE)")
+    p.add_argument("--bind", default="127.0.0.1:8071", metavar="HOST:PORT", help="where the render service listens")
+    p.add_argument("--out", help="where the videos go, in videos/ (OBSERVATORY_STATE)")
     p.set_defaults(fn=cmd_render_serve)
-    args = ap.parse_args()
+    args, rest = ap.parse_known_args()
+    if rest and not hasattr(args, "verb"):
+        ap.error(f"unrecognized arguments: {' '.join(rest)}")
+    args.tool_args = rest
     try:
         args.fn(args)
     except installation.NotNamed as e:      # the library raises; the command says it and exits

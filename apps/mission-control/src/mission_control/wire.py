@@ -2,7 +2,7 @@
 
 `Wire` is one connection to a gate (RFC-0017): hello with its protocol checked, requests answered by id, the gate's `gate.lease_lost` notifications.
 It is a Unix socket here; the LEGO gate's (lego.py) is TCP and overrides `_open`. `NavigatorClient` is the navigator API of RFC-0014 section 3.7 over TCP
-to lab-nav-server, for goal runs: goal.start, goal.status, goal.cancel. Any robot with a navigator is given it, the duck's and the LEGO robots' alike."""
+to outpost-runner referee, for goal runs: goal.start, goal.status, goal.cancel. Any robot with a navigator is given it, the duck's and the LEGO robots' alike."""
 
 import json
 import os
@@ -128,7 +128,7 @@ class Wire:
 
 class NavigatorClient:
     """The navigator API of RFC-0014 §3.7 for goal runs: the same interface as the fake's navigator, over TCP to
-    lab-nav-server. `step()` polls the server's status (decisions and objects since the last poll) and hands them to the
+    outpost-runner referee. `step()` polls the server's status (decisions and objects since the last poll) and hands them to the
     callbacks; `goal_status()` is what the last poll saw."""
 
     def __init__(self, address, clock=time.monotonic):
@@ -167,7 +167,7 @@ class NavigatorClient:
         reply = json.loads(line)
         if "error" in reply:
             message = reply["error"].get("message", str(reply["error"]))
-            # the navigator's own link to the robot failed: link trouble one hop further. Named anywhere in the message: lab-nav-server
+            # the navigator's own link to the robot failed: link trouble one hop further. Named anywhere in the message: outpost-runner referee
             # says its client's RpcError whole ("RpcError: map: {... 'message': 'ConnectionRefusedError: ...'}")
             if re.search(r"\b(" + "|".join(NAVIGATOR_LINK_ERRORS) + r"):", message):
                 raise ConnectionError(message)

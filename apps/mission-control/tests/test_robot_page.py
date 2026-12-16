@@ -3,7 +3,7 @@ the page driven by what a person does and checked against the API. A pointer rob
 (its Parts come from the profile) beside the fake robot that holds itself (no profile). Six tabs in the address (the sixth, Actions, for a robot that has a catalogue), collapsible cards, the Readiness card and the header verdict that follows it,
 Calibration. Phone width, desktop, dark and light.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 from contextlib import contextmanager
@@ -31,7 +31,7 @@ from runfile import installation
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-robot-page-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 REPO = json.loads((Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json").read_text())
 os.environ[installation.ENV] = str(installation_file(tmp / "installation.json", {"duck": {"variant": "sim"}}))

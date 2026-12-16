@@ -1,7 +1,7 @@
 """Scenario sets for the eval repository (robotics-evals docs/DATASET-SPEC.md): a challenge's generator drawn for a list of seeds,
 one canonical JSON file per scenario, and a manifest.
 
-    uv run lab-scenarios export --challenges 4,14,15 --seeds 1-5 --depth-impairment 1 --out DIR
+    uv run outpost-runner scenarios export --challenges 4,14,15 --seeds 1-5 --depth-impairment 1 --out DIR
 
 Each `<layout>-s<seed>.json` is a scenario in the seed's world (challenges.draw, before the duck is moved to the origin): the start
 is the seed's jitter, the goal and the obstacles are where the generator put them. An obstacle is one of the scene's bodies: `kind`
@@ -9,11 +9,11 @@ is the seed's jitter, the goal and the obstacles are where the generator put the
 all in metres. Floors and drops are not exported. Sorted keys, floats to four places, one line, UTF-8. `manifest.json` lists the
 items with the sha256 of each file, the commit this was made from, and the command line.
 
-`--depth-impairment SEED|off`: item i of the seeds has sensor seed SEED + i, as run i of a `lab-challenge` batch does, so `--seeds
+`--depth-impairment SEED|off`: item i of the seeds has sensor seed SEED + i, as run i of a `outpost-runner challenge` batch does, so `--seeds
 1-5 --depth-impairment 1` gives each scenario the sensor seed of its scene seed. Standard library and the runner's own modules; no
 simulator.
 
-    uv run lab-scenarios mine --runs robots/duck/runs [--runs DIR ...] --out DIR [--variants 4] [--exclude-dataset MANIFEST ...]
+    uv run outpost-runner scenarios mine --runs robots/duck/runs [--runs DIR ...] --out DIR [--variants 4] [--exclude-dataset MANIFEST ...]
 
 `mine` (failure mining, the data flywheel): each failed run under the folders given becomes the scenario it failed in, an item of
 export's format with a `source` (run, failure_kind, time, ticks_sha256, variant) and the id `mined-<runkey>-<k>`. k 0 is the seed's
@@ -28,7 +28,7 @@ drop; `--with-floor-features` mines it anyway and marks `source.floor_features`)
 `--exclude-dataset MANIFEST` (an evaluation set: its (challenge, seed) never becomes training data; asked before anything else).
 Runner folders only (ticks.jsonl), not data-folder runs.
 
-    uv run lab-scenarios pool --challenges 1,2,3,4,14,15 --seeds 1000-5999 [--exclude-dataset MANIFEST ...] --out FILE.jsonl
+    uv run outpost-runner scenarios pool --challenges 1,2,3,4,14,15 --seeds 1000-5999 [--exclude-dataset MANIFEST ...] --out FILE.jsonl
 
 `pool` (the training distribution, R7a): the same items as `export`, one canonical line each (so a line is, byte for byte, the file
 `export` writes for that challenge and seed), in one file: the challenges in the order given, the seeds ascending. FILE.manifest.json
@@ -136,7 +136,7 @@ def export(challenges: list, seeds: list, impairment: int | None, out: Path, arg
     listing = [{"item_id": i, "file": f"{i}.json", "challenge": docs[i]["challenge"], "seed": docs[i]["seed"],
                 "sha256": hashlib.sha256(texts[i]).hexdigest()} for i in sorted(texts)]
     manifest = {"format": SET_FORMAT, "robotics_lab": {"commit": sha or runbuild.UNKNOWN, "dirty": runbuild.dirty(REPO)},
-                "command": "lab-scenarios " + shlex.join(argv), "items": listing}
+                "command": "outpost-runner scenarios " + shlex.join(argv), "items": listing}
     out.mkdir(parents=True, exist_ok=True)
     for i, t in texts.items():
         (out / f"{i}.json").write_bytes(t)
@@ -319,7 +319,7 @@ def mine(runs: list, out: Path, argv: list, variants: int = 4, exclude: list = (
     listing = [{"item_id": i, "file": f"{i}.json", "challenge": docs[i]["challenge"], "seed": docs[i]["seed"], "failure_kind": made[i],
                 "run": docs[i]["source"]["run"], "sha256": hashlib.sha256(texts[i]).hexdigest()} for i in sorted(texts)]
     manifest = {"format": SET_FORMAT, "robotics_lab": {"commit": sha or runbuild.UNKNOWN, "dirty": runbuild.dirty(REPO)},
-                "command": "lab-scenarios " + shlex.join(argv), "counts": {"runs": counts, "failure_kinds": kinds},
+                "command": "outpost-runner scenarios " + shlex.join(argv), "counts": {"runs": counts, "failure_kinds": kinds},
                 "exclude_datasets": excluded_listing, "skipped": sorted(skipped, key=lambda s: s["run"]), "items": listing}
     out.mkdir(parents=True, exist_ok=True)
     for i, t in texts.items():
@@ -358,7 +358,7 @@ def pool(challenges: list, seeds: list, exclude: list, out: Path, argv: list) ->
     sha = runbuild.commit(REPO, 12)
     manifest = {"format": POOL_FORMAT, "file": out.name, "sha256": hashlib.sha256(b"".join(lines)).hexdigest(), "items": len(lines),
                 "max_obstacles": most, "robotics_lab": {"commit": sha or runbuild.UNKNOWN, "dirty": runbuild.dirty(REPO)},
-                "command": "lab-scenarios " + shlex.join(argv), "challenges": counts,
+                "command": "outpost-runner scenarios " + shlex.join(argv), "challenges": counts,
                 "exclude_datasets": excluded_listing, "excluded": sum(v["excluded"] for v in counts.values())}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"".join(lines))
@@ -383,7 +383,7 @@ def main(argv: list | None = None) -> None:
     ex.add_argument("--challenges", required=True, help="challenge numbers, comma separated, ranges allowed: 4,14,15")
     ex.add_argument("--seeds", required=True, help="seeds, comma separated, ranges allowed: 1-5")
     ex.add_argument("--depth-impairment", type=impairment_arg, default=None, metavar="SEED|off",
-                    help="the depth sensor's impairment seed of the first seed (item i has SEED + i, as a lab-challenge batch); default off")
+                    help="the depth sensor's impairment seed of the first seed (item i has SEED + i, as a outpost-runner challenge batch); default off")
     ex.add_argument("--out", type=Path, required=True, help="the folder the items and manifest.json go into")
     mn = sub.add_parser("mine", help="turn each failed run into the scenario it failed in, with variant starts just before the failure")
     mn.add_argument("--runs", type=Path, action="append", required=True, metavar="DIR",

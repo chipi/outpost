@@ -3,7 +3,7 @@ test_page.py does it: the real server (three fake robots, one a duck with a prof
 does, a request held, failed or counted by the browser's own route where the bug needs a slow or broken network. No fixed sleeps: a wait is for a
 condition; a check that something did NOT happen waits for a signal that the late event has landed.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -89,7 +89,7 @@ def until(pg, pred, timeout=4.0):
     return pred()
 
 
-ONLY = {x for x in os.environ.get("MC_ONLY", "").split(",") if x}      # MC_ONLY=7,19 runs only the sections that cover those items (a mutant's run)
+ONLY = {x for x in os.environ.get("MISSION_CONTROL_ONLY", "").split(",") if x}      # MISSION_CONTROL_ONLY=7,19 runs only the sections that cover those items (a mutant's run)
 want = lambda *tags: not ONLY or bool(ONLY & set(tags))   # noqa: E731
 
 

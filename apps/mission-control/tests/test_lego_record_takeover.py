@@ -1,4 +1,4 @@
-"""A takeover is one session after another: nxt-web's recording goes on (found by `make sim-nxt` with 28 busy loops of ours added, W7).
+"""A takeover is one session after another: nxt-web's recording goes on (found by `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` with 28 busy loops of ours added, W7).
 `LegoGate.who()` (the poll's) ends our recording once no connection holds: between the gate's takeover answer and the laptop's connection saying it holds
 (`conn.holding = True`) nobody did, so a poll in that window stopped the recording and the laptop's session started another run. The window is held open here:
 the gate has answered the takeover (the laptop is its holder, lease 2), the connection has not yet set `holding`, and the poll runs `who()`.

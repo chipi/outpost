@@ -92,7 +92,7 @@ class FakeRpc:
 
 
 closing = threading.Event()
-fake = types.SimpleNamespace(robot_sock="/nowhere", client="lab-go", _sid=1, _t0=0.0, _closing=closing, _body=None,
+fake = types.SimpleNamespace(robot_sock="/nowhere", client="outpost-runner go", _sid=1, _t0=0.0, _closing=closing, _body=None,
                              _stop_on_health=lambda h: None,
                              runlog=types.SimpleNamespace(signals=lambda sid, t, v: sigs.append(v)),
                              record=lambda **row: rows.append(row))
@@ -103,7 +103,7 @@ try:
 finally:
     HOME.Rpc = real_rpc
 events = [(r["healthy"], r["degraded"], r["reason"]) for r in rows]
-check("health is asked on its own connection, named after the run's client", opened[0] == "lab-go-health" and set(asked) == {"robot.health"},
+check("health is asked on its own connection, named after the run's client", opened[0] == "outpost-runner go-health" and set(asked) == {"robot.health"},
       opened)
 check("each answer is kept as signals", len(sigs) == 4 and sigs[0]["battery_v"] == 7.4 and sigs[2]["health_ok"] == 0, len(sigs))
 check("must fail: the verdict is an event when it changes, the first answer included, not every poll",

@@ -1,7 +1,7 @@
 """The host kind `mujoco` (ADR-0040 decision 10, RFC-0037, ADR-0039): a LEGO robot on MuJoCo, with the robot's own gate program as a parameter
 of the host file (`gate_program`): the NXT's nxt-web run with --sim, or the EV3's gate program on a simulated brick (apps/ev3-gate/ev3_sim.py), each
 in nxt-web's venv (the one with MuJoCo and outpost_mujoco). One adapter for both: its reset is a restart of that process at the start pose, then
-`lego-connect` in front of its gate; its truth is `GET /api/sim/truth` on the truth port, never the gate's, read-only and so with no lease
+`outpost-connect` in front of its gate; its truth is `GET /api/sim/truth` on the truth port, never the gate's, read-only and so with no lease
 (ADR-0022); both gate programs serve it, and nothing else, on a port of its own (nxt-web --truth-port, ev3_sim.py --truth-port). nxt-web's own
 page and API are on the host file's `page_port`, else a free port. Standard library only.
 
@@ -56,7 +56,7 @@ def parse(d: dict, source: Path) -> MujocoHost:
     host = parse_mujoco(d, source)
     if not has_mujoco(host.project):
         raise HostError(f"{source}: kind {host.kind!r} needs MuJoCo in nxt-web's venv, and {host.project / '.venv' / 'bin' / 'python'} "
-                        f"cannot import it: run `uv sync --extra mujoco` in {host.project} (make nxt-sync does)")
+                        f"cannot import it: run `uv sync --extra mujoco` in {host.project} (make sync-gate does)")
     return host
 
 
@@ -155,7 +155,7 @@ def stop(host: MujocoHost) -> None:
     """The connector and then the gate program our reset started, stopped: each the pid file's process, only if it is that program. SIGTERM
     takes the gate's own stop-the-motors path, and the connector's removal of its two sockets; the connector goes first, so it never
     reconnects to a gate that is going away."""
-    _stop_pid(host.state / "lego-connect.pid", "lego-connect")
+    _stop_pid(host.state / "outpost-connect.pid", "outpost-connect")
     _stop_pid(host.state / f"{host.gate_program}.pid", host.program.name)
     for path in host.connector_sockets.values():
         path.unlink(missing_ok=True)       # a connector killed hard leaves them; the next one would unlink them itself, a caller must not see them
@@ -192,20 +192,17 @@ def _takeover_names(host: MujocoHost) -> list:
 
 
 def _command(host: MujocoHost, scene) -> list:
+    """`outpost-gate --robot R --env mujoco ...` for either gate program: the robot's own robot.json picks which (outpost_brick.cli)."""
     if not host.program.exists():
         raise RuntimeError(f"{host.program} does not exist: run `uv sync` in {host.project} (the host file's project)")
     x, y, yaw = host.start
-    ghost, _, gport = host.gate.rpartition(":")
     start = ["--start", str(x), str(y), str(math.degrees(yaw))]
+    common = [str(host.program), "--robot", host.robot, "--env", "mujoco", "--bind", host.gate, "--world", str(scene or host.scene), "--truth-port", str(host.truth_port), *start]
     if host.gate_program == "nxt-web":
-        return [str(host.program), "--sim", "--world", str(scene or host.scene), "--host", ghost, "--port", str(host.page_port or 0), "--truth-port", str(host.truth_port),
-                "--gate-host", ghost, "--gate-port", gport, *start] + (["--sim-params", str(host.params)] if host.params else []) + \
+        ghost = host.gate.rpartition(":")[0]
+        return common + (["--page", f"{ghost}:{host.page_port}"] if host.page_port else []) + (["--sim-params", str(host.params)] if host.params else []) + \
             (["--takeover-names", str(host.takeover_names)] if host.takeover_names else [])
-    python = host.project / ".venv" / "bin" / "python"
-    if not python.exists():
-        raise RuntimeError(f"{python} does not exist: run `uv sync --extra mujoco` in {host.project} (the host file's project)")
-    return [str(python), str(host.program), "--model", str(host.model), "--world", str(scene or host.scene), "--host", ghost, "--port", gport,
-            "--truth-port", str(host.truth_port), *start] + [a for n in _takeover_names(host) for a in ("--takeover", n)]
+    return common + ["--model", str(host.model)] + [a for n in _takeover_names(host) for a in ("--takeover", n)]
 
 
 def _connector_program(host: MujocoHost) -> bool:
@@ -217,12 +214,12 @@ def _connector_program(host: MujocoHost) -> bool:
 
 
 def _connector_command(host: MujocoHost) -> list:
-    """lego-connect in front of the gate (host.gate), serving the host's robot and depth sockets. The host's wheel geometry, measured from the
+    """outpost-connect in front of the gate (host.gate), serving the host's robot and depth sockets. The host's wheel geometry, measured from the
     running simulator when the host file left it out (`with_geometry`: the gate is up by then)."""
     host = with_geometry(host)
     c = host.connector
     socks = host.connector_sockets
-    return [str(c.program), "--gate", host.gate, "--socket", str(socks["robot"]), "--depth-socket", str(socks["depth"]),
+    return [str(c.program), "--robot", host.robot, "--gate", host.gate, "--bind", str(socks["robot"]), "--depth-socket", str(socks["depth"]),
             "--profile", str(c.profile), "--odom-sprocket-diameter-m", str(c.sprocket_diameter_m),
             "--odom-track-width-m", str(c.track_width_m)]
 
@@ -254,22 +251,22 @@ def _connector_ready(host: MujocoHost) -> bool:
 
 
 def _start_connector(host: MujocoHost, cmd: list) -> None:
-    """lego-connect started after the gate, returned when both its sockets answer and `robot.state` has the gate's first state; a failure
+    """outpost-connect started after the gate, returned when both its sockets answer and `robot.state` has the gate's first state; a failure
     stops this kind's processes."""
-    log = open(host.state / "lego-connect.log", "w")
+    log = open(host.state / "outpost-connect.log", "w")
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env())
-    (host.state / "lego-connect.pid").write_text(str(proc.pid))
+    (host.state / "outpost-connect.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[host.gate_program]
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             stop(host)
-            raise RuntimeError(f"lego-connect exited ({proc.returncode}) on start:\n{(host.state / 'lego-connect.log').read_text()[-800:]}")
+            raise RuntimeError(f"outpost-connect exited ({proc.returncode}) on start:\n{(host.state / 'outpost-connect.log').read_text()[-800:]}")
         if _connector_ready(host):
             return
         time.sleep(0.1)
-    log_tail = (host.state / "lego-connect.log").read_text()[-800:]
+    log_tail = (host.state / "outpost-connect.log").read_text()[-800:]
     stop(host)
-    raise RuntimeError(f"lego-connect did not answer on {host.connector_sockets['robot']} within {SETTLE_S[host.gate_program]:.0f} s:\n{log_tail}")
+    raise RuntimeError(f"outpost-connect did not answer on {host.connector_sockets['robot']} within {SETTLE_S[host.gate_program]:.0f} s:\n{log_tail}")
 
 
 def _at_start(host: MujocoHost) -> bool:
@@ -311,7 +308,7 @@ def refuse_held_ports(host: MujocoHost) -> None:
 
 def reset(host: MujocoHost, scene=None) -> None:
     """The gate program restarted at the host's start pose; `scene` (a scene.json path) replaces the host's for this start. Returns when it
-    answers and its truth reads the start pose and, for a host with a connector block, when lego-connect, started after it, answers on the
+    answers and its truth reads the start pose and, for a host with a connector block, when outpost-connect, started after it, answers on the
     robot and depth sockets and has the gate's first state. Raises if it does not."""
     cmd = _command(host, scene)
     connects = _connector_program(host)

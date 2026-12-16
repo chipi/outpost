@@ -1,7 +1,7 @@
 """Replay a recorded run's perception offline, and say whether the log is complete for it (ADR-0014).
 
-    uv run duck-replay duck/apartment/explore13 --miniview-data /work/robotics-lab/data
-    uv run duck-replay /path/to/data/runs/duck/apartment/explore13
+    uv run python -m duck.replay duck/apartment/explore13 --data /work/robotics-lab/data
+    uv run python -m duck.replay /path/to/data/runs/duck/apartment/explore13
 
 For every depth frame in the run, the navigator's own code (`FrameView`: the sensor plugin's `depth_points`, `drop_points`,
 `blocking_ahead`) is run again on the recorded raw distances and statuses and the paired state, the points are placed
@@ -167,7 +167,7 @@ def resolve(arg: str, data: Path | None) -> Path:
     if p.is_dir() and ((p / FINAL).exists() or (p / LIVE).exists()):
         return p
     if data is None:
-        raise SystemExit(f"{arg} is not a run folder, and there is no data folder (--miniview-data or OBSERVATORY_DATA) to look the key up in")
+        raise SystemExit(f"{arg} is not a run folder, and there is no data folder (--data or OBSERVATORY_DATA) to look the key up in")
     d = keys.run_dir(data, arg)
     if not ((d / FINAL).exists() or (d / LIVE).exists()):
         raise SystemExit(f"no run {arg!r} under {data}")
@@ -192,9 +192,9 @@ def report_lines(rep: dict) -> list:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", help="the run's key (duck/<scene>/<run>) or its folder")
-    ap.add_argument("--miniview-data", type=Path, default=None, help="the lab's data folder (default $OBSERVATORY_DATA)")
+    ap.add_argument("--data", type=Path, default=None, help="the lab's data folder (default $OBSERVATORY_DATA)")
     args = ap.parse_args()
-    data = args.miniview_data or default_data()
+    data = args.data or default_data()
     d = resolve(args.run, data)
     f = Follower(d, keep_raw=True)
     records = f.poll()

@@ -89,7 +89,7 @@ check("must fail: a learned controller in the base profile reaches the real vari
 # ---- the loader ------------------------------------------------------------------------------------------------------------------
 undeclared = write_onnx(tmp / "undeclared.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
 check("must fail: a model that declares no robot and layer is refused, saying how to declare it (decision 3)",
-      *refused(lambda: Learned(SIM, undeclared, model_rate=10), "robot and layer", "duck-model declare"))
+      *refused(lambda: Learned(SIM, undeclared, model_rate=10), "robot and layer", "outpost-runner model declare"))
 nxt = write_onnx(tmp / "nxt.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
 Path(str(nxt) + ".json").write_text(json.dumps({"robot": "nxt", "layer": "local_controller"}))
 check("must fail: a model declared for another robot is refused", *refused(lambda: Learned(SIM, nxt, model_rate=10), "'nxt'", "'duck'"))
@@ -121,17 +121,17 @@ check("must fail: a profile that names a learned model and a run that gives none
 via = plugins.local_controller(named, {"name": "learned", "model": str(good), "model_rate": 10})
 check("... and with its file the run loads it through the plugin seam", via.sha256 == G and via.ident.startswith(f"learned@{G[:8]}"), via.ident)
 
-# ---- duck-model: the declaration and the profile's entries, from the file ------------------------------------------------------
+# ---- outpost-runner model: the declaration and the profile's entries, from the file ------------------------------------------------------
 import contextlib  # noqa: E402
 import io  # noqa: E402
 
-from duck import model_cli  # noqa: E402
+from outpost_runner import model as model_cli  # noqa: E402
 
 fresh = write_onnx(tmp / "fresh.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
 Path(str(fresh) + ".json").write_text(json.dumps({"policy_step_s": 0.1, "lateral_limit": 0.0}))
-model_cli.main(["declare", str(fresh)])
+model_cli.main(["declare", str(fresh), "--robot", "duck"])
 side = json.loads(Path(str(fresh) + ".json").read_text())
-check("duck-model declare writes robot, layer and sha256, and keeps the rate keys",
+check("outpost-runner model declare writes robot, layer and sha256, and keeps the rate keys",
       side == {"policy_step_s": 0.1, "lateral_limit": 0.0, "robot": "duck", "layer": "local_controller", "sha256": sha(fresh)}, side)
 check("... and the declared model loads", Learned(SIM, fresh).declared["source"] == "sidecar")
 out = io.StringIO()
@@ -140,7 +140,7 @@ with contextlib.redirect_stdout(out):
 entries = json.loads(out.getvalue())
 raw = json.loads(json.dumps(RAW))
 raw["variants"]["sim"].update({"plugins": {**raw["plugins"], **entries["plugins"]}, "models": entries["models"]})
-check("duck-model name prints entries a profile validates with, and that profile loads this file",
+check("outpost-runner model name prints entries a profile validates with, and that profile loads this file",
       Learned(sim_profile(raw), fresh).sha256 == sha(fresh), entries)
 
 print()

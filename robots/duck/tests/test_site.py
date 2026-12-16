@@ -114,21 +114,6 @@ with tempfile.TemporaryDirectory() as tmp:
     check("areas survive a save and a load", [(a.name, a.type, a.polygon) for a in back.areas]
           == [(a.name, a.type, a.polygon) for a in again.areas], [a.to_json() for a in back.areas])
 
-    # the simulated apartment's six rooms as a site's areas (sim-areas): the dock's start puts them in the site frame
-    start = root / "start.json"
-    start.write_text(json.dumps({"map": [0.0, 0.0, 0.0], "truth": [0.05, 0.0, 0.0], "scale": 0.91}))
-    import subprocess  # noqa: E402
-
-    Site.create(root, "flat", "The simulated apartment", "apartment", kinds)
-    out = subprocess.run([sys.executable, "-m", "duck.site_cli", "--sites", str(root), "sim-areas", "flat",
-                          "--start", str(start)], capture_output=True, text=True)
-    sim = Site.load(root, "flat", kinds)
-    office = next((a for a in sim.areas if a.name == "office"), None)
-    check("sim-areas: the six rooms drawn, typed by their names", {a.name for a in sim.areas} >= {"kitchen", "living",
-          "office", "bedroom", "bath", "corridor"} and office is not None and office.type == "office", out.stdout + out.stderr)
-    check("... in the site frame: the office's world (2.0, 0.0) is at (1.95, 0.0) on the site map",
-          sim.area_at((1.95, 0.0)) is office and sim.area_at((2.06, 0.0)) is office)
-
 with tempfile.TemporaryDirectory() as tmp:
     fsite = Site.create(Path(tmp), "forget", "Forget", "apartment", kinds)
     first = SemanticMap(kinds, "apartment")

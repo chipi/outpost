@@ -1,5 +1,5 @@
 """range1d@1 on numbers (RFC-0038 step 9; no robot): what one ultrasonic frame becomes, the corridor and the reflex's numbers, no drops, no
-low points, the stream's frames from a socket, and the profile numbers. Run: make test-lego, or `uv run python tests/test_range1d.py` in
+low points, the stream's frames from a socket, and the profile numbers. Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_range1d.py` in
 libs/navcore."""
 
 import copy

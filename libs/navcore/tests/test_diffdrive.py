@@ -1,5 +1,5 @@
 """diffdrive@1 on numbers (RFC-0038 step 9; no robot, no socket): the twist for a heading error and its sign, the pivot hysteresis, the
-pivot and arc gates, the rest, and the numbers each robot's profile gives it. Run: make test-lego, or `uv run python tests/test_diffdrive.py`
+pivot and arc gates, the rest, and the numbers each robot's profile gives it. Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_diffdrive.py`
 in libs/navcore."""
 
 import copy

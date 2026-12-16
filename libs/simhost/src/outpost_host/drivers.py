@@ -1,5 +1,5 @@
 """The service's drivers (outpost_host.service): per environment, how one robot is brought up, placed and taken down through the host kinds, and
-the referee started beside it. Programs, never imports: the simulators, the gate programs, `lego-connect`, `lab-gate` and `lab-nav-server` are
+the referee started beside it. Programs, never imports: the simulators, the gate programs, `outpost-connect`, `outpost-gate` and `outpost-runner referee` are
 started from the repository's venvs; this module imports `runfile` (the installation, the registry, the scene) and nothing of the runner.
 
 Where each thing that the old host file held comes from (docs/wip/CORE-PATH-PLAN.md, C3):
@@ -26,7 +26,7 @@ from pathlib import Path
 from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host import lock, mujoco
-from outpost_host.service import TOKEN_ENV, Job, Refused, Running
+from outpost_host.service import REFEREE_PROGRAM, TOKEN_ENV, Job, Refused, Running
 from outpost_host.simulator import STAND_TRIES, command_of, terminate
 
 REPO = Path(__file__).resolve().parents[4]
@@ -44,13 +44,13 @@ def _repo_path(*parts: str) -> Path:
     p = REPO.joinpath(*parts)
     if not p.exists():
         raise RuntimeError(f"{p} does not exist: the repository is taken to be {REPO} (a non-editable install of outpost_host cannot find it), "
-                           f"and the program is built by `make libs-sync nxt-sync`")
+                           f"and the program is built by `make sync-libs sync-gate`")
     return p
 
 
-def start_daemon(argv: list, state: Path, name: str, env: dict | None = None) -> subprocess.Popen:
+def start_daemon(argv: list, state: Path, name: str, env: dict | None = None, program: str | None = None) -> subprocess.Popen:
     """A program in its own session, logging to `<state>/<name>.log`, its pid in `<state>/<name>.pid`; the lock claim is not passed on."""
-    stop_daemon(state, name)
+    stop_daemon(state, name, program=program)
     state.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(argv, stdout=open(state / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
                             env={**lock.child_env(), **(env or {})})
@@ -58,10 +58,10 @@ def start_daemon(argv: list, state: Path, name: str, env: dict | None = None) ->
     return proc
 
 
-def stop_daemon(state: Path, name: str, wait_s: float = 20.0) -> None:
+def stop_daemon(state: Path, name: str, wait_s: float = 20.0, program: str | None = None) -> None:
     """The program `start_daemon` started, SIGTERM, a wait of `wait_s`, then SIGKILL; only if its command line still names `name` (a pid can be
     reused). The pid file stays while the process is still there."""
-    terminate(state / f"{name}.pid", name, wait_s)
+    terminate(state / f"{name}.pid", program or name, wait_s)
 
 
 RECORD = "host.json"      # in the entry's folder: the simulator host's own description and the truth token, with mode 0600; a service that starts later reads it (service.adopt)
@@ -131,7 +131,7 @@ def _takeover_file(job: Job) -> Path | None:
 
 
 class Mujoco:
-    """The LEGO robots on MuJoCo: the robot's gate program (`backend` of its robot.json) with the simulator inside, and lego-connect in front."""
+    """The LEGO robots on MuJoCo: the robot's gate program (`backend` of its robot.json) with the simulator inside, and outpost-connect in front."""
 
     def _gate_program(self, job: Job) -> str:
         from runfile import registry
@@ -202,9 +202,9 @@ class Mujoco:
         return self._running(dataclasses.replace(host, truth_token=token))
 
     def programs(self, job: Job, running: Running) -> list:
-        """(pid file, what its command line names) of what `up` started: the gate program and, with a connector block, lego-connect."""
+        """(pid file, what its command line names) of what `up` started: the gate program and, with a connector block, outpost-connect."""
         host = running.host
-        return [(host.state / f"{host.gate_program}.pid", host.program.name)] + ([(host.state / "lego-connect.pid", "lego-connect")] if host.connector else [])
+        return [(host.state / f"{host.gate_program}.pid", host.program.name)] + ([(host.state / "outpost-connect.pid", "outpost-connect")] if host.connector else [])
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         sc = _scene_file(job, scene) if scene is not None else running.host.scene
@@ -245,7 +245,7 @@ DOCK_TOL = (3e-3, 3e-3, 1e-3)       # m, m, rad: how near the dock a start is to
 
 
 class Pollen:
-    """Pollen's simulator for the duck: duck-sim and mapd through the `pollen-duck-sim` kind, then `lab-gate` in front of robotd's socket.
+    """Pollen's simulator for the duck: duck-sim and mapd through the `pollen-duck-sim` kind, then `outpost-gate` in front of robotd's socket.
     Not exercised by this repo's tests (it needs Pollen's checkout and the duck's patched duck-sim)."""
 
     def _host(self, job: Job, truth_port: int | None = None):
@@ -295,17 +295,17 @@ class Pollen:
                 arg = str(K.world(host, _duck_scene(Path(arg)), job.state / "scenarios"))
             self._stand_up(job, host, arg)
             job.state.mkdir(parents=True, exist_ok=True)
-            job.report("starting lab-gate")
+            job.report("starting outpost-gate")
             gate = K.require_socket(host, "gate")
             gate.unlink(missing_ok=True)
             names = _takeover_file(job)
-            start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "lab-gate")), "--robot", job.robot,
-                          "--listen", str(gate), "--upstream", str(K.require_socket(host, "robot"))]
-                         + (["--takeover-names", str(names)] if names else []) + ["--log", str(job.state / "gate.jsonl")], job.state, "lab-gate")
+            start_daemon([str(_repo_path("libs", "runner", ".venv", "bin", "outpost-gate")), "--robot", job.robot, "--env", "pollen",
+                          "--bind", str(gate), "--gate", str(K.require_socket(host, "robot"))]
+                         + (["--takeover-names", str(names)] if names else []) + ["--log", str(job.state / "gate.jsonl")], job.state, "gate", program="outpost-gate")
             end = time.monotonic() + 30
             while not gate.exists():
                 if time.monotonic() > end:
-                    raise RuntimeError(f"lab-gate did not listen on {gate}:\n{(job.state / 'lab-gate.log').read_text()[-600:]}")
+                    raise RuntimeError(f"outpost-gate did not listen on {gate}:\n{(job.state / 'gate.log').read_text()[-600:]}")
                 time.sleep(0.2)
         except BaseException:
             self.down(job, Running({}, host=host))
@@ -320,9 +320,9 @@ class Pollen:
         return self._running(read_record(job)[0])
 
     def programs(self, job: Job, running: Running) -> list:
-        """What `up` started: lab-gate, mapd, and duck-sim's body server and robotd (named as duck-sim itself checks them before it stops them)."""
+        """What `up` started: outpost-gate, mapd, and duck-sim's body server and robotd (named as duck-sim itself checks them before it stops them)."""
         host = running.host
-        return [(job.state / "lab-gate.pid", "lab-gate"), (host.state / "mapd.pid", "mapd"), (host.state / "body.pid", f"body_server --port {host.truth_port}"),
+        return [(job.state / "gate.pid", "outpost-gate"), (host.state / "mapd.pid", "mapd"), (host.state / "body.pid", f"body_server --port {host.truth_port}"),
                 (host.state / f"{host.robot}.pid", f"{host.state}/{host.robot}.sock")]
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
@@ -334,7 +334,7 @@ class Pollen:
         return self.up(dataclasses.replace(job, scene=scene) if scene is not None else job, running.host.truth_port)
 
     def down(self, job: Job, running: Running | None) -> None:
-        stop_daemon(job.state, "lab-gate")
+        stop_daemon(job.state, "gate", program="outpost-gate")
         if running is not None and running.host is not None:
             K.down(running.host)
             (job.state / RECORD).unlink(missing_ok=True)
@@ -362,7 +362,7 @@ def _referee_args(entry) -> list:
 
 
 class Referee:
-    """`lab-nav-server` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the host service's own address."""
+    """`outpost-runner referee` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the host service's own address."""
 
     def __init__(self, ready_s: float = 120.0, host_url: str | None = None):
         """`host_url`: this service's own URL, which the referee asks to restart the simulator when it is placed (`--host-service`); the service sets
@@ -392,21 +392,21 @@ class Referee:
             raise RuntimeError("the referee reads its simulator host from the service's /environments: the service gave it no URL (--host-service)")
         if inst.data is None:
             raise RuntimeError(f"{inst.source}: the installation names no `data` folder, where the referee writes its runs")
-        program = _repo_path("libs", "runner", ".venv", "bin", "lab-nav-server")
+        program = _repo_path("libs", "runner", ".venv", "bin", "outpost-runner")
         address = f"127.0.0.1:{free_port()}"
         job.report("starting the referee")
-        proc = start_daemon([str(program), "--robot", job.robot, "--listen", address, "--data", str(inst.data),
+        proc = start_daemon([str(program), "referee", "--robot", job.robot, "--bind", address, "--data", str(inst.data),
                              "--out", str(job.state / "nav"), *self._scene_args(job)]
-                            + (["--robot-socket", str(running.lease_socket)] if running.lease_socket else [])
+                            + (["--gate", str(running.lease_socket)] if running.lease_socket else [])
                             + (["--host-service", self.host_url] if self.host_url else []) + _referee_args(job.entry),
-                            job.state, "lab-nav-server", {"OUTPOST_INSTALLATION": str(inst.source),
+                            job.state, "referee", program=REFEREE_PROGRAM, env={"OUTPOST_INSTALLATION": str(inst.source),
                                                           **({mujoco.TOKEN_ENV: running.truth_token} if running.truth_token else {}),      # the referee's alone: the navigator it starts is not given it
                                                           **({TOKEN_ENV: os.environ[TOKEN_ENV]} if os.environ.get(TOKEN_ENV) else {})})
         host, _, port = address.rpartition(":")
         end = time.monotonic() + self.ready_s
         while time.monotonic() < end:
             if proc.poll() is not None:
-                raise RuntimeError(f"lab-nav-server exited ({proc.returncode}):\n{(job.state / 'lab-nav-server.log').read_text()[-800:]}")
+                raise RuntimeError(f"outpost-runner referee exited ({proc.returncode}):\n{(job.state / 'referee.log').read_text()[-800:]}")
             try:
                 with socket.create_connection((host, int(port)), timeout=1.0) as s:
                     s.settimeout(3.0)
@@ -415,10 +415,10 @@ class Referee:
                         return address
             except OSError:
                 time.sleep(0.3)
-        raise RuntimeError(f"lab-nav-server did not answer on {address} within {self.ready_s:.0f} s:\n{(job.state / 'lab-nav-server.log').read_text()[-800:]}")
+        raise RuntimeError(f"outpost-runner referee did not answer on {address} within {self.ready_s:.0f} s:\n{(job.state / 'referee.log').read_text()[-800:]}")
 
     def stop(self, job: Job) -> None:
-        stop_daemon(job.state, "lab-nav-server")
+        stop_daemon(job.state, "referee", program=REFEREE_PROGRAM)
 
 
 class Real:

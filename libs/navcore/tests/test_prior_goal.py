@@ -5,7 +5,7 @@ run records `map {mode: prior, source, id, path, sha256, anchor, ...}` once, bef
 shifted by the anchor is gone round at its new place. A goal with no map plans on the free box as before. Refused before the robot is
 leased (the stub sees no `gate.acquire`) and with a reason in the answer: a map with no start pose, a sha256 that is not the pair's (both
 named), a key outside the YAML subset, a field that is not a map, an exploring kind. Stub kinematics, no simulator, no duck, no brick.
-Run: make test-lego, or `uv run python tests/test_prior_goal.py` in libs/navcore."""
+Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_prior_goal.py` in libs/navcore."""
 
 import json
 import math

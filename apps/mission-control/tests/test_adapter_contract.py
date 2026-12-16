@@ -4,7 +4,7 @@ navigator, the lease and the drive, STOP (confirmed or not, never raised to the 
 by design (the NXT and the EV3 have no pose, no map, no navigator) is stated per adapter in EXPECT, so a difference that is not stated fails.
 Stand-ins only, as test_duck_adapter.py and test_nxt_adapter.py use them: a robotd and a navigator server for the duck (the real gate
 proxy between), nxt-web with a simulated brick, apps/ev3-gate/ev3_gate.py with --fake. Never a real robot.
-Run: make test-control (needs robots/nxt-shooterbot/.venv: make nxt-sync)"""
+Run: make test-mission-control (needs robots/nxt-shooterbot/.venv: make sync-gate)"""
 
 import atexit
 import copy

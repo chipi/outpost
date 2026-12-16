@@ -2,7 +2,7 @@
 server (two fake robots), objects merged into a site by the server's own call, the page driven by what a person does, a request held by the
 browser's route where the check is that an answer, not a refetch, put the name on the page. No fixed sleeps.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json

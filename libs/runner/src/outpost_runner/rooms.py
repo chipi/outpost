@@ -1,6 +1,6 @@
 """Phase 2's score (RFC-0002 §3.4): all six rooms visited; each room's area on the map within ±25 %.
 
-    uv run lab-rooms runs/explore1 [--scene apartment]
+    uv run outpost-runner rooms runs/explore1 [--scene apartment]
 
 Rooms are the scene's (runfile.scenefile: scenes/<id>/scene.json), each between its walls; a room's area leaves
 out the scene's drops inside it (the apartment's corridor: its staircase opening).

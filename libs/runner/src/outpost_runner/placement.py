@@ -1,6 +1,6 @@
 """The referee's client of the host service (ADR-0040 decision 11: "Placement (3) is split"): it asks for a restart of the simulator at a start pose
 and waits for it. HTTP and JSON over the standard library; nothing of `outpost_host` is imported, the referee reaches the service as Mission Control
-does, by its URL (`lab-nav-server --host-service`, given by the service when it starts the referee).
+does, by its URL (`outpost-runner referee --host-service`, given by the service when it starts the referee).
 
     HostService("http://127.0.0.1:8050").place("nxt-shooterbot", [0.0, 2.3, 1.57])      # 202: placing (raises Refused on a no)
     HostService(...).wait("nxt-shooterbot")                                             # the robot's status once it is no longer `placing`"""

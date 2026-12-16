@@ -3,8 +3,8 @@ RFC-0002 phase 5's first comparison: the commanded/measured speed gain; also the
 THIS ONE MOVES THE ROBOT, so it goes only through the gate, with a lease, and it refuses a robot that is not the simulator unless you say
 `--real`:
 
-    lab-measure-walk --speeds 0.2,0.3                                                  # the simulator: the gate socket of the one that is up (host service)
-    lab-measure-walk --real --interactive --gate ~/.cache/duck-real/duck-gate.sock     # the real duck, through lab-gate on lab-link's forward
+    outpost-runner measure walk --speeds 0.2,0.3                                                  # the simulator: the gate socket of the one that is up (host service)
+    outpost-runner measure walk --real --interactive --gate ~/.cache/duck-real/duck-gate.sock     # the real duck, through outpost-gate on outpost-runner link's forward
 
 Each leg: hold still 1 s, walk straight at the asked speed for --ramp-s (getting up to speed) and then --seconds (measured), hold still
 1.5 s. Measured speed is the odometry's distance over its time in the measured part, divided by the asked speed: the gain. The odometry
@@ -46,7 +46,7 @@ TICK_S = 0.1                 # one robot.move per tick: the robot's deadman is 0
 SETTLE_S, STOP_S = 1.0, 1.5
 WINDOW_PART_S = 1.0          # the measured window is sampled this often, to see a walk that stopped inside it
 BLOCKED_BELOW = 0.5          # a window whose last part went under this share of its fastest part was blocked
-CLIENT = "lab-measure-walk"
+CLIENT = "outpost-runner measure walk"
 
 
 class Refused(SystemExit):
@@ -211,7 +211,7 @@ class State:
         while self.latest is None and time.monotonic() < end:
             time.sleep(0.02)
         if self.latest is None:
-            raise SystemExit("robotd sent no state in 3 s: no odometry to measure (is the link up: lab-link check?)")
+            raise SystemExit("robotd sent no state in 3 s: no odometry to measure (is the link up: outpost-runner link check?)")
 
     def close(self) -> None:
         self._stop.set()
@@ -237,7 +237,7 @@ def main(argv=None) -> int:
     if gate is None:
         raise Refused("no --gate, and no simulator up with a gate socket: say which gate's socket to walk through")
     if not Path(gate).exists():
-        raise Refused(f"no socket {gate}: start lab-gate (and lab-link for the real duck) first")
+        raise Refused(f"no socket {gate}: start outpost-gate (and outpost-runner link for the real duck) first")
     check_target(gate, host, a.real)
     rpc = Rpc(gate, client=CLIENT)
     try:

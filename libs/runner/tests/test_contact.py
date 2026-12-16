@@ -198,8 +198,8 @@ check("by_source, the footprint circle: the evaluator's verdict stands, the bloc
       v["pass"] is True and v["contact"] == {"by": "circle", "step_s": 0.05}, v)
 v = contact.by_source(BASE, None, tmp, OBST)
 check("must fail: no source (the duck with neither the touches nor the checker, or any kind that gives none) is no verdict, by none, as before; there is no step_s to say",
-      v["pass"] is None and v["no_verdict"] == "contact_unchecked: this host's kind gave no contact source (the duck's needs the simulator's touches or the checker: scripts/host-setup)"
-      and v["contact"] == {"by": "none", "checked": False, "why": "this host's kind gave no contact source (the duck's needs the simulator's touches or the checker: scripts/host-setup)"}, v)
+      v["pass"] is None and v["no_verdict"] == "contact_unchecked: this host's kind gave no contact source (the duck's needs the simulator's touches or the checker: outpost-host setup)"
+      and v["contact"] == {"by": "none", "checked": False, "why": "this host's kind gave no contact source (the duck's needs the simulator's touches or the checker: outpost-host setup)"}, v)
 try:
     contact.by_source(BASE, Source("guess", 0.1), tmp, OBST)
     check("a source named by something the evaluator does not know is refused", False)

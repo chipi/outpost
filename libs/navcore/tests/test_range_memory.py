@@ -7,7 +7,7 @@ range of every tick whose echo is within 0.8 m, and the memory the refusal was m
 the runner hands it), the memory is the navigator's own `_remember_frame`. Without the cone declared (what the navigator did) the memory stands
 in the door gap (x 0.44 to 0.56, y -0.2 to 0.6); with it the gap is open and a path crosses it. The rule is not a way to forget a new obstacle: an echo
 nearer than the map's surface by more than the lethal ring is remembered on the axis as before; the numbers of that are on a small grid below.
-Run: make test-lego, or `uv run python tests/test_range_memory.py` in libs/navcore."""
+Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_range_memory.py` in libs/navcore."""
 
 import json
 import math

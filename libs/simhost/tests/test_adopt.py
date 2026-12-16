@@ -53,7 +53,7 @@ GATE, CONN, REF = "w5-adopt-gate", "w5-adopt-connector", service.REFEREE_PROGRAM
 def program(folder: Path, pid_file: str, name: str) -> subprocess.Popen:
     """A process whose command line carries `name`, its pid in `folder/pid_file`: what a driver's program is, to the service."""
     folder.mkdir(parents=True, exist_ok=True)
-    p = subprocess.Popen(["bash", "-c", f"exec -a {name} sleep 300"], start_new_session=True)
+    p = subprocess.Popen(["bash", "-c", f"exec -a '{name}' sleep 300"], start_new_session=True)
     spawned.append(p)
     (folder / pid_file).write_text(str(p.pid))
     return p
@@ -101,7 +101,7 @@ class Referee:
 
     def stop(self, job):
         self.calls.append(("stop", job.robot))
-        terminate(job.state / "lab-nav-server.pid", REF, 2.0)
+        terminate(job.state / "referee.pid", REF, 2.0)
 
 
 def inst():
@@ -141,13 +141,13 @@ def wait(cond, seconds=15):
 
 
 # r1: a whole entry, up when its service died (gate, connector, referee all alive)
-g1, c1, f1 = program(folder("r1"), "gate.pid", GATE), program(folder("r1"), "connector.pid", CONN), program(folder("r1"), "lab-nav-server.pid", REF)
+g1, c1, f1 = program(folder("r1"), "gate.pid", GATE), program(folder("r1"), "connector.pid", CONN), program(folder("r1"), "referee.pid", REF)
 record("r1")
 # r2: half-started: the simulator's records and its gate, no `up.json` (the service died before the referee answered)
 g2 = program(folder("r2"), "gate.pid", GATE)
 record("r2", up=False)
 # r3: up, but its connector is gone (died, or the pid file is stale): the rest is stopped, not adopted
-g3, f3 = program(folder("r3"), "gate.pid", GATE), program(folder("r3"), "lab-nav-server.pid", REF)
+g3, f3 = program(folder("r3"), "gate.pid", GATE), program(folder("r3"), "referee.pid", REF)
 (folder("r3") / "connector.pid").write_text("2999999")
 record("r3")
 # r4: pid files that name live processes that are not our programs (a pid reused): nothing is signalled

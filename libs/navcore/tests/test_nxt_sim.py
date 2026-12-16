@@ -1,9 +1,9 @@
 """The NXT's plugins against the connector in front of nxt-web --sim (RFC-0038 step 9; no navigator, no simulator of the duck, no brick).
-nxt-web runs MuJoCo in the apartment on a free loopback port; `lego-connect` (libs/legoconnect's own environment, started as
+nxt-web runs MuJoCo in the apartment on a free loopback port; `outpost-connect` (libs/legoconnect's own environment, started as
 a process: this package never imports it) serves the robot socket and the depth socket in front of its gate. diffdrive@1 sends a move over
 the robot socket, dead_reckoning@1 follows the states' odometry, range1d@1 reads the depth socket's frames; the truth is nxt-web's own
-/api/sim/truth, which the plugins never see. Needs nxt-web's venv (make nxt-sync) and the connector's (make libs-sync); NXT_WEB and
-LEGO_CONNECT name other binaries. Run: make test-lego, or `uv run python tests/test_nxt_sim.py` in libs/navcore."""
+/api/sim/truth, which the plugins never see. Needs nxt-web's venv (make sync-gate) and the connector's (make sync-libs); GATE and
+OUTPOST_CONNECT name other binaries. Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_nxt_sim.py` in libs/navcore."""
 
 import atexit
 import json
@@ -24,14 +24,14 @@ from runfile import jsonrpc
 from navcore import plugins as capability_plugins
 from support import REPO, ROBOTS, check, finish, profile
 
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
-LEGO_CONNECT = os.environ.get("LEGO_CONNECT", str(REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"))
+GATE = os.environ.get("OUTPOST_GATE", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "outpost-gate"))
+OUTPOST_CONNECT = os.environ.get("OUTPOST_CONNECT", str(REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 START = (0.0, 2.3, math.pi / 2)         # the robot's start in the apartment, facing north (the wall at y 2.94)
 
-for binary in (NXT_WEB, LEGO_CONNECT):
+for binary in (GATE, OUTPOST_CONNECT):
     if not Path(binary).is_file():
-        print(f"FAIL {binary} is not there: make nxt-sync and make libs-sync build it")
+        print(f"FAIL {binary} is not there: make sync-gate and make sync-libs build it")
         sys.exit(1)
 
 
@@ -59,7 +59,7 @@ tmp = Path(tempfile.mkdtemp(prefix="lego-e2e-"))
 atexit.register(shutil.rmtree, tmp, True)
 (tmp / "config.json").write_text(json.dumps({"sample_hz": 20.0}))
 TRUTH_PORT, GATE_PORT = free_port(), free_port()          # never the lab's 8060 or 8070
-env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
+env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
 procs = []
 
 
@@ -81,10 +81,10 @@ W = 0.15986157215339955
 prof = profile("nxt")
 stream = rpc = plugins = None
 try:
-    start([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--port", "0", "--truth-port", str(TRUTH_PORT), "--gate-port", str(GATE_PORT),
+    start([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(TRUTH_PORT), "--bind", f"127.0.0.1:{GATE_PORT}",
            "--config", str(tmp / "config.json")], env=env)
     ROBOT, DEPTH = tmp / "robot.sock", tmp / "depth.sock"
-    start([LEGO_CONNECT, "--gate", f"127.0.0.1:{GATE_PORT}", "--socket", str(ROBOT), "--depth-socket", str(DEPTH),
+    start([OUTPOST_CONNECT, "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(ROBOT), "--depth-socket", str(DEPTH),
            "--profile", str(ROBOTS["nxt"]), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)])
 
     plugins = capability_plugins.load(prof)

@@ -4,7 +4,7 @@ motors (a continuous joint the profile names in joints.names), idlers (one it do
 `body.drive` ("Left track", "Left idler"). The robot's kind is the profile's (`factsheet.typeSpecification.mobileRobotKinematics`), else the
 description's: a revolute joint is a legged robot's, only continuous ones a wheeled robot's.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import json
 import os

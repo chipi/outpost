@@ -2,8 +2,8 @@
 venv: MuJoCo and outpost_mujoco), the connector in front of it, and this test speaks to the connector's Unix socket as the navigator's client does. The truth is
 the simulator's own HTTP port, `/api/sim/truth`, which the connector never sees. What it holds that test_nxt_sim.py cannot: the EV3 gate's `tacho` and `motors` (the ports are
 B left and C right, the NXT's the other way round), the heading from the gyro, the joints, and that the connector's belief follows the truth.
-Needs nxt-web's venv (make nxt-sync) and the built meshes (make ldraw-fetch robots-lego); without the meshes it says SKIP.
-Run: make test-lego-connector, or `uv run python tests/test_ev3_sim.py` in libs/legoconnect."""
+Needs nxt-web's venv (make sync-gate) and the built meshes (make ldraw-fetch build-robot ROBOT=lego); without the meshes it says SKIP.
+Run: make test-outpost-connector, or `uv run python tests/test_ev3_sim.py` in libs/legoconnect."""
 
 import atexit
 import json
@@ -23,7 +23,7 @@ from runfile import jsonrpc
 from outpost_connect import connector, settings
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_PY = os.environ.get("NXT_PY", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "python"))
+GATE_PY = os.environ.get("OUTPOST_GATE_PY", str(REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "python"))
 GATE = REPO / "apps" / "ev3-gate" / "ev3_sim.py"
 MODEL = REPO / "robots" / "ev3-base" / "robot.xml"
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
@@ -55,15 +55,15 @@ def wrap(a):
 
 
 if not (MODEL.parent / "meshes" / "chassis_collision.stl").is_file():
-    print(f"SKIP the connector on the EV3 gate on MuJoCo: no meshes in {MODEL.parent}/meshes (make ldraw-fetch robots-lego builds them)")
+    print(f"SKIP the connector on the EV3 gate on MuJoCo: no meshes in {MODEL.parent}/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(0)
-if not Path(NXT_PY).is_file():
-    print(f"FAIL nxt-web's python is not at {NXT_PY}: make nxt-sync builds it")
+if not Path(GATE_PY).is_file():
+    print(f"FAIL nxt-web's python is not at {GATE_PY}: make sync-gate builds it")
     sys.exit(1)
 
 tmp = Path(tempfile.mkdtemp(prefix="lc3-"))
 atexit.register(shutil.rmtree, tmp, True)
-gate = subprocess.Popen([NXT_PY, str(GATE), "--model", str(MODEL), "--world", str(APARTMENT), "--start", *map(str, START), "--port", "0", "--truth-port", "0"],
+gate = subprocess.Popen([GATE_PY, str(GATE), "--model", str(MODEL), "--world", str(APARTMENT), "--start", *map(str, START), "--port", "0", "--truth-port", "0"],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 lines = [gate.stdout.readline(), gate.stdout.readline()]            # the truth's line, then the gate's
 if not ("truth on " in lines[0] and "listening on " in lines[1]):

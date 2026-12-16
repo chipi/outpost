@@ -1,10 +1,10 @@
 """The mujoco host kind (gate program nxt-web) starts the LEGO connector in front of nxt-web (RFC-0038 step 9b): `reset` leaves a live `robot` socket that answers
 `hello` and `robot.state`, and a `depth` socket that streams `range.frame`, both through `outpost_host.socket`; a second reset restarts both;
 `down` stops the connector with nxt-web and leaves no socket. The truth stays on nxt-web's truth port, read-only and of its own (ADR-0022): nothing here reads it
-through the connector. Real nxt-web (--sim) and real lego-connect, on free loopback ports, nothing of the duck's, no brick.
+through the connector. Real nxt-web (--sim) and real outpost-connect, on free loopback ports, nothing of the duck's, no brick.
 The kind runs nxt-web on MuJoCo, where the meshes are built
-(make ldraw-fetch robots-lego), else it prints SKIP and says why (CI turns a SKIP into a failure). Needs nxt-web's venv (make nxt-sync) and the connector's
-(make libs-sync). Run: make test-simhost-nxt, or `uv run python tests/test_nxt_connector.py` in libs/simhost."""
+(make ldraw-fetch build-robot ROBOT=lego), else it prints SKIP and says why (CI turns a SKIP into a failure). Needs nxt-web's venv (make sync-gate) and the connector's
+(make sync-libs). Run: make test-host, or `uv run python tests/test_nxt_connector.py` in libs/simhost."""
 
 import atexit
 import json
@@ -22,7 +22,7 @@ from outpost_host import mujoco
 
 REPO = Path(__file__).resolve().parents[3]
 PROJECT = REPO / "robots" / "nxt-shooterbot"
-CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "lego-connect"
+CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
 D = 0.3 / (100 * 9.0) * 360.0 / math.pi          # the sprocket the tachos imply; the odometry is not what this test judges
 
@@ -35,15 +35,15 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-for exe in (PROJECT / ".venv" / "bin" / "nxt-web", CONNECT):
+for exe in (PROJECT / ".venv" / "bin" / "outpost-gate", CONNECT):
     if not exe.is_file():
-        print(f"FAIL {exe} is not there: make nxt-sync libs-sync builds it")
+        print(f"FAIL {exe} is not there: make sync-gate sync-libs builds it")
         sys.exit(1)
 
 tmp = Path(tempfile.mkdtemp(prefix="nc-"))         # short: a unix socket path is limited to ~100 bytes
 atexit.register(shutil.rmtree, tmp, True)
 (tmp / "data").mkdir()
-os.environ.update(NXT_LAB_DATA=str(tmp / "data"), OBSERVATORY_DATA=str(tmp / "obs"))
+os.environ.update(OUTPOST_GATE_DATA=str(tmp / "data"), OBSERVATORY_DATA=str(tmp / "obs"))
 
 
 def free_port() -> int:
@@ -93,7 +93,7 @@ def run(kind: str) -> None:
         outpost_host.reset(h)
         hello = rpc_lines(robot, [("hello", {"client": "navigator"})], lambda m: len(m) >= 1)
         check(f"{kind}: reset gives a live robot socket that answers hello as the connector",
-              hello and hello[0]["result"]["name"] == "lego-connector" and hello[0]["result"]["protocol"] >= 1, hello)
+              hello and hello[0]["result"]["name"] == "outpost-connector" and hello[0]["result"]["protocol"] >= 1, hello)
         st = rpc_lines(robot, [("robot.state", {})], lambda m: len(m) >= 1)
         check(f"{kind}: robot.state is the connector's: t_ns and odom, the gate behind it",
               st and "result" in st[0] and st[0]["result"]["t_ns"] > 0 and len(st[0]["result"]["odom"]["position"]) == 3, st)
@@ -104,24 +104,24 @@ def run(kind: str) -> None:
               len(got) >= 5 and all(set(f) == {"t_ns", "range_m", "seq"} for f in got) and all(b["seq"] > a["seq"] for a, b in zip(got, got[1:])), frames[:3])
         check(f"{kind}: the truth is on the truth port of its own, not the connector's, and not the gate's",
               outpost_host.truth_address(h) == ("127.0.0.1", web) and mujoco._at_start(h), outpost_host.truth_address(h))
-        first = (int((state / "nxt-web.pid").read_text()), int((state / "lego-connect.pid").read_text()))
+        first = (int((state / "nxt-web.pid").read_text()), int((state / "outpost-connect.pid").read_text()))
         outpost_host.reset(h)
-        second = (int((state / "nxt-web.pid").read_text()), int((state / "lego-connect.pid").read_text()))
+        second = (int((state / "nxt-web.pid").read_text()), int((state / "outpost-connect.pid").read_text()))
         again = rpc_lines(robot, [("hello", {"client": "navigator"})], lambda m: len(m) >= 1)
         check(f"{kind}: a second reset starts both again (new pids, the old ones gone) and the socket answers",
               first[0] != second[0] and first[1] != second[1] and not mujoco.command_of(first[0]) and not mujoco.command_of(first[1]) and again, (first, second))
     finally:
         outpost_host.down(h)
-    pids = [state / "nxt-web.pid", state / "lego-connect.pid"]
+    pids = [state / "nxt-web.pid", state / "outpost-connect.pid"]
     check(f"{kind}: down stops the connector with nxt-web: no process, no pid file, no socket",
           not any(p.exists() for p in pids) and not robot.exists() and not depth.exists()
           and not mujoco.command_of(second[0]) and not mujoco.command_of(second[1]), [str(p) for p in pids if p.exists()])
 
 
 if not MESHES.is_file():
-    print(f"SKIP mujoco (nxt-web): no meshes in {MESHES.parent} (make ldraw-fetch robots-lego builds them)")
+    print(f"SKIP mujoco (nxt-web): no meshes in {MESHES.parent} (make ldraw-fetch build-robot ROBOT=lego builds them)")
 elif not mujoco.has_mujoco(PROJECT):
-    print("SKIP mujoco (nxt-web): nxt-web's venv has no mujoco (make nxt-sync)")
+    print("SKIP mujoco (nxt-web): nxt-web's venv has no mujoco (make sync-gate)")
 else:
     run("mujoco")
 

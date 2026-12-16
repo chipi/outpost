@@ -4,7 +4,7 @@ Mission Control asks for a token on actions only (question 4). What is checked: 
 API, the body's script), its live stream comes through, STOP works with no token, an action asks for one and works with it, the body mounts, the
 Observatory's 3D page loads from the same address, and neither page logs an error or fails a request.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import json
@@ -32,7 +32,7 @@ from runfile.catalog import Catalog
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-one-origin-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 
 

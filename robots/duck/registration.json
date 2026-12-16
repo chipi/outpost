@@ -4,5 +4,12 @@
   "profile": "profile.json",
   "payload": [".venv/bin/python", "-m", "duck.payload"],
   "navigator_api": [".venv/bin/python", "-m", "duck.nav.server"],
-  "sim": "sim"
+  "sim": "sim",
+  "tools": {
+    "record": [".venv/bin/python", "-m", "duck.record"],
+    "rerun": [".venv/bin/python", "-m", "duck.to_rerun"],
+    "replay": [".venv/bin/python", "-m", "duck.replay"],
+    "picture": [".venv/bin/python", "-m", "duck.miniview"],
+    "world": [".venv/bin/python", "-m", "duck.world"]
+  }
 }

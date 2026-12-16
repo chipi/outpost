@@ -37,28 +37,11 @@ SELF = {"scripts/check_names.py", "scripts/test_check_names.py", "scripts/test_p
 SUFFIXES = {".py", ".sh", ".js", ".toml", ".yml", ".yaml", ".md", ".service", ".timer", ".html", ".cfg", ".ini", ".mk"}
 NAMES = {"Makefile", "Dockerfile", "compose.yml"}
 
-B2 = "B2 renames it (OPEN-ITEMS section 4, ADR-0041 decision 11)"
 # (kind, name, path or None for anywhere, why)
 ALLOW = (
-    [("env", "NXT_LAB_DATA", None, "the NXT's data folder variable; " + B2)]
-    + [("tag", "nxt-lab-nbc", None, "the NXC toolchain image tag; " + B2),
-       ("group", "robotics_lab.robots", None, "the registration entry-point group; " + B2),
-       ("env", "ROBOTICS_LAB_HOST", "libs/simhost/README.md", "the retirement note for the host file (W3), not a use"),
-       ("env", "MINIVIEW_DATA", "apps/observatory/tests/test_env.py", "the test that the retired variable is not read (ADR-0041 decision 12)"),
-       ("env", "MINIVIEW_ROBOTS", "apps/observatory/tests/test_env.py", "the test that the retired variable is not read (ADR-0041 decision 12)")]
-    + [("command", c, "libs/runner/pyproject.toml", "the runner's command; " + B2)
-       for c in ("lab-challenge", "lab-eval", "lab-explore", "lab-go", "lab-nav-server", "lab-gate", "lab-link", "lab-measure-cpu",
-                 "lab-measure-range", "lab-measure-walk", "lab-score-sheet", "lab-rooms", "lab-scenarios")]
-    + [("command", c, "robots/duck/pyproject.toml", "the duck's command; " + B2)
-       for c in ("duck-record", "duck-to-rerun", "duck-site", "duck-replay", "duck-model", "duck-world", "duck-payload", "duck-pic")]
-    + [("command", "nxt-web", "robots/nxt-shooterbot/pyproject.toml", "the NXT's gate program; " + B2)]
-    + [("target", t, "Makefile", "a Make target named for a robot; " + B2)
-       for t in ("nxt-sync", "duck-sync", "test-duck", "test-nxt-page", "test-simhost-nxt", "test-ev3", "test-ev3-mutants", "nxt-programs", "nxt-web",
-                 "nxt-web-fake", "nxt-image", "sim-duck", "sim-nxt", "sim-ev3", "duck-model-sha", "duck-mujoco-version", "duck-model-fetch",
-                 "robots-duck", "nxt-image-run", "screenshots-nxt")]
-    + [("variable", v, "Makefile", "a Make variable named for a robot; " + B2)
-       for v in ("NXT_DIR", "NXT_APP_DIR", "NXT_PY", "EV3_DIR", "NXT_HOST", "NXT_PORT", "NXT_GATE_PORT", "NXT_LINK", "NXT_IMAGE", "NXT_DATA",
-                 "DUCK_DIR", "DUCK_TESTS", "DUCK_RL_URL", "DUCK_RL_SHA", "DUCK_RL_DIR", "DUCK_MJCF", "DUCK_VENV")]
+    ("env", "ROBOTICS_LAB_HOST", "libs/simhost/README.md", "the retirement note for the host file (W3), not a use"),
+    ("env", "MINIVIEW_DATA", "apps/observatory/tests/test_env.py", "the test that the retired variable is not read (ADR-0041 decision 12)"),
+    ("env", "MINIVIEW_ROBOTS", "apps/observatory/tests/test_env.py", "the test that the retired variable is not read (ADR-0041 decision 12)"),
 )
 
 

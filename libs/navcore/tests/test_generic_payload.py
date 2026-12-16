@@ -1,6 +1,6 @@
 """The core's navigator as a payload (navcore.generic_payload, the courses' navigator for the NXT and the EV3): the options of the duck's payload that this robot's navigator does
 not have are refused at the command line, naming why, before any socket is opened; the map options go together; its goal kinds are the ones it can run (a point on the map it
-was given: it has no live map to explore with). The run on a simulator is `lab-challenge` (libs/runner/tests/test_course_scene_map.py is its map, `make sim-nxt` the robot).
+was given: it has no live map to explore with). The run on a simulator is `outpost-runner challenge` (libs/runner/tests/test_course_scene_map.py is its map, `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` the robot).
 Run: cd libs/navcore && uv run python tests/test_generic_payload.py"""
 
 import contextlib
@@ -18,7 +18,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-BASE = ["--robot", "/x/r.sock", "--depth", "/x/d.sock", "--listen", "/x/p.sock", "--out", "/x/out", "--data", "/x/data", "--scene", "s", "--name", "n", "--profile", "/x/p.json"]
+BASE = ["--robot", "/x/r.sock", "--depth", "/x/d.sock", "--bind", "/x/p.sock", "--out", "/x/out", "--data", "/x/data", "--scene", "s", "--name", "n", "--profile", "/x/p.json"]
 
 
 def refused(*extra) -> tuple:

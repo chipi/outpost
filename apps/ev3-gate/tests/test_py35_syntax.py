@@ -2,7 +2,7 @@
 would accept what 3.5 cannot, so the file is held to 3.5 by its tokens and its tree: no f-strings, no `:=`, no variable annotations, no
 `from __future__ import annotations`, no numeric underscores, and none of the newer standard library the brick would lack
 (dataclasses, secrets, `capture_output`, removeprefix/removesuffix). The shared server the program carries (libs/gateserver's core.py) is held to the same. The checker is itself checked against a sample of each.
-Run: make test-ev3"""
+Run: make test-gate ROBOT=ev3-base"""
 
 import ast
 import io

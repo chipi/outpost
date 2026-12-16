@@ -1,6 +1,6 @@
 """Phase 1's test (RFC-0002 §3.4): go-to goals, each reached or refused, no contacts, all logged.
 
-    uv run lab-eval --goals 20 --out runs/phase1 --miniview-data /work/robotics-lab/data   # the run is the record
+    uv run outpost-runner eval --goals 20 --out runs/phase1 --data /work/robotics-lab/data   # the run is the record
 
 The format 2 run (Observatory, ADR-0014) is the record; ticks.jsonl is kept during the transition.
 
@@ -68,7 +68,7 @@ def main() -> None:
     args = ap.parse_args()
     import outpost_host
     robots.select(args.robot)
-    robots.require_apartment("lab-eval", needs_sim_files=True)
+    robots.require_apartment("outpost-runner eval", needs_sim_files=True)
     session, host = hostsession.Session(robots.get().NAME, args.environment, args.host_service), None
     x0, x1, y0, y1 = scenefile.load(args.scene).bounds    # outside the scene's bounds is a fall
     prof = geometry.profile()
@@ -82,9 +82,9 @@ def main() -> None:
         goals = [tuple(g) for g in json.loads(args.goals_file.read_text())["goals"]]
         args.goals = len(goals)
     args.out.mkdir(parents=True, exist_ok=True)
-    data = args.miniview_data or default_data()
+    data = args.data or default_data()
     if data is None:
-        raise SystemExit("no Observatory data folder (--miniview-data or OBSERVATORY_DATA): the evaluation's record is its run")
+        raise SystemExit("no Observatory data folder (--data or OBSERVATORY_DATA): the evaluation's record is its run")
     # The navigator is a payload (RFC-0021 step 2): a process per goal (a reset simulator, a new map), given only the
     # robot's sockets; the runner here reads the truth, scores each goal, and copies the goals' runs into one official run.
     from outpost_runner.remote import Remote

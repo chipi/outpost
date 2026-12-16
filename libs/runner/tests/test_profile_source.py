@@ -186,7 +186,7 @@ try:
                                        "evaluator_truth": {"available": True, "reason": None, "unenforced": []}}
           and seen["run"]["build"]["id"].startswith("brain@"), seen.get("run"))
 
-    # lab-nav-server runs many goals: it reads the profile again at each goal.start
+    # outpost-runner referee runs many goals: it reads the profile again at each goal.start
     goals, calls = [], []
 
     class Watch:
@@ -285,7 +285,7 @@ try:
     check("no installation: the gate is the host's", robots.gate_socket(sim_host) == tmp / "host-gate.sock")
     (tmp / "installation-gate.json").write_text(json.dumps({"installation": 1, "robots": {"rover": {"gate": str(tmp / "inst-gate.sock")}}}))
     os.environ[installation.ENV] = str(tmp / "installation-gate.json")
-    check("must fail: the installation names the gate: lab-gate and lab-nav-server use it, not the host's (one path with "
+    check("must fail: the installation names the gate: outpost-gate and outpost-runner referee use it, not the host's (one path with "
           "Mission Control's)", robots.gate_socket(sim_host) == tmp / "inst-gate.sock", robots.gate_socket(sim_host))
     (tmp / "installation-nogate.json").write_text(json.dumps({"installation": 1, "robots": {"rover": {"navigator": "127.0.0.1:9"}}}))
     os.environ[installation.ENV] = str(tmp / "installation-nogate.json")
@@ -296,7 +296,7 @@ try:
     (tmp / ".venv" / "bin").mkdir(parents=True, exist_ok=True)          # nxt-web's interpreter: the NXT kind's parse asks it whether MuJoCo imports
     (tmp / ".venv" / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
     (tmp / ".venv" / "bin" / "python").chmod(0o755)
-    nxt_host = outpost_host.parse({"host": 1, "kind": "mujoco", "robot": "nxt-t", "state": str(tmp / "nxt-state"),
+    nxt_host = outpost_host.parse({"host": 1, "kind": "mujoco", "robot": "nxt-shooterbot", "state": str(tmp / "nxt-state"),
                               "gate_program": "nxt-web", "gate": "127.0.0.1:10", "truth_port": 9, "project": str(tmp), "scene": str(tmp / "scene.json"),
                               "start": [0, 0, 0], "connector": {"sprocket_diameter_m": 0.038, "track_width_m": 0.4}}, tmp / "nxt-host-source")
     robot_sock = outpost_host.socket(nxt_host, "robot")

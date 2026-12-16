@@ -6,7 +6,7 @@ Two things are hashed, each in a temporary data folder that is removed afterward
   api     a committed fixture run (explore9) imported with the Observatory's CLI, then the server's answers for it
           (the run, its frames, its signals, its state at 5 s), byte for byte;
   replay  a run the navigator's own writer makes from fixed frames (the construction of duck/tests/test_replay.py: no
-          committed fixture run has depth frames), then `duck-replay` on it: its whole report.
+          committed fixture run has depth frames), then `observatory replay --robot duck` on it: its whole report.
 The folders are found where they are (viewer/ or apps/observatory, duck/ or robots/duck) and the CLI by the name its
 pyproject gives (miniview or observatory). Standard library only; the work runs in each project's own environment.
 """
@@ -64,7 +64,7 @@ def api_answers(tmp: Path) -> list:
         os.utime(f, (FIXTURE_MTIME, FIXTURE_MTIME))    # the run's start time is the log's mtime (started_at_source file_mtime)
     run(["uv", "run", "--frozen", cli, "--data", str(data), "import", str(fixture), "--scene", "apartment"], viewer, env)
     port = 18000 + os.getpid() % 1000
-    srv = subprocess.Popen(["uv", "run", "--frozen", cli, "--data", str(data), "serve", "--host", "127.0.0.1", "--port", str(port)],
+    srv = subprocess.Popen(["uv", "run", "--frozen", cli, "--data", str(data), "serve", "--bind", f"127.0.0.1:{port}"],
                            cwd=viewer, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     out = []
     try:
@@ -94,9 +94,9 @@ def replay_answer(tmp: Path) -> list:
     data.mkdir()
     env = dict(os.environ)
     run(["uv", "run", "--frozen", "python", str(Path(__file__).resolve()), "make-run", str(data)], duck, env)
-    rep = run(["uv", "run", "--frozen", "duck-replay", "duck/apartment/explore99", "--miniview-data", str(data)], duck, env)
+    rep = run(["uv", "run", "--frozen", "python", "-m", "duck.replay", "duck/apartment/explore99", "--data", str(data)], duck, env)
     if "REPLAY PASS" not in rep:
-        raise SystemExit("FAIL duck-replay did not pass:\n" + rep)
+        raise SystemExit("FAIL duck.replay did not pass:\n" + rep)
     return [(f"replay report ({len(rep.splitlines())} lines)", sha(rep.encode()))]
 
 

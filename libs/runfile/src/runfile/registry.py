@@ -1,6 +1,6 @@
 """The robots registered on this machine (RFC-0022) and which profile file each runs here (phase 5 step 1). A robot is registered
 by a registration file the installation names (`robots.<name>.registration`, the operator's decision a: nothing is installed into
-Mission Control or the runner to add a robot), else by its package's module in the entry-point group `robotics_lab.robots` (the
+Mission Control or the runner to add a robot), else by its package's module in the entry-point group `outpost.robots` (the
 fallback for a packaged robot). Either way a robot reads as NAME, PROFILE (its own profile's path), PAYLOAD and NAVIGATOR_API
 (commands), SIM (its simulator's files, or None). The runner (outpost_runner.robots) and Mission Control both find a robot by name here
 and never import its navigator. Standard library and runfile only.
@@ -13,7 +13,9 @@ A registration file:
      "sim": "sim"}
 
 Paths (the profile, sim, and a command's program when it is a relative path with a `/`) are relative to the file's folder.
-`payload` and `navigator_api` are optional: a robot with no navigator (the NXT) leaves both out and reads as None. `placements` is where
+`payload` and `navigator_api` are optional: a robot with no navigator (the NXT) leaves both out and reads as None. `tools` is optional: the robot's own
+programs for the Observatory's verbs, by name (`record`, `rerun`, `replay`, `picture`, `world`), each a command like `payload` that the Observatory runs
+with the verb's arguments (observatory.tools): it never imports them (ADR-0041 decision 4, B2-PLAN shape 4); a robot without one is refused with a reason. `placements` is where
 the robot's software can run (RFC-0025 §3.8: "workstation" now; the Pi module adds more); omitted, it reads as an empty list."""
 
 from __future__ import annotations
@@ -23,9 +25,9 @@ import types
 from importlib.metadata import entry_points
 from pathlib import Path
 
-GROUP = "robotics_lab.robots"
+GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "payload", "navigator_api", "sim", "placements"}
+REG_KEYS = {"registration", "name", "profile", "payload", "navigator_api", "sim", "placements", "tools"}
 
 
 class ProfileSourceError(ValueError):
@@ -94,13 +96,18 @@ def load_registration(path: Path, name: str):
             raise bad(f"'{k}' must be a command: a list of non-empty strings")
         prog = c[0]
         commands[k] = [str(rel(prog)) if "/" in prog else prog] + c[1:]
+    tools = {}
+    for tool, c in (d.get("tools") or {}).items():
+        if not (isinstance(c, list) and c and all(isinstance(x, str) and x for x in c)):
+            raise bad(f"tool {tool!r} must be a command: a list of non-empty strings")
+        tools[tool] = [str(rel(c[0])) if "/" in c[0] else c[0]] + c[1:]
     sim = d.get("sim")
     if sim is not None and not (isinstance(sim, str) and sim):
         raise bad("'sim' must be the path of the robot's simulator files")
     placements = d.get("placements", [])
     if not (isinstance(placements, list) and all(isinstance(x, str) and x for x in placements)):
         raise bad("'placements' must be a list of non-empty names, like workstation")
-    return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"],
+    return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
                                  SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path)
 
 

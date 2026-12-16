@@ -17,7 +17,7 @@ own mode. Neither has a default address (where the brick is depends on how it is
 the host service's, while its chosen environment is up (environments.py); for a robot file, its `gate` or the installation's connection.
 
 Neither robot has a pose or a map of its own: its state is the tracks and the battery. A robot file that points at a registered robot takes the profile's
-`capabilities.navigator` and so a navigator: the core's, behind lab-nav-server (RFC-0038 steps 10 and 11), reached by the shared `NavigatorClient` at `navigator`
+`capabilities.navigator` and so a navigator: the core's, behind outpost-runner referee (RFC-0038 steps 10 and 11), reached by the shared `NavigatorClient` at `navigator`
 (the host service's `referee` for a robot with installation entries; else the robot file's adapter block, the installation's `robots.<robot>.navigator`,
 else 127.0.0.1:8061). A robot file that holds the robot itself declares
 none, and a goal for it is refused for lack of a navigator. Mission Control reaches the brick only through its gate; never through a device."""
@@ -37,7 +37,7 @@ from .errors import ApiError
 from .wire import CALL_TIMEOUT_S, NavigatorClient, TOKEN_ENV, Wire
 
 GATE_NAME = "mission-control"
-DEFAULT_NAVIGATOR = "127.0.0.1:8061"      # lab-nav-server's own default (--listen), the duck's too
+DEFAULT_NAVIGATOR = "127.0.0.1:8061"      # outpost-runner referee's own default (--bind), the duck's too
 FULL = 100          # the gates drive the tracks in percent, -100 to 100
 
 
@@ -202,7 +202,7 @@ class LegoGate:
         conn = self._conn(cid)
         if method in ("gate.acquire", "gate.takeover"):
             # the gate has a new holder the moment it answers, a poll's `who` then finds the old connection's lease gone and no connection holding until this one says
-            # it does: that window ended the recording of a takeover, which is one session after another (found by sim-nxt under load)
+            # it does: that window ended the recording of a takeover, which is one session after another (found by test-core-path ROBOT=nxt-shooterbot ENV=mujoco under load)
             with self._lock:
                 self._taking += 1
             try:
@@ -454,7 +454,7 @@ class LegoAdapter:
 
     @staticmethod
     def _navigator(cfg, error) -> str | None:
-        """lab-nav-server's address from this machine's installation (`robots.<robot>.navigator`, as the duck's), for a robot file that points
+        """outpost-runner referee's address from this machine's installation (`robots.<robot>.navigator`, as the duck's), for a robot file that points
         at a registered robot; None when it names none."""
         if cfg.robot is None:
             return None
@@ -510,7 +510,7 @@ class LegoAdapter:
         return LegoWatcher(lambda: self.program)
 
     def make_navigator(self, gate, clock=time.monotonic) -> NavigatorClient:
-        """The navigator API of RFC-0014 §3.7 over TCP to lab-nav-server, as the duck's: the same client, since the server in front of the
+        """The navigator API of RFC-0014 §3.7 over TCP to outpost-runner referee, as the duck's: the same client, since the server in front of the
         navigator is the same one (RFC-0038 steps 10 and 11). Only a robot whose profile declares a navigator capability is given it (RobotRuntime);
         asked for one on a robot file that declares none, it says so (501)."""
         if not self.navigator_declared:

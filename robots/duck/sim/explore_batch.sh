@@ -10,7 +10,7 @@ for i in $(seq 1 "$k"); do
   name="${PREFIX:-explore}-$batch-r$((i + ${FIRST:-1} - 1))"
   .venv/bin/python sim/reset_sim.py || { echo "RUN $name RESET FAILED"; exit 1; }
   # shellcheck disable=SC2086 # ARGS is a list of options, split on purpose
-  .venv/bin/duck-explore --minutes "$minutes" --out "runs/$name" --miniview-data /work/robotics-lab/data ${ARGS:-}
+  .venv/bin/duck-explore --minutes "$minutes" --out "runs/$name" --data /work/robotics-lab/data ${ARGS:-}
   echo "RUN $name EXIT=$?"
 done
 echo "BATCH $batch DONE"

@@ -94,7 +94,7 @@ def command_of(pid: int) -> str | None:
 
 STAND_TRIES = 12                    # restarts a duck that stands up crooked is given: 17 of 32 restarts stood within STAND_TOL's 0.05 rad (W7), so 6 tries failed an up about 1 time in 100, 12 about 1 in 10000
 RESTART_S = 420.0                   # the longest one restart takes: reset's own limits, 120 s to stop and 300 s to start
-GATE_S = 60.0                       # lab-gate listening after it
+GATE_S = 60.0                       # outpost-gate listening after it
 PLACE_WORST_S = STAND_TRIES * RESTART_S + GATE_S      # the host service's worst case for one `up` or `place`: a caller that waits for it waits longer
 
 GRACE_S = 10.0           # how long a program has to leave after SIGTERM before it is killed
@@ -175,7 +175,7 @@ def reset(host: Host, scene: str = DEFAULT_SCENE, operators_own: bool = False) -
     if "[odometry]" not in base:
         # an unpatched duck-sim ignores DUCK_SIM_ROBOTD_EXTRA: robotd would count the stride 10 to 15 % long and nothing would
         # correct it, silently
-        raise RuntimeError(f"robotd's settings have no [odometry] scale: apply {ODOMETRY_PATCH} (scripts/host-setup)")
+        raise RuntimeError(f"robotd's settings have no [odometry] scale: apply {ODOMETRY_PATCH} (outpost-host setup)")
     cfg.write_text(base + "\n[map]\nenabled = true\n")
     (st / f"{robot}-map.json").unlink(missing_ok=True)
     # A stopped mapd leaves its socket file behind; an old file must not pass for a listening mapd.

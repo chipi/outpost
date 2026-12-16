@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 from observatory.shots import launch
 
 REPO = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(REPO / "robots/nxt-shooterbot/.venv/bin/nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(REPO / "robots/nxt-shooterbot/.venv/bin/outpost-gate"))
 FREEZE = "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}"
 
 
@@ -39,9 +39,9 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="nxt-shots-"))
     atexit.register(shutil.rmtree, tmp, True)
     base = f"http://127.0.0.1:{args.port}"
-    proc = subprocess.Popen([NXT_WEB, "--fake", "--host", "127.0.0.1", "--port", str(args.port), "--gate-port", "0", "--config", str(tmp / "config.json"),
-                             "--miniview-data", str(tmp / "data")],
-                            cwd=tmp, env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "data")),
+    proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{args.port}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json"),
+                             "--data", str(tmp / "data")],
+                            cwd=tmp, env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "data")),
                             stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     taken = []
 

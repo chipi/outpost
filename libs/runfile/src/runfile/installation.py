@@ -35,7 +35,7 @@ simulator checks the keys it needs when it brings an entry up.
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
 Robots are keyed by their registered name: a `registration` file named here (runfile.registry; the operator's decision a), else
-the entry point `robotics_lab.robots` of a package installed beside the reader. Every key but `installation` is
+the entry point `outpost.robots` of a package installed beside the reader. Every key but `installation` is
 optional; a machine running no robot has `robots: {}`. Read from `--installation` where a command takes one, else
 $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json. A missing or wrong file is an error naming the file and
 what is wrong; unknown keys are errors. Standard library only: every part of the lab may read it."""

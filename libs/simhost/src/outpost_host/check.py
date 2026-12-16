@@ -1,9 +1,8 @@
-#!/usr/bin/env python3
 """Is this machine a host that runs our navigator on Pollen's simulator (RFC-0021 section 4)? One line per requirement,
 PASS, FAIL (with what to do) or NOT RUN, then HOST-CHECK PASS or FAIL. Installs nothing, changes nothing.
 
-    scripts/host-check                         # the installation from $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json
-    scripts/host-check --installation FILE
+    outpost-host check                         # the installation from $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json
+    outpost-host check --installation FILE
 
 Pollen's checkouts are the installation's `simulators.pollen` (`microduck`, `microduck_rl`, `cargo_bin`); the duck's simulator state is the host service's, in
 `<installation.state>/host/duck-pollen/sim`. There is no host file.
@@ -23,9 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "libs" / "simhost" / "src"))
-import outpost_host  # noqa: E402
+ROOT = Path(__file__).resolve().parents[4]
+import outpost_host
 
 PINS = ROOT / "robots" / "duck" / "sim" / "pollen-pins.json"
 # What a host may carry on top of Pollen's commits: our duck-sim patch, our odometry patch (robotd scales its odometry by speed:
@@ -38,7 +36,7 @@ TOUCH_MARK = re.compile(r"robotics-lab's patch, the touches op, (v\d+)")
 
 
 def touches_version() -> str:
-    """The version of the touches patch this repository carries, read from the patch itself (the one scripts/host-setup applies), so the check
+    """The version of the touches patch this repository carries, read from the patch itself (the one outpost-host setup applies), so the check
     cannot ask for a version the setup does not apply."""
     found = TOUCH_MARK.search(TOUCH_PATCH.read_text())
     if not found:
@@ -109,19 +107,19 @@ def pollen_host(installation: Path):
         raise ValueError(f"{path}: {exc}") from None
     cfg = (inst.get("simulators") or {}).get("pollen")
     if not isinstance(cfg, dict) or not {"microduck", "microduck_rl"} <= set(cfg):
-        raise ValueError(f"{path}: no `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's checkouts); scripts/host-setup adds none: write it "
+        raise ValueError(f"{path}: no `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's checkouts); outpost-host setup adds none: write it "
                          f"(docs/wip/W3-MACHINE-STEPS.md)")
     state = Path(os.path.expanduser(str(inst.get("state") or "~/.local/state/outpost"))) / "host" / "duck-pollen" / "sim"
     return outpost_host.parse({"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
                                "state": str(state), "truth_port": None, "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}, path)
 
 
-def main() -> int:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--installation", help="the installation file (default: $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     fl = flavour()
-    print(f"host-check on {platform.system()} {platform.machine()} ({fl}), python {platform.python_version()}", flush=True)
+    print(f"outpost-host check on {platform.system()} {platform.machine()} ({fl}), python {platform.python_version()}", flush=True)
 
     host = None
     try:
@@ -144,7 +142,7 @@ def main() -> int:
         for name, path in (("microduck", host.microduck), ("microduck_rl", host.microduck_rl)):
             want = pins[name]["commit"]
             if not (path / ".git").exists():
-                line("FAIL", f"{name} checkout", f"none at {path}; scripts/host-setup clones {pins[name]['url']} at {want[:8]}")
+                line("FAIL", f"{name} checkout", f"none at {path}; outpost-host setup clones {pins[name]['url']} at {want[:8]}")
                 continue
             code, head = run(["git", "rev-parse", "HEAD"], path)
             if code or head != want:
@@ -168,7 +166,7 @@ def main() -> int:
         version = touches_version()
         ok = f"robotics-lab's patch, the touches op, {version}" in text
         line("PASS" if ok else "FAIL", f"the body server has the touches op, {version} (the evaluator's contact, ADR-0029; where, ADR-0033)",
-             "" if ok else "an older version: scripts/host-setup replaces it" if "robotics-lab's patch, the touches op" in text
+             "" if ok else "an older version: outpost-host setup replaces it" if "robotics-lab's patch, the touches op" in text
              else "git -C {} apply {}".format(host.microduck_rl, ROOT / "robots/duck/sim/patches/body-server-touches.patch"))
         if platform.system() == "Darwin":
             clock_file = host.microduck / "configd" / "src" / "wifi_ssh.rs"
@@ -197,7 +195,7 @@ def main() -> int:
     for project, imports in (("robots/duck", "duck, outpost_host, runfile"), ("apps/observatory", "observatory, runfile")):
         py = ROOT / project / ".venv" / "bin" / "python"
         if not py.exists():
-            line("FAIL", f"our environment {project}", f"no {py}: make {'duck-sync' if 'duck' in project else 'observatory-sync'}")
+            line("FAIL", f"our environment {project}", f"no {py}: make {'sync-robots' if 'duck' in project else 'sync-observatory'}")
             continue
         code, out = run([str(py), "-c", f"import {imports}"])
         line("PASS" if code == 0 else "FAIL", f"our environment {project} imports {imports}",

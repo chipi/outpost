@@ -1,7 +1,7 @@
 """mission-control serve: the API on one address, the robots from files, the state in one folder.
 
 Defaults are loopback and the folders in the environment, so nothing here is tied to a host
-(RFC-0014 §3.13); to listen on the tailnet pass its address as --host (§3.9: the tailnet is the
+(RFC-0014 §3.13); to listen on the tailnet pass its address in --bind (§3.9: the tailnet is the
 authentication in v1)."""
 
 import argparse
@@ -26,7 +26,7 @@ def _terminate(*_):
 
 
 def token_scope(value) -> bool | str:
-    """What a flag or MC_REQUIRE_TOKENS means: False (none), True (every call needs a token) or "actions" (only a call that is not a read does)."""
+    """What a flag or MISSION_CONTROL_REQUIRE_TOKENS means: False (none), True (every call needs a token) or "actions" (only a call that is not a read does)."""
     if value is True or value is False or value is None:
         return bool(value)
     word = str(value).strip().lower()
@@ -36,7 +36,7 @@ def token_scope(value) -> bool | str:
         return True
     if word in ("", "0", "false", "no", "off"):
         return False
-    raise ValueError(f"MC_REQUIRE_TOKENS / --require-tokens {value!r} is not understood: use 1, all, actions, or 0 (a typo must not turn tokens off)")
+    raise ValueError(f"MISSION_CONTROL_REQUIRE_TOKENS / --require-tokens {value!r} is not understood: use 1, all, actions, or 0 (a typo must not turn tokens off)")
 
 
 def token_command(args) -> int:
@@ -75,29 +75,34 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="mission-control", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="run the API")
-    s.add_argument("--robots", type=Path, default=os.environ.get("MC_ROBOTS", "robots"),
-                   help="folder of robot files, one <id>.json each (env MC_ROBOTS)")
-    s.add_argument("--state", type=Path, default=os.environ.get("MC_STATE", "state"),
-                   help="folder for the SQLite store and the gates' logs (env MC_STATE)")
-    s.add_argument("--host", default=os.environ.get("MC_HOST", "127.0.0.1"))
-    s.add_argument("--port", type=int, default=int(os.environ.get("MC_PORT", "8060")))
-    s.add_argument("--planner", type=Path, default=os.environ.get("MC_PLANNER"),
-                   help="the LLM planner's settings (default planner.json beside the robot files; none: no LLM) (env MC_PLANNER)")
+    s.add_argument("--robots", type=Path, default=os.environ.get("MISSION_CONTROL_ROBOTS", "robots"),
+                   help="folder of robot files, one <id>.json each (env MISSION_CONTROL_ROBOTS)")
+    s.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE", "state"),
+                   help="folder for the SQLite store and the gates' logs (env MISSION_CONTROL_STATE)")
+    s.add_argument("--bind", default=os.environ.get("MISSION_CONTROL_BIND", "127.0.0.1:8060"), metavar="HOST:PORT",
+                   help="where the API and its page listen (env MISSION_CONTROL_BIND); beyond loopback only on a network you trust (RFC-0014 3.9)")
+    s.add_argument("--planner", type=Path, default=os.environ.get("MISSION_CONTROL_PLANNER"),
+                   help="the LLM planner's settings (default planner.json beside the robot files; none: no LLM) (env MISSION_CONTROL_PLANNER)")
     s.add_argument("--require-tokens", nargs="?", const="all", choices=("all", "actions"), default=None,
-                   help="a call needs a token naming its client: every call but STOP and /health ('all', or no value; env MC_REQUIRE_TOKENS=1), or only "
-                   "the calls that are not reads ('actions': reading and watching stay open; env MC_REQUIRE_TOKENS=actions); make tokens with `token create`")
+                   help="a call needs a token naming its client: every call but STOP and /health ('all', or no value; env MISSION_CONTROL_REQUIRE_TOKENS=1), or only "
+                   "the calls that are not reads ('actions': reading and watching stay open; env MISSION_CONTROL_REQUIRE_TOKENS=actions); make tokens with `token create`")
     t = sub.add_parser("token", help="per-client tokens (RFC-0014 section 3.9): create one (shown once), list them, revoke one")
     t.add_argument("action", choices=("create", "list", "revoke"))
     t.add_argument("id", nargs="?", help="the token's id, for revoke")
     t.add_argument("--client", help="the client the token names, for create (page, phone, an agent)")
-    t.add_argument("--state", type=Path, default=os.environ.get("MC_STATE", "state"), help="the state folder of the server (env MC_STATE)")
+    t.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE", "state"), help="the state folder of the server (env MISSION_CONTROL_STATE)")
     m = sub.add_parser("mcp", help="the MCP server for an agent, over stdio, a client of a running API")
-    m.add_argument("--token", default=os.environ.get("MC_TOKEN"), help="the token this agent's calls carry (env MC_TOKEN)")
-    m.add_argument("--url", default=os.environ.get("MC_URL", "http://127.0.0.1:8060"), help="Mission Control's address (env MC_URL)")
-    m.add_argument("--client", default=os.environ.get("MC_MCP_CLIENT", "mcp-agent"), help="the name the agent's calls carry")
-    m.add_argument("--allow-real", action="store_true", default=os.environ.get("MC_MCP_ALLOW_REAL") == "1",
-                   help="let the agent run goals on a real robot (env MC_MCP_ALLOW_REAL=1); the operator must be in the room")
+    m.add_argument("--token", default=os.environ.get("MISSION_CONTROL_TOKEN"), help="the token this agent's calls carry (env MISSION_CONTROL_TOKEN)")
+    m.add_argument("--url", default=os.environ.get("MISSION_CONTROL_URL", "http://127.0.0.1:8060"), help="Mission Control's address (env MISSION_CONTROL_URL)")
+    m.add_argument("--client", default=os.environ.get("MISSION_CONTROL_MCP_CLIENT", "mcp-agent"), help="the name the agent's calls carry")
+    m.add_argument("--allow-real", action="store_true", default=os.environ.get("MISSION_CONTROL_MCP_ALLOW_REAL") == "1",
+                   help="let the agent run goals on a real robot (env MISSION_CONTROL_MCP_ALLOW_REAL=1); the operator must be in the room")
+    from . import site_cli
+    site_cli.add_arguments(sub)
     args = p.parse_args(argv)
+
+    if args.cmd == "site":
+        return site_cli.run(args)
 
     if args.cmd == "mcp":
         from .mcp_server import build_server  # the MCP SDK is only needed here
@@ -109,7 +114,7 @@ def main(argv=None) -> int:
         return token_command(args)
 
     try:
-        scope = token_scope(args.require_tokens or os.environ.get("MC_REQUIRE_TOKENS"))
+        scope = token_scope(args.require_tokens or os.environ.get("MISSION_CONTROL_REQUIRE_TOKENS"))
     except ValueError as exc:
         print(f"mission-control: {exc}", file=sys.stderr)
         return 2
@@ -141,10 +146,14 @@ def main(argv=None) -> int:
         mc.close()
         sink.close()
         return 2
-    server = serve(mc, args.host, args.port, scope)
+    host, _, port = args.bind.rpartition(":")
+    if not port.isdigit():
+        print(f"mission-control: --bind is HOST:PORT (127.0.0.1:8060), not {args.bind!r}", file=sys.stderr)
+        return 2
+    server = serve(mc, host or "127.0.0.1", int(port), scope)
     mc.start()
     signal.signal(signal.SIGTERM, _terminate)
-    print(f"mission-control: {len(configs)} robot(s), http://{args.host}:{args.port}/api/v1/", flush=True)
+    print(f"mission-control: {len(configs)} robot(s), http://{host or '127.0.0.1'}:{server.server_address[1]}/api/v1/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

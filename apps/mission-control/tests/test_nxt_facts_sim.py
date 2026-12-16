@@ -2,7 +2,7 @@
 Facts card says which, from what the connector reports (`simulator.engine` in its status), not that the brick is the fake; a plain --fake still says
 fake. The sim variant's Parts text names MuJoCo and not the removed kinematic world. No nxt-web runs here: the adapter reads a
 stand-in for its status.
-Run: make test-control"""
+Run: make test-mission-control"""
 
 import atexit
 import json

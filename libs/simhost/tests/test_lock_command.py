@@ -76,7 +76,7 @@ try:
     check("... and runs once the holder lets go", w.returncode == 0 and out == "got-it\n", (w.returncode, out))
 
     r = run("--timeout", "20", "--", *SIM_LOCK, "--timeout", "1", "--", "echo", "inner")
-    check("a lock inside a lock does not wait for the outer one (`outpost-host lock -- make sim-duck`)", r.returncode == 0 and r.stdout == "inner\n", (r.returncode, r.stdout, r.stderr))
+    check("a lock inside a lock does not wait for the outer one (`outpost-host lock -- make test-core-path ROBOT=duck ENV=pollen`)", r.returncode == 0 and r.stdout == "inner\n", (r.returncode, r.stdout, r.stderr))
 
     r = run("--", "no-such-command-xyz")
     check("a command that does not exist is 127, said, and the lock is free", r.returncode == 127 and "cannot run" in r.stderr and try_lock(), (r.returncode, r.stderr))

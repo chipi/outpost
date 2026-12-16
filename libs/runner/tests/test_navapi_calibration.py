@@ -1,4 +1,4 @@
-"""lab-nav-server's part of a calibration (contract 1.3): the navigator's calibration.* methods pass through, and with a truth the runner
+"""outpost-runner referee's part of a calibration (contract 1.3): the navigator's calibration.* methods pass through, and with a truth the runner
 samples the host's truth from the start, then adds `reference` (how far the truth says the robot went between the navigator's marks) to
 the status of a procedure that is done. Without a truth the reference is null. The navigator never sees it. A stand-in sampler and
 navigator: nothing starts. Run: cd libs/runner && uv run python tests/test_navapi_calibration.py"""

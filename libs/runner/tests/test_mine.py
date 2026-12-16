@@ -1,4 +1,4 @@
-"""Failure mining (outpost_runner.scenarios, `lab-scenarios mine`): a failed run becomes the scenario it failed in, with a variant set of
+"""Failure mining (outpost_runner.scenarios, `outpost-runner scenarios mine`): a failed run becomes the scenario it failed in, with a variant set of
 starts just before the failure; a passed run gives nothing; a run with no recorded scene is skipped with its reason; an item whose
 (challenge, seed) is in an evaluation set is refused. No simulator. Run: cd libs/runner && uv run python tests/test_mine.py
 
@@ -97,7 +97,7 @@ def events_run(root, name, events, end=60.0):
 def eval_set(path, pairs):
     """A manifest in export's shape listing (challenge, seed) pairs, as avoidance-v1's."""
     items = [{"challenge": c, "file": f"x{c}-s{s}.json", "item_id": f"x{c}-s{s}", "seed": s, "sha256": "0" * 64} for c, s in pairs]
-    Path(path).write_text(json.dumps({"command": "lab-scenarios export", "format": scenarios.SET_FORMAT, "items": items}))
+    Path(path).write_text(json.dumps({"command": "outpost-runner scenarios export", "format": scenarios.SET_FORMAT, "items": items}))
     return path
 
 
@@ -193,7 +193,7 @@ check("canonical: sorted keys, one line, UTF-8, floats to four places",
           for n, t in files(f).items()) and all(round(x, 4) == x for it in (doc(f, n) for n in ids(f)) for x in it["start"].values()))
 m = manifest(a)
 check("the manifest is export's: format, commit, command, items with the sha256 of each file",
-      m["format"] == scenarios.SET_FORMAT and set(m["robotics_lab"]) == {"commit", "dirty"} and m["command"].startswith("lab-scenarios mine ")
+      m["format"] == scenarios.SET_FORMAT and set(m["robotics_lab"]) == {"commit", "dirty"} and m["command"].startswith("outpost-runner scenarios mine ")
       and [i["item_id"] for i in m["items"]] == ids(a)
       and all(i["file"] == i["item_id"] + ".json" and i["sha256"] == hashlib.sha256((a / i["file"]).read_bytes()).hexdigest()
               and i["challenge"] == 17 and i["seed"] == 1 and i["failure_kind"] == "stalled" for i in m["items"]), m["items"][:1])

@@ -1,8 +1,8 @@
 """SimRobot's server and its parameters (outpost_mujoco.world, outpost_brick.robot): WorldParams refuses what it does not know, the profile and the
 world agree on the ultrasonic's cone, SimRobot is a FakeRobot as far as the web layer goes, and `nxt-web --sim` over HTTP, once, in real time
-(MuJoCo, its one engine: needs the meshes `make ldraw-fetch robots-lego` builds, else it prints SKIP and says why; CI turns a SKIP into a
+(MuJoCo, its one engine: needs the meshes `make ldraw-fetch build-robot ROBOT=lego` builds, else it prints SKIP and says why; CI turns a SKIP into a
 failure). The physics of SimRobot on the MuJoCo world is test_sim_mujoco.py's.
-Run: make test-unit, or python robots/nxt-shooterbot/tests/test_sim.py from the repo."""
+Run: make test-gate, or python robots/nxt-shooterbot/tests/test_sim.py from the repo."""
 
 import json
 import math
@@ -55,7 +55,7 @@ check("the speed is a parameter, not a constant in the code", WorldParams.from_d
 
 
 if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl").is_file():
-    print("SKIP SimRobot's server on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch robots-lego builds them)")
+    print("SKIP SimRobot's server on MuJoCo: no meshes in robots/nxt-shooterbot/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
     sys.exit(1 if failures else 0)
 
 # ---- the server: --sim over HTTP, once, in real time ----------------------------------------------------------------
@@ -70,19 +70,19 @@ def http(base, path, body=None):
         return exc.code, json.loads(exc.read())
 
 
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 tmp = Path(tempfile.mkdtemp())
-env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
-bad = subprocess.run([NXT_WEB, "--sim"], capture_output=True, text=True, env=env)
+env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
+bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco"], capture_output=True, text=True, env=env)
 check("--sim without --world is refused", bad.returncode == 2 and "--world" in bad.stderr, bad.stderr[-120:])
-bad = subprocess.run([NXT_WEB, "--sim", "--fake", "--world", str(APARTMENT)], capture_output=True, text=True, env=env)
+bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--fake", "--world", str(APARTMENT)], capture_output=True, text=True, env=env)
 check("--sim with --fake is refused", bad.returncode == 2, bad.stderr[-120:])
-bad = subprocess.run([NXT_WEB, "--fake", "--truth-port", "9187"], capture_output=True, text=True, env=env)
+bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--fake", "--truth-port", "9187"], capture_output=True, text=True, env=env)
 check("--truth-port without --sim is refused: a fake has no truth", bad.returncode == 2 and "--truth-port" in bad.stderr, bad.stderr[-120:])
 
 (tmp / "config.json").write_text(json.dumps(Config().to_dict()))
 port, truth_port = 9182, 9186
-proc = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2", "90", "--port", str(port), "--truth-port", str(truth_port), "--gate-port", "0", "--config", str(tmp / "config.json")],
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     print("server:", proc.stdout.readline().strip())
@@ -123,7 +123,7 @@ try:
     http(base, "/api/stop", {"session": session})
     time.sleep(0.5)     # a sample in flight when STOP came may still note the old answer; the next one reads the brick's cleared flag
     check("STOP clears what was held", http(base, "/api/status")[1]["stops"] == {"deadman_stop": False, "obstacle_stop": False})
-    fake =subprocess.Popen([NXT_WEB, "--fake", "--port", str(port + 1), "--gate-port", "0", "--config", str(tmp / "config.json")],
+    fake =subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port + 1}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     try:
         fake.stdout.readline()

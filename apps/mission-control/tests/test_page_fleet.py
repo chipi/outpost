@@ -4,7 +4,7 @@ whose pose is in the site's frame (the server's `site_frame`: "dock" or "placed"
   1  the robot that set the dock is drawn; the other, in a frame of its own, is not, and the line under the map names it
   2  once a run of the other robot starts from a pose placed on the site, it is drawn too (its marker is on the canvas), and the line clears
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import shutil

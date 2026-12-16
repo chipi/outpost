@@ -9,11 +9,11 @@ facts line reads the ultrasonic (and, for the variant that has it, the colour); 
 Control's API, and the page shows the obstacle stop as a status flag that makes the verdict not ready, as a minor alarm in the alarm list, the range
 at 15 cm or less, and who holds it; STOP clears the flag.
 
-The built meshes are not in git (`make robots-lego` writes them; it needs the LDraw library in ~/opt/ldraw). The folder is MC_ROBOT_FOLDER,
+The built meshes are not in git (`make build-robot ROBOT=lego` writes them; it needs the LDraw library in ~/opt/ldraw). The folder is MISSION_CONTROL_ROBOT_FOLDER,
 else robots/nxt-shooterbot in this checkout, else in the main checkout this one is a worktree of; with no built meshes it prints SKIP and
 exits 0. The installation named is this test's own (this machine's is never read).
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import base64
@@ -35,8 +35,8 @@ REPO = Path(__file__).resolve().parents[3]
 
 def built_folder() -> Path | None:
     candidates = []
-    if os.environ.get("MC_ROBOT_FOLDER"):
-        candidates.append(Path(os.environ["MC_ROBOT_FOLDER"]))
+    if os.environ.get("MISSION_CONTROL_ROBOT_FOLDER"):
+        candidates.append(Path(os.environ["MISSION_CONTROL_ROBOT_FOLDER"]))
     candidates.append(REPO / "robots" / "nxt-shooterbot")
     try:
         common = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=10).stdout.strip()
@@ -52,7 +52,7 @@ def built_folder() -> Path | None:
 
 FOLDER = built_folder()
 if FOLDER is None:
-    print("SKIP test_nxt_page: no built NXT meshes (robots/nxt-shooterbot/meshes; `make robots-lego` builds them, or name a robot folder in MC_ROBOT_FOLDER)")
+    print("SKIP test_nxt_page: no built NXT meshes (robots/nxt-shooterbot/meshes; `make build-robot ROBOT=lego` builds them, or name a robot folder in MISSION_CONTROL_ROBOT_FOLDER)")
     sys.exit(0)
 
 from playwright.sync_api import sync_playwright
@@ -71,14 +71,14 @@ from runfile import gridfile, installation
 
 desc = description.describe_folder(FOLDER, "nxt-1")
 if desc["meshes_missing"]:
-    print(f"SKIP test_nxt_page: {FOLDER} has {len(desc['meshes_missing'])} of its meshes missing ({desc['meshes_missing'][:3]}...); run `make robots-lego`")
+    print(f"SKIP test_nxt_page: {FOLDER} has {len(desc['meshes_missing'])} of its meshes missing ({desc['meshes_missing'][:3]}...); run `make build-robot ROBOT=lego`")
     sys.exit(0)
 
 standin.require_nxt_web("test_nxt_page")
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-nxt-page-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))

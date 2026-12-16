@@ -52,7 +52,7 @@ MAX_BODY = 16 << 20           # a scene by content
 LOCK_WAIT_S = 120.0           # a cleanup waits this long for the machine lock, then stops its own processes anyway
 STATES = ("down", "starting", "up", "placing", "failed")
 RECORD = "up.json"              # in an entry's folder: written when its bring-up is done, so a service that starts later finds the entry up (adopt)
-REFEREE_PROGRAM = "lab-nav-server"      # what the referee's command line names; its pid file is `lab-nav-server.pid` in the entry's folder
+REFEREE_PROGRAM = "outpost-runner referee"      # what the referee's command line names; its pid file is `referee.pid` in the entry's folder
 
 
 class Refused(Exception):
@@ -525,7 +525,7 @@ class Service:
                 running = None
             programs = list(driver.programs(job, running)) if running is not None else []
             if up and up.get("referee"):
-                programs.append((state / "lab-nav-server.pid", REFEREE_PROGRAM))
+                programs.append((state / "referee.pid", REFEREE_PROGRAM))
             gone = [name for pid_file, name in programs if not self._alive(pid_file, name)]
             with self._mutex:
                 taken = self.slots.get(e.robot)

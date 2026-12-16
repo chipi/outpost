@@ -5,7 +5,7 @@ as a prior map in the simulator, recorded, and read in the Observatory.
     make test-floor-plan-sim                                                       (MuJoCo, through the simulator lock)
 
 The stack is the one an operator starts (corepath.Stack, nxt-shooterbot on mujoco): `outpost-host serve` (which starts nxt-web --sim in the apartment, the gate, the connector
-and `lab-nav-server` with the navigator under it), `observatory serve` and `mission-control serve`, over a scratch installation; the host service brings the robot up when
+and `outpost-runner referee` with the navigator under it), `observatory serve` and `mission-control serve`, over a scratch installation; the host service brings the robot up when
 Mission Control asks. The operator is a headless Chromium driven by drive_floor_plan_sim.py in the Observatory's environment (the page tests'), at the Mission Control process
 of the stack: it makes a site, chooses the picture, clicks the length, the origin and a point inside, says 8 m, places the map at the scene's corner by hand, makes it the
 default, picks it in the Goal panel's Map choice, places the NXT at (-0.4, 2.3) facing north (the restart of the simulator there is Mission Control's, through the host
@@ -15,8 +15,8 @@ What is checked, against the simulator's truth (read at the address the host ser
 as expected, with `conditions.map` the stored map and its placement the start; the runner's truth log ends within the profile's reached_m of the goal and never enters a
 wall or the stairs; the first plan goes through the door gap the floor plan has (a free grid goes straight at y 2.0 across the wall); the run's `map` event says mode prior,
 source floor_plan and the sha256 of the stored pair; the Observatory's catalog loads it and its CLI lists it. The floor plan's own cells are compared with what the scene
-converter makes (the walls are the same where the scene has walls). Needs `make nxt-sync libs-sync control-sync observatory-sync`; it runs on MuJoCo, so it needs the built
-meshes (`make ldraw-fetch robots-lego`), else it prints SKIP (CI fails on one)."""
+converter makes (the walls are the same where the scene has walls). Needs `make sync-gate sync-libs sync-mission-control sync-observatory`; it runs on MuJoCo, so it needs the built
+meshes (`make ldraw-fetch build-robot ROBOT=lego`), else it prints SKIP (CI fails on one)."""
 
 import argparse
 import json
@@ -196,10 +196,10 @@ def prove(S: Stack) -> None:
 
 def main() -> None:
     if not MESHES.is_file():
-        print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch robots-lego builds them)")
+        print(f"SKIP mujoco: no meshes in {MESHES.parent} (make ldraw-fetch build-robot ROBOT=lego builds them)")
         return
     if not (OBSERVATORY / ".venv" / "bin" / "python").is_file():
-        print(f"FAIL {OBSERVATORY / '.venv' / 'bin' / 'python'} is not there: make observatory-sync builds it")
+        print(f"FAIL {OBSERVATORY / '.venv' / 'bin' / 'python'} is not there: make sync-observatory builds it")
         sys.exit(1)
     try:
         check_imports(Path(__file__), Path(__file__).with_name("corepath.py"))

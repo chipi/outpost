@@ -1,24 +1,19 @@
-"""Self-test of scripts/host-setup's body-server step (ADR-0033): a body_server.py carrying an older version of our touches patch is
+"""Self-test of outpost-host setup's body-server step (ADR-0033): a body_server.py carrying an older version of our touches patch is
 reverted to Pollen's file before this version is applied, only when the patch is all that changed it (`ours_only`). Run on a scratch
 git repository holding Pollen's pinned body_server.py, never the host's checkout. Needs a Pollen checkout for that file (skips
 without one) and this repository's history (the patch's first version). Run by `make test-touches`.
 
-    python3 scripts/test_host_setup_touches.py"""
+    cd libs/simhost && uv run python tests/test_setup_touches.py"""
 
-import importlib.machinery
-import importlib.util
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 RL = Path("/work/pollen/microduck_rl")
-loader = importlib.machinery.SourceFileLoader("host_setup", str(ROOT / "scripts" / "host-setup"))
-spec = importlib.util.spec_from_loader("host_setup", loader)
-hs = importlib.util.module_from_spec(spec)
-loader.exec_module(hs)
+from outpost_host import setup as hs
 failures = []
 
 
@@ -43,7 +38,7 @@ if not first:
     sys.exit(0)
 v1 = git("-C", ROOT, "show", f"{first[0]}:{rel}")
 
-tmp = Path(tempfile.mkdtemp(prefix="host-setup-"))
+tmp = Path(tempfile.mkdtemp(prefix="outpost-host setup-"))
 f = tmp / hs.SERVER
 f.parent.mkdir(parents=True)
 f.write_text(git("-C", RL, "show", f"HEAD:{hs.SERVER}"))

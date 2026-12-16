@@ -96,13 +96,13 @@ def check_imports(*paths: Path) -> None:
 
 def pollen_settings() -> dict:
     """Pollen's checkouts for the installation's `simulators.pollen` (C3), from this test's own source: the folder `OUTPOST_POLLEN_DIR` names (else `~/pollen`, where
-    `scripts/host-setup` puts them), holding `microduck` and `microduck_rl` at the commits of robots/duck/sim/pollen-pins.json. Never the operator's host file."""
+    `outpost-host setup` puts them), holding `microduck` and `microduck_rl` at the commits of robots/duck/sim/pollen-pins.json. Never the operator's host file."""
     named = os.environ.get("OUTPOST_POLLEN_DIR")
     root = Path(named).expanduser() if named else Path.home() / "pollen"
     missing = [n for n in ("microduck", "microduck_rl") if not (root / n).is_dir()]
     if missing:
         raise Stop(f"the duck needs Pollen's checkouts for the installation's simulators.pollen: {root} has no {', '.join(missing)}; set OUTPOST_POLLEN_DIR to the folder "
-                   f"that holds them (scripts/host-setup clones them at the pins in robots/duck/sim/pollen-pins.json)")
+                   f"that holds them (outpost-host setup clones them at the pins in robots/duck/sim/pollen-pins.json)")
     return {"microduck": str(root / "microduck"), "microduck_rl": str(root / "microduck_rl"), "cargo_bin": str(Path("~/.cargo/bin").expanduser())}
 
 
@@ -159,7 +159,7 @@ def stop_service(proc: subprocess.Popen, term_s: float = 30.0) -> None:
 
 
 SCRATCH_ENV = "OUTPOST_SCRATCH"      # a folder for the stack's working folder, or "disk" for the TMPDIR (no tmpfs)
-SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES = 2 << 30, 20000     # a full sim-duck run needs under 100 MB; the room is for the machine's other users of it
+SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES = 2 << 30, 20000     # a full test-core-path ROBOT=duck ENV=pollen run needs under 100 MB; the room is for the machine's other users of it
 SCRATCH_CANDIDATES = ("/dev/shm", f"/run/user/{os.getuid()}")
 
 
@@ -174,7 +174,7 @@ def _fstype(path: str) -> str | None:
 
 def scratch_root(candidates: tuple = SCRATCH_CANDIDATES, fstype=_fstype, statvfs=os.statvfs, usable=lambda p: os.path.isdir(p) and os.access(p, os.W_OK)) -> Path | None:
     """Where the stack's working folder goes: OUTPOST_SCRATCH if set (a folder; "disk" for none), else the first tmpfs with room, else None (the TMPDIR).
-    The W7 stall trace (2026-12-15): of three full sim-duck runs with the folder on the machine's btrfs on dm-crypt one passed, two failed by guardrail
+    The W7 stall trace (2026-12-15): of three full test-core-path ROBOT=duck ENV=pollen runs with the folder on the machine's btrfs on dm-crypt one passed, two failed by guardrail
     stalls with the machine's disk waiting; three on /dev/shm passed, no stall of a second."""
     named = os.environ.get(SCRATCH_ENV)
     if named:
@@ -271,15 +271,15 @@ class Stack:
             "environments": [entry], **self.top,
             "robots": {self.robot: {"registration": str(REPO / "robots" / self.robot / "registration.json"), **self.extra_robot}}}))
         self.data = data
-        # nxt-web (a program the host service starts) records a drive session into $OBSERVATORY_DATA and keeps its config under $NXT_LAB_DATA: both in this scratch folder, never the checkout's
+        # nxt-web (a program the host service starts) records a drive session into $OBSERVATORY_DATA and keeps its config under $OUTPOST_GATE_DATA: both in this scratch folder, never the checkout's
         (tmp / "nxt-data").mkdir()
-        env = dict(program_env(), OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), NXT_LAB_DATA=str(tmp / "nxt-data"))
+        env = dict(program_env(), OUTPOST_INSTALLATION=str(self.installed), OBSERVATORY_DATA=str(data), OUTPOST_GATE_DATA=str(tmp / "nxt-data"))
         uv = ["uv", "run", "--frozen", "--project"]
         mc_port, obs_port = self.mc.rpartition(":")[2], self.obs.rpartition(":")[2]
         self._start("host", uv + [str(REPO / "libs" / "simhost"), "outpost-host", "serve", "--bind", self.host_url.removeprefix("http://")], env)
-        self._start("observatory", uv + [str(REPO / "apps" / "observatory"), "observatory", "--data", str(data), "serve", "--host", "127.0.0.1", "--port", obs_port], env)
+        self._start("observatory", uv + [str(REPO / "apps" / "observatory"), "observatory", "--data", str(data), "serve", "--bind", f"127.0.0.1:{obs_port}"], env)
         self._start("mission-control", uv + [str(REPO / "apps" / "mission-control"), "mission-control", "serve", "--robots", str(tmp / "robots"),
-                                             "--state", str(self.state / "mc"), "--host", "127.0.0.1", "--port", mc_port, *self.mc_args], env)
+                                             "--state", str(self.state / "mc"), "--bind", f"127.0.0.1:{mc_port}", *self.mc_args], env)
         for i, (name, url) in enumerate((("host", self.host_url + "/status"), ("observatory", self.obs + API + "/health"), ("mission-control", self.mc + API + "/health"))):
             proc = self.procs[i]
             up = wait_for(lambda: call("GET", url)[0] == 200 or proc.poll() is not None, 60)
@@ -361,7 +361,7 @@ class Stack:
             return exc.code
 
     def referee(self, method: str, params=None, timeout=30.0):
-        """One call of the referee's own socket (lab-nav-server's runner.* methods), at the address /environments gives."""
+        """One call of the referee's own socket (outpost-runner referee's runner.* methods), at the address /environments gives."""
         address = self.env_row().get("referee")
         if not address:
             raise Stop(f"{self.robot} has no referee up")
@@ -373,7 +373,7 @@ class Stack:
 
     @property
     def entry_folder(self) -> Path:
-        """The host service's folder of this robot in this environment: its programs' logs (lab-gate.log, gate.jsonl, lab-nav-server.log) and the referee's `nav` folder."""
+        """The host service's folder of this robot in this environment: its programs' logs (gate.log, gate.jsonl, referee.log) and the referee's `nav` folder."""
         return self.state / "host" / f"{self.robot}-{self.environment}"
 
     def nav_folder(self) -> Path:

@@ -3,7 +3,7 @@ check, mcap convert, rrd verify, the rows decoded) and Observatory (the service 
 explore9 imported into a temp folder; an NXT run (ADR-0013) also has a signal plotted in a Rerun time series view from a
 blueprint. Lichtblick's checks (its image, headless: alerts, start date, topics, the 3D panel, the NXT signal in
 Raw Messages and a Plot panel) are skipped unless COMPAT_LICHTBLICK=1: its UI's timing failed CI runs that were not
-ours (the operator, 2026-11-16). Needs robots/duck/.venv (rerun-sdk: `make duck-sync`), Chromium, and Docker for Lichtblick. Run: make test-run-compat
+ours (the operator, 2026-11-16). Needs robots/duck/.venv (rerun-sdk: `make sync-robots`), Chromium, and Docker for Lichtblick. Run: make test-run-compat
 or: cd apps/observatory && uv run python tests/test_run_compat.py"""
 
 import base64
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(prefix="compat-") as tmp:
 
     # ---- (a) Rerun ---------------------------------------------------------------------------------------------
     if not RERUN.exists():
-        raise SystemExit(f"no {RERUN}: run `make duck-sync` (rerun-sdk lives in robots/duck/.venv)")
+        raise SystemExit(f"no {RERUN}: run `make sync-robots` (rerun-sdk lives in robots/duck/.venv)")
     rc, out = run([RERUN, "mcap", "check", mcap])
     check("Rerun: `rerun mcap check` passes every channel", rc == 0 and "Issues" in out and not re.search(r"^(warn|error)", out, re.M | re.I), out[-300:])
     rrd = tmp / "run.rrd"

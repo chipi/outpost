@@ -6,7 +6,7 @@ It must run ON the board, because a forwarded socket says nothing about the boar
 be piped to the duck's python without installing anything (not verified: that the duck has a python3):
 
     ssh microduck@duck python3 - --seconds 120 --label map-on < libs/runner/src/outpost_runner/measure_cpu.py
-    lab-measure-cpu --seconds 60 --label sim                  # on this machine, against the simulator's processes (proves the script only)
+    outpost-runner measure cpu --seconds 60 --label sim                  # on this machine, against the simulator's processes (proves the script only)
 
 Run it twice with the duck standing, the same posture each time: once with `[map] enabled = false` in robotd.toml and once with it true.
 mapd's cost is its own row and the difference between the two machine rows. Do it standing and again walking: mapd works at stops and

@@ -2,7 +2,7 @@
 ADR-0013): the run's scene is the world's, it records which scene file it was in (id, checksum, sha256), every pose tick holds the
 truth read with it, the map <- world epoch puts the odometry on the start pose, and the sim's turn slip shows as the difference
 between the two. It never opens a real brick: nxt-web runs with --sim on a free port, data in a scratch folder.
-Run: make test-unit (or python robots/nxt-shooterbot/tests/test_recorder_sim.py)."""
+Run: make test-gate (or python robots/nxt-shooterbot/tests/test_recorder_sim.py)."""
 
 import atexit
 import hashlib
@@ -26,7 +26,7 @@ from outpost_brick.config import Config
 
 REPO = Path(__file__).resolve().parents[3]
 NXT_DIR = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 failures = []
 
@@ -58,8 +58,8 @@ tmp = Path(tempfile.mkdtemp(prefix="nxt-sim-rec-"))
 atexit.register(shutil.rmtree, tmp, True)
 mv, port = tmp / "mv", 9183
 cfgmod.save(Config(sample_hz=10.0), tmp / "config.json")        # no wheel geometry: the sim's own is used
-env = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(mv))
-proc = subprocess.Popen([NXT_WEB, "--sim", "--world", str(APARTMENT), "--start", "0", "2", "90", "--port", str(port), "--gate-port", "0", "--config", str(tmp / "config.json")],
+env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(mv))
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     proc.stdout.readline()

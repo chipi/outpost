@@ -3,7 +3,7 @@ robot), a state folder, the page driven by what a person does. A map file pair i
 retire (two presses), place by hand with the overlay, the stored map drawn under the areas in the site frame by its anchor (read back from the canvas's pixels),
 the Goal panel's Map choice following the selector, an ad hoc site made with a map and the robot put there, and the phone's width.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 import base64

@@ -2,10 +2,10 @@
 between our clients (the navigator, Mission Control, a script) and the robot's one connection (RFC-0003 JSON-RPC on a
 unix socket: robotd for the duck).
 
-    lab-gate                      # listen on the simulator's gate socket, upstream its robot socket (RFC-0021)
-    lab-gate --listen /tmp/gate.sock --upstream /run/robotd.sock
+    outpost-gate                      # listen on the simulator's gate socket, upstream its robot socket (RFC-0021)
+    outpost-gate --bind /tmp/gate.sock --gate /run/robotd.sock
 
-The robot's own reads, which pass without a lease, are its profile's `control.open_methods` (RFC-0033 gap 5): lab-gate reads them
+The robot's own reads, which pass without a lease, are its profile's `control.open_methods` (RFC-0033 gap 5): outpost-gate reads them
 from the robot's own profile (`--robot`; its registration's file), never a version in the installation's store: the methods are the
 robot's interface, shipped with its code, and a version saved before a method was added must not close it.
 
@@ -20,7 +20,7 @@ proxy subscribes upstream at the fastest rate any subscriber asked for (again wh
 subscriber its own rate: a client that subscribes later and slower never slows another's stream (sim_duck 2026-11-22: the
 navigator got Mission Control's 5 Hz).
 
-To robotd the proxy names itself first: `hello {api_version: 61, client: "robotics-lab-gate"}` (--client-name), so robotd shows that name as `move.source`
+To robotd the proxy names itself first: `hello {api_version: 61, client: "robotics-lab-gate"}` (--client), so robotd shows that name as `move.source`
 when the gate moves the robot (protocol v60); a robotd that refuses the name (v59) is logged and used without it.
 
 The gate is the one door for OUR clients, not a security boundary (RFC-0017 §3.2): the simulator's socket is a plain file.
@@ -429,38 +429,39 @@ class Proxy:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--host-service", help="the host service's URL (default: the installation's entry for the robot, else http://127.0.0.1:8050): where the simulator's sockets are read")
-    ap.add_argument("--listen", type=Path, help="the gate's socket: what our clients connect to (default: the installation's "
+    ap.add_argument("--bind", type=Path, help="the gate's socket: what our clients connect to (default: the installation's "
                     "robots.<robot>.gate, where Mission Control reads it, else the simulator's gate socket from the host service)")
-    ap.add_argument("--upstream", type=Path, help="robotd's socket (default: the simulator's robot socket from the host service)")
+    ap.add_argument("--gate", type=Path, help="robotd's socket (default: the simulator's robot socket from the host service)")
     ap.add_argument("--takeover-names", type=Path, help="file of client names that may take the robot from its holder, one per line")
     ap.add_argument("--log", type=Path, help="the gate's jsonl log (RFC-0017 §3.6)")
     ap.add_argument("--lease-s", type=float, default=LEASE_SECONDS, help="the lease: 10 to 30 s (RFC-0017 §3.3)")
     ap.add_argument("--own-source", action="append", default=[], help="the name robotd shows as move.source for this gate's own connection "
-                    "(repeat for several); added to the gate's own name (--client-name). With a robotd below protocol 60 that refuses the name and none given, "
+                    "(repeat for several); added to the gate's own name (--client). With a robotd below protocol 60 that refuses the name and none given, "
                     "move.source is not evaluated and the watch says so once")
-    ap.add_argument("--client-name", default=CLIENT_NAME, help="the name the gate gives robotd in its hello (protocol v60): robotd shows it as "
+    ap.add_argument("--client", default=CLIENT_NAME, help="the name the gate gives robotd in its hello (protocol v60): robotd shows it as "
                     "move.source, and the gate trusts it as its own (default: %(default)s)")
+    ap.add_argument("--env", help="the environment the robot runs in (default: the only one up)")
     from outpost_runner import robots
     robots.add_robot_arg(ap)
     args = ap.parse_args()
     from runfile.profile import open_methods
     reads = open_methods(robots.get(args.robot).PROFILE)
-    if args.listen is None or args.upstream is None:
+    if args.bind is None or args.gate is None:
         import outpost_host
-        sim = outpost_host.running(robots.get(args.robot).NAME, url=args.host_service)
-        args.listen = args.listen or robots.gate_socket(sim)
-        args.upstream = args.upstream or outpost_host.require_socket(sim, "robot")
-    proxy = Proxy(args.listen, args.upstream, takeover_names=load_names(args.takeover_names) if args.takeover_names else (),
-                  log=args.log, lease_s=args.lease_s, own_sources=args.own_source, client_name=args.client_name, open_methods=reads)
+        sim = outpost_host.running(robots.get(args.robot).NAME, args.env, url=args.host_service)
+        args.bind = args.bind or robots.gate_socket(sim)
+        args.gate = args.gate or outpost_host.require_socket(sim, "robot")
+    proxy = Proxy(args.bind, args.gate, takeover_names=load_names(args.takeover_names) if args.takeover_names else (),
+                  log=args.log, lease_s=args.lease_s, own_sources=args.own_source, client_name=args.client, open_methods=reads)
     proxy.start()
-    print(f"lab-gate: {args.listen} -> {args.upstream}", flush=True)
+    print(f"outpost-gate: {args.bind} -> {args.gate}", flush=True)
     done = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: done.set())
     signal.signal(signal.SIGINT, lambda *_: done.set())
     try:
         while not done.wait(1.0):
             if not proxy.upstream.alive:
-                print("lab-gate: the robot's socket closed the connection", flush=True)
+                print("outpost-gate: the robot's socket closed the connection", flush=True)
                 break
     finally:
         proxy.stop()

@@ -2,7 +2,7 @@
 reached over its gate socket and nothing else. Never a real brick. The shared contract is test_adapter_contract.py; this is what is the
 EV3's: its robot file, its state (duty cycles, gyro, range), the brick's two stops showing as flags and alarms, the lease, STOP and the
 takeover list as the brick's gate keeps them, a goal refused for lack of a navigator.
-Run: make test-control"""
+Run: make test-mission-control"""
 
 import atexit
 import json

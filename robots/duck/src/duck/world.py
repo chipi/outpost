@@ -16,7 +16,7 @@ Map-frame data goes to the world frame with the transform measured at the start 
 duck-eval, each goal: the simulator is reset per goal), so drift since then shows as belief leaving
 truth.
 
-    uv run duck-world runs/explore8                  # writes runs/explore8/world.rrd
+    uv run python -m duck.world runs/explore8                  # writes runs/explore8/world.rrd
     uv run rerun runs/explore8/world.rrd             # or open it in the running viewer
 """
 

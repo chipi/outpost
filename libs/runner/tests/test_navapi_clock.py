@@ -1,4 +1,4 @@
-"""lab-nav-server's clock (phase 5 item 4b unit B8, RFC-0025 question 7): the simulator's time is kept beside the wall clock's, and a real-time
+"""outpost-runner referee's clock (phase 5 item 4b unit B8, RFC-0025 question 7): the simulator's time is kept beside the wall clock's, and a real-time
 factor under the threshold is the anomaly `rtf_low`, told to the navigator once, with no verdict for the run. Stand-in robot, host, sampler
 and navigator: nothing starts.
 Run: cd libs/runner && uv run python tests/test_navapi_clock.py"""
@@ -224,7 +224,7 @@ try:
 
     from outpost_runner.challenge import clocked
     ok = {"pass": True, "failed": [], "status": "reached"}
-    check("lab-challenge: a verdict stands at a good factor and is withheld under it (pass null, no_verdict says why, the rest kept)",
+    check("outpost-runner challenge: a verdict stands at a good factor and is withheld under it (pass null, no_verdict says why, the rest kept)",
           clocked(ok, None) is ok and clocked(ok, {"sim_s": 7.2, "wall_s": 10.0, "rtf": 0.72})
           == {"pass": None, "failed": [], "status": "reached", "no_verdict": "rtf_low: 0.72 under 0.95"})
     log = TruthLog(tmp / "t.jsonl")

@@ -1,7 +1,7 @@
 """The stand-in gates of the adapter tests: the ONE place a Mission Control test starts a gate program on stand-in hardware (ADR-0040 decision 7).
 
 A test of an adapter's protocol (the lease, STOP, the takeover list, a robot that does not answer) needs a gate that can be made to misbehave, which a robot
-brought up through the host service cannot be: the duck's `lab-gate` in front of a stub robotd, `nxt-web --fake` and `ev3_gate.py --fake` on fake hardware. They
+brought up through the host service cannot be: the duck's `outpost-gate` in front of a stub robotd, `nxt-web --fake` and `ev3_gate.py --fake` on fake hardware. They
 live here and nowhere else; `scripts/check_test_stacks.py` fails when any other Mission Control test (corepath.py aside) starts a gate, a referee, a connector or a
 simulator, and a robot that is simulated for real (MuJoCo, Pollen's duck) is reached only through corepath.Stack. The runner's own gate and referee tests are
 `libs/runner/tests`; the host service's, `libs/simhost/tests`."""
@@ -16,16 +16,16 @@ from pathlib import Path
 from common import installation_file
 
 REPO = Path(__file__).resolve().parents[3]
-NXT_WEB = Path(os.environ.get("NXT_WEB", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "nxt-web"))
+GATE = Path(os.environ.get("OUTPOST_GATE", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "outpost-gate"))
 EV3_GATE = REPO / "apps" / "ev3-gate" / "ev3_gate.py"
 
 
 class GateProcess:
-    """The duck's gate as the program an operator starts (`lab-gate`, libs/runner), in front of a stand-in robotd's socket, for the adapter tests (ADR-0040 decision 7: Mission
+    """The duck's gate as the program an operator starts (`outpost-gate`, libs/runner), in front of a stand-in robotd's socket, for the adapter tests (ADR-0040 decision 7: Mission
     Control's tests import nothing of the runner). The arguments are the old in-process `Proxy`'s so a test changes one line: the gate reads the duck's own open methods from its
     profile (`open_methods` is ignored here), `takeover_names` is written to a file for `--takeover-names`, `log` and `lease_s` are flags."""
 
-    PROGRAM = REPO / "libs" / "runner" / ".venv" / "bin" / "lab-gate"
+    PROGRAM = REPO / "libs" / "runner" / ".venv" / "bin" / "outpost-gate"
 
     def __init__(self, listen: Path, upstream: Path, open_methods=None, takeover_names=(), log: Path | None = None, lease_s: float = 10.0):
         self.listen, self.upstream, self.log, self.lease_s, self.names = Path(listen), Path(upstream), log, lease_s, sorted(takeover_names)
@@ -33,10 +33,10 @@ class GateProcess:
 
     def start(self) -> None:
         if not self.PROGRAM.is_file():
-            raise SystemExit(f"FAIL {self.PROGRAM} is not there: make libs-sync builds it")
+            raise SystemExit(f"FAIL {self.PROGRAM} is not there: make sync-libs builds it")
         folder = self.listen.parent
         installed = installation_file(folder / f"{self.listen.stem}-installation.json")
-        argv = [str(self.PROGRAM), "--robot", "duck", "--listen", str(self.listen), "--upstream", str(self.upstream), "--lease-s", str(self.lease_s)]
+        argv = [str(self.PROGRAM), "--robot", "duck", "--bind", str(self.listen), "--gate", str(self.upstream), "--lease-s", str(self.lease_s)]
         if self.log is not None:
             argv += ["--log", str(self.log)]
         if self.names:
@@ -49,7 +49,7 @@ class GateProcess:
         end = time.monotonic() + 30
         while not self.listen.exists():
             if self.proc.poll() is not None or time.monotonic() > end:
-                raise RuntimeError(f"lab-gate did not listen on {self.listen}: {(folder / f'{self.listen.stem}-gate.log').read_text()[-400:]}")
+                raise RuntimeError(f"outpost-gate did not listen on {self.listen}: {(folder / f'{self.listen.stem}-gate.log').read_text()[-400:]}")
             time.sleep(0.05)
 
     def stop(self) -> None:
@@ -63,17 +63,17 @@ class GateProcess:
 
 
 def require_nxt_web(test: str) -> None:
-    if not NXT_WEB.exists():
-        print(f"FAIL {test}: {NXT_WEB} is missing (make nxt-sync)")
+    if not GATE.exists():
+        print(f"FAIL {test}: {GATE} is missing (make sync-gate)")
         sys.exit(1)
 
 
 def nxt_web_fake(tmp: Path, port: int, gate_port: int, takeover_names: Path | None = None) -> subprocess.Popen:
     """nxt-web on a fake brick (`--fake`), its HTTP API on `port` and its gate socket on `gate_port`, its config and recordings in `tmp`: never a real brick."""
-    argv = [str(NXT_WEB), "--fake", "--host", "127.0.0.1", "--port", str(port), "--gate-port", str(gate_port), "--config", str(tmp / "config.json")]
+    argv = [str(GATE), "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port}", "--bind", f"127.0.0.1:{gate_port}", "--config", str(tmp / "config.json")]
     if takeover_names is not None:
         argv += ["--takeover-names", str(takeover_names)]
-    return subprocess.Popen(argv, env=dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    return subprocess.Popen(argv, env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
 def ev3_gate_fake(takeover: str = "operator-laptop") -> tuple:

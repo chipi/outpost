@@ -1,5 +1,5 @@
 """The robots this runner can run (RFC-0022): each robot is registered by a registration file the installation names
-(`robots.<name>.registration`), else by its package's module in the entry-point group `robotics_lab.robots`; either names its
+(`robots.<name>.registration`), else by its package's module in the entry-point group `outpost.robots`; either names its
 profile, its navigator's commands and its simulator files. The runner finds a robot by name and never imports its navigator.
 The registry itself is runfile.registry, which Mission Control reads too.
 
@@ -59,13 +59,13 @@ def get(name: str | None = None):
 
 def require_apartment(command: str, needs_sim_files: bool = False, name: str | None = None) -> None:
     """Refuse, in one line naming the robot and the reason, a command that runs the duck's apartment course for a robot that cannot take it:
-    `lab-go`, `lab-explore` and `lab-eval` give their navigator no map of its own and the robot's own is a live one (`localisation.source`, the
-    duck's mapd). A robot with none (the LEGO robots', dead reckoning) is handed the seed's scene as its map by `lab-challenge` alone
-    (`scene_map_args`). `needs_sim_files`: the command also reads the robot's apartment files (`lab-eval`: phase 1's goals and layout)."""
+    `outpost-runner go`, `outpost-runner explore` and `outpost-runner eval` give their navigator no map of its own and the robot's own is a live one (`localisation.source`, the
+    duck's mapd). A robot with none (the LEGO robots', dead reckoning) is handed the seed's scene as its map by `outpost-runner challenge` alone
+    (`scene_map_args`). `needs_sim_files`: the command also reads the robot's apartment files (`outpost-runner eval`: phase 1's goals and layout)."""
     r = get(name)
     if not declares_map("sim", r.NAME):
         raise SystemExit(f"{command}: robot {r.NAME!r} has no live map (its profile names no localisation.source: it knows its pose by dead "
-                         f"reckoning), and {command} hands its navigator none, which a map-less navigator refuses. Its course is lab-challenge, "
+                         f"reckoning), and {command} hands its navigator none, which a map-less navigator refuses. Its course is outpost-runner challenge, "
                          f"which hands the navigator the seed's scene as its map")
     if needs_sim_files and r.SIM is None:
         raise SystemExit(f"{command}: robot {r.NAME!r} has no simulator files (its registration names no sim): {command} runs the "
@@ -84,7 +84,7 @@ def sim_dir(name: str | None = None) -> Path:
 
 def gate_socket(host, name: str | None = None) -> Path:
     """The robot's gate socket, from one source (the second review's finding 5): the installation's `robots.<name>.gate` when it
-    names one, which is where Mission Control reads it, else the running simulator's (the host service's). lab-gate listens there and lab-nav-server drives through
+    names one, which is where Mission Control reads it, else the running simulator's (the host service's). outpost-gate listens there and outpost-runner referee drives through
     it, so the gate, the runner and Mission Control meet at one path; a stale second copy can no longer send a STOP elsewhere. A host
     of a kind whose connector is the gate (the NXT's: its `robot` socket serves `gate.*`, RFC-0038 step 10) has that robot socket."""
     from runfile import installation
@@ -119,7 +119,7 @@ def _resolve(name: str | None) -> tuple:
 def profile_file(name: str | None = None) -> Path:
     """The one profile file this process evaluates the robot by and hands its navigator (phase 5 step 1, the operator's decision e):
     the installation's (a store folder's current version) else the robot's own, resolved at the first call and the same after,
-    so a course's evaluator and its navigator read one version. lab-nav-server, which runs many goals, reads it again per goal."""
+    so a course's evaluator and its navigator read one version. outpost-runner referee, which runs many goals, reads it again per goal."""
     return _resolve(name)[1]
 
 

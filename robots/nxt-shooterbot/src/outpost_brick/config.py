@@ -6,8 +6,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 # Where config.json and runs/ live: apps/nxt-web (the brick's own folder, beside its NXC programs and build/) when run from a checkout, or
-# $NXT_LAB_DATA (the Docker image sets /data).
-DATA_DIR = Path(os.environ.get("NXT_LAB_DATA") or Path(__file__).resolve().parents[4] / "apps" / "nxt-web")
+# $OUTPOST_GATE_DATA (the Docker image sets /data).
+DATA_DIR = Path(os.environ.get("OUTPOST_GATE_DATA") or Path(__file__).resolve().parents[4] / "apps" / "nxt-web")
 CONFIG_PATH = DATA_DIR / "config.json"
 
 SENSOR_TYPES = ("none", "touch", "light", "sound", "color", "ultrasonic")

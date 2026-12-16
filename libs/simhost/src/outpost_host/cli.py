@@ -68,6 +68,10 @@ def parser() -> argparse.ArgumentParser:
     d.add_argument("--force", action="store_true", help="even while the referee has a goal running")
     d.add_argument("--no-wait", action="store_true")
     d.add_argument("--timeout", type=float, default=120.0)
+    ck = sub.add_parser("check", help="is this machine a host that runs the duck on Pollen's simulator: one line per requirement, PASS or FAIL (installs nothing)", add_help=False)
+    ck.add_argument("args", nargs=argparse.REMAINDER, help="check's own flags (outpost-host check --help)")
+    su = sub.add_parser("setup", help="make this machine such a host: Pollen's checkouts, builds and our patches (idempotent; --dry-run first)", add_help=False)
+    su.add_argument("args", nargs=argparse.REMAINDER, help="setup's own flags (outpost-host setup --help)")
     lk = sub.add_parser("lock", help="run a command under the machine's simulator lock: one simulator job at a time, a person's or an agent's")
     lk.add_argument("--timeout", type=float, help=f"seconds to wait for the lock (default {lock.DEFAULT_TIMEOUT_S:g}, or ${lock.TIMEOUT_ENV}); exit {lock.WAITING} when it was not free")
     lk.add_argument("--path", action="store_true", help="print the lock file's path ($%s, else $XDG_RUNTIME_DIR/robotics-lab-sim.lock) and exit" % lock.ENV)
@@ -76,6 +80,10 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] in (["check"], ["setup"]):      # their own flags, parsed by their own parsers
+        from importlib import import_module
+        return import_module(f"outpost_host.{argv[0]}").main(argv[1:])
     ap = parser()
     a = ap.parse_args(argv)
     if a.cmd == "serve":

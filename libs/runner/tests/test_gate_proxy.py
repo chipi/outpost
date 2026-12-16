@@ -452,8 +452,8 @@ with tempfile.TemporaryDirectory() as tmp:
     robotd4.close()
 
     robotd5 = FakeRobotd(tmp / "robotd5.sock")
-    p5 = Proxy(tmp / "gate5.sock", tmp / "robotd5.sock", open_methods=DUCK_READS, client_name="lab-gate-2")
-    check("a --client-name changes the name sent and trusted", robotd5.hellos == [{"api_version": 61, "client": "lab-gate-2"}] and p5.gate.own_sources == {"lab-gate-2"}, robotd5.hellos)
+    p5 = Proxy(tmp / "gate5.sock", tmp / "robotd5.sock", open_methods=DUCK_READS, client_name="outpost-gate-2")
+    check("a --client changes the name sent and trusted", robotd5.hellos == [{"api_version": 61, "client": "outpost-gate-2"}] and p5.gate.own_sources == {"outpost-gate-2"}, robotd5.hellos)
     p5.stop()
     robotd5.close()
 

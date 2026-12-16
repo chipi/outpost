@@ -1,5 +1,5 @@
 """Smoke test for nxt-web against the simulated brick (--fake), plus the no-brick checks when no
-real brick can be reached. Run: make test-unit (or python robots/nxt-shooterbot/tests/test_web_smoke.py from the repo).
+real brick can be reached. Run: make test-gate (or python robots/nxt-shooterbot/tests/test_web_smoke.py from the repo).
 
 It never drives a real robot: the real-mode checks are skipped whenever an NXT is on USB or any
 /dev/rfcomm* exists (two incidents on 2026-11-14, see docs/rfc/RFC-0001-nxt-web-ui.md §6)."""
@@ -17,11 +17,11 @@ import urllib.request
 from pathlib import Path
 
 NXT_DIR = Path(__file__).resolve().parents[1]
-NXT_WEB = os.environ.get("NXT_WEB", str(NXT_DIR / ".venv" / "bin" / "nxt-web"))
+GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 # The server's recordings, command log and Observatory runs go to a folder of this test's own, never to apps/nxt-web/runs.
 tmp = Path(tempfile.mkdtemp())
 atexit.register(shutil.rmtree, tmp, True)
-ENV = dict(os.environ, NXT_LAB_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"))
+ENV = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"))
 RUNS = tmp / "runs"
 
 
@@ -60,7 +60,7 @@ def _call(base, path, body=None, raw=False):
 
 
 def start(port, *extra):
-    p = subprocess.Popen([NXT_WEB, "--port", str(port), "--gate-port", "0", *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=ENV)
+    p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=ENV)
     print("server:", p.stdout.readline().strip())
     return p
 

@@ -5,7 +5,7 @@ serves, is posed from the robot's live joints, and each joint is coloured by its
 joint_tracking, motor_hot: major and critical the error colour, minor the warn colour, else its own colour). Also what Mission Control
 serves for it: the description, the meshes, the shared library (/lib/), and that the overview does not load three.js.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 from collections import defaultdict
@@ -36,7 +36,7 @@ from runfile import installation
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-body-page-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 
 

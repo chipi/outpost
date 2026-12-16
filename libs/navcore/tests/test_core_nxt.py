@@ -5,7 +5,7 @@ block; the calibration row carries no `tof` and no `sensor` key; a goal 0.6 m ah
 that lacks a universal key is refused, naming it. The stub's states are its own odometry, its depth frames "nothing in range" (`stub.range_m`
 sets a reading); no simulator, no brick, no duck (this package imports none). A goal run of the NXT is written by the navigator through navcore's
 RunWriter (step 9c) and read back by runfile's reader, validator and catalog, the Observatory's: the robot is nxt, the range frames are in it,
-no depth frame. Run: make test-lego, or `uv run python tests/test_core_nxt.py` in libs/navcore."""
+no depth frame. Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_core_nxt.py` in libs/navcore."""
 
 import json
 import math

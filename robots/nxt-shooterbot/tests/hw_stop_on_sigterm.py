@@ -14,8 +14,8 @@ import nxt.locator
 import nxt.motor
 
 PORT = 8763
-NXT_WEB = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "nxt-web"
-p = subprocess.Popen([str(NXT_WEB), "--port", str(PORT)],
+GATE = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "outpost-gate"
+p = subprocess.Popen([str(GATE), "--robot", "nxt-shooterbot", "--page", f"127.0.0.1:{PORT}", "--bind", "127.0.0.1:0"],
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 print("server:", p.stdout.readline().strip())
 try:

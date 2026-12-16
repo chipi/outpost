@@ -1,4 +1,4 @@
-"""The referee's token (ADR-0040 decision 11: "The gate and the referee it starts follow the same rule"): bound on loopback lab-nav-server is open, as
+"""The referee's token (ADR-0040 decision 11: "The gate and the referee it starts follow the same rule"): bound on loopback outpost-runner referee is open, as
 before; bound beyond it, it will not start without $OUTPOST_HOST_TOKEN, and each request must carry `params.token` (a caller opens one connection per call,
 as Mission Control does, so the token is the request's, not the connection's). The runner and the navigator behind it are never given the token. A stand-in
 runner on a real TCP port. Run: cd libs/runner && uv run python tests/test_navapi_token.py"""

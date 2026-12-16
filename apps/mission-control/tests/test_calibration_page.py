@@ -6,7 +6,7 @@ run that is polled while it runs and can be cancelled, then what it measured bes
 next settings version. A robot whose runner has no truth asks for the operator's tape; a value outside its bounds cannot be kept. Every
 number goes through the calibration API. Phone width has no sideways scrolling and 44 px controls.
 
-Runs in the viewer's environment (see test_page.py): make test-control-page"""
+Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
 from contextlib import contextmanager
@@ -32,7 +32,7 @@ from runfile.profilestore import Store
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-calibration-page-"))
 atexit.register(shutil.rmtree, tmp, True)
-SHOTS = Path(os.environ.get("MC_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
+SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "robotics-lab-tests"))
 SHOTS.mkdir(parents=True, exist_ok=True)
 REPO_FILE = Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json"
 # The sim variant's odometry scale went to robotd (RFC-0035): its profile now carries 1.0 and no table. The page is checked on the

@@ -24,7 +24,7 @@ outpost-gate = { path = "../../libs/gateserver", editable = true }
 outpost-mujoco = { path = "../../libs/mujoco", editable = true }
 
 [project.scripts]
-nxt-web = "outpost_brick.web:main"
+outpost-gate = "outpost_brick.cli:main"
 
 [build-system]
 requires = ["hatchling"]

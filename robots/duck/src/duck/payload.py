@@ -1,6 +1,6 @@
 """The duck's navigator as a payload (RFC-0021 §3): navcore.payload with the duck's own (RFC-0038 step 6c).
 
-    duck-payload --robot R.sock --depth T.sock --map M.sock [--camera C.sock] --listen P.sock --out DIR --data DATA --scene S --name N
+    python -m duck.payload --robot R.sock --depth T.sock --map M.sock [--camera C.sock] --bind P.sock --out DIR --data DATA --scene S --name N
 
 The payload, its methods and its goal kinds are navcore.payload's (its docstring is the contract); this module gives them what is the
 duck's: its name, its run log, its navigator built on its profile (the variant, the version a runner chose, the simulator's depth
@@ -48,7 +48,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     for k in ("robot", "depth", "map"):
         ap.add_argument(f"--{k}", type=Path, required=True, help=f"the robot's {k} socket")
-    ap.add_argument("--listen", type=Path, required=True, help="the socket the runner calls")
+    ap.add_argument("--bind", type=Path, required=True, help="the socket the runner calls")
     ap.add_argument("--out", type=Path, required=True, help="the navigator's own files (ticks.jsonl, the explorer's map)")
     ap.add_argument("--data", type=Path, required=True, help="where its own run is written (not the Observatory's data folder)")
     ap.add_argument("--scene", required=True)
@@ -82,7 +82,7 @@ def main() -> None:
                       profile=a.profile, depth_impairment=a.depth_impairment, local_controller=controller_args.setting(a, ap))
     payload.nav.recover_refusals = a.recover_refusals
     payload.nav.nav_fixes = a.nav_fix
-    core.serve(payload, a.listen, "duck-payload")
+    core.serve(payload, a.bind, "duck-payload")
 
 
 if __name__ == "__main__":

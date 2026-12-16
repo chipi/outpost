@@ -122,11 +122,11 @@ check("a navigator closes: one zero move to the robot, then the state stream and
       (LOG.clear(), nav.close())[1] is None and LOG == [("call", 1, "robot.move"), ("StateStream.close",), ("range.close",)], LOG)
 check("... and the watchdog's clock is stopped (the navigator's closing event is set)", nav._closing.is_set())
 
-nav = build(calibration="sim", client="lab-go")
+nav = build(calibration="sim", client="outpost-runner go")
 check("a client name: the robot's socket is told it, the lease is taken before anything else (gate.acquire is the first call on the robot), "
       "the state stream carries the name, the map's socket does not",
-      LOG[0] == ("Rpc", 1, "robot.sock", "lab-go") and LOG[1] == ("call", 1, "gate.acquire") and ("Rpc", 2, "map.sock", None) in LOG
-      and ("StateStream", "robot.sock", 20, "lab-go", True) in LOG, LOG[:6])
+      LOG[0] == ("Rpc", 1, "robot.sock", "outpost-runner go") and LOG[1] == ("call", 1, "gate.acquire") and ("Rpc", 2, "map.sock", None) in LOG
+      and ("StateStream", "robot.sock", 20, "outpost-runner go", True) in LOG, LOG[:6])
 LOG.clear()
 nav.close()
 check("... and close() sends the zero move, then releases the lease, then closes the streams",
@@ -135,24 +135,24 @@ check("... and close() sends the zero move, then releases the lease, then closes
 LOG.clear()
 Rpc.n = 0
 try:
-    Navigator(SOCKS, calibration="sim", client="lab-go", profile_path=tmp / "no-such-profile.json")
+    Navigator(SOCKS, calibration="sim", client="outpost-runner go", profile_path=tmp / "no-such-profile.json")
     failed = None
 except Exception as e:      # noqa: BLE001
     failed = type(e).__name__
 check("a profile that cannot be read, after the lease was taken: the error reaches the caller, and the robot's connection is closed; "
       "no state stream, no depth sensor, no map socket was opened",
-      failed == "FileNotFoundError" and LOG == [("Rpc", 1, "robot.sock", "lab-go"), ("call", 1, "gate.acquire"), ("Rpc.close", 1)], (failed, LOG))
+      failed == "FileNotFoundError" and LOG == [("Rpc", 1, "robot.sock", "outpost-runner go"), ("call", 1, "gate.acquire"), ("Rpc.close", 1)], (failed, LOG))
 
 LOG.clear()
 Rpc.n = 0
 try:
-    Navigator({k: v for k, v in SOCKS.items() if k != "map"}, calibration="sim", client="lab-go")
+    Navigator({k: v for k, v in SOCKS.items() if k != "map"}, calibration="sim", client="outpost-runner go")
     failed = None
 except ValueError as e:
     failed = str(e)
 check("the duck's localisation names mapd: a navigator given no map socket is refused, naming it, and the robot's connection is closed",
       failed is not None and "mapd" in failed and "`map` socket" in failed
-      and LOG == [("Rpc", 1, "robot.sock", "lab-go"), ("call", 1, "gate.acquire"), ("Rpc.close", 1)], (failed, LOG))
+      and LOG == [("Rpc", 1, "robot.sock", "outpost-runner go"), ("call", 1, "gate.acquire"), ("Rpc.close", 1)], (failed, LOG))
 
 LOG.clear()
 Rpc.n = 0
@@ -184,7 +184,7 @@ class Mine(core):
 
 LOG.clear()
 Rpc.n = 0
-mine = Mine(SOCKS, lambda: (LOG.append(("profile_source",)), load("sim"))[1], client="lab-go")
+mine = Mine(SOCKS, lambda: (LOG.append(("profile_source",)), load("sim"))[1], client="outpost-runner go")
 check("the loop asks its profile source after the lease is taken and before the map socket and the streams are opened",
       [e[0] if e[0] != "call" else e[2] for e in LOG] == ["Rpc", "gate.acquire", "profile_source", "Rpc", "StateStream", "range.open"], LOG)
 mine.close()

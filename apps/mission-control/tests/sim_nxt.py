@@ -1,8 +1,8 @@
 """Mission Control on the NXT simulator, end to end, on the core path (ADR-0040 decision 7 and 11, C6): the NXT's `sim_duck`.
 
-    cd apps/mission-control && uv run --frozen python tests/sim_nxt.py [--only drive,wall,...] [--keep]      # make sim-nxt
+    cd apps/mission-control && uv run --frozen python tests/sim_nxt.py [--only drive,wall,...] [--keep]      # make test-core-path ROBOT=nxt-shooterbot ENV=mujoco
 
-NOT in `make test-control`: it starts the programs of an operator's session (corepath.py: `outpost-host serve`, the Observatory and `mission-control serve`, over a scratch
+NOT in `make test-mission-control`: it starts the programs of an operator's session (corepath.py: `outpost-host serve`, the Observatory and `mission-control serve`, over a scratch
 installation), asks Mission Control to bring nxt-shooterbot up in `mujoco` (the host service starts nxt-web --sim in the apartment, RFC-0037, ADR-0039), and drives for about a
 minute. It needs no Pollen, no brick and no other simulator, and moves nothing real. Everything it writes goes to a folder of its own in the system temp dir.
 
@@ -133,9 +133,9 @@ def session(s: Stack) -> None:
     if wanted("drive"):
         print("\n--- drive by hand through Mission Control's API", flush=True)
         fresh_sim()
-        sess = acquire("sim-nxt")
+        sess = acquire("test-core-path ROBOT=nxt-shooterbot ENV=mujoco")
         check("a client takes the lock through Mission Control, and the gate's holder (Mission Control's view of it) names it", sess is not None
-              and wait_for(lambda: robot()["lock"]["holder"] == "sim-nxt", 5), robot()["lock"])
+              and wait_for(lambda: robot()["lock"]["holder"] == "test-core-path ROBOT=nxt-shooterbot ENV=mujoco", 5), robot()["lock"])
         check("the session started the recording, and the robot's state says it is Mission Control's", wait_for(recording_ours, 5) and status().get("recording_error") is None,
               status().get("recording"))
         key = recording_key()
@@ -156,7 +156,7 @@ def session(s: Stack) -> None:
         check("a turn in place to the left for 1 s at 1 rad/s: the heading grew counter-clockwise (0.3 to 1.2 rad, printed) and the robot stayed within 3 cm",
               0.3 < turned < 1.2 and math.dist(c[:2], b[:2]) < 0.03, (b, c, f"turned {turned:.2f} rad"))
         st, refused = s.api("POST", f"/robots/{rid}/lock", {"client": "phone"})
-        check("a client that is not the holder is refused with the holder named", st == 409 and (refused.get("error") or {}).get("holder") == "sim-nxt", (st, refused))
+        check("a client that is not the holder is refused with the holder named", st == 409 and (refused.get("error") or {}).get("holder") == "test-core-path ROBOT=nxt-shooterbot ENV=mujoco", (st, refused))
         release(sess)
         check("releasing frees the robot and ends the recording: a finished run", wait_for(lambda: robot()["lock"]["holder"] is None and not status().get("recording"), 5),
               robot()["lock"])
@@ -168,7 +168,7 @@ def session(s: Stack) -> None:
         print("\n--- hit a wall: the obstacle stop", flush=True)
         fresh_sim()
         mark = seq()
-        sess = acquire("sim-nxt")
+        sess = acquire("test-core-path ROBOT=nxt-shooterbot ENV=mujoco")
         wait_for(recording_ours, 5)
         key = recording_key()
         face = north_wall_face(START[0], START[1])
@@ -199,7 +199,7 @@ def session(s: Stack) -> None:
     if wanted("stop"):
         print("\n--- STOP", flush=True)
         fresh_sim()
-        sess = acquire("sim-nxt")
+        sess = acquire("test-core-path ROBOT=nxt-shooterbot ENV=mujoco")
         wait_for(recording_ours, 5)
         key = recording_key()
         hold(sess, 0.15, 0.0, 1.0)
@@ -249,7 +249,7 @@ def session(s: Stack) -> None:
         print("\n--- the deadman", flush=True)
         fresh_sim()
         mark = seq()
-        sess = acquire("sim-nxt")
+        sess = acquire("test-core-path ROBOT=nxt-shooterbot ENV=mujoco")
         wait_for(recording_ours, 5)
         key = recording_key()
         hold(sess, 0.15, 0.0, 1.0)
@@ -260,7 +260,7 @@ def session(s: Stack) -> None:
         check("it is a major alarm on the stream and on the robot's view", wait_for(lambda: alarms("deadman_stop", mark), 5) and alarms("deadman_stop", mark)[0]["anomaly"]["severity"] == "major"
               and robot()["alarms"]["worst"]["anomaly"]["anomaly"] == "deadman_stop", robot()["alarms"])
         before = truth()
-        check("the lease is still the client's, and the next command drives again: the truth moves", robot()["lock"]["holder"] == "sim-nxt"
+        check("the lease is still the client's, and the next command drives again: the truth moves", robot()["lock"]["holder"] == "test-core-path ROBOT=nxt-shooterbot ENV=mujoco"
               and hold(sess, 0.15, 0.0, 1.0) == 200 and truth()[1] > before[1] + 0.08, (before, truth()))
         release(sess)
         wait_for(lambda: not status().get("recording"), 5)
@@ -271,7 +271,7 @@ def session(s: Stack) -> None:
         print("\n--- replay: the recorded run in the Observatory's API", flush=True)
         if not runs:
             fresh_sim()
-            sess = acquire("sim-nxt")
+            sess = acquire("test-core-path ROBOT=nxt-shooterbot ENV=mujoco")
             wait_for(recording_ours, 5)
             runs["drive"] = recording_key()
             hold(sess, 0.15, 0.0, 2.0)
