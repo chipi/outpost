@@ -48,19 +48,23 @@ class Reader:
             if "detections" in kinds and self.capabilities.get("compute.inference") is not True:
                 raise ValueError("the device offers a detections stream and does not declare compute.inference")
             self.face = BrowserFace(name, list(self.modes.values()), ws_port, host)
+            self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
+            self._defaults = {s.name: s.value for s in self.settings}  # what the device had at open: a controller's changes revert to it
+            self._changed: set[str] = set()
+            self._active: list[str] = []
+            self._stats: dict[str, StreamStats] = {}
+            self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
+            self._latest: dict[str, Frame | DetectionSet] = {}  # the latest frame of each running stream: what a snapshot writes
+            self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
+            self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
+            self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
         except BaseException:
-            device.close()
+            try:
+                if "face" in self.__dict__:  # made before the failure: its port is held until it is stopped
+                    self.face.close()
+            finally:
+                device.close()
             raise
-        self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
-        self._defaults = {s.name: s.value for s in self.settings}  # what the device had at open: a controller's changes revert to it
-        self._changed: set[str] = set()
-        self._active: list[str] = []
-        self._stats: dict[str, StreamStats] = {}
-        self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
-        self._latest: dict[str, Frame | DetectionSet] = {}  # the latest frame of each running stream: what a snapshot writes
-        self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
-        self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
-        self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
         self._regions: dict[int, Region] = {}  # by control connection id
         self._device_lock = threading.Lock()  # a read waits at most POLL_S, so start and stop wait that
         self._lock = threading.Lock()  # the stats and regions

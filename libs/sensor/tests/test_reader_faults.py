@@ -3,7 +3,9 @@ silently with `streams.list` still saying active."""
 
 import time
 import unittest
+from unittest import mock
 
+from outpost_sensor import reader as reader_module
 from outpost_sensor.control import ControlServer
 from outpost_sensor.drivers.fake import FakeDevice
 from outpost_sensor.reader import Reader
@@ -64,6 +66,54 @@ class TestReaderFault(unittest.TestCase):
         rpc.call("streams.start", names=["depth"])
         self.assertIsNone(rpc.call("streams.list")["result"]["fault"])
         wait_for(lambda: reader.stats_message()["streams"]["depth"]["frames"] > 5, "frames after the restart")
+
+
+class NoIntrinsics(FakeDevice):
+    closed = False
+
+    calls = 0
+
+    def intrinsics(self, stream):
+        self.calls += 1
+        if self.calls > 2:  # calibration() asks for both streams; the reader's own ask comes after the face is made
+            raise RuntimeError("calibration read failed")
+        return super().intrinsics(stream)
+
+    def close(self):
+        self.closed = True
+        super().close()
+
+
+class TestReaderInitFailure(unittest.TestCase):
+    def test_a_failed_init_closes_the_device_and_the_face_it_made(self):
+        faces = []
+        real = reader_module.BrowserFace
+
+        class Spy(real):
+            closed = False
+
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                faces.append(self)
+
+            def close(self):
+                self.closed = True
+                super().close()
+
+        device = NoIntrinsics()
+        with mock.patch.object(reader_module, "BrowserFace", Spy):
+            with self.assertRaisesRegex(RuntimeError, "calibration read failed"):
+                Reader(device, "cam", 0)
+        self.assertTrue(device.closed, "the device is released")
+        self.assertEqual(len(faces), 1)
+        self.assertTrue(faces[0].closed, "the Foxglove server is stopped, its port freed")
+
+    def test_a_recorder_that_cannot_be_made_closes_both_too(self):
+        device = FakeDevice()
+        with mock.patch.object(reader_module, "Recorder", side_effect=OSError("no state folder")):
+            with self.assertRaises(OSError):
+                Reader(device, "cam", 0)
+        self.assertFalse(device._opened)
 
 
 if __name__ == "__main__":
