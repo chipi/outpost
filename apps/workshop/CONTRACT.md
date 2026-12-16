@@ -195,10 +195,12 @@ Every error is `{"error": {"code", "message"}}`:
 
 **The controls are drawn from the reader's declaration, with no code for a maker or a model**
 (RFC-0046 section 3.4a): a setting of type `bool` is a switch, `enum` a select of its `values`,
-`range` a slider with its `unit`, `minimum`, `maximum` and `step`; the streams are a switch for each
-of `streams.list`'s `offered`; the device's capabilities are listed as the reader gives them. The
-page test counts the controls against `device.settings` and checks the pages' code for a maker's
-name.
+`range` a slider with its `unit`, `minimum`, `maximum` and `step`; the streams are a switch for
+each of `streams.list`'s `offered`, and a select of the stream's `available` modes (resolution,
+rate, format) when it has more than one: choosing one restarts a running stream in it, and a mode
+picked for a stream that is off is used when it is switched on (R8, R16); the device's
+capabilities are listed as the reader gives them. The page test counts the controls against
+`device.settings` and checks the pages' code for a maker's name.
 
 **Each setting explains itself (V6).** Its short line is its `what` sentence (the stylesheet cuts
 it to one line) and a link to its `source`; **More** opens the full sentence, the vocabulary term it

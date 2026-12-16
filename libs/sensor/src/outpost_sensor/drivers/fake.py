@@ -64,12 +64,18 @@ class FakeDevice(Device):
         self.realtime = realtime
         self._opened = False
         self._preset = "default"
+        # two modes for each of depth and colour (R8, R16): the constructor's size and rate, and half of both (the rate kept where it is odd). Detections
+        # follow the colour image's.
+        alt = (max(1, width // 2), max(1, height // 2), fps // 2 if fps % 2 == 0 and fps >= 2 else fps)
+        self._available = {n: [StreamMode(n, k, width, height, fps, e), StreamMode(n, k, *alt, e)] for n, k, e in (("depth", "depth_image", "16UC1"), ("color", "image", "rgb8"))}
+        self._cur = {n: ms[0] for n, ms in self._available.items()}
         self._names: list[str] = []
         self._seq = 0
         self._next = 0  # how many sets this start has delivered; the sequence number is `_base` and this
         self._base = 0
         self._started = False
-        self._pending: list[str] = []
+        self._pending: list[tuple[str, int]] = []
+        self._clock = fps
         self._t0 = 0.0
 
     def open(self) -> None:
@@ -94,22 +100,27 @@ class FakeDevice(Device):
         return cal, canonical_hash(cal)
 
     def intrinsics(self, stream: str) -> Intrinsics:
-        self.mode(stream)
+        m = self.mode(stream)
+        k = m.width / self.width  # the lens is the same at either size: its pixels scale
         # the fake's own lens, made up and not zero, so a test sees them pass through: colour's a little different from depth's, and its R a small turn about y
         if stream == "color":
-            return Intrinsics(self.width, self.height, 58.0, 58.0, self.width / 2 + 0.5, self.height / 2 - 0.5, "plumb_bob", (0.08, -0.15, 0.001, -0.002, 0.03),
+            return Intrinsics(m.width, m.height, 58.0 * k, 58.0 * k, m.width / 2 + 0.5 * k, m.height / 2 - 0.5 * k, "plumb_bob", (0.08, -0.15, 0.001, -0.002, 0.03),
                               (0.9999, 0.0, 0.0141, 0.0, 1.0, 0.0, -0.0141, 0.0, 0.9999))
-        return Intrinsics(self.width, self.height, 60.0, 60.0, self.width / 2, self.height / 2, "plumb_bob", (0.12, -0.25, 0.0005, 0.0003, 0.07),
+        return Intrinsics(m.width, m.height, 60.0 * k, 60.0 * k, m.width / 2, m.height / 2, "plumb_bob", (0.12, -0.25, 0.0005, 0.0003, 0.07),
                           (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
 
     def streams(self) -> list[StreamMode]:
-        modes = [
-            StreamMode("depth", "depth_image", self.width, self.height, self.fps, "16UC1"),
-            StreamMode("color", "image", self.width, self.height, self.fps, "rgb8"),
-        ]
+        depth, color = self._cur["depth"], self._cur["color"]
+        modes = [depth, color]
         if self.inference:
-            modes.append(StreamMode("detections", "detections", self.width, self.height, self.fps, DETECTION_ENCODING, image="color"))
+            modes.append(StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color"))
         return modes
+
+    def available_modes(self) -> dict[str, list[StreamMode]]:
+        out = {n: list(ms) for n, ms in self._available.items()}
+        if self.inference:
+            out["detections"] = [self.streams()[2]]
+        return out
 
     def capabilities(self) -> dict:
         # A passive stereo pair with no emitter, a colour camera with a fixed lens: the shape of the OAK-D Lite, on made-up numbers.
@@ -184,36 +195,48 @@ class FakeDevice(Device):
             else:
                 raise DeviceError(f"no setting {name!r}")
 
-    def start(self, names: list[str]) -> None:
+    def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
         if not self._opened:
             raise DeviceError("device not open")
         for name in names:
             self.mode(name)
+        self._cur = {n: ms[0] for n, ms in self._available.items()}  # a stream not asked for a mode is in its default
+        for n, m in (modes or {}).items():
+            if n not in self._available or m not in self._available[n]:
+                raise DeviceError(f"stream {n!r} has no mode {m}")
+            self._cur[n] = m
         self._names = list(names)
+        self._clock = max(self._fps_of(n) for n in names)  # the fastest running stream sets the pace; a slower one is every so many ticks
         self._base = self._seq + 1 + self.restart_jump if self._started and self.restart_jump else 0
         self._started = True
         self._next = 0
         self._pending = []
         self._t0 = time.monotonic()
 
+    def _fps_of(self, name: str) -> int:
+        return self._cur["color" if name == "detections" else name].fps
+
     def stop(self) -> None:
         self._names = []
         self._pending = []
 
-    def depth(self, sequence: int) -> np.ndarray:
+    def depth(self, sequence: int, mode: StreamMode | None = None) -> np.ndarray:
+        m = mode or self._cur["depth"]
         rng = np.random.default_rng([self.seed, sequence])
-        noise = rng.normal(0.0, self.noise_mm, (self.height, self.width))
+        noise = rng.normal(0.0, self.noise_mm, (m.height, m.width))
         out = np.rint(self.wall_mm + noise).astype("<u2")
-        x0, y0, x1, y1 = self.hole
+        k = m.width / self.width
+        x0, y0, x1, y1 = (int(round(v * k)) for v in self.hole)  # the hole is the same piece of the wall at either size
         out[y0:y1, x0:x1] = 0
         return out
 
-    def color(self, sequence: int) -> np.ndarray:
-        x = np.linspace(0, 255, self.width, dtype=np.uint8)
-        out = np.empty((self.height, self.width, 3), np.uint8)
+    def color(self, sequence: int, mode: StreamMode | None = None) -> np.ndarray:
+        m = mode or self._cur["color"]
+        x = np.linspace(0, 255, m.width, dtype=np.uint8)
+        out = np.empty((m.height, m.width, 3), np.uint8)
         out[..., 0] = x
         out[..., 1] = (sequence * 5) % 256
-        out[..., 2] = np.linspace(0, 255, self.height, dtype=np.uint8)[:, None]
+        out[..., 2] = np.linspace(0, 255, m.height, dtype=np.uint8)[:, None]
         return out
 
     def detections(self, sequence: int) -> tuple[Box, ...]:
@@ -227,8 +250,9 @@ class FakeDevice(Device):
             confidence = round(confidence, 2)
             if confidence < self.threshold:
                 continue
-            x0, y0 = int(x * self.width), int(y * self.height)
-            region = depth[y0:max(y0 + 1, int(np.ceil((y + h) * self.height))), x0:max(x0 + 1, int(np.ceil((x + w) * self.width)))]
+            dh, dw = depth.shape
+            x0, y0 = int(x * dw), int(y * dh)
+            region = depth[y0:max(y0 + 1, int(np.ceil((y + h) * dh))), x0:max(x0 + 1, int(np.ceil((x + w) * dw)))]
             valid = region[region > 0]
             out.append(Box(label, confidence, x, y, w, h, round(float(np.median(valid)) / 1000, 3) if valid.size else None))
         return tuple(out)
@@ -239,23 +263,29 @@ class FakeDevice(Device):
             return None
         if not self._pending:
             if self.realtime:
-                due = self._t0 + self._next / self.fps
+                due = self._t0 + self._next / self._clock
                 wait = due - time.monotonic()
                 if wait > timeout:
                     time.sleep(timeout)
                     return None
                 if wait > 0:
                     time.sleep(wait)
-            seq, self._next = self._base + self._next, self._next + 1
-            self._pending = [n for n in self._names if seq not in self.drop.get(n, ())]
-            self._seq = seq
+            tick, self._next = self._next, self._next + 1
+            self._seq = self._base + tick
+            self._pending = []
+            for n in self._names:
+                every = max(1, round(self._clock / self._fps_of(n)))  # a stream at half the rate answers every second tick, with its own sequence numbers
+                seq = self._base + tick // every
+                if tick % every == 0 and seq not in self.drop.get(n, ()):
+                    self._pending.append((n, seq))
         if not self._pending:
             return self.read(timeout)
-        name = self._pending.pop(0)
-        if self.mode(name).kind == "detections":
-            return DetectionSet(name, self._seq, int(self._seq * 1e9 / self.fps), self._seq, self.detections(self._seq), self.model_sha256, MODEL_NAME, self.threshold)
-        data =self.depth(self._seq) if name == "depth" else self.color(self._seq)
-        return Frame(name, self._seq, int(self._seq * 1e9 / self.fps), data, self.mode(name).encoding)
+        name, seq = self._pending.pop(0)
+        mode = self.mode(name)
+        if mode.kind == "detections":
+            return DetectionSet(name, seq, int(seq * 1e9 / mode.fps), seq, self.detections(seq), self.model_sha256, MODEL_NAME, self.threshold)
+        data = self.depth(seq) if name == "depth" else self.color(seq)
+        return Frame(name, seq, int(seq * 1e9 / mode.fps), data, mode.encoding)
 
 
 class FakeDriver(Driver):

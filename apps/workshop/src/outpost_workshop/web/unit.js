@@ -111,6 +111,7 @@ async function liveView(card, reader, unit) {
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
   const viewer = window.viewer || null;
+  const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
@@ -172,18 +173,38 @@ async function liveView(card, reader, unit) {
     paintFault(streams.fault);
     const focused = document.activeElement && document.activeElement.id;
     const running = new Set(streams.active);
+    const modeKey = (m) => `${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`;
+    // the modes the reader says each stream has (`streams.list` `available`), one select for a stream that has more than one; what is chosen for a stream not running
+    // is kept in the page until it is switched on
+    const selectedModes = () => Object.fromEntries(streams.offered.filter((o) => document.getElementById('mode-' + o.name)).map((o) => {
+      const m = JSON.parse(document.getElementById('mode-' + o.name).value);
+      return [o.name, { width: m.width, height: m.height, fps: m.fps, encoding: m.encoding }];
+    }));
+    const wantedNames = (changed, on) => streams.offered.map((o) => o.name).filter((n) => (n === changed ? on : document.getElementById('stream-' + n).checked));
+    const start = async (names) => {
+      const modes = selectedModes();
+      await (names.length ? rpc('streams.start', { names, modes: Object.fromEntries(Object.entries(modes).filter(([n]) => names.includes(n) && n !== 'detections')) }) : rpc('streams.stop'));
+      say(`Streams running: ${names.join(', ') || 'none'}.`);
+      await refresh();
+    };
     const streamControls = streams.offered.map((m) => {
       const id = 'stream-' + m.name;
       const box = h('input', { type: 'checkbox', role: 'switch', id });
       box.checked = running.has(m.name);
-      box.addEventListener('change', guarded(async () => {
-        const wanted = streams.offered.map((o) => o.name).filter((n) => (n === m.name ? box.checked : document.getElementById('stream-' + n).checked));
-        await (wanted.length ? rpc('streams.start', { names: wanted }) : rpc('streams.stop'));
-        say(`Streams running: ${wanted.join(', ') || 'none'}.`);
-        await refresh();
-      }));
+      box.addEventListener('change', guarded(() => start(wantedNames(m.name, box.checked))));
       const refused = streams.refused && streams.refused[m.name];   // the reader's reason when it will not publish a stream (a model it cannot name by its checksum)
-      return h('div', { class: 'control', 'data-stream': m.name }, h('label', { for: id }, h('span', { class: 'mono' }, m.name)), box,
+      const options = (streams.available && streams.available[m.name]) || [];
+      let pick = null;
+      if (options.length > 1) {
+        pick = h('select', { class: 'ui-input', id: 'mode-' + m.name, 'aria-label': `Mode of ${m.name}`, 'data-mode-of': m.name },
+          options.map((o) => h('option', { value: JSON.stringify(o) }, modeKey(o))));
+        pick.value = JSON.stringify(options.find((o) => modeKey(o) === (running.has(m.name) ? modeKey(m) : chosenMode.get(m.name) || modeKey(m))) || options[0]);
+        pick.addEventListener('change', guarded(async () => {
+          chosenMode.set(m.name, modeKey(JSON.parse(pick.value)));
+          if (running.has(m.name)) await start(wantedNames(m.name, true));   // a running stream is restarted in its new mode: the others restart with it
+        }));
+      }
+      return h('div', { class: 'control', 'data-stream': m.name }, h('label', { for: id }, h('span', { class: 'mono' }, m.name)), box, pick,
         h('span', { class: 'why' }, `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`), refused ? h('span', { class: 'error', 'data-refused': m.name }, `refused: ${refused}`) : null);
     });
     // Detection (FR10): only for a device that declares it runs a model; its threshold is the device's own setting, drawn like any other, here and not in the list

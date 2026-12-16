@@ -7,6 +7,7 @@ camera is the test; the lines to check first are marked CHECK.
 import datetime
 import hashlib
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import depthai as dai  # imported only by the driver's detect()
@@ -61,6 +62,8 @@ class OakDevice(Device):
         self._stereo_queue = None
         self._queues: dict[str, object] = {}
         self._names: list[str] = []
+        self._default_modes = {"depth": StreamMode("depth", "depth_image", *DEPTH_SIZE, FPS, "16UC1"), "color": StreamMode("color", "image", *COLOR_SIZE, FPS, "rgb8")}
+        self._cur = dict(self._default_modes)  # the mode each stream has now: the default until `start` is given another (a rebuild keeps them)
         self._calibration = None
         self._threshold = MODEL.default_threshold
         self._model_info: tuple[list[str], tuple[int, int]] | None = None  # (classes, input size) read from the archive once it is loaded and hashed
@@ -145,11 +148,32 @@ class OakDevice(Device):
         return None, ()
 
     def streams(self) -> list[StreamMode]:
-        return [
-            StreamMode("depth", "depth_image", *DEPTH_SIZE, FPS, "16UC1"),
-            StreamMode("color", "image", *COLOR_SIZE, FPS, "rgb8"),
-            StreamMode("detections", "detections", *COLOR_SIZE, FPS, DETECTION_ENCODING, image="color"),
-        ]
+        color = self._cur["color"]
+        return [self._cur["depth"], color, StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color")]
+
+    def available_modes(self) -> dict[str, list[StreamMode]]:
+        """Depth: the sizes the two mono sensors list (`CameraFeatures.configs`, CAM_B's), at the rates this driver asks for (`FPS`, 15) that the config's
+        minFps to maxFps holds. Colour: the sizes CAM_A lists whose shape is 4:3 (the pinned model's, so a box lands on the image with no crop of ours).
+        The defaults come first whether the SDK lists them or not. The SDK lists the sensor's ranges and not the steps inside them, so the rates are the
+        driver's. CHECK on a device: that `configs` holds `width`, `height`, `minFps`, `maxFps` (named so in 3.13.0's `CameraSensorConfig`), that the
+        stereo node and `requestOutput` accept each listed size at each rate, and that the colour camera's ISP can give the default 640 x 480 that is no
+        sensor mode."""
+        out = {n: [m] for n, m in self._cur.items()}
+        try:
+            by_socket = {c.socket: c for c in self._cameras()}
+            for name, socket, shaped in (("depth", dai.CameraBoardSocket.CAM_B, lambda w, h: True), ("color", dai.CameraBoardSocket.CAM_A, lambda w, h: abs(w / h - 4 / 3) < 0.01)):
+                feature = by_socket.get(socket)
+                default = self._cur[name]
+                found = set()
+                for cfg in feature.configs if feature is not None else ():
+                    if shaped(cfg.width, cfg.height):
+                        found.update((cfg.width, cfg.height, r) for r in sorted({FPS, 15}) if cfg.minFps <= r <= cfg.maxFps)
+                found.discard((default.width, default.height, default.fps))
+                out[name] = [default] + [replace(default, width=w, height=h, fps=f) for w, h, f in sorted(found, reverse=True)]
+        except Exception:
+            pass  # the SDK did not list them, so the defaults are the only modes declared
+        out["detections"] = [self.streams()[2]]
+        return out
 
     def _cameras(self) -> list:
         return list(self._need().getConnectedCameraFeatures())  # CHECK: CameraFeatures.supportedTypes holds CameraSensorType, hasAutofocus is a bool
@@ -280,11 +304,14 @@ class OakDevice(Device):
         self._model_info = (classes, tuple(archive.getInputSize()))
         return archive
 
-    def start(self, names: list[str]) -> None:
+    def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
         device = self._need()
         for name in names:
             self.mode(name)
         self.stop()
+        if modes is not None:  # a stream not asked for a mode is in its default; a rebuild for a setting (no `modes`) keeps what runs
+            self._cur = {**self._default_modes, **modes}
+        depth, color = self._cur["depth"], self._cur["color"]
         detecting = "detections" in names
         archive = self._load_model() if detecting else None  # before the pipeline: a refusal leaves nothing running
         pipeline = dai.Pipeline(device)
@@ -292,7 +319,7 @@ class OakDevice(Device):
         stereo = None
         if "depth" in names or detecting:  # the spatial network needs depth whether or not the depth stream is shown
             members = dai.node.StereoDepth.PresetMode.__members__
-            stereo = pipeline.create(dai.node.StereoDepth).build(autoCreateCameras=True, presetMode=members[self._stereo[PRESET]], size=DEPTH_SIZE, fps=FPS)
+            stereo = pipeline.create(dai.node.StereoDepth).build(autoCreateCameras=True, presetMode=members[self._stereo[PRESET]], size=(depth.width, depth.height), fps=depth.fps)
             self._stereo_node, self._stereo_queue = stereo, stereo.inputConfig.createInputQueue(maxSize=1, blocking=False)
             config = stereo.initialConfig  # the settings, over the preset's own values; CHECK: they take effect through initialConfig after build
             config.setExtendedDisparity(self._stereo[EXTENDED])
@@ -306,11 +333,11 @@ class OakDevice(Device):
         if "color" in names or detecting:
             camera = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A)
         if "color" in names:
-            queues["color"] = camera.requestOutput(COLOR_SIZE, dai.ImgFrame.Type.RGB888i, fps=FPS).createOutputQueue(**QUEUE)
+            queues["color"] = camera.requestOutput((color.width, color.height), dai.ImgFrame.Type.RGB888i, fps=color.fps).createOutputQueue(**QUEUE)
         if detecting:
             # CHECK: build(camera, stereo, archive) asks the camera for its own output at the model's size (the only model-size image, made only here) and
             # configures the depth source; that a box's distance is the box's (depth aligned to the colour camera) is read on the first run, against a tape measure.
-            network = pipeline.create(dai.node.SpatialDetectionNetwork).build(camera, stereo, archive, fps=FPS)
+            network = pipeline.create(dai.node.SpatialDetectionNetwork).build(camera, stereo, archive, fps=color.fps)
             network.setConfidenceThreshold(THRESHOLD_FLOOR)
             queues["detections"] = network.out.createOutputQueue(**QUEUE)
         pipeline.start()

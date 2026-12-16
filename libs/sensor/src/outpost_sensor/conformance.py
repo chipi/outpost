@@ -19,7 +19,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from outpost_sensor.device import (
-    DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Frame, Identity, Link, canonical_hash, check_detection_set, validate_settings,
+    DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Frame, Identity, Link, canonical_hash, check_detection_set, validate_available_modes,
+    validate_settings,
 )
 from outpost_sensor.vocabulary import validate_capabilities
 
@@ -175,6 +176,16 @@ def _modes(run: Run, device: Device, driver: Driver | None) -> list:
             run.check(f"stream {m.name}: encoding", m.encoding in ENCODINGS, m.encoding, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}")
         run.check(f"stream {m.name}: width, height and fps are above 0", m.width > 0 and m.height > 0 and m.fps > 0, (m.width, m.height, m.fps),
                   f"stream {m.name}: width, height and fps must be above 0")
+    available = device.available_modes()
+    for name, options in (available.items() if isinstance(available, dict) else ()):
+        for x in options:
+            run.fact("mode", x.to_dict())
+    try:
+        validate_available_modes(modes, available)
+        failure = None
+    except ValueError as exc:
+        failure = str(exc)
+    run.check("available_modes() lists each stream's modes, the one it has first", failure is None, failure or {n: len(v) for n, v in available.items()}, failure)
     return modes
 
 
@@ -261,6 +272,25 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
     _frames(device, names[:1], 1, timeout)
     device.stop()
     run.check("the device starts again after stop()", True, names[:1])
+    _other_modes(run, device, chosen, timeout)
+
+
+def _other_modes(run: Run, device: Device, chosen: list, timeout: float) -> None:
+    """Each stream is run in each of its other modes, alone: `streams()` reports the mode, and the frames have its shape and encoding."""
+    available = device.available_modes()
+    for m in chosen:
+        if m.kind == "detections":
+            continue
+        for alt in available.get(m.name, [])[1:]:
+            label = f"stream {m.name} in {alt.width} x {alt.height} at {alt.fps} fps, {alt.encoding}"
+            device.start([m.name], modes={m.name: alt})
+            run.check(f"{label}: streams() reports it", device.mode(m.name) == alt, device.mode(m.name).to_dict(), f"{label}: streams() reports {device.mode(m.name).to_dict()}")
+            got = _frames(device, [m.name], 2, timeout)[m.name]
+            dtype, channels = ENCODINGS[alt.encoding]
+            shape = (alt.height, alt.width) if channels == 1 else (alt.height, alt.width, channels)
+            wrong = [getattr(f.data, "shape", None) for f in got if getattr(f.data, "shape", None) != shape or f.encoding != alt.encoding]
+            run.check(f"{label}: frames have its shape and encoding", not wrong, wrong[0] if wrong else shape, f"{label}: a frame is {wrong[0] if wrong else None}, declared {shape}")
+            device.stop()
 
 
 def check_device(device: Device, driver: Driver | None = None, frames: int = 5, timeout: float = 10.0) -> None:

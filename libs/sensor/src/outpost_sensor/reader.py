@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from outpost_sensor import compare
-from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, check_detection_set, validate_settings
+from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, StreamMode, check_detection_set, validate_available_modes, validate_settings
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
 from outpost_sensor.stats import StreamStats, region_stats
@@ -54,7 +54,11 @@ class Reader:
             self.identity = device.identity()
             self.link = device.link()
             self.calibration, self.calibration_sha256 = device.calibration()
-            self.modes = {m.name: m for m in device.streams()}
+            self.modes = {m.name: m for m in device.streams()}  # the mode each stream has now: the device's default until a start chooses another
+            self.available = device.available_modes()
+            validate_available_modes(list(self.modes.values()), self.available)
+            self._multi = any(len(v) > 1 for v in self.available.values())  # only a device that offers a choice is given `modes` at start
+            self._chosen: dict[str, StreamMode] = {}
             self.capabilities = device.capabilities()
             self.settings = device.settings()
             kinds = sorted({m.kind for m in self.modes.values()})
@@ -95,14 +99,61 @@ class Reader:
     def active(self) -> list[str]:
         return list(self._active)
 
-    def start_streams(self, names: list[str]) -> list[str]:
-        """Run exactly these streams (R8: only what a session names runs), counting from zero."""
+    def _choose(self, names: list[str], wanted: dict | None) -> dict[str, StreamMode]:
+        """The mode of each non-detections stream in `names`: the one `wanted` (`{stream: {width, height, fps, encoding?}}`, an exact one of the
+        stream's available modes) or the device's default. DeviceError says why a request is not one."""
+        wanted = wanted or {}
+        for n in wanted:
+            if n not in names:
+                raise DeviceError(f"a mode is asked for stream {n!r}, which is not among the streams to start {names}")
+            if self.available[n][0].kind == "detections":
+                raise DeviceError(f"stream {n!r} is a detections stream: its size is its image's, so its mode is not chosen")
+        chosen = {}
+        for n in names:
+            options = self.available[n]
+            if options[0].kind == "detections":
+                continue
+            want = wanted.get(n)
+            if want is None:
+                chosen[n] = options[0]
+                continue
+            found = next((m for m in options if all(want.get(k) == getattr(m, k) for k in ("width", "height", "fps")) and want.get("encoding", m.encoding) == m.encoding), None)
+            if found is None:
+                raise DeviceError(f"stream {n!r} has no mode {want}; it offers "
+                                  f"{[f'{m.width} x {m.height}, {m.fps} fps, {m.encoding}' for m in options]}")
+            chosen[n] = found
+        return chosen
+
+    def _start_device(self, names: list[str]) -> None:
+        if self._multi:
+            self.device.start(names, modes={n: self._chosen[n] for n in names if n in self._chosen})
+        else:
+            self.device.start(names)
+        self._refresh_modes()
+
+    def _refresh_modes(self) -> None:
+        """The device's modes now (`Device.streams`): what a start chose, or what a setting changed. The face's detection channels follow the colour image's size
+        and the calibration is per size, so both are read again. Called with the device lock held."""
+        modes = {m.name: m for m in self.device.streams()}
+        if modes == self.modes:
+            return
+        self._intrinsics = {n: self.device.intrinsics(n) for n in modes}
+        self.modes = modes
+        self.face.set_modes(list(modes.values()))
+
+    def start_streams(self, names: list[str], modes: dict | None = None) -> list[str]:
+        """Run exactly these streams (R8: only what a session names runs), counting from zero, each in the mode `modes` asks for or the device's default
+        (R8, R16: resolution, rate and format are chosen per stream, from `available`)."""
         for n in names:
             if n not in self.modes:
                 raise DeviceError(f"no stream {n!r}; the device offers {sorted(self.modes)}")
         names = list(dict.fromkeys(names))
+        chosen = self._choose(names, modes)
+        if self.recorder.recording_streams() & set(names) and any(self.modes[n] != chosen.get(n, self.modes[n]) for n in chosen):
+            raise DeviceError("a recording is running on these streams: stop it before changing a stream's mode")
         with self._device_lock:
-            self.device.start(names)
+            self._chosen = chosen
+            self._start_device(names)
         with self._lock:
             self.refused.clear()  # streams restart from zero, and a refusal is of the run that had it
             self.fault = None
@@ -118,7 +169,7 @@ class Reader:
         with self._device_lock:
             self.device.stop()
             if keep:
-                self.device.start(keep)
+                self._start_device(keep)
         with self._lock:
             self._active = keep
             self._stats = {n: s for n, s in self._stats.items() if n in keep}
@@ -152,6 +203,7 @@ class Reader:
         with self._device_lock:
             restarted = self.device.apply(dict(values))
             self._changed.update(values)
+            self._refresh_modes()  # a setting may change a stream's size (a decimation)
             if restarted:
                 self._rebase()
 
@@ -167,6 +219,7 @@ class Reader:
                 log.exception("settings could not be reverted: %s", sorted(self._changed))
                 return
             self._changed.clear()
+            self._refresh_modes()
             if restarted:
                 self._rebase()
 

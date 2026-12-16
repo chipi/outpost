@@ -52,7 +52,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `device.settings` | none | `[Setting]`: the settings the device offers, each describing itself (below) | no |
 | `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
 | `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact) | no |
-| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding, image}], active: [name], refused: {name: reason}, fault: {reason, time_ns} or null}`: `fault` is set when the pump raised (the device failed to read, a face failed): the reader stops every stream, `active` is empty, and the fault stays until streams are started again (the Workshop shows it as "The reader stopped reading"); also in `record.status` and, while set, in the stats message; `image` is `null` except for a detections stream, where it names the image stream the boxes are in; `refused` holds a running stream whose messages the reader would not publish or record, with why (a detections stream that does not name its model by a sha256), until the streams are started again | no |
+| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding, image}], available: {name: [mode]}, active: [name], refused: {name: reason}, fault: {reason, time_ns} or null}`: `offered` is the mode each stream has now (the device's default until a start chooses another, then the chosen one) and `available` every mode the driver declares for it, the default first, each `{name, kind, width, height, fps, encoding, image}`; `fault` is set when the pump raised (the device failed to read, a face failed): the reader stops every stream, `active` is empty, and the fault stays until streams are started again (the Workshop shows it as "The reader stopped reading"); also in `record.status` and, while set, in the stats message; `image` is `null` except for a detections stream, where it names the image stream the boxes are in; `refused` holds a running stream whose messages the reader would not publish or record, with why (a detections stream that does not name its model by a sha256), until the streams are started again | no |
 | `vocabulary.terms` | `{kinds?: [..]}` (the device's own kinds when absent) | `{term: [{type, meaning, values, unit}]}`: the common block's terms and each kind's, as the vocabulary defines them (a name two kinds define lists each definition). `-32602` for a kind with no vocabulary or a `kinds` that is not a list of names. What a page shows beside a setting that names a term (V6) | no |
 | `drivers.list` | none | `[{name, status, detail, api, kinds, hardware}]`, by name: every driver this reader's environment registers (`outpost_sensor.drivers`), usable or not. `status` is `ok`, `sdk missing`, `refused` or `broken`, `detail` says why (empty when ok), `kinds` and `api` are the driver's own, `hardware` is false for the fake. Loads each driver's module to find out, so a driver's SDK is imported in the reader. What the Workshop's Drivers page shows | no |
 | `stats.region` | `{stream, x0, y0, x1, y1}` or `{clear: true}` | `{id}`: this connection's id in the stats channel | no |
@@ -61,7 +61,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `stats.compare` | none | `{stream, region, rows, held}`: "Comparing a held reading" below | no |
 | `controller.acquire` | none | `{controller: true}`; again by the holder is fine | n/a |
 | `controller.release` | none | `{controller: false}` | n/a |
-| `streams.start` | `{names: [..]}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs) | yes |
+| `streams.start` | `{names: [..], modes?: {stream: {width, height, fps, encoding?}}}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs), each in the mode `modes` names for it, an exact one of its `available` modes, or the device's default. A request that is no available mode, for a stream not named, or for a detections stream (its size is its image's) is `device_error` saying which modes there are; a mode change while a recording runs on the stream is `device_error` too | yes |
 | `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
 | `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise applied to the device, and answers `{settings}`: the settings as the device has them now (the same list as `device.settings`) | yes |
 | `record.start` | `{streams: [..], max_s?, decimate_hz?, note?}` | `record.status`'s answer, recording (below) | yes |
@@ -192,6 +192,11 @@ is up to 500 characters. A recording goes on if the controller releases or goes:
 the cap, the disk or the reader ends it. Frames go through a queue to a writer thread, so a slow
 disk drops recorded frames (`dropped_frames` in the status) and never slows the live stream.
 
+**The modes a stream runs in** (R8, R16: resolution, rate and format) are in the recording's header,
+`modes` (JSON, `{stream: {name, kind, width, height, fps, encoding, image}}`, the modes that were
+started), so a session records what it ran. `streams.start` that would change the mode of a stream
+a recording runs on is refused, and the recording keeps one size.
+
 **Where.** One folder per reader: `--recordings DIR` on `serve`, any folder on any disk (an external
 one too). A folder that is set and does not exist is **reported, never created**
 (`no_such_folder`, naming the path: an unplugged disk looks like this). Unset, the folder is
@@ -278,8 +283,12 @@ mycam = "my_package.driver:MyCamDriver"
   (False for a fake), `detect()` returning unopened `Device`s that each have a `serial`. The class
   module must not import the SDK; `detect()` does.
 - `Device`: `open`, `close`, `identity`, `link`, `calibration` returning `(dict, sha256 of its
-  canonical JSON)` (`canonical_hash`), `intrinsics(stream)` (or `None`), `streams` (the modes
-  offered: name, kind, size, fps, encoding `16UC1` or `rgb8`), `start(names)` (runs exactly those),
+  canonical JSON)` (`canonical_hash`), `intrinsics(stream)` (or `None`), `streams` (the mode each
+  stream has now: name, kind, size, fps, encoding `16UC1` or `rgb8`), `available_modes()` (every mode
+  of each stream, the default first; the default is the one stream offers when it lists no more;
+  `validate_available_modes`), `start(names, modes=None)` (runs exactly those; `modes`, given only to
+  a device that offers a choice, names the mode of each non-detections stream, and `streams()` then
+  reports it; a stream not named a mode is in its default),
   `stop`, and `read(timeout)` returning a `Frame(stream, sequence, device_ns, data, encoding)` or
   `None`. `sequence` is the device's own frame number (gaps are drops); `data` is height x width
   (`16UC1`, uint16) or height x width x 3 (`rgb8`, uint8). A `detections` stream (encoding
@@ -328,6 +337,18 @@ mycam = "my_package.driver:MyCamDriver"
   group, not a traceback), so one paste from the operator settles the driver's `CHECK` lines. Exit
   code 0 when all pass, 1 on any `FAIL`, 2 when the driver or device is not there. `check_device`
   is the same checks, raising at the first failure (`conformance.run_device_checks` makes them all).
+
+**Modes, by driver.** The `fake` has two for depth and for colour (its size and rate, and half of
+both), one for detections. The `realsense` driver lists the SDK's video profiles of each stream's type
+in the format it publishes (`z16` depth, `rgb8` colour), its own default first; the `oak` driver lists
+the sizes the sensors report (`CameraFeatures.configs`: CAM_B's for depth, CAM_A's of the 4:3 shape
+for colour) at 30 and 15 where each config's rate range holds them (the SDK lists the range, not the
+steps), the defaults first. **Unverified on a device:** that each SDK answers as written (the
+calls are the ones the drivers already use for intrinsics, and `CameraSensorConfig`'s `width`,
+`height`, `minFps` and `maxFps`, checked in a scratch venv with depthai 3.13.0), that a listed
+size runs at each listed rate (`outpost-sensor check` starts each stream in each mode and checks the
+frame's shape), that the D435f lists `rgb8` for colour, and that the OAK's depth and detections run
+in a mode other than the default. Every one is a `CHECK` in the driver.
 
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
 3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;

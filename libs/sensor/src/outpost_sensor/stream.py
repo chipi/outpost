@@ -176,6 +176,14 @@ class BrowserFace:
     def port(self) -> int:
         return self._server.port
 
+    def set_modes(self, modes: list[StreamMode]) -> None:
+        """The streams' modes changed (a start chose another size): a detections channel draws its boxes in its image's pixels, so it takes the new size."""
+        self._modes = {m.name: m for m in modes}
+        for channel in self._images.values():
+            if isinstance(channel, DetectionChannels):
+                channel.mode = self._modes[channel.mode.name]
+                channel.image = self._modes[channel.mode.image]
+
     def publish_frame(self, frame: Frame | DetectionSet) -> None:
         self._images[frame.stream].log(frame)
 

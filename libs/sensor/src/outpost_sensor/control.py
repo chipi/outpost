@@ -182,7 +182,8 @@ class ControlServer:
         if method == "calibration.read":
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
         if method == "streams.list":
-            return {"offered": [m.to_dict() for m in r.modes.values()], "active": r.active(), "refused": dict(r.refused), "fault": r.fault}
+            return {"offered": [m.to_dict() for m in r.modes.values()], "available": {n: [m.to_dict() for m in ms] for n, ms in r.available.items()},
+                    "active": r.active(), "refused": dict(r.refused), "fault": r.fault}
         if method == "drivers.list":
             # the drivers this reader's own environment registers, usable or not: what a page shows instead of guessing at the reader's installation
             entries = sorted(registry.discover().values(), key=lambda e: e.name)
@@ -235,7 +236,10 @@ class ControlServer:
                 names = params.get("names")
                 if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
                     raise RpcError(-32602, "param 'names' must be a non-empty list of stream names")
-                return {"active": r.start_streams(names)}
+                modes = params.get("modes")
+                if modes is not None and not (isinstance(modes, dict) and all(isinstance(k, str) and isinstance(v, dict) for k, v in modes.items())):
+                    raise RpcError(-32602, "param 'modes' must be an object of stream name to {width, height, fps, encoding?}")
+                return {"active": r.start_streams(names, modes)}
             if method == "streams.stop":
                 names = params.get("names")
                 if names is not None and not (isinstance(names, list) and all(isinstance(n, str) for n in names)):

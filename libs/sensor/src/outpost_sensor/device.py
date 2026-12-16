@@ -101,6 +101,33 @@ class DetectionSet:
     threshold: float  # the confidence below which the device dropped a box
 
 
+def validate_available_modes(offered: list[StreamMode], available) -> None:
+    """Raise ValueError saying why `available` is not a driver's declaration of the modes of the streams `offered` now: a stream missing or not named,
+    the first mode not the one offered, a mode of another kind, a format the reader cannot publish, a size or rate that is not above 0, or a mode twice."""
+    if not isinstance(available, dict) or set(available) != {m.name for m in offered}:
+        raise ValueError(f"available_modes must hold a list of modes for each stream {[m.name for m in offered]}, not {available!r}")
+    for m in offered:
+        modes = available[m.name]
+        if not (isinstance(modes, (list, tuple)) and modes and all(isinstance(x, StreamMode) for x in modes)):
+            raise ValueError(f"stream {m.name!r}: its modes must be a non-empty list of StreamMode")
+        if modes[0] != m:
+            raise ValueError(f"stream {m.name!r}: the first mode must be the one the stream has now ({m.to_dict()}), not {modes[0].to_dict()}")
+        if m.kind == "detections" and len(modes) != 1:
+            raise ValueError(f"stream {m.name!r}: a detections stream has one mode, its image's size")
+        keys = set()
+        for x in modes:
+            if (x.name, x.kind, x.image) != (m.name, m.kind, m.image):
+                raise ValueError(f"stream {m.name!r}: a mode must keep the stream's name, kind and image, not {x.to_dict()}")
+            if m.kind != "detections" and x.encoding not in ENCODINGS:
+                raise ValueError(f"stream {m.name!r}: encoding {x.encoding!r} is not one the reader publishes ({list(ENCODINGS)})")
+            if not (x.width > 0 and x.height > 0 and x.fps > 0):
+                raise ValueError(f"stream {m.name!r}: width, height and fps must be above 0, not {x.to_dict()}")
+            key = (x.width, x.height, x.fps, x.encoding)
+            if key in keys:
+                raise ValueError(f"stream {m.name!r}: the mode {x.width} x {x.height} at {x.fps} fps, {x.encoding}, is listed twice")
+            keys.add(key)
+
+
 def check_detection_set(d: DetectionSet) -> None:
     """Raise ValueError saying why a set may not be published or recorded: no model checksum, a threshold or a box out of bounds."""
     if not (isinstance(d.model_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", d.model_sha256)):
@@ -317,8 +344,15 @@ class Device:
         Returns True when applying restarted the running streams (the reader then takes the next frame's sequence number as a new baseline, not a gap)."""
         raise DeviceError("this device declares no settings to apply")
 
-    def start(self, names: list[str]) -> None:
-        """Run only these streams (WORKSHOP-FROM-THE-VIEWERS R8); a second call replaces the set."""
+    def available_modes(self) -> dict[str, list[StreamMode]]:
+        """Every mode of each stream the device offers (WORKSHOP-FROM-THE-VIEWERS R8, R16: resolution, rate and format), by stream name, the device's own
+        default first. `streams()` is the mode each stream has now: that default until `start` is given another. A device that lists no other modes
+        offers its one. A detections stream has one: its size is its image's, whichever mode that image is run in."""
+        return {m.name: [m] for m in self.streams()}
+
+    def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
+        """Run only these streams (WORKSHOP-FROM-THE-VIEWERS R8); a second call replaces the set. `modes` (given only to a device that offers more than one
+        mode of some stream) names the mode of each non-detections stream in `names`, one of `available_modes()`; `streams()` then reports it."""
         raise NotImplementedError
 
     def stop(self) -> None:

@@ -190,6 +190,48 @@ class TestPipeline(unittest.TestCase):
             self.assertEqual(call.kwargs, {"maxSize": 4, "blocking": False})
 
 
+class TestModes(unittest.TestCase):
+    def setUp(self):
+        self.dai = make_dai()
+        self.d = make_device(self.dai, cameras=[
+            NS(**{**camera("CAM_A", ["COLOR"], autofocus=True).__dict__, "configs": [NS(width=4056, height=3040, minFps=1, maxFps=30), NS(width=1920, height=1080, minFps=1, maxFps=60)]}),
+            NS(**{**camera("CAM_B", ["MONO"]).__dict__, "configs": [NS(width=640, height=400, minFps=1, maxFps=120), NS(width=640, height=480, minFps=1, maxFps=120),
+                                                                   NS(width=1280, height=800, minFps=1, maxFps=20)]}),
+        ])
+
+    def test_depth_modes_are_the_sensors_listed_sizes_at_the_rates_its_range_holds_the_default_first(self):
+        depth = [(m.width, m.height, m.fps) for m in self.d.available_modes()["depth"]]
+        self.assertEqual(depth, [(640, 400, 30), (1280, 800, 15), (640, 480, 30), (640, 480, 15), (640, 400, 15)])
+
+    def test_colour_modes_are_the_listed_sizes_of_the_models_shape_only(self):
+        color = [(m.width, m.height, m.fps) for m in self.d.available_modes()["color"]]
+        self.assertEqual(color, [(640, 480, 30), (4056, 3040, 30), (4056, 3040, 15)])  # 1920 x 1080 is 16:9: a box would not land on it
+
+    def test_detections_have_one_mode_the_colours_size_and_a_device_that_lists_nothing_offers_its_defaults(self):
+        self.assertEqual(len(self.d.available_modes()["detections"]), 1)
+        bare = make_device(make_dai())
+        self.assertEqual({n: len(v) for n, v in bare.available_modes().items()}, {"depth": 1, "color": 1, "detections": 1})
+        from outpost_sensor.device import validate_available_modes
+        validate_available_modes(bare.streams(), bare.available_modes())
+
+    def test_a_chosen_mode_is_what_the_pipeline_is_asked_for_and_what_streams_reports_and_a_rebuild_keeps_it(self):
+        pipeline = self.dai.Pipeline.return_value
+        node = pipeline.create.return_value
+        depth = [m for m in self.d.available_modes()["depth"] if (m.width, m.height, m.fps) == (640, 480, 15)][0]
+        color = [m for m in self.d.available_modes()["color"] if (m.width, m.height, m.fps) == (4056, 3040, 15)][0]
+        self.d.start(["depth", "color"], modes={"depth": depth, "color": color})
+        stereo = lambda: [c for c in node.build.call_args_list if "size" in c.kwargs][-1].kwargs
+        self.assertEqual((stereo()["size"], stereo()["fps"]), ((640, 480), 15))
+        node.build.return_value.requestOutput.assert_called_with((4056, 3040), self.dai.ImgFrame.Type.RGB888i, fps=15)
+        self.assertEqual((self.d.mode("depth"), self.d.mode("color")), (depth, color))
+        self.assertEqual((self.d.mode("detections").width, self.d.mode("detections").height), (4056, 3040))
+        self.d.apply({"depthai.stereo_preset": "FACE"})  # a rebuild with no modes asked for: what runs stays
+        self.assertEqual(stereo()["size"], (640, 480))
+        self.d.start(["depth"], modes={})  # asked for none: the defaults
+        self.assertEqual(self.d.mode("depth").width, 640)
+        self.assertEqual(self.d.mode("depth").height, 400)
+
+
 class TestDeclaredFromTheDevice(unittest.TestCase):
     def caps(self, **kw):
         return make_device(make_dai(), **kw).capabilities()

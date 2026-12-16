@@ -6,6 +6,7 @@ desk's camera is the test; the lines to check first are marked CHECK.
 
 import re
 import time
+from dataclasses import replace
 
 import numpy as np
 import pyrealsense2 as rs  # imported only by the driver's detect()
@@ -56,6 +57,7 @@ class RealSenseDevice(Device):
         self._opened = False
         self._pending: list[Frame] = []
         self._last_seq: dict[str, int] = {}
+        self._cur = dict(MODES)  # the mode each stream has now: this driver's default until `start` is given another
 
     def open(self) -> None:
         self._opened = True  # the pipeline claims the USB device at start; librealsense has no earlier claim
@@ -128,7 +130,29 @@ class RealSenseDevice(Device):
         return None
 
     def streams(self) -> list[StreamMode]:
-        return list(MODES.values())
+        return [self._cur[n] for n in MODES]
+
+    def available_modes(self) -> dict[str, list[StreamMode]]:
+        """The video profiles the SDK lists for the stream's type and the format this driver publishes (z16 for depth, rgb8 for colour): width, height and
+        rate, the default first. A stream the SDK lists nothing for keeps its default alone. CHECK on a device: that `get_stream_profiles`, `stream_type`,
+        `format`, `fps`, `is_video_stream_profile`, `as_video_stream_profile`, `width` and `height` are the names (they are the ones `_intrinsics_of` already
+        uses), that the D435f lists rgb8 for colour at all (its colour sensor may offer yuyv and not rgb8, which librealsense converts: then the SDK lists
+        the converted profile or none), and that the default `MODES` is among the listed."""
+        out = {}
+        for name, default in MODES.items():
+            kind, fmt = KINDS[name]
+            found = set()
+            try:
+                for sensor in self._dev.query_sensors():
+                    for profile in sensor.get_stream_profiles():
+                        if profile.stream_type() == kind and profile.format() == fmt and profile.is_video_stream_profile():
+                            video = profile.as_video_stream_profile()
+                            found.add((video.width(), video.height(), profile.fps()))
+            except RuntimeError:
+                found = set()
+            found.discard((default.width, default.height, default.fps))
+            out[name] = [default] + [replace(default, width=w, height=h, fps=f) for w, h, f in sorted(found, reverse=True)]
+        return out
 
     def _stream_types(self) -> set:
         return {p.stream_type() for sensor in self._dev.query_sensors() for p in sensor.get_stream_profiles()}
@@ -211,16 +235,17 @@ class RealSenseDevice(Device):
             except RuntimeError as e:
                 raise DeviceError(f"the device refused {name} = {value!r}: {e}") from None
 
-    def start(self, names: list[str]) -> None:
+    def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
         if not self._opened:
             raise DeviceError("device not open")
         for name in names:
             self.mode(name)
         self.stop()
+        self._cur = {**MODES, **(modes or {})}  # a stream not asked for a mode is in the default
         config = rs.config()
         config.enable_device(self.serial)
         for name in names:
-            mode = MODES[name]
+            mode = self._cur[name]
             kind, fmt = KINDS[name]
             config.enable_stream(kind, mode.width, mode.height, fmt, mode.fps)
         pipeline = rs.pipeline()
@@ -250,7 +275,7 @@ class RealSenseDevice(Device):
                     continue  # a composite repeats the slower stream's last frame; deliver each once
                 self._last_seq[name] = seq
                 data = np.asanyarray(frame.get_data()).copy()
-                self._pending.append(Frame(name, seq, int(frame.get_timestamp() * 1e6), data, MODES[name].encoding))
+                self._pending.append(Frame(name, seq, int(frame.get_timestamp() * 1e6), data, self._cur[name].encoding))
         return self._pending.pop(0) if self._pending else None
 
 

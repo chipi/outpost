@@ -46,6 +46,43 @@ def device(sensor):
     return module.RealSenseDevice(dev)
 
 
+class Profile:
+    def __init__(self, kind, fmt, w, h, fps):
+        self.k, self.f, self.w, self.h, self.r = kind, fmt, w, h, fps
+
+    stream_type = lambda self: self.k
+    format = lambda self: self.f
+    fps = lambda self: self.r
+    is_video_stream_profile = lambda self: True
+    as_video_stream_profile = lambda self: SimpleNamespace(width=lambda: self.w, height=lambda: self.h)
+
+
+class TestModes(unittest.TestCase):
+    """The modes the SDK lists for a stream's type and the format the driver publishes, with the default first (the stub's stream types and formats are strings)."""
+
+    def device_with(self, profiles):
+        dev = device(Sensor(150.0))
+        dev._dev.query_sensors = lambda: [SimpleNamespace(get_stream_profiles=lambda: profiles)]
+        return dev
+
+    def test_the_listed_profiles_of_the_right_type_and_format_are_the_modes_the_default_first(self):
+        d = self.device_with([Profile("stream.depth", "z16", 848, 480, 30), Profile("stream.depth", "z16", 640, 480, 15), Profile("stream.depth", "z16", 1280, 720, 30),
+                              Profile("stream.depth", "y8", 640, 480, 30), Profile("stream.color", "rgb8", 640, 480, 30), Profile("stream.color", "rgb8", 1920, 1080, 30),
+                              Profile("stream.color", "yuyv", 320, 240, 30)])
+        modes = d.available_modes()
+        self.assertEqual([(m.width, m.height, m.fps) for m in modes["depth"]], [(848, 480, 30), (1280, 720, 30), (640, 480, 15)])
+        self.assertEqual([(m.width, m.height, m.fps) for m in modes["color"]], [(640, 480, 30), (1920, 1080, 30)])
+        from outpost_sensor.device import validate_available_modes
+        validate_available_modes(d.streams(), modes)
+
+    def test_a_chosen_mode_is_reported_by_streams_and_a_device_that_lists_nothing_keeps_its_default(self):
+        d = self.device_with([])
+        self.assertEqual({n: len(v) for n, v in d.available_modes().items()}, {"depth": 1, "color": 1})
+        mode = d.streams()[0].__class__("depth", "depth_image", 640, 480, 15, "16UC1")
+        d._cur["depth"] = mode  # what `start` does with `modes`, without a pipeline to start
+        self.assertEqual(d.mode("depth"), mode)
+
+
 class TestLens(unittest.TestCase):
     """The intrinsics' distortion in ROS's names (the stub's `i.model` is named like librealsense's rs2_distortion members, rs_types.h)."""
 

@@ -516,6 +516,36 @@ def detection_checks(page, base):
     page.wait_for_function("window.viewer && !document.querySelector('#stream-detections').checked")
 
 
+def mode_checks(page, base):
+    """R8, R16: each stream's modes are the reader's declaration (`streams.list` `available`), drawn as a select; choosing one restarts the stream in it, and a
+    mode picked for a stream that is off is used when it is switched on."""
+    available = rpc(base, "streams.list")["available"]
+    shown = page.evaluate("[...document.querySelectorAll('[data-mode-of]')].map(s => [s.dataset.modeOf, [...s.options].map(o => o.textContent)])")
+    want = [[n, [f"{m['width']} x {m['height']}, {m['fps']} fps, {m['encoding']}" for m in ms]] for n, ms in available.items() if len(ms) > 1]
+    check("Modes: a select for each stream that has more than one mode, its options the reader's own declaration, none for detections", shown == want and len(want) == 2, shown)
+    offered = lambda n: next(m for m in rpc(base, "streams.list")["offered"] if m["name"] == n)
+    page.select_option("#mode-depth", label="32 x 24, 15 fps, 16UC1")
+    page.wait_for_function("document.querySelector('[data-stream=depth] .why').textContent.includes('32 x 24, 15 fps')", timeout=15000)
+    check("Modes: choosing the depth stream's second mode restarts it in that mode, which the reader reports, and colour stays as it was",
+          (offered("depth")["width"], offered("depth")["fps"], offered("color")["width"]) == (32, 15, 64) and page.is_checked("#stream-depth") and page.is_checked("#stream-color"), offered("depth"))
+    page.wait_for_function("document.querySelector('.vw-panel[data-topic=\"/cam/depth\"] canvas').width === 32", timeout=15000)
+    check("Modes: the viewer draws the chosen size", page.evaluate("document.querySelector('.vw-panel[data-topic=\"/cam/depth\"] canvas').width") == 32)
+    page.uncheck("#stream-color")
+    page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth.' && !document.querySelector('#stream-color').checked", timeout=15000)
+    page.wait_for_timeout(300)  # the controls are redrawn after the status is written
+    page.select_option("#mode-color", label="32 x 24, 15 fps, rgb8")
+    check("Modes: a mode picked for a stream that is off is kept, and the stream is still off", not page.is_checked("#stream-color") and "color" not in rpc(base, "streams.list")["active"]
+          and page.evaluate("document.querySelector('#mode-color').selectedOptions[0].textContent") == "32 x 24, 15 fps, rgb8",
+          page.evaluate("document.querySelector('#mode-color').selectedOptions[0].textContent"))
+    page.check("#stream-color")
+    page.wait_for_function("document.querySelector('[data-stream=color] .why').textContent.includes('32 x 24, 15 fps')", timeout=15000)
+    check("Modes: switched on, the stream runs in the mode that was picked", (offered("color")["width"], offered("color")["fps"]) == (32, 15))
+    for n in ("depth", "color"):
+        page.select_option(f"#mode-{n}", index=0)
+        page.wait_for_function(f"document.querySelector('[data-stream={n}] .why').textContent.includes('64 x 48, 30 fps')", timeout=15000)
+    check("Modes: the first option is the device's default again", offered("depth")["width"] == 64 and offered("color")["width"] == 64 and rpc(base, "streams.list")["active"] == ["depth", "color"])
+
+
 def no_inference_checks(browser, scratch):
     """A device that declares no inference gets no Detection section: a second reader over the fake without a model, behind a second Workshop on the same sensors and units."""
     recordings = scratch / "recordings-plain"
@@ -824,6 +854,7 @@ def desk_checks(browser, base, scratch, recordings_url):
 
         record_checks(page, base, scratch / "recordings", state, recordings_url)
         detection_checks(page, base)
+        mode_checks(page, base)
         no_inference_checks(browser, scratch)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live

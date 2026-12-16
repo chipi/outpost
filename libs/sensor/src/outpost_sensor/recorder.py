@@ -185,6 +185,7 @@ class Recorder:
         if any(r.modes[s].kind == "detections" for s in streams):  # the model is named in the header as well as in each message
             h["model.sha256"], h["model.name"] = str(caps.get("model.sha256", "")), str(caps.get("model.name", ""))
         h["settings"] = _json({s.name: s.value for s in r.current_settings()})
+        h["modes"] = _json({s: r.modes[s].to_dict() for s in streams})  # what was started: R8, a session records the resolution, rate and format it ran
         return h
 
     def _open(self, path: Path, streams: list):
@@ -246,6 +247,11 @@ class Recorder:
             s.thread.start()
         self.on_tick(self.reader.stats_message(), self.reader.calibration_for(streams))  # the first frame of the file shows the numbers and the cloud's calibration
         return self.status()
+
+    def recording_streams(self) -> set:
+        """The streams of the recording now, or none."""
+        s = self._session
+        return set(s.streams) if s is not None and s.open else set()
 
     def stop(self) -> dict:
         with self._lock:
