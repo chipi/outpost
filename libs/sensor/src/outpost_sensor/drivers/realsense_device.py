@@ -113,10 +113,13 @@ class RealSenseDevice(Device):
     def streams(self) -> list[StreamMode]:
         return list(MODES.values())
 
+    def _stream_types(self) -> set:
+        return {p.stream_type() for sensor in self._dev.query_sensors() for p in sensor.get_stream_profiles()}
+
     def capabilities(self) -> dict:
-        """What is read from the device, plus the static facts of the D435f (RFC-0046 section 3.4a: active stereo with an 850 nm dot
-        projector, filters and alignment in the SDK on the host, no IMU). Time and sync are not checked, so they are left out; the
-        on-chip self-calibration exists but was not tried, so it is not declared."""
+        """What is read from the device (CONTRACT.md "Drivers": only what is read). A fixed fact of the D435f (active stereo, the 850 nm dot
+        projector, depth computed on the camera) is on its sensor page, not declared here. Time and sync are not checked, and the on-chip
+        self-calibration exists but was not tried, so they are left out."""
         ident = self.identity()
         link = self.link()
         caps = {
@@ -125,32 +128,20 @@ class RealSenseDevice(Device):
             "identity.serial": ident.serial,
             "identity.hardware_revision": ident.hardware_revision,
             "firmware.version": ident.firmware,
-            "firmware.updatable": True,
             "rate.modes_hz": sorted({m.fps for m in self.streams()}),
             "calibration.read": True,
-            "record.native": ".bag",
-            "depth.method": "active_stereo",
-            "depth.where": "device",
-            "emitter.present": True,
-            "emitter.kind": "dot_projector",
-            "emitter.wavelength_m": 850e-9,
-            "depth.extended_range": True,  # disparity shift
-            "filters.spatial": "host",
-            "filters.temporal": "host",
-            "filters.hole_filling": "host",
-            "filters.decimation": "host",
-            "streams.color": True,
-            "streams.infrared": True,
-            "align.depth_to_color": "host",
-            "exposure.auto": True,
-            "exposure.roi": True,
-            "exposure.manual_us": True,
-            "gain": True,
-            "hdr": True,
-            "imu.present": False,  # `IMU_Unknown` in rs-enumerate-devices: the D435f has none (CAMERAS.md)
-            "compute.inference": False,
-            "compute.encode": [],
         }
+        try:
+            caps["emitter.present"] = bool(self._depth_sensor().supports(rs.option.emitter_enabled))  # CHECK: the depth sensor supports emitter_enabled on a D435f
+        except RuntimeError:
+            pass
+        try:
+            types = self._stream_types()  # CHECK: the stream types of the profiles the SDK lists: colour, infrared, and the IMU's gyro and accelerometer
+            caps["streams.color"] = rs.stream.color in types
+            caps["streams.infrared"] = rs.stream.infrared in types
+            caps["imu.present"] = bool({rs.stream.gyro, rs.stream.accel} & types)
+        except RuntimeError:
+            pass
         if ident.hardware_revision:
             caps["identity.usb_pid"] = ident.hardware_revision
         kind = usb_link_kind(link.usb_speed)

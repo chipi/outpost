@@ -194,6 +194,10 @@ mycam = "my_package.driver:MyCamDriver"
   height x width x 3 (`rgb8`, uint8). A `detections` stream (encoding `json`, with `image`, the
   name of an `image` stream of the device; its size is that image's) returns a `DetectionSet`
   instead of a `Frame`: "Detections" below. `capabilities()` and `settings()`: below.
+- **A driver declares only what it reads from the device** (or from what its own pipeline runs, when
+  a setting backs it). A constant copied from a datasheet is not a capability: the model's fixed
+  facts live in its `sensors/<model>/sensor.json` page, with a quote and a source. A term not read
+  is left out; "Capabilities and settings" below says which each driver reads.
 - **The kit**: `outpost_sensor.conformance`. A new in-process driver family is accepted when its
   tests subclass `DriverConformance` (or call `check_device`) and pass against a device or a fake
   of it:
@@ -254,10 +258,16 @@ refuses a term that is not in the vocabulary (a driver never invents one), a ter
 driver does not
 declare, and a value of the wrong type. The reader checks it at open, with the kinds of the device's
 streams, and refuses a device whose declaration fails; the conformance kit checks it against the
-driver's kinds. A term the device does not know is left out, never guessed: the oak and realsense
-drivers leave out time and sync (not checked), and what they do not read from the device is the
-static fact the RFC's table gives, marked in the code. Adding a term is a change to the kind in the
-vocabulary, reviewed like code.
+driver's kinds. A term the device does not know is left out, never guessed: **a driver declares only
+what it reads from the device** (or from what its own pipeline runs and a setting backs). A fixed
+fact of a model (that depth is passive stereo, that there is a dot projector, an 850 nm
+wavelength) is in the model's page in `sensors/<model>/sensor.json`, with its quote and source, and
+not in the driver. The `oak` driver reads `emitter.present` (`getIrDrivers`), `color.focus`,
+`streams.color` and `streams.mono` (`getConnectedCameraFeatures`), the baseline, the IMU and the link;
+`depth.per_box` is declared only once a detection has come with a distance. The `realsense` driver
+reads `emitter.present` (the option is supported), `streams.color`, `streams.infrared` and
+`imu.present` (the stream types the SDK lists). Time and sync are not checked, so they are left out.
+Adding a term is a change to the kind in the vocabulary, reviewed like code.
 
 `touch` and `detections` have vocabularies here. `detections` is in `device.KINDS` since V7 (the
 reader publishes and records it); `touch` is not, and neither is in the Workshop's `SENSOR_KINDS`
@@ -276,9 +286,12 @@ vocabulary of the driver's kinds or whose type a setting of that type cannot con
 `fake` driver declares three (`fake.preset`, `fake.noise_mm`, which its depth frames reflect, and
 `detections.threshold`, which its boxes do). The `realsense` driver declares the projector's
 `realsense.emitter_enabled` and `realsense.laser_power`, read from the device with its own bounds
-and set with `set_option`; the `oak` driver declares only `detections.threshold` (depthai 3 sets
-the stereo options when the pipeline is built). Neither has been run against a camera; the lines
-to check are marked `CHECK`. `Device.apply(values)` is what
+and set with `set_option`; the `oak` driver declares `detections.threshold` and the stereo node's
+five options (`depthai.stereo_preset`, `depthai.extended_disparity`, `depthai.subpixel`,
+`depthai.confidence_threshold`, `depthai.median_filter`), which depthai 3 reads when the pipeline is
+built, so a change rebuilds a running one. A `range` the device reports between its own steps is
+declared at the nearest step (the RealSense's `laser_power`). Neither has been run against a
+camera; the lines to check are marked `CHECK`. `Device.apply(values)` is what
 a driver implements; the default refuses.
 
 `settings.apply` needs the controller and checks its whole argument first: an undeclared name or an
@@ -374,9 +387,12 @@ bytes tomorrow is the zoo's promise, which is why the driver hashes every time.
 
 **The OAK's pipeline** (`oak_device.py`, never run on a camera): a `SpatialDetectionNetwork` over the
 colour camera and the stereo node, its confidence threshold the setting; the colour stream is
-512 x 384 (the model's input, a 4:3 view, so a box in the model's image is a box in the colour
-image: this changes the colour stream's size from 640 x 400, which was also never run); a box's
-distance is the network's spatial `z` in metres. Checked against depthai 3.13.0's installed
+640 x 480 (4:3 like the model's input, so a box, in fractions, lands on the colour image with no crop
+of ours; the model-size image the network reads is its own request, made only when the detections
+stream starts) and depth is requested at 640 x 400 and aligned to the colour camera (`CAM_A`), whose
+intrinsics the depth stream's calibration takes; the output queues hold 4 and never block; `read`
+refuses a frame of another size than declared, saying both. A box's distance is the network's
+spatial `z` in metres. Checked against depthai 3.13.0's installed
 package: the classes and calls exist with these signatures, the archive loads and its classes and
 input size read as above, a pin mismatch is refused, and a message shaped like the SDK's becomes a
 `DetectionSet`. **Not run:** a pipeline cannot be built without a device ("Pipeline is host only"),

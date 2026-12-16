@@ -28,11 +28,19 @@ from outpost_sensor.device import (
     usb_link_kind,
 )
 
-DEPTH_SIZE = (640, 400)  # StereoDepth's default size on the OAK-D Lite
-# The colour image is the detector's input size (V7): a 4:3 view of the sensor, so a box in the model's image is a box in the colour image, with no crop
-# between them. CHECK: that the sensor gives 512 x 384 without a crop of its own (the OAK-D Lite's colour sensor is 4:3).
-COLOR_SIZE = (512, 384)  # the pinned model's input (oak_models.py)
+# The sizes this driver asks the pipeline for, not facts of the camera: `read` refuses a frame of any other size and says both, so a pipeline that
+# gives another one (SpatialDetectionNetwork resizes its depth source in some builds) is reported on the first frame, not published wrong.
+# CHECK on the first run: that depth arrives at 640 x 400 and colour at 640 x 480.
+DEPTH_SIZE = (640, 400)
+# 4:3 like the pinned model's input, so a box (fractions) lands on the colour image with no crop of ours. The model-size image the network reads is its own
+# request, made inside SpatialDetectionNetwork.build and only when the detections stream starts.
+COLOR_SIZE = (640, 480)
 FPS = 30
+ALIGN_TO = "CAM_A"  # the socket depth is aligned to: the colour camera, so a box's distance is the box's, and the depth intrinsics are this socket's
+QUEUE = {"maxSize": 4, "blocking": False}  # a small queue that drops its oldest when the reader is slow; depthai 3.13.0's own default is 16, not blocking
+PRESET, EXTENDED, SUBPIXEL, CONFIDENCE, MEDIAN = ("depthai.stereo_preset", "depthai.extended_disparity", "depthai.subpixel", "depthai.confidence_threshold",
+                                                  "depthai.median_filter")
+STEREO_DOCS = "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/stereo_depth/"
 
 
 class OakDevice(Device):
@@ -46,6 +54,17 @@ class OakDevice(Device):
         self._calibration = None
         self._threshold = MODEL.default_threshold
         self._model_info: tuple[list[str], tuple[int, int]] | None = None  # (classes, input size) read from the archive once it is loaded and hashed
+        self._per_box = False  # set when a detection came with a distance: only then is it said that boxes have one
+        # The stereo settings start at the SDK's own defaults (a bare StereoDepthConfig), and `start` applies all of them over the preset, so what is declared
+        # is what runs. CHECK: that these are what a StereoDepth node holds before a preset changes them (a preset's own values are overridden here).
+        defaults = dai.StereoDepthConfig()
+        self._stereo = {
+            PRESET: "DEFAULT",
+            EXTENDED: bool(defaults.getExtendedDisparity()),
+            SUBPIXEL: bool(defaults.getSubpixel()),
+            CONFIDENCE: int(defaults.getConfidenceThreshold()),
+            MEDIAN: defaults.getMedianFilter().name,
+        }
 
     def open(self) -> None:
         self._device = dai.Device(self.info)
@@ -93,8 +112,8 @@ class OakDevice(Device):
     def intrinsics(self, stream: str) -> Intrinsics:
         self._need()
         mode = self.mode(stream)
-        socket = dai.CameraBoardSocket.CAM_B if stream == "depth" else dai.CameraBoardSocket.CAM_A  # depth is the left mono's
-        k = self._calibration.getCameraIntrinsics(socket, mode.width, mode.height)
+        socket = getattr(dai.CameraBoardSocket, ALIGN_TO if stream == "depth" else "CAM_A")  # depth is in the aligned socket's view, not the left mono's
+        k =self._calibration.getCameraIntrinsics(socket, mode.width, mode.height)
         return Intrinsics(mode.width, mode.height, k[0][0], k[1][1], k[0][2], k[1][2])
 
     def streams(self) -> list[StreamMode]:
@@ -104,9 +123,12 @@ class OakDevice(Device):
             StreamMode("detections", "detections", *COLOR_SIZE, FPS, DETECTION_ENCODING, image="color"),
         ]
 
+    def _cameras(self) -> list:
+        return list(self._need().getConnectedCameraFeatures())  # CHECK: CameraFeatures.supportedTypes holds CameraSensorType, hasAutofocus is a bool
+
     def capabilities(self) -> dict:
-        """What is read from the device, plus the static facts of the OAK-D Lite (RFC-0046 section 3.4a: depth by passive stereo, no
-        emitter, depth and its filters on the device). Time and sync are not checked, so they are left out."""
+        """What is read from the device or from what this driver runs (RFC-0046 section 3.4a, and CONTRACT.md "Drivers": only what is read). A fixed
+        fact of the model (that depth is passive stereo, that there is no dot projector) is on the model's sensor page, not here."""
         ident = self.identity()
         link = self.link()
         caps = {
@@ -117,36 +139,19 @@ class OakDevice(Device):
             "firmware.version": ident.firmware,
             "rate.modes_hz": sorted({m.fps for m in self.streams()}),
             "calibration.read": True,
-            "calibration.write": True,
-            "calibration.self": True,
-            "record.native": "depthai record and replay",
-            "depth.method": "passive_stereo",
-            "depth.where": "device",
-            "emitter.present": False,
+            # the three the stereo settings back, and the preset in use
             "depth.extended_range": True,
             "depth.subpixel": True,
             "depth.confidence": True,
-            "filters.spatial": "device",  # CHECK: the RFC says "on the device"; which filters depthai offers is read from its StereoDepth config
-            "filters.temporal": "device",
-            "filters.decimation": "device",
-            "streams.color": True,
-            "streams.mono": True,
-            "color.focus": "auto",  # the AF variant (OAK-D-LITE-AF, CAMERAS.md); a fixed-focus unit would say otherwise
-            "align.depth_to_color": "device",
-            "exposure.auto": True,
-            "exposure.roi": True,
-            "exposure.manual_us": True,
-            "gain": True,
-            "hdr": True,
+            "depth.preset": self._stereo[PRESET],
             "compute.inference": True,
-            "compute.encode": ["H.264", "MJPEG"],
             # The model this driver runs, from the pin table: the stream refuses to start unless the archive depthai loads hashes to it.
             "model.name": MODEL.zoo_identifier,
             "model.sha256": MODEL.sha256,
             "threshold": self._threshold,
-            "compute.where": "device",
-            "depth.per_box": True,  # CHECK: true only if SpatialDetectionNetwork gets depth aligned to the colour camera; read the first box's distance against a tape
         }
+        if self._per_box:  # a box has had a distance: read from a detection, not assumed from how the network is built
+            caps["depth.per_box"] = True
         if self._model_info is not None:
             caps["model.classes"], caps["model.input_px"] = list(self._model_info[0]), list(self._model_info[1])
         kind = usb_link_kind(link.usb_speed)
@@ -168,23 +173,56 @@ class OakDevice(Device):
                 caps["imu.part"] = imu
         except Exception:
             pass
+        try:
+            caps["emitter.present"] = bool(self._need().getIrDrivers())  # CHECK: an empty list on an OAK-D Lite, the LM3644 on an OAK-D Pro (depthai's own docstring)
+        except Exception:
+            pass
+        try:
+            cameras = self._cameras()
+            colour = [c for c in cameras if dai.CameraSensorType.COLOR in c.supportedTypes]
+            caps["streams.color"] = bool(colour)
+            caps["streams.mono"] = any(dai.CameraSensorType.MONO in c.supportedTypes for c in cameras)
+            if colour:
+                caps["color.focus"] = "auto" if colour[0].hasAutofocus else "fixed"
+        except Exception:
+            pass
         return caps
 
     def settings(self) -> list[Setting]:
-        # Only the detector's threshold. CHECK: depthai 3 sets the stereo node's options when the pipeline is built, so a stereo setting here would mean
-        # rebuilding the pipeline on `start`; that is not written, and a declaration is not guessed without it. The threshold is the network's, set the same way.
-        return [Setting(
-            "detections.threshold", "range", self._threshold, "The confidence below which the on-device detector drops a box.",
-            "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/",
-            unit="fraction", minimum=0.0, maximum=1.0, step=0.05, term="threshold",
-        )]
+        """The detector's threshold and the stereo node's five options, each a depthai 3.13.0 call made when the pipeline is built (so a change rebuilds
+        a running one, `apply`). CHECK: that each call takes effect through `StereoDepth.initialConfig` after `build`, and that the RVC2 accepts every
+        preset the SDK lists (an unsupported one fails at `start`, and the reader reports that as its fault)."""
+        presets = tuple(dai.node.StereoDepth.PresetMode.__members__)
+        medians = tuple(dai.StereoDepthConfig.MedianFilter.__members__)
+        return [
+            Setting(
+                "detections.threshold", "range", self._threshold, "The confidence below which the on-device detector drops a box.",
+                "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/",
+                unit="fraction", minimum=0.0, maximum=1.0, step=0.05, term="threshold",
+            ),
+            Setting(PRESET, "enum", self._stereo[PRESET], "The maker's named starting configuration of the stereo node (StereoDepth.build presetMode); the options below are applied over it.",
+                    STEREO_DOCS, values=presets, term="depth.preset"),
+            Setting(EXTENDED, "bool", self._stereo[EXTENDED], "Doubles the disparity search range, so nearer objects have a depth (StereoDepthConfig.setExtendedDisparity).",
+                    STEREO_DOCS, term="depth.extended_range"),
+            Setting(SUBPIXEL, "bool", self._stereo[SUBPIXEL], "Computes disparity between whole pixels, for finer depth at long range (StereoDepthConfig.setSubpixel).",
+                    STEREO_DOCS, term="depth.subpixel"),
+            Setting(CONFIDENCE, "range", self._stereo[CONFIDENCE], "How sure the matcher must be of a pixel's depth to keep it: a higher number keeps fewer pixels (StereoDepthConfig.setConfidenceThreshold).",
+                    STEREO_DOCS, unit="level", minimum=0, maximum=255, step=1),
+            Setting(MEDIAN, "enum", self._stereo[MEDIAN], "The size of the median filter applied to the depth, or none (StereoDepthConfig.setMedianFilter).",
+                    STEREO_DOCS, values=medians),
+        ]
 
     def apply(self, values: dict) -> None:
-        for name, value in values.items():
-            if name != "detections.threshold":
+        for name in values:
+            if name != "detections.threshold" and name not in self._stereo:
                 raise DeviceError(f"no setting {name!r}")
-            self._threshold = float(value)
-        if "detections" in self._names:  # the network's threshold is set when the pipeline is built, so a running one is rebuilt
+        for name, value in values.items():
+            if name == "detections.threshold":
+                self._threshold = float(value)
+            else:
+                self._stereo[name] = int(value) if name == CONFIDENCE else value
+        rebuilt = ("detections" in self._names and "detections.threshold" in values) or (bool({"depth", "detections"} & set(self._names)) and bool(set(values) & set(self._stereo)))
+        if rebuilt:  # the nodes' options are set when the pipeline is built, so a running one is rebuilt
             self.start(list(self._names))
 
     def _load_model(self) -> "dai.NNArchive":
@@ -213,20 +251,27 @@ class OakDevice(Device):
         queues = {}
         stereo = None
         if "depth" in names or detecting:  # the spatial network needs depth whether or not the depth stream is shown
-            stereo = pipeline.create(dai.node.StereoDepth).build(autoCreateCameras=True, size=DEPTH_SIZE, fps=FPS)
+            members = dai.node.StereoDepth.PresetMode.__members__
+            stereo = pipeline.create(dai.node.StereoDepth).build(autoCreateCameras=True, presetMode=members[self._stereo[PRESET]], size=DEPTH_SIZE, fps=FPS)
+            config = stereo.initialConfig  # the settings, over the preset's own values; CHECK: they take effect through initialConfig after build
+            config.setExtendedDisparity(self._stereo[EXTENDED])
+            config.setSubpixel(self._stereo[SUBPIXEL])
+            config.setConfidenceThreshold(self._stereo[CONFIDENCE])
+            config.setMedianFilter(dai.StereoDepthConfig.MedianFilter.__members__[self._stereo[MEDIAN]])
+            stereo.setDepthAlign(getattr(dai.CameraBoardSocket, ALIGN_TO))  # CHECK: SpatialDetectionNetwork.build may set its own alignment and output size; read's size check says so
         if "depth" in names:
-            queues["depth"] = stereo.depth.createOutputQueue()
+            queues["depth"] = stereo.depth.createOutputQueue(**QUEUE)
         camera = None
         if "color" in names or detecting:
             camera = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A)
         if "color" in names:
-            queues["color"] = camera.requestOutput(COLOR_SIZE, dai.ImgFrame.Type.RGB888i, fps=FPS).createOutputQueue()
+            queues["color"] = camera.requestOutput(COLOR_SIZE, dai.ImgFrame.Type.RGB888i, fps=FPS).createOutputQueue(**QUEUE)
         if detecting:
-            # CHECK: build(camera, stereo, archive) asks the camera for its own output at the model's size and configures the depth source; whether it
-            # aligns depth to the colour camera (so a box's distance is the box's) is read on the first run, against a tape measure.
+            # CHECK: build(camera, stereo, archive) asks the camera for its own output at the model's size (the only model-size image, made only here) and
+            # configures the depth source; that a box's distance is the box's (depth aligned to the colour camera) is read on the first run, against a tape measure.
             network = pipeline.create(dai.node.SpatialDetectionNetwork).build(camera, stereo, archive, fps=FPS)
             network.setConfidenceThreshold(self._threshold)
-            queues["detections"] = network.out.createOutputQueue()
+            queues["detections"] = network.out.createOutputQueue(**QUEUE)
         pipeline.start()
         self._pipeline, self._queues, self._names = pipeline, queues, list(names)
 
@@ -246,6 +291,7 @@ class OakDevice(Device):
             if x1 <= x0 or y1 <= y0:
                 continue
             z = float(d.spatialCoordinates.z)
+            self._per_box = self._per_box or z > 0
             label = d.labelName or (classes[d.label] if 0 <= d.label < len(classes) else str(d.label))
             boxes.append(Box(label, min(1.0, max(0.0, float(d.confidence))), x0, y0, x1 - x0, y1 - y0, round(z / 1000.0, 3) if z > 0 else None))
         seq = msg.getSequenceNum()  # CHECK: the colour output's frame of the same camera shot has the same number
@@ -261,13 +307,12 @@ class OakDevice(Device):
                 if msg is not None and name == "detections":
                     return self._detection_set(msg)
                 if msg is not None:
-                    return Frame(
-                        name,
-                        msg.getSequenceNum(),
-                        msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000,
-                        msg.getFrame(),  # CHECK: RAW16 depth in mm as uint16 HxW, RGB888i as HxWx3 RGB
-                        self.mode(name).encoding,
-                    )
+                    data = msg.getFrame()  # CHECK: RAW16 depth in mm as uint16 HxW, RGB888i as HxWx3 RGB
+                    mode = self.mode(name)
+                    if tuple(data.shape[:2]) != (mode.height, mode.width):
+                        raise DeviceError(f"the {name} frame is {data.shape[1]} x {data.shape[0]}, the stream declares {mode.width} x {mode.height}: "
+                                          "the pipeline gave another size than the driver asked for")
+                    return Frame(name, msg.getSequenceNum(), msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, data, mode.encoding)
             if time.monotonic() >= deadline:
                 return None
             time.sleep(0.002)

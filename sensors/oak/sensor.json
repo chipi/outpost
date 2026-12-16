@@ -57,6 +57,12 @@
       "quote": "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°",
       "read_at": "2026-12-16", "official": true
     },
+    "dynamic_calibration": {
+      "value": true, "unit": null,
+      "source": "https://docs.luxonis.com/hardware/platform/depth/dynamic-calibration/",
+      "quote": "Full guide to Luxonis Dynamic Calibration - diagnose calibration health, regenerate extrinsics on-device, and keep depth accuracy stable without special targets.",
+      "read_at": "2026-12-16", "official": true
+    },
     "imu_part": {
       "value": "BMI270", "unit": null,
       "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",

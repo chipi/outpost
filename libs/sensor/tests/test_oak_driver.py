@@ -1,0 +1,222 @@
+"""The OAK driver with depthai replaced by a stub (the SDK's API is checked against 3.13.0 by hand; no camera here): what it declares, what
+it builds on `start`, and what it refuses. The first run on the desk's OAK-D Lite is the real test; `outpost-sensor check --device oak` settles it."""
+
+import importlib
+import sys
+import types
+import unittest
+from types import SimpleNamespace as NS
+from unittest import mock
+
+import numpy as np
+
+from outpost_sensor.device import DeviceError, validate_settings
+from outpost_sensor.vocabulary import validate_capabilities
+
+KINDS = ["depth_image", "image", "detections"]
+
+
+def make_dai():
+    dai = mock.MagicMock()
+    dai.__version__ = "3.13.0"
+    dai.node.StereoDepth.PresetMode.__members__ = {n: n for n in ("FAST_ACCURACY", "FAST_DENSITY", "DEFAULT", "FACE", "HIGH_DETAIL", "ROBOTICS")}
+    dai.node.StereoDepth.PresetMode.DEFAULT = "preset-default"
+    dai.StereoDepthConfig.MedianFilter.__members__ = {n: n for n in ("MEDIAN_OFF", "KERNEL_3x3", "KERNEL_5x5", "KERNEL_7x7")}
+    defaults = dai.StereoDepthConfig.return_value
+    defaults.getExtendedDisparity.return_value = False
+    defaults.getSubpixel.return_value = True
+    defaults.getConfidenceThreshold.return_value = 55
+    defaults.getMedianFilter.return_value = NS(name="MEDIAN_OFF")
+    dai.CameraBoardSocket = NS(CAM_A="CAM_A", CAM_B="CAM_B", CAM_C="CAM_C")
+    dai.CameraSensorType = NS(COLOR="COLOR", MONO="MONO")
+    return dai
+
+
+def camera(socket, types_, autofocus=False):
+    return NS(socket=socket, supportedTypes=types_, hasAutofocus=autofocus, width=100, height=100)
+
+
+def make_device(dai, ir=(), cameras=None):
+    # a fresh import against this stub: the module keeps the `dai` it was imported with, and the package would otherwise hand a later test the first one
+    import outpost_sensor.drivers as package
+
+    with mock.patch.dict(sys.modules, {"depthai": dai}):
+        sys.modules.pop("outpost_sensor.drivers.oak_device", None)
+        oak_device = importlib.import_module("outpost_sensor.drivers.oak_device")
+    if hasattr(package, "oak_device"):
+        delattr(package, "oak_device")
+    info = mock.MagicMock()
+    info.getDeviceId.return_value = "1944301011F7077E00"
+    info.name = "0.1.4"
+    d = oak_device.OakDevice(info)
+    d._mod = oak_device
+    d._device = mock.MagicMock()
+    d._device.getDeviceId.return_value = "1944301011F7077E00"
+    d._device.getOSVersion.return_value = ""
+    d._device.getUsbSpeed.return_value.name = "SUPER"
+    d._device.getConnectedIMU.return_value = "NONE"
+    d._device.getIrDrivers.return_value = list(ir)
+    d._device.getConnectedCameraFeatures.return_value = cameras if cameras is not None else [
+        camera("CAM_A", ["COLOR"], autofocus=True), camera("CAM_B", ["MONO"]), camera("CAM_C", ["MONO"])]
+    d._calibration = mock.MagicMock()
+    d._calibration.getEepromData.return_value.productName = "OAK-D-LITE-AF"
+    d._calibration.getEepromData.return_value.boardName = "DM9095"
+    d._calibration.getEepromData.return_value.boardRev = "R3M2E5"
+    d._calibration.getBaselineDistance.return_value = 7.473
+    d._calibration.getCameraIntrinsics.return_value = [[500.0, 0, 320.0], [0, 501.0, 200.0], [0, 0, 1]]
+    return d
+
+
+class TestSettings(unittest.TestCase):
+    def setUp(self):
+        self.dai = make_dai()
+        self.d = make_device(self.dai)
+
+    def by_name(self):
+        return {s.name: s for s in self.d.settings()}
+
+    def test_the_stereo_settings_are_declared_typed_with_their_terms_and_the_sdks_own_defaults(self):
+        s = self.by_name()
+        self.assertEqual(sorted(s), ["depthai.confidence_threshold", "depthai.extended_disparity", "depthai.median_filter", "depthai.stereo_preset",
+                                     "depthai.subpixel", "detections.threshold"])
+        self.assertEqual((s["depthai.stereo_preset"].type, s["depthai.stereo_preset"].term, s["depthai.stereo_preset"].value), ("enum", "depth.preset", "DEFAULT"))
+        self.assertIn("ROBOTICS", s["depthai.stereo_preset"].values)
+        self.assertEqual((s["depthai.extended_disparity"].type, s["depthai.extended_disparity"].term, s["depthai.extended_disparity"].value), ("bool", "depth.extended_range", False))
+        self.assertEqual((s["depthai.subpixel"].type, s["depthai.subpixel"].term, s["depthai.subpixel"].value), ("bool", "depth.subpixel", True))
+        c = s["depthai.confidence_threshold"]
+        self.assertEqual((c.type, c.minimum, c.maximum, c.step, c.value, c.term), ("range", 0, 255, 1, 55, None))
+        m = s["depthai.median_filter"]
+        self.assertEqual((m.type, m.values, m.value, m.term), ("enum", ("MEDIAN_OFF", "KERNEL_3x3", "KERNEL_5x5", "KERNEL_7x7"), "MEDIAN_OFF", None))
+        validate_settings(self.d.settings(), KINDS)
+        for setting in s.values():
+            self.assertTrue(setting.source.startswith("https://docs.luxonis.com/"))
+
+    def test_apply_changes_the_declared_value_and_only_declared_names_are_accepted(self):
+        self.d.apply({"depthai.subpixel": False, "depthai.confidence_threshold": 200, "depthai.median_filter": "KERNEL_5x5", "depthai.stereo_preset": "ROBOTICS"})
+        s = self.by_name()
+        self.assertEqual((s["depthai.subpixel"].value, s["depthai.confidence_threshold"].value, s["depthai.median_filter"].value, s["depthai.stereo_preset"].value),
+                         (False, 200, "KERNEL_5x5", "ROBOTICS"))
+        with self.assertRaises(DeviceError):
+            self.d.apply({"depthai.nope": 1})
+
+    def test_a_running_pipeline_is_rebuilt_with_the_new_values_and_a_stopped_one_is_not_started(self):
+        self.d.apply({"depthai.extended_disparity": True})
+        self.dai.Pipeline.assert_not_called()
+        self.d.start(["depth"])
+        stereo = self.dai.Pipeline.return_value.create.return_value.build.return_value
+        stereo.initialConfig.setExtendedDisparity.assert_called_with(True)
+        self.d.apply({"depthai.confidence_threshold": 10})
+        self.assertEqual(self.dai.Pipeline.call_count, 2)
+        stereo.initialConfig.setConfidenceThreshold.assert_called_with(10)
+
+
+class TestPipeline(unittest.TestCase):
+    def setUp(self):
+        self.dai = make_dai()
+        self.d = make_device(self.dai)
+        self.pipeline = self.dai.Pipeline.return_value
+        self.node = self.pipeline.create.return_value
+
+    def test_the_stereo_node_gets_the_preset_the_settings_and_the_alignment_target(self):
+        self.d.apply({"depthai.stereo_preset": "FACE", "depthai.subpixel": False, "depthai.median_filter": "KERNEL_7x7"})
+        self.d.start(["depth"])
+        build = self.node.build
+        self.assertEqual(build.call_args.kwargs["autoCreateCameras"], True)
+        self.assertEqual(build.call_args.kwargs["size"], self.d._mod.DEPTH_SIZE)
+        config = build.return_value.initialConfig
+        config.setSubpixel.assert_called_with(False)
+        config.setMedianFilter.assert_called_with("KERNEL_7x7")
+        config.setConfidenceThreshold.assert_called_with(55)
+        build.return_value.setDepthAlign.assert_called_with("CAM_A")
+
+    def test_no_colour_output_at_the_models_size_is_ever_asked_for_and_the_network_is_built_only_with_the_detections_stream(self):
+        self.d.start(["depth", "color"])
+        sizes = [c.args[0] for c in self.node.build.return_value.requestOutput.call_args_list]
+        self.assertEqual(sizes, [self.d._mod.COLOR_SIZE])
+        self.assertNotIn((512, 384), sizes)
+        self.assertEqual([c.args[0] for c in self.pipeline.create.call_args_list].count(self.dai.node.SpatialDetectionNetwork), 0)
+
+    def test_every_output_queue_is_small_and_never_blocks_the_device(self):
+        with mock.patch.object(self.d, "_load_model", return_value=object()):
+            self.d.start(["depth", "color", "detections"])
+        built = self.node.build.return_value
+        calls = (built.depth.createOutputQueue.call_args_list + built.out.createOutputQueue.call_args_list
+                 + built.requestOutput.return_value.createOutputQueue.call_args_list)
+        self.assertEqual(len(calls), 3)
+        for call in calls:
+            self.assertEqual(call.kwargs, {"maxSize": 4, "blocking": False})
+
+
+class TestDeclaredFromTheDevice(unittest.TestCase):
+    def caps(self, **kw):
+        return make_device(make_dai(), **kw).capabilities()
+
+    def test_what_the_driver_only_assumed_is_not_declared(self):
+        caps = self.caps()
+        for term in ("depth.method", "compute.encode", "filters.spatial", "filters.temporal", "filters.decimation", "depth.per_box", "calibration.write", "calibration.self",
+                     "record.native", "exposure.auto", "exposure.roi", "exposure.manual_us", "gain", "hdr", "align.depth_to_color", "depth.where", "compute.where"):
+            self.assertNotIn(term, caps, term)
+        validate_capabilities(caps, KINDS)
+
+    def test_the_emitter_the_colour_focus_and_the_streams_are_read_from_the_device(self):
+        caps = self.caps()
+        self.assertEqual((caps["emitter.present"], caps["color.focus"], caps["streams.color"], caps["streams.mono"]), (False, "auto", True, True))
+        pro = self.caps(ir=[("LM3644", 2, 0x63)], cameras=[camera("CAM_A", ["COLOR"], autofocus=False), camera("CAM_B", ["MONO"])])
+        self.assertEqual((pro["emitter.present"], pro["color.focus"]), (True, "fixed"))
+        none = self.caps(cameras=[camera("CAM_B", ["MONO"])])
+        self.assertEqual((none["streams.color"], none["streams.mono"]), (False, True))
+        self.assertNotIn("color.focus", none)  # no colour camera: nothing to say about its focus
+
+    def test_the_identity_link_baseline_imu_and_model_are_read_or_pinned(self):
+        from outpost_sensor.drivers import oak_models
+
+        caps = self.caps()
+        self.assertEqual((caps["identity.model"], caps["link.kind"], caps["depth.baseline_m"], caps["imu.present"]), ("OAK-D-LITE-AF", "usb3", 0.07473, False))
+        self.assertNotIn("imu.part", caps)
+        self.assertEqual((caps["model.sha256"], caps["model.name"], caps["compute.inference"]), (oak_models.DEFAULT.sha256, oak_models.DEFAULT.zoo_identifier, True))
+        self.assertNotIn("model.classes", caps)  # read from the archive only once it is loaded and hashed
+        self.assertNotIn("time.domain", caps)  # not checked, so not declared
+
+    def test_the_settings_back_these_capabilities_and_nothing_else_is_claimed(self):
+        caps = self.caps()
+        self.assertEqual((caps["depth.extended_range"], caps["depth.subpixel"], caps["depth.confidence"], caps["depth.preset"]), (True, True, True, "DEFAULT"))
+
+    def test_depth_per_box_is_declared_once_a_box_has_a_distance(self):
+        d = make_device(make_dai())
+        d._model_info = (["person"], (512, 384))
+        msg = lambda z: NS(detections=[NS(xmin=0.1, ymin=0.1, xmax=0.4, ymax=0.5, label=0, labelName="person", confidence=0.9, spatialCoordinates=NS(z=z))],
+                           getSequenceNum=lambda: 3, getTimestampDevice=lambda: __import__("datetime").timedelta(milliseconds=5))
+        d._detection_set(msg(0.0))
+        self.assertNotIn("depth.per_box", d.capabilities())
+        d._detection_set(msg(1500.0))
+        self.assertTrue(d.capabilities()["depth.per_box"])
+
+
+class TestSizesAndIntrinsics(unittest.TestCase):
+    def setUp(self):
+        self.dai = make_dai()
+        self.d = make_device(self.dai)
+
+    def test_depth_intrinsics_are_those_of_the_socket_depth_is_aligned_to_at_the_declared_size(self):
+        k = self.d.intrinsics("depth")
+        self.d._calibration.getCameraIntrinsics.assert_called_with("CAM_A", *self.d._mod.DEPTH_SIZE)
+        self.assertEqual((k.width, k.height, k.fx, k.cx), (*self.d._mod.DEPTH_SIZE, 500.0, 320.0))
+
+    def test_the_declared_streams_have_the_sizes_the_pipeline_asks_for(self):
+        modes = {m.name: m for m in self.d.streams()}
+        self.assertEqual((modes["depth"].width, modes["depth"].height), self.d._mod.DEPTH_SIZE)
+        self.assertEqual((modes["color"].width, modes["color"].height), self.d._mod.COLOR_SIZE)
+        self.assertEqual((modes["detections"].width, modes["detections"].height), self.d._mod.COLOR_SIZE)
+
+    def test_a_frame_of_another_size_than_declared_is_refused_with_both_sizes(self):
+        depth = self.d._mod.DEPTH_SIZE
+        frame = NS(getSequenceNum=lambda: 1, getTimestampDevice=lambda: __import__("datetime").timedelta(milliseconds=1), getFrame=lambda: np.zeros((384, 512), "<u2"))
+        queue = mock.MagicMock()
+        queue.tryGet.return_value = frame
+        self.d._queues = {"depth": queue}
+        with self.assertRaisesRegex(DeviceError, rf"512 x 384.*{depth[0]} x {depth[1]}"):
+            self.d.read(0.1)
+
+
+if __name__ == "__main__":
+    unittest.main()

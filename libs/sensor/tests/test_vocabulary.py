@@ -251,44 +251,15 @@ class TestRealDriversDeclare(unittest.TestCase):
             caps = d.capabilities()
             validate_capabilities(caps, ["depth_image", "image"])
             validate_settings(d.settings(), ["depth_image", "image"])
-            self.assertEqual((caps["depth.method"], caps["emitter.kind"], caps["link.kind"]), ("active_stereo", "dot_projector", "usb3"))
+            self.assertEqual((caps["emitter.present"], caps["link.kind"]), (True, "usb3"))
+            for assumed in ("depth.method", "emitter.kind", "emitter.wavelength_m", "depth.where", "firmware.updatable", "record.native", "compute.inference", "compute.encode",
+                            "depth.extended_range", "filters.spatial", "align.depth_to_color", "exposure.auto", "gain", "hdr"):
+                self.assertNotIn(assumed, caps, assumed)  # a fixed fact of the model is on its sensor page, not declared by the driver
             self.assertEqual(caps["identity.usb_pid"], "0B07")
             self.assertNotIn("time.domain", caps)  # not checked, so not declared
             self.assertNotIn("sync.hardware", caps)
             ident = d.identity()
             self.assertEqual((ident.usb_vid, ident.usb_pid), (None, "0B07"))
-
-    def test_oak(self):
-        dai = mock.MagicMock()
-        dai.__version__ = "3.13.0"
-        with mock.patch.dict(sys.modules, {"depthai": dai}):
-            from outpost_sensor.drivers import oak_device, oak_models
-
-            info = mock.MagicMock()
-            info.getDeviceId.return_value = "1944301011F7077E00"
-            info.name = "0.1.4"
-            d = oak_device.OakDevice(info)
-            d._device = mock.MagicMock()
-            d._device.getDeviceId.return_value = "1944301011F7077E00"
-            d._device.getOSVersion.return_value = ""
-            d._device.getUsbSpeed.return_value.name = "SUPER"
-            d._device.getConnectedIMU.return_value = "NONE"
-            d._calibration = mock.MagicMock()
-            d._calibration.getEepromData.return_value.productName = "OAK-D-LITE-AF"
-            d._calibration.getEepromData.return_value.boardName = "DM9095"
-            d._calibration.getEepromData.return_value.boardRev = "R3M2E5"
-            d._calibration.getBaselineDistance.return_value = 7.473
-            caps = d.capabilities()
-            validate_capabilities(caps, ["depth_image", "image", "detections"])
-            validate_settings(d.settings(), ["depth_image", "image", "detections"])
-            self.assertEqual((caps["depth.method"], caps["emitter.present"], caps["link.kind"]), ("passive_stereo", False, "usb3"))
-            self.assertEqual((caps["depth.baseline_m"], caps["imu.present"]), (0.07473, False))
-            self.assertNotIn("imu.part", caps)
-            self.assertNotIn("time.domain", caps)  # not checked, so not declared
-            self.assertEqual(caps["identity.model"], "OAK-D-LITE-AF")
-            self.assertEqual((caps["model.sha256"], caps["model.name"], caps["compute.where"]), (oak_models.DEFAULT.sha256, oak_models.DEFAULT.zoo_identifier, "device"))
-            self.assertNotIn("model.classes", caps)  # read from the archive only once it is loaded and hashed
-            self.assertEqual([m.name for m in d.streams()], ["depth", "color", "detections"])
 
 
 if __name__ == "__main__":

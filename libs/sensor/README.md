@@ -91,9 +91,9 @@ saying why, when the hash differs**; it never asks for "latest" and never tries 
 2. Fetch it a second time into another empty folder and `sha256sum` both. The two must agree; if they
    do not, stop: there is no stable archive to pin.
 3. Change `name`, `version`, `archive`, `size_bytes`, `sha256` and `source` of the `ModelPin`, and the
-   `COLOR_SIZE` in `oak_device.py` if the model's input size changed (the colour stream is the model's
-   input, so its boxes land on it). Read the classes and input size from the archive and put them in
-   CONTRACT.md's table.
+   `COLOR_SIZE` in `oak_device.py` if the model's input aspect changed (the colour stream has the
+   model input's aspect, so its boxes land on it with no crop). Read the classes and input size from
+   the archive and put them in CONTRACT.md's table.
 4. Update `test_the_pinned_model_as_pinned_on_2026_12_16` in `tests/test_detections.py` to the new
    values, in the same change, so a pin cannot move without the test saying so.
 5. A run against the camera follows: the stream starts, the boxes land on the objects, a box's

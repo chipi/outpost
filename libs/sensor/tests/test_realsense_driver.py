@@ -35,10 +35,15 @@ class Sensor:
 
 
 def device(sensor):
+    import outpost_sensor.drivers as package
+
     with mock.patch.dict(sys.modules, {"pyrealsense2": stub_sdk()}):
+        sys.modules.pop("outpost_sensor.drivers.realsense_device", None)
         module = importlib.import_module("outpost_sensor.drivers.realsense_device")
-        dev = SimpleNamespace(get_info=lambda field: "SER1", supports=lambda field: True, first_depth_sensor=lambda: sensor)
-        return module.RealSenseDevice(dev)
+    if hasattr(package, "realsense_device"):  # else a later test's `from outpost_sensor.drivers import realsense_device` gets this stub's module
+        delattr(package, "realsense_device")
+    dev = SimpleNamespace(get_info=lambda field: "SER1", supports=lambda field: True, first_depth_sensor=lambda: sensor)
+    return module.RealSenseDevice(dev)
 
 
 class TestLaserPower(unittest.TestCase):
