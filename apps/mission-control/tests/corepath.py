@@ -27,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 from common import check
+from runfile.scratch import SCRATCH_CANDIDATES, SCRATCH_ENV, SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES, _fstype, free_port, scratch_root  # noqa: F401 - moved to runfile.scratch (a pass shares it); the tests name them here
 
 REPO = Path(__file__).resolve().parents[3]
 FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck", "outpost_brick", "simhost", "labrunner", "mission_control")
@@ -39,12 +40,6 @@ ENDED = ("reached", "failed", "cancelled", "stopped", "timeout", "refused", "abo
 
 class Stop(Exception):
     """A stage cannot proceed: the session ends here, with the reason."""
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def call(method: str, url: str, body=None, timeout=15.0):
@@ -157,35 +152,6 @@ def stop_service(proc: subprocess.Popen, term_s: float = 30.0) -> None:
     except OSError:
         pass
 
-
-SCRATCH_ENV = "OUTPOST_SCRATCH"      # a folder for the stack's working folder, or "disk" for the TMPDIR (no tmpfs)
-SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES = 2 << 30, 20000     # a full test-core-path ROBOT=duck ENV=pollen run needs under 100 MB; the room is for the machine's other users of it
-SCRATCH_CANDIDATES = ("/dev/shm", f"/run/user/{os.getuid()}")
-
-
-def _fstype(path: str) -> str | None:
-    best = None
-    for line in Path("/proc/mounts").read_text().splitlines():
-        mount, kind = line.split()[1:3]
-        if (path == mount or path.startswith(mount.rstrip("/") + "/")) and (best is None or len(mount) > len(best[0])):
-            best = (mount, kind)
-    return best[1] if best else None
-
-
-def scratch_root(candidates: tuple = SCRATCH_CANDIDATES, fstype=_fstype, statvfs=os.statvfs, usable=lambda p: os.path.isdir(p) and os.access(p, os.W_OK)) -> Path | None:
-    """Where the stack's working folder goes: OUTPOST_SCRATCH if set (a folder; "disk" for none), else the first tmpfs with room, else None (the TMPDIR).
-    The W7 stall trace (2026-12-15): of three full test-core-path ROBOT=duck ENV=pollen runs with the folder on the machine's btrfs on dm-crypt one passed, two failed by guardrail
-    stalls with the machine's disk waiting; three on /dev/shm passed, no stall of a second."""
-    named = os.environ.get(SCRATCH_ENV)
-    if named:
-        return None if named == "disk" else Path(named)
-    for c in candidates:
-        if not usable(c) or fstype(c) != "tmpfs":
-            continue
-        v = statvfs(c)
-        if v.f_bavail * v.f_frsize >= SCRATCH_MIN_BYTES and v.f_favail >= SCRATCH_MIN_INODES:
-            return Path(c)
-    return None
 
 
 class Stack:
