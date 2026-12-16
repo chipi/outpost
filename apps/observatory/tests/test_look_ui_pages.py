@@ -213,7 +213,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
       history.replaceState(null, '', '/web/three/'); return out; })""")
     check("the brand link resolves in both deployments: Mission Control is '/' on its own port and '/control/' behind the Observatory; the Observatory is '/'",
           hrefs == ["/", "/control/", "/control/", "/", "/"], hrefs)
-    check("APPS is the contract's", res["apps"] == ["control:Mission Control:/control/", "observatory:Observatory:/"], res["apps"])
+    check("APPS is the contract's", res["apps"] == ["control:Mission Control:/control/", "observatory:Observatory:/", "workshop:Workshop:/workshop/"], res["apps"])
     guard = page.evaluate("""import('/lib/brand.js').then((m) => {
       const mk = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
       const run = (el, o) => { try { m.mountTopBar(el, o); return 'no error'; } catch (e) { return e.message; } };
