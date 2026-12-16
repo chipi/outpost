@@ -7,15 +7,7 @@ the mockup the same day; the plan, its timing and its phases accepted by the ope
 findings. Revised 2026-12-15 with the cameras' first day on the makers' viewers and the
 operator's four answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md):
 a viewer per unit, detection, one viewer shared with Mission Control and the Observatory, the link,
-drops and the device's own calibration).
-
-**Built (2026-12-16, main at `03c4711a`), in part:** FR1 to FR3 (the Inventory, Sensors by kind,
-two sensor pages, adding a unit by discovery; no agent drafts a page); FR10, the viewer, for the
-OAK-D Lite and the D435f, tested on a fake device (`libs/sensor`, `libs/web/viewer`,
-`apps/workshop`; V1 to V4, V5a, V6, V7 of [the build plan](../wip/WORKSHOP-BUILD-PLAN.md)), with
-the not-built parts listed under FR10.
-**Not built:** benches and sessions (FR4 to FR9 and FR11), proposals, fitting, the simulator
-adapters. **Nothing has run on a real camera**, and Lichtblick was never opened against a recording.
+drops and the device's own calibration). Built in part, 2026-12-16: see "Built" at the end.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -272,19 +264,6 @@ A page per unit to see it live with no bench, change it and learn from it (the o
   colour image, a confidence threshold, each box's distance where depth is aligned; recorded with
   the frames.
 
-**Not built in FR10 (2026-12-16):**
-
-- the driver's log, and the depth and colour fields of view drawn;
-- infrared images, and the channels `/infra1`, `/infra2`, `/points`, `/scan` and `/video`; the point
-  cloud is coloured by depth, not by the colour image;
-- named presets: a preset is a file named by the sha256 of its settings, with a note;
-- the RealSense's post-processing filters as settings (its driver declares the projector's two);
-- Record as a session in the run store, opened in the Observatory (V5b): a recording is an MCAP file
-  in the reader's recordings folder;
-- the installation file's `units` key (the Workshop takes `--units`), the SQLite index and the
-  Workshop's MCP server;
-- the viewer in Mission Control and in the Observatory.
-
 **One viewer, four places** ([ADR-0042](../adr/ADR-0042-one-sensor-viewer.md)). The viewer is a
 component of the shared web library, beside the 3D stage, and draws messages in the run format's
 shapes (Foxglove schemas). Each page connects it to a source: the Workshop's to the desk's sensor
@@ -367,3 +346,22 @@ ranking a model or a threshold. A detection setting (the model's checksum, the t
 - [Onboarding a sensor: the stages and the fourteen gaps](../wip/SENSOR-ONBOARDING.md)
 - [The profile's sensor kinds against ROS](../wip/SENSORS-VS-ROS.md)
 - [The architecture: who owns what](../architecture.md#who-owns-what-and-where-each-part-shows-itself)
+
+## Built
+
+As of 2026-12-16, in part. **Nothing has run on a real camera**, and Lichtblick was never opened
+against the reader or a recording.
+
+- **Built:** FR1 to FR3 (the Inventory, Sensors by kind, two sensor pages, adding a unit by
+  discovery; no agent drafts a page); FR10, the viewer, for the OAK-D Lite and the D435f, tested on
+  a fake device (`libs/sensor`, `libs/web/viewer`, `apps/workshop`; V1 to V4, V5a, V6, V7 of
+  [the build plan](../wip/WORKSHOP-BUILD-PLAN.md), with the review's fixes).
+- **Not built:** benches and sessions (FR4 to FR9 and FR11), proposals, fitting, the simulator
+  adapters.
+- **Not built in FR10:** the driver's log, and the depth and colour fields of view drawn; infrared
+  images and the channels `/infra1`, `/infra2`, `/points`, `/scan` and `/video`, and a point cloud
+  coloured by the colour image (it is coloured by depth); named presets (a preset is a file named by
+  the sha256 of its settings, with a note); Record as a session in the run store, opened in the
+  Observatory (V5b: a recording is an MCAP file in the reader's recordings folder); `runfile`'s
+  installation keys (the Workshop takes `--units` and its own `--installation` file), the SQLite
+  index and the Workshop's MCP server; the viewer in Mission Control and in the Observatory.
