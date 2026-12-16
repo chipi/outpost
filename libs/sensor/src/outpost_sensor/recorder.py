@@ -442,7 +442,7 @@ class Recorder:
         current = self._session.path.name if self._session is not None else None
         out = []
         for p in folder.iterdir():
-            if not (p.is_file() and NAME.fullmatch(p.name)):
+            if not (p.is_file() and not p.is_symlink() and NAME.fullmatch(p.name)):  # a link could name a file outside the folder
                 continue
             try:
                 size, mtime = p.stat().st_size, p.stat().st_mtime
@@ -479,7 +479,8 @@ class Recorder:
         if self._session is not None and self._session.path.name == name:
             raise Refused("recording_in_progress", f"{name} is being written")
         path = self.folder / name
-        if not path.is_file():
+        # the name cannot climb out, but a link in the folder can point anywhere: a recording is a regular file of this folder, never a link to one
+        if path.is_symlink() or not path.is_file() or path.resolve().parent != self.folder.resolve():
             raise Refused("no_such_recording", f"no recording {name!r} in {self.folder}")
         with open(path, "rb") as f:
             f.seek(0, 2)

@@ -354,6 +354,21 @@ class TestListAndRead(RecorderCase):
         self.assertEqual(c.call("record.read", name=path.name, offset=-1, length=1)["error"]["code"], -32602)
         self.assertEqual(c.call("record.read", name="absent.mcap", offset=0, length=1)["error"]["data"]["code"], "no_such_recording")
 
+    def test_a_symlink_in_the_folder_is_neither_read_nor_listed_whether_it_points_outside_or_inside(self):
+        c = self.controller(("depth",))
+        c.call("record.start", streams=["depth"])
+        time.sleep(0.4)
+        c.call("record.stop")
+        real = self.files()[0]
+        outside = self.tmp / "elsewhere.mcap"
+        outside.write_bytes(real.read_bytes())
+        (self.folder / "out.mcap").symlink_to(outside)
+        (self.folder / "in.mcap").symlink_to(real)
+        for name in ("out.mcap", "in.mcap"):
+            self.assertEqual(c.call("record.read", name=name, offset=0, length=1)["error"]["data"]["code"], "no_such_recording", name)
+        self.assertEqual({r["name"] for r in c.call("record.list")["result"]["recordings"]}, {real.name})
+        self.assertEqual(c.call("record.read", name=real.name, offset=0, length=1)["result"]["length"], 1)
+
     def test_a_recording_being_written_is_listed_and_not_readable(self):
         c = self.controller(("depth",))
         name = c.call("record.start", streams=["depth"])["result"]["name"]
