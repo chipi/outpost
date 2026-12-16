@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("the page: /control/ is Mission Control's /, its headers (type, ETag) kept", st == 200 and body == b"<html>mission control</html>"
           and h["content-type"].startswith("text/html") and h["etag"] == '"abc"' and SEEN[-1]["path"] == "/", (st, h))
     st, body, h = call(base, "GET", "/control")
-    check("/control with no slash goes to /control/ (the page's relative addresses need it)", st == 301 and h["location"] == "/control/", (st, h.get("location")))
+    check("/control with no slash goes to control/ (relative; the page's relative addresses need it)", st == 301 and h["location"] == "control/", (st, h.get("location")))
     st, body, _ = call(base, "GET", "/control/api/v1/echo?a=1&b=x%20y")
     check("a GET: the path after /control and the query go across as they are", st == 200 and SEEN[-1]["path"] == "/api/v1/echo?a=1&b=x%20y"
           and json.loads(body)["method"] == "GET", SEEN[-1]["path"])
