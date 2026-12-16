@@ -3,6 +3,7 @@
     uv run outpost-runner challenge 1 --runs 10                       # into $OBSERVATORY_DATA (the lab data folder)
     uv run outpost-runner challenge 8 --runs 3 --seed 5 --data /work/robotics-lab/data
     uv run outpost-runner challenge 22 --runs 3 --data /work/robotics-lab/data
+    uv run outpost-runner challenge 1 --runs 2 --tag pass:p1/duck-ch1        # each run carries goal_run.name pass:p1/duck-ch1/<seed> (RFC-0045)
 
 Each run: the seed's scene written (Observatory's scene in the data folder) and sent by content to the host service, which writes the simulator's
 world file and restarts the simulator on it (~40 s: `place {robot, scene}`; the first run brings the robot up with `up {robot, environment, scene,
@@ -62,10 +63,26 @@ def floats(n: int):
     return parse
 
 
+_last_goal_run = 0
+
+
+def run_fields(tag: str | None, seed: int) -> dict:
+    """The run record's own fields for a tagged run (RFC-0045 section 4.5): `goal_run {id, name}` as a goal of Mission Control has, named `TAG/<seed>`. The id is the record's
+    integer, unique on the machine (a nanosecond timestamp, never the same twice in this process). A run with no tag has none."""
+    global _last_goal_run
+    if tag is None:
+        return {}
+    _last_goal_run = max(time.time_ns(), _last_goal_run + 1)
+    return {"goal_run": {"id": _last_goal_run, "name": f"{tag}/{seed}"}}
+
+
+def add_tag_arg(ap) -> None:
+    ap.add_argument("--tag", help="a pass's tag (RFC-0045 section 4.5, `pass:<pass id>/<item>`): each run's record carries goal_run.name TAG/<seed>, so the runs of a pass are found together")
+
 def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out: Path, payload: list | None = None,
         start: tuple | None = None, goal: tuple | None = None, depth_impairment: int | None = None,
         local_controller: dict | None = None, recover_refusals: bool = False, nav_fixes: tuple = (),
-        clearance_m: float | None = None, gap_m: float | None = None) -> dict:
+        clearance_m: float | None = None, gap_m: float | None = None, tag: str | None = None) -> dict:
     """One challenge run, the navigator as a payload process (RFC-0021 §3): it gets the robot's sockets and nothing else;
     the runner reads the truth (its own sampler), evaluates, and writes the official run with the truth put in (runner.Remote,
     runfile.truthcopy). `start` and `goal`: a probe of one moment of a seed's run (challenges.build)."""
@@ -92,7 +109,8 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         evaluator = Evaluator(scene, contact_by="circle" if source and source.by == "circle" else "mujoco")
         nav = Remote(host, run_out, scene.id, name, data, key, truth_log, payload=payload, scene_file=sc, depth_impairment=depth_impairment,
                      local_controller=local_controller, recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m,
-                     extra=scene_map_args(sc, run_out, robots.variant(host)) if payload is None else [])      # a navigator named by --payload is on its own options
+                     extra=scene_map_args(sc, run_out, robots.variant(host)) if payload is None else [],      # a navigator named by --payload is on its own options
+                     run=run_fields(tag, seed))
         evaluator.on_alert = lambda a: nav.anomaly(a["values"]["truth_t"], a)
         evaluator.on_broken = breaker(nav)
         episodes = contact.Episodes(obstacles, source.by, nav.contact) if source is not None and source.by == "simulator" else None
@@ -265,6 +283,7 @@ def main() -> None:
     add_recover_arg(ap)
     add_nav_fix_arg(ap)
     add_clearance_arg(ap)
+    add_tag_arg(ap)
     robots.add_robot_arg(ap)
     args = ap.parse_args()
     robots.select(args.robot)
