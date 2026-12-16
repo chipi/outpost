@@ -535,12 +535,13 @@ def replay_checks(browser, url, control, recordings):
     check("the position moves at the pace of the recording", 0 < page.evaluate("window.viewer.player.position") < duration)
     page.wait_for_function("!window.viewer.player.playing && window.viewer.player.position >= window.viewer.player.duration - 1", timeout=20000)
     page.wait_for_function("document.querySelector('.vw-link').textContent === 'ended'")
-    c = page.evaluate("({ ...window.viewer.counters })")
+    # one evaluate for both, as in detection_checks: a draw queued before the end ran between two reads once (28 against 26, 2026-12-16)
+    c, calls = page.evaluate("[{ ...window.viewer.counters }, { ...window.__calls }]")
     check("played to the end, every message after the first 250 ms arrived once, and the opening gave the latest of each channel (latest wins may replace a drawn one, never drop a received one)",
           c["received"] == total, (c["received"], total))
-    check("images were drawn from both streams and nothing failed to decode", c["images"] >= 10 and c["decodeErrors"] == 0, c)
+    # from both streams, however many latest wins kept (the same machine dependence as the detections' count)
+    check("images were drawn from both streams and nothing failed to decode", c["depthUploads"] > 0 and c["colorUploads"] > 0 and c["decodeErrors"] == 0, c)
     check("the position slider is at the end and the readout says so", int(page.input_value(".vw-position")) >= int(duration) - 1 and f"{duration / 1000:.1f} / {duration / 1000:.1f} s" in page.inner_text(".vw-time"), page.inner_text(".vw-time"))
-    calls = page.evaluate("({ ...window.__calls })")
     check("the draw rules hold on a recording: one upload per image drawn, no fillRect", calls["putImageData"] == c["depthUploads"] + c["colorUploads"] and calls["fillRect"] == 0, (calls, c))
     check("the cloud's geometry was made once", c["cloudGeometries"] == 1, c)
 
@@ -667,10 +668,11 @@ def detection_checks(browser, url, control, recordings):
           page.inner_text(".vw-det-summary"))
     page.click('[data-action="play"]')
     page.wait_for_function("!window.viewer.player.playing && window.viewer.player.position >= window.viewer.player.duration - 1", timeout=20000)
-    c = page.evaluate("({ ...window.viewer.counters })")
+    # the counters and the canvas calls in one evaluate, as in replay_checks; and latest wins may replace boxes as it replaces images, so how many
+    # sets are drawn depends on the machine (7 under load once, 2026-12-16, against a "more than 10" this check had): each drawn set once is the rule
+    c, calls = page.evaluate("[{ ...window.viewer.counters }, { ...window.__calls }]")
     check("played to the end: every message arrived once (the annotations are received and not decoded), the boxes drawn once each, and nothing failed to decode",
-          c["received"] == total and c["detections"] > 10 and c["overlayDraws"] == c["detections"] and c["decodeErrors"] == 0, (c, total))
-    calls = page.evaluate("({ ...window.__calls })")
+          c["received"] == total and c["detections"] >= 1 and c["overlayDraws"] == c["detections"] and c["decodeErrors"] == 0, (c, total))
     check("a replay's draw rules hold: one upload per image, one stroke per box, no fillRect", calls["putImageData"] == c["colorUploads"] and calls["fillRect"] == 0 and calls["strokeRect"] == c["overlayBoxes"], (calls, c))
     page.evaluate("window.viewer.player.seek(0)")
     page.wait_for_function("window.viewer.player.position < 1")
