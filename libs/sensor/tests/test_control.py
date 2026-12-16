@@ -58,6 +58,20 @@ class TestControlSeam(ControlCase):
         self.assertIn(ref, logged)
         self.assertIn("secret /home/marko/state/path", logged)
 
+    def test_drivers_list_is_a_read_that_gives_the_readers_own_drivers_with_their_kinds_api_and_sdk_status(self):
+        c = self.client()
+        listed = c.call("drivers.list")["result"]
+        by = {d["name"]: d for d in listed}
+        self.assertEqual([d["name"] for d in listed], sorted(by))
+        self.assertEqual({"fake", "oak", "realsense"} - set(by), set())
+        fake = by["fake"]
+        self.assertEqual((fake["status"], fake["detail"], fake["api"], fake["hardware"]), ("ok", "", 1, False))
+        self.assertEqual(fake["kinds"], ["depth_image", "image", "detections"])
+        for d in listed:
+            self.assertEqual(set(d), {"name", "status", "detail", "api", "kinds", "hardware"})
+            self.assertIn(d["status"], ("ok", "sdk missing", "refused", "broken"))
+        self.assertNotIn("error", c.call("controller.acquire"))  # a read: it needed none of that
+
     def test_hello_gives_the_protocol_and_contract(self):
         r = self.client().call("hello")["result"]
         self.assertEqual((r["protocol"], r["contract"]), ("outpost-sensor", CONTRACT))

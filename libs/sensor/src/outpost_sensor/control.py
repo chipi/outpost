@@ -10,7 +10,7 @@ import threading
 import uuid
 from importlib.metadata import version
 
-from outpost_sensor import CONTRACT, PROTOCOL
+from outpost_sensor import CONTRACT, PROTOCOL, registry
 from outpost_sensor.device import DeviceError
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
@@ -185,6 +185,11 @@ class ControlServer:
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
         if method == "streams.list":
             return {"offered": [m.to_dict() for m in r.modes.values()], "active": r.active(), "refused": dict(r.refused), "fault": r.fault}
+        if method == "drivers.list":
+            # the drivers this reader's own environment registers, usable or not: what a page shows instead of guessing at the reader's installation
+            entries = sorted(registry.discover().values(), key=lambda e: e.name)
+            return [{"name": e.name, "status": e.status, "detail": e.detail, "api": e.driver.api if e.driver else None,
+                     "kinds": list(e.driver.kinds) if e.driver else [], "hardware": e.driver.hardware if e.driver else None} for e in entries]
         if method == "vocabulary.terms":
             # the meaning of every term a driver of these kinds may declare (the device's own kinds when none are named): what a page shows
             # beside a setting that names a term, read from the vocabulary and never written into a page
