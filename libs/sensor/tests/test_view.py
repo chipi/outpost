@@ -1,18 +1,22 @@
 """`outpost-sensor view`: the page and its assets, the control proxy, loopback only, no default port."""
 
+import base64
 import http.client
 import io
 import json
 import os
+import socketserver
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
 from contextlib import redirect_stderr
+from unittest import mock
 
 from helpers import Rpc, free_reader
 from outpost_sensor import cli
+from outpost_sensor import view as view_module
 from outpost_sensor.view import ViewServer
 
 
@@ -168,6 +172,105 @@ class ViewTest(unittest.TestCase):
         with redirect_stderr(err):
             self.assertEqual(cli.main(["view", "--port", "0", "--ws", "ws://10.1.1.1:9"]), 2)
         self.assertIn("loopback", err.getvalue())
+
+
+class SeamWithAFile(socketserver.ThreadingTCPServer):
+    """A control seam that only answers record.read, for a file of `size` bytes of x that may end sooner than it says (`really`)."""
+
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, size, really=None):
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(h):
+                for line in h.rfile:
+                    call = json.loads(line)
+                    p = call["params"]
+                    have = size if really is None else really
+                    data = b"x" * max(0, min(p["length"], have - p["offset"]))
+                    with self.lock:
+                        self.reads.append(p["offset"])
+                    reply = {"jsonrpc": "2.0", "id": call["id"], "result": {"name": p["name"], "size": size, "offset": p["offset"], "length": len(data),
+                                                                            "data": base64.b64encode(data).decode()}}
+                    h.wfile.write(json.dumps(reply).encode() + b"\n")
+
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.lock, self.reads = threading.Lock(), []
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def port(self):
+        return self.server_address[1]
+
+
+class TestViewHardening(unittest.TestCase):
+    NAME = "cam-20261216T101500Z.mcap"
+
+    def view(self, seam):
+        server = ViewServer("ws://127.0.0.1:9", f"127.0.0.1:{seam.port}", 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def seam(self, *a, **kw):
+        seam = SeamWithAFile(*a, **kw)
+        self.addCleanup(seam.server_close)
+        self.addCleanup(seam.shutdown)
+        return seam
+
+    def test_a_notification_is_refused_at_once_and_does_not_cost_the_proxy_its_connection(self):
+        reader, control = free_reader()
+        self.addCleanup(reader.close)
+        self.addCleanup(control.close)
+        server = ViewServer(f"ws://127.0.0.1:{reader.ws_port}", f"127.0.0.1:{control.port}", 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        t0 = time.monotonic()
+        status, _, _ = request(server, "POST", "/rpc", json.dumps({"jsonrpc": "2.0", "method": "hello"}))
+        self.assertEqual(status, 400)
+        self.assertLess(time.monotonic() - t0, 2.0, "the proxy waited for a reply a notification never gets")
+        status, _, body = request(server, "POST", "/rpc", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "hello"}))
+        self.assertEqual((status, json.loads(body)["result"]["protocol"]), (200, "outpost-sensor"))
+
+    def test_a_file_shorter_than_the_reader_said_ends_the_request_and_does_not_loop(self):
+        seam = self.seam(10_000, really=4_000)
+        server = self.view(seam)
+        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=3)
+        conn.request("GET", f"/recordings/{self.NAME}", headers={"Host": f"127.0.0.1:{server.port}"})
+        resp = conn.getresponse()
+        with self.assertRaises(http.client.IncompleteRead):
+            resp.read()
+        self.assertLess(len(seam.reads), 20)
+
+    def test_a_file_that_gives_nothing_at_all_is_a_502(self):
+        seam = self.seam(10_000, really=0)
+        status, _, _ = request(self.view(seam), "GET", f"/recordings/{self.NAME}")
+        self.assertEqual(status, 502)
+
+    def test_a_whole_file_request_is_streamed_a_piece_at_a_time_not_assembled(self):
+        size, piece = 256 << 20, 1 << 20
+        seam = self.seam(size)
+        with mock.patch.object(view_module, "MAX_READ", piece):
+            server = self.view(seam)
+            conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+            conn.request("GET", f"/recordings/{self.NAME}", headers={"Host": f"127.0.0.1:{server.port}"})
+            resp = conn.getresponse()
+            self.assertEqual((resp.status, int(resp.getheader("Content-Length"))), (200, size))
+            self.assertEqual(resp.read(1024), b"x" * 1024)  # and then the client stops reading
+            seen, deadline = -1, time.monotonic() + 5
+            while time.monotonic() < deadline:
+                time.sleep(0.2)
+                with seam.lock:
+                    now = len(seam.reads)
+                if now == seen:
+                    break
+                seen = now
+            with seam.lock:
+                asked = max(seam.reads)
+            conn.close()
+        self.assertLess(asked, size // 2, f"the server read as far as {asked} of {size} bytes for a client that read 1 KiB")
 
 
 if __name__ == "__main__":

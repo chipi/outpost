@@ -181,18 +181,36 @@ class _Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self._send(416, b"", "text/plain", {"Content-Range": f"bytes */{size}"})
             first, last = rng if rng else (0, size - 1)
-            body = b""
-            while size and first + len(body) <= last:
-                reply = self._piece(name, first + len(body), min(MAX_READ, last - first - len(body) + 1))
-                if "error" in reply:
-                    return self._send(502, b"the reader refused", "text/plain")
-                body += base64.b64decode(reply["result"]["data"])
+            pieces = self._pieces(name, first, last)
+            lead = next(pieces, b"")  # the first piece is read before the status line, so a reader that refuses is still a 502
         except (OSError, ValueError) as exc:
             return self._send(502, f"the control seam is unreachable: {exc}".encode(), "text/plain")
-        extra = {"Accept-Ranges": "bytes"}
+        self.send_response(206 if rng else 200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(max(0, last - first + 1)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Accept-Ranges", "bytes")
         if rng:
-            extra["Content-Range"] = f"bytes {first}-{last}/{size}"
-        self._send(206 if rng else 200, body, "application/octet-stream", extra)
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        self.end_headers()
+        try:  # a piece at a time: a whole recording is never held in memory
+            self.wfile.write(lead)
+            for piece in pieces:
+                self.wfile.write(piece)
+        except (OSError, ValueError):  # the Content-Length was promised and cannot be kept: the connection is the only way to say so
+            self.close_connection = True
+
+    def _pieces(self, name: str, first: int, last: int):
+        sent = 0
+        while first + sent <= last:
+            reply = self._piece(name, first + sent, min(MAX_READ, last - first - sent + 1))
+            if "error" in reply:
+                raise OSError("the reader refused")
+            data = base64.b64decode(reply["result"]["data"])
+            if not data:  # the file is shorter than the reader said: asking again would never end
+                raise OSError(f"the reader gave no bytes at offset {first + sent}")
+            sent += len(data)
+            yield data
 
     def _file(self, path: Path) -> None:
         if not path.is_file():
@@ -207,10 +225,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(404, b"not found", "text/plain")
         try:
             request = json.loads(raw)
-            if not isinstance(request, dict):
-                raise ValueError("not an object")
+            if not isinstance(request, dict) or "id" not in request:  # a notification has no reply: the proxy would wait for one until its timeout
+                raise ValueError("not a request object with an id")
         except ValueError:
-            return self._send(400, b'{"error": "a JSON-RPC request object is required"}', "application/json")
+            return self._send(400, b'{"error": "a JSON-RPC request object with an id is required"}', "application/json")
         if request.get("method") not in RPC_ALLOWED:
             reply = {"jsonrpc": "2.0", "id": request.get("id"), "error": {"code": -32601, "message": "this page may not call that method"}}
             return self._send(200, json.dumps(reply).encode(), "application/json")
