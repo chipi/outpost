@@ -36,7 +36,7 @@ with socket.socket() as s:
 BASE = f"http://127.0.0.1:{port}/api/v1"
 env = {**os.environ, "OUTPOST_INSTALLATION": str(path)}
 proc = subprocess.Popen([sys.executable, "-m", "mission_control.cli", "serve", "--robots", str(tmp / "robots"), "--state", str(tmp / "state"),
-                         "--host", "127.0.0.1", "--port", str(port)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                         "--bind", f"127.0.0.1:{port}"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
 def get(p, body=None):

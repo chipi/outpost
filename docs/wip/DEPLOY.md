@@ -84,7 +84,7 @@ prints it). The repository's files stay as they are for `make stack-up`.
 | Each robot's gate: the socket's folder when nothing else that is a socket lives there, else the socket alone, else nothing | The container reaches the robot only through the gate (RFC-0017). The sim's `~/.cache/duck-sim/` holds robotd's own socket: its gate needs a folder of its own, or a restart of Mission Control after the gate restarts. |
 | Each robot's registration folder, read only | The description and the meshes. |
 | The profile store `<state>/profiles`, read write, made if missing | Mission Control saves versions. |
-| Under the same UID | `MC_UID` and `MC_GID` are the deploying user's. |
+| Under the same UID | `MISSION_CONTROL_UID` and `MISSION_CONTROL_GID` are the deploying user's. |
 | No data folder, no index in Mission Control | It reads runs only through the Observatory's API (RFC-0024 question 5). |
 | Health checks on the configured ports | The images' own name 8070 and 8060. |
 
