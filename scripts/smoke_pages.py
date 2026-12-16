@@ -63,6 +63,9 @@ with sync_playwright() as p:
     page.on("requestfailed", lambda r: errors.append(f"failed: {r.url}") if "/events" not in r.url and "/live" not in r.url else None)
 
     def visit(name, url, ready, shot=None):
+        # the previous page's requests still in flight are aborted when it is left; leave it for a blank page first, so those
+        # aborts are not charged to this one (2026-12-16: the robot pages' polls failed the watch page's check)
+        page.goto("about:blank")
         errors.clear()
         try:
             page.goto(url)
