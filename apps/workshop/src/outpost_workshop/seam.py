@@ -4,6 +4,7 @@ object per line. The Workshop imports nothing of the repository's, so this speak
 `ReaderLink`: one connection per reader that holds the controller for the Workshop, taken when the first control call comes and given up
 by `controller.release` or when the Workshop stops (the reader then puts back every setting the Workshop changed)."""
 import base64
+import contextlib
 import ipaddress
 import json
 import re
@@ -109,45 +110,62 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
     return first, last
 
 
-def read_recording(address, name: str, header: str | None, timeout: float = 5.0):
-    """(size, range or None, bytes) of a recording of a reader, or of the byte range asked for, through the reader's `record.read`: the
-    Workshop never opens a reader's disk. Raises SeamError (the reader could not be asked), LookupError (no such recording, or it is being
-    written: the reader's words), RangeNotSatisfiable (the range cannot be satisfied)."""
+def open_recording(address, name: str, header: str | None, timeout: float = 5.0):
+    """(size, range or None, length, chunks) of a recording of a reader, or of the byte range asked for, through the reader's `record.read`: the
+    Workshop never opens a reader's disk. `chunks` yields the bytes a piece at a time over the connection this opened, and closes it when
+    done or dropped, so a whole recording is never held in memory; a reader that ends the file early or fails mid-way raises SeamError from it.
+    Raises SeamError (the reader could not be asked), LookupError (no such recording, or it is being written: the reader's words),
+    RangeNotSatisfiable (the range cannot be satisfied)."""
     if not RECORDING.fullmatch(name):
         raise LookupError(f"{name!r} is not the name of a recording")
+    where = f"{address[0]}:{address[1]}"
+    stack = contextlib.ExitStack()
+    n = 0
+
+    def piece(f, offset: int, length: int) -> dict:
+        nonlocal n
+        n += 1
+        f.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "record.read", "params": {"name": name, "offset": offset, "length": length}}).encode() + b"\n")
+        f.flush()
+        line = f.readline()
+        if not line:
+            raise SeamError("the reader closed the connection")
+        reply = json.loads(line)
+        if "error" in reply:
+            raise LookupError(reply["error"].get("message", "the reader refused"))
+        return reply["result"]
+
     try:
-        with socket.create_connection(address, timeout=timeout) as sock, sock.makefile("rwb") as f:
-            n = 0
-
-            def piece(offset: int, length: int) -> dict:
-                nonlocal n
-                n += 1
-                f.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "record.read", "params": {"name": name, "offset": offset, "length": length}}).encode() + b"\n")
-                f.flush()
-                line = f.readline()
-                if not line:
-                    raise SeamError("the reader closed the connection")
-                reply = json.loads(line)
-                if "error" in reply:
-                    raise LookupError(reply["error"].get("message", "the reader refused"))
-                return reply["result"]
-
-            size = piece(0, 0)["size"]
-            try:
-                rng = parse_range(header, size)
-            except ValueError:
-                raise RangeNotSatisfiable(size) from None
-            first, last = rng if rng else (0, size - 1)
-            body = bytearray()
-            while size and first + len(body) <= last:
-                got = piece(first + len(body), min(MAX_PIECE, last - first - len(body) + 1))
-                data = base64.b64decode(got["data"])
-                if not data:
-                    break
-                body += data
-            return size, rng, bytes(body)
+        sock = stack.enter_context(socket.create_connection(address, timeout=timeout))
+        f = stack.enter_context(sock.makefile("rwb"))
+        size = piece(f, 0, 0)["size"]
+        try:
+            rng = parse_range(header, size)
+        except ValueError:
+            raise RangeNotSatisfiable(size) from None
+        first, last = rng if rng else (0, size - 1)
     except (OSError, ValueError, KeyError) as e:
-        raise SeamError(f"{address[0]}:{address[1]}: {e}") from None
+        stack.close()
+        raise SeamError(f"{where}: {e}") from None
+    except BaseException:
+        stack.close()
+        raise
+
+    def chunks():
+        sent = 0
+        try:
+            while size and first + sent <= last:
+                data = base64.b64decode(piece(f, first + sent, min(MAX_PIECE, last - first - sent + 1))["data"])
+                if not data:  # the file is shorter than the reader said: asking again would never end
+                    raise SeamError(f"the reader gave no bytes at offset {first + sent}")
+                sent += len(data)
+                yield data
+        except (OSError, ValueError, LookupError) as e:
+            raise SeamError(f"{where}: {e}") from None
+        finally:
+            stack.close()
+
+    return size, rng, max(0, last - first + 1), chunks()
 
 
 def probe(name: str, address) -> dict:

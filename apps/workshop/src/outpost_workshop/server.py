@@ -56,6 +56,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _stream(self, status: int, length: int, chunks, ctype: str, extra: dict | None = None) -> None:
+        """A body of `length` bytes written as its pieces arrive. A reader that fails after the status line cannot be reported in it: the
+        connection is closed short of the length, which a client sees as an incomplete read and never as a whole file."""
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(length))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Workshop-Contract", str(api.CONTRACT))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            for piece in chunks:
+                self.wfile.write(piece)
+        except (OSError, seam.SeamError) as e:
+            log.warning("a recording stopped short of its length on %s: %s", self.path, e)
+            self.close_connection = True
+        finally:
+            chunks.close()
+
     def _json(self, status: int, value) -> None:
         self._send(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
@@ -111,8 +131,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(status, value)
             if segs[:2] == ["api", "v1"]:
                 if len(segs) == 6 and segs[2] == "readers" and segs[4] == "recordings":
-                    status, headers, body = self.server.workshop.recording(segs[3], segs[5], self.headers.get("Range"))
-                    return self._send(status, body, "application/octet-stream" if body else "text/plain", headers)
+                    status, headers, length, chunks = self.server.workshop.recording(segs[3], segs[5], self.headers.get("Range"))
+                    return self._stream(status, length, chunks, "application/octet-stream" if length else "text/plain", headers)
                 return self._json(200, self._api(segs[2:], {k: v[-1] for k, v in parse_qs(url.query).items()}))
             self._page(segs)
         except api.ApiError as e:

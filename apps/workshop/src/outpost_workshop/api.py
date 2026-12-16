@@ -180,14 +180,16 @@ class Workshop:
             raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
         return {"jsonrpc": "2.0", "id": request.get("id"), **{k: v for k, v in reply.items() if k in ("result", "error")}}
 
-    def recording(self, name: str, file: str, range_header: str | None) -> tuple[int, dict, bytes]:
-        """(status, headers, body) of a reader's recording, or of the byte range asked for: the viewer's file source reads it by ranges. The
-        bytes come through the reader's `record.read`, so the Workshop never opens a reader's disk and a page can write nothing here."""
+    def recording(self, name: str, file: str, range_header: str | None) -> tuple[int, dict, int, object]:
+        """(status, headers, length, chunks) of a reader's recording, or of the byte range asked for: the viewer's file source reads it by ranges.
+        The bytes come through the reader's `record.read`, a piece at a time, so the Workshop never opens a reader's disk, never holds a whole
+        recording, and a page can write nothing here."""
         self._link(name)
         try:
-            size, rng, body = seam.read_recording(self.readers[name], file, range_header)
+            size, rng, length, chunks = seam.open_recording(self.readers[name], file, range_header)
+            lead = next(chunks, b"")  # the first piece is read before the status line, so a reader that fails is still a 502
         except seam.RangeNotSatisfiable as e:
-            return 416, {"Content-Range": f"bytes */{e.size}"}, b""
+            return 416, {"Content-Range": f"bytes */{e.size}"}, 0, (b for b in ())
         except LookupError as e:
             raise ApiError(404, "not_found", f"{file}: {e}") from None
         except seam.SeamError as e:
@@ -195,7 +197,15 @@ class Workshop:
         headers = {"Accept-Ranges": "bytes"}
         if rng:
             headers["Content-Range"] = f"bytes {rng[0]}-{rng[1]}/{size}"
-        return (206 if rng else 200), headers, body
+
+        def body():
+            try:
+                yield lead
+                yield from chunks
+            finally:
+                chunks.close()  # the reader's connection, when the client goes away mid-way too
+
+        return (206 if rng else 200), headers, length, body()
 
     def _calibration_hash(self, name: str) -> str | None:
         try:

@@ -3,8 +3,10 @@ record.list as reads (record.read it does not pass: the Workshop's own route use
 serves a reader's recording by byte range, built from the reader's `record.read`: the Workshop never opens a reader's disk. A fake reader on
 the control seam holds the bytes. Standard library only."""
 import base64
+import http.client
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -114,6 +116,42 @@ class Recordings(Desk):
         status, _, body = get(self.base, self.url(), {"Range": "bytes=100-9999"})
         self.assertEqual((status, body), (206, BLOB[100:10000]))
         self.assertEqual(self.fake.reads, [(0, 0), (100, 4096), (4196, 4096), (8292, 1708)])
+
+    def request(self, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", self.url(), headers={"Host": f"127.0.0.1:{self.server.port}", **(headers or {})})
+        return conn.getresponse()
+
+    def test_a_whole_file_request_is_streamed_a_piece_at_a_time_not_assembled(self):
+        size = 64 << 20
+        self.fake.files[NAME] = b"x" * size
+        seam.MAX_PIECE, old = 1 << 20, seam.MAX_PIECE
+        self.addCleanup(lambda: setattr(seam, "MAX_PIECE", old))
+        resp = self.request()
+        self.assertEqual((resp.status, int(resp.getheader("Content-Length"))), (200, size))
+        self.assertEqual(resp.read(1024), b"x" * 1024)  # and then the client stops reading
+        seen, deadline = -1, time.monotonic() + 5
+        while time.monotonic() < deadline:
+            time.sleep(0.2)
+            with self.fake.lock:
+                now = len(self.fake.reads)
+            if now == seen:
+                break
+            seen = now
+        with self.fake.lock:
+            asked = max(offset for offset, _ in self.fake.reads)
+        self.assertLess(asked, size // 2, f"the Workshop read as far as {asked} of {size} bytes for a client that read 1 KiB")
+
+    def test_a_file_that_ends_before_the_reader_said_it_would_aborts_the_response_rather_than_sending_a_short_one_as_whole(self):
+        class Liar(bytes):
+            def __len__(self):
+                return 10_000
+
+        self.fake.files[NAME] = Liar(b"x" * 4000)
+        resp = self.request()
+        with self.assertRaises(http.client.IncompleteRead):
+            resp.read()
 
     def test_nothing_is_written_and_only_gets_reach_it(self):
         for method in ("POST", "PUT", "DELETE"):
