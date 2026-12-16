@@ -79,9 +79,13 @@ channel), published about every 0.5 s while any stream runs:
 
 ## Drivers: how a camera family is accepted
 
-A driver is a package that registers a `Driver` class under the entry-point group
-`outpost_sensor.drivers` in its own `pyproject.toml`; installing it into the reader's environment is
-all it takes (`outpost_sensor`'s own `fake`, `oak` and `realsense` register the same way):
+In-process drivers are this repository's own only. A driver is a `Driver` class that the
+`outpost-sensor` distribution registers under the entry-point group `outpost_sensor.drivers` in
+`pyproject.toml` (`fake`, `oak` and `realsense` do). The registry loads an entry point only if its
+distribution is `outpost-sensor` (`registry.OWN_DISTRIBUTIONS`); any other is listed as `refused`
+and is never imported or called, because an installed package would run inside the reader next to
+the device and its token, where `check_boundaries.py` cannot see it. `serve --device NAME` loads only
+NAME. A driver from outside the repository is an out-of-process driver (below).
 
 ```toml
 [project.entry-points."outpost_sensor.drivers"]
@@ -99,8 +103,9 @@ mycam = "my_package.driver:MyCamDriver"
   returning a `Frame(stream, sequence, device_ns, data, encoding)` or `None`. `sequence` is the device's
   own frame number (gaps are drops); `data` is height x width (`16UC1`, uint16) or
   height x width x 3 (`rgb8`, uint8).
-- **The kit**: `outpost_sensor.conformance`. A new driver family is accepted when its tests subclass
-  `DriverConformance` (or call `check_device`) and pass against a device or a fake of it:
+- **The kit**: `outpost_sensor.conformance`. A new in-process driver family is accepted when its
+  tests subclass `DriverConformance` (or call `check_device`) and pass against a device or a fake
+  of it:
 
   ```python
   from outpost_sensor import conformance
@@ -120,3 +125,18 @@ mycam = "my_package.driver:MyCamDriver"
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
 3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;
 they are not covered by the kit in CI.
+
+## Out-of-process drivers
+
+A driver from outside the repository is a separate program, not a package the reader loads. It owns
+its device itself and speaks the same two faces the reader does:
+
+- the control seam above, contract 1 (`hello` answering `{protocol: "outpost-sensor", contract: 1}`,
+  the read methods, the controller rule, `streams.start` and `streams.stop`, `stats.region`), on
+  `127.0.0.1` with a required port;
+- the Foxglove channels as listed above (`/<name>/<stream>`, `/<name>/calibration`, `/<name>/stats`
+  with the `outpost.SensorStats` schema), on `127.0.0.1`.
+
+The Workshop treats it like a reader. Its conformance kit is wire-level (a program that connects to
+the two ports and checks them); it is to come (RFC-0046 BYO-5) and is not built. Until then the
+in-process kit above checks only repository drivers.
