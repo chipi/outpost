@@ -76,7 +76,7 @@ def rpc_lines(path, requests, want, seconds=10.0):
 
 
 state, gate, truth_port = tmp / "st", free_port(), free_port()
-RAW = {"host": 1, "kind": "mujoco", "robot": "ev3-t", "state": str(state), "gate_program": "ev3-gate", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(PROJECT),
+RAW = {"host": 1, "kind": "mujoco", "robot": "ev3-base", "state": str(state), "gate_program": "ev3-gate", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(PROJECT),
        "scene": str(REPO / "scenes" / "apartment" / "scene.json"), "start": [0, 2.3, math.pi / 2]}
 plain = outpost_host.parse(RAW, tmp / "plain.json")
 check("a host with no connector block has no robot or depth socket, as before, and no gate socket either",

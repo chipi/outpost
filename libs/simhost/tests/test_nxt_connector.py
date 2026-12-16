@@ -79,7 +79,7 @@ def rpc_lines(path, requests, want, seconds=10.0):
 def run(kind: str) -> None:
     state = tmp / kind[:6]
     web, gate = free_port(), free_port()
-    h = outpost_host.parse({"host": 1, "kind": kind, "robot": "nxt-t", "state": str(state), "gate_program": "nxt-web",
+    h = outpost_host.parse({"host": 1, "kind": kind, "robot": "nxt-shooterbot", "state": str(state), "gate_program": "nxt-web",
                        "gate": f"127.0.0.1:{gate}", "truth_port": web, "project": str(PROJECT),
                        "scene": str(REPO / "scenes" / "apartment" / "scene.json"), "start": [0, 2.3, math.pi / 2],
                        "connector": {"sprocket_diameter_m": D, "track_width_m": 0.1599}}, tmp / f"{kind}.json")
