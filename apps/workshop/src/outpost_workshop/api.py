@@ -90,11 +90,12 @@ def where_of(v):
 
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
-                 recordings_ports: dict | None = None):
+                 recordings_ports: dict | None = None, recordings_folder: str | None = None):
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
         self.state = Path(state) if state is not None else None  # presets only; the units file is --units
         self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from the installation file (--installation)
         self.recordings_ports = dict(recordings_ports or {})  # the readers' own recordings servers: a page opens them, the Workshop forwards nothing
+        self.recordings_folder = recordings_folder  # the machine's one recordings folder (RFC-0042 section 3.5); each reader's --recordings must be it
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self._write_lock = threading.Lock()
 
@@ -218,6 +219,20 @@ class Workshop:
         port = self.recordings_ports.get(name)
         return f"http://{self.readers[name][0]}:{port}/" if port else None
 
+    def _recordings_check(self, name: str) -> dict:
+        """The Workshop's recordings folder against the reader's own (`record.status`, a read): the Workshop starts no reader, so it cannot pass the folder on
+        and says when they differ. Unset here, nothing is checked."""
+        mine = self.recordings_folder
+        if mine is None:
+            return {"configured": None, "reader": None, "warning": None}
+        try:
+            theirs = (seam.ask(self.readers[name], ("record.status",))["record.status"] or {}).get("folder")
+        except seam.SeamError as e:
+            return {"configured": mine, "reader": None, "warning": f"the reader's recordings folder could not be read to check it against {mine}: {e}"}
+        same = isinstance(theirs, str) and Path(theirs).expanduser().resolve() == Path(mine).expanduser().resolve()
+        return {"configured": mine, "reader": theirs, "warning": None if same else f"this reader records to {theirs}, not to {mine}, the recordings folder the Workshop is configured with: "
+                                                                                    f"start it with --recordings {mine}"}
+
     def live(self, label: str) -> dict:
         """The reader that has this unit, matched by serial, with the stale check of the unit against that device; or why no reader has it.
         A stale unit is still live: the check never blocks the view."""
@@ -233,7 +248,7 @@ class Workshop:
                 if serial and ident.get("serial") == serial:
                     sha = self._calibration_hash(p["name"])
                     return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"api/v1/readers/{p['name']}/rpc",
-                                                       "recordings": self._recordings_url(p["name"]), "device": d},
+                                                       "recordings": self._recordings_url(p["name"]), "recordings_folder": self._recordings_check(p["name"]), "device": d},
                             "why": None, "stale": stale_check(record, ident, sha)}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
         if not serial:

@@ -172,16 +172,17 @@ class InstallationFile(unittest.TestCase):
         return seam.load_installation(path)
 
     def test_a_reader_carries_the_control_the_browser_and_the_recordings_port(self):
-        readers, ws, rec = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}}, "units": "elsewhere"})
+        readers, ws, rec, folder = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}}, "units": "elsewhere",
+                                              "recordings": "/Volumes/Sensors/recordings"})
         self.assertEqual(readers, {"a": ("127.0.0.1", 5), "b-1": ("localhost", 7)})
-        self.assertEqual((ws, rec), ({"a": 6}, {"a": 8}))
-        self.assertEqual(self.load({}), ({}, {}, {}))
+        self.assertEqual((ws, rec, folder), ({"a": 6}, {"a": 8}, "/Volumes/Sensors/recordings"))
+        self.assertEqual(self.load({}), ({}, {}, {}, None))
 
     def test_a_bad_file_is_refused_with_its_reason(self):
         for bad, why in (({"readers": {"A": {"control": 5}}}, "lower-case"), ({"readers": {"a": {"control": 0}}}, "`control`"), ({"readers": {"a": {"control": 5, "ws": 70000}}}, "`ws`"),
                          ({"readers": {"a": {"control": 5, "recordings": "8"}}}, "`recordings`"), ({"readers": {"a": {"control": 5, "port": 9}}}, "wants an object"),
                          ({"readers": {"a": {"ws": 6}}}, "wants an object"), ({"readers": {"a": {"host": "10.0.0.1", "control": 5}}}, "loopback"), ({"readers": []}, "readers"),
-                         ("not json", "--installation")):
+                         ({"recordings": ""}, "recordings folder"), ({"recordings": 5}, "recordings folder"), ("not json", "--installation")):
             with self.subTest(bad), self.assertRaisesRegex(ValueError, why):
                 self.load(bad)
 

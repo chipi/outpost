@@ -41,12 +41,14 @@ def _port(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
 
 
-def load_installation(path) -> tuple[dict, dict, dict]:
-    """(readers, ws_ports, recordings_ports) of an installation-style file: JSON `{"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}}}`
+def load_installation(path) -> tuple[dict, dict, dict, str | None]:
+    """(readers, ws_ports, recordings_ports, recordings folder) of an installation-style file: JSON `{"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}}}`
     (ADR-0042 decision 3: the Workshop's installation names the readers' addresses; the repository's own installation file is `runfile`'s, which this
     app imports nothing of, so this is the same shape for the same key, read here). `control` is the reader's control seam, which the Workshop asks and
     controls; `ws` its browser face (Foxglove) and `recordings` its own recordings server, which the page opens itself (decision 5: no app forwards a
-    stream). A name twice, a port out of range, an unknown key or a host that is not loopback is refused. Other top-level keys are left alone."""
+    stream). `recordings` beside `readers` is the machine's one recordings folder (RFC-0042 section 3.5): the Workshop does not start readers, so each reader's own
+    `--recordings` must be the same folder, and the Workshop checks it (api.py). A name twice, a port out of range, an unknown key or a host that is not
+    loopback is refused. Other top-level keys are left alone."""
     try:
         with open(path) as f:
             doc = json.load(f)
@@ -55,6 +57,9 @@ def load_installation(path) -> tuple[dict, dict, dict]:
     readers = doc.get("readers", {}) if isinstance(doc, dict) else None
     if not isinstance(readers, dict):
         raise ValueError(f"--installation {path}: wants an object with a \"readers\" object of NAME: {{host?, control, ws?, recordings?}}")
+    folder = doc.get("recordings")
+    if folder is not None and not (isinstance(folder, str) and folder):
+        raise ValueError(f"--installation {path}: `recordings` is the recordings folder, a path, got {folder!r}")
     out, ws, rec = {}, {}, {}
     for name, entry in readers.items():
         where = f"--installation {path}: reader {name!r}"
@@ -70,7 +75,7 @@ def load_installation(path) -> tuple[dict, dict, dict]:
             ws[name] = entry["ws"]
         if "recordings" in entry:
             rec[name] = entry["recordings"]
-    return out, ws, rec
+    return out, ws, rec, folder
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:

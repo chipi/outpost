@@ -89,10 +89,10 @@ def open_page(browser, url, scheme="dark", width=1100, route=None):
     return ctx, page, problems
 
 
-def installation(name, path, seen):
+def installation(name, path, seen, folder):
     """The installation file that names a reader the test started, from the lines it printed."""
     port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
-    path.write_text(json.dumps({"readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}}))
+    path.write_text(json.dumps({"readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}, "recordings": str(folder)}))
     return str(path)
 
 
@@ -116,7 +116,7 @@ def main():
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
                            "--sensors", str(sensors), "--state", str(scratch / "state"),
-                           "--installation", installation("fake", scratch / "installation.json", seen)], ["workshop: "])
+                           "--installation", installation("fake", scratch / "installation.json", seen, scratch / "recordings")], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         print("workshop", base, "reader", control)
@@ -399,6 +399,7 @@ def record_checks(page, base, recordings, state, recordings_url):
     page.on("request", lambda r: (".mcap" in r.url or "/recordings" in r.url) and ranges.append((r.method, r.headers.get("range"), r.url)))
     state_before = sorted(p.name for p in state.rglob("*") if p.is_file())
 
+    check("the reader records to the folder the Workshop is configured with, so no warning is drawn", page.locator("#recordings-folder-warning").count() == 0)
     check("Recordings starts empty and says where the reader writes", "No recordings in" in page.inner_text("#recordings") and str(recordings) in page.inner_text("#recordings"), page.inner_text("#recordings"))
     check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
           and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))
@@ -524,7 +525,7 @@ def no_inference_checks(browser, scratch):
         reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"), "--sensors", str(scratch / "sensors"),
-                           "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen)], ["workshop: "])
+                           "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen, recordings)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         ctx, page, problems = open_page(browser, base + "/units/FAKE-1")

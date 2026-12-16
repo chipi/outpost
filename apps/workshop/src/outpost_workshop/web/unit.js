@@ -406,8 +406,9 @@ async function liveView(card, reader, unit) {
   async function drawRecordings() {
     let r;
     try { r = await rpc('record.list'); } catch (e) { return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
-    if (!r.recordings.length) return put(recordingsBox, h('p', { class: 'muted', id: 'no-recordings' }, `No recordings in ${r.folder}.`));
-    put(recordingsBox, h('p', { class: 'muted' }, `In ${r.folder}, on the reader's machine.`), table(['Name', 'Kind', 'Created', 'Length', 'Streams', 'Size', 'Note', ''],
+    const folderWarning = reader.recordings_folder && reader.recordings_folder.warning ? h('p', { class: 'error', id: 'recordings-folder-warning' }, reader.recordings_folder.warning) : null;
+    if (!r.recordings.length) return put(recordingsBox, folderWarning, h('p', { class: 'muted', id: 'no-recordings' }, `No recordings in ${r.folder}.`));
+    put(recordingsBox, folderWarning, h('p', { class: 'muted' }, `In ${r.folder}, on the reader's machine.`), table(['Name', 'Kind', 'Created', 'Length', 'Streams', 'Size', 'Note', ''],
       r.recordings.map((x) => {
         const go = h('button', { class: 'ui-btn', type: 'button', 'data-replay': x.name }, 'Replay');
         go.addEventListener('click', () => replay(x.name));
