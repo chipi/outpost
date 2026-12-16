@@ -71,6 +71,8 @@ MODULES = {
     "duck.plugins": "duck_nav",
     "duck.profile": "duck_nav",
     "duck.robot": "duck_nav",
+    "outpost_sensor": "outpost_sensor",
+    "outpost_workshop": "outpost_workshop",
 }
 
 # who may import whom, in a project's source: libraries import only libraries, apps never import apps, robots never apps;
@@ -98,6 +100,10 @@ ALLOWED = {
     # the LEGO robots' MuJoCo world (ADR-0041 decision 2): the scene reader and nothing else; both simulator wrappers import it
     "outpost_mujoco": {"runfile"},
     "duck_nav": {"runfile", "robotgate", "worldmodel", "navcore"},
+    # the sensor reader (ADR-0042) and the Workshop: built in parallel with B2, D and E as new code that imports nothing of the
+    # repository's (the operator, 2026-12-16); at integration the reader gains runfile and robotgate, with runfile's truth modules forbidden
+    "outpost_sensor": set(),
+    "outpost_workshop": set(),
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 
