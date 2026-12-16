@@ -132,6 +132,7 @@ nav:
     - "RFC-0043 — Sensor profiles and units": rfc/RFC-0043-sensor-profiles-and-units.md
     - "RFC-0044 — The simulator and the real robot": rfc/RFC-0044-simulator-and-real-values.md
     - "RFC-0045 — Datasets, arms and passes": rfc/RFC-0045-datasets-arms-and-passes.md
+    - "RFC-0046 — Bring your own sensor": rfc/RFC-0046-bring-your-own-sensor.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md

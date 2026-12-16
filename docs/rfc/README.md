@@ -140,5 +140,7 @@ the work was in use.
   (Draft, 2026-12-11)
 - [RFC-0045 — Datasets, arms and passes: the same test runs before and after a
   change](RFC-0045-datasets-arms-and-passes.md) (Accepted, 2026-12-11)
+- [RFC-0046 — Bring your own sensor: kinds in the core, drivers as plug-ins, models as
+  data](RFC-0046-bring-your-own-sensor.md) (Proposed, 2026-12-16)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

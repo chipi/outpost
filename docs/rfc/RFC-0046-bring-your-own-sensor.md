@@ -1,0 +1,198 @@
+# RFC-0046: Bring your own sensor: kinds in the core, drivers as plug-ins, models as data
+
+**Status:** Proposed, 2026-12-16. Asked by the operator: "anyone should be able to add any sensor
+of a type we support … think of it as bring your own sensor to the Workshop, without the need to
+rebuild the solution to support new ones." Choices marked "(the operator)" were decided in that
+conversation, including the rule of section 3.3 after the advisor's review the same day. The
+registry and the conformance kit of section 3.3 are built on the branch `workshop-mvp` (V2), not
+merged.
+**Date:** 2026-12-16
+**Builds on:** [PRD-007](../prd/PRD-007-workshop.md) (FR2, FR3), [RFC-0042](RFC-0042-the-workshop.md)
+(sections 3.5, 3.6), [RFC-0043](RFC-0043-sensor-profiles-and-units.md) (the sensor page, units),
+[ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) (the sensor reader and its two protocols),
+[ADR-0001](../adr/ADR-0001-ros-aligned-foxglove.md) and
+[ADR-0020](../adr/ADR-0020-robots-behind-our-own-interfaces.md) (ROS shapes; nothing of ours
+depends on ROS), [RFC-0033](RFC-0033-seams-and-standards.md) (seams).
+**Amends:** RFC-0043 section 3.2 (a page names its driver and how it is recognised) and PRD-007 (the
+catalog is open; a non-goal narrowed).
+
+## 1. Motivation
+
+The Workshop was designed around the sensors on the operator's desk on 2026-12-09, sixteen of them.
+The operator's rule since: "the ones I have are just the ones I have"; sensors come and go, and a
+person who is not us should be able to bring a sensor and make it work. Today supporting a sensor
+means code in the repository. It should mean code only when the sensor is a new kind of thing.
+
+## 2. What there is
+
+- **Kinds, in three copies:** `runfile.profile.SENSOR_KINDS` (ten: `tof8x8`, `camera`, `range`,
+  `colour`, `gyro`, `imu`, `odometry`, `scan2d`, `image`, `depth_image`); the Workshop's copy of
+  the same ten (`outpost_workshop.sensorpage`, checked against runfile's as text); and the reader's
+  `KINDS` (`outpost_sensor.device`: `depth_image` and `image`, the two its browser face can
+  publish). No `touch`, no `detections`.
+- **Models (V1, `workshop-mvp`):** `sensors/<id>/sensor.json`, an open folder scanned by
+  `catalog()`; pages for `oak` and `d435`; every fact with a source and a verbatim quote, and a
+  `locator` where a quote is a table row.
+- **Drivers (V2, `workshop-mvp`):** `outpost_sensor`, drivers registered through the entry-point
+  group `outpost_sensor.drivers`, `DRIVER_API = 1`, `outpost-sensor drivers`, a conformance kit for
+  a Python driver (`outpost_sensor.conformance`), `libs/sensor/CONTRACT.md`.
+- **The robots' plug-ins:** a profile names its plug-ins by `name@version` (its `layers`); the
+  generic ones live in `navcore.plugins` (`PLUGINS`), a robot's own in its package, resolved own
+  first. No entry-point group exists yet; this RFC introduces that pattern for sensors.
+
+## 3. Proposal
+
+### 3.1 Three layers, and the unit
+
+| Layer | What it is | Who adds one | Rebuild? |
+| --- | --- | --- | --- |
+| **Kind** | the type of data: its message shape, viewer panel, simulator adapter, standard benches, kind conformance test | the lab, decided by the operator in an accepted RFC or ADR | yes, the only case |
+| **Driver** | how a family of devices is read: identity, link, calibration, streams, settings | the repository (in-process) or anyone (a separate program), accepted by its conformance kit | no |
+| **Model** | a sensor page: facts with sources, documents, kinds provided, its driver, how it is recognised | anyone, as data, reviewed like code | no |
+| **Unit** | one physical sensor: label, serial, where, history, factory calibration | the operator, in the Workshop | no |
+
+A sensor is **supported** when its kinds are in the core and a read path for it exists: an
+installed driver, or, for the LEGO sensors, the gate and the connector (ADR-0042 decision 2).
+
+### 3.2 Kinds
+
+The core set is `SENSOR_KINDS` plus two, decided when this RFC is accepted:
+
+- **`touch`:** a pressed state and its changes. Read today only through the gate and the connector
+  (the LEGO touch sensors); a row is added to SENSORS-VS-ROS (ROS has no touch message; the
+  nearest are `std_msgs/Bool` and `sensor_msgs/Joy`'s buttons, not verified).
+- **`detections`:** boxes, classes and confidences in an image's frame. Its own schema (class,
+  confidence, box, and per stream the model's sha256 and the threshold, AGENTS.md rule 7), with
+  `foxglove.ImageAnnotations` as the viewer's drawing of it. The kind's conformance test refuses a
+  detections stream that does not name its model by checksum. It is the recorded and viewed stream;
+  `camera.detect` (seam 7) stays the navigator's face; the `camera` kind stays the duck's stand-in.
+
+Each kind carries in its definition what makes it work everywhere: its message shape and channel
+names (ADR-0042 decision 8), its viewer panel, its simulator adapter (RFC-0042 section 3.6), its
+standard benches (RFC-0042 section 3.5), its conformance test, and its maturity (viewable live,
+recorded, simulated, benchable). At integration the kinds live in one place, `runfile`, and the
+two copies become imports. Until then the Workshop's copy may hold `touch` and `detections`
+before runfile does: the Workshop then accepts pages runfile would refuse, said here so it is not a
+surprise. "Not a kind" and "a kind the reader cannot publish yet" stay apart: the reader's `KINDS`
+is the second.
+
+### 3.3 Drivers are plug-ins, and outside code runs outside (the operator)
+
+- **In-process drivers are the repository's own.** A Python driver registered under
+  `outpost_sensor.drivers` by the package `outpost-sensor`, implementing `DRIVER_API` 1 and
+  declaring its kinds, checked by `check_boundaries.py` like any of our code, and accepted by the
+  conformance kit. The registry loads only those; an entry point from any other distribution is
+  listed as refused and never imported; a command loads only the driver it needs.
+- **Anything from outside the repository is a separate program** (out-of-process), in any
+  language, with its own SDK and dependencies, speaking the reader's two protocols (ADR-0042: the
+  control seam, contract 1, and the Foxglove channels). It is a reader in ADR-0042's sense and
+  carries its decisions 3, 4 and 7: on a desk the installation names its address; on a robot the
+  host service starts it (its pid and sockets in `Running.addresses`, stopped by `terminate()`);
+  loopback and a token; the gate's lease rule for settings; never the navigator's face in a
+  simulator. It is accepted by a **wire-level conformance kit** (the control methods and the
+  channels, checked over the sockets), to build.
+- **Generic drivers** cover sensors that already speak a standard, so many need no driver of
+  their own: `uvc` (any USB webcam, kind `image`; a V4L2 or OpenCV binding, for the operator's
+  approval), `foxglove` (anything already streaming the Foxglove WebSocket protocol), and a **ROS 2
+  bridge (the operator)**: an optional separate program, its own project in no `ALLOWED` set, that
+  serves a real device's topics from an explicit list in its configuration, never a whole graph,
+  never in a simulator (where `outpost_runner`'s simulated face is the only path), and never as a
+  navigator input (ADR-0042 decision 9: a reader's records never carry truth). ADR-0001 decision 4
+  names "ready-made … sensor drivers" as a reason to reconsider ROS 2; this uses them at the edge and
+  keeps ADR-0001 decision 1 and ADR-0020 ("nothing of ours depends on ROS") as they are.
+
+### 3.4 Models: a page names its driver and how it is recognised
+
+RFC-0043 section 3.2's page gains:
+
+- `driver`: the driver id (`realsense`, `oak`, `uvc`, …);
+- `match`, one shape for every driver: `model` (an exact string or a pattern) and, optionally,
+  `usb: {vid, pid}`. The driver's identity fills it: RealSense reports the product name and puts
+  the product id in `hardware_revision` (the D435f: `RealSense D435F`, `0B07`,
+  [the cameras' notes](../wip/lego-v1/CAMERAS.md)); depthai reports the EEPROM product name in
+  `model` (`OAK-D-LITE-AF`); a UVC device gives its USB vid, pid and product string. The reader's
+  `Identity` gains optional `usb_vid` and `usb_pid` (additive, `DRIVER_API` 1).
+- a fact's `locator` (the operator; built in V1).
+
+A model whose driver is installed is data only.
+
+### 3.5 Discovery: plug it in
+
+The Workshop asks every installed driver to list devices (`devices.list`) and compares each with
+the catalog and the units file:
+
+| Found | The Workshop offers |
+| --- | --- |
+| a unit it knows (serial matches) | nothing to add; its link, firmware and calibration are checked (RFC-0042 section 3.4) |
+| a new unit of a known model | a unit record filled from the device: identity, serial, firmware, link, modes, the factory calibration and its hash; the operator names the label and where it is |
+| a model the catalog lacks, of an installed driver | a draft page: an agent drafts each fact from the maker's documents with a quote and a link, kept or dropped one by one (PRD-007 FR3), proposed like code |
+| nothing, though the operator says a sensor is plugged in | the drivers installed and the kinds they read, so the operator sees none reads it and how to bring one; the Workshop does not enumerate USB itself |
+
+Discovery fills a unit record and drafts a page; it never writes a robot profile (AGENTS.md rule 1).
+
+### 3.6 Where a sensor's data comes from
+
+Every value carries its origin: **the maker** (facts: source, quote, locator), **the device** (a
+unit's identity, modes and factory calibration, marked as read from the device), and
+**measurement** (bench sessions, the only source of settings, RFC-0042 section 3.7).
+
+### 3.7 The catalog of supported sensors
+
+The Workshop's Sensors page is organised by kind: its maturity; the drivers that read it (the
+repository's, separate programs, generic; installed or not; SDK present or not, from
+`outpost-sensor drivers`); the models with their furthest stage; the units owned. Models, drivers
+and units are computed. A kind's maturity is a table in the kind's definition, checked by a test
+against what exists (a viewer panel, a `libs/sensorsim` adapter, `sensors/benches/<kind>/`), so it
+cannot claim what is not there.
+
+### 3.8 Seams
+
+| Seam | Use | New? |
+| --- | --- | --- |
+| Driver API (`DRIVER_API` 1) | the repository's in-process drivers | new, registered in RFC-0033 with BYO-1 |
+| The reader's control seam and browser face | a separate program's driver speaks both; `libs/sensor/CONTRACT.md` | ADR-0042's, registered in RFC-0033 with BYO-5 |
+| The sensor page | gains `driver`, `match`, `locator` | RFC-0043's, extended |
+
+## 4. Steps
+
+| Step | What | Where |
+| --- | --- | --- |
+| BYO-1 | The registry (the repository's drivers only, loaded lazily), `DRIVER_API` 1, `outpost-sensor drivers`, the Python conformance kit; the RFC-0033 row | `outpost_sensor` (V2) |
+| BYO-2 | `driver`, `match` in the page; `usb_vid`, `usb_pid` in `Identity`; the `touch` and `detections` kinds with their schemas and SENSORS-VS-ROS rows | `outpost_workshop` and `outpost_sensor`, `runfile` at integration |
+| BYO-3 | Discovery and the four offers of section 3.5 | the Workshop (V4) |
+| BYO-4 | The catalog page by kind, with the maturity test | the Workshop (V4) |
+| BYO-5 | Separate-program drivers: the wire-level conformance kit, the installation's address, the RFC-0033 row | the reader, the Workshop |
+| BYO-6 | The `uvc` and `foxglove` generic drivers (the `uvc` binding for the operator's approval) | `outpost_sensor` |
+| BYO-7 | The agent drafting a page from the maker's documents | the Workshop (PRD-007 FR3) |
+| BYO-8 | The ROS 2 bridge, a separate program with its explicit topic list | its own project; its dependencies (`rclpy` comes with a ROS 2 installation) for the operator's approval |
+
+## 5. Open questions
+
+1. **Where separate-program drivers are found:** a list in the documentation, or an index the
+   Workshop reads.
+2. **`tof8x8`:** the duck's sensor, not a general kind. Making it a `depth_image` with a grid shape
+   when the Pi's ToF arrives would change the duck's profile and so its profile checksum, the run
+   identity (RFC-0043 section 7): a decision with its own before and after.
+
+## 6. Alternatives considered
+
+- **A fixed list of supported sensors in code.** Every new sensor is a release; refused by the
+  operator's rule.
+- **Any installed package as an in-process driver.** Outside code next to the device and its token,
+  unseen by the boundary check; refused by the review, outside code runs outside.
+- **ROS 2 as the foundation for sensors.** Against ADR-0001 decision 1 and ADR-0020, and a ROS
+  installation for anyone who wants a webcam.
+- **One environment with every SDK.** The opposite of bring your own: the lab decides the list.
+
+## 7. Not covered
+
+- The Workshop's own pages (V4) beyond discovery and the catalog.
+- Kinds beyond the twelve; sensor rigs and extrinsics; time synchronisation.
+
+## 8. Not verified
+
+- The `oak` and `realsense` drivers have not run on hardware.
+- That `match` recognises a model for every driver: shown only for the D435f's product name and id
+  and the OAK's product name, read on 2026-12-15.
+- `foxglove.ImageAnnotations`' fields were not read against the schema; the `detections` schema is
+  ours either way.

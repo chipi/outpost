@@ -79,7 +79,9 @@ place.
 - Driving a robot, holding STOP, or planning anything: Mission Control's and the navigator's.
 - Replacing the Observatory's run views: a session is a run, and the Observatory shows it.
 - Factory calibration (intrinsics from a checkerboard): later, it needs OpenCV, a new dependency.
-- Firmware updates, drivers we write from nothing, or sensors we do not own.
+- Firmware updates. Drivers beyond the repository's own and the generic ones
+  ([RFC-0046](../rfc/RFC-0046-bring-your-own-sensor.md): `uvc`, `foxglove`, the ROS 2 bridge): a
+  driver for a sensor the lab does not own is its owner's, brought as a separate program.
 - The navigator's own bench (testing a navigator version against scenes): a separate PRD, after
   this one and before MVP 2 (the operator, 2026-12-09).
 - Gazebo before MVP 2.
@@ -281,10 +283,13 @@ ranking a model or a threshold. A detection setting (the model's checksum, the t
 
 ## Success Criteria
 
-- Every one of the sixteen sensors in the 2026-12-09 research has a sensor page with at least its
-  range (or its equivalent) and its interface sourced. The list of the sixteen ids is W0a's
-  first artifact: nxt-us, nxt-light, nxt-sound, nxt-touch, nxt-col, ev3-us, ev3-gyro, ev3-col,
-  ev3-touch, ev3-ir, oak, d435, iphone, tof, imu, lidar.
+- Every sensor the operator owns or has ordered has a sensor page with at least its range (or its
+  equivalent) and its interface sourced. The catalog is open: sensors are added and removed as they
+  come (the operator, 2026-12-16: "the ones I have are just the ones I have"), and a person who is
+  not us can bring a sensor of a supported kind without a rebuild
+  ([RFC-0046](../rfc/RFC-0046-bring-your-own-sensor.md)). On 2026-12-09 that was sixteen: nxt-us,
+  nxt-light, nxt-sound, nxt-touch, nxt-col, ev3-us, ev3-gyro, ev3-col, ev3-touch, ev3-ir, oak,
+  d435, iphone, tof, imu, lidar.
 - The EV3 ultrasonic's range and the NXT ultrasonic's cone are set from bench sessions, not
   assumed, and the robot profiles carry them (written when the proposal is accepted).
 - The RPLIDAR C1's MuJoCo adapter passes its kind's conformance checks.
