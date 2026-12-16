@@ -27,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from outpost_runner import dataset as datasets
+from outpost_runner import pass_goal
 from outpost_runner.privatehost import HostError, PrivateHost, program_env
 from runfile import installation, registry
 from runfile.catalog import default_data
@@ -176,7 +177,7 @@ def write_json(path: Path, doc: dict) -> None:
 
 
 def run_pass(ds, arm: Path, out: Path, host, data: Path, load_max: float, label: str | None = None, only=None, seed_limit: int | None = None, child=run_child, load=load_now,
-             check=simulator_check, now=datetime.now) -> dict:
+             check=simulator_check, now=datetime.now, goal=pass_goal.play_goal_item) -> dict:
     """Play the dataset's items on `host` (a started PrivateHost: .url, .env(), .installation) and write `<out>/<pass id>/pass.json`; returns it."""
     items = [i for i in ds.items if not only or i.id in only]
     if not items:
@@ -195,7 +196,7 @@ def run_pass(ds, arm: Path, out: Path, host, data: Path, load_max: float, label:
     try:
         for item in items:
             seeds = item.seeds[:seed_limit] if seed_limit else item.seeds
-            doc["items"].append(play_item(item, pid, host, data, folder / item.id, seeds, child, load))
+            doc["items"].append(goal(item, pid, host, data, folder / item.id, seeds, load=load) if item.kind == "goal" else play_item(item, pid, host, data, folder / item.id, seeds, child, load))
             write_json(folder / "pass.json", doc)
         doc["state"] = "complete"
     except BaseException:
@@ -217,7 +218,8 @@ def summary(doc: dict) -> str:
              f"{' (dirty)' if doc['arm']['dirty'] else ''}, load {doc['load']['start']:g} at the start"]
     for i in doc["items"]:
         c = i["counts"]
-        lines.append(f"  {i['id']}: {c['pass']} passed, {c['fail']} failed, {c['no_verdict']} no verdict, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}")
+        said = (f"{c['pass']} reached, {c['refused']} refused, {c['fail']} failed" if i.get("kind") == "goal" else f"{c['pass']} passed, {c['fail']} failed")
+        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}")
     return "\n".join(lines)
 
 

@@ -39,7 +39,7 @@ def tally(item: dict) -> dict:
     runs = item["runs"]
     n = lambda v: sum(r["verdict"] == v for r in runs)      # noqa: E731
     errors = sorted(r["final_error_m"] for r in runs if r["verdict"] in ("pass", "fail") and isinstance(r.get("final_error_m"), (int, float)))
-    return {"pass": n("pass"), "fail": n("fail"), "no_verdict": n("no_verdict"), "missing": n("missing"), "n": len(runs),
+    return {"pass": n("pass"), "fail": n("fail"), "no_verdict": n("no_verdict"), "missing": n("missing"), "refused": n("refused"), "n": len(runs),
             "median": statistics.median(errors) if errors else None, "max": errors[-1] if errors else None}
 
 
@@ -70,17 +70,18 @@ def compare(a: dict, b: dict) -> tuple:
     robots = sorted({i["robot"] for i in [*a["items"], *b["items"]]})
     rows_diff, thin = [], []
     for robot in robots:
-        out += ["", f"## {robot}", "", "| item | band | passed A | passed B | difference | failed A / B | no verdict A / B | median error m A / B | largest error m A / B | within band |",
-                "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |"]
+        notes: list = []
+        out += ["", f"## {robot}", "", "| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | within band |",
+                "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- |"]
         for iid in [i for i in ia if ia[i]["robot"] == robot] + [i for i in ib if ib[i]["robot"] == robot and i not in ia]:
             if iid not in ia or iid not in ib:
-                out.append(f"| {iid} | | | | | | | | | only in {'A' if iid in ia else 'B'} |")
+                out.append(f"| {iid} | | | | | | | | | | only in {'A' if iid in ia else 'B'} |")
                 ok = False
                 continue
             x, y = ia[iid], ib[iid]
             ta, tb = tally(x), tally(y)
             if x["seeds"] != y["seeds"]:
-                out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | seeds differ: no band applies |")
+                out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | | seeds differ: no band applies |")
                 ok = False
                 continue
             diff = abs(ta["pass"] - tb["pass"])
@@ -89,14 +90,20 @@ def compare(a: dict, b: dict) -> tuple:
             note = "yes" if within else "NO"
             if ta["no_verdict"] or tb["no_verdict"] or ta["missing"] or tb["missing"]:
                 note += f" (no verdict or missing: {ta['no_verdict'] + ta['missing']} / {tb['no_verdict'] + tb['missing']})"
-            out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | {diff} | {ta['fail']} / {tb['fail']} | {ta['no_verdict']} / {tb['no_verdict']} | "
+            out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | {diff} | {ta['fail']} / {tb['fail']} | {ta['refused']} / {tb['refused']} | {ta['no_verdict']} / {tb['no_verdict']} | "
                        f"{m(ta['median'])} / {m(tb['median'])} | {m(ta['max'])} / {m(tb['max'])} | {note} |")
+            if x.get("kind") == "goal":
+                g = x["goal"]
+                notes.append(f"- {iid}: a goal item: to ({g['x']:.1f}, {g['y']:.1f}) in {g['within_s']:g} s from ({x['start'][0]:.1f}, {x['start'][1]:.1f}), {x['map']} map, "
+                             f"{len(x['seeds'])} repeats; \"passed\" is reached by the simulator's truth, \"refused\" a placement or goal the referee or the navigator refused")
             sa, sb = by_seed(x), by_seed(y)
             for s in x["seeds"]:
                 if sa[s]["verdict"] != sb[s]["verdict"]:
                     rows_diff.append((iid, s, sa[s], sb[s]))
             for s in x.get("thin", []):
                 thin.append((iid, s, sa.get(s), sb.get(s)))
+        if notes:
+            out += ["", *notes]
     out += ["", "## Seeds whose verdict differs", ""]
     if rows_diff:
         out += ["| item | seed | A | B | tag A | tag B |", "| --- | ---: | --- | --- | --- | --- |"]

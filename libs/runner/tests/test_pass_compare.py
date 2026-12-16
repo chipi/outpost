@@ -115,6 +115,32 @@ out = tmp / "c.md"
 code, text, _ = cli(pa, pb, "--out", out)
 check("--out also writes the Markdown", out.read_text() == text)
 
+# ---- goal items: reached, refused and the final error of each --------------------------------------------------------------------------------------
+def goal_run_doc(pid, verdicts: dict, band=1, errors=None, load=2.0, sha="a" * 64) -> dict:
+    doc = run(pid, verdicts, band=band, item="nxt-gap", errors=errors, load=load, sha=sha)
+    it = doc["items"][0]
+    it.update(kind="goal", challenge=None, start=[-0.4, 2.3, 1.5708], goal={"x": 1.0, "y": 2.0, "within_s": 150.0}, map="prior")
+    for r in it["runs"]:
+        if r["verdict"] == "refused":
+            r["reason"] = "cannot_place: nope"
+    it["counts"] = {v: sum(r["verdict"] == v for r in it["runs"]) for v in ("pass", "fail", "no_verdict", "missing", "refused")}
+    return doc
+
+
+gsix = {n: "pass" for n in range(1, 7)}
+ga = goal_run_doc("gaaa", gsix, errors={n: 0.05 * n for n in range(1, 7)})
+gb = goal_run_doc("gbbb", {**gsix, 6: "refused", 5: "fail"}, errors={1: 0.05, 2: 0.1, 3: 0.15, 4: 0.2, 5: 0.5})
+code, text, _ = cli(write(ga, "ga.json"), write(gb, "gb.json"))
+check("a goal item: reached A and B, the difference, refused counts apart from failed ones, within the band of 1... and outside for two fewer reached",
+      "| nxt-gap | 1 | 6 of 6 | 4 of 6 | 2 |" in text and "| 0 / 1 |" in text and "| NO |" in text and code == 1, text)
+check("a goal item says what it is: the goal, the start, the map and the repeats", "nxt-gap" in text and "goal item" in text and "(1.0, 2.0)" in text and "prior map" in text and "6 repeats" in text, text)
+check("a refused repeat is in the list of repeats whose verdict differs, with both tags", "| nxt-gap | 6 | pass | refused | `pass:gaaa/nxt-gap/6` | `pass:gbbb/nxt-gap/6` |" in text, text)
+gc = goal_run_doc("gccc", {**gsix, 6: "refused"}, errors={n: 0.05 * n for n in range(1, 6)})
+code, text, _ = cli(write(ga, "ga.json"), write(gc, "gc.json"))
+check("one repeat refused, band 1: within, exit 0; reached 6 of 6 against 5 of 6", code == 0 and "| nxt-gap | 1 | 6 of 6 | 5 of 6 | 1 |" in text, text)
+code, text, _ = cli(write(ga, "ga.json"), write(ga, "ga2.json"))
+check("a goal pass compared with itself is within its band, exit 0", code == 0 and "BAND CHECK: every item within its band" in text, text)
+
 shutil.rmtree(tmp, True)
 print("test_pass_compare FAIL" if failures else "test_pass_compare PASS")
 raise SystemExit(1 if failures else 0)

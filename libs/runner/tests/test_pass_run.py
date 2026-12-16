@@ -108,6 +108,33 @@ check("every course was given the private service's URL and installation, and no
 check("the data folder of the runs is the one given", all(dict(zip(a[5::2], a[6::2]))["--data"] == str(tmp / "data") for a, e in calls))
 check("the summary line says what was played", "duck-ch2: 1 passed, 1 failed, 1 no verdict, 1 missing of 4" in pass_run.summary(doc), pass_run.summary(doc))
 
+
+# ---- a goal item is played by pass_goal, with the pass's private service, its data folder and a tag; a challenge item still by the course -------------------------------------------
+gfile = tmp / "goal-ds.json"
+gfile.write_text(json.dumps({"dataset": "g", "rev": 1, "items": [
+    {"id": "nxt-gap", "robot": "nxt-shooterbot", "env": "mujoco", "start": [-0.4, 2.3, 1.5708], "goal": {"x": 1.0, "y": 2.0, "within_s": 150}, "map": "prior", "repeats": 3, "band": 1},
+    {"id": "nxt-ch1", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 1, "seeds": [1, 2], "band": 1}]}))
+gds = dataset.load(gfile)
+played = []
+
+
+def goal_player(it, pid, host_, data, folder, seeds, load=None, **kw):
+    played.append((it.id, pid, host_.url, data, folder, list(seeds)))
+    runs = [{"seed": n, "tag": f"pass:{pid}/{it.id}/{n}", "run": f"k{n}", "verdict": v, "final_error_m": 0.1 * n, "state": "reached"} for n, v in zip(seeds, ("pass", "refused", "fail"))]
+    return {"id": it.id, "kind": "goal", "robot": it.robot, "env": it.env, "challenge": None, "seeds": list(seeds), "band": it.band, "thin": [], "tag": f"pass:{pid}/{it.id}",
+            "load_start": load(), "load_end": load(), "runs": runs, "counts": {"pass": 1, "fail": 1, "no_verdict": 0, "missing": 0, "refused": 1}}
+
+
+gdoc = pass_run.run_pass(gds, arm, tmp / "passes4", host, tmp / "data", 8.0, "goals", child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
+                         now=lambda: datetime(2026, 12, 16, 13, 0, 0))
+check("a goal item is played by the goal player with the pass id, the private service, the data folder, its own folder and its repeats as seeds",
+      played == [("nxt-gap", "20261216-130000-goals", URL, tmp / "data", tmp / "passes4" / "20261216-130000-goals" / "nxt-gap", [1, 2, 3])], played)
+check("a challenge item of the same pass still goes to the course", len(calls) > 0 and calls[-1][0][3:5] == ["challenge", "1"] and [i["id"] for i in gdoc["items"]] == ["nxt-gap", "nxt-ch1"])
+check("pass.json keeps the goal item's record with its kind and the refused count", json.loads((tmp / "passes4" / gdoc["id"] / "pass.json").read_text())["items"][0]["counts"]["refused"] == 1)
+check("the summary says reached, refused and failed of a goal item", "nxt-gap: 1 reached, 1 refused, 1 failed" in pass_run.summary(gdoc), pass_run.summary(gdoc))
+sel = pass_run.run_pass(gds, arm, tmp / "passes5", host, tmp / "data", 8.0, "cut", only={"nxt-gap"}, seed_limit=1, child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
+                        now=lambda: datetime(2026, 12, 16, 13, 5, 0))
+check("--seeds cuts a goal item's repeats too", played[-1][-1] == [1] and sel["items"][0]["seeds"] == [1], played[-1])
 # ---- interrupted: what had run stays -----------------------------------------------------------------------------------------------------------
 n = [0]
 
