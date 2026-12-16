@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from outpost_sensor import compare
 from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, check_detection_set, validate_settings
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
@@ -80,6 +81,7 @@ class Reader:
                 device.close()
             raise
         self._regions: dict[int, Region] = {}  # by control connection id
+        self._held: dict[int, dict] = {}  # by control connection id: the reading and the settings a connection held (`hold`)
         self._device_lock = threading.Lock()  # a read waits at most POLL_S, so start and stop wait that
         self._lock = threading.Lock()  # the stats and regions
         self._closing = threading.Event()
@@ -186,6 +188,43 @@ class Reader:
     def clear_region(self, owner: int) -> None:
         with self._lock:
             self._regions.pop(owner, None)
+            self._held.pop(owner, None)  # a hold, like a region, is the connection's own
+
+    def _reading_locked(self, owner: int) -> dict | None:
+        name = next((n for n, s in self._stats.items() if s.fill is not None), None)  # the first depth stream that has delivered a frame
+        if name is None:
+            return None
+        r = self._regions.get(owner)
+        region = None
+        if r is not None and r.stream == name and name in self._depth:
+            region = {"x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1, **region_stats(self._depth[name], r.x0, r.y0, r.x1, r.y1)}
+        return compare.reading(name, self._stats[name].snapshot(), region)
+
+    def hold(self, owner: int) -> dict:
+        """Keep the numbers and the settings now as this connection's reference for `compare`; DeviceError when no depth frame has arrived."""
+        settings = {s.name: s.value for s in self.current_settings()}
+        with self._lock:
+            now = self._reading_locked(owner)
+            if now is None:
+                raise DeviceError("nothing to hold: a depth stream must be running and have delivered a frame")
+            self._held[owner] = {**now, "settings": settings, "time_ns": time.time_ns()}
+            return {"held": True, "time_ns": self._held[owner]["time_ns"], "stream": now["stream"]}
+
+    def release_hold(self, owner: int) -> None:
+        with self._lock:
+            self._held.pop(owner, None)
+
+    def compare(self, owner: int) -> dict:
+        """The numbers now beside the held ones (`compare.NUMBERS`): for each the live value and, with a hold, the held value, the difference and
+        the verdict, and the settings that differ from the held ones. The reader measures and compares; a page draws."""
+        settings = {s.name: s.value for s in self.current_settings()}
+        with self._lock:
+            now, held = self._reading_locked(owner), self._held.get(owner)
+        out = {"stream": now["stream"] if now else None, "region": now["region"] if now else None, "rows": compare.compare(now, held), "held": None}
+        if held is not None:
+            out["held"] = {"time_ns": held["time_ns"], "stream": held["stream"], "region": held["region"], "settings": held["settings"],
+                           "changed": [{"name": k, "was": held["settings"][k], "now": v} for k, v in settings.items() if k in held["settings"] and held["settings"][k] != v]}
+        return out
 
     def stats_message(self) -> dict:
         with self._lock:

@@ -2,7 +2,7 @@
 // controls are drawn from what the reader declares (`device.settings`, `streams.list`, `device.capabilities`), never from a maker or a model: a
 // bool is a switch, an enum a select, a range a slider with its unit, each with a short line (its sentence and its source) and, on demand, the full
 // sentence, what it controls in the vocabulary, its values and its source. Learning the camera (V6) is the reader's numbers, a held depth frame and the
-// numbers beside the live ones, and a note; the reader computes every number, this page only subtracts two of them. Whether the unit is stale
+// numbers beside the live ones, and a note; the reader computes every number and the difference and verdict of a held one (`stats.compare`), this page only draws them. Whether the unit is stale
 // (its firmware or calibration differs from its record) is the API's answer; it never blocks the view. Record and Snapshot are the reader's
 // (it writes the file, in its recordings folder); this page asks and shows what the reader says, and a replay is the viewer's file source
 // reading the recording from the reader's own recordings address (the Workshop gives the address and forwards nothing). The page writes nothing.
@@ -11,17 +11,6 @@ import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const main = shell('Inventory');
 const label = decodeURIComponent(location.pathname.split('/').pop());
-// A number the reader measures, and which way is better. `better` is +1 when a higher number is better, -1 when a lower one is, 0 when neither is (a
-// wall's distance is not good or bad). `tol` is the change that is too small to call: a reading moves a little by itself, and a colour for that would be noise.
-const NUMBERS = [
-  { key: 'rate', label: 'Rate', unit: 'Hz', digits: 1, better: +1, tol: 1, get: (d) => d.rate_hz },                        // more frames a second
-  { key: 'drops', label: 'Drops, total', unit: 'frames', digits: 0, better: -1, tol: 0, get: (d) => d.drops },             // fewer lost frames
-  { key: 'fill', label: 'Fill, whole frame', unit: '%', digits: 1, better: +1, tol: 0.5, get: (d) => pct(d.fill) },       // more of the frame has a reading
-  { key: 'valid', label: 'Valid share in the region', unit: '%', digits: 1, better: +1, tol: 0.5, region: true, get: (r) => pct(r.fill) },
-  { key: 'mean', label: 'Depth in the region, mean', unit: 'mm', digits: 1, better: 0, tol: 0, region: true, get: (r) => r.mean_mm },
-  { key: 'spread', label: 'Spread in the region', unit: 'mm', digits: 2, better: -1, tol: 0.1, region: true, get: (r) => r.std_mm },  // less noise
-];
-const pct = (v) => (v === null || v === undefined ? null : v * 100);
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
 const text = (v) => (v === null || v === undefined ? 'not recorded' : typeof v === 'string' ? v : JSON.stringify(v));
@@ -123,7 +112,6 @@ async function liveView(card, reader, unit) {
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
   const viewer = window.viewer || null;
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
-  let currentSettings = [];
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
   const guarded = (fn) => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); try { await refresh(); } catch (e2) { /* the reader is gone: the message above says so */ } } };
@@ -214,8 +202,7 @@ async function liveView(card, reader, unit) {
       say(`Saved preset ${p.sha256.slice(0, 12)}.`);
       await drawPresets();
     }));
-    currentSettings = settings;
-    paintHeldSettings();
+    refreshNumbers();   // a setting that changed is named against the held ones by the reader
     const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', null, Array.isArray(v) ? v.join(', ') || 'none' : String(v))]);
     put(controls, h('h4', null, 'Streams'), streamControls, h('h4', null, 'Settings'),
       others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings.'),
@@ -261,97 +248,91 @@ async function liveView(card, reader, unit) {
     r.problems.length ? h('p', { class: 'error' }, r.problems.map((x) => `${x.file}: ${x.reason}`).join('; ')) : null);
   }
 
-  // ---- Learning the camera: the reader's numbers, a held frame, the difference, a note. Nothing here is written; it is gone when the page closes.
+  // ---- Learning the camera: the reader's numbers, a held frame, the difference, a note. The reader keeps the hold (`stats.hold`) and answers the
+  // difference and the verdict (`stats.compare`); this page draws the rows. Nothing here is written; the hold is gone when the connection closes.
   const note = h('input', { class: 'ui-input', id: 'note', placeholder: 'note (optional)', 'aria-label': 'Note', maxlength: '500' });
   const holdBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'hold' }, 'Hold');
   const learnStatus = h('p', { class: 'muted', id: 'learn-status', role: 'status' });
   const heldInfo = h('p', { class: 'muted', id: 'held-info' });
   const heldSettingsEl = h('p', { class: 'muted', id: 'held-settings' });
   const heldNote = h('p', { id: 'held-note' });
+  const numbersBody = h('tbody');
   const numberRows = new Map();
   const numbersTable = h('table', { class: 'list', id: 'numbers' },
-    h('thead', null, h('tr', null, ['Number', 'Live', 'Held', 'Difference', 'Verdict'].map((t) => h('th', { scope: 'col' }, t)))),
-    h('tbody', null, NUMBERS.map((n) => {
+    h('thead', null, h('tr', null, ['Number', 'Live', 'Held', 'Difference', 'Verdict'].map((t) => h('th', { scope: 'col' }, t)))), numbersBody);
+  let busy = false;
+
+  const fmt = (n, v) => (v === null || v === undefined ? '-' : `${v.toFixed(n.digits)} ${n.unit}`);
+  const signed = (n, d) => `${d > 0 ? '+' : ''}${d.toFixed(n.digits)} ${n.unit}`;
+
+  function rowOf(n) {
+    if (!numberRows.has(n.key)) {
       const c = Object.fromEntries(['live', 'held', 'diff', 'verdict'].map((k) => [k, h('td', { 'data-label': { live: 'Live', held: 'Held', diff: 'Difference', verdict: 'Verdict' }[k], 'data-k': k })]));
       numberRows.set(n.key, c);
-      return h('tr', { 'data-key': n.key }, h('td', { 'data-label': 'Number' }, n.label), c.live, c.held, c.diff, c.verdict);
-    })));
-  let heldReading = null, heldSettings = null;
-
-  // what the reader measured now: the depth stream's numbers and this connection's region (the viewer asks the reader for it), or null before any arrived
-  function reading() {
-    const st = viewer && viewer.stats;
-    const name = st && Object.keys(st.streams).find((k) => st.streams[k].fill !== undefined);
-    if (!name) return null;
-    const r = viewer.region;
-    return { depth: st.streams[name], region: r && r.stream === name ? r : null };
-  }
-  const valueOf = (n, rd) => { const src = n.region ? rd && rd.region : rd && rd.depth; const v = src ? n.get(src) : null; return v === undefined ? null : v; };
-  const fmt = (n, v) => (v === null ? '-' : `${v.toFixed(n.digits)} ${n.unit}`);
-  const sameRegion = (a, b) => a && b && a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
-
-  // the difference of two readings and, with the number's direction, whether it is better or worse: [status, word, text]
-  function verdict(n, was, now, a, b) {
-    if (was === null || now === null) return ['unknown', 'not comparable', '-'];
-    if (n.region && !sameRegion(a.region, b.region)) return ['unknown', 'different region', '-'];
-    const d = now - was;
-    const shown = `${d > 0 ? '+' : ''}${d.toFixed(n.digits)} ${n.unit}`;
-    if (Math.abs(d) <= n.tol) return ['neutral', 'unchanged', shown];
-    if (n.better === 0) return ['info', 'changed', shown];
-    return n.better * d > 0 ? ['ok', 'better', shown] : ['warn', 'worse', shown];
-  }
-
-  function paintNumbers() {
-    const now = reading();
-    for (const n of NUMBERS) {
-      const c = numberRows.get(n.key), v = valueOf(n, now);
-      c.live.textContent = fmt(n, v);
-      if (!heldReading) { c.held.textContent = c.diff.textContent = '-'; put(c.verdict); c.verdict.parentElement.removeAttribute('data-verdict'); continue; }
-      const was = valueOf(n, heldReading), [status, word, diff] = verdict(n, was, v, heldReading, now);
-      c.held.textContent = fmt(n, was);
-      c.diff.textContent = diff;
-      put(c.verdict, badge(status, word));
-      c.verdict.parentElement.dataset.verdict = word;
+      numbersBody.append(h('tr', { 'data-key': n.key }, h('td', { 'data-label': 'Number' }, n.label), c.live, c.held, c.diff, c.verdict));
     }
-    const r = now && now.region;
-    learnStatus.textContent = !viewer ? 'This reader has no browser address, so there are no numbers.'
-      : !now ? 'Waiting for the reader\'s numbers (a depth stream must be running).'
-        : r ? `Region ${r.x0},${r.y0} to ${r.x1},${r.y1}.` : 'No region: drag on the depth image or type its corners under it, then Set region. Without one the table has the whole-frame numbers only.';
+    return numberRows.get(n.key);
   }
 
-  function paintHeldSettings() {
-    if (!heldSettings) { put(heldSettingsEl); return; }
-    const was = Object.entries(heldSettings).map(([k, v]) => `${k} = ${v}`).join(', ');
-    const changed = currentSettings.filter((s) => heldSettings[s.name] !== undefined && heldSettings[s.name] !== s.value).map((s) => `${s.name}: ${heldSettings[s.name]} to ${s.value}`);
+  function paintHeldSettings(r) {
+    if (!r || !r.held) { put(heldSettingsEl); return; }
+    const was = Object.entries(r.held.settings).map(([k, v]) => `${k} = ${v}`).join(', ');
+    const changed = r.held.changed.map((c) => `${c.name}: ${c.was} to ${c.now}`);
     put(heldSettingsEl, `Held with ${was || 'no settings'}. `, changed.length ? `Changed since: ${changed.join('; ')}.` : 'No setting has changed since.');
   }
 
-  holdBtn.addEventListener('click', () => {
-    if (heldReading) {
-      viewer.release();
-      heldReading = heldSettings = null;
-      holdBtn.textContent = 'Hold';
-      put(heldInfo); paintHeldSettings(); paintNumbers();
-      return;
+  function paintNumbers(r) {
+    for (const n of r.rows) {
+      const c = rowOf(n);
+      c.live.textContent = fmt(n, n.live);
+      if (!r.held) { c.held.textContent = c.diff.textContent = '-'; put(c.verdict); c.verdict.parentElement.removeAttribute('data-verdict'); continue; }
+      c.held.textContent = fmt(n, n.held);
+      c.diff.textContent = n.difference === null ? '-' : signed(n, n.difference);
+      put(c.verdict, badge(n.verdict.status, n.verdict.word));
+      c.verdict.parentElement.dataset.verdict = n.verdict.word;
     }
-    const rd = reading(), f = viewer && rd && viewer.hold();
-    if (!f) { learnStatus.textContent = 'Nothing to hold yet: a depth frame and the reader\'s numbers must have arrived.'; return; }
-    heldReading = rd;
-    heldSettings = Object.fromEntries(currentSettings.map((s) => [s.name, s.value]));
-    holdBtn.textContent = 'Release hold';
-    put(heldInfo, `Held ${new Date().toLocaleTimeString()}: the depth frame (${f.width} x ${f.height}) beside the live one, and the numbers above. Held in this page only; nothing is written.`);
-    paintHeldSettings(); paintNumbers();
+    holdBtn.textContent = r.held ? 'Release hold' : 'Hold';
+    if (!r.held) put(heldInfo);
+    paintHeldSettings(r);
+    learnStatus.textContent = !viewer ? 'This reader has no browser address, so there are no numbers.'
+      : !r.stream ? 'Waiting for the reader\'s numbers (a depth stream must be running).'
+        : r.region ? `Region ${r.region.x0},${r.region.y0} to ${r.region.x1},${r.region.y1}.` : 'No region: drag on the depth image or type its corners under it, then Set region. Without one the table has the whole-frame numbers only.';
+  }
+
+  // one question at a time: a stats message arrives twice a second and the reader answers each, so a slow answer is not queued behind
+  async function refreshNumbers() {
+    if (busy) return;
+    busy = true;
+    try { paintNumbers(await rpc('stats.compare')); } catch (e) { learnStatus.textContent = e.message; } finally { busy = false; }
+  }
+
+  holdBtn.addEventListener('click', async () => {
+    try {
+      if (holdBtn.textContent === 'Release hold') {
+        if (viewer) viewer.release();
+        await rpc('stats.release');
+        busy = false;
+        await refreshNumbers();
+        return;
+      }
+      const f = viewer && viewer.hold();
+      if (!f) { learnStatus.textContent = 'Nothing to hold yet: a depth frame and the reader\'s numbers must have arrived.'; return; }
+      try { await rpc('stats.hold'); } catch (e) { viewer.release(); throw e; }
+      put(heldInfo, `Held ${new Date().toLocaleTimeString()}: the depth frame (${f.width} x ${f.height}) beside the live one, and the numbers above. The numbers are the reader's, kept for this connection; nothing is written.`);
+      busy = false;
+      await refreshNumbers();
+    } catch (e) { learnStatus.textContent = e.message; }
   });
   const paintNote = () => put(heldNote, note.value.trim() ? `Note: ${note.value.trim()}` : null);
   note.addEventListener('input', paintNote);
   put(learnBox,
-    h('p', { class: 'muted' }, 'The reader measures these at the camera; this page only shows them and subtracts two. Hold keeps the depth frame and the numbers now; change a setting, and the table shows what moved and whether it is better or worse.'),
+    h('p', { class: 'muted' }, 'The reader measures these at the camera and compares a held reading with the live one; this page only shows them. Hold keeps the depth frame and the numbers now; change a setting, and the table shows what moved and whether it is better or worse.'),
     numbersTable, learnStatus,
     h('div', { class: 'toolbar' }, holdBtn, h('label', { for: 'note', class: 'grow' }, 'Note', note)),
     h('p', { class: 'muted', id: 'note-help' }, 'A note is attached to the next recording you start. Without a recording it is kept with the held comparison in this page only, and is gone when you close the page.'),
     heldInfo, heldSettingsEl, heldNote);
-  if (viewer) viewer.onStats(paintNumbers); else holdBtn.disabled = true;
-  paintNumbers();
+  if (viewer) viewer.onStats(refreshNumbers); else holdBtn.disabled = true;
+  refreshNumbers();
 
   // ---- Record, Snapshot, the recordings and a replay: the reader writes; this page asks and shows what the reader says
   const rate = h('select', { class: 'ui-input', id: 'rec-rate', 'aria-label': 'Frames recorded a second' },

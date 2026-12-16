@@ -14,7 +14,7 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # what a page may ask of a reader through the Workshop: the reads, a connection's own region, and the controller's methods; the Workshop
 # takes the controller itself before the first of those (a page never acquires it by name)
 READS = frozenset({"hello", "devices.list", "device.identity", "device.capabilities", "device.settings", "device.link", "calibration.read",
-                   "streams.list", "stats.region", "record.status", "record.list", "vocabulary.terms", "drivers.list"})
+                   "streams.list", "stats.region", "stats.hold", "stats.release", "stats.compare", "record.status", "record.list", "vocabulary.terms", "drivers.list"})
 CONTROLS = frozenset({"streams.start", "streams.stop", "settings.apply", "controller.release", "record.start", "record.stop", "snapshot"})
 
 

@@ -103,9 +103,10 @@ control requests here, and the Workshop forwards them over **one connection per 
 the controller for the Workshop**: it takes the controller (`controller.acquire`) before the first
 `streams.start`, `streams.stop` or `settings.apply`, and keeps it. It passes the reads (`hello`,
 `devices.list`, `device.identity`, `device.capabilities`, `device.settings`, `device.link`,
-`calibration.read`, `streams.list`, and (V6) `vocabulary.terms`, `drivers.list`), `stats.region` (a
-region lives as long as that connection, so tabs share one), `record.status` and `record.list` (reads),
-`streams.start`, `streams.stop`,
+`calibration.read`, `streams.list`, and (V6) `vocabulary.terms`, `drivers.list`), `stats.region`,
+`stats.hold`, `stats.release` and `stats.compare` (a region and a hold live as long as that
+connection, so tabs share one), `record.status` and `record.list` (reads), `streams.start`,
+`streams.stop`,
 `settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
 no longer exists (the reader serves its recordings itself), and there is no recordings route here
 (`/api/v1/readers/{name}/recordings/...` is `404`); `live`'s `reader.recordings` is the reader's
@@ -221,21 +222,23 @@ boxes in the page ([`libs/web/viewer/CONTRACT.md`](../../libs/web/viewer/CONTRAC
 code names no maker or model; the model is the device's data.
 
 **Learning the camera (V6)**, under Controls: the page draws what the reader measured and
-computes nothing but the difference of two readings (ADR-0042 decision 6).
+compares nothing (ADR-0042 decision 6, ADR-0005). The reader keeps the held reading and answers the
+difference and the verdict (`stats.hold`, `stats.release`, `stats.compare`;
+[`libs/sensor/CONTRACT.md`](../../libs/sensor/CONTRACT.md), "Comparing a held reading").
 
-- **The numbers table**: rate, drops (total), fill (the whole frame) from the reader's `/stats`,
-  and the valid share, mean depth and spread of this connection's region (`stats.region`: dragged
-  on the depth image or typed under it, in the viewer), each with its unit, updated with each
-  stats message.
-- **Hold** keeps, in the page only, a copy of the depth frame on show and the numbers now, and
-  the settings in force. The held frame is drawn beside the live one (one upload when held, and
-  one more when the colour range or the theme changes; never per live frame). The table then shows
-  held, live, the difference and a verdict. **Release hold** clears all of it. Nothing is written.
-- **The verdict** needs a direction for each number, which is in the page's `NUMBERS` table: a
-  higher rate, fill and valid share are better; more drops and more spread are worse; the mean depth
-  has no direction (it says `changed`). A change smaller than a tolerance (1 Hz, 0.5 %, 0.1 mm) is
-  `unchanged`. Status tokens only: `ok` better, `warn` worse, `neutral` unchanged, `info` changed,
-  `unknown` for a number that is missing on a side or a region that is not the held one's.
+- **The numbers table**: one row for each number in the reader's `stats.compare` answer (rate,
+  drops, fill, and the valid share, mean depth and spread of this connection's region, set by
+  `stats.region`: dragged on the depth image or typed under it, in the viewer), with its label,
+  unit and decimals from the answer, updated with each stats message.
+- **Hold** keeps a copy of the depth frame on show in the page, and asks the reader to keep the
+  numbers and the settings in force (`stats.hold`). The held frame is drawn beside the live one (one
+  upload when held, and one more when the colour range or the theme changes; never per live frame).
+  The table then shows held, live, the difference and the verdict, as the reader answered them, and
+  the settings that changed since are the reader's `held.changed`. **Release hold** clears all of
+  it. Nothing is written.
+- **The verdict** and its tolerances are the reader's table (`outpost_sensor.compare.NUMBERS`, in
+  `libs/sensor/CONTRACT.md`); the page has no table and no direction of its own. Status tokens only,
+  as the reader answers them.
 - **The note** is attached to the next recording started on the page (`record.start`'s `note`; the
   one note field of the page). With no recording it stays with the held comparison, in the page,
   until it closes; the page says so.
@@ -262,7 +265,8 @@ sets it; the driver restarts its streams). The numbers table and Hold on a real 
 tests use the fake, whose fill is constant and whose spread follows its noise setting); a held
 frame of a colour stream (only depth is held); a held comparison across a reload (it is gone with
 the page, by design); two tabs with different regions (the Workshop's one connection to a reader
-holds one region); a verdict's tolerances (chosen, not measured on a camera). A real camera: the
+holds one region); a verdict's tolerances (the reader's table; chosen, not measured on a camera). A
+real camera: the
 realsense driver's projector settings and the oak driver's detection threshold are untested on
 hardware, so no live page has been seen on a real device. The Mac. A reader on another machine
 (loopback only). Two browsers controlling at once (one Workshop holds the controller; a second

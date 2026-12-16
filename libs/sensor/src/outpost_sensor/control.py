@@ -205,6 +205,13 @@ class ControlServer:
             else:
                 r.set_region(session.id, Region(_need(params, "stream", str), *(_need(params, k, int) for k in ("x0", "y0", "x1", "y1"))))
             return {"id": session.id}
+        if method == "stats.hold":
+            return r.hold(session.id)
+        if method == "stats.release":
+            r.release_hold(session.id)
+            return {"held": False}
+        if method == "stats.compare":
+            return r.compare(session.id)
         if method == "controller.acquire":
             with self._lock:
                 if self._controller not in (None, session.id):

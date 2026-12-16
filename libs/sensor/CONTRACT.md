@@ -56,6 +56,9 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `vocabulary.terms` | `{kinds?: [..]}` (the device's own kinds when absent) | `{term: [{type, meaning, values, unit}]}`: the common block's terms and each kind's, as the vocabulary defines them (a name two kinds define lists each definition). `-32602` for a kind with no vocabulary or a `kinds` that is not a list of names. What a page shows beside a setting that names a term (V6) | no |
 | `drivers.list` | none | `[{name, status, detail, api, kinds, hardware}]`, by name: every driver this reader's environment registers (`outpost_sensor.drivers`), usable or not. `status` is `ok`, `sdk missing`, `refused` or `broken`, `detail` says why (empty when ok), `kinds` and `api` are the driver's own, `hardware` is false for the fake. Loads each driver's module to find out, so a driver's SDK is imported in the reader. What the Workshop's Drivers page shows | no |
 | `stats.region` | `{stream, x0, y0, x1, y1}` or `{clear: true}` | `{id}`: this connection's id in the stats channel | no |
+| `stats.hold` | none | `{held: true, time_ns, stream}`: keeps the first depth stream's numbers, this connection's region and the settings in force as this connection's reference (`device_error` when no depth frame has arrived) | no |
+| `stats.release` | none | `{held: false}` | no |
+| `stats.compare` | none | `{stream, region, rows, held}`: "Comparing a held reading" below | no |
 | `controller.acquire` | none | `{controller: true}`; again by the holder is fine | n/a |
 | `controller.release` | none | `{controller: false}` | n/a |
 | `streams.start` | `{names: [..]}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs) | yes |
@@ -70,6 +73,35 @@ connection closes. Reads and a connection's own stats region need no controller.
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
 the connection closes.
+
+## Comparing a held reading
+
+The numbers a page shows before and after a change are compared **by the reader**, not by the page
+(ADR-0005: nothing is recomputed in a page). `stats.hold` keeps, for the calling connection, the
+numbers of the first depth stream that has delivered a frame, the connection's region, and the
+settings in force; like the region it is a view parameter of the connection, needs no controller, and
+is dropped when the connection closes. `stats.compare` answers, for each number of
+`outpost_sensor.compare.NUMBERS`, `{key, label, unit, digits, region, live, held, difference,
+verdict}`: `held`, `difference` and `verdict` are `null` with no hold; `verdict` is `{status, word}`
+with `status` one of the shared status tokens (`ok` better, `warn` worse, `neutral` unchanged, `info`
+changed, `unknown` for a number missing on a side or a region that is not the held one's). Beside
+the rows: `stream` and `region` (the geometry now, or `null`), and `held`: `null` or `{time_ns,
+stream, region, settings, changed}`, `changed` being `[{name, was, now}]` for each setting whose
+value is not the held one. A difference within the tolerance is `unchanged`; a number with direction
+0 only `changed`.
+
+| `key` | Number | Unit | Decimals | Better | Tolerance | Measured in |
+| --- | --- | --- | --- | --- | --- | --- |
+| `rate` | Rate | Hz | 1 | higher | 1 | the stream |
+| `drops` | Drops, total | frames | 0 | lower | 0 | the stream |
+| `fill` | Fill, whole frame | % | 1 | higher | 0.5 | the stream |
+| `valid` | Valid share in the region | % | 1 | higher | 0.5 | the region |
+| `mean` | Depth in the region, mean | mm | 1 | neither | 0 | the region |
+| `spread` | Spread in the region | mm | 2 | lower | 0.1 | the region |
+
+The tolerances are chosen, not measured on a camera (`tests/test_compare.py` holds this table to the
+code). Two tabs of one Workshop share its one connection to the reader, so they share one region and
+one hold.
 
 ## The browser's face
 
