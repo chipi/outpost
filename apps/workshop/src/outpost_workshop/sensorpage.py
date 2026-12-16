@@ -1,0 +1,146 @@
+"""The sensor page, `sensors/<id>/sensor.json` (RFC-0043 section 3.2), read and checked by hand like `runfile.profile`.
+
+The catalog of sensors is the folder: one subfolder per sensor model, added or removed by a reviewed change. Nothing here lists ids.
+"""
+import json
+import re
+from pathlib import Path
+
+from . import _check as c
+
+SENSOR_VERSION = 1
+ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+# The kinds a sensor can provide: a copy of the keys of SENSOR_KINDS in libs/runfile/src/runfile/profile.py (RFC-0043 is Proposed and the
+# Workshop MVP may not edit or import runfile). To be replaced by `from runfile.profile import SENSOR_KINDS` at integration.
+SENSOR_KINDS = frozenset({"tof8x8", "camera", "range", "colour", "gyro", "imu", "odometry", "scan2d", "image", "depth_image"})
+
+REQUIRED = ("sensor_version", "revision", "id", "name", "maker", "provides", "documents", "facts", "pictures", "sim", "settings")
+
+
+def _where(path) -> str:
+    return str(path)
+
+
+def validate_sensor(raw, where: str = "sensor") -> None:
+    """Raise ValueError naming the path of the first thing wrong; return None."""
+    c.obj(raw, where, REQUIRED)
+    if raw["sensor_version"] != SENSOR_VERSION or isinstance(raw["sensor_version"], bool):
+        raise ValueError(f"{where}.sensor_version is {raw['sensor_version']!r}; this reader reads version {SENSOR_VERSION} only")
+    c.integer(raw["revision"], f"{where}.revision", 1)
+    if not (isinstance(raw["id"], str) and ID.match(raw["id"])):
+        raise ValueError(f"{where}.id must be lower-case letters, digits and hyphens, not {raw['id']!r}")
+    c.text(raw["name"], f"{where}.name")
+    c.text(raw["maker"], f"{where}.maker")
+    _provides(raw["provides"], f"{where}.provides")
+    _documents(raw["documents"], f"{where}.documents")
+    _facts(raw["facts"], f"{where}.facts")
+    _pictures(raw["pictures"], f"{where}.pictures")
+    if not isinstance(raw["sim"], dict):
+        raise ValueError(f"{where}.sim must be an object")
+    _settings(raw["settings"], f"{where}.settings")
+
+
+def _provides(v, where: str) -> None:
+    c.array(v, where)
+    if not v:
+        raise ValueError(f"{where} must name at least one stream")
+    seen = set()
+    for i, p in enumerate(v):
+        w = f"{where}[{i}]"
+        c.obj(p, w, ("kind", "id"))
+        if p["kind"] not in SENSOR_KINDS:
+            raise ValueError(f"{w}.kind: {p['kind']!r} is not a sensor kind (the kinds are {sorted(SENSOR_KINDS)})")
+        c.text(p["id"], f"{w}.id")
+        if p["id"] in seen:
+            raise ValueError(f"{w}.id: {p['id']!r} is named twice")
+        seen.add(p["id"])
+
+
+def _documents(v, where: str) -> None:
+    c.array(v, where)
+    for i, d in enumerate(v):
+        w = f"{where}[{i}]"
+        c.obj(d, w, ("title", "kind", "url", "read_at", "archive"))
+        for k in ("title", "kind", "url"):
+            c.text(d[k], f"{w}.{k}")
+        c.date(d["read_at"], f"{w}.read_at")
+        c.flag(d["archive"], f"{w}.archive")
+
+
+def _facts(v, where: str) -> None:
+    """A fact is never without its source: the maker's number, the page it was read on, the words, the date and whether it is official."""
+    if not isinstance(v, dict):
+        raise ValueError(f"{where} must be an object")
+    for name, f in v.items():
+        w = f"{where}.{name}"
+        c.obj(f, w, ("value", "unit", "source", "quote", "read_at", "official"), ("locator",))
+        if f["value"] is None:
+            raise ValueError(f"{w}.value must not be null (a fact the maker does not give is left out)")
+        if f["unit"] is not None:
+            c.text(f["unit"], f"{w}.unit")
+        c.text(f["source"], f"{w}.source")
+        if not f["source"].startswith(("http://", "https://")):
+            raise ValueError(f"{w}.source must be a URL, not {f['source']!r}")
+        c.text(f["quote"], f"{w}.quote")
+        if "locator" in f:
+            c.text(f["locator"], f"{w}.locator")
+        c.date(f["read_at"], f"{w}.read_at")
+        c.flag(f["official"], f"{w}.official")
+
+
+def _pictures(v, where: str) -> None:
+    c.array(v, where)
+    for i, p in enumerate(v):
+        w = f"{where}[{i}]"
+        c.obj(p, w, ("view", "file", "from", "dims_mm"))
+        for k in ("view", "file", "from"):
+            c.text(p[k], f"{w}.{k}")
+
+
+def _settings(v, where: str) -> None:
+    """The three kinds (RFC-0042 section 3.7): `navigator`, `sim.<simulator>`, `driver`; a value null is "not set"."""
+    if not isinstance(v, dict):
+        raise ValueError(f"{where} must be an object")
+    for kind in ("navigator", "driver"):
+        if kind not in v:
+            raise ValueError(f"{where}: {kind} is required")
+    for kind, block in v.items():
+        if not (kind in ("navigator", "driver") or (kind.startswith("sim.") and len(kind) > 4)):
+            raise ValueError(f"{where}.{kind}: the kinds are navigator, driver and sim.<simulator>")
+        if not isinstance(block, dict):
+            raise ValueError(f"{where}.{kind} must be an object")
+        for name, s in block.items():
+            w = f"{where}.{kind}.{name}"
+            c.obj(s, w, ("value", "evidence", "why"))
+            c.array(s["evidence"], f"{w}.evidence")
+            c.text(s["why"], f"{w}.why")
+
+
+def load_sensor(path) -> dict:
+    """Read and check one sensor page; the error names the file."""
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text())
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{path}: not JSON: {e}") from None
+    validate_sensor(raw, _where(path))
+    return raw
+
+
+def catalog(root) -> dict:
+    """The sensors the folder holds, by id: every `<root>/<folder>/sensor.json`, each checked. A folder named other than its page's id,
+    or a folder without a page, or two pages with one id, is refused: the folder is the only list."""
+    root = Path(root)
+    pages = {}
+    for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
+        page = folder / "sensor.json"
+        if not page.is_file():
+            raise ValueError(f"{folder}: no sensor.json (a folder under {root} is one sensor model)")
+        raw = load_sensor(page)
+        if raw["id"] != folder.name:
+            raise ValueError(f"{page}: id {raw['id']!r} differs from the folder name {folder.name!r}")
+        if raw["id"] in pages:
+            raise ValueError(f"{page}: id {raw['id']!r} is already the id of another page")
+        pages[raw["id"]] = raw
+    return pages

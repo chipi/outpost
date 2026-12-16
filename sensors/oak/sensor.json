@@ -1,0 +1,72 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "oak",
+  "name": "Luxonis OAK-D Lite (OAK-D-LITE-AF)",
+  "maker": "Luxonis",
+  "provides": [
+    {"kind": "depth_image", "id": "depth"},
+    {"kind": "image", "id": "colour"}
+  ],
+  "documents": [
+    {"title": "OAK-D Lite, Luxonis hardware documentation", "kind": "product-page",
+     "url": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite", "read_at": "2026-12-16", "archive": false}
+  ],
+  "facts": {
+    "stereo_baseline_m": {
+      "value": 0.075, "unit": "m",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "This OAK camera has a baseline of 7.5 cm (75 mm) - the distance between the left and the right stereo camera.",
+      "read_at": "2026-12-16", "official": true
+    },
+    "stereo_ideal_range_m": {
+      "value": [0.8, 12], "unit": "m",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "Ideal range: ~80cm - 12m",
+      "read_at": "2026-12-16", "official": true
+    },
+    "min_z_m": {
+      "value": {"400p_extended_disparity": 0.2, "400p_or_800p_extended_disparity": 0.4, "800p": 0.8}, "unit": "m",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "MinZ: ~20cm (400P + extended disp), ~40cm (400P OR 800P + extended), ~80cm (800P)",
+      "read_at": "2026-12-16", "official": true
+    },
+    "depth_error_below_4m_pct": {
+      "value": 2, "unit": "%",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "below 4m: below 2% absolute depth error",
+      "read_at": "2026-12-16", "official": true
+    },
+    "dot_projector": {
+      "value": false, "unit": null,
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "Dot projector No Infrared No",
+      "read_at": "2026-12-16", "official": true
+    },
+    "mono_hfov_deg": {
+      "value": 73, "unit": "deg",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "OV7251 Type Monochrome DFOV / HFOV / VFOV 86° / 73° / 58°",
+      "read_at": "2026-12-16", "official": true
+    },
+    "colour_hfov_deg": {
+      "value": 69, "unit": "deg",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°",
+      "read_at": "2026-12-16", "official": true
+    },
+    "imu_part": {
+      "value": "BMI270", "unit": null,
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "This OAK camera has an integrated BMI270, a 6-axis IMU (Inertial Measurement Unit). Due to cost reduction efforts, all OAK-D-Lite cameras backed on Kickstarter do not have an IMU on board.",
+      "read_at": "2026-12-16", "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {"range_min_m": {"value": null, "evidence": [], "why": "not set"}},
+    "sim.mujoco": {"depth_noise_px": {"value": null, "evidence": [], "why": "not fitted"}},
+    "driver": {"depth_preset": {"value": null, "evidence": [], "why": "not set"}}
+  }
+}

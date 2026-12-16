@@ -1,0 +1,70 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "d435",
+  "name": "RealSense Depth Camera D435f",
+  "maker": "RealSense (formerly Intel RealSense)",
+  "provides": [
+    {"kind": "depth_image", "id": "depth"},
+    {"kind": "image", "id": "colour"}
+  ],
+  "documents": [
+    {"title": "RealSense D400 Series Product Family Datasheet, March 2026 (337029-017)", "kind": "datasheet",
+     "url": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+     "read_at": "2026-12-16", "archive": false}
+  ],
+  "facts": {
+    "depth_dfov_over_deg": {
+      "value": 90, "unit": "deg",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Depth diagonal field of view over 90°",
+      "read_at": "2026-12-16", "official": true
+    },
+    "depth_resolution_max_px": {
+      "value": [1280, 720], "unit": "px",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Up to 1280 x 720 stereo depth resolution",
+      "read_at": "2026-12-16", "official": true
+    },
+    "min_z_640x480_m": {
+      "value": 0.175, "unit": "m",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "640x480 310 175 320 -",
+      "locator": "Table 4-12, Minimum-Z Depth (section 4.6): the row 640x480, the column D430/D43x, Min-Z in mm",
+      "read_at": "2026-12-16", "official": true
+    },
+    "depth_start_behind_front_glass_m": {
+      "value": 0.0047, "unit": "m",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "D435f/D435if -4.7 mm",
+      "locator": "Table 4-17, Depth Cameras Depth Start Point (section 4.8): the column Camera Front Glass (Z'), in mm",
+      "read_at": "2026-12-16", "official": true
+    },
+    "projector_wavelength_m": {
+      "value": 8.5e-7, "unit": "m",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Laser Wavelength 850nm ± 10 nm nominal @ 20°C",
+      "locator": "Table 3-17, Wide (D43x, D45x) Infrared Projector Parameters",
+      "read_at": "2026-12-16", "official": true
+    },
+    "ir_pass_filter": {
+      "value": true, "unit": null,
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "D435f/D435if cameras have IR-pass filter.",
+      "read_at": "2026-12-16", "official": true
+    },
+    "imu": {
+      "value": false, "unit": null,
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "D435i/D435if includes Inertial Measurement Unit (IMU) for 6 Degrees of Freedom (6DoF) data",
+      "read_at": "2026-12-16", "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {"range_min_m": {"value": null, "evidence": [], "why": "not set"}},
+    "sim.mujoco": {"depth_noise_px": {"value": null, "evidence": [], "why": "not fitted"}},
+    "driver": {"visual_preset": {"value": null, "evidence": [], "why": "not set"}}
+  }
+}
