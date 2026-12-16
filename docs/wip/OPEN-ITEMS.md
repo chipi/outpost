@@ -253,13 +253,11 @@ every job, and 459af395 is deployed. Seen on the way and open: `sim-nxt` failed 
 runner (branch run 49694444783) with a `link_lost` alarm instead of the obstacle stop, the load
 stall already in this list, its first sighting on a runner.
 
-**Two more Gate C findings (2026-12-15, open):** `make test-unit` writes its NXT test logs to fixed
-paths under `/tmp` (`/tmp/robotics-lab-test_*.log`, the Makefile's test-unit recipe), against the
-rule that temp files never go to `/tmp` (the X3's `/tmp` is a tmpfs with a fixed inode count) and
-racy when two checkouts run it at once; to be moved to `mktemp` like `run_tests`, after B2 lands (B2
-rewrites the Makefile's targets). And `test_body_duck_page` timed out once during a `ci-fast` under
-heavy load (the figure not recorded) and passed alone; not yet diagnosed; whether it shared the
-cause fixed in 459af395 (the map drawn per grid cell) is not checked.
+**Two more Gate C findings (2026-12-15):** the Makefile wrote test logs and status files to fixed
+paths under `/tmp` (check-boundaries, test-gate, test-integration, the Observatory image test):
+fixed 2026-12-16 (b76352f2), `mktemp` files removed after; the two image targets' edits ran in CI
+only. And `test_body_duck_page` timed out once during a `ci-fast` under heavy load (the figure not
+recorded) and passed alone; not yet diagnosed.
 
 **Found during B2's switch-over (2026-12-16, open):**
 
@@ -267,8 +265,11 @@ cause fixed in 459af395 (the map drawn per grid cell) is not checked.
   exited 0 and left `lab-nav-server`, `nxt-web`, `lego-connect` and the navigator running for nine
   hours, its scratch folder already removed; stopped by pid. The stack stops its host service
   without taking its robot down first.
-- The operator's host service does not reap its children: three `<defunct>` programs from the
-  previous NXT bring-up stayed until the service restarted.
+- The operator's host service did not reap its children: three `<defunct>` programs from the
+  previous NXT bring-up stayed until the service restarted. Fixed 2026-12-16 (9af685ed): the drivers
+  kept no Popen, so nothing waited; now every started program is owned and reaped when stopped and
+  at the next start (`test_reap.py`). A program that dies by itself stays a zombie until the next
+  start or stop. The operator's running service gets the fix at its next restart.
 - The deployed Mission Control reaches a simulated robot only if it was up when the stack was
   deployed (the gate socket is mounted at deploy time). A robot brought up afterwards from the page
   is listed but cannot be reached until the next deploy; the deploy says so in a NOTE, the page does
