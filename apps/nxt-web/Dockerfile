@@ -1,10 +1,10 @@
-# The NXT web UI (nxt-web) as an image, to run on any Linux machine near the robot.
+# The NXT web UI (outpost-gate) as an image, to run on any Linux machine near the robot.
 #
-#   docker build -f apps/nxt-web/Dockerfile -t robotics-lab/nxt-web .     # from the repository root: it installs libs/runfile, libs/gate, libs/gateserver and libs/mujoco too
+#   docker build -f apps/nxt-web/Dockerfile -t outpost/gate .     # from the repository root: it installs libs/runfile, libs/gate, libs/gateserver and libs/mujoco too
 #   docker run --rm -p 127.0.0.1:8000:8000 -v nxt-data:/data -v /work/robotics-lab/data:/observatory -e OBSERVATORY_DATA=/observatory \
-#     --device /dev/bus/usb robotics-lab/nxt-web                 # NXT over USB
-#   docker run ... --device /dev/rfcomm0 robotics-lab/nxt-web     # NXT over Bluetooth (bound on the host)
-#   docker run ... robotics-lab/nxt-web nxt-web --fake --host 0.0.0.0   # no robot
+#     --device /dev/bus/usb outpost/gate                 # NXT over USB
+#   docker run ... --device /dev/rfcomm0 outpost/gate     # NXT over Bluetooth (bound on the host)
+#   docker run ... outpost/gate outpost-gate --robot nxt-shooterbot --fake --bind 0.0.0.0:8001 --page 0.0.0.0:8000   # no robot
 #
 # Recordings are also written as Observatory runs (ADR-0013) into $OBSERVATORY_DATA, which `make run-gate-image` mounts from the
 # host's lab data folder; without it they go to /data/miniview, in the nxt-data volume.
@@ -37,10 +37,10 @@ COPY robots/nxt-shooterbot/pyproject.toml ./robots/nxt-shooterbot/pyproject.toml
 COPY robots/nxt-shooterbot/src ./robots/nxt-shooterbot/src
 RUN pip install --no-cache-dir ./libs/runfile ./libs/gate ./libs/gateserver ./libs/mujoco \
  && pip install --no-cache-dir ./robots/nxt-shooterbot \
- && nxt-web --help >/dev/null
+ && outpost-gate --help >/dev/null
 
 ENV OUTPOST_GATE_DATA=/data PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8000 8001
 
-CMD ["nxt-web", "--host", "0.0.0.0", "--port", "8000", "--gate-host", "0.0.0.0", "--gate-port", "8001"]
+CMD ["outpost-gate", "--robot", "nxt-shooterbot", "--bind", "0.0.0.0:8001", "--page", "0.0.0.0:8000"]
