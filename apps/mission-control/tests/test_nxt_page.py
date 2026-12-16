@@ -230,10 +230,15 @@ with sync_playwright() as p:
                 check(f"[{variant}] must fail: the view has its legend", "SELECTED AND ITS LINK" in page.locator("#rp-body-view .bl-legend").inner_text())
                 # --- a track that has turned 50 times (the encoder's count, 316 rad) reads wrapped, with its turns; the trace is the raw series -------------------------
                 # the poke and the reads happen in one task of the page, so no state event can repaint the robot's own 0 between them (an interval poke, then reads from outside, lost that race 1 in 8)
+                # the race is forced, not waited for: a state event every 5 ms puts the robot's own 0 back and repaints, as the server's snapshots do. An interval poke with reads from outside reads +0.00 rad here every time
+                page.evaluate("""() => { const mc = window.__mc; window.__storm = setInterval(() => { const r = mc.S.robots.find((x) => x.id === 'nxt-1');
+                  if (r && r.status && r.status.joints) { r.status.joints.left = 0; r.status.joints.right = 0; } mc.renderRobotPage(); }, 5); }""".replace("nxt-1", rid))
+                page.wait_for_timeout(100)
                 got = page.evaluate("""() => { const mc = window.__mc, r = mc.S.robots.find((x) => x.id === 'nxt-1'), q = (s) => document.querySelector(s);
                   r.status.joints.left = 316.498; r.status.joints.right = -316.498; mc.renderRobotPage();
                   return { val: q('#rp-strip .tile[data-part=left] .tile-val').innerText, sub: q('#rp-strip .tile[data-part=left] .tile-sub').innerText,
                            sheet: q('#rp-partsheet').innerText, row: q('#rp-joints-body tr[data-joint=left]').innerText }; }""".replace("nxt-1", rid))
+                page.evaluate("clearInterval(window.__storm)")
                 tile_val, tile_sub = got["val"], got["sub"]
                 check(f"[{variant}] a track at 316.498 rad reads +2.34 rad on its tile, with its degrees and 50 turns, not +316.50 rad / +18134°", tile_val == "+2.34 rad"
                       and "+134°" in tile_sub and "50 turns" in tile_sub and "18134" not in tile_sub, (tile_val, tile_sub))

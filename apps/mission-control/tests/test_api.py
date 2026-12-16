@@ -302,6 +302,9 @@ st, b = call("POST", f"/goals/{gid}/runs", {"robots": ["fake-1"]})
 rid = b["run"]["id"]
 check("POST /goals/{id}/runs: 201, a running goal run linked to the goal", st == 201 and b["run"]["state"] == "running" and b["run"]["goal_id"] == gid)
 check("a second run on the busy robot is 409 robot_busy", call("POST", "/goal-runs", {"goal": {"kind": "point", "params": {"x": 0, "y": 0}}, "robots": ["fake-1"]})[1]["error"]["code"] == "robot_busy")
+st, b = call("PUT", "/robots/fake-1/site", {"site": "home"})
+check("a site cannot be assigned under a goal run: 409 robot_busy, naming the run (a page test that changes the site after sending a goal must wait for that run to end)",
+      st == 409 and b["error"]["code"] == "robot_busy" and str(rid) in b["error"]["message"], (st, b))
 check("a running goal cannot be retired: 409", call("DELETE", f"/goals/{gid}")[0] == 409)
 run = wait_run(rid)
 check("GET /goal-runs/{id}: reached, with the merged guardrails and decisions", run["state"] == "reached" and run["as_expected"] is True
