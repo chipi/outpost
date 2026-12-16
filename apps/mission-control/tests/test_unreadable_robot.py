@@ -18,16 +18,18 @@ from pathlib import Path
 from common import check, finish
 
 REPO = Path(__file__).resolve().parents[3]
-NXT, EV3 = "nxt-shooterbot", "ev3-base"
+NXT, EV3, TRACK3R = "nxt-shooterbot", "ev3-base", "ev3-track3r"
 tmp = Path(tempfile.mkdtemp(prefix="unreadable-"))
 (tmp / "robots").mkdir()
 host = "http://127.0.0.1:1"        # no host service: both robots are offline, and one is offline for its own reason
 path = tmp / "installation.json"
 path.write_text(json.dumps({
     "installation": 1, "state": str(tmp / "state"),
-    "environments": [{"robot": NXT, "environment": "mujoco", "host": host}, {"robot": EV3, "environment": "mujoco", "host": host}],
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": host}, {"robot": EV3, "environment": "mujoco", "host": host},
+                     {"robot": TRACK3R, "environment": "real", "host": host}],
     "robots": {NXT: {"registration": str(tmp / "not-mounted" / NXT / "registration.json")},
-               EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")}}}))
+               EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")},
+               TRACK3R: {"registration": str(REPO / "robots" / TRACK3R / "registration.json")}}}))
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
@@ -62,7 +64,7 @@ try:
     if code is None:
         st, b = get("/robots")
         rows = {r["id"]: r for r in b.get("robots", [])}
-        check("both robots are listed, the readable one is served", st == 200 and set(rows) == {NXT, EV3}, b)
+        check("both robots are listed, the readable one is served", st == 200 and set(rows) == {NXT, EV3, TRACK3R}, b)
         bad = rows.get(NXT, {})
         check("the unreadable robot is offline, with a reason that names its registration and says it cannot be read",
               bad.get("online") is False and "registration" in bad.get("offline_reason", "") and NXT in bad["offline_reason"]
@@ -72,6 +74,9 @@ try:
               and "does not answer" in good.get("offline_reason", ""), good)
         st, b = get(f"/robots/{EV3}")
         check("the readable robot is served by its own route", st == 200 and b["robot"]["id"] == EV3, b)
+        track = rows.get(TRACK3R, {})
+        check("a robot that parses but whose adapter cannot be made (the Track3r declares no speed) is listed offline with that reason",
+              track.get("online") is False and track.get("kind") == "unreadable" and "speed" in track.get("offline_reason", ""), track)
         answers = {p: get(f"/robots/{NXT}{p}") for p in ("", "/map", "/facts", "/actions", "/profile", "/calibration")}
         check("no route the page reads for the unreadable robot answers a 500", all(s != 500 for s, _ in answers.values()),
               {p: s for p, (s, _) in answers.items()})

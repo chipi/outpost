@@ -1040,7 +1040,8 @@ runs. A robot that has entries is **environment-driven**:
   `.navigator` and `.connections` of the installation are read only for a robot with no entries.
 - A robot whose configuration cannot be read at start (not registered, its registration folder not
   there as when a container does not mount it, no `robot.json`, a `backend` with no adapter, a
-  profile that does not load) does not stop Mission Control: it is listed with `kind`
+  profile that does not load, an adapter that cannot be made: the Track3r with no declared speed)
+  does not stop Mission Control: it is listed with `kind`
   `unreadable`, **offline**, with `offline_reason` naming the registration (`RobotUnreadable: robot
   'x' cannot be read: <file>: no registration file ...`), no environment fields and no
   capabilities; a goal for it is `503 robot_offline`. Every other robot is served and `/health` is

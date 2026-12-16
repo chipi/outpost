@@ -19,7 +19,7 @@ from .alarms import RecentAlarms
 from .auth import Tokens
 from .events import EventBus
 from .environments import HostRefused
-from .robots import RobotRuntime, make_adapter
+from .robots import ConfigError, RobotRuntime, make_adapter, unreadable_config
 from .sites import UNPLACED, Sites
 from .telemetry import adapter_key, make as make_telemetry_hook
 from .store import Store, dumps, loads
@@ -89,7 +89,14 @@ class MissionControl:
         self.robots: dict = {}
         self._restore_environments(robot_configs)
         for cfg in robot_configs:
-            rt = RobotRuntime(cfg, make_adapter(cfg, clock), clock=clock, wall=wall, bus=self.bus,
+            try:
+                adapter = make_adapter(cfg, clock)
+            except ConfigError as exc:
+                if cfg.environments is None:       # a robot file's own error stops the start; a robot of the installation is listed offline with it
+                    raise
+                cfg = unreadable_config(cfg.id, str(exc))
+                adapter = make_adapter(cfg, clock)
+            rt = RobotRuntime(cfg, adapter, clock=clock, wall=wall, bus=self.bus,
                               log_dir=self.state_dir)
             if rt.navigator is not None:
                 rt.navigator.bind(lambda text, rt=rt, **data: self._decision(rt, text, data),
