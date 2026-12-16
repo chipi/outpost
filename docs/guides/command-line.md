@@ -321,6 +321,7 @@ values, a model retune). Make the arm's sync targets first (`make sync-libs sync
 | `... pass run NAME --arm PATH --out DIR --load-max 6` | refuses to start when the 1-minute load is at or over 6 (default 8, or `$LOAD_MAX`) |
 | `outpost-runner pass compare A B` | a Markdown table per robot, the seeds that differ, the thin seeds; exit 0 within every band, 1 outside one, 2 refused |
 | `make test-pass ROBOT=nxt-shooterbot` | a smoke pass of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator |
+| `make test-pass-goals` | one repeat of the NXT's and one of the EV3's door-gap goal item (a goal given to the robot's referee, tagged, judged by the simulator's truth), each compared with itself; MuJoCo only |
 
 `--data` names the data folder the runs go to (default `$OBSERVATORY_DATA`): every run is an
 Observatory run whose goal is named `pass:<pass id>/<item>/<seed>`. A pass records; it does not

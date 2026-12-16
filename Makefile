@@ -424,6 +424,11 @@ LOAD_MAX ?= 8
 test-pass: sync-libs $(if $(filter duck,$(ROBOT)),sync-robots,sync-gate) ## NOT in CI (RFC-0045 Amendment 1): a pass of one seed of challenge 1 for ROBOT through `outpost-runner pass run` on a private host service started from this checkout, tagged, the run's record read, then compared with itself; refused above LOAD_MAX (default 8); ROBOT=nxt-shooterbot (MuJoCo, the default), ev3-base, or duck (Pollen's simulator: only when nobody else runs one)
 	cd libs/runner && $(SIM_LOCK) -- uv run --frozen python tests/sim_pass.py --robot $(ROBOT) --load-max $(LOAD_MAX)
 
+.PHONY: test-pass-goals
+test-pass-goals: sync-libs sync-gate ## NOT in CI (RFC-0045 Amendment 2): one repeat of the NXT's door-gap goal item and one of the EV3's through `outpost-runner pass run`, each on its own private host service started from this checkout, tagged, the run's record read, compared with itself; MuJoCo only (no Pollen), refused above LOAD_MAX (default 8)
+	cd libs/runner && $(SIM_LOCK) -- uv run --frozen python tests/sim_pass.py --robot nxt-shooterbot --kind goal --load-max $(LOAD_MAX)
+	cd libs/runner && $(SIM_LOCK) -- uv run --frozen python tests/sim_pass.py --robot ev3-base --kind goal --load-max $(LOAD_MAX)
+
 .PHONY: sim-core-goals
 sim-core-goals: sync-mission-control sync-observatory sync-libs ## NOT in CI: the LEGO robots' goal runs on the core path over HTTP only: a goal with no map is refused with the runner's reason and a placement, map_mode scene runs to reached, judged by the simulator's truth and the Observatory (ROBOT=nxt-shooterbot or ev3-base, ENV=mujoco)
 	cd $(MISSION_CONTROL_DIR) && $(SIM_LOCK) -- uv run --frozen python tests/sim_core_goals.py --robot $(ROBOT) --env $(ENV)

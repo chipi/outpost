@@ -87,7 +87,7 @@ doc = pass_run.run_pass(ds, arm, tmp / "passes", host, tmp / "data", 8.0, "a tes
                         check=lambda a, i: seen_check.append((a, i)) or {"rc": 0, "text": "HOST-CHECK PASS"}, now=lambda: datetime(2026, 12, 16, 11, 30, 5))
 saved = json.loads((tmp / "passes" / doc["id"] / "pass.json").read_text())
 check("pass.json is written, as returned, under <out>/<pass id>/", saved == doc and doc["id"] == "20261216-113005-a-test" and doc["state"] == "complete", doc["id"])
-check("it records the dataset by name, rev and the file's sha256, and the selection", doc["dataset"]["sha256"] == ds.sha256 and doc["dataset"]["rev"] == 1
+check("it records the dataset by name, rev and the file's sha256, and the selection", doc["dataset"]["sha256"] == ds.sha256 and doc["dataset"]["rev"] == ds.rev
       and doc["selection"] == {"only": ["duck-ch2", "nxt-ch1"], "seeds": 4})
 check("it records the arm's commit and whether its tree is clean, and this runner's checkout", doc["arm"]["commit"] == head and doc["arm"]["dirty"] is True
       and doc["arm"]["runner"]["path"] == str(REPO), doc["arm"])

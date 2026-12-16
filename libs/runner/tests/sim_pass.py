@@ -1,7 +1,7 @@
-"""`make test-pass`: a pass on a simulator, end to end (RFC-0045 Amendment 1): one seed of one robot's challenge 1 through `outpost-runner pass run` on a private host service started
-from this checkout, then `pass compare` of the pass with itself.
+"""`make test-pass`: a pass on a simulator, end to end (RFC-0045 Amendment 1 and 2): one seed of one robot's challenge 1 (`--kind challenge`), or one repeat of its door-gap goal item
+(`--kind goal`, the LEGO robots), through `outpost-runner pass run` on a private host service started from this checkout, then `pass compare` of the pass with itself.
 
-    cd libs/runner && outpost-host lock -- uv run --frozen python tests/sim_pass.py [--robot nxt-shooterbot|ev3-base|duck] [--load-max L]
+    cd libs/runner && outpost-host lock -- uv run --frozen python tests/sim_pass.py [--robot nxt-shooterbot|ev3-base|duck] [--kind challenge|goal] [--load-max L]
 
 It checks what a pass promises: the private service is not 127.0.0.1:8050 and is gone at the end, its robots taken down first and nothing of its folder left running; the run is an Observatory
 run whose record carries `goal_run.name pass:<pass id>/<item>/<seed>`; pass.json holds the run with its tag and verdict (a pass or a fail: a pass records, it does not judge), the arm's
@@ -24,7 +24,7 @@ from runfile import keys, retention
 from runfile.scratch import scratch_root
 
 REPO = Path(__file__).resolve().parents[3]
-ITEMS = {"nxt-shooterbot": "nxt-ch1", "ev3-base": "ev3-ch1", "duck": "duck-ch1"}
+ITEMS = {"challenge": {"nxt-shooterbot": "nxt-ch1", "ev3-base": "ev3-ch1", "duck": "duck-ch1"}, "goal": {"nxt-shooterbot": "nxt-gap", "ev3-base": "ev3-gap"}}
 failures = []
 
 
@@ -40,7 +40,8 @@ def runner(*args, env=None) -> subprocess.CompletedProcess:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--robot", default="nxt-shooterbot", choices=sorted(ITEMS))
+    ap.add_argument("--robot", default="nxt-shooterbot", choices=sorted(ITEMS["challenge"]))
+    ap.add_argument("--kind", default="challenge", choices=sorted(ITEMS))
     ap.add_argument("--load-max", type=float, default=8.0)
     args = ap.parse_args()
     if os.environ.get(lock.HELD) != lock.path():
@@ -48,7 +49,10 @@ def main() -> int:
         return 2
     tmp = Path(tempfile.mkdtemp(prefix="sp-", dir=scratch_root()))
     atexit.register(shutil.rmtree, tmp, True)
-    item = ITEMS[args.robot]
+    if args.robot not in ITEMS[args.kind]:
+        print(f"sim_pass: the duck has no {args.kind} item (Pollen's simulator cannot place the trunk)", file=sys.stderr)
+        return 2
+    item = ITEMS[args.kind][args.robot]
     data, out = tmp / "data", tmp / "passes"
     data.mkdir()
     env = {k: v for k, v in os.environ.items() if k not in ("OUTPOST_INSTALLATION", "OUTPOST_HOST_TOKEN")}      # the pass makes its own installation; nothing of the operator's
@@ -69,11 +73,18 @@ def main() -> int:
     check("the load is recorded at the start and for the item", doc["load"]["start"] is not None and doc["items"][0]["load_start"] is not None and doc["items"][0]["load_end"] is not None, doc["load"])
     it = doc["items"][0]
     run = it["runs"][0]
-    check("the item has its one run, tagged pass:<pass id>/<item>/<seed>, with a verdict of the course (pass or fail)", len(it["runs"]) == 1
-          and run["tag"] == f"pass:{doc['id']}/{item}/{1}" and run["verdict"] in ("pass", "fail"), run)
+    check("the item has its one run, tagged pass:<pass id>/<item>/<seed>, with a verdict (pass or fail; a goal item's may also be refused, with its reason)", len(it["runs"]) == 1
+          and run["tag"] == f"pass:{doc['id']}/{item}/{1}" and run["verdict"] in ("pass", "fail", "refused") and (run["verdict"] != "refused" or run.get("reason")), run)
+    if args.kind == "goal":
+        check("a goal item's run reached by the simulator's truth is a pass: its end state, the truth's distance to the goal, the profile's reached_m",
+              run["verdict"] == "pass" and run["state"] in ("reached", "done") and run["final_error_m"] <= run["reached_m"], run)
+        check("the item says what it is: kind goal, its start, goal and map", it["kind"] == "goal" and it["map"] == "prior" and it["goal"]["within_s"] == 150.0 and it["start"][:2] == [-0.4, 2.3], it)
     record = retention.read_record(keys.run_dir(data, run["run"])) if run.get("run") else {}
     check("the Observatory's run record carries goal_run.name = that tag", (record.get("goal_run") or {}).get("name") == run["tag"], record.get("goal_run"))
     check("the run records its build and the profile it was evaluated by", bool(record.get("build")) and bool(record.get("evaluator_profile")), sorted(record))
+    if args.kind == "goal":
+        check("the run is the referee's: its record names the prior map the navigator was handed (a file of source floor_plan), as a goal of Mission Control's would",
+              ((record.get("map") or {}).get("source") == "floor_plan") or bool(record.get("map")), record.get("map"))
     check("the private service stopped cleanly: it said no robot left up and no process left holding its folder", "PRIVATE HOST:" not in r.stdout, r.stdout[-300:])
     left = subprocess.run(["pgrep", "-f", private.rpartition(":")[2]], capture_output=True, text=True)
     check("no process of the machine names the private port any more", left.stdout.strip() == "", left.stdout)

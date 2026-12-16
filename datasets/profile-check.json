@@ -1,5 +1,5 @@
-{"dataset": "profile-check", "rev": 1,
- "about": "The robots simulated behaviour on the challenge course, for comparing before and after a profile change (RFC-0044 step 0). Bands are stated before the first reference pass and are provisional: the largest difference in an item passed count between two passes that still counts as the same outcome. Challenges 2, 3 and 5 on the LEGO robots are added when the first pass has shown the time it takes.",
+{"dataset": "profile-check", "rev": 2,
+ "about": "The robots simulated behaviour, for comparing before and after a profile change (RFC-0044 step 0). The duck and the LEGO robots on the challenge course; the LEGO robots also on the prior-map goal through the apartment's door gap (RFC-0044-PLAN, 'Before and after runs': the goal of test_nxt_navigator_sim.py and test_ev3_navigator_sim.py, 6 repeats per arm). Bands are stated before the first reference pass and are provisional: the largest difference in an item passed count between two passes that still counts as the same outcome. The LEGO robots on challenges 2, 3 and 5 passed seeds 1 and 2 (CORE-PATH-PLAN, W7 as built); seeds 3 to 6 have not run yet.",
  "items": [
    {"id": "duck-ch1", "robot": "duck", "env": "pollen", "challenge": 1, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
    {"id": "duck-ch2", "robot": "duck", "env": "pollen", "challenge": 2, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
@@ -7,6 +7,14 @@
    {"id": "duck-ch4", "robot": "duck", "env": "pollen", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
    {"id": "duck-ch5", "robot": "duck", "env": "pollen", "challenge": 5, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
    {"id": "nxt-ch1", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 1, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "nxt-ch2", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 2, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "nxt-ch3", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 3, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
    {"id": "nxt-ch4", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6], "band": 1, "thin": [4, 5]},
+   {"id": "nxt-ch5", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 5, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "nxt-gap", "robot": "nxt-shooterbot", "env": "mujoco", "start": [-0.4, 2.3, 1.5708], "goal": {"x": 1.0, "y": 2.0, "within_s": 150}, "map": "prior", "repeats": 6, "band": 1},
    {"id": "ev3-ch1", "robot": "ev3-base", "env": "mujoco", "challenge": 1, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
-   {"id": "ev3-ch4", "robot": "ev3-base", "env": "mujoco", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6], "band": 1}]}
+   {"id": "ev3-ch2", "robot": "ev3-base", "env": "mujoco", "challenge": 2, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "ev3-ch3", "robot": "ev3-base", "env": "mujoco", "challenge": 3, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "ev3-ch4", "robot": "ev3-base", "env": "mujoco", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "ev3-ch5", "robot": "ev3-base", "env": "mujoco", "challenge": 5, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "ev3-gap", "robot": "ev3-base", "env": "mujoco", "start": [-0.4, 2.3, 1.5708], "goal": {"x": 1.0, "y": 2.0, "within_s": 150}, "map": "prior", "repeats": 6, "band": 1}]}

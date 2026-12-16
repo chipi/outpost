@@ -448,3 +448,43 @@ moved from the Mission Control tests to `runfile.scratch`); `pass run`; `pass co
   `make test-pass ROBOT=duck` are tested only on fixtures. The EV3 was not run either.
 - What remains of phase D's minimum: the LEGO door-gap goal items, and the two reference passes
   on a quiet machine.
+
+## Amendment 2 (2026-12-16): the LEGO goal items
+
+The operator's task for phase D's next step, after Amendment 1's decision 1 (challenge items
+first, door-gap goal items second).
+
+**What a goal item is.** One robot in MuJoCo, one goal from a placed start, `repeats` times, on a
+map: the NXT and the EV3 through the apartment's door gap, the prior-map goal of
+`libs/runner/tests/test_nxt_navigator_sim.py` and `test_ev3_navigator_sim.py` (the robot at
+(-0.4, 2.3) facing north, the goal at (1.0, 2.0), 150 s), six repeats per arm as
+[RFC-0044-PLAN](../wip/RFC-0044-PLAN.md) "Before and after runs" says. The shapes are in
+`libs/runner/CONTRACT.md`.
+
+**How the goal is given.** Through the robot's referee over the API Mission Control uses, never
+Mission Control's code: `runner.place`, `runner.status` until `placed`, `goal.start`,
+`goal.status` to an end, `runner.truth`. The `goal.start` body was composed inline in Mission
+Control's `core.py`; it is now `runfile.goalspec.start_spec`, called by Mission Control and by the
+pass (`runfile` is imported by both; the boundary table needs no change). The two are one
+function, so a field Mission Control adds reaches the pass with it. What a pass leaves out of the
+body is what it does not have: a site's seed (no objects or areas) and a robot file's or a
+site's guardrails. The goal's `done_when` is the point goal's default (`POINT_DONE_WHEN`, pinned
+to `missions.goals.DEFAULT_DONE_WHEN` by `apps/mission-control/tests/test_goals.py`) with the
+item's `within_s`. A placed start, `goal_run.name` `pass:<pass id>/<item>/<n>` and a prior map
+(the scene converted for the robot's cell and height by the runner's own converter, handed as a
+`floor_plan`) complete it.
+
+**What the verdict is.** `pass` is reached by the simulator's truth within the profile's
+`evaluator.reached_m`, not the navigator's belief; a `refused` repeat (the placement, the referee
+or the navigator said no) is an outcome of its own, with its reason, since the goal at (1.0, 2.6)
+is refused "no path on the map" on both robots (CORE-PATH-PLAN, Gate C). The band is on the
+passed count, as for challenge items.
+
+**Also in this step.** Challenges 2, 3 and 5 for the NXT and the EV3, seeds 1 to 6, band 1: they
+passed seeds 1 and 2 on both robots (CORE-PATH-PLAN, "W7 as built"); seeds 3 to 6 have not run.
+The NXT's challenge 6 seed 2 (refused, no path on the map) and challenge 21 stay out, as before.
+`datasets/profile-check.json` is rev 2.
+
+**Not covered.** A goal item for the duck (refused `cannot_place`); the real robots; a goal with a
+site's seed or guardrails; the two reference passes, which need a quiet machine and the
+operator's duck down.

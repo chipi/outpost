@@ -127,8 +127,15 @@ ref = dataset.load(REPO / "datasets" / "profile-check.json")
 duck = [i for i in ref.items if i.robot == "duck"]
 lego = [i for i in ref.items if i.robot != "duck"]
 check("datasets/profile-check.json loads: the duck's challenges 1 to 5 over seeds 1 to 10", [(i.challenge, i.seeds) for i in duck] == [(str(c), tuple(range(1, 11))) for c in range(1, 6)], [(i.id, i.seeds) for i in duck])
-check("profile-check: the NXT and the EV3 on challenges 1 and 4, six seeds each", sorted((i.robot, i.challenge, len(i.seeds)) for i in lego) == sorted((r, c, 6) for r in ("nxt-shooterbot", "ev3-base") for c in ("1", "4")), [(i.id, i.seeds) for i in lego])
-check("profile-check: the NXT's challenge 4 names its thin seeds 4 and 5", next(i for i in lego if (i.robot, i.challenge) == ("nxt-shooterbot", "4")).thin == (4, 5))
+lego_ch = [i for i in lego if i.kind == "challenge"]
+check("profile-check: the NXT and the EV3 on challenges 1 to 5, six seeds each", sorted((i.robot, i.challenge, len(i.seeds)) for i in lego_ch) == sorted((r, str(c), 6) for r in ("nxt-shooterbot", "ev3-base") for c in range(1, 6)),
+      [(i.id, i.seeds) for i in lego_ch])
+check("profile-check: the NXT's challenge 4 names its thin seeds 4 and 5", next(i for i in lego_ch if (i.robot, i.challenge) == ("nxt-shooterbot", "4")).thin == (4, 5))
+gaps = {i.robot: i for i in lego if i.kind == "goal"}
+check("profile-check: the door-gap goal for the NXT and the EV3, 6 repeats each (RFC-0044-PLAN), the prior map, from (-0.4, 2.3) to (1.0, 2.0) in 150 s, as the runner's navigator tests have it",
+      sorted(gaps) == ["ev3-base", "nxt-shooterbot"] and all((g.start, g.goal, g.map, g.seeds, g.env) == ((-0.4, 2.3, 1.5708), {"x": 1.0, "y": 2.0, "within_s": 150.0}, "prior", (1, 2, 3, 4, 5, 6), "mujoco")
+                                                               for g in gaps.values()), gaps)
+check("the duck has no goal item", all(i.kind == "challenge" for i in duck))
 
 print("test_dataset FAIL" if failures else "test_dataset PASS")
 raise SystemExit(1 if failures else 0)

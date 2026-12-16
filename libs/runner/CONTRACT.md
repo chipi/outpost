@@ -120,9 +120,9 @@ writes, and the contract test validates both duck navigators' requests and repli
 result's object is open (a minor version adds fields); a field this file does not name is typed only
 where both navigators agree, and never required.
 
-## Datasets and passes (RFC-0045, Amendment 1)
+## Datasets and passes (RFC-0045, Amendments 1 and 2)
 
-The runner's test runs: a **dataset** is a file of challenge items, a **pass** is one arm played
+The runner's test runs: a **dataset** is a file of challenge and goal items, a **pass** is one arm played
 over one dataset, and `pass compare` sets two passes side by side. None of it is a navigator
 method; it is the runner's own, over the course in `challenge.py`.
 
@@ -139,8 +139,21 @@ counts as the same outcome, stated beforehand. `thin` names seeds that pass by a
 file with an unknown key, robot, environment (`real` included) or challenge is refused, all
 problems at once, each naming its item. Refused on the LEGO robots: challenges 22 and 23 (a live
 map), 29 to 31 (no minimum passage width in the profile) and 21, 24, 25 and 28 (they fail for
-stated reasons, OPEN-ITEMS W7). An item with a `start` or a `goal` is refused: for the duck
-`cannot_place`, for the others "goal items are not built yet".
+stated reasons, OPEN-ITEMS W7).
+
+**A goal item** (Amendment 2) is one goal from a placed start, `repeats` times, for a robot in
+MuJoCo; its seeds are 1 to `repeats` and it has no `challenge` or `seeds`:
+
+```json
+{"id": "nxt-gap", "robot": "nxt-shooterbot", "env": "mujoco", "start": [-0.4, 2.3, 1.5708],
+ "goal": {"x": 1.0, "y": 2.0, "within_s": 150}, "map": "prior", "repeats": 6, "band": 1}
+```
+
+`map` is required: `prior` (the scene made a floor plan for this robot's cell and height, handed
+as `{path, sha256, source: "floor_plan", anchor}`, the shape of a stored map of a site) or
+`scene` (the runner's `map_mode: scene`). A goal item for the duck is refused `cannot_place`, one
+with `start`, `goal`, `map` or `repeats` and also a `challenge` or `seeds` is refused, as is any
+other `map`, a `start` that is not `[x, y, yaw]` and a `goal` that is not `{x, y, within_s}`.
 
 **`outpost-runner pass run`** starts a host service of its own from the arm's checkout, on a free
 loopback port, over an installation written for the pass (`outpost_runner.privatehost`; the
@@ -173,8 +186,31 @@ it; then the seeds whose verdict differs, with the tags, and the thin seeds in b
 0 when every item is within its band, 1 when one is outside it (or the seeds differ), 2 when
 refused (not a pass, or two datasets).
 
-Not built yet: `--profile-version`, MCP, `--json`, `--resume`, goal items, a tag column in the
-Observatory.
+**A goal item is played through the referee**, not a child course (`outpost_runner.pass_goal`).
+The robot is brought up on the private service with its referee, as Mission Control brings it up;
+for each repeat the pass calls `hello`, `runner.place {start_pose}`, `runner.status` until the
+placement is `placed`, `goal.start`, `goal.status` until an end, `runner.status` (the run's
+`no_verdict`) and `runner.truth` (the simulator's pose, which only the referee reads); then the
+robot is taken down. The `goal.start` body is `runfile.goalspec.start_spec`, the builder Mission
+Control's goal runs call, with `goal_run {id, name: "pass:<pass id>/<item>/<n>"}`, no site seed
+and no guardrails (a pass has no robot file or site). A row of `runs[]` has `seed` (the repeat),
+`tag`, `run` (the referee's run key), `state` (the end), `reason`, `final_error_m` (the truth's
+distance to the goal), `reached_m` (the profile's `evaluator.reached_m`), and a `verdict`:
+
+| Verdict | When |
+| --- | --- |
+| `pass` | the end is `reached` or `done` and the truth is within `reached_m` of the goal |
+| `fail` | any other end, a belief of reached with the truth farther away, or a goal over its time limit plus 120 s (cancelled, state `unfinished`) |
+| `refused` | the placement failed (`cannot_place`...), or the referee or the navigator refused the goal (`free_box_blind_hazard`, `no path on the map`...); `reason` says which |
+| `no_verdict` | the referee found the run's clock too slow to judge (`rtf_low`) |
+| `missing` | the robot did not come up, or the repeat did not run |
+
+A goal item's record in `items[]` adds `kind: "goal"`, `start`, `goal` and `map`, and its `counts`
+adds `refused`. `pass compare` shows the refused counts of both passes and, under the robot's
+table, what the goal is; a repeat that was refused in one pass and reached in the other is in the
+list of seeds that differ, with both tags.
+
+Not built yet: `--profile-version`, MCP, `--json`, `--resume`, a tag column in the Observatory.
 
 ## A goal
 
