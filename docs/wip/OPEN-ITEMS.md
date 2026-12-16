@@ -262,7 +262,7 @@ as before. The `link_lost` of the W7 line above (2 of 8 at load) may be the same
 
 **Two more Gate C findings (2026-12-15):** the Makefile wrote test logs and status files to fixed
 paths under `/tmp` (check-boundaries, test-gate, test-integration, the Observatory image test):
-fixed 2026-12-16 (b76352f2), `mktemp` files removed after; the two image targets' edits ran in CI
+fixed 2026-12-16 (85e7643a), `mktemp` files removed after; the two image targets' edits ran in CI
 only. And `test_body_duck_page` timed out once during a `ci-fast` under heavy load (the figure not
 recorded) and passed alone; not yet diagnosed.
 
@@ -273,7 +273,7 @@ recorded) and passed alone; not yet diagnosed.
   hours, its scratch folder already removed; stopped by pid. The stack stops its host service
   without taking its robot down first.
 - The operator's host service did not reap its children: three `<defunct>` programs from the
-  previous NXT bring-up stayed until the service restarted. Fixed 2026-12-16 (9af685ed): the drivers
+  previous NXT bring-up stayed until the service restarted. Fixed 2026-12-16 (f1215796): the drivers
   kept no Popen, so nothing waited; now every started program is owned and reaped when stopped and
   at the next start (`test_reap.py`). A program that dies by itself stays a zombie until the next
   start or stop. The operator's running service gets the fix at its next restart.
