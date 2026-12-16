@@ -253,9 +253,10 @@ class TestRealDriversDeclare(unittest.TestCase):
             validate_settings(d.settings(), ["depth_image", "image"])
             self.assertEqual((caps["emitter.present"], caps["link.kind"]), (True, "usb3"))
             for assumed in ("depth.method", "emitter.kind", "emitter.wavelength_m", "depth.where", "firmware.updatable", "record.native", "compute.inference", "compute.encode",
-                            "depth.extended_range", "filters.spatial", "align.depth_to_color", "exposure.auto", "gain", "hdr"):
+                            "depth.extended_range", "align.depth_to_color", "exposure.auto", "gain", "hdr"):
                 self.assertNotIn(assumed, caps, assumed)  # a fixed fact of the model is on its sensor page, not declared by the driver
             self.assertEqual(caps["identity.usb_pid"], "0B07")
+            self.assertEqual((caps["filters.spatial"], caps["filters.decimation"]), ("host", "host"))  # the host filters its settings run
             self.assertNotIn("time.domain", caps)  # not checked, so not declared
             self.assertNotIn("sync.hardware", caps)
             ident = d.identity()

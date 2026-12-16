@@ -50,6 +50,13 @@ THRESHOLD_FLOOR = 0.05
 # which the SDK sets on the hardware mode, are read at build and rebuild a running pipeline).
 RUNTIME_STEREO = frozenset({CONFIDENCE, MEDIAN})
 STEREO_DOCS = "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/stereo_depth/"
+# The stereo node's post-processing filters (`StereoDepthConfig.postProcessing`, depthai 3.13.0), all off at the start of a session (WORKSHOP-FROM-THE-VIEWERS R11:
+# "off by default in a baseline session"): a bare StereoDepthConfig has them off (spatial, temporal and speckle disabled, decimation factor 1, the threshold's range 0 to
+# 65535: read in a scratch venv, 2026-12-16), and `start` writes these over the preset's own values, so what is declared is what runs. The hole-filling filter is "RVC4 only" in
+# the SDK's own docstring and the OAK-D Lite is an RVC2, so it is not declared.
+SPATIAL, TEMPORAL, SPECKLE, DECIMATION, THRESHOLD_MIN, THRESHOLD_MAX = ("depthai.spatial_filter", "depthai.temporal_filter", "depthai.speckle_filter", "depthai.decimation_factor",
+                                                                        "depthai.threshold_min_mm", "depthai.threshold_max_mm")
+POST_PROCESSING_OFF = {SPATIAL: False, TEMPORAL: False, SPECKLE: False, DECIMATION: 1, THRESHOLD_MIN: 0, THRESHOLD_MAX: 65535}
 
 
 class OakDevice(Device):
@@ -77,6 +84,7 @@ class OakDevice(Device):
             SUBPIXEL: bool(defaults.getSubpixel()),
             CONFIDENCE: int(defaults.getConfidenceThreshold()),
             MEDIAN: defaults.getMedianFilter().name,
+            **POST_PROCESSING_OFF,
         }
 
     def open(self) -> None:
@@ -148,8 +156,11 @@ class OakDevice(Device):
         return None, ()
 
     def streams(self) -> list[StreamMode]:
-        color = self._cur["color"]
-        return [self._cur["depth"], color, StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color")]
+        color, depth = self._cur["color"], self._cur["depth"]
+        f = self._stereo[DECIMATION]  # the decimation filter divides the depth image's size on the device; CHECK: by exactly this (the size check in `read` says if not)
+        if f > 1:
+            depth = replace(depth, width=depth.width // f, height=depth.height // f)
+        return [depth, color, StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color")]
 
     def available_modes(self) -> dict[str, list[StreamMode]]:
         """Depth: the sizes the two mono sensors list (`CameraFeatures.configs`, CAM_B's), at the rates this driver asks for (`FPS`, 15) that the config's
@@ -196,6 +207,10 @@ class OakDevice(Device):
             "depth.subpixel": True,
             "depth.confidence": True,
             "depth.preset": self._stereo[PRESET],
+            # the filters the post-processing settings back, which the stereo node runs on the device
+            "filters.spatial": "device",
+            "filters.temporal": "device",
+            "filters.decimation": "device",
             "compute.inference": True,
             # The model this driver runs, from the pin table: the stream refuses to start unless the archive depthai loads hashes to it.
             "model.name": MODEL.zoo_identifier,
@@ -262,17 +277,37 @@ class OakDevice(Device):
                     STEREO_DOCS, unit="level", minimum=0, maximum=255, step=1),
             Setting(MEDIAN, "enum", self._stereo[MEDIAN], "The size of the median filter applied to the depth, or none (StereoDepthConfig.setMedianFilter).",
                     STEREO_DOCS, values=medians),
+            Setting(SPATIAL, "bool", self._stereo[SPATIAL], "The spatial post-processing filter, which smooths the depth between neighbouring pixels; off in a baseline session (postProcessing.spatialFilter).",
+                    STEREO_DOCS),
+            Setting(TEMPORAL, "bool", self._stereo[TEMPORAL], "The temporal post-processing filter, which smooths the depth over the last frames and keeps a pixel's value a few frames; off in a baseline session (postProcessing.temporalFilter).",
+                    STEREO_DOCS),
+            Setting(SPECKLE, "bool", self._stereo[SPECKLE], "The speckle post-processing filter, which removes small isolated patches of depth; off in a baseline session (postProcessing.speckleFilter).",
+                    STEREO_DOCS),
+            Setting(DECIMATION, "range", self._stereo[DECIMATION], "The decimation post-processing filter's factor: 1 is off, 2 halves the depth image's width and height, and so on; it must divide both (postProcessing.decimationFilter.decimationFactor).",
+                    STEREO_DOCS, unit="x", minimum=1, maximum=8, step=1),
+            Setting(THRESHOLD_MIN, "range", self._stereo[THRESHOLD_MIN], "The nearest depth kept: nearer pixels are dropped; 0 is off (postProcessing.thresholdFilter.minRange).",
+                    STEREO_DOCS, unit="mm", minimum=0, maximum=65535, step=1),
+            Setting(THRESHOLD_MAX, "range", self._stereo[THRESHOLD_MAX], "The farthest depth kept: farther pixels are dropped; 65535 is off (postProcessing.thresholdFilter.maxRange).",
+                    STEREO_DOCS, unit="mm", minimum=0, maximum=65535, step=1),
         ]
 
     def apply(self, values: dict) -> bool:
         for name in values:
             if name != "detections.threshold" and name not in self._stereo:
                 raise DeviceError(f"no setting {name!r}")
+        if DECIMATION in values:
+            f, depth = int(values[DECIMATION]), self._cur["depth"]
+            if depth.width % f or depth.height % f:
+                raise DeviceError(f"{DECIMATION} = {f}: the depth mode {depth.width} x {depth.height} does not divide by it")
+        if THRESHOLD_MIN in values or THRESHOLD_MAX in values:
+            low, high = values.get(THRESHOLD_MIN, self._stereo[THRESHOLD_MIN]), values.get(THRESHOLD_MAX, self._stereo[THRESHOLD_MAX])
+            if low > high:
+                raise DeviceError(f"{THRESHOLD_MIN} = {low} is above {THRESHOLD_MAX} = {high}")
         for name, value in values.items():
             if name == "detections.threshold":
                 self._threshold = float(value)
             else:
-                self._stereo[name] = int(value) if name == CONFIDENCE else value
+                self._stereo[name] = int(value) if name in (CONFIDENCE, DECIMATION, THRESHOLD_MIN, THRESHOLD_MAX) else value
         stereo_running = bool({"depth", "detections"} & set(self._names))
         changed = set(values) & set(self._stereo)
         if not stereo_running or not changed:
@@ -326,6 +361,12 @@ class OakDevice(Device):
             config.setSubpixel(self._stereo[SUBPIXEL])
             config.setConfidenceThreshold(self._stereo[CONFIDENCE])
             config.setMedianFilter(dai.StereoDepthConfig.MedianFilter.__members__[self._stereo[MEDIAN]])
+            # CHECK on a device: that `postProcessing` is the node's own config (assignment through it reached a bare StereoDepthConfig in a scratch venv) and that an
+            # RVC2 applies each of these; these rebuild a running pipeline (they are not in RUNTIME_STEREO)
+            post = config.postProcessing
+            post.spatialFilter.enable, post.temporalFilter.enable, post.speckleFilter.enable = self._stereo[SPATIAL], self._stereo[TEMPORAL], self._stereo[SPECKLE]
+            post.decimationFilter.decimationFactor = self._stereo[DECIMATION]
+            post.thresholdFilter.minRange, post.thresholdFilter.maxRange = self._stereo[THRESHOLD_MIN], self._stereo[THRESHOLD_MAX]
             stereo.setDepthAlign(getattr(dai.CameraBoardSocket, ALIGN_TO))  # CHECK: SpatialDetectionNetwork.build may set its own alignment and output size; read's size check says so
         if "depth" in names:
             queues["depth"] = stereo.depth.createOutputQueue(**QUEUE)

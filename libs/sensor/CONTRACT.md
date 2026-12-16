@@ -418,6 +418,34 @@ declared at the nearest step (the RealSense's `laser_power`). Neither has been r
 camera; the lines to check are marked `CHECK`. `Device.apply(values)` is what
 a driver implements; the default refuses.
 
+**Post-processing filters are settings, off in a baseline session** (WORKSHOP-FROM-THE-VIEWERS R11:
+they change exactly what the benches measure, fill rate and edges). The `realsense` driver runs
+librealsense's own host filters on each depth frame in its read path, in the order threshold,
+decimation, spatial, temporal, hole filling, and declares `realsense.decimation_magnitude` (a range,
+1 is off, the maximum the filter's own), `realsense.spatial_filter`, `realsense.temporal_filter`
+(bools), `realsense.hole_filling` (an enum: `off`, `from_left`, `farthest_around`,
+`nearest_around`, the modes `rs_processing.hpp` numbers 0 to 2) and `realsense.threshold_filter`
+with `realsense.threshold_min_m` and `realsense.threshold_max_m` (the filter's own ranges, in
+metres); it declares `filters.spatial`, `filters.temporal`, `filters.hole_filling` and
+`filters.decimation` as `host`. The `oak` driver writes the stereo node's own filters
+(`StereoDepthConfig.postProcessing`, depthai 3.13.0) over the preset's values at each start and
+declares `depthai.spatial_filter`, `depthai.temporal_filter`, `depthai.speckle_filter` (bools),
+`depthai.decimation_factor` (1 is off) and `depthai.threshold_min_mm` and `depthai.threshold_max_mm`
+(0 and 65535 are off), and `filters.spatial`, `filters.temporal` and `filters.decimation` as
+`device`; a change **rebuilds a running pipeline**. The hole-filling filter is "RVC4 only" in the
+SDK's own docstring and the OAK-D Lite is an RVC2, so the `oak` driver declares none; its brightness
+and adaptive-median filters are not declared either. A decimation divides the depth image's size, so
+`streams()` reports the divided size, `intrinsics` the divided lens, and `Device.apply` returns True
+(the reader refreshes the modes, the calibration channel and the counters); a factor that does not
+divide the depth mode is refused, nothing changed, and a frame of another size than declared is a
+`DeviceError` naming both. **Unverified on a device:** that `rs.decimation_filter`,
+`rs.spatial_filter`, `rs.temporal_filter`, `rs.hole_filling_filter` and `rs.threshold_filter` are the
+binding's names and take `process`, set options by the names `rs_option.h` gives, and give the divided
+size the declaration says (the binding was not installed here: names are checked against the C++
+headers `rs_processing.hpp` and `rs_option.h` fetched on 2026-12-16); Intel's advice to run spatial
+and temporal in the disparity domain (not done); that an RVC2 applies each depthai filter; the
+decimation's output size on the OAK. Each is a `CHECK` in the driver.
+
 `settings.apply` needs the controller and checks its whole argument first: an undeclared name or an
 invalid value answers `-32602` with the setting's name in `error.data.setting` and the reason in the
 message, and nothing is applied. **A setting applied lasts until its controller releases or its

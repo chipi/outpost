@@ -29,6 +29,13 @@ MODES = {
     "color": StreamMode("color", "image", 640, 480, 30, "rgb8"),
 }
 OPTIONS_SOURCE = "https://github.com/IntelRealSense/librealsense/blob/master/include/librealsense2/h/rs_option.h"  # CHECK: the maker's own text for each option
+FILTERS_SOURCE = "https://github.com/IntelRealSense/librealsense/blob/master/include/librealsense2/hpp/rs_processing.hpp"  # the filter classes and their options
+EMITTER, LASER = "realsense.emitter_enabled", "realsense.laser_power"
+DECIMATION, SPATIAL, TEMPORAL, HOLE_FILLING, THRESHOLD, THRESHOLD_MIN, THRESHOLD_MAX = (
+    "realsense.decimation_magnitude", "realsense.spatial_filter", "realsense.temporal_filter", "realsense.hole_filling", "realsense.threshold_filter",
+    "realsense.threshold_min_m", "realsense.threshold_max_m")
+# the hole-filling filter's modes, by the numbers rs_processing.hpp gives them (0 from the left neighbour, 1 the neighbour furthest from the sensor, 2 the closest)
+HOLE_MODES = {"off": None, "from_left": 0, "farthest_around": 1, "nearest_around": 2}
 KINDS = {"depth":(rs.stream.depth, rs.format.z16), "color": (rs.stream.color, rs.format.rgb8)}
 
 
@@ -58,6 +65,10 @@ class RealSenseDevice(Device):
         self._pending: list[Frame] = []
         self._last_seq: dict[str, int] = {}
         self._cur = dict(MODES)  # the mode each stream has now: this driver's default until `start` is given another
+        # The host post-processing filters (R11), all off in a baseline session: librealsense's own filters, run here on each depth frame in `read`. The threshold's
+        # range is the filter's own default until it is set. CHECK: that these are the values `rs.threshold_filter()` starts with (the C++ constructor's 0.15 m and 4 m).
+        self._post = {DECIMATION: 1, SPATIAL: False, TEMPORAL: False, HOLE_FILLING: "off", THRESHOLD: False, THRESHOLD_MIN: None, THRESHOLD_MAX: None}
+        self._filters = None
 
     def open(self) -> None:
         self._opened = True  # the pipeline claims the USB device at start; librealsense has no earlier claim
@@ -89,7 +100,7 @@ class RealSenseDevice(Device):
         return Link(self._info(rs.camera_info.usb_type_descriptor) or None, port, hub)
 
     def _intrinsics_of(self, stream: str) -> Intrinsics:
-        mode = self.mode(stream)
+        mode = self._cur[stream]  # the profile the device lists, before any host filter changes the image
         kind, fmt = KINDS[stream]
         for sensor in self._dev.query_sensors():
             for profile in sensor.get_stream_profiles():
@@ -107,7 +118,11 @@ class RealSenseDevice(Device):
         raise DeviceError(f"the device has no {stream} mode {mode.width}x{mode.height} at {mode.fps}")
 
     def intrinsics(self, stream: str) -> Intrinsics:
-        return self._intrinsics_of(stream)
+        k = self._intrinsics_of(stream)
+        m = self._post[DECIMATION]
+        if stream == "depth" and m > 1:  # a decimated image is the same view in 1/m of the pixels; CHECK against a processed frame's own profile intrinsics
+            k = replace(k, width=k.width // m, height=k.height // m, fx=k.fx / m, fy=k.fy / m, cx=k.cx / m, cy=k.cy / m)
+        return k
 
     def calibration(self) -> tuple[dict, str]:
         # What librealsense reports for the two modes, not the device's raw calibration table: the hash
@@ -130,7 +145,11 @@ class RealSenseDevice(Device):
         return None
 
     def streams(self) -> list[StreamMode]:
-        return [self._cur[n] for n in MODES]
+        modes = {n: self._cur[n] for n in MODES}
+        m = self._post[DECIMATION]
+        if m > 1:  # the decimation filter divides the depth image's size (apply has checked that the mode divides by m); CHECK that librealsense rounds the same way: `read` says if not
+            modes["depth"] = replace(modes["depth"], width=modes["depth"].width // m, height=modes["depth"].height // m)
+        return list(modes.values())
 
     def available_modes(self) -> dict[str, list[StreamMode]]:
         """The video profiles the SDK lists for the stream's type and the format this driver publishes (z16 for depth, rgb8 for colour): width, height and
@@ -183,6 +202,7 @@ class RealSenseDevice(Device):
             caps["imu.present"] = bool({rs.stream.gyro, rs.stream.accel} & types)
         except RuntimeError:
             pass
+        caps.update({"filters.spatial": "host", "filters.temporal": "host", "filters.hole_filling": "host", "filters.decimation": "host"})  # the settings below run them, here
         if ident.hardware_revision:
             caps["identity.usb_pid"] = ident.hardware_revision
         kind = usb_link_kind(link.usb_speed)
@@ -197,15 +217,23 @@ class RealSenseDevice(Device):
     def _depth_sensor(self):
         return self._dev.first_depth_sensor()
 
+    def _post_filters(self) -> dict:
+        """The librealsense filters of a session, made once and made again at each start (the temporal filter keeps frames). CHECK: that these class names and
+        `process` are pyrealsense2's (the C++ ones are in rs_processing.hpp, and the binding was not installed here)."""
+        if self._filters is None:
+            self._filters = {"threshold": rs.threshold_filter(), "decimation": rs.decimation_filter(), "spatial": rs.spatial_filter(),
+                             "temporal": rs.temporal_filter(), "hole_filling": rs.hole_filling_filter()}
+        return self._filters
+
     def settings(self) -> list[Setting]:
-        """The projector's two options, each read from the device with its own bounds (RFC-0046 section 3.4a: a setting describes itself).
-        CHECK: `supports`, `get_option` and `get_option_range` on the depth sensor, that `emitter_enabled` is 0.0 or 1.0, and that
-        `laser_power` is in milliwatts on a D435f."""
+        """The projector's two options and the host filters, each read from the device or the filter with its own bounds (RFC-0046 section 3.4a: a setting
+        describes itself). CHECK: `supports`, `get_option` and `get_option_range` on the depth sensor, that `emitter_enabled` is 0.0 or 1.0, and that
+        `laser_power` is in milliwatts on a D435f; and, on the filters, `get_option_range` of `min_distance`, `max_distance` and `filter_magnitude`."""
         sensor = self._depth_sensor()
         out = []
         if sensor.supports(rs.option.emitter_enabled):
             out.append(Setting(
-                "realsense.emitter_enabled", "bool", bool(sensor.get_option(rs.option.emitter_enabled)),
+                EMITTER, "bool", bool(sensor.get_option(rs.option.emitter_enabled)),
                 "Whether the infrared dot projector is on; stereo depth on a plain surface needs it.",
                 OPTIONS_SOURCE, term="emitter.on"))
         if sensor.supports(rs.option.laser_power):
@@ -217,23 +245,67 @@ class RealSenseDevice(Device):
                 if now > maximum:
                     now -= step
             out.append(Setting(
-                "realsense.laser_power", "range", now,
+                LASER, "range", now,
                 "How strongly the dot projector shines; more power lights farther, flatter surfaces.",
                 OPTIONS_SOURCE, unit="mW", minimum=minimum, maximum=maximum, step=step))
+        filters = self._post_filters()
+        top = float(filters["decimation"].get_option_range(rs.option.filter_magnitude).max)
+        out.append(Setting(
+            DECIMATION, "range", self._post[DECIMATION],
+            "The decimation filter's magnitude: 1 is off, 2 halves the depth image's width and height, and so on; it must divide both (a host filter, run on each depth frame here).",
+            FILTERS_SOURCE, unit="x", minimum=1, maximum=top, step=1))
+        out.append(Setting(SPATIAL, "bool", self._post[SPATIAL],
+                           "The spatial filter, which smooths the depth between neighbouring pixels; off in a baseline session (a host filter).", FILTERS_SOURCE))
+        out.append(Setting(TEMPORAL, "bool", self._post[TEMPORAL],
+                           "The temporal filter, which smooths the depth over earlier frames; off in a baseline session (a host filter).", FILTERS_SOURCE))
+        out.append(Setting(HOLE_FILLING, "enum", self._post[HOLE_FILLING],
+                           "The hole-filling filter's mode: off, the value from the left neighbour, from the neighbour furthest from the sensor, or the closest (a host filter).",
+                           FILTERS_SOURCE, values=tuple(HOLE_MODES)))
+        out.append(Setting(THRESHOLD, "bool", self._post[THRESHOLD],
+                           "The threshold filter, which drops depth nearer than the minimum or farther than the maximum below; off in a baseline session (a host filter).", FILTERS_SOURCE))
+        for name, option, what in ((THRESHOLD_MIN, rs.option.min_distance, "The nearest depth the threshold filter keeps."),
+                                   (THRESHOLD_MAX, rs.option.max_distance, "The farthest depth the threshold filter keeps.")):
+            r = filters["threshold"].get_option_range(option)
+            value = self._post[name] if self._post[name] is not None else float(r.default)
+            out.append(Setting(name, "range", value, what, FILTERS_SOURCE, unit="m", minimum=float(r.min), maximum=float(r.max), step=float(r.step) or None))
         return out
 
-    def apply(self, values: dict) -> None:
-        """The declared settings to `set_option` calls. CHECK: that a value set while a pipeline runs takes effect on the next frames,
-        and what the SDK does with `laser_power` while the emitter is off (it may raise, and the message is passed on)."""
+    def _set_filter(self, name: str, value) -> None:
+        f = self._post_filters()
+        if name == DECIMATION:
+            f["decimation"].set_option(rs.option.filter_magnitude, float(value))
+        elif name == HOLE_FILLING and HOLE_MODES[value] is not None:
+            f["hole_filling"].set_option(rs.option.holes_fill, float(HOLE_MODES[value]))
+        elif name == THRESHOLD_MIN:
+            f["threshold"].set_option(rs.option.min_distance, float(value))
+        elif name == THRESHOLD_MAX:
+            f["threshold"].set_option(rs.option.max_distance, float(value))
+
+    def apply(self, values: dict) -> bool:
+        """The declared settings to `set_option` calls, on the depth sensor for the projector and on the filter for a filter. CHECK: that a value set while a pipeline
+        runs takes effect on the next frames, and what the SDK does with `laser_power` while the emitter is off (it may raise, and the message is passed on).
+        True when a change moved the depth image's size (decimation), so the reader re-baselines the counters."""
         sensor = self._depth_sensor()
-        options = {"realsense.emitter_enabled": rs.option.emitter_enabled, "realsense.laser_power": rs.option.laser_power}
-        for name, value in values.items():
-            if name not in options:
+        options = {EMITTER: rs.option.emitter_enabled, LASER: rs.option.laser_power}
+        for name in values:
+            if name not in options and name not in self._post:
                 raise DeviceError(f"no setting {name!r}")
-            try:
-                sensor.set_option(options[name], float(value))
-            except RuntimeError as e:
-                raise DeviceError(f"the device refused {name} = {value!r}: {e}") from None
+        if DECIMATION in values:
+            m, depth = int(values[DECIMATION]), self._cur["depth"]
+            if depth.width % m or depth.height % m:
+                raise DeviceError(f"{DECIMATION} = {m}: the depth mode {depth.width} x {depth.height} does not divide by it")
+        before = self._post[DECIMATION]
+        for name, value in values.items():
+            if name in options:
+                try:
+                    sensor.set_option(options[name], float(value))
+                except RuntimeError as e:
+                    raise DeviceError(f"the device refused {name} = {value!r}: {e}") from None
+            else:
+                self._post[name] = int(value) if name == DECIMATION else value
+                self._set_filter(name, self._post[name])
+        self._pending = []  # frames processed before the change have the old size
+        return self._post[DECIMATION] != before
 
     def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
         if not self._opened:
@@ -242,6 +314,10 @@ class RealSenseDevice(Device):
             self.mode(name)
         self.stop()
         self._cur = {**MODES, **(modes or {})}  # a stream not asked for a mode is in the default
+        self._filters = None  # made again: the temporal filter keeps frames of the last run
+        for name, value in self._post.items():
+            if name in (DECIMATION, HOLE_FILLING) or (name in (THRESHOLD_MIN, THRESHOLD_MAX) and value is not None):
+                self._set_filter(name, value)
         config = rs.config()
         config.enable_device(self.serial)
         for name in names:
@@ -260,6 +336,23 @@ class RealSenseDevice(Device):
             self._pipeline = None
         self._pending = []
 
+    def _filtered(self, frame):
+        """The depth frame's data after the filters that are on, in the order threshold, decimation, spatial, temporal, hole filling. CHECK: that `process`
+        takes the frameset's frame and returns one with `get_data`, and Intel's own advice on the order (its examples run spatial and temporal in the
+        disparity domain, between a depth-to-disparity and a disparity-to-depth transform, which this does not do)."""
+        f, p, out = self._post_filters(), self._post, frame
+        if p[THRESHOLD]:
+            out = f["threshold"].process(out)
+        if p[DECIMATION] > 1:
+            out = f["decimation"].process(out)
+        if p[SPATIAL]:
+            out = f["spatial"].process(out)
+        if p[TEMPORAL]:
+            out = f["temporal"].process(out)
+        if p[HOLE_FILLING] != "off":
+            out = f["hole_filling"].process(out)
+        return out.get_data()
+
     def read(self, timeout: float) -> Frame | None:
         if self._pipeline is None:
             time.sleep(timeout)
@@ -274,7 +367,10 @@ class RealSenseDevice(Device):
                 if self._last_seq.get(name) == seq:
                     continue  # a composite repeats the slower stream's last frame; deliver each once
                 self._last_seq[name] = seq
-                data = np.asanyarray(frame.get_data()).copy()
+                data = np.asanyarray(self._filtered(frame) if name == "depth" else frame.get_data()).copy()
+                mode = self.mode(name)
+                if data.shape[:2] != (mode.height, mode.width):
+                    raise DeviceError(f"the {name} frame is {data.shape[1]} x {data.shape[0]}, the stream declares {mode.width} x {mode.height}: the filters gave another size than the driver declared")
                 self._pending.append(Frame(name, seq, int(frame.get_timestamp() * 1e6), data, self._cur[name].encoding))
         return self._pending.pop(0) if self._pending else None
 

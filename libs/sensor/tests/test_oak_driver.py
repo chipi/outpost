@@ -77,8 +77,9 @@ class TestSettings(unittest.TestCase):
 
     def test_the_stereo_settings_are_declared_typed_with_their_terms_and_the_sdks_own_defaults(self):
         s = self.by_name()
-        self.assertEqual(sorted(s), ["depthai.confidence_threshold", "depthai.extended_disparity", "depthai.median_filter", "depthai.stereo_preset",
-                                     "depthai.subpixel", "detections.threshold"])
+        self.assertEqual(sorted(s), ["depthai.confidence_threshold", "depthai.decimation_factor", "depthai.extended_disparity", "depthai.median_filter",
+                                     "depthai.spatial_filter", "depthai.speckle_filter", "depthai.stereo_preset", "depthai.subpixel", "depthai.temporal_filter",
+                                     "depthai.threshold_max_mm", "depthai.threshold_min_mm", "detections.threshold"])
         self.assertEqual((s["depthai.stereo_preset"].type, s["depthai.stereo_preset"].term, s["depthai.stereo_preset"].value), ("enum", "depth.preset", "DEFAULT"))
         self.assertIn("ROBOTICS", s["depthai.stereo_preset"].values)
         self.assertEqual((s["depthai.extended_disparity"].type, s["depthai.extended_disparity"].term, s["depthai.extended_disparity"].value), ("bool", "depth.extended_range", False))
@@ -151,6 +152,54 @@ class TestSettings(unittest.TestCase):
     def test_the_threshold_is_declared_from_the_floor_up(self):
         (t,) = [s for s in self.d.settings() if s.name == "detections.threshold"]
         self.assertEqual(t.minimum, self.d._mod.THRESHOLD_FLOOR)
+
+
+class TestPostProcessing(unittest.TestCase):
+    """R11: the stereo node's own post-processing filters as settings, all off in a baseline session, written over the preset's values at each start."""
+
+    def setUp(self):
+        self.dai = make_dai()
+        self.d = make_device(self.dai)
+        self.pipeline = self.dai.Pipeline.return_value
+        self.node = self.pipeline.create.return_value
+
+    def by_name(self):
+        return {s.name: s for s in self.d.settings()}
+
+    def test_every_filter_is_declared_and_off(self):
+        s = self.by_name()
+        self.assertEqual({n: s[n].value for n in ("depthai.spatial_filter", "depthai.temporal_filter", "depthai.speckle_filter", "depthai.decimation_factor",
+                                                  "depthai.threshold_min_mm", "depthai.threshold_max_mm")},
+                         {"depthai.spatial_filter": False, "depthai.temporal_filter": False, "depthai.speckle_filter": False, "depthai.decimation_factor": 1,
+                          "depthai.threshold_min_mm": 0, "depthai.threshold_max_mm": 65535})
+        self.assertEqual([s[n].type for n in ("depthai.spatial_filter", "depthai.decimation_factor", "depthai.threshold_min_mm")], ["bool", "range", "range"])
+        validate_settings(self.d.settings(), KINDS)
+        caps = self.d.capabilities()
+        self.assertEqual((caps["filters.spatial"], caps["filters.temporal"], caps["filters.decimation"]), ("device", "device", "device"))
+        validate_capabilities(caps, KINDS)
+
+    def test_start_writes_the_off_values_over_the_preset_and_a_changed_one_rebuilds_with_it(self):
+        self.d.start(["depth"])
+        post = self.node.build.return_value.initialConfig.postProcessing
+        self.assertEqual((post.spatialFilter.enable, post.temporalFilter.enable, post.speckleFilter.enable, post.decimationFilter.decimationFactor,
+                          post.thresholdFilter.minRange, post.thresholdFilter.maxRange), (False, False, False, 1, 0, 65535))
+        self.assertTrue(self.d.apply({"depthai.spatial_filter": True, "depthai.threshold_max_mm": 3000}))
+        post = self.node.build.return_value.initialConfig.postProcessing
+        self.assertEqual((post.spatialFilter.enable, post.thresholdFilter.maxRange), (True, 3000))
+
+    def test_decimation_divides_the_declared_depth_size_and_one_that_does_not_divide_is_refused(self):
+        self.assertEqual((self.d.mode("depth").width, self.d.mode("depth").height), (640, 400))
+        self.d.apply({"depthai.decimation_factor": 2})
+        self.assertEqual((self.d.mode("depth").width, self.d.mode("depth").height), (320, 200))
+        self.assertEqual(self.d.intrinsics("depth").width, 320)
+        with self.assertRaisesRegex(DeviceError, "does not divide"):
+            self.d.apply({"depthai.decimation_factor": 3})
+        self.assertEqual(self.d.mode("depth").width, 320)
+
+    def test_a_minimum_above_the_maximum_is_refused_and_nothing_changes(self):
+        with self.assertRaisesRegex(DeviceError, "above"):
+            self.d.apply({"depthai.threshold_min_mm": 5000, "depthai.threshold_max_mm": 4000})
+        self.assertEqual(self.by_name()["depthai.threshold_min_mm"].value, 0)
 
 
 class TestPipeline(unittest.TestCase):
@@ -238,7 +287,7 @@ class TestDeclaredFromTheDevice(unittest.TestCase):
 
     def test_what_the_driver_only_assumed_is_not_declared(self):
         caps = self.caps()
-        for term in ("depth.method", "compute.encode", "filters.spatial", "filters.temporal", "filters.decimation", "depth.per_box", "calibration.write", "calibration.self",
+        for term in ("depth.method", "compute.encode", "filters.hole_filling", "depth.per_box", "calibration.write", "calibration.self",
                      "record.native", "exposure.auto", "exposure.roi", "exposure.manual_us", "gain", "hdr", "align.depth_to_color", "depth.where", "compute.where"):
             self.assertNotIn(term, caps, term)
         validate_capabilities(caps, KINDS)
