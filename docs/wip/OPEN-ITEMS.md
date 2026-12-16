@@ -242,6 +242,17 @@ C: Mission Control stops for one robot it cannot read, instead of listing that r
 the reason; and an installation change needs a redeploy, not a restart, which nothing says (the
 deploy guide).
 
+**test_nxt_page's CI flake, found and fixed (459af395, 2026-12-16):** CI failed it on 67a8b679,
+795af115, 5eb68180 and 12cc6bf9, always just after the site change, at a different element each
+time, never locally. The cause: Mission Control's map drew the occupancy grid with one `fillRect`
+per cell, 19,200 for the NXT's 160 x 120 scene grid, and the compositor ran at 8 to 15 frames a
+second (59 with the grid layer off); Playwright polls on animation frames, so its waits starved on a
+4-vCPU runner. The grid is now one cached image; the page test counts the draw's `fillRect` calls
+(19,200 before, 5 after). The pages job passed 3 of 3 on the branch, main's run 49697394208 passed
+every job, and 459af395 is deployed. Seen on the way and open: `sim-nxt` failed once on a GitHub
+runner (branch run 49694444783) with a `link_lost` alarm instead of the obstacle stop, the load
+stall already in this list, its first sighting on a runner.
+
 **Naming leftovers found on the way (for B2):** the registration entry-point group
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
 
