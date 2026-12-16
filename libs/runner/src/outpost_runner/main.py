@@ -3,7 +3,7 @@ its own (`lab-challenge` and the others); its flags are its own, and `--robot R 
 
     referee        the navigator server in front of one robot's navigator (RFC-0022)
     challenge, explore, go, eval, rooms, scenarios, score-sheet, link, model
-    pass run (a dataset played on a private host service; pass compare is the next)
+    pass run | compare   a dataset played on a private host service, and two passes compared (RFC-0045)
     measure cpu | range | walk
 """
 
@@ -15,6 +15,7 @@ COMMANDS = {
     ("referee",): "outpost_runner.navapi",
     ("challenge",): "outpost_runner.challenge",
     ("pass", "run"): "outpost_runner.pass_run",
+    ("pass", "compare"): "outpost_runner.pass_compare",
     ("explore",): "outpost_runner.explore_run",
     ("go",): "outpost_runner.go",
     ("eval",): "outpost_runner.evaluate",

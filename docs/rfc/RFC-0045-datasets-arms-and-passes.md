@@ -430,3 +430,21 @@ simulators it names. `pass.json` records both checkouts.
 `--json` and `PASSES.md`; `--resume`; an Observatory pass page; frozen-scene copies; `pass check`,
 `status` and `list`; goal items (the LEGO door-gap items, step 3 of section 5); and the two
 reference passes (a quiet machine is needed for them).
+
+**As built (2026-12-16, branch `phase-d`):** `outpost_runner.dataset` and
+`datasets/profile-check.json` (the duck's challenges 1 to 5 over seeds 1 to 10; the NXT and the
+EV3 on challenges 1 and 4 over seeds 1 to 6; the bands are provisional, stated before the first
+reference pass); `challenge --tag`; `outpost_runner.privatehost` (with the scratch folder logic
+moved from the Mission Control tests to `runfile.scratch`); `pass run`; `pass compare`;
+`make test-pass`. The shapes are in `libs/runner/CONTRACT.md` and the commands in
+`docs/guides/command-line.md`. Differences from the plan above:
+
+- `pass run` must run under `outpost-host lock`, and refuses above a 1-minute load of 8
+  (`$LOAD_MAX`, `--load-max`).
+- The first live pass found that `challenge --tag` was not handed to each run (a test of `one()`
+  alone did not see it); `main()` is now tested too.
+- Not run: the duck's items on Pollen's simulator (the operator's duck was up; nothing of Pollen
+  was started), so `pass run` for a duck item, `outpost-host check` as the pass records it, and
+  `make test-pass ROBOT=duck` are tested only on fixtures. The EV3 was not run either.
+- What remains of phase D's minimum: the LEGO door-gap goal items, and the two reference passes
+  on a quiet machine.

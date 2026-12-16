@@ -1,11 +1,11 @@
 """`make test-pass`: a pass on a simulator, end to end (RFC-0045 Amendment 1): one seed of one robot's challenge 1 through `outpost-runner pass run` on a private host service started
-from this checkout (its comparison with itself is added with `pass compare`).
+from this checkout, then `pass compare` of the pass with itself.
 
     cd libs/runner && outpost-host lock -- uv run --frozen python tests/sim_pass.py [--robot nxt-shooterbot|ev3-base|duck] [--load-max L]
 
 It checks what a pass promises: the private service is not 127.0.0.1:8050 and is gone at the end, its robots taken down first and nothing of its folder left running; the run is an Observatory
 run whose record carries `goal_run.name pass:<pass id>/<item>/<seed>`; pass.json holds the run with its tag and verdict (a pass or a fail: a pass records, it does not judge), the arm's
-commit and tree state, the profile's checksum and the load. The default robot is the NXT on MuJoCo; the duck needs Pollen's
+commit and tree state, the profile's checksum and the load; and the comparison of the pass with itself is within its band. The default robot is the NXT on MuJoCo; the duck needs Pollen's
 checkouts and runs its simulator (`ROBOT=duck`). The operator's own services are not read or touched: it needs none. A load over the limit refuses the pass (exit 75), which fails this test:
 raise `--load-max` only for a smoke run, and say so."""
 
@@ -77,6 +77,9 @@ def main() -> int:
     check("the private service stopped cleanly: it said no robot left up and no process left holding its folder", "PRIVATE HOST:" not in r.stdout, r.stdout[-300:])
     left = subprocess.run(["pgrep", "-f", private.rpartition(":")[2]], capture_output=True, text=True)
     check("no process of the machine names the private port any more", left.stdout.strip() == "", left.stdout)
+    c = runner("pass", "compare", str(out / doc["id"]), str(out / doc["id"] / "pass.json"))
+    print(c.stdout, end="")
+    check("the pass compared with itself is within its band (exit 0)", c.returncode == 0 and "BAND CHECK: every item within its band" in c.stdout, (c.returncode, c.stderr[-300:]))
     print("test_pass FAIL" if failures else "test_pass PASS")
     return 1 if failures else 0
 

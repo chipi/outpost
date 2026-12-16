@@ -302,6 +302,32 @@ The datasets, the run ledger and the comparisons live in a private evaluation re
 this page does not link. What you can do without it is export a scenario set of your own and score a
 batch as in section 3.
 
+## Test runs: datasets and passes
+
+**Purpose.** A change to a robot's values or code is compared by playing the same fixed runs
+before and after. A dataset (`datasets/<name>.json`, reviewed like code) lists challenge items:
+a robot, an environment, a challenge and its seeds, with a band stated beforehand. A pass plays
+one checkout (the arm) over a dataset on a host service of its own, so the operator's service is
+never used; two passes are compared.
+
+**When you use it.** Before and after a change that can move a robot's behaviour (RFC-0044's
+values, a model retune). Make the arm's sync targets first (`make sync-libs sync-gate`, and
+`sync-robots` for the duck). For the "before", make a worktree at the base commit.
+
+| Command | What it does |
+| --- | --- |
+| `outpost-host lock -- outpost-runner pass run profile-check --arm PATH --out DIR` | plays every item on a private host service started from `PATH`; writes `DIR/<pass id>/pass.json` |
+| `... pass run NAME --arm PATH --out DIR --only nxt-ch1 --seeds 2` | only these items, the first two seeds of each |
+| `... pass run NAME --arm PATH --out DIR --load-max 6` | refuses to start when the 1-minute load is at or over 6 (default 8, or `$LOAD_MAX`) |
+| `outpost-runner pass compare A B` | a Markdown table per robot, the seeds that differ, the thin seeds; exit 0 within every band, 1 outside one, 2 refused |
+| `make test-pass ROBOT=nxt-shooterbot` | a smoke pass of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator |
+
+`--data` names the data folder the runs go to (default `$OBSERVATORY_DATA`): every run is an
+Observatory run whose goal is named `pass:<pass id>/<item>/<seed>`. A pass records; it does not
+judge. It is refused above the load limit, without the simulator lock, and for an arm that is
+not a checkout of the dataset's robots. Whatever the comparison shows is opened run by run in the
+Observatory; the shapes are in `libs/runner/CONTRACT.md`.
+
 ## 5. Training
 
 Training a controller does not happen in this repository. [Training the controller](../training/index.md)

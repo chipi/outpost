@@ -120,6 +120,62 @@ writes, and the contract test validates both duck navigators' requests and repli
 result's object is open (a minor version adds fields); a field this file does not name is typed only
 where both navigators agree, and never required.
 
+## Datasets and passes (RFC-0045, Amendment 1)
+
+The runner's test runs: a **dataset** is a file of challenge items, a **pass** is one arm played
+over one dataset, and `pass compare` sets two passes side by side. None of it is a navigator
+method; it is the runner's own, over the course in `challenge.py`.
+
+**The dataset file** (`datasets/<name>.json`, read by `outpost_runner.dataset.load`):
+
+```json
+{"dataset": "profile-check", "rev": 1, "about": "...", "items": [
+  {"id": "nxt-ch4", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 4,
+   "seeds": [1, 2, 3, 4, 5, 6], "band": 1, "thin": [4, 5]}]}
+```
+
+`band` is required: the difference in the passed count between two passes of the item that still
+counts as the same outcome, stated beforehand. `thin` names seeds that pass by a small margin. A
+file with an unknown key, robot, environment (`real` included) or challenge is refused, all
+problems at once, each naming its item. Refused on the LEGO robots: challenges 22 and 23 (a live
+map), 29 to 31 (no minimum passage width in the profile) and 21, 24, 25 and 28 (they fail for
+stated reasons, OPEN-ITEMS W7). An item with a `start` or a `goal` is refused: for the duck
+`cannot_place`, for the others "goal items are not built yet".
+
+**`outpost-runner pass run`** starts a host service of its own from the arm's checkout, on a free
+loopback port, over an installation written for the pass (`outpost_runner.privatehost`; the
+operator's service on 127.0.0.1:8050 is never used), and plays each item as
+`outpost-runner challenge N --runs R --seed S --tag pass:<pass id>/<item>` in a child process with
+`OUTPOST_INSTALLATION` set to that installation. The course and the evaluator are this checkout's;
+the arm is the host service, the registrations (navigator, profile, models) and the simulators.
+Leaving the pass takes every robot down through the service, then stops it by the pid captured at
+its start. It refuses (75) when the 1-minute load is at or over the limit, and (2) without the
+simulator lock held.
+
+**The tag.** `challenge --tag T` gives each run's record `goal_run {id, name: "T/<seed>"}`, the
+field a goal of Mission Control has. A pass's runs are `pass:<pass id>/<item>/<seed>`.
+
+**`pass.json`** (`<out>/<pass id>/pass.json`, rewritten after each item; `pass` is 1):
+
+| Key | Holds |
+| --- | --- |
+| `id`, `label`, `state` | the pass id (`YYYYMMDD-HHMMSS[-label]`), `running`, `complete` or `interrupted` |
+| `dataset` | `name`, `rev`, `sha256` of the file, `path` |
+| `selection` | `only` (item ids) and `seeds` (first N), when the pass was cut |
+| `load` | `limit`, and the 1-minute load at `start`; each item has `load_start` and `load_end` |
+| `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
+| `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]` |
+| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict`, `build` |
+
+**`outpost-runner pass compare A B`** prints Markdown: per robot a table with each item's counts,
+median and largest final error, band and whether the difference in the passed counts is within
+it; then the seeds whose verdict differs, with the tags, and the thin seeds in both passes. Exit
+0 when every item is within its band, 1 when one is outside it (or the seeds differ), 2 when
+refused (not a pass, or two datasets).
+
+Not built yet: `--profile-version`, MCP, `--json`, `--resume`, goal items, a tag column in the
+Observatory.
+
 ## A goal
 
 `{kind, params, budget {minutes}, conditions {done_when {within_s}, guardrails}}`:
