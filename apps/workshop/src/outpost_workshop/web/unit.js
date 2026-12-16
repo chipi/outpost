@@ -87,7 +87,8 @@ async function liveView(card, reader, unit) {
   const recordBox = h('div', { id: 'record-controls', class: 'controls' });
   const recordingsBox = h('div', { id: 'recordings' });
   const replayBox = h('div', { id: 'replay' });
-  card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), viewerBox,
+  const faultNote = h('p', { class: 'error', id: 'reader-fault', role: 'alert', hidden: true });
+  card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), faultNote, viewerBox,
     h('h3', null, 'Learning the camera'), learnBox, h('h3', null, 'Controls'), controls, status, h('h3', null, 'Presets'), presets,
     h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (--reader NAME=HOST:PORT/WSPORT), so nothing is drawn.'));
@@ -98,6 +99,16 @@ async function liveView(card, reader, unit) {
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
   const guarded = (fn) => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); try { await refresh(); } catch (e2) { /* the reader is gone: the message above says so */ } } };
+
+  // the reader stops the streams when its device fails and says why in streams.list; the streams switch off here, so the reason is shown, not left to be guessed
+  const paintFault = (f) => {
+    faultNote.hidden = !f;
+    faultNote.textContent = f ? `The reader stopped reading: ${f.reason}. Switch a stream on again under Controls to start it.` : '';
+  };
+  async function pollFault() {
+    try { const s = await rpc('streams.list'); if (!!s.fault !== !faultNote.hidden || (s.fault && !faultNote.textContent.includes(s.fault.reason))) await refresh(); } catch (e) { /* the reader is gone: the rest of the page says so */ }
+    setTimeout(pollFault, 2000);
+  }
 
   async function refresh() {
     const [settings, streams, caps] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities')]);
@@ -142,6 +153,7 @@ async function liveView(card, reader, unit) {
   }
 
   function drawControls(settings, streams, caps) {
+    paintFault(streams.fault);
     const focused = document.activeElement && document.activeElement.id;
     const running = new Set(streams.active);
     const streamControls = streams.offered.map((m) => {
@@ -388,6 +400,7 @@ async function liveView(card, reader, unit) {
 
   try { vocabulary = await rpc('vocabulary.terms'); } catch (e) { /* a reader without the method: the controls say the meaning is not given */ }
   try { await refresh(); await drawPresets(); } catch (e) { say(e.message, true); }
+  setTimeout(pollFault, 2000);
   await pollRecording();
 }
 load();

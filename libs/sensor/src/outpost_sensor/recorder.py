@@ -405,7 +405,8 @@ class Recorder:
         s = self._session
         folder = self.folder
         out = {"recording": s is not None, "folder": str(folder), "folder_set": self.configured is not None, "folder_exists": folder.is_dir(),
-               "min_free_bytes": self.min_free, "max_s": MAX_S, "default_decimate_hz": DEFAULT_DECIMATE_HZ, "last": self._last}
+               "min_free_bytes": self.min_free, "max_s": MAX_S, "default_decimate_hz": DEFAULT_DECIMATE_HZ, "last": self._last,
+               "fault": self.reader.fault}
         if s is not None:
             try:
                 size = s.path.stat().st_size

@@ -173,7 +173,7 @@ class ControlServer:
         if method == "calibration.read":
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
         if method == "streams.list":
-            return {"offered": [m.to_dict() for m in r.modes.values()], "active": r.active(), "refused": dict(r.refused)}
+            return {"offered": [m.to_dict() for m in r.modes.values()], "active": r.active(), "refused": dict(r.refused), "fault": r.fault}
         if method == "vocabulary.terms":
             # the meaning of every term a driver of these kinds may declare (the device's own kinds when none are named): what a page shows
             # beside a setting that names a term, read from the vocabulary and never written into a page

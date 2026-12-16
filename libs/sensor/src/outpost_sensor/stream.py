@@ -80,6 +80,11 @@ STATS_SCHEMA = {
                 "required": ["frames", "drops", "rate_hz"],
             },
         },
+        "fault": {
+            "type": "object",
+            "description": "present when the reader stopped the streams because the device or a face raised: `reason`, and `time_ns` on the host's wall clock",
+            "properties": {"reason": {"type": "string"}, "time_ns": {"type": "integer"}},
+        },
         "regions": {
             "type": "array",
             "description": "one per control connection that asked for one; `id` is what its stats.region answered",

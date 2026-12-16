@@ -59,6 +59,7 @@ class Reader:
         self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
         self._latest: dict[str, Frame | DetectionSet] = {}  # the latest frame of each running stream: what a snapshot writes
         self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
+        self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
         self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
         self._regions: dict[int, Region] = {}  # by control connection id
         self._device_lock = threading.Lock()  # a read waits at most POLL_S, so start and stop wait that
@@ -84,6 +85,7 @@ class Reader:
             self.device.start(names)
         with self._lock:
             self.refused.clear()  # streams restart from zero, and a refusal is of the run that had it
+            self.fault = None
             self._active = names
             self._stats = {n: StreamStats() for n in names}
             self._depth = {}
@@ -168,6 +170,7 @@ class Reader:
                 "time_ns": time.time_ns(),
                 "streams": {n: s.snapshot() for n, s in self._stats.items()},
                 "regions": regions,
+                **({"fault": dict(self.fault)} if self.fault else {}),
             }
 
     def _on_frame(self, frame: Frame | DetectionSet) -> None:
@@ -204,15 +207,32 @@ class Reader:
     def _pump(self) -> None:
         next_tick = time.monotonic() + TICK_S
         while not self._closing.is_set():
-            with self._device_lock:
-                frame = self.device.read(POLL_S) if self._active else None
-            if frame is not None:
-                self._on_frame(frame)
-            else:
-                time.sleep(0.005)  # lets start and stop take the device lock
-            if time.monotonic() >= next_tick:
-                next_tick += TICK_S
-                self._tick()
+            try:
+                with self._device_lock:
+                    frame = self.device.read(POLL_S) if self._active else None
+                if frame is not None:
+                    self._on_frame(frame)
+                else:
+                    time.sleep(0.005)  # lets start and stop take the device lock
+                if time.monotonic() >= next_tick:
+                    next_tick += TICK_S
+                    self._tick()
+            except Exception as e:  # a dead pump would leave streams.list saying active over a camera that delivers nothing
+                self._fail(e)
+
+    def _fail(self, error: Exception) -> None:
+        """The device or a face raised in the pump: say so, and stop the streams. The pump keeps running, so a controller can start them again."""
+        log.exception("the reader stopped reading")
+        with self._device_lock:
+            try:
+                self.device.stop()
+            except Exception:
+                log.exception("the device did not stop after the fault")
+        with self._lock:
+            self.fault = {"reason": f"{type(error).__name__}: {error}", "time_ns": time.time_ns()}
+            self._active = []
+            self._stats, self._depth, self._latest = {}, {}, {}
+        time.sleep(POLL_S)  # a device that fails at once is not retried in a spin
 
     def close(self) -> None:
         """Stop the pump, the streams and the face, and release the device."""
