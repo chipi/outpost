@@ -43,7 +43,7 @@ class TestControlSeam(ControlCase):
         cal = c.call("calibration.read")["result"]
         self.assertEqual(len(cal["sha256"]), 64)
         self.assertEqual(c.call("devices.list")["result"][0]["identity"]["serial"], "FAKE0001")
-        self.assertEqual([m["name"] for m in c.call("streams.list")["result"]["offered"]], ["depth", "color"])
+        self.assertEqual([m["name"] for m in c.call("streams.list")["result"]["offered"]], ["depth", "color", "detections"])
 
     def test_a_second_client_cannot_acquire_the_controller(self):
         a, b = self.client(), self.client()
@@ -78,7 +78,7 @@ class TestControlSeam(ControlCase):
         self.assertEqual(caps["depth.method"], "passive_stereo")
         self.assertIs(caps["emitter.present"], False)
         settings = c.call("device.settings")["result"]
-        self.assertEqual([s["name"] for s in settings], ["fake.preset", "fake.noise_mm"])
+        self.assertEqual([s["name"] for s in settings], ["fake.preset", "fake.noise_mm", "detections.threshold"])
         self.assertEqual(settings[0]["values"], ["default", "high_accuracy", "high_density"])
         self.assertEqual(settings[1]["unit"], "mm")
         self.assertEqual(settings[0]["term"], "depth.preset")
@@ -134,8 +134,8 @@ class TestControlSeam(ControlCase):
         a, reader = self.client(), self.client()
         a.call("controller.acquire")
         reply = a.call("settings.apply", settings={"fake.preset": "high_density", "fake.noise_mm": 1.5})["result"]
-        self.assertEqual({s["name"]: s["value"] for s in reply["settings"]}, {"fake.preset": "high_density", "fake.noise_mm": 1.5})
-        self.assertEqual(self.values(reader), {"fake.preset": "high_density", "fake.noise_mm": 1.5})  # a read client sees it too
+        self.assertEqual({s["name"]: s["value"] for s in reply["settings"]}, {"fake.preset": "high_density", "fake.noise_mm": 1.5, "detections.threshold": 0.25})
+        self.assertEqual(self.values(reader), {"fake.preset": "high_density", "fake.noise_mm": 1.5, "detections.threshold": 0.25})  # a read client sees it too
         self.assertEqual(self.reader.device.noise_mm, 1.5)
         self.assertEqual(reader.call("device.capabilities")["result"]["depth.preset"], "high_density")
         quiet = self.reader.device.depth(3)
@@ -147,7 +147,7 @@ class TestControlSeam(ControlCase):
         a.call("controller.acquire")
         a.call("settings.apply", settings={"fake.noise_mm": 8.0, "fake.preset": "high_accuracy"})
         a.call("controller.release")
-        self.assertEqual(self.values(b), {"fake.preset": "default", "fake.noise_mm": 2.0})
+        self.assertEqual(self.values(b), {"fake.preset": "default", "fake.noise_mm": 2.0, "detections.threshold": 0.25})
         self.assertEqual(self.reader.device.noise_mm, 2.0)
 
     def test_settings_revert_when_the_controller_disconnects(self):

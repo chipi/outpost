@@ -5,7 +5,7 @@ from outpost_sensor.device import Driver
 
 
 class OakDriver(Driver):
-    kinds = ("depth_image", "image")
+    kinds = ("depth_image", "image", "detections")
     sdk = "depthai"
 
     def detect(self):

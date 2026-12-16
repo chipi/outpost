@@ -436,6 +436,75 @@ def record_checks(page, base, recordings, state):
     (recordings.parent / "recordings-away").rename(recordings)
 
 
+def detection_checks(page, base):
+    """V7: the unit page's Detection section for a device that declares compute.inference: the model by name and checksum (twelve characters, the whole
+    one on demand), its classes, and the threshold as the device's own setting, drawn like the others; the detections stream is a switch, and the
+    viewer draws its boxes."""
+    caps = rpc(base, "device.capabilities")
+    sha = caps["model.sha256"]
+    check("Detection: the section is there for a device that declares compute.inference", caps["compute.inference"] is True and page.locator("#controls #detection").count() == 1)
+    check("Detection: the model's name and its checksum, shortened, are the device's own", page.inner_text("#detection [data-k=model-name]") == caps["model.name"]
+          and page.inner_text("#detection [data-k=model-sha256] .mono") == sha[:12] and page.get_attribute("#detection [data-k=model-sha256] .mono", "title") == sha)
+    check("Detection: the full checksum is one click away", sha in page.text_content("#model-sha256-full") and page.locator("#model-sha256-full[open]").count() == 0)
+    page.click("#model-classes-list summary")
+    check("Detection: the classes, their count, the input size and where it runs are the device's", "2 classes" in page.inner_text("#model-classes-list") and "block, disc" in page.inner_text("#model-classes-list")
+          and page.inner_text("#detection [data-k=model-input]") == "64 x 48 px" and page.inner_text("#detection [data-k=model-where]") == caps["compute.where"]
+          and page.inner_text("#detection [data-k=model-depth]") == "from depth")
+    (declared,) = [s for s in rpc(base, "device.settings") if s["term"] == "threshold"]
+    check("Detection: the threshold is drawn once, inside the section, as its declared type (a range 0 to 1 in steps of 0.05, with its sentence and source)",
+          page.locator("[data-setting='detections.threshold']").count() == 1 and page.locator("#detection [data-setting='detections.threshold']").count() == 1 and control_ok(page, declared)
+          and declared["what"] in page.inner_text("#detection") and page.get_attribute("#detection [data-setting='detections.threshold'] a", "href") == declared["source"], page.inner_text("#detection"))
+    check("Detection: the detections stream is a switch, off until asked", page.locator("#stream-detections").count() == 1 and not page.is_checked("#stream-detections"))
+    page.check("#stream-detections")
+    page.wait_for_function("window.viewer.counters.detections > 3", timeout=20000)
+    check("Detection: switching it on makes the viewer draw the boxes on one overlay over the colour image, with the model in its summary",
+          page.locator("#viewer .vw-overlay").count() == 1 and sha[:12] in page.inner_text("#viewer .vw-det-summary") and page.locator("#viewer .vw-det input").count() == 1)
+    page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='detections.threshold'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "0.6")
+    page.wait_for_function("document.querySelector('#control-status').textContent.includes('detections.threshold = 0.6')", timeout=15000)
+    page.wait_for_function("window.viewer.debug.overlay && window.viewer.debug.overlay.threshold === 0.6", timeout=15000)
+    check("Detection: the device's threshold set from the page reaches the device and the boxes carry it; the viewer's own floor is a different control",
+          {s["name"]: s["value"] for s in rpc(base, "device.settings")}["detections.threshold"] == 0.6 and page.evaluate("window.viewer.debug.overlay.shown") == 1
+          and page.evaluate("window.viewer.debug.overlay.min") == 0)
+    page.click("#release")
+    page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Released')", timeout=15000)
+    check("Detection: releasing reverts the threshold to what the device had", {s["name"]: s["value"] for s in rpc(base, "device.settings")}["detections.threshold"] == 0.25)
+    page.uncheck("#stream-detections")
+    page.wait_for_function("window.viewer && !document.querySelector('#stream-detections').checked")
+
+
+def no_inference_checks(browser, scratch):
+    """A device that declares no inference gets no Detection section: a second reader over the fake without a model, behind a second Workshop on the same sensors and units."""
+    recordings = scratch / "recordings-plain"
+    recordings.mkdir()
+    procs = []
+    try:
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: "])
+        procs.append(reader)
+        ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"), "--sensors", str(scratch / "sensors"),
+                           "--state", str(scratch / "state-plain"), "--reader", f"plain={seen['control seam: ']}/{seen['browser face: '].rsplit(':', 1)[1]}"], ["workshop: "])
+        procs.append(ws)
+        base = wport["workshop: "].rstrip("/")
+        ctx, page, problems = open_page(browser, base + "/units/FAKE-1")
+        page.wait_for_selector("#controls [data-setting]", timeout=20000)
+        caps = post_json(base, "/readers/plain/rpc", {"jsonrpc": "2.0", "id": 1, "method": "device.capabilities"})["result"]
+        check("No inference: the device declares compute.inference false and no model term", caps["compute.inference"] is False and not [k for k in caps if k.startswith("model.")])
+        check("No inference: the unit page has no Detection section, no threshold control and no detections switch", page.locator("#detection").count() == 0
+              and page.locator("[data-setting='detections.threshold']").count() == 0 and page.locator("#stream-detections").count() == 0, page.inner_text("#controls")[:300])
+        check("No inference: it still draws the depth and the other controls", page.locator("#stream-depth").count() == 1 and page.locator("[data-setting='fake.noise_mm']").count() == 1)
+        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        check("No inference: the viewer has no overlay and no confidence control", page.locator("#viewer .vw-overlay").count() == 0 and page.locator("#viewer .vw-det").count() == 0)
+        check("No inference: no console error or failed request", not problems, problems)
+        ctx.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 def desk_checks(browser, base, scratch):
     """V4b: a fake reader (serial FAKE0001) and a catalog page that matches it. Discover offers it as a new unit, accepting it adds it to the
     inventory, its page draws the live view and the controls the reader declares, applying a setting changes the depth the viewer's stats show,
@@ -538,7 +607,7 @@ def desk_checks(browser, base, scratch):
         sha = page.get_attribute("[data-preset]", "data-preset")
         f = state / "presets" / f"{sha}.json"
         check("Save as preset writes presets/<sha256>.json in the state folder, named by the hash of its bytes", f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == sha
-              and json.loads(f.read_bytes())["settings"] == {"fake.noise_mm": 8.0, "fake.preset": "high_density"}, sha)
+              and json.loads(f.read_bytes())["settings"] == {"detections.threshold": 0.25, "fake.noise_mm": 8.0, "fake.preset": "high_density"}, sha)
         check("the preset is listed with its settings and its note", "fake.noise_mm = 8" in page.inner_text("[data-preset]") and "rough" in page.inner_text("[data-preset]"))
         check("a preset is not written into any profile or sensor page", sorted(p.name for p in state.rglob("*") if p.is_file()) == [f"{sha}.json"]
               and "fake.noise_mm" not in (sensors / "fakecam" / "sensor.json").read_text())
@@ -547,13 +616,15 @@ def desk_checks(browser, base, scratch):
         page.click("#release")
         page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Released')", timeout=15000)
         page.wait_for_function("document.querySelector(\"[data-setting='fake.noise_mm'] input\").value === '2'", timeout=15000)
-        check("releasing the controller reverts the device's settings", {s["name"]: s["value"] for s in rpc(base, "device.settings")} == {"fake.preset": "default", "fake.noise_mm": 2.0})
+        check("releasing the controller reverts the device's settings", {s["name"]: s["value"] for s in rpc(base, "device.settings")} == {"fake.preset": "default", "fake.noise_mm": 2.0, "detections.threshold": 0.25})
         page.wait_for_function("(q) => { const m = /spread ([0-9.]+) mm/.exec((document.querySelector('.vw-region-stat') || {}).textContent || ''); return m && Number(m[1]) < q + 1.5; }", arg=quiet, timeout=20000)
         page.click("[data-preset] button")
         page.wait_for_function("document.querySelector(\"[data-setting='fake.noise_mm'] input\").value === '8'", timeout=15000)
         check("a saved preset is applied again from the list", float(page.input_value("[data-setting='fake.noise_mm'] input")) == 8.0 and page.input_value("[data-setting='fake.preset'] select") == "high_density")
 
         record_checks(page, base, scratch / "recordings", state)
+        detection_checks(page, base)
+        no_inference_checks(browser, scratch)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live
         units = json.loads(units_path.read_text())

@@ -2,13 +2,21 @@
 
 Depth is a wall at a set distance with a hole (zeros) and seeded noise; colour is a gradient. A frame
 depends only on its sequence number and the seed, so dropping a frame changes no other.
+
+With `inference` (the default) it also runs a made-up detector: three boxes on the colour image, each with a distance from the depth image. The
+"model" is `fake_model.bin`, a small committed file that is not a network; its sha256 is the model's identity, as a real model's archive's is.
 """
 
+import hashlib
 import time
+from pathlib import Path
 
 import numpy as np
 
 from outpost_sensor.device import (
+    DETECTION_ENCODING,
+    Box,
+    DetectionSet,
     Device,
     DeviceError,
     Driver,
@@ -22,6 +30,12 @@ from outpost_sensor.device import (
 )
 
 SERIAL = "FAKE0001"
+MODEL_FILE = Path(__file__).with_name("fake_model.bin")
+MODEL_SHA256 = hashlib.sha256(MODEL_FILE.read_bytes()).hexdigest()
+MODEL_NAME = "fake-detector"
+MODEL_CLASSES = ["block", "disc"]
+# class, confidence at sequence 0, left edge, top, width, height (fractions). The disc lies in the depth hole, so it has no distance; the others do.
+FAKE_BOXES = (("block", 0.90, 0.45, 0.10, 0.30, 0.30), ("disc", 0.55, 0.15, 0.20, 0.20, 0.25), ("block", 0.30, 0.05, 0.60, 0.25, 0.30))
 
 
 class FakeDevice(Device):
@@ -37,7 +51,11 @@ class FakeDevice(Device):
         seed: int = 7,
         drop: dict[str, set[int]] | None = None,  # stream -> sequence numbers never delivered
         realtime: bool = True,
+        inference: bool = True,  # False: a camera that runs no model, and offers no detections stream
+        threshold: float = 0.25,
+        model_sha256: str | None = MODEL_SHA256,  # None makes a broken fake: a detections stream that does not name its model
     ):
+        self.inference, self.threshold, self.model_sha256 = inference, threshold, model_sha256
         self.serial = serial
         self.width, self.height, self.fps = width, height, fps
         self.wall_mm, self.hole, self.noise_mm, self.seed = wall_mm, hole, noise_mm, seed
@@ -77,14 +95,17 @@ class FakeDevice(Device):
         return Intrinsics(self.width, self.height, 60.0, 60.0, self.width / 2, self.height / 2)
 
     def streams(self) -> list[StreamMode]:
-        return [
+        modes = [
             StreamMode("depth", "depth_image", self.width, self.height, self.fps, "16UC1"),
             StreamMode("color", "image", self.width, self.height, self.fps, "rgb8"),
         ]
+        if self.inference:
+            modes.append(StreamMode("detections", "detections", self.width, self.height, self.fps, DETECTION_ENCODING, image="color"))
+        return modes
 
     def capabilities(self) -> dict:
         # A passive stereo pair with no emitter, a colour camera with a fixed lens: the shape of the OAK-D Lite, on made-up numbers.
-        return {
+        caps = {
             "identity.maker": "Fake",
             "identity.model": "FakeCam",
             "identity.serial": self.serial,
@@ -111,11 +132,23 @@ class FakeDevice(Device):
             "color.shutter": "global",
             "exposure.auto": True,
             "imu.present": False,
-            "compute.inference": False,
+            "compute.inference": self.inference,
         }
+        if self.inference:
+            caps.update({
+                "model.name": MODEL_NAME,
+                "model.classes": list(MODEL_CLASSES),
+                "model.input_px": [self.width, self.height],
+                "threshold": self.threshold,
+                "compute.where": "host",
+                "depth.per_box": True,
+            })
+            if self.model_sha256 is not None:
+                caps["model.sha256"] = self.model_sha256
+        return caps
 
     def settings(self) -> list[Setting]:
-        return [
+        out = [
             Setting(
                 "fake.preset", "enum", self._preset, "How the fake trades depth noise against holes; changes nothing here.",
                 "https://chipi.github.io/robotics-lab/", values=("default", "high_accuracy", "high_density"), term="depth.preset",
@@ -125,6 +158,12 @@ class FakeDevice(Device):
                 "https://chipi.github.io/robotics-lab/", unit="mm", minimum=0.0, maximum=10.0, step=0.5,
             ),
         ]
+        if self.inference:
+            out.append(Setting(
+                "detections.threshold", "range", self.threshold, "The confidence below which the fake model drops a box.",
+                "https://chipi.github.io/robotics-lab/", unit="fraction", minimum=0.0, maximum=1.0, step=0.05, term="threshold",
+            ))
+        return out
 
     def apply(self, values: dict) -> None:
         for name, value in values.items():
@@ -132,6 +171,8 @@ class FakeDevice(Device):
                 self._preset = value
             elif name == "fake.noise_mm":
                 self.noise_mm = float(value)
+            elif name == "detections.threshold" and self.inference:
+                self.threshold = float(value)
             else:
                 raise DeviceError(f"no setting {name!r}")
 
@@ -165,7 +206,24 @@ class FakeDevice(Device):
         out[..., 2] = np.linspace(0, 255, self.height, dtype=np.uint8)[:, None]
         return out
 
-    def read(self, timeout: float) -> Frame | None:
+    def detections(self, sequence: int) -> tuple[Box, ...]:
+        """The boxes of the made-up detector at or above the threshold; a box's distance is the median of the depth readings in it, or None when it holds none."""
+        depth = self.depth(sequence)
+        out = []
+        for label, confidence, x, y, w, h in FAKE_BOXES:
+            if x > 0.4:  # the first block drifts and its confidence wobbles, so a replay shows boxes that move
+                x += 0.01 * (sequence % 10)
+                confidence += 0.01 * (sequence % 5)
+            confidence = round(confidence, 2)
+            if confidence < self.threshold:
+                continue
+            x0, y0 = int(x * self.width), int(y * self.height)
+            region = depth[y0:max(y0 + 1, int(np.ceil((y + h) * self.height))), x0:max(x0 + 1, int(np.ceil((x + w) * self.width)))]
+            valid = region[region > 0]
+            out.append(Box(label, confidence, x, y, w, h, round(float(np.median(valid)) / 1000, 3) if valid.size else None))
+        return tuple(out)
+
+    def read(self, timeout: float) -> Frame | DetectionSet | None:
         if not self._names:
             time.sleep(timeout)
             return None
@@ -184,12 +242,14 @@ class FakeDevice(Device):
         if not self._pending:
             return self.read(timeout)
         name = self._pending.pop(0)
-        data = self.depth(self._seq) if name == "depth" else self.color(self._seq)
+        if self.mode(name).kind == "detections":
+            return DetectionSet(name, self._seq, int(self._seq * 1e9 / self.fps), self._seq, self.detections(self._seq), self.model_sha256, MODEL_NAME, self.threshold)
+        data =self.depth(self._seq) if name == "depth" else self.color(self._seq)
         return Frame(name, self._seq, int(self._seq * 1e9 / self.fps), data, self.mode(name).encoding)
 
 
 class FakeDriver(Driver):
-    kinds = ("depth_image", "image")
+    kinds = ("depth_image", "image", "detections")
     hardware = False
 
     def detect(self) -> list[FakeDevice]:

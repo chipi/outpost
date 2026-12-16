@@ -151,9 +151,14 @@ async function liveView(card, reader, unit) {
         say(`Streams running: ${wanted.join(', ') || 'none'}.`);
         await refresh();
       }));
+      const refused = streams.refused && streams.refused[m.name];   // the reader's reason when it will not publish a stream (a model it cannot name by its checksum)
       return h('div', { class: 'control', 'data-stream': m.name }, h('label', { for: id }, h('span', { class: 'mono' }, m.name)), box,
-        h('span', { class: 'why' }, `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`));
+        h('span', { class: 'why' }, `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`), refused ? h('span', { class: 'error', 'data-refused': m.name }, `refused: ${refused}`) : null);
     });
+    // Detection (FR10): only for a device that declares it runs a model; its threshold is the device's own setting, drawn like any other, here and not in the list
+    const inference = caps['compute.inference'] === true;
+    const threshold = inference ? settings.find((s) => s.term === 'threshold') : null;
+    const others = settings.filter((s) => s !== threshold);
     const release = h('button', { class: 'ui-btn', type: 'button', id: 'release' }, 'Release and revert settings');
     release.addEventListener('click', guarded(async () => { await rpc('controller.release'); say('Released: the reader put back the settings it had.'); await refresh(); }));
     const save = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'save-preset' }, 'Save as preset');
@@ -168,10 +173,29 @@ async function liveView(card, reader, unit) {
     paintHeldSettings();
     const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', null, Array.isArray(v) ? v.join(', ') || 'none' : String(v))]);
     put(controls, h('h4', null, 'Streams'), streamControls, h('h4', null, 'Settings'),
-      settings.length ? settings.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings.'),
+      others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings.'),
+      inference ? detection(caps, threshold) : null,
       h('div', { class: 'toolbar' }, presetNote, save, release),
       h('details', { id: 'capabilities' }, h('summary', null, `What the device says it is and can do (${capList.length} terms)`), h('dl', { class: 'facts' }, capList)));
     if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }  // a redraw keeps the keyboard where it was
+  }
+
+  // the model by what the device declares of it: its name, its checksum (twelve characters, the whole one on demand), its classes and input, where it runs
+  function detection(caps, threshold) {
+    const sha = caps['model.sha256'], classes = caps['model.classes'], px = caps['model.input_px'];
+    const fact = (k, id, v) => [h('dt', null, k), h('dd', { 'data-k': id }, v)];
+    return h('div', { id: 'detection' }, h('h4', null, 'Detection'),
+      h('dl', { class: 'facts' },
+        fact('Model', 'model-name', text(caps['model.name'])),
+        fact('Checksum', 'model-sha256', sha
+          ? [h('span', { class: 'mono', title: sha }, sha.slice(0, 12)), h('details', { id: 'model-sha256-full' }, h('summary', null, 'Full sha256'), h('span', { class: 'mono' }, sha))]
+          : 'the device does not name its model by a checksum'),
+        fact('Classes', 'model-classes', classes ? h('details', { id: 'model-classes-list' }, h('summary', null, `${classes.length} classes`), classes.join(', ')) : 'not known yet (the device reads them from the model when it loads it)'),
+        fact('Input', 'model-input', px ? `${px[0]} x ${px[1]} px` : 'not known yet'),
+        fact('Runs on', 'model-where', text(caps['compute.where'])),
+        fact('Distance per box', 'model-depth', caps['depth.per_box'] === true ? 'from depth' : 'not given')),
+      threshold ? setting(threshold) : h('p', { class: 'muted', id: 'no-threshold' }, 'This device declares no threshold setting.'),
+      h('p', { class: 'muted' }, 'This threshold is the device\'s: it changes which boxes the camera sends. The viewer\'s own confidence floor only hides boxes in the page.'));
   }
 
   async function apply(values) {

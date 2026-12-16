@@ -57,10 +57,11 @@ def start(argv, wait_for):
 # counts what an image draw could cost: instrumented before the page's own scripts run
 INSTRUMENT = """
 (() => {
-  const calls = { putImageData: 0, fillRect: 0, drawImage: 0, texImage2D: 0, texSubImage2D: 0 };
+  const calls = { putImageData: 0, fillRect: 0, drawImage: 0, texImage2D: 0, texSubImage2D: 0, strokeRect: 0, fillText: 0 };
   window.__calls = calls;
-  const wrap = (proto, name) => { const f = proto && proto[name]; if (f) proto[name] = function (...a) { calls[name]++; return f.apply(this, a); }; };
-  for (const n of ['putImageData', 'fillRect', 'drawImage']) wrap(CanvasRenderingContext2D.prototype, n);
+  window.__texts = [];   // what the overlay wrote, in order: the labels
+  const wrap = (proto, name) => { const f = proto && proto[name]; if (f) proto[name] = function (...a) { calls[name]++; if (name === 'fillText' && window.__texts.length < 400) window.__texts.push(a[0]); return f.apply(this, a); }; };
+  for (const n of ['putImageData', 'fillRect', 'drawImage', 'strokeRect', 'fillText']) wrap(CanvasRenderingContext2D.prototype, n);
   for (const n of ['texImage2D', 'texSubImage2D']) { wrap(WebGLRenderingContext.prototype, n); wrap(WebGL2RenderingContext.prototype, n); }
 })();
 """
@@ -73,9 +74,15 @@ def main():
 
     procs = []
     recordings = Path(tempfile.mkdtemp(prefix="viewer-recordings-", dir=os.environ.get("TMPDIR")))
+    det_recordings = Path(tempfile.mkdtemp(prefix="viewer-detections-", dir=os.environ.get("TMPDIR")))
     try:
-        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings)], ["browser face: ", "control seam: "])
+        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: "])
         procs.append(reader)
+        # a second reader whose camera runs a model and whose detections stream is on, with its own recordings folder and its own `view`
+        det_reader, dseen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(det_recordings), "detections"], ["browser face: ", "control seam: "])
+        procs.append(det_reader)
+        det_view, dv = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", dseen["browser face: "], "--control", dseen["control seam: "]], ["viewer: "])
+        procs.append(det_view)
         ws, control = seen["browser face: "], seen["control seam: "]
         view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws, "--control", control], ["viewer: "])
         procs.append(view)
@@ -89,6 +96,7 @@ def main():
             try:
                 page_checks(browser, url, url_only)
                 replay_checks(browser, url, control, recordings)
+                detection_checks(browser, dv["viewer: "], dseen["control seam: "], det_recordings)
             finally:
                 browser.close()
     finally:
@@ -100,6 +108,7 @@ def main():
             except subprocess.TimeoutExpired:
                 proc.kill()
         shutil.rmtree(recordings, ignore_errors=True)
+        shutil.rmtree(det_recordings, ignore_errors=True)
 
 
 def open_page(browser, url, scheme="dark"):
@@ -129,6 +138,9 @@ def page_checks(browser, url, url_only):
           page.evaluate("[...document.querySelectorAll('.vw-panel')].map(s => s.getAttribute('aria-label'))") ==
           ["Depth /cam/depth", "Colour /cam/color", "Point cloud (from depth and the calibration)", "Stats"],
           page.evaluate("[...document.querySelectorAll('.vw-panel')].map(s => s.getAttribute('aria-label'))"))
+
+    check("a source with no detections channel has no overlay, no confidence control and no note", page.locator(".vw-overlay").count() == 0
+          and page.locator(".vw-det").count() == 0 and page.locator(".vw-notes li").count() == 0)
 
     stats_js = """(sel) => { const c = document.querySelector(sel); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         const seen = new Set(); let opaque = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) { opaque++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } }
@@ -392,6 +404,105 @@ def replay_checks(browser, url, control, recordings):
         check(f"{method} {path_} is {code}", got == code, got)
     check("nothing was written to the recordings folder by the page or the server", [p.name for p in recordings.glob("*")] == names == [path.name], names)
     check("record.start was answered by the reader, not the page", started["recording"] is True)
+
+
+def detection_checks(browser, url, control, recordings):
+    """V7: a reader whose camera runs a model (the fake's, named by the sha256 of a committed file) and `view` over it. The page draws the boxes
+    on ONE overlay canvas over the colour image, once per detections message; its confidence floor only hides boxes in the page; a recording keeps
+    the boxes and the model, and replays them."""
+    from mcap.reader import make_reader
+
+    ctx, page, problems, rpcs = open_page(browser, url)
+    page.wait_for_selector('.vw-panel[data-topic="/cam/color"] canvas.vw-overlay', timeout=30000)
+    page.wait_for_function("window.viewer.counters.detections > 5 && window.viewer.counters.overlayDraws > 5", timeout=30000)
+    check("the overlay is one canvas on the colour panel and the depth panel has none",
+          page.locator('[data-topic="/cam/color"] canvas.vw-overlay').count() == 1 and page.locator('[data-topic="/cam/depth"] .vw-overlay').count() == 0)
+    check("the confidence control is there, from the advertised channel, and it is a range from 0 to 1", page.get_attribute(".vw-det input", "max") == "1" and page.get_attribute(".vw-det input", "step") == "0.05")
+    check("detections and annotations are not 'not drawn' notes: the page draws the first and leaves the second to other viewers", page.locator(".vw-notes li").count() == 0,
+          page.inner_text(".vw-notes"))
+    ov = page.evaluate("window.viewer.debug.overlay")
+    check("three boxes arrived, all shown at a floor of 0, from a device threshold of 0.25", (ov["total"], ov["shown"], ov["min"], ov["threshold"]) == (3, 3, 0, 0.25), ov)
+    pixels = page.evaluate("""() => { const c = document.querySelector('.vw-overlay'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { n, w: c.width, h: c.height }; }""")
+    check("the overlay has pixels of the boxes and is at the display's size, not the image's 64 x 48", 100 < pixels["n"] < pixels["w"] * pixels["h"] / 2 and pixels["w"] > 64, pixels)
+    texts = page.evaluate("window.__texts.slice(0, 3)")
+    check("each box's label is its class and confidence, and its distance where depth has a reading",
+          texts[0].startswith("block 9") and texts[0].endswith(" m") and "1.00 m" in texts[0] and texts[1] == "disc 55%" and texts[2].startswith("block 30%"), texts)
+    summary, sha_title = page.inner_text(".vw-det-summary"), page.get_attribute(".vw-det-summary", "title")
+    check("the model is named by its checksum on the page, the full one on demand", "fake-detector" in summary and sha_title.startswith("model sha256 ") and len(sha_title.split()[-1]) == 64
+          and sha_title.split()[-1][:12] in summary, (summary, sha_title))
+
+    # ---- one draw per detections message, one stroke per shown box, no node per box, no per-pixel draw
+    sample = """() => ({ c: { ...window.viewer.counters }, calls: { ...window.__calls }, nodes: document.querySelectorAll('[data-topic="/cam/color"] *').length,
+        stage: document.querySelector('[data-topic="/cam/color"] .vw-stage').children.length })"""
+    a = page.evaluate(sample)
+    time.sleep(1.5)
+    b = page.evaluate(sample)
+    d_det, d_draw = b["c"]["detections"] - a["c"]["detections"], b["c"]["overlayDraws"] - a["c"]["overlayDraws"]
+    check("detections keep arriving", d_det >= 5, d_det)
+    check("exactly one overlay draw per detections message", d_draw == d_det, f"{d_draw} draws for {d_det} messages")
+    check("one strokeRect per box shown and one label per box: 3 boxes a draw, not a draw per pixel",
+          b["calls"]["strokeRect"] - a["calls"]["strokeRect"] == 3 * d_draw == b["c"]["overlayBoxes"] - a["c"]["overlayBoxes"] and b["calls"]["fillText"] - a["calls"]["fillText"] == 3 * d_draw,
+          (a["calls"], b["calls"]))
+    check("no DOM node for a box: the colour panel has the same nodes before and after, and its stage holds the two canvases", a["nodes"] == b["nodes"] and b["stage"] == 2, (a["nodes"], b["nodes"], b["stage"]))
+    check("the images are still one upload each, and no fillRect", b["calls"]["fillRect"] == 0 and b["calls"]["putImageData"] == b["c"]["depthUploads"] + b["c"]["colorUploads"], (b["calls"], b["c"]))
+
+    # ---- the page's floor hides boxes in the page and changes nothing on the device
+    r = page.evaluate("""() => { const c0 = { ...window.viewer.counters }, i = document.querySelector('.vw-det input');
+        i.value = '0.6'; i.dispatchEvent(new Event('input', { bubbles: true }));
+        return { before: c0, after: { ...window.viewer.counters }, overlay: { ...window.viewer.debug.overlay } }; }""")
+    check("moving the floor to 0.6 redraws once, from the message it has, and shows only the confident block",
+          r["after"]["overlayDraws"] - r["before"]["overlayDraws"] == 1 and r["after"]["detections"] == r["before"]["detections"] and (r["overlay"]["total"], r["overlay"]["shown"]) == (3, 1), r)
+    check("its readout follows", page.inner_text(".vw-det output") == "0.60" and page.inner_text(".vw-det-summary").startswith("1 of 3 boxes shown"), page.inner_text(".vw-det-summary"))
+    time.sleep(0.6)
+    ov = page.evaluate("window.viewer.debug.overlay")
+    check("later messages are drawn at the page's floor, and the device's own threshold is still 0.25", (ov["shown"], ov["min"], ov["threshold"]) == (1, 0.6, 0.25), ov)
+    check("the page asked the device for nothing: no settings request, no controller", not any("settings" in (x or "") or "acquire" in (x or "") for x in rpcs), rpcs)
+    check("no page error, console error, failed or 4xx request", not problems, problems)
+    ctx.close()
+
+    # ---- a recording keeps the boxes, the annotations and the model, and the viewer replays them
+    seam = Seam(control)
+    seam.call("controller.acquire")
+    seam.call("record.start", streams=["color", "detections"], note="boxes", decimate_hz=10)
+    time.sleep(3.2)
+    seam.call("record.stop")
+    seam.close()
+    (path,) = recordings.glob("cam-*.mcap")
+    with open(path, "rb") as f:
+        reader = make_reader(f)
+        summary = reader.get_summary()
+        schemas = {c.topic: summary.schemas[c.schema_id].name for c in summary.channels.values()}
+        counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
+        meta = {m.name: m.metadata for m in reader.iter_metadata()}
+        t0 = summary.statistics.message_start_time
+        shas = {json.loads(m.data)["model"]["sha256"] for _, ch, m in reader.iter_messages() if ch.topic == "/cam/detections"}
+        early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
+        total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
+    check("the file has the colour, the boxes (outpost.Detections), the same boxes as foxglove.ImageAnnotations, and the stats",
+          schemas == {"/cam/color": "foxglove.RawImage", "/cam/detections": "outpost.Detections", "/cam/annotations": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
+    check("detections decimated like any stream: 3.2 s at 10 a second", 24 <= counts["/cam/detections"] <= 40 and counts["/cam/annotations"] == counts["/cam/detections"], counts)
+    check("every detections message and the header name the model by the same sha256", len(shas) == 1 and shas == {meta["outpost.recording"]["model.sha256"]} and len(next(iter(shas))) == 64, (shas, meta["outpost.recording"].get("model.sha256")))
+
+    ctx, page, problems, rpcs = open_page(browser, f"{url}?recording={path.name}")
+    page.wait_for_function("window.viewer && window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    page.wait_for_selector('.vw-panel[data-topic="/cam/color"] canvas.vw-overlay', timeout=30000)
+    page.wait_for_function("window.viewer.counters.overlayDraws > 0", timeout=30000)
+    check("a replay shows the boxes from the opening frame, paused, with the model's checksum in the summary", page.inner_text(".vw-link") == "recorded" and next(iter(shas))[:12] in page.inner_text(".vw-det-summary"),
+          page.inner_text(".vw-det-summary"))
+    page.click('[data-action="play"]')
+    page.wait_for_function("!window.viewer.player.playing && window.viewer.player.position >= window.viewer.player.duration - 1", timeout=20000)
+    c = page.evaluate("({ ...window.viewer.counters })")
+    check("played to the end: every message arrived once (the annotations are received and not decoded), the boxes drawn once each, and nothing failed to decode",
+          c["received"] == total and c["detections"] > 10 and c["overlayDraws"] == c["detections"] and c["decodeErrors"] == 0, (c, total))
+    calls = page.evaluate("({ ...window.__calls })")
+    check("a replay's draw rules hold: one upload per image, one stroke per box, no fillRect", calls["putImageData"] == c["colorUploads"] and calls["fillRect"] == 0 and calls["strokeRect"] == c["overlayBoxes"], (calls, c))
+    page.evaluate("window.viewer.player.seek(0)")
+    page.wait_for_function("window.viewer.player.position < 1")
+    page.evaluate("() => { const i = document.querySelector('.vw-det input'); i.value = '0.95'; i.dispatchEvent(new Event('input', { bubbles: true })); }")
+    check("the floor works on a recording too: at 0.95 no box is shown", page.evaluate("window.viewer.debug.overlay.shown") == 0 and page.inner_text(".vw-det-summary").startswith("0 of 3 boxes shown"), page.inner_text(".vw-det-summary"))
+    check("a replay has no console error, failed or 4xx request, and sent no control request", not problems and rpcs == [], (problems, rpcs))
+    ctx.close()
 
 
 if __name__ == "__main__":

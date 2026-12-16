@@ -9,9 +9,9 @@ allowed values); `number` (its unit is in the term: a name ending `_m` is metres
 A term a device does not know is left out, never given a guessed value. A term with "per mode" in its
 meaning is a list with one entry for each mode.
 
-`touch` and `detections` are in this vocabulary only: they become profile kinds at integration, when
-`runfile` holds the kinds (RFC-0046 section 3.2); `device.KINDS`, what the reader can publish, does
-not list them. `tof8x8` is the range grid's kind today."""
+`touch` and `detections` become profile kinds at integration, when `runfile` holds the kinds (RFC-0046
+section 3.2). `detections` is also in `device.KINDS` (V7: the reader publishes and records it); `touch`
+is in this vocabulary only. `tof8x8` is the range grid's kind today."""
 
 import math
 from dataclasses import dataclass

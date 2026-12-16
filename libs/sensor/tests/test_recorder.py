@@ -112,7 +112,7 @@ class TestRecord(RecorderCase):
         self.assertEqual(head["calibration.sha256"], cal["sha256"])
         self.assertEqual(json.loads(head["calibration"]), cal["calibration"])
         self.assertEqual(json.loads(head["capabilities"]), c.call("device.capabilities")["result"])
-        self.assertEqual(json.loads(head["settings"]), {"fake.preset": "default", "fake.noise_mm": 2.0})
+        self.assertEqual(json.loads(head["settings"]), {"fake.preset": "default", "fake.noise_mm": 2.0, "detections.threshold": 0.25})
         self.assertEqual((head["note"], head["sensor"], head["decimate_hz"], head["max_s"]), ("a wall at 1 m", "cam", "5.0", "300.0"))
         self.assertEqual(json.loads(head["streams"]), ["depth", "color"])
         self.assertEqual((end["reason"], json.loads(end["frames"])), ("stopped", stopped["last"]["frames"]))

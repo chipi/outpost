@@ -5,7 +5,9 @@
 //   - an image is ONE ImageData upload per frame (one putImageData), never a draw per pixel or cell;
 //   - the point cloud is ONE BufferGeometry made once and updated in place, decimated;
 //   - latest wins: a message only replaces the one waiting for the next animation frame; a frame the page is too slow for is dropped, never queued,
-//     and is not even decoded.
+//     and is not even decoded;
+//   - detections are ONE overlay canvas over the colour image, drawn once per detections message (and once when the page's threshold moves): no
+//     DOM node per box, no draw per pixel.
 import { connect } from './foxglove.js';
 import { openRecording } from './mcap.js';
 import { makeDecoder } from './proto.js';
@@ -64,8 +66,12 @@ export function mount(root, { source, controls } = {}) {
     document.head.append(l);
   }
 
-  const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0 };
-  const debug = { cloudGeometryId: null, panels: [] };
+  const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0,
+    detections: 0, overlayDraws: 0, overlayBoxes: 0 };
+  const debug = { cloudGeometryId: null, panels: [], overlay: null };
+  // detections: `advertised` once the source has an outpost.Detections channel; `prefix` is that channel's `/<name>/`; `last` its latest message; `min` the page's
+  // own confidence floor, a view parameter (the device's threshold is the reader's setting and is not touched from here)
+  const det = { advertised: false, prefix: null, last: null, min: 0 };
   const latest = new Map();        // topic -> { channel, payload } waiting for the next frame
   const decoders = new Map();      // channel id -> Promise<decoder>
   const panels = new Map();        // topic -> panel
@@ -242,8 +248,72 @@ export function mount(root, { source, controls } = {}) {
   function colourPanelFor(topic) {
     const sec = panelShell(topic, `Colour ${topic}`);
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Colour image from ${topic}` });
-    sec.append(el('div', { class: 'vw-stage' }, canvas));
-    return { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), img: null, sec };
+    const stage = el('div', { class: 'vw-stage' }, canvas);
+    sec.append(stage);
+    const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), img: null, sec, stage, overlay: null };
+    if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
+    return p;
+  }
+
+  // ---- detections: one overlay canvas on the colour panel, and the page's own confidence floor. Made only once the source advertises a detections channel.
+  function overlayFor(p) {
+    if (p.overlay) return p.overlay;
+    const canvas = el('canvas', { class: 'vw-overlay', role: 'img', 'aria-label': `Detections over ${p.topic}` });
+    p.stage.append(canvas);
+    const id = idPrefix + 'det-min';
+    const input = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: det.min, id });
+    const out = el('output', { for: id, text: det.min.toFixed(2) });
+    const summary = el('output', { class: 'vw-det-summary', role: 'status', text: 'no detections yet' });
+    p.sec.append(el('div', { class: 'vw-range vw-det', 'data-detections': '' }, el('label', { for: id, text: 'Show confidence from' }), input, out), summary);
+    input.addEventListener('input', () => { det.min = +input.value; out.textContent = det.min.toFixed(2); drawOverlay(); });
+    p.overlay = { canvas, ctx: canvas.getContext('2d'), input, out, summary };
+    return p.overlay;
+  }
+
+  function drawOverlay() {
+    const m = det.last;
+    const p = m && panels.get(det.prefix + m.image.stream);
+    if (!p || p.kind !== 'colour') return;
+    const o = overlayFor(p);
+    m.drawn = true;
+    const dpr = window.devicePixelRatio || 1, r = p.stage.getBoundingClientRect();
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (o.canvas.width !== w || o.canvas.height !== h) { o.canvas.width = w; o.canvas.height = h; }
+    const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue('--accent').trim() || 'Highlight', on = css.getPropertyValue('--accent-on').trim() || 'HighlightText';
+    const ctx = o.ctx;
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineWidth = 2 * dpr;
+    ctx.font = `${Math.round(12 * dpr)}px ui-monospace, monospace`;
+    ctx.textBaseline = 'top';
+    let shown = 0;
+    for (const b of m.boxes) {
+      if (b.confidence < det.min) continue;
+      shown++;
+      const x = b.x * w, y = b.y * h;
+      ctx.strokeStyle = ink;
+      ctx.strokeRect(x, y, b.w * w, b.h * h);
+      const label = `${b.class} ${Math.round(b.confidence * 100)}%${b.distance_m === null || b.distance_m === undefined ? '' : ` ${b.distance_m.toFixed(2)} m`}`;
+      const tw = ctx.measureText(label).width + 6 * dpr, th = 16 * dpr, ty = y - th >= 0 ? y - th : y;   // above the box, or inside its top edge at the image's top
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.rect(x, ty, tw, th); ctx.fill();
+      ctx.fillStyle = on;
+      ctx.fillText(label, x + 3 * dpr, ty + 2 * dpr);
+    }
+    counters.overlayDraws++;
+    counters.overlayBoxes += shown;
+    debug.overlay = { total: m.boxes.length, shown, min: det.min, threshold: m.threshold, sha256: m.model.sha256 };
+    o.summary.textContent = `${shown} of ${m.boxes.length} boxes shown; model ${m.model.name} ${m.model.sha256.slice(0, 12)}, the device's threshold ${m.threshold.toFixed(2)}`;
+    o.summary.title = `model sha256 ${m.model.sha256}`;
+  }
+
+  // the first time a channel list holds a detections channel the colour panels of that sensor get their overlay and floor control
+  function noteChannels(list) {
+    linkEl.dataset.n = String(list.length);
+    const c = list.find((x) => x.schemaName === 'outpost.Detections');
+    if (!c || det.advertised) return;
+    det.advertised = true;
+    det.prefix = c.topic.slice(0, c.topic.lastIndexOf('/') + 1);
+    for (const p of panels.values()) if (p.kind === 'colour' && p.topic.startsWith(det.prefix)) overlayFor(p);
   }
 
   function prepare(p, w, h) {
@@ -430,6 +500,7 @@ export function mount(root, { source, controls } = {}) {
 
   async function drawBatch(batch) {
     for (const { channel, payload } of batch) {
+      if (channel.schemaName === 'foxglove.ImageAnnotations') continue;   // the same boxes as the detections channel, for other viewers: drawn from that one
       let decode;
       try { decode = await decoderFor(channel); } catch { continue; }
       if (destroyed) return;
@@ -459,12 +530,20 @@ export function mount(root, { source, controls } = {}) {
           if (!p) { p = colourPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
           counters.images++;
           paintColour(p, m);
+          if (det.last && p.topic === det.prefix + det.last.image.stream && !det.last.drawn) drawOverlay();   // boxes that came before their image
         } else if (!notes.has(topic)) { notes.set(topic, `image encoding ${m.encoding} is not drawn`); paintNotes(); }
         break;
       }
       case 'foxglove.CameraCalibration':
         calibration = { K: Array.from(m.K), width: m.width, height: m.height };
         if (depthPanel && !cloud && !cloudLoading) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
+        break;
+      case 'outpost.Detections':
+        counters.detections++;
+        det.advertised = true;
+        det.prefix ??= topic.slice(0, topic.lastIndexOf('/') + 1);
+        det.last = m;
+        drawOverlay();
         break;
       case 'outpost.SensorStats':
         statsMsg = m;
@@ -481,7 +560,7 @@ export function mount(root, { source, controls } = {}) {
   const client = isRecorded
     ? (player = openRecording(source.url, {
       onMessage,
-      onChannels: (list) => { linkEl.dataset.n = String(list.length); },
+      onChannels: noteChannels,
       onMeta: (meta) => { recordedHeader(meta); ui.opened(); },
       onPosition: () => ui.position(),
       onState: (state, d) => {
@@ -493,7 +572,7 @@ export function mount(root, { source, controls } = {}) {
     : connect(source.url, {
       token: source.token,
       onMessage,
-      onChannels: (list) => { linkEl.dataset.n = String(list.length); },
+      onChannels: noteChannels,
       onState: (state, d) => {
         linkEl.dataset.state = state === 'open' ? 'live' : state;
         linkEl.textContent = state === 'open' ? 'live' : state === 'closed' ? `lost, retrying in ${d.retryMs} ms` : 'connecting';

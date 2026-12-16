@@ -21,7 +21,7 @@ class TestFakeConforms(conformance.DriverConformance):
 class RepeatingSequence(FakeDevice):
     def read(self, timeout):
         f = super().read(timeout)
-        return f and Frame(f.stream, 1, f.device_ns, f.data, f.encoding)
+        return Frame(f.stream, 1, f.device_ns, f.data, f.encoding) if isinstance(f, Frame) else f
 
 
 class WrongDtype(FakeDevice):

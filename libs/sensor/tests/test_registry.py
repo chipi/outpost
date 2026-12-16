@@ -83,7 +83,7 @@ class TestForeignDriverIsRefused(unittest.TestCase):
 
     def test_drivers_lists_a_foreign_one_refused_and_never_imports_it(self):
         done = self.cli("drivers")
-        self.assertIn("fake: api 1, kinds depth_image,image\n", done.stdout)
+        self.assertIn("fake: api 1, kinds depth_image,image,detections\n", done.stdout)
         self.assertRegex(done.stdout, r"realsense: api 1, kinds depth_image,image, sdk missing: .*pyrealsense2")
         for name in ("third", "future", "needs_sdk"):
             self.assertRegex(

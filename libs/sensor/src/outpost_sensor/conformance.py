@@ -15,7 +15,9 @@ import unittest
 
 import numpy as np
 
-from outpost_sensor.device import DRIVER_API, ENCODINGS, KINDS, Device, Driver, Frame, Identity, Link, canonical_hash, validate_settings
+from outpost_sensor.device import (
+    DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Frame, Identity, Link, canonical_hash, check_detection_set, validate_settings,
+)
 from outpost_sensor.vocabulary import validate_capabilities
 
 
@@ -67,7 +69,13 @@ def check_device(device: Device, driver: Driver | None = None, frames: int = 5, 
         assert len({m.name for m in modes}) == len(modes), "stream names are unique"
         for m in modes:
             assert m.kind in KINDS and (driver is None or m.kind in driver.kinds), f"stream {m.name}: kind {m.kind!r}"
-            assert m.encoding in ENCODINGS, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}"
+            if m.kind == "detections":
+                assert m.encoding == DETECTION_ENCODING, f"stream {m.name}: a detections stream's encoding is {DETECTION_ENCODING!r}, not {m.encoding!r}"
+                image = next((o for o in modes if o.name == m.image), None)
+                assert image is not None and image.kind == "image", f"stream {m.name}: image {m.image!r} is not a colour image stream of the device"
+                assert (m.width, m.height) == (image.width, image.height), f"stream {m.name}: its size is its image's ({image.width} x {image.height})"
+            else:
+                assert m.encoding in ENCODINGS, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}"
             assert m.width > 0 and m.height > 0 and m.fps > 0
 
         kinds = sorted(driver.kinds if driver is not None else {m.kind for m in modes})
@@ -80,15 +88,28 @@ def check_device(device: Device, driver: Driver | None = None, frames: int = 5, 
         if "identity.serial" in caps:
             assert caps["identity.serial"] == device.serial, "capability identity.serial is the device's serial"
 
+        if any(m.kind == "detections" for m in modes):
+            assert caps.get("compute.inference") is True, "a detections stream needs the capability compute.inference"
+            assert isinstance(caps.get("model.sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", caps["model.sha256"]), "a detections stream's device declares model.sha256 (AGENTS.md rule 7)"
+
         names = [m.name for m in modes]
         device.start(names)
         got = _frames(device, names, frames, timeout)
         for m in modes:
-            dtype, channels = ENCODINGS[m.encoding]
             seqs = [f.sequence for f in got[m.name]]
             assert all(b > a for a, b in zip(seqs, seqs[1:])), f"stream {m.name}: sequence numbers must increase, got {seqs}"
             times = [f.device_ns for f in got[m.name]]
             assert all(b >= a for a, b in zip(times, times[1:])), f"stream {m.name}: device timestamps must not go back"
+            if m.kind == "detections":
+                for f in got[m.name]:
+                    assert isinstance(f, DetectionSet), f"stream {m.name}: a message is a DetectionSet, not {type(f).__name__}"
+                    try:
+                        check_detection_set(f)
+                    except ValueError as exc:
+                        raise AssertionError(f"stream {m.name}: {exc}") from None
+                    assert f.model_sha256 == caps["model.sha256"], f"stream {m.name}: the messages name the model {f.model_sha256}, the capability model.sha256 is {caps['model.sha256']}"
+                continue
+            dtype, channels = ENCODINGS[m.encoding]
             for f in got[m.name]:
                 shape = (m.height, m.width) if channels == 1 else (m.height, m.width, channels)
                 assert isinstance(f.data, np.ndarray) and f.data.shape == shape, f"stream {m.name}: shape {getattr(f.data, 'shape', None)}, declared {shape}"

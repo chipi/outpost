@@ -67,6 +67,8 @@ protobufjs reflection, so no Foxglove message has a decoder written by hand) and
 | `foxglove.RawImage`, `rgb8`, `bgr8`, `rgba8`, `mono8` | **Colour** |
 | `foxglove.CameraCalibration` | not a panel: its pinhole intrinsics (`K`, scaled to the image's size) make the **point cloud** from the depth panel (the first depth channel) |
 | JSON, schema `outpost.SensorStats` | **Stats**: per stream rate, frames, drops, fill; a region's validity, mean depth and spread |
+| JSON, schema `outpost.Detections` (V7) | not a panel: the **detections overlay** on the colour panel of the image the message names (below) |
+| `foxglove.ImageAnnotations` | not drawn and not decoded: the same boxes as `outpost.Detections`, for other viewers; no note is made of it |
 | anything else (`foxglove.CompressedImage`, `CompressedVideo`, `PointCloud`, `LaserScan` ...) | listed under "not drawn", with the reason; not built yet |
 
 The **header** is drawn only with `controls`: identity (maker, model, serial, firmware), the link
@@ -80,13 +82,41 @@ channel's last topic segment, the reader's `/<name>/<stream>`). Its numbers come
 channel, matched by the `id` the call answered; the page computes nothing. "Clear region" sends
 `{clear: true}`.
 
+## Detections (V7)
+
+**Shown only when the source advertises a detections channel** (a channel whose schema is
+`outpost.Detections`; a recording's channels are its file's): the colour panel of that sensor then
+gets one **overlay canvas** over its image and a **confidence floor** control ("Show confidence
+from", a range 0 to 1 in steps of 0.05, default 0) with a one-line summary. A source with no such
+channel has neither, and `libs/sensor`'s page test checks it. Nothing here is named for a maker or a
+model; the summary shows what the message says: the model's name and the first 12 characters of its
+sha256 (the whole one in the summary's tooltip), and the **device's** threshold.
+
+- The overlay is a `<canvas>` at the display's size (not the image's, so the labels are crisp),
+  `pointer-events: none`, in the colour panel's stage. The boxes are the message's fractions of the
+  image, drawn as one outline each and one label each (class, confidence in percent, and the
+  distance in metres when the message has one). There is no DOM node for a box.
+- **One draw per detections message**: the canvas is cleared and drawn once, from the latest
+  message (latest wins, as for images), and once more when the floor moves (from the message the
+  page has). `counters.detections` counts messages handled, `counters.overlayDraws` draws and
+  `counters.overlayBoxes` boxes drawn; `debug.overlay` is `{total, shown, min, threshold, sha256}`
+  of the last draw. Without a floor change `overlayDraws` equals `detections`. The page test
+  checks it with counts of `strokeRect` and `fillText` (one of each per box shown) and of the
+  colour panel's DOM nodes (the same before and after), and that no `fillRect` is called.
+- **The floor is a view parameter**: it only hides boxes in this page. It sends nothing to the
+  reader, takes no controller and does not change the device's threshold, which is the reader's
+  typed setting (`detections.threshold`) and is set from the Workshop's unit page.
+- A detections message that arrives before the first image of its stream is drawn when that image
+  arrives. A recording's opening shows the boxes of its first frames, and a seek the latest ones.
+
 ## The draw rules
 
 They are part of the contract: the Observatory's `fillRect` per cell would be about 400 000 calls at
 848 x 480 (VIEWER-PLATFORM-PLAN section 4), and the page test counts them.
 
 1. **An image is one upload per frame**: one loop over typed arrays into one reused `ImageData`,
-   then one `putImageData`. Never a draw per pixel or per cell, and no `fillRect`.
+   then one `putImageData`. Never a draw per pixel or per cell, and no `fillRect` (the overlay's
+   label backgrounds are paths, not `fillRect`s).
 2. **The point cloud is one `BufferGeometry`**, made once and updated in place: fixed-size position
    and colour buffers (20 000 points), decimated by a stride from the image's size, `setDrawRange`
    for the valid count, `needsUpdate` once per frame. Rendering is on demand
@@ -142,10 +172,16 @@ viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
 ## The channels it reads
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
-`/<name>/stats`. The client offers the subprotocols `foxglove.sdk.v1` and `foxglove.websocket.v1`;
-the SDK's server accepts the first only (see `libs/sensor/CONTRACT.md`).
+`/<name>/stats`, and for a camera that runs a model `/<name>/detections` and
+`/<name>/annotations`. The client offers the subprotocols `foxglove.sdk.v1` and
+`foxglove.websocket.v1`; the SDK's server accepts the first only (see `libs/sensor/CONTRACT.md`).
 
 ## Not covered
+
+The detections overlay on a real camera's boxes (the page test runs on the fake's three boxes at
+64 x 48: the labels' look at 512 x 384 and with 20 boxes is not checked, nor overlapping labels); a
+detections stream whose image is a depth stream (the overlay is for colour panels); more than one
+detections stream a sensor.
 
 A recording compressed with zstd or lz4 (refused, with the reason); a recording of a run in the
 Observatory's store (V5b); compressed images and video; the OAK's and the D435f's real frames (the page

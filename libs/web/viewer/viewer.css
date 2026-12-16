@@ -37,3 +37,6 @@
 .vw-pair[data-held] { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
 .vw-panel[data-held] { grid-column: 1 / -1; }
 .vw-held-tag { position: absolute; top: var(--sp-1); left: var(--sp-1); padding: 0 var(--sp-2); line-height: var(--lh-body); font-size: var(--fs-2); border-radius: var(--radius-pill); background: var(--status-neutral-soft); color: var(--status-neutral-on); }
+.vw-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vw-det { margin-top: var(--sp-2); }
+.vw-det-summary { display: block; font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); line-height: var(--lh-body); }

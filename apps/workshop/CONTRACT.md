@@ -187,6 +187,20 @@ page; a setting with no `term` says it is not in the vocabulary), its values or 
 and the source URL. A stream switch has no `what` or `source` in the declaration, so it shows only
 its mode.
 
+**Detection (V7, PRD-007 FR10)**, among the controls and **only when the device declares
+`compute.inference`** (a device that does not has no section, no threshold control and no
+detections switch; the page test runs a second reader over a fake without a model). It shows, from
+`device.capabilities` and `device.settings` alone: the **model's name**, its **sha256 shortened to
+12 characters** (the whole one in the tooltip and under "Full sha256"), its **classes** (the count,
+and the list on demand), its input size, where it runs and whether each box carries a distance;
+and **the threshold, the device's own setting** (the one whose vocabulary `term` is `threshold`),
+drawn as any range setting is (its sentence, its source, More) and drawn here, not in the settings
+list. A device that does not name its model by a checksum says so. The detections stream is a
+switch like the others; a stream the reader refuses shows the reader's reason beside its switch.
+The viewer draws the boxes over the colour image with its own confidence floor, which only hides
+boxes in the page ([`libs/web/viewer/CONTRACT.md`](../../libs/web/viewer/CONTRACT.md)). The pages'
+code names no maker or model; the model is the device's data.
+
 **Learning the camera (V6)**, under the viewer: the page draws what the reader measured and
 computes nothing but the difference of two readings (ADR-0042 decision 6).
 
@@ -212,13 +226,17 @@ origin comes at integration. They draw what the API returns and compute nothing 
 
 ## Not covered
 
-The numbers table and Hold on a real camera (the page tests use the fake, whose fill is constant
-and whose spread follows its noise setting); a held frame of a colour stream (only depth is held);
-a held comparison across a reload (it is gone with the page, by design); two tabs with different
-regions (the Workshop's one connection to a reader holds one region); a verdict's tolerances
-(chosen, not measured on a camera). A real camera: the realsense driver's projector settings and
-the oak driver's none are untested on hardware, so no live page has been seen on a real device.
-The Mac. A reader on another machine
+The Detection section on a real camera: the oak driver's model, its pin and its pipeline have not
+run on hardware (`libs/sensor/CONTRACT.md`, "Detections"), so what the section shows for it (the
+name, the checksum, the classes read after the model loads) is the declaration the tests check
+with the SDK stubbed. A detection threshold that reloads the pipeline on a real camera (the page
+sets it; the driver restarts its streams). The numbers table and Hold on a real camera (the page
+tests use the fake, whose fill is constant and whose spread follows its noise setting); a held
+frame of a colour stream (only depth is held); a held comparison across a reload (it is gone with
+the page, by design); two tabs with different regions (the Workshop's one connection to a reader
+holds one region); a verdict's tolerances (chosen, not measured on a camera). A real camera: the
+realsense driver's projector settings and the oak driver's detection threshold are untested on
+hardware, so no live page has been seen on a real device. The Mac. A reader on another machine
 (loopback only). Two browsers controlling at once (one Workshop holds the controller; a second
 client gets `held`). A page for a model the catalog lacks (no agent). The viewer under several
 tabs sharing one region. Record and Replay on a real camera and at a real frame size (the page

@@ -29,7 +29,7 @@ from mcap.exceptions import McapError
 from mcap.reader import make_reader
 
 from outpost_sensor import CONTRACT
-from outpost_sensor.stream import STATS_SCHEMA, camera_calibration, raw_image
+from outpost_sensor.stream import STATS_SCHEMA, camera_calibration, open_channels
 
 log = logging.getLogger("outpost_sensor")
 
@@ -179,7 +179,10 @@ class Recorder:
             h[f"link.{k}"] = "" if v is None else str(v)
         h["calibration.sha256"] = r.calibration_sha256
         h["calibration"] = _json(r.calibration)
-        h["capabilities"] = _json(r.current_capabilities())
+        caps = r.current_capabilities()
+        h["capabilities"] = _json(caps)
+        if any(r.modes[s].kind == "detections" for s in streams):  # the model is named in the header as well as in each message
+            h["model.sha256"], h["model.name"] = str(caps.get("model.sha256", "")), str(caps.get("model.name", ""))
         h["settings"] = _json({s.name: s.value for s in r.current_settings()})
         return h
 
@@ -188,7 +191,7 @@ class Recorder:
         ctx = foxglove.Context()
         writer = foxglove.open_mcap(str(path), context=ctx, writer_options=MCAPWriteOptions(compression=COMPRESSION))
         try:
-            channels = {s: fc.RawImageChannel(f"/{name}/{s}", context=ctx) for s in streams}
+            channels = open_channels(name, [self.reader.modes[s] for s in streams], ctx, list(self.reader.modes.values()))
             calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=ctx)
             stats = foxglove.Channel(f"/{name}/stats", schema=STATS_SCHEMA, message_encoding="json", context=ctx)
         except BaseException:
@@ -293,7 +296,7 @@ class Recorder:
     def _write(self, s: _Session, item) -> None:
         if len(item) == 2:
             frame, log_ns = item
-            s.channels[frame.stream].log(raw_image(self.reader.name, self.reader.modes[frame.stream], frame), log_time=log_ns)
+            s.channels[frame.stream].log(frame, log_time=log_ns)
             s.frames[frame.stream] = s.frames.get(frame.stream, 0) + 1
             return
         _, stats, calibration, log_ns = item
@@ -386,7 +389,7 @@ class Recorder:
             writer.write_metadata("outpost.recording", header)
             ns = time.time_ns()
             for n, f in frames.items():
-                channels[n].log(raw_image(self.reader.name, self.reader.modes[n], f), log_time=ns)
+                channels[n].log(f, log_time=ns)
             cal = self.reader.calibration_for(streams)
             if cal is not None:
                 calibration.log(camera_calibration(self.reader.name, cal[0], cal[1]), log_time=ns)

@@ -28,13 +28,13 @@ class TestVocabulary(unittest.TestCase):
             {"depth_image", "image", "scan2d", "tof8x8", "range", "imu", "gyro", "colour", "touch", "detections", "odometry"},
         )
 
-    def test_touch_and_detections_are_here_and_not_in_the_readers_kinds(self):
+    def test_detections_is_a_readers_kind_and_touch_is_not(self):
         from outpost_sensor.device import KINDS
 
         self.assertIn("touch", v.KIND_TERMS)
         self.assertIn("detections", v.KIND_TERMS)
         self.assertNotIn("touch", KINDS)
-        self.assertNotIn("detections", KINDS)
+        self.assertIn("detections", KINDS)  # V7: the reader publishes and records it
 
     def test_the_rfc_terms_are_present(self):
         self.assertTrue({"identity.usb_vid", "link.kind", "time.latency_ms", "calibration.restore_factory", "record.native"} <= set(v.COMMON))
@@ -192,12 +192,12 @@ class TestFakeDeclares(unittest.TestCase):
     def test_the_fake_declares_a_realistic_set(self):
         dev = FakeDevice()
         caps = dev.capabilities()
-        validate_capabilities(caps, ["depth_image", "image"])
+        validate_capabilities(caps, ["depth_image", "image", "detections"])
         self.assertEqual((caps["depth.method"], caps["emitter.present"]), ("passive_stereo", False))
         self.assertNotIn("emitter.on", caps)  # an emitter-less camera declares no emitter state
         self.assertEqual(caps["identity.serial"], dev.serial)
-        self.assertEqual(len(dev.settings()), 2)
-        validate_settings(dev.settings(), ["depth_image", "image"])
+        self.assertEqual(len(dev.settings()), 3)
+        validate_settings(dev.settings(), ["depth_image", "image", "detections"])
 
     def test_identity_carries_optional_usb_ids(self):
         ident = FakeDevice().identity()
@@ -262,7 +262,7 @@ class TestRealDriversDeclare(unittest.TestCase):
         dai = mock.MagicMock()
         dai.__version__ = "3.13.0"
         with mock.patch.dict(sys.modules, {"depthai": dai}):
-            from outpost_sensor.drivers import oak_device
+            from outpost_sensor.drivers import oak_device, oak_models
 
             info = mock.MagicMock()
             info.getDeviceId.return_value = "1944301011F7077E00"
@@ -279,13 +279,16 @@ class TestRealDriversDeclare(unittest.TestCase):
             d._calibration.getEepromData.return_value.boardRev = "R3M2E5"
             d._calibration.getBaselineDistance.return_value = 7.473
             caps = d.capabilities()
-            validate_capabilities(caps, ["depth_image", "image"])
-            validate_settings(d.settings(), ["depth_image", "image"])
+            validate_capabilities(caps, ["depth_image", "image", "detections"])
+            validate_settings(d.settings(), ["depth_image", "image", "detections"])
             self.assertEqual((caps["depth.method"], caps["emitter.present"], caps["link.kind"]), ("passive_stereo", False, "usb3"))
             self.assertEqual((caps["depth.baseline_m"], caps["imu.present"]), (0.07473, False))
             self.assertNotIn("imu.part", caps)
             self.assertNotIn("time.domain", caps)  # not checked, so not declared
             self.assertEqual(caps["identity.model"], "OAK-D-LITE-AF")
+            self.assertEqual((caps["model.sha256"], caps["model.name"], caps["compute.where"]), (oak_models.DEFAULT.sha256, oak_models.DEFAULT.zoo_identifier, "device"))
+            self.assertNotIn("model.classes", caps)  # read from the archive only once it is loaded and hashed
+            self.assertEqual([m.name for m in d.streams()], ["depth", "color", "detections"])
 
 
 if __name__ == "__main__":

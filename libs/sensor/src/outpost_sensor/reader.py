@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from outpost_sensor.device import Device, DeviceError, Frame, validate_settings
+from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, check_detection_set, validate_settings
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
 from outpost_sensor.stats import StreamStats, region_stats
@@ -45,6 +45,8 @@ class Reader:
             kinds = sorted({m.kind for m in self.modes.values()})
             validate_capabilities(self.capabilities, kinds)  # a driver that breaks the vocabulary is refused at open
             validate_settings(self.settings, kinds)
+            if "detections" in kinds and self.capabilities.get("compute.inference") is not True:
+                raise ValueError("the device offers a detections stream and does not declare compute.inference")
             self.face = BrowserFace(name, list(self.modes.values()), ws_port, host)
         except BaseException:
             device.close()
@@ -55,7 +57,8 @@ class Reader:
         self._active: list[str] = []
         self._stats: dict[str, StreamStats] = {}
         self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
-        self._latest: dict[str, Frame] = {}  # the latest frame of each running stream: what a snapshot writes
+        self._latest: dict[str, Frame | DetectionSet] = {}  # the latest frame of each running stream: what a snapshot writes
+        self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
         self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
         self._regions: dict[int, Region] = {}  # by control connection id
         self._device_lock = threading.Lock()  # a read waits at most POLL_S, so start and stop wait that
@@ -80,6 +83,7 @@ class Reader:
         with self._device_lock:
             self.device.start(names)
         with self._lock:
+            self.refused.clear()  # streams restart from zero, and a refusal is of the run that had it
             self._active = names
             self._stats = {n: StreamStats() for n in names}
             self._depth = {}
@@ -98,9 +102,10 @@ class Reader:
             self._stats = {n: s for n, s in self._stats.items() if n in keep}
             self._depth = {n: d for n, d in self._depth.items() if n in keep}
             self._latest = {n: f for n, f in self._latest.items() if n in keep}
+            self.refused = {n: why for n, why in self.refused.items() if n in keep}
         return keep
 
-    def latest_frame(self, stream: str) -> Frame | None:
+    def latest_frame(self, stream: str) -> Frame | DetectionSet | None:
         with self._lock:
             return self._latest.get(stream)
 
@@ -165,12 +170,20 @@ class Reader:
                 "regions": regions,
             }
 
-    def _on_frame(self, frame: Frame) -> None:
+    def _on_frame(self, frame: Frame | DetectionSet) -> None:
         depth = frame.data if self.modes[frame.stream].kind == "depth_image" else None
         with self._lock:
             stats = self._stats.get(frame.stream)
             if stats is None:  # a frame of a stream stopped a moment ago
                 return
+            if isinstance(frame, DetectionSet):
+                try:
+                    check_detection_set(frame)
+                except ValueError as e:  # nothing unnamed is published or recorded; the reason is kept for streams.list
+                    if frame.stream not in self.refused:
+                        log.error("detections stream %s refused: %s", frame.stream, e)
+                    self.refused[frame.stream] = str(e)
+                    return
             stats.record(frame.sequence, time.monotonic(), depth)
             if depth is not None:
                 self._depth[frame.stream] = depth

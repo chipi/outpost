@@ -65,6 +65,42 @@ a 640 x 480 depth stream at the default 5 a second is about 3 MB a second, up to
 official wheel (see [CAMERAS](../../docs/wip/lego-v1/CAMERAS.md)): the RealSense driver reports
 "sdk missing" there, and the OAK driver works.
 
+## Detections, and the model pin (V7)
+
+A camera that runs a model on the chip (the OAK) offers a `detections` stream: boxes, classes,
+confidences and, where depth is aligned, each box's distance, over the colour image, on
+`/<name>/detections` (JSON) and `/<name>/annotations` (`foxglove.ImageAnnotations`), recorded like
+any stream. Start it like one: `--start depth,color,detections`. **Every message names its model by
+the sha256 of the model's archive** (AGENTS.md rule 7); the reader publishes and records nothing that
+does not. The details are in [CONTRACT.md](CONTRACT.md), "Detections".
+
+**The OAK driver runs one pinned model**, in `src/outpost_sensor/drivers/oak_models.py`:
+`luxonis/yolov6-nano`, version `r2-coco-512x384`, for the RVC2 chip, archive sha256
+`926124b2f926d644e8ce6fd1ea8f90c30ebfe569bdb17105055718299a426a00`. When the stream starts the driver
+asks depthai's model zoo for exactly that version, hashes the file it gets and **refuses the stream,
+saying why, when the hash differs**; it never asks for "latest" and never tries another version.
+`tests/test_detections.py` checks the table's shape without depthai.
+
+**Updating the model** is a reviewed change of that table, never a flag or a setting:
+
+1. In a scratch venv (`uv venv scratch && VIRTUAL_ENV=scratch uv pip install depthai==3.13.0`), fetch
+   the archive the new version names, with `useCached=False` and an empty cache folder
+   (`DEPTHAI_ZOO_CACHE_PATH` or `cacheDirectory`): `dai.getModelFromZoo(dai.NNModelDescription(
+   "<name>:<version>", platform="RVC2"), useCached=False)` returns the path of the archive.
+2. Fetch it a second time into another empty folder and `sha256sum` both. The two must agree; if they
+   do not, stop: there is no stable archive to pin.
+3. Change `name`, `version`, `archive`, `size_bytes`, `sha256` and `source` of the `ModelPin`, and the
+   `COLOR_SIZE` in `oak_device.py` if the model's input size changed (the colour stream is the model's
+   input, so its boxes land on it). Read the classes and input size from the archive and put them in
+   CONTRACT.md's table.
+4. Update `test_the_pinned_model_as_pinned_on_2026_12_16` in `tests/test_detections.py` to the new
+   values, in the same change, so a pin cannot move without the test saying so.
+5. A run against the camera follows: the stream starts, the boxes land on the objects, a box's
+   distance is right against a tape measure. The old hash stays in the history, not in the table.
+
+The fake has a model too: `drivers/fake_model.bin`, a small file that is not a network, whose sha256
+is its identity. Changing it changes the hash `tests/test_detections.py` expects (`FILE_SHA256`).
+
 ## Tests
 
 ```sh
@@ -84,7 +120,7 @@ Playwright; not in `ci-fast` or `ci` yet).
 | --- | --- |
 | `device.py` | the driver interface (`Device`, `Driver`, `DRIVER_API`), the data types |
 | `registry.py` | finds drivers through the entry-point group `outpost_sensor.drivers` |
-| `drivers/` | `fake` (every test), `oak` and `realsense` (each a declaration and a `*_device` that imports the SDK) |
+| `drivers/` | `fake` (every test; its model is `fake_model.bin`), `oak` and `realsense` (each a declaration and a `*_device` that imports the SDK; `oak_models.py` is the OAK's model pin, with no SDK import) |
 | `conformance.py` | the kit a driver passes to be accepted |
 | `stats.py` | rate, drops, fill, a region's mean and spread |
 | `stream.py` | the browser face (Foxglove WebSocket) |

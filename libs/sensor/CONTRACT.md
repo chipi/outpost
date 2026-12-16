@@ -3,7 +3,9 @@
 **Contract number: 1** (`hello` answers it). **Driver API: 1** (`DRIVER_API`). Status: built in V2
 of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. **V5a added, and
 the contract number stays 1 because every change is additive:** the recorder (`record.*`, `snapshot`,
-below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. Not built here: TLS and a token
+below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. **V7 added, also additive:** the
+`detections` kind (a stream, two channels, the model named by its checksum; "Detections" below), and
+`refused` in `streams.list`. Not built here: TLS and a token
 (ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot, a recording
 as a run in the run store (V5b).
 
@@ -46,7 +48,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `device.settings` | none | `[Setting]`: the settings the device offers, each describing itself (below) | no |
 | `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
 | `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact) | no |
-| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding}], active: [name]}` | no |
+| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding, image}], active: [name], refused: {name: reason}}`: `image` is `null` except for a detections stream, where it names the image stream the boxes are in; `refused` holds a running stream whose messages the reader would not publish or record, with why (a detections stream that does not name its model by a sha256), until the streams are started again | no |
 | `vocabulary.terms` | `{kinds?: [..]}` (the device's own kinds when absent) | `{term: [{type, meaning, values, unit}]}`: the common block's terms and each kind's, as the vocabulary defines them (a name two kinds define lists each definition). `-32602` for a kind with no vocabulary or a `kinds` that is not a list of names. What a page shows beside a setting that names a term (V6) | no |
 | `stats.region` | `{stream, x0, y0, x1, y1}` or `{clear: true}` | `{id}`: this connection's id in the stats channel | no |
 | `controller.acquire` | none | `{controller: true}`; again by the holder is fine | n/a |
@@ -75,6 +77,8 @@ The Foxglove WebSocket protocol, protobuf for the Foxglove schemas, on the `--ws
 | `/<name>/<stream>` for each stream the device offers (`depth`, `color`) | `foxglove.RawImage` | `depth`: encoding `16UC1`, millimetres, 0 is no reading. `color`: `rgb8` (compression later). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
 | `/<name>/calibration` | `foxglove.CameraCalibration` | the pinhole intrinsics of the first started depth stream, no distortion terms; published about every 0.5 s while any stream runs (a late subscriber gets one soon). Colour's intrinsics are in `calibration.read`, not on a channel yet |
 | `/<name>/stats` | JSON, schema title `outpost.SensorStats` | below |
+| `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | JSON, schema title `outpost.Detections` | "Detections" below |
+| `/<name>/annotations` (the same) | `foxglove.ImageAnnotations` | the same boxes in the image's pixels, an outline and a label each, for any Foxglove viewer |
 
 `outpost.SensorStats` (the schema is `outpost_sensor.stream.STATS_SCHEMA`, advertised with the
 channel), published about every 0.5 s while any stream runs:
@@ -105,7 +109,9 @@ that are running (`not_running` otherwise: only what is running is recorded, and
 by itself, reason `streams_stopped`, when one of them is stopped). It writes an MCAP file of the
 channels of those streams (`/<name>/<stream>`, `foxglove.RawImage`, the same message the browser
 face publishes), `/<name>/stats` (every 0.5 s, as published) and `/<name>/calibration` (every 0.5 s
-with a depth stream, as published, and once at the start). **Frames are decimated** to
+with a depth stream, as published, and once at the start). A recorded detections stream is its two
+channels, `/<name>/detections` and `/<name>/annotations`, and the header names the model
+(`model.sha256`, `model.name`); each detections message names it too. **Frames are decimated** to
 `decimate_hz` a second, default **5**; `decimate_hz: 0` records every frame (the full stream, a lot
 of disk). The rate is the average: a frame half a frame-time early still counts. `max_s` is the
 duration cap, default and **maximum 300 s** (RFC-0042: five minutes until measured otherwise); a
@@ -174,16 +180,18 @@ mycam = "my_package.driver:MyCamDriver"
 ```
 
 - `Driver` (`outpost_sensor.device`): `api` (must equal `DRIVER_API`, now 1; the registry refuses any
-  other with a message), `kinds` (a non-empty subset of `depth_image`, `image`), `sdk` (the module its
-  device imports, so `outpost-sensor drivers` can say "sdk missing"), `hardware` (False for a
-  fake), `detect()` returning unopened `Device`s that each have a `serial`. The class module must not
-  import the SDK; `detect()` does.
+  other with a message), `kinds` (a non-empty subset of `depth_image`, `image`, `detections`), `sdk`
+  (the module its device imports, so `outpost-sensor drivers` can say "sdk missing"), `hardware`
+  (False for a fake), `detect()` returning unopened `Device`s that each have a `serial`. The class
+  module must not import the SDK; `detect()` does.
 - `Device`: `open`, `close`, `identity`, `link`, `calibration` returning `(dict, sha256 of its canonical
   JSON)` (`canonical_hash`), `intrinsics(stream)` (or `None`), `streams` (the modes offered: name, kind,
   size, fps, encoding `16UC1` or `rgb8`), `start(names)` (runs exactly those), `stop`, and `read(timeout)`
   returning a `Frame(stream, sequence, device_ns, data, encoding)` or `None`. `sequence` is the device's
   own frame number (gaps are drops); `data` is height x width (`16UC1`, uint16) or
-  height x width x 3 (`rgb8`, uint8).  `capabilities()` and `settings()`: below.
+  height x width x 3 (`rgb8`, uint8). A `detections` stream (encoding `json`, with `image`, the
+  name of an `image` stream of the device; its size is that image's) returns a `DetectionSet`
+  instead of a `Frame`: "Detections" below. `capabilities()` and `settings()`: below.
 - **The kit**: `outpost_sensor.conformance`. A new in-process driver family is accepted when its
   tests subclass `DriverConformance` (or call `check_device`) and pass against a device or a fake
   of it:
@@ -203,7 +211,10 @@ mycam = "my_package.driver:MyCamDriver"
   strictly increasing sequence numbers, non-decreasing device timestamps, and the shape, dtype and
   encoding the stream declares; no frame after `stop()`; a restart after `stop()`; the capabilities
   and settings validate against the vocabulary for the driver's kinds; `identity.usb_vid` and
-  `usb_pid`, when given, are four hex digits; a declared `identity.serial` is the device's.
+  `usb_pid`, when given, are four hex digits; a declared `identity.serial` is the device's. For a
+  detections stream (V7): `compute.inference` is true, `model.sha256` is declared, and **every
+  message names its model by a sha256 equal to the declared one** (a message without one, or with
+  another, fails the kit; `tests/test_detections.py` runs it against broken fakes).
 
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
 3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;
@@ -231,9 +242,10 @@ drivers leave out time and sync (not checked), and what they do not read from th
 static fact the RFC's table gives, marked in the code. Adding a term is a change to the kind in the
 vocabulary, reviewed like code.
 
-`touch` and `detections` have vocabularies here but are not in `device.KINDS` (what the reader can
-publish) and not in the Workshop's `SENSOR_KINDS` copy: they become profile kinds at integration,
-when `runfile` holds the kinds (RFC-0046 section 3.2).
+`touch` and `detections` have vocabularies here. `detections` is in `device.KINDS` since V7 (the
+reader publishes and records it); `touch` is not, and neither is in the Workshop's `SENSOR_KINDS`
+copy: they become profile kinds at integration, when `runfile` holds the kinds (RFC-0046 section
+3.2).
 
 **Settings.** `Device.settings()` returns `Setting`s (`outpost_sensor.device`): `name`, `type`
 (`bool`, `enum` or `range`), the current `value`, `what` (one sentence), `source` (a URL to the
@@ -244,11 +256,12 @@ setting, such as `depthai.stereo_preset`, names none). A setting that is invalid
 value outside its values, off its step, an empty `what` or `source`) raises `ValueError`;
 `validate_settings(settings, kinds)` also refuses a duplicate name and a `term` that is not in the
 vocabulary of the driver's kinds or whose type a setting of that type cannot control. The
-`fake` driver declares two (`fake.preset`, `fake.noise_mm`, which its depth frames reflect). The
-`realsense` driver declares the projector's `realsense.emitter_enabled` and
-`realsense.laser_power`, read from the device with its own bounds and set with `set_option`; the
-`oak` driver declares none (depthai 3 sets the stereo options when the pipeline is built). Neither
-has been run against a camera; the lines to check are marked `CHECK`. `Device.apply(values)` is what
+`fake` driver declares three (`fake.preset`, `fake.noise_mm`, which its depth frames reflect, and
+`detections.threshold`, which its boxes do). The `realsense` driver declares the projector's
+`realsense.emitter_enabled` and `realsense.laser_power`, read from the device with its own bounds
+and set with `set_option`; the `oak` driver declares only `detections.threshold` (depthai 3 sets
+the stereo options when the pipeline is built). Neither has been run against a camera; the lines
+to check are marked `CHECK`. `Device.apply(values)` is what
 a driver implements; the default refuses.
 
 `settings.apply` needs the controller and checks its whole argument first: an undeclared name or an
@@ -260,6 +273,100 @@ revert is made before another client can acquire the controller. `device.setting
 `device.capabilities` read the device each time, so they show what was applied (`depth.preset`
 follows `fake.preset`). A device that refuses the revert is logged and its names are retried at the
 next release.
+
+## Detections (V7)
+
+A device whose camera runs a model declares `compute.inference` and offers a stream of kind
+`detections` (PRD-007 FR10, RFC-0046 section 3.2, ADR-0042 decision 13: a detection model is
+perception, named by its checksum, AGENTS.md rule 7). Its messages are made by the device, one for
+each image of the stream named in `image`, and come out of `Device.read` as a `DetectionSet`
+(`stream`, `sequence`, `device_ns`, `image_sequence`, `boxes`, `model_sha256`, `model_name`,
+`threshold`). The reader publishes two channels for the stream and records both, like any stream.
+
+`/<name>/detections`, JSON, schema title `outpost.Detections` (`stream.DETECTIONS_SCHEMA`,
+advertised with the channel):
+
+```json
+{"sensor": "cam", "timestamp_ns": 33333333,
+ "image": {"stream": "color", "sequence": 1, "frame_id": "cam_color", "width": 64, "height": 48},
+ "boxes": [{"class": "block", "confidence": 0.91, "x": 0.46, "y": 0.1, "w": 0.3, "h": 0.3, "distance_m": 1.0},
+           {"class": "disc", "confidence": 0.55, "x": 0.15, "y": 0.2, "w": 0.2, "h": 0.25, "distance_m": null}],
+ "model": {"sha256": "982053e0...fa30e28", "name": "fake-detector"}, "threshold": 0.25}
+```
+
+- `timestamp_ns` is the image's time on the **device's clock**, as the image's own message carries
+  it. `image` says which image the boxes are in: its stream, that stream's frame number, its
+  `frame_id` and size.
+- A box is in fractions of the image's width and height, the corner at the top left. `distance_m`
+  is the depth along the camera's axis where depth is aligned to the image and has a reading in
+  the box, else `null` (never zero, never guessed).
+- `model.sha256` is the sha256 (64 lower-case hex digits) of the model, and **a message without it
+  is refused**: `DetectionSet`s are checked (`device.check_detection_set`) before they are
+  published or recorded, and one that fails is dropped and the reason is kept in
+  `streams.list`'s `refused` (the stream shows 0 frames). The checksum is the model's archive's,
+  as the driver pins it (below). `threshold` is the device's: it dropped boxes below it.
+- `/<name>/annotations` is the same boxes as `foxglove.ImageAnnotations` in the image's pixels (an
+  outline and a text for each box: class, confidence in percent, distance), for Foxglove and
+  Lichtblick. Our viewer draws from `/detections` and does not decode this one. Not checked
+  against Foxglove's own panel; the message was built from the SDK's field names.
+- One detections stream a sensor (the annotations channel has no stream in its name).
+
+**The threshold** is a typed device setting, `detections.threshold`: `range`, 0 to 1, step 0.05,
+unit `fraction`, term `threshold`; the capability `threshold` follows it. It is changed with
+`settings.apply` like any setting and reverts when the controller releases. The viewer's own
+confidence floor is a view parameter of the page and does not touch it.
+
+**The vocabulary** a detections device declares: `compute.inference`, `model.sha256`,
+`model.name`, `model.classes`, `model.input_px` (width, height), `threshold`, `compute.where`,
+`depth.per_box`. A term the device does not know is left out: the `oak` driver declares
+`model.classes` and `model.input_px` only after it has loaded the model.
+
+**The fake** runs a made-up detector on its colour image: three boxes (`block`, `disc`, `block`,
+confidences 0.90 to 0.94, 0.55 and 0.30; the first drifts), the distance of a box the median of
+the depth readings in it, `null` for the disc, which is in the depth hole. Its "model" is
+`drivers/fake_model.bin`, a committed 234-byte text file that is not a network; its sha256
+(`982053e097bb98f8e1db50f5e908bb0bf80cc8b0ef037b2b14c5b4132fa30e28`) is its identity, and
+`tests/test_detections.py` fails when the file and that line differ. `FakeDevice(inference=False)`
+is a camera that runs no model and offers no detections stream; `model_sha256=None` makes a
+broken one.
+
+**The `oak` driver's model** is pinned in `drivers/oak_models.py`, a table of `ModelPin`s that no
+SDK import is needed to read. The stream runs one model, `DEFAULT`; it is never "latest", and no
+version is tried in its place:
+
+| Field | Value |
+| --- | --- |
+| name, version | `luxonis/yolov6-nano`, `r2-coco-512x384` |
+| platform | `RVC2` (the OAK-D Lite) |
+| archive | `YOLOv6_Nano-R2_COCO_512x384.rvc2.tar.xz`, 8,054,568 bytes |
+| sha256 | `926124b2f926d644e8ce6fd1ea8f90c30ebfe569bdb17105055718299a426a00` |
+| source | the model zoo's page, `https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm` (model `aim_RFFiRGVUcFAVE894kxRbRm`, version `aimv_Nzw56UX6nDwXvax7Gz8aox`, instance `aimi_TCShzEJNWQELpSdBADxhtn`), fetched through depthai 3.13.0's `getModelFromZoo`; the URL answered 200, its content was not read |
+| classes, input | 80 COCO classes, 512 x 384 (NCHW), read from the archive in a scratch venv; the driver reads them again when it loads it |
+
+**How the pin works.** `start(["detections", ...])` asks the zoo for `<name>:<version>` for the
+platform, hashes the file depthai returns, and raises `DeviceError("detections refused: ...")`
+with the reason when the sha256 differs from the pin (or the zoo cannot be reached); `streams.start`
+answers it as `device_error`, the page shows it, and nothing starts. The model's identity is then
+the pin's, in the capabilities (`model.sha256`) and in every message. **Updating** the model is a
+reviewed change of that table with the new archive's sha256 (`libs/sensor/README.md`).
+
+**Pinned on 2026-12-16** with depthai 3.13.0 in a scratch venv: `getModelFromZoo(NNModelDescription(
+"luxonis/yolov6-nano:r2-coco-512x384", platform="RVC2"), useCached=False)` twice (a fresh folder each
+time) and the unversioned `yolov6-nano` once gave the same file hash. That the zoo serves the same
+bytes tomorrow is the zoo's promise, which is why the driver hashes every time.
+
+**The OAK's pipeline** (`oak_device.py`, never run on a camera): a `SpatialDetectionNetwork` over the
+colour camera and the stereo node, its confidence threshold the setting; the colour stream is
+512 x 384 (the model's input, a 4:3 view, so a box in the model's image is a box in the colour
+image: this changes the colour stream's size from 640 x 400, which was also never run); a box's
+distance is the network's spatial `z` in metres. Checked against depthai 3.13.0's installed
+package: the classes and calls exist with these signatures, the archive loads and its classes and
+input size read as above, a pin mismatch is refused, and a message shaped like the SDK's becomes a
+`DetectionSet`. **Not run:** a pipeline cannot be built without a device ("Pipeline is host only"),
+so `build(camera, stereo, archive)`, the queue, whether the boxes' sequence number matches the
+colour frame's, whether depth is aligned to the colour camera (the distances), the box fractions'
+frame, and the chip's rate with depth, colour and the network together are all marked `CHECK` in
+the driver.
 
 ## Out-of-process drivers
 

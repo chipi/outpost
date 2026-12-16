@@ -1,0 +1,4 @@
+outpost fake detector, test stand-in, version 1
+classes: block, disc
+input: 64 x 48
+This file is not a neural network. Its sha256 is the fake model's identity, so a test can check that a detections stream names its model by checksum.

@@ -8,6 +8,7 @@ import hashlib
 import importlib
 import json
 import math
+import re
 from dataclasses import dataclass, asdict
 
 import numpy as np
@@ -16,9 +17,10 @@ from outpost_sensor.vocabulary import terms_for
 
 DRIVER_API = 1
 
-KINDS = ("depth_image", "image")  # a stream's kind: a 16-bit depth image in mm, a colour image
+KINDS = ("depth_image", "image", "detections")  # a stream's kind: a 16-bit depth image in mm, a colour image, the boxes a model found in one
 # encoding -> (numpy dtype, channels); the frame's array is height x width (1 channel) or x channels
 ENCODINGS = {"16UC1": ("<u2", 1), "rgb8": ("u1", 3)}
+DETECTION_ENCODING = "json"  # a detections stream's messages are JSON (stream.DETECTIONS_SCHEMA), not an array
 
 
 class DeviceError(Exception):
@@ -57,7 +59,8 @@ class StreamMode:
     width: int
     height: int
     fps: int
-    encoding: str  # "16UC1" (millimetres) or "rgb8"
+    encoding: str  # "16UC1" (millimetres), "rgb8", or "json" for a detections stream
+    image: str | None = None  # a detections stream: the image stream its boxes are in (width and height are that image's)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -70,6 +73,49 @@ class Frame:
     device_ns: int  # the device's clock, not the host's
     data: np.ndarray
     encoding: str
+
+
+@dataclass(frozen=True)
+class Box:
+    label: str
+    confidence: float  # 0 to 1
+    x: float  # the top left corner, and the size, as fractions of the image's width and height
+    y: float
+    w: float
+    h: float
+    distance_m: float | None  # the box's depth along the camera's axis; None where depth is not aligned or has no reading there
+
+
+@dataclass(frozen=True)
+class DetectionSet:
+    """What a model found in one image: the message of a detections stream, as `read` returns it beside `Frame`. A set that does not name its
+    model by checksum is refused (`check_detection_set`): AGENTS.md rule 7."""
+
+    stream: str
+    sequence: int  # the device's own number for this message: a gap is a drop
+    device_ns: int  # the image's time on the device's clock
+    image_sequence: int  # the sequence number of the frame of the image stream that the boxes are in
+    boxes: tuple[Box, ...]
+    model_sha256: str | None
+    model_name: str
+    threshold: float  # the confidence below which the device dropped a box
+
+
+def check_detection_set(d: DetectionSet) -> None:
+    """Raise ValueError saying why a set may not be published or recorded: no model checksum, a threshold or a box out of bounds."""
+    if not (isinstance(d.model_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", d.model_sha256)):
+        raise ValueError(f"detections #{d.sequence} do not name their model by a sha256 (model.sha256 is {d.model_sha256!r}): AGENTS.md rule 7")
+    if not (isinstance(d.model_name, str) and d.model_name.strip()):
+        raise ValueError(f"detections #{d.sequence}: the model has no name")
+    if not (_is_number(d.threshold) and 0 <= d.threshold <= 1):
+        raise ValueError(f"detections #{d.sequence}: threshold {d.threshold!r} is not a number from 0 to 1")
+    for b in d.boxes:
+        if not (isinstance(b.label, str) and b.label and _is_number(b.confidence) and 0 <= b.confidence <= 1):
+            raise ValueError(f"detections #{d.sequence}: a box has the class {b.label!r} and the confidence {b.confidence!r}")
+        if not all(_is_number(v) for v in (b.x, b.y, b.w, b.h)) or b.w <= 0 or b.h <= 0 or b.x < 0 or b.y < 0 or b.x + b.w > 1.000001 or b.y + b.h > 1.000001:
+            raise ValueError(f"detections #{d.sequence}: the box {b.label!r} ({b.x}, {b.y}, {b.w}, {b.h}) is not inside the image, as fractions")
+        if b.distance_m is not None and not (_is_number(b.distance_m) and b.distance_m > 0):
+            raise ValueError(f"detections #{d.sequence}: the box {b.label!r} has the distance {b.distance_m!r}, which is neither a number above 0 nor None")
 
 
 @dataclass(frozen=True)
@@ -254,8 +300,8 @@ class Device:
     def stop(self) -> None:
         raise NotImplementedError
 
-    def read(self, timeout: float) -> Frame | None:
-        """The next frame of any started stream, or None after `timeout` seconds."""
+    def read(self, timeout: float) -> Frame | DetectionSet | None:
+        """The next frame of any started stream (a `DetectionSet` for a detections stream), or None after `timeout` seconds."""
         raise NotImplementedError
 
     def mode(self, name: str) -> StreamMode:
