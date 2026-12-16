@@ -120,16 +120,18 @@ A model whose driver is installed is data only.
 
 The operator, 2026-12-16: the difference between the OAK and the RealSense in the Workshop should
 be minimal, only where it is deserved; any camera can have its own specifics, and we anticipate
-what they are. So the Workshop has no page, control or branch for a maker. A driver declares what
-its device is and can do, in a vocabulary each kind defines, and the Workshop draws from the
-declaration: a control appears only where the device declares the capability behind it, and a
-bench that needs a capability (IR interference needs an emitter) is offered only where it is
+what they are; "the same approach goes for any sensor". So the Workshop has no page, control or
+branch for a maker or a model, for any kind. A driver declares what its device is and can do, in
+the vocabulary its kind defines, and the Workshop draws from the declaration: a control appears
+only where the device declares the capability behind it, and a bench that needs a capability (IR
+interference needs an emitter; a turntable bench needs a gyro) is offered only where it is
 declared.
 
 Two parts, both returned by the driver and recorded with every session:
 
-- **Capabilities**, from the kind's fixed vocabulary, with standard names and meanings. Adding a
-  term to the vocabulary is a change to the kind (section 3.2); a driver never invents one.
+- **Capabilities**, from a fixed vocabulary, with standard names and meanings: the common block
+  below for every sensor, plus its kind's own. Adding a term is a change to the kind (section
+  3.2); a driver never invents one.
 - **Settings**, each typed and self-describing: a name, a type (`bool`, `enum` with its values,
   `range` with its unit, minimum, maximum and step), the current value, what it does in one sentence,
   and where that comes from (a link to the maker's documents). A setting may name the vocabulary
@@ -137,8 +139,25 @@ Two parts, both returned by the driver and recorded with every session:
   renders either without code, and its learning aids (PRD-007 FR10) read the description and the
   source from here.
 
-**The depth camera's vocabulary, anticipated** (what the two cameras showed on 2026-12-15, the
-makers' documents, and the kinds of depth camera on the market):
+A cell below becomes a driver's declaration only when read from the device or the maker's
+documents, with its source (section 3.6); "not checked" marks what is not a fact yet. Each kind's
+vocabulary is reviewed against its first real device before its first driver lands.
+
+**Common to every sensor**, whatever its kind:
+
+| Area | Terms |
+| --- | --- |
+| Identity | `identity.maker`, `identity.model`, `identity.serial`, `identity.hardware_revision`, `identity.usb_vid`, `identity.usb_pid` |
+| Link and power | `link.kind` (USB 2, USB 3, serial/UART, I2C, SPI, Ethernet/PoE, Bluetooth, through a gate), `link.speed`, `link.port_path`, `power.external` |
+| Firmware | `firmware.version`, `firmware.updatable` |
+| Time and sync | `time.domain` (device, host, global), `time.latency_ms` (measured, never declared), `sync.hardware` |
+| Rate | `rate.modes_hz`, `rate.set` |
+| Calibration | `calibration.read`, `calibration.write`, `calibration.slots`, `calibration.self`, `calibration.restore_factory` |
+| Mount | `mount.frame` (its axes against REP-103), `mount.optical_frame` where it has one |
+| Recording | `record.native` (the maker's format) |
+
+**Depth camera** (`depth_image`), anticipated from the two cameras on 2026-12-15, the makers'
+documents, and the depth cameras on the market:
 
 | Area | Terms | The OAK-D Lite | The D435f |
 | --- | --- | --- | --- |
@@ -152,17 +171,31 @@ makers' documents, and the kinds of depth camera on the market):
 | Exposure | `exposure.auto`, `exposure.roi`, `exposure.manual_us`, `gain`, `hdr` | yes | yes |
 | Motion | `imu.present`, `imu.part`, `imu.rate_hz` | BMI270 on later units, unverified on this one | none |
 | On-device compute | `compute.inference` (detections, by model checksum), `compute.encode` (H.264, MJPEG) | both | none |
-| Calibration | `calibration.read`, `calibration.write`, `calibration.slots` (several stored, one used), `calibration.self` (the device recalibrates itself), `calibration.restore_factory` | read, write, slots, self | read; on-chip self-calibration (not tried) |
-| Time and sync | `time.domain` (device, host, global), `sync.hardware` | not checked | not checked |
-| Link and power | `link.kind` (USB 2, USB 3, Ethernet/PoE), `link.speed`, `power.external` | USB 3 | USB 3 |
-| Firmware | `firmware.version`, `firmware.updatable` | bundled with the SDK | separate, updatable |
-| Recording | `record.native` (the maker's format) | depthai's record and replay | `.bag` |
+| Calibration | as the common block | read, write, slots, self | read; on-chip self-calibration (not tried) |
+| Time and sync | as the common block | not checked | not checked |
+| Firmware | as the common block | bundled with the SDK | separate, updatable |
+| Recording | as the common block | depthai's record and replay | `.bag` |
 
-Values marked "not checked" or "not tried" are not facts yet; the table's cells become a driver's
-declaration only when read from the device or the maker's documents, with the source (section
-3.6). The same exercise is due for every kind before its first driver (`scan2d`: rotation rate,
-angular resolution, range modes, motor control, intensity; `imu`: axes, ranges, fusion on the
-device; `range`: beam width, modes).
+**The other kinds**, anticipated before their first drivers; the lab's units named where it owns
+or has ordered one:
+
+| Kind | Areas and terms | The lab's units |
+| --- | --- | --- |
+| Image (`image`) | `image.modes` (resolution, rate, format), `color.focus`, `color.shutter`, `exposure.*`, `gain`, `white_balance`, `hdr`, `lens.hfov_deg`, `lens.distortion_model`, `compute.encode` | the two cameras' colour; any webcam (`uvc`) |
+| 2D lidar (`scan2d`) | `scan.method` (triangulation, time of flight), `scan.rotation_hz` (set or fixed), `scan.angular_step_deg`, `scan.range_min_m`, `scan.range_max_m` per mode, `scan.modes` (the maker's named scan modes), `motor.on`, `motor.speed`, `scan.intensity`, `scan.direction` (clockwise or not), `scan.zero_angle` | RPLIDAR C1 (ordered) |
+| Range grid (`tof8x8` today) | `grid.rows`, `grid.cols`, `grid.fov_deg`, `range.max_m` per mode, `range.modes` (short, long), `integration_time_ms`, `sharpener`, `targets_per_zone`, `status_codes` (which mean valid), `emitter.wavelength_m` | the duck's 8x8; an 8x8 for the Pi (coming) |
+| Range (`range`) | `range.method` (ultrasonic, infrared, time of flight, laser), `range.min_m`, `range.max_m`, `beam.cone_deg`, `range.resolution_m`, `range.modes` (continuous, single shot, listen only), `range.no_target_value` | NXT and EV3 ultrasonic, EV3 infrared |
+| IMU (`imu`) | `imu.axes` (accelerometer, gyro, magnetometer), `imu.ranges` per axis set, `imu.rate_hz`, `fusion.on_device` (orientation computed by the chip), `fusion.modes`, `calibration.status` (per sensor, as the chip reports it), `imu.frame` | BNO085 (ordered) |
+| Gyro (`gyro`) | `gyro.axes`, `gyro.range_dps`, `gyro.modes` (rate, angle), `gyro.reset` (zero on demand), `gyro.drift_compensation` | EV3 gyro |
+| Colour (`colour`) | `colour.modes` (colour, reflected light, ambient), `colour.classes` (the colour names it reports), `colour.raw_rgb`, `light.on` | NXT light and colour, EV3 colour |
+| Touch (`touch`) | `touch.modes` (pressed, bumped count), `touch.debounce_ms` | NXT and EV3 touch |
+| Detections (`detections`) | `model.sha256`, `model.name`, `model.classes`, `model.input_px`, `threshold`, `compute.where` (device or host), `depth.per_box` | the OAK, on the camera |
+| Odometry (`odometry`) | `odometry.source` (wheels, tracks, visual), `odometry.frame`, `odometry.rate_hz`, `odometry.covariance` | every robot's own |
+
+Sound, an iPhone used as a truth instrument, and kinds the lab does not hold yet get their
+vocabulary when a first device is in hand; the rule is the same.
+
+### 3.5 Discovery: plug it in
 
 The Workshop asks every installed driver to list devices (`devices.list`) and compares each with
 the catalog and the units file:
@@ -204,7 +237,7 @@ cannot claim what is not there.
 | Step | What | Where |
 | --- | --- | --- |
 | BYO-1 | The registry (the repository's drivers only, loaded lazily), `DRIVER_API` 1, `outpost-sensor drivers`, the Python conformance kit; the RFC-0033 row | `outpost_sensor` (V2) |
-| BYO-2 | `driver`, `match` in the page; `usb_vid`, `usb_pid` in `Identity`; the `touch` and `detections` kinds with their schemas and SENSORS-VS-ROS rows; the depth camera's capability vocabulary and typed settings (section 3.4a) in `DRIVER_API` 1, the oak and realsense drivers declaring theirs | `outpost_workshop` and `outpost_sensor`, `runfile` at integration |
+| BYO-2 | `driver`, `match` in the page; `usb_vid`, `usb_pid` in `Identity`; the `touch` and `detections` kinds with their schemas and SENSORS-VS-ROS rows; the common and per-kind capability vocabularies and typed settings (section 3.4a) in `DRIVER_API` 1, the oak and realsense drivers declaring theirs | `outpost_workshop` and `outpost_sensor`, `runfile` at integration |
 | BYO-3 | Discovery and the four offers of section 3.5 | the Workshop (V4) |
 | BYO-4 | The catalog page by kind, with the maturity test | the Workshop (V4) |
 | BYO-5 | Separate-program drivers: the wire-level conformance kit, the installation's address, the RFC-0033 row | the reader, the Workshop |
