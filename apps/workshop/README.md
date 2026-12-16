@@ -35,7 +35,7 @@ of the fixture, not the checked-in one, if you try that.
 cd libs/sensor && uv sync --frozen
 uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color
 # 2. the Workshop, told both of the reader's ports: NAME=HOST:CONTROL/WS
-cd apps/workshop && uv run outpost-workshop serve --port 8765 --units ~/workshop-state/units.json --state ~/workshop-state --reader desk=127.0.0.1:8787/8788/8789
+cd apps/workshop && uv run outpost-workshop serve --port 8765 --units ~/workshop-state/units.json --state ~/workshop-state --installation ~/workshop-state/installation.json   # {"readers": {"desk": {"control": 8787, "ws": 8788, "recordings": 8789}}}
 ```
 
 (`--device fake` gives a camera that needs no hardware: serial `FAKE0001`, model `FakeCam`.) Open

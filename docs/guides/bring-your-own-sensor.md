@@ -59,7 +59,7 @@ accepted.
 
 ## 3. A unit
 
-Start a reader with the camera plugged in, start the Workshop with `--reader` naming it, and open
+Start a reader with the camera plugged in, start the Workshop with `--installation` naming it, and open
 Discover ("plug it in"). The Workshop offers one of four things for each device it sees: the unit is
 known, a new unit of a model the catalog has, a model with no page (it lists the steps of section 1;
 no agent drafts the page), or nothing found. Accepting is the operator's own act; it appends the

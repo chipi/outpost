@@ -420,9 +420,10 @@ Change:
    `--control-port` (`0` is a free one), binds `127.0.0.1` only and refuses any other host; it has
    no `--bind` and no token, and `NOT_INHERITED` is unchanged. Its reader kinds are `depth_image`,
    `image` and `detections`; `touch` has a vocabulary and is not a reader kind, and neither is a
-   kind in `runfile`. The Workshop's `--units`, `--state` and `--reader
-   NAME=HOST:CONTROL/WS/RECORDINGS` are flags; at integration they become installation entries
-   (`units`, the existing `state`, and an entry per reader: items 2 and 9). Decision C3.
+   kind in `runfile`. The Workshop's `--units` and `--state` are flags and its readers are named in
+   a file (`--installation`, built 2026-12-16; `--reader` is gone); at integration they become
+   installation entries (`units`, the existing `state`, and an entry per reader: items 2 and 9).
+   Decision C3.
 7. **One reader per entry, on the entry's `host`.** A robot with a camera on one machine and its
    simulator or connector on another cannot be described by one `host`; this plan does not widen
    that.
@@ -684,7 +685,7 @@ only, `libs/runfile/pyproject.toml`). I did not query PyPI, so no version below 
 | A protobuf decoder for the page, vendored (for example `protobufjs`'s one-file build), **or** the protocol's JSON encoding, which needs none | `libs/web/vendor/` | 5a | decode the messages in the browser (decision 10: vendored, no build step) |
 | `pyrealsense2` (Linux wheel) | `libs/sensor`'s venv | V2 | the D435f (decision 2) |
 | `depthai` (3.13.0 seen on 2026-12-15, per the build plan) | `libs/sensor`'s venv | V2 | the OAK-D Lite |
-| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage`. Pillow 13.0.0 (the version Mission Control locks), approved by the operator 2026-12-16, built |
+| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage`. Pillow 13.0.0 (the version Mission Control locks), added 2026-12-16 on the build session's instruction that the operator approved it (no record in the repository), built |
 | `numpy`, if the reader computes stats and points itself (fill rate and spread over 848 x 480 at 30 Hz is not practical in pure Python) | `libs/sensor`'s venv | V2 | decision 6; not checked whether `depthai` or `pyrealsense2` already require it |
 
 The platform steps themselves need no new dependency: step 1 uses what `runfile` locks, steps 2 to 4

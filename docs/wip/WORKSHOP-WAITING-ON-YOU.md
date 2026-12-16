@@ -78,8 +78,9 @@ no pull request (the operator, 2026-12-16).
 
    ```sh
    mkdir -p ~/workshop-state && cp ~/robotics-lab/apps/workshop/tests/fixtures/units.json ~/workshop-state/units.json
+   echo '{"readers": {"oak1": {"control": 8766, "ws": 8765, "recordings": 8767}}, "recordings": "/Volumes/Sensors/recordings"}' > ~/workshop-state/installation.json
    cd ~/robotics-lab/apps/workshop && uv sync --frozen
-   uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --reader oak1=127.0.0.1:8766/8765/8767
+   uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --installation ~/workshop-state/installation.json
    ```
 
    and open <http://127.0.0.1:8090>: Inventory (your two cameras), Sensors by kind, Discover (the

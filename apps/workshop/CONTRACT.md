@@ -4,20 +4,21 @@
 V4a, V4b, V5a and V6 of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is
 seam 21 of [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b
 added, and the number stays 1 because every change is additive:** the routes `/units/{label}/live`,
-`/discover`, `/presets` and the three POSTs below, the `--state` flag and the `/WS/RECORDINGS` ports
-of `--reader`. The Workshop writes two things and nothing else: the units file (a unit the operator
-accepts) and presets in its state folder; it never writes a robot profile or a sensor page. **V5a
-adds no write of its own:** Record and Snapshot are the reader's (it writes the file, in its own
-recordings folder), the Workshop passes the calls; the reader serves the files itself (ADR-0042
-decision 5), and the Workshop only gives the page the address. **Not built:** the Workshop's MCP
-server, proposals, a drafted catalog page (discovery shows the steps and calls no agent), the
-confirmation of a unit by serial beyond the matching `live` and `discover` do, and the `/workshop/`
-mount behind the Observatory's origin and the installation file's `units` key (integration).
+`/discover`, `/presets` and the three POSTs below, the `--state` flag and the readers' `ws` and
+`recordings` ports in `--installation`. The Workshop writes two things and nothing else: the units
+file (a unit the operator accepts) and presets in its state folder; it never writes a robot profile
+or a sensor page. **V5a adds no write of its own:** Record and Snapshot are the reader's (it writes
+the file, in its own recordings folder), the Workshop passes the calls; the reader serves the files
+itself (ADR-0042 decision 5), and the Workshop only gives the page the address. **Not built:** the
+Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
+agent), the confirmation of a unit by serial beyond the matching `live` and `discover` do, and the
+`/workshop/` mount behind the Observatory's origin and the installation file's `units` key
+(integration).
 
 ## The process
 
 ```sh
-outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--reader NAME=HOST:CONTROL/WS/RECORDINGS,...] [--host 127.0.0.1]
+outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--installation PATH] [--host 127.0.0.1]
 ```
 
 - Standard library only; it imports nothing of the repository's. It runs from a checkout: it finds
@@ -30,14 +31,21 @@ outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--read
   (default: the repository's `sensors/`).
 - `--state` is the Workshop's state folder: required, no default, created on the first write. It
   holds `presets/<sha256>.json`. The units file stays where `--units` says.
-- `--reader NAME=HOST:CONTROL/WS/RECORDINGS`: `HOST:CONTROL` is the reader's control seam, which the
-  Workshop asks and controls; `WS` is its browser face (the Foxglove WebSocket) and `RECORDINGS` the
-  port its own recordings server listens on (`outpost-sensor serve --recordings-port`), which **the
-  page opens itself** (`ws://HOST:WS`, `http://HOST:RECORDINGS/`; ADR-0042 decision 5: no app
-  forwards streams, and the Workshop forwards no recording). `/WS/RECORDINGS` may be left out
-  together, and then the page has no stream and no replay for that reader. The form of before the
-  reader served its recordings, `NAME=HOST:CONTROL/WS`, is **refused** with a message naming the
-  new form. All are loopback.
+- `--installation PATH`: the file that names the readers (ADR-0042 decision 3: addresses come from the
+  installation, not a flag). JSON, `{"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}},
+  "recordings"?: FOLDER}`. `control` is the reader's control seam, which the Workshop asks and
+  controls; `ws` its browser face (the Foxglove WebSocket) and `recordings` the port its own
+  recordings server listens on (`outpost-sensor serve --recordings-port`), which **the page opens
+  itself** (`ws://HOST:WS`, `http://HOST:RECORDINGS/`; ADR-0042 decision 5: no app forwards
+  streams, and the Workshop forwards no recording). Without `ws` and `recordings` the page has no
+  stream and no replay for that reader. `host` defaults to `127.0.0.1` and must be loopback; a name
+  twice, a port out of range or an unknown key is refused. Other keys of the file are left alone.
+  The flag `--reader` is **removed** and refused with a message that names this file.
+- `FOLDER` (the file's `recordings`) is the machine's one recordings folder (RFC-0042 section 3.5).
+  The Workshop starts no reader, so it cannot hand the folder on: each reader's own `--recordings`
+  must be the same, and `live`'s `reader.recordings_folder` says what the reader reports
+  (`record.status`) against the configured one, with a `warning` when they differ, which the unit
+  page draws. Unset, nothing is checked.
 - Everything is read at the request: a page added to the folder or a unit added to the file shows
   without a restart. Nothing is cached.
 - A `Host` header that is not this server's own address is refused `403` (DNS rebinding).
@@ -81,7 +89,7 @@ others are unaffected. A units file that cannot be read at all is `500 units_unr
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `true` when `<sensors>/benches/<kind>/` holds a `*.json` bench file |
 
-**Readers** (`/drivers`, `live`, `/discover`): for each `--reader NAME=HOST:CONTROL/WS/RECORDINGS` the
+**Readers** (`/drivers`, `live`, `/discover`): for each reader of `--installation` the
 Workshop opens a short connection to the reader's control seam
 ([`libs/sensor/CONTRACT.md`](../../libs/sensor/CONTRACT.md)), asks `hello`, `devices.list` and
 `streams.list` (and `calibration.read` for the hash), and closes it; these reads never take the

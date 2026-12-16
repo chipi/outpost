@@ -83,19 +83,24 @@ is refused with exit code 2):
 | `/<name>/depth` (a `depth_image` stream) | `foxglove.RawImage` | encoding `16UC1`, millimetres, 0 is no reading (decision 8: raw first). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
 | `/<name>/color` (an `image` stream) | `foxglove.CompressedImage` | `format` `jpeg`, encoded on the host by the reader from the driver's `rgb8` frame (below). `timestamp` and `frame_id` as for depth |
 | `/<name>/calibration` | `foxglove.CameraCalibration` | the pinhole intrinsics of the first started depth stream, no distortion terms; published about every 0.5 s while any stream runs (a late subscriber gets one soon). Colour's intrinsics are in `calibration.read`, not on a channel yet |
-| `/<name>/stats` | JSON, schema title `outpost.SensorStats` | below |
+| `/<name>/stats` | protobuf, `outpost.SensorStats` (`SensorStats.proto`, built from the table in `statsproto.py`; its descriptor is the channel's schema) | below |
 | `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | `foxglove.ImageAnnotations` | the boxes in the colour image's pixels, an outline and a label each; the model's sha256 is in the channel's metadata. "Detections" below |
 
 **Colour is JPEG, at the reader's choice.** ADR-0042 decision 8 says `/<sensor>/color` is
 `foxglove.CompressedImage`; the format and the quality are not decided there. The reader encodes
-with Pillow 13.0.0 (a dependency of `libs/sensor` only, approved by the operator on 2026-12-16) as
-JPEG at **Pillow's default quality (75)**. That is the reader's current choice, not a decision of the
+with Pillow 13.0.0 (a dependency of `libs/sensor` only, added on 2026-12-16 on the build session's
+instruction that the operator approved it; the repository holds no record of that approval) as JPEG
+at **Pillow's default quality (75)**. That is the reader's current choice, not a decision of the
 ADR, and it can change without one. A driver still hands the reader an `rgb8` array (the
 `StreamMode`'s encoding stays `rgb8`); the OAK's on-device encoder is not used. The stats message
 carries no byte rates, so none follow.
 
-`outpost.SensorStats` (the schema is `outpost_sensor.stream.STATS_SCHEMA`, advertised with the
-channel), published about every 0.5 s while any stream runs:
+`outpost.SensorStats` is a **protobuf** message (ADR-0042 decision 4), its schema `SensorStats.proto`
+generated from the table in `statsproto.py` (a test holds the two equal) and advertised with the
+channel as a FileDescriptorSet, like the Foxglove ones; a viewer decodes it with the same reflection.
+`streams` is a repeated message on the wire (each with its `name`) and a map below; `fill`, and a
+region's `fill`, `mean_mm` and `std_mm`, are optional fields, off the wire when null. It is published
+about every 0.5 s while any stream runs, shown here as the reader's dict:
 
 ```json
 {"sensor": "cam", "time_ns": 1797405907000000000,
@@ -157,10 +162,11 @@ and the `mcap` package read the files. Two metadata records, the MCAP metadata k
 
 - `outpost.recording` (written first): `kind` (`record` or `snapshot`), `sensor`, `created_utc`,
   `streams` (JSON list), `decimate_hz` (`"full"` for every frame), `max_s`, `note`,
-  `reader.contract`, `reader.version`, `compression`; `unit.maker`, `unit.model`, `unit.serial`,
-  `unit.firmware`, `unit.hardware_revision`, `unit.sdk`, `unit.usb_vid`, `unit.usb_pid`;
-  `link.usb_speed`, `link.port_path`, `link.through_hub`; `calibration.sha256` and `calibration`
-  (JSON); `capabilities` (JSON) and `settings` (JSON, `{name: value}` as in force at the start).
+  `reader.contract`, `reader.version`, `compression`, `host.os` (the host's platform string);
+  `unit.maker`, `unit.model`, `unit.serial`, `unit.firmware`, `unit.hardware_revision`, `unit.sdk`,
+  `unit.usb_vid`, `unit.usb_pid`; `link.usb_speed`, `link.port_path`, `link.through_hub`;
+  `calibration.sha256` and `calibration` (JSON); `capabilities` (JSON) and `settings` (JSON, `{name:
+  value}` as in force at the start).
 - `outpost.recording.end`: `reason`, `why`, `stopped_utc`, `duration_s`, `frames` (JSON per stream),
   `dropped_frames`, and `error` if the writer failed. `reason` is `stopped` (`record.stop`), `cap`,
   `low_disk`, `streams_stopped`, `write_error`, `reader_closed` or `snapshot`.

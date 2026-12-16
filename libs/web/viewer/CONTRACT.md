@@ -76,10 +76,10 @@ to check it).
 | `foxglove.ImageAnnotations` (V7) | not a panel: the **detections overlay** on the sensor's colour panel (below) |
 | anything else (`CompressedVideo`, `PointCloud`, `LaserScan` ...) | listed under "not drawn", with the reason; not built yet |
 
-The **header** is drawn only with `controls`: identity (maker, model, serial, firmware), the link
-(USB speed, port path, hub) and the first 12 characters of the calibration's sha256, the whole hash
-in its tooltip. Beside it, the link state: connecting, live, or lost with the retry delay (the
-connection is retried with a growing delay, 250 ms to 4 s, and subscribes again).
+The **header** is drawn only with `controls`: identity (maker, model, serial, firmware, the SDK's
+version), the link (USB speed, port path, hub) and the first 12 characters of the calibration's
+sha256, the whole hash in its tooltip. Beside it, the link state: connecting, live, or lost with the
+retry delay (the connection is retried with a growing delay, 250 ms to 4 s, and subscribes again).
 
 A **region** (with `controls` only): dragged on the depth image, or typed into four number fields
 and a "Set region" button (the keyboard's way), sent as `stats.region` for the depth stream (the

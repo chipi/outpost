@@ -228,8 +228,8 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   `9f50d546`. The Workshop (`apps/workshop`, `outpost-workshop serve`): V4a `a5e86a9b`, V4b
   `2a6f181a`. The sensor pages (`sensors/oak`, `sensors/d435`): V1 `fa5fdf46`.
 - **Decision 4, the browser's face, in part.** The Foxglove WebSocket on loopback, protobuf for the
-  Foxglove schemas. **Departure from decision 4:** `/<name>/stats` (`outpost.SensorStats`) is JSON,
-  not protobuf. No TLS and no token.
+  Foxglove schemas and for `/<name>/stats` (`outpost.SensorStats`: a `.proto` in `libs/sensor`, its
+  descriptor advertised like theirs; it was JSON until 2026-12-16). No TLS and no token.
 - **Decision 6.** `outpost.SensorStats` at the source, a region as a view parameter.
 - **Decision 7, on the desk.** The control seam with one controller; settings revert when the
   controller releases (`eed1508d`).
@@ -240,8 +240,8 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   installation, TLS, is not built.)
 - **Decision 8, in part.** Per sensor `/<name>/depth` (`foxglove.RawImage`, `16UC1`),
   `/<name>/color` (`foxglove.CompressedImage`, JPEG, encoded by the reader at Pillow's default
-  quality: the reader's current choice, not a decision of this ADR), `/calibration`, `/stats` (JSON:
-  the departure above), and for a model on the chip `/<name>/detections`
+  quality: the reader's current choice, not a decision of this ADR), `/calibration`, `/stats`
+  (protobuf), and for a model on the chip `/<name>/detections`
   (`foxglove.ImageAnnotations`: an outline and a label "person 0.87 · 1.42 m" for each box, the
   model's sha256 in the channel's metadata).
 - **Decision 9, the desk's half.** The reader records and snapshots to uncompressed MCAP in its
@@ -272,6 +272,14 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   mapping to `camera.detect`'s `{wall_ns, detections}`
   ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 4). `libs/sensor/CONTRACT.md` does
   not yet list it as not built.
+- **Decision 3, the Workshop's readers.** The Workshop takes its readers from an installation-style
+  file (`outpost-workshop serve --installation`: `readers` with their `control`, `ws` and `recordings`
+  ports, and the machine's `recordings` folder); the flag `--reader` is removed. The file is the
+  Workshop's own stand-in: `runfile`'s installation file does not have the key yet.
+- **Decision 11, the boundary row.** `scripts/check_boundaries.py` has a `FORBIDDEN_MODULES` row for
+  `outpost_sensor` (`runfile.truthcopy`, `runfile.scenefile`, `runfile.scenemap`), with a self-test.
+  The allowed set stays empty (stricter than the decision's "`runfile` and `robotgate` only"). There
+  is no `check_test_stacks.py` row: that check is about Mission Control's tests.
 - **Decisions 3 and 5, on a robot.** The host service does not start or adopt a reader, the `real`
   driver is unchanged, Mission Control and the Observatory have no viewer page, and no browser
   address comes from the installation. TLS (`wss://`) and the token are not built.
