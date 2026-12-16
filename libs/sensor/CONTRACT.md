@@ -94,7 +94,9 @@ channel), published about every 0.5 s while any stream runs:
 ```
 
 - `rate_hz`: frames per second over the last 2 s of host arrival times.
-- `drops`: gaps in the device's own frame numbers since the stream started (a restart counts from zero).
+- `drops`: gaps in the device's own frame numbers since the stream started. A restart of the
+  running streams (a partial `streams.stop`, or a setting that rebuilds the device's pipeline)
+  sets a new baseline: the first frame after it is no drop, whatever number it carries.
 - `fill` (depth only): share of nonzero pixels in the last frame. `regions`: one per connection that
   set one, `id` being the id its `stats.region` answered; `fill` is the valid share of the region,
   `mean_mm` and `std_mm` the mean and the population standard deviation (ddof 0) of the valid
@@ -288,8 +290,19 @@ vocabulary of the driver's kinds or whose type a setting of that type cannot con
 `realsense.emitter_enabled` and `realsense.laser_power`, read from the device with its own bounds
 and set with `set_option`; the `oak` driver declares `detections.threshold` and the stereo node's
 five options (`depthai.stereo_preset`, `depthai.extended_disparity`, `depthai.subpixel`,
-`depthai.confidence_threshold`, `depthai.median_filter`), which depthai 3 reads when the pipeline is
-built, so a change rebuilds a running one. A `range` the device reports between its own steps is
+`depthai.confidence_threshold`, `depthai.median_filter`). What a change costs a running OAK, with
+nothing of it run on a camera yet: `detections.threshold` costs nothing on the device (the detector
+runs at a floor of 0.05, which is the setting's minimum, and the driver drops the boxes below the
+setting on the host before the reader sees them); `depthai.confidence_threshold` and
+`depthai.median_filter` are sent to the stereo node's own config input (`StereoDepth.inputConfig`)
+with no rebuild, and a device that refuses that input is rebuilt instead; `depthai.stereo_preset`,
+`depthai.extended_disparity` and `depthai.subpixel` are hardware modes depthai reads when the
+pipeline is built, so a change **rebuilds a running pipeline**: the 8 MB model is reloaded and
+re-hashed and every stream restarts. A recording running then sees its streams stop and start (a
+gap of the rebuild's length, and the device's sequence numbers may begin again); the reader treats
+the first frame after a restart as a new sequence baseline, not a drop (`Device.apply` returns
+True when it restarted the streams; `stop_streams` of some streams restarts the kept ones the same
+way). A `range` the device reports between its own steps is
 declared at the nearest step (the RealSense's `laser_power`). Neither has been run against a
 camera; the lines to check are marked `CHECK`. `Device.apply(values)` is what
 a driver implements; the default refuses.

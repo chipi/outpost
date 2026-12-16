@@ -99,15 +99,58 @@ class TestSettings(unittest.TestCase):
         with self.assertRaises(DeviceError):
             self.d.apply({"depthai.nope": 1})
 
-    def test_a_running_pipeline_is_rebuilt_with_the_new_values_and_a_stopped_one_is_not_started(self):
+    def test_a_running_pipeline_is_rebuilt_for_the_options_the_node_reads_at_build_and_a_stopped_one_is_not_started(self):
         self.d.apply({"depthai.extended_disparity": True})
         self.dai.Pipeline.assert_not_called()
         self.d.start(["depth"])
         stereo = self.dai.Pipeline.return_value.create.return_value.build.return_value
         stereo.initialConfig.setExtendedDisparity.assert_called_with(True)
+        for change in ({"depthai.extended_disparity": False}, {"depthai.subpixel": False}, {"depthai.stereo_preset": "FACE"}):
+            before = self.dai.Pipeline.call_count
+            self.assertTrue(self.d.apply(change), change)  # True: the streams restarted, which the reader must know
+            self.assertEqual(self.dai.Pipeline.call_count, before + 1, change)
+
+    def test_the_stereo_confidence_and_median_filter_change_on_a_running_pipeline_through_the_nodes_config_input_with_no_rebuild(self):
+        self.d.start(["depth"])
+        stereo = self.dai.Pipeline.return_value.create.return_value.build.return_value
+        queue = stereo.inputConfig.createInputQueue.return_value
+        self.assertFalse(self.d.apply({"depthai.confidence_threshold": 10, "depthai.median_filter": "KERNEL_5x5"}))
+        self.assertEqual(self.dai.Pipeline.call_count, 1)
+        stereo.initialConfig.setConfidenceThreshold.assert_called_with(10)
+        stereo.initialConfig.setMedianFilter.assert_called_with("KERNEL_5x5")
+        queue.send.assert_called_once_with(stereo.initialConfig)
+        self.assertEqual(self.by_name()["depthai.confidence_threshold"].value, 10)
+
+    def test_a_config_input_that_refuses_falls_back_to_a_rebuild_with_the_new_values(self):
+        self.d.start(["depth"])
+        stereo = self.dai.Pipeline.return_value.create.return_value.build.return_value
+        stereo.inputConfig.createInputQueue.return_value.send.side_effect = RuntimeError("queue closed")
         self.d.apply({"depthai.confidence_threshold": 10})
         self.assertEqual(self.dai.Pipeline.call_count, 2)
         stereo.initialConfig.setConfidenceThreshold.assert_called_with(10)
+
+    def test_the_detection_threshold_never_rebuilds_and_is_applied_on_the_host_over_a_low_device_floor(self):
+        d = self.d
+        d._model_info = (["person"], (512, 384))
+        with mock.patch.object(d, "_load_model", return_value=object()):
+            d.start(["detections"])
+        network = self.dai.Pipeline.return_value.create.return_value.build.return_value
+        network.setConfidenceThreshold.assert_called_with(d._mod.THRESHOLD_FLOOR)
+        self.assertLess(d._mod.THRESHOLD_FLOOR, 0.1)
+        d.apply({"detections.threshold": 0.8})
+        self.assertEqual(self.dai.Pipeline.call_count, 1)
+        box = lambda c: NS(xmin=0.1, ymin=0.1, xmax=0.4, ymax=0.5, label=0, labelName="person", confidence=c, spatialCoordinates=NS(z=1000.0))
+        msg = NS(detections=[box(0.3), box(0.79), box(0.8), box(0.95)], getSequenceNum=lambda: 3, getTimestampDevice=lambda: __import__("datetime").timedelta(milliseconds=5))
+        got = d._detection_set(msg)
+        self.assertEqual([b.confidence for b in got.boxes], [0.8, 0.95])
+        self.assertEqual(got.threshold, 0.8)  # the set says the threshold it was filtered at
+        d.apply({"detections.threshold": 0.2})
+        self.assertEqual([b.confidence for b in d._detection_set(msg).boxes], [0.3, 0.79, 0.8, 0.95])
+        self.assertEqual(self.dai.Pipeline.call_count, 1)
+
+    def test_the_threshold_is_declared_from_the_floor_up(self):
+        (t,) = [s for s in self.d.settings() if s.name == "detections.threshold"]
+        self.assertEqual(t.minimum, self.d._mod.THRESHOLD_FLOOR)
 
 
 class TestPipeline(unittest.TestCase):

@@ -40,6 +40,14 @@ ALIGN_TO = "CAM_A"  # the socket depth is aligned to: the colour camera, so a bo
 QUEUE = {"maxSize": 4, "blocking": False}  # a small queue that drops its oldest when the reader is slow; depthai 3.13.0's own default is 16, not blocking
 PRESET, EXTENDED, SUBPIXEL, CONFIDENCE, MEDIAN = ("depthai.stereo_preset", "depthai.extended_disparity", "depthai.subpixel", "depthai.confidence_threshold",
                                                   "depthai.median_filter")
+# The detector runs at this low confidence and the driver drops the boxes below the setting before they reach the reader: a change of the threshold then costs
+# no rebuild (a rebuild reloads and re-hashes the 8 MB model and restarts every stream, which a recording sees as a gap). depthai 3.13.0 has a runtime config
+# input on the parser (`detectionParser.inputConfig`, DetectionParserConfig) but whether the spatial network honours it is not verified on a device, and a
+# lowered threshold that did nothing would be published as applied; the host filter is exact. Raising the floor above a setting's minimum is the only limit.
+THRESHOLD_FLOOR = 0.05
+# The two stereo options that go through the node's `inputConfig` on a running pipeline (CHECK on a device: that the RVC2 applies them there; the others,
+# which the SDK sets on the hardware mode, are read at build and rebuild a running pipeline).
+RUNTIME_STEREO = frozenset({CONFIDENCE, MEDIAN})
 STEREO_DOCS = "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/stereo_depth/"
 
 
@@ -49,6 +57,8 @@ class OakDevice(Device):
         self.serial = info.getDeviceId()
         self._device = None
         self._pipeline = None
+        self._stereo_node = None  # the running pipeline's stereo node and its config input queue, for the settings that need no rebuild
+        self._stereo_queue = None
         self._queues: dict[str, object] = {}
         self._names: list[str] = []
         self._calibration = None
@@ -189,16 +199,16 @@ class OakDevice(Device):
         return caps
 
     def settings(self) -> list[Setting]:
-        """The detector's threshold and the stereo node's five options, each a depthai 3.13.0 call made when the pipeline is built (so a change rebuilds
-        a running one, `apply`). CHECK: that each call takes effect through `StereoDepth.initialConfig` after `build`, and that the RVC2 accepts every
+        """The detector's threshold and the stereo node's five options, each a depthai 3.13.0 call made when the pipeline is built (`apply` says which
+        change a running pipeline takes without a rebuild). CHECK: that each call takes effect through `StereoDepth.initialConfig` after `build`, and that the RVC2 accepts every
         preset the SDK lists (an unsupported one fails at `start`, and the reader reports that as its fault)."""
         presets = tuple(dai.node.StereoDepth.PresetMode.__members__)
         medians = tuple(dai.StereoDepthConfig.MedianFilter.__members__)
         return [
             Setting(
-                "detections.threshold", "range", self._threshold, "The confidence below which the on-device detector drops a box.",
+                "detections.threshold", "range", self._threshold, "The confidence below which a box is dropped (by the driver on the host; the detector runs at a floor of 0.05, so this cannot go lower).",
                 "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/",
-                unit="fraction", minimum=0.0, maximum=1.0, step=0.05, term="threshold",
+                unit="fraction", minimum=THRESHOLD_FLOOR, maximum=1.0, step=0.05, term="threshold",
             ),
             Setting(PRESET, "enum", self._stereo[PRESET], "The maker's named starting configuration of the stereo node (StereoDepth.build presetMode); the options below are applied over it.",
                     STEREO_DOCS, values=presets, term="depth.preset"),
@@ -212,7 +222,7 @@ class OakDevice(Device):
                     STEREO_DOCS, values=medians),
         ]
 
-    def apply(self, values: dict) -> None:
+    def apply(self, values: dict) -> bool:
         for name in values:
             if name != "detections.threshold" and name not in self._stereo:
                 raise DeviceError(f"no setting {name!r}")
@@ -221,9 +231,21 @@ class OakDevice(Device):
                 self._threshold = float(value)
             else:
                 self._stereo[name] = int(value) if name == CONFIDENCE else value
-        rebuilt = ("detections" in self._names and "detections.threshold" in values) or (bool({"depth", "detections"} & set(self._names)) and bool(set(values) & set(self._stereo)))
-        if rebuilt:  # the nodes' options are set when the pipeline is built, so a running one is rebuilt
-            self.start(list(self._names))
+        stereo_running = bool({"depth", "detections"} & set(self._names))
+        changed = set(values) & set(self._stereo)
+        if not stereo_running or not changed:
+            return False  # the threshold is read per detection on the host; a stopped pipeline reads the values at its next start
+        if changed <= RUNTIME_STEREO and self._stereo_queue is not None:
+            try:
+                config = self._stereo_node.initialConfig  # the node's own config, preset values kept; CHECK: that sending it changes the running node
+                config.setConfidenceThreshold(self._stereo[CONFIDENCE])
+                config.setMedianFilter(dai.StereoDepthConfig.MedianFilter.__members__[self._stereo[MEDIAN]])
+                self._stereo_queue.send(config)
+                return False
+            except Exception:
+                pass  # a queue the device refused: the rebuild below applies the same values
+        self.start(list(self._names))
+        return True
 
     def _load_model(self) -> "dai.NNArchive":
         """The pinned model's archive, hashed after depthai has loaded it (rule 7): a file that is not the pinned one is refused with the reason,
@@ -253,6 +275,7 @@ class OakDevice(Device):
         if "depth" in names or detecting:  # the spatial network needs depth whether or not the depth stream is shown
             members = dai.node.StereoDepth.PresetMode.__members__
             stereo = pipeline.create(dai.node.StereoDepth).build(autoCreateCameras=True, presetMode=members[self._stereo[PRESET]], size=DEPTH_SIZE, fps=FPS)
+            self._stereo_node, self._stereo_queue = stereo, stereo.inputConfig.createInputQueue(maxSize=1, blocking=False)
             config = stereo.initialConfig  # the settings, over the preset's own values; CHECK: they take effect through initialConfig after build
             config.setExtendedDisparity(self._stereo[EXTENDED])
             config.setSubpixel(self._stereo[SUBPIXEL])
@@ -270,7 +293,7 @@ class OakDevice(Device):
             # CHECK: build(camera, stereo, archive) asks the camera for its own output at the model's size (the only model-size image, made only here) and
             # configures the depth source; that a box's distance is the box's (depth aligned to the colour camera) is read on the first run, against a tape measure.
             network = pipeline.create(dai.node.SpatialDetectionNetwork).build(camera, stereo, archive, fps=FPS)
-            network.setConfidenceThreshold(self._threshold)
+            network.setConfidenceThreshold(THRESHOLD_FLOOR)
             queues["detections"] = network.out.createOutputQueue(**QUEUE)
         pipeline.start()
         self._pipeline, self._queues, self._names = pipeline, queues, list(names)
@@ -279,6 +302,7 @@ class OakDevice(Device):
         if self._pipeline is not None:
             self._pipeline.stop()
             self._pipeline = None
+        self._stereo_node = self._stereo_queue = None
         self._queues = {}
         self._names = []
 
@@ -287,6 +311,8 @@ class OakDevice(Device):
         boxes = []
         for d in msg.detections:
             # CHECK: xmin..ymax are fractions of the model's input image (0 to 1); spatialCoordinates are millimetres in the camera's frame, z forward, 0 with no reading
+            if float(d.confidence) < self._threshold:
+                continue
             x0, y0, x1, y1 = (min(1.0, max(0.0, float(v))) for v in (d.xmin, d.ymin, d.xmax, d.ymax))
             if x1 <= x0 or y1 <= y0:
                 continue
