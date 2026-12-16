@@ -7,6 +7,8 @@ Run with the Observatory's venv (it has Playwright) after `uv sync` in libs/sens
   cd apps/observatory && uv run --frozen python ../../libs/sensor/tests/test_viewer_page.py
 Not a unittest module: the sensor's own `unittest discover` finds nothing here. `make test-viewer-pages` runs it."""
 
+import http.client
+import http.server
 import json
 import os
 import shutil
@@ -14,8 +16,10 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -104,7 +108,9 @@ def main():
             browser = launch(p)
             try:
                 page_checks(browser, url, url_only)
+                shell_checks(browser, url)
                 replay_checks(browser, url, control, recordings)
+                prefix_checks(browser, url, recordings)
                 detection_checks(browser, dv["viewer: "], dseen["control seam: "], det_recordings)
             finally:
                 browser.close()
@@ -134,6 +140,141 @@ def open_page(browser, url, scheme="dark"):
     page.on("request", lambda r: "/recordings/" in r.url and RANGES.append((r.method, r.headers.get("range"))))
     page.goto(url)
     return ctx, page, problems, rpcs
+
+
+def shell_checks(browser, url):
+    """E5: the page is dressed as the Workshop's pages are: the shared head (tokens, fonts, ui), a top bar with a brand and the theme switch in its slot, the
+    shared theme key rl.theme (read before the page paints) and the shared font size, in both themes and at 390 px."""
+    for scheme in ("dark", "light"):
+        ctx, page, problems, rpcs = open_page(browser, url, scheme)
+        page.wait_for_selector("#theme")
+        page.wait_for_function("(t) => document.querySelector('#theme').textContent === t", arg="Dark" if scheme == "light" else "Light")  # the page's script has wired the switch
+        sheets = page.evaluate("[...document.querySelectorAll('link[rel=stylesheet]')].map(l => new URL(l.href).pathname.split('/').pop())")
+        check(f"{scheme}: the page's head links the shared tokens, fonts and ui sheets, as the Workshop's pages do (the viewer adds its own once it mounts)", sheets[:3] == ["tokens.css", "fonts.css", "ui.css"], sheets)
+        bar = page.evaluate("""(() => { const h = document.querySelector('header.top.ui-topbar'); return h && { brand: h.querySelector('[data-slot=brand] a.ui-brand').textContent,
+            theme: !!h.querySelector('[data-slot=theme] button#theme'), nav: !!h.querySelector('[data-slot=nav]') }; })()""")
+        check(f"{scheme}: a top bar with the brand and the theme switch in its slot", bool(bar) and bar["brand"] == "outpost-sensor" and bar["theme"] and bar["nav"], bar)
+        sizes = page.evaluate("[getComputedStyle(document.body).fontSize, getComputedStyle(document.querySelector('.ui-topbar')).fontSize, getComputedStyle(document.documentElement).getPropertyValue('--fs-base')]")
+        check(f"{scheme}: the page's text is the token's size, not a size of its own", sizes[0] == sizes[1] == sizes[2].strip(), sizes)
+        check(f"{scheme}: the switch is the Workshop's: a plain button saying what it will switch to, with no aria-pressed",
+              page.get_attribute("#theme", "aria-pressed") is None and page.inner_text("#theme") == ("Dark" if scheme == "light" else "Light"), page.inner_text("#theme"))
+        if scheme == "dark":
+            page.wait_for_function("window.viewer")  # mounted: the page is at rest, so a second page is not a navigation away from a load in flight
+            page.click("#theme")
+            flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme')]")
+            again = ctx.new_page()
+            again.goto(url)
+            again.wait_for_selector("#theme")
+            kept = again.evaluate("document.documentElement.dataset.theme")
+            check("dark: the switch keeps the theme under the shared key rl.theme, and a new page opens in it, set before it paints", flipped == ["light", "light"] and kept == "light", [flipped, kept])
+            again.close()
+        check(f"{scheme}: the page has no console error or failed request", not problems, problems)
+        ctx.close()
+    ctx = browser.new_context(viewport={"width": 390, "height": 800})
+    page = ctx.new_page()
+    page.goto(url)
+    page.wait_for_selector("#theme")
+    page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
+    page.evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))")
+    w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    check("390 px: the page does not scroll sideways and the top bar is on screen", w[0] <= w[1] and page.evaluate("document.querySelector('#theme').getBoundingClientRect().right") <= w[1], w)
+    ctx.close()
+
+
+class PrefixProxy(http.server.ThreadingHTTPServer):
+    """`PREFIX/x` forwarded to `view` as `/x`, with the Host it accepts as its own; a request outside PREFIX is answered 404 and written down in `outside`."""
+    daemon_threads = True
+
+    def __init__(self, upstream, prefix):
+        self.upstream, self.prefix, self.outside = upstream, prefix, []
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def handle_one(self):
+                path = self.path
+                if not (path == outer.prefix or path.startswith(outer.prefix + "/")):
+                    outer.outside.append(path)
+                    body = b"outside the prefix"
+                    self.send_response(404)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                headers = {k: v for k, v in self.headers.items() if k.lower() in ("range", "content-type", "accept")}
+                headers["Host"] = f"127.0.0.1:{outer.upstream}"
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) if self.command == "POST" else None
+                conn = http.client.HTTPConnection("127.0.0.1", outer.upstream, timeout=30)
+                conn.request(self.command, path[len(outer.prefix):] or "/", body=body, headers=headers)
+                r = conn.getresponse()
+                data = r.read()
+                conn.close()
+                self.send_response(r.status)
+                for k in ("Content-Type", "Content-Range", "Accept-Ranges"):
+                    if r.getheader(k):
+                        self.send_header(k, r.getheader(k))
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def handle_quietly(self):
+                try:
+                    self.handle_one()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            do_GET = do_POST = handle_quietly
+
+        super().__init__(("127.0.0.1", 0), H)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def base(self):
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+
+def prefix_checks(browser, url, recordings):
+    """C4: `view` behind a prefix-stripping proxy at /sensor-view/: the live page (config, rpc, every library file and the import map's vendored bundles) and a
+    recording replayed (ranged reads, the MCAP reader): no request goes to a path outside the prefix, none fails, no console error."""
+    proxy = PrefixProxy(int(url.rstrip("/").rsplit(":", 1)[1]), "/sensor-view")
+    try:
+        (recording,) = sorted(recordings.glob("*.mcap"))[:1]
+        for label, target in (("live", proxy.base + "/sensor-view/"), ("recorded", f"{proxy.base}/sensor-view/?recording={recording.name}")):
+            ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+            page = ctx.new_page()
+            problems, requested = [], []
+            page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+            page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
+            page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+            page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
+            page.on("request", lambda r: requested.append(urllib.parse.urlsplit(r.url)) if r.url.startswith(proxy.base) else None)
+            page.goto(target)
+            if label == "live":
+                page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
+                page.wait_for_function("window.viewer.counters.depthUploads > 2 && window.viewer.counters.cloudUpdates > 1", timeout=30000)
+                page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth", timeout=30000)
+                page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
+                page.click("text=Set region")
+                page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
+            else:
+                page.wait_for_function("window.viewer && window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+                page.click('[data-action="play"]')
+                page.wait_for_function("window.viewer.player.position > 300", timeout=15000)
+            page.evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))")
+            paths = sorted({u.path for u in requested})
+            check(f"behind /sensor-view/ ({label}): no request left the prefix", not proxy.outside and all(u.path.startswith("/sensor-view") for u in requested), [proxy.outside, paths[:6]])
+            want = ("/sensor-view/config.json", "/sensor-view/lib/viewer/viewer.js") + (("/sensor-view/rpc",) if label == "live" else ())
+            check(f"behind /sensor-view/ ({label}): the page asked for its config, its library and " + ("the control proxy" if label == "live" else "the recording by range"),
+                  all(w in paths for w in want) and any("/lib/vendor/npm/" in p for p in paths) and (label == "live" or any("/sensor-view/recordings/" in p for p in paths)), paths)
+            check(f"behind /sensor-view/ ({label}): no console error, no failed request, no 4xx", not problems, problems)
+            ctx.close()
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
 
 
 def page_checks(browser, url, url_only):

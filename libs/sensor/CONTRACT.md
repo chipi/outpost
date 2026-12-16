@@ -446,6 +446,12 @@ one) and `--ws` is required: the reader's browser face, which the page's own scr
 must be loopback too. The host (`127.0.0.1`, `localhost`) of `--ws` and `--control` is checked as
 the reader's own faces are, and anything else is refused with exit code 2. It records nothing.
 
+The page is dressed as the Workshop's pages are (the shared `tokens.css`, `fonts.css` and `ui.css`,
+a top bar with the theme switch, the shared theme key `rl.theme`) and every address in it is
+relative to its own (`config.json`, `rpc`, `recordings/<name>`, `lib/...`), so the page also works
+behind a proxy that serves it under a path prefix (`/prefix/` forwarded as `/`); the page test runs
+it so.
+
 | Path | Serves |
 | --- | --- |
 | `/` | `libs/web/viewer/standalone.html` |

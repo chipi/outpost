@@ -10,10 +10,10 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-import { mount, live, recorded } from '/lib/viewer/viewer.js';
-const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: '/rpc' } });
+import { mount, live, recorded } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
+const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
 viewer.destroy();
-const replay = mount(element, { source: recorded('/recordings/cam-20261216T101500Z.mcap') });
+const replay = mount(element, { source: recorded('recordings/cam-20261216T101500Z.mcap') });
 ```
 
 - **`source`** (required): `live(url, token?)`, a Foxglove WebSocket URL (a token is sent as the
@@ -21,7 +21,7 @@ const replay = mount(element, { source: recorded('/recordings/cam-20261216T10150
   a run key and a playhead through the Observatory is not built (V5b).
 - **`controls`** (optional, live only; a recorded source has no device to ask): `{url}`, the
   same-origin address of a JSON-RPC proxy to the reader's control seam (`outpost-sensor view`
-  serves it at `/rpc`). Without it the viewer is **view only**:
+  serves it at `rpc`, relative to the page). Without it the viewer is **view only**:
   no header from the device, no region, nothing sent anywhere. With it the viewer calls the read
   methods (`device.identity`, `device.link`, `calibration.read`) and `stats.region`; it never takes
   the controller and never starts a stream or applies a setting.
@@ -40,10 +40,13 @@ const replay = mount(element, { source: recorded('/recordings/cam-20261216T10150
 - **The page's import map** must map three and the vendored decoder:
 
   ```json
-  {"imports": {"three": "/lib/vendor/three.module.js", "three/addons/": "/lib/vendor/", "/npm/": "/lib/vendor/npm/"}}
+  {"imports": {"three": "./lib/vendor/three.module.js", "three/addons/": "./lib/vendor/", "/npm/": "./lib/vendor/npm/"}}
   ```
 
-  `/npm/` is the prefix jsDelivr's bundles import each other by
+  The values are relative to the page (an import map value must begin with `/`, `./` or `../`: a
+  bare `lib/...` is refused) so the page can sit under a path prefix; the standalone page and the
+  Workshop's unit page have a `<base href>` that leads to the root the `lib/` folder is served from.
+  The key `/npm/` stays root-absolute: it is the prefix jsDelivr's bundles import each other by
   ([`libs/web/vendor/npm/README.md`](../vendor/npm/README.md)). The page also loads `tokens.css`
   (both themes, from `data-theme` or the system) and the viewer loads its own `viewer.css`. The
   server must serve a file named `+esm` as JavaScript.

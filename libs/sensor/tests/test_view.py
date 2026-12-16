@@ -59,7 +59,7 @@ class ViewTest(unittest.TestCase):
         status, ctype, body = request(server, "GET", "/")
         self.assertEqual(status, 200)
         self.assertIn("text/html", ctype)
-        self.assertIn(b'"/npm/": "/lib/vendor/npm/"', body)
+        self.assertIn(b'"/npm/": "./lib/vendor/npm/"', body)
         for path in ("/lib/viewer/viewer.js", "/lib/viewer/foxglove.js", "/lib/viewer/viewer.css", "/lib/tokens.css", "/lib/stage/stage.js",
                      "/lib/vendor/three.module.js", "/lib/vendor/controls/OrbitControls.js"):
             status, _, _ = request(server, "GET", path)
