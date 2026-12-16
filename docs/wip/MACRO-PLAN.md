@@ -162,8 +162,17 @@ These are the consolidations that need before and after runs, which phase D make
 
 Also after phase E:
 
-- the Workshop and sensor calibration;
+- sensor calibration (the Workshop moved to its own track, below);
 - real-robot calibration, not before 2026-12-21 (the operator's date).
+
+**The Workshop runs in parallel** (the operator, 2026-12-16, relayed by the Computer vision session:
+"the Workshop now goes in parallel with B2, D and E, and later we integrate"). Its MVP is new code
+only (`outpost_sensor`, `libs/web/viewer`, `apps/workshop`, the sensor pages and units, their
+schemas kept inside `apps/workshop`), on a branch of its own, with no edit to `libs/runfile`, the
+runner, the host service, the Observatory or Mission Control
+([`WORKSHOP-BUILD-PLAN.md`](WORKSHOP-BUILD-PLAN.md)). The integration is
+[`VIEWER-PLATFORM-PLAN.md`](VIEWER-PLATFORM-PLAN.md)'s steps 1 to 7, queued after the active phase
+it touches: step 1 after Gate C, steps 2 to 6 after B2, each released by the operator.
 
 ## 3. Rules that keep the plan honest
 
@@ -196,6 +205,7 @@ Also after phase E:
 | D | the test runs | waits for gate B2 | |
 | E | step 0 and steps 1 to 7 | waits for gate D (and A5) | RFC-0044-PLAN.md |
 | F | later consolidations | unscheduled | |
+| W | the Workshop MVP (new code only), parallel to B2, D and E | in progress (the Computer vision session) | WORKSHOP-BUILD-PLAN.md, VIEWER-PLATFORM-PLAN.md |
 
 ## 5. Decisions
 
