@@ -29,7 +29,7 @@ from observatory import kinematics  # noqa: E402
 from observatory.shots import launch  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
-SHOTS = Path("/tmp/claude-1000/explore-pages") if os.environ.get("EXPLORE_SHOTS", "1") != "0" else None
+SHOTS = Path(tempfile.gettempdir()) / "explore-pages" if os.environ.get("EXPLORE_SHOTS", "1") != "0" else None
 fails, lib = [], "?"
 
 

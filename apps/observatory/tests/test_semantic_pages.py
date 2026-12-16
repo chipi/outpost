@@ -16,7 +16,7 @@ from helpers import Checks, boot, catalog, get, make_run, serve, tick
 from observatory.shots import launch
 
 check = Checks("SEMANTIC PAGES")
-SHOTS = Path("/tmp/claude-1000/semantic-pages") if os.environ.get("SEMANTIC_SHOTS", "1") != "0" else None
+SHOTS = Path(tempfile.gettempdir()) / "semantic-pages" if os.environ.get("SEMANTIC_SHOTS", "1") != "0" else None
 EPOCH = [0.5, -0.2, 0.3]                      # map -> world: a shift and a turn, so a missing transform shows
 SCENE = {"id": "empty-floor", "name": "Empty floor", "kind": "test", "bounds": [-1, 3, -1.5, 1.5], "boxes": [], "hazards": []}
 FRIDGE = {"id": "fridge_1", "kind": "fridge", "x": 1.5, "y": 0.5, "n": 6, "confirmed": True, "landmark": 0.7, "permanence": "fixed",

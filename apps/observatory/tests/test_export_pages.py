@@ -17,7 +17,7 @@ from helpers import boot, catalog, import_fixture, scene, serve, stub_engine
 from observatory.shots import launch
 from observatory.video import service
 
-SHOTS = Path("/tmp/claude-1000/export")          # what the panel looks like, to look at
+SHOTS = Path(tempfile.gettempdir()) / "export"          # what the panel looks like, to look at
 KEY, ROVER ="duck/apartment/explore9", "rover/apartment/explore9"
 fails, lib = [], "?"
 

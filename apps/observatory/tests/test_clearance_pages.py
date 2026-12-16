@@ -434,13 +434,13 @@ with tempfile.TemporaryDirectory() as tmp:
         check("the route says why for a run with no layout (the control)", none.get("available") is False and bool(none.get("why")), none)
         lane_text = probe(np_, "document.getElementById('clane').textContent")
         check("must fail: the lane is shown, not hidden, with the route's reason (a scene file named by its scene, not its path), and has no line, no reference lines and no minimum",
-              nc.get("visible") is True and nc.get("available") is False and nc.get("why") == plain(none["why"]) and "/tmp" not in nc["why"] and nc.get("segments") == []
-              and nc.get("refs") == {} and nc.get("min") is None and plain(none["why"]) in lane_text and "/tmp" not in lane_text, (nc, none))
+              nc.get("visible") is True and nc.get("available") is False and nc.get("why") == plain(none["why"]) and "/tmp" not in nc["why"] and nc.get("segments") == []   # tmp-ok: asserts the page shows no path
+              and nc.get("refs") == {} and nc.get("min") is None and plain(none["why"]) in lane_text and "/tmp" not in lane_text, (nc, none))   # tmp-ok: asserts the page shows no path
         at(np_, 2.4)
         mo = moment(np_)
         check("must fail: the Moment tab's nearest obstacle says `not available` (short), with the reason in its tooltip, again without the path; the tab shows no path at all",
               mo.get("nearest") == "not available" and mo.get("title") == plain(none["why"]) and mo.get("clearance") is None
-              and "/tmp" not in np_.evaluate("document.getElementById('inspBody').textContent"), (mo, none))
+              and "/tmp" not in np_.evaluate("document.getElementById('inspBody').textContent"), (mo, none))   # tmp-ok: asserts the page shows no path
         g = probe(np_, GEO) or {}
         check("... and that row is one line, above the next section", g.get("text") == "not available" and g["row"][1] - g["row"][0] <= 24 and g["sec"] <= g["next"] + 0.5, g)
         check("... and no console error", not np_.logs, np_.logs)

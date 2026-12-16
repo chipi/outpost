@@ -3,6 +3,7 @@ the clock (the navigator's `Guard`, which reads no truth), and each truth check 
 against a stand-in truth and a small layout. No simulator.
 Run: cd robots/duck && uv run python tests/test_guardrails.py"""
 
+import own_installation  # noqa: F401  (first: the registry reads the installation the first time it is asked)
 import threading
 import time
 

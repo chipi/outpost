@@ -159,8 +159,8 @@ with tempfile.TemporaryDirectory() as tmp:
             pg.wait_for_function("window.__ready === true", timeout=30000)
             rebuilt = pg.locator("#stage").screenshot()
             if appended != rebuilt:
-                Path("/tmp/claude-1000").joinpath(f"{lib}-appended.png").write_bytes(appended)
-                Path("/tmp/claude-1000").joinpath(f"{lib}-rebuilt.png").write_bytes(rebuilt)
+                Path(tempfile.gettempdir()).joinpath(f"{lib}-appended.png").write_bytes(appended)
+                Path(tempfile.gettempdir()).joinpath(f"{lib}-rebuilt.png").write_bytes(rebuilt)
                 print("images kept in", tmp)
             check(L("what was drawn from the windows, put in anywhere, is pixel for pixel what a full build of the whole run draws (tracks up to t, depth, plan, map)"),
                   appended == rebuilt and len(appended) > 5000, (len(appended), len(rebuilt)))

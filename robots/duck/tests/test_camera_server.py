@@ -4,6 +4,7 @@ gets what the camera recognises, relative to the duck, and nothing of the world.
 connected again. No simulator.
 Run: cd robots/duck && uv run python tests/test_camera_server.py"""
 
+import own_installation  # noqa: F401  (first: the registry reads the installation the first time it is asked)
 import json
 import math
 import socket

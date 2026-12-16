@@ -1,5 +1,6 @@
 """Phase 1's fixed goals (sim/phase1_goals.json): what duck-eval measures against, unchanged unless on purpose."""
 
+import own_installation  # noqa: F401  (first: the registry reads the installation the first time it is asked)
 import json
 import sys
 
