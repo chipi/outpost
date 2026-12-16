@@ -38,7 +38,7 @@ make, its reason in `error.data.code`:
 | `not_running` | `record.start` or `snapshot` naming a stream that is not running |
 | `no_frame` | `snapshot` of a stream that has delivered no frame yet |
 | `write_failed` | the recordings folder or the file cannot be written |
-| `no_such_recording`, `recording_in_progress` | `record.read` of a name that is not in the folder; of the file being written |
+| `no_such_recording`, `recording_in_progress` | the recordings server (below) asked for a name that is not in the folder, or the file being written (HTTP `404`, `409`) |
 
 One connection at a time holds the **controller**. It is released by `controller.release` or when its
 connection closes. Reads and a connection's own stats region need no controller.
@@ -66,7 +66,6 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `snapshot` | `{streams: [..]}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own (below) | yes |
 | `record.status` | none | `{recording, folder, folder_set, folder_exists, min_free_bytes, max_s, default_decimate_hz, last, fault, ...}`: what is recording now, and `last`, how the previous one ended | no |
 | `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |
-| `record.read` | `{name, offset?, length}` | `{name, size, offset, length, data}`: up to 4 MiB of one file of the recordings folder, `data` base64; `length: 0` asks the size. Read only, by name only (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`, no path), and only a regular file of the folder: a symbolic link there is neither read nor listed, whatever it points at | no |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
@@ -81,11 +80,19 @@ is refused with exit code 2):
 
 | Channel | Schema | Content |
 | --- | --- | --- |
-| `/<name>/<stream>` for each stream the device offers (`depth`, `color`) | `foxglove.RawImage` | `depth`: encoding `16UC1`, millimetres, 0 is no reading. `color`: `rgb8` (compression later). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
+| `/<name>/depth` (a `depth_image` stream) | `foxglove.RawImage` | encoding `16UC1`, millimetres, 0 is no reading (decision 8: raw first). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
+| `/<name>/color` (an `image` stream) | `foxglove.CompressedImage` | `format` `jpeg`, encoded on the host by the reader from the driver's `rgb8` frame (below). `timestamp` and `frame_id` as for depth |
 | `/<name>/calibration` | `foxglove.CameraCalibration` | the pinhole intrinsics of the first started depth stream, no distortion terms; published about every 0.5 s while any stream runs (a late subscriber gets one soon). Colour's intrinsics are in `calibration.read`, not on a channel yet |
 | `/<name>/stats` | JSON, schema title `outpost.SensorStats` | below |
-| `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | JSON, schema title `outpost.Detections` | "Detections" below |
-| `/<name>/annotations` (the same) | `foxglove.ImageAnnotations` | the same boxes in the image's pixels, an outline and a label each, for any Foxglove viewer |
+| `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | `foxglove.ImageAnnotations` | the boxes in the colour image's pixels, an outline and a label each; the model's sha256 is in the channel's metadata. "Detections" below |
+
+**Colour is JPEG, at the reader's choice.** ADR-0042 decision 8 says `/<sensor>/color` is
+`foxglove.CompressedImage`; the format and the quality are not decided there. The reader encodes
+with Pillow 13.0.0 (a dependency of `libs/sensor` only, approved by the operator on 2026-12-16) as
+JPEG at **Pillow's default quality (75)**. That is the reader's current choice, not a decision of the
+ADR, and it can change without one. A driver still hands the reader an `rgb8` array (the
+`StreamMode`'s encoding stays `rgb8`); the OAK's on-device encoder is not used. The stats message
+carries no byte rates, so none follow.
 
 `outpost.SensorStats` (the schema is `outpost_sensor.stream.STATS_SCHEMA`, advertised with the
 channel), published about every 0.5 s while any stream runs:
@@ -116,18 +123,18 @@ never passes `record.start`, `record.stop`, `snapshot` or any other `record.*`.
 **`record.start {streams, max_s?, decimate_hz?, note?}`** (controller only). `streams` are streams
 that are running (`not_running` otherwise: only what is running is recorded, and the recording ends
 by itself, reason `streams_stopped`, when one of them is stopped). It writes an MCAP file of the
-channels of those streams (`/<name>/<stream>`, `foxglove.RawImage`, the same message the browser
-face publishes), `/<name>/stats` (every 0.5 s, as published) and `/<name>/calibration` (every 0.5 s
-with a depth stream, as published, and once at the start). A recorded detections stream is its two
-channels, `/<name>/detections` and `/<name>/annotations`, and the header names the model
-(`model.sha256`, `model.name`); each detections message names it too. **Frames are decimated** to
-`decimate_hz` a second, default **5**; `decimate_hz: 0` records every frame (the full stream, a lot
-of disk). The rate is the average: a frame half a frame-time early still counts. `max_s` is the
-duration cap, default and **maximum 300 s** (RFC-0042: five minutes until measured otherwise); a
-larger one is `-32602`, not clamped. `note` is up to 500 characters. A recording goes on if the
-controller releases or goes: only `record.stop`, the cap, the disk or the reader ends it. Frames
-go through a queue to a writer thread, so a slow disk drops recorded frames (`dropped_frames` in
-the status) and never slows the live stream.
+channels of those streams (`/<name>/<stream>`, `foxglove.RawImage` for depth and
+`foxglove.CompressedImage` for colour, the same message the browser face publishes), `/<name>/stats`
+(every 0.5 s, as published) and `/<name>/calibration` (every 0.5 s with a depth stream, as
+published, and once at the start). A recorded detections stream is its one channel,
+`/<name>/detections`, whose MCAP channel metadata and whose recording header name the model
+(`model.sha256`, `model.name`). **Frames are decimated** to `decimate_hz` a second, default **5**;
+`decimate_hz: 0` records every frame (the full stream, a lot of disk). The rate is the average: a
+frame half a frame-time early still counts. `max_s` is the duration cap, default and **maximum 300
+s** (RFC-0042: five minutes until measured otherwise); a larger one is `-32602`, not clamped. `note`
+is up to 500 characters. A recording goes on if the controller releases or goes: only `record.stop`,
+the cap, the disk or the reader ends it. Frames go through a queue to a writer thread, so a slow
+disk drops recorded frames (`dropped_frames` in the status) and never slows the live stream.
 
 **Where.** One folder per reader: `--recordings DIR` on `serve`, any folder on any disk (an external
 one too). A folder that is set and does not exist is **reported, never created**
@@ -162,9 +169,29 @@ and the `mcap` package read the files. Two metadata records, the MCAP metadata k
 calibration and the current stats, one message per channel, to a file of its own in the same
 folder with the same metadata (`kind: "snapshot"`). It may be taken during a recording.
 
-**`record.read`** is how a page gets a recording without the Workshop or `view` opening the
-reader's disk: `outpost-sensor view` (below) and the Workshop turn it into byte-ranged HTTP. A
-recording being written is refused (`recording_in_progress`).
+**The recordings server** (ADR-0042 decision 5: no app forwards a stream, a recording is the stream's
+bytes). `serve --recordings-port P` (required; `0` is a free one) opens an HTTP server of the reader's
+own on loopback, printed as `recordings: http://127.0.0.1:P/`. A page replays a recording by opening
+that address; the Workshop and `outpost-sensor view` only tell the page where it is. There is no
+`record.read` in the control seam and neither proxy passes one.
+
+- **GET only**, `GET /<name>`, where `<name>` is a recording of the recordings folder
+  (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`, no path). Anything else is `404` and there is no directory
+  listing; a symbolic link in the folder is `404` whatever it points at; the file being written is
+  `409`. Other methods are `405` (`Allow: GET, OPTIONS`). A `Host` that is not `127.0.0.1:P` or
+  `localhost:P` is `403` (DNS rebinding). The bind is loopback only.
+- **Byte ranges:** `Range: bytes=a-b`, `a-` and `-N` are answered `206` with `Content-Range`; the
+  whole file without one (`200`); `416` with `Content-Range: bytes */size` when it cannot be
+  satisfied. `Content-Type: application/octet-stream`, `Accept-Ranges: bytes`. The file is streamed
+  a megabyte at a time. The range parser is `net.parse_range`, the one copy.
+- **CORS**, because the page is on another origin (the Workshop's or `view`'s port): the request's
+  `Origin` is echoed in `Access-Control-Allow-Origin` only when it is a **loopback origin** (http or
+  https, a loopback host, any port), with `Vary: Origin` and `Access-Control-Expose-Headers:
+  Content-Range, Accept-Ranges, Content-Length`; never `*`. The reader cannot know its pages' ports,
+  so the narrowest rule that works is "this machine's own pages"; a page on the web (another origin,
+  or a rebound name, which the `Host` check refuses first) gets no header and cannot read a
+  recording. The one other method answered is the cross-origin preflight, `OPTIONS` (`204`, `Allow-Methods:
+  GET`, `Allow-Headers: Range`) for a loopback origin, `403` otherwise.
 
 **Not run:** a recording from a real camera (the tests use the fake's 64 x 48 frames, so the disk
 rate of an 848 x 480 stream, and whether the writer thread keeps up with it, are not measured); a
@@ -193,14 +220,15 @@ mycam = "my_package.driver:MyCamDriver"
   (the module its device imports, so `outpost-sensor drivers` can say "sdk missing"), `hardware`
   (False for a fake), `detect()` returning unopened `Device`s that each have a `serial`. The class
   module must not import the SDK; `detect()` does.
-- `Device`: `open`, `close`, `identity`, `link`, `calibration` returning `(dict, sha256 of its canonical
-  JSON)` (`canonical_hash`), `intrinsics(stream)` (or `None`), `streams` (the modes offered: name, kind,
-  size, fps, encoding `16UC1` or `rgb8`), `start(names)` (runs exactly those), `stop`, and `read(timeout)`
-  returning a `Frame(stream, sequence, device_ns, data, encoding)` or `None`. `sequence` is the device's
-  own frame number (gaps are drops); `data` is height x width (`16UC1`, uint16) or
-  height x width x 3 (`rgb8`, uint8). A `detections` stream (encoding `json`, with `image`, the
-  name of an `image` stream of the device; its size is that image's) returns a `DetectionSet`
-  instead of a `Frame`: "Detections" below. `capabilities()` and `settings()`: below.
+- `Device`: `open`, `close`, `identity`, `link`, `calibration` returning `(dict, sha256 of its
+  canonical JSON)` (`canonical_hash`), `intrinsics(stream)` (or `None`), `streams` (the modes
+  offered: name, kind, size, fps, encoding `16UC1` or `rgb8`), `start(names)` (runs exactly those),
+  `stop`, and `read(timeout)` returning a `Frame(stream, sequence, device_ns, data, encoding)` or
+  `None`. `sequence` is the device's own frame number (gaps are drops); `data` is height x width
+  (`16UC1`, uint16) or height x width x 3 (`rgb8`, uint8). A `detections` stream (encoding
+  `foxglove.ImageAnnotations`, with `image`, the name of an `image` stream of the device; its size
+  is that image's) returns a `DetectionSet` instead of a `Frame`: "Detections" below.
+  `capabilities()` and `settings()`: below.
 - **A driver declares only what it reads from the device** (or from what its own pipeline runs, when
   a setting backs it). A constant copied from a datasheet is not a capability: the model's fixed
   facts live in its `sensors/<model>/sensor.json` page, with a quote and a source. A term not read
@@ -329,35 +357,32 @@ A device whose camera runs a model declares `compute.inference` and offers a str
 perception, named by its checksum, AGENTS.md rule 7). Its messages are made by the device, one for
 each image of the stream named in `image`, and come out of `Device.read` as a `DetectionSet`
 (`stream`, `sequence`, `device_ns`, `image_sequence`, `boxes`, `model_sha256`, `model_name`,
-`threshold`). The reader publishes two channels for the stream and records both, like any stream.
+`threshold`), the drivers' in-process shape. The reader publishes the stream as one channel and
+records it, like any stream.
 
-`/<name>/detections`, JSON, schema title `outpost.Detections` (`stream.DETECTIONS_SCHEMA`,
-advertised with the channel):
+`/<name>/detections` is **`foxglove.ImageAnnotations`** (ADR-0042 decision 8), protobuf like the
+other Foxglove channels (`stream.image_annotations`):
 
-```json
-{"sensor": "cam", "timestamp_ns": 33333333,
- "image": {"stream": "color", "sequence": 1, "frame_id": "cam_color", "width": 64, "height": 48},
- "boxes": [{"class": "block", "confidence": 0.91, "x": 0.46, "y": 0.1, "w": 0.3, "h": 0.3, "distance_m": 1.0},
-           {"class": "disc", "confidence": 0.55, "x": 0.15, "y": 0.2, "w": 0.2, "h": 0.25, "distance_m": null}],
- "model": {"sha256": "982053e0...fa30e28", "name": "fake-detector"}, "threshold": 0.25}
-```
-
-- `timestamp_ns` is the image's time on the **device's clock**, as the image's own message carries
-  it. `image` says which image the boxes are in: its stream, that stream's frame number, its
-  `frame_id` and size.
-- A box is in fractions of the image's width and height, the corner at the top left. `distance_m`
-  is the depth along the camera's axis where depth is aligned to the image and has a reading in
-  the box, else `null` (never zero, never guessed).
-- `model.sha256` is the sha256 (64 lower-case hex digits) of the model, and **a message without it
-  is refused**: `DetectionSet`s are checked (`device.check_detection_set`) before they are
-  published or recorded, and one that fails is dropped and the reason is kept in
-  `streams.list`'s `refused` (the stream shows 0 frames). The checksum is the model's archive's,
-  as the driver pins it (below). `threshold` is the device's: it dropped boxes below it.
-- `/<name>/annotations` is the same boxes as `foxglove.ImageAnnotations` in the image's pixels (an
-  outline and a text for each box: class, confidence in percent, distance), for Foxglove and
-  Lichtblick. Our viewer draws from `/detections` and does not decode this one. Not checked
-  against Foxglove's own panel; the message was built from the SDK's field names.
-- One detections stream a sensor (the annotations channel has no stream in its name).
+- a box is a `PointsAnnotation` of type `LINE_LOOP` with its four corners **in the image's pixels**
+  (the colour image's: the corner at the top left), and its label a `TextAnnotation` at the box's
+  top left with the text `"<class> <confidence> · <distance> m"`, for example `person 0.87 · 1.42 m`.
+  The confidence has two places; the distance, in metres to two places, is there only where depth is
+  aligned to the image and has a reading in the box, else the text ends after the confidence
+  (never zero, never guessed). The i-th point annotation and the i-th text are one box.
+- `ImageAnnotations` has no field for a confidence, a distance or an image, so the text carries the
+  first two (the viewer's floor reads the confidence back from it and nothing else), and the
+  annotation names no image: it is for the sensor's colour image.
+- **The model is named by its sha256**, which is the rule that a box is never published without it
+  (AGENTS.md rule 7): (a) the device declares `model.sha256` and `model.name` in its capabilities
+  (the conformance kit refuses a detections stream whose device does not); (b) the channel's
+  **metadata** carries `model.sha256` and `model.name`, in the Foxglove advertisement (foxglove-sdk
+  0.33.0 supports channel metadata) and in the MCAP channel record; (c) a recording's header
+  carries them (`outpost.recording`). The reader checks each `DetectionSet`
+  (`device.check_detection_set`) and that it names the declared model before it is published or
+  recorded; one that fails is dropped and the reason is kept in `streams.list`'s `refused` (the
+  stream shows 0 frames). The checksum is the model's archive's, as the driver pins it (below).
+  `DetectionSet.threshold` is the device's setting and is not in the message.
+- One detections stream a sensor.
 
 **The threshold** is a typed device setting, `detections.threshold`: `range`, 0 to 1, step 0.05,
 unit `fraction`, term `threshold`; the capability `threshold` follows it. It is changed with
@@ -437,28 +462,29 @@ in-process kit above checks only repository drivers.
 ## The standalone page: `outpost-sensor view`
 
 ```sh
-outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> [--control 127.0.0.1:<control-port>]
+outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> [--control 127.0.0.1:<control-port>] [--recordings http://127.0.0.1:<recordings-port>/]
 ```
 
 Serves the viewer ([`libs/web/viewer/CONTRACT.md`](../web/viewer/CONTRACT.md)) as a bare page on
-`127.0.0.1` and prints `viewer: http://127.0.0.1:<port>/`. `--port` is required (`0` for a free
-one) and `--ws` is required: the reader's browser face, which the page's own script opens, so it
-must be loopback too. The host (`127.0.0.1`, `localhost`) of `--ws` and `--control` is checked as
-the reader's own faces are, and anything else is refused with exit code 2. It records nothing.
+`127.0.0.1` and prints `viewer: http://127.0.0.1:<port>/`. `--port` is required (`0` for a free one)
+and `--ws` is required: the reader's browser face, which the page's own script opens, so it must be
+loopback too. The host (`127.0.0.1`, `localhost`) of `--ws` and `--control` is checked as the
+reader's own faces are (`--recordings` likewise: http or https, loopback, a port), and anything else
+is refused with exit code 2. It records nothing and forwards no stream and no recording.
 
 The page is dressed as the Workshop's pages are (the shared `tokens.css`, `fonts.css` and `ui.css`,
 a top bar with the theme switch, the shared theme key `rl.theme`) and every address in it is
-relative to its own (`config.json`, `rpc`, `recordings/<name>`, `lib/...`), so the page also works
+relative to its own (`config.json`, `rpc`, `lib/...`), so the page also works
 behind a proxy that serves it under a path prefix (`/prefix/` forwarded as `/`); the page test runs
 it so.
 
 | Path | Serves |
 | --- | --- |
 | `/` | `libs/web/viewer/standalone.html` |
-| `/config.json` | `{ws, control}`: the reader's browser face, and whether a control address was given |
+| `/config.json` | `{ws, control, recordings}`: the reader's browser face, whether a control address was given, and the reader's recordings address (`--recordings`) or `null` |
 | `/lib/...` | files of `libs/web`, an allowlist only: `tokens.css`, `ui.css`, `fonts/`, `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`; of those only the files a page loads (`.js`, `.mjs`, `.css`, `.json`, `.woff2`, `.woff`, `.png`, `.svg`, `.jpg`, `.webp`, and a file named `+esm`, served as JavaScript): the READMEs and licence texts beside them are `404` |
 | `POST /rpc` | only with `--control`: one JSON-RPC request object per POST, forwarded as one line to the control seam, its reply line returned |
-| `GET /recordings/<name>` | only with `--control` (V5a): a recording of the reader's, `Range: bytes=` answered `206` with `Content-Range` (`-N` for the last N bytes; `416` when it cannot be satisfied), the whole file without one, streamed a piece at a time (a reader that ends early or fails mid-way closes the connection short of its `Content-Length`). A request with no `id` to `/rpc` is `400` (a notification has no reply). Read through the seam's `record.read`, so `view` never opens a file; `<name>` is a recording's name and nothing else (`404` otherwise). `/?recording=<name>` replays one in the viewer's file source |
+| `/?recording=<name>` | replays a recording in the viewer's file source, **read from the reader's own recordings address** (`--recordings`) by the page; `view` serves and forwards no recording (`/recordings/...` is `404`). A request with no `id` to `/rpc` is `400` (a notification has no reply) |
 
 The proxy is the control seam's client, not the page's. It holds **one** TCP connection to the seam
 for the life of `view`, so a `stats.region` a page sets lives as long as `view` does (the seam

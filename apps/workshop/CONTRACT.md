@@ -1,23 +1,23 @@
 # The Workshop's contract
 
-**Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps V4a,
-V4b, V5a and V6 of the
-[Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
-[RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b added, and
-the number stays 1 because every change is additive:** the routes `/units/{label}/live`, `/discover`,
-`/presets` and the three POSTs below, the `--state` flag and the `/WSPORT` of `--reader`. The
-Workshop writes two things and nothing else: the units file (a unit the operator accepts) and presets
-in its state folder; it never writes a robot profile or a sensor page. **V5a adds no write of its
-own:** Record and Snapshot are the reader's (it writes the file, in its own recordings folder), the
-Workshop passes the calls and reads the files back through the reader. **Not built:** the Workshop's
-MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no agent), the
+**Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps
+V4a, V4b, V5a and V6 of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is
+seam 21 of [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b
+added, and the number stays 1 because every change is additive:** the routes `/units/{label}/live`,
+`/discover`, `/presets` and the three POSTs below, the `--state` flag and the `/WS/RECORDINGS` ports
+of `--reader`. The Workshop writes two things and nothing else: the units file (a unit the operator
+accepts) and presets in its state folder; it never writes a robot profile or a sensor page. **V5a
+adds no write of its own:** Record and Snapshot are the reader's (it writes the file, in its own
+recordings folder), the Workshop passes the calls; the reader serves the files itself (ADR-0042
+decision 5), and the Workshop only gives the page the address. **Not built:** the Workshop's MCP
+server, proposals, a drafted catalog page (discovery shows the steps and calls no agent), the
 confirmation of a unit by serial beyond the matching `live` and `discover` do, and the `/workshop/`
 mount behind the Observatory's origin and the installation file's `units` key (integration).
 
 ## The process
 
 ```sh
-outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--reader NAME=HOST:PORT/WSPORT,...] [--host 127.0.0.1]
+outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--reader NAME=HOST:CONTROL/WS/RECORDINGS,...] [--host 127.0.0.1]
 ```
 
 - Standard library only; it imports nothing of the repository's. It runs from a checkout: it finds
@@ -30,10 +30,14 @@ outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--read
   (default: the repository's `sensors/`).
 - `--state` is the Workshop's state folder: required, no default, created on the first write. It
   holds `presets/<sha256>.json`. The units file stays where `--units` says.
-- `--reader NAME=HOST:PORT/WSPORT`: `HOST:PORT` is the reader's control seam, which the Workshop
-  asks and controls; `WSPORT` is its browser face (the Foxglove WebSocket), which **the page opens
-  itself** (`ws://HOST:WSPORT`, ADR-0042 decision 5: no app forwards streams). `/WSPORT` may be left
-  out, and then the page uses the `ws_port` the reader's `devices.list` reports. Both are loopback.
+- `--reader NAME=HOST:CONTROL/WS/RECORDINGS`: `HOST:CONTROL` is the reader's control seam, which the
+  Workshop asks and controls; `WS` is its browser face (the Foxglove WebSocket) and `RECORDINGS` the
+  port its own recordings server listens on (`outpost-sensor serve --recordings-port`), which **the
+  page opens itself** (`ws://HOST:WS`, `http://HOST:RECORDINGS/`; ADR-0042 decision 5: no app
+  forwards streams, and the Workshop forwards no recording). `/WS/RECORDINGS` may be left out
+  together, and then the page has no stream and no replay for that reader. The form of before the
+  reader served its recordings, `NAME=HOST:CONTROL/WS`, is **refused** with a message naming the
+  new form. All are loopback.
 - Everything is read at the request: a page added to the folder or a unit added to the file shows
   without a restart. Nothing is cached.
 - A `Host` header that is not this server's own address is refused `403` (DNS rebinding).
@@ -60,7 +64,6 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
 | `POST /units/{label}/record` | body `{}`. "Re-record from the device": the live reader's firmware and calibration hash replace the record's `firmware` and `factory_calibration.sha256`, and a history entry `{at: today, where, by}` keeps the old values (`by` says "operator: re-recorded from the device (firmware a -> b; calibration x -> y ...)"). `200` with the `/units/{label}` answer and `recorded: [{name, was, now}]`; `409 no_reader` (no reader has the unit: the reason), `409 nothing_differs`, `404`, `400` for a body that is not `{}`. The units file only, atomically; never a profile or a sensor page |
 | `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?}`; `201` and the preset, or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
-| `GET /readers/{name}/recordings/{file}` (V5a) | a recording of the reader, `application/octet-stream`, **byte-ranged**: `Range: bytes=a-b`, `a-` and `-N` are answered `206` with `Content-Range` and `Accept-Ranges: bytes`, no `Range` is `200` with the whole file, streamed a piece at a time (never held in memory; a reader that fails after the status line closes the connection short of its `Content-Length`), a range that cannot be satisfied is `416` with `Content-Range: bytes */size`. The bytes come from the reader's `record.read` over its control seam: **the Workshop never opens a reader's disk.** `404` for a reader not configured, a name that is not a recording's (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`) or not there, or one being written; `502 reader_unreachable`. This is the viewer's file source |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
@@ -78,7 +81,7 @@ others are unaffected. A units file that cannot be read at all is `500 units_unr
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `true` when `<sensors>/benches/<kind>/` holds a `*.json` bench file |
 
-**Readers** (`/drivers`, `live`, `/discover`): for each `--reader NAME=HOST:PORT/WSPORT` the
+**Readers** (`/drivers`, `live`, `/discover`): for each `--reader NAME=HOST:CONTROL/WS/RECORDINGS` the
 Workshop opens a short connection to the reader's control seam
 ([`libs/sensor/CONTRACT.md`](../../libs/sensor/CONTRACT.md)), asks `hello`, `devices.list` and
 `streams.list` (and `calibration.read` for the hash), and closes it; these reads never take the
@@ -96,7 +99,9 @@ the controller for the Workshop**: it takes the controller (`controller.acquire`
 region lives as long as that connection, so tabs share one), `record.status` and `record.list` (reads),
 `streams.start`, `streams.stop`,
 `settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
-is **not** passed (the file route above uses it); any other method, `controller.acquire` by name
+no longer exists (the reader serves its recordings itself), and there is no recordings route here
+(`/api/v1/readers/{name}/recordings/...` is `404`); `live`'s `reader.recordings` is the reader's
+recordings address, `http://HOST:RECORDINGS/` or `null`; any other method, `controller.acquire` by name
 included, is answered `-32601` and never sent. A reader
 whose controller another client holds answers `held` and the page sees it. Settings the Workshop
 applied **revert when it releases (`controller.release`), when its connection closes (the Workshop

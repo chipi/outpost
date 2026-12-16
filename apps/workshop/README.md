@@ -33,9 +33,9 @@ of the fixture, not the checked-in one, if you try that.
 ```sh
 # 1. the reader (libs/sensor): the browser face on 8788, the control seam on 8787, streams on at once
 cd libs/sensor && uv sync --frozen
-uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --start depth,color
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color
 # 2. the Workshop, told both of the reader's ports: NAME=HOST:CONTROL/WS
-cd apps/workshop && uv run outpost-workshop serve --port 8765 --units ~/workshop-state/units.json --state ~/workshop-state --reader desk=127.0.0.1:8787/8788
+cd apps/workshop && uv run outpost-workshop serve --port 8765 --units ~/workshop-state/units.json --state ~/workshop-state --reader desk=127.0.0.1:8787/8788/8789
 ```
 
 (`--device fake` gives a camera that needs no hardware: serial `FAKE0001`, model `FakeCam`.) Open
@@ -51,7 +51,7 @@ it when
 starting the reader, any folder on any disk (an external one too), and see the reader's README:
 
 ```sh
-uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --start depth,color --recordings /Volumes/Sensors/recordings
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color --recordings /Volumes/Sensors/recordings
 ```
 
 Unset, it is `recordings` in the reader's state folder. A folder that was set and is not there (the

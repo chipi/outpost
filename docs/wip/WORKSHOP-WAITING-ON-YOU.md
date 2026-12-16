@@ -57,16 +57,17 @@ no pull request (the operator, 2026-12-16).
 
    ```sh
    mkdir -p ~/workshop-state
-   uv run outpost-sensor serve --device oak --name oak1 --ws-port 8765 --control-port 8766 \
+   uv run outpost-sensor serve --device oak --name oak1 --ws-port 8765 --control-port 8766 --recordings-port 8767 \
      --start depth,color --state ~/workshop-state --recordings /Volumes/Sensors/recordings
    ```
 
    (Replace `/Volumes/Sensors/recordings` with your external disk's folder. `serve` prints
-   `recordings: <folder>` last.) Then, in a second terminal, our own viewer page:
+   `recordings: http://127.0.0.1:8767/`, the reader's own recordings server, and `recordings folder:
+   <folder>` last.) Then, in a second terminal, our own viewer page:
 
    ```sh
    cd ~/robotics-lab/libs/sensor
-   uv run outpost-sensor view --port 8080 --ws ws://127.0.0.1:8765 --control 127.0.0.1:8766
+   uv run outpost-sensor view --port 8080 --ws ws://127.0.0.1:8765 --control 127.0.0.1:8766 --recordings http://127.0.0.1:8767/
    ```
 
    and open <http://127.0.0.1:8080> in the browser: depth, colour, the point cloud, the stats and
@@ -78,7 +79,7 @@ no pull request (the operator, 2026-12-16).
    ```sh
    mkdir -p ~/workshop-state && cp ~/robotics-lab/apps/workshop/tests/fixtures/units.json ~/workshop-state/units.json
    cd ~/robotics-lab/apps/workshop && uv sync --frozen
-   uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --reader oak1=127.0.0.1:8766/8765
+   uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --reader oak1=127.0.0.1:8766/8765/8767
    ```
 
    and open <http://127.0.0.1:8090>: Inventory (your two cameras), Sensors by kind, Discover (the

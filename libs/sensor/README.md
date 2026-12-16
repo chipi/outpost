@@ -18,21 +18,24 @@ uv run outpost-sensor drivers          # what is registered, its api and kinds, 
 uv run outpost-sensor list             # the devices plugged in: identity, link, calibration hash
 uv run outpost-sensor list --fake      # the fake driver's device, no hardware
 uv run outpost-sensor check --device oak   # the conformance kit against the real camera: every value read, each check PASS or FAIL with what it saw
-uv run outpost-sensor serve --device fake --name cam --ws-port 0 --control-port 0 --start depth,color
-uv run outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> --control 127.0.0.1:<control-port>   # the standalone viewer page
+uv run outpost-sensor serve --device fake --name cam --ws-port 0 --control-port 0 --recordings-port 0 --start depth,color
+uv run outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> --control 127.0.0.1:<control-port> --recordings http://127.0.0.1:<recordings-port>/   # the standalone viewer page
 ```
 
-`serve` prints the ports it took. There is no default port: both are required, `0` is a free one.
-Both listen on `127.0.0.1` only and refuse any other host. Open `ws://127.0.0.1:<port>` in
-Lichtblick or Foxglove to see the channels. Ctrl-C stops the streams and releases the device.
+`serve` prints the ports it took (the browser face, the control seam, and `recordings:
+http://127.0.0.1:<port>/`, the reader's own recordings server). There is no default port: all three
+are required, `0` is a free one. All listen on `127.0.0.1` only and refuse any other host. Open
+`ws://127.0.0.1:<port>` in Lichtblick or Foxglove to see the channels. Ctrl-C stops the streams and
+releases the device.
 
 `view` serves the standalone viewer page (`libs/web/viewer`) on `127.0.0.1` and prints its URL;
 `--port` is required (`0` is a free one) and `--ws` is the reader's browser face. With `--control`
 the page also shows the device (identity, link, firmware, calibration hash) and may set a stats
 region; without it the page is view only. It records nothing and never takes the controller. With
-`--control` it also replays a recording, read only: `http://127.0.0.1:<port>/?recording=<file>`
-(the file from `record.list`) plays it in the viewer's file source, the bytes coming through the
-reader's `record.read`. It reads the viewer's files from this repository's `libs/web`, so it runs
+`--recordings` (the reader's recordings address) it also replays a recording:
+`http://127.0.0.1:<port>/?recording=<file>` (the file from `record.list`) plays it in the viewer's
+file source, the page reading the bytes from the reader's own recordings server; `view` forwards
+nothing. It reads the viewer's files from this repository's `libs/web`, so it runs
 from a checkout.
 
 ## Record and snapshot (V5a)
@@ -48,11 +51,11 @@ details are in [CONTRACT.md](CONTRACT.md), "Recording and snapshots".
 
 ```sh
 # an external disk (mounted at /Volumes/Sensors on the Mac, /mnt/sensors on Linux): the folder must exist
-uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --start depth,color \
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color \
   --recordings /Volumes/Sensors/recordings
 # no --recordings: <state>/recordings, created on first use. --state DIR sets <state>; without it,
 # ~/.local/state/outpost on Linux ($XDG_STATE_HOME if set), ~/Library/Application Support/outpost on macOS
-uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --state ~/workshop-state
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --state ~/workshop-state
 ```
 
 A `--recordings` folder that does not exist (an unplugged disk) is **reported when a recording is
@@ -70,10 +73,11 @@ official wheel (see [CAMERAS](../../docs/wip/lego-v1/CAMERAS.md)): the RealSense
 
 A camera that runs a model on the chip (the OAK) offers a `detections` stream: boxes, classes,
 confidences and, where depth is aligned, each box's distance, over the colour image, on
-`/<name>/detections` (JSON) and `/<name>/annotations` (`foxglove.ImageAnnotations`), recorded like
-any stream. Start it like one: `--start depth,color,detections`. **Every message names its model by
-the sha256 of the model's archive** (AGENTS.md rule 7); the reader publishes and records nothing that
-does not. The details are in [CONTRACT.md](CONTRACT.md), "Detections".
+`/<name>/detections` (`foxglove.ImageAnnotations`; the model's sha256 in the channel's metadata),
+recorded like any stream. Start it like one: `--start depth,color,detections`. **The device declares
+its model by the sha256 of the model's archive, and the channel's metadata and a recording's header
+name it** (AGENTS.md rule 7); the reader publishes and records nothing that does not. The details
+are in [CONTRACT.md](CONTRACT.md), "Detections".
 
 **The OAK driver runs one pinned model**, in `src/outpost_sensor/drivers/oak_models.py`:
 `luxonis/yolov6-nano`, version `r2-coco-512x384`, for the RVC2 chip, archive sha256

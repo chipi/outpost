@@ -13,7 +13,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 import { mount, live, recorded } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
 viewer.destroy();
-const replay = mount(element, { source: recorded('recordings/cam-20261216T101500Z.mcap') });
+const replay = mount(element, { source: recorded('http://127.0.0.1:8789/cam-20261216T101500Z.mcap') });   // the reader's own recordings address
 ```
 
 - **`source`** (required): `live(url, token?)`, a Foxglove WebSocket URL (a token is sent as the
@@ -70,12 +70,11 @@ to check it).
 | Channel | Panel |
 | --- | --- |
 | `foxglove.RawImage`, `16UC1` | **Depth**: millimetres to the sequential colour ramp (`--ramp-seq-*`) with a near and a far range control; 0 is no reading and is left clear; the pixel under the pointer is read out |
-| `foxglove.RawImage`, `rgb8`, `bgr8`, `rgba8`, `mono8` | **Colour** |
+| `foxglove.CompressedImage` (`jpeg`) | **Colour**: the browser decodes it (`createImageBitmap` on a `Blob` of the bytes) and the page draws it with one `drawImage`; the panel is the image's size. A `RawImage` of another encoding than `16UC1` is listed under "not drawn" |
 | `foxglove.CameraCalibration` | not a panel: its pinhole intrinsics (`K`, scaled to the image's size) make the **point cloud** from the depth panel (the first depth channel) |
 | JSON, schema `outpost.SensorStats` | **Stats**: per stream rate, frames, drops, fill; a region's validity, mean depth and spread |
-| JSON, schema `outpost.Detections` (V7) | not a panel: the **detections overlay** on the colour panel of the image the message names (below) |
-| `foxglove.ImageAnnotations` | not drawn and not decoded: the same boxes as `outpost.Detections`, for other viewers; no note is made of it |
-| anything else (`foxglove.CompressedImage`, `CompressedVideo`, `PointCloud`, `LaserScan` ...) | listed under "not drawn", with the reason; not built yet |
+| `foxglove.ImageAnnotations` (V7) | not a panel: the **detections overlay** on the sensor's colour panel (below) |
+| anything else (`CompressedVideo`, `PointCloud`, `LaserScan` ...) | listed under "not drawn", with the reason; not built yet |
 
 The **header** is drawn only with `controls`: identity (maker, model, serial, firmware), the link
 (USB speed, port path, hub) and the first 12 characters of the calibration's sha256, the whole hash
@@ -91,28 +90,35 @@ channel, matched by the `id` the call answered; the page computes nothing. "Clea
 ## Detections (V7)
 
 **Shown only when the source advertises a detections channel** (a channel whose schema is
-`outpost.Detections`; a recording's channels are its file's): the colour panel of that sensor then
-gets one **overlay canvas** over its image and a **confidence floor** control ("Show confidence
-from", a range 0 to 1 in steps of 0.05, default 0) with a one-line summary. A source with no such
-channel has neither, and `libs/sensor`'s page test checks it. Nothing here is named for a maker or a
-model; the summary shows what the message says: the model's name and the first 12 characters of its
-sha256 (the whole one in the summary's tooltip), and the **device's** threshold.
+`foxglove.ImageAnnotations`, ADR-0042 decision 8; a recording's channels are its file's): the colour
+panel of that sensor then gets one **overlay canvas** over its image and a **confidence floor**
+control ("Show confidence from", a range 0 to 1 in steps of 0.05, default 0) with a one-line
+summary. A source with no such channel has neither, and `libs/sensor`'s page test checks it. Nothing
+here is named for a maker or a model; the summary shows what the channel's **metadata** says: the
+model's name and the first 12 characters of its `model.sha256` (the whole one in the summary's
+tooltip), or that the source does not name the model. The device's threshold is not in the message:
+it is the device's setting, shown on the Workshop's unit page.
 
 - The overlay is a `<canvas>` at the display's size (not the image's, so the labels are crisp),
-  `pointer-events: none`, in the colour panel's stage. The boxes are the message's fractions of the
-  image, drawn as one outline each and one label each (class, confidence in percent, and the
-  distance in metres when the message has one). There is no DOM node for a box.
+  `pointer-events: none`, in the colour panel's stage. The boxes are the annotations' points, in the
+  image's pixels, scaled to the canvas, drawn as one outline each and one label each: the
+  annotation's text, which the reader writes as `person 0.87 · 1.42 m` (class, confidence, and the
+  distance in metres when there is one). The annotation names no image, so the overlay is on the
+  sensor's colour panel. There is no DOM node for a box.
+- **The floor reads the confidence from the label's text** (`^<label> <0..1 number>( · <n> m)?$`) and
+  nothing else, because `ImageAnnotations` has no field for it. A label that does not read that
+  way is drawn whatever the floor is.
 - **One draw per detections message**: the canvas is cleared and drawn once, from the latest
   message (latest wins, as for images), and once more when the floor moves (from the message the
   page has). `counters.detections` counts messages handled, `counters.overlayDraws` draws and
-  `counters.overlayBoxes` boxes drawn; `debug.overlay` is `{total, shown, min, threshold, sha256}`
+  `counters.overlayBoxes` boxes drawn; `debug.overlay` is `{total, shown, min, sha256, labels}`
   of the last draw. Without a floor change `overlayDraws` equals `detections`. The page test
   checks it with counts of `strokeRect` and `fillText` (one of each per box shown) and of the
   colour panel's DOM nodes (the same before and after), and that no `fillRect` is called.
 - **The floor is a view parameter**: it only hides boxes in this page. It sends nothing to the
   reader, takes no controller and does not change the device's threshold, which is the reader's
   typed setting (`detections.threshold`) and is set from the Workshop's unit page.
-- A detections message that arrives before the first image of its stream is drawn when that image
+- A detections message that arrives before the first colour image is drawn when that image
   arrives. A recording's opening shows the boxes of its first frames, and a seek the latest ones.
 
 ## The draw rules
@@ -120,9 +126,11 @@ sha256 (the whole one in the summary's tooltip), and the **device's** threshold.
 They are part of the contract: the Observatory's `fillRect` per cell would be about 400 000 calls at
 848 x 480 (VIEWER-PLATFORM-PLAN section 4), and the page test counts them.
 
-1. **An image is one upload per frame**: one loop over typed arrays into one reused `ImageData`,
-   then one `putImageData`. Never a draw per pixel or per cell, and no `fillRect` (the overlay's
-   label backgrounds are paths, not `fillRect`s).
+1. **An image is one upload or one draw per frame**: a depth image is one loop over typed arrays
+   into one reused `ImageData`, then one `putImageData`; a colour image is a JPEG the browser
+   decodes, then one `drawImage`. Never a draw per pixel or per cell, and no `fillRect` (the overlay's
+   label backgrounds are paths, not `fillRect`s). A colour frame that arrives while one is decoding
+   replaces the one waiting; decodes never queue.
 2. **The point cloud is one `BufferGeometry`**, made once and updated in place: fixed-size position
    and colour buffers (20 000 points), decimated by a stride from the image's size, `setDrawRange`
    for the valid count, `needsUpdate` once per frame. Rendering is on demand
@@ -139,12 +147,12 @@ redraw helper are the stage's.
 ## The file source: `recorded(url)` (V5a)
 
 A recording the reader wrote (an MCAP file: [`libs/sensor/CONTRACT.md`](../../sensor/CONTRACT.md),
-"Recording and snapshots"), played into the same panels by the same code. `url` is any same-origin
-address of a server that answers **HTTP byte ranges** with `206` and `Content-Range` (`Range:
-bytes=-N` for the last N bytes included, which the reader asks first for the size): the Workshop's
-`/api/v1/readers/{name}/recordings/{file}` and `outpost-sensor view`'s `/recordings/{file}` do. The
-source only sends `GET`s: the page writes nothing, and the server it reads from opens no file (it
-asks the reader, `record.read`).
+"Recording and snapshots"), played into the same panels by the same code. `url` is the address of a
+server that answers **HTTP byte ranges** with `206` and `Content-Range` (`Range: bytes=-N` for the
+last N bytes included, which the reader asks first for the size): **the reader's own recordings
+server** does (`libs/sensor/CONTRACT.md`), on another origin than the page's, so the page reads it
+cross-origin (the reader answers CORS for a loopback origin). The Workshop and `outpost-sensor view`
+only give the page the address. The source only sends `GET`s: the page writes nothing.
 
 `libs/web/viewer/mcap.js` reads the file with the official **`@mcap/core`** (vendored, MIT; see
 [`libs/web/vendor/npm/README.md`](../vendor/npm/README.md)): its indexed reader, over an
@@ -171,18 +179,19 @@ viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
 - **`player`**: `play()`, `pause()`, `seek(ms)`, `position` and `duration` in ms, `playing`,
   `metadata`, and `opened`, a promise. The link reads `recorded`, `playing`, `ended`, or the reason
   the file could not be read.
-- **The draw rules are the live ones, unchanged:** one `putImageData` for each image drawn, one
-  cloud geometry updated in place, latest wins. The page test counts them on a replay.
+- **The draw rules are the live ones, unchanged:** one `putImageData` for each depth image and one
+  `drawImage` for each colour image drawn, one cloud geometry updated in place, latest wins. The
+  page test counts them on a replay.
 - **A region** (`stats.region`) is live only: a recording has no connection to the device.
 
 ## The channels it reads
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
-`/<name>/stats`, and for a camera that runs a model `/<name>/detections` and
-`/<name>/annotations`. The client is Foxglove's own (`@foxglove/ws-protocol` 0.8.0, vendored in
-`libs/web/vendor/npm`); `foxglove.js` opens its socket with the subprotocols `foxglove.sdk.v1` and
-`foxglove.websocket.v1` (the SDK's server accepts the first only, see `libs/sensor/CONTRACT.md`;
-the client checks none) and adds the reconnect, which the client does not have.
+`/<name>/stats`, and for a camera that runs a model `/<name>/detections`. The client is Foxglove's
+own (`@foxglove/ws-protocol` 0.8.0, vendored in `libs/web/vendor/npm`); `foxglove.js` opens its
+socket with the subprotocols `foxglove.sdk.v1` and `foxglove.websocket.v1` (the SDK's server accepts
+the first only, see `libs/sensor/CONTRACT.md`; the client checks none) and adds the reconnect, which
+the client does not have.
 
 ## Not covered
 

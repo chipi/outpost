@@ -213,6 +213,13 @@ the core path. **Nothing has run on a real camera**: the OAK and RealSense drive
 their SDKs' documents, and Lichtblick was never opened against the reader or a recording. The tests
 run on a fake device.
 
+Found on 2026-12-16 and fixed the same day: the MVP as first merged departed from decision 5 (a
+recording's bytes went from the reader to the Workshop over the control seam, and the Workshop and
+`outpost-sensor view` forwarded them to the page) and from decision 8 (detections as our JSON schema
+`outpost.Detections` with a second `/annotations` channel, and colour as `RawImage` `rgb8`), without
+the operator's approval, and the documents presented them as settled. The code now does what
+decisions 5 and 8 say; the lines below describe it.
+
 Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`):
 
 - **Decisions 1 to 3, on the desk.** The reader `outpost_sensor` (`libs/sensor`, `outpost-sensor
@@ -220,23 +227,33 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   `de61673e`, the capability vocabulary and typed settings `066f570f`, `outpost-sensor check`
   `9f50d546`. The Workshop (`apps/workshop`, `outpost-workshop serve`): V4a `a5e86a9b`, V4b
   `2a6f181a`. The sensor pages (`sensors/oak`, `sensors/d435`): V1 `fa5fdf46`.
-- **Decision 4, the browser's face.** The Foxglove WebSocket on loopback, protobuf for the Foxglove
-  schemas and JSON for ours. No TLS and no token.
+- **Decision 4, the browser's face, in part.** The Foxglove WebSocket on loopback, protobuf for the
+  Foxglove schemas. **Departure from decision 4:** `/<name>/stats` (`outpost.SensorStats`) is JSON,
+  not protobuf. No TLS and no token.
 - **Decision 6.** `outpost.SensorStats` at the source, a region as a view parameter.
 - **Decision 7, on the desk.** The control seam with one controller; settings revert when the
   controller releases (`eed1508d`).
-- **Decision 8, in part.** Per sensor `/<name>/depth` (`RawImage`, `16UC1`), `/<name>/color`
-  (`RawImage`, `rgb8`), `/calibration`, `/stats`, and for a model on the chip `/detections` (ours)
-  and `/annotations` (`foxglove.ImageAnnotations`).
+- **Decision 5, the recordings.** The reader serves its own recordings over HTTP on a loopback port
+  of its own (`outpost-sensor serve --recordings-port`): GET only, byte ranges, CORS for a loopback
+  origin. No app forwards them: the Workshop and `view` give the page the reader's address;
+  `record.read` is not in the control seam. (The rest of decision 5, the browser address from the
+  installation, TLS, is not built.)
+- **Decision 8, in part.** Per sensor `/<name>/depth` (`foxglove.RawImage`, `16UC1`),
+  `/<name>/color` (`foxglove.CompressedImage`, JPEG, encoded by the reader at Pillow's default
+  quality: the reader's current choice, not a decision of this ADR), `/calibration`, `/stats` (JSON:
+  the departure above), and for a model on the chip `/<name>/detections`
+  (`foxglove.ImageAnnotations`: an outline and a label "person 0.87 · 1.42 m" for each box, the
+  model's sha256 in the channel's metadata).
 - **Decision 9, the desk's half.** The reader records and snapshots to uncompressed MCAP in its
   recordings folder (V5a `02612837`, `be2b3b2b`).
 - **Decision 10, the component.** `libs/web/viewer`: V3 `87ab13fc`, the file source (V5a), learning
   aids (V6 `2b05a4d1`), detection (V7 `95101a7b`). Its import rule is `libs/web/tests/test_viewer_imports.py`,
   run by `make test-web`. Its page tests are `make test-viewer-pages` (and the Workshop's,
   `make test-workshop-pages`), in `ci` and the CI pages job since `03c4711a`.
-- **Decision 13.** A detections message names its model by the sha256 of its archive, or the reader
-  refuses to publish or record it; the OAK driver runs one pinned model and refuses a file whose
-  hash differs.
+- **Decision 13.** A detections stream's device declares `model.sha256`; the detections channel's
+  metadata and the recording's header name the model by the sha256 of its archive, and the reader
+  refuses to publish or record a set that does not name it or names another; the OAK driver runs one
+  pinned model and refuses a file whose hash differs.
 - **The review's fixes**, A1 to A8 and B1 to B8 of
   [the findings](../wip/WORKSHOP-REVIEW-FINDINGS.md) (`c82f386f` to `03c4711a`).
 - **The rules, checked.** The review of 2026-12-16 checked AGENTS.md rules 1, 2, 3 and 7 against
@@ -259,8 +276,8 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   driver is unchanged, Mission Control and the Observatory have no viewer page, and no browser
   address comes from the installation. TLS (`wss://`) and the token are not built.
 - **Decision 7, on a robot.** The lease rule (`gate.who`): the reader imports no `robotgate`.
-- **Decision 8, the rest.** `/video`, `/infra1`, `/infra2`, `/points`, `/scan`; colour as
-  `CompressedImage`; the channels in `runfile`'s run format (`libs/runfile` is untouched).
+- **Decision 8, the rest.** `/video`, `/infra1`, `/infra2`, `/points`, `/scan`; the channels in
+  `runfile`'s run format (`libs/runfile` is untouched).
 - **Decision 9, the rest.** The runner's merge, a goal run's kept frames, the run record's `parts`,
   a recording as a run in the run store (V5b), the ADR-0022 amendment.
 - **Decision 10, the rest.** A recorded source from a run key and a playhead through the

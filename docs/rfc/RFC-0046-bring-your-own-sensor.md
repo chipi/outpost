@@ -61,11 +61,14 @@ The core set is `SENSOR_KINDS` plus two, decided when this RFC is accepted:
 - **`touch`:** a pressed state and its changes. Read today only through the gate and the connector
   (the LEGO touch sensors); a row is added to SENSORS-VS-ROS (ROS has no touch message; the
   nearest are `std_msgs/Bool` and `sensor_msgs/Joy`'s buttons, not verified).
-- **`detections`:** boxes, classes and confidences in an image's frame. Its own schema (class,
-  confidence, box, and per stream the model's sha256 and the threshold, AGENTS.md rule 7), with
-  `foxglove.ImageAnnotations` as the viewer's drawing of it. The kind's conformance test refuses a
-  detections stream that does not name its model by checksum. It is the recorded and viewed stream;
-  `camera.detect` (seam 7) stays the navigator's face; the `camera` kind stays the duck's stand-in.
+- **`detections`:** boxes, classes and confidences in an image's frame, as
+  `foxglove.ImageAnnotations` on `/<sensor>/detections` (ADR-0042 decision 8): an outline in the
+  image's pixels and a label text "person 0.87 · 1.42 m" (class, confidence, and the distance where
+  there is one) for each box. The model is named by its sha256 (AGENTS.md rule 7) in the device's
+  declared capabilities, in the channel's metadata and in a recording's header. The kind's
+  conformance test refuses a detections stream whose device does not declare the model's checksum,
+  or whose messages name another. It is the recorded and viewed stream; `camera.detect` (seam 7)
+  stays the navigator's face; the `camera` kind stays the duck's stand-in.
 
 Each kind carries in its definition what makes it work everywhere: its message shape and channel
 names (ADR-0042 decision 8), its viewer panel, its simulator adapter (RFC-0042 section 3.6), its
@@ -291,5 +294,5 @@ contracts. Both are tracked as C7 and D14 of
 - The `oak` and `realsense` drivers have not run on hardware.
 - That `match` recognises a model for every driver: shown only for the D435f's product name and id
   and the OAK's product name, read on 2026-12-15.
-- `foxglove.ImageAnnotations`' fields were not read against the schema; the `detections` schema is
-  ours either way.
+- That Lichtblick draws the reader's `detections` channel: the fields were read from the schema the
+  SDK advertises, and the viewer in `libs/web/viewer` draws it, but Lichtblick was never opened on it.

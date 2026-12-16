@@ -126,15 +126,17 @@ Change (decided by ADR-0042 decisions 8 and 9; the shapes below are proposed):
    The table lives in `runfile` because `runfile` imports nothing (`check_boundaries.py:79`) and
    both the reader that writes and the Observatory that reads must import it.
 
-   **As built, differs (2026-12-16; the build plan's V2 to V7, not a change to this plan):** the
-   reader's channels are `/<name>/depth` (`foxglove.RawImage`, `16UC1`), `/<name>/color`
-   (`foxglove.RawImage`, `rgb8`; the plan says `CompressedImage`), `/<name>/calibration`
-   (`foxglove.CameraCalibration`, republished about every 0.5 s while a stream runs),
-   `/<name>/stats` (JSON, schema title `outpost.SensorStats`; the plan says a `miniview.*` schema
-   in `schemas.MINIVIEW`), `/<name>/detections` (JSON, `outpost.Detections`, naming its model by
-   sha256; the plan says `ImageAnnotations`) and `/<name>/annotations` (`foxglove.ImageAnnotations`,
-   the same boxes, which the plan's list has no entry for). `/video`, `/infra1`, `/infra2`,
-   `/points` and `/scan` are not built. The reserved roots of item 3 are refused by
+   **As built (2026-12-16; the build plan's V2 to V7):** the reader's channels are `/<name>/depth`
+   (`foxglove.RawImage`, `16UC1`), `/<name>/color` (`foxglove.CompressedImage`, JPEG, encoded by the
+   reader at Pillow's default quality), `/<name>/calibration` (`foxglove.CameraCalibration`,
+   republished about every 0.5 s while a stream runs), `/<name>/detections`
+   (`foxglove.ImageAnnotations`, the model's sha256 in the channel's metadata) and `/<name>/stats`
+   (JSON, schema title `outpost.SensorStats`). The table above is what ADR-0042 decision 8 decided
+   and the code now does it, bar two departures: `/stats` is JSON where decision 4 says protobuf,
+   and it is not a `miniview.*` schema in `schemas.MINIVIEW` as item 2 says. Two merged departures
+   (detections as our JSON `outpost.Detections` with a second `/annotations` channel, and colour as
+   `RawImage`) were found on 2026-12-16 and changed to the decided shape. `/video`, `/infra1`,
+   `/infra2`, `/points` and `/scan` are not built. The reserved roots of item 3 are refused by
    `serve --name`. Whether the plan follows the build is decision C3.
 4. **A record kind `sensor`**, passed through, not assembled: `{topic, schema, ns, data}` for the
    copy (`keep_raw=True`, which is how `TruthCopy` builds its `Follower`, `truthcopy.py:94`), and a
@@ -418,9 +420,9 @@ Change:
    `--control-port` (`0` is a free one), binds `127.0.0.1` only and refuses any other host; it has
    no `--bind` and no token, and `NOT_INHERITED` is unchanged. Its reader kinds are `depth_image`,
    `image` and `detections`; `touch` has a vocabulary and is not a reader kind, and neither is a
-   kind in `runfile`. The Workshop's `--units`, `--state` and `--reader NAME=HOST:PORT/WSPORT` are
-   flags; at integration they become installation entries (`units`, the existing `state`, and an
-   entry per reader: items 2 and 9). Decision C3.
+   kind in `runfile`. The Workshop's `--units`, `--state` and `--reader
+   NAME=HOST:CONTROL/WS/RECORDINGS` are flags; at integration they become installation entries
+   (`units`, the existing `state`, and an entry per reader: items 2 and 9). Decision C3.
 7. **One reader per entry, on the entry's `host`.** A robot with a camera on one machine and its
    simulator or connector on another cannot be described by one `host`; this plan does not widen
    that.
@@ -682,7 +684,7 @@ only, `libs/runfile/pyproject.toml`). I did not query PyPI, so no version below 
 | A protobuf decoder for the page, vendored (for example `protobufjs`'s one-file build), **or** the protocol's JSON encoding, which needs none | `libs/web/vendor/` | 5a | decode the messages in the browser (decision 10: vendored, no build step) |
 | `pyrealsense2` (Linux wheel) | `libs/sensor`'s venv | V2 | the D435f (decision 2) |
 | `depthai` (3.13.0 seen on 2026-12-15, per the build plan) | `libs/sensor`'s venv | V2 | the OAK-D Lite |
-| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage` |
+| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage`. Pillow 13.0.0 (the version Mission Control locks), approved by the operator 2026-12-16, built |
 | `numpy`, if the reader computes stats and points itself (fill rate and spread over 848 x 480 at 30 Hz is not practical in pure Python) | `libs/sensor`'s venv | V2 | decision 6; not checked whether `depthai` or `pyrealsense2` already require it |
 
 The platform steps themselves need no new dependency: step 1 uses what `runfile` locks, steps 2 to 4
