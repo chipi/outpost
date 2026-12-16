@@ -18,7 +18,10 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 - [The acceptance pass after RFC-0038 step 10](ACCEPTANCE-PASS.md) — the NXT and the duck driven
   through both apps, 2026-12-09; the gaps N1 to N13 and D1 to D7, each marked when fixed.
 - [The Workshop: plan](WORKSHOP-PLAN.md) — the third app for sensors (benches in each simulator and
-  live), its seams and its phases, accepted 2026-12-09; the PRD and RFCs to write.
+  live), its seams and its phases, accepted 2026-12-09; the PRD and RFCs to write. Its build plan,
+  the viewer first and in parallel with B2, D and E (2026-12-16):
+  [the Workshop and the viewer: the build plan](WORKSHOP-BUILD-PLAN.md), with the platform half,
+  [the viewer platform plan](VIEWER-PLATFORM-PLAN.md).
 - [The core path: the plan](CORE-PATH-PLAN.md) — why sessions keep designing around the lab's core
   model, what is missing (bring-up, placement, a linchpin document), and the workstreams to fix it;
   2026-12-11, for review.
