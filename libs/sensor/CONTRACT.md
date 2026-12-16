@@ -88,9 +88,9 @@ is refused with exit code 2):
 
 **Colour is JPEG, at the reader's choice.** ADR-0042 decision 8 says `/<sensor>/color` is
 `foxglove.CompressedImage`; the format and the quality are not decided there. The reader encodes
-with Pillow 13.0.0 (a dependency of `libs/sensor` only, added on 2026-12-16 on the build session's
-instruction that the operator approved it; the repository holds no record of that approval) as JPEG
-at **Pillow's default quality (75)**. That is the reader's current choice, not a decision of the
+with Pillow 13.0.0 (a dependency of `libs/sensor` only, approved by the operator on 2026-12-16,
+recorded in `docs/wip/WORKSHOP-WAITING-ON-YOU.md` under "Decided by you") as JPEG at **Pillow's
+default quality (75)**. That is the reader's current choice, not a decision of the
 ADR, and it can change without one. A driver still hands the reader an `rgb8` array (the
 `StreamMode`'s encoding stays `rgb8`); the OAK's on-device encoder is not used. The stats message
 carries no byte rates, so none follow.

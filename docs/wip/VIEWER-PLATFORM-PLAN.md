@@ -685,7 +685,7 @@ only, `libs/runfile/pyproject.toml`). I did not query PyPI, so no version below 
 | A protobuf decoder for the page, vendored (for example `protobufjs`'s one-file build), **or** the protocol's JSON encoding, which needs none | `libs/web/vendor/` | 5a | decode the messages in the browser (decision 10: vendored, no build step) |
 | `pyrealsense2` (Linux wheel) | `libs/sensor`'s venv | V2 | the D435f (decision 2) |
 | `depthai` (3.13.0 seen on 2026-12-15, per the build plan) | `libs/sensor`'s venv | V2 | the OAK-D Lite |
-| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage`. Pillow 13.0.0 (the version Mission Control locks), added 2026-12-16 on the build session's instruction that the operator approved it (no record in the repository), built |
+| An image encoder, only if the D435f's colour is compressed on the host (ADR-0042 consequences): the SDK's own, Pillow, or OpenCV | `libs/sensor`'s venv | V2 | `/<sensor>/color` as `CompressedImage`. Pillow 13.0.0 (the version Mission Control locks), approved by the operator on 2026-12-16 (WORKSHOP-WAITING-ON-YOU.md, "Decided by you"), built |
 | `numpy`, if the reader computes stats and points itself (fill rate and spread over 848 x 480 at 30 Hz is not practical in pure Python) | `libs/sensor`'s venv | V2 | decision 6; not checked whether `depthai` or `pyrealsense2` already require it |
 
 The platform steps themselves need no new dependency: step 1 uses what `runfile` locks, steps 2 to 4

@@ -163,6 +163,19 @@ no pull request (the operator, 2026-12-16).
 - **A4, "Re-record from the device" and the history.** It keeps the old firmware and calibration
   hash in the history entry's `by` text, because a history entry is fixed at `{at, where, by}`
   (RFC-0043 section 3.3); no field is added.
+- **ADR-0042 decisions 5 and 8, as decided from the start.** `/color` is `CompressedImage` (JPEG),
+  `/detections` is `ImageAnnotations` (the model's sha256 in the channel's metadata and the
+  recording's header), the reader serves its own recordings and no app forwards them. **Pillow
+  13.0.0** in `libs/sensor`: approved.
+- **The fake stays synthetic** until you record a fixture from a real camera; then it replays it.
+- **The build plan's sixteen sensor ids are dropped:** pages are added as hardware comes.
+- **Kept for now** (not ADR decisions): uncompressed recordings, the 2 GB floor and the recorder's
+  limits, the Workshop's HTTP proxy with one controller shared by its tabs, a recording that goes
+  on after the controller releases, the reader-name rule and its reserved names, the `list` and
+  `check` commands, the Host, Origin and size checks.
+- **R10, the settings a session ran with: both.** Our name/value list and the maker's own dump
+  (RealSense advanced-mode JSON, the OAK's serialised pipeline) with its sha256. Not built yet.
+- **Lichtblick against the reader:** tested at the very end, when everything else is done.
 
 ## Answered (kept for the record)
 
