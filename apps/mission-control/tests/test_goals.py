@@ -72,4 +72,9 @@ check("a run's ends are the navigator contract's", goals.TERMINAL == navcontract
 check("the page's list of ends is the contract's", sorted(on_page) == sorted(navcontract.ENDS),
       sorted(set(on_page) ^ set(navcontract.ENDS)))
 
+from missions import goals as mission_goals           # noqa: E402
+from runfile import goalspec                          # noqa: E402
+check("a pass's point goal has the done_when Mission Control's goals have (runfile.goalspec.POINT_DONE_WHEN is missions' default)",
+      goalspec.POINT_DONE_WHEN == mission_goals.DEFAULT_DONE_WHEN["point"], (goalspec.POINT_DONE_WHEN, mission_goals.DEFAULT_DONE_WHEN["point"]))
+
 finish("test_goals")

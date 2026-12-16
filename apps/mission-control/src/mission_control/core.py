@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from robotgate import GateError, ProtocolError
-from runfile import gridfile
+from runfile import goalspec, gridfile
 
 from . import goals, planning
 from .errors import ApiError, conflict, invalid, not_found
@@ -798,11 +798,8 @@ class MissionControl:
             return self.get_run(run_id)
         seed = self.sites.seed(site_id) if site_id is not None else {"objects": [], "areas": []}
         rt.active = ActiveRun(run_id, goal, site_id)
-        spec = {"kind": goal["kind"], "params": params, "budget": goal.get("budget"),
-                "conditions": {"done_when": goal["done_when"], "guardrails": merged}, "seed": seed,
-                "goal_run": {"id": run_id, "name": goal["name"], "kind": goal["kind"], "robot": rt.cfg.id, "site": site_id},
-                **({"start_pose": start_pose} if start_pose else {}),
-                **({"map_mode": "scene"} if chosen and chosen["mode"] == "scene" else {}), **({"map": chosen["map"]} if chosen and chosen.get("map") else {})}
+        spec = goalspec.start_spec(goal, params, merged, seed, goalspec.goal_run_ref(run_id, goal, rt.cfg.id, site_id), start_pose=start_pose,
+                                   map_mode=chosen["mode"] if chosen else None, map=chosen.get("map") if chosen else None)
         if start_pose and callable(getattr(rt.navigator, "place", None)):
             # ADR-0040 decision 3: the run waits `queued` while its navigator server puts the robot at the start (a simulator restart: 15 to 60 s,
             # far over any call here); the step loop places it, polls, and sends goal.start when it is placed. 201 either way.
