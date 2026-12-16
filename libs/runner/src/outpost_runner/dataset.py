@@ -1,0 +1,154 @@
+"""A dataset: a fixed list of challenge items for one or more robots, in a file in the repo (RFC-0045 section 4.1 and Amendment 1), read and validated before anything is run.
+
+    ds = dataset.load("datasets/profile-check.json")
+    for item in ds.items: item.id, item.robot, item.env, item.challenge, item.seeds, item.band, item.thin
+
+An item is one robot in one environment on one of the challenge course's challenges over a list of seeds. `band` is the difference in the passed count between two
+passes of the item that still counts as the same outcome (Amendment 1, decision 4), stated in the file beforehand; `thin` names seeds that pass by a small margin.
+Goal items (a start and a goal) are not built: the duck's is refused `cannot_place` as the host service refuses it, the others by saying so. Every problem of a file is
+said in one Refusal, each naming its item."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from outpost_runner.challenges import CHALLENGES
+
+REPO = Path(__file__).resolve().parents[4]
+
+# the simulators a robot is brought up in on the core path (ADR-0039, ADR-0040): the host service's `environments` entries are written from this and the registration
+ENVIRONMENTS = {"pollen": ("duck",), "mujoco": ("nxt-shooterbot", "ev3-base")}
+
+# the LEGO robots on the challenge course (OPEN-ITEMS W6 and W7, CORE-PATH-PLAN "W7 as built"): what the course refuses and what fails for a stated reason, so a pass
+# does not list rows that say nothing about a change
+LEGO_CANNOT = {"22": "it explores and needs a live map, which the LEGO navigator does not have (the course refuses it)",
+               "23": "it explores and needs a live map, which the LEGO navigator does not have (the course refuses it)",
+               "29": "the profile names no error_budget.terms.min_passage_width_m (the course refuses it)",
+               "30": "the profile names no error_budget.terms.min_passage_width_m (the course refuses it)",
+               "31": "the profile names no error_budget.terms.min_passage_width_m (the course refuses it)"}
+LEGO_FAILS = {"21": "it fails for a stated reason: the dead-reckoned belief said reached 0.31 to 0.47 m from a goal, over the 0.30 m radius",
+              "24": "it fails for a stated reason: refused, no path on the map (the gap is under the lethal ring of both robots)",
+              "25": "it fails for a stated reason: stalled or no path on the map in a lattice of 0.40 to 0.48 m gaps",
+              "28": "it fails for a stated reason: seed 1 is refused, no path on the map"}
+
+TOP = {"dataset", "rev", "about", "items"}
+ITEM = {"id", "robot", "env", "challenge", "seeds", "band", "thin"}
+GOAL_KEYS = {"start", "goal"}
+
+
+class Refusal(ValueError):
+    """The file is not a dataset this runner can play: each problem on a line of its own, naming the item."""
+
+
+@dataclass(frozen=True)
+class Item:
+    id: str
+    robot: str
+    env: str
+    challenge: str
+    seeds: tuple
+    band: int
+    thin: tuple = ()
+
+
+@dataclass(frozen=True)
+class Dataset:
+    name: str
+    rev: int
+    about: str
+    items: tuple
+    path: Path
+    sha256: str
+
+
+def _whole(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _item(raw, n: int, repo: Path, seen: set, bad: list) -> Item | None:
+    where = f"items[{n}]"
+    if not isinstance(raw, dict):
+        bad.append(f"{where} is not an object")
+        return None
+    name = raw.get("id") if isinstance(raw.get("id"), str) and raw.get("id") else where
+    n0 = len(bad)
+    if name == where:
+        bad.append(f"{where}: id is required, a non-empty string")
+    elif name in seen:
+        bad.append(f"{name}: duplicate id")
+    seen.add(name)
+    extra = set(raw) - ITEM - GOAL_KEYS
+    if extra:
+        bad.append(f"{name}: unknown keys {sorted(extra)} (known: {sorted(ITEM)})")
+    robot, env = raw.get("robot"), raw.get("env")
+    if not (repo / "robots" / str(robot) / "registration.json").is_file():
+        bad.append(f"{name}: unknown robot {robot!r}: it has no robots/<robot>/registration.json (registered here: "
+                   f"{sorted(p.parent.name for p in (repo / 'robots').glob('*/registration.json'))})")
+    if env == "real":
+        bad.append(f"{name}: environment 'real' is refused: a pass never moves a real robot (the operator's go, AGENTS.md rule 6)")
+    elif env not in ENVIRONMENTS:
+        bad.append(f"{name}: unknown environment {env!r} (known: {sorted(ENVIRONMENTS)})")
+    elif robot in {r for rs in ENVIRONMENTS.values() for r in rs} and robot not in ENVIRONMENTS[env]:
+        bad.append(f"{name}: robot {robot!r} is not brought up in {env}; it is in "
+                   f"{sorted(e for e, rs in ENVIRONMENTS.items() if robot in rs)} (not {env})")
+    if GOAL_KEYS & set(raw):
+        if robot == "duck":
+            bad.append(f"{name}: cannot_place: the duck cannot be placed away from its dock (Pollen's simulator cannot place the trunk), so an item with a start or a goal is refused")
+        else:
+            bad.append(f"{name}: goal items (a start and a goal) are not built yet (RFC-0045 Amendment 1): this runner plays challenge items")
+    challenge = str(raw.get("challenge"))
+    if challenge not in CHALLENGES:
+        bad.append(f"{name}: unknown challenge {raw.get('challenge')!r} (known: 1 to {max(map(int, CHALLENGES))})")
+    elif env == "mujoco":
+        why = LEGO_CANNOT.get(challenge) or LEGO_FAILS.get(challenge)
+        if why:
+            bad.append(f"{name}: challenge {challenge} is not played on {robot}: {why}")
+    seeds = raw.get("seeds")
+    if not (isinstance(seeds, list) and seeds and all(_whole(s) and s > 0 for s in seeds) and len(set(seeds)) == len(seeds)):
+        bad.append(f"{name}: seeds must be a non-empty list of different positive whole numbers, not {seeds!r}")
+        seeds = None
+    band = raw.get("band")
+    if not (_whole(band) and band >= 0 and (seeds is None or band <= len(seeds))):
+        bad.append(f"{name}: band is required, a whole number from 0 to the count of seeds (the passed-count difference that is still the same outcome), not {band!r}")
+    thin = raw.get("thin", [])
+    if not (isinstance(thin, list) and all(_whole(s) for s in thin) and (seeds is None or set(thin) <= set(seeds))):
+        bad.append(f"{name}: thin must list seeds of the item, not {thin!r}")
+        thin = []
+    if len(bad) > n0:
+        return None
+    return Item(name, robot, env, challenge, tuple(seeds), band, tuple(thin))
+
+
+def load(path, repo: Path | None = None) -> Dataset:
+    """The dataset in `path`, or a Refusal saying what is wrong with it, all of it. `repo`: the checkout whose `robots/` names the robots (default: this one)."""
+    path = Path(path)
+    repo = Path(repo) if repo else REPO
+    try:
+        text = path.read_bytes()
+        raw = json.loads(text)
+    except (OSError, ValueError) as e:
+        raise Refusal(f"{path}: not a readable JSON file: {e}") from None
+    if not isinstance(raw, dict):
+        raise Refusal(f"{path}: a dataset is a JSON object")
+    bad = []
+    extra = set(raw) - TOP
+    if extra:
+        bad.append(f"unknown keys {sorted(extra)} (known: {sorted(TOP)})")
+    if not (isinstance(raw.get("dataset"), str) and raw["dataset"]):
+        bad.append("dataset (the name) is required, a non-empty string")
+    if not (_whole(raw.get("rev")) and raw["rev"] >= 1):
+        bad.append(f"rev must be a whole number from 1, not {raw.get('rev')!r}")
+    if not isinstance(raw.get("about", ""), str):
+        bad.append("about must be text")
+    items = raw.get("items")
+    if not (isinstance(items, list) and items):
+        bad.append("items must be a non-empty list")
+        items = []
+    seen: set = set()
+    made = [_item(r, i, repo, seen, bad) for i, r in enumerate(items)]
+    if bad:
+        raise Refusal(f"{path}:\n  " + "\n  ".join(bad))
+    return Dataset(raw["dataset"], raw["rev"], raw.get("about", ""), tuple(made), path, hashlib.sha256(text).hexdigest())

@@ -1,0 +1,12 @@
+{"dataset": "profile-check", "rev": 1,
+ "about": "The robots simulated behaviour on the challenge course, for comparing before and after a profile change (RFC-0044 step 0). Bands are stated before the first reference pass and are provisional: the largest difference in an item passed count between two passes that still counts as the same outcome. Challenges 2, 3 and 5 on the LEGO robots are added when the first pass has shown the time it takes.",
+ "items": [
+   {"id": "duck-ch1", "robot": "duck", "env": "pollen", "challenge": 1, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
+   {"id": "duck-ch2", "robot": "duck", "env": "pollen", "challenge": 2, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
+   {"id": "duck-ch3", "robot": "duck", "env": "pollen", "challenge": 3, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
+   {"id": "duck-ch4", "robot": "duck", "env": "pollen", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
+   {"id": "duck-ch5", "robot": "duck", "env": "pollen", "challenge": 5, "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "band": 2},
+   {"id": "nxt-ch1", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 1, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "nxt-ch4", "robot": "nxt-shooterbot", "env": "mujoco", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6], "band": 1, "thin": [4, 5]},
+   {"id": "ev3-ch1", "robot": "ev3-base", "env": "mujoco", "challenge": 1, "seeds": [1, 2, 3, 4, 5, 6], "band": 1},
+   {"id": "ev3-ch4", "robot": "ev3-base", "env": "mujoco", "challenge": 4, "seeds": [1, 2, 3, 4, 5, 6], "band": 1}]}
