@@ -25,6 +25,9 @@ const pct = (v) => (v === null || v === undefined ? null : v * 100);
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
 const text = (v) => (v === null || v === undefined ? 'not recorded' : typeof v === 'string' ? v : JSON.stringify(v));
+// made once, not in drawControls: every redraw of the controls (a setting applied, a refresh) would otherwise put back an empty field
+// and drop a note being typed
+const presetNote = h('input', { class: 'ui-input', id: 'preset-note', placeholder: 'note (optional)', 'aria-label': 'Preset note', maxlength: '200' });
 
 // JSON-RPC to the reader through the Workshop, which holds the controller; a reader's error reaches the caller as an Error with its words
 function rpcTo(url) {
@@ -162,10 +165,12 @@ async function liveView(card, reader, unit) {
     const release = h('button', { class: 'ui-btn', type: 'button', id: 'release' }, 'Release and revert settings');
     release.addEventListener('click', guarded(async () => { await rpc('controller.release'); say('Released: the reader put back the settings it had.'); await refresh(); }));
     const save = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'save-preset' }, 'Save as preset');
-    const presetNote = h('input', { class: 'ui-input', id: 'preset-note', placeholder: 'note (optional)', 'aria-label': 'Preset note', maxlength: '200' });
     save.addEventListener('click', guarded(async () => {
-      if (!settings.length) throw new Error('this device declares no settings to save');
-      const p = await post('/presets', { sensor: unit.sensor, settings: Object.fromEntries(settings.map((s) => [s.name, s.value])), ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
+      // what the device holds now, asked at the click: the settings this button was drawn with can be a step old, since an apply
+      // says "Applied" before the controls are redrawn
+      const now = await rpc('device.settings');
+      if (!now.length) throw new Error('this device declares no settings to save');
+      const p = await post('/presets', { sensor: unit.sensor, settings: Object.fromEntries(now.map((s) => [s.name, s.value])), ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
       say(`Saved preset ${p.sha256.slice(0, 12)}.`);
       await drawPresets();
     }));

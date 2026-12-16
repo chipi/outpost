@@ -602,12 +602,20 @@ def desk_checks(browser, base, scratch):
 
         # ---- a preset, by checksum
         page.fill("#preset-note", "rough")
+        # two settings applied after the note is typed redraw the controls each time; the note must survive both (it once lived in
+        # drawControls and a redraw between typing and Save dropped it: a flake of the next check, 2026-12-16)
+        page.select_option("[data-setting='fake.preset'] select", "high_accuracy")
+        page.wait_for_function("document.querySelector('#control-status').textContent.includes('fake.preset = high_accuracy')", timeout=15000)
+        page.select_option("[data-setting='fake.preset'] select", "high_density")
+        page.wait_for_function("document.querySelector('#control-status').textContent.includes('fake.preset = high_density')", timeout=15000)
+        check("a preset note being typed survives the controls being redrawn", page.input_value("#preset-note") == "rough", page.input_value("#preset-note"))
         page.click("#save-preset")
         page.wait_for_selector("[data-preset]")
         sha = page.get_attribute("[data-preset]", "data-preset")
         f = state / "presets" / f"{sha}.json"
         check("Save as preset writes presets/<sha256>.json in the state folder, named by the hash of its bytes", f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == sha
-              and json.loads(f.read_bytes())["settings"] == {"detections.threshold": 0.25, "fake.noise_mm": 8.0, "fake.preset": "high_density"}, sha)
+              and json.loads(f.read_bytes())["settings"] == {"detections.threshold": 0.25, "fake.noise_mm": 8.0, "fake.preset": "high_density"},
+              (sha, json.loads(f.read_bytes()) if f.is_file() else "no file"))
         check("the preset is listed with its settings and its note", "fake.noise_mm = 8" in page.inner_text("[data-preset]") and "rough" in page.inner_text("[data-preset]"))
         check("a preset is not written into any profile or sensor page", sorted(p.name for p in state.rglob("*") if p.is_file()) == [f"{sha}.json"]
               and "fake.noise_mm" not in (sensors / "fakecam" / "sensor.json").read_text())
