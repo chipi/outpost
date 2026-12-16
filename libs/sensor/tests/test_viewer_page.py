@@ -298,12 +298,12 @@ def page_checks(browser, url, url_only):
           and page.locator(".vw-det").count() == 0 and page.locator(".vw-notes li").count() == 0)
 
     stats_js = """(sel) => { const c = document.querySelector(sel); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-        const seen = new Set(); let opaque = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) { opaque++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } }
-        return { w: c.width, h: c.height, opaque, colours: seen.size }; }"""
+        const seen = new Set(); let opaque = 0, black = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) { opaque++; if (!d[i] && !d[i + 1] && !d[i + 2]) black++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } }
+        return { w: c.width, h: c.height, opaque, black, colours: seen.size }; }"""
     depth = page.evaluate(stats_js, '[data-topic="/cam/depth"] canvas')
     colour = page.evaluate(stats_js, '[data-topic="/cam/color"] canvas')
-    check("the depth canvas is the image's size, drawn: the wall opaque, the hole not, several colours",
-          depth["w"] == 64 and depth["h"] == 48 and 0 < depth["opaque"] < 64 * 48 and depth["colours"] > 1, depth)
+    check("the depth canvas is the image's size, drawn: the wall in the ramp, the 16 x 16 hole opaque black (R14), several colours",
+          depth["w"] == 64 and depth["h"] == 48 and depth["opaque"] == 64 * 48 and depth["black"] == 256 and depth["colours"] > 1, depth)
     check("the colour canvas is drawn with many colours", colour["w"] == 64 and colour["opaque"] == 64 * 48 and colour["colours"] > 50, colour)
     cloud = page.evaluate("""() => { const c = window.viewer.debug.cloud, r = c.renderer; r.render(c.scene, c.camera);
         const t = document.createElement('canvas'); t.width = r.domElement.width; t.height = r.domElement.height;
@@ -320,7 +320,7 @@ def page_checks(browser, url, url_only):
     check("the depth rate is near the fake's 30 Hz", 10 < rate < 40, rate)
     header = page.inner_text(".vw-device")
     check("the header shows the fake's identity, firmware, link and calibration hash",
-          all(s in header for s in ("Fake FakeCam", "serial FAKE0001", "firmware 1.0.0", "link USB 3.2", "calibration ")), header)
+          all(s in header for s in ("Fake FakeCam", "serial FAKE0001", "firmware 1.0.0", "sdk fake-1", "link USB 3.2", "calibration ")), header)
     sha = page.get_attribute('.vw-kv[data-k="calibration"]', "title")
     check("the calibration hash is the whole sha256 in the tooltip", sha is not None and len(sha) == 64, sha)
     check("the link says live", page.inner_text(".vw-link") == "live")
@@ -529,7 +529,7 @@ def replay_checks(browser, url, control, recordings, recordings_url):
     check("the duration is the file's own, from its summary", abs(duration / 1000 - span) < 0.01, (duration, span))
     header = page.inner_text(".vw-device")
     check("the header is the recording's: unit, firmware, link, calibration hash, settings and the note",
-          all(s in header for s in ("Fake FakeCam", "serial FAKE0001", "firmware 1.0.0", "link USB 3.2", "calibration ", "fake.noise_mm", "note: a wall at 1 m", "5.0 Hz")), header)
+          all(s in header for s in ("Fake FakeCam", "serial FAKE0001", "firmware 1.0.0", "sdk fake-1", "host ", "link USB 3.2", "calibration ", "fake.noise_mm", "note: a wall at 1 m", "5.0 Hz")), header)
     check("the transport: a play button and a position slider ending at the duration", page.inner_text('[data-action="play"]') == "Play"
           and int(page.get_attribute(".vw-position", "max")) == int(-(-duration // 1)), page.get_attribute(".vw-position", "max"))
     check("no region form and no control request in a recording", page.locator(".vw-region-form").count() == 0 and rpcs == [])

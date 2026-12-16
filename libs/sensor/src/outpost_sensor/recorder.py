@@ -9,6 +9,7 @@ the browser face publishes."""
 import json
 import logging
 import os
+import platform
 import queue
 import re
 import shutil
@@ -171,7 +172,7 @@ class Recorder:
             "kind": kind, "sensor": r.name, "created_utc": now.isoformat(timespec="milliseconds"), "streams": _json(streams),
             "decimate_hz": "full" if kind == "record" and not decimate_hz else (str(decimate_hz) if kind == "record" else ""),
             "max_s": "" if max_s is None else str(max_s), "note": note, "reader.contract": str(CONTRACT), "reader.version": sdk,
-            "compression": "none",
+            "compression": "none", "host.os": platform.platform(),  # a session records the SDK (unit.sdk), the firmware (unit.firmware) and the host's OS
         }
         for k, v in r.identity.to_dict().items():
             h[f"unit.{k}"] = "" if v is None else str(v)

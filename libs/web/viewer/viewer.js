@@ -111,6 +111,7 @@ export function mount(root, { source, controls } = {}) {
         el('strong', { class: 'vw-ident', text: `${id.maker} ${id.model}` }),
         el('span', { class: 'vw-kv', 'data-k': 'serial', text: `serial ${id.serial}` }),
         el('span', { class: 'vw-kv', 'data-k': 'firmware', text: `firmware ${id.firmware}` }),
+        el('span', { class: 'vw-kv', 'data-k': 'sdk', text: `sdk ${id.sdk ?? '-'}` }),
         el('span', { class: 'vw-kv', 'data-k': 'link', text: `link USB ${link.usb_speed ?? '-'}, port ${link.port_path ?? '-'}${link.through_hub ? ', through a hub' : ''}` }),
         el('span', { class: 'vw-kv', 'data-k': 'calibration', title: cal.sha256, text: `calibration ${cal.sha256.slice(0, 12)}` }),
       );
@@ -128,9 +129,10 @@ export function mount(root, { source, controls } = {}) {
     try { settings = Object.entries(JSON.parse(h.settings || '{}')).map(([k, v]) => `${k} = ${v}`).join(', '); } catch { settings = h.settings; }
     headerEl.replaceChildren(...[
       el('strong', { class: 'vw-ident', text: `${h['unit.maker']} ${h['unit.model']}` }),
-      kv('serial', `serial ${h['unit.serial']}`), kv('firmware', `firmware ${h['unit.firmware']}`),
+      kv('serial', `serial ${h['unit.serial']}`), kv('firmware', `firmware ${h['unit.firmware']}`), kv('sdk', `sdk ${h['unit.sdk'] || '-'}`),
       kv('link', `link USB ${h['link.usb_speed'] || '-'}, port ${h['link.port_path'] || '-'}${h['link.through_hub'] === 'True' ? ', through a hub' : ''}`),
       kv('calibration', `calibration ${(h['calibration.sha256'] || '').slice(0, 12)}`, h['calibration.sha256']),
+      h['host.os'] && kv('os', `host ${h['host.os']}`),
       kv('recorded', `${h.kind} ${h.created_utc}${h.decimate_hz ? `, ${h.decimate_hz === 'full' ? 'every frame' : h.decimate_hz + ' Hz'}` : ''}`),
       settings && kv('settings', `settings ${settings}`),
       h.note && kv('note', `note: ${h.note}`)].filter(Boolean));
@@ -352,13 +354,14 @@ export function mount(root, { source, controls } = {}) {
     counters.depthUploads++;
   }
 
+  // a pixel with no reading (0) is drawn opaque black (WORKSHOP-FROM-THE-VIEWERS R14: holes shown as black), in the same one upload; the ramp has no token for it
   function paintSamples(p, w, h, u16, stride) {
     prepare(p, w, h);
     const { near, far } = range, k = 255 / (far - near), out = p.u32;
     for (let y = 0, o = 0; y < h; y++) {
       for (let x = 0, s = y * stride; x < w; x++, o++, s++) {
         const d = u16[s];
-        out[o] = d === 0 ? 0 : lut[Math.max(0, Math.min(255, ((d - near) * k) | 0))];
+        out[o] = d === 0 ? 0xFF000000 : lut[Math.max(0, Math.min(255, ((d - near) * k) | 0))];
       }
     }
     p.ctx.putImageData(p.img, 0, 0);

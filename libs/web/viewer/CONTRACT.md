@@ -69,7 +69,7 @@ to check it).
 
 | Channel | Panel |
 | --- | --- |
-| `foxglove.RawImage`, `16UC1` | **Depth**: millimetres to the sequential colour ramp (`--ramp-seq-*`) with a near and a far range control; 0 is no reading and is left clear; the pixel under the pointer is read out |
+| `foxglove.RawImage`, `16UC1` | **Depth**: millimetres to the sequential colour ramp (`--ramp-seq-*`) with a near and a far range control; 0 is no reading and is drawn black; the pixel under the pointer is read out |
 | `foxglove.CompressedImage` (`jpeg`) | **Colour**: the browser decodes it (`createImageBitmap` on a `Blob` of the bytes) and the page draws it with one `drawImage`; the panel is the image's size. A `RawImage` of another encoding than `16UC1` is listed under "not drawn" |
 | `foxglove.CameraCalibration` | not a panel: its pinhole intrinsics (`K`, scaled to the image's size) make the **point cloud** from the depth panel (the first depth channel) |
 | JSON, schema `outpost.SensorStats` | **Stats**: per stream rate, frames, drops, fill; a region's validity, mean depth and spread |

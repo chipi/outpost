@@ -106,6 +106,7 @@ class TestRecord(RecorderCase):
         link = c.call("device.link")["result"]
         cal = c.call("calibration.read")["result"]
         self.assertEqual(head["kind"], "record")
+        self.assertEqual(head["host.os"], __import__("platform").platform())  # the session's SDK, firmware and host OS are all in the header
         self.assertEqual({k: head[f"unit.{k}"] for k in ("maker", "model", "serial", "firmware", "hardware_revision", "sdk")},
                          {k: ident[k] for k in ("maker", "model", "serial", "firmware", "hardware_revision", "sdk")})
         self.assertEqual((head["link.usb_speed"], head["link.port_path"], head["link.through_hub"]), ("3.2", "fake-1-2", "False"))
