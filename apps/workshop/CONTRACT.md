@@ -102,11 +102,11 @@ reader's and a reader must be started to see them.
 control requests here, and the Workshop forwards them over **one connection per reader that holds
 the controller for the Workshop**: it takes the controller (`controller.acquire`) before the first
 `streams.start`, `streams.stop` or `settings.apply`, and keeps it. It passes the reads (`hello`,
-`devices.list`, `device.identity`, `device.capabilities`, `device.settings`, `device.link`,
-`calibration.read`, `streams.list`, and (V6) `vocabulary.terms`, `drivers.list`), `stats.region`,
-`stats.hold`, `stats.release` and `stats.compare` (a region and a hold live as long as that
-connection, so tabs share one), `record.status` and `record.list` (reads), `streams.start`,
-`streams.stop`,
+`devices.list`, `device.identity`, `device.capabilities`, `device.origins`, `device.settings`,
+`device.link`, `calibration.read`, `streams.list`, and (V6) `vocabulary.terms`, `drivers.list`),
+`stats.region`, `stats.hold`, `stats.release` and `stats.compare` (a region and a hold live as
+long as that connection, so tabs share one), `record.status` and `record.list` (reads),
+`streams.start`, `streams.stop`,
 `settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
 no longer exists (the reader serves its recordings itself), and there is no recordings route here
 (`/api/v1/readers/{name}/recordings/...` is `404`); `live`'s `reader.recordings` is the reader's
@@ -199,8 +199,10 @@ Every error is `{"error": {"code", "message"}}`:
 each of `streams.list`'s `offered`, and a select of the stream's `available` modes (resolution,
 rate, format) when it has more than one: choosing one restarts a running stream in it, and a mode
 picked for a stream that is off is used when it is switched on (R8, R16); the device's
-capabilities are listed as the reader gives them. The page test counts the controls against
-`device.settings` and checks the pages' code for a maker's name.
+capabilities are listed as the reader gives them, each with its origin (`device.origins`, RFC-0046
+section 3.6): "from the device", or the maker's document as a link with its quote one click away.
+The page test counts the controls against `device.settings` and checks the pages' code for a
+maker's name.
 
 **Each setting explains itself (V6).** Its short line is its `what` sentence (the stylesheet cuts
 it to one line) and a link to its `source`; **More** opens the full sentence, the vocabulary term it

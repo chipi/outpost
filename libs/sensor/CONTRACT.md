@@ -49,6 +49,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `devices.list` | none | `[{identity, link, name, ws_port}]`: the device this reader owns | no |
 | `device.identity` | none | `{maker, model, serial, firmware, hardware_revision, sdk, usb_vid, usb_pid}`; the last two may be `null` | no |
 | `device.capabilities` | none | `{term: value}`: what the device is and can do, in the fixed vocabulary (below) | no |
+| `device.origins` | none | `{term: origin}` for every term of `device.capabilities`: `"device"` (read from the device) or `{url, quote, locator?}` (the maker's document, quoted verbatim): "Capabilities and settings" below | no |
 | `device.settings` | none | `[Setting]`: the settings the device offers, each describing itself (below) | no |
 | `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
 | `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact) | no |
@@ -221,8 +222,8 @@ and the `mcap` package read the files. Two metadata records, the MCAP metadata k
   `reader.contract`, `reader.version`, `compression`, `host.os` (the host's platform string);
   `unit.maker`, `unit.model`, `unit.serial`, `unit.firmware`, `unit.hardware_revision`, `unit.sdk`,
   `unit.usb_vid`, `unit.usb_pid`; `link.usb_speed`, `link.port_path`, `link.through_hub`;
-  `calibration.sha256` and `calibration` (JSON); `capabilities` (JSON) and `settings` (JSON, `{name:
-  value}` as in force at the start).
+  `calibration.sha256` and `calibration` (JSON); `capabilities` (JSON), `capability_origins` (JSON,
+  each capability's origin) and `settings` (JSON, `{name: value}` as in force at the start).
 - `outpost.recording.end`: `reason`, `why`, `stopped_utc`, `duration_s`, `frames` (JSON per stream),
   `dropped_frames`, and `error` if the writer failed. `reason` is `stopped` (`record.stop`), `cap`,
   `low_disk`, `streams_stopped`, `write_error`, `reader_closed` or `snapshot`.
@@ -295,10 +296,14 @@ mycam = "my_package.driver:MyCamDriver"
   `foxglove.ImageAnnotations`, with `image`, the name of an `image` stream of the device; its size
   is that image's) returns a `DetectionSet` instead of a `Frame`: "Detections" below.
   `capabilities()` and `settings()`: below.
-- **A driver declares only what it reads from the device** (or from what its own pipeline runs, when
-  a setting backs it). A constant copied from a datasheet is not a capability: the model's fixed
-  facts live in its `sensors/<model>/sensor.json` page, with a quote and a source. A term not read
-  is left out; "Capabilities and settings" below says which each driver reads.
+- **A value becomes a driver's declaration only when it is read from the device or from the maker's
+  documents, with its source** (RFC-0046 sections 3.4a and 3.6), and **every capability value carries
+  its origin**: `device` (read from the device, or from what its own pipeline runs when a setting
+  backs it), or the maker's document as `{url, quote, locator?}`, the quote copied verbatim from a
+  document the author fetched and checked (`MakerFact`; never written from memory, never a datasheet
+  figure with no quote). A value with no origin, or a document with no quote or no `https://` URL, is
+  refused at open and by the kit. A term not read and not quoted is left out; "Capabilities and
+  settings" below says which each driver declares.
 - **The kit**: `outpost_sensor.conformance`. A new in-process driver family is accepted when its
   tests subclass `DriverConformance` (or call `check_device`) and pass against a device or a fake
   of it:
@@ -371,16 +376,30 @@ refuses a term that is not in the vocabulary (a driver never invents one), a ter
 driver does not
 declare, and a value of the wrong type. The reader checks it at open, with the kinds of the device's
 streams, and refuses a device whose declaration fails; the conformance kit checks it against the
-driver's kinds. A term the device does not know is left out, never guessed: **a driver declares only
-what it reads from the device** (or from what its own pipeline runs and a setting backs). A fixed
-fact of a model (that depth is passive stereo, that there is a dot projector, an 850 nm
-wavelength) is in the model's page in `sensors/<model>/sensor.json`, with its quote and source, and
-not in the driver. The `oak` driver reads `emitter.present` (`getIrDrivers`), `color.focus`,
-`streams.color` and `streams.mono` (`getConnectedCameraFeatures`), the baseline, the IMU and the link;
-`depth.per_box` is declared only once a detection has come with a distance. The `realsense` driver
-reads `emitter.present` (the option is supported), `streams.color`, `streams.infrared` and
-`imu.present` (the stream types the SDK lists). Time and sync are not checked, so they are left out.
-Adding a term is a change to the kind in the vocabulary, reviewed like code.
+driver's kinds. A term the device does not know is left out, never guessed: **a value is declared
+only when the device says it or the maker's document does, and each says which** (RFC-0046 section
+3.6). `Device.capability_origins()` gives the origin of every term `capabilities()` gives, term to
+`"device"` or `{url, quote, locator?}`; `with_maker_facts` adds a document's value only where the
+device did not say the term itself (the device wins) and marks it. The reader refuses a
+declaration whose origins are missing, extra or malformed (`validate_origins`), the conformance
+kit checks the same, `device.origins` returns them, a recording's header keeps them
+(`capability_origins`), and the Workshop shows each beside its value. A model's other fixed facts
+(that depth is passive stereo, a dot projector) stay in the model's page,
+`sensors/<model>/sensor.json`, with their quote and source, until a driver quotes them. **From a
+document today:** the `realsense` driver declares `emitter.wavelength_m` 8.5e-07 for the D435f
+(product id `0B07`) from the D400 datasheet, Table 3-17, "Laser Wavelength 850nm ± 10 nm nominal @
+20°C"; the `oak` driver declares `color.shutter` `rolling` for the OAK-D-LITE-AF from Luxonis's
+OAK-D Lite page, its sensor table, "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54° Size
+1/3.06 Shutter Type Rolling Focus Auto". Both quotes were found verbatim in the documents as
+fetched on 2026-12-16 (the datasheet through `pdftotext`, whitespace collapsed; the page with its
+tags removed); no other value is declared from a document, and the `fake` declares none (its
+`maker_facts` argument is for tests). The `oak` driver reads `emitter.present` (`getIrDrivers`),
+`color.focus`, `streams.color` and `streams.mono` (`getConnectedCameraFeatures`), the baseline,
+the IMU and the link; `depth.per_box` is declared only once a detection has come with a distance.
+The `realsense` driver reads `emitter.present` (the option is supported), `streams.color`,
+`streams.infrared` and `imu.present` (the stream types the SDK lists). Time and sync are not
+checked, so they are left out. Adding a term is a change to the kind in the vocabulary, reviewed
+like code.
 
 `touch` and `detections` have vocabularies here. `detections` is in `device.KINDS` since V7 (the
 reader publishes and records it); `touch` is not, and neither is in the Workshop's `SENSOR_KINDS`

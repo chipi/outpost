@@ -23,10 +23,12 @@ from outpost_sensor.device import (
     Identity,
     Intrinsics,
     Link,
+    MakerFact,
     Setting,
     StreamMode,
     canonical_hash,
     usb_link_kind,
+    with_maker_facts,
 )
 
 # The sizes this driver asks the pipeline for, not facts of the camera: `read` refuses a frame of any other size and says both, so a pipeline that
@@ -50,6 +52,11 @@ THRESHOLD_FLOOR = 0.05
 # which the SDK sets on the hardware mode, are read at build and rebuild a running pipeline).
 RUNTIME_STEREO = frozenset({CONFIDENCE, MEDIAN})
 STEREO_DOCS = "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/stereo_depth/"
+# The value this driver declares from the maker's document and not from the device (RFC-0046 sections 3.4a and 3.6), for the model the document is about. The quote is the
+# page's sensor table as fetched on 2026-12-16 (tags removed, whitespace collapsed) and found there verbatim.
+OAK_D_LITE_AF = "OAK-D-LITE-AF"
+OAK_D_LITE_FACTS = (MakerFact("color.shutter", "rolling", "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+                              "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54° Size 1/3.06 Shutter Type Rolling Focus Auto", "the sensor table, Sensor 2"),)
 # The stereo node's post-processing filters (`StereoDepthConfig.postProcessing`, depthai 3.13.0), all off at the start of a session (WORKSHOP-FROM-THE-VIEWERS R11:
 # "off by default in a baseline session"): a bare StereoDepthConfig has them off (spatial, temporal and speckle disabled, decimation factor 1, the threshold's range 0 to
 # 65535: read in a scratch venv, 2026-12-16), and `start` writes these over the preset's own values, so what is declared is what runs. The hole-filling filter is "RVC4 only" in
@@ -189,7 +196,16 @@ class OakDevice(Device):
     def _cameras(self) -> list:
         return list(self._need().getConnectedCameraFeatures())  # CHECK: CameraFeatures.supportedTypes holds CameraSensorType, hasAutofocus is a bool
 
+    def _maker_facts(self) -> tuple:
+        return OAK_D_LITE_FACTS if self.identity().model == OAK_D_LITE_AF else ()
+
     def capabilities(self) -> dict:
+        return with_maker_facts(self._read_capabilities(), self._maker_facts())[0]
+
+    def capability_origins(self) -> dict:
+        return with_maker_facts(self._read_capabilities(), self._maker_facts())[1]
+
+    def _read_capabilities(self) -> dict:
         """What is read from the device or from what this driver runs (RFC-0046 section 3.4a, and CONTRACT.md "Drivers": only what is read). A fixed
         fact of the model (that depth is passive stereo, that there is no dot projector) is on the model's sensor page, not here."""
         ident = self.identity()

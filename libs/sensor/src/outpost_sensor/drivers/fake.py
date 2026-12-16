@@ -24,9 +24,11 @@ from outpost_sensor.device import (
     Identity,
     Intrinsics,
     Link,
+    MakerFact,
     Setting,
     StreamMode,
     canonical_hash,
+    with_maker_facts,
 )
 
 SERIAL = "FAKE0001"
@@ -54,9 +56,11 @@ class FakeDevice(Device):
         inference: bool = True,  # False: a camera that runs no model, and offers no detections stream
         threshold: float = 0.25,
         model_sha256: str | None = MODEL_SHA256,  # None makes a broken fake: a detections stream that does not name its model
+        maker_facts: tuple[MakerFact, ...] = (),  # test data: a value from a maker's document, to see a capability's origin pass through; the fake itself declares none
         restart_jump: int = 0,  # a device whose counter goes on across a restart, this many numbers further: the reader must not call that a gap
     ):
         self.inference, self.threshold, self.model_sha256, self.restart_jump = inference, threshold, model_sha256, restart_jump
+        self.maker_facts = tuple(maker_facts)
         self.serial = serial
         self.width, self.height, self.fps = width, height, fps
         self.wall_mm, self.hole, self.noise_mm, self.seed = wall_mm, hole, noise_mm, seed
@@ -123,6 +127,9 @@ class FakeDevice(Device):
         return out
 
     def capabilities(self) -> dict:
+        return with_maker_facts(self._read_capabilities(), self.maker_facts)[0]
+
+    def _read_capabilities(self) -> dict:
         # A passive stereo pair with no emitter, a colour camera with a fixed lens: the shape of the OAK-D Lite, on made-up numbers.
         caps = {
             "identity.maker": "Fake",
@@ -165,6 +172,9 @@ class FakeDevice(Device):
             if self.model_sha256 is not None:
                 caps["model.sha256"] = self.model_sha256
         return caps
+
+    def capability_origins(self) -> dict:
+        return with_maker_facts(self._read_capabilities(), self.maker_facts)[1]
 
     def settings(self) -> list[Setting]:
         out = [

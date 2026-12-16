@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from outpost_sensor import compare
-from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, StreamMode, check_detection_set, validate_available_modes, validate_settings
+from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, StreamMode, check_detection_set, validate_available_modes, validate_origins, validate_settings
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
 from outpost_sensor.stats import StreamStats, region_stats
@@ -63,6 +63,7 @@ class Reader:
             self.settings = device.settings()
             kinds = sorted({m.kind for m in self.modes.values()})
             validate_capabilities(self.capabilities, kinds)  # a driver that breaks the vocabulary is refused at open
+            validate_origins(self.capabilities, device.capability_origins())  # and one that declares a value with no origin, or a document with no quote
             validate_settings(self.settings, kinds)
             if "detections" in kinds and self.capabilities.get("compute.inference") is not True:
                 raise ValueError("the device offers a detections stream and does not declare compute.inference")
@@ -192,6 +193,10 @@ class Reader:
     def current_capabilities(self) -> dict:
         with self._device_lock:
             return self.device.capabilities()
+
+    def current_capability_origins(self) -> dict:
+        with self._device_lock:
+            return self.device.capability_origins()
 
     def current_settings(self) -> list:
         """The settings as the device has them now (`self.settings` is what it declared at open)."""

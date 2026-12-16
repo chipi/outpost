@@ -20,7 +20,7 @@ import numpy as np
 
 from outpost_sensor.device import (
     DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Frame, Identity, Link, canonical_hash, check_detection_set, validate_available_modes,
-    validate_settings,
+    validate_origins, validate_settings,
 )
 from outpost_sensor.vocabulary import validate_capabilities
 
@@ -204,6 +204,15 @@ def _declaration(run: Run, device: Device, driver: Driver | None, modes: list) -
     except ValueError as exc:
         failure = f"the declaration breaks the vocabulary: {exc}"
     run.check("the declaration is in the vocabulary", failure is None, failure or f"{len(caps)} capabilities, {len(settings)} settings", failure)
+    origins = device.capability_origins()
+    for term, o in origins.items() if isinstance(origins, dict) else ():
+        run.fact("origin", (term, o))
+    try:
+        validate_origins(caps, origins)
+        failure = None
+    except ValueError as exc:
+        failure = str(exc)
+    run.check("every capability has an origin: the device, or a maker's document with a quote", failure is None, failure or {t: ("device" if o == "device" else o["url"]) for t, o in origins.items()}, failure)
     if "identity.serial" in caps:
         run.check("capability identity.serial is the device's serial", caps["identity.serial"] == device.serial, caps["identity.serial"],
                   "capability identity.serial is the device's serial")

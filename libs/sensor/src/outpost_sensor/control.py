@@ -177,6 +177,8 @@ class ControlServer:
             return r.link.to_dict()
         if method == "device.capabilities":
             return r.current_capabilities()
+        if method == "device.origins":
+            return r.current_capability_origins()
         if method == "device.settings":
             return [s.to_dict() for s in r.current_settings()]
         if method == "calibration.read":

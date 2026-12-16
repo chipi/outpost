@@ -18,10 +18,12 @@ from outpost_sensor.device import (
     Identity,
     Intrinsics,
     Link,
+    MakerFact,
     Setting,
     StreamMode,
     canonical_hash,
     usb_link_kind,
+    with_maker_facts,
 )
 
 MODES = {
@@ -30,6 +32,11 @@ MODES = {
 }
 OPTIONS_SOURCE = "https://github.com/IntelRealSense/librealsense/blob/master/include/librealsense2/h/rs_option.h"  # CHECK: the maker's own text for each option
 FILTERS_SOURCE = "https://github.com/IntelRealSense/librealsense/blob/master/include/librealsense2/hpp/rs_processing.hpp"  # the filter classes and their options
+D400_DATASHEET = "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf"
+# The values this driver declares from the maker's document and not from the device (RFC-0046 sections 3.4a and 3.6), for the model the document is about. The quote is
+# copied from the datasheet as fetched on 2026-12-16 (pdftotext, whitespace collapsed) and found there verbatim, in Table 3-17 (the D43x projector).
+D435F_PRODUCT_ID = "0B07"
+D435F_FACTS = (MakerFact("emitter.wavelength_m", 8.5e-07, D400_DATASHEET, "Laser Wavelength 850nm ± 10 nm nominal @ 20°C", "Table 3-17, Wide (D43x, D45x) Infrared Projector Parameters"),)
 EMITTER, LASER = "realsense.emitter_enabled", "realsense.laser_power"
 DECIMATION, SPATIAL, TEMPORAL, HOLE_FILLING, THRESHOLD, THRESHOLD_MIN, THRESHOLD_MAX = (
     "realsense.decimation_magnitude", "realsense.spatial_filter", "realsense.temporal_filter", "realsense.hole_filling", "realsense.threshold_filter",
@@ -176,7 +183,16 @@ class RealSenseDevice(Device):
     def _stream_types(self) -> set:
         return {p.stream_type() for sensor in self._dev.query_sensors() for p in sensor.get_stream_profiles()}
 
+    def _maker_facts(self) -> tuple:
+        return D435F_FACTS if self._info(rs.camera_info.product_id).upper() == D435F_PRODUCT_ID else ()
+
     def capabilities(self) -> dict:
+        return with_maker_facts(self._read_capabilities(), self._maker_facts())[0]
+
+    def capability_origins(self) -> dict:
+        return with_maker_facts(self._read_capabilities(), self._maker_facts())[1]
+
+    def _read_capabilities(self) -> dict:
         """What is read from the device (CONTRACT.md "Drivers": only what is read). A fixed fact of the D435f (active stereo, the 850 nm dot
         projector, depth computed on the camera) is on its sensor page, not declared here. Time and sync are not checked, and the on-chip
         self-calibration exists but was not tried, so they are left out."""

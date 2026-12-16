@@ -182,6 +182,7 @@ class Recorder:
         h["calibration"] = _json(r.calibration)
         caps = r.current_capabilities()
         h["capabilities"] = _json(caps)
+        h["capability_origins"] = _json(r.current_capability_origins())  # each value's origin: the device, or the maker's document with its quote
         if any(r.modes[s].kind == "detections" for s in streams):  # the model is named in the header as well as in each message
             h["model.sha256"], h["model.name"] = str(caps.get("model.sha256", "")), str(caps.get("model.name", ""))
         h["settings"] = _json({s.name: s.value for s in r.current_settings()})

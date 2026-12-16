@@ -127,9 +127,22 @@ async function liveView(card, reader, unit) {
     setTimeout(pollFault, 2000);
   }
 
+  // where each capability's value comes from (RFC-0046 section 3.6): the device, or a maker's document with its quote; a reader that cannot say leaves it unsaid
+  const originsOf = () => rpc('device.origins').catch(() => ({}));
+
+  // the origin beside a value: "from the device", or the maker's document (a link, its quote and where in it on demand)
+  function originOf(o) {
+    if (o === 'device') return h('span', { class: 'why origin', 'data-origin': 'device' }, 'from the device');
+    if (o && o.url) {
+      return h('span', { class: 'why origin', 'data-origin': 'maker' }, 'from the maker\'s document: ', link(o.url.replace(/^https:\/\//, '').split('/')[0], o.url, true),
+        h('details', { class: 'more' }, h('summary', null, 'Quote'), h('q', { 'data-k': 'quote' }, o.quote), o.locator ? h('span', { class: 'muted' }, ` (${o.locator})`) : null));
+    }
+    return h('span', { class: 'why origin', 'data-origin': 'unknown' }, 'origin not given by the reader');
+  }
+
   async function refresh() {
-    const [settings, streams, caps] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities')]);
-    drawControls(settings, streams, caps);
+    const [settings, streams, caps, origins] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities'), originsOf()]);
+    drawControls(settings, streams, caps, origins);
   }
 
   function setting(s) {
@@ -169,7 +182,7 @@ async function liveView(card, reader, unit) {
           h('dt', null, 'Values'), h('dd', null, shape), h('dt', null, 'Source'), h('dd', { class: 'mono', 'data-k': 'source' }, s.source))));
   }
 
-  function drawControls(settings, streams, caps) {
+  function drawControls(settings, streams, caps, origins = {}) {
     paintFault(streams.fault);
     const focused = document.activeElement && document.activeElement.id;
     const running = new Set(streams.active);
@@ -224,7 +237,7 @@ async function liveView(card, reader, unit) {
       await drawPresets();
     }));
     refreshNumbers();   // a setting that changed is named against the held ones by the reader
-    const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', null, Array.isArray(v) ? v.join(', ') || 'none' : String(v))]);
+    const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', { 'data-cap': k }, Array.isArray(v) ? v.join(', ') || 'none' : String(v), ' ', originOf(origins[k]))]);
     put(controls, h('h4', null, 'Streams'), streamControls, h('h4', null, 'Settings'),
       others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings.'),
       inference ? detection(caps, threshold) : null,
@@ -254,8 +267,8 @@ async function liveView(card, reader, unit) {
   async function apply(values) {
     const r = await rpc('settings.apply', { settings: values });
     say(`Applied ${Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ')}.`);
-    const [streams, caps] = await Promise.all([rpc('streams.list'), rpc('device.capabilities')]);
-    drawControls(r.settings, streams, caps);
+    const [streams, caps, origins] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf()]);
+    drawControls(r.settings, streams, caps, origins);
   }
 
   async function drawPresets() {

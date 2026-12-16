@@ -184,6 +184,56 @@ def canonical_hash(calibration: dict) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+DEVICE = "device"  # a capability's origin when the device itself says so
+
+
+@dataclass(frozen=True)
+class MakerFact:
+    """A capability value that comes from the maker's document, not from the device (RFC-0046 sections 3.4a and 3.6): the term, its value, the document's URL
+    and a verbatim quote of it, and where in it (a table, a section) when the quote alone does not say. A driver declares one only with a quote copied from a
+    document it fetched and checked, never written from memory; a value it cannot quote is left out."""
+
+    term: str
+    value: object
+    url: str
+    quote: str
+    locator: str | None = None
+
+    def origin(self) -> dict:
+        return {"url": self.url, "quote": self.quote, **({"locator": self.locator} if self.locator else {})}
+
+
+def validate_origins(capabilities: dict, origins) -> None:
+    """Raise ValueError saying why `origins` is not the origin of each of `capabilities`: a term with none or one for a term not declared, one that is neither
+    `device` nor a maker's document with an https URL and a non-empty quote."""
+    if not isinstance(origins, dict) or set(origins) != set(capabilities):
+        missing = sorted(set(capabilities) - set(origins)) if isinstance(origins, dict) else "all"
+        extra = sorted(set(origins) - set(capabilities)) if isinstance(origins, dict) else []
+        raise ValueError(f"capability_origins must give an origin for each capability and no other: missing {missing}, not declared {extra}")
+    for term, o in origins.items():
+        if o == DEVICE:
+            continue
+        if not (isinstance(o, dict) and set(o) <= {"url", "quote", "locator"} and {"url", "quote"} <= set(o)):
+            raise ValueError(f"capability {term!r}: its origin is {o!r}; it must be 'device' or {{url, quote, locator?}}")
+        if not (isinstance(o["url"], str) and o["url"].startswith("https://")):
+            raise ValueError(f"capability {term!r}: the origin's url must be https://, not {o['url']!r}")
+        if not (isinstance(o["quote"], str) and o["quote"].strip()):
+            raise ValueError(f"capability {term!r}: a value from a maker's document carries a verbatim quote of it")
+        if "locator" in o and not (isinstance(o["locator"], str) and o["locator"].strip()):
+            raise ValueError(f"capability {term!r}: the locator must be a non-empty string")
+
+
+def with_maker_facts(capabilities: dict, facts) -> tuple[dict, dict]:
+    """(capabilities, origins): `capabilities` with each fact's value added where the device did not say the term itself (the device wins), and the origin of
+    every term, `device` for those the device said and the document for those added."""
+    caps, origins = dict(capabilities), {t: DEVICE for t in capabilities}
+    for f in facts:
+        if f.term not in caps:
+            caps[f.term] = f.value
+            origins[f.term] = f.origin()
+    return caps, origins
+
+
 SETTING_TYPES = ("bool", "enum", "range")
 
 
@@ -334,6 +384,12 @@ class Device:
         """What the device is and can do, term to value, in the fixed vocabulary (`vocabulary.py`) for the common block and the kinds of its
         streams. A term not known from the device is left out, never guessed."""
         raise NotImplementedError
+
+    def capability_origins(self) -> dict:
+        """Where each declared capability's value comes from (RFC-0046 section 3.6): term to `DEVICE` ("device": read from the device) or `{url, quote, locator?}`
+        (the maker's document, quoted verbatim); one for every term `capabilities()` gives. The default says `device` for all: a driver that declares a
+        value from a document overrides this (`with_maker_facts` does both)."""
+        return {t: DEVICE for t in self.capabilities()}
 
     def settings(self) -> list[Setting]:
         """The settings the device offers, each describing itself, with the current value."""

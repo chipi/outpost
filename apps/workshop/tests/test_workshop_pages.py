@@ -111,7 +111,7 @@ def main():
         (scratch / "units.json").write_text(json.dumps(units))
 
         (scratch / "recordings").mkdir()
-        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings")], ["browser face: ", "control seam: ", "recordings: "])
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings"), "makerfact"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
@@ -516,6 +516,20 @@ def detection_checks(page, base):
     page.wait_for_function("window.viewer && !document.querySelector('#stream-detections').checked")
 
 
+def origin_checks(page, base):
+    """RFC-0046 section 3.6: each capability in the list says where its value comes from, the device or a maker's document (its address, and its quote on demand)."""
+    origins = rpc(base, "device.origins")
+    page.click("#capabilities summary")
+    shown = page.evaluate("Object.fromEntries([...document.querySelectorAll('#capabilities dd[data-cap]')].map(d => [d.dataset.cap, d.querySelector('[data-origin]').dataset.origin]))")
+    check("Origins: every capability in the list has an origin, the device's except the one quoted from a document", set(shown) == set(origins)
+          and shown["lens.hfov_deg"] == "maker" and all(v == "device" for k, v in shown.items() if k != "lens.hfov_deg"), shown)
+    link = page.locator("#capabilities [data-cap='lens.hfov_deg'] a")
+    check("Origins: the document is a link to its address, with its quote and where in it one click away", link.get_attribute("href") == "https://example.org/fakecam-datasheet"
+          and page.locator("#capabilities [data-cap='lens.hfov_deg'] [data-k=quote]").text_content() == "Horizontal field of view 58 degrees"
+          and page.locator("#capabilities [data-cap='lens.hfov_deg'] details[open]").count() == 0, page.inner_text("#capabilities [data-cap='lens.hfov_deg']"))
+    page.click("#capabilities summary")
+
+
 def mode_checks(page, base):
     """R8, R16: each stream's modes are the reader's declaration (`streams.list` `available`), drawn as a select; choosing one restarts the stream in it, and a
     mode picked for a stream that is off is used when it is switched on."""
@@ -855,6 +869,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         record_checks(page, base, scratch / "recordings", state, recordings_url)
         detection_checks(page, base)
         mode_checks(page, base)
+        origin_checks(page, base)
         no_inference_checks(browser, scratch)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live

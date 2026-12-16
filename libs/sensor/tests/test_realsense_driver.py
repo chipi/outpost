@@ -61,7 +61,7 @@ class Sensor:
         return self.range
 
 
-def device(sensor):
+def device(sensor, product_id="SER1"):
     import outpost_sensor.drivers as package
 
     with mock.patch.dict(sys.modules, {"pyrealsense2": stub_sdk()}):
@@ -70,7 +70,7 @@ def device(sensor):
     if hasattr(package, "realsense_device"):  # else a later test's `from outpost_sensor.drivers import realsense_device` gets this stub's module
         delattr(package, "realsense_device")
     Filter.instances.clear()
-    dev = SimpleNamespace(get_info=lambda field: "SER1", supports=lambda field: True, first_depth_sensor=lambda: sensor)
+    dev = SimpleNamespace(get_info=lambda field: product_id if field == "pid" else "SER1", supports=lambda field: True, first_depth_sensor=lambda: sensor, query_sensors=lambda: [])
     out = module.RealSenseDevice(dev)
     out._mod = module
     return out
