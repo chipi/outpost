@@ -7,11 +7,14 @@
 //   - latest wins: a message only replaces the one waiting for the next animation frame; a frame the page is too slow for is dropped, never queued,
 //     and is not even decoded.
 import { connect } from './foxglove.js';
+import { openRecording } from './mcap.js';
 import { makeDecoder } from './proto.js';
 import { readStageTokens, parseColor } from '../stage/stage.js';
 import { createRedraw } from '../stage/redraw.js';
 
 export const live = (url, token) => ({ kind: 'live', url, token });
+// a recording the reader wrote, by the URL of a server that answers byte ranges (the Workshop's, or `outpost-sensor view`'s); read only
+export const recorded = (url) => ({ kind: 'recorded', url });
 
 const CLOUD_POINTS = 20000;
 const DEPTH_MAX_MM = 10000;
@@ -51,8 +54,10 @@ function depthSamples(m) {
 }
 
 export function mount(root, { source, controls } = {}) {
-  if (!source || source.kind !== 'live') throw new Error('mount: a source is required (live(url, token))');
-  const controlUrl = controls && controls.url ? controls.url : null;
+  if (!source || (source.kind !== 'live' && source.kind !== 'recorded')) throw new Error('mount: a source is required (live(url, token) or recorded(url))');
+  const isRecorded = source.kind === 'recorded';
+  const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
+  const controlUrl = !isRecorded && controls && controls.url ? controls.url : null;   // a recording has no device to ask and no region to set
   if (!document.querySelector('link[data-viewer-css]')) {
     const l = el('link', { rel: 'stylesheet', href: new URL('./viewer.css', import.meta.url).href });
     l.dataset.viewerCss = '';
@@ -76,7 +81,8 @@ export function mount(root, { source, controls } = {}) {
   const panelsEl = el('div', { class: 'vw-panels' });
   const notesEl = el('ul', { class: 'vw-notes', 'aria-label': 'Channels not drawn' });
   const statsEl = el('section', { class: 'vw-panel vw-stats', 'aria-label': 'Stats' }, el('h3', { text: 'Stats' }));
-  const view = el('div', { class: 'vw', 'data-viewer': '' }, el('header', { class: 'vw-header' }, headerEl, linkEl), panelsEl, statsEl, notesEl);
+  const transport = isRecorded ? el('div', { class: 'vw-transport', role: 'group', 'aria-label': 'Playback' }) : null;
+  const view = el('div', { class: 'vw', 'data-viewer': '' }, el('header', { class: 'vw-header' }, headerEl, linkEl), ...(transport ? [transport] : []), panelsEl, statsEl, notesEl);
   root.append(view);
 
   // ---- the control seam, through the page's own origin (a browser cannot open raw TCP)
@@ -103,6 +109,40 @@ export function mount(root, { source, controls } = {}) {
     }
   }
 
+  // a recording's header is what the reader wrote into the file: the unit, the link, the calibration's hash, the settings and the note
+  function recordedHeader(meta) {
+    const h = meta['outpost.recording'];
+    if (!h) { headerEl.replaceChildren(el('span', { class: 'vw-kv', 'data-k': 'error', text: 'this file has no outpost.recording metadata' })); return; }
+    const kv = (k, text, title) => el('span', { class: 'vw-kv', 'data-k': k, ...(title ? { title } : {}), text });
+    let settings = '';
+    try { settings = Object.entries(JSON.parse(h.settings || '{}')).map(([k, v]) => `${k} = ${v}`).join(', '); } catch { settings = h.settings; }
+    headerEl.replaceChildren(...[
+      el('strong', { class: 'vw-ident', text: `${h['unit.maker']} ${h['unit.model']}` }),
+      kv('serial', `serial ${h['unit.serial']}`), kv('firmware', `firmware ${h['unit.firmware']}`),
+      kv('link', `link USB ${h['link.usb_speed'] || '-'}, port ${h['link.port_path'] || '-'}${h['link.through_hub'] === 'True' ? ', through a hub' : ''}`),
+      kv('calibration', `calibration ${(h['calibration.sha256'] || '').slice(0, 12)}`, h['calibration.sha256']),
+      kv('recorded', `${h.kind} ${h.created_utc}${h.decimate_hz ? `, ${h.decimate_hz === 'full' ? 'every frame' : h.decimate_hz + ' Hz'}` : ''}`),
+      settings && kv('settings', `settings ${settings}`),
+      h.note && kv('note', `note: ${h.note}`)].filter(Boolean));
+  }
+
+  // ---- the transport of a recording: play and pause, a position
+  let player = null;
+  function transportUi() {
+    const play = el('button', { type: 'button', class: 'vw-btn', 'data-action': 'play', text: 'Play', disabled: '' });
+    const slider = el('input', { type: 'range', class: 'vw-position', min: 0, max: 0, step: 1, value: 0, 'aria-label': 'Position', disabled: '' });
+    const out = el('output', { class: 'vw-time', text: '0.0 / 0.0 s' });
+    transport.append(play, slider, out);
+    const paint = () => { out.textContent = `${(player.position / 1000).toFixed(1)} / ${(player.duration / 1000).toFixed(1)} s`; };
+    play.addEventListener('click', () => (player.playing ? player.pause() : player.play()));
+    slider.addEventListener('input', () => { player.seek(+slider.value); });
+    return {
+      opened() { slider.max = Math.ceil(player.duration); slider.disabled = player.duration <= 0; play.disabled = false; paint(); },
+      position() { slider.value = player.position; paint(); },
+      state(s) { play.textContent = s === 'playing' ? 'Pause' : 'Play'; play.dataset.state = s; },
+    };
+  }
+
   // ---- panels
   function panelShell(topic, title) {
     const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic }, el('h3', { text: title }));
@@ -114,8 +154,8 @@ export function mount(root, { source, controls } = {}) {
     const sec = panelShell(topic, `Depth ${topic}`);
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Depth image from ${topic}` });
     const readout = el('output', { class: 'vw-readout', text: ' ' });
-    const near = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.near, id: 'vw-near-' + panels.size });
-    const far = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.far, id: 'vw-far-' + panels.size });
+    const near = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.near, id: idPrefix + 'near-' + panels.size });
+    const far = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.far, id: idPrefix + 'far-' + panels.size });
     const nearOut = el('output', { text: `${range.near} mm` }), farOut = el('output', { text: `${range.far} mm` });
     const wrap = el('div', { class: 'vw-stage' }, canvas);
     sec.append(wrap, readout,
@@ -286,6 +326,7 @@ export function mount(root, { source, controls } = {}) {
     theme(); resize();
     cloud = { sec, theme, redraw, geometry, points, renderer, scene, camera, controls: controlsOrbit, ro, count: 0 };
     debug.cloud = cloud;
+    if (depthPanel && depthPanel.last) updateCloud(depthPanel);   // a paused recording sends no next frame: the cloud takes the one it has
   }
 
   function updateCloud(p) {
@@ -428,17 +469,32 @@ export function mount(root, { source, controls } = {}) {
   }
 
   // ---- the link, and the theme
-  const client = connect(source.url, {
-    token: source.token,
-    onMessage,
-    onChannels: (list) => { linkEl.dataset.n = String(list.length); },
-    onState: (state, d) => {
-      linkEl.dataset.state = state === 'open' ? 'live' : state;
-      linkEl.textContent = state === 'open' ? 'live' : state === 'closed' ? `lost, retrying in ${d.retryMs} ms` : 'connecting';
-      if (state === 'closed') counters.reconnects++;
-      if (state === 'open') loadHeader();
-    },
-  });
+  let ui = null;
+  const client = isRecorded
+    ? (player = openRecording(source.url, {
+      onMessage,
+      onChannels: (list) => { linkEl.dataset.n = String(list.length); },
+      onMeta: (meta) => { recordedHeader(meta); ui.opened(); },
+      onPosition: () => ui.position(),
+      onState: (state, d) => {
+        linkEl.dataset.state = state === 'playing' ? 'live' : state === 'error' ? 'closed' : 'recorded';
+        linkEl.textContent = state === 'error' ? `could not read the recording: ${d.message}` : state === 'opening' ? 'opening' : state === 'playing' ? 'playing' : state === 'ended' ? 'ended' : 'recorded';
+        if (ui) ui.state(state);
+      },
+    }))
+    : connect(source.url, {
+      token: source.token,
+      onMessage,
+      onChannels: (list) => { linkEl.dataset.n = String(list.length); },
+      onState: (state, d) => {
+        linkEl.dataset.state = state === 'open' ? 'live' : state;
+        linkEl.textContent = state === 'open' ? 'live' : state === 'closed' ? `lost, retrying in ${d.retryMs} ms` : 'connecting';
+        if (state === 'closed') counters.reconnects++;
+        if (state === 'open') loadHeader();
+      },
+    });
+
+  if (isRecorded) ui = transportUi();
 
   const rebuildTheme = () => {
     lut = buildLut(document.documentElement);
@@ -449,11 +505,12 @@ export function mount(root, { source, controls } = {}) {
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const mq = matchMedia('(prefers-color-scheme: light)');
   mq.addEventListener('change', rebuildTheme);
-  if (!controlUrl) headerEl.textContent = 'view only';
+  if (!controlUrl && !isRecorded) headerEl.textContent = 'view only';
 
   return {
     counters,
     debug,
+    player,   // a recorded source's playhead: play(), pause(), seek(ms), position, duration; null for a live one
     get stats() { return statsMsg; },
     destroy() {
       destroyed = true;

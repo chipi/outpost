@@ -3,30 +3,36 @@
 import http.client
 import io
 import json
+import os
+import tempfile
 import threading
+import time
 import unittest
+from pathlib import Path
 from contextlib import redirect_stderr
 
-from helpers import free_reader
+from helpers import Rpc, free_reader
 from outpost_sensor import cli
 from outpost_sensor.view import ViewServer
 
 
-def request(server, method, path, body=None, host=None):
+def request(server, method, path, body=None, host=None, headers=None, full=False):
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
-    headers = {"Host": host or f"127.0.0.1:{server.port}"}
+    headers = {"Host": host or f"127.0.0.1:{server.port}", **(headers or {})}
     if body is not None:
         headers["Content-Type"] = "application/json"
     conn.request(method, path, body=body, headers=headers)
     resp = conn.getresponse()
     data = resp.read()
     conn.close()
-    return resp.status, resp.getheader("Content-Type"), data
+    return (resp.status, resp.getheader("Content-Type"), data, dict(resp.getheaders())) if full else (resp.status, resp.getheader("Content-Type"), data)
 
 
 class ViewTest(unittest.TestCase):
     def setUp(self):
-        self.reader, self.control = free_reader()
+        self.recordings = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(self.recordings.cleanup)
+        self.reader, self.control = free_reader({"recordings": self.recordings.name})
         self.addCleanup(self.reader.close)
         self.addCleanup(self.control.close)
 
@@ -86,9 +92,37 @@ class ViewTest(unittest.TestCase):
 
     def test_the_page_never_takes_the_controller(self):
         server = self.serve()
-        for method in ("controller.acquire", "streams.start", "settings.apply"):
+        for method in ("controller.acquire", "streams.start", "settings.apply", "record.start", "record.stop", "snapshot", "record.status", "record.list", "record.read"):
             status, reply = self.rpc(server, method)
             self.assertEqual(reply["error"]["code"], -32601, method)
+
+    def record_one(self):
+        c = Rpc(self.control.port)
+        self.addCleanup(c.close)
+        c.call("controller.acquire")
+        c.call("streams.start", names=["depth"])
+        c.call("record.start", streams=["depth"])
+        time.sleep(0.5)
+        c.call("record.stop")
+        (path,) = Path(self.recordings.name).glob("*.mcap")
+        return path.name, path.read_bytes()
+
+    def test_a_recording_is_served_by_byte_range_from_the_readers_record_read_and_nothing_else(self):
+        server = self.serve()
+        name, data = self.record_one()
+        status, ctype, body, headers = request(server, "GET", f"/recordings/{name}", full=True)
+        self.assertEqual((status, body, headers["Accept-Ranges"]), (200, data, "bytes"))
+        status, _, body, headers = request(server, "GET", f"/recordings/{name}", headers={"Range": "bytes=-37"}, full=True)
+        self.assertEqual((status, body, headers["Content-Range"]), (206, data[-37:], f"bytes {len(data) - 37}-{len(data) - 1}/{len(data)}"))
+        status, _, body, headers = request(server, "GET", f"/recordings/{name}", headers={"Range": "bytes=100-199"}, full=True)
+        self.assertEqual((status, body, headers["Content-Range"]), (206, data[100:200], f"bytes 100-199/{len(data)}"))
+        status, _, _, headers = request(server, "GET", f"/recordings/{name}", headers={"Range": f"bytes={len(data)}-"}, full=True)
+        self.assertEqual((status, headers["Content-Range"]), (416, f"bytes */{len(data)}"))
+        for bad in ("absent.mcap", "notes.txt", "..%2Fx.mcap", "a%2Fb.mcap", ""):
+            self.assertEqual(request(server, "GET", f"/recordings/{bad}")[0], 404, bad)
+        self.assertEqual(request(server, "POST", f"/recordings/{name}", "{}")[0], 404)
+        self.assertEqual(request(server, "GET", f"/recordings/{name}", host="evil.example:80")[0], 403)
+        self.assertEqual(request(self.serve(control=False), "GET", f"/recordings/{name}")[0], 404)  # no seam, no recordings
 
     def test_no_control_address_means_no_proxy(self):
         server = self.serve(control=False)

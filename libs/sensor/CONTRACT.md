@@ -1,9 +1,11 @@
 # The sensor reader's contract
 
 **Contract number: 1** (`hello` answers it). **Driver API: 1** (`DRIVER_API`). Status: built in V2
-of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. Not built here:
-record and snapshot (V5a), TLS and a token (ADR-0042 decisions 4 and 5, open), a reader started by
-the host service on a robot.
+of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. **V5a added, and
+the contract number stays 1 because every change is additive:** the recorder (`record.*`, `snapshot`,
+below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. Not built here: TLS and a token
+(ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot, a recording
+as a run in the run store (V5b).
 
 ## The loopback rule and ports
 
@@ -24,6 +26,13 @@ of the wrong type; `-32000` a refusal the server means to make, its reason in `e
 | `held` | `controller.acquire` while another connection holds the controller |
 | `not_controller` | a controller method called without holding the controller |
 | `device_error` | the device refused: no such stream, a region on a non-depth stream, the SDK failed |
+| `no_such_folder` | `record.start`, `snapshot` or `record.list` with a `--recordings` folder that does not exist (never created) |
+| `low_disk` | `record.start` or `snapshot` with less free space than the minimum |
+| `already_recording`, `not_recording` | `record.start` while one runs; `record.stop` with none |
+| `not_running` | `record.start` or `snapshot` naming a stream that is not running |
+| `no_frame` | `snapshot` of a stream that has delivered no frame yet |
+| `write_failed` | the recordings folder or the file cannot be written |
+| `no_such_recording`, `recording_in_progress` | `record.read` of a name that is not in the folder; of the file being written |
 
 One connection at a time holds the **controller**. It is released by `controller.release` or when its
 connection closes. Reads and a connection's own stats region need no controller.
@@ -44,6 +53,12 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `streams.start` | `{names: [..]}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs) | yes |
 | `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
 | `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise applied to the device, and answers `{settings}`: the settings as the device has them now (the same list as `device.settings`) | yes |
+| `record.start` | `{streams: [..], max_s?, decimate_hz?, note?}` | `record.status`'s answer, recording (below) | yes |
+| `record.stop` | none | `record.status`'s answer, after the file is finished | yes |
+| `snapshot` | `{streams: [..]}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own (below) | yes |
+| `record.status` | none | `{recording, folder, folder_set, folder_exists, min_free_bytes, max_s, default_decimate_hz, last, ...}`: what is recording now, and `last`, how the previous one ended | no |
+| `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |
+| `record.read` | `{name, offset?, length}` | `{name, size, offset, length, data}`: up to 4 MiB of one file of the recordings folder, `data` base64; `length: 0` asks the size. Read only, by name only (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`, no path) | no |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
@@ -77,6 +92,70 @@ channel), published about every 0.5 s while any stream runs:
   set one, `id` being the id its `stats.region` answered; `fill` is the valid share of the region,
   `mean_mm` and `std_mm` the mean and the population standard deviation (ddof 0) of the valid
   pixels. Everything is computed at the source; a page does not recompute it.
+
+## Recording and snapshots (V5a)
+
+The reader, which owns the device, writes what the desk looks at (RFC-0042 section 3.5, ADR-0042
+decisions 8 and 9). The page writes nothing, and `outpost-sensor view` does not record: its proxy
+never passes `record.start`, `record.stop`, `snapshot` or any other `record.*`.
+
+**`record.start {streams, max_s?, decimate_hz?, note?}`** (controller only). `streams` are streams
+that are running (`not_running` otherwise: only what is running is recorded, and the recording ends
+by itself, reason `streams_stopped`, when one of them is stopped). It writes an MCAP file of the
+channels of those streams (`/<name>/<stream>`, `foxglove.RawImage`, the same message the browser
+face publishes), `/<name>/stats` (every 0.5 s, as published) and `/<name>/calibration` (every 0.5 s
+with a depth stream, as published, and once at the start). **Frames are decimated** to
+`decimate_hz` a second, default **5**; `decimate_hz: 0` records every frame (the full stream, a lot
+of disk). The rate is the average: a frame half a frame-time early still counts. `max_s` is the
+duration cap, default and **maximum 300 s** (RFC-0042: five minutes until measured otherwise); a
+larger one is `-32602`, not clamped. `note` is up to 500 characters. A recording goes on if the
+controller releases or goes: only `record.stop`, the cap, the disk or the reader ends it. Frames
+go through a queue to a writer thread, so a slow disk drops recorded frames (`dropped_frames` in
+the status) and never slows the live stream.
+
+**Where.** One folder per reader: `--recordings DIR` on `serve`, any folder on any disk (an external
+one too). A folder that is set and does not exist is **reported, never created**
+(`no_such_folder`, naming the path: an unplugged disk looks like this). Unset, the folder is
+`recordings` in the reader's state folder, **created** on the first use: `--state DIR` if given, else
+the platform's per-user one, `outpost/` under `$XDG_STATE_HOME` (default `~/.local/state`) on Linux
+and under `~/Library/Application Support` on macOS. `serve` prints `recordings: <folder>` as its
+last line. Nothing else is written outside it.
+
+**Free space.** `--min-free-gb` (default **2**, GB of 10^9 bytes). It is checked at the start of a
+recording and of a snapshot (`low_disk`, nothing written) and **every second while recording**:
+below it the recording stops cleanly (the file is finished and readable) and `record.status`'s `last`
+says `reason: "low_disk"`.
+
+**Files.** `<sensor name>-<UTC timestamp>.mcap`, e.g. `cam-20261216T101500Z.mcap`; one taken in
+the same second is numbered (`-2`); a file is never overwritten. Chunks are **uncompressed**
+(`recorder.COMPRESSION`): the viewer's file source reads them in the browser, which has no zstd, and
+the standard library has none either; the cost is disk, bounded by the cap and the minimum. Lichtblick
+and the `mcap` package read the files. Two metadata records, the MCAP metadata kind:
+
+- `outpost.recording` (written first): `kind` (`record` or `snapshot`), `sensor`, `created_utc`,
+  `streams` (JSON list), `decimate_hz` (`"full"` for every frame), `max_s`, `note`,
+  `reader.contract`, `reader.version`, `compression`; `unit.maker`, `unit.model`, `unit.serial`,
+  `unit.firmware`, `unit.hardware_revision`, `unit.sdk`, `unit.usb_vid`, `unit.usb_pid`;
+  `link.usb_speed`, `link.port_path`, `link.through_hub`; `calibration.sha256` and `calibration`
+  (JSON); `capabilities` (JSON) and `settings` (JSON, `{name: value}` as in force at the start).
+- `outpost.recording.end`: `reason`, `why`, `stopped_utc`, `duration_s`, `frames` (JSON per stream),
+  `dropped_frames`, and `error` if the writer failed. `reason` is `stopped` (`record.stop`), `cap`,
+  `low_disk`, `streams_stopped`, `write_error`, `reader_closed` or `snapshot`.
+
+**`snapshot {streams}`** (controller only) writes the latest frame of each named stream, the
+calibration and the current stats, one message per channel, to a file of its own in the same
+folder with the same metadata (`kind: "snapshot"`). It may be taken during a recording.
+
+**`record.read`** is how a page gets a recording without the Workshop or `view` opening the
+reader's disk: `outpost-sensor view` (below) and the Workshop turn it into byte-ranged HTTP. A
+recording being written is refused (`recording_in_progress`).
+
+**Not run:** a recording from a real camera (the tests use the fake's 64 x 48 frames, so the disk
+rate of an 848 x 480 stream, and whether the writer thread keeps up with it, are not measured); a
+file opened in Lichtblick or Foxglove (it opens with the `mcap` package, which the page tests use);
+a real full or unplugged disk (the minimum is tested with an injected free-space function, the
+unplugged folder with a folder that does not exist); a macOS state folder (the path is tested with
+a patched platform).
 
 ## Drivers: how a camera family is accepted
 
@@ -214,13 +293,15 @@ the reader's own faces are, and anything else is refused with exit code 2. It re
 | `/config.json` | `{ws, control}`: the reader's browser face, and whether a control address was given |
 | `/lib/...` | files of `libs/web`, an allowlist only: `tokens.css`, `ui.css`, `fonts/`, `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`. A file named `+esm` is served as JavaScript |
 | `POST /rpc` | only with `--control`: one JSON-RPC request object per POST, forwarded as one line to the control seam, its reply line returned |
+| `GET /recordings/<name>` | only with `--control` (V5a): a recording of the reader's, `Range: bytes=` answered `206` with `Content-Range` (`-N` for the last N bytes; `416` when it cannot be satisfied), the whole file without one. Read through the seam's `record.read`, so `view` never opens a file; `<name>` is a recording's name and nothing else (`404` otherwise). `/?recording=<name>` replays one in the viewer's file source |
 
 The proxy is the control seam's client, not the page's. It holds **one** TCP connection to the seam
 for the life of `view`, so a `stats.region` a page sets lives as long as `view` does (the seam
 drops it when its connection closes); two tabs share that one region. It passes the read methods
 (`hello`, `devices.list`, `device.identity`, `device.capabilities`, `device.settings`,
 `device.link`, `calibration.read`, `streams.list`) and `stats.region`; any other method (the
-controller's and `settings.apply`) is answered `-32601` and never reaches the seam. A POST or GET
+controller's, `settings.apply`, and every `record.*` and `snapshot`: the standalone page does not
+record, ADR-0042 decision 9) is answered `-32601` and never reaches the seam. A POST or GET
 whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` is refused `403` (DNS
 rebinding). A seam that is down is answered `502` with a JSON-RPC error `-32000`. `view` runs from
 a checkout (it finds `libs/web` from its own location) and refuses to start without the viewer's

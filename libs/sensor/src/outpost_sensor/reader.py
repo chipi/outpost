@@ -2,12 +2,15 @@
 to the channels while it computes the stats. The control seam (`control.py`) drives it."""
 
 import logging
+import shutil
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from outpost_sensor.device import Device, DeviceError, Frame, validate_settings
 from outpost_sensor.net import LOOPBACK
+from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
 from outpost_sensor.stats import StreamStats, region_stats
 from outpost_sensor.stream import BrowserFace
 from outpost_sensor.vocabulary import validate_capabilities
@@ -27,7 +30,8 @@ class Region:
 
 
 class Reader:
-    def __init__(self, device: Device, name: str, ws_port: int, host: str = LOOPBACK):
+    def __init__(self, device: Device, name: str, ws_port: int, host: str = LOOPBACK, *, recordings: Path | None = None, state: Path | None = None,
+                 min_free_bytes: int = DEFAULT_MIN_FREE_BYTES, disk_usage=shutil.disk_usage):
         self.device = device
         self.name = name
         device.open()
@@ -51,6 +55,8 @@ class Reader:
         self._active: list[str] = []
         self._stats: dict[str, StreamStats] = {}
         self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
+        self._latest: dict[str, Frame] = {}  # the latest frame of each running stream: what a snapshot writes
+        self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
         self._regions: dict[int, Region] = {}  # by control connection id
         self._device_lock = threading.Lock()  # a read waits at most POLL_S, so start and stop wait that
         self._lock = threading.Lock()  # the stats and regions
@@ -77,6 +83,7 @@ class Reader:
             self._active = names
             self._stats = {n: StreamStats() for n in names}
             self._depth = {}
+            self._latest = {}
         return names
 
     def stop_streams(self, names: list[str] | None = None) -> list[str]:
@@ -90,7 +97,19 @@ class Reader:
             self._active = keep
             self._stats = {n: s for n, s in self._stats.items() if n in keep}
             self._depth = {n: d for n, d in self._depth.items() if n in keep}
+            self._latest = {n: f for n, f in self._latest.items() if n in keep}
         return keep
+
+    def latest_frame(self, stream: str) -> Frame | None:
+        with self._lock:
+            return self._latest.get(stream)
+
+    def calibration_for(self, streams: list[str]) -> tuple[str, object] | None:
+        """(stream, intrinsics) of the first depth stream among these that has them: what the browser face publishes as the calibration."""
+        for n in streams:
+            if self._intrinsics.get(n) is not None and self.modes[n].kind == "depth_image":
+                return n, self._intrinsics[n]
+        return None
 
     def current_capabilities(self) -> dict:
         with self._device_lock:
@@ -155,16 +174,19 @@ class Reader:
             stats.record(frame.sequence, time.monotonic(), depth)
             if depth is not None:
                 self._depth[frame.stream] = depth
+            self._latest[frame.stream] = frame
         self.face.publish_frame(frame)
+        self.recorder.on_frame(frame)
 
     def _tick(self) -> None:
         if not self._active:
             return
-        self.face.publish_stats(self.stats_message())
-        for n in self._active:
-            if self._intrinsics.get(n) is not None and self.modes[n].kind == "depth_image":
-                self.face.publish_calibration(n, self._intrinsics[n])
-                break
+        message = self.stats_message()
+        self.face.publish_stats(message)
+        calibration = self.calibration_for(self._active)
+        if calibration is not None:
+            self.face.publish_calibration(*calibration)
+        self.recorder.on_tick(message, calibration)
 
     def _pump(self) -> None:
         next_tick = time.monotonic() + TICK_S
@@ -183,6 +205,7 @@ class Reader:
         """Stop the pump, the streams and the face, and release the device."""
         self._closing.set()
         self._thread.join()
+        self.recorder.close()
         with self._device_lock:
             self.device.close()
         self.face.close()

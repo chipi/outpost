@@ -4,11 +4,13 @@ import argparse
 import signal
 import sys
 import threading
+from pathlib import Path
 
 from outpost_sensor import registry
 from outpost_sensor.control import ControlServer
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
+from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES
 from outpost_sensor.view import ViewServer
 
 
@@ -55,7 +57,10 @@ def cmd_list(args) -> int:
 def cmd_serve(args) -> int:
     try:
         device = registry.find(args.device, args.serial)
-        reader = Reader(device, args.name, args.ws_port, LOOPBACK)
+        if args.min_free_gb < 0:
+            raise ValueError("--min-free-gb must not be negative")
+        reader = Reader(device, args.name, args.ws_port, LOOPBACK, recordings=args.recordings, state=args.state,
+                        min_free_bytes=int(args.min_free_gb * 1_000_000_000))
     except (registry.DriverUnavailable, ValueError) as exc:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
@@ -74,7 +79,9 @@ def cmd_serve(args) -> int:
         ident = reader.identity
         print(f"{ident.maker} {ident.model} {ident.serial} as {args.name!r}")
         print(f"browser face: ws://{LOOPBACK}:{reader.ws_port}")
-        print(f"control seam: {LOOPBACK}:{control.port}", flush=True)
+        print(f"control seam: {LOOPBACK}:{control.port}")
+        rec = reader.recorder
+        print(f"recordings: {rec.folder}" + ("" if args.recordings is None else " (set)") + ("" if rec.folder.is_dir() or args.recordings is None else " (does not exist: recording will be refused)"), flush=True)
         stop.wait()
     finally:
         control.close()
@@ -119,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--ws-port", required=True, type=int, help="the browser face's port; 0 for a free one")
     serve.add_argument("--control-port", required=True, type=int, help="the control seam's port; 0 for a free one")
     serve.add_argument("--start", help="streams to start at once, comma separated (else a controller starts them)")
+    serve.add_argument("--recordings", type=Path, help="the folder recordings and snapshots are written to, on any disk (an external one too); it must exist, and one that is set and missing is reported, never created. Unset: <state>/recordings")
+    serve.add_argument("--state", type=Path, help="the reader's state folder (default: the platform's per-user one, outpost/ under XDG_STATE_HOME or ~/.local/state, ~/Library/Application Support on macOS); recordings go to its recordings/ folder when --recordings is unset, and that folder is created")
+    serve.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_BYTES / 1_000_000_000, help="a recording is refused, or stops cleanly, when the recordings disk has less than this many GB (10^9 bytes) free (default %(default)g)")
     serve.set_defaults(run=cmd_serve)
 
     view = sub.add_parser("view", help="the standalone viewer page on loopback: it reads a reader's browser face, and its control seam when given; it records nothing")

@@ -1,9 +1,11 @@
 // A unit's page: its record (`GET /units/{label}`), and, when a reader has the unit, the live view (libs/web/viewer) and the controls. The
 // controls are drawn from what the reader declares (`device.settings`, `streams.list`, `device.capabilities`), never from a maker or a model: a
 // bool is a switch, an enum a select, a range a slider with its unit, each with its sentence and its source. Whether the unit is stale
-// (its firmware or calibration differs from its record) is the API's answer; it never blocks the view.
+// (its firmware or calibration differs from its record) is the API's answer; it never blocks the view. Record and Snapshot are the reader's
+// (it writes the file, in its recordings folder); this page asks and shows what the reader says, and a replay is the viewer's file source
+// reading the reader's recording through the Workshop by byte ranges. The page writes nothing.
 import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
-import { mount, live as liveSource } from '/lib/viewer/viewer.js';
+import { mount, live as liveSource, recorded } from '/lib/viewer/viewer.js';
 
 const main = shell('Inventory');
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -63,8 +65,12 @@ async function liveView(card, reader, unit) {
   const controls = h('div', { id: 'controls', class: 'controls' });
   const presets = h('div', { id: 'presets' });
   const status = h('p', { class: 'muted', id: 'control-status', role: 'status' }, 'Settings last until you release them or the Workshop stops.');
+  const recordBox = h('div', { id: 'record-controls', class: 'controls' });
+  const recordingsBox = h('div', { id: 'recordings' });
+  const replayBox = h('div', { id: 'replay' });
   card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), viewerBox,
-    h('h3', null, 'Controls'), controls, status, h('h3', null, 'Presets'), presets);
+    h('h3', null, 'Controls'), controls, status, h('h3', null, 'Presets'), presets,
+    h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (--reader NAME=HOST:PORT/WSPORT), so nothing is drawn.'));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
 
@@ -152,6 +158,81 @@ async function liveView(card, reader, unit) {
     r.problems.length ? h('p', { class: 'error' }, r.problems.map((x) => `${x.file}: ${x.reason}`).join('; ')) : null);
   }
 
+  // ---- Record, Snapshot, the recordings and a replay: the reader writes; this page asks and shows what the reader says
+  const rate = h('select', { class: 'ui-input', id: 'rec-rate', 'aria-label': 'Frames recorded a second' },
+    [['5', '5 a second (default)'], ['10', '10 a second'], ['2', '2 a second'], ['1', '1 a second'], ['0', 'every frame']].map(([v, t]) => h('option', { value: v }, t)));
+  const recNote = h('input', { class: 'ui-input', id: 'rec-note', placeholder: 'note (optional)', 'aria-label': 'Recording note', maxlength: '500' });
+  const startBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-start' }, 'Record');
+  const stopBtn = h('button', { class: 'ui-btn', type: 'button', id: 'rec-stop', disabled: true }, 'Stop');
+  const snapBtn = h('button', { class: 'ui-btn', type: 'button', id: 'snapshot' }, 'Snapshot');
+  const recStatus = h('p', { class: 'muted', id: 'rec-status', role: 'status' }, 'Not recording.');
+  const mb = (n) => (n === null || n === undefined ? '-' : `${(n / 1e6).toFixed(1)} MB`);
+  const frames = (f) => Object.entries(f || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'no frames yet';
+  put(recordBox, h('div', { class: 'toolbar' }, h('label', { for: 'rec-rate' }, 'Frames recorded', rate), recNote, startBtn, stopBtn, snapBtn), recStatus);
+  let polling = null, replayer = null;
+
+  const sayRec = (msg, bad = false) => { recStatus.textContent = msg; recStatus.classList.toggle('error', bad); };
+  const recording = (s) => {
+    startBtn.disabled = s.recording; snapBtn.disabled = false; stopBtn.disabled = !s.recording;
+    rate.disabled = recNote.disabled = s.recording;
+  };
+  const describe = (s) => s.recording
+    ? `Recording ${s.name}: ${s.elapsed_s.toFixed(1)} s of at most ${s.cap_s} s, ${s.decimate_hz ? `${s.decimate_hz} a second` : 'every frame'}; ${frames(s.frames)}${s.dropped_frames ? `; ${s.dropped_frames} dropped (the disk is slow)` : ''}; ${mb(s.bytes)} so far.`
+    : s.last ? `${s.last.name}: ${s.last.why} (${s.last.reason}) after ${s.last.duration_s.toFixed(1)} s; ${frames(s.last.frames)}; ${mb(s.last.bytes)}${s.last.error ? `; ${s.last.error}` : ''}.`
+      : `Not recording. Recordings go to ${s.folder}${s.folder_set ? ' (set with --recordings)' : ''}${s.folder_exists ? '' : ' (not there yet)'}.`;
+
+  async function pollRecording() {
+    clearTimeout(polling);
+    try {
+      const s = await rpc('record.status');
+      recording(s);
+      sayRec(describe(s), !s.recording && !!s.last && s.last.reason !== 'stopped' && s.last.reason !== 'cap');
+      if (s.recording) polling = setTimeout(pollRecording, 500);
+      else await drawRecordings();
+    } catch (e) { sayRec(e.message, true); }
+  }
+
+  startBtn.addEventListener('click', guardedRec(async () => {
+    const streams = (await rpc('streams.list')).active;
+    if (!streams.length) throw new Error('no stream is running: switch one on under Controls first');
+    const params = { streams, decimate_hz: Number(rate.value), ...(recNote.value.trim() ? { note: recNote.value.trim() } : {}) };
+    recording(await rpc('record.start', params));
+    await pollRecording();
+  }));
+  stopBtn.addEventListener('click', guardedRec(async () => { await rpc('record.stop'); await pollRecording(); }));
+  snapBtn.addEventListener('click', guardedRec(async () => {
+    const streams = (await rpc('streams.list')).active;
+    if (!streams.length) throw new Error('no stream is running: switch one on under Controls first');
+    const s = await rpc('snapshot', { streams });
+    sayRec(`Snapshot ${s.name}: ${s.streams.join(', ')}, ${mb(s.bytes)}.`);
+    await drawRecordings();
+  }));
+  function guardedRec(fn) { return async () => { try { await fn(); } catch (e) { sayRec(e.message, true); await drawRecordings().catch(() => {}); } }; }
+
+  async function drawRecordings() {
+    let r;
+    try { r = await rpc('record.list'); } catch (e) { return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
+    if (!r.recordings.length) return put(recordingsBox, h('p', { class: 'muted', id: 'no-recordings' }, `No recordings in ${r.folder}.`));
+    put(recordingsBox, h('p', { class: 'muted' }, `In ${r.folder}, on the reader's machine.`), table(['Name', 'Kind', 'Created', 'Length', 'Streams', 'Size', 'Note', ''],
+      r.recordings.map((x) => {
+        const go = h('button', { class: 'ui-btn', type: 'button', 'data-replay': x.name }, 'Replay');
+        go.addEventListener('click', () => replay(x.name));
+        return [h('span', { class: 'mono', 'data-recording': x.name }, x.name), x.kind || '', x.created || '', x.duration_s === undefined ? '' : `${x.duration_s.toFixed(1)} s`,
+          (x.streams || []).join(', '), mb(x.bytes), x.error ? h('span', { class: 'error' }, x.error) : x.recording ? 'recording now' : x.note || '', x.error || x.recording ? '' : go];
+      })));
+  }
+
+  function replay(name) {
+    if (replayer) replayer.destroy();
+    const close = h('button', { class: 'ui-btn', type: 'button', id: 'replay-close' }, 'Close replay');
+    const box = h('div', { id: 'replay-viewer' });
+    put(replayBox, h('h3', null, `Replay ${name}`), box, close);
+    close.addEventListener('click', () => { replayer.destroy(); replayer = window.replay = null; put(replayBox); });
+    replayer = window.replay = mount(box, { source: recorded(`${reader.recordings}/${encodeURIComponent(name)}`) });
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
   try { await refresh(); await drawPresets(); } catch (e) { say(e.message, true); }
+  await pollRecording();
 }
 load();

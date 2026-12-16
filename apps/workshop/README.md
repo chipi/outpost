@@ -1,12 +1,13 @@
 # apps/workshop
 
 The Workshop ([RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md),
-[PRD-007](../../docs/prd/PRD-007-workshop.md)). Built so far (V1, V4a and V4b of the [build
+[PRD-007](../../docs/prd/PRD-007-workshop.md)). Built so far (V1, V4a, V4b and V5a of the [build
 plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md)): the schemas, and an app with an API
 ([`CONTRACT.md`](CONTRACT.md)) and pages: Inventory, Sensors (by kind), a sensor page, Drivers,
 Discover ("plug it in"), and a unit's page with the live viewer, controls drawn from the reader's
-declaration, presets and the stale check. Its only writes are the units file (a unit the operator
-accepts) and presets in its state folder.
+declaration, presets and the stale check; and Record, Snapshot, a list of the reader's recordings and
+a replay beside the live view (V5a). Its only writes are the units file (a unit the operator accepts)
+and presets in its state folder: a recording is the reader's file, in the reader's recordings folder.
 
 Standard library only; `outpost_workshop` imports nothing of the repository's.
 
@@ -43,7 +44,24 @@ and a place; a unit already in the inventory opens at `/units/<label>`, where th
 the settings and the presets are. The page opens the reader's WebSocket (`ws://127.0.0.1:8788`)
 itself; the Workshop forwards no stream, only the control requests, and it holds the reader's
 controller, so a setting you change lasts until you press "Release and revert settings" or stop the
-Workshop. Without a reader, the Sensors page says "unknown" for the live column and why, a unit's
+Workshop. **Recording (V5a).** On a unit's page, Record keeps the streams that are switched on, at
+5 a second by default (or 10, 2, 1 or every frame), for at most 5 minutes, with the note you type;
+Snapshot keeps one frame of each. The **reader** writes the file, in **its** recordings folder: set
+it when
+starting the reader, any folder on any disk (an external one too), and see the reader's README:
+
+```sh
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --start depth,color --recordings /Volumes/Sensors/recordings
+```
+
+Unset, it is `recordings` in the reader's state folder. A folder that was set and is not there (the
+disk is unplugged) is refused with that reason, and a recording stops cleanly if the disk has less
+than 2 GB free (`--min-free-gb`). The unit page lists the reader's recordings (asked of the reader,
+so the Workshop never opens its disk) and **Replay** plays one in a second viewer: the file source
+reads it from the Workshop by byte ranges, with a play button and a position slider. The same
+files open in Lichtblick from the recordings folder (not run here).
+
+Without a reader, the Sensors page says "unknown" for the live column and why, a unit's
 page says no reader has it, and Drivers says no reader is configured. Not run on a real camera.
 
 ## What is in it
@@ -67,8 +85,9 @@ Observatory's origin.
 
 - `make test-workshop`: the schemas and the app's API, its loopback and no-default-port rules and
   its errors, over a temporary sensors folder and units file, with a fake reader on the control
-  seam.
+  seam (and its recordings, served by byte range).
 - `make test-workshop-pages`: the pages in headless Chromium, both themes and 390 px, against a
-  reader over the fake device (the Observatory's Playwright; in neither `ci-fast` nor `ci` yet).
+  reader over the fake device (the Observatory's Playwright; in neither `ci-fast` nor `ci` yet),
+  including a recording of 3 s, its listing, its replay and the files read with the `mcap` package.
 
 Not run or covered: a real camera, the Mac, a reader on another machine.

@@ -61,6 +61,36 @@ def _stamp(ns: int) -> fm.Timestamp:
     return fm.Timestamp(sec=ns // 1_000_000_000, nsec=ns % 1_000_000_000)
 
 
+def raw_image(name: str, mode: StreamMode, frame: Frame) -> fm.RawImage:
+    """The message of a frame: the browser face's, and a recording's."""
+    dtype, _ = ENCODINGS[frame.encoding]
+    data = frame.data.astype(dtype, copy=False)
+    height, width = data.shape[:2]
+    return fm.RawImage(
+        timestamp=_stamp(frame.device_ns),
+        frame_id=f"{name}_{mode.name}",
+        width=width,
+        height=height,
+        encoding=frame.encoding,
+        step=data.strides[0],
+        data=data.tobytes(),
+    )
+
+
+def camera_calibration(name: str, stream: str, k: Intrinsics) -> fm.CameraCalibration:
+    return fm.CameraCalibration(
+        timestamp=_stamp(time.time_ns()),
+        frame_id=f"{name}_{stream}",
+        width=k.width,
+        height=k.height,
+        distortion_model="plumb_bob",
+        D=[0.0] * 5,
+        K=[k.fx, 0.0, k.cx, 0.0, k.fy, k.cy, 0.0, 0.0, 1.0],
+        R=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        P=[k.fx, 0.0, k.cx, 0.0, 0.0, k.fy, k.cy, 0.0, 0.0, 0.0, 1.0, 0.0],
+    )
+
+
 class BrowserFace:
     def __init__(self, name: str, modes: list[StreamMode], port: int, host: str = LOOPBACK):
         require_loopback(host)
@@ -83,37 +113,11 @@ class BrowserFace:
         return self._server.port
 
     def publish_frame(self, frame: Frame) -> None:
-        mode = self._modes[frame.stream]
-        dtype, _ = ENCODINGS[frame.encoding]
-        data = frame.data.astype(dtype, copy=False)
-        height, width = data.shape[:2]
-        self._images[frame.stream].log(
-            fm.RawImage(
-                timestamp=_stamp(frame.device_ns),
-                frame_id=f"{self.name}_{mode.name}",
-                width=width,
-                height=height,
-                encoding=frame.encoding,
-                step=data.strides[0],
-                data=data.tobytes(),
-            )
-        )
+        self._images[frame.stream].log(raw_image(self.name, self._modes[frame.stream], frame))
 
     def publish_calibration(self, stream: str, k: Intrinsics) -> None:
         """Foxglove's panel pairs one calibration topic with the images; it carries `stream`'s intrinsics."""
-        self._calibration.log(
-            fm.CameraCalibration(
-                timestamp=_stamp(time.time_ns()),
-                frame_id=f"{self.name}_{stream}",
-                width=k.width,
-                height=k.height,
-                distortion_model="plumb_bob",
-                D=[0.0] * 5,
-                K=[k.fx, 0.0, k.cx, 0.0, k.fy, k.cy, 0.0, 0.0, 1.0],
-                R=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-                P=[k.fx, 0.0, k.cx, 0.0, 0.0, k.fy, k.cy, 0.0, 0.0, 0.0, 1.0, 0.0],
-            )
-        )
+        self._calibration.log(camera_calibration(self.name, stream, k))
 
     def publish_stats(self, message: dict) -> None:
         self._stats.log(message)

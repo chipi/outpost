@@ -3,6 +3,7 @@ object per line. The Workshop imports nothing of the repository's, so this speak
 `streams.list`, the calibration) each open their own short connection and take no controller. The Workshop's controls go through
 `ReaderLink`: one connection per reader that holds the controller for the Workshop, taken when the first control call comes and given up
 by `controller.release` or when the Workshop stops (the reader then puts back every setting the Workshop changed)."""
+import base64
 import ipaddress
 import json
 import re
@@ -14,12 +15,20 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # what a page may ask of a reader through the Workshop: the reads, a connection's own region, and the controller's methods; the Workshop
 # takes the controller itself before the first of those (a page never acquires it by name)
 READS = frozenset({"hello", "devices.list", "device.identity", "device.capabilities", "device.settings", "device.link", "calibration.read",
-                   "streams.list", "stats.region"})
-CONTROLS = frozenset({"streams.start", "streams.stop", "settings.apply", "controller.release"})
+                   "streams.list", "stats.region", "record.status", "record.list"})
+CONTROLS = frozenset({"streams.start", "streams.stop", "settings.apply", "controller.release", "record.start", "record.stop", "snapshot"})
+RECORDING = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.mcap")
+MAX_PIECE = 4 << 20  # the reader's record.read gives at most this much at once
 
 
 class SeamError(Exception):
     """The reader could not be asked, or answered an error; the message says which."""
+
+
+class RangeNotSatisfiable(Exception):
+    def __init__(self, size: int):
+        super().__init__(f"the recording is {size} bytes")
+        self.size = size
 
 
 def require_loopback(host: str) -> str:
@@ -80,6 +89,65 @@ def ask(address, methods, timeout: float = 1.5) -> dict:
     except (OSError, ValueError) as e:  # a refused or timed-out connection, or a line that is not JSON
         raise SeamError(f"{address[0]}:{address[1]}: {e}") from None
     return answers
+
+
+def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
+    """(first, last) bytes, inclusive, of a single `Range: bytes=...`; None for no usable header (the whole file); ValueError when it cannot
+    be satisfied."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
+    if not m or not (m[1] or m[2]):
+        return None
+    if not m[1]:  # the last N bytes
+        n = int(m[2])
+        if n == 0 or size == 0:
+            raise ValueError("unsatisfiable")
+        return max(0, size - n), size - 1
+    first = int(m[1])
+    last = min(int(m[2]), size - 1) if m[2] else size - 1
+    if first >= size or last < first:
+        raise ValueError("unsatisfiable")
+    return first, last
+
+
+def read_recording(address, name: str, header: str | None, timeout: float = 5.0):
+    """(size, range or None, bytes) of a recording of a reader, or of the byte range asked for, through the reader's `record.read`: the
+    Workshop never opens a reader's disk. Raises SeamError (the reader could not be asked), LookupError (no such recording, or it is being
+    written: the reader's words), RangeNotSatisfiable (the range cannot be satisfied)."""
+    if not RECORDING.fullmatch(name):
+        raise LookupError(f"{name!r} is not the name of a recording")
+    try:
+        with socket.create_connection(address, timeout=timeout) as sock, sock.makefile("rwb") as f:
+            n = 0
+
+            def piece(offset: int, length: int) -> dict:
+                nonlocal n
+                n += 1
+                f.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "record.read", "params": {"name": name, "offset": offset, "length": length}}).encode() + b"\n")
+                f.flush()
+                line = f.readline()
+                if not line:
+                    raise SeamError("the reader closed the connection")
+                reply = json.loads(line)
+                if "error" in reply:
+                    raise LookupError(reply["error"].get("message", "the reader refused"))
+                return reply["result"]
+
+            size = piece(0, 0)["size"]
+            try:
+                rng = parse_range(header, size)
+            except ValueError:
+                raise RangeNotSatisfiable(size) from None
+            first, last = rng if rng else (0, size - 1)
+            body = bytearray()
+            while size and first + len(body) <= last:
+                got = piece(first + len(body), min(MAX_PIECE, last - first - len(body) + 1))
+                data = base64.b64decode(got["data"])
+                if not data:
+                    break
+                body += data
+            return size, rng, bytes(body)
+    except (OSError, ValueError, KeyError) as e:
+        raise SeamError(f"{address[0]}:{address[1]}: {e}") from None
 
 
 def probe(name: str, address) -> dict:

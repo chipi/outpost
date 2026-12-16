@@ -1,12 +1,14 @@
 # The Workshop's contract
 
-**Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps V4a
-and V4b of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
+**Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps V4a,
+V4b and V5a of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
 [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b added, and
 the number stays 1 because every change is additive:** the routes `/units/{label}/live`, `/discover`,
 `/presets` and the three POSTs below, the `--state` flag and the `/WSPORT` of `--reader`. The
 Workshop writes two things and nothing else: the units file (a unit the operator accepts) and presets
-in its state folder; it never writes a robot profile or a sensor page. **Not built:** the Workshop's
+in its state folder; it never writes a robot profile or a sensor page. **V5a adds no write of its
+own:** Record and Snapshot are the reader's (it writes the file, in its own recordings folder), the
+Workshop passes the calls and reads the files back through the reader. **Not built:** the Workshop's
 MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no agent), the
 confirmation of a unit by serial beyond the matching `live` and `discover` do, and the `/workshop/`
 mount behind the Observatory's origin and the installation file's `units` key (integration).
@@ -50,11 +52,12 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, maturity, models, units}], owned_only, problems}`: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers, installed}` |
-| `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, device}` (`ws` the browser face, `rpc` the same-origin proxy below, `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
+| `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the same-origin proxy below, `recordings` the route above without the file name (V5a), `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name or that is not a preset. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
 | `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
 | `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?}`; `201` and the preset, or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
+| `GET /readers/{name}/recordings/{file}` (V5a) | a recording of the reader, `application/octet-stream`, **byte-ranged**: `Range: bytes=a-b`, `a-` and `-N` are answered `206` with `Content-Range` and `Accept-Ranges: bytes`, no `Range` is `200` with the whole file, a range that cannot be satisfied is `416` with `Content-Range: bytes */size`. The bytes come from the reader's `record.read` over its control seam: **the Workshop never opens a reader's disk.** `404` for a reader not configured, a name that is not a recording's (`[A-Za-z0-9][A-Za-z0-9._-]*.mcap`) or not there, or one being written; `502 reader_unreachable`. This is the viewer's file source |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
@@ -68,7 +71,7 @@ others are unaffected. A units file that cannot be read at all is `500 units_unr
 | Column | Computed from |
 | --- | --- |
 | `live` | `true` when a configured reader's `streams.list` offers a stream of the kind. Otherwise `null`: the Workshop does not import `outpost_sensor`, and the kinds an installed driver declares are in its class, so a kind no reader offers is **unknown**, not false. `why` says which reader, or that none is configured, or that none answered |
-| `recorded` | `false`: nothing records a stream yet (V5a) |
+| `recorded` | `false`: a reader records a unit's streams (V5a) to its own recordings folder, listed on the unit's page, but a recording is not yet a session (V5b), so no kind counts as recorded |
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `true` when `<sensors>/benches/<kind>/` holds a `*.json` bench file |
 
@@ -86,8 +89,10 @@ the controller for the Workshop**: it takes the controller (`controller.acquire`
 `streams.start`, `streams.stop` or `settings.apply`, and keeps it. It passes the reads (`hello`,
 `devices.list`, `device.identity`, `device.capabilities`, `device.settings`, `device.link`,
 `calibration.read`, `streams.list`), `stats.region` (a region lives as long as that connection, so
-tabs share one), `streams.start`, `streams.stop`, `settings.apply` and `controller.release`; any
-other method, `controller.acquire` by name included, is answered `-32601` and never sent. A reader
+tabs share one), `record.status` and `record.list` (reads), `streams.start`, `streams.stop`,
+`settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
+is **not** passed (the file route above uses it); any other method, `controller.acquire` by name
+included, is answered `-32601` and never sent. A reader
 whose controller another client holds answers `held` and the page sees it. Settings the Workshop
 applied **revert when it releases (`controller.release`), when its connection closes (the Workshop
 stops, or a reader restarts) or when the reader goes**: ADR-0042 decision 7, a desk session's
@@ -162,7 +167,7 @@ Every error is `{"error": {"code", "message"}}`:
 | `/sensors/{id}` | a sensor page: driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
 | `/drivers` | Drivers: the readers and what they say |
 | `/discover` | Discover: the four offers; a new unit is given a label and a place and added to the inventory |
-| `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, the viewer (`libs/web/viewer`, which opens the reader's browser face itself), the streams as switches, the settings as controls and the presets |
+| `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, the viewer (`libs/web/viewer`, which opens the reader's browser face itself), the streams as switches, the settings as controls and the presets; and (V5a) **Record** (a rate: 5 a second by default, 10, 2, 1 or every frame; a note; Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Snapshot**, the reader's **Recordings** list (`record.list`: name, kind, created, length, streams, size, note) and **Replay**, a second viewer beside the live one reading the file source |
 | `/web/{file}` | the pages' own files |
 | `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `motion.js`, and for the viewer `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/` (a file named `+esm` is served as JavaScript) |
 
@@ -182,4 +187,8 @@ A real camera: the realsense driver's projector settings and the oak driver's no
 hardware, so no live page has been seen on a real device. The Mac. A reader on another machine
 (loopback only). Two browsers controlling at once (one Workshop holds the controller; a second
 client gets `held`). A page for a model the catalog lacks (no agent). The viewer under several
-tabs sharing one region.
+tabs sharing one region. Record and Replay on a real camera and at a real frame size (the page
+tests use the fake's 64 x 48 frames, so the disk and the time a 848 x 480 stream costs are not
+measured); a recording opened in Lichtblick (the files open with the `mcap` package, which is not
+Lichtblick); a full disk (the minimum is tested with an injected free-space function); a recorded
+session in the run store (V5b).

@@ -1,0 +1,466 @@
+"""The reader's recorder (RFC-0042 section 3.5, ADR-0042 decisions 8 and 9): the reader, which owns the device, writes the streams the
+desk is looking at to an MCAP file, decimated, capped, with the unit, link, settings and calibration in its metadata. The page writes
+nothing, and `outpost-sensor view` does not record.
+
+Frames come from the reader's pump thread and are queued to a writer thread of their own, so a slow disk drops recorded frames (counted)
+and never slows the live stream. Each recording has its own foxglove Context, so what is recorded is decimated independently of what
+the browser face publishes."""
+
+import base64
+import json
+import logging
+import os
+import queue
+import re
+import shutil
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+import foxglove
+from foxglove import channels as fc
+from foxglove.mcap import MCAPWriteOptions
+
+from outpost_sensor import CONTRACT
+from outpost_sensor import mcapread
+from outpost_sensor.stream import STATS_SCHEMA, camera_calibration, raw_image
+
+log = logging.getLogger("outpost_sensor")
+
+MAX_S = 300.0  # RFC-0042 section 3.5: five minutes until measured otherwise; a longer one is refused, not clamped
+DEFAULT_DECIMATE_HZ = 5.0
+DEFAULT_MIN_FREE_BYTES = 2_000_000_000  # 2 GB (10^9 bytes): below it a recording stops and a new one is refused
+CHECK_S = 1.0  # how often the cap's neighbours (free space, the streams still running) are looked at
+QUEUE_FRAMES = 16
+MAX_NOTE = 500
+MAX_READ = 4 << 20  # bytes of one record.read
+# Uncompressed: the viewer's file source reads the chunks in the browser, which has no zstd or lz4, and the standard library has neither
+# (libs/web/viewer/CONTRACT.md). The cost is disk, which the cap and the free-space minimum bound. Lichtblick reads either.
+COMPRESSION = None
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.mcap")
+
+REASONS = {
+    "stopped": "stopped by the controller",
+    "cap": "reached its duration cap",
+    "low_disk": "free space fell under the minimum",
+    "streams_stopped": "a recorded stream was stopped",
+    "write_error": "the file could not be written",
+    "reader_closed": "the reader closed",
+}
+_STOP = object()
+
+
+class Refused(Exception):
+    """A refusal of the control seam (-32000), its reason in `code`."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def default_state_folder() -> Path:
+    """The platform's per-user state folder, `outpost` under it: XDG_STATE_HOME or ~/.local/state on Linux, ~/Library/Application Support
+    on macOS."""
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    return base / "outpost"
+
+
+def _utc(ts: float | None = None) -> datetime:
+    return datetime.fromtimestamp(time.time() if ts is None else ts, timezone.utc)
+
+
+def _json(v) -> str:
+    return json.dumps(v, sort_keys=True, separators=(",", ":"))
+
+
+@dataclass
+class _Session:
+    path: Path
+    context: object
+    writer: object
+    streams: list
+    channels: dict
+    calibration: object
+    stats: object
+    max_s: float
+    decimate_hz: float  # 0: every frame
+    note: str
+    t0: float
+    started_ns: int
+    min_free: int
+    q: queue.Queue = field(default_factory=lambda: queue.Queue(QUEUE_FRAMES))
+    due: dict = field(default_factory=dict)
+    frames: dict = field(default_factory=dict)
+    dropped: int = 0
+    open: bool = True
+    reason: str = "stopped"
+    free: int | None = None
+    done: threading.Event = field(default_factory=threading.Event)
+    thread: threading.Thread | None = None
+    next_check: float = 0.0
+
+
+class Recorder:
+    def __init__(self, reader, recordings: Path | None = None, state: Path | None = None, min_free: int = DEFAULT_MIN_FREE_BYTES,
+                 disk_usage=shutil.disk_usage, clock=time.monotonic):
+        self.reader = reader
+        self.configured = Path(recordings) if recordings is not None else None
+        self.state = Path(state) if state is not None else None
+        self.min_free = int(min_free)
+        self._disk_usage = disk_usage
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._session: _Session | None = None
+        self._last: dict | None = None
+
+    # ---- where
+    @property
+    def folder(self) -> Path:
+        """Where recordings go: the `--recordings` folder, else `recordings` in the state folder (`--state`, else the platform's)."""
+        return self.configured if self.configured is not None else (self.state or default_state_folder()) / "recordings"
+
+    def _ready_folder(self) -> Path:
+        """The folder to write into. A folder that was set and is not there is reported, never created (an unplugged disk looks like this);
+        the default is created."""
+        f = self.folder
+        if self.configured is not None:
+            if not f.is_dir():
+                raise Refused("no_such_folder", f"the recordings folder {f} does not exist (it is set with --recordings and is not created: is the disk plugged in?)")
+            return f
+        try:
+            f.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise Refused("write_failed", f"the default recordings folder {f} cannot be created: {e}") from None
+        return f
+
+    def _free(self, folder: Path) -> int:
+        return self._disk_usage(folder).free
+
+    def _check_space(self, folder: Path) -> int:
+        free = self._free(folder)
+        if free < self.min_free:
+            raise Refused("low_disk", f"{free} bytes are free on the disk of {folder}; the minimum to record is {self.min_free}")
+        return free
+
+    def _new_path(self, folder: Path, now: datetime) -> Path:
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", self.reader.name)
+        stem = f"{safe}-{now:%Y%m%dT%H%M%SZ}"
+        path, n = folder / f"{stem}.mcap", 1
+        while path.exists():  # never overwritten: a second one in the same second is numbered
+            n += 1
+            path = folder / f"{stem}-{n}.mcap"
+        return path
+
+    # ---- what goes in the header
+    def _header(self, kind: str, streams: list, decimate_hz: float, max_s: float | None, note: str, now: datetime) -> dict:
+        r = self.reader
+        try:
+            sdk = version("outpost-sensor")
+        except PackageNotFoundError:
+            sdk = ""
+        h = {
+            "kind": kind, "sensor": r.name, "created_utc": now.isoformat(timespec="milliseconds"), "streams": _json(streams),
+            "decimate_hz": "full" if kind == "record" and not decimate_hz else (str(decimate_hz) if kind == "record" else ""),
+            "max_s": "" if max_s is None else str(max_s), "note": note, "reader.contract": str(CONTRACT), "reader.version": sdk,
+            "compression": "none",
+        }
+        for k, v in r.identity.to_dict().items():
+            h[f"unit.{k}"] = "" if v is None else str(v)
+        for k, v in r.link.to_dict().items():
+            h[f"link.{k}"] = "" if v is None else str(v)
+        h["calibration.sha256"] = r.calibration_sha256
+        h["calibration"] = _json(r.calibration)
+        h["capabilities"] = _json(r.current_capabilities())
+        h["settings"] = _json({s.name: s.value for s in r.current_settings()})
+        return h
+
+    def _open(self, path: Path, streams: list):
+        name = self.reader.name
+        ctx = foxglove.Context()
+        writer = foxglove.open_mcap(str(path), context=ctx, writer_options=MCAPWriteOptions(compression=COMPRESSION))
+        try:
+            channels = {s: fc.RawImageChannel(f"/{name}/{s}", context=ctx) for s in streams}
+            calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=ctx)
+            stats = foxglove.Channel(f"/{name}/stats", schema=STATS_SCHEMA, message_encoding="json", context=ctx)
+        except BaseException:
+            writer.close()
+            raise
+        return ctx, writer, channels, calibration, stats  # the Context must live as long as its channels do
+
+    def _streams(self, params_streams) -> list:
+        if not isinstance(params_streams, list) or not params_streams or not all(isinstance(n, str) for n in params_streams):
+            raise ValueError("param 'streams' must be a non-empty list of stream names")
+        streams = list(dict.fromkeys(params_streams))
+        for n in streams:
+            if n not in self.reader.modes:
+                raise ValueError(f"no stream {n!r}; the device offers {sorted(self.reader.modes)}")
+        running = self.reader.active()
+        for n in streams:
+            if n not in running:
+                raise Refused("not_running", f"stream {n!r} is not running: start it first (the recorder keeps the streams the desk is looking at)")
+        return streams
+
+    # ---- record
+    def start(self, streams, max_s=None, decimate_hz=None, note=None) -> dict:
+        streams = self._streams(streams)
+        for key, v in (("max_s", max_s), ("decimate_hz", decimate_hz)):
+            if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v != v or v < 0 or (key == "max_s" and v <= 0)):
+                raise ValueError(f"param {key!r} must be a number" + (" above 0" if key == "max_s" else " (0 records every frame)"))
+        max_s = MAX_S if max_s is None else float(max_s)
+        if max_s > MAX_S:
+            raise ValueError(f"param 'max_s' is at most {MAX_S:g} seconds (RFC-0042: five minutes until measured otherwise)")
+        decimate_hz = DEFAULT_DECIMATE_HZ if decimate_hz is None else float(decimate_hz)
+        if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
+            raise ValueError(f"param 'note' must be a string of at most {MAX_NOTE} characters")
+        with self._lock:
+            if self._session is not None:
+                raise Refused("already_recording", f"already recording {self._session.path.name}: stop it first")
+            folder = self._ready_folder()
+            free = self._check_space(folder)
+            now = _utc()
+            path = self._new_path(folder, now)
+            header = self._header("record", streams, decimate_hz, max_s, note or "", now)
+            try:
+                ctx, writer, channels, calibration, stats = self._open(path, streams)
+            except Exception as e:
+                raise Refused("write_failed", f"{path} cannot be written: {e}") from None
+            writer.write_metadata("outpost.recording", header)
+            s = _Session(path, ctx, writer, streams, channels, calibration, stats, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
+                         free=free)
+            s.next_check = s.t0 + CHECK_S
+            self._session, self._last = s, None
+            s.thread = threading.Thread(target=self._work, args=(s,), name=f"recorder-{self.reader.name}", daemon=True)
+            s.thread.start()
+        self.on_tick(self.reader.stats_message(), self.reader.calibration_for(streams))  # the first frame of the file shows the numbers and the cloud's calibration
+        return self.status()
+
+    def stop(self) -> dict:
+        with self._lock:
+            s = self._session
+        if s is None:
+            raise Refused("not_recording", "nothing is being recorded")
+        s.reason = "stopped"
+        s.q.put(_STOP)
+        s.done.wait(30)
+        return self.status()
+
+    def close(self) -> None:
+        with self._lock:
+            s = self._session
+        if s is not None:
+            s.reason = "reader_closed"
+            s.q.put(_STOP)
+            s.done.wait(30)
+
+    def on_frame(self, frame) -> None:
+        """The pump thread's call for every frame the reader got. Cheap: a decimation test and a queue put."""
+        s = self._session
+        if s is None or not s.open or frame.stream not in s.channels:
+            return
+        if s.decimate_hz:
+            now = self._clock()
+            fps = self.reader.modes[frame.stream].fps
+            period, due = 1.0 / s.decimate_hz, s.due.get(frame.stream)
+            if due is not None and now + (0.5 / fps if fps else 0.0) < due:  # half a frame early still counts: the rate is the average
+                return
+            s.due[frame.stream] = (now if due is None or due + period < now else due) + period  # a stall restarts the schedule, never bursts
+        try:
+            s.q.put_nowait((frame, time.time_ns()))
+        except queue.Full:
+            s.dropped += 1
+
+    def on_tick(self, stats: dict, calibration) -> None:
+        """Every reader tick: the stats message and, with a depth stream recorded, its calibration, as the browser face publishes them.
+        `calibration` is (stream, Intrinsics) or None."""
+        s = self._session
+        if s is None or not s.open:
+            return
+        item = ("stats", stats, calibration if calibration and calibration[0] in s.channels else None, time.time_ns())
+        try:
+            s.q.put_nowait(item)
+        except queue.Full:
+            pass
+
+    def _write(self, s: _Session, item) -> None:
+        if len(item) == 2:
+            frame, log_ns = item
+            s.channels[frame.stream].log(raw_image(self.reader.name, self.reader.modes[frame.stream], frame), log_time=log_ns)
+            s.frames[frame.stream] = s.frames.get(frame.stream, 0) + 1
+            return
+        _, stats, calibration, log_ns = item
+        if calibration is not None:
+            s.calibration.log(camera_calibration(self.reader.name, calibration[0], calibration[1]), log_time=log_ns)
+        s.stats.log(stats, log_time=log_ns)
+
+    def _check(self, s: _Session) -> str | None:
+        """The cap's neighbours, once a second: free space, and the recorded streams still running."""
+        try:
+            s.free = self._free(s.path.parent)
+        except OSError:
+            return "write_error"
+        if s.free < s.min_free:
+            return "low_disk"
+        if not set(s.streams) <= set(self.reader.active()):
+            return "streams_stopped"
+        return None
+
+    def _work(self, s: _Session) -> None:
+        reason, error = s.reason, None
+        try:
+            while True:
+                try:
+                    item = s.q.get(timeout=0.2)
+                except queue.Empty:
+                    item = None
+                if item is _STOP:
+                    reason = s.reason
+                    break
+                if item is not None:
+                    self._write(s, item)
+                now = self._clock()
+                if now - s.t0 >= s.max_s:
+                    reason = "cap"
+                    break
+                if now >= s.next_check:
+                    s.next_check = now + CHECK_S
+                    why = self._check(s)
+                    if why:
+                        reason = why
+                        break
+        except Exception as e:
+            log.exception("recording %s failed", s.path)
+            reason, error = "write_error", repr(e)
+        finally:
+            self._finish(s, reason, error)
+
+    def _finish(self, s: _Session, reason: str, error: str | None) -> None:
+        s.open = False
+        elapsed = self._clock() - s.t0
+        try:
+            s.writer.write_metadata("outpost.recording.end", {
+                "reason": reason, "why": REASONS.get(reason, reason), "stopped_utc": _utc().isoformat(timespec="milliseconds"), "duration_s": f"{elapsed:.3f}",
+                "frames": _json(s.frames), "dropped_frames": str(s.dropped), **({"error": error} if error else {})})
+            s.writer.close()
+        except Exception:
+            log.exception("recording %s could not be closed cleanly", s.path)
+        try:
+            size = s.path.stat().st_size
+        except OSError:
+            size = None
+        with self._lock:
+            self._last = {"name": s.path.name, "reason": reason, "why": REASONS.get(reason, reason), "error": error, "streams": s.streams, "frames": dict(s.frames),
+                          "dropped_frames": s.dropped, "duration_s": round(elapsed, 3), "bytes": size, "note": s.note}
+            self._session = None
+        s.done.set()
+
+    # ---- snapshot
+    def snapshot(self, streams) -> dict:
+        """The current frame of each named stream, one message per channel, in a file of its own: the same folder, rules and metadata."""
+        streams = self._streams(streams)
+        with self._lock:
+            folder = self._ready_folder()
+            self._check_space(folder)
+            frames = {}
+            for n in streams:
+                f = self.reader.latest_frame(n)
+                if f is None:
+                    raise Refused("no_frame", f"stream {n!r} has not delivered a frame yet")
+                frames[n] = f
+            now = _utc()
+            path = self._new_path(folder, now)
+            header = self._header("snapshot", streams, 0, None, "", now)
+            try:
+                ctx, writer, channels, calibration, stats = self._open(path, streams)
+            except Exception as e:
+                raise Refused("write_failed", f"{path} cannot be written: {e}") from None
+        try:
+            writer.write_metadata("outpost.recording", header)
+            ns = time.time_ns()
+            for n, f in frames.items():
+                channels[n].log(raw_image(self.reader.name, self.reader.modes[n], f), log_time=ns)
+            cal = self.reader.calibration_for(streams)
+            if cal is not None:
+                calibration.log(camera_calibration(self.reader.name, cal[0], cal[1]), log_time=ns)
+            stats.log(self.reader.stats_message(), log_time=ns)
+            writer.write_metadata("outpost.recording.end", {"reason": "snapshot", "why": "a snapshot", "stopped_utc": _utc().isoformat(timespec="milliseconds"),
+                                                            "frames": _json({n: 1 for n in streams})})
+        finally:
+            writer.close()
+        return {"name": path.name, "bytes": path.stat().st_size, "streams": streams, "folder": str(folder)}
+
+    # ---- what is there
+    def status(self) -> dict:
+        s = self._session
+        folder = self.folder
+        out = {"recording": s is not None, "folder": str(folder), "folder_set": self.configured is not None, "folder_exists": folder.is_dir(),
+               "min_free_bytes": self.min_free, "max_s": MAX_S, "default_decimate_hz": DEFAULT_DECIMATE_HZ, "last": self._last}
+        if s is not None:
+            try:
+                size = s.path.stat().st_size
+            except OSError:
+                size = None
+            out.update(name=s.path.name, streams=s.streams, elapsed_s=round(self._clock() - s.t0, 3), cap_s=s.max_s, decimate_hz=s.decimate_hz,
+                       frames=dict(s.frames), dropped_frames=s.dropped, bytes=size, free_bytes=s.free, note=s.note)
+        return out
+
+    def list(self) -> list:
+        """The recordings in the folder, newest first: {name, bytes, kind, created, duration_s, streams, note, serial}, or {name, bytes, error}
+        for a file that is not a finished recording of this reader's. A folder that was set and is not there is refused; a default one that
+        is not there yet holds nothing."""
+        folder = self.folder
+        if not folder.is_dir():
+            if self.configured is not None:
+                raise Refused("no_such_folder", f"the recordings folder {folder} does not exist (it is set with --recordings and is not created: is the disk plugged in?)")
+            return []
+        current = self._session.path.name if self._session is not None else None
+        out = []
+        for p in folder.iterdir():
+            if not (p.is_file() and NAME.fullmatch(p.name)):
+                continue
+            try:
+                size, mtime = p.stat().st_size, p.stat().st_mtime
+            except OSError:
+                continue
+            if p.name == current:
+                out.append({"name": p.name, "bytes": size, "recording": True, "created": _utc(mtime).isoformat(timespec="milliseconds")})
+                continue
+            try:
+                with open(p, "rb") as f:
+                    summary = mcapread.read_summary(f)
+                    meta = mcapread.metadata(f, summary)
+                head, end = meta.get("outpost.recording", {}), meta.get("outpost.recording.end", {})
+                out.append({"name": p.name, "bytes": size, "kind": head.get("kind"), "created": head.get("created_utc") or _utc(mtime).isoformat(timespec="milliseconds"),
+                            "duration_s": round((summary.end_ns - summary.start_ns) / 1e9, 3), "streams": json.loads(head.get("streams") or "[]"),
+                            "note": head.get("note", ""), "serial": head.get("unit.serial"), "reason": end.get("reason")})
+            except (mcapread.McapError, OSError, ValueError) as e:
+                out.append({"name": p.name, "bytes": size, "error": str(e)})
+        return sorted(out, key=lambda r: (r.get("created") or "", r["name"]), reverse=True)
+
+    def read(self, name, offset, length) -> dict:
+        """A piece of one recording, base64, for a page that replays it: the Workshop and `view` turn these into HTTP ranges. Read only; the
+        name is a file of the recordings folder and nothing else."""
+        if not isinstance(name, str) or not NAME.fullmatch(name):
+            raise ValueError("param 'name' must be the name of a recording, such as cam-20261216T101500Z.mcap")
+        for key, v in (("offset", offset), ("length", length)):
+            if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                raise ValueError(f"param {key!r} must be an integer of 0 or more")
+        if length > MAX_READ:
+            raise ValueError(f"param 'length' is at most {MAX_READ} bytes")
+        if self._session is not None and self._session.path.name == name:
+            raise Refused("recording_in_progress", f"{name} is being written")
+        path = self.folder / name
+        if not path.is_file():
+            raise Refused("no_such_recording", f"no recording {name!r} in {self.folder}")
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(min(offset, size))
+            data = f.read(length)
+        return {"name": name, "size": size, "offset": offset, "length": len(data), "data": base64.b64encode(data).decode()}

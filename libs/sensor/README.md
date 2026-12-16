@@ -27,8 +27,38 @@ Lichtblick or Foxglove to see the channels. Ctrl-C stops the streams and release
 `view` serves the standalone viewer page (`libs/web/viewer`) on `127.0.0.1` and prints its URL;
 `--port` is required (`0` is a free one) and `--ws` is the reader's browser face. With `--control`
 the page also shows the device (identity, link, firmware, calibration hash) and may set a stats
-region; without it the page is view only. It records nothing and never takes the controller. It
-reads the viewer's files from this repository's `libs/web`, so it runs from a checkout.
+region; without it the page is view only. It records nothing and never takes the controller. With
+`--control` it also replays a recording, read only: `http://127.0.0.1:<port>/?recording=<file>`
+(the file from `record.list`) plays it in the viewer's file source, the bytes coming through the
+reader's `record.read`. It reads the viewer's files from this repository's `libs/web`, so it runs
+from a checkout.
+
+## Record and snapshot (V5a)
+
+The reader writes recordings; a page asks, and writes nothing. A controller calls `record.start`
+(`{streams, max_s?, decimate_hz?, note?}`: frames decimated to 5 a second unless told otherwise, at
+most 300 s), `record.stop` and `snapshot`; anyone may read `record.status` and `record.list`. The
+file is an MCAP file, `<sensor name>-<UTC timestamp>.mcap`, with the unit, the link, the calibration
+and its hash, the settings in force and the note in its metadata; it opens in Lichtblick. The
+details are in [CONTRACT.md](CONTRACT.md), "Recording and snapshots".
+
+**Where the files go.** One folder for the reader, and it may be on any disk:
+
+```sh
+# an external disk (mounted at /Volumes/Sensors on the Mac, /mnt/sensors on Linux): the folder must exist
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --start depth,color \
+  --recordings /Volumes/Sensors/recordings
+# no --recordings: <state>/recordings, created on first use. --state DIR sets <state>; without it,
+# ~/.local/state/outpost on Linux ($XDG_STATE_HOME if set), ~/Library/Application Support/outpost on macOS
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --state ~/workshop-state
+```
+
+A `--recordings` folder that does not exist (an unplugged disk) is **reported when a recording is
+asked for, never created**, and `serve` says so when it starts. A recording or a snapshot is refused,
+and a running recording stops cleanly with its file finished, when the disk has less than
+`--min-free-gb` free (default 2, GB of 10^9 bytes). The files are uncompressed, so they are large:
+a 640 x 480 depth stream at the default 5 a second is about 3 MB a second, up to about 900 MB in the
+5-minute cap, and the full stream is six times that.
 
 `--extra realsense` installs `pyrealsense2` on Linux only. On the Mac, `pyrealsense2` has no
 official wheel (see [CAMERAS](../../docs/wip/lego-v1/CAMERAS.md)): the RealSense driver reports
@@ -58,5 +88,7 @@ Playwright; not in `ci-fast` or `ci` yet).
 | `stats.py` | rate, drops, fill, a region's mean and spread |
 | `stream.py` | the browser face (Foxglove WebSocket) |
 | `control.py` | the control seam (JSON-RPC over TCP) |
+| `recorder.py` | the recorder: `record.*` and `snapshot`, the recordings folder, the free-space minimum, the file's metadata |
+| `mcapread.py` | the standard-library reader of the recorder's own files (the listing and the tests) |
 | `view.py` | `view`: the standalone page's static server and its control proxy |
 | `reader.py`, `cli.py` | the program: device, face, seam, pump; `outpost-sensor` |

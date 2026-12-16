@@ -12,6 +12,7 @@ from outpost_sensor import CONTRACT, PROTOCOL
 from outpost_sensor.device import DeviceError
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
+from outpost_sensor.recorder import Refused
 
 
 class RpcError(Exception):
@@ -135,6 +136,25 @@ class ControlServer:
             except ValueError as exc:
                 raise RpcError(-32602, str(exc), {"setting": name}) from None
 
+    def _record(self, method: str, params: dict):
+        rec = self.reader.recorder
+        try:
+            if method == "record.status":
+                return rec.status()
+            if method == "record.list":
+                return {"folder": str(rec.folder), "recordings": rec.list()}
+            if method == "record.read":
+                return rec.read(params.get("name"), params.get("offset", 0), params.get("length"))
+            if method == "record.stop":
+                return rec.stop()
+            if method == "snapshot":
+                return rec.snapshot(params.get("streams"))
+            return rec.start(params.get("streams"), params.get("max_s"), params.get("decimate_hz"), params.get("note"))
+        except ValueError as exc:
+            raise RpcError(-32602, str(exc)) from None
+        except Refused as exc:
+            raise refusal(exc.code, str(exc)) from None
+
     def _call(self, method: str, params: dict, session: _Session):
         r = self.reader
         if method == "hello":
@@ -171,6 +191,11 @@ class ControlServer:
                     r.revert_settings()
                     self._controller = None
             return {"controller": False}
+        if method in ("record.status", "record.list", "record.read"):
+            return self._record(method, params)
+        if method in ("record.start", "record.stop", "snapshot"):
+            self._hold(session)
+            return self._record(method, params)
         if method in ("streams.start", "streams.stop", "settings.apply"):
             self._hold(session)
             if method == "streams.start":

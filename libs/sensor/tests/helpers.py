@@ -13,8 +13,8 @@ from outpost_sensor.control import ControlServer
 from outpost_sensor.reader import Reader
 
 
-def free_reader(**fake) -> tuple[Reader, ControlServer]:
-    reader = Reader(FakeDevice(**fake), "cam", 0)
+def free_reader(reader_args: dict | None = None, **fake) -> tuple[Reader, ControlServer]:
+    reader = Reader(FakeDevice(**fake), "cam", 0, **(reader_args or {}))
     return reader, ControlServer(reader, 0)
 
 

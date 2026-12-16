@@ -1,7 +1,8 @@
 # The sensor viewer's contract
 
 Status: built (V3 of [WORKSHOP-BUILD-PLAN](../../../docs/wip/WORKSHOP-BUILD-PLAN.md), step 5a of
-[VIEWER-PLATFORM-PLAN](../../../docs/wip/VIEWER-PLATFORM-PLAN.md)); the live source only.
+[VIEWER-PLATFORM-PLAN](../../../docs/wip/VIEWER-PLATFORM-PLAN.md)); the live source, and in V5a the
+file source (a recording the reader wrote).
 [ADR-0042](../../../docs/adr/ADR-0042-one-sensor-viewer.md) decision 10. ES modules, no build step,
 beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` checks it,
 `tests/test_viewer_imports.py`).
@@ -9,16 +10,18 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-import { mount, live } from '/lib/viewer/viewer.js';
+import { mount, live, recorded } from '/lib/viewer/viewer.js';
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: '/rpc' } });
 viewer.destroy();
+const replay = mount(element, { source: recorded('/recordings/cam-20261216T101500Z.mcap') });
 ```
 
-- **`source`** (required): `live(url, token?)`, a Foxglove WebSocket URL. A token is sent as the
-  `token` query parameter. The recorded source (a run key and a playhead through the Observatory)
-  is not built.
-- **`controls`** (optional): `{url}`, the same-origin address of a JSON-RPC proxy to the reader's
-  control seam (`outpost-sensor view` serves it at `/rpc`). Without it the viewer is **view only**:
+- **`source`** (required): `live(url, token?)`, a Foxglove WebSocket URL (a token is sent as the
+  `token` query parameter), or `recorded(url)` (V5a), the file source below. A recorded source from
+  a run key and a playhead through the Observatory is not built (V5b).
+- **`controls`** (optional, live only; a recorded source has no device to ask): `{url}`, the
+  same-origin address of a JSON-RPC proxy to the reader's control seam (`outpost-sensor view`
+  serves it at `/rpc`). Without it the viewer is **view only**:
   no header from the device, no region, nothing sent anywhere. With it the viewer calls the read
   methods (`device.identity`, `device.link`, `calibration.read`) and `stats.region`; it never takes
   the controller and never starts a stream or applies a setting.
@@ -33,7 +36,8 @@ viewer.destroy();
   (both themes, from `data-theme` or the system) and the viewer loads its own `viewer.css`. The
   server must serve a file named `+esm` as JavaScript.
 
-- **Returns** `{counters, debug, stats, destroy()}`. `counters` (`received`, `replaced`, `drawn`,
+- **Returns** `{counters, debug, stats, player, destroy()}`; `player` is the recorded source's
+  playhead (below) and `null` for a live one. `counters` (`received`, `replaced`, `drawn`,
   `images`, `depthUploads`, `colorUploads`, `cloudGeometries`, `cloudUpdates`, `decodeErrors`,
   `reconnects`) is what the page tests read; `debug` holds the cloud's geometry and renderer for
   them.
@@ -84,6 +88,41 @@ The stage's floor and grid are not drawn in the cloud panel: the cloud is in the
 (x right, y down, z forward, drawn y up and looking down -z), which has no floor. The tokens and the
 redraw helper are the stage's.
 
+## The file source: `recorded(url)` (V5a)
+
+A recording the reader wrote (an MCAP file: [`libs/sensor/CONTRACT.md`](../../sensor/CONTRACT.md),
+"Recording and snapshots"), played into the same panels by the same code. `url` is any same-origin
+address of a server that answers **HTTP byte ranges** with `206` and `Content-Range` (`Range: bytes=-N`
+for the last N bytes included): the Workshop's `/api/v1/readers/{name}/recordings/{file}` and
+`outpost-sensor view`'s `/recordings/{file}` do. The source only sends `GET`s: the page writes
+nothing, and the server it reads from opens no file (it asks the reader, `record.read`).
+
+`libs/web/viewer/mcap.js` reads the **footer, the summary and the metadata** first, then **one chunk
+at a time** as the playhead or a seek needs it (four are kept), so a recording of a gigabyte is
+never held whole. A channel's schema in the file is the same protobuf `FileDescriptorSet` the live
+advertisement carries, so the same decoder and the same panels apply: nothing about a maker is
+read. **The chunks must be uncompressed**, as the recorder writes them (the browser has no zstd or
+lz4): a compressed chunk is refused, naming the compression, and the link says so. The viewer reads
+the recorder's files, not every MCAP file; Lichtblick reads any.
+
+- **The header** is the file's `outpost.recording` metadata: unit (maker, model, serial, firmware),
+  link, the first 12 characters of the calibration hash (the whole one in the tooltip), the
+  settings in force when it was made, the rate, and the note.
+- **The transport** is a Play and Pause button, a position slider over the duration (from the first
+  to the last message, from the summary) and the position read out. Playback is at the pace the
+  messages were logged; **latest wins** applies as live (a message the page is too slow for is
+  replaced by the next, and `counters.replaced` counts it). Opening shows the latest frame of each
+  channel within 250 ms of the start, paused. A **seek** shows the latest message of each channel
+  at or before the position (within 50 ms after it), looking back up to eight chunks, so a seek
+  into the middle shows the images, the calibration and the stats; playing from a seek sends the
+  messages after it, once. After the end, Play starts again from the start.
+- **`player`**: `play()`, `pause()`, `seek(ms)`, `position` and `duration` in ms, `playing`,
+  `metadata`, and `opened`, a promise. The link reads `recorded`, `playing`, `ended`, or the reason
+  the file could not be read.
+- **The draw rules are the live ones, unchanged:** one `putImageData` for each image drawn, one
+  cloud geometry updated in place, latest wins. The page test counts them on a replay.
+- **A region** (`stats.region`) is live only: a recording has no connection to the device.
+
 ## The channels it reads
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
@@ -92,7 +131,8 @@ the SDK's server accepts the first only (see `libs/sensor/CONTRACT.md`).
 
 ## Not covered
 
-A recorded source; compressed images and video; the OAK's and the D435f's real frames (the page
+A recording compressed with zstd or lz4 (refused, with the reason); a recording of a run in the
+Observatory's store (V5b); compressed images and video; the OAK's and the D435f's real frames (the page
 test runs on the fake device's 64 x 48 frames, so the timing of an 848 x 480 stream is not measured
 here); a theme other than dark and light; a phone's width; the point cloud's look (its pixels are
 checked to be drawn, not that they are right).

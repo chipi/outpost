@@ -1,6 +1,7 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages, standard library only.
 
     GET /api/v1/sensors  /sensors/{id}  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
+    GET /api/v1/readers/{name}/recordings/{file}                       a reader's recording, byte-ranged (the viewer's file source)
     POST /api/v1/units  /presets  /readers/{name}/rpc                                                JSON, see api.py
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -104,6 +105,9 @@ class Handler(BaseHTTPRequestHandler):
                 status, value = self._post(segs[2:], self._body())
                 return self._json(status, value)
             if segs[:2] == ["api", "v1"]:
+                if len(segs) == 6 and segs[2] == "readers" and segs[4] == "recordings":
+                    status, headers, body = self.server.workshop.recording(segs[3], segs[5], self.headers.get("Range"))
+                    return self._send(status, body, "application/octet-stream" if body else "text/plain", headers)
                 return self._json(200, self._api(segs[2:], {k: v[-1] for k, v in parse_qs(url.query).items()}))
             self._page(segs)
         except api.ApiError as e:

@@ -15,7 +15,7 @@ STAGES = ("listed", "modelled", "sensitivity", "live baseline", "fitted", "confi
 STATUS_BADGE = {"ok": "ok", "unsure": "warn", "broken": "error"}  # a unit's status as the shared status vocabulary (libs/web/status.js)
 DRIVER_GROUP = "outpost_sensor.drivers"
 OWN_DISTRIBUTION = "outpost-sensor"
-RECORDED_WHY = "nothing records a stream yet (the reader's recorder is step V5a)"
+RECORDED_WHY = "a reader records a unit's streams to its own recordings folder (listed on the unit's page), but a recording is not yet a session (V5b), so no kind counts as recorded"
 SIMULATED_WHY = "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
 
 
@@ -180,6 +180,23 @@ class Workshop:
             raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
         return {"jsonrpc": "2.0", "id": request.get("id"), **{k: v for k, v in reply.items() if k in ("result", "error")}}
 
+    def recording(self, name: str, file: str, range_header: str | None) -> tuple[int, dict, bytes]:
+        """(status, headers, body) of a reader's recording, or of the byte range asked for: the viewer's file source reads it by ranges. The
+        bytes come through the reader's `record.read`, so the Workshop never opens a reader's disk and a page can write nothing here."""
+        self._link(name)
+        try:
+            size, rng, body = seam.read_recording(self.readers[name], file, range_header)
+        except seam.RangeNotSatisfiable as e:
+            return 416, {"Content-Range": f"bytes */{e.size}"}, b""
+        except LookupError as e:
+            raise ApiError(404, "not_found", f"{file}: {e}") from None
+        except seam.SeamError as e:
+            raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
+        headers = {"Accept-Ranges": "bytes"}
+        if rng:
+            headers["Content-Range"] = f"bytes {rng[0]}-{rng[1]}/{size}"
+        return (206 if rng else 200), headers, body
+
     def _calibration_hash(self, name: str) -> str | None:
         try:
             return (seam.ask(self.readers[name], ("calibration.read",))["calibration.read"] or {}).get("sha256")
@@ -204,7 +221,8 @@ class Workshop:
                 ident = d.get("identity") or {}
                 if serial and ident.get("serial") == serial:
                     sha = self._calibration_hash(p["name"])
-                    return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"/api/v1/readers/{p['name']}/rpc", "device": d},
+                    return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"/api/v1/readers/{p['name']}/rpc",
+                                                       "recordings": f"/api/v1/readers/{p['name']}/recordings", "device": d},
                             "why": None, "stale": stale_check(record, ident, sha)}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
         if not serial:

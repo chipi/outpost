@@ -9,14 +9,20 @@ Not a unittest module: the sensor's own `unittest discover` finds nothing here. 
 
 import json
 import os
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 SENSOR = Path(__file__).resolve().parents[1]
 VENV_BIN = SENSOR / ".venv" / "bin"
 failures = []
+RANGES = []  # (method, Range header) of every request for a recording
 
 
 def check(name, cond, detail=""):
@@ -66,8 +72,9 @@ def main():
     from playwright.sync_api import sync_playwright
 
     procs = []
+    recordings = Path(tempfile.mkdtemp(prefix="viewer-recordings-", dir=os.environ.get("TMPDIR")))
     try:
-        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py")], ["browser face: ", "control seam: "])
+        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings)], ["browser face: ", "control seam: "])
         procs.append(reader)
         ws, control = seen["browser face: "], seen["control seam: "]
         view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws, "--control", control], ["viewer: "])
@@ -81,6 +88,7 @@ def main():
             browser = launch(p)
             try:
                 page_checks(browser, url, url_only)
+                replay_checks(browser, url, control, recordings)
             finally:
                 browser.close()
     finally:
@@ -91,6 +99,7 @@ def main():
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        shutil.rmtree(recordings, ignore_errors=True)
 
 
 def open_page(browser, url, scheme="dark"):
@@ -104,6 +113,7 @@ def open_page(browser, url, scheme="dark"):
     page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
     rpcs = []
     page.on("request", lambda r: r.url.endswith("/rpc") and rpcs.append(r.post_data))
+    page.on("request", lambda r: "/recordings/" in r.url and RANGES.append((r.method, r.headers.get("range"))))
     page.goto(url)
     return ctx, page, problems, rpcs
 
@@ -247,6 +257,122 @@ def page_checks(browser, url, url_only):
     check("view only: the stats still come from the source", "Hz" in page.inner_text('.vw-stat[data-stream="depth"]'))
     check("view only: no page error", not problems, problems)
     ctx.close()
+
+
+class Seam:
+    """A line client of the reader's control seam: the page cannot record (its proxy never passes record.*), so the test does, as the Workshop would."""
+
+    def __init__(self, address):
+        host, port = address.rsplit(":", 1)
+        self.sock = socket.create_connection((host, int(port)), timeout=10)
+        self.file = self.sock.makefile("rwb")
+        self.n = 0
+
+    def call(self, method, **params):
+        self.n += 1
+        self.file.write(json.dumps({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}).encode() + b"\n")
+        self.file.flush()
+        reply = json.loads(self.file.readline())
+        assert "error" not in reply, reply
+        return reply["result"]
+
+    def close(self):
+        self.file.close()
+        self.sock.close()
+
+
+def replay_checks(browser, url, control, recordings):
+    """V5a: a recording made by the reader (3 s of the fake, decimated), checked with the `mcap` package (an independent reader), then replayed by
+    the viewer's file source through `outpost-sensor view`'s byte-ranged /recordings/: it draws, plays, seeks, ends, writes nothing, and obeys the draw rules."""
+    from mcap.reader import make_reader
+
+    seam = Seam(control)
+    seam.call("controller.acquire")
+    started = seam.call("record.start", streams=["depth", "color"], note="a wall at 1 m", decimate_hz=5)
+    time.sleep(3.2)
+    seam.call("record.stop")
+    seam.close()
+    (path,) = recordings.glob("cam-*.mcap")
+    with open(path, "rb") as f:
+        reader = make_reader(f)
+        summary = reader.get_summary()
+        topics = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
+        meta = {m.name: m.metadata for m in reader.iter_metadata()}
+        t0 = summary.statistics.message_start_time
+        span = (summary.statistics.message_end_time - t0) / 1e9
+        # opening shows the latest frame of each channel within 250 ms of the start; playing then sends every later message once
+        early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
+        total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
+    check("the file opens with the mcap package: depth, colour, calibration and stats channels", set(topics) == {"/cam/depth", "/cam/color", "/cam/calibration", "/cam/stats"}, topics)
+    check("decimated to about 5 a second: 3.2 s of 30 Hz frames is 16 a stream, not 96", all(12 <= topics[t] <= 20 for t in ("/cam/depth", "/cam/color")), topics)
+    check("the metadata carries the unit, the link, the calibration, the settings and the note",
+          meta["outpost.recording"]["unit.serial"] == "FAKE0001" and meta["outpost.recording"]["note"] == "a wall at 1 m" and len(meta["outpost.recording"]["calibration.sha256"]) == 64
+          and "fake.noise_mm" in meta["outpost.recording"]["settings"] and meta["outpost.recording.end"]["reason"] == "stopped", meta)
+
+    ctx, page, problems, rpcs = open_page(browser, f"{url}?recording={path.name}")  # the file route is the server's, over its control seam
+    page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
+    page.wait_for_selector('.vw-panel[data-topic="/cam/color"] canvas', timeout=30000)
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    page.wait_for_function("window.viewer.counters.cloudUpdates > 0", timeout=30000)
+    check("a recorded source: both images drawn at once from the first frames, the link says recorded", page.inner_text(".vw-link") == "recorded", page.inner_text(".vw-link"))
+    duration = page.evaluate("window.viewer.player.duration")
+    check("the duration is the file's own, from its summary", abs(duration / 1000 - span) < 0.01, (duration, span))
+    header = page.inner_text(".vw-device")
+    check("the header is the recording's: unit, firmware, link, calibration hash, settings and the note",
+          all(s in header for s in ("Fake FakeCam", "serial FAKE0001", "firmware 1.0.0", "link USB 3.2", "calibration ", "fake.noise_mm", "note: a wall at 1 m", "5.0 Hz")), header)
+    check("the transport: a play button and a position slider ending at the duration", page.inner_text('[data-action="play"]') == "Play"
+          and int(page.get_attribute(".vw-position", "max")) == int(-(-duration // 1)), page.get_attribute(".vw-position", "max"))
+    check("no region form and no control request in a recording", page.locator(".vw-region-form").count() == 0 and rpcs == [])
+
+    # ---- play to the end: every message of the file is received, once
+    page.click('[data-action="play"]')
+    page.wait_for_function("window.viewer.player.playing", timeout=5000)
+    check("playing: the button says Pause and the link says playing", page.inner_text('[data-action="play"]') == "Pause" and page.inner_text(".vw-link") == "playing")
+    page.wait_for_function("window.viewer.player.position > 800", timeout=10000)
+    check("the position moves at the pace of the recording", 0 < page.evaluate("window.viewer.player.position") < duration)
+    page.wait_for_function("!window.viewer.player.playing && window.viewer.player.position >= window.viewer.player.duration - 1", timeout=20000)
+    page.wait_for_function("document.querySelector('.vw-link').textContent === 'ended'")
+    c = page.evaluate("({ ...window.viewer.counters })")
+    check("played to the end, every message after the first 250 ms arrived once, and the opening gave the latest of each channel (latest wins may replace a drawn one, never drop a received one)",
+          c["received"] == total, (c["received"], total))
+    check("images were drawn from both streams and nothing failed to decode", c["images"] >= 10 and c["decodeErrors"] == 0, c)
+    check("the position slider is at the end and the readout says so", int(page.input_value(".vw-position")) >= int(duration) - 1 and f"{duration / 1000:.1f} / {duration / 1000:.1f} s" in page.inner_text(".vw-time"), page.inner_text(".vw-time"))
+    calls = page.evaluate("({ ...window.__calls })")
+    check("the draw rules hold on a recording: one upload per image drawn, no fillRect", calls["putImageData"] == c["depthUploads"] + c["colorUploads"] and calls["fillRect"] == 0, (calls, c))
+    check("the cloud's geometry was made once", c["cloudGeometries"] == 1, c)
+
+    # ---- seek: the slider shows the frames at that position, paused
+    before = page.evaluate("({ ...window.viewer.counters })")
+    page.evaluate("(v) => { const s = document.querySelector('.vw-position'); s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }", int(duration / 2))
+    page.wait_for_function("(b) => window.viewer.counters.received > b && Math.abs(window.viewer.player.position - %d) < 2" % int(duration / 2), arg=before["received"], timeout=10000)
+    page.wait_for_function("(b) => window.viewer.counters.images > b", arg=before["images"], timeout=10000)
+    check("a seek to the middle shows the frames there and the transport stays paused", not page.evaluate("window.viewer.player.playing") and page.inner_text(".vw-link") == "recorded")
+    page.evaluate("window.viewer.player.seek(0)")
+    page.wait_for_function("window.viewer.player.position < 1")
+    page.click('[data-action="play"]')
+    page.wait_for_function("window.viewer.player.position > 400", timeout=10000)
+    page.click('[data-action="play"]')
+    check("pause stops the playhead", not page.evaluate("window.viewer.player.playing") and page.inner_text('[data-action="play"]') == "Play")
+    held = page.evaluate("window.viewer.player.position")
+    time.sleep(0.5)
+    check("and it stays where it was", page.evaluate("window.viewer.player.position") == held)
+    check("a replay has no console error, failed or 4xx request", not problems, problems)
+    check("the page asked the server for byte ranges with GET only: the footer first, then pieces",
+          RANGES and all(m == "GET" and r and r.startswith("bytes=") for m, r in RANGES) and RANGES[0][1] == "bytes=-37", RANGES[:3])
+    ctx.close()
+
+    # ---- the file route is read only and by name only; the page with a control address passes no record method
+    base = url.rstrip("/")
+    names = [p.name for p in recordings.glob("*")]
+    for method, path_, code in (("GET", "/recordings/nope.mcap", 404), ("GET", "/recordings/..%2Fx.mcap", 404), ("POST", f"/recordings/{path.name}", 404)):
+        req = urllib.request.Request(base + path_, method=method, data=b"{}" if method == "POST" else None)
+        try:
+            got = urllib.request.urlopen(req).status
+        except urllib.error.HTTPError as e:
+            got = e.code
+        check(f"{method} {path_} is {code}", got == code, got)
+    check("nothing was written to the recordings folder by the page or the server", [p.name for p in recordings.glob("*")] == names == [path.name], names)
+    check("record.start was answered by the reader, not the page", started["recording"] is True)
 
 
 if __name__ == "__main__":

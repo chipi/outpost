@@ -92,7 +92,8 @@ def main():
         units["GHOST-1"] = {**units["OAK-1"], "sensor": "removed-model", "serial": "G1"}
         (scratch / "units.json").write_text(json.dumps(units))
 
-        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py")], ["browser face: ", "control seam: "])
+        (scratch / "recordings").mkdir()
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings")], ["browser face: ", "control seam: "])
         procs.append(reader)
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
@@ -268,6 +269,96 @@ def control_ok(page, s):
     return page.is_checked(row + " input[role=switch]") == s["value"]
 
 
+def record_checks(page, base, recordings, state):
+    """V5a on the unit page (the dark pass, the live view running, noise 8 mm applied): Record with a rate and a note, the status while it runs,
+    Stop, the file the reader wrote read with the `mcap` package, Snapshot, the list from the reader, a replay in the viewer's file source
+    beside the live view, and that the page and the Workshop wrote nothing (the reader's folder holds only what the reader wrote)."""
+    from mcap.reader import make_reader
+
+    posts, ranges = [], []
+    page.on("request", lambda r: r.method == "POST" and posts.append((r.url.replace(base, ""), r.post_data)))
+    page.on("request", lambda r: "/recordings/" in r.url and ranges.append((r.method, r.headers.get("range"), r.url)))
+    state_before = sorted(p.name for p in state.rglob("*") if p.is_file())
+
+    check("Recordings starts empty and says where the reader writes", "No recordings in" in page.inner_text("#recordings") and str(recordings) in page.inner_text("#recordings"), page.inner_text("#recordings"))
+    check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
+          and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))
+    page.select_option("#rec-rate", "2")
+    page.fill("#rec-note", "page test, 2 a second")
+    page.click("#rec-start")
+    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+    check("while recording: Record and the choices are off, Stop is on", page.is_disabled("#rec-start") and page.is_disabled("#rec-rate") and page.is_enabled("#rec-stop"))
+    page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
+    running = page.inner_text("#rec-status")
+    check("the status shows the elapsed time against the cap, the rate and the frames of each stream", "of at most 300 s" in running and "2 a second" in running and "depth" in running and "color" in running, running)
+    page.wait_for_function("(document.querySelector('#rec-status').textContent.match(/depth ([0-9]+)/) || [0, 0])[1] >= 6", timeout=15000)
+    page.click("#rec-stop")
+    page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+    page.wait_for_selector("#recordings [data-recording]", timeout=15000)
+    files = sorted(recordings.glob("*.mcap"))
+    check("the reader wrote one file in its recordings folder, named for the sensor and the UTC time", len(files) == 1 and files[0].name.startswith("cam-") and files[0].name.endswith("Z.mcap"), [f.name for f in files])
+    name = files[0].name
+    with open(files[0], "rb") as f:
+        reader = make_reader(f)
+        summary = reader.get_summary()
+        meta = {m.name: m.metadata for m in reader.iter_metadata()}
+        counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
+    head = meta["outpost.recording"]
+    check("the file opens with the mcap package, with the channels the viewer showed", set(counts) == {"/cam/depth", "/cam/color", "/cam/stats", "/cam/calibration"}, counts)
+    check("the page's rate and note reached the file's metadata, with the unit and the settings in force (noise 8 mm)", head["decimate_hz"] == "2.0" and head["note"] == "page test, 2 a second"
+          and head["unit.serial"] == "FAKE0001" and json.loads(head["settings"])["fake.noise_mm"] == 8.0, head)
+    row = page.inner_text(f"#recordings tr:has([data-recording='{name}'])")
+    check("the list is the reader's: name, kind, length, streams, size and the note", all(s in row for s in (name, "record", " s", "depth, color", " MB", "page test, 2 a second")), row)
+
+    page.click("#snapshot")
+    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Snapshot cam-')", timeout=15000)
+    page.wait_for_function("document.querySelectorAll('#recordings [data-recording]').length === 2", timeout=15000)
+    snap = [f for f in recordings.glob("*.mcap") if f.name != name]
+    with open(snap[0], "rb") as f:
+        m2 = {m.name: m.metadata for m in make_reader(f).iter_metadata()}
+    check("Snapshot wrote a second file of one message a channel with the same header", len(snap) == 1 and m2["outpost.recording"]["kind"] == "snapshot" and m2["outpost.recording"]["unit.serial"] == "FAKE0001")
+
+    # ---- replay beside the live view
+    live_before = page.evaluate("window.viewer.counters.depthUploads")
+    page.click(f"[data-replay='{name}']")
+    page.wait_for_function("window.replay && window.replay.player && window.replay.player.duration > 0", timeout=30000)
+    page.wait_for_function("window.replay.counters.depthUploads > 0 && window.replay.counters.colorUploads > 0", timeout=30000)
+    check("the replay is a second viewer beside the live one: a depth and a colour panel, its header from the file, the transport",
+          page.locator("#replay .vw-panel[data-topic='/cam/depth'] canvas").count() == 1 and page.locator("#replay .vw-panel[data-topic='/cam/color'] canvas").count() == 1
+          and "note: page test, 2 a second" in page.inner_text("#replay .vw-device") and page.locator("#replay .vw-position").count() == 1)
+    page.click("#replay [data-action=play]")
+    page.wait_for_function("window.replay.player.position > 600", timeout=15000)
+    page.click("#replay [data-action=play]")
+    page.evaluate("window.replay.player.seek(window.replay.player.duration / 2)")
+    page.wait_for_function("Math.abs(window.replay.player.position - window.replay.player.duration / 2) < 2", timeout=15000)
+    page.wait_for_function("(b) => window.viewer.counters.depthUploads > b", arg=live_before, timeout=15000)
+    c = page.evaluate("({ ...window.replay.counters })")
+    check("the replay plays and seeks, decodes everything it was given, and the live view kept drawing", c["decodeErrors"] == 0 and c["images"] >= 3 and page.evaluate("window.viewer.counters.depthUploads") > live_before, c)
+    check("the replay asked the Workshop for byte ranges with GET only, the footer first, and for no other file",
+          ranges and all(m == "GET" and r and r.startswith("bytes=") and u.endswith(f"/api/v1/readers/fake/recordings/{name}") for m, r, u in ranges) and ranges[0][1] == "bytes=-37", ranges[:3])
+    page.click("#replay-close")
+    check("closing the replay removes it and leaves the live viewer", page.locator("#replay .vw-panel").count() == 0 and page.locator("#viewer .vw-panel").count() >= 2)
+
+    methods = sorted({json.loads(d)["method"] for u, d in posts if u.endswith("/readers/fake/rpc")})
+    check("the page's only requests that change anything are control calls to the reader through the Workshop", all(u.endswith("/readers/fake/rpc") or u.endswith("/presets") for u, _ in posts)
+          and {"record.start", "record.stop", "snapshot"} <= set(methods), methods)
+    check("the Workshop and the page wrote nothing: the state folder is as it was, the recordings folder holds the reader's two files",
+          sorted(p.name for p in state.rglob("*") if p.is_file()) == state_before and len(list(recordings.iterdir())) == 2, state_before)
+
+    # ---- the reader refuses and the page says why
+    page.click("#rec-start")
+    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+    page.click("#rec-stop")
+    page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+    check("a second recording with the defaults is accepted and stopped (the rate is again 5 a second)", len(list(recordings.glob("*.mcap"))) == 3)
+    recordings.rename(recordings.parent / "recordings-away")
+    page.click("#rec-start")
+    page.wait_for_function("document.querySelector('#rec-status').classList.contains('error')", timeout=15000)
+    why = page.inner_text("#rec-status")
+    check("with the folder gone, Record is refused with the reader's reason and nothing is created", "does not exist" in why and not recordings.exists(), why)
+    (recordings.parent / "recordings-away").rename(recordings)
+
+
 def desk_checks(browser, base, scratch):
     """V4b: a fake reader (serial FAKE0001) and a catalog page that matches it. Discover offers it as a new unit, accepting it adds it to the
     inventory, its page draws the live view and the controls the reader declares, applying a setting changes the depth the viewer's stats show,
@@ -378,6 +469,8 @@ def desk_checks(browser, base, scratch):
         page.click("[data-preset] button")
         page.wait_for_function("document.querySelector(\"[data-setting='fake.noise_mm'] input\").value === '8'", timeout=15000)
         check("a saved preset is applied again from the list", float(page.input_value("[data-setting='fake.noise_mm'] input")) == 8.0 and page.input_value("[data-setting='fake.preset'] select") == "high_density")
+
+        record_checks(page, base, scratch / "recordings", state)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live
         units = json.loads(units_path.read_text())
