@@ -100,6 +100,37 @@ PLACE_WORST_S = STAND_TRIES * RESTART_S + GATE_S      # the host service's worst
 GRACE_S = 10.0           # how long a program has to leave after SIGTERM before it is killed
 
 
+_OWN: dict = {}          # pid -> Popen of every program this process started and has not yet waited for
+
+
+def own(proc):
+    """Keep a program this process started so it can be waited for: `_gone` counts a zombie as gone (its sockets are closed), but only the parent's
+    wait() removes it. Every start reaps the programs that left before it. A program an earlier service started, adopted after a restart, is not
+    ours: its parent is gone and init (or the systemd subreaper) reaps it, so nothing here waits for it."""
+    reap()
+    _OWN[proc.pid] = proc
+    return proc
+
+
+def reap() -> None:
+    """poll() every owned program that has exited, dropping it from the table and so removing its zombie."""
+    for pid, proc in list(_OWN.items()):
+        if proc.poll() is not None:
+            _OWN.pop(pid, None)
+
+
+def _wait_own(pid: int) -> None:
+    """A program that is gone (a zombie counts) is waited for if it is ours, then every other that has left is reaped."""
+    proc = _OWN.get(pid)
+    if proc is not None:
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            return
+        _OWN.pop(pid, None)
+    reap()
+
+
 def _state(stat_file: Path) -> str | None:
     try:
         return stat_file.read_text().rpartition(")")[2].split()[0]
@@ -144,6 +175,7 @@ def terminate(pid_file: Path, name: str, grace_s: float | None = None) -> bool:
         if not _gone(pid):
             return False
     pid_file.unlink(missing_ok=True)
+    _wait_own(pid)
     return True
 
 
@@ -181,10 +213,10 @@ def reset(host: Host, scene: str = DEFAULT_SCENE, operators_own: bool = False) -
     # A stopped mapd leaves its socket file behind; an old file must not pass for a listening mapd.
     sockets["map"].unlink(missing_ok=True)
     log = open(st / "mapd.log", "w")
-    proc = subprocess.Popen([str(host.microduck / "target" / "debug" / "mapd"), "--config", str(cfg),
+    proc = own(subprocess.Popen([str(host.microduck / "target" / "debug" / "mapd"), "--config", str(cfg),
                              "--robot-socket", str(sockets["robot"]), "--tof-socket", str(sockets["depth"]),
                              "--socket", str(sockets["map"]), "--map", str(st / f"{robot}-map.json")],
-                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
     (st / "mapd.pid").write_text(str(proc.pid))
     for _ in range(50):
         probe = socket.socket(socket.AF_UNIX)

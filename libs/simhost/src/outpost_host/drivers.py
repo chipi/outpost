@@ -27,7 +27,7 @@ from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host import lock, mujoco
 from outpost_host.service import REFEREE_PROGRAM, TOKEN_ENV, Job, Refused, Running
-from outpost_host.simulator import STAND_TRIES, command_of, terminate
+from outpost_host.simulator import STAND_TRIES, command_of, own, terminate
 
 REPO = Path(__file__).resolve().parents[4]
 DUCK_SIM_ROBOT = "duck-a"       # duck-sim's own name for its one simulated duck: the prefix of its sockets
@@ -52,8 +52,8 @@ def start_daemon(argv: list, state: Path, name: str, env: dict | None = None, pr
     """A program in its own session, logging to `<state>/<name>.log`, its pid in `<state>/<name>.pid`; the lock claim is not passed on."""
     stop_daemon(state, name, program=program)
     state.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.Popen(argv, stdout=open(state / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
-                            env={**lock.child_env(), **(env or {})})
+    proc = own(subprocess.Popen(argv, stdout=open(state / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
+                                env={**lock.child_env(), **(env or {})}))
     (state / f"{name}.pid").write_text(str(proc.pid))
     return proc
 

@@ -24,7 +24,7 @@ from pathlib import Path
 from outpost_host import lock
 from outpost_host.contactsource import Source
 from outpost_host.host import HostError, MujocoHost, parse_mujoco
-from outpost_host.simulator import command_of, terminate
+from outpost_host.simulator import command_of, own, terminate
 
 # Per gate program (amendment 2): each keeps the wait and the tolerance it had.
 SETTLE_S = {"nxt-web": 15.0,        # the world is built before the gate listens; nxt-web's start is quick
@@ -254,7 +254,7 @@ def _start_connector(host: MujocoHost, cmd: list) -> None:
     """outpost-connect started after the gate, returned when both its sockets answer and `robot.state` has the gate's first state; a failure
     stops this kind's processes."""
     log = open(host.state / "outpost-connect.log", "w")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env())
+    proc = own(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env()))
     (host.state / "outpost-connect.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[host.gate_program]
     while time.monotonic() < deadline:
@@ -321,7 +321,7 @@ def reset(host: MujocoHost, scene=None) -> None:
     name = host.gate_program
     log = open(host.state / f"{name}.log", "w")
     env = {**lock.child_env(), **({TOKEN_ENV: host.truth_token} if host.truth_token else {})}       # the token is the truth server's, by environment: never an argument
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+    proc = own(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env))
     (host.state / f"{name}.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[name]
     while time.monotonic() < deadline:
