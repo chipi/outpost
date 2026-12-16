@@ -22,12 +22,12 @@ SPEC = re.compile(r"""(?:^|[\s;(])(?:import\s+(?:[^'"]*?\s+from\s+)?|import\(\s*
 
 
 def refused(spec: str, src: Path) -> str:
-    if spec == "three" or spec.startswith("three/addons/") or spec.startswith(("/npm/protobufjs@", "/npm/@mcap/core@")):
+    if spec == "three" or spec.startswith("three/addons/") or spec.startswith(("/npm/protobufjs@", "/npm/@mcap/core@", "/npm/@foxglove/ws-protocol@")):
         return ""
     if spec.startswith("."):
         target = (src.parent / spec).resolve()
         return "" if WEB.resolve() in target.parents else f"resolves to {target}"
-    return "not relative, not three, not the vendored decoder or MCAP reader"
+    return "not relative, not three, not the vendored decoder, MCAP reader or Foxglove client"
 
 
 files = sorted(VIEWER.glob("*.js"))

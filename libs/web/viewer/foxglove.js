@@ -1,12 +1,17 @@
-// A minimal client of the Foxglove WebSocket protocol (ADR-0042 decision 4): the server's advertise, subscribe, and the binary message frames.
-// It decodes nothing: a message reaches `onMessage` as the channel it came from, the payload bytes (a view into the frame, not a copy) and the log
-// time in ns (a BigInt). Reconnects with a doubling backoff and subscribes again to what it is asked for.
+// The Foxglove WebSocket protocol through Foxglove's own client (@foxglove/ws-protocol, vendored under /npm/; ADR-0042 decision 4). This file adds
+// only what the viewer needs around it: the subprotocol the reader's server accepts, a doubling reconnect (the client has none), and subscribing to
+// what the caller wants. It decodes nothing: a message reaches `onMessage` as its channel, the payload bytes (a view into the frame, not a copy) and
+// the log time in ns (a BigInt).
 //
 // The Foxglove SDK's server (foxglove-sdk 0.33.0, the reader's) accepts only the subprotocol `foxglove.sdk.v1`; a server that speaks the standard
-// name takes the second. The frames are the same.
+// name takes the second. The client checks no subprotocol, so the socket is opened here with both.
+// loaded at the first connect, as mcap.js and proto.js load theirs: a page that only imports this module need not map "/npm/" (the Observatory
+// imports every libs/web module and serves no /npm/); a failed load is dropped, so the next attempt fetches it again
+let lib = null;
+const loadLib = () => (lib ??= import('/npm/@foxglove/ws-protocol@0.8.0/+esm').catch((e) => { lib = null; throw e; }));
+
 export const SUBPROTOCOLS = ['foxglove.sdk.v1', 'foxglove.websocket.v1'];
 
-const OP_MESSAGE = 1;
 const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
 
 // connect(url, { onChannels(channels), onMessage(channel, payload, logNs), onState(state, detail), subscribe(channel) => bool, token, WebSocketImpl })
@@ -15,61 +20,53 @@ const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
 export function connect(url, opts = {}) {
   const { onChannels = () => {}, onMessage = () => {}, onState = () => {}, subscribe = () => true, token, WebSocketImpl = WebSocket } = opts;
   const target = token ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : url;
-  let ws = null, timer = null, closed = false, attempts = 0;
+  let client = null, ws = null, timer = null, closed = false, attempts = 0;
   let channels = new Map();   // channel id -> channel
   let subs = new Map();       // subscription id -> channel
-  let nextSub = 1;
 
-  function open() {
+  function retry() {
+    onState('closed', { retryMs: BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)] });
+    timer = setTimeout(open, BACKOFF_MS[Math.min(attempts++, BACKOFF_MS.length - 1)]);
+  }
+
+  async function open() {
     if (closed) return;
     onState('connecting', { attempt: attempts });
+    let FoxgloveClient;
+    try { ({ FoxgloveClient } = await loadLib()); } catch (e) { if (!closed) retry(); return; }
+    if (closed) return;
     ws = new WebSocketImpl(target, SUBPROTOCOLS);
-    ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { attempts = 0; onState('open', { protocol: ws.protocol }); };
-    ws.onmessage = (ev) => (typeof ev.data === 'string' ? text(ev.data) : binary(ev.data));
-    ws.onclose = () => {
-      channels = new Map();
-      subs = new Map();
-      ws = null;
-      if (closed) return;
-      onState('closed', { retryMs: BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)] });
-      timer = setTimeout(open, BACKOFF_MS[Math.min(attempts++, BACKOFF_MS.length - 1)]);
-    };
-    ws.onerror = () => {};  // onclose follows and does the work
-  }
-
-  function text(data) {
-    let msg;
-    try { msg = JSON.parse(data); } catch { return; }
-    if (msg.op === 'advertise') {
-      const want = [];
-      for (const c of msg.channels) {
+    client = new FoxgloveClient({ ws });
+    client.on('open', () => { attempts = 0; onState('open', { protocol: ws.protocol }); });
+    client.on('advertise', (list) => {
+      for (const c of list) {
         channels.set(c.id, c);
-        if (subscribe(c)) want.push(c);
-      }
-      if (want.length) {
-        const list = want.map((c) => { const id = nextSub++; subs.set(id, c); return { id, channelId: c.id }; });
-        ws.send(JSON.stringify({ op: 'subscribe', subscriptions: list }));
+        if (subscribe(c)) subs.set(client.subscribe(c.id), c);
       }
       onChannels([...channels.values()]);
-    } else if (msg.op === 'unadvertise') {
-      for (const id of msg.channelIds) channels.delete(id);
+    });
+    client.on('unadvertise', (ids) => {
+      for (const id of ids) channels.delete(id);
       for (const [sid, c] of subs) if (!channels.has(c.id)) subs.delete(sid);
       onChannels([...channels.values()]);
-    }
-  }
-
-  function binary(buf) {
-    const view = new DataView(buf);
-    if (view.getUint8(0) !== OP_MESSAGE) return;
-    const channel = subs.get(view.getUint32(1, true));
-    if (!channel) return;
-    onMessage(channel, new Uint8Array(buf, 13), view.getBigUint64(5, true));
+    });
+    client.on('message', ({ subscriptionId, timestamp, data }) => {
+      const channel = subs.get(subscriptionId);
+      if (channel) onMessage(channel, new Uint8Array(data.buffer, data.byteOffset, data.byteLength), timestamp);
+    });
+    client.on('error', () => {});  // close follows and does the work
+    client.on('close', () => {
+      channels = new Map();
+      subs = new Map();
+      client = ws = null;
+      if (closed) return;
+      retry();
+    });
   }
 
   open();
   return {
-    close() { closed = true; clearTimeout(timer); if (ws) ws.close(); },
+    close() { closed = true; clearTimeout(timer); if (client) client.close(); },
     get channels() { return [...channels.values()]; },
     get attempts() { return attempts; },
   };

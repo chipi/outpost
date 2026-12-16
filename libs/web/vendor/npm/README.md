@@ -1,4 +1,4 @@
-# libs/web/vendor/npm: protobufjs and @mcap/core, for the viewer's page
+# libs/web/vendor/npm: protobufjs, @mcap/core and @foxglove/ws-protocol, for the viewer's page
 
 Vendored for ADR-0042 decision 10 (a protobuf decoder for the page, no build step, no npm at run
 time; approved by the operator, 2026-12-16). The page decodes the Foxglove channels with the schema
@@ -57,6 +57,30 @@ fetched from `https://cdn.jsdelivr.net/npm/<package>/LICENSE` (`LICENSE.md` for 
 `LICENSE-mcap-core.txt` (@mcap/core, MIT, Copyright (c) Foxglove Technologies Inc),
 `LICENSE-foxglove-crc.txt` (@foxglove/crc, MIT) and `LICENSE-heap-js.txt` (heap-js, BSD-3-Clause,
 Copyright (c) 2017, Ignacio Lago).
+
+## @foxglove/ws-protocol, for the viewer's live source (B13)
+
+Vendored for the viewer's live source (`libs/web/viewer/foxglove.js`): Foxglove's own WebSocket
+client, in place of a client written by hand (review finding B13, approved by the operator,
+2026-12-16). Fetched from jsDelivr on 2026-12-16, **unmodified**, at the same path segments, so the
+bundles' own absolute imports (`/npm/debug@4.4.0/+esm`) load without rewriting; a second fetch the
+same day gave the same bytes. `@foxglove/ws-protocol` 0.8.0 imports `debug` and `eventemitter3`;
+`debug` imports `ms`; `tslib` is inside the client's bundle.
+
+| File | Source URL | sha256 |
+| --- | --- | --- |
+| `@foxglove/ws-protocol@0.8.0/+esm` | <https://cdn.jsdelivr.net/npm/@foxglove/ws-protocol@0.8.0/+esm> | `af40ac613638e9c3761543991b76a4446041957af957d2b4224bddc924d25e94` |
+| `eventemitter3@5.0.1/+esm` | <https://cdn.jsdelivr.net/npm/eventemitter3@5.0.1/+esm> | `4eff19822df4e686cda03ed8d4f13efc1e210a05fd1c04b0dbb5602fa3b016b7` |
+| `debug@4.4.0/+esm` | <https://cdn.jsdelivr.net/npm/debug@4.4.0/+esm> | `b0199800a7a420b69efe9718150907a0839545fca64e597aed50e42ac82a61d7` |
+| `ms@2.1.3/+esm` | <https://cdn.jsdelivr.net/npm/ms@2.1.3/+esm> | `67ce155fd3f7c28d215913fb964ac1e8303406e44d21d8d54346f2ba5a31e45b` |
+
+Licences, all MIT, kept here: `LICENSE-foxglove-ws-protocol.txt` (Copyright (c) Foxglove
+Technologies Inc, sha256 `da11235665c17d4c1634072dae92b8ba1b38d6fdde2ccf19a6bbede33253f58d`),
+`LICENSE-eventemitter3.txt` (Copyright (c) 2014 Arnout Kazemier, sha256
+`3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf`), `LICENSE-debug.txt` (Copyright
+(c) 2014-2017 TJ Holowaychuk, sha256
+`3a61c6c96caf5c1d9b623fb9b04c822b783dfcb78aa7e49c76a3f643e6ed7f95`) and `LICENSE-ms.txt` (Copyright
+(c) 2020 Vercel, Inc., sha256 `1662fae9b5314d11cf51284e2dcd1f006a354f7343f08712a730fcff9a359801`).
 
 ## Licence
 

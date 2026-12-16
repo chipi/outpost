@@ -179,8 +179,10 @@ viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
 `/<name>/stats`, and for a camera that runs a model `/<name>/detections` and
-`/<name>/annotations`. The client offers the subprotocols `foxglove.sdk.v1` and
-`foxglove.websocket.v1`; the SDK's server accepts the first only (see `libs/sensor/CONTRACT.md`).
+`/<name>/annotations`. The client is Foxglove's own (`@foxglove/ws-protocol` 0.8.0, vendored in
+`libs/web/vendor/npm`); `foxglove.js` opens its socket with the subprotocols `foxglove.sdk.v1` and
+`foxglove.websocket.v1` (the SDK's server accepts the first only, see `libs/sensor/CONTRACT.md`;
+the client checks none) and adds the reconnect, which the client does not have.
 
 ## Not covered
 
