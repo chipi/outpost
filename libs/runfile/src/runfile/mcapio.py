@@ -377,12 +377,12 @@ class Follower:
             yield from self._iter_live(live)
 
     def _iter_live(self, live: Path):
-        st = live.stat()
-        if self.ino is not None and (st.st_ino != self.ino or st.st_size < self.offset):
-            self._start_over()
-        self.ino = st.st_ino
         block = BLOCK
         with open(live, "rb") as fh:
+            st = os.fstat(fh.fileno())      # the identity of the file read, not of a path that a replace may have moved since a stat
+            if self.ino is not None and (st.st_ino != self.ino or st.st_size < self.offset):
+                self._start_over()
+            self.ino = st.st_ino
             while True:
                 fh.seek(self.offset)
                 buf = fh.read(block)

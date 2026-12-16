@@ -186,7 +186,36 @@ with tempfile.TemporaryDirectory() as tmp:
           ld2.data.run["ticks"] == 6 and ld2.data.run["t0"] == 7.0 and ld2.data.run["rewritten"] == 1,
           {k: ld2.data.run[k] for k in ("ticks", "t0", "rewritten")})
 
-    # ---- a replaced broken file is read again ---------------------------------------------------------------------
+    # ---- a replace between the follower's stat and its open is counted once ---------------------------------------------
+    # The file's identity is taken from the handle that is read, not from a stat made before the open: a replace in
+    # between made the follower start over on the new file under the old inode, and again at the next poll (CI 49756464045).
+    old = make_run(data, "duck/empty-floor/cut3", HEAD + [tick(1.0, 0.0), tick(1.1, 0.1)], close=False)
+    old.flush()
+    fol = mcapio.Follower(data / "runs/duck/empty-floor/cut3")
+    fol.poll()
+    rec5 = make_run(other2, "duck/empty-floor/cut3", HEAD + [tick(7.0, 0.7)], close=False)
+    for i in range(1, 6):
+        rec5.add(*tick(7.0 + i * 0.1, 0.7))
+    rec5.flush()
+    live3 = data / "runs/duck/empty-floor/cut3/run.live.mcap"
+    repl3 = Path(tmp) / "repl3.mcap"
+    shutil.copy(other2 / "runs/duck/empty-floor/cut3/run.live.mcap", repl3)
+    real_open = open
+
+    def open_after_replace(*a, **kw):
+        os.replace(repl3, live3)                           # the replace lands between the stat and the open
+        return real_open(*a, **kw)
+
+    mcapio.open = open_after_replace
+    try:
+        fol.poll()
+    finally:
+        del mcapio.open
+    fol.poll()
+    check("a file replaced between the follower's stat and its open is a single rewrite",
+          fol.rewrites == 1, fol.rewrites)
+
+    # ---- a replaced broken file is read again---------------------------------------------------------------------
     shutil.copy(data / "runs/duck/empty-floor/fine/run.mcap", Path(tmp) / "good.mcap")
     make_run(other, "duck/empty-floor/junk", HEAD + [tick(1.0, 0.0), (2.0, "end", {"verdict": "ended"})])
     os.replace(other / "runs/duck/empty-floor/junk/run.mcap", junk / "run.mcap")
