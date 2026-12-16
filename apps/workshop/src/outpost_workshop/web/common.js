@@ -10,11 +10,19 @@ export async function api(path) {
   return body;
 }
 
+// the Workshop's few writes (a unit, a preset): a POST of JSON, answered as the API answers
+export async function post(path, body) {
+  const r = await fetch('/api/v1' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await r.json();
+  if (!r.ok) throw new Error(`${out.error.code}: ${out.error.message}`);
+  return out;
+}
+
 // h('a', {href}, 'text', node...): text only, never markup, so a page's or a unit's own words cannot inject any
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : v);
-  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
+  for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
   return e;
 }
 
@@ -27,7 +35,7 @@ export const link = (text, href, external = false) => h('a', { href, ...(externa
 export const unitHref = (label) => '/units/' + encodeURIComponent(label);
 export const sensorHref = (id) => '/sensors/' + encodeURIComponent(id);
 
-const NAV = [['Inventory', '/'], ['Sensors', '/sensors'], ['Drivers', '/drivers']];
+const NAV = [['Inventory', '/'], ['Sensors', '/sensors'], ['Discover', '/discover'], ['Drivers', '/drivers']];
 
 export function shell(current) {
   const theme = h('button', { class: 'ui-btn', type: 'button', 'aria-label': 'Switch between light and dark' });

@@ -90,6 +90,7 @@ class ControlServer:
             with self._lock:
                 self._sockets.discard(handler.connection)
                 if self._controller == session.id:
+                    self.reader.revert_settings()  # under the lock: nobody can acquire and apply before the old values are back
                     self._controller = None
             self.reader.clear_region(session.id)
 
@@ -145,9 +146,9 @@ class ControlServer:
         if method == "device.link":
             return r.link.to_dict()
         if method == "device.capabilities":
-            return r.capabilities
+            return r.current_capabilities()
         if method == "device.settings":
-            return [s.to_dict() for s in r.settings]
+            return [s.to_dict() for s in r.current_settings()]
         if method == "calibration.read":
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
         if method == "streams.list":
@@ -167,6 +168,7 @@ class ControlServer:
         if method == "controller.release":
             with self._lock:
                 if self._controller == session.id:
+                    r.revert_settings()
                     self._controller = None
             return {"controller": False}
         if method in ("streams.start", "streams.stop", "settings.apply"):
@@ -181,6 +183,8 @@ class ControlServer:
                 if names is not None and not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
                     raise RpcError(-32602, "param 'names' must be a list of stream names")
                 return {"active": r.stop_streams(names)}
-            self._check_settings(_need(params, "settings", dict))
-            raise refusal("not_implemented", "settings.apply is not built yet: the arguments are valid")
+            wanted = _need(params, "settings", dict)
+            self._check_settings(wanted)
+            r.apply_settings(wanted)
+            return {"settings": [s.to_dict() for s in r.current_settings()]}
         raise RpcError(-32601, f"no method {method!r}")

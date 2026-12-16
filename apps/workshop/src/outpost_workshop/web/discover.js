@@ -1,0 +1,74 @@
+// Discover ("plug it in", RFC-0046 section 3.5): what every configured reader sees, against the inventory and the catalog (`GET /discover`).
+// Four offers: a unit the inventory knows (with its stale check), a new unit of a known model (a record filled from the device, to be given a
+// label and a place), a model the catalog lacks, and nothing seen. Accepting a new unit is one POST to /units: the Workshop writes the units
+// file and nothing else; no offer touches a robot profile or a sensor page.
+import { api, badge, fail, h, link, post, put, shell, unitHref } from './common.js';
+
+const main = shell('Discover');
+const who = (d) => `${d.identity.maker} ${d.identity.model}, serial ${d.identity.serial}`;
+
+function whereOf(kind, place, port) {
+  if (kind === 'robot') return { robot: place, port };
+  return { [kind]: place };
+}
+
+function newUnit(o) {
+  const label = h('input', { class: 'ui-input', id: 'new-label', required: true, placeholder: 'e.g. DESK-2' });
+  const kind = h('select', { class: 'ui-input', id: 'new-where-kind' }, ['desk', 'shelf', 'robot'].map((k) => h('option', { value: k }, k)));
+  const place = h('input', { class: 'ui-input', id: 'new-where', required: true, placeholder: 'the desk, the shelf, or the robot' });
+  const port = h('input', { class: 'ui-input', id: 'new-port', placeholder: 'port (a robot only)' });
+  const note = h('p', { class: 'muted', id: 'accept-status', role: 'status' });
+  const add = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'accept' }, 'Add to the inventory');
+  add.addEventListener('click', async () => {
+    try {
+      if (!label.value.trim() || !place.value.trim()) throw new Error('give the unit a label and say where it is');
+      if (kind.value === 'robot' && !port.value.trim()) throw new Error('a unit on a robot needs its port');
+      const where = whereOf(kind.value, place.value.trim(), port.value.trim());
+      const r = await post('/units', { label: label.value.trim(), unit: { ...o.draft, where } });
+      put(card, h('p', { id: 'accepted' }, badge('ok', 'added'), ' ', link(r.unit.label, unitHref(r.unit.label)), ' is in the inventory.'));
+    } catch (e) { note.textContent = e.message; note.classList.add('error'); }
+  });
+  const d = o.draft;
+  const card = h('section', { class: 'card', 'data-offer': 'new_unit' },
+    h('header', null, h('h2', null, 'A new unit'), badge('info', 'not in the inventory')),
+    h('p', null, `${who(o.device)}: a ${o.sensor.name} (reader ${o.reader}).`),
+    h('dl', { class: 'facts' }, [['Serial', d.serial], ['Firmware', d.firmware], ['Hardware revision', d.hardware_revision], ['Calibration sha256', d.factory_calibration && d.factory_calibration.sha256],
+      ['Notes', d.notes]].flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Notes' ? '' : 'mono' }, v || 'not read')])),
+    h('div', { class: 'toolbar' },
+      h('label', null, 'Label', label), h('label', null, 'Where', kind), h('label', null, 'Place', place), h('label', null, 'Port', port), add),
+    note);
+  return card;
+}
+
+function offer(o) {
+  if (o.offer === 'known_unit') {
+    const s = o.stale;
+    return h('section', { class: 'card', 'data-offer': 'known_unit' },
+      h('header', null, h('h2', null, link(o.unit, unitHref(o.unit))), s.stale ? badge('stale', 'stale') : badge('ok', 'matches its record')),
+      h('p', null, `${who(o.device)} (reader ${o.reader}) is in the inventory: nothing to add.`),
+      s.reasons.map((r) => h('p', { class: 'why' }, r)));
+  }
+  if (o.offer === 'new_unit') return newUnit(o);
+  if (o.offer === 'new_model') {
+    return h('section', { class: 'card', 'data-offer': 'new_model' },
+      h('header', null, h('h2', null, 'A model the catalog lacks'), badge('warn', 'no page')),
+      h('p', null, `${who(o.device)} (reader ${o.reader}). ${o.summary}.`),
+      h('p', { class: 'why' }, 'The Workshop does not draft the page yet and calls no agent; these are the steps by hand.'),
+      h('ol', null, o.steps.map((s) => h('li', null, s))));
+  }
+  return h('section', { class: 'card', 'data-offer': 'nothing' },
+    h('header', null, h('h2', null, 'Nothing seen'), badge('neutral', o.summary)),
+    o.readers.map((r) => h('p', { class: r.reachable ? 'muted' : 'error' }, `Reader ${r.name} (${r.address}): ${r.reachable ? 'reachable, no device' : r.why}`)),
+    h('p', null, 'The Workshop does not look at USB itself: a reader that has the device does. ',
+      o.installed.installed ? `Drivers installed here: ${o.installed.drivers.join(', ')}.` : o.installed.why),
+    h('p', null, o.how));
+}
+
+async function load() {
+  try {
+    const r = await api('/discover');
+    put(main, h('header', { class: 'toolbar' }, h('h1', null, 'Discover'), h('button', { class: 'ui-btn', type: 'button', id: 'rescan' }, 'Look again')), r.offers.map(offer));
+    document.getElementById('rescan').addEventListener('click', load);
+  } catch (e) { fail(main, e); }
+}
+load();

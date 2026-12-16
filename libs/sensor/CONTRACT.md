@@ -2,9 +2,8 @@
 
 **Contract number: 1** (`hello` answers it). **Driver API: 1** (`DRIVER_API`). Status: built in V2
 of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. Not built here:
-settings applied (`settings.apply` checks its argument and answers `not_implemented`), record and
-snapshot (V5a), TLS and a token (ADR-0042 decisions 4 and 5, open), a reader started by the host
-service on a robot.
+record and snapshot (V5a), TLS and a token (ADR-0042 decisions 4 and 5, open), a reader started by
+the host service on a robot.
 
 ## The loopback rule and ports
 
@@ -25,7 +24,6 @@ of the wrong type; `-32000` a refusal the server means to make, its reason in `e
 | `held` | `controller.acquire` while another connection holds the controller |
 | `not_controller` | a controller method called without holding the controller |
 | `device_error` | the device refused: no such stream, a region on a non-depth stream, the SDK failed |
-| `not_implemented` | `settings.apply` with valid arguments (V4 builds it) |
 
 One connection at a time holds the **controller**. It is released by `controller.release` or when its
 connection closes. Reads and a connection's own stats region need no controller.
@@ -45,7 +43,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `controller.release` | none | `{controller: false}` | n/a |
 | `streams.start` | `{names: [..]}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs) | yes |
 | `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
-| `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise refused `not_implemented` | yes |
+| `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise applied to the device, and answers `{settings}`: the settings as the device has them now (the same list as `device.settings`) | yes |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
@@ -165,13 +163,23 @@ steps), and optionally `term`, the vocabulary term it controls (`emitter.power`;
 setting, such as `depthai.stereo_preset`, names none). A setting that is invalid at construction (a
 value outside its values, off its step, an empty `what` or `source`) raises `ValueError`;
 `validate_settings(settings, kinds)` also refuses a duplicate name and a `term` that is not in the
-vocabulary of the driver's kinds or whose type a setting of that type cannot control. The oak and
-realsense drivers declare none yet: a setting's value is read from the device, and settings are
-built with `settings.apply` (V4).
+vocabulary of the driver's kinds or whose type a setting of that type cannot control. The
+`fake` driver declares two (`fake.preset`, `fake.noise_mm`, which its depth frames reflect). The
+`realsense` driver declares the projector's `realsense.emitter_enabled` and
+`realsense.laser_power`, read from the device with its own bounds and set with `set_option`; the
+`oak` driver declares none (depthai 3 sets the stereo options when the pipeline is built). Neither
+has been run against a camera; the lines to check are marked `CHECK`. `Device.apply(values)` is what
+a driver implements; the default refuses.
 
-`settings.apply` still needs the controller and is not built, but it checks its argument first: an
-undeclared name or an invalid value answers `-32602` with the setting's name in `error.data.setting`
-and the reason in the message.
+`settings.apply` needs the controller and checks its whole argument first: an undeclared name or an
+invalid value answers `-32602` with the setting's name in `error.data.setting` and the reason in the
+message, and nothing is applied. **A setting applied lasts until its controller releases or its
+connection closes**, then every setting that controller changed goes back to the value the device had
+when the reader opened it (ADR-0042 decision 7: a desk session's settings end with the session). The
+revert is made before another client can acquire the controller. `device.settings` and
+`device.capabilities` read the device each time, so they show what was applied (`depth.preset`
+follows `fake.preset`). A device that refuses the revert is logged and its names are retried at the
+next release.
 
 ## Out-of-process drivers
 

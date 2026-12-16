@@ -324,10 +324,11 @@ class Rules(Base):
         self.assertGreater(self.server.port, 0)
 
     def test_the_command_refuses_a_non_loopback_host_and_missing_inputs(self):
-        for argv in (["--host", "0.0.0.0", "--units", str(self.units_file), "--sensors", str(self.sensors)],
-                     ["--units", str(self.root / "nope.json"), "--sensors", str(self.sensors)],
-                     ["--units", str(self.units_file), "--sensors", str(self.root / "nope")],
-                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--reader", "r=10.1.1.1:4"]):
+        for argv in (["--host", "0.0.0.0", "--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st")],
+                     ["--units", str(self.root / "nope.json"), "--sensors", str(self.sensors), "--state", str(self.root / "st")],
+                     ["--units", str(self.units_file), "--sensors", str(self.root / "nope"), "--state", str(self.root / "st")],
+                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.units_file)],
+                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st"), "--reader", "r=10.1.1.1:4"]):
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(cli.main(["serve", "--port", "0", *argv]), 2, argv)
@@ -338,15 +339,16 @@ class Rules(Base):
         self.assertEqual((status, json.loads(body)["error"]["code"]), (403, "bad_host"))
 
     def test_unknown_routes_404_in_json(self):
-        for path in ("/api/v1/nope", "/api/v1", "/api/v1/sensors/a/b", "/nope", "/web/nope.js", "/web/../api.py", "/lib/viewer/viewer.js", "/lib/vendor/three.module.js", "/lib/../../../etc/passwd"):
+        for path in ("/api/v1/nope", "/api/v1", "/api/v1/sensors/a/b", "/nope", "/web/nope.js", "/web/../api.py", "/lib/evidence.js", "/lib/vendor/renderers/x.js", "/lib/tests/test_tokens.py", "/lib/viewer/nope.js", "/lib/../../../etc/passwd"):
             status, headers, body = self.get(path)
             self.assertEqual(status, 404, path)
             self.assertEqual(json.loads(body)["error"]["code"], "not_found", path)
             self.assertIn("application/json", headers["Content-Type"])
 
     def test_other_methods_are_405_in_json(self):
-        for method in ("POST", "PUT", "DELETE", "PATCH"):
-            req = urllib.request.Request(self.base + "/api/v1/units", method=method, data=b"{}")
+        for method, path in (("PUT", "/api/v1/units"), ("DELETE", "/api/v1/units"), ("PATCH", "/api/v1/units"), ("POST", "/api/v1/kinds"), ("POST", "/api/v1/units/T-1"),
+                             ("POST", "/units/T-1")):
+            req = urllib.request.Request(self.base + path, method=method, data=b"{}", headers={"Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError) as e:
                 urllib.request.urlopen(req)
             self.assertEqual(e.exception.code, 405)

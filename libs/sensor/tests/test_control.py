@@ -71,11 +71,6 @@ class TestControlSeam(ControlCase):
         self.assertEqual(a.call("streams.stop")["result"]["active"], [])
         self.assertEqual(a.call("streams.start", names=["infra"])["error"]["data"]["code"], "device_error")
 
-    def test_settings_are_a_stub_that_still_needs_the_controller(self):
-        a = self.client()
-        a.call("controller.acquire")
-        self.assertEqual(a.call("settings.apply", settings={})["error"]["data"]["code"], "not_implemented")
-
     def test_capabilities_and_settings_are_reads(self):
         c = self.client()  # no controller
         caps = c.call("device.capabilities")["result"]
@@ -105,11 +100,66 @@ class TestControlSeam(ControlCase):
         self.assertIn("fake.preset", err["message"])
         self.assertEqual(a.call("settings.apply", settings=[1])["error"]["code"], -32602)
 
-    def test_settings_apply_with_valid_arguments_is_still_not_implemented(self):
+    def values(self, client) -> dict:
+        return {s["name"]: s["value"] for s in client.call("device.settings")["result"]}
+
+    def wait_until_free(self, client):
+        for _ in range(100):
+            if "result" in client.call("controller.acquire"):
+                return
+        self.fail("the controller was not released")
+
+    def test_settings_apply_reaches_the_device_and_reads_back(self):
+        a, reader = self.client(), self.client()
+        a.call("controller.acquire")
+        reply = a.call("settings.apply", settings={"fake.preset": "high_density", "fake.noise_mm": 1.5})["result"]
+        self.assertEqual({s["name"]: s["value"] for s in reply["settings"]}, {"fake.preset": "high_density", "fake.noise_mm": 1.5})
+        self.assertEqual(self.values(reader), {"fake.preset": "high_density", "fake.noise_mm": 1.5})  # a read client sees it too
+        self.assertEqual(self.reader.device.noise_mm, 1.5)
+        self.assertEqual(reader.call("device.capabilities")["result"]["depth.preset"], "high_density")
+        quiet = self.reader.device.depth(3)
+        a.call("settings.apply", settings={"fake.noise_mm": 10.0})
+        self.assertGreater(float(self.reader.device.depth(3).astype("f8").std()), float(quiet.astype("f8").std()))  # the depth reflects noise
+
+    def test_settings_revert_when_the_controller_releases(self):
+        a, b = self.client(), self.client()
+        a.call("controller.acquire")
+        a.call("settings.apply", settings={"fake.noise_mm": 8.0, "fake.preset": "high_accuracy"})
+        a.call("controller.release")
+        self.assertEqual(self.values(b), {"fake.preset": "default", "fake.noise_mm": 2.0})
+        self.assertEqual(self.reader.device.noise_mm, 2.0)
+
+    def test_settings_revert_when_the_controller_disconnects(self):
+        a, b = self.client(), self.client()
+        a.call("controller.acquire")
+        a.call("settings.apply", settings={"fake.noise_mm": 8.0})
+        self.assertEqual(self.values(b)["fake.noise_mm"], 8.0)
+        a.close()
+        self.wait_until_free(b)  # acquiring succeeds only after the revert, which is done under the same lock
+        self.assertEqual(self.values(b)["fake.noise_mm"], 2.0)
+
+    def test_a_setting_applied_twice_still_reverts_to_what_the_device_had_at_open(self):
         a = self.client()
         a.call("controller.acquire")
-        err = a.call("settings.apply", settings={"fake.preset": "high_density", "fake.noise_mm": 1.5})["error"]
-        self.assertEqual(err["data"]["code"], "not_implemented")
+        a.call("settings.apply", settings={"fake.noise_mm": 4.0})
+        a.call("settings.apply", settings={"fake.noise_mm": 6.0})
+        a.call("controller.release")
+        self.assertEqual(self.values(a)["fake.noise_mm"], 2.0)
+
+    def test_settings_apply_is_refused_without_the_controller_and_changes_nothing(self):
+        a, b = self.client(), self.client()
+        err = b.call("settings.apply", settings={"fake.noise_mm": 8.0})["error"]
+        self.assertEqual(err["data"]["code"], "not_controller")
+        a.call("controller.acquire")
+        err = b.call("settings.apply", settings={"fake.noise_mm": 8.0})["error"]
+        self.assertEqual(err["data"]["code"], "not_controller")
+        self.assertEqual(self.values(b)["fake.noise_mm"], 2.0)
+
+    def test_a_refused_apply_changes_nothing(self):
+        a = self.client()
+        a.call("controller.acquire")
+        self.assertEqual(a.call("settings.apply", settings={"fake.noise_mm": 8.0, "fake.preset": "turbo"})["error"]["code"], -32602)
+        self.assertEqual(self.values(a)["fake.noise_mm"], 2.0)
 
     def test_release_lets_another_acquire(self):
         a, b = self.client(), self.client()

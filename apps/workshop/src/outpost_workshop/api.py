@@ -2,10 +2,12 @@
 configured readers to JSON-ready values. Everything is read at the request, so a page added to the folder shows without a restart; nothing
 here is stored, and a page never recomputes any of it (ADR-0005)."""
 import json
+import threading
 from importlib import metadata
 from pathlib import Path
 
-from . import seam, sensorpage, units
+from . import desk, seam, sensorpage, units
+from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
 # RFC-0042 section 3.4: the eight onboarding stages. Only the first can be reached today: the rest need sessions, adapters and benches.
@@ -65,8 +67,12 @@ def where_of(v):
 
 
 class Workshop:
-    def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None):
+    def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None):
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
+        self.state = Path(state) if state is not None else None  # presets only; the units file is --units
+        self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from --reader NAME=HOST:PORT/WSPORT
+        self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
+        self._write_lock = threading.Lock()
 
     # ---- the catalog ----
     def _summary(self, page: dict) -> dict:
@@ -152,6 +158,173 @@ class Workshop:
                                for n, c in _dict(rec.get("calibration")).items() if isinstance(c, dict)]
                 return {"unit": r, "record": record, "history": history, "calibration": calibration}
         raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+
+    # ---- a unit, live (V4b) ----
+    def _link(self, name: str) -> seam.ReaderLink:
+        if name not in self._links:
+            raise ApiError(404, "not_found", f"no reader {name!r} (the readers are {sorted(self._links)})")
+        return self._links[name]
+
+    def rpc(self, name: str, request) -> dict:
+        """One JSON-RPC request of a page to a reader, over the Workshop's own connection, which holds the controller for it: the page
+        cannot reach a reader's TCP seam itself. Only the reads, `stats.region` and the controller's methods pass (seam.READS, CONTROLS)."""
+        link = self._link(name)
+        if not isinstance(request, dict) or not isinstance(request.get("method"), str):
+            raise ApiError(400, "bad_request", "a JSON-RPC request object with a method is required")
+        params = request.get("params")
+        if params is not None and not isinstance(params, dict):
+            raise ApiError(400, "bad_request", "params must be an object")
+        try:
+            reply = link.call(request["method"], params)
+        except seam.SeamError as e:
+            raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
+        return {"jsonrpc": "2.0", "id": request.get("id"), **{k: v for k, v in reply.items() if k in ("result", "error")}}
+
+    def _calibration_hash(self, name: str) -> str | None:
+        try:
+            return (seam.ask(self.readers[name], ("calibration.read",))["calibration.read"] or {}).get("sha256")
+        except seam.SeamError:
+            return None
+
+    def _ws_url(self, name: str, device: dict) -> str | None:
+        port = self.ws_ports.get(name) or device.get("ws_port")
+        return f"ws://{self.readers[name][0]}:{port}" if port else None
+
+    def live(self, label: str) -> dict:
+        """The reader that has this unit, matched by serial, with the stale check of the unit against that device; or why no reader has it.
+        A stale unit is still live: the check never blocks the view."""
+        record = self.unit(label)["record"]
+        serial = record.get("serial") if isinstance(record, dict) else None
+        seen = []
+        for p in self._probes():
+            if not p["reachable"]:
+                seen.append(f"reader {p['name']}: {p['why']}")
+                continue
+            for d in p["devices"]:
+                ident = d.get("identity") or {}
+                if serial and ident.get("serial") == serial:
+                    sha = self._calibration_hash(p["name"])
+                    return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"/api/v1/readers/{p['name']}/rpc", "device": d},
+                            "why": None, "stale": stale_check(record, ident, sha)}
+            seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
+        if not serial:
+            why = "the unit record has no serial, so no device can be matched to it"
+        elif not self.readers:
+            why = "no reader configured (start the Workshop with --reader NAME=HOST:PORT/WSPORT)"
+        else:
+            why = f"no reader has a device with serial {serial}: " + "; ".join(seen)
+        return {"label": label, "reader": None, "why": why, "stale": None}
+
+    # ---- plug it in (RFC-0046 section 3.5) ----
+    def discover(self) -> dict:
+        """Every configured reader's devices against the units file and the catalog: the four offers. It writes nothing; accepting an offer is a
+        POST of the operator's own, and no offer touches a robot profile or a sensor page."""
+        pages, _ = load_pages(self.sensors)
+        rows = self._unit_rows(pages)
+        by_serial = {r["serial"]: r for r in rows if r["serial"]}
+        probes = self._probes()
+        offers = []
+        for p in probes:
+            for d in p["devices"] if p["reachable"] else []:
+                ident = d.get("identity") or {}
+                base = {"reader": p["name"], "device": d}
+                row = by_serial.get(ident.get("serial"))
+                if row is not None:
+                    sha = self._calibration_hash(p["name"])
+                    offers.append({**base, "offer": "known_unit", "unit": row["label"], "stale": stale_check(row["_record"], ident, sha),
+                                   "summary": f"{row['label']} is in the inventory; nothing to add"})
+                    continue
+                page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
+                if page is not None:
+                    sha = self._calibration_hash(p["name"])
+                    offers.append({**base, "offer": "new_unit", "sensor": {"id": page["id"], "name": page["name"]}, "draft": draft_unit(page, p["name"], d, sha),
+                                   "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
+                    continue
+                offers.append({**base, "offer": "new_model", "agent": False,
+                               "summary": f"{ident.get('maker')} {ident.get('model')} is read by an installed driver and has no catalog page",
+                               "steps": ["Add sensors/<id>/sensor.json for this model (RFC-0043 section 3.2), each fact with a quote and a link to the maker's document.",
+                                         f"Give it `driver` (the reader's driver) and `match.model` \"{ident.get('model')}\" so a device is recognised as it.",
+                                         "Plug it in again: the Workshop will then offer the unit.",
+                                         "Not built in this step: the Workshop drafts no page and calls no agent; the steps are the manual way (RFC-0046 section 3.5 describes the agent's)."]})
+        if not offers:
+            installed = self._installed()
+            how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS; then start the Workshop with --reader NAME=127.0.0.1:CONTROL/WS."
+            offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "installed": installed, "how": how,
+                           "summary": "no reader sees a device" if probes else "no reader is configured"})
+        return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
+
+    def add_unit(self, body) -> dict:
+        """Accept a new unit: the Workshop's one write besides presets. The record is checked with the units schema and the catalog, a label or
+        serial already in the file is refused, a history entry (at, where, by the operator) is appended, and the file is replaced atomically."""
+        if not (isinstance(body, dict) and set(body) == {"label", "unit"} and isinstance(body["label"], str) and isinstance(body["unit"], dict)):
+            raise ApiError(400, "bad_request", "the body is {label, unit}: a label and the unit's record")
+        label, record = body["label"].strip(), dict(body["unit"])
+        pages, _ = load_pages(self.sensors)
+        with self._write_lock:
+            existing = self._read_units()
+            if label in existing:
+                raise ApiError(409, "duplicate_label", f"there is already a unit {label!r} in {self.units_file}")
+            serial = record.get("serial")
+            twin = next((k for k, u in existing.items() if serial and isinstance(u, dict) and u.get("serial") == serial), None)
+            if twin is not None:
+                raise ApiError(409, "duplicate_serial", f"unit {twin!r} already has serial {serial!r}: one device is one unit")
+            if "where" in record:
+                record["history"] = [*(record.get("history") if isinstance(record.get("history"), list) else []), {"at": today(), "where": record["where"], "by": "operator"}]
+            try:
+                units.validate_units({label: record}, "unit", sensor_ids=set(pages))
+            except ValueError as e:
+                raise ApiError(422, "invalid_unit", str(e)) from None
+            desk.atomic_write(self.units_file, desk.units_bytes({**existing, label: record}))
+        return self.unit(label)
+
+    # ---- presets: settings saved by checksum, in the state folder, never in a profile ----
+    def _presets_dir(self) -> Path:
+        if self.state is None:
+            raise ApiError(503, "no_state_folder", "the Workshop was started without --state: presets have nowhere to be kept")
+        return self.state / "presets"
+
+    def presets(self, sensor: str | None = None) -> dict:
+        folder = self._presets_dir()
+        out, problems = [], []
+        for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+            try:
+                data = f.read_bytes()
+                body = json.loads(data)
+                if desk.sha256_hex(data) != f.stem:
+                    raise ValueError("its bytes do not hash to its name")
+                desk.check_preset(body.get("sensor"), body.get("settings"), body.get("note"))
+            except (OSError, ValueError, AttributeError) as e:
+                problems.append({"file": f.name, "reason": str(e)})
+                continue
+            if sensor is None or body["sensor"] == sensor:
+                out.append({"sha256": f.stem, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note")})
+        return {"presets": out, "problems": problems}
+
+    def save_preset(self, body) -> tuple[bool, dict]:
+        """(created, preset): the settings of one model as a file named by the sha256 of its bytes; saving the same again is not a second file."""
+        if not isinstance(body, dict) or set(body) - {"sensor", "settings", "note"}:
+            raise ApiError(400, "bad_request", "the body is {sensor, settings, note?}")
+        try:
+            desk.check_preset(body.get("sensor"), body.get("settings"), body.get("note"))
+        except ValueError as e:
+            raise ApiError(422, "invalid_preset", str(e)) from None
+        pages, _ = load_pages(self.sensors)
+        if body["sensor"] not in pages:
+            raise ApiError(422, "invalid_preset", f"no sensor page {body['sensor']!r}")
+        data = desk.preset_bytes(body["sensor"], body["settings"], body.get("note"))
+        sha = desk.sha256_hex(data)
+        folder = self._presets_dir()
+        with self._write_lock:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / f"{sha}.json"
+            created = not target.exists()
+            if created:
+                desk.atomic_write(target, data)
+        return created, {"sha256": sha, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note")}
+
+    def close(self) -> None:
+        for link in self._links.values():
+            link.close()
 
     # ---- the kinds ----
     def _installed(self) -> dict:

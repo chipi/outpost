@@ -27,7 +27,8 @@ MODES = {
     "depth": StreamMode("depth", "depth_image", 848, 480, 30, "16UC1"),
     "color": StreamMode("color", "image", 640, 480, 30, "rgb8"),
 }
-KINDS = {"depth": (rs.stream.depth, rs.format.z16), "color": (rs.stream.color, rs.format.rgb8)}
+OPTIONS_SOURCE = "https://github.com/IntelRealSense/librealsense/blob/master/include/librealsense2/h/rs_option.h"  # CHECK: the maker's own text for each option
+KINDS = {"depth":(rs.stream.depth, rs.format.z16), "color": (rs.stream.color, rs.format.rgb8)}
 
 
 class RealSenseDevice(Device):
@@ -161,8 +162,40 @@ class RealSenseDevice(Device):
             caps["link.port_path"] = link.port_path
         return caps
 
+    def _depth_sensor(self):
+        return self._dev.first_depth_sensor()
+
     def settings(self) -> list[Setting]:
-        return []  # a setting's current value is read from the device; they are declared when settings.apply is built (V4)
+        """The projector's two options, each read from the device with its own bounds (RFC-0046 section 3.4a: a setting describes itself).
+        CHECK: `supports`, `get_option` and `get_option_range` on the depth sensor, that `emitter_enabled` is 0.0 or 1.0, and that
+        `laser_power` is in milliwatts on a D435f."""
+        sensor = self._depth_sensor()
+        out = []
+        if sensor.supports(rs.option.emitter_enabled):
+            out.append(Setting(
+                "realsense.emitter_enabled", "bool", bool(sensor.get_option(rs.option.emitter_enabled)),
+                "Whether the infrared dot projector is on; stereo depth on a plain surface needs it.",
+                OPTIONS_SOURCE, term="emitter.on"))
+        if sensor.supports(rs.option.laser_power):
+            r = sensor.get_option_range(rs.option.laser_power)
+            out.append(Setting(
+                "realsense.laser_power", "range", float(sensor.get_option(rs.option.laser_power)),
+                "How strongly the dot projector shines; more power lights farther, flatter surfaces.",
+                OPTIONS_SOURCE, unit="mW", minimum=float(r.min), maximum=float(r.max), step=float(r.step) or None))
+        return out
+
+    def apply(self, values: dict) -> None:
+        """The declared settings to `set_option` calls. CHECK: that a value set while a pipeline runs takes effect on the next frames,
+        and what the SDK does with `laser_power` while the emitter is off (it may raise, and the message is passed on)."""
+        sensor = self._depth_sensor()
+        options = {"realsense.emitter_enabled": rs.option.emitter_enabled, "realsense.laser_power": rs.option.laser_power}
+        for name, value in values.items():
+            if name not in options:
+                raise DeviceError(f"no setting {name!r}")
+            try:
+                sensor.set_option(options[name], float(value))
+            except RuntimeError as e:
+                raise DeviceError(f"the device refused {name} = {value!r}: {e}") from None
 
     def start(self, names: list[str]) -> None:
         if not self._opened:

@@ -1,0 +1,497 @@
+"""The Workshop's V4b writes and reader work: the control proxy, the stale check, the live matching, discovery's four offers, accepting a unit
+(the units file, written atomically), and presets by checksum. Standard library only; a fake reader on the control seam that keeps the
+controller rule, no camera, no browser."""
+import hashlib
+import json
+import os
+import socketserver
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+from outpost_workshop import api, cli, desk, seam
+from test_app import Base, page, unit
+
+SHA_A = "a" * 64
+SHA_B = "b" * 64
+SETTINGS = [{"name": "x.mode", "type": "enum", "value": "one", "what": "A mode.", "source": "https://x", "values": ["one", "two"], "term": None},
+            {"name": "x.level", "type": "range", "value": 1.0, "what": "A level.", "source": "https://x", "unit": "mm", "minimum": 0.0, "maximum": 4.0, "step": 0.5, "term": None}]
+
+
+class ControlFake(socketserver.ThreadingTCPServer):
+    """A reader's control seam as libs/sensor/CONTRACT.md says: reads for anyone, one controller, settings.apply for the controller only.
+    `log` is [(connection, method)], `connections` the number of connections ever made, `open` the ones still open."""
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, serial="SER-1", model="FakeCam", firmware="1.0.0", sha=SHA_A, ws_port=4321):
+        self.serial, self.model, self.firmware, self.sha, self.ws_port = serial, model, firmware, sha, ws_port
+        self.log, self.connections, self.open, self.controller, self.applied = [], 0, 0, None, {}
+        self.lock = threading.Lock()
+        outer = self
+
+        class H(socketserver.StreamRequestHandler):
+            def handle(h):
+                with outer.lock:
+                    outer.connections += 1
+                    outer.open += 1
+                    me = outer.connections
+                try:
+                    for line in h.rfile:
+                        req = json.loads(line)
+                        h.wfile.write(json.dumps(outer.answer(me, req)).encode() + b"\n")
+                finally:
+                    with outer.lock:
+                        outer.open -= 1
+                        if outer.controller == me:
+                            outer.controller, outer.applied = None, {}  # the reader reverts when the holder's connection closes
+
+        super().__init__(("127.0.0.1", 0), H)
+        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    @property
+    def port(self):
+        return self.server_address[1]
+
+    def answer(self, me, req):
+        method, params = req["method"], req.get("params") or {}
+        with self.lock:
+            self.log.append((me, method))
+            err = None
+            if method == "hello":
+                result = {"protocol": "outpost-sensor", "contract": 1, "version": "0.1.0"}
+            elif method == "devices.list":
+                result = [{"identity": {"maker": "Fake", "model": self.model, "serial": self.serial, "firmware": self.firmware, "hardware_revision": "A", "sdk": "s-1",
+                                        "usb_vid": None, "usb_pid": None},
+                           "link": {"usb_speed": "3.2", "port_path": "1-2", "through_hub": False}, "name": "cam", "ws_port": self.ws_port}]
+            elif method == "streams.list":
+                result = {"offered": [{"name": "depth", "kind": "depth_image", "width": 4, "height": 4, "fps": 5, "encoding": "16UC1"}], "active": []}
+            elif method == "calibration.read":
+                result = {"calibration": {}, "sha256": self.sha}
+            elif method == "device.settings":
+                result = [{**s, "value": self.applied.get(s["name"], s["value"])} for s in SETTINGS]
+            elif method == "controller.acquire":
+                if self.controller not in (None, me):
+                    err = {"code": -32000, "message": "another client holds the controller", "data": {"code": "held"}}
+                else:
+                    self.controller, result = me, {"controller": True}
+            elif method == "controller.release":
+                if self.controller == me:
+                    self.controller, self.applied = None, {}
+                result = {"controller": False}
+            elif method in ("settings.apply", "streams.start", "streams.stop"):
+                if self.controller != me:
+                    err = {"code": -32000, "message": "needs the controller", "data": {"code": "not_controller"}}
+                else:
+                    self.applied.update(params.get("settings", {}))
+                    result = {"settings": [{**s, "value": self.applied.get(s["name"], s["value"])} for s in SETTINGS]}
+            else:
+                result = {}
+        return {"jsonrpc": "2.0", "id": req.get("id"), **({"error": err} if err else {"result": result})}
+
+    def methods(self, me=None):
+        return [m for c, m in self.log if me in (None, c)]
+
+
+class Desk(Base):
+    def start_with(self, *readers, state=None, ws=None):
+        """A Workshop over these ControlFakes, named r1, r2 ..."""
+        fakes = {f"r{i}": r for i, r in enumerate(readers, 1)}
+        for r in readers:
+            self.addCleanup(r.server_close)
+            self.addCleanup(r.shutdown)
+        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {})
+        return self
+
+    def start(self, readers=None, state=None, ws_ports=None):
+        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports))
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+        self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def post(self, path, body, headers=None, raw=None):
+        h = {"Content-Type": "application/json", **(headers or {})}
+        req = urllib.request.Request(self.base + path, data=raw if raw is not None else json.dumps(body).encode(), headers=h, method="POST")
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def rpc(self, name, method, **params):
+        return self.post(f"/api/v1/readers/{name}/rpc", {"jsonrpc": "2.0", "id": 5, "method": method, **({"params": params} if params else {})})
+
+
+class ReaderFlag(unittest.TestCase):
+    def test_reader_flag_carries_the_control_and_the_browser_port(self):
+        spec = "a=127.0.0.1:5/6,b=localhost:7"
+        self.assertEqual(seam.parse_readers(spec), {"a": ("127.0.0.1", 5), "b": ("localhost", 7)})
+        self.assertEqual(seam.parse_ws_ports(spec), {"a": 6})
+        for bad in ("a=127.0.0.1:5/0", "a=127.0.0.1:5/x", "a=127.0.0.1:5/", "a=10.0.0.1:5/6", "a=127.0.0.1:5/70000"):
+            with self.assertRaises(ValueError, msg=bad):
+                seam.parse_readers(bad)
+
+    def test_the_command_needs_a_state_folder_and_has_no_default(self):
+        with self.assertRaises(SystemExit) as e, mock.patch("sys.stderr"):
+            cli.main(["serve", "--port", "0", "--units", __file__])
+        self.assertEqual(e.exception.code, 2)
+
+
+class Proxy(Desk):
+    def test_a_read_is_passed_and_takes_no_controller(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        status, reply = self.rpc("r1", "device.settings")
+        self.assertEqual((status, reply["id"], reply["result"][0]["name"]), (200, 5, "x.mode"))
+        self.assertEqual(fake.methods(), ["device.settings"])
+
+    def test_the_workshop_takes_the_controller_for_a_control_call_once_on_one_connection(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.rpc("r1", "device.settings")
+        reply = self.rpc("r1", "settings.apply", settings={"x.level": 2.0})[1]
+        self.assertEqual({s["name"]: s["value"] for s in reply["result"]["settings"]}["x.level"], 2.0)
+        self.rpc("r1", "settings.apply", settings={"x.mode": "two"})
+        self.assertEqual(fake.methods(), ["device.settings", "controller.acquire", "settings.apply", "settings.apply"])
+        self.assertEqual(fake.connections, 1)
+        self.assertEqual(fake.controller, 1)
+
+    def test_release_gives_the_controller_up_and_the_reader_reverts_and_the_next_call_acquires_again(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.rpc("r1", "settings.apply", settings={"x.level": 2.0})
+        self.assertEqual(self.rpc("r1", "controller.release")[1]["result"], {"controller": False})
+        self.assertEqual((fake.controller, fake.applied), (None, {}))
+        self.rpc("r1", "settings.apply", settings={"x.level": 3.0})
+        self.assertEqual(fake.methods().count("controller.acquire"), 2)
+
+    def test_release_without_holding_is_answered_without_asking_the_reader(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.assertEqual(self.rpc("r1", "controller.release")[1]["result"], {"controller": False})
+        self.assertEqual(fake.methods(), [])
+
+    def test_a_page_cannot_acquire_by_name_or_call_what_is_not_listed(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        for method in ("controller.acquire", "device.reboot", "calibration.write", "x"):
+            self.assertEqual(self.rpc("r1", method)[1]["error"]["code"], -32601, method)
+        self.assertEqual(fake.methods(), [])
+
+    def test_a_reader_whose_controller_is_held_by_another_client_says_so_to_the_page(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        other = seam.ReaderLink(("127.0.0.1", fake.port))
+        self.addCleanup(other.close)
+        other.call("settings.apply", {"settings": {"x.level": 1.0}})
+        err = self.rpc("r1", "settings.apply", settings={"x.level": 2.0})[1]["error"]
+        self.assertEqual(err["data"]["code"], "held")
+        self.assertEqual(self.rpc("r1", "device.settings")[1]["result"][1]["value"], 1.0)  # reads still work
+
+    def test_an_unknown_reader_and_a_reader_that_is_down(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.assertEqual(self.rpc("nope", "hello")[0], 404)
+        fake.shutdown()
+        fake.server_close()
+        status, body = self.rpc("r1", "hello")
+        self.assertEqual((status, body["error"]["code"]), (502, "reader_unreachable"))
+
+    def test_a_connection_gone_stale_is_replaced_once_and_the_controller_is_taken_again(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.rpc("r1", "settings.apply", settings={"x.level": 2.0})
+        link = self.server.workshop._links["r1"]
+        link._sock.shutdown(2)  # the reader restarted: the Workshop's end is dead
+        for _ in range(100):  # the fake's handler notices the close and gives the controller up
+            if fake.controller is None:
+                break
+            threading.Event().wait(0.01)
+        reply = self.rpc("r1", "settings.apply", settings={"x.mode": "two"})[1]
+        self.assertIn("result", reply)
+        self.assertEqual(fake.connections, 2)
+
+    def test_closing_the_workshop_closes_its_connection_so_the_reader_reverts(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        self.rpc("r1", "settings.apply", settings={"x.level": 2.0})
+        self.assertEqual(fake.open, 1)
+        self.server.workshop.close()
+        for _ in range(100):
+            if fake.open == 0:
+                break
+            threading.Event().wait(0.01)
+        self.assertEqual((fake.open, fake.controller, fake.applied), (0, None, {}))
+
+    def test_a_post_must_be_json_from_our_own_origin_and_well_formed(self):
+        fake = ControlFake()
+        self.start_with(fake)
+        path = "/api/v1/readers/r1/rpc"
+        self.assertEqual(self.post(path, {}, headers={"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.post(path, {}, headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.post(path, {}, headers={"Origin": self.base})[0], 400)  # our origin passes; an empty object is not a request
+        self.assertEqual(self.post(path, None, raw=b"not json")[0], 400)
+        self.assertEqual(self.post(path, {"method": "hello", "params": [1]})[0], 400)
+        self.assertEqual(self.post(path, {}, headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(fake.methods(), [])
+
+
+class Stale(unittest.TestCase):
+    def rec(self, **over):
+        return {"firmware": "1.0.0", "factory_calibration": {"file": "f", "sha256": SHA_A, "read_at": "2026-12-15"}, **over}
+
+    def test_the_same_firmware_and_calibration_is_not_stale(self):
+        s = desk.stale_check(self.rec(), {"firmware": "1.0.0"}, SHA_A)
+        self.assertEqual((s["stale"], s["reasons"], [c["state"] for c in s["checks"]]), (False, [], ["same", "same"]))
+
+    def test_a_different_firmware_or_calibration_is_stale_with_the_reason(self):
+        s = desk.stale_check(self.rec(), {"firmware": "1.1.0"}, SHA_B)
+        self.assertTrue(s["stale"])
+        self.assertIn("firmware is 1.1.0, the unit record says 1.0.0", s["reasons"][0])
+        self.assertIn("calibration changed", s["reasons"][1])
+        self.assertIn(SHA_B[:12], s["reasons"][1])
+
+    def test_what_the_record_or_the_device_does_not_give_is_not_a_difference(self):
+        s = desk.stale_check({"firmware": None}, {"firmware": ""}, None)
+        self.assertEqual((s["stale"], [c["state"] for c in s["checks"]]), (False, ["not_recorded", "not_recorded"]))
+        s = desk.stale_check(self.rec(), {"firmware": ""}, None)
+        self.assertEqual((s["stale"], [c["state"] for c in s["checks"]]), (False, ["not_read", "not_read"]))
+
+
+class Live(Desk):
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
+
+    def test_the_reader_that_has_the_unit_by_serial_is_named_with_its_browser_address(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1", firmware="1.0.0", factory_calibration={"file": "f", "sha256": SHA_A, "read_at": "2026-12-15"})})
+        self.start_with(ControlFake(), ControlFake(serial="OTHER"), ws={"r1": 9999})
+        body = self.j("/api/v1/units/T-1/live")[1]
+        self.assertEqual((body["reader"]["name"], body["reader"]["ws"], body["reader"]["rpc"]), ("r1", "ws://127.0.0.1:9999", "/api/v1/readers/r1/rpc"))
+        self.assertEqual(body["stale"]["stale"], False)
+
+    def test_the_browser_address_falls_back_to_the_one_the_reader_reports(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1")})
+        self.start_with(ControlFake(ws_port=4321))
+        self.assertEqual(self.j("/api/v1/units/T-1/live")[1]["reader"]["ws"], "ws://127.0.0.1:4321")
+
+    def test_a_changed_calibration_or_firmware_marks_the_unit_stale_and_the_unit_is_still_live(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1", firmware="0.9", factory_calibration={"file": "f", "sha256": SHA_B, "read_at": "2026-12-15"})})
+        self.start_with(ControlFake())
+        body = self.j("/api/v1/units/T-1/live")[1]
+        self.assertTrue(body["stale"]["stale"])
+        self.assertEqual(len(body["stale"]["reasons"]), 2)
+        self.assertIsNotNone(body["reader"])
+        self.assertEqual(self.rpc("r1", "streams.list")[0], 200)  # not refused
+
+    def test_no_reader_has_it_and_why(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1"), "T-2": unit("tst", serial=None)})
+        self.assertIn("no reader configured", self.j("/api/v1/units/T-1/live")[1]["why"])
+        self.start_with(ControlFake(serial="OTHER"))
+        body = self.j("/api/v1/units/T-1/live")[1]
+        self.assertEqual((body["reader"], body["stale"]), (None, None))
+        self.assertIn("OTHER", body["why"])
+        self.assertIn("no serial", self.j("/api/v1/units/T-2/live")[1]["why"])
+        self.assertEqual(self.j("/api/v1/units/nope/live")[0], 404)
+
+
+class Discover(Desk):
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
+        self.units_file.write_text(json.dumps({"T-1": unit("tst", serial="KNOWN", firmware="1.0.0")}))
+
+    def offers(self):
+        status, body = self.j("/api/v1/discover")
+        self.assertEqual(status, 200)
+        return body["offers"]
+
+    def test_a_unit_the_inventory_knows_is_offered_nothing_but_its_stale_check(self):
+        self.start_with(ControlFake(serial="KNOWN", firmware="2.0.0"))
+        (o,) = self.offers()
+        self.assertEqual((o["offer"], o["unit"], o["stale"]["stale"]), ("known_unit", "T-1", True))
+        self.assertIn("firmware", o["stale"]["reasons"][0])
+
+    def test_a_new_unit_of_a_known_model_comes_with_a_record_filled_from_the_device(self):
+        before = self.units_file.read_text()
+        self.start_with(ControlFake(serial="NEW", firmware="1.2.3"))
+        (o,) = self.offers()
+        d = o["draft"]
+        self.assertEqual((o["offer"], o["sensor"]["id"], o["needs"]), ("new_unit", "tst", ["label", "where"]))
+        self.assertEqual((d["sensor"], d["serial"], d["firmware"], d["hardware_revision"]), ("tst", "NEW", "1.2.3", "A"))
+        self.assertEqual(d["factory_calibration"]["sha256"], SHA_A)
+        self.assertIn("USB 3.2 at 1-2, direct", d["notes"])
+        self.assertNotIn("where", d)
+        self.assertEqual(self.units_file.read_text(), before)  # offering writes nothing
+
+    def test_the_model_is_matched_by_the_pages_match_exact_or_by_pattern_and_usb_ids(self):
+        self.put_page(page("pat", driver="fake", match={"model": "Fake*", "usb": {"vid": "1234"}}))
+        self.put_page(page("tst", driver="fake", match={"model": "Other"}))
+        self.start_with(ControlFake(serial="NEW", model="FakeCam"))
+        self.assertEqual(self.offers()[0]["sensor"]["id"], "pat")
+        self.assertTrue(desk.model_matches({"match": {"model": "OAK-D-LITE-AF"}}, {"model": "oak-d-lite-af"}))
+        self.assertFalse(desk.model_matches({"match": {"model": "A", "usb": {"vid": "1234"}}}, {"model": "A", "usb_vid": "9999"}))
+        self.assertTrue(desk.model_matches({"match": {"model": "A", "usb": {"vid": "1234"}}}, {"model": "A", "usb_vid": None}))
+        self.assertFalse(desk.model_matches({"driver": "x"}, {"model": "A"}))
+
+    def test_a_model_the_catalog_lacks_gets_its_identity_and_the_manual_steps_and_calls_no_agent(self):
+        self.start_with(ControlFake(serial="NEW", model="Strange 9"))
+        (o,) = self.offers()
+        self.assertEqual((o["offer"], o["agent"], o["device"]["identity"]["model"]), ("new_model", False, "Strange 9"))
+        self.assertTrue(any("sensor.json" in s for s in o["steps"]))
+        self.assertTrue(any("calls no agent" in s for s in o["steps"]))
+
+    def test_nothing_seen_lists_the_readers_the_drivers_and_how_to_bring_one(self):
+        (o,) = self.offers()
+        self.assertEqual((o["offer"], o["summary"], o["readers"]), ("nothing", "no reader is configured", []))
+        self.assertIn("installed", o["installed"])
+        self.assertIn("outpost-sensor serve", o["how"])
+        down = ControlFake()
+        port = down.port
+        down.shutdown()
+        down.server_close()
+        self.start({"gone": ("127.0.0.1", port)})
+        (o,) = self.offers()
+        self.assertEqual((o["offer"], o["readers"][0]["reachable"]), ("nothing", False))
+
+    def test_all_four_can_be_offered_at_once_from_several_readers(self):
+        self.start_with(ControlFake(serial="KNOWN"), ControlFake(serial="NEW"), ControlFake(serial="X", model="Strange 9"))
+        self.assertEqual([o["offer"] for o in self.offers()], ["known_unit", "new_unit", "new_model"])
+
+
+class AddUnit(Desk):
+    def setUp(self):
+        super().setUp()
+        self.record = {**unit("tst", serial="NEW"), "where": {"desk": "the operator's"}, "history": []}
+
+    def add(self, label="N-1", **over):
+        return self.post("/api/v1/units", {"label": label, "unit": {**self.record, **over}})
+
+    def file(self):
+        return json.loads(self.units_file.read_text())
+
+    def test_a_new_unit_is_written_with_a_history_entry_and_listed(self):
+        status, body = self.add()
+        self.assertEqual((status, body["unit"]["label"], body["unit"]["badge"]), (201, "N-1", "ok"))
+        saved = self.file()
+        self.assertEqual(list(saved), ["T-1", "N-1"])
+        self.assertEqual(saved["N-1"]["history"], [{"at": desk.today(), "where": {"desk": "the operator's"}, "by": "operator"}])
+        self.assertEqual(saved["T-1"], unit("tst"))  # the others are as they were
+        self.assertEqual(self.j("/api/v1/units")[1]["total"], 2)
+
+    def test_the_write_is_a_temp_file_in_the_same_folder_synced_then_renamed(self):
+        calls = []
+        real_replace, real_fsync = os.replace, os.fsync
+        with mock.patch("os.replace", side_effect=lambda a, b: (calls.append(("replace", os.path.dirname(a), b)), real_replace(a, b))[1]), \
+                mock.patch("os.fsync", side_effect=lambda fd: (calls.append(("fsync",)), real_fsync(fd))[1]):
+            self.assertEqual(self.add()[0], 201)
+        kinds = [c[0] for c in calls]
+        self.assertLess(kinds.index("fsync"), kinds.index("replace"))  # the data is on disk before the rename
+        (_, tmp_dir, target) = next(c for c in calls if c[0] == "replace")
+        self.assertEqual((tmp_dir, str(target)), (str(self.root), str(self.units_file)))
+        self.assertEqual([p.name for p in self.root.iterdir() if p.name.endswith(".tmp")], [])
+
+    def test_a_failed_write_leaves_the_file_as_it_was_and_no_temp_file(self):
+        before = self.units_file.read_text()
+        with mock.patch("os.replace", side_effect=OSError("disk gone")), self.assertLogs("outpost_workshop", "ERROR"):
+            self.assertEqual(self.add()[0], 500)
+        self.assertEqual(self.units_file.read_text(), before)
+        self.assertEqual([p.name for p in self.root.iterdir() if p.name.endswith(".tmp")], [])
+
+    def test_a_duplicate_label_or_serial_is_refused_and_writes_nothing(self):
+        before = self.units_file.read_text()
+        self.assertEqual(self.add("T-1")[1]["error"]["code"], "duplicate_label")
+        self.assertEqual(self.add("N-2", serial="1")[1]["error"]["code"], "duplicate_serial")  # unit() in test_app has serial "1"
+        self.assertEqual(self.units_file.read_text(), before)
+        self.assertEqual(self.add()[0], 201)
+        self.assertEqual(self.add("N-3", serial="NEW")[0], 409)
+
+    def test_an_invalid_record_is_refused_with_the_validators_words_and_writes_nothing(self):
+        before = self.units_file.read_text()
+        for over, words in (({"where": {"garage": "x"}}, "where"), ({"sensor": "ghost"}, "no page"), ({"status": "great"}, "status"), ({"colour": "red"}, "unknown fields"),
+                            ({"since": "yesterday"}, "date"), ({"factory_calibration": {"file": "f", "sha256": "xyz", "read_at": "2026-12-15"}}, "sha256")):
+            status, body = self.add(**over)
+            self.assertEqual((status, body["error"]["code"]), (422, "invalid_unit"), over)
+            self.assertIn(words, body["error"]["message"], over)
+        for bad in ({"label": "N-1"}, {"label": "N-1", "unit": [], }, {"label": 4, "unit": {}}, {"label": "N-1", "unit": {}, "x": 1}):
+            self.assertEqual(self.post("/api/v1/units", bad)[0], 400, bad)
+        self.assertEqual(self.post("/api/v1/units", {"label": "  ", "unit": self.record})[0], 422)
+        self.assertEqual(self.units_file.read_text(), before)
+
+    def test_no_sensor_page_and_no_profile_is_written(self):
+        def snapshot():
+            return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in self.sensors.rglob("*") if p.is_file()}
+        before = snapshot()
+        self.assertEqual(self.add()[0], 201)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["sensors", "units.json"])
+
+    def test_two_adds_at_once_both_land(self):
+        results = []
+        threads = [threading.Thread(target=lambda i=i: results.append(self.add(f"P-{i}", serial=f"S{i}")[0])) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(results, [201] * 6)
+        self.assertEqual(len(self.file()), 7)
+
+
+class Presets(Desk):
+    def setUp(self):
+        super().setUp()
+        self.state = self.root / "state"
+        self.start(state=self.state)
+
+    def save(self, settings=None, **over):
+        return self.post("/api/v1/presets", {"sensor": "tst", "settings": settings or {"x.level": 2.0, "x.mode": "two"}, **over})
+
+    def test_a_preset_is_a_file_named_by_the_sha256_of_its_bytes(self):
+        status, p = self.save(note="bright")
+        self.assertEqual(status, 201)
+        f = self.state / "presets" / f"{p['sha256']}.json"
+        self.assertEqual(hashlib.sha256(f.read_bytes()).hexdigest(), p["sha256"])
+        self.assertEqual(json.loads(f.read_bytes()), {"preset_version": 1, "sensor": "tst", "settings": {"x.level": 2.0, "x.mode": "two"}, "note": "bright"})
+        self.assertEqual(self.j("/api/v1/presets")[1]["presets"], [{"sha256": p["sha256"], "sensor": "tst", "settings": {"x.level": 2.0, "x.mode": "two"}, "note": "bright"}])
+
+    def test_the_same_settings_are_one_file_whatever_their_order(self):
+        a = self.save({"x.level": 2.0, "x.mode": "two"})
+        b = self.save({"x.mode": "two", "x.level": 2.0})
+        self.assertEqual((a[0], b[0], a[1]["sha256"] == b[1]["sha256"]), (201, 200, True))
+        self.assertEqual(len(list((self.state / "presets").glob("*.json"))), 1)
+        self.assertNotEqual(self.save({"x.level": 3.0})[1]["sha256"], a[1]["sha256"])
+
+    def test_the_list_is_for_a_model_and_a_file_that_does_not_hash_to_its_name_is_a_problem(self):
+        self.put_page(page("other"))
+        a = self.save()[1]
+        self.assertEqual(self.post("/api/v1/presets", {"sensor": "other", "settings": {"y": 1}})[0], 201)
+        self.assertEqual([p["sha256"] for p in self.j("/api/v1/presets?sensor=tst")[1]["presets"]], [a["sha256"]])
+        self.assertEqual(len(self.j("/api/v1/presets")[1]["presets"]), 2)
+        (self.state / "presets" / f"{a['sha256']}.json").write_text('{"sensor":"tst","settings":{"x":1}}')
+        body = self.j("/api/v1/presets?sensor=tst")[1]
+        self.assertEqual(body["presets"], [])
+        self.assertIn("hash", body["problems"][0]["reason"])
+
+    def test_a_bad_preset_is_refused(self):
+        for body in ({"sensor": "tst", "settings": {}}, {"sensor": "tst", "settings": {"a": None}}, {"sensor": "tst", "settings": {"a": [1]}},
+                     {"sensor": "ghost", "settings": {"a": 1}}, {"sensor": "tst", "settings": {"a": 1}, "note": 4}, {"sensor": "tst", "settings": {"a": float("inf")}}):
+            self.assertEqual(self.post("/api/v1/presets", body)[0], 422, body)
+        self.assertEqual(self.post("/api/v1/presets", {"sensor": "tst", "settings": {"a": 1}, "extra": 1})[0], 400)
+        self.assertFalse((self.state / "presets").exists())
+
+    def test_without_a_state_folder_there_is_nowhere_to_keep_one(self):
+        self.start()
+        self.assertEqual(self.save()[1]["error"]["code"], "no_state_folder")
+        self.assertEqual(self.j("/api/v1/presets")[0], 503)
+
+    def test_a_preset_writes_no_profile_and_no_page(self):
+        before = sorted(str(p) for p in self.root.rglob("*") if p.is_file())
+        self.save()
+        after = sorted(str(p) for p in self.root.rglob("*") if p.is_file())
+        self.assertEqual([p for p in after if p not in before], [str(next((self.state / "presets").glob("*.json")))])
+
+
+if __name__ == "__main__":
+    unittest.main()

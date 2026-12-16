@@ -1,9 +1,10 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages, standard library only.
 
-    GET /api/v1/sensors  /sensors/{id}  /units  /units/{label}  /kinds  /drivers      JSON, see api.py
-    GET /  /sensors  /sensors/{id}  /units/{label}  /drivers                           the pages (web/)
+    GET /api/v1/sensors  /sensors/{id}  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
+    POST /api/v1/units  /presets  /readers/{name}/rpc                                                JSON, see api.py
+    GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
-    GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts
+    GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
 
 Loopback only and no default port, as the sensor reader is (ADR-0042 decisions 4 and 5). Every error is JSON, {"error": {"code", "message"}}."""
 import json
@@ -19,11 +20,13 @@ from . import api, seam
 log = logging.getLogger("outpost_workshop")
 WEB = Path(__file__).resolve().parent / "web"
 LIB = Path(__file__).resolve().parents[4] / "libs" / "web"
-# what /lib/ serves of libs/web: what the pages import, nothing else (no vendored three.js, no other app's files)
-LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "motion.js")
-PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html"}
+# what /lib/ serves of libs/web: what the pages import and the viewer with what it imports (three.js, the decoder), no other app's files
+LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "motion.js", "viewer", "stage", "vendor/three.module.js", "vendor/three.core.js",
+               "vendor/controls", "vendor/npm")
+PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html"}
+MAX_BODY = 1 << 20
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
-         ".txt": "text/plain; charset=utf-8"}
+         ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8"}
 FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
@@ -63,14 +66,43 @@ class Handler(BaseHTTPRequestHandler):
         # a page on another origin could point a rebound DNS name at this port: only our own address is a valid Host
         return self.headers.get("Host") in {f"127.0.0.1:{self.server.port}", f"localhost:{self.server.port}"}
 
+    def _origin_ok(self) -> bool:
+        # a POST from another origin (a page on the web, a form) names its own Origin; ours, or none (a script or curl), is let through
+        origin = self.headers.get("Origin")
+        return origin is None or origin in {f"http://127.0.0.1:{self.server.port}", f"http://localhost:{self.server.port}"}
+
+    def _body(self):
+        """The JSON body of a POST. The body is always read, so a refusal leaves the connection usable."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 <= n <= MAX_BODY:
+            self.close_connection = True
+            raise api.ApiError(413, "too_large", f"a request body is at most {MAX_BODY} bytes")
+        raw = self.rfile.read(n)
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            raise api.ApiError(415, "unsupported_media_type", "a POST is application/json (a cross-origin page cannot send that without our leave)")
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise api.ApiError(400, "bad_request", "the body is not JSON") from None
+
     def _handle(self) -> None:
-        if self.command != "GET":
-            return self._error(405, "method_not_allowed", f"{self.command} is not allowed: the Workshop's API reads only in contract 1", {"Allow": "GET"})
+        if self.command not in ("GET", "POST"):
+            return self._error(405, "method_not_allowed", f"{self.command} is not allowed: the API reads with GET and writes only by the POSTs of CONTRACT.md", {"Allow": "GET, POST"})
         if not self._host_ok():
             return self._error(403, "bad_host", "the Host header must be this server's own loopback address")
         url = urlsplit(self.path)
         segs = [unquote(s) for s in (url.path[1:] if url.path != "/" else "").rstrip("/").split("/")]
         try:
+            if self.command == "POST":
+                if segs[:2] != ["api", "v1"]:
+                    return self._error(405, "method_not_allowed", "POST is for /api/v1 only", {"Allow": "GET"})
+                if not self._origin_ok():
+                    return self._error(403, "bad_origin", "the Origin of a POST must be this server's own")
+                status, value = self._post(segs[2:], self._body())
+                return self._json(status, value)
             if segs[:2] == ["api", "v1"]:
                 return self._json(200, self._api(segs[2:], {k: v[-1] for k, v in parse_qs(url.query).items()}))
             self._page(segs)
@@ -83,6 +115,19 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = _handle
 
+    def _post(self, rest: list, body):
+        w = self.server.workshop
+        if rest == ["units"]:
+            return 201, w.add_unit(body)
+        if rest == ["presets"]:
+            created, preset = w.save_preset(body)
+            return (201 if created else 200), preset
+        if len(rest) == 3 and rest[0] == "readers" and rest[2] == "rpc":
+            return 200, w.rpc(rest[1], body)
+        if rest and rest[0] in ("sensors", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET
+            raise api.ApiError(405, "method_not_allowed", f"/api/v1/{'/'.join(rest)} is not a POST route")
+        raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
+
     def _api(self, rest: list, query: dict):
         w = self.server.workshop
         if rest == ["sensors"]:
@@ -93,10 +138,16 @@ class Handler(BaseHTTPRequestHandler):
             return w.units_list(query)
         if len(rest) == 2 and rest[0] == "units":
             return w.unit(rest[1])
+        if len(rest) == 3 and rest[0] == "units" and rest[2] == "live":
+            return w.live(rest[1])
         if rest == ["kinds"]:
             return w.kinds(owned=query.get("owned") in ("1", "true"))
         if rest == ["drivers"]:
             return w.drivers()
+        if rest == ["discover"]:
+            return w.discover()
+        if rest == ["presets"]:
+            return w.presets(query.get("sensor"))
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
 
     def _page(self, segs: list) -> None:
@@ -119,7 +170,9 @@ class Handler(BaseHTTPRequestHandler):
         raise api.ApiError(404, "not_found", f"no such route {self.path}")
 
     def _file(self, path: Path) -> None:
-        self._send(200, path.read_bytes(), TYPES.get(path.suffix, "application/octet-stream"))
+        # a jsDelivr bundle is named `+esm`, with no extension (libs/web/vendor/npm/README.md)
+        ctype = TYPES[".js"] if path.name == "+esm" else TYPES.get(path.suffix, "application/octet-stream")
+        self._send(200, path.read_bytes(), ctype)
 
 
 class WorkshopServer(ThreadingHTTPServer):
@@ -136,3 +189,7 @@ class WorkshopServer(ThreadingHTTPServer):
     @property
     def port(self) -> int:
         return self.server_address[1]
+
+    def server_close(self) -> None:
+        super().server_close()
+        self.workshop.close()  # the readers' connections: the reader reverts what the Workshop set when they close

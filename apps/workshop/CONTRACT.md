@@ -1,17 +1,20 @@
 # The Workshop's contract
 
-**Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in step V4a
-of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
-[RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3, read-only. **Not built:** the
-Workshop's MCP server, any write (units are not added, proposals are not made), the unit's live page
-with the viewer and the controls, discovery (RFC-0046 section 3.5), the confirmation of a unit by
-serial, calibration and firmware checks (all V4b), and the `/workshop/` mount behind the
-Observatory's origin and the installation file's `units` key (integration).
+**Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps V4a
+and V4b of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is seam 21 of
+[RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b added, and
+the number stays 1 because every change is additive:** the routes `/units/{label}/live`, `/discover`,
+`/presets` and the three POSTs below, the `--state` flag and the `/WSPORT` of `--reader`. The
+Workshop writes two things and nothing else: the units file (a unit the operator accepts) and presets
+in its state folder; it never writes a robot profile or a sensor page. **Not built:** the Workshop's
+MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no agent), the
+confirmation of a unit by serial beyond the matching `live` and `discover` do, and the `/workshop/`
+mount behind the Observatory's origin and the installation file's `units` key (integration).
 
 ## The process
 
 ```sh
-outpost-workshop serve --port P --units PATH [--sensors DIR] [--reader NAME=HOST:PORT,...] [--host 127.0.0.1]
+outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--reader NAME=HOST:PORT/WSPORT,...] [--host 127.0.0.1]
 ```
 
 - Standard library only; it imports nothing of the repository's. It runs from a checkout: it finds
@@ -22,13 +25,22 @@ outpost-workshop serve --port P --units PATH [--sensors DIR] [--reader NAME=HOST
 - `--units` is the units file (RFC-0043 section 3.3). The installation file's `units` key replaces
   the flag at integration, when `runfile` holds the schema. `--sensors` is the sensor pages' folder
   (default: the repository's `sensors/`).
+- `--state` is the Workshop's state folder: required, no default, created on the first write. It
+  holds `presets/<sha256>.json`. The units file stays where `--units` says.
+- `--reader NAME=HOST:PORT/WSPORT`: `HOST:PORT` is the reader's control seam, which the Workshop
+  asks and controls; `WSPORT` is its browser face (the Foxglove WebSocket), which **the page opens
+  itself** (`ws://HOST:WSPORT`, ADR-0042 decision 5: no app forwards streams). `/WSPORT` may be left
+  out, and then the page uses the `ws_port` the reader's `devices.list` reports. Both are loopback.
 - Everything is read at the request: a page added to the folder or a unit added to the file shows
-  without a restart. Nothing is stored or cached.
+  without a restart. Nothing is cached.
 - A `Host` header that is not this server's own address is refused `403` (DNS rebinding).
 
 ## The API, `/api/v1`
 
-Only `GET`; any other method is `405`. JSON, UTF-8.
+`GET` reads; the three `POST`s below are the only writes (and the reader proxy); any other method is
+`405`. JSON, UTF-8. A `POST` must be `application/json` (`415` otherwise, which also keeps a
+cross-origin page from sending one without a preflight), its `Origin` when present must be the
+Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 
 | Route | Answer |
 | --- | --- |
@@ -38,6 +50,12 @@ Only `GET`; any other method is `405`. JSON, UTF-8.
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, maturity, models, units}], owned_only, problems}`: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers, installed}` |
+| `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, device}` (`ws` the browser face, `rpc` the same-origin proxy below, `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
+| `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
+| `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name or that is not a preset. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
+| `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
+| `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?}`; `201` and the preset, or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
+| `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
 **A unit is never dropped.** A unit that names a sensor with no page, or that fails the units
@@ -54,13 +72,66 @@ others are unaffected. A units file that cannot be read at all is `500 units_unr
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `true` when `<sensors>/benches/<kind>/` holds a `*.json` bench file |
 
-**Readers** (`/drivers`, and `live`): for each `--reader NAME=HOST:PORT` the Workshop opens a short
-connection to the reader's control seam
+**Readers** (`/drivers`, `live`, `/discover`): for each `--reader NAME=HOST:PORT/WSPORT` the
+Workshop opens a short connection to the reader's control seam
 ([`libs/sensor/CONTRACT.md`](../../libs/sensor/CONTRACT.md)), asks `hello`, `devices.list` and
-`streams.list`, and closes it; it never takes the controller. A reader that does not answer is
-listed `reachable: false` with the reason. `installed` is the entry points of the `outpost-sensor`
-distribution read with `importlib.metadata` (names only), or why there are none. With no reader,
-`configured` is `false` and `note` says so.
+`streams.list` (and `calibration.read` for the hash), and closes it; these reads never take the
+controller. A reader that does not answer is listed `reachable: false` with the reason. `installed`
+is the entry points of the `outpost-sensor` distribution read with `importlib.metadata` (names
+only), or why there are none. With no reader, `configured` is `false` and `note` says so.
+
+**The reader proxy** (`POST /readers/{name}/rpc`). A browser cannot open raw TCP, so the page sends
+control requests here, and the Workshop forwards them over **one connection per reader that holds
+the controller for the Workshop**: it takes the controller (`controller.acquire`) before the first
+`streams.start`, `streams.stop` or `settings.apply`, and keeps it. It passes the reads (`hello`,
+`devices.list`, `device.identity`, `device.capabilities`, `device.settings`, `device.link`,
+`calibration.read`, `streams.list`), `stats.region` (a region lives as long as that connection, so
+tabs share one), `streams.start`, `streams.stop`, `settings.apply` and `controller.release`; any
+other method, `controller.acquire` by name included, is answered `-32601` and never sent. A reader
+whose controller another client holds answers `held` and the page sees it. Settings the Workshop
+applied **revert when it releases (`controller.release`), when its connection closes (the Workshop
+stops, or a reader restarts) or when the reader goes**: ADR-0042 decision 7, a desk session's
+settings last until it ends. A connection gone stale is replaced once, and the controller taken
+again.
+
+**Stale** (`/units/{label}/live`, and a known unit in `/discover`): `{stale, reasons, checks}`. The
+unit record's `firmware` and `factory_calibration.sha256` against the device's identity firmware and
+the hash `calibration.read` answers; each check is `{name, recorded, device, state}`, `state`
+`same`, `differs`, `not_recorded` (the record has no value) or `not_read` (the device gave none).
+Only `differs` makes the unit stale, and `reasons` says it in words (RFC-0042 section 3.4). **A stale
+unit is still live**: nothing refuses a session or blocks the view.
+
+**Discovery** (`/discover`): for each device each reachable reader lists, one offer, by its
+`identity.serial` against the units file and its `identity.model` (and `usb_vid`, `usb_pid` when
+both sides give them) against each catalog page's `match` (an exact string or a `*` `?` pattern,
+without regard to case):
+
+| `offer` | When | Carries |
+| --- | --- | --- |
+| `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader` |
+| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved, and `notes` with the maker, SDK, link and port), `needs: ["label", "where"]` |
+| `new_model` | no page fits | `steps` (adding the page by hand), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
+| `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers`, `installed` drivers and `how` to bring one: the Workshop does not look at USB itself |
+
+Discovery never writes a profile or a page, and writes the units file only when the operator accepts
+a `new_unit` with `POST /units`.
+
+**Accepting a unit** (`POST /units`, `{label, unit}`): the `draft` with `where` (`"on_order"`,
+`{desk}`, `{shelf}` or `{robot, port}`) added by the operator. The Workshop appends a history entry
+`{at: today, where, by: "operator"}`, checks the unit with the units schema (`units.validate_units`)
+against the catalog, refuses a label or a serial the file already has (`409 duplicate_label`,
+`409 duplicate_serial`) and an invalid record (`422 invalid_unit`, the validator's words), then
+replaces the units file **atomically**: a temporary file in the same folder, `fsync`, rename, so a
+reader of the file sees the old one or the new. The file is rewritten with its units' content
+as it was (JSON, two-space indent: the file's own formatting is normalised); a unit that was
+invalid stays as it was. The write is under a lock, so two accepts at once both land.
+
+**Presets** (`/presets`): the current settings of one model saved as
+`<state>/presets/<sha256>.json`, named by the sha256 of the file's bytes (canonical JSON: sorted
+keys, compact: `{preset_version: 1, sensor, settings, note?}`), so the same settings are one file.
+A preset is applied by the page as a `settings.apply` of its values, which the reader checks against
+the device's declaration; **a preset is never written into a profile or a sensor page** (AGENTS.md
+rule 1: the profile is the only source of a robot value, and the Workshop never writes one).
 
 ### Errors
 
@@ -68,9 +139,17 @@ Every error is `{"error": {"code", "message"}}`:
 
 | Status | `code` | When |
 | --- | --- | --- |
+| 400 | `bad_request` | a POST body that is not JSON, or not the shape the route wants |
 | 403 | `bad_host` | the `Host` header is not this server's |
-| 404 | `not_found` | no such API route, sensor, unit or file |
-| 405 | `method_not_allowed` | not `GET` |
+| 403 | `bad_origin` | a POST whose `Origin` is not this server's |
+| 404 | `not_found` | no such API route, sensor, unit, reader or file |
+| 405 | `method_not_allowed` | a method the route does not take |
+| 409 | `duplicate_label`, `duplicate_serial` | `POST /units` for a label or a serial the file has |
+| 413 | `too_large` | a POST body over 1 MiB |
+| 415 | `unsupported_media_type` | a POST that is not `application/json` |
+| 422 | `invalid_unit`, `invalid_preset` | the record or the preset fails its checks; the message is the validator's |
+| 502 | `reader_unreachable` | the reader proxy could not reach the reader |
+| 503 | `no_state_folder` | presets without `--state` |
 | 500 | `units_unreadable` | the units file is missing, not JSON, or not an object |
 | 500 | `internal` | a fault of the Workshop's; the message carries a log id |
 
@@ -82,15 +161,25 @@ Every error is `{"error": {"code", "message"}}`:
 | `/sensors` | Sensors: the catalog by kind, from `/kinds`; "Kinds I own" asks `?owned=1` |
 | `/sensors/{id}` | a sensor page: driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
 | `/drivers` | Drivers: the readers and what they say |
-| `/units/{label}` | a unit's record; it says the live view comes in V4b and draws no viewer |
+| `/discover` | Discover: the four offers; a new unit is given a label and a place and added to the inventory |
+| `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, the viewer (`libs/web/viewer`, which opens the reader's browser face itself), the streams as switches, the settings as controls and the presets |
 | `/web/{file}` | the pages' own files |
-| `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `motion.js` |
+| `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `motion.js`, and for the viewer `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/` (a file named `+esm` is served as JavaScript) |
+
+**The controls are drawn from the reader's declaration, with no code for a maker or a model**
+(RFC-0046 section 3.4a): a setting of type `bool` is a switch, `enum` a select of its `values`,
+`range` a slider with its `unit`, `minimum`, `maximum` and `step`, each with its `what` sentence and
+its `source` link; the streams are a switch for each of `streams.list`'s `offered`; the device's
+capabilities are listed as the reader gives them. The page test counts the controls against
+`device.settings` and checks the pages' code for a maker's name.
 
 The pages use root-absolute paths (`/api/v1`, `/web`, `/lib`); the `/workshop/` mount behind the
 origin comes at integration. They draw what the API returns and compute nothing (ADR-0005).
 
-## Hooks for V4b
+## Not covered
 
-The unit's page has its `Live view` section and a unit's reader is not yet named by the units file;
-V4b adds the reader to the unit, the controller methods and discovery on this same API, as new
-routes and fields (additive: contract 1 stays).
+A real camera: the realsense driver's projector settings and the oak driver's none are untested on
+hardware, so no live page has been seen on a real device. The Mac. A reader on another machine
+(loopback only). Two browsers controlling at once (one Workshop holds the controller; a second
+client gets `held`). A page for a model the catalog lacks (no agent). The viewer under several
+tabs sharing one region.

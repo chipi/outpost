@@ -1,12 +1,21 @@
 """A client of the sensor reader's control seam (libs/sensor/CONTRACT.md), written from that document: JSON-RPC 2.0 over TCP, one JSON
-object per line. The Workshop imports nothing of the repository's, so this speaks the wire and no more. V4a only reads: `hello`,
-`devices.list`, `streams.list` need no controller, and each question opens its own short connection, so the Workshop never holds one."""
+object per line. The Workshop imports nothing of the repository's, so this speaks the wire and no more. Reads (`hello`, `devices.list`,
+`streams.list`, the calibration) each open their own short connection and take no controller. The Workshop's controls go through
+`ReaderLink`: one connection per reader that holds the controller for the Workshop, taken when the first control call comes and given up
+by `controller.release` or when the Workshop stops (the reader then puts back every setting the Workshop changed)."""
 import ipaddress
 import json
 import re
 import socket
+import threading
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+# what a page may ask of a reader through the Workshop: the reads, a connection's own region, and the controller's methods; the Workshop
+# takes the controller itself before the first of those (a page never acquires it by name)
+READS = frozenset({"hello", "devices.list", "device.identity", "device.capabilities", "device.settings", "device.link", "calibration.read",
+                   "streams.list", "stats.region"})
+CONTROLS = frozenset({"streams.start", "streams.stop", "settings.apply", "controller.release"})
 
 
 class SeamError(Exception):
@@ -23,18 +32,34 @@ def require_loopback(host: str) -> str:
     return host
 
 
-def parse_readers(spec: str) -> dict:
-    """`NAME=HOST:PORT,NAME=HOST:PORT` to {name: (host, port)}; a name twice, a port out of range or a host that is not loopback is refused."""
-    out = {}
+def _port(text: str) -> bool:
+    return text.isdigit() and 1 <= int(text) <= 65535
+
+
+def _entries(spec: str):
+    """(name, host, control port, browser port or None) of each `NAME=HOST:PORT` or `NAME=HOST:PORT/WSPORT`; a name twice, a port out of
+    range or a host that is not loopback is refused. WSPORT is the port of the reader's browser face (Foxglove), which a page opens itself."""
+    seen = set()
     for part in filter(None, (s.strip() for s in spec.split(","))):
         name, eq, address = part.partition("=")
+        address, slash, ws = address.partition("/")
         host, sep, port = address.rpartition(":")
-        if not (eq and sep and NAME.match(name) and port.isdigit() and 1 <= int(port) <= 65535):
-            raise ValueError(f"--reader wants NAME=HOST:PORT (a name of lower-case letters, digits and hyphens; a port from 1 to 65535), got {part!r}")
-        if name in out:
+        if not (eq and sep and NAME.match(name) and _port(port) and (not slash or _port(ws))):
+            raise ValueError(f"--reader wants NAME=HOST:PORT or NAME=HOST:PORT/WSPORT (a name of lower-case letters, digits and hyphens; ports from 1 to 65535), got {part!r}")
+        if name in seen:
             raise ValueError(f"--reader names {name!r} twice")
-        out[name] = (require_loopback(host), int(port))
-    return out
+        seen.add(name)
+        yield name, require_loopback(host), int(port), int(ws) if ws else None
+
+
+def parse_readers(spec: str) -> dict:
+    """{name: (host, control port)}"""
+    return {name: (host, port) for name, host, port, _ in _entries(spec)}
+
+
+def parse_ws_ports(spec: str) -> dict:
+    """{name: browser-face port} for the readers that gave one."""
+    return {name: ws for name, _, _, ws in _entries(spec) if ws}
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:
@@ -70,3 +95,78 @@ def probe(name: str, address) -> dict:
     offered = (a["streams.list"] or {}).get("offered", [])
     return {"name": name, "address": where, "reachable": True, "why": None, "hello": hello, "devices": a["devices.list"] or [],
             "kinds": sorted({s["kind"] for s in offered if isinstance(s, dict) and "kind" in s})}
+
+
+class ReaderLink:
+    """The Workshop's one connection to a reader, holding the controller for it. Requests go one at a time. A connection that died has lost the
+    controller (the reader reverts the settings when it closes), so the next control call acquires it again. `held` is a refusal by the reader,
+    another client having the controller, and is passed on as the reader's own error."""
+
+    def __init__(self, address, timeout: float = 5.0):
+        self.address, self.timeout = tuple(address[:2]), timeout
+        self._lock = threading.Lock()
+        self._sock = None
+        self._file = None
+        self._holding = False
+        self._id = 0
+
+    def _drop(self) -> None:
+        for c in (self._file, self._sock):
+            try:
+                c and c.close()
+            except OSError:
+                pass
+        self._sock = self._file = None
+        self._holding = False
+
+    def _exchange(self, method: str, params: dict | None) -> dict:
+        self._id += 1
+        msg = {"jsonrpc": "2.0", "id": self._id, "method": method}
+        if params:
+            msg["params"] = params
+        self._file.write(json.dumps(msg).encode() + b"\n")
+        self._file.flush()
+        line = self._file.readline()
+        if not line:
+            raise ConnectionError("the reader closed the connection")
+        return json.loads(line)
+
+    def _call(self, method: str, params: dict | None) -> dict:
+        if self._sock is None:
+            self._sock = socket.create_connection(self.address, timeout=self.timeout)
+            self._file = self._sock.makefile("rwb")
+        if method in CONTROLS and not self._holding:
+            if method == "controller.release":
+                return {"jsonrpc": "2.0", "result": {"controller": False}}  # not held: nothing to give up
+            reply = self._exchange("controller.acquire", None)
+            if "error" in reply:
+                return reply
+            self._holding = True
+        reply = self._exchange(method, params)
+        if method == "controller.release" and "result" in reply:
+            self._holding = False
+        return reply
+
+    def call(self, method: str, params: dict | None = None) -> dict:
+        """The reader's JSON-RPC reply to `method` (a result or an error), or raises SeamError when the reader cannot be reached. Only the
+        methods of READS and CONTROLS are passed; any other is answered -32601 here and never sent."""
+        if method not in READS and method not in CONTROLS:
+            return {"jsonrpc": "2.0", "error": {"code": -32601, "message": f"the Workshop does not pass {method!r} to a reader"}}
+        with self._lock:
+            for attempt in (0, 1):
+                reused = self._sock is not None
+                try:
+                    return self._call(method, params)
+                except (OSError, ValueError) as e:
+                    self._drop()
+                    if reused and not attempt:
+                        continue  # a connection gone stale between two calls (the reader restarted): one fresh one is tried
+                    raise SeamError(f"{self.address[0]}:{self.address[1]}: {e}") from None
+
+    @property
+    def holding(self) -> bool:
+        return self._holding
+
+    def close(self) -> None:
+        with self._lock:
+            self._drop()

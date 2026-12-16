@@ -7,6 +7,7 @@ Run with the Observatory's venv (it has Playwright) after `uv sync` in apps/work
   cd apps/observatory && uv run --frozen python ../../apps/workshop/tests/test_workshop_pages.py
 Not a unittest module: the Workshop's `unittest discover` finds nothing here. `make test-workshop-pages` runs it."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -95,7 +96,8 @@ def main():
         procs.append(reader)
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
-                           "--sensors", str(sensors), "--reader", f"fake={control}"], ["workshop: "])
+                           "--sensors", str(sensors), "--state", str(scratch / "state"),
+                           "--reader", f"fake={control}/{seen['browser face: '].rsplit(':', 1)[1]}"], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         print("workshop", base, "reader", control)
@@ -104,6 +106,7 @@ def main():
             browser = launch(p)
             try:
                 checks(browser, base)
+                desk_checks(browser, base, scratch)
             finally:
                 browser.close()
     finally:
@@ -211,8 +214,8 @@ def checks(browser, base):
     ctx, page, problems = open_page(browser, base + "/units/OAK-1")
     page.wait_for_selector("#record")
     t = page.inner_text("main")
-    check("a unit's page shows its record and says the live view comes in V4b, drawing no viewer", "OAK-1" in t and "1944301011F7077E00" in t and "The live view comes in V4b" in t
-          and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
+    check("a unit no reader has shows its record, says why no reader has it and draws no viewer", "OAK-1" in t and "1944301011F7077E00" in t
+          and "no reader has a device with serial 1944301011F7077E00" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
     check("a unit's page has no console error or failed request", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/units/GHOST-1")
@@ -230,6 +233,176 @@ def checks(browser, base):
         ctx, page, problems = open_page(browser, base + path, "dark", width=390)
         page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
         page.wait_for_timeout(150)
+        w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+        check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
+        check(f"phone width: {path} has no console error", not problems, problems)
+        ctx.close()
+
+
+
+def post_json(base, path, body):
+    req = urllib.request.Request(base + "/api/v1" + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req) as r:
+        return json.load(r)
+
+
+def rpc(base, method, **params):
+    return post_json(base, "/readers/fake/rpc", {"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params else {})})["result"]
+
+
+def spread(page):
+    """The viewer's region stat: the spread in mm the source computed (null while there is none)."""
+    return page.evaluate("""(() => { const r = document.querySelector('.vw-region-stat'); const m = r && /spread ([0-9.]+) mm/.exec(r.textContent); return m ? Number(m[1]) : null; })()""")
+
+
+def control_ok(page, s):
+    """The control drawn for a declared setting is of its type and holds its value, bounds and unit."""
+    row = f"[data-setting='{s['name']}']"
+    if s["type"] == "enum":
+        options = page.evaluate("(sel) => [...document.querySelector(sel + ' select').options].map(o => o.value)", row)
+        return options == s["values"] and page.input_value(row + " select") == s["value"]
+    if s["type"] == "range":
+        sel = row + " input[type=range]"
+        return (float(page.get_attribute(sel, "min")) == s["minimum"] and float(page.get_attribute(sel, "max")) == s["maximum"] and float(page.get_attribute(sel, "step")) == s["step"]
+                and float(page.input_value(sel)) == s["value"] and s["unit"] in page.inner_text(row + " output"))
+    return page.is_checked(row + " input[role=switch]") == s["value"]
+
+
+def desk_checks(browser, base, scratch):
+    """V4b: a fake reader (serial FAKE0001) and a catalog page that matches it. Discover offers it as a new unit, accepting it adds it to the
+    inventory, its page draws the live view and the controls the reader declares, applying a setting changes the depth the viewer's stats show,
+    a preset is saved by its checksum and applied again, and a changed firmware marks it stale without blocking the view."""
+    sensors, units_path, state = scratch / "sensors", scratch / "units.json", scratch / "state"
+    fakecam = third_page("fakecam")
+    fakecam.update(name="Fake camera", maker="Fake", provides=[{"kind": "depth_image", "id": "depth"}, {"kind": "image", "id": "color"}], driver="fake", match={"model": "FakeCam"})
+    (sensors / "fakecam").mkdir()
+    (sensors / "fakecam" / "sensor.json").write_text(json.dumps(fakecam))
+    declared = rpc(base, "device.settings")
+
+    # ---- the pages' code has no maker or model in it
+    sources = {n: urllib.request.urlopen(f"{base}/web/{n}").read().decode() for n in ("unit.js", "discover.js", "common.js", "inventory.js", "unit.html")}
+    names = ("oak", "realsense", "depthai", "d435", "luxonis", "intel")
+    found = [(n, w) for n, s in sources.items() for w in names if w in s.lower()]
+    check("the pages' code names no maker or model: no oak, realsense, depthai, OAK, RealSense", not found, found)
+
+    # ---- Discover: a new unit of a known model, accepted into the inventory
+    for scheme in ("dark", "light"):
+        ctx, page, problems = open_page(browser, base + "/discover", scheme)
+        page.wait_for_selector("[data-offer]")
+        if scheme == "dark":
+            offer = get_json(base, "/discover")["offers"][0]
+            t = page.inner_text("[data-offer=new_unit]")
+            check("Discover offers the reader's device as a new unit of the known model, from the device's own record", offer["offer"] == "new_unit" and offer["sensor"]["id"] == "fakecam"
+                  and "FAKE0001" in t and "Fake camera" in t and offer["draft"]["factory_calibration"]["sha256"] in t, t[:300])
+            check("the offer wrote nothing: FAKE-1 is not in the inventory yet", "FAKE-1" not in {u["label"] for u in get_json(base, "/units")["units"]})
+            page.click("#accept")
+            page.wait_for_function("document.querySelector('#accept-status').textContent.length > 0")
+            check("accepting without a label or place says what is missing", "label" in page.inner_text("#accept-status"), page.inner_text("#accept-status"))
+            page.fill("#new-label", "FAKE-1")
+            page.fill("#new-where", "the test bench")
+            page.click("#accept")
+            page.wait_for_selector("#accepted")
+            u = {x["label"]: x for x in get_json(base, "/units")["units"]}["FAKE-1"]
+            rec = get_json(base, "/units/FAKE-1")
+            check("accepting adds the unit to the inventory with its serial, its place and a history entry by the operator",
+                  u["serial"] == "FAKE0001" and u["where"] == "desk: the test bench" and rec["history"] == [{"at": rec["history"][0]["at"], "where": "desk: the test bench", "by": "operator"}], rec["history"])
+            check("the written file keeps the other units", set(json.loads(units_path.read_text())) == {"D435F-1", "OAK-1", "GHOST-1", "FAKE-1"})
+            page.goto(base + "/discover")
+            page.wait_for_selector("[data-offer=known_unit]")
+            known = page.inner_text("[data-offer=known_unit]")
+            check("Discover now knows it: the offer is the unit, its stale check and nothing to add", "FAKE-1" in known and "nothing to add" in known and "matches its record" in known, known)
+            page.goto(base + "/")
+            page.wait_for_selector("table.list tbody tr")
+            check("the Inventory lists the accepted unit", "FAKE-1" in page.inner_text("table.list"))
+        else:
+            check("light: Discover draws its offer", page.locator("[data-offer]").count() == 1)
+        check(f"{scheme}: Discover has no console error or failed request", not problems, problems)
+        ctx.close()
+
+    # ---- the unit page, live, in both themes
+    for scheme in ("dark", "light"):
+        declared = rpc(base, "device.settings")  # as the device has them now: the dark pass leaves a preset applied
+        ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme)
+        page.wait_for_selector("#controls [data-setting]", timeout=20000)
+        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        check(f"{scheme}: the unit page draws the viewer's depth from the reader and the device's header", page.locator("#viewer .vw-panel").count() >= 2
+              and "FAKE0001" in page.inner_text("#viewer .vw-device"), page.inner_text("#viewer .vw-device"))
+        check(f"{scheme}: the unit is not stale and says so", "matches its record" in page.inner_text("#unit-chips") and page.locator("[data-stale-reason]").count() == 0, page.inner_text("#unit-chips"))
+        shown = page.evaluate("[...document.querySelectorAll('[data-setting]')].map(e => e.dataset.setting)")
+        check(f"{scheme}: one control for each setting the device declares, no more", shown == [s["name"] for s in declared], shown)
+        for s in declared:
+            row = f"[data-setting='{s['name']}']"
+            check(f"{scheme}: {s['name']} is drawn as its type ({s['type']}) from the declaration, with its sentence and its source link",
+                  control_ok(page, s) and s["what"] in page.inner_text(row) and page.get_attribute(row + " a", "href") == s["source"], page.inner_text(row))
+        check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
+        check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
+        check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)
+        if scheme == "light":
+            ctx.close()
+            break
+
+        # ---- apply: the depth the viewer's stats show changes with the device's noise
+        page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
+        page.click("text=Set region")
+        page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
+        page.wait_for_timeout(1200)
+        quiet = spread(page)
+        page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "8")
+        page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Applied')", timeout=15000)
+        page.wait_for_function("(q) => { const m = /spread ([0-9.]+) mm/.exec((document.querySelector('.vw-region-stat') || {}).textContent || ''); return m && Number(m[1]) > q + 2; }", arg=quiet, timeout=20000)
+        check("applying noise 8 mm reaches the device: the viewer's spread rises from the quiet one", spread(page) > quiet + 2, [quiet, spread(page)])
+        check("the reader says the new value over the proxy and the control redraws with it", {s["name"]: s["value"] for s in rpc(base, "device.settings")}["fake.noise_mm"] == 8.0
+              and float(page.input_value("[data-setting='fake.noise_mm'] input")) == 8.0)
+        page.select_option("[data-setting='fake.preset'] select", "high_density")
+        page.wait_for_function("document.querySelector('#control-status').textContent.includes('fake.preset = high_density')", timeout=15000)
+        check("the enum applies too, and the capabilities follow it", rpc(base, "device.capabilities")["depth.preset"] == "high_density")
+
+        # ---- a preset, by checksum
+        page.fill("#preset-note", "rough")
+        page.click("#save-preset")
+        page.wait_for_selector("[data-preset]")
+        sha = page.get_attribute("[data-preset]", "data-preset")
+        f = state / "presets" / f"{sha}.json"
+        check("Save as preset writes presets/<sha256>.json in the state folder, named by the hash of its bytes", f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == sha
+              and json.loads(f.read_bytes())["settings"] == {"fake.noise_mm": 8.0, "fake.preset": "high_density"}, sha)
+        check("the preset is listed with its settings and its note", "fake.noise_mm = 8" in page.inner_text("[data-preset]") and "rough" in page.inner_text("[data-preset]"))
+        check("a preset is not written into any profile or sensor page", sorted(p.name for p in state.rglob("*") if p.is_file()) == [f"{sha}.json"]
+              and "fake.noise_mm" not in (sensors / "fakecam" / "sensor.json").read_text())
+
+        # ---- release reverts; the preset applies again
+        page.click("#release")
+        page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Released')", timeout=15000)
+        page.wait_for_function("document.querySelector(\"[data-setting='fake.noise_mm'] input\").value === '2'", timeout=15000)
+        check("releasing the controller reverts the device's settings", {s["name"]: s["value"] for s in rpc(base, "device.settings")} == {"fake.preset": "default", "fake.noise_mm": 2.0})
+        page.wait_for_function("(q) => { const m = /spread ([0-9.]+) mm/.exec((document.querySelector('.vw-region-stat') || {}).textContent || ''); return m && Number(m[1]) < q + 1.5; }", arg=quiet, timeout=20000)
+        page.click("[data-preset] button")
+        page.wait_for_function("document.querySelector(\"[data-setting='fake.noise_mm'] input\").value === '8'", timeout=15000)
+        check("a saved preset is applied again from the list", float(page.input_value("[data-setting='fake.noise_mm'] input")) == 8.0 and page.input_value("[data-setting='fake.preset'] select") == "high_density")
+
+        # ---- the stale check: a firmware that differs marks the unit stale and the view stays live
+        units = json.loads(units_path.read_text())
+        units["FAKE-1"]["firmware"] = "0.9.0"
+        units_path.write_text(json.dumps(units))
+        ctx2, page2, problems2 = open_page(browser, base + "/units/FAKE-1")
+        page2.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        chips = page2.inner_text("#unit-chips")
+        check("a firmware that differs from the unit record shows the unit stale, with the reason, as a status chip",
+              page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in chips, chips)
+        check("a stale unit's live view and controls still work", page2.locator("#controls [data-setting]").count() == len(declared) and page2.evaluate("window.viewer.counters.depthUploads") > 0)
+        check("the stale page has no console error or failed request", not problems2, problems2)
+        ctx2.close()
+        units["FAKE-1"]["firmware"] = "1.0.0"
+        units_path.write_text(json.dumps(units))
+        ctx.close()
+
+    # ---- a phone: the new pages do not scroll sideways
+    for path in ("/discover", "/units/FAKE-1"):
+        ctx, page, problems = open_page(browser, base + path, "dark", width=390)
+        page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+        if "units" in path:
+            page.wait_for_selector("#controls [data-setting]", timeout=20000)
+            page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        page.wait_for_timeout(300)
         w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
         check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
         check(f"phone width: {path} has no console error", not problems, problems)

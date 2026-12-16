@@ -151,7 +151,9 @@ class OakDevice(Device):
         return caps
 
     def settings(self) -> list[Setting]:
-        return []  # a setting's current value is read from the device; they are declared when settings.apply is built (V4)
+        # None declared, so none applied (Device.apply refuses). CHECK: depthai 3 sets the stereo node's options when the pipeline is built, so a
+        # setting here means rebuilding the pipeline on `start`; that is not written, and a declaration is not guessed without it.
+        return []
 
     def start(self, names: list[str]) -> None:
         device = self._need()

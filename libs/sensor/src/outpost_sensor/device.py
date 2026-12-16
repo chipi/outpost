@@ -243,6 +243,10 @@ class Device:
         """The settings the device offers, each describing itself, with the current value."""
         raise NotImplementedError
 
+    def apply(self, values: dict) -> None:
+        """Apply these settings, `{name: value}`, already checked against `settings()` by the reader. A device that declares none applies none."""
+        raise DeviceError("this device declares no settings to apply")
+
     def start(self, names: list[str]) -> None:
         """Run only these streams (WORKSHOP-FROM-THE-VIEWERS R8); a second call replaces the set."""
         raise NotImplementedError

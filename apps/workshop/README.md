@@ -1,10 +1,12 @@
 # apps/workshop
 
 The Workshop ([RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md),
-[PRD-007](../../docs/prd/PRD-007-workshop.md)). Built so far (V1 and V4a of the [build
-plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md)): the schemas, and a read-only app with an API
-([`CONTRACT.md`](CONTRACT.md)) and four pages: Inventory, Sensors (by kind), a sensor page, Drivers;
-a unit's page shows its record and says its live view comes in V4b.
+[PRD-007](../../docs/prd/PRD-007-workshop.md)). Built so far (V1, V4a and V4b of the [build
+plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md)): the schemas, and an app with an API
+([`CONTRACT.md`](CONTRACT.md)) and pages: Inventory, Sensors (by kind), a sensor page, Drivers,
+Discover ("plug it in"), and a unit's page with the live viewer, controls drawn from the reader's
+declaration, presets and the stale check. Its only writes are the units file (a unit the operator
+accepts) and presets in its state folder.
 
 Standard library only; `outpost_workshop` imports nothing of the repository's.
 
@@ -14,19 +16,35 @@ On the Mac (or any machine with a checkout), with the repository's sensor pages 
 
 ```sh
 cd apps/workshop && uv sync --frozen
-uv run outpost-workshop serve --port 8765 --units tests/fixtures/units.json
+uv run outpost-workshop serve --port 8765 --units tests/fixtures/units.json --state ~/workshop-state
 ```
 
 The sample units file is `tests/fixtures/units.json` (the D435f and the OAK-D Lite on the desk); a
 real one is the Workshop's, per machine, in the installation's state folder (RFC-0043 section 3.3).
 Open <http://127.0.0.1:8765/>. `--port 0` picks a free port and prints it. It listens on loopback
-only and has no default port. `--sensors DIR` names another folder of pages (default: the
-repository's `sensors/`).
+only and has no default port. `--state DIR` is required and has no default: presets are kept there
+as `presets/<sha256>.json`. `--sensors DIR` names another folder of pages (default: the
+repository's `sensors/`). Accepting a unit in Discover rewrites the `--units` file, so give a copy
+of the fixture, not the checked-in one, if you try that.
 
-To see a camera's kinds as live, start a sensor reader (`outpost-sensor serve`, `libs/sensor`) and
-give its control seam: `--reader desk=127.0.0.1:<control-port>` (several, comma separated). Without
-one, the Sensors page says "unknown" for the live column and why, and Drivers says no reader is
-configured.
+**With a camera, on the Mac: two commands.** The reader owns the camera; the Workshop talks to it.
+
+```sh
+# 1. the reader (libs/sensor): the browser face on 8788, the control seam on 8787, streams on at once
+cd libs/sensor && uv sync --frozen
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --start depth,color
+# 2. the Workshop, told both of the reader's ports: NAME=HOST:CONTROL/WS
+cd apps/workshop && uv run outpost-workshop serve --port 8765 --units ~/workshop-state/units.json --state ~/workshop-state --reader desk=127.0.0.1:8787/8788
+```
+
+(`--device fake` gives a camera that needs no hardware: serial `FAKE0001`, model `FakeCam`.) Open
+Discover to have the camera offered: a new unit of a model the catalog knows is added with a label
+and a place; a unit already in the inventory opens at `/units/<label>`, where the viewer, the streams,
+the settings and the presets are. The page opens the reader's WebSocket (`ws://127.0.0.1:8788`)
+itself; the Workshop forwards no stream, only the control requests, and it holds the reader's
+controller, so a setting you change lasts until you press "Release and revert settings" or stop the
+Workshop. Without a reader, the Sensors page says "unknown" for the live column and why, a unit's
+page says no reader has it, and Drivers says no reader is configured. Not run on a real camera.
 
 ## What is in it
 

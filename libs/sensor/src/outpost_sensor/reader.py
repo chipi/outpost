@@ -1,6 +1,7 @@
 """The reader: the one owner of a device. It opens it, serves the browser's face, and pumps frames
 to the channels while it computes the stats. The control seam (`control.py`) drives it."""
 
+import logging
 import threading
 import time
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from outpost_sensor.stats import StreamStats, region_stats
 from outpost_sensor.stream import BrowserFace
 from outpost_sensor.vocabulary import validate_capabilities
 
+log = logging.getLogger("outpost_sensor")
 TICK_S = 0.5  # how often the stats and the calibration are published
 POLL_S = 0.05
 
@@ -44,6 +46,8 @@ class Reader:
             device.close()
             raise
         self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
+        self._defaults = {s.name: s.value for s in self.settings}  # what the device had at open: a controller's changes revert to it
+        self._changed: set[str] = set()
         self._active: list[str] = []
         self._stats: dict[str, StreamStats] = {}
         self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
@@ -87,6 +91,34 @@ class Reader:
             self._stats = {n: s for n, s in self._stats.items() if n in keep}
             self._depth = {n: d for n, d in self._depth.items() if n in keep}
         return keep
+
+    def current_capabilities(self) -> dict:
+        with self._device_lock:
+            return self.device.capabilities()
+
+    def current_settings(self) -> list:
+        """The settings as the device has them now (`self.settings` is what it declared at open)."""
+        with self._device_lock:
+            return self.device.settings()
+
+    def apply_settings(self, values: dict) -> None:
+        """Apply settings the control seam has already checked; the controller's changes last until `revert_settings`."""
+        with self._device_lock:
+            self.device.apply(dict(values))
+            self._changed.update(values)
+
+    def revert_settings(self) -> None:
+        """Put back what the device had at open, for every setting a controller changed (ADR-0042 decision 7: a desk session's settings
+        end with the session). A device that refuses leaves the names to be tried again at the next release."""
+        with self._device_lock:
+            if not self._changed:
+                return
+            try:
+                self.device.apply({n: self._defaults[n] for n in self._changed})
+            except Exception:
+                log.exception("settings could not be reverted: %s", sorted(self._changed))
+                return
+            self._changed.clear()
 
     def set_region(self, owner: int, region: Region) -> None:
         mode = self.modes.get(region.stream)

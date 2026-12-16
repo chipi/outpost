@@ -126,6 +126,15 @@ class FakeDevice(Device):
             ),
         ]
 
+    def apply(self, values: dict) -> None:
+        for name, value in values.items():
+            if name == "fake.preset":
+                self._preset = value
+            elif name == "fake.noise_mm":
+                self.noise_mm = float(value)
+            else:
+                raise DeviceError(f"no setting {name!r}")
+
     def start(self, names: list[str]) -> None:
         if not self._opened:
             raise DeviceError("device not open")
