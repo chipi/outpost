@@ -1,0 +1,8 @@
+/**
+ * Bundled by jsDelivr using Rollup v4.62.2 and esbuild v0.28.1.
+ * Original file: /npm/@protobufjs/fetch@1.1.0/index.js
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+import*as v from"/npm/@protobufjs/aspromise@1.1.1/+esm";import*as m from"/npm/@protobufjs/inquire@1.1.0/+esm";function o(u){return u&&Object.prototype.hasOwnProperty.call(u,"default")?u.default:u}var c=o(v),q=o(m),d,p;function T(){if(p)return d;p=1,d=n;var u=c,x=q,i=x("fs");function n(f,r,t){return typeof r=="function"?(t=r,r={}):r||(r={}),t?!r.xhr&&i&&i.readFile?i.readFile(f,function(e,_){return e&&typeof XMLHttpRequest<"u"?n.xhr(f,r,t):e?t(e):t(null,r.binary?_:_.toString("utf8"))}):n.xhr(f,r,t):u(n,this,f,r)}return n.xhr=function(r,t,s){var e=new XMLHttpRequest;e.onreadystatechange=function(){if(e.readyState===4){if(e.status!==0&&e.status!==200)return s(Error("status "+e.status));if(t.binary){var a=e.response;if(!a){a=[];for(var h=0;h<e.responseText.length;++h)a.push(e.responseText.charCodeAt(h)&255)}return s(null,typeof Uint8Array<"u"?new Uint8Array(a):a)}return s(null,e.responseText)}},t.binary&&("overrideMimeType"in e&&e.overrideMimeType("text/plain; charset=x-user-defined"),e.responseType="arraybuffer"),e.open("GET",r),e.send()},d}var y=T(),g=y.xhr;export{y as default,g as xhr};
+//# sourceMappingURL=/sm/7ed64d2c9b2ef70af6b3ba8b7393f6c49243d8cc276f57fc644ce5a477979f35.map

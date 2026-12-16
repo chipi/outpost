@@ -1,0 +1,255 @@
+"""The viewer's standalone page in headless Chromium (ADR-0042 decision 10, VIEWER-PLATFORM-PLAN step 5a): a reader over the fake device
+(depth and colour, three frames of depth never delivered) and `outpost-sensor view` on free ports, both started as programs; the page opened
+and checked: the panels draw, the stats and the header come from the source, and the DRAW RULES hold (one upload per image frame, never a draw
+per pixel; the point cloud's geometry made once and updated in place; a frame the page is too slow for is dropped, not queued).
+
+Run with the Observatory's venv (it has Playwright) after `uv sync` in libs/sensor, which this needs for the reader's venv:
+  cd apps/observatory && uv run --frozen python ../../libs/sensor/tests/test_viewer_page.py
+Not a unittest module: the sensor's own `unittest discover` finds nothing here. `make test-viewer-pages` runs it."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SENSOR = Path(__file__).resolve().parents[1]
+VENV_BIN = SENSOR / ".venv" / "bin"
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+def launch(p):
+    """The Observatory's way to a Chromium (apps/observatory/src/observatory/shots.py), restated: outpost_sensor's tests may not import an app."""
+    path = os.environ.get("OBSERVATORY_CHROMIUM", "").strip()
+    if not path and os.environ.get("CI", "").lower() != "true" and Path("/usr/bin/chromium").exists():
+        path = "/usr/bin/chromium"
+    return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"])
+
+
+def start(argv, wait_for):
+    """A program of the sensor's venv, started with its own PID, read until it has printed every line in `wait_for`."""
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    seen = {}
+    deadline = time.monotonic() + 30
+    while len(seen) < len(wait_for):
+        if time.monotonic() > deadline or (line := proc.stdout.readline()) == "":
+            proc.kill()
+            raise RuntimeError(f"{argv}: did not print {wait_for}; got {seen}")
+        for key in wait_for:
+            if line.startswith(key):
+                seen[key] = line[len(key):].strip()
+    return proc, seen
+
+
+# counts what an image draw could cost: instrumented before the page's own scripts run
+INSTRUMENT = """
+(() => {
+  const calls = { putImageData: 0, fillRect: 0, drawImage: 0, texImage2D: 0, texSubImage2D: 0 };
+  window.__calls = calls;
+  const wrap = (proto, name) => { const f = proto && proto[name]; if (f) proto[name] = function (...a) { calls[name]++; return f.apply(this, a); }; };
+  for (const n of ['putImageData', 'fillRect', 'drawImage']) wrap(CanvasRenderingContext2D.prototype, n);
+  for (const n of ['texImage2D', 'texSubImage2D']) { wrap(WebGLRenderingContext.prototype, n); wrap(WebGL2RenderingContext.prototype, n); }
+})();
+"""
+
+SAMPLE = """() => ({ calls: { ...window.__calls }, counters: { ...window.viewer.counters }, geometry: window.viewer.debug.cloudGeometryId })"""
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+
+    procs = []
+    try:
+        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py")], ["browser face: ", "control seam: "])
+        procs.append(reader)
+        ws, control = seen["browser face: "], seen["control seam: "]
+        view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws, "--control", control], ["viewer: "])
+        procs.append(view)
+        view_only, vo = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ws], ["viewer: "])
+        procs.append(view_only)
+        url, url_only = v["viewer: "], vo["viewer: "]
+        print("reader", ws, control, "page", url, "view only", url_only)
+
+        with sync_playwright() as p:
+            browser = launch(p)
+            try:
+                page_checks(browser, url, url_only)
+            finally:
+                browser.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def open_page(browser, url, scheme="dark"):
+    ctx = browser.new_context(viewport={"width": 1100, "height": 900}, color_scheme=scheme)
+    ctx.add_init_script(INSTRUMENT)
+    page = ctx.new_page()
+    problems = []
+    page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
+    page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+    page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
+    rpcs = []
+    page.on("request", lambda r: r.url.endswith("/rpc") and rpcs.append(r.post_data))
+    page.goto(url)
+    return ctx, page, problems, rpcs
+
+
+def page_checks(browser, url, url_only):
+    ctx, page, problems, rpcs = open_page(browser, url)
+    # ---- the panels draw, from what the source advertised
+    page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
+    page.wait_for_selector('.vw-panel[data-topic="/cam/color"] canvas', timeout=30000)
+    page.wait_for_function("window.viewer.counters.cloudUpdates > 3", timeout=30000)
+    page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth && window.viewer.stats.streams.depth.rate_hz > 0", timeout=30000)
+    check("panels are the two images, the cloud and the stats, none named for a maker",
+          page.evaluate("[...document.querySelectorAll('.vw-panel')].map(s => s.getAttribute('aria-label'))") ==
+          ["Depth /cam/depth", "Colour /cam/color", "Point cloud (from depth and the calibration)", "Stats"],
+          page.evaluate("[...document.querySelectorAll('.vw-panel')].map(s => s.getAttribute('aria-label'))"))
+
+    stats_js = """(sel) => { const c = document.querySelector(sel); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const seen = new Set(); let opaque = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) { opaque++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } }
+        return { w: c.width, h: c.height, opaque, colours: seen.size }; }"""
+    depth = page.evaluate(stats_js, '[data-topic="/cam/depth"] canvas')
+    colour = page.evaluate(stats_js, '[data-topic="/cam/color"] canvas')
+    check("the depth canvas is the image's size, drawn: the wall opaque, the hole not, several colours",
+          depth["w"] == 64 and depth["h"] == 48 and 0 < depth["opaque"] < 64 * 48 and depth["colours"] > 1, depth)
+    check("the colour canvas is drawn with many colours", colour["w"] == 64 and colour["opaque"] == 64 * 48 and colour["colours"] > 50, colour)
+    cloud = page.evaluate("""() => { const c = window.viewer.debug.cloud, r = c.renderer; r.render(c.scene, c.camera);
+        const t = document.createElement('canvas'); t.width = r.domElement.width; t.height = r.domElement.height;
+        const x = t.getContext('2d'); x.drawImage(r.domElement, 0, 0); const d = x.getImageData(0, 0, t.width, t.height).data;
+        const bg = [d[0], d[1], d[2]]; let diff = 0; for (let i = 0; i < d.length; i += 4) if (d[i] !== bg[0] || d[i + 1] !== bg[1] || d[i + 2] !== bg[2]) diff++;
+        return { points: c.count, diff, w: t.width, h: t.height }; }""")
+    check("the point cloud has points and draws pixels that are not the background", cloud["points"] > 500 and cloud["diff"] > 100, cloud)
+
+    # ---- stats and header from the source
+    depth_row = page.inner_text('.vw-stat[data-stream="depth"]')
+    check("the stats show a rate above zero and the three frames never delivered", "drops" in depth_row and "3 drops" in depth_row and " Hz" in depth_row, depth_row)
+    check("the colour stream has no drops", "0 drops" in page.inner_text('.vw-stat[data-stream="color"]'))
+    rate = page.evaluate("window.viewer.stats.streams.depth.rate_hz")
+    check("the depth rate is near the fake's 30 Hz", 10 < rate < 40, rate)
+    header = page.inner_text(".vw-device")
+    check("the header shows the fake's identity, firmware, link and calibration hash",
+          all(s in header for s in ("Fake FakeCam", "serial FAKE0001", "firmware 1.0.0", "link USB 3.2", "calibration ")), header)
+    sha = page.get_attribute('.vw-kv[data-k="calibration"]', "title")
+    check("the calibration hash is the whole sha256 in the tooltip", sha is not None and len(sha) == 64, sha)
+    check("the link says live", page.inner_text(".vw-link") == "live")
+
+    # ---- the draw rules
+    a = page.evaluate(SAMPLE)
+    time.sleep(1.5)
+    b = page.evaluate(SAMPLE)
+    d_images = b["counters"]["images"] - a["counters"]["images"]
+    d_put = b["calls"]["putImageData"] - a["calls"]["putImageData"]
+    check("images keep arriving", d_images >= 5, d_images)
+    check("exactly one putImageData per image frame (3072 pixels, so never per pixel)", d_put == d_images, f"{d_put} calls for {d_images} frames")
+    check("no fillRect, ever", b["calls"]["fillRect"] == 0, b["calls"])
+    check("no texture upload for the image panels or the cloud, before or since",
+          b["calls"]["texImage2D"] == a["calls"]["texImage2D"] and b["calls"]["texSubImage2D"] == a["calls"]["texSubImage2D"], (a["calls"], b["calls"]))
+    check("the cloud's geometry was made once and is the same one", b["counters"]["cloudGeometries"] == 1 and a["geometry"] == b["geometry"] != None, (a["geometry"], b["geometry"]))
+    check("the cloud is updated in place: updates grow", b["counters"]["cloudUpdates"] - a["counters"]["cloudUpdates"] >= 5)
+    same = page.evaluate("""() => { const g = window.viewer.debug.cloud.geometry, arr = g.attributes.position.array; window.__arr = arr; return arr.length; }""")
+    time.sleep(0.6)
+    check("the position buffer is the same array object after more frames, and fixed in size",
+          page.evaluate("() => window.viewer.debug.cloud.geometry.attributes.position.array === window.__arr") and same == 20000 * 3, same)
+
+    # latest wins: the main thread is busy for 600 ms; the frames that arrive meanwhile replace each other and are not queued
+    before = page.evaluate(SAMPLE)
+    page.evaluate("() => { const t = performance.now(); while (performance.now() - t < 600); }")
+    time.sleep(0.5)
+    after = page.evaluate(SAMPLE)
+    d_rep = after["counters"]["replaced"] - before["counters"]["replaced"]
+    d_img = after["counters"]["images"] - before["counters"]["images"]
+    d_put = after["calls"]["putImageData"] - before["calls"]["putImageData"]
+    check("frames the page was too slow for were replaced, not queued", d_rep > 0, d_rep)
+    check("and still one upload per image drawn", d_put == d_img, f"{d_put} uploads for {d_img} images")
+    shown = page.inner_text(".vw-page-stat")
+    check("the page says how many it dropped", "dropped" in shown, shown)
+
+    # ---- the range control repaints the same image with one upload
+    before = page.evaluate(SAMPLE)
+    page.fill("input#vw-far-0", "1200")
+    page.evaluate("document.querySelector('input#vw-far-0').dispatchEvent(new Event('input', {bubbles: true}))")
+    after = page.evaluate(SAMPLE)
+    check("the range control repaints with one upload each", after["calls"]["putImageData"] - before["calls"]["putImageData"] >= 1
+          and after["calls"]["fillRect"] == 0, (before["calls"], after["calls"]))
+    check("its readout follows", "1200 mm" in page.inner_text(".vw-range"), page.inner_text(".vw-range"))
+
+    # ---- a region: dragged on the depth image, sent over the control seam, answered in the stats
+    box = page.locator('[data-topic="/cam/depth"] canvas').bounding_box()
+    sx, sy = box["x"] + box["width"] * 30 / 64, box["y"] + box["height"] * 30 / 48
+    ex, ey = box["x"] + box["width"] * 50 / 64, box["y"] + box["height"] * 40 / 48
+    page.mouse.move(sx, sy)
+    page.mouse.down()
+    page.mouse.move(ex, ey, steps=4)
+    page.mouse.up()
+    page.wait_for_selector(".vw-region-stat", timeout=15000)
+    row = page.inner_text(".vw-region-stat")
+    check("the region's depth comes from the source: the wall at 1000 mm", "depth 1000" in row or "depth 999" in row or "depth 1001" in row, row)
+    check("the region's valid share is 100 % (the hole is elsewhere)", "valid 100 %" in row, row)
+    check("the region fields show it and the control seam saw it", page.input_value("#vw-region-x0") == "30" and any("stats.region" in (r or "") for r in rpcs), rpcs[-2:])
+    page.fill("#vw-region-x0", "8"); page.fill("#vw-region-y0", "8"); page.fill("#vw-region-x1", "24"); page.fill("#vw-region-y1", "24")
+    page.click("text=Set region")
+    page.wait_for_function("document.querySelector('.vw-region-stat') && document.querySelector('.vw-region-stat').textContent.includes('valid 0 %')", timeout=15000)
+    check("typed into the form (the keyboard's way), the hole reads valid 0 %", True)
+    page.click("text=Clear region")
+    page.wait_for_function("!document.querySelector('.vw-region-stat')", timeout=15000)
+    check("clearing the region removes its stats", True)
+
+    # ---- accessibility: buttons are buttons, focus is visible
+    check("the theme switch and the region buttons are real buttons", page.evaluate(
+        "['#theme', ...[...document.querySelectorAll('.vw-region-form button')].map((_, i) => `.vw-region-form button:nth-of-type(${i + 1})`)].every(s => document.querySelector(s).tagName === 'BUTTON')"))
+    page.locator("#vw-near-0").focus()
+    page.keyboard.press("Shift+Tab")
+    focus = page.evaluate("() => { const e = document.activeElement, s = getComputedStyle(e); return { id: e.id, visible: e.matches(':focus-visible'), outline: s.outlineStyle, width: s.outlineWidth }; }")
+    check("Shift+Tab from the first range lands on the theme button with a visible focus ring", focus["id"] == "theme" and focus["visible"] and focus["outline"] == "solid" and focus["width"] == "2px", focus)
+    page.keyboard.press("Tab")
+    focus = page.evaluate("() => { const e = document.activeElement, s = getComputedStyle(e); return { cls: e.type, visible: e.matches(':focus-visible'), outline: s.outlineStyle }; }")
+    check("Tab goes on to the range input, ringed", focus["cls"] == "range" and focus["visible"] and focus["outline"] == "solid", focus)
+
+    # ---- both themes, from tokens
+    dark_bg = page.evaluate("getComputedStyle(document.querySelector('.vw-panel')).backgroundColor")
+    page.click("#theme")
+    page.wait_for_function("document.documentElement.dataset.theme === 'light'")
+    page.wait_for_function("window.viewer.counters.images > 0")
+    light_bg = page.evaluate("getComputedStyle(document.querySelector('.vw-panel')).backgroundColor")
+    check("the light theme changes the panel's colour through the tokens", dark_bg != light_bg, (dark_bg, light_bg))
+    d2 = page.evaluate(stats_js, '[data-topic="/cam/depth"] canvas')
+    check("depth still draws in light", d2["opaque"] > 0 and d2["colours"] > 1, d2)
+    page.screenshot(path=os.path.join(os.environ.get("TMPDIR", "."), "viewer-light.png"))
+    check("no page error, console error, failed or 4xx request (the import map reached every vendored file)", not problems, problems)
+    ctx.close()
+
+    # ---- without a control address the page is view only
+    ctx, page, problems, rpcs = open_page(browser, url_only, scheme="light")
+    page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
+    page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth", timeout=30000)
+    check("view only: the header says so, and there is no region form",
+          page.inner_text(".vw-device") == "view only" and page.locator(".vw-region-form").count() == 0, page.inner_text(".vw-device"))
+    page.mouse.move(100, 300)
+    box = page.locator('[data-topic="/cam/depth"] canvas').bounding_box()
+    page.mouse.move(box["x"] + 20, box["y"] + 20); page.mouse.down(); page.mouse.move(box["x"] + 60, box["y"] + 60, steps=3); page.mouse.up()
+    time.sleep(0.8)
+    check("view only: dragging on the image sends nothing to a control seam", rpcs == [] and page.locator(".vw-region-stat").count() == 0, rpcs)
+    check("view only: the stats still come from the source", "Hz" in page.inner_text('.vw-stat[data-stream="depth"]'))
+    check("view only: no page error", not problems, problems)
+    ctx.close()
+
+
+if __name__ == "__main__":
+    main()
+    print("FAILED: " + ", ".join(failures) if failures else "ALL PASS")
+    sys.exit(1 if failures else 0)

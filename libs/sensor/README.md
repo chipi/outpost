@@ -17,11 +17,18 @@ uv run outpost-sensor drivers          # what is registered, its api and kinds, 
 uv run outpost-sensor list             # the devices plugged in: identity, link, calibration hash
 uv run outpost-sensor list --fake      # the fake driver's device, no hardware
 uv run outpost-sensor serve --device fake --name cam --ws-port 0 --control-port 0 --start depth,color
+uv run outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> --control 127.0.0.1:<control-port>   # the standalone viewer page
 ```
 
 `serve` prints the ports it took. There is no default port: both are required, `0` is a free one.
 Both listen on `127.0.0.1` only and refuse any other host. Open `ws://127.0.0.1:<port>` in
 Lichtblick or Foxglove to see the channels. Ctrl-C stops the streams and releases the device.
+
+`view` serves the standalone viewer page (`libs/web/viewer`) on `127.0.0.1` and prints its URL;
+`--port` is required (`0` is a free one) and `--ws` is the reader's browser face. With `--control`
+the page also shows the device (identity, link, firmware, calibration hash) and may set a stats
+region; without it the page is view only. It records nothing and never takes the controller. It
+reads the viewer's files from this repository's `libs/web`, so it runs from a checkout.
 
 `--extra realsense` installs `pyrealsense2` on Linux only. On the Mac, `pyrealsense2` has no
 official wheel (see [CAMERAS](../../docs/wip/lego-v1/CAMERAS.md)): the RealSense driver reports
@@ -33,9 +40,12 @@ official wheel (see [CAMERAS](../../docs/wip/lego-v1/CAMERAS.md)): the RealSense
 cd libs/sensor && uv run --frozen python -m unittest discover -s tests -v
 ```
 
-All of them run on the fake device (no hardware, free ports only). The OAK and RealSense drivers
+All of these run on the fake device (no hardware, free ports only). The OAK and RealSense drivers
 are written from their SDKs' docs and have **not been run against a camera**; their lines to check
 first are marked `CHECK` in `drivers/oak_device.py` and `drivers/realsense_device.py`.
+
+The viewer page's test needs a browser and runs apart: `make test-viewer-pages` (the Observatory's
+Playwright; not in `ci-fast` or `ci` yet).
 
 ## Layout
 
@@ -48,4 +58,5 @@ first are marked `CHECK` in `drivers/oak_device.py` and `drivers/realsense_devic
 | `stats.py` | rate, drops, fill, a region's mean and spread |
 | `stream.py` | the browser face (Foxglove WebSocket) |
 | `control.py` | the control seam (JSON-RPC over TCP) |
+| `view.py` | `view`: the standalone page's static server and its control proxy |
 | `reader.py`, `cli.py` | the program: device, face, seam, pump; `outpost-sensor` |

@@ -1,4 +1,4 @@
-"""`outpost-sensor`: drivers, list, serve."""
+"""`outpost-sensor`: drivers, list, serve, view."""
 
 import argparse
 import signal
@@ -9,6 +9,7 @@ from outpost_sensor import registry
 from outpost_sensor.control import ControlServer
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
+from outpost_sensor.view import ViewServer
 
 
 def _describe(device) -> list[str]:
@@ -81,6 +82,26 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def cmd_view(args) -> int:
+    try:
+        server = ViewServer(args.ws, args.control, args.port)
+    except (ValueError, OSError) as exc:
+        print(f"outpost-sensor: {exc}", file=sys.stderr)
+        return 2
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    print(f"viewer: http://{LOOPBACK}:{server.port}/", flush=True)
+    try:
+        stop.wait()
+    finally:
+        server.shutdown()
+        server.server_close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="outpost-sensor", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -99,6 +120,12 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--control-port", required=True, type=int, help="the control seam's port; 0 for a free one")
     serve.add_argument("--start", help="streams to start at once, comma separated (else a controller starts them)")
     serve.set_defaults(run=cmd_serve)
+
+    view = sub.add_parser("view", help="the standalone viewer page on loopback: it reads a reader's browser face, and its control seam when given; it records nothing")
+    view.add_argument("--port", required=True, type=int, help="the page's port; 0 for a free one (printed)")
+    view.add_argument("--ws", required=True, help="the reader's browser face, ws://127.0.0.1:PORT (loopback only)")
+    view.add_argument("--control", help="the reader's control seam, 127.0.0.1:PORT: the page then shows the device and may set a stats region; without it the page is view only")
+    view.set_defaults(run=cmd_view)
 
     args = parser.parse_args(argv)
     return args.run(args)

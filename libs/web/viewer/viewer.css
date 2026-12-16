@@ -1,0 +1,31 @@
+/* The sensor viewer (viewer.js): tokens only, both themes come from tokens.css. */
+.vw { display: grid; gap: var(--sp-3); font: var(--fs-base, 14px) / var(--lh-body) var(--font-ui); color: var(--text-1); }
+.vw-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); }
+.vw-device { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-4); flex: 1; min-width: 0; }
+.vw-ident { font-size: var(--fs-4); }
+.vw-kv { color: var(--text-2); font-family: var(--font-mono); font-size: var(--fs-2); }
+.vw-link { margin-left: auto; padding: 0 var(--sp-3); border-radius: var(--radius-pill); font-size: var(--fs-2); background: var(--status-unknown-soft); color: var(--status-unknown-on); }
+.vw-link[data-state="live"] { background: var(--status-ok-soft); color: var(--status-ok-on); }
+.vw-link[data-state="closed"] { background: var(--status-error-soft); color: var(--status-error-on); }
+.vw-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-3); }
+.vw-panel { padding: var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); min-width: 0; }
+.vw-panel h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-3); font-weight: 600; color: var(--text-2); }
+.vw-stage { position: relative; background: var(--surface-field); border-radius: var(--radius-2); overflow: hidden; line-height: 0; }
+.vw-canvas { width: 100%; height: auto; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+.vw-cloud canvas { width: 100%; height: auto; display: block; }
+.vw-readout { display: block; min-height: 1.5em; font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); }
+.vw-range { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-2); color: var(--text-2); }
+.vw-range output { font-family: var(--font-mono); min-width: 6ch; text-align: right; }
+.vw-region { position: absolute; border: 2px solid var(--data-plan); background: var(--accent-soft); pointer-events: none; box-sizing: border-box; }
+.vw-region[hidden] { display: none; }
+.vw-region-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.vw-num { width: 6ch; height: var(--ctl-h, 36px); box-sizing: border-box; background: var(--surface-field); color: var(--text-1); border: 1px solid var(--control-border); border-radius: var(--radius-2); padding: 0 var(--sp-2); font: inherit; }
+.vw-btn { height: var(--ctl-h, 36px); padding: 0 var(--sp-3); background: var(--surface-2); color: var(--text-1); border: 1px solid var(--control-border); border-radius: var(--radius-2); font: inherit; cursor: pointer; }
+.vw-btn:hover { background: var(--surface-hover); }
+.vw-region-status { font-size: var(--fs-2); color: var(--text-2); }
+.vw-stat { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-2); padding: var(--sp-1) 0; border-top: 1px solid var(--line-subtle); }
+.vw-stat-name { min-width: 6ch; color: var(--text-1); font-weight: 600; }
+.vw-page-stat { color: var(--text-3); }
+.vw-notes { margin: 0; padding-left: var(--sp-5); color: var(--status-warn-on); font-size: var(--fs-2); }
+.vw-notes:empty { display: none; }
+.vw :is(button, input, canvas, [tabindex]):focus-visible { outline: 2px solid var(--line-focus); outline-offset: 1px; box-shadow: 0 0 0 var(--sp-1) var(--accent-ring); }

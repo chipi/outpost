@@ -1,0 +1,8 @@
+/**
+ * Bundled by jsDelivr using Rollup v4.62.2 and esbuild v0.28.1.
+ * Original file: /npm/@protobufjs/path@1.1.2/index.js
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+var l={},v;function b(){return v||(v=1,(function(a){var _=a,u=_.isAbsolute=function(r){return/^(?:\/|\w+:)/.test(r)},f=_.normalize=function(r){r=r.replace(/\\/g,"/").replace(/\/{2,}/g,"/");var e=r.split("/"),o=u(r),n="";o&&(n=e.shift()+"/");for(var s=0;s<e.length;)e[s]===".."?s>0&&e[s-1]!==".."?e.splice(--s,2):o?e.splice(s,1):++s:e[s]==="."?e.splice(s,1):++s;return n+e.join("/")};_.resolve=function(r,e,o){return o||(e=f(e)),u(e)?e:(o||(r=f(r)),(r=r.replace(/(?:\/|^)[^/]+$/,"")).length?f(r+"/"+e):e)}})(l)),l}var t=b(),i=t.isAbsolute,c=t.normalize,j=t.resolve;export{t as default,i as isAbsolute,c as normalize,j as resolve};
+//# sourceMappingURL=/sm/02c424179135bc73bc0a0d2f47cff9906f00d418deeb0a06a8747a44f4d7f09e.map

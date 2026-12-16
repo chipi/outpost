@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-density="regular">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Sensor viewer</title>
+<link rel="stylesheet" href="/lib/fonts/fonts.css">
+<link rel="stylesheet" href="/lib/tokens.css">
+<link rel="stylesheet" href="/lib/ui.css">
+<style>
+  body { margin: 0; background: var(--surface-0); color: var(--text-1); font: 14px/1.5 var(--font-ui); }
+  main { max-width: 1200px; margin: 0 auto; padding: var(--sp-4); display: grid; gap: var(--sp-3); }
+  .bar { display: flex; align-items: center; gap: var(--sp-3); }
+  .bar h1 { font-size: var(--fs-5); margin: 0; flex: 1; }
+</style>
+<script type="importmap">
+{"imports": {
+  "three": "/lib/vendor/three.module.js",
+  "three/addons/": "/lib/vendor/",
+  "/npm/": "/lib/vendor/npm/"
+}}
+</script>
+</head>
+<body>
+<main>
+  <div class="bar"><h1>Sensor viewer</h1><button id="theme" type="button" class="ui-btn" aria-pressed="false">Light theme</button></div>
+  <div id="app"></div>
+</main>
+<script type="module" src="/lib/viewer/standalone.js"></script>
+</body>
+</html>

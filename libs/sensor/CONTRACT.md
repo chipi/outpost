@@ -187,3 +187,38 @@ its device itself and speaks the same two faces the reader does:
 The Workshop treats it like a reader. Its conformance kit is wire-level (a program that connects to
 the two ports and checks them); it is to come (RFC-0046 BYO-5) and is not built. Until then the
 in-process kit above checks only repository drivers.
+
+## The standalone page: `outpost-sensor view`
+
+```sh
+outpost-sensor view --port 0 --ws ws://127.0.0.1:<ws-port> [--control 127.0.0.1:<control-port>]
+```
+
+Serves the viewer ([`libs/web/viewer/CONTRACT.md`](../web/viewer/CONTRACT.md)) as a bare page on
+`127.0.0.1` and prints `viewer: http://127.0.0.1:<port>/`. `--port` is required (`0` for a free
+one) and `--ws` is required: the reader's browser face, which the page's own script opens, so it
+must be loopback too. The host (`127.0.0.1`, `localhost`) of `--ws` and `--control` is checked as
+the reader's own faces are, and anything else is refused with exit code 2. It records nothing.
+
+| Path | Serves |
+| --- | --- |
+| `/` | `libs/web/viewer/standalone.html` |
+| `/config.json` | `{ws, control}`: the reader's browser face, and whether a control address was given |
+| `/lib/...` | files of `libs/web`, an allowlist only: `tokens.css`, `ui.css`, `fonts/`, `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`. A file named `+esm` is served as JavaScript |
+| `POST /rpc` | only with `--control`: one JSON-RPC request object per POST, forwarded as one line to the control seam, its reply line returned |
+
+The proxy is the control seam's client, not the page's. It holds **one** TCP connection to the seam
+for the life of `view`, so a `stats.region` a page sets lives as long as `view` does (the seam
+drops it when its connection closes); two tabs share that one region. It passes the read methods
+(`hello`, `devices.list`, `device.identity`, `device.capabilities`, `device.settings`,
+`device.link`, `calibration.read`, `streams.list`) and `stats.region`; any other method (the
+controller's and `settings.apply`) is answered `-32601` and never reaches the seam. A POST or GET
+whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` is refused `403` (DNS
+rebinding). A seam that is down is answered `502` with a JSON-RPC error `-32000`. `view` runs from
+a checkout (it finds `libs/web` from its own location) and refuses to start without the viewer's
+files.
+
+**The browser face's subprotocol.** The Foxglove SDK's server (foxglove-sdk 0.33.0) accepts only
+`foxglove.sdk.v1`; a client that offers only `foxglove.websocket.v1` is refused with `400` ("Missing
+expected sec-websocket-protocol header"). The viewer offers both, the SDK's first. Whether a given
+Lichtblick or Foxglove version offers `foxglove.sdk.v1` was not checked against any of them.

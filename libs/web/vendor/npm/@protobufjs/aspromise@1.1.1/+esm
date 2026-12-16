@@ -1,0 +1,8 @@
+/**
+ * Bundled by jsDelivr using Rollup v4.62.2 and esbuild v0.28.1.
+ * Original file: /npm/@protobufjs/aspromise@1.1.1/index.js
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+var a,p;function h(){if(p)return a;p=1,a=i;function i(f,m){for(var s=[],e=2;e<arguments.length;)s.push(arguments[e++]);var r=!0;return new Promise(function(l,o){s.push(function(u){if(r)if(r=!1,u)o(u);else{for(var _=[],n=1;n<arguments.length;)_.push(arguments[n++]);l.apply(null,_)}});try{f.apply(m||this,s)}catch(t){r&&(r=!1,o(t))}})}return a}var v=h();export{v as default};
+//# sourceMappingURL=/sm/c88432c541333012ff92b48dd07a6cc759f11e53d0b64084b1e9034e91934ade.map
