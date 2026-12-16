@@ -216,28 +216,18 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   cap (5 minutes until measured otherwise), since a recorded run is never rewritten. It carries the
   same input identities as a bench session and never counts towards a stage. The standalone page
   does not record (ADR-0042 decision 9).
-- **Where sensor streams are written** (added 2026-12-16, the operator: "video streams bring a lot
-  of data … a mount point folder where we want to do this … I would plug in external hard disks … I
-  would not want to write these video streams on the main drives … part of some global setting").
-  Every program that writes sensor streams (the Workshop's recordings now; a robot run's full stream
-  on request later, ADR-0042 decision 9) writes them under **one per-machine setting, the recordings
-  folder**: in the MVP the Workshop's own configuration, at integration a key of the installation
-  file (`recordings`, beside `units`, added to `runfile.installation`'s keys additively). The rules,
-  checked each time a recording starts, not once at start-up:
-  - **unset:** Record is refused with the reason; nothing falls back to the home folder or the
-    state folder;
-  - **not a mounted volume, or the system disk:** refused ("the disk is not mounted" or "this is the
-    system disk"). Checked by device, not by name: an unplugged disk leaves its mount point behind as
-    an empty folder on the system disk, and writing there is the failure this rule exists for. The
-    system disk is allowed only with an explicit `allow_system_disk: true` in the setting, off by
-    default;
-  - **short of space:** refused below a stated free space before it starts, and stopped cleanly when
-    the free space falls under it while recording; the 5-minute cap still holds;
-  - on the operator's machines the folder is on an external disk: `/Volumes/<disk>/…` on the Mac, a
-    mount under `/run/media/…` or `/mnt/…` on the X3 (the names are the operator's to give).
-  The run store's own folders are not moved by this setting; a recording that becomes a session in
-  the run store (V5b) keeps its bulky streams in the recordings folder, referenced from the session,
-  a design for V5b.
+- **Where sensor streams are written** (added 2026-12-16, the operator: video streams bring a lot of
+  data, so the folder they go to is a global setting). Every program that writes sensor streams (the
+  Workshop's recordings now; a robot run's full stream on request later, ADR-0042 decision 9) writes
+  them under **one per-machine setting, the recordings folder**: in the MVP the Workshop's own
+  configuration, at integration a key of the installation file (`recordings`, beside `units`, added
+  to `runfile.installation`'s keys additively). Any folder on any disk; unset, it defaults to a
+  `recordings` folder in the machine's state folder, so a fresh checkout records with no setup. The
+  operator points it at external disks on the Mac and the X3; that is configuration, not a rule. Two
+  checks, at each recording's start: a folder that was set and does not exist is reported, not
+  created (an unplugged disk shows this way); and recording stops cleanly when free space falls
+  under a stated minimum. The run store's own folders are not moved by this setting; how a recording
+  that becomes a session (V5b) references its streams is designed with V5b.
 - **Simulator sessions: `lab-bench`.** A command in `libs/runner`, using `libs/sensorsim` and
   `libs/simhost`, runs a bench in a simulator and writes the session. The Workshop and CI both
   call it; the app never hosts MuJoCo.

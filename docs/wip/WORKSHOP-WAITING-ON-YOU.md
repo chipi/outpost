@@ -49,10 +49,10 @@ no pull request (the operator, 2026-12-16).
 
 ## Decisions, none blocking
 
-0. **Your recordings folders** (needed by V5a): the external disk, or a folder on it, for sensor
-   recordings on each machine: the Mac (`/Volumes/<disk>/…`) and the X3 (its mount point). Until
-   then Record is refused with the reason, by design (RFC-0042 section 3.5, "Where sensor streams
-   are written").
+0. **Your recordings folders**, when convenient: the folder on your external disk for sensor
+   recordings on the Mac and on the X3, to set in each machine's configuration (RFC-0042 section
+   3.5, "Where sensor streams are written"). Until then recordings go to the default folder in the
+   machine's state folder.
 
 1. **Intel's USB vendor id on the D435f's page.** Its `match` has the product id `0B07` and no
    vendor id, because `8086` is written nowhere in the repository. Add it (with a source), or leave
