@@ -1,0 +1,170 @@
+"""The control seam: JSON-RPC 2.0 over TCP, one JSON object per line (RFC-0033 section 3.1), on
+loopback. One connection at a time holds the controller; start, stop and settings need it, reads and
+a connection's own stats region do not (ADR-0042 decisions 6 and 7). Errors follow RFC-0033 section
+3.2: -32700, -32600, -32601, -32603, and -32000 for a refusal, its reason in `data.code`."""
+
+import json
+import socketserver
+import threading
+from importlib.metadata import version
+
+from outpost_sensor import CONTRACT, PROTOCOL
+from outpost_sensor.device import DeviceError
+from outpost_sensor.net import LOOPBACK, require_loopback, require_port
+from outpost_sensor.reader import Reader, Region
+
+
+class RpcError(Exception):
+    def __init__(self, code: int, message: str, data=None):
+        super().__init__(message)
+        self.code, self.data = code, data
+
+
+def refusal(code: str, message: str) -> RpcError:
+    return RpcError(-32000, message, {"code": code})
+
+
+def _need(params: dict, key: str, kind: type):
+    value = params.get(key)
+    if not isinstance(value, kind) or isinstance(value, bool):
+        raise RpcError(-32602, f"param {key!r} must be {kind.__name__}")
+    return value
+
+
+class _Session:
+    """What the server knows of one connection: its id (the one its stats region is published under)."""
+
+    def __init__(self, ident: int):
+        self.id = ident
+
+
+class ControlServer:
+    def __init__(self, reader: Reader, port: int, host: str = LOOPBACK):
+        require_loopback(host)
+        require_port(port)
+        self.reader = reader
+        self._controller: int | None = None
+        self._lock = threading.Lock()
+        self._next_id = 1
+        self._sockets: set = set()
+        outer = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self):
+                outer._serve(self)
+
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        self._server = socketserver.ThreadingTCPServer((host, port), Handler)
+        self._server.daemon_threads = True
+        self._thread = threading.Thread(target=self._server.serve_forever, name="control", daemon=True)
+        self._thread.start()
+
+    @property
+    def port(self) -> int:
+        return self._server.server_address[1]
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        with self._lock:
+            for sock in list(self._sockets):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
+    def _serve(self, handler) -> None:
+        with self._lock:
+            session = _Session(self._next_id)
+            self._next_id += 1
+            self._sockets.add(handler.connection)
+        try:
+            for line in handler.rfile:
+                reply = self._answer(line, session)
+                if reply is not None:
+                    handler.wfile.write(json.dumps(reply, separators=(",", ":")).encode() + b"\n")
+                    handler.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            with self._lock:
+                self._sockets.discard(handler.connection)
+                if self._controller == session.id:
+                    self._controller = None
+            self.reader.clear_region(session.id)
+
+    def _answer(self, line: bytes, session: _Session):
+        ident = None
+        try:
+            try:
+                call = json.loads(line)
+            except ValueError:
+                raise RpcError(-32700, "not JSON") from None
+            if not isinstance(call, dict) or not isinstance(call.get("method"), str):
+                raise RpcError(-32600, "not a request object with a method")
+            ident = call.get("id")
+            params = call.get("params", {})
+            if not isinstance(params, dict):
+                raise RpcError(-32600, "params must be an object")
+            result = self._call(call["method"], params, session)
+        except RpcError as exc:
+            error = {"code": exc.code, "message": str(exc)}
+            if exc.data is not None:
+                error["data"] = exc.data
+            return {"jsonrpc": "2.0", "id": ident, "error": error}
+        except DeviceError as exc:
+            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32000, "message": str(exc), "data": {"code": "device_error"}}}
+        except Exception as exc:
+            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32603, "message": repr(exc)}}
+        return None if "id" not in call else {"jsonrpc": "2.0", "id": ident, "result": result}
+
+    def _hold(self, session: _Session) -> None:
+        with self._lock:
+            if self._controller != session.id:
+                raise refusal("not_controller", "this call needs the controller: call controller.acquire")
+
+    def _call(self, method: str, params: dict, session: _Session):
+        r = self.reader
+        if method == "hello":
+            return {"protocol": PROTOCOL, "contract": CONTRACT, "version": version("outpost-sensor")}
+        if method == "devices.list":
+            return [{"identity": r.identity.to_dict(), "link": r.link.to_dict(), "name": r.name, "ws_port": r.ws_port}]
+        if method == "device.identity":
+            return r.identity.to_dict()
+        if method == "device.link":
+            return r.link.to_dict()
+        if method == "calibration.read":
+            return {"calibration": r.calibration, "sha256": r.calibration_sha256}
+        if method == "streams.list":
+            return {"offered": [m.to_dict() for m in r.modes.values()], "active": r.active()}
+        if method == "stats.region":
+            if params.get("clear"):
+                r.clear_region(session.id)
+            else:
+                r.set_region(session.id, Region(_need(params, "stream", str), *(_need(params, k, int) for k in ("x0", "y0", "x1", "y1"))))
+            return {"id": session.id}
+        if method == "controller.acquire":
+            with self._lock:
+                if self._controller not in (None, session.id):
+                    raise refusal("held", "another client holds the controller")
+                self._controller = session.id
+            return {"controller": True}
+        if method == "controller.release":
+            with self._lock:
+                if self._controller == session.id:
+                    self._controller = None
+            return {"controller": False}
+        if method in ("streams.start", "streams.stop", "settings.apply"):
+            self._hold(session)
+            if method == "streams.start":
+                names = params.get("names")
+                if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+                    raise RpcError(-32602, "param 'names' must be a non-empty list of stream names")
+                return {"active": r.start_streams(names)}
+            if method == "streams.stop":
+                names = params.get("names")
+                if names is not None and not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
+                    raise RpcError(-32602, "param 'names' must be a list of stream names")
+                return {"active": r.stop_streams(names)}
+            raise refusal("not_implemented", "settings.apply is not built yet")
+        raise RpcError(-32601, f"no method {method!r}")

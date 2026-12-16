@@ -1,0 +1,187 @@
+"""Test clients: a JSON-RPC line client for the control seam, and a stdlib WebSocket client that
+speaks enough of the Foxglove protocol to subscribe and read messages (the SDK ships a server only)."""
+
+import base64
+import json
+import os
+import socket
+import struct
+import time
+
+from outpost_sensor.drivers.fake import FakeDevice
+from outpost_sensor.control import ControlServer
+from outpost_sensor.reader import Reader
+
+
+def free_reader(**fake) -> tuple[Reader, ControlServer]:
+    reader = Reader(FakeDevice(**fake), "cam", 0)
+    return reader, ControlServer(reader, 0)
+
+
+class Rpc:
+    def __init__(self, port: int):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.file = self.sock.makefile("rwb")
+        self._id = 0
+
+    def raw(self, line: bytes) -> dict:
+        self.file.write(line + b"\n")
+        self.file.flush()
+        return json.loads(self.file.readline())
+
+    def call(self, method: str, **params) -> dict:
+        self._id += 1
+        msg = {"jsonrpc": "2.0", "id": self._id, "method": method}
+        if params:
+            msg["params"] = params
+        reply = self.raw(json.dumps(msg).encode())
+        assert reply["id"] == self._id, reply
+        return reply
+
+    def close(self) -> None:
+        self.file.close()
+        self.sock.close()
+
+
+class FoxgloveClient:
+    def __init__(self, port: int):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall(
+            (
+                f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
+                "Sec-WebSocket-Protocol: foxglove.sdk.v1\r\n\r\n"
+            ).encode()
+        )
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += self.sock.recv(1)
+        assert b" 101 " in head.split(b"\r\n")[0], head
+        self.channels: dict[int, dict] = {}
+        self._subs: dict[int, str] = {}  # subscription id -> topic
+
+    def _read(self, n: int) -> bytes:
+        out = b""
+        while len(out) < n:
+            chunk = self.sock.recv(n - len(out))
+            if not chunk:
+                raise ConnectionError("closed")
+            out += chunk
+        return out
+
+    def _message(self) -> tuple[int, bytes]:
+        b0, b1 = self._read(2)
+        size = b1 & 0x7F
+        if size == 126:
+            size = struct.unpack(">H", self._read(2))[0]
+        elif size == 127:
+            size = struct.unpack(">Q", self._read(8))[0]
+        return b0 & 0x0F, self._read(size)
+
+    def _send_text(self, obj: dict) -> None:
+        data = json.dumps(obj).encode()
+        mask = os.urandom(4)
+        header = bytes([0x81])
+        header += bytes([0x80 | len(data)]) if len(data) < 126 else bytes([0x80 | 126]) + struct.pack(">H", len(data))
+        self.sock.sendall(header + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def next(self, timeout: float = 5.0):
+        """("json", dict) or ("data", topic, timestamp, payload); advertises are folded into `channels`."""
+        self.sock.settimeout(timeout)
+        while True:
+            opcode, payload = self._message()
+            if opcode == 1:
+                msg = json.loads(payload)
+                if msg.get("op") == "advertise":
+                    for c in msg["channels"]:
+                        self.channels[c["id"]] = c
+                else:
+                    return "json", msg
+            elif opcode == 2 and payload[0] == 1:
+                sub, stamp = struct.unpack("<IQ", payload[1:13])
+                return "data", self._subs[sub], stamp, payload[13:]
+            elif opcode == 8:
+                raise ConnectionError("closed by server")
+
+    def subscribe(self, *topics: str) -> None:
+        deadline = time.monotonic() + 5
+        while {c["topic"] for c in self.channels.values()} < set(topics):
+            assert time.monotonic() < deadline, f"channels advertised: {[c['topic'] for c in self.channels.values()]}"
+            self._drain_one()
+        ids = {c["topic"]: c["id"] for c in self.channels.values()}
+        subs = []
+        for topic in topics:
+            sub = len(self._subs) + 1
+            self._subs[sub] = topic
+            subs.append({"id": sub, "channelId": ids[topic]})
+        self._send_text({"op": "subscribe", "subscriptions": subs})
+
+    def _drain_one(self) -> None:
+        self.sock.settimeout(0.5)
+        try:
+            opcode, payload = self._message()
+        except socket.timeout:
+            return
+        if opcode == 1:
+            msg = json.loads(payload)
+            if msg.get("op") == "advertise":
+                for c in msg["channels"]:
+                    self.channels[c["id"]] = c
+
+    def close(self) -> None:
+        try:
+            self.sock.sendall(bytes([0x88, 0x80]) + os.urandom(4))  # a masked, empty close frame
+        except OSError:
+            pass
+        self.sock.close()
+
+
+def _varint(buf: bytes, i: int) -> tuple[int, int]:
+    shift = value = 0
+    while True:
+        b = buf[i]
+        i += 1
+        value |= (b & 0x7F) << shift
+        if not b & 0x80:
+            return value, i
+        shift += 7
+
+
+def decode_raw_image(buf: bytes) -> dict:
+    """foxglove.RawImage's protobuf, the fields the tests read: timestamp 1, width 2, height 3,
+    encoding 4, step 5, data 6, frame_id 7."""
+    out, i = {}, 0
+    while i < len(buf):
+        key, i = _varint(buf, i)
+        field, wire = key >> 3, key & 7
+        if wire == 0:
+            out[field], i = _varint(buf, i)
+        elif wire == 5:  # fixed32: the schema's uint32 fields
+            out[field] = struct.unpack("<I", buf[i : i + 4])[0]
+            i += 4
+        elif wire == 2:
+            n, i = _varint(buf, i)
+            out[field] = buf[i : i + n]
+            i += n
+        else:
+            raise ValueError(f"wire type {wire}")
+    sec = nsec = 0
+    ts = out.get(1, b"")
+    j = 0
+    while j < len(ts):
+        key, j = _varint(ts, j)
+        v, j = _varint(ts, j)  # the timestamp's fields are varints, the image's sizes fixed32
+        if key >> 3 == 1:
+            sec = v
+        else:
+            nsec = v
+    return {
+        "device_ns": sec * 10**9 + nsec,
+        "frame_id": out[7].decode(),
+        "width": out[2],
+        "height": out[3],
+        "encoding": out[4].decode(),
+        "step": out[5],
+        "data": out[6],
+    }

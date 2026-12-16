@@ -1,0 +1,28 @@
+[project]
+name = "outpost-sensor"
+version = "0.1.0"
+description = "The sensor reader (ADR-0042): one program owns a depth camera, serves its streams to a browser (Foxglove WebSocket) and its control seam (JSON-RPC)"
+requires-python = ">=3.12"
+dependencies = [
+    "foxglove-sdk==0.33.0",
+    "numpy==2.5.5",
+]
+
+[project.optional-dependencies]
+oak = ["depthai==3.13.0"]
+realsense = ["pyrealsense2==2.59.2.11152; sys_platform == 'linux'"]
+
+[project.scripts]
+outpost-sensor = "outpost_sensor.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/outpost_sensor"]
+
+[project.entry-points."outpost_sensor.drivers"]
+fake = "outpost_sensor.drivers.fake:FakeDriver"
+oak = "outpost_sensor.drivers.oak:OakDriver"
+realsense = "outpost_sensor.drivers.realsense:RealSenseDriver"

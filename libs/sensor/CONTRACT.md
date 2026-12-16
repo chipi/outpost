@@ -1,0 +1,122 @@
+# The sensor reader's contract
+
+**Contract number: 1** (`hello` answers it). **Driver API: 1** (`DRIVER_API`). Status: built in V2
+of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. Not built here:
+settings (`settings.apply` answers `not_implemented`), record and snapshot (V5a), TLS and a token
+(ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot.
+
+## The loopback rule and ports
+
+Both faces bind `127.0.0.1` and refuse any other host with an error, in the reader's constructors and
+on the command line. The remote entrance is designed later. There is no default port: a port is
+required, `0` asks the system for a free one, and the chosen port is printed (`serve`) or read from
+`Reader.ws_port` and `ControlServer.port`.
+
+## The control seam
+
+JSON-RPC 2.0 over TCP, one JSON object per line ([RFC-0033](../../docs/rfc/RFC-0033-seams-and-standards.md)
+section 3.1). Errors follow section 3.2: `-32700` not JSON, `-32600` not a request (or params not an
+object), `-32601` no such method, `-32603` the method raised; `-32602` (standard) a param missing or
+of the wrong type; `-32000` a refusal the server means to make, its reason in `error.data.code`:
+
+| `data.code` | When |
+| --- | --- |
+| `held` | `controller.acquire` while another connection holds the controller |
+| `not_controller` | a controller method called without holding the controller |
+| `device_error` | the device refused: no such stream, a region on a non-depth stream, the SDK failed |
+| `not_implemented` | `settings.apply` (V4 builds it) |
+
+One connection at a time holds the **controller**. It is released by `controller.release` or when its
+connection closes. Reads and a connection's own stats region need no controller.
+
+| Method | Params | Result | Controller |
+| --- | --- | --- | --- |
+| `hello` | none | `{protocol: "outpost-sensor", contract: 1, version}` | no |
+| `devices.list` | none | `[{identity, link, name, ws_port}]`: the device this reader owns | no |
+| `device.identity` | none | `{maker, model, serial, firmware, hardware_revision, sdk}` | no |
+| `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
+| `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact) | no |
+| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding}], active: [name]}` | no |
+| `stats.region` | `{stream, x0, y0, x1, y1}` or `{clear: true}` | `{id}`: this connection's id in the stats channel | no |
+| `controller.acquire` | none | `{controller: true}`; again by the holder is fine | n/a |
+| `controller.release` | none | `{controller: false}` | n/a |
+| `streams.start` | `{names: [..]}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs) | yes |
+| `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
+| `settings.apply` | `{settings}` | refused `not_implemented` | yes |
+
+`stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
+region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
+the connection closes.
+
+## The browser's face
+
+The Foxglove WebSocket protocol, protobuf for the Foxglove schemas, on the `--ws-port`. Per sensor
+`<name>` (from `--name`):
+
+| Channel | Schema | Content |
+| --- | --- | --- |
+| `/<name>/<stream>` for each stream the device offers (`depth`, `color`) | `foxglove.RawImage` | `depth`: encoding `16UC1`, millimetres, 0 is no reading. `color`: `rgb8` (compression later). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
+| `/<name>/calibration` | `foxglove.CameraCalibration` | the pinhole intrinsics of the first started depth stream, no distortion terms; published about every 0.5 s while any stream runs (a late subscriber gets one soon). Colour's intrinsics are in `calibration.read`, not on a channel yet |
+| `/<name>/stats` | JSON, schema title `outpost.SensorStats` | below |
+
+`outpost.SensorStats` (the schema is `outpost_sensor.stream.STATS_SCHEMA`, advertised with the
+channel), published about every 0.5 s while any stream runs:
+
+```json
+{"sensor": "cam", "time_ns": 1797405907000000000,
+ "streams": {"depth": {"frames": 36, "drops": 3, "rate_hz": 29.8, "fill": 0.916667},
+             "color": {"frames": 39, "drops": 0, "rate_hz": 29.9}},
+ "regions": [{"id": 2, "stream": "depth", "x0": 8, "y0": 8, "x1": 24, "y1": 24,
+              "pixels": 256, "valid": 0, "fill": 0.0, "mean_mm": null, "std_mm": null}]}
+```
+
+- `rate_hz`: frames per second over the last 2 s of host arrival times.
+- `drops`: gaps in the device's own frame numbers since the stream started (a restart counts from zero).
+- `fill` (depth only): share of nonzero pixels in the last frame. `regions`: one per connection that
+  set one, `id` being the id its `stats.region` answered; `fill` is the valid share of the region,
+  `mean_mm` and `std_mm` the mean and the population standard deviation (ddof 0) of the valid
+  pixels. Everything is computed at the source; a page does not recompute it.
+
+## Drivers: how a camera family is accepted
+
+A driver is a package that registers a `Driver` class under the entry-point group
+`outpost_sensor.drivers` in its own `pyproject.toml`; installing it into the reader's environment is
+all it takes (`outpost_sensor`'s own `fake`, `oak` and `realsense` register the same way):
+
+```toml
+[project.entry-points."outpost_sensor.drivers"]
+mycam = "my_package.driver:MyCamDriver"
+```
+
+- `Driver` (`outpost_sensor.device`): `api` (must equal `DRIVER_API`, now 1; the registry refuses any
+  other with a message), `kinds` (a non-empty subset of `depth_image`, `image`), `sdk` (the module its
+  device imports, so `outpost-sensor drivers` can say "sdk missing"), `hardware` (False for a
+  fake), `detect()` returning unopened `Device`s that each have a `serial`. The class module must not
+  import the SDK; `detect()` does.
+- `Device`: `open`, `close`, `identity`, `link`, `calibration` returning `(dict, sha256 of its canonical
+  JSON)` (`canonical_hash`), `intrinsics(stream)` (or `None`), `streams` (the modes offered: name, kind,
+  size, fps, encoding `16UC1` or `rgb8`), `start(names)` (runs exactly those), `stop`, and `read(timeout)`
+  returning a `Frame(stream, sequence, device_ns, data, encoding)` or `None`. `sequence` is the device's
+  own frame number (gaps are drops); `data` is height x width (`16UC1`, uint16) or
+  height x width x 3 (`rgb8`, uint8).
+- **The kit**: `outpost_sensor.conformance`. A new driver family is accepted when its tests subclass
+  `DriverConformance` (or call `check_device`) and pass against a device or a fake of it:
+
+  ```python
+  from outpost_sensor import conformance
+
+  class TestMine(conformance.DriverConformance):
+      driver = MyCamDriver()
+      def make_device(self):
+          return MyDevice(...)
+  ```
+
+  It checks: the driver's api and kinds; identity (maker, model, serial, firmware present; the serial
+  equals the device's); the link's types; the calibration `(dict, sha256)` with a hash that matches
+  and is stable; streams non-empty with known kinds and encodings; frames from every stream with
+  strictly increasing sequence numbers, non-decreasing device timestamps, and the shape, dtype and
+  encoding the stream declares; no frame after `stop()`; a restart after `stop()`.
+
+Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
+3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;
+they are not covered by the kit in CI.

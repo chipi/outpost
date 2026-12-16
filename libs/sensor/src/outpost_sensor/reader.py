@@ -1,0 +1,150 @@
+"""The reader: the one owner of a device. It opens it, serves the browser's face, and pumps frames
+to the channels while it computes the stats. The control seam (`control.py`) drives it."""
+
+import threading
+import time
+from dataclasses import dataclass
+
+from outpost_sensor.device import Device, DeviceError, Frame
+from outpost_sensor.net import LOOPBACK
+from outpost_sensor.stats import StreamStats, region_stats
+from outpost_sensor.stream import BrowserFace
+
+TICK_S = 0.5  # how often the stats and the calibration are published
+POLL_S = 0.05
+
+
+@dataclass(frozen=True)
+class Region:
+    stream: str
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+
+class Reader:
+    def __init__(self, device: Device, name: str, ws_port: int, host: str = LOOPBACK):
+        self.device = device
+        self.name = name
+        device.open()
+        try:
+            self.identity = device.identity()
+            self.link = device.link()
+            self.calibration, self.calibration_sha256 = device.calibration()
+            self.modes = {m.name: m for m in device.streams()}
+            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host)
+        except BaseException:
+            device.close()
+            raise
+        self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
+        self._active: list[str] = []
+        self._stats: dict[str, StreamStats] = {}
+        self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
+        self._regions: dict[int, Region] = {}  # by control connection id
+        self._device_lock = threading.Lock()  # a read waits at most POLL_S, so start and stop wait that
+        self._lock = threading.Lock()  # the stats and regions
+        self._closing = threading.Event()
+        self._thread = threading.Thread(target=self._pump, name=f"reader-{name}", daemon=True)
+        self._thread.start()
+
+    @property
+    def ws_port(self) -> int:
+        return self.face.port
+
+    def active(self) -> list[str]:
+        return list(self._active)
+
+    def start_streams(self, names: list[str]) -> list[str]:
+        """Run exactly these streams (R8: only what a session names runs), counting from zero."""
+        for n in names:
+            if n not in self.modes:
+                raise DeviceError(f"no stream {n!r}; the device offers {sorted(self.modes)}")
+        names = list(dict.fromkeys(names))
+        with self._device_lock:
+            self.device.start(names)
+        with self._lock:
+            self._active = names
+            self._stats = {n: StreamStats() for n in names}
+            self._depth = {}
+        return names
+
+    def stop_streams(self, names: list[str] | None = None) -> list[str]:
+        """Stop these streams, or all; the others keep running."""
+        keep = [] if names is None else [n for n in self._active if n not in names]
+        with self._device_lock:
+            self.device.stop()
+            if keep:
+                self.device.start(keep)
+        with self._lock:
+            self._active = keep
+            self._stats = {n: s for n, s in self._stats.items() if n in keep}
+            self._depth = {n: d for n, d in self._depth.items() if n in keep}
+        return keep
+
+    def set_region(self, owner: int, region: Region) -> None:
+        mode = self.modes.get(region.stream)
+        if mode is None or mode.kind != "depth_image":
+            raise DeviceError(f"{region.stream!r} is not a depth stream; regions measure depth")
+        with self._lock:
+            self._regions[owner] = region
+
+    def clear_region(self, owner: int) -> None:
+        with self._lock:
+            self._regions.pop(owner, None)
+
+    def stats_message(self) -> dict:
+        with self._lock:
+            regions = []
+            for owner, r in self._regions.items():
+                depth = self._depth.get(r.stream)
+                if depth is not None:
+                    regions.append({"id": owner, "stream": r.stream, "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1,
+                                    **region_stats(depth, r.x0, r.y0, r.x1, r.y1)})
+            return {
+                "sensor": self.name,
+                "time_ns": time.time_ns(),
+                "streams": {n: s.snapshot() for n, s in self._stats.items()},
+                "regions": regions,
+            }
+
+    def _on_frame(self, frame: Frame) -> None:
+        depth = frame.data if self.modes[frame.stream].kind == "depth_image" else None
+        with self._lock:
+            stats = self._stats.get(frame.stream)
+            if stats is None:  # a frame of a stream stopped a moment ago
+                return
+            stats.record(frame.sequence, time.monotonic(), depth)
+            if depth is not None:
+                self._depth[frame.stream] = depth
+        self.face.publish_frame(frame)
+
+    def _tick(self) -> None:
+        if not self._active:
+            return
+        self.face.publish_stats(self.stats_message())
+        for n in self._active:
+            if self._intrinsics.get(n) is not None and self.modes[n].kind == "depth_image":
+                self.face.publish_calibration(n, self._intrinsics[n])
+                break
+
+    def _pump(self) -> None:
+        next_tick = time.monotonic() + TICK_S
+        while not self._closing.is_set():
+            with self._device_lock:
+                frame = self.device.read(POLL_S) if self._active else None
+            if frame is not None:
+                self._on_frame(frame)
+            else:
+                time.sleep(0.005)  # lets start and stop take the device lock
+            if time.monotonic() >= next_tick:
+                next_tick += TICK_S
+                self._tick()
+
+    def close(self) -> None:
+        """Stop the pump, the streams and the face, and release the device."""
+        self._closing.set()
+        self._thread.join()
+        with self._device_lock:
+            self.device.close()
+        self.face.close()

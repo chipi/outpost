@@ -1,0 +1,153 @@
+import unittest
+
+from outpost_sensor import CONTRACT
+from outpost_sensor.control import ControlServer
+from outpost_sensor.drivers.fake import FakeDevice
+from outpost_sensor.net import require_port
+from outpost_sensor.reader import Reader
+from outpost_sensor.stream import BrowserFace
+
+from helpers import Rpc, free_reader
+
+
+class ControlCase(unittest.TestCase):
+    def setUp(self):
+        self.reader, self.server = free_reader()
+        self.clients = []
+        self.addCleanup(self.cleanup)
+
+    def cleanup(self):
+        for c in self.clients:
+            c.close()
+        self.server.close()
+        self.reader.close()
+
+    def client(self) -> Rpc:
+        c = Rpc(self.server.port)
+        self.clients.append(c)
+        return c
+
+
+class TestControlSeam(ControlCase):
+    def test_hello_gives_the_protocol_and_contract(self):
+        r = self.client().call("hello")["result"]
+        self.assertEqual((r["protocol"], r["contract"]), ("outpost-sensor", CONTRACT))
+        self.assertEqual(CONTRACT, 1)
+
+    def test_reads_need_no_controller(self):
+        c = self.client()
+        ident = c.call("device.identity")["result"]
+        self.assertEqual(ident["serial"], "FAKE0001")
+        self.assertEqual(set(ident), {"maker", "model", "serial", "firmware", "hardware_revision", "sdk"})
+        self.assertEqual(c.call("device.link")["result"], {"usb_speed": "3.2", "port_path": "fake-1-2", "through_hub": False})
+        cal = c.call("calibration.read")["result"]
+        self.assertEqual(len(cal["sha256"]), 64)
+        self.assertEqual(c.call("devices.list")["result"][0]["identity"]["serial"], "FAKE0001")
+        self.assertEqual([m["name"] for m in c.call("streams.list")["result"]["offered"]], ["depth", "color"])
+
+    def test_a_second_client_cannot_acquire_the_controller(self):
+        a, b = self.client(), self.client()
+        self.assertTrue(a.call("controller.acquire")["result"]["controller"])
+        err = b.call("controller.acquire")["error"]
+        self.assertEqual((err["code"], err["data"]["code"]), (-32000, "held"))
+        self.assertTrue(a.call("controller.acquire")["result"]["controller"])  # the holder asking again is fine
+
+    def test_start_is_refused_without_the_controller(self):
+        a, b = self.client(), self.client()
+        err = a.call("streams.start", names=["depth"])["error"]
+        self.assertEqual((err["code"], err["data"]["code"]), (-32000, "not_controller"))
+        a.call("controller.acquire")
+        self.assertEqual(b.call("streams.start", names=["depth"])["error"]["data"]["code"], "not_controller")
+        self.assertEqual(b.call("streams.stop")["error"]["data"]["code"], "not_controller")
+        self.assertEqual(b.call("settings.apply", settings={})["error"]["data"]["code"], "not_controller")
+        self.assertEqual(self.reader.active(), [])
+
+    def test_the_controller_starts_and_stops(self):
+        a = self.client()
+        a.call("controller.acquire")
+        self.assertEqual(a.call("streams.start", names=["depth", "color"])["result"]["active"], ["depth", "color"])
+        self.assertEqual(self.reader.active(), ["depth", "color"])
+        self.assertEqual(a.call("streams.stop", names=["color"])["result"]["active"], ["depth"])
+        self.assertEqual(a.call("streams.stop")["result"]["active"], [])
+        self.assertEqual(a.call("streams.start", names=["infra"])["error"]["data"]["code"], "device_error")
+
+    def test_settings_are_a_stub_that_still_needs_the_controller(self):
+        a = self.client()
+        a.call("controller.acquire")
+        self.assertEqual(a.call("settings.apply", settings={})["error"]["data"]["code"], "not_implemented")
+
+    def test_release_lets_another_acquire(self):
+        a, b = self.client(), self.client()
+        a.call("controller.acquire")
+        self.assertIn("error", b.call("controller.acquire"))
+        a.call("controller.release")
+        self.assertTrue(b.call("controller.acquire")["result"]["controller"])
+        self.assertEqual(a.call("streams.start", names=["depth"])["error"]["data"]["code"], "not_controller")
+
+    def test_a_closed_connection_gives_up_the_controller(self):
+        a, b = self.client(), self.client()
+        a.call("controller.acquire")
+        a.close()
+        for _ in range(100):
+            if "result" in b.call("controller.acquire"):
+                break
+        else:
+            self.fail("the controller was not released when its connection closed")
+
+    def test_the_region_is_any_clients_and_per_connection(self):
+        a, b = self.client(), self.client()
+        ra = a.call("stats.region", stream="depth", x0=0, y0=0, x1=4, y1=4)["result"]["id"]
+        rb = b.call("stats.region", stream="depth", x0=8, y0=8, x1=24, y1=24)["result"]["id"]
+        self.assertNotEqual(ra, rb)
+        self.assertEqual(sorted(self.reader._regions), sorted([ra, rb]))
+        a.call("stats.region", clear=True)
+        self.assertEqual(list(self.reader._regions), [rb])
+        self.assertEqual(b.call("stats.region", stream="color", x0=0, y0=0, x1=1, y1=1)["error"]["data"]["code"], "device_error")
+
+    def test_json_rpc_errors(self):
+        c = self.client()
+        self.assertEqual(c.raw(b"not json")["error"]["code"], -32700)
+        self.assertEqual(c.raw(b"[1]")["error"]["code"], -32600)
+        self.assertEqual(c.raw(b'{"jsonrpc":"2.0","id":9,"method":"hello","params":[1]}')["error"]["code"], -32600)
+        reply = c.raw(b'{"jsonrpc":"2.0","id":7,"method":"nope"}')
+        self.assertEqual((reply["error"]["code"], reply["id"]), (-32601, 7))
+        c.call("controller.acquire")
+        self.assertEqual(c.call("streams.start", names="depth")["error"]["code"], -32602)
+
+
+class TestLoopbackAndPorts(unittest.TestCase):
+    def test_non_loopback_bind_is_refused_by_both_faces(self):
+        reader, server = free_reader()
+        self.addCleanup(reader.close)
+        self.addCleanup(server.close)
+        for host in ("0.0.0.0", "192.168.1.5", "example.com", "::"):
+            with self.assertRaisesRegex(ValueError, "loopback only"):
+                ControlServer(reader, 0, host=host)
+            with self.assertRaisesRegex(ValueError, "loopback only"):
+                BrowserFace("cam", reader.device.streams(), 0, host=host)
+
+    def test_the_reader_refuses_a_non_loopback_face_and_releases_the_device(self):
+        dev = FakeDevice()
+        with self.assertRaisesRegex(ValueError, "loopback only"):
+            Reader(dev, "cam", 0, host="0.0.0.0")
+        self.assertFalse(dev._opened)
+
+    def test_there_is_no_default_port(self):
+        for bad in (None, "0", -1, 70000, True):
+            with self.assertRaises(ValueError):
+                require_port(bad)
+        with self.assertRaises(TypeError):
+            ControlServer(None)  # type: ignore[call-arg]
+
+    def test_port_zero_gives_a_free_port_and_two_readers_get_different_ones(self):
+        r1, s1 = free_reader()
+        r2, s2 = free_reader()
+        for x in (s1, s2, r1, r2):
+            self.addCleanup(x.close)
+        ports = {r1.ws_port, r2.ws_port, s1.port, s2.port}
+        self.assertEqual(len(ports), 4)
+        self.assertTrue(all(p > 0 and p != 8050 for p in ports))
+
+
+if __name__ == "__main__":
+    unittest.main()
