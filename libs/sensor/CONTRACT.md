@@ -114,9 +114,28 @@ is refused with exit code 2):
 | --- | --- | --- |
 | `/<name>/depth` (a `depth_image` stream) | `foxglove.RawImage` | encoding `16UC1`, millimetres, 0 is no reading (decision 8: raw first). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
 | `/<name>/color` (an `image` stream) | `foxglove.CompressedImage` | `format` `jpeg`, encoded on the host by the reader from the driver's `rgb8` frame (below). `timestamp` and `frame_id` as for depth |
-| `/<name>/calibration` | `foxglove.CameraCalibration` | the pinhole intrinsics of the first started depth stream, no distortion terms; published about every 0.5 s while any stream runs (a late subscriber gets one soon). Colour's intrinsics are in `calibration.read`, not on a channel yet |
+| `/<name>/calibration` | `foxglove.CameraCalibration` | **one message for each image stream** (a `depth_image` or `image` stream) among those running, on the one channel, its `frame_id` the stream's (`<name>_<stream>`, as the image's): the pinhole `K` and `P`, `distortion_model` and `D` as the device reports them (below), and `R`. Published about every 0.5 s while any stream runs (a late subscriber gets them soon) |
 | `/<name>/stats` | protobuf, `outpost.SensorStats` (`SensorStats.proto`, built from the table in `statsproto.py`; its descriptor is the channel's schema) | below |
 | `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | `foxglove.ImageAnnotations` | the boxes in the colour image's pixels, an outline and a label each; the model's sha256 is in the channel's metadata. "Detections" below |
+
+**The lens in `/<name>/calibration`** is what the driver reads from the device, in `Intrinsics`
+(`distortion_model`, `distortion`, `rotation`): `distortion_model` is ROS's name (`plumb_bob`,
+`rational_polynomial` or `equidistant`) and `D` the maker's own coefficients in the maker's order;
+`R` is the device's rectification rotation (3x3, row-major). What the device does not say is not
+invented: no model is `""` and `D` is empty, and `R` is the identity (ROS's value for a camera
+with none). The `fake` has its own, not zero. The `oak` driver reads `getDistortionModel` and
+`getDistortionCoefficients` of `CAM_A` (Perspective is depthai's 14 coefficients, named
+`rational_polynomial`; Fisheye its 4, `equidistant`), for the colour stream and for depth, which
+is aligned to `CAM_A`; it reads no `R`, because depthai's rectification rotations belong to the
+two mono sockets, which it does not stream. The `realsense` driver reads `rs.intrinsics`'s `model`
+and `coeffs`: Brown-Conrady and its modified form are `plumb_bob` (the five in the maker's order),
+Kannala-Brandt is `equidistant`; the inverse Brown-Conrady, F-Theta and none are not named.
+**Unverified on a device:** that both SDKs answer as written (`oak`: `getDistortionModel`,
+`getDistortionCoefficients` exist in depthai 3.13.0, checked in a scratch venv; `realsense`: the
+names are from the C header `rs_types.h` and the binding was not installed here), what the D435f's
+depth and colour report, that Foxglove draws 14 coefficients under `rational_polynomial` (ROS's
+has 8), and whether the OAK's depth aligned to `CAM_A` is in that camera's distorted or
+undistorted view. Every one is a `CHECK` in the driver.
 
 **Colour is JPEG, at the reader's choice.** ADR-0042 decision 8 says `/<sensor>/color` is
 `foxglove.CompressedImage`; the format and the quality are not decided there. The reader encodes
@@ -162,8 +181,8 @@ that are running (`not_running` otherwise: only what is running is recorded, and
 by itself, reason `streams_stopped`, when one of them is stopped). It writes an MCAP file of the
 channels of those streams (`/<name>/<stream>`, `foxglove.RawImage` for depth and
 `foxglove.CompressedImage` for colour, the same message the browser face publishes), `/<name>/stats`
-(every 0.5 s, as published) and `/<name>/calibration` (every 0.5 s with a depth stream, as
-published, and once at the start). A recorded detections stream is its one channel,
+(every 0.5 s, as published) and `/<name>/calibration` (every 0.5 s, a message for each image
+stream recorded, as published, and once at the start). A recorded detections stream is its one channel,
 `/<name>/detections`, whose MCAP channel metadata and whose recording header name the model
 (`model.sha256`, `model.name`). **Frames are decimated** to `decimate_hz` a second, default **5**;
 `decimate_hz: 0` records every frame (the full stream, a lot of disk). The rate is the average: a

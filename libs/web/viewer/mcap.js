@@ -12,6 +12,7 @@ const loadLib = () => (lib ??= import('/npm/@mcap/core@2.4.0/+esm'));
 const SEEK_SLACK_MS = 50;       // a seek shows the frames within this of the position (a frame is a few tens of ms)
 const OPEN_SLACK_MS = 250;      // opening shows the first frame of every channel, whatever their rates
 const SEEK_LOOKBACK = 8;        // chunks a seek walks back to find a channel's latest message before it gives up on that channel
+const CALIBRATIONS_PER_SEEK = 4; // the one calibration channel carries a message for each image stream, so a seek takes its latest few, not one
 const KEEP_CHUNKS = 4;
 
 function base64(u8) {
@@ -134,7 +135,7 @@ export function openRecording(url, opts = {}) {
     const target = Math.max(0, Math.min(rec.durationMs, ms));
     let k = 0;
     for (let i = 0; i < rec.chunks.length; i++) if (rec.chunks[i].startMs <= target + slack) k = i;
-    const want = new Set(rec.channels.map((c) => c.id)), found = [];
+    const want = new Map(rec.channels.map((c) => [c.id, c.schemaName === 'foxglove.CameraCalibration' ? CALIBRATIONS_PER_SEEK : 1])), found = [];
     let next = 0;
     for (let i = k, tries = 0; i >= 0 && want.size && tries < SEEK_LOOKBACK; i--, tries++) {
       const msgs = await rec.chunk(i);
@@ -142,7 +143,12 @@ export function openRecording(url, opts = {}) {
       let j = msgs.length;
       while (j > 0 && msgs[j - 1].ms > target + slack) j--;
       if (i === k) next = j;
-      for (let q = j - 1; q >= 0 && want.size; q--) if (want.delete(msgs[q].channelId)) found.push(msgs[q]);
+      for (let q = j - 1; q >= 0 && want.size; q--) {
+        const left = want.get(msgs[q].channelId);
+        if (!left) continue;
+        found.push(msgs[q]);
+        if (left === 1) want.delete(msgs[q].channelId); else want.set(msgs[q].channelId, left - 1);
+      }
     }
     found.sort((a, b) => a.ms - b.ms).forEach(emit);
     ci = k; mi = next; pos = target; last = performance.now();

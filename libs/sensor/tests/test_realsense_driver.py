@@ -46,6 +46,31 @@ def device(sensor):
     return module.RealSenseDevice(dev)
 
 
+class TestLens(unittest.TestCase):
+    """The intrinsics' distortion in ROS's names (the stub's `i.model` is named like librealsense's rs2_distortion members, rs_types.h)."""
+
+    def mapped(self, name, coeffs):
+        import outpost_sensor.drivers as package
+
+        with mock.patch.dict(sys.modules, {"pyrealsense2": stub_sdk()}):
+            sys.modules.pop("outpost_sensor.drivers.realsense_device", None)
+            mod = importlib.import_module("outpost_sensor.drivers.realsense_device")
+        if hasattr(package, "realsense_device"):
+            delattr(package, "realsense_device")
+        return mod._distortion(SimpleNamespace(model=SimpleNamespace(name=name), coeffs=coeffs))
+
+    def test_brown_conrady_is_plumb_bob_with_the_five_in_the_makers_order(self):
+        for name in ("brown_conrady", "modified_brown_conrady"):
+            self.assertEqual(self.mapped(name, [0.1, -0.2, 0.001, 0.002, 0.03]), ("plumb_bob", (0.1, -0.2, 0.001, 0.002, 0.03)), name)
+
+    def test_kannala_brandt_is_equidistant_with_its_four(self):
+        self.assertEqual(self.mapped("kannala_brandt4", [0.1, 0.2, 0.3, 0.4, 0.0]), ("equidistant", (0.1, 0.2, 0.3, 0.4)))
+
+    def test_models_with_no_ROS_name_to_claim_publish_nothing(self):
+        for name in ("none", "inverse_brown_conrady", "ftheta", "something_new"):
+            self.assertEqual(self.mapped(name, [0.1, 0.2, 0.3, 0.4, 0.5]), (None, ()), name)
+
+
 class TestLaserPower(unittest.TestCase):
     def laser(self, now, **kw):
         found = [s for s in device(Sensor(now, **kw)).settings() if s.name == "realsense.laser_power"]

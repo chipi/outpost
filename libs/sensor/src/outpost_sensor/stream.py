@@ -1,6 +1,6 @@
 """The browser's face: the Foxglove WebSocket protocol (ADR-0042 decision 4). Per sensor `<name>`:
 `/<name>/depth` as a RawImage (16UC1, mm), `/<name>/color` as a CompressedImage (JPEG, encoded here from the driver's rgb8 frame), `/<name>/calibration` as a
-CameraCalibration, `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py). A detections stream is
+CameraCalibration (one message for each image stream, its frame_id the image's), `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py). A detections stream is
 `/<name>/detections` as foxglove.ImageAnnotations (decision 8): a box is a LineLoop in the image's pixels and its label a text, "person 0.87 · 1.42 m".
 The model is named by its sha256 in the channel's metadata (`model.sha256`, `model.name`), in the advertisement and in a recording.
 
@@ -138,16 +138,21 @@ def open_channels(name: str, modes: list[StreamMode], context, offered: list[Str
     return out
 
 
+IDENTITY = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+
+
 def camera_calibration(name: str, stream: str, k: Intrinsics) -> fm.CameraCalibration:
+    """What the device says of the stream's lens: its distortion model and coefficients and its rectification rotation. A device that does not say
+    leaves them empty (no model, no coefficients) and R the identity, never a model it did not report."""
     return fm.CameraCalibration(
         timestamp=_stamp(time.time_ns()),
         frame_id=f"{name}_{stream}",
         width=k.width,
         height=k.height,
-        distortion_model="plumb_bob",
-        D=[0.0] * 5,
+        distortion_model=k.distortion_model or "",
+        D=list(k.distortion),
         K=[k.fx, 0.0, k.cx, 0.0, k.fy, k.cy, 0.0, 0.0, 1.0],
-        R=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        R=list(k.rotation) if k.rotation is not None else list(IDENTITY),
         P=[k.fx, 0.0, k.cx, 0.0, 0.0, k.fy, k.cy, 0.0, 0.0, 0.0, 1.0, 0.0],
     )
 
@@ -175,7 +180,7 @@ class BrowserFace:
         self._images[frame.stream].log(frame)
 
     def publish_calibration(self, stream: str, k: Intrinsics) -> None:
-        """Foxglove's panel pairs one calibration topic with the images; it carries `stream`'s intrinsics."""
+        """One message on `/<name>/calibration` for `stream`, its `frame_id` the image's: a sensor with several image streams publishes one each."""
         self._calibration.log(camera_calibration(self.name, stream, k))
 
     def publish_stats(self, message: dict) -> None:

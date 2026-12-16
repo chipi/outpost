@@ -88,14 +88,19 @@ class FakeDevice(Device):
     def calibration(self) -> tuple[dict, str]:
         cal = {
             "baseline_mm": 50.0,
-            "depth": self.intrinsics("depth").__dict__,
-            "color": self.intrinsics("color").__dict__,
+            "depth": self.intrinsics("depth").to_dict(),
+            "color": self.intrinsics("color").to_dict(),
         }
         return cal, canonical_hash(cal)
 
     def intrinsics(self, stream: str) -> Intrinsics:
         self.mode(stream)
-        return Intrinsics(self.width, self.height, 60.0, 60.0, self.width / 2, self.height / 2)
+        # the fake's own lens, made up and not zero, so a test sees them pass through: colour's a little different from depth's, and its R a small turn about y
+        if stream == "color":
+            return Intrinsics(self.width, self.height, 58.0, 58.0, self.width / 2 + 0.5, self.height / 2 - 0.5, "plumb_bob", (0.08, -0.15, 0.001, -0.002, 0.03),
+                              (0.9999, 0.0, 0.0141, 0.0, 1.0, 0.0, -0.0141, 0.0, 0.9999))
+        return Intrinsics(self.width, self.height, 60.0, 60.0, self.width / 2, self.height / 2, "plumb_bob", (0.12, -0.25, 0.0005, 0.0003, 0.07),
+                          (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
 
     def streams(self) -> list[StreamMode]:
         modes = [

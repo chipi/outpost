@@ -295,7 +295,7 @@ class TestSnapshot(RecorderCase):
         self.assertEqual(path.name, out["name"])
         self.assertRegex(path.name, r"^cam-\d{8}T\d{6}Z\.mcap$")
         summary, meta, times = read(path)
-        self.assertEqual({t: len(v) for t, v in times.items()}, {"/cam/depth": 1, "/cam/color": 1, "/cam/calibration": 1, "/cam/stats": 1})
+        self.assertEqual({t: len(v) for t, v in times.items()}, {"/cam/depth": 1, "/cam/color": 1, "/cam/calibration": 2, "/cam/stats": 1})  # one calibration message for each image stream
         head = meta["outpost.recording"]
         self.assertEqual((head["kind"], head["unit.serial"], head["calibration.sha256"]), ("snapshot", "FAKE0001", c.call("calibration.read")["result"]["sha256"]))
         self.assertEqual(meta["outpost.recording.end"]["reason"], "snapshot")

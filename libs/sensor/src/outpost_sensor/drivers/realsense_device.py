@@ -31,6 +31,22 @@ OPTIONS_SOURCE = "https://github.com/IntelRealSense/librealsense/blob/master/inc
 KINDS = {"depth":(rs.stream.depth, rs.format.z16), "color": (rs.stream.color, rs.format.rgb8)}
 
 
+def _distortion(i) -> tuple[str | None, tuple[float, ...]]:
+    """The intrinsics' distortion model (librealsense's `rs2_distortion`, rs_types.h) in ROS's name, with its coefficients: Brown-Conrady, whose order is
+    [k1, k2, p1, p2, k3] like ROS's plumb_bob, and Kannala-Brandt's four. The unmodified and the modified Brown-Conrady are both named plumb_bob (our
+    mapping: the header does not say how a consumer should treat the modification). The inverse Brown-Conrady, the F-Theta and "none" are not named
+    and no coefficients go out: the header calls the first an inverse of the model ROS names, which is not the same function.
+    CHECK on a device: `i.model` and `i.coeffs` (pyrealsense2's `rs.intrinsics`, named after the header's fields; the binding was not installed
+    when this was written), and which model the D435f reports for depth and colour (`outpost-sensor check` prints the intrinsics)."""
+    kind = str(getattr(getattr(i, "model", None), "name", "")).lower()  # by the member's name, not rs.distortion.X: the binding's spellings are unchecked
+    coeffs = tuple(float(c) for c in getattr(i, "coeffs", ()))
+    if kind in ("brown_conrady", "modified_brown_conrady"):
+        return "plumb_bob", coeffs[:5]
+    if kind == "kannala_brandt4":
+        return "equidistant", coeffs[:4]
+    return None, ()
+
+
 class RealSenseDevice(Device):
     def __init__(self, dev: "rs.device"):
         self._dev = dev
@@ -84,7 +100,8 @@ class RealSenseDevice(Device):
                     video = profile.as_video_stream_profile()
                     if (video.width(), video.height()) == (mode.width, mode.height):
                         i = video.get_intrinsics()
-                        return Intrinsics(i.width, i.height, i.fx, i.fy, i.ppx, i.ppy)
+                        model, coeffs = _distortion(i)
+                        return Intrinsics(i.width, i.height, i.fx, i.fy, i.ppx, i.ppy, model, coeffs)
         raise DeviceError(f"the device has no {stream} mode {mode.width}x{mode.height} at {mode.fps}")
 
     def intrinsics(self, stream: str) -> Intrinsics:
@@ -94,7 +111,7 @@ class RealSenseDevice(Device):
         # What librealsense reports for the two modes, not the device's raw calibration table: the hash
         # moves when the intrinsics or the depth-to-colour extrinsics move.
         depth, color = self._intrinsics_of("depth"), self._intrinsics_of("color")
-        cal = {"depth": depth.__dict__, "color": color.__dict__}
+        cal = {"depth": depth.to_dict(), "color": color.to_dict()}
         ext = self._extrinsics_depth_to_color()
         if ext is not None:
             cal["depth_to_color"] = ext

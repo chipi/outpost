@@ -118,14 +118,37 @@ def check_detection_set(d: DetectionSet) -> None:
             raise ValueError(f"detections #{d.sequence}: the box {b.label!r} has the distance {b.distance_m!r}, which is neither a number above 0 nor None")
 
 
+DISTORTION_MODELS = ("plumb_bob", "rational_polynomial", "equidistant")  # ROS's names (sensor_msgs/CameraInfo), which foxglove.CameraCalibration follows
+
+
 @dataclass(frozen=True)
 class Intrinsics:
+    """A stream's pinhole intrinsics and what the device says of its lens: the distortion model, in ROS's name, with its coefficients as the maker
+    orders them, and the 3x3 rectification rotation (row-major) where the device has one. A driver leaves what its device does not say at the defaults:
+    the browser face then publishes no distortion model and no coefficients, and the identity rotation (ROS's value for a camera with none)."""
+
     width: int
     height: int
     fx: float
     fy: float
     cx: float
     cy: float
+    distortion_model: str | None = None  # one of DISTORTION_MODELS; None: the device did not say
+    distortion: tuple[float, ...] = ()
+    rotation: tuple[float, ...] | None = None
+
+    def __post_init__(self):
+        if self.distortion_model is not None and self.distortion_model not in DISTORTION_MODELS:
+            raise ValueError(f"distortion_model {self.distortion_model!r} is not one of {list(DISTORTION_MODELS)}")
+        if self.distortion and self.distortion_model is None:
+            raise ValueError("distortion coefficients without a distortion model")
+        if not all(_is_number(v) for v in self.distortion):
+            raise ValueError(f"distortion {self.distortion!r} must be numbers")
+        if self.rotation is not None and not (len(self.rotation) == 9 and all(_is_number(v) for v in self.rotation)):
+            raise ValueError(f"rotation must be 9 numbers (3x3, row-major), not {self.rotation!r}")
+
+    def to_dict(self) -> dict:
+        return asdict(self)
 
 
 def canonical_hash(calibration: dict) -> str:

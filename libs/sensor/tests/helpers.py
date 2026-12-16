@@ -255,3 +255,12 @@ def decode_sensor_stats(buf: bytes) -> dict:
         elif f == 5:
             out["regions"].append({region_fields[g]: (w.decode() if g == 2 else dbl(w) if g >= 9 else w) for g, w in _fields(v)})
     return out
+
+
+def decode_camera_calibration(buf: bytes) -> dict:
+    """foxglove.CameraCalibration's protobuf, read by field number: width 2, height 3 (fixed32), distortion_model 4, D 5, K 6, R 7, P 8 (packed
+    doubles), frame_id 9."""
+    f = dict(_fields(buf))
+    packed = lambda n: list(struct.unpack(f"<{len(f[n]) // 8}d", f[n])) if n in f else []
+    return {"frame_id": f[9].decode(), "width": struct.unpack("<I", f[2])[0], "height": struct.unpack("<I", f[3])[0],
+            "distortion_model": f.get(4, b"").decode(), "D": packed(5), "K": packed(6), "R": packed(7), "P": packed(8)}

@@ -255,7 +255,7 @@ class TestTheRecorderKeepsDetections(ReaderCase):
         status = a.call("record.stop")["result"]
         (path,) = self.folder.glob("cam-*.mcap")
         meta, msgs, schemas = self.read(path)
-        self.assertEqual(set(msgs), {"/cam/color", "/cam/detections", "/cam/stats"})
+        self.assertEqual(set(msgs), {"/cam/color", "/cam/detections", "/cam/stats", "/cam/calibration"})
         self.assertEqual(schemas["/cam/detections"], "foxglove.ImageAnnotations")
         self.assertNotIn("outpost.Detections", schemas.values())
         n = status["last"]["frames"]["detections"]
@@ -280,7 +280,7 @@ class TestTheRecorderKeepsDetections(ReaderCase):
         a.call("record.stop")
         (path,) = self.folder.glob("cam-*.mcap")
         meta, msgs, _ = self.read(path)
-        self.assertEqual(set(msgs), {"/cam/color", "/cam/stats"})
+        self.assertEqual(set(msgs), {"/cam/color", "/cam/stats", "/cam/calibration"})
         self.assertNotIn("model.sha256", meta["outpost.recording"])
 
     def test_a_snapshot_takes_the_current_boxes_too(self):
@@ -291,7 +291,7 @@ class TestTheRecorderKeepsDetections(ReaderCase):
         self.assertTrue(wait_for(lambda: self.reader.latest_frame("detections") is not None))
         snap = a.call("snapshot", streams=["color", "detections"])["result"]
         meta, msgs, schemas = self.read(self.folder / snap["name"])
-        self.assertEqual({t: len(v) for t, v in msgs.items() if t != "/cam/stats"}, {"/cam/color": 1, "/cam/detections": 1})
+        self.assertEqual({t: len(v) for t, v in msgs.items() if t != "/cam/stats"}, {"/cam/color": 1, "/cam/detections": 1, "/cam/calibration": 1})
         self.assertEqual(self.channel_meta["/cam/detections"]["model.sha256"], MODEL_SHA256)
         self.assertEqual(meta["outpost.recording"]["model.sha256"], MODEL_SHA256)
 

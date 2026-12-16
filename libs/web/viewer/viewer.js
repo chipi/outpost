@@ -5,7 +5,8 @@
 //   - a depth image is ONE ImageData upload per frame (one putImageData), never a draw per pixel or cell; a colour image is a CompressedImage the browser
 //     decodes, drawn with ONE drawImage per frame;
 //   - the point cloud is ONE BufferGeometry made once and updated in place, decimated;
-//   - latest wins: a message only replaces the one waiting for the next animation frame; a frame the page is too slow for is dropped, never queued,
+//   - latest wins: a message only replaces the one waiting for the next animation frame (a calibration is not a frame: one message for each image stream
+//     on the one channel, so each is kept, a few); a frame the page is too slow for is dropped, never queued,
 //     and is not even decoded;
 //   - detections are ONE overlay canvas over the colour image, drawn once per ImageAnnotations message (and once when the page's floor moves): no
 //     DOM node per box, no draw per pixel.
@@ -75,10 +76,13 @@ export function mount(root, { source, controls } = {}) {
   // own confidence floor, a view parameter (the device's threshold is the reader's setting and is not touched from here)
   const det = { advertised: false, prefix: null, model: {}, last: null, min: 0 };
   const latest = new Map();        // topic -> { channel, payload } waiting for the next frame
+  const waitingCalibrations = [];  // a calibration is no frame: the one channel carries one message for each image stream, so none replaces another
   const decoders = new Map();      // channel id -> Promise<decoder>
   const panels = new Map();        // topic -> panel
   const notes = new Map();         // topic -> why it is not drawn
-  let calibration = null, cloud = null, cloudLoading = false, depthPanel = null;
+  const calibrations = new Map();   // by frame_id: one CameraCalibration for each image stream, on the one /calibration channel
+  const frameOf = (m) => m.frame_id ?? m.frameId;
+  let cloud = null, cloudLoading = false, depthPanel = null;
   let lut = buildLut(document.documentElement);
   let range = { near: 0, far: 3000 };
   let regionId = null, rafId = null, destroyed = false, statsMsg = null, busy = false;
@@ -427,8 +431,10 @@ export function mount(root, { source, controls } = {}) {
   }
 
   function updateCloud(p) {
-    if (!cloud || !calibration || !p.last) return;
+    if (!cloud || !p.last) return;
     const { m, samples } = p.last, { u16, stride } = samples;
+    const calibration = calibrations.get(frameOf(m));   // the depth stream's own, not the colour's
+    if (!calibration) return;
     const K = calibration.K, sx = m.width / (calibration.width || m.width), sy = m.height / (calibration.height || m.height);
     const fx = K[0] * sx, fy = K[4] * sy, cx = K[2] * sx, cy = K[5] * sy;
     if (!(fx > 0 && fy > 0)) return;
@@ -489,8 +495,13 @@ export function mount(root, { source, controls } = {}) {
   // ---- messages: the newest per channel waits for the next animation frame
   function onMessage(channel, payload) {
     counters.received++;
-    if (latest.has(channel.topic)) counters.replaced++;
-    latest.set(channel.topic, { channel, payload });
+    if (channel.schemaName === 'foxglove.CameraCalibration') {
+      waitingCalibrations.push({ channel, payload });
+      if (waitingCalibrations.length > 16) waitingCalibrations.shift();
+    } else {
+      if (latest.has(channel.topic)) counters.replaced++;
+      latest.set(channel.topic, { channel, payload });
+    }
     if (rafId === null && !busy) rafId = requestAnimationFrame(frame);
   }
 
@@ -511,11 +522,11 @@ export function mount(root, { source, controls } = {}) {
   async function frame() {
     rafId = null;
     busy = true;
-    const batch = [...latest.values()];
+    const batch = [...waitingCalibrations.splice(0), ...latest.values()];
     latest.clear();
     try { await drawBatch(batch); } finally { busy = false; }
     pageRow.textContent = `this page: ${counters.drawn} drawn, ${counters.replaced} dropped (too slow, latest wins)`;
-    if (latest.size && rafId === null && !destroyed) rafId = requestAnimationFrame(frame);
+    if ((latest.size || waitingCalibrations.length) && rafId === null && !destroyed) rafId = requestAnimationFrame(frame);
   }
 
   async function drawBatch(batch) {
@@ -547,7 +558,7 @@ export function mount(root, { source, controls } = {}) {
           p.last = { m, samples: depthSamples(m) };
           paintDepth(p, p.last);
           if (p === depthPanel) {
-            if (!cloud && !cloudLoading && calibration) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
+            if (!cloud && !cloudLoading && calibrations.has(frameOf(m))) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
             updateCloud(p);
           }
         } else if (!notes.has(topic)) { notes.set(topic, `image encoding ${m.encoding} is not drawn (colour is a CompressedImage)`); paintNotes(); }
@@ -562,8 +573,8 @@ export function mount(root, { source, controls } = {}) {
         break;
       }
       case 'foxglove.CameraCalibration':
-        calibration = { K: Array.from(m.K), width: m.width, height: m.height };
-        if (depthPanel && !cloud && !cloudLoading) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
+        calibrations.set(frameOf(m), { K: Array.from(m.K), width: m.width, height: m.height });
+        if (depthPanel && !cloud && !cloudLoading && depthPanel.last && calibrations.has(frameOf(depthPanel.last.m))) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
         break;
       case 'foxglove.ImageAnnotations':
         counters.detections++;

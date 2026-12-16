@@ -12,7 +12,7 @@ import io
 import numpy as np
 from PIL import Image
 
-from helpers import FoxgloveClient, Rpc, decode_compressed_image, decode_raw_image, decode_sensor_stats, free_reader
+from helpers import FoxgloveClient, Rpc, decode_camera_calibration, decode_compressed_image, decode_raw_image, decode_sensor_stats, free_reader
 
 FPS = 30
 
@@ -152,3 +152,50 @@ class TestReaderEndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCalibrationChannel(unittest.TestCase):
+    """ADR-0042 decision 8: `/<sensor>/calibration` carries the sensor's calibration, one message for each image stream with its frame_id, and the
+    device's own distortion model, coefficients and rectification rotation: the fake's are not zero, so a constant in the face would be caught."""
+
+    def test_each_image_stream_has_its_own_message_with_the_devices_lens(self):
+        reader, server = free_reader()
+        rpc = Rpc(server.port)
+        ws = FoxgloveClient(reader.ws_port)
+        self.addCleanup(lambda: (ws.close(), rpc.close(), server.close(), reader.close()))
+        ws.subscribe("/cam/calibration")
+        rpc.call("controller.acquire")
+        rpc.call("streams.start", names=["depth", "color"])
+        seen = {}
+        deadline = time.monotonic() + 5
+        while len(seen) < 2 and time.monotonic() < deadline:
+            kind, *rest = ws.next(2.0)
+            if kind == "data":
+                message = decode_camera_calibration(rest[2])
+                seen[message["frame_id"]] = message
+        self.assertEqual(sorted(seen), ["cam_color", "cam_depth"])
+        for stream in ("depth", "color"):
+            k = reader.device.intrinsics(stream)
+            m = seen[f"cam_{stream}"]
+            self.assertEqual((m["distortion_model"], m["D"], m["R"]), (k.distortion_model, list(k.distortion), list(k.rotation)))
+            self.assertEqual((m["K"][0], m["K"][4], m["K"][2], m["K"][5]), (k.fx, k.fy, k.cx, k.cy))
+        self.assertNotEqual(seen["cam_depth"]["D"], seen["cam_color"]["D"])
+        self.assertNotEqual(seen["cam_color"]["R"], [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+
+    def test_a_device_that_does_not_say_publishes_no_model_no_coefficients_and_the_identity(self):
+        from outpost_sensor.device import Intrinsics
+        from outpost_sensor.stream import camera_calibration
+
+        m = camera_calibration("cam", "depth", Intrinsics(64, 48, 60.0, 60.0, 32.0, 24.0))
+        d = decode_camera_calibration(m.encode())
+        self.assertEqual((d["distortion_model"], d["D"], d["R"]), ("", [], [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]))
+
+    def test_intrinsics_refuse_coefficients_without_a_model_and_a_rotation_of_the_wrong_size(self):
+        from outpost_sensor.device import Intrinsics
+
+        with self.assertRaises(ValueError):
+            Intrinsics(1, 1, 1.0, 1.0, 0.0, 0.0, None, (0.1,))
+        with self.assertRaises(ValueError):
+            Intrinsics(1, 1, 1.0, 1.0, 0.0, 0.0, "pinhole")
+        with self.assertRaises(ValueError):
+            Intrinsics(1, 1, 1.0, 1.0, 0.0, 0.0, "plumb_bob", (0.1,), (1.0, 0.0))

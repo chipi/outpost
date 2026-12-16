@@ -133,12 +133,10 @@ class Reader:
         with self._lock:
             return self._latest.get(stream)
 
-    def calibration_for(self, streams: list[str]) -> tuple[str, object] | None:
-        """(stream, intrinsics) of the first depth stream among these that has them: what the browser face publishes as the calibration."""
-        for n in streams:
-            if self._intrinsics.get(n) is not None and self.modes[n].kind == "depth_image":
-                return n, self._intrinsics[n]
-        return None
+    def calibration_for(self, streams: list[str]) -> list[tuple[str, object]]:
+        """(stream, intrinsics) of each image stream (depth or colour) among these that has them: what the browser face publishes as the calibration,
+        one message each."""
+        return [(n, self._intrinsics[n]) for n in streams if self._intrinsics.get(n) is not None and self.modes[n].kind in ("depth_image", "image")]
 
     def current_capabilities(self) -> dict:
         with self._device_lock:
@@ -272,8 +270,8 @@ class Reader:
         message = self.stats_message()
         self.face.publish_stats(message)
         calibration = self.calibration_for(self._active)
-        if calibration is not None:
-            self.face.publish_calibration(*calibration)
+        for stream, k in calibration:
+            self.face.publish_calibration(stream, k)
         self.recorder.on_tick(message, calibration)
 
     def _pump(self) -> None:

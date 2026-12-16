@@ -292,12 +292,12 @@ class Recorder:
             s.dropped += 1
 
     def on_tick(self, stats: dict, calibration) -> None:
-        """Every reader tick: the stats message and, with a depth stream recorded, its calibration, as the browser face publishes them.
-        `calibration` is (stream, Intrinsics) or None."""
+        """Every reader tick: the stats message and the calibration of each image stream recorded, as the browser face publishes them.
+        `calibration` is a list of (stream, Intrinsics)."""
         s = self._session
         if s is None or not s.open:
             return
-        item = ("stats", stats, calibration if calibration and calibration[0] in s.channels else None, time.time_ns())
+        item = ("stats", stats, [(n, k) for n, k in calibration if n in s.channels], time.time_ns())
         try:
             s.q.put_nowait(item)
         except queue.Full:
@@ -310,8 +310,8 @@ class Recorder:
             s.frames[frame.stream] = s.frames.get(frame.stream, 0) + 1
             return
         _, stats, calibration, log_ns = item
-        if calibration is not None:
-            s.calibration.log(camera_calibration(self.reader.name, calibration[0], calibration[1]), log_time=log_ns)
+        for stream, k in calibration:
+            s.calibration.log(camera_calibration(self.reader.name, stream, k), log_time=log_ns)
         s.stats.log(stats, log_time=log_ns)
 
     def _check(self, s: _Session) -> str | None:
@@ -403,9 +403,8 @@ class Recorder:
             ns = time.time_ns()
             for n, f in frames.items():
                 channels[n].log(f, log_time=ns)
-            cal = self.reader.calibration_for(streams)
-            if cal is not None:
-                calibration.log(camera_calibration(self.reader.name, cal[0], cal[1]), log_time=ns)
+            for stream, k in self.reader.calibration_for(streams):
+                calibration.log(camera_calibration(self.reader.name, stream, k), log_time=ns)
             stats.log(self.reader.stats_message(), log_time=ns)
             writer.write_metadata("outpost.recording.end", {"reason": "snapshot", "why": "a snapshot", "stopped_utc": _utc().isoformat(timespec="milliseconds"),
                                                             "frames": _json({n: 1 for n in streams})})

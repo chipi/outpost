@@ -245,6 +245,25 @@ class TestSizesAndIntrinsics(unittest.TestCase):
         self.d._calibration.getCameraIntrinsics.assert_called_with("CAM_A", *self.d._mod.DEPTH_SIZE)
         self.assertEqual((k.width, k.height, k.fx, k.cx), (*self.d._mod.DEPTH_SIZE, 500.0, 320.0))
 
+    def test_the_lens_is_what_the_calibration_handler_gives_in_ROSs_names(self):
+        coeffs = [0.1, -0.2, 0.001, 0.002, 0.03, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        self.d._calibration.getDistortionCoefficients.return_value = coeffs
+        self.d._calibration.getDistortionModel.return_value = self.dai.CameraModel.Perspective
+        k = self.d.intrinsics("color")
+        self.d._calibration.getDistortionCoefficients.assert_called_with("CAM_A")
+        self.assertEqual((k.distortion_model, k.distortion, k.rotation), ("rational_polynomial", tuple(coeffs), None))
+        self.d._calibration.getDistortionModel.return_value = self.dai.CameraModel.Fisheye
+        self.d._calibration.getDistortionCoefficients.return_value = [0.1, 0.2, 0.3, 0.4]
+        self.assertEqual((self.d.intrinsics("color").distortion_model, self.d.intrinsics("color").distortion), ("equidistant", (0.1, 0.2, 0.3, 0.4)))
+
+    def test_a_model_depthai_has_no_ROS_name_for_or_a_handler_that_cannot_say_is_left_out(self):
+        self.d._calibration.getDistortionModel.return_value = self.dai.CameraModel.Cylindrical
+        self.d._calibration.getDistortionCoefficients.return_value = [1.0]
+        k = self.d.intrinsics("color")
+        self.assertEqual((k.distortion_model, k.distortion), (None, ()))
+        self.d._calibration.getDistortionModel.side_effect = RuntimeError("no such camera")
+        self.assertEqual(self.d.intrinsics("color").distortion_model, None)
+
     def test_the_declared_streams_have_the_sizes_the_pipeline_asks_for(self):
         modes = {m.name: m for m in self.d.streams()}
         self.assertEqual((modes["depth"].width, modes["depth"].height), self.d._mod.DEPTH_SIZE)

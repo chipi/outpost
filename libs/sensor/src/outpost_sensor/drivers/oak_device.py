@@ -123,8 +123,26 @@ class OakDevice(Device):
         self._need()
         mode = self.mode(stream)
         socket = getattr(dai.CameraBoardSocket, ALIGN_TO if stream == "depth" else "CAM_A")  # depth is in the aligned socket's view, not the left mono's
-        k =self._calibration.getCameraIntrinsics(socket, mode.width, mode.height)
-        return Intrinsics(mode.width, mode.height, k[0][0], k[1][1], k[0][2], k[1][2])
+        k = self._calibration.getCameraIntrinsics(socket, mode.width, mode.height)
+        model, coeffs = self._distortion(socket)
+        return Intrinsics(mode.width, mode.height, k[0][0], k[1][1], k[0][2], k[1][2], model, coeffs)
+
+    def _distortion(self, socket) -> tuple[str | None, tuple[float, ...]]:
+        """The socket's distortion model (ROS's name for depthai's `CameraModel`) and its coefficients, as the calibration handler gives them: Perspective is
+        depthai's 14 [k1,k2,p1,p2,k3,k4,k5,k6,s1,s2,s3,s4,tx,ty] (the OpenCV rational model), Fisheye its 4 [k1..k4]. A model of another kind is not named.
+        CHECK on a device: that `getDistortionCoefficients` and `getDistortionModel` answer for CAM_A; that foxglove accepts 14 coefficients under
+        "rational_polynomial" (ROS's has 8); and that the depth aligned to CAM_A is in the distorted or the undistorted view of that camera.
+        R is not read: the stereo rectification rotations belong to the two mono sockets, which this driver does not stream, and depth is aligned to CAM_A."""
+        try:
+            kind = self._calibration.getDistortionModel(socket)
+            coeffs = tuple(float(c) for c in self._calibration.getDistortionCoefficients(socket))
+        except Exception:
+            return None, ()  # not read, so not declared
+        if kind == dai.CameraModel.Perspective:
+            return "rational_polynomial", coeffs
+        if kind == dai.CameraModel.Fisheye:
+            return "equidistant", coeffs
+        return None, ()
 
     def streams(self) -> list[StreamMode]:
         return [

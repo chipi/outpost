@@ -29,6 +29,16 @@ failures = []
 RANGES = []  # (method, Range header, URL) of every request for a recording
 
 
+def opening_count(reader, t0):
+    """How many messages the file source emits when it opens: the latest of each channel within 250 ms, and for the calibration channel (a message for each image
+    stream) the latest four (viewer/mcap.js CALIBRATIONS_PER_SEEK)."""
+    seen = {}
+    for _, ch, m in reader.iter_messages():
+        if (m.log_time - t0) / 1e6 <= 250:
+            seen[ch.topic] = seen.get(ch.topic, 0) + 1
+    return sum(min(n, 4 if topic.endswith("/calibration") else 1) for topic, n in seen.items())
+
+
 def until_recorded(seam, seconds, timeout=15.0):
     """Wait until the reader's own recording clock says `seconds`, not for a sleep that may be shorter than the recording's start-up."""
     deadline = time.monotonic() + timeout
@@ -508,8 +518,7 @@ def replay_checks(browser, url, control, recordings, recordings_url):
         t0 = summary.statistics.message_start_time
         span = (summary.statistics.message_end_time - t0) / 1e9
         # opening shows the latest frame of each channel within 250 ms of the start; playing then sends every later message once
-        early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
-        total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
+        total = opening_count(reader, t0) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
     check("the file opens with the mcap package: depth, colour, calibration and stats channels", set(topics) == {"/cam/depth", "/cam/color", "/cam/calibration", "/cam/stats"}, topics)
     # bounded by the file's own span, not by the 3.2 s asked for: a loaded machine records longer or makes fewer fake frames (this check failed once
     # under load, 2026-12-16, its counts not kept); every frame at 30 Hz would still be about six times the upper bound
@@ -659,10 +668,10 @@ def detection_checks(browser, url, control, recordings):
         t0 = summary.statistics.message_start_time
         span = (summary.statistics.message_end_time - t0) / 1e9
         shas = {c.metadata["model.sha256"] for c in summary.channels.values() if c.topic == "/cam/detections"}
-        early = {ch.topic for _, ch, m in reader.iter_messages() if (m.log_time - t0) / 1e6 <= 250}
-        total = len(early) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
+        total = opening_count(reader, t0) + sum(1 for _, _, m in reader.iter_messages() if (m.log_time - t0) / 1e6 > 250)
     check("the file has the colour, the boxes as foxglove.ImageAnnotations on /cam/detections, and the stats: no outpost.Detections and no /cam/annotations",
-          schemas == {"/cam/color": "foxglove.CompressedImage", "/cam/detections": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats"}, schemas)
+          schemas == {"/cam/color": "foxglove.CompressedImage", "/cam/detections": "foxglove.ImageAnnotations", "/cam/stats": "outpost.SensorStats",
+                      "/cam/calibration": "foxglove.CameraCalibration"}, schemas)
     want = span * 10   # as for the depth above: the file's own span
     check("detections decimated like any stream, at 10 a second", want / 2 <= counts["/cam/detections"] <= want + 2,
           (counts, round(span, 2)))
