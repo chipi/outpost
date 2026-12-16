@@ -53,9 +53,26 @@ def model_matches(page: dict, identity: dict) -> bool:
     return True
 
 
-def draft_unit(page: dict, reader: str, device: dict, calibration_sha256: str | None) -> dict:
-    """The unit record filled from the device: identity, serial, firmware, link, modes and the factory calibration's hash. The label and where
-    the unit is are the operator's to give, so they are not in it. Nothing is written until the operator accepts."""
+def modes_text(available: dict) -> str:
+    """The modes a reader lists for each stream (`streams.list` `available`), in a sentence: "depth 848 x 480 at 30 fps (16UC1) or 640 x 480 at 15 fps; color ...". Only
+    the streams of an image kind: a detections stream's size is its image's."""
+    parts = []
+    for name, modes in (available or {}).items():
+        if not isinstance(modes, list) or not modes or modes[0].get("kind") == "detections":
+            continue
+        parts.append(f"{name} " + " or ".join(f"{m['width']} x {m['height']} at {m['fps']} fps ({m['encoding']})" for m in modes))
+    return "; ".join(parts)
+
+
+def calibration_file_name(sha256: str) -> str:
+    """The saved factory calibration beside the units file: the file the reader gave, named by its sha256."""
+    return f"{sha256}.json"
+
+
+def draft_unit(page: dict, reader: str, device: dict, calibration_sha256: str | None, available_modes: dict | None = None) -> dict:
+    """The unit record filled from the device (RFC-0046 section 3.5): identity, serial, firmware, link, modes and the factory calibration with its hash. The unit
+    schema (RFC-0043 section 3.3) has a field for each but the link and the modes, which go in `notes`. The label and where the unit is are the operator's to
+    give, so they are not in it. Nothing is written until the operator accepts, and the calibration file is saved then (`Workshop.add_unit`)."""
     ident, link = device.get("identity") or {}, device.get("link") or {}
     notes = [f"Found by reader {reader}: {ident.get('maker')} {ident.get('model')}"]
     if ident.get("sdk"):
@@ -64,6 +81,9 @@ def draft_unit(page: dict, reader: str, device: dict, calibration_sha256: str | 
     if speed or link.get("port_path"):
         notes.append(f"link USB {speed or '?'} at {link.get('port_path') or 'an unknown port'}"
                      + {True: ", through a hub", False: ", direct"}.get(link.get("through_hub"), ""))
+    modes = modes_text(available_modes)
+    if modes:
+        notes.append(f"modes offered: {modes}")
     draft = {"sensor": page["id"], "serial": ident.get("serial") or None, "hardware_revision": ident.get("hardware_revision") or None,
              "firmware": ident.get("firmware") or None, "since": today(), "acquired": None, "status": "ok", "calibration": {},
              "notes": "; ".join(notes) + "."}

@@ -260,6 +260,12 @@ class Workshop:
             why = f"no reader has a device with serial {serial}: " + "; ".join(seen)
         return {"label": label, "reader": None, "why": why, "stale": None}
 
+    def _available_modes(self, name: str) -> dict | None:
+        try:
+            return (seam.ask(self.readers[name], ("streams.list",))["streams.list"] or {}).get("available")
+        except seam.SeamError:
+            return None
+
     # ---- plug it in (RFC-0046 section 3.5) ----
     def discover(self) -> dict:
         """Every configured reader's devices against the units file and the catalog: the four offers. It writes nothing; accepting an offer is a
@@ -282,7 +288,8 @@ class Workshop:
                 page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
                 if page is not None:
                     sha = self._calibration_hash(p["name"])
-                    offers.append({**base, "offer": "new_unit", "sensor": {"id": page["id"], "name": page["name"]}, "draft": draft_unit(page, p["name"], d, sha),
+                    offers.append({**base, "offer": "new_unit", "sensor": {"id": page["id"], "name": page["name"]},
+                                   "draft": draft_unit(page, p["name"], d, sha, self._available_modes(p["name"])),
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
                     continue
                 offers.append({**base, "offer": "new_model", "agent": False,
@@ -292,17 +299,50 @@ class Workshop:
                                          "Plug it in again: the Workshop will then offer the unit.",
                                          "Not built in this step: the Workshop drafts no page and calls no agent; the steps are the manual way (RFC-0046 section 3.5 describes the agent's)."]})
         if not offers:
+            listed = []  # the drivers each running reader has installed and the kinds they read, from the reader (`drivers.list`): what a person who says a sensor is plugged in sees
+            for p in probes:
+                found, why = self._drivers_of(p)
+                listed.append({"reader": p["name"], "drivers": found or [], "why": why})
             how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS --recordings-port RECORDINGS; then name the reader in the installation file the Workshop is started with (--installation): {\"readers\": {\"NAME\": {\"control\": CONTROL, \"ws\": WS, \"recordings\": RECORDINGS}}}."
             offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "how": how,
-                           "summary": "no reader sees a device" if probes else "no reader is configured"})
+                           "drivers": listed, "summary": "no reader sees a device" if probes else "no reader is configured"})
         return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
+
+    def _calibration_file(self, reader: str) -> tuple[str, bytes]:
+        """(sha256, bytes) of the reader's calibration file (`calibration.file`, a read): the file the factory calibration is kept as. The bytes must hash to the
+        sha256 the reader named."""
+        try:
+            reply = self._link(reader).call("calibration.file")
+        except seam.SeamError as e:
+            raise ApiError(502, "reader_unreachable", f"the reader {reader} could not be reached for its calibration file: {e}") from None
+        if "error" in reply:
+            raise ApiError(502, "reader_error", f"the reader {reader} could not give its calibration file: {reply['error'].get('message', reply['error'])}")
+        try:
+            r = reply["result"]
+            data = base64.b64decode(r["data"], validate=True)
+            sha = r["sha256"]
+        except (KeyError, ValueError, TypeError) as e:
+            raise ApiError(502, "reader_error", f"the reader {reader} gave a calibration file the Workshop cannot read: {e}") from None
+        if desk.sha256_hex(data) != sha:
+            raise ApiError(502, "reader_error", f"the reader {reader}'s calibration file does not hash to the sha256 it named")
+        return sha, data
 
     def add_unit(self, body) -> dict:
         """Accept a new unit: the Workshop's one write besides presets. The record is checked with the units schema and the catalog, a label or
-        serial already in the file is refused, a history entry (at, where, by the operator) is appended, and the file is replaced atomically."""
-        if not (isinstance(body, dict) and set(body) == {"label", "unit"} and isinstance(body["label"], str) and isinstance(body["unit"], dict)):
-            raise ApiError(400, "bad_request", "the body is {label, unit}: a label and the unit's record")
+        serial already in the file is refused, a history entry (at, where, by the operator) is appended, and the file is replaced atomically. With `reader`
+        (the offer's), the factory calibration is saved beside the units file as the reader's file, named by its sha256 (RFC-0046 section 3.5), and the record
+        points at it; a device whose calibration is no longer the one the record names (the offer is old) is refused, nothing written."""
+        if not (isinstance(body, dict) and set(body) - {"reader"} == {"label", "unit"} and isinstance(body["label"], str) and isinstance(body["unit"], dict)):
+            raise ApiError(400, "bad_request", "the body is {label, unit, reader?}: a label and the unit's record")
         label, record = body["label"].strip(), dict(body["unit"])
+        saved = None
+        if body.get("reader") is not None:
+            sha, data = self._calibration_file(body["reader"])
+            named = (record.get("factory_calibration") or {}).get("sha256") if isinstance(record.get("factory_calibration"), dict) else None
+            if named != sha:
+                raise ApiError(409, "calibration_changed", f"the device's calibration is {sha[:12]}, not {str(named)[:12]} as the offer said: look again")
+            record["factory_calibration"] = {**record["factory_calibration"], "file": desk.calibration_file_name(sha)}
+            saved = (self.units_file.parent / desk.calibration_file_name(sha), data)
         pages, _ = load_pages(self.sensors)
         with self._write_lock:
             existing = self._read_units()
@@ -318,6 +358,8 @@ class Workshop:
                 units.validate_units({label: record}, "unit", sensor_ids=set(pages))
             except ValueError as e:
                 raise ApiError(422, "invalid_unit", str(e)) from None
+            if saved is not None and not saved[0].exists():
+                desk.atomic_write(*saved)  # before the record that names it: a unit never points at a file that is not there
             desk.atomic_write(self.units_file, desk.units_bytes({**existing, label: record}))
         return self.unit(label)
 
@@ -486,10 +528,33 @@ class Workshop:
             return {"value": True, "why": f"{folder.name}: bench files in {folder}"}
         return {"value": False, "why": f"no bench file in {folder}"}
 
+    def _kind_drivers(self, kind: str, pages: dict, listings: list) -> dict:
+        """The drivers that read a kind (RFC-0046 section 3.7): those the running readers list (`drivers.list`) with `kind` among theirs, each with whether it is
+        usable there (`status`: ok, sdk missing, refused, broken) and the readers that say so, and the drivers the catalog's models of this kind name that no
+        running reader lists, as `not installed in any running reader`. `listings` is [(reader, drivers or None, why)]. In-process drivers are the repository's; the
+        separate-program and generic ones (RFC-0046 BYO-5, BYO-6) are not built and so are none."""
+        found: dict = {}
+        for reader, drivers, _ in listings:
+            for d in drivers or []:
+                if kind in d.get("kinds", []):
+                    e = found.setdefault(d["name"], {"name": d["name"], "hardware": d.get("hardware"), "readers": [], "status": d.get("status"), "detail": d.get("detail") or ""})
+                    e["readers"].append({"reader": reader, "status": d.get("status"), "detail": d.get("detail") or ""})
+                    if e["status"] != "ok" and d.get("status") == "ok":
+                        e["status"], e["detail"] = "ok", ""
+        for page in pages.values():
+            name = page.get("driver")
+            if name and kind in kinds_of(page) and name not in found:
+                answered = [r for r, drivers, _ in listings if drivers is not None]
+                found[name] = {"name": name, "hardware": None, "readers": [], "status": "not installed" if answered else "unknown",
+                               "detail": "no running reader lists it" if answered else "no reader answered, so it is not known whether it is installed"}
+        return {"drivers": sorted(found.values(), key=lambda e: e["name"]),
+                "drivers_why": None if any(d is not None for _, d, _ in listings) else ("no reader configured" if not listings else "no configured reader answered")}
+
     def kinds(self, owned: bool = False) -> dict:
         pages, problems = load_pages(self.sensors)
         rows = self._unit_rows(pages)
         probes = self._probes()
+        listings = [(p["name"], *self._drivers_of(p)) for p in probes]
         out = []
         for kind in sorted(sensorpage.SENSOR_KINDS):
             mine = [r for r in rows if kind in r["kinds"]]
@@ -499,6 +564,7 @@ class Workshop:
                 "kind": kind, "meaning": KIND_MEANING.get(kind),
                 "maturity": {"live": self._live(kind, probes), "recorded": {"value": False, "why": RECORDED_WHY},
                              "simulated": {"value": False, "why": SIMULATED_WHY}, "benched": self._benched(kind)},
+                **self._kind_drivers(kind, pages, listings),
                 "models": [{"id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p)} for p in pages.values() if kind in kinds_of(p)],
                 "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine]})
         return {"kinds": out, "owned_only": owned, "problems": problems}

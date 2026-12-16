@@ -178,10 +178,14 @@ class Intrinsics:
         return asdict(self)
 
 
+def canonical_bytes(calibration: dict) -> bytes:
+    """The calibration as sorted-key, compact JSON: the file the reader gives (`calibration.file`) and the bytes its hash is of."""
+    return json.dumps(calibration, sort_keys=True, separators=(",", ":")).encode()
+
+
 def canonical_hash(calibration: dict) -> str:
     """sha256 of the calibration as sorted-key, compact JSON: the same device gives the same hash."""
-    text = json.dumps(calibration, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()
+    return hashlib.sha256(canonical_bytes(calibration)).hexdigest()
 
 
 @dataclass(frozen=True)

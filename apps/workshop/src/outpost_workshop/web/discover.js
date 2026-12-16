@@ -1,8 +1,8 @@
 // Discover ("plug it in", RFC-0046 section 3.5): what every configured reader sees, against the inventory and the catalog (`GET /discover`).
 // Four offers: a unit the inventory knows (with its stale check), a new unit of a known model (a record filled from the device, to be given a
 // label and a place), a model the catalog lacks, and nothing seen. Accepting a new unit is one POST to /units: the Workshop writes the units
-// file and nothing else; no offer touches a robot profile or a sensor page.
-import { api, badge, fail, h, link, post, put, shell, unitHref } from './common.js';
+// file and, with it, the factory calibration as a file beside it (the reader's file, named by its sha256); no offer touches a robot profile or a sensor page.
+import { api, badge, fail, h, link, post, put, shell, table, unitHref } from './common.js';
 
 const main = shell('Discover');
 const who = (d) => `${d.identity.maker} ${d.identity.model}, serial ${d.identity.serial}`;
@@ -24,7 +24,7 @@ function newUnit(o) {
       if (!label.value.trim() || !place.value.trim()) throw new Error('give the unit a label and say where it is');
       if (kind.value === 'robot' && !port.value.trim()) throw new Error('a unit on a robot needs its port');
       const where = whereOf(kind.value, place.value.trim(), port.value.trim());
-      const r = await post('units', { label: label.value.trim(), unit: { ...o.draft, where } });
+      const r = await post('units', { label: label.value.trim(), unit: { ...o.draft, where }, reader: o.reader });   // the reader's calibration file is saved beside the units file
       put(card, h('p', { id: 'accepted' }, badge('ok', 'added'), ' ', link(r.unit.label, unitHref(r.unit.label)), ' is in the inventory.'));
     } catch (e) { note.textContent = e.message; note.classList.add('error'); }
   });
@@ -60,7 +60,12 @@ function offer(o) {
   return h('section', { class: 'card', 'data-offer': 'nothing' },
     h('header', null, h('h2', null, 'Nothing seen'), badge('neutral', o.summary)),
     o.readers.map((r) => h('p', { class: r.reachable ? 'muted' : 'error' }, `Reader ${r.name} (${r.address}): ${r.reachable ? 'reachable, no device' : r.why}`)),
-    h('p', null, 'The Workshop does not look at USB itself: a reader that has the device does. The drivers are the reader\'s own (the Drivers page lists them).'),
+    h('p', null, 'The Workshop does not look at USB itself: a reader that has the device does. These are the drivers each running reader has installed and the kinds they read: if none reads your sensor, it needs a driver (RFC-0046 section 3.3).'),
+    (o.drivers || []).map((r) => h('div', { 'data-reader-drivers': r.reader },
+      h('h3', null, `Reader ${r.reader}`),
+      r.why ? h('p', { class: 'muted' }, r.why)
+        : table(['Driver', 'Reads', 'Usable here', 'Kind of driver'], r.drivers.map((d) => [h('span', { class: 'mono' }, d.name), d.kinds.join(', '),
+          d.status === 'ok' ? badge('ok', 'installed, its SDK is present') : badge('warn', d.status + (d.detail ? `: ${d.detail}` : '')), d.hardware ? 'a camera' : 'not a camera (a stand-in)'])))),
     h('p', null, o.how));
 }
 

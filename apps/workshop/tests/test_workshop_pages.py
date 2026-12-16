@@ -200,6 +200,11 @@ def checks(browser, base):
     check("Sensors: each kind says what it is, in the API's one line", all(page.inner_text(f"section[data-kind={k['kind']}] .kind-meaning") == k["meaning"] for k in kinds["kinds"] if k["models"]))
     check("Sensors: the live column is 'yes' for a kind the reader offers, with the API's reason", "yes" in page.inner_text("section[data-kind=depth_image] [data-column=live]")
           and depth["maturity"]["live"]["why"] in text)
+    drv = {d["name"]: d for d in depth["drivers"]}
+    shown = page.inner_text("section[data-kind=depth_image] [data-drivers-of=depth_image]")
+    check("Sensors: a kind lists the drivers that read it, installed or not, its SDK present or not, as the running reader's own drivers.list says (RFC-0046 section 3.7)",
+          drv["fake"]["status"] == "ok" and all(n in shown for n in drv) and "installed, SDK present" in shown and any(d["status"] != "ok" for d in drv.values()) and "sdk missing" in shown
+          and {r["reader"] for d in drv.values() for r in d["readers"]} == {"fake"}, shown[:300])
     rng = page.inner_text("section[data-kind=range]")
     check("Sensors: the third page, added with no code change, is listed under range", "Third test range finder" in rng, rng[:200])
     rng_m = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("range")]["maturity"]
@@ -780,6 +785,11 @@ def desk_checks(browser, base, scratch, recordings_url):
             check("accepting adds the unit to the inventory with its serial, its place and a history entry by the operator",
                   u["serial"] == "FAKE0001" and u["where"] == "desk: the test bench" and rec["history"] == [{"at": rec["history"][0]["at"], "where": "desk: the test bench", "by": "operator"}], rec["history"])
             check("the written file keeps the other units", set(json.loads(units_path.read_text())) == {"D435F-1", "OAK-1", "GHOST-1", "FAKE-1"})
+            sha = offer["draft"]["factory_calibration"]["sha256"]
+            saved = units_path.parent / f"{sha}.json"
+            check("accepting saved the factory calibration beside the units file, the reader's file, named by its sha256, and the record points at it",
+                  saved.is_file() and hashlib.sha256(saved.read_bytes()).hexdigest() == sha and json.loads(units_path.read_text())["FAKE-1"]["factory_calibration"]["file"] == f"{sha}.json", sha)
+            check("the new unit's record has the modes the reader offers (RFC-0046 section 3.5)", "modes offered: depth 64 x 48 at 30 fps (16UC1) or 32 x 24 at 15 fps (16UC1); color" in rec["record"]["notes"], rec["record"]["notes"])
             page.goto(base + "/discover")
             page.wait_for_selector("[data-offer=known_unit]")
             known = page.inner_text("[data-offer=known_unit]")

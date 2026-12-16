@@ -243,6 +243,19 @@ class TestControlSeam(ControlCase):
         self.assertEqual(list(self.reader._regions), [rb])
         self.assertEqual(b.call("stats.region", stream="color", x0=0, y0=0, x1=1, y1=1)["error"]["data"]["code"], "device_error")
 
+    def test_the_calibration_is_a_file_whose_bytes_hash_to_the_hash_calibration_read_gives(self):
+        import base64
+        import hashlib
+        import json
+
+        c = self.client()
+        read, f = c.call("calibration.read")["result"], c.call("calibration.file")["result"]
+        data = base64.b64decode(f["data"])
+        self.assertEqual((hashlib.sha256(data).hexdigest(), f["sha256"], f["size"]), (read["sha256"], read["sha256"], len(data)))
+        self.assertEqual(json.loads(data), read["calibration"])
+        self.assertEqual((f["name"], f["media_type"]), ("FAKE0001-calibration.json", "application/json"))
+        self.assertNotIn("controller", json.dumps(c.call("calibration.file")))  # a read: no controller was taken
+
     def test_json_rpc_errors(self):
         c = self.client()
         self.assertEqual(c.raw(b"not json")["error"]["code"], -32700)

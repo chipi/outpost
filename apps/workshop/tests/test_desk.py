@@ -40,6 +40,8 @@ class ControlFake(socketserver.ThreadingTCPServer):
     def __init__(self, serial="SER-1", model="FakeCam", firmware="1.0.0", sha=SHA_A, ws_port=4321):
         self.serial, self.model, self.firmware, self.sha, self.ws_port = serial, model, firmware, sha, ws_port
         self.log, self.connections, self.open, self.controller, self.applied = [], 0, 0, None, {}
+        self.no_device = False  # a reader that sees no device
+        self.file_bytes, self.file_sha, self.file_wrong = b'{"calibration":1}', None, None  # the calibration file this fake gives, a hash it names, bytes it sends that do not hash to it
         self.dump, self.dump_wrong = b'{"fake":true}', None  # the maker's own dump this fake gives, and bytes it sends that do not hash to it
         self.lock = threading.Lock()
         outer = self
@@ -75,16 +77,21 @@ class ControlFake(socketserver.ThreadingTCPServer):
             if method == "hello":
                 result = {"protocol": "outpost-sensor", "contract": 1, "version": "0.1.0"}
             elif method == "devices.list":
-                result = [{"identity": {"maker": "Fake", "model": self.model, "serial": self.serial, "firmware": self.firmware, "hardware_revision": "A", "sdk": "s-1",
+                result = [] if self.no_device else [{"identity": {"maker": "Fake", "model": self.model, "serial": self.serial, "firmware": self.firmware, "hardware_revision": "A", "sdk": "s-1",
                                         "usb_vid": None, "usb_pid": None},
                            "link": {"usb_speed": "3.2", "port_path": "1-2", "through_hub": False}, "name": "cam", "ws_port": self.ws_port}]
             elif method == "streams.list":
-                result = {"offered": [{"name": "depth", "kind": "depth_image", "width": 4, "height": 4, "fps": 5, "encoding": "16UC1"}], "active": []}
+                depth = {"name": "depth", "kind": "depth_image", "width": 4, "height": 4, "fps": 5, "encoding": "16UC1", "image": None}
+                result = {"offered": [depth], "available": {"depth": [depth, {**depth, "width": 2, "height": 2, "fps": 2}]}, "active": []}
             elif method == "drivers.list":
                 result = [{"name": "fake", "status": "ok", "detail": "", "api": 1, "kinds": ["depth_image"], "hardware": False},
                           {"name": "oak", "status": "sdk missing", "detail": "No module named 'depthai'", "api": 1, "kinds": ["depth_image", "image", "detections"], "hardware": True}]
             elif method == "calibration.read":
                 result = {"calibration": {}, "sha256": self.sha}
+            elif method == "calibration.file":
+                data = self.file_bytes
+                result = {"name": "fake-calibration.json", "media_type": "application/json", "sha256": self.file_sha or hashlib.sha256(data).hexdigest(), "size": len(data),
+                          "data": base64.b64encode(self.file_wrong or data).decode()}
             elif method == "device.dump":
                 dump = self.dump
                 result = {"available": False} if dump is None else {"available": True, "format": "fake-json", "name": "fake.json", "media_type": "application/json",
@@ -387,6 +394,7 @@ class Discover(Desk):
         self.assertEqual((d["sensor"], d["serial"], d["firmware"], d["hardware_revision"]), ("tst", "NEW", "1.2.3", "A"))
         self.assertEqual(d["factory_calibration"]["sha256"], SHA_A)
         self.assertIn("USB 3.2 at 1-2, direct", d["notes"])
+        self.assertIn("modes offered: depth 4 x 4 at 5 fps (16UC1) or 2 x 2 at 2 fps (16UC1)", d["notes"])  # RFC-0046 section 3.5: the modes are in the record, from the reader
         self.assertNotIn("where", d)
         self.assertEqual(self.units_file.read_text(), before)  # offering writes nothing
 
@@ -413,7 +421,7 @@ class Discover(Desk):
     def test_nothing_seen_lists_the_readers_the_drivers_and_how_to_bring_one(self):
         (o,) = self.offers()
         self.assertEqual((o["offer"], o["summary"], o["readers"]), ("nothing", "no reader is configured", []))
-        self.assertNotIn("installed", o)
+        self.assertEqual(o["drivers"], [])
         self.assertIn("outpost-sensor serve", o["how"])
         down = ControlFake()
         port = down.port
@@ -422,10 +430,46 @@ class Discover(Desk):
         self.start({"gone": ("127.0.0.1", port)})
         (o,) = self.offers()
         self.assertEqual((o["offer"], o["readers"][0]["reachable"]), ("nothing", False))
+        self.assertEqual(o["drivers"][0]["drivers"], [])
+        self.assertIn("Connection refused", o["drivers"][0]["why"])  # a reader that is down lists none, and says why
+
+
 
     def test_all_four_can_be_offered_at_once_from_several_readers(self):
         self.start_with(ControlFake(serial="KNOWN"), ControlFake(serial="NEW"), ControlFake(serial="X", model="Strange 9"))
         self.assertEqual([o["offer"] for o in self.offers()], ["known_unit", "new_unit", "new_model"])
+
+
+class Plugged(Desk):
+    """The "nothing" offer and the kind page, which list the drivers the running readers have installed (RFC-0046 sections 3.5 and 3.7)."""
+
+    def test_nothing_seen_with_a_reader_up_lists_its_installed_drivers_and_the_kinds_they_read(self):
+        reader = ControlFake()
+        reader.no_device = True
+        self.start_with(reader)
+        (o,) = self.post("/api/v1/readers/r1/rpc", {"jsonrpc": "2.0", "id": 1, "method": "hello"}) and self.j("/api/v1/discover")[1]["offers"]
+        self.assertEqual(o["offer"], "nothing")
+        (r,) = o["drivers"]
+        self.assertEqual((r["reader"], r["why"]), ("r1", None))
+        self.assertEqual([(d["name"], d["status"], d["kinds"]) for d in r["drivers"]],
+                         [("fake", "ok", ["depth_image"]), ("oak", "sdk missing", ["depth_image", "image", "detections"])])
+
+    def test_the_kind_lists_the_drivers_that_read_it_installed_or_not_with_the_sdk_present_or_not(self):
+        self.put_page(page("tst", kind="depth_image", driver="realsense"))
+        self.start_with(ControlFake())
+        kinds = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        depth = {d["name"]: d for d in kinds["depth_image"]["drivers"]}
+        self.assertEqual((depth["fake"]["status"], depth["oak"]["status"]), ("ok", "sdk missing"))
+        self.assertEqual(depth["oak"]["readers"], [{"reader": "r1", "status": "sdk missing", "detail": "No module named 'depthai'"}])
+        self.assertEqual(depth["realsense"]["status"], "not installed")  # a model names it and no running reader lists it
+        self.assertEqual([d["name"] for d in kinds["image"]["drivers"]], ["oak"])
+        self.assertEqual(kinds["scan2d"]["drivers"], [])
+
+    def test_with_no_reader_answering_the_drivers_are_not_known_and_the_page_says_why(self):
+        self.put_page(page("tst", kind="depth_image", driver="realsense"))
+        self.start()
+        k = next(k for k in self.j("/api/v1/kinds")[1]["kinds"] if k["kind"] == "depth_image")
+        self.assertEqual((k["drivers_why"], [(d["name"], d["status"]) for d in k["drivers"]]), ("no reader configured", [("realsense", "unknown")]))
 
 
 class AddUnit(Desk):
@@ -466,6 +510,49 @@ class AddUnit(Desk):
             self.assertEqual(self.add()[0], 500)
         self.assertEqual(self.units_file.read_text(), before)
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.endswith(".tmp")], [])
+
+    def with_reader(self, **over):
+        reader = ControlFake(serial="NEW", sha=SHA_A)
+        for k, v in over.items():
+            setattr(reader, k, v)
+        self.start_with(reader)
+        self.record["factory_calibration"] = {"file": "reader r1: calibration.read (the hash only; no file was saved)", "sha256": SHA_A, "read_at": desk.today()}
+        return reader
+
+    def test_with_the_reader_the_factory_calibration_is_saved_beside_the_units_file_named_by_its_sha256(self):
+        data = b'{"calibration":1}'
+        sha = hashlib.sha256(data).hexdigest()
+        reader = self.with_reader(file_sha=sha)
+        self.record["factory_calibration"]["sha256"] = sha
+        status, body = self.post("/api/v1/units", {"label": "N-1", "unit": self.record, "reader": "r1"})
+        self.assertEqual(status, 201, body)
+        saved = self.units_file.parent / f"{sha}.json"
+        self.assertEqual(saved.read_bytes(), data)
+        self.assertEqual(self.file()["N-1"]["factory_calibration"], {"file": f"{sha}.json", "sha256": sha, "read_at": desk.today()})
+        self.assertNotIn("controller.acquire", reader.methods())  # a read
+
+    def test_a_device_whose_calibration_is_not_the_offers_is_refused_and_nothing_is_written(self):
+        self.with_reader()  # the fake's file hashes to something other than SHA_A, which the record names
+        before = self.units_file.read_text()
+        status, body = self.post("/api/v1/units", {"label": "N-1", "unit": self.record, "reader": "r1"})
+        self.assertEqual((status, body["error"]["code"]), (409, "calibration_changed"))
+        self.assertEqual(self.units_file.read_text(), before)
+        self.assertEqual(sorted(p.name for p in self.units_file.parent.iterdir() if p.suffix == ".json"), [self.units_file.name])
+
+    def test_bytes_that_do_not_hash_to_what_the_reader_named_and_an_unknown_reader_are_refused(self):
+        data = b'{"calibration":1}'
+        sha = hashlib.sha256(data).hexdigest()
+        self.with_reader(file_sha=sha, file_wrong=b"other")
+        self.record["factory_calibration"]["sha256"] = sha
+        status, body = self.post("/api/v1/units", {"label": "N-1", "unit": self.record, "reader": "r1"})
+        self.assertEqual((status, body["error"]["code"]), (502, "reader_error"))
+        self.assertEqual(self.post("/api/v1/units", {"label": "N-1", "unit": self.record, "reader": "nobody"})[0], 404)
+        self.assertEqual(list(self.file()), ["T-1"])
+
+    def test_without_a_reader_the_record_is_as_it_was_posted_and_no_file_is_written(self):
+        self.with_reader()
+        self.assertEqual(self.post("/api/v1/units", {"label": "N-1", "unit": self.record})[0], 201)
+        self.assertIn("no file was saved", self.file()["N-1"]["factory_calibration"]["file"])
 
     def test_a_duplicate_label_or_serial_is_refused_and_writes_nothing(self):
         before = self.units_file.read_text()

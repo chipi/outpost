@@ -64,12 +64,12 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/sensors/{id}` | `{sensor, stage, kinds, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
 | `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
-| `/kinds?owned=1` | `{kinds: [{kind, meaning, maturity, models, units}], owned_only, problems}`: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
+| `/kinds?owned=1` | `{kinds: [{kind, meaning, maturity, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the vocabulary (`outpost_workshop.sensorpage.SENSOR_KINDS`), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
 | `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note, maker_dump}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name, that is not a preset, or whose maker's dump is missing or does not hash to its name. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
-| `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
+| `POST /units` (V4b) | body `{label, unit, reader?}`; `201` with the `/units/{label}` answer; with `reader`, the factory calibration is saved beside the units file (below). The Workshop's write to the units file, below |
 | `POST /units/{label}/record` | body `{}`. "Re-record from the device": the live reader's firmware and calibration hash replace the record's `firmware` and `factory_calibration.sha256`, and a history entry `{at: today, where, by}` keeps the old values (`by` says "operator: re-recorded from the device (firmware a -> b; calibration x -> y ...)"). `200` with the `/units/{label}` answer and `recorded: [{name, was, now}]`; `409 no_reader` (no reader has the unit: the reason), `409 nothing_differs`, `404`, `400` for a body that is not `{}`. The units file only, atomically; never a profile or a sensor page |
 | `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?, reader?}`; with `reader` the Workshop asks that reader for the maker's own dump of the settings in force (`device.dump`, a read) and keeps it beside the preset (below); `502 reader_unreachable` or `reader_error` when it cannot, or the bytes do not hash to the sha256 the reader named, and nothing is kept; `201` and the preset (`maker_dump` is `{sha256, format, name, media_type}` or `null`), or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
@@ -133,24 +133,32 @@ without regard to case):
 | `offer` | When | Carries |
 | --- | --- | --- |
 | `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader` |
-| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved, and `notes` with the maker, SDK, link and port), `needs: ["label", "where"]` |
+| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved until the unit is accepted, and `notes` with the maker, SDK, link and port and **the modes** each stream offers, from the reader's `streams.list` `available`: the unit schema has no field for the link or the modes, so they are notes), `needs: ["label", "where"]` |
 | `new_model` | no page fits | `steps` (adding the page by hand), `links` (`[{label, url}]`: `sensors/README.md` and a page to copy, `sensors/oak/sensor.json`, on GitHub, and RFC-0043 section 3.2 on the docs site), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
-| `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers` and `how` to bring one: the Workshop does not look at USB itself |
+| `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers`, `drivers` (for each reader, `{reader, drivers, why}`: the drivers it has installed and the kinds they read, from its `drivers.list`, or why it gave none) and `how` to bring one: the Workshop does not look at USB itself |
 
 Discovery never writes a profile or a page, and writes the units file only when the operator accepts
 a `new_unit` with `POST /units`.
 
-**Accepting a unit** (`POST /units`, `{label, unit}`): the `draft` with `where` (`"on_order"`,
-`{desk}`, `{shelf}` or `{robot, port}`) added by the operator. The Workshop appends a history entry
-`{at: today, where, by: "operator"}`, checks the unit with the units schema (`units.validate_units`)
-against the catalog, refuses a label or a serial the file already has (`409 duplicate_label`,
-`409 duplicate_serial`) and an invalid record (`422 invalid_unit`, the validator's words), then
-replaces the units file **atomically**: a temporary file in the same folder, `fsync`, rename, so a
-reader of the file sees the old one or the new. The file is rewritten with its units' content
-as it was (JSON, two-space indent: the file's own formatting is normalised); a unit that was
-invalid stays as it was. The write is under a lock, so two accepts at once both land. The new file
-has the old one's mode, and a units file that is a symlink is written through to its target (the
-link stays a link).
+**Accepting a unit** (`POST /units`, `{label, unit, reader?}`): the `draft` with `where`
+(`"on_order"`, `{desk}`, `{shelf}` or `{robot, port}`) added by the operator. **With `reader` (the
+offer's), the factory calibration is saved** (RFC-0046 section 3.5): the Workshop asks that reader
+for its calibration file (`calibration.file`, a read: the calibration as sorted-key compact JSON,
+whose sha256 is the hash `calibration.read` gives), checks that the bytes hash to the name the
+reader gave and to the hash the record carries (`409 calibration_changed` when the device's
+calibration is no longer the offer's; `502 reader_unreachable` or `reader_error` otherwise;
+nothing is written), writes `<units folder>/<sha256>.json` beside the units file (once,
+atomically, before the record that names it) and sets the record's `factory_calibration.file` to
+that name. Without `reader` the record is written as it was posted and says no file was saved. The
+Workshop appends a history entry `{at: today, where, by: "operator"}`, checks the unit with the
+units schema (`units.validate_units`) against the catalog, refuses a label or a serial the file
+already has (`409 duplicate_label`, `409 duplicate_serial`) and an invalid record (`422
+invalid_unit`, the validator's words), then replaces the units file **atomically**: a temporary
+file in the same folder, `fsync`, rename, so a reader of the file sees the old one or the new. The
+file is rewritten with its units' content as it was (JSON, two-space indent: the file's own
+formatting is normalised); a unit that was invalid stays as it was. The write is under a lock, so
+two accepts at once both land. The new file has the old one's mode, and a units file that is a
+symlink is written through to its target (the link stays a link).
 
 **Presets** (`/presets`): the current settings of one model saved as
 `<state>/presets/<sha256>.json`, named by the sha256 of the file's bytes (canonical JSON: sorted
@@ -181,7 +189,7 @@ Every error is `{"error": {"code", "message"}}`:
 | 403 | `bad_origin` | a POST whose `Origin` is not this server's |
 | 404 | `not_found` | no such API route, sensor, unit, reader or file |
 | 405 | `method_not_allowed` | a method the route does not take |
-| 409 | `duplicate_label`, `duplicate_serial` | `POST /units` for a label or a serial the file has |
+| 409 | `duplicate_label`, `duplicate_serial`, `calibration_changed` | `POST /units` for a label or a serial the file has, or whose calibration is no longer the device's |
 | 409 | `no_reader`, `nothing_differs` | `POST /units/{label}/record`: no reader has the unit; the device says what the record does |
 | 413 | `too_large` | a POST body over 1 MiB |
 | 415 | `unsupported_media_type` | a POST that is not `application/json` |

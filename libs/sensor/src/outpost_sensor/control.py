@@ -12,7 +12,7 @@ import uuid
 from importlib.metadata import version
 
 from outpost_sensor import CONTRACT, PROTOCOL, registry
-from outpost_sensor.device import DeviceError
+from outpost_sensor.device import DeviceError, canonical_bytes
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
 from outpost_sensor.recorder import Refused
@@ -191,6 +191,11 @@ class ControlServer:
             return [s.to_dict() for s in r.current_settings()]
         if method == "calibration.read":
             return {"calibration": r.calibration, "sha256": r.calibration_sha256}
+        if method == "calibration.file":
+            # the calibration as a file (RFC-0046 section 3.5: the factory calibration saved with the unit, named by its sha256), a read, not a stream
+            data = canonical_bytes(r.calibration)
+            return {"name": f"{r.identity.serial}-calibration.json", "media_type": "application/json", "sha256": r.calibration_sha256, "size": len(data),
+                    "data": base64.b64encode(data).decode()}
         if method == "streams.list":
             return {"offered": [m.to_dict() for m in r.modes.values()], "available": {n: [m.to_dict() for m in ms] for n, ms in r.available.items()},
                     "active": r.active(), "refused": dict(r.refused), "fault": r.fault}

@@ -18,6 +18,18 @@ function shared(kinds) {
     && kinds.every((k) => k.maturity[c].value === kinds[0].maturity[c].value && k.maturity[c].why === kinds[0].maturity[c].why));
 }
 
+// the drivers that read a kind (RFC-0046 section 3.7): installed or not, its SDK present or not, as the running readers say (`outpost-sensor drivers`, asked of each by `drivers.list`)
+function drivers(k) {
+  const state = (d) => d.status === 'ok' ? badge('ok', 'installed, SDK present') : d.status === 'not installed' || d.status === 'unknown' ? badge(d.status === 'unknown' ? 'unknown' : 'warn', d.status)
+    : badge('warn', d.status);
+  return h('div', { class: 'kind-drivers', 'data-drivers-of': k.kind },
+    h('h3', null, 'Drivers that read it'),
+    k.drivers.length ? table(['Driver', 'State', 'Where'], k.drivers.map((d) => [h('span', { class: 'mono' }, d.name), state(d),
+      d.readers.length ? d.readers.map((r) => `${r.reader}: ${r.status}${r.detail ? ` (${r.detail})` : ''}`).join('; ') : d.detail]))
+      : h('p', { class: 'muted' }, k.drivers_why ? `Not known: ${k.drivers_why}.` : 'No running reader has a driver for it.'),
+    h('p', { class: 'muted' }, 'Separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built.'));
+}
+
 function kindCard(k, columns) {
   const models = k.models.length
     ? table(['Model', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
@@ -26,6 +38,7 @@ function kindCard(k, columns) {
     h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models, ${k.units.length} units`)),
     k.meaning ? h('p', { class: 'muted kind-meaning' }, k.meaning) : null,
     h('ul', { class: 'maturity', 'aria-label': `Maturity of ${k.kind}` }, columns.map((c) => line(c, k.maturity[c]))),
+    drivers(k),
     models,
     k.units.length ? h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Units:'), k.units.map((u) => h('a', { href: unitHref(u.label) }, badge(u.badge, u.label)))) : null);
 }
