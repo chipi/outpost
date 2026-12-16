@@ -89,6 +89,13 @@ def open_page(browser, url, scheme="dark", width=1100, route=None):
     return ctx, page, problems
 
 
+def installation(name, path, seen):
+    """The installation file that names a reader the test started, from the lines it printed."""
+    port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
+    path.write_text(json.dumps({"readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}}))
+    return str(path)
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -109,7 +116,7 @@ def main():
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
                            "--sensors", str(sensors), "--state", str(scratch / "state"),
-                           "--reader", f"fake={control}/{seen['browser face: '].rsplit(':', 1)[1]}/{seen['recordings: '].rstrip('/').rsplit(':', 1)[1]}"], ["workshop: "])
+                           "--installation", installation("fake", scratch / "installation.json", seen)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         print("workshop", base, "reader", control)
@@ -517,7 +524,7 @@ def no_inference_checks(browser, scratch):
         reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"), "--sensors", str(scratch / "sensors"),
-                           "--state", str(scratch / "state-plain"), "--reader", f"plain={seen['control seam: ']}/{seen['browser face: '].rsplit(':', 1)[1]}/{seen['recordings: '].rstrip('/').rsplit(':', 1)[1]}"], ["workshop: "])
+                           "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         ctx, page, problems = open_page(browser, base + "/units/FAKE-1")

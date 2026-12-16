@@ -310,13 +310,6 @@ class Drivers(Base):
         self.j("/api/v1/kinds")
         self.assertNotIn("outpost_sensor", sys.modules)
 
-    def test_reader_flag_is_parsed_and_loopback_only(self):
-        self.assertEqual(seam.parse_readers("a=127.0.0.1:5,b-1=localhost:6"), {"a": ("127.0.0.1", 5), "b-1": ("localhost", 6)})
-        self.assertEqual(seam.parse_readers(""), {})
-        for bad in ("a=10.0.0.5:5", "a=127.0.0.1", "A=127.0.0.1:5", "a=127.0.0.1:0", "a=127.0.0.1:5,a=127.0.0.1:6", "127.0.0.1:5"):
-            with self.assertRaises(ValueError, msg=bad):
-                seam.parse_readers(bad)
-
 
 class Rules(Base):
     def test_loopback_only(self):
@@ -341,11 +334,19 @@ class Rules(Base):
                      ["--units", str(self.root / "nope.json"), "--sensors", str(self.sensors), "--state", str(self.root / "st")],
                      ["--units", str(self.units_file), "--sensors", str(self.root / "nope"), "--state", str(self.root / "st")],
                      ["--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.units_file)],
-                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st"), "--reader", "r=10.1.1.1:4"]):
+                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st"), "--reader", "r=127.0.0.1:4"],
+                     ["--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st"), "--installation", str(self.root / "nope.json")]):
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(cli.main(["serve", "--port", "0", *argv]), 2, argv)
             self.assertIn("outpost-workshop:", err.getvalue())
+
+    def test_the_old_reader_flag_is_refused_and_says_where_readers_come_from(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code = cli.main(["serve", "--port", "0", "--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st"), "--reader", "r=127.0.0.1:4/5/6"])
+        self.assertEqual(code, 2)
+        self.assertIn("--installation", err.getvalue())
 
     def test_a_foreign_host_header_is_refused(self):
         status, _, body = self.get("/api/v1/sensors", {"Host": "evil.example:80"})

@@ -34,45 +34,43 @@ def require_loopback(host: str) -> str:
     return host
 
 
-def _port(text: str) -> bool:
-    return text.isdigit() and 1 <= int(text) <= 65535
+READER_KEYS = {"host", "control", "ws", "recordings"}
 
 
-def _entries(spec: str):
-    """(name, host, control port, browser port or None, recordings port or None) of each `NAME=HOST:CONTROL` or `NAME=HOST:CONTROL/WS/RECORDINGS`; a name
-    twice, a port out of range or a host that is not loopback is refused. WS is the port of the reader's browser face (Foxglove) and RECORDINGS the port it
-    serves its recordings on (`--recordings-port`): the page opens both itself, the Workshop forwards neither (ADR-0042 decision 5). The form with the
-    browser port alone (`HOST:CONTROL/WS`), from before the reader served its recordings, is refused."""
-    seen = set()
-    for part in filter(None, (s.strip() for s in spec.split(","))):
-        name, eq, address = part.partition("=")
-        address, slash, rest = address.partition("/")
-        host, sep, port = address.rpartition(":")
-        ports = rest.split("/") if slash else []
-        if slash and len(ports) == 1 and _port(ports[0]):
-            raise ValueError(f"--reader {part!r} has the browser port and no recordings port: a reader serves its own recordings (outpost-sensor serve --recordings-port), so the form is "
-                             "NAME=HOST:CONTROL/WS/RECORDINGS")
-        if not (eq and sep and NAME.match(name) and _port(port) and (not slash or (len(ports) == 2 and all(_port(x) for x in ports)))):
-            raise ValueError(f"--reader wants NAME=HOST:CONTROL or NAME=HOST:CONTROL/WS/RECORDINGS (a name of lower-case letters, digits and hyphens; ports from 1 to 65535), got {part!r}")
-        if name in seen:
-            raise ValueError(f"--reader names {name!r} twice")
-        seen.add(name)
-        yield name, require_loopback(host), int(port), int(ports[0]) if ports else None, int(ports[1]) if ports else None
+def _port(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
 
 
-def parse_readers(spec: str) -> dict:
-    """{name: (host, control port)}"""
-    return {name: (host, port) for name, host, port, _, _ in _entries(spec)}
-
-
-def parse_ws_ports(spec: str) -> dict:
-    """{name: browser-face port} for the readers that gave one."""
-    return {name: ws for name, _, _, ws, _ in _entries(spec) if ws}
-
-
-def parse_recordings_ports(spec: str) -> dict:
-    """{name: recordings port} for the readers that gave one."""
-    return {name: rec for name, _, _, _, rec in _entries(spec) if rec}
+def load_installation(path) -> tuple[dict, dict, dict]:
+    """(readers, ws_ports, recordings_ports) of an installation-style file: JSON `{"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}}}`
+    (ADR-0042 decision 3: the Workshop's installation names the readers' addresses; the repository's own installation file is `runfile`'s, which this
+    app imports nothing of, so this is the same shape for the same key, read here). `control` is the reader's control seam, which the Workshop asks and
+    controls; `ws` its browser face (Foxglove) and `recordings` its own recordings server, which the page opens itself (decision 5: no app forwards a
+    stream). A name twice, a port out of range, an unknown key or a host that is not loopback is refused. Other top-level keys are left alone."""
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"--installation {path}: {e}") from None
+    readers = doc.get("readers", {}) if isinstance(doc, dict) else None
+    if not isinstance(readers, dict):
+        raise ValueError(f"--installation {path}: wants an object with a \"readers\" object of NAME: {{host?, control, ws?, recordings?}}")
+    out, ws, rec = {}, {}, {}
+    for name, entry in readers.items():
+        where = f"--installation {path}: reader {name!r}"
+        if not NAME.match(name):
+            raise ValueError(f"{where}: a name of lower-case letters, digits and hyphens")
+        if not isinstance(entry, dict) or not set(entry) <= READER_KEYS or "control" not in entry:
+            raise ValueError(f"{where}: wants an object with `control` and optionally `host`, `ws` and `recordings` (got {entry!r})")
+        for key in ("control", "ws", "recordings"):
+            if key in entry and not _port(entry[key]):
+                raise ValueError(f"{where}: `{key}` is a port from 1 to 65535, got {entry[key]!r}")
+        out[name] = (require_loopback(entry.get("host", "127.0.0.1")), entry["control"])
+        if "ws" in entry:
+            ws[name] = entry["ws"]
+        if "recordings" in entry:
+            rec[name] = entry["recordings"]
+    return out, ws, rec
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:

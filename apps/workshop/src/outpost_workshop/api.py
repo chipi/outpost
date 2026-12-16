@@ -93,7 +93,7 @@ class Workshop:
                  recordings_ports: dict | None = None):
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
         self.state = Path(state) if state is not None else None  # presets only; the units file is --units
-        self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from --reader NAME=HOST:CONTROL/WS/RECORDINGS
+        self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from the installation file (--installation)
         self.recordings_ports = dict(recordings_ports or {})  # the readers' own recordings servers: a page opens them, the Workshop forwards nothing
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self._write_lock = threading.Lock()
@@ -239,7 +239,7 @@ class Workshop:
         if not serial:
             why = "the unit record has no serial, so no device can be matched to it"
         elif not self.readers:
-            why = "no reader configured (start the Workshop with --reader NAME=HOST:CONTROL/WS/RECORDINGS)"
+            why = "no reader configured (start the Workshop with --installation, a file naming its readers)"
         else:
             why = f"no reader has a device with serial {serial}: " + "; ".join(seen)
         return {"label": label, "reader": None, "why": why, "stale": None}
@@ -276,7 +276,7 @@ class Workshop:
                                          "Plug it in again: the Workshop will then offer the unit.",
                                          "Not built in this step: the Workshop drafts no page and calls no agent; the steps are the manual way (RFC-0046 section 3.5 describes the agent's)."]})
         if not offers:
-            how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS --recordings-port RECORDINGS; then start the Workshop with --reader NAME=127.0.0.1:CONTROL/WS/RECORDINGS."
+            how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS --recordings-port RECORDINGS; then name the reader in the installation file the Workshop is started with (--installation): {\"readers\": {\"NAME\": {\"control\": CONTROL, \"ws\": WS, \"recordings\": RECORDINGS}}}."
             offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "how": how,
                            "summary": "no reader sees a device" if probes else "no reader is configured"})
         return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
@@ -403,7 +403,7 @@ class Workshop:
         for p in readers:
             p["drivers"], p["drivers_why"] = self._drivers_of(p)
         return {"configured": bool(readers), "readers": readers,
-                "note": None if readers else "no reader configured: the drivers are the reader's, not the Workshop's; start a reader and name it with --reader NAME=HOST:PORT to see them"}
+                "note": None if readers else "no reader configured: the drivers are the reader's, not the Workshop's; start a reader and name it in the installation file (--installation) to see them"}
 
     def _drivers_of(self, probe: dict):
         """(the reader's own driver list, why not): the drivers are what the reader's environment registers, asked of it with `drivers.list` (a read), never read here."""

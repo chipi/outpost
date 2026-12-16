@@ -158,19 +158,36 @@ class Desk(Base):
         return self.post(f"/api/v1/readers/{name}/rpc", {"jsonrpc": "2.0", "id": 5, "method": method, **({"params": params} if params else {})})
 
 
-class ReaderFlag(unittest.TestCase):
-    def test_reader_flag_carries_the_control_the_browser_and_the_recordings_port(self):
-        spec = "a=127.0.0.1:5/6/8,b=localhost:7"
-        self.assertEqual(seam.parse_readers(spec), {"a": ("127.0.0.1", 5), "b": ("localhost", 7)})
-        self.assertEqual(seam.parse_ws_ports(spec), {"a": 6})
-        self.assertEqual(seam.parse_recordings_ports(spec), {"a": 8})
-        for bad in ("a=127.0.0.1:5/0/8", "a=127.0.0.1:5/x/8", "a=127.0.0.1:5/6/", "a=127.0.0.1:5//8", "a=10.0.0.1:5/6/8", "a=127.0.0.1:5/6/70000", "a=127.0.0.1:5/6/8/9"):
-            with self.assertRaises(ValueError, msg=bad):
-                seam.parse_readers(bad)
+class InstallationFile(unittest.TestCase):
+    """Readers are named by an installation file (ADR-0042 decision 3), not a flag."""
 
-    def test_the_old_form_with_the_browser_port_alone_is_refused_and_says_why(self):
-        with self.assertRaisesRegex(ValueError, "no recordings port.*--recordings-port.*NAME=HOST:CONTROL/WS/RECORDINGS"):
-            seam.parse_readers("a=127.0.0.1:5/6")
+    def load(self, doc):
+        import tempfile
+
+        d = tempfile.mkdtemp(prefix="installation-", dir=__import__("os").environ.get("TMPDIR"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        path = os.path.join(d, "installation.json")
+        with open(path, "w") as f:
+            f.write(doc if isinstance(doc, str) else json.dumps(doc))
+        return seam.load_installation(path)
+
+    def test_a_reader_carries_the_control_the_browser_and_the_recordings_port(self):
+        readers, ws, rec = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}}, "units": "elsewhere"})
+        self.assertEqual(readers, {"a": ("127.0.0.1", 5), "b-1": ("localhost", 7)})
+        self.assertEqual((ws, rec), ({"a": 6}, {"a": 8}))
+        self.assertEqual(self.load({}), ({}, {}, {}))
+
+    def test_a_bad_file_is_refused_with_its_reason(self):
+        for bad, why in (({"readers": {"A": {"control": 5}}}, "lower-case"), ({"readers": {"a": {"control": 0}}}, "`control`"), ({"readers": {"a": {"control": 5, "ws": 70000}}}, "`ws`"),
+                         ({"readers": {"a": {"control": 5, "recordings": "8"}}}, "`recordings`"), ({"readers": {"a": {"control": 5, "port": 9}}}, "wants an object"),
+                         ({"readers": {"a": {"ws": 6}}}, "wants an object"), ({"readers": {"a": {"host": "10.0.0.1", "control": 5}}}, "loopback"), ({"readers": []}, "readers"),
+                         ("not json", "--installation")):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, why):
+                self.load(bad)
+
+    def test_a_missing_file_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "--installation"):
+            seam.load_installation("/nonexistent/installation.json")
 
     def test_the_command_needs_a_state_folder_and_has_no_default(self):
         with self.assertRaises(SystemExit) as e, mock.patch("sys.stderr"):
