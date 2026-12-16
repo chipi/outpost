@@ -291,6 +291,11 @@ recorded) and passed alone; not yet diagnosed.
   next failure names the step. Found on the way: the test's state folder is under `/tmp`, against
   the rule.
 - The live follower counted a replaced file twice (stat, then open): fixed in 99b5acca.
+- `test_recorder_sim` (NXT) failed once in `ci-fast` at load about 49 ("ticks, one epoch, and it
+  comes before the first tick", 12 against 1), 2026-12-16; 3 of 3 alone at load 18. Not diagnosed.
+- `test_palette_verbs_pages` timed out once in `ready()` (`window.__ready === true`, 15 s) at load
+  about 25 on a branch with no Observatory change (the Computer vision session, 2026-12-16; its logs
+  in `~/.cache/cr-df00/fx-gate.log`); 4 of 4 alone at load about 30. Not diagnosed.
 - Tonight's nightly brings up its own Pollen duck; whether it can while the operator's duck is up
   is not checked.
 
