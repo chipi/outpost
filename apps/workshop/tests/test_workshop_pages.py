@@ -427,6 +427,11 @@ def record_checks(page, base, recordings, state, recordings_url):
     check("the file opens with the mcap package, with the channels the viewer showed", set(counts) == {"/cam/depth", "/cam/color", "/cam/stats", "/cam/calibration"}, counts)
     check("the page's rate and note reached the file's metadata, with the unit and the settings in force (noise 8 mm)", head["decimate_hz"] == "2.0" and head["note"] == "page test, 2 a second"
           and head["unit.serial"] == "FAKE0001" and json.loads(head["settings"])["fake.noise_mm"] == 8.0, head)
+    with open(files[0], "rb") as f:
+        attached = {a.name: a.data for a in make_reader(f).iter_attachments()}
+    check("the recording has the maker's own dump as an attachment, its sha256 in the header, and the list shows that hash (R10)",
+          hashlib.sha256(attached["fake0001-settings.json"]).hexdigest() == head["settings_dump.sha256"]
+          and page.get_attribute(f"#recordings tr:has([data-recording='{name}']) [data-k=recording-dump]", "title") == head["settings_dump.sha256"], head.get("settings_dump.sha256"))
     row = page.inner_text(f"#recordings tr:has([data-recording='{name}'])")
     check("the list is the reader's: name, kind, length, streams, size and the note", all(s in row for s in (name, "record", " s", "depth, color", " MB", "page test, 2 a second")), row)
 
@@ -853,7 +858,15 @@ def desk_checks(browser, base, scratch, recordings_url):
               and json.loads(f.read_bytes())["settings"] == {"detections.threshold": 0.25, "fake.noise_mm": 8.0, "fake.preset": "high_density"},
               (sha, json.loads(f.read_bytes()) if f.is_file() else "no file"))
         check("the preset is listed with its settings and its note", "fake.noise_mm = 8" in page.inner_text("[data-preset]") and "rough" in page.inner_text("[data-preset]"))
-        check("a preset is not written into any profile or sensor page", sorted(p.name for p in state.rglob("*") if p.is_file()) == [f"{sha}.json"]
+        dump = rpc(base, "device.dump", data=True)
+        kept = state / "presets" / "dumps" / f"{dump['sha256']}.json"
+        body = json.loads(f.read_bytes())
+        check("the preset keeps the maker's own dump beside it, named by its sha256, and refers to it", kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() == dump["sha256"]
+              and body["maker_dump"]["sha256"] == dump["sha256"] and json.loads(kept.read_bytes())["noise_mm"] == 8.0, body.get("maker_dump"))
+        check("the Workshop shows the hash of the dump in force, under the controls, and beside the saved preset", page.get_attribute("#maker-dump [data-k=dump-sha256]", "title") == dump["sha256"]
+              and page.inner_text("#maker-dump [data-k=dump-sha256]") == dump["sha256"][:12]
+              and page.inner_text("[data-preset] [data-k=preset-dump]").startswith(f"maker's dump {dump['sha256'][:12]}"), page.inner_text("#maker-dump"))
+        check("a preset is not written into any profile or sensor page", sorted(p.name for p in state.rglob("*") if p.is_file()) == sorted([f"{sha}.json", f"{dump['sha256']}.json"])
               and "fake.noise_mm" not in (sensors / "fakecam" / "sensor.json").read_text())
 
         # ---- release reverts; the preset applies again

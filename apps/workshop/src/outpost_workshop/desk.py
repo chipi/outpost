@@ -4,6 +4,7 @@ calls these with what it read."""
 import datetime
 import fnmatch
 import hashlib
+import re
 import json
 import math
 import os
@@ -107,13 +108,28 @@ def units_bytes(units: dict) -> bytes:
     return (json.dumps(units, indent=2, ensure_ascii=False) + "\n").encode()
 
 
-def preset_bytes(sensor: str, settings: dict, note: str | None) -> bytes:
+def preset_bytes(sensor: str, settings: dict, note: str | None, maker_dump: dict | None = None) -> bytes:
     """The canonical bytes of a preset: sorted keys, compact. Its name is the sha256 of exactly these bytes, so the same settings for the same
-    model are one file."""
+    model are one file. `maker_dump` ({sha256, format, name, media_type}) names the maker's own dump of the settings the device ran with (R10); its bytes are
+    a file of their own in `dumps/`, named by that sha256, and the preset's hash covers the name."""
     body = {"preset_version": PRESET_VERSION, "sensor": sensor, "settings": settings}
     if note:
         body["note"] = note
+    if maker_dump:
+        body["maker_dump"] = maker_dump
     return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def dump_file_name(dump: dict) -> str:
+    """The name of a maker's dump in the presets folder's `dumps/`: its sha256 and a suffix from its media type."""
+    return f"{dump['sha256']}.{'json' if dump.get('media_type') == 'application/json' else 'bin'}"
+
+
+def check_dump_ref(dump) -> None:
+    """Raise ValueError unless `dump` is the reference a preset holds to a maker's dump: {sha256, format, name, media_type}, each a string, the hash 64 hex digits."""
+    if not (isinstance(dump, dict) and set(dump) == {"sha256", "format", "name", "media_type"} and all(isinstance(v, str) and v for v in dump.values())
+            and re.fullmatch(r"[0-9a-f]{64}", dump["sha256"])):
+        raise ValueError(f"maker_dump must be {{sha256, format, name, media_type}}, the hash 64 hex digits, not {dump!r}")
 
 
 def check_preset(sensor, settings, note) -> None:

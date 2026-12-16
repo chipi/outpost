@@ -129,6 +129,8 @@ async function liveView(card, reader, unit) {
 
   // where each capability's value comes from (RFC-0046 section 3.6): the device, or a maker's document with its quote; a reader that cannot say leaves it unsaid
   const originsOf = () => rpc('device.origins').catch(() => ({}));
+  // the maker's own dump of the settings in force (R10), by its hash: a recording and a preset keep the file, this shows which one is in force
+  const dumpOf = () => rpc('device.dump').catch(() => null);
 
   // the origin beside a value: "from the device", or the maker's document (a link, its quote and where in it on demand)
   function originOf(o) {
@@ -141,8 +143,8 @@ async function liveView(card, reader, unit) {
   }
 
   async function refresh() {
-    const [settings, streams, caps, origins] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities'), originsOf()]);
-    drawControls(settings, streams, caps, origins);
+    const [settings, streams, caps, origins, dump] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
+    drawControls(settings, streams, caps, origins, dump);
   }
 
   function setting(s) {
@@ -182,7 +184,7 @@ async function liveView(card, reader, unit) {
           h('dt', null, 'Values'), h('dd', null, shape), h('dt', null, 'Source'), h('dd', { class: 'mono', 'data-k': 'source' }, s.source))));
   }
 
-  function drawControls(settings, streams, caps, origins = {}) {
+  function drawControls(settings, streams, caps, origins = {}, dump = null) {
     paintFault(streams.fault);
     const focused = document.activeElement && document.activeElement.id;
     const running = new Set(streams.active);
@@ -232,14 +234,18 @@ async function liveView(card, reader, unit) {
       // says "Applied" before the controls are redrawn
       const now = await rpc('device.settings');
       if (!now.length) throw new Error('this device declares no settings to save');
-      const p = await post('presets', { sensor: unit.sensor, settings: Object.fromEntries(now.map((s) => [s.name, s.value])), ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
-      say(`Saved preset ${p.sha256.slice(0, 12)}.`);
+      // `reader`: the Workshop asks the reader for the maker's own dump of the settings in force and keeps it beside the preset (R10)
+      const p = await post('presets', { sensor: unit.sensor, settings: Object.fromEntries(now.map((s) => [s.name, s.value])), reader: reader.name, ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
+      say(`Saved preset ${p.sha256.slice(0, 12)}${p.maker_dump ? `, with the maker's dump ${p.maker_dump.sha256.slice(0, 12)}` : ', without a maker\'s dump (this device gave none)'}.`);
       await drawPresets();
     }));
     refreshNumbers();   // a setting that changed is named against the held ones by the reader
     const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', { 'data-cap': k }, Array.isArray(v) ? v.join(', ') || 'none' : String(v), ' ', originOf(origins[k]))]);
     put(controls, h('h4', null, 'Streams'), streamControls, h('h4', null, 'Settings'),
       others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings.'),
+      h('p', { class: 'muted', id: 'maker-dump' }, dump && dump.available
+        ? ['The maker\'s own dump of these settings: ', h('span', { class: 'mono', 'data-k': 'dump-sha256', title: dump.sha256 }, dump.sha256.slice(0, 12)), ` (${dump.format}, ${dump.size} bytes). A recording and a saved preset keep the file.`]
+        : 'This device gives no maker\'s dump of its settings, so a recording and a preset hold our name and value list only.'),
       inference ? detection(caps, threshold) : null,
       h('div', { class: 'toolbar' }, presetNote, save, release),
       h('details', { id: 'capabilities' }, h('summary', null, `What the device says it is and can do (${capList.length} terms)`), h('dl', { class: 'facts' }, capList)));
@@ -267,8 +273,8 @@ async function liveView(card, reader, unit) {
   async function apply(values) {
     const r = await rpc('settings.apply', { settings: values });
     say(`Applied ${Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ')}.`);
-    const [streams, caps, origins] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf()]);
-    drawControls(r.settings, streams, caps, origins);
+    const [streams, caps, origins, dump] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
+    drawControls(r.settings, streams, caps, origins, dump);
   }
 
   async function drawPresets() {
@@ -277,7 +283,8 @@ async function liveView(card, reader, unit) {
       const go = h('button', { class: 'ui-btn', type: 'button' }, 'Apply');
       go.addEventListener('click', guarded(() => apply(p.settings)));
       return h('div', { class: 'control', 'data-preset': p.sha256 }, h('span', { class: 'mono' }, p.sha256.slice(0, 12)), go,
-        h('span', { class: 'why' }, Object.entries(p.settings).map(([k, v]) => `${k} = ${v}`).join(', '), p.note ? ` (${p.note})` : ''));
+        h('span', { class: 'why' }, Object.entries(p.settings).map(([k, v]) => `${k} = ${v}`).join(', '), p.note ? ` (${p.note})` : ''),
+        p.maker_dump ? h('span', { class: 'why', 'data-k': 'preset-dump', title: p.maker_dump.sha256 }, `maker's dump ${p.maker_dump.sha256.slice(0, 12)} (${p.maker_dump.format})`) : null);
     }) : h('p', { class: 'muted', id: 'no-presets' }, 'No presets saved for this model yet.'),
     r.problems.length ? h('p', { class: 'error' }, r.problems.map((x) => `${x.file}: ${x.reason}`).join('; ')) : null);
   }
@@ -423,12 +430,14 @@ async function liveView(card, reader, unit) {
     try { r = await rpc('record.list'); } catch (e) { return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
     const folderWarning = reader.recordings_folder && reader.recordings_folder.warning ? h('p', { class: 'error', id: 'recordings-folder-warning' }, reader.recordings_folder.warning) : null;
     if (!r.recordings.length) return put(recordingsBox, folderWarning, h('p', { class: 'muted', id: 'no-recordings' }, `No recordings in ${r.folder}.`));
-    put(recordingsBox, folderWarning, h('p', { class: 'muted' }, `In ${r.folder}, on the reader's machine.`), table(['Name', 'Kind', 'Created', 'Length', 'Streams', 'Size', 'Note', ''],
+    put(recordingsBox, folderWarning, h('p', { class: 'muted' }, `In ${r.folder}, on the reader's machine.`), table(['Name', 'Kind', 'Created', 'Length', 'Streams', 'Size', 'Maker\'s dump', 'Note', ''],
       r.recordings.map((x) => {
         const go = h('button', { class: 'ui-btn', type: 'button', 'data-replay': x.name }, 'Replay');
         go.addEventListener('click', () => replay(x.name));
         return [h('span', { class: 'mono', 'data-recording': x.name }, x.name), x.kind || '', x.created || '', x.duration_s === undefined ? '' : `${x.duration_s.toFixed(1)} s`,
-          (x.streams || []).join(', '), mb(x.bytes), x.error ? h('span', { class: 'error' }, x.error) : x.recording ? 'recording now' : x.note || '', x.error || x.recording ? '' : go];
+          (x.streams || []).join(', '), mb(x.bytes),
+          x.settings_dump ? h('span', { class: 'mono', 'data-k': 'recording-dump', title: x.settings_dump.sha256 }, x.settings_dump.sha256.slice(0, 12)) : '',
+          x.error ? h('span', { class: 'error' }, x.error) : x.recording ? 'recording now' : x.note || '', x.error || x.recording ? '' : go];
       })));
   }
 

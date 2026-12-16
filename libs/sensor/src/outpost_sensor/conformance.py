@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from outpost_sensor.device import (
-    DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Frame, Identity, Link, canonical_hash, check_detection_set, validate_available_modes,
+    DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Dump, Frame, Identity, Link, canonical_hash, check_detection_set, validate_available_modes,
     validate_origins, validate_settings,
 )
 from outpost_sensor.vocabulary import validate_capabilities
@@ -274,6 +274,7 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
         encodings = [f.encoding for f in messages if f.encoding != m.encoding]
         run.check(f"stream {m.name}: frame encoding", not encodings, encodings[0] if encodings else m.encoding, f"stream {m.name}: encoding {encodings[0] if encodings else None!r}, declared {m.encoding!r}")
 
+    _dump(run, device)
     device.stop()
     after = device.read(0.2)
     run.check("after stop() no frame arrives", after is None, after if after is None else type(after).__name__, "after stop() no frame arrives")
@@ -282,6 +283,21 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
     device.stop()
     run.check("the device starts again after stop()", True, names[:1])
     _other_modes(run, device, chosen, timeout)
+
+
+def _dump(run: Run, device: Device) -> None:
+    """The maker's own dump of the settings in force, with the streams running: none, or bytes in a named format, and the same bytes twice (a hash of it is a name)."""
+    dump = device.settings_dump()
+    if dump is None:
+        run.fact("settings dump", None)
+        return
+    run.fact("settings dump", {"format": getattr(dump, "format", None), "name": getattr(dump, "name", None), "bytes": len(getattr(dump, "data", b"")),
+                               "sha256": getattr(dump, "sha256", None)})
+    ok = isinstance(dump, Dump) and isinstance(dump.data, bytes) and bool(dump.data) and bool(dump.format) and bool(dump.name)
+    run.check("settings_dump() is None or a Dump of bytes with a format and a name", ok, type(dump).__name__, "settings_dump() is None or a Dump of bytes with a format and a name")
+    again = device.settings_dump()
+    run.check("the dump is the same bytes while the settings are", ok and again is not None and again.data == dump.data, (dump.sha256 if ok else None, again and again.sha256),
+              "the dump is the same bytes twice while nothing changed")
 
 
 def _other_modes(run: Run, device: Device, chosen: list, timeout: float) -> None:

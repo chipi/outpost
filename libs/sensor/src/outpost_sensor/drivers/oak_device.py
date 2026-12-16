@@ -6,6 +6,7 @@ camera is the test; the lines to check first are marked CHECK.
 
 import datetime
 import hashlib
+import json
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -19,6 +20,7 @@ from outpost_sensor.device import (
     DetectionSet,
     Device,
     DeviceError,
+    Dump,
     Frame,
     Identity,
     Intrinsics,
@@ -339,6 +341,15 @@ class OakDevice(Device):
                 pass  # a queue the device refused: the rebuild below applies the same values
         self.start(list(self._names))
         return True
+
+    def settings_dump(self) -> Dump | None:
+        """The pipeline the device runs, as depthai serialises it (`Pipeline.serializeToJson`, 3.13.0: "Returns whole pipeline represented as JSON"), without its
+        assets (the 8 MB model is named by its sha256 elsewhere): sorted keys, compact, so the same pipeline is the same bytes. None when no pipeline runs.
+        CHECK on a device: that it serialises after `start`, what it holds of the stereo config and the node settings, and that the same pipeline gives the same bytes."""
+        if self._pipeline is None:
+            return None
+        text = json.dumps(self._pipeline.serializeToJson(False), sort_keys=True, separators=(",", ":"))
+        return Dump(text.encode(), "depthai-pipeline-json", f"{self.serial}-pipeline.json")
 
     def _load_model(self) -> "dai.NNArchive":
         """The pinned model's archive, hashed after depthai has loaded it (rule 7): a file that is not the pinned one is refused with the reason,

@@ -68,10 +68,10 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
 | `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
-| `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name or that is not a preset. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
+| `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note, maker_dump}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name, that is not a preset, or whose maker's dump is missing or does not hash to its name. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
 | `POST /units` (V4b) | body `{label, unit}`; `201` with the `/units/{label}` answer. The Workshop's write to the units file, below |
 | `POST /units/{label}/record` | body `{}`. "Re-record from the device": the live reader's firmware and calibration hash replace the record's `firmware` and `factory_calibration.sha256`, and a history entry `{at: today, where, by}` keeps the old values (`by` says "operator: re-recorded from the device (firmware a -> b; calibration x -> y ...)"). `200` with the `/units/{label}` answer and `recorded: [{name, was, now}]`; `409 no_reader` (no reader has the unit: the reason), `409 nothing_differs`, `404`, `400` for a body that is not `{}`. The units file only, atomically; never a profile or a sensor page |
-| `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?}`; `201` and the preset, or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
+| `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?, reader?}`; with `reader` the Workshop asks that reader for the maker's own dump of the settings in force (`device.dump`, a read) and keeps it beside the preset (below); `502 reader_unreachable` or `reader_error` when it cannot, or the bytes do not hash to the sha256 the reader named, and nothing is kept; `201` and the preset (`maker_dump` is `{sha256, format, name, media_type}` or `null`), or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
@@ -155,6 +155,17 @@ link stays a link).
 **Presets** (`/presets`): the current settings of one model saved as
 `<state>/presets/<sha256>.json`, named by the sha256 of the file's bytes (canonical JSON: sorted
 keys, compact: `{preset_version: 1, sensor, settings, note?}`), so the same settings are one file.
+**The maker's own dump** (R10, decided by the operator on 2026-12-16): a preset saved with a
+`reader` holds our name and value list and refers to the maker's own dump of the settings that
+device ran with (`maker_dump: {sha256, format, name, media_type}`, in the preset's bytes, so its
+hash covers the reference); the dump's bytes are `<state>/presets/dumps/<sha256>.json` (`.bin` for
+another media type), written once, never overwritten, and checked against their name when the
+presets are listed. The Workshop asks the reader for the bytes itself (a read) and never takes them
+from the page. A device with no dump gives a preset with `maker_dump: null`. **Applying a preset
+applies our name and value list only**: loading the maker's dump back into a device is not built.
+The unit page shows the hash of the dump in force under the Controls, beside each saved preset, and
+beside each recording that has one.
+
 A preset is applied by the page as a `settings.apply` of its values, which the reader checks against
 the device's declaration; **a preset is never written into a profile or a sensor page** (AGENTS.md
 rule 1: the profile is the only source of a robot value, and the Workshop never writes one).

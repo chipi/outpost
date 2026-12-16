@@ -49,6 +49,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `devices.list` | none | `[{identity, link, name, ws_port}]`: the device this reader owns | no |
 | `device.identity` | none | `{maker, model, serial, firmware, hardware_revision, sdk, usb_vid, usb_pid}`; the last two may be `null` | no |
 | `device.capabilities` | none | `{term: value}`: what the device is and can do, in the fixed vocabulary (below) | no |
+| `device.dump` | `{data?: true}` | `{available: false}`, or `{available: true, format, name, media_type, sha256, size}` and, with `data: true`, `data` (the bytes, base64): the maker's own dump of the settings in force ("The maker's own dump" below). A device that makes none, or whose dump fails (logged), is `{available: false}` | no |
 | `device.origins` | none | `{term: origin}` for every term of `device.capabilities`: `"device"` (read from the device) or `{url, quote, locator?}` (the maker's document, quoted verbatim): "Capabilities and settings" below | no |
 | `device.settings` | none | `[Setting]`: the settings the device offers, each describing itself (below) | no |
 | `device.link` | none | `{usb_speed, port_path, through_hub}`; each may be `null` | no |
@@ -69,7 +70,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `record.stop` | none | `record.status`'s answer, after the file is finished (the wait is bounded, 5 s: a stuck writer is logged and the answer says `recording: true` still, never a hung call) | yes |
 | `snapshot` | `{streams: [..]}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own (below) | yes |
 | `record.status` | none | `{recording, folder, folder_set, folder_exists, min_free_bytes, max_s, default_decimate_hz, last, fault, ...}`: what is recording now, and `last`, how the previous one ended | no |
-| `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |
+| `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, settings_dump, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
@@ -103,6 +104,31 @@ value is not the held one. A difference within the tolerance is `unchanged`; a n
 The tolerances are chosen, not measured on a camera (`tests/test_compare.py` holds this table to the
 code). Two tabs of one Workshop share its one connection to the reader, so they share one region and
 one hold.
+
+## The maker's own dump
+
+WORKSHOP-FROM-THE-VIEWERS R10, decided by the operator on 2026-12-16: a session keeps the settings
+it ran with twice, our name and value list (`settings`, in the header) **and the maker's own dump
+with its sha256**. `Device.settings_dump()` is an optional method (additive, `DRIVER_API` 1) returning
+a `Dump(data, format, name, media_type)` or `None`; its `sha256` is the hash of the bytes. The reader
+returns it through `device.dump`; a recording and a snapshot write it as an MCAP **attachment** named
+`name` and put its sha256, format and name in the `outpost.recording` header
+(`settings_dump.sha256`, `.format`, `.name`); `record.list` shows `settings_dump: {sha256, format}`
+for a recording that has one. A device with none gets no attachment and no key. A dump that raises is
+logged and is no dump: it never fails the recording that asked.
+
+| Driver | What the dump is |
+| --- | --- |
+| `fake` | a small JSON of the made-up settings in force and the modes, sorted and compact (`fake-settings-json`) |
+| `realsense` | `rs400_advanced_mode`'s `serialize_json`, the file the RealSense Viewer saves as a preset (`realsense-advanced-mode-json`); none for a device that is not a D400 or whose advanced mode is off: the driver never switches advanced mode on (it resets the camera) |
+| `oak` | `Pipeline.serializeToJson(includeAssets=False)` of the running pipeline, sorted and compact (`depthai-pipeline-json`); none while no pipeline runs |
+
+**Unverified on a device:** that `rs.rs400_advanced_mode`, `is_enabled` and `serialize_json` are the
+binding's names (the C++ ones are in `rs_advanced_mode.hpp` and `rs_serializable_device.hpp`,
+fetched on 2026-12-16; the binding was not installed here), that the OAK pipeline serialises after
+`start` and what its JSON holds of the stereo settings, and that either dump is the same bytes for
+the same settings (the kit asks for the same bytes twice). Loading a dump back into a device is not
+built. The Workshop keeps a dump beside a preset (`apps/workshop/CONTRACT.md`).
 
 ## The browser's face
 
@@ -222,7 +248,9 @@ and the `mcap` package read the files. Two metadata records, the MCAP metadata k
   `reader.contract`, `reader.version`, `compression`, `host.os` (the host's platform string);
   `unit.maker`, `unit.model`, `unit.serial`, `unit.firmware`, `unit.hardware_revision`, `unit.sdk`,
   `unit.usb_vid`, `unit.usb_pid`; `link.usb_speed`, `link.port_path`, `link.through_hub`;
-  `calibration.sha256` and `calibration` (JSON); `capabilities` (JSON), `capability_origins` (JSON,
+  `calibration.sha256` and `calibration` (JSON); `settings_dump.sha256`, `settings_dump.format` and
+  `settings_dump.name` when the device made a dump (the file is the recording's attachment of that name);
+  `capabilities` (JSON), `capability_origins` (JSON,
   each capability's origin) and `settings` (JSON, `{name: value}` as in force at the start).
 - `outpost.recording.end`: `reason`, `why`, `stopped_utc`, `duration_s`, `frames` (JSON per stream),
   `dropped_frames`, and `error` if the writer failed. `reason` is `stopped` (`record.stop`), `cap`,

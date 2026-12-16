@@ -8,6 +8,7 @@ With `inference` (the default) it also runs a made-up detector: three boxes on t
 """
 
 import hashlib
+import json
 import time
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from outpost_sensor.device import (
     Device,
     DeviceError,
     Driver,
+    Dump,
     Frame,
     Identity,
     Intrinsics,
@@ -175,6 +177,12 @@ class FakeDevice(Device):
 
     def capability_origins(self) -> dict:
         return with_maker_facts(self._read_capabilities(), self.maker_facts)[1]
+
+    def settings_dump(self) -> Dump | None:
+        """The fake's own "maker's dump": a small JSON of the made-up settings in force, in sorted compact form, so the same settings are the same bytes."""
+        body = {"fake_dump_version": 1, "serial": self.serial, "preset": self._preset, "noise_mm": self.noise_mm, "threshold": self.threshold,
+                "modes": {n: m.to_dict() for n, m in self._cur.items()}}
+        return Dump(json.dumps(body, sort_keys=True, separators=(",", ":")).encode(), "fake-settings-json", f"{self.serial.lower()}-settings.json")
 
     def settings(self) -> list[Setting]:
         out = [

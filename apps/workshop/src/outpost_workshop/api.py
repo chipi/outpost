@@ -1,6 +1,7 @@
 """What the Workshop's API answers (contract 1, apps/workshop/CONTRACT.md): plain functions from the sensors folder, the units file and the
 configured readers to JSON-ready values. Everything is read at the request, so a page added to the folder shows without a restart; nothing
 here is stored, and a page never recomputes any of it (ADR-0005)."""
+import base64
 import copy
 import json
 import threading
@@ -376,17 +377,45 @@ class Workshop:
                 if desk.sha256_hex(data) != f.stem:
                     raise ValueError("its bytes do not hash to its name")
                 desk.check_preset(body.get("sensor"), body.get("settings"), body.get("note"))
+                if body.get("maker_dump") is not None:
+                    desk.check_dump_ref(body["maker_dump"])
+                    kept = folder / "dumps" / desk.dump_file_name(body["maker_dump"])
+                    if not kept.is_file() or desk.sha256_hex(kept.read_bytes()) != body["maker_dump"]["sha256"]:
+                        raise ValueError(f"its maker's dump {body['maker_dump']['sha256'][:12]} is missing from {folder / 'dumps'} or does not hash to its name")
             except (OSError, ValueError, AttributeError) as e:
                 problems.append({"file": f.name, "reason": str(e)})
                 continue
             if sensor is None or body["sensor"] == sensor:
-                out.append({"sha256": f.stem, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note")})
+                out.append({"sha256": f.stem, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note"), "maker_dump": body.get("maker_dump")})
         return {"presets": out, "problems": problems}
 
+    def _dump_of(self, reader: str) -> tuple[dict, bytes] | None:
+        """The maker's own dump of the settings the reader's device runs with (`device.dump`, a read; the Workshop asks for the bytes, the page never hands it
+        any): ({sha256, format, name, media_type}, bytes), or None when the device has none. The bytes must hash to the sha256 the reader named."""
+        try:
+            reply = self._link(reader).call("device.dump", {"data": True})
+        except seam.SeamError as e:
+            raise ApiError(502, "reader_unreachable", f"the reader {reader} could not be reached for its settings dump: {e}") from None
+        if "error" in reply:
+            raise ApiError(502, "reader_error", f"the reader {reader} could not give its settings dump: {reply['error'].get('message', reply['error'])}")
+        r = reply.get("result") or {}
+        if not r.get("available"):
+            return None
+        try:
+            data = base64.b64decode(r["data"], validate=True)
+            ref = {k: r[k] for k in ("sha256", "format", "name", "media_type")}
+            desk.check_dump_ref(ref)
+        except (KeyError, ValueError, TypeError) as e:
+            raise ApiError(502, "reader_error", f"the reader {reader} gave a settings dump the Workshop cannot read: {e}") from None
+        if desk.sha256_hex(data) != ref["sha256"]:
+            raise ApiError(502, "reader_error", f"the reader {reader}'s settings dump does not hash to the sha256 it named")
+        return ref, data
+
     def save_preset(self, body) -> tuple[bool, dict]:
-        """(created, preset): the settings of one model as a file named by the sha256 of its bytes; saving the same again is not a second file."""
-        if not isinstance(body, dict) or set(body) - {"sensor", "settings", "note"}:
-            raise ApiError(400, "bad_request", "the body is {sensor, settings, note?}")
+        """(created, preset): the settings of one model as a file named by the sha256 of its bytes; saving the same again is not a second file. With `reader`, the
+        maker's own dump of the settings that reader's device runs with (R10) is asked of it and kept beside the preset, in `dumps/`, named by its own sha256."""
+        if not isinstance(body, dict) or set(body) - {"sensor", "settings", "note", "reader"}:
+            raise ApiError(400, "bad_request", "the body is {sensor, settings, note?, reader?}")
         try:
             desk.check_preset(body.get("sensor"), body.get("settings"), body.get("note"))
         except ValueError as e:
@@ -394,16 +423,23 @@ class Workshop:
         pages, _ = load_pages(self.sensors)
         if body["sensor"] not in pages:
             raise ApiError(422, "invalid_preset", f"no sensor page {body['sensor']!r}")
-        data = desk.preset_bytes(body["sensor"], body["settings"], body.get("note"))
-        sha = desk.sha256_hex(data)
         folder = self._presets_dir()
+        dump = self._dump_of(body["reader"]) if body.get("reader") is not None else None
+        ref = dump[0] if dump else None
+        data = desk.preset_bytes(body["sensor"], body["settings"], body.get("note"), ref)
+        sha = desk.sha256_hex(data)
         with self._write_lock:
             folder.mkdir(parents=True, exist_ok=True)
+            if dump:
+                (folder / "dumps").mkdir(exist_ok=True)
+                kept = folder / "dumps" / desk.dump_file_name(ref)
+                if not kept.exists():
+                    desk.atomic_write(kept, dump[1])
             target = folder / f"{sha}.json"
             created = not target.exists()
             if created:
                 desk.atomic_write(target, data)
-        return created, {"sha256": sha, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note")}
+        return created, {"sha256": sha, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note"), "maker_dump": ref}
 
     def close(self) -> None:
         for link in self._links.values():

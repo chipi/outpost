@@ -3,6 +3,7 @@ loopback. One connection at a time holds the controller; start, stop and setting
 a connection's own stats region do not (ADR-0042 decisions 6 and 7). Errors follow RFC-0033 section
 3.2: -32700, -32600, -32601, -32603, and -32000 for a refusal, its reason in `data.code`."""
 
+import base64
 import json
 import logging
 import socketserver
@@ -177,6 +178,13 @@ class ControlServer:
             return r.link.to_dict()
         if method == "device.capabilities":
             return r.current_capabilities()
+        if method == "device.dump":
+            # the maker's own dump of the settings in force, read-only: with `data: true` its bytes (base64) as well, for a file kept beside a preset
+            dump = r.current_dump()
+            if dump is None:
+                return {"available": False}
+            return {"available": True, "format": dump.format, "name": dump.name, "media_type": dump.media_type, "sha256": dump.sha256, "size": len(dump.data),
+                    **({"data": base64.b64encode(dump.data).decode()} if params.get("data") is True else {})}
         if method == "device.origins":
             return r.current_capability_origins()
         if method == "device.settings":

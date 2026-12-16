@@ -184,6 +184,21 @@ def canonical_hash(calibration: dict) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+@dataclass(frozen=True)
+class Dump:
+    """The maker's own record of the settings a device runs with (WORKSHOP-FROM-THE-VIEWERS R10): the bytes of the maker's file, what kind it is, and a name for
+    a file of it. Our name and value settings are the reader's `settings()`; this is the rest, in the maker's format, kept beside them with its sha256."""
+
+    data: bytes
+    format: str  # the maker's own word for it: "realsense-advanced-mode-json", "depthai-pipeline-json"
+    name: str  # a file name: "d435f-advanced-mode.json"
+    media_type: str = "application/json"
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
+
 DEVICE = "device"  # a capability's origin when the device itself says so
 
 
@@ -384,6 +399,11 @@ class Device:
         """What the device is and can do, term to value, in the fixed vocabulary (`vocabulary.py`) for the common block and the kinds of its
         streams. A term not known from the device is left out, never guessed."""
         raise NotImplementedError
+
+    def settings_dump(self) -> Dump | None:
+        """The maker's own dump of the settings the device runs with, or None when the device has none to give (additive, `DRIVER_API` 1): RealSense's
+        advanced-mode JSON, the OAK's serialised pipeline. A recording keeps it as an attachment with its sha256 in the header, a preset beside the preset."""
+        return None
 
     def capability_origins(self) -> dict:
         """Where each declared capability's value comes from (RFC-0046 section 3.6): term to `DEVICE` ("device": read from the device) or `{url, quote, locator?}`

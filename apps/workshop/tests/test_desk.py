@@ -1,6 +1,7 @@
 """The Workshop's V4b writes and reader work: the control proxy, the stale check, the live matching, discovery's four offers, accepting a unit
 (the units file, written atomically), and presets by checksum. Standard library only; a fake reader on the control seam that keeps the
 controller rule, no camera, no browser."""
+import base64
 import hashlib
 import json
 import os
@@ -39,6 +40,7 @@ class ControlFake(socketserver.ThreadingTCPServer):
     def __init__(self, serial="SER-1", model="FakeCam", firmware="1.0.0", sha=SHA_A, ws_port=4321):
         self.serial, self.model, self.firmware, self.sha, self.ws_port = serial, model, firmware, sha, ws_port
         self.log, self.connections, self.open, self.controller, self.applied = [], 0, 0, None, {}
+        self.dump, self.dump_wrong = b'{"fake":true}', None  # the maker's own dump this fake gives, and bytes it sends that do not hash to it
         self.lock = threading.Lock()
         outer = self
 
@@ -83,6 +85,11 @@ class ControlFake(socketserver.ThreadingTCPServer):
                           {"name": "oak", "status": "sdk missing", "detail": "No module named 'depthai'", "api": 1, "kinds": ["depth_image", "image", "detections"], "hardware": True}]
             elif method == "calibration.read":
                 result = {"calibration": {}, "sha256": self.sha}
+            elif method == "device.dump":
+                dump = self.dump
+                result = {"available": False} if dump is None else {"available": True, "format": "fake-json", "name": "fake.json", "media_type": "application/json",
+                                                                   "sha256": hashlib.sha256(dump).hexdigest(), "size": len(dump),
+                                                                   **({"data": base64.b64encode(self.dump_wrong or dump).decode()} if params.get("data") is True else {})}
             elif method == "device.settings":
                 result = [{**s, "value": self.applied.get(s["name"], s["value"])} for s in SETTINGS]
             elif method == "controller.acquire":
@@ -514,7 +521,7 @@ class Presets(Desk):
         f = self.state / "presets" / f"{p['sha256']}.json"
         self.assertEqual(hashlib.sha256(f.read_bytes()).hexdigest(), p["sha256"])
         self.assertEqual(json.loads(f.read_bytes()), {"preset_version": 1, "sensor": "tst", "settings": {"x.level": 2.0, "x.mode": "two"}, "note": "bright"})
-        self.assertEqual(self.j("/api/v1/presets")[1]["presets"], [{"sha256": p["sha256"], "sensor": "tst", "settings": {"x.level": 2.0, "x.mode": "two"}, "note": "bright"}])
+        self.assertEqual(self.j("/api/v1/presets")[1]["presets"], [{"sha256": p["sha256"], "sensor": "tst", "settings": {"x.level": 2.0, "x.mode": "two"}, "note": "bright", "maker_dump": None}])
 
     def test_the_same_settings_are_one_file_whatever_their_order(self):
         a = self.save({"x.level": 2.0, "x.mode": "two"})
@@ -545,6 +552,48 @@ class Presets(Desk):
         self.start()
         self.assertEqual(self.save()[1]["error"]["code"], "no_state_folder")
         self.assertEqual(self.j("/api/v1/presets")[0], 503)
+
+    def with_reader(self, reader):
+        self.start_with(reader, state=self.state)
+        return reader
+
+    def test_a_preset_made_with_a_reader_keeps_the_makers_dump_beside_it_by_its_sha256(self):
+        reader = self.with_reader(ControlFake())
+        status, p = self.save(reader="r1")
+        sha = hashlib.sha256(b'{"fake":true}').hexdigest()
+        self.assertEqual((status, p["maker_dump"]), (201, {"sha256": sha, "format": "fake-json", "name": "fake.json", "media_type": "application/json"}))
+        self.assertEqual((self.state / "presets" / "dumps" / f"{sha}.json").read_bytes(), b'{"fake":true}')
+        body = json.loads((self.state / "presets" / f"{p['sha256']}.json").read_bytes())
+        self.assertEqual(body["maker_dump"]["sha256"], sha)  # the preset's own hash covers the reference
+        self.assertEqual(self.j("/api/v1/presets")[1]["presets"][0]["maker_dump"]["sha256"], sha)
+        self.assertEqual(self.save(reader="r1")[0], 200)  # the same settings and the same dump are one preset
+        self.assertNotIn("controller.acquire", reader.methods())  # asking for a dump is a read
+
+    def test_a_device_with_no_dump_gives_a_preset_with_none_and_one_without_a_reader_is_as_before(self):
+        reader = self.with_reader(ControlFake())
+        reader.dump = None
+        self.assertIsNone(self.save(reader="r1")[1]["maker_dump"])
+        self.assertFalse((self.state / "presets" / "dumps").exists())
+        self.assertIsNone(self.save({"x.level": 9.0})[1]["maker_dump"])
+
+    def test_a_dump_that_does_not_hash_to_what_the_reader_said_and_a_reader_that_is_not_there_are_refused_and_nothing_is_kept(self):
+        reader = self.with_reader(ControlFake())
+        reader.dump_wrong = b"other bytes"
+        status, body = self.save(reader="r1")
+        self.assertEqual((status, body["error"]["code"]), (502, "reader_error"))
+        self.assertEqual(self.save(reader="nobody")[0], 404)
+        self.assertFalse((self.state / "presets").exists() and any((self.state / "presets").iterdir()))
+
+    def test_a_preset_whose_dump_file_is_gone_or_changed_is_a_problem_not_a_preset(self):
+        self.with_reader(ControlFake())
+        p = self.save(reader="r1")[1]
+        kept = next((self.state / "presets" / "dumps").iterdir())
+        kept.write_bytes(b"changed")
+        body = self.j("/api/v1/presets")[1]
+        self.assertEqual(body["presets"], [])
+        self.assertIn("maker's dump", body["problems"][0]["reason"])
+        kept.unlink()
+        self.assertIn("missing", self.j("/api/v1/presets")[1]["problems"][0]["reason"])
 
     def test_a_preset_writes_no_profile_and_no_page(self):
         before = sorted(str(p) for p in self.root.rglob("*") if p.is_file())

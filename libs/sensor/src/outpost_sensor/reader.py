@@ -194,6 +194,20 @@ class Reader:
         with self._device_lock:
             return self.device.capabilities()
 
+    def current_dump(self):
+        """The maker's own dump of the settings in force (`Device.settings_dump`), or None; a dump the device cannot make is None and logged, not a failure
+        of the recording that asked."""
+        with self._device_lock:
+            try:
+                dump = self.device.settings_dump()
+            except Exception:
+                log.exception("the device's own settings dump could not be made")
+                return None
+        if dump is not None and not (isinstance(dump.data, bytes) and dump.data):
+            log.error("the device's settings dump is not bytes: %r", type(dump.data))
+            return None
+        return dump
+
     def current_capability_origins(self) -> dict:
         with self._device_lock:
             return self.device.capability_origins()

@@ -15,6 +15,7 @@ from outpost_sensor.device import (
     Device,
     DeviceError,
     Frame,
+    Dump,
     Identity,
     Intrinsics,
     Link,
@@ -351,6 +352,21 @@ class RealSenseDevice(Device):
             self._pipeline.stop()
             self._pipeline = None
         self._pending = []
+
+    def settings_dump(self) -> Dump | None:
+        """librealsense's advanced-mode JSON of the settings the camera runs with (the file the RealSense Viewer saves as a preset): `serialize_json` of
+        `rs400_advanced_mode`. None for a device that is not a D400 or whose advanced mode is off: this driver does not switch advanced mode on, which
+        resets the camera. CHECK on a device: `rs.rs400_advanced_mode(dev)`, `is_enabled()` and `serialize_json()` (the C++ names, `rs_advanced_mode.hpp` and
+        `rs_serializable_device.hpp`; the binding was not installed here), that the JSON is the same bytes for the same settings, and that it holds the post-processing
+        filters' values (it holds the camera's own, not the host filters', which are in `realsense.*` settings)."""
+        try:
+            advanced = rs.rs400_advanced_mode(self._dev)
+            if not advanced.is_enabled():
+                return None
+            text = advanced.serialize_json()
+        except (RuntimeError, AttributeError):
+            return None
+        return Dump(text.encode(), "realsense-advanced-mode-json", f"{self.serial}-advanced-mode.json")
 
     def _filtered(self, frame):
         """The depth frame's data after the filters that are on, in the order threshold, decimation, spatial, temporal, hole filling. CHECK: that `process`

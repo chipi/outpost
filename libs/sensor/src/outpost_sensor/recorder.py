@@ -162,7 +162,7 @@ class Recorder:
         return path
 
     # ---- what goes in the header
-    def _header(self, kind: str, streams: list, decimate_hz: float, max_s: float | None, note: str, now: datetime) -> dict:
+    def _header(self, kind: str, streams: list, decimate_hz: float, max_s: float | None, note: str, now: datetime, dump=None) -> dict:
         r = self.reader
         try:
             sdk = version("outpost-sensor")
@@ -186,8 +186,16 @@ class Recorder:
         if any(r.modes[s].kind == "detections" for s in streams):  # the model is named in the header as well as in each message
             h["model.sha256"], h["model.name"] = str(caps.get("model.sha256", "")), str(caps.get("model.name", ""))
         h["settings"] = _json({s.name: s.value for s in r.current_settings()})
+        if dump is not None:  # the maker's own dump of the settings in force is the file's attachment `dump.name`; its hash is here (R10)
+            h["settings_dump.sha256"], h["settings_dump.format"], h["settings_dump.name"] = dump.sha256, dump.format, dump.name
         h["modes"] = _json({s: r.modes[s].to_dict() for s in streams})  # what was started: R8, a session records the resolution, rate and format it ran
         return h
+
+    @staticmethod
+    def _attach(writer, dump) -> None:
+        if dump is not None:
+            ns = time.time_ns()
+            writer.attach(log_time=ns, create_time=ns, name=dump.name, media_type=dump.media_type, data=dump.data)
 
     def _open(self, path: Path, streams: list):
         name = self.reader.name
@@ -234,12 +242,14 @@ class Recorder:
             free = self._check_space(folder)
             now = _utc()
             path = self._new_path(folder, now)
-            header = self._header("record", streams, decimate_hz, max_s, note or "", now)
+            dump = self.reader.current_dump()
+            header = self._header("record", streams, decimate_hz, max_s, note or "", now, dump)
             try:
                 ctx, writer, channels, calibration, stats = self._open(path, streams)
             except Exception as e:
                 raise Refused("write_failed", f"{path} cannot be written: {e}") from None
             writer.write_metadata("outpost.recording", header)
+            self._attach(writer, dump)
             s = _Session(path, ctx, writer, streams, channels, calibration, stats, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
                          free=free)
             s.next_check = s.t0 + CHECK_S
@@ -400,13 +410,15 @@ class Recorder:
                 frames[n] = f
             now = _utc()
             path = self._new_path(folder, now)
-            header = self._header("snapshot", streams, 0, None, "", now)
+            dump = self.reader.current_dump()
+            header = self._header("snapshot", streams, 0, None, "", now, dump)
             try:
                 ctx, writer, channels, calibration, stats = self._open(path, streams)
             except Exception as e:
                 raise Refused("write_failed", f"{path} cannot be written: {e}") from None
         try:
             writer.write_metadata("outpost.recording", header)
+            self._attach(writer, dump)
             ns = time.time_ns()
             for n, f in frames.items():
                 channels[n].log(f, log_time=ns)
@@ -466,7 +478,8 @@ class Recorder:
                 head, end = meta.get("outpost.recording", {}), meta.get("outpost.recording.end", {})
                 out.append({"name": p.name, "bytes": size, "kind": head.get("kind"), "created": head.get("created_utc") or _utc(mtime).isoformat(timespec="milliseconds"),
                             "duration_s": round((summary.statistics.message_end_time - summary.statistics.message_start_time) / 1e9, 3), "streams": json.loads(head.get("streams") or "[]"),
-                            "note": head.get("note", ""), "serial": head.get("unit.serial"), "reason": end.get("reason")})
+                            "note": head.get("note", ""), "serial": head.get("unit.serial"), "reason": end.get("reason"),
+                            "settings_dump": {"sha256": head["settings_dump.sha256"], "format": head.get("settings_dump.format")} if head.get("settings_dump.sha256") else None})
             except (McapError, OSError, ValueError, EOFError, struct.error) as e:  # a file that is not a finished recording is listed with why, not hidden
                 out.append({"name": p.name, "bytes": size, "error": str(e)})
         return sorted(out, key=lambda r: (r.get("created") or "", r["name"]), reverse=True)

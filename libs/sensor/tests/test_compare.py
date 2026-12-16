@@ -93,7 +93,7 @@ class TestContractTable(unittest.TestCase):
         from pathlib import Path
 
         text = (Path(__file__).resolve().parents[1] / "CONTRACT.md").read_text()
-        rows = [[c.strip(" `") for c in line.strip("|").split("|")] for line in text.split("## Comparing a held reading")[1].split("## The browser's face")[0].splitlines()
+        rows = [[c.strip(" `") for c in line.strip("|").split("|")] for line in text.split("## Comparing a held reading")[1].split("\n## ")[0].splitlines()
                 if line.startswith("| `") and not line.startswith("| `key`")]
         direction = {1: "higher", -1: "lower", 0: "neither"}
         want = [[n.key, n.label, n.unit, str(n.digits), direction[n.better], f"{n.tol:g}", "the region" if n.region else "the stream"] for n in compare.NUMBERS]
