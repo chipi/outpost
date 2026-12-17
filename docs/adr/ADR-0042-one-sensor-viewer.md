@@ -292,8 +292,11 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   driver is unchanged, Mission Control and the Observatory have no viewer page, and no browser
   address comes from the installation. TLS (`wss://`) and the token are not built.
 - **Decision 7, on a robot.** The lease rule (`gate.who`): the reader imports no `robotgate`.
-- **Decision 8, the rest.** `/video`, `/infra1`, `/infra2`, `/points`, `/scan`; the channels in
-  `runfile`'s run format (`libs/runfile` is untouched).
+- **Decision 8, the rest.** The reader does not publish `/video`, `/infra1`, `/infra2`, `/points`
+  or `/scan`. The run format knows every channel of decision 8 since VIEWER-PLATFORM-PLAN step 1
+  (`f86b9cba`): `runfile.sensors` (the stream table, the reserved roots, the old channels) and
+  `runfile.sensorstats` (a copy of the reader's `outpost.SensorStats`, held equal by a test). No
+  run holds a sensor channel yet: the runner's merge is step 2.
 - **Decision 9, the rest.** The runner's merge, a goal run's kept frames, the run record's `parts`,
   a recording as a run in the run store (V5b), the ADR-0022 amendment.
 - **Decision 10, the rest.** A recorded source from a run key and a playhead through the
@@ -301,7 +304,8 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   component in headless Chromium, but nothing renders it for a bench report.
 - **Decision 11, as written.** `outpost_sensor` allowed `runfile` and `robotgate`: a departure, item
   11 below.
-- **Decision 12.** The compatibility test (`test_run_compat`) has no sensor channel yet.
+- **Decision 12.** Built in step 1 (`f86b9cba`): `test_run_compat` writes a run with a message on
+  every sensor channel; Lichtblick's checks in it are still skipped.
 
 ### Corrections, and where the code differs from a decision (2026-12-16)
 

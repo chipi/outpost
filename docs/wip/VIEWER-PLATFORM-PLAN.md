@@ -167,13 +167,14 @@ Change (decided by ADR-0042 decisions 8 and 9; the shapes below are proposed):
    reader at Pillow's default quality), `/<name>/calibration` (`foxglove.CameraCalibration`,
    republished about every 0.5 s while a stream runs), `/<name>/detections`
    (`foxglove.ImageAnnotations`, the model's sha256 in the channel's metadata) and `/<name>/stats`
-   (JSON, schema title `outpost.SensorStats`). The table above is what ADR-0042 decision 8 decided
-   and the code now does it, bar two departures: `/stats` is JSON where decision 4 says protobuf,
-   and it is not a `miniview.*` schema in `schemas.MINIVIEW` as item 2 says. Two merged departures
-   (detections as our JSON `outpost.Detections` with a second `/annotations` channel, and colour as
-   `RawImage`) were found on 2026-12-16 and changed to the decided shape. `/video`, `/infra1`,
-   `/infra2`, `/points` and `/scan` are not built. The reserved roots of item 3 are refused by
-   `serve --name`. Whether the plan follows the build is decision C3.
+   (protobuf, `outpost.SensorStats`, as decision 4 says; `525f5b18`). The table above is what
+   ADR-0042 decision 8 decided and the code does it. Item 2's `miniview.*` JSON was not built: the
+   stats are the reader's protobuf, and step 1 holds `runfile.sensorstats` equal to it. Three merged
+   departures (detections as our JSON `outpost.Detections` with a second `/annotations` channel,
+   colour as `RawImage`, stats as JSON) were found on 2026-12-16 and changed to the decided shape.
+   `/video`, `/infra1`, `/infra2`, `/points` and `/scan` are not built. The reserved roots of item
+   3 are refused by `serve --name`. C3 is decided (the operator, 2026-12-17): the decisions, as
+   built here.
 4. **A record kind `sensor`**, passed through, not assembled: `{topic, schema, ns, data}` for the
    copy (`keep_raw=True`, which is how `TruthCopy` builds its `Follower`, `truthcopy.py:94`), and a
    small `{topic, ns, bytes}` entry for every other reader. `validate.CHECKS` gains it;
