@@ -6,6 +6,7 @@ import collections
 import csv
 import hashlib
 import os
+import queue
 import re
 import threading
 import time
@@ -75,8 +76,27 @@ class Recorder:
         self._columns = []
         self._header = []
         self._t0 = time.monotonic()
+        # `_lock` guards the in-memory state the command path reads (status, the command log, the sample feed) and is never held across a
+        # disk write: those are jobs, queued under it in the order they were made and written in that order by one writer thread, so a stalled
+        # disk (seen: 4.75 s in balance_dirty_pages) holds up the recording and nothing else. `_ctl` serialises start and stop, which wait for it.
         self._lock = threading.Lock()
+        self._ctl = threading.Lock()
+        self._jobs = queue.SimpleQueue()
+        self._writer_thread = None
         self._last_program_check = 0.0
+
+    def _ensure_writer(self) -> None:
+        if self._writer_thread is None:
+            self._writer_thread = threading.Thread(target=self._write_jobs, daemon=True, name="recorder-writer")
+            self._writer_thread.start()
+
+    def _write_jobs(self) -> None:
+        while True:
+            job = self._jobs.get()
+            try:
+                job()
+            except Exception:
+                pass                                           # a failed write costs that row, as a failed sample did in run_forever
 
     def run_forever(self) -> None:
         while True:
@@ -123,7 +143,7 @@ class Recorder:
             self.samples.append(sample)
             # a recording that started after the truth was read begins with the next sample, so its first tick holds a truth
             if self.recording is not None and self.recording is recording:
-                self._write_row(sample, now, truth)
+                self._queue_row(sample, now, truth)
 
     def _read_truth(self, robot) -> tuple | None:
         """The simulator's (wall_ns, pose) taken right after the sample's tachos, from the same process and model: it pairs with the
@@ -171,28 +191,31 @@ class Recorder:
         raise RuntimeError(f"no free run name after {base}")
 
     def start(self) -> dict:
-        with self._lock:
+        with self._ctl:
             if self.recording is not None:
                 return self.recording
             self.runs_dir.mkdir(parents=True, exist_ok=True)
             name = self._free_name()
             config = self.controller.config
             sensors = config.sensors
-            self._columns = [(port, kind) for port, kind in sorted(sensors.items()) if kind != "none"]
+            columns = [(port, kind) for port, kind in sorted(sensors.items()) if kind != "none"]
             header = ["t"] + nxt_run.columns_for(sensors)
-            self._header = header
-            self._file = open(self.runs_dir / f"{name}.csv", "w", newline="")
-            self._writer = csv.writer(self._file)
-            self._writer.writerow(header)
-            self._start_run(name, header[1:], config)
-            self.recording = {"name": f"{name}.csv", "rows": 0, "started": time.monotonic()}
-            if self._run:
-                self.recording["run"] = self._run["key"]
-            return self.recording
+            file = open(self.runs_dir / f"{name}.csv", "w", newline="")
+            writer = csv.writer(file)
+            writer.writerow(header)
+            run = self._start_run(name, header[1:], config)
+            recording = {"name": f"{name}.csv", "rows": 0, "started": time.monotonic()}
+            if run:
+                recording["run"] = run["key"]
+            self._ensure_writer()
+            with self._lock:
+                self._columns, self._header = columns, header
+                self._file, self._writer, self._run = file, writer, run
+                self.recording = recording
+            return recording
 
-    def _start_run(self, name: str, columns: list, config) -> None:
+    def _start_run(self, name: str, columns: list, config) -> dict:
         """Open the Observatory run beside the CSV. A failure here costs the run, never the recording: the CSV goes on."""
-        self._run = None
         try:
             world = self._world()
             key = f"{nxt_run.ROBOT}/{self._scene()}/{name}"
@@ -211,32 +234,41 @@ class Recorder:
             writer = RunWriter(keys.run_dir(self.miniview_data, key), run)
             if world is None:
                 nxt_run.header(writer, geometry)       # a sim's epoch is written with its first truth: that is what places the map in the world
-            self._run = {"key": key, "writer": writer, "odom": nxt_run.Odometry(geometry) if geometry else None, "error": None,
-                         "epoch": world is not None}
+            run = {"key": key, "writer": writer, "odom": nxt_run.Odometry(geometry) if geometry else None, "error": None,
+                   "epoch": world is not None}
         except Exception as exc:
-            self._run = {"key": None, "writer": None, "odom": None, "error": f"{type(exc).__name__}: {exc}"}
-            return
-        self._hand_over()
+            return {"key": None, "writer": None, "odom": None, "error": f"{type(exc).__name__}: {exc}"}
+        self._hand_over(run)
+        return run
 
-    def _hand_over(self) -> None:
+    def _hand_over(self, run: dict) -> None:
         """The run's folder and files to $OUTPOST_DATA_OWNER; a failure is the run's error, never the recording's."""
         try:
-            hand_over(self.miniview_data, keys.run_dir(self.miniview_data, self._run["key"]), data_owner())
+            hand_over(self.miniview_data, keys.run_dir(self.miniview_data, run["key"]), data_owner())
         except (OSError, ValueError) as exc:
-            self._run["error"] = f"owner: {type(exc).__name__}: {exc}"
+            run["error"] = f"owner: {type(exc).__name__}: {exc}"
 
     def stop(self) -> dict | None:
-        with self._lock:
-            done = self.recording
-            if self._file is not None:
-                self._file.close()
-                self._finish_run(self.runs_dir / done["name"], done["rows"])
-            self._file = self._writer = self._run = None
-            self.recording = None
+        with self._ctl:
+            with self._lock:
+                done, file, run = self.recording, self._file, self._run
+                self._file = self._writer = self._run = None
+                self.recording = None
+            if file is not None:
+                finished = threading.Event()
+                csv_path = self.runs_dir / done["name"]
+
+                def close() -> None:                           # after every row and event queued before it
+                    try:
+                        file.close()
+                        self._finish_run(run, csv_path, done["rows"])
+                    finally:
+                        finished.set()
+                self._jobs.put(close)
+                finished.wait()
             return done
 
-    def _finish_run(self, csv_path: Path, rows: int) -> None:
-        run = self._run
+    def _finish_run(self, run: dict | None, csv_path: Path, rows: int) -> None:
         if not run or not run["writer"]:
             return
         try:
@@ -245,16 +277,19 @@ class Recorder:
             run["writer"].close()
         except Exception as exc:
             run["error"] = f"{type(exc).__name__}: {exc}"           # the live file stays: `observatory repair` closes it
-        self._hand_over()                                            # run.mcap is new
+        self._hand_over(run)                                         # run.mcap is new
 
-    def _run_time(self, now: float) -> float:
+    @staticmethod
+    def _run_time(now: float, started: float, run: dict) -> float:
         """Run time for a moment: seconds since the recording began, never behind what was already written."""
-        return max(round(now - self.recording["started"], 3), self._run["writer"].last_t, 0.0)
+        return max(round(now - started, 3), run["writer"].last_t, 0.0)
 
-    def _write_row(self, sample: dict, now: float, truth: tuple | None = None) -> None:
+    def _queue_row(self, sample: dict, now: float, truth: tuple | None = None) -> None:
+        """Under `_lock`: this sample's row, queued for the writer thread with the files it belongs to."""
         tacho = sample["tacho"]
+        started = self.recording["started"]
         row = [
-            round(now - self.recording["started"], 3),
+            round(now - started, 3),
             sample["left"],
             sample["right"],
             tacho.get("A"),
@@ -267,13 +302,16 @@ class Recorder:
             if kind == "color":
                 row.append(reading.get("label"))
         row.append(sample["program"] or "")
-        self._writer.writerow(row)
-        self._file.flush()
         self.recording["rows"] += 1
-        run = self._run
+        file, writer, run, header = self._file, self._writer, self._run, self._header
+        self._jobs.put(lambda: self._write_row(file, writer, run, header, row, tacho, truth, now, started))
+
+    def _write_row(self, file, writer, run, header: list, row: list, tacho: dict, truth: tuple | None, now: float, started: float) -> None:
+        writer.writerow(row)
+        file.flush()
         if run and run["writer"]:
             try:
-                nxt_run.write_sample(run["writer"], self._run_time(now), dict(zip(self._header[1:], row[1:])), run["odom"], tacho,
+                nxt_run.write_sample(run["writer"], self._run_time(now, started, run), dict(zip(header[1:], row[1:])), run["odom"], tacho,
                                      truth, epoch=run["epoch"] and truth is not None)
                 if truth is not None:
                     run["epoch"] = False
@@ -282,15 +320,21 @@ class Recorder:
                 run["writer"] = None                              # the Observatory run stops here (its live file stays); the CSV goes on
 
     def log_event(self, entry: dict) -> None:
-        """A command-log entry, into the recording's Observatory run while recording."""
+        """A command-log entry, into the recording's Observatory run while recording. Queued, never written here: the command path calls this."""
         with self._lock:
             run = self._run
             if run and run["writer"]:
-                try:
-                    run["writer"].add(*nxt_run.event_record(entry, self._run_time(time.monotonic())))
-                except Exception as exc:
-                    run["error"] = f"{type(exc).__name__}: {exc}"
-                    run["writer"] = None
+                now, started = time.monotonic(), self.recording["started"]
+                self._jobs.put(lambda: self._write_event(run, entry, now, started))
+
+    def _write_event(self, run: dict, entry: dict, now: float, started: float) -> None:
+        if not run["writer"]:
+            return
+        try:
+            run["writer"].add(*nxt_run.event_record(entry, self._run_time(now, started, run)))
+        except Exception as exc:
+            run["error"] = f"{type(exc).__name__}: {exc}"
+            run["writer"] = None
 
     def run_status(self) -> dict | None:
         """What the page shows of the Observatory run of the recording in progress: its key, and an error if writing it failed."""

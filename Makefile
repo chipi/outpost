@@ -251,7 +251,7 @@ ifeq ($(ROBOT),ev3-base)
 	  if $(GATE_PY) $(GATE_BRICK_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(GATE_BRICK_DIR)/tests/$$t.py"; \
 	  else echo "FAIL $(GATE_BRICK_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
 else
-	@for t in test_deadman test_config test_recorder_v2 test_recorder_sim test_lock test_gate_socket test_truth_token test_sim test_sim_mujoco test_web_smoke; do log=$$(mktemp); \
+	@for t in test_deadman test_config test_recorder_v2 test_recorder_stall test_recorder_sim test_lock test_gate_socket test_truth_token test_sim test_sim_mujoco test_web_smoke; do log=$$(mktemp); \
 	  if $(GATE_PY) $(GATE_DIR)/tests/$$t.py >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS robots/nxt-shooterbot/tests/$$t.py"; \
 	  else echo "FAIL robots/nxt-shooterbot/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
 endif

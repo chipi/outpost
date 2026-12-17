@@ -1,0 +1,126 @@
+"""A stalled disk under the recorder's write must not stall the command path (load-flake investigation, OPEN-ITEMS "Load flakes": a disk
+stall of up to 4.75 s, the gate's thread in D state, delayed the command log, `status` and so a STOP, because the recorder wrote its CSV and its
+run while holding the lock they take). In process, against the simulated brick (FakeRobot): the CSV's write is made to block on an Event, and
+while it is blocked a drive, the command log, the lease's takeover, STOP and `status` must answer within a second; released, the rows and the
+events reach the run in the order they were made. Never opens a real brick.
+Run: make test-gate (or python robots/nxt-shooterbot/tests/test_recorder_stall.py)."""
+
+import shutil
+import sys
+import tempfile
+import threading
+import os
+from pathlib import Path
+
+from runfile import keys, mcapio
+from outpost_brick import recorder as recorder_mod
+from outpost_brick.config import Config
+from outpost_brick.robot import FakeRobot
+from outpost_brick.web import Controller
+
+failures = []
+PROMPT_S = 1.0
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:240]}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+class StallingFile:
+    """The recorder's CSV file, whose write and flush block on `release` once armed: a disk that has stopped answering."""
+
+    def __init__(self, real, armed, entered, release):
+        self._real, self._armed, self._entered, self._release = real, armed, entered, release
+
+    def _stall(self):
+        if self._armed.is_set():
+            self._entered.set()
+            self._release.wait(8)
+
+    def write(self, data):
+        self._stall()
+        return self._real.write(data)
+
+    def flush(self):
+        self._stall()
+        return self._real.flush()
+
+    def close(self):
+        return self._real.close()
+
+
+def within(seconds, fn):
+    """(True, result) if fn() returned within `seconds` with the stall still on; (False, None) if it was still waiting."""
+    box = []
+    def run():
+        try:
+            box.append(fn())
+        except Exception as exc:
+            box.append(exc)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    return (not t.is_alive() and not isinstance(box[0], Exception), box[0] if box else None)
+
+
+tmp = Path(tempfile.mkdtemp(prefix="nxt-rec-stall-", dir=os.environ.get("TMPDIR")))
+armed, entered, release = threading.Event(), threading.Event(), threading.Event()
+real_open = open
+
+
+def stalling_open(path, *a, **kw):
+    f = real_open(path, *a, **kw)
+    return StallingFile(f, armed, entered, release) if str(path).endswith(".csv") else f
+
+
+recorder_mod.open = stalling_open
+try:
+    cfg = Config(drive_mode="direct", sample_hz=10.0)
+    ctl = Controller(cfg, fake=True, config_path=tmp / "config.json", miniview_data=tmp / "mv", takeover_names=("rival",))
+    ctl.events_path = tmp / "events.jsonl"
+    ctl.recorder.runs_dir = tmp / "runs"
+    ctl.robot = FakeRobot(cfg)
+    rec = ctl.recorder
+    rec.start()
+    key = rec.recording["run"]
+    ctl.event("before the stall")
+    armed.set()
+    sampler = threading.Thread(target=rec.sample_once, daemon=True)
+    sampler.start()
+    check("the sampler's write reached the disk and is blocked there", entered.wait(5))
+
+    ok, _ = within(PROMPT_S, lambda: ctl.event("note during the stall"))
+    check("the command log answers while the recorder's write is blocked", ok)
+    ok, _ = within(PROMPT_S, lambda: ctl.drive(30, 30))
+    check("a drive answers while the recorder's write is blocked", ok)
+    ok, st = within(PROMPT_S, ctl.status)
+    check("status answers while the recorder's write is blocked", ok and st["connected"] is True, st)
+    ok, _ = within(PROMPT_S, lambda: (ctl.lock.acquire("page"), ctl.lock.takeover("rival")))
+    check("a takeover (its stop and its log lines) answers while the recorder's write is blocked", ok)
+    ok, _ = within(PROMPT_S, lambda: (ctl.stop("page"), ctl.event("stop", ok=True, client="page")))
+    check("STOP (the lease ended, the tracks stopped, the line logged) answers while the recorder's write is blocked", ok)
+    ok, _ = within(PROMPT_S, lambda: rec.since(0))
+    check("the sample feed answers while the recorder's write is blocked", ok)
+
+    release.set()
+    sampler.join(10)
+    done = rec.stop()
+    check("released, the recording finishes with its row", done is not None and done["rows"] == 1, done)
+    lines = (tmp / "runs" / done["name"]).read_text().splitlines()
+    check("the CSV holds the header and the one row", len(lines) == 2, lines)
+    records = mcapio.read(keys.run_dir(tmp / "mv", key), keep_raw=True)
+    texts = [p["kind"] for _, k, p in records if k == "event"]
+    check("every command-log line made during the stall is in the run, in the order it was made",
+          texts[:2] == ["before the stall", "note during the stall"] and "drive" in texts and "stop" in texts
+          and texts.index("drive") < texts.index("stop"), texts)
+    got = {k for _, k, _ in records}
+    check("the run holds the sample (its signals) beside the events", "signals" in got or "tick" in got, got)
+finally:
+    release.set()
+    del recorder_mod.open
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print("test_recorder_stall", "FAIL " + ", ".join(failures) if failures else "PASS")
+sys.exit(1 if failures else 0)

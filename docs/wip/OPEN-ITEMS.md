@@ -105,10 +105,18 @@ operator's file, all six failed "which robot?".
     load 59) passed 40 of 40. The tests waited on the clock for what the sampler gives; they now
     drive until the recording has the rows they need (bounded 30 s). Seen failing first by slowing
     the sampler to 3 Hz (the same three failures), green at 3 and 10 Hz, 32 of 32 under the writers.
-    `nxt-web` writes the CSV and the run under the recorder's lock in the sampling thread, and
-    `event()` (the command log, which the drive path reaches) takes that lock, so a disk stall holds
-    the status and the command log too: a product property, not changed here (a real robot's SD
-    card). "run time only grows" (`test_recorder_v2`) did not reproduce in 36 loaded runs.
+    `nxt-web` wrote the CSV and the run under the recorder's lock in the sampling thread, and
+    `event()` (the command log: a drive that changes, STOP, a takeover, the lease's ends, the
+    watchdog), `status` and the sample feed take that lock, so a disk stall held them too.
+    **Fixed in the simulator (fix/nxt-recorder-lock, 2026-12-17), not yet on the real brick:** the
+    lock now guards memory only; rows and events are queued under it, in the order they were
+    made, and one writer thread writes them (`recorder.py`; a run is identical to before, compared
+    on a clocked recording). `tests/test_recorder_stall.py` blocks the CSV's write and shows event,
+    drive, status, takeover, STOP and the sample feed answering within a second (red before, green
+    after). It reaches the real NXT at the operator's next real-robot session, with their go. Still
+    open: `Controller.event` appends `events.jsonl` under its own lock, a second disk write the
+    command log waits on. "run time only grows" (`test_recorder_v2`) did not reproduce in 36 loaded
+    runs.
   - **CPU starvation of the simulator (`test_nxt_sim`, libs/navcore and libs/legoconnect):
     reproduced, fixed.** 5 of 72 runs at 40 to 64 busy loops (cpu `some` 60 to 70 %, io 0 %, memory
     0 %): a negative turn that left the robot where it was (back 1.08 rad of 1.09), a forward second
