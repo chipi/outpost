@@ -8,7 +8,8 @@
   "match": {"model": "OAK-D-LITE-AF"},
   "provides": [
     {"kind": "depth_image", "id": "depth"},
-    {"kind": "image", "id": "colour"}
+    {"kind": "image", "id": "colour"},
+    {"kind": "detections", "id": "detections"}
   ],
   "documents": [
     {"title": "OAK-D Lite, Luxonis hardware documentation", "kind": "product-page",

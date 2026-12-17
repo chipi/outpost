@@ -1,6 +1,8 @@
 # RFC-0046: Bring your own sensor: kinds in the core, drivers as plug-ins, models as data
 
-**Status:** Proposed, 2026-12-16. Asked by the operator: "anyone should be able to add any sensor
+**Status:** Accepted by the operator, 2026-12-17 (proposed 2026-12-16; section 3.2's `detections`
+follows ADR-0042 decision 8, as the operator decided on 2026-12-16). Asked by the operator: "anyone
+should be able to add any sensor
 of a type we support … think of it as bring your own sensor to the Workshop, without the need to
 rebuild the solution to support new ones." Choices marked "(the operator)" were decided in that
 conversation, including the rule of section 3.3 after the advisor's review the same day. The

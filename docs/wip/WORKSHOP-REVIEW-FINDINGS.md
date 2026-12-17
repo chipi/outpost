@@ -74,7 +74,8 @@ date)`, `decided (operator, date)`.
 - C7 (R3-18): a program in another language must copy the vocabulary from Python; the minimum
   method set per page feature is not listed. `open`
 - C8 (R1-8, R3-19): `detections` is built while RFC-0046 is Proposed; the Workshop's kinds and
-  the OAK page cannot name it. `open`
+  the OAK page cannot name it. `decided (operator, 2026-12-17)`: RFC-0046 accepted; the twelve kinds
+  with `detections` are in the kind table (`051a03cd`).
 
 ## D. Documents
 

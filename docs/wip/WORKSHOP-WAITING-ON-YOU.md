@@ -128,7 +128,7 @@ no pull request (the operator, 2026-12-16).
 1. **Intel's USB vendor id on the D435f's page.** Its `match` has the product id `0B07` and no
    vendor id, because `8086` is written nowhere in the repository. Add it (with a source), or leave
    it out.
-2. **RFC-0046** (bring your own sensor) is Proposed. To be put for acceptance once BYO-2 has run
+2. **RFC-0046** (bring your own sensor): **accepted by you, 2026-12-17.** BYO-2 has still not run
    against a real camera.
 3. **The remote entrance** (ADR-0042, open): when a page and a camera are on different machines,
    pages reach readers through one encrypting entrance: Caddy (automatic certificates, a new
