@@ -76,7 +76,11 @@ date)`, `decided (operator, date)`.
   line. `decided (operator, 2026-12-16)`: approved
 - C6 (R1-15): the page decides better or worse with tolerances of its own.
   `decided (operator, 2026-12-17)`: kept for now, marked chosen, not measured, set from a
-  still-scene recording on the first real camera run (`7ee14a10`).
+  still-scene recording on the first real camera run (`7ee14a10`). **Seen 2026-12-17:** the
+  spread's 0.1 mm tolerance sits inside the fake's 2 mm noise wobble, so the page can say "worse"
+  on noise alone with no setting changed (a page test read it so on CI, `0ace4928`). Until the
+  measurement, a verdict is a guess; another way, not decided: tie each tolerance to the number's
+  own standard error over the last seconds instead of a constant.
 - C7 (R3-18): a program in another language must copy the vocabulary from Python; the minimum
   method set per page feature is not listed. `decided (operator, 2026-12-17)`: the vocabulary is
   a data file, `libs/sensor/src/outpost_sensor/vocabulary.json`, with `vocabulary.schema.json`
