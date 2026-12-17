@@ -125,7 +125,7 @@ test-viewer-pages: sync-observatory ## The sensor viewer's page (libs/web/viewer
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-pages PASS"; else cat $$log; rm -f $$log; echo "test-viewer-pages FAIL"; exit 1; fi
 
 .PHONY: test-viewer-run-real
-test-viewer-run-real: sync-observatory ## The sensor viewer's run source against the REAL Observatory seek path (step 5b), not the stand-in: the Observatory's seek fixture, `observatory serve` on a free port, a same-origin front forwarding /api/v1 unchanged, headless Chromium; TMPDIR names the scratch folder; NOT in `ci` or `ci-fast` (the operator's and the robotics lab's call)
+test-viewer-run-real: sync-observatory ## The sensor viewer's run source against the REAL Observatory seek path (step 5b), not the stand-in: the Observatory's seek fixture, `observatory serve` on a free port, a same-origin front forwarding /api/v1 unchanged, headless Chromium; TMPDIR names the scratch folder; in `ci`, run by the pages job (the operator, 2026-12-17), not in `ci-fast`
 	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_run_real.py) >$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-run-real PASS"; else cat $$log; rm -f $$log; echo "test-viewer-run-real FAIL"; exit 1; fi
 
@@ -405,7 +405,7 @@ ci-fast: lint test-deploy test-makefile test-libs test-sensor test-workshop test
 	@echo "ci-fast PASS"
 
 .PHONY: ci
-ci: ci-fast test-observatory-pages test-viewer-pages test-workshop-pages test-mission-control-pages test-floor-plan-sim test-gate-pages test-run-compat test-integration test-observatory-image test-mission-control-image build-brick-programs docs-lint docs-build ## What every merge must pass (full gate)
+ci: ci-fast test-observatory-pages test-viewer-pages test-viewer-run-real test-workshop-pages test-mission-control-pages test-floor-plan-sim test-gate-pages test-run-compat test-integration test-observatory-image test-mission-control-image build-brick-programs docs-lint docs-build ## What every merge must pass (full gate)
 	@echo "ci PASS"
 
 # ---- NXT: run and package ----------------------------------------------------

@@ -1,5 +1,6 @@
-"""The viewer's run source against the REAL Observatory seek path (VIEWER-PLATFORM-PLAN step 5b), not seek_stub.py: the Observatory's own fixture run
-(`apps/observatory/tests/make_seek_fixture.py`: duck/empty-floor/seek-fixture, finished, zstd-chunked, 60 ticks) is written into a temporary data folder,
+"""The viewer's run source against the REAL Observatory seek path (VIEWER-PLATFORM-PLAN step 5b), not seek_stub.py: the Observatory's own fixture runs
+(`apps/observatory/tests/make_seek_fixture.py`: duck/empty-floor/seek-fixture, hand-made, finished, zstd-chunked, 60 ticks, and with `--from-fake-reader`
+duck/empty-floor/seek-real, a recording of libs/sensor's fake device merged by the runner's TruthCopy.add_part) are written into ONE temporary data folder,
 `observatory serve` is started on a free port with a temporary index, and a small same-origin front serves the viewer's page and library and forwards
 `/api/v1/*` to it unchanged (and logs each forwarded request). The page is opened in headless Chromium.
 
@@ -7,7 +8,7 @@ If the real server and the viewer disagree, a check here fails with the request 
 
 Run with the Observatory's venv (it has Playwright) after `uv sync` in libs/sensor:
   cd apps/observatory && TMPDIR=<a folder> uv run --frozen python ../../libs/sensor/tests/test_viewer_run_real.py
-`make test-viewer-run-real` runs it. Not in `ci` or `ci-fast`: that is the operator's and the robotics lab's call."""
+`make test-viewer-run-real` runs it; it is in `ci` (the pages job), not in `ci-fast`."""
 
 import http.client
 import http.server
@@ -33,7 +34,9 @@ KEY = "duck/empty-floor/seek-fixture"
 START, END = 1700000000000000000, 1700000007000000000
 TIE = 1700000002050000000                                  # the log time of the fixture's tick 5 calibrations: three messages, the first at index 14
 COUNTS = {"/cam/color": 60, "/cam/depth": 60, "/cam/calibration": 84, "/cam/stats": 6}
-check = common.check
+REAL = "duck/empty-floor/seek-real"
+REAL_TOPICS = {"/cam/color", "/cam/depth", "/cam/calibration", "/cam/stats"}   # the counts are the recording's: the fake device's timing decides whether the last depth frame is merged (15 or 16 seen), so they are read from /streams
+check =common.check
 HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization", "proxy-authenticate"}
 
 
@@ -115,10 +118,11 @@ class Front(http.server.ThreadingHTTPServer):
 
 
 def start_observatory(work):
-    """The Observatory's own recipe: the fixture written by its script, then `observatory --data DATA serve --bind 127.0.0.1:PORT` with OBSERVATORY_INDEX in the work folder."""
+    """The Observatory's own recipe: both fixtures written by its script into one folder (the index is built when the server starts, so both come first), then `observatory --data DATA serve --bind 127.0.0.1:PORT` with OBSERVATORY_INDEX in the work folder."""
     data = work / "data"
     env = {**os.environ, "TMPDIR": str(work)}
-    subprocess.run(["uv", "run", "--frozen", "python", "tests/make_seek_fixture.py", str(data)], cwd=OBSERVATORY, env=env, check=True, capture_output=True, text=True)
+    for extra in ([], ["--from-fake-reader"]):
+        subprocess.run(["uv", "run", "--frozen", "python", "tests/make_seek_fixture.py", str(data), *extra], cwd=OBSERVATORY, env=env, check=True, capture_output=True, text=True)
     port = free_port()
     env["OBSERVATORY_INDEX"] = str(work / "index.sqlite")
     proc = subprocess.Popen(["uv", "run", "--frozen", "observatory", "--data", str(data), "serve", "--bind", f"127.0.0.1:{port}"], cwd=OBSERVATORY, env=env,
@@ -130,7 +134,9 @@ def start_observatory(work):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/runs/{KEY}/streams", timeout=2) as r:
                 if r.status == 200:
-                    return proc, port
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/runs/{REAL}/streams", timeout=2) as r2:
+                        if r2.status == 200:
+                            return proc, port
         except OSError:
             pass
         if time.monotonic() > deadline:
@@ -150,8 +156,8 @@ def settle(o, timeout=30, started=True):
     raise AssertionError(f"the page did not settle: {prev}")
 
 
-def messages(front, mark=0):
-    return [r for r in front.log[mark:] if r["path"].endswith("/stream")]
+def messages(front, mark=0, key=KEY):
+    return [r for r in front.log[mark:] if r["path"] == f"/api/v1/runs/{key}/stream"]
 
 
 def main():
@@ -167,6 +173,8 @@ def main():
             browser = common.launch(p)
             try:
                 checks(browser, front, port)
+                checks_real(browser, front)
+                check_front(front)
             finally:
                 browser.close()
     finally:
@@ -295,10 +303,73 @@ def checks(browser, front, port):
     check("no console error, no 4xx, no failed request, no page error", not o.problems, o.problems)
     o.ctx.close()
 
-    # ---- every API request went through the front to the real server
+
+def checks_real(browser, front):
+    """seek-real: a recording of the fake device merged into an official run. Its colour is a real JPEG and its calibrations are tied (one for each image stream at each log time)."""
+    with urllib.request.urlopen(f"{front.base}/api/v1/runs/{REAL}/streams") as r:
+        listing = json.load(r)
+    streams = {s["topic"]: s for s in listing["streams"]}
+    counts = {t: s["count"] for t, s in streams.items()}
+    check("real-recording /streams: the four channels, finished, colour and depth within one frame of each other, calibrations in pairs (one for each image stream), every stream not empty", set(counts) == REAL_TOPICS and not listing["live"]
+          and abs(counts["/cam/color"] - counts["/cam/depth"]) <= 1 and counts["/cam/calibration"] % 2 == 0 and min(counts.values()) > 0, (counts, listing["live"]))
+    check("real-recording /streams: one parts entry with serial FAKE0001, link 3.2 and a 64-digit calibration hash", len(listing["parts"]) == 1 and listing["parts"][0]["device"].get("serial") == "FAKE0001"
+          and listing["parts"][0]["link"] == "3.2" and len(listing["parts"][0].get("calibration_sha256") or "") == 64, listing["parts"])
+    sha = listing["parts"][0]["calibration_sha256"]
+
+    mark = len(front.log)
+    o = common.RunPage(browser, f"{front.base}/?run={REAL}")
+    page = o.page
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    c = settle(o)
+    header = page.inner_text(".vw-device")
+    tip = page.get_attribute('.vw-device .vw-kv[data-k="calibration"]', "title")
+    check("real recording opened: colour decoded and drawn (a real JPEG), none undecodable, depth drawn", c["colorUploads"] > 0 and c["decodeErrors"] == 0 and c["depthUploads"] > 0, c)
+    check("the header shows serial FAKE0001, link USB 3.2 and the calibration hash's first 12 characters", "serial FAKE0001" in header and "link USB 3.2" in header and f"calibration {sha[:12]}" in header, header)
+    check("the whole calibration hash is the tooltip of the calibration field, not its text", tip == sha and sha not in header, (tip, sha))
+    cal = [r for r in messages(front, mark, REAL) if r["topic"] == "/cam/calibration" and r["status"] == 200]
+    tied = {}
+    for r in cal:
+        tied.setdefault(r["log"], []).append(r)
+    ties = [g for g in tied.values() if len(g) > 1]
+    check("the calibrations are tied: the walk met log times with two messages each, one of them naming cam_depth", bool(ties) and all(len(g) == 2 for g in ties) and any(b"cam_depth" in r["body"] for g in ties for r in g),
+          {k: [r["index"] for r in g] for k, g in tied.items()})
+    check("the point cloud is drawn from the depth calibration found among the tied ones: cloudUpdates > 0", c["cloudUpdates"] > 0, c)
+    check("opened: no console error, failed request or 4xx", not o.problems, o.problems)
+    o.ctx.close()
+
+    mark = len(front.log)
+    o = common.RunPage(browser, f"{front.base}/?run={REAL}")
+    page = o.page
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    settle(o)
+    page.click('[data-action="play"]')
+    o.link("ended", timeout=60000)
+    c = settle(o)
+    calls = page.evaluate("({ ...window.__calls })")
+    run = messages(front, mark, REAL)
+    ok, detail = True, {}
+    for topic, n in counts.items():
+        raw = [int(r["index"]) for r in run if r["topic"] == topic and r["status"] == 200]
+        got = [x for i, x in enumerate(raw) if i == 0 or x != raw[i - 1]]   # the opening may ask the first message twice
+        ok &= len(raw) - len(got) <= 1 and got == list(range(n))
+        detail[topic] = (len(got), n, len(set(got)))
+    check("played to the end: the link says ended, the playhead is at the end", page.evaluate("Math.abs(window.viewer.player.position - window.viewer.player.duration) < 1e-6"), page.inner_text(".vw-time"))
+    check("every message of every stream was served once, in index order, as many as /streams counts", ok, detail)
+    check("and the page received every one once: received = the sum of the counts", c["received"] == sum(counts.values()), (c["received"], sum(counts.values())))
+    check("draw rules: one putImageData for each depth image, one drawImage for each colour image, no fillRect, no decode error, every message drawn or replaced",
+          calls["putImageData"] == c["depthUploads"] and calls["drawImage"] == c["colorUploads"] and c["colorUploads"] > 0 and calls["fillRect"] == 0 and c["decodeErrors"] == 0
+          and c["received"] == c["drawn"] + c["replaced"], (calls, c))
+    check("played: the cloud drawn, no console error, no 4xx, no failed request, no page error", c["cloudUpdates"] > 0 and not o.problems, (c, o.problems))
+    o.ctx.close()
+
+
+def check_front(front):
+    # ---- every API request, of both runs, went through the front to the real server
     api = [r for r in front.log]
-    check("every API request went through the front to the real server: all under /api/v1/runs/%s/, GET, no Range, a status from the server" % KEY,
-          bool(api) and all(r["method"] == "GET" and r["path"].startswith(f"/api/v1/runs/{KEY}/stream") and not r["range"] and r["status"] in (200, 204) for r in api),
+    check("every API request went through the front to the real server: all under /api/v1/runs/<one of the two runs>/, GET, no Range, a status from the server",
+          bool(api) and all(r["method"] == "GET" and any(r["path"].startswith(f"/api/v1/runs/{k}/stream") for k in (KEY, REAL)) and not r["range"] and r["status"] in (200, 204) for r in api),
           [(r["method"], r["path"], r["status"]) for r in api if r["status"] not in (200, 204)][:5])
     check("the front's log is complete: %d API requests, %d of them 204, and no other path beyond the page and its library" % (len(api), sum(r["status"] == 204 for r in api)),
           all(p == "/" or p.startswith("/lib/") for p in front.other), [p for p in front.other if not (p == "/" or p.startswith("/lib/"))][:5])
