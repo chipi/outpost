@@ -124,6 +124,11 @@ test-viewer-pages: sync-observatory ## The sensor viewer's page (libs/web/viewer
 	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_page.py) >$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-pages PASS"; else cat $$log; rm -f $$log; echo "test-viewer-pages FAIL"; exit 1; fi
 
+.PHONY: test-viewer-run-real
+test-viewer-run-real: sync-observatory ## The sensor viewer's run source against the REAL Observatory seek path (step 5b), not the stand-in: the Observatory's seek fixture, `observatory serve` on a free port, a same-origin front forwarding /api/v1 unchanged, headless Chromium; TMPDIR names the scratch folder; NOT in `ci` or `ci-fast` (the operator's and the robotics lab's call)
+	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_run_real.py) >$$log 2>&1; \
+	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-run-real PASS"; else cat $$log; rm -f $$log; echo "test-viewer-run-real FAIL"; exit 1; fi
+
 .PHONY: test-workshop-pages
 test-workshop-pages: sync-observatory ## The Workshop's pages (apps/workshop, V4a) in headless Chromium: `outpost-workshop serve` over a temporary sensors folder and units file and a reader over the fake device; both themes, 390 px, no console error; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in `ci`, run by the pages job
 	@cd libs/sensor && uv sync --frozen --quiet && cd ../../apps/workshop && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath apps/workshop/tests/test_workshop_pages.py) >$$log 2>&1; \
