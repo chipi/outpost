@@ -28,7 +28,7 @@ from runfile import mcapio, sensors
 
 ITEM_BYTES = 120                  # what one indexed message costs in memory (a tuple, two ints and the list slot), estimated
 VALID_OPS = mcapio.VALID_OPS
-Found = namedtuple("Found", "log_time publish_time data")
+Found = namedtuple("Found", "index log_time publish_time data")
 
 
 class NotSensor(Exception):
@@ -233,7 +233,7 @@ class Seeker:
                 self.chunk_bytes -= len(self.chunks.popitem(last=False)[1])
         return data
 
-    def _message(self, f: _File, where) -> Found:
+    def _message(self, f: _File, index: int, where) -> Found:
         if f.live:
             with open(f.path, "rb") as fh:
                 fh.seek(where)
@@ -251,22 +251,27 @@ class Seeker:
             if op != Opcode.MESSAGE:
                 raise Unreadable(f"no message at {entry} of the chunk at {offset}")
             m = Message.read(stream, length)
-        return Found(m.log_time, m.publish_time, m.data)
+        return Found(index, m.log_time, m.publish_time, m.data)
 
     # ---- what the routes ask ------------------------------------------------------------------------------------------------------------
-    def find(self, run_dir: Path, topic: str, t: int, after: bool = False) -> Found | None:
-        """The message of `topic` at or before log time `t` (the one written last among equals), or with `after` the first strictly after `t`
-        (the one written first among equals); None when there is none. NotSensor when the topic is not a sensor channel of the run."""
+    def find(self, run_dir: Path, topic: str, t: int | None = None, after: bool = False, after_index: int | None = None) -> Found | None:
+        """One message of `topic`, with its position in the channel (`index`: log time, then file order). By default the first message of the latest
+        log time at or before `t`; with `after` the first message with a log time strictly after `t`; with `after_index` the message at index
+        `after_index` + 1 (the way through messages that share a log time). None when there is none. NotSensor when the topic is not a sensor
+        channel of the run."""
         f = self._file(run_dir)
         items = self._load(f, topic)["items"] if not f.live else f.topic(topic)["items"]
         with f.lock:
-            if after:
+            if after_index is not None:
+                i = after_index + 1
+            elif after:
                 i = bisect.bisect_right(items, t, key=lambda x: x[0])
-                where = items[i][1] if i < len(items) else None
             else:
                 i = bisect.bisect_right(items, t, key=lambda x: x[0]) - 1
-                where = items[i][1] if i >= 0 else None
-        return None if where is None else self._message(f, where)
+                if i >= 0:
+                    i = bisect.bisect_left(items, items[i][0], key=lambda x: x[0])
+            where = items[i][1] if 0 <= i < len(items) else None
+        return None if where is None else self._message(f, i, where)
 
     def streams(self, run_dir: Path) -> dict:
         """{"start_ns", "end_ns", "streams": [...]}: the run's sensor channels, as the file stands now."""

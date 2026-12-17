@@ -120,19 +120,22 @@ try:
           and body["end_ns"] > body["start_ns"], brief(body))
 
     # ---- at or before ------------------------------------------------------------------------------------------------------------------
-    def stream(t, topic="/cam/color", after=False, run="sens"):
-        return raw(base, RUN.format(run) + f"/stream?topic={topic}&t={t}" + ("&after=1" if after else ""))
+    def stream(t, topic="/cam/color", after=False, run="sens", after_index=None):
+        return raw(base, RUN.format(run) + f"/stream?topic={topic}" + ("" if t is None else f"&t={t}") + ("&after=1" if after else "")
+                   + ("" if after_index is None else f"&after_index={after_index}"))
 
     code, b, h = stream(SENT[10][1])
     check("stream: the message at exactly t is returned as recorded, with its log and publish time (the same here) and as octet-stream",
           code == 200 and b == SENT[10][2] and h["Content-Type"] == "application/octet-stream" and h["X-Log-Time-Ns"] == str(SENT[10][1])
-          and h["X-Publish-Time-Ns"] == str(SENT[10][1]), (code, h["X-Log-Time-Ns"] if code == 200 else b))
+          and h["X-Publish-Time-Ns"] == str(SENT[10][1]) and h["X-Index"] == "10"
+          and h["Access-Control-Expose-Headers"] == "X-Log-Time-Ns, X-Publish-Time-Ns, X-Index", (code, h["X-Log-Time-Ns"] if code == 200 else b))
     code, b, h = stream(SENT[10][1] + 1)
     check("stream: one nanosecond later it is still that message (at or before)", code == 200 and b == SENT[10][2] and h["X-Log-Time-Ns"] == str(SENT[10][1]))
     code, b, h = stream(SENT[11][1] - 1)
     check("stream: one nanosecond before the next it is still the earlier one", code == 200 and b == SENT[10][2])
     code, b, h = stream(SENT[0][1] - 1)
-    check("stream: before the first message there is none (404)", code == 404 and "error" in get(base, RUN.format("sens") + f"/stream?topic=/cam/color&t={SENT[0][1] - 1}")[1])
+    check("stream: before the first message there is none: 204 with no body and no Content-Length (a 404 is a console error in a page)",
+          code == 204 and b == b"" and h["Content-Length"] is None and h["Access-Control-Expose-Headers"] == "X-Log-Time-Ns, X-Publish-Time-Ns, X-Index", (code, dict(h)))
     code, b, h = stream(SENT[-1][1] + 10**12)
     check("stream: long after the last, it is the last", code == 200 and b == SENT[-1][2])
     msg = schemas.message_class("CompressedImage")()
@@ -151,8 +154,12 @@ try:
     for k in range(len(SENT)):
         t = SENT[k][1]
         for probe, want_at, want_after in ((t - 1, k - 1, k), (t, k, k + 1), (t + 1, k, k + 1)):
-            cb, bb, _ = stream(probe)
-            ca, ba, _ = stream(probe, after=True)
+            cb, bb, hb = stream(probe)
+            ca, ba, ha = stream(probe, after=True)
+            ci, bi, hi = stream(None, after_index=k - 1)
+            if cb == 200 and hb["X-Index"] != str(want_at) or ca == 200 and ha["X-Index"] != str(want_after) or bi != SENT[k][2] or hi["X-Index"] != str(k):
+                ok_before = False
+                detail.append(("index", k, probe - t))
             if (bb if cb == 200 else None) != (SENT[want_at][2] if want_at >= 0 else None):
                 ok_before = False
                 detail.append(("before", k, probe - t))
@@ -160,13 +167,18 @@ try:
                 ok_after = False
                 detail.append(("after", k, probe - t))
     check("every message, and a nanosecond either side of it, answers at-or-before as the list says (across all chunk boundaries)", ok_before, detail[:4])
-    check("... and answers `after=1` as the first message strictly after (404 past the last)", ok_after, detail[:4])
+    check("... and answers `after=1` as the first message strictly after (204 past the last), and every X-Index is the message's place (after_index = the one before it)", ok_after, detail[:4])
     edges = [c.message_start_time for c in chunks[1:]]
     first_of_chunk = [next(i for i, s in enumerate(SENT) if s[1] >= e) for e in edges]
     check("the fixture's chunk boundaries fall inside the run's messages, so the loop above crossed them", edges and all(0 < i < len(SENT) for i in first_of_chunk),
           first_of_chunk)
     code, b, h = stream(SENT[-1][1], after=True)
-    check("after: past the last message there is none (404)", code == 404)
+    check("after: past the last message there is none (204)", code == 204 and b == b"")
+    code, b, h = stream(None, after_index=len(SENT) - 1)
+    check("after_index: past the last message there is none (204); from -1 it is the first", code == 204
+          and stream(None, after_index=-1)[2]["X-Index"] == "0")
+    code, b, h = stream(SENT[5][1], after_index=7)
+    check("after_index decides: with t beside it the index is what counts, and without t it is enough", code == 200 and b == SENT[8][2] and h["X-Index"] == "8")
     code, b, h = stream(0, after=True)
     check("after: from before everything it is the first message", code == 200 and b == SENT[0][2] and h["X-Log-Time-Ns"] == str(SENT[0][1]))
 
@@ -190,17 +202,54 @@ try:
     check("the chunk cache is bounded: with no room, a chunk is read again", sk.stats["chunks_read"] - n0 == 2, sk.stats["chunks_read"] - n0)
     sk.chunk_budget = seek.Seeker(cat.cache_bytes).chunk_budget
 
-    # ---- ties: two messages with one log time ---------------------------------------------------------------------------------------------
+    # ---- ties: the reader writes several messages at one log time (an image stream's calibration, once per tick) ---------------------------------
+    def cal(i):
+        m = schemas.message_class("CameraCalibration")()
+        m.frame_id, m.width, m.height = f"cam-{i}", 640, 400
+        return m.SerializeToString()
+
+    tied = [cal(i) for i in range(4)]
     make_run(data, "duck/empty-floor/tie", [(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]}),
-                                            (1.0, "sensor", sensor("/cam/color", "foxglove.CompressedImage", b"first")),
-                                            (1.0, "sensor", sensor("/cam/color", "foxglove.CompressedImage", b"second")),
-                                            (2.0, "sensor", sensor("/cam/color", "foxglove.CompressedImage", b"third"))])
+                                            (1.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", tied[0])),
+                                            (1.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", tied[1])),
+                                            (1.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", tied[2])),
+                                            (2.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", tied[3])),
+                                            (3.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", b"x" + tied[0])),
+                                            (3.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", b"y" + tied[0]))])
     cat.scan()
-    c1, b1, _ = stream(at_ns(1.0), run="tie")
-    c2, b2, _ = stream(at_ns(1.0), run="tie", after=True)
-    c3, b3, _ = stream(at_ns(1.0) - 1, run="tie", after=True)
-    check("two messages at one log time: at-or-before is the one written last, after is past both, and from before it is the one written first",
-          (b1, b2, b3) == (b"second", b"third", b"first"), (b1, b2, b3))
+    CAL = "/cam/calibration"
+    c1, b1, h1 = stream(at_ns(1.0), CAL, run="tie")
+    c2, b2, h2 = stream(at_ns(1.0) + 5, CAL, run="tie")
+    check("ties: at or before t is the FIRST message (lowest X-Index) of the latest log time at or before t, whether t is the time or after it",
+          (b1, h1["X-Index"], b2, h2["X-Index"]) == (tied[0], "0", tied[0], "0"), (h1["X-Index"], h2["X-Index"]))
+    got, i, c, h = [], None, 200, h1
+    while True:
+        c, b, h = stream(at_ns(1.0), CAL, run="tie", after_index=h["X-Index"]) if got else (c1, b1, h1)
+        if c != 200 or h["X-Log-Time-Ns"] != str(at_ns(1.0)):
+            break
+        got.append((int(h["X-Index"]), b))
+    check("ties: stepping after_index while X-Log-Time-Ns is unchanged reads every tied message, in file order, and stops on the next time",
+          got == [(0, tied[0]), (1, tied[1]), (2, tied[2])] and c == 200 and h["X-Log-Time-Ns"] == str(at_ns(2.0)) and b == tied[3] and h["X-Index"] == "3", (got, c))
+    c3, b3, h3 = stream(at_ns(1.0), CAL, run="tie", after=True)
+    c4, b4, h4 = stream(at_ns(1.0) - 1, CAL, run="tie", after=True)
+    check("ties: after=1 is the first message with a log time greater than t (past all the ties), and from before them it is the first of them",
+          (b3, h3["X-Index"], b4, h4["X-Index"]) == (tied[3], "3", tied[0], "0"), (h3["X-Index"], h4["X-Index"]))
+    c5, b5, h5 = stream(at_ns(3.0) + 1, CAL, run="tie")
+    c6, b6, h6 = stream(None, CAL, run="tie", after_index=h5["X-Index"])
+    c7, b7, _ = stream(None, CAL, run="tie", after_index=6)
+    check("ties at the end: at or before is the first of the last pair, after_index reaches the second, and past it there is 204",
+          (h5["X-Index"], b5, h6["X-Index"], b6, c7, b7) == ("4", b"x" + tied[0], "5", b"y" + tied[0], 204, b""), (h5["X-Index"], h6["X-Index"], c7))
+    c8, b8, h8 = stream(at_ns(3.0), CAL, run="tie", after=True)
+    check("ties at the end: after=1 from the last time is 204", c8 == 204)
+
+    # ---- the run record's parts ----------------------------------------------------------------------------------------------------------------
+    part = {"program": "outpost-sensor", "version": "0.1.0", "host": "test", "sensor": "cam", "device": {"maker": "Luxonis", "model": "OAK-D"}, "link": "USB 3.0", "recording": "cam.mcap", "rate_hz": 10.0}
+    make_run(data, "duck/empty-floor/parted", [(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]}),
+                                               (1.0, "sensor", sensor("/cam/color", "foxglove.CompressedImage", b"a"))], parts=[part])
+    cat.scan()
+    code, body, _ = get(base, RUN.format("parted") + "/streams")
+    plain = get(base, RUN.format("plain") + "/streams")[1]
+    check("streams: the run record's parts are carried as written, [] for a run with none", code == 200 and body["parts"] == [part] and plain["parts"] == [], (body.get("parts"), plain.get("parts")))
 
     # ---- 400 and 404 -------------------------------------------------------------------------------------------------------------------------
     S = RUN.format("sens")
@@ -208,7 +257,11 @@ try:
                        ("the old duck depth channel (a table's, not a sensor channel)", S + "/stream?topic=/depth/raw&t=1"),
                        ("a sensor channel the run does not have", S + "/stream?topic=/cam/depth&t=1"),
                        ("no topic", S + "/stream?t=1"),
-                       ("no t", S + "/stream?topic=/cam/color"),
+                       ("no t and no after_index", S + "/stream?topic=/cam/color"),
+                       ("an after_index that is not a number", S + "/stream?topic=/cam/color&after_index=x"),
+                       ("an after_index below -1", S + "/stream?topic=/cam/color&after_index=-2"),
+                       ("after and after_index together", S + "/stream?topic=/cam/color&t=1&after=1&after_index=1"),
+                       ("a bad t beside an after_index", S + "/stream?topic=/cam/color&t=abc&after_index=1"),
                        ("a t that is not a number", S + "/stream?topic=/cam/color&t=abc"),
                        ("a t with a fraction", S + "/stream?topic=/cam/color&t=1.5"),
                        ("a negative t", S + "/stream?topic=/cam/color&t=-1"),

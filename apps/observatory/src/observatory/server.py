@@ -21,9 +21,11 @@
                                                       detectors named in `on` added and those in `off` left out; computed on request and kept
                                                       until the run, its layout, a detector or the choice changes
         .../presence                                  when each stream has data (the timeline's rows)
-        .../streams                                   the run's sensor channels: schema (as recorded), count, rate; read through the file's indexes
-        .../stream?topic=&t=&after=                   one message of a sensor channel, at or before t (log time, ns), or with after=1 the first after
-                                                      it: the bytes as recorded, application/octet-stream (ADR-0042 decision 9)
+        .../streams                                   the run's sensor channels: schema (as recorded), count, rate, and the run's `parts`;
+                                                      read through the file's indexes
+        .../stream?topic=&t=&after=|after_index=      one message of a sensor channel, at or before t (log time, ns), with after=1 the first after
+                                                      it, with after_index=N the one at index N+1: the bytes as recorded, application/octet-stream,
+                                                      X-Log-Time-Ns, X-Publish-Time-Ns, X-Index; 204 when there is none (ADR-0042 decision 9)
         .../live?since=                               Server-Sent Events, one per record, named by its kind, id = seq;
                                                       then `status`; resumes after `since` or Last-Event-ID
     GET /api/v1/robots                                the robots with a description, and what each has (RFC-0011 §3.4)
@@ -731,27 +733,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 live = s["live"] and self.catalog.status(ld) == "live"
                 streams = [{k: v for k, v in x.items() if k != "schema_data"} | {"schema_data_b64": base64.b64encode(x["schema_data"]).decode()}
                            for x in s["streams"]]
-                return self._json({"run": ld.key, "live": live, "start_ns": s["start_ns"], "end_ns": s["end_ns"], "streams": streams})
-            topic, t, after = q.get("topic"), q.get("t"), q.get("after") or "0"
+                with ld.data.changed:
+                    parts = list(ld.data.run.get("parts") or [])
+                return self._json({"run": ld.key, "live": live, "start_ns": s["start_ns"], "end_ns": s["end_ns"], "streams": streams, "parts": parts})
+            topic, t, after, after_index = q.get("topic"), q.get("t"), q.get("after") or "0", q.get("after_index")
             if not topic:
                 raise HttpError(400, "topic: a sensor channel's topic is required")
             if not sensors.channel(topic):
                 raise HttpError(400, f"topic: {topic!r} is not a sensor channel (/<sensor>/<stream>)")
-            if t is None or not re.fullmatch(r"[0-9]{1,19}", t):
+            if after_index is None and t is None or t is not None and not re.fullmatch(r"[0-9]{1,19}", t):
                 raise HttpError(400, f"t: {t!r} is not a log time in whole nanoseconds")
             if after not in ("0", "1"):
                 raise HttpError(400, f"after: {after!r} is not 0 or 1")
-            m = self.seeker.find(ld.dir, topic, int(t), after == "1")
+            if after_index is not None and not re.fullmatch(r"-1|[0-9]{1,15}", after_index):
+                raise HttpError(400, f"after_index: {after_index!r} is not a message index (a whole number, -1 for the first message)")
+            if after_index is not None and after == "1":
+                raise HttpError(400, "after and after_index are two ways to say the same thing: give one")
+            m = self.seeker.find(ld.dir, topic, None if t is None else int(t), after == "1", None if after_index is None else int(after_index))
         except seek.NotSensor:
             raise HttpError(400, f"topic: {q.get('topic')!r} is not a sensor channel of this run") from None
         except seek.NoFile:
             raise HttpError(404, f"no file for run {ld.key!r}") from None
         except seek.Unreadable as e:
             raise HttpError(409, f"the run's file cannot be sought: {e}") from None
-        if m is None:
-            raise HttpError(404, f"no message {'after' if after == '1' else 'at or before'} {t} on {topic}")
-        self._send(200, m.data, "application/octet-stream", {"X-Log-Time-Ns": str(m.log_time), "X-Publish-Time-Ns": str(m.publish_time)},
-                   cache="no-store" if self.catalog.status(ld) == "live" else "private, max-age=3600")
+        cache = "no-store" if self.catalog.status(ld) == "live" else "private, max-age=3600"
+        expose = {"Access-Control-Expose-Headers": "X-Log-Time-Ns, X-Publish-Time-Ns, X-Index"}
+        if m is None:                                          # nothing there: not an error (a 404 is logged by the browser's console)
+            self.send_response(204)
+            for k, v in {"Cache-Control": cache, "X-Content-Type-Options": "nosniff", **expose}.items():
+                self.send_header(k, v)
+            return self.end_headers()
+        self._send(200, m.data, "application/octet-stream",
+                   {"X-Log-Time-Ns": str(m.log_time), "X-Publish-Time-Ns": str(m.publish_time), "X-Index": str(m.index), **expose}, cache=cache)
 
     def _snapshot(self, ld):
         """(run copy, n ticks, seq) taken under the run's lock; what is served is built after it is released."""

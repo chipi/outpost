@@ -278,8 +278,8 @@ are final until the file changes (size, mtime, inode). A restart opens only runs
 | `.../tightest` | the run's tightest point (the replay's stage 5), as `observatory clearance` measures it, against the truth `.../clearance` reads: `{"available": true, "tightest": {"t", "clearance_m", "obstacle", "truth": [x, y, yaw], "belief": [x, y, yaw], "longitudinal_m", "lateral_m", "normal_m", "cross_track_m", "split": {"plan_m", "belief_m", "truth_m", "following_m", "localization_m"}}, "near": {"n", "within_m", "<term>_p95_m", "<term>_n"}, "layouts": [paths]}`; the split adds up: `plan_m - following_m - localization_m = truth_m`; `plan_m`, `following_m` and `cross_track_m` are null where no plan was in force. Read from the whole run, so kept, one answer per run (the last 32 asked), until the run's files or the layout's change. `{"available": false, "why"}` with no layout, no truth or no ticks yet |
 | `.../anomalies?on=&off=` | what the analysis found in the run (RFC-0019 section 3.2): the default track's detectors, with those named in `on` added and those in `off` left out (comma lists of detector ids; any other name is a 400), over the run as recorded so far, as `observatory anomalies` runs them, against the truth `.../clearance` reads: `{"available": true, "found": [records (RFC-0019 section 2.1) whose source is "analysis"], "chosen": [ids], "ran": [ids], "not_applied": {id: why}, "failed": {id: error}, "not_run": {id: why}, "detectors": {id: {"version", "rule", "default", "note"}}, "layouts": [paths], "why_no_layout"}`; a detector that raises is in `failed` and the others still run; what the robot and the harness tagged are the run's events, not in it. Computed on request and kept, one answer per run and choice of detectors (the last 32 asked), until the run's files, the layout's files or a detector's version change. `{"available": false, "why"}` when the layout or the run cannot be read |
 | `.../presence` | per stream, the spans or times it has data |
-| `.../streams` | the run's sensor channels, read through the file's indexes, not `Store` (below): `{"run", "live", "start_ns", "end_ns", "streams": [{"topic", "schema_name", "schema_encoding", "schema_data_b64", "message_encoding", "metadata", "count", "rate_hz"}]}`; `streams` is `[]` for a run with no sensor channel |
-| `.../stream?topic=&t=&after=` | one message of a sensor channel, as recorded (below): `application/octet-stream`, with `X-Log-Time-Ns` and `X-Publish-Time-Ns`; at or before `t` (the run's log time in whole nanoseconds), with `after=1` the first strictly after it; 404 when there is none, 400 for a topic that is not a sensor channel of the run or a bad `t` |
+| `.../streams` | the run's sensor channels, read through the file's indexes, not `Store` (below): `{"run", "live", "start_ns", "end_ns", "streams": [{"topic", "schema_name", "schema_encoding", "schema_data_b64", "message_encoding", "metadata", "count", "rate_hz"}], "parts": [...]}`; `streams` is `[]` for a run with no sensor channel; `parts` is the run record's (what produced the sensors' records, as `TruthCopy.add_part` wrote it), `[]` when it has none |
+| `.../stream?topic=&t=&after=` or `...&after_index=` | one message of a sensor channel, as recorded (below): `application/octet-stream`, with `X-Log-Time-Ns`, `X-Publish-Time-Ns` and `X-Index` (its place in the channel); the first message of the latest log time at or before `t` (the run's log time in whole nanoseconds), with `after=1` the first with a log time after `t`, with `after_index=N` the message at index N+1; 204 when there is none, 400 for a topic that is not a sensor channel of the run or a bad `t` |
 | `.../live?since=SEQ` | Server-Sent Events, below |
 | `GET /api/v1/robots` | the robots with a description (`robots/<robot>/robot.urdf` under `OBSERVATORY_ROBOTS`, default the repository's `robots/`): `[{"name", "label", "description": true, "links", "joints", "meshes", "meshes_missing", "simulator", "backend"}]` (RFC-0011 §3.4; the rest from `robot.json`) |
 | `GET /api/v1/robots/{robot}` | its description: `{"name", "label", "root", "links": [{"name", "visuals": [{"mesh", "url", "origin": {"pos", "quat"}, "rgba"}]}], "joints": [{"name", "type", "parent", "child", "origin", "axis", "lower", "upper"}] (from the root out), "meshes_missing": [...], "stand_z": m \| null}` (`stand_z`: the root's height standing, from `robot.json`); 404 for an unknown robot |
@@ -491,11 +491,27 @@ here goes through `Store`: the run's loaded records are not touched.
   (null for fewer than two). `start_ns` and `end_ns` are the first and last log time of the
   whole run, not of the sensors. `live` is true while the run's writer is alive; the answer is
   then what is on disk so far and `end_ns` is the latest record.
+- **`parts`.** The run record's `parts` as the runner wrote them (step 1, item 7): what produced
+  the sensors' records (program, version, host, sensor, recording, device, link, rate), `[]` for a
+  run with none.
 - **`stream`.** `t` is an absolute log time in whole nanoseconds (the `X-Log-Time-Ns` of an earlier
-  answer, or `start_ns` plus an offset), 400 for anything else. The message is the latest at or
-  before `t` (among messages with one log time, the one written last); with `after=1` the first
-  strictly after `t` (the one written first). A message's own clock, the device's, is in its bytes
-  and is never the log time. Paths are validated as every run route's are. A broken run is a 409.
+  answer, or `start_ns` plus an offset), 400 for anything else. Messages are numbered in their
+  channel by log time, then by file order, from 0; every answer carries its number in `X-Index`.
+  By default the answer is the **first** message (lowest index) of the latest log time at or before
+  `t`; with `after=1` the first message with a log time greater than `t`; with `after_index=N` the
+  message at index N + 1 (N from -1; `t` is not needed and is ignored). A reader that wrote
+  several messages at one log time (an image stream's calibration, once per tick) is read whole by
+  taking the first and stepping `after_index` while `X-Log-Time-Ns` is unchanged. `after` and
+  `after_index` together are a 400. The device's own clock is in the message's bytes and is never
+  the log time. Paths are validated as every run route's are. A broken run is a 409.
+- **Nothing there is 204, not 404.** A message that does not exist (before the first, past the
+  last) answers 204 with no body, because a browser logs every 404 as a console error. 404 stays
+  for a run that does not exist; 400 for a topic that is not a sensor channel of the run (a
+  sensor-shaped topic the run does not hold is that too) or a bad `t`, `after` or `after_index`.
+- **Headers.** Both answers carry `Access-Control-Expose-Headers: X-Log-Time-Ns,
+  X-Publish-Time-Ns, X-Index` (harmless same origin). A live run's indexes are stable while its
+  messages arrive in log-time order, which a run's records do (the runner places a reader's
+  records by the payload's clock); one that arrives out of order shifts the indexes after it.
 - **How it seeks.** A finished run is read through the summary's chunk indexes and each chunk's
   message index for the channel: the first request for a channel reads those small records (no
   chunk is decompressed), then a request is a bisect and the decompression of the one chunk that
