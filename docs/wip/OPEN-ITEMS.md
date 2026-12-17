@@ -1,7 +1,7 @@
 # Open items: what is not done, and what we are not happy with
 
-**Status:** Living inventory, started 2026-12-13, at the end of phase C (HEAD 76ee11a6 pushed,
-later commits local). It lists every item the macro plan, the ADRs, the reviews and the runs left
+**Status:** Living inventory, started 2026-12-13; brought up to date 2026-12-17 against origin/main
+at b0401c43. It lists every item the macro plan, the ADRs, the reviews and the runs left
 open, and every result we accepted without being satisfied with it. Each item names where it
 belongs. When an item is closed, strike it with the commit that closed it.
 
@@ -66,26 +66,41 @@ operator's file, all six failed "which robot?".
 
 **Later phases, unchanged:**
 
-- B2: the commands per component, the Make targets as `verb-component`, the flags, the ports
-  (`lab-nav-server`, `lab-challenge`, `lab-gate` and the rest still carry their old names).
+- ~~B2: the commands per component, the Make targets as `verb-component`, the flags, the ports.~~
+  Done 2026-12-16 (6d1d233c, ba32f135, 1be7eae5; 921c4c43 the last): the names guard's `ALLOW` is
+  down to its 3 non-B2 entries (a retirement note and two retired-variable tests).
 - In parallel with C, not started: `docs/architecture.md` rewritten and dated; the docs hygiene
   (index and handover links, the decision inventory, ADR-0027's kinds, the missing RFC numbers).
 - A5: RFC-0044 with its review applied, before phase E.
-- D (RFC-0045's test runs) and E (RFC-0044's values).
+- D (RFC-0045's test runs): the minimum is built (D5 b212b038: `pass compare`; D6 27aa776b: the
+  LEGO door-gap goal items, live on the NXT and the EV3). Open (MACRO-PLAN's D row): the two
+  reference passes on a quiet machine with the operator's duck down; the MCP server, `--json` and
+  the Observatory's tag filter; the duck and the EV3 on `make test-pass` not run.
+- E (RFC-0044's values): not started.
 
 **This machine and production:**
 
-- The old folders `~/.config/robotics-lab` and `~/.local/state/robotics-lab` are still links to the
-  new ones, kept for rollback until phase C ends.
-- The production stack on the X3 runs f423cc7e (B1). Phase C (environments, no robot files) is not
-  deployed.
-- A leftover duck `mapd` (pid 3421410) from the operator's simulator, which a baseline run in C6
-  stopped; an `nxt-web --fake` (pid 2872985) of unknown origin. Both left alone.
+- ~~The old folders `~/.config/robotics-lab` and `~/.local/state/robotics-lab` are still links to
+  the new ones.~~ Removed 2026-12-15 (W10).
+- ~~The production stack on the X3 runs f423cc7e (B1); phase C is not deployed.~~ Deployed
+  2026-12-14 and 2026-12-15 (section 4a); the X3 runs 45230892 (2026-12-17).
+- ~~A leftover duck `mapd` (pid 3421410) and an `nxt-web --fake` (pid 2872985).~~ Stopped
+  2026-12-13 (W10).
 
 ## 4. Accepted, but we are not happy with it
 
 **Tests and flakes** (W7, 2026-12-14; CORE-PATH-PLAN "W7 as built" has the numbers):
 
+- **Load flakes: one investigation pending.** One list, one investigation, not one per test.
+  Seen once or more under load and passing alone: `test_duck_adapter`, `test_recorder_sim`,
+  `test_recorder_v2`, `test_palette_verbs_pages`, `test_body_duck_page`, `test_nxt_sim`, sim_nxt's
+  "stands still once released", NXT challenge 6 seed 2. Evidence is recorded below for
+  `test_duck_adapter`, `test_recorder_sim`, `test_palette_verbs_pages`, `test_body_duck_page`,
+  `sim-nxt` (`link_lost`, partly explained by 12ea65b4) and challenge 6 seed 2 (W7's table);
+  none is recorded here for `test_recorder_v2`, `test_nxt_sim` and "stands still once released"
+  (named by the operator, 2026-12-17). Separate, not a load flake: the EV3 navigator's "no room to
+  turn" refusal in scene mode on CI (run 49993284503; 1f91de64 held a turn through a slow plan and
+  did not end it); a fix is in progress on `fix/ev3-no-room`.
 - `sim-nxt` failed 2 of 8 runs at load 8 to 12 (`link_lost`, a dropped request), and one duck run
   had 2 of 297 ticks unpaired at load 7.9. **Partly closed.** The gate, the referee, Mission
   Control and the sampler now say when they were not scheduled or read slowly, with the time
@@ -114,9 +129,9 @@ operator's file, all six failed "which robot?".
   SIGKILL stub and the truth token seen failing on the commit before their fix (62 checks passed,
   then `TimeoutExpired`; 3 and 12 FAIL), the alarm window's page race forced with a 4 s late boot
   and failing on the old test every time (b7817e45). The NXT page's poke and reads (`18a40035`): a
-  state-event storm in the page, 4 FAIL on `c011b912` with it, 133 PASS on the branch. The 409
-  retry (`dc2199a5`) cannot be red: the product is unchanged, the old test only gave up after 20 s;
-  `test_api.py` pins the 409 it waited on.
+  state-event storm in the page, 4 FAIL on `c011b912` with it, 133 PASS on the branch (f1bd1728).
+  The 409 retry (`dc2199a5`) cannot be red: the product is unchanged, the old test only gave up
+  after 20 s; `test_api.py` pins the 409 it waited on (f1bd1728).
 - ~~The sim-first stand-in cannot exist on the core path (`allow_real_runs` is a robot-file
   key).~~ `allow_real_runs` is an installation entry key (e743ae8d). **Closed by the operator's
   decision, 2026-12-14:** `test_sim_first.py` (the unit test) plus the entry key are the coverage;
@@ -135,7 +150,9 @@ operator's file, all six failed "which robot?".
 
 **Values and text:**
 
-- Battery limits are generic constants in code: the profiles have none (rule 1, for phase E).
+- ~~Battery limits are generic constants in code: the profiles have none (rule 1).~~
+  `battery.empty_mv` and `full_mv` are in the three LEGO profiles (0daa7c81); the Track3r's speed
+  and phase E's other values stay open.
 - **Phase E (RFC-0044), the LEGO prior map's cell:** challenges 24, 25 and 28 are refused "no
   path on the map" on a gap the continuous test at `lethal_m` passes. Seeds 1 to 30: the
   continuous test passes NXT 24: 23, 25: 30, 28: 30 (EV3 20, 30, 30); the planner on the
@@ -152,10 +169,10 @@ operator's file, all six failed "which robot?".
   while 22 sightings in the explore run were from 1.76 to 2.83 m. The inventory then listed 18 of
   the site's 19 confirmed objects. The fix waits for that value (the operator, 2026-12-15);
   `FORGET_MIN_M` is not changed.
-- Profile "why" texts still name `labrunner`, `duck_lab` and say a robot file's speeds win. They
-  feed the profile checksum, so they stay until a profile version changes them.
-- The referee waits up to 2640 s for a placement, to cover the duck driver's worst case (six
-  stand-up tries). Correct, but long; progress reporting from the host service would be better.
+- ~~Profile "why" texts still name `labrunner`, `duck_lab` and say a robot file's speeds win.~~
+  Corrected as a new profile version per robot, 2026-12-15 (0daa7c81; W8 has the checksums).
+- ~~The referee waits up to 2640 s for a placement.~~ It waits per step on the host service's
+  `progress`, 480 s without one (055fe4c4).
 
 **Process:**
 
@@ -176,8 +193,8 @@ operator's file, all six failed "which robot?".
 - ~~`deploy.py up` let Mission Control migrate its sqlite (schema 6 to 7) and kept no copy, so a
   rollback could not start.~~ `up` copies the store and the Observatory's index per commit before
   the new containers start; `rollback` restores the copy of the commit it returns to and says what
-  that drops (e9d60725). Not covered: the profile store (files, no schema) is not copied; an
-  `up --commit <older>` that is not a `rollback` does not restore.
+  that drops (e9d60725). The profile store (files, no schema) is copied before each deploy too
+  (8a70e6a4). Not covered: an `up --commit <older>` that is not a `rollback` does not restore.
 - ~~The two offline tests passed here only by reading the operator's installation (they did not set
   `OUTPOST_INSTALLATION`); CI failed on 7d086c08.~~ Fixed in 2d87ff18, CI green.
 
@@ -244,9 +261,11 @@ because a deploy mounts only the robot folders the installation names when it ru
 not mounted. Mission Control was down about two minutes; the old installation was put back and it
 came up healthy, then the new one and `deploy.py up` again, which mounted the three folders: `DEPLOY
 PASS`, the NXT brought up through it (host `up`, Mission Control `online`). Two items for after Gate
-C: Mission Control stops for one robot it cannot read, instead of listing that robot offline with
-the reason; and an installation change needs a redeploy, not a restart, which nothing says (the
-deploy guide).
+C, both done: ~~Mission Control stops for one robot it cannot read~~ (it lists that robot offline
+with the reason, the others served: ebc4713f; the same for an adapter that cannot be made, the
+Track3r with no declared speed: 8d56d67f); ~~an installation change needs a redeploy, not a
+restart, which nothing says~~ (`docs/wip/DEPLOY.md` says it; 921c4c43 added the container's uid and
+gid there).
 
 **test_nxt_page's CI flake, found and fixed (459af395, 2026-12-16):** CI failed it on 67a8b679,
 795af115, 5eb68180 and 12cc6bf9, always just after the site change, at a different element each
@@ -264,55 +283,74 @@ load:** the suite's own `place` (the host service restarts the simulator) takes 
 obstacle stop on the robot's `alarms.worst` (12 placements before the fix: 2 raised it; the
 same 30 after: 0). Mission Control's watcher no longer raises `link_lost` while the host service
 says `placing` (`Environments.placing`, `LegoWatcher(placing=)`); a loss with no placement is raised
-as before. The `link_lost` of the W7 line above (2 of 8 at load) may be the same, not checked.
+as before (12ea65b4). The `link_lost` of the W7 line above (2 of 8 at load) may be the same, not
+checked.
 
 **Two more Gate C findings (2026-12-15):** the Makefile wrote test logs and status files to fixed
 paths under `/tmp` (check-boundaries, test-gate, test-integration, the Observatory image test):
 fixed 2026-12-16 (85e7643a), `mktemp` files removed after; the two image targets' edits ran in CI
 only. And `test_body_duck_page` timed out once during a `ci-fast` under heavy load (the figure not
-recorded) and passed alone; not yet diagnosed.
+recorded) and passed alone; not diagnosed (one of the load flakes, above).
 
-**Found during B2's switch-over (2026-12-16, open):**
+**Found during B2's switch-over (2026-12-16), fixed unless marked open:**
 
-- A test stack leaks its programs: a `test_nxt_page` run (corepath.Stack, scratch in `/dev/shm`)
-  exited 0 and left `lab-nav-server`, `nxt-web`, `lego-connect` and the navigator running for nine
-  hours, its scratch folder already removed; stopped by pid. The stack stops its host service
-  without taking its robot down first.
-- The operator's host service did not reap its children: three `<defunct>` programs from the
+- ~~A test stack leaks its programs~~: a `test_nxt_page` run (corepath.Stack, scratch in
+  `/dev/shm`) exited 0 and left `lab-nav-server`, `nxt-web`, `lego-connect` and the navigator
+  running for nine hours; stopped by pid. The stack stopped its host service without taking its
+  robot down first. Fixed: the stack takes the robot down through the service first and names
+  programs still running (5ca75767, c870c892: `test-core-path` runs `test_corepath_exit.py` for the
+  NXT, so CI's `sim-lego` does too).
+- ~~The operator's host service did not reap its children~~: three `<defunct>` programs from the
   previous NXT bring-up stayed until the service restarted. Fixed 2026-12-16 (f1215796): the drivers
   kept no Popen, so nothing waited; now every started program is owned and reaped when stopped and
   at the next start (`test_reap.py`). A program that dies by itself stays a zombie until the next
-  start or stop. The operator's running service gets the fix at its next restart.
-- The deployed Mission Control reached a simulated robot only if it was up when the stack was
-  deployed (the gate socket was mounted at deploy time). Fixed 2026-12-17: deploy.py mounts the
+  start or stop. The operator's service was restarted 2026-12-16 22:19 and the zombies are gone.
+- ~~The deployed Mission Control reached a simulated robot only if it was up when the stack was
+  deployed.~~ Fixed 2026-12-17 (8a70e6a4): deploy.py mounts the
   Pollen robot's socket folder (`<state>/host/<robot>-pollen/sim/`, read only) whether the robot is
   up or not; a MuJoCo robot's gate is a loopback port and needs no mount. Accepted by the operator,
   open: that folder also holds the simulated duck's own sockets (robot, config, map, camera, ToF),
   so the container can reach them around the gate's lease (RFC-0017); no truth is in it (ADR-0022
   holds). The clean fix is the gate socket in a folder of its own (the Pollen driver), to be done
-  with a Pollen run. Not yet verified live: a socket through a read-only mount, and a duck brought
-  up after the deploy.
-- `test_duck_adapter` times out on `POST /goal-runs` (15 s) under load: in `ci-fast` on main
+  with a Pollen run. Verified live 2026-12-17: the duck brought up after the deploy came online in
+  10 s, and again after a down/up cycle; the read-only mount works.
+- `test_duck_adapter` (a load flake, open) times out on `POST /goal-runs` (15 s) under load: in
+  `ci-fast` on main
   (2026-12-15) and on B2 (2026-12-16); 3 of 3 alone pass. Diagnosed 2026-12-16, not reproduced: the
   request does a facts read (3 gate calls), three SQLite writes, the navigator's `hello` and
   `goal.start` (5 s timeout each) and `gate.who()` under `rt.mutex`, which the drive thread also
   takes; timed, no step over 0.25 s under one CPU with 30 busy loops, 24 parallel copies with 16
   burners, or fsync pressure on the disk. Open lead, not tested: a whole-process stall from the zram
   swap (55 GB used, swappiness 150). The test now dumps every thread when a call waits 8 s, so the
-  next failure names the step. Found on the way: the test's state folder was under `/tmp` when run
-  by hand, against the rule; fixed (the scratch root), and `scripts/check_test_tmp.py` (in `make
-  lint`) now fails a test that names a path under `/tmp`.
-- The live follower counted a replaced file twice (stat, then open): fixed in 99b5acca.
+  next failure names the step (c1c12ea7). Found on the way, ~~the test's state folder was under
+  `/tmp` when run by hand~~: fixed (the scratch root), and `scripts/check_test_tmp.py` (in `make
+  lint`) now fails a test that names a path under `/tmp`; six duck tests name their own
+  installation (f5f40065).
+- ~~The live follower counted a replaced file twice (stat, then open)~~: fixed in 99b5acca (CI run
+  49756464045).
+- ~~A plan longer than a tick left a turning robot on its last command, and a tight pivot cut
+  longer than `tight_gap_s` was refused as a new one~~ (the EV3 navigator test's "turn rate changed
+  sign 16 times"): the navigator holds a turning robot through a slow plan and carries the
+  tight-pivot ledger over it (1f91de64). The refusal still seen on CI is open, above.
+- ~~Web paths were absolute, so a page failed behind a path prefix~~: every web path in Mission
+  Control, the Observatory, the NXT page and `libs/web` is relative (3979f0ae); the Workshop's
+  pages and the standalone viewer too (840ec441, c43266cd); the one-origin test (1af8548b) and
+  the viewer page test (6d1a4107) follow.
+- ~~The deploy smoke charged a robot page's aborted polls to the next page~~ (1f91de64's deploy
+  failed on it): it leaves each page for `about:blank` first (c1ef91d7).
 - `test_recorder_sim` (NXT) failed once in `ci-fast` at load about 49 ("ticks, one epoch, and it
   comes before the first tick", 12 against 1), 2026-12-16; 3 of 3 alone at load 18. Not diagnosed.
 - `test_palette_verbs_pages` timed out once in `ready()` (`window.__ready === true`, 15 s) at load
   about 25 on a branch with no Observatory change (the Computer vision session, 2026-12-16; its logs
   in `~/.cache/cr-df00/fx-gate.log`); 4 of 4 alone at load about 30. Not diagnosed.
-- Tonight's nightly brings up its own Pollen duck; whether it can while the operator's duck is up
-  is not checked.
+- The nightly of 2026-12-17 passed on the new names (`test-core-path ROBOT=duck ENV=pollen`
+  EXIT 0, 105 PASS), after the operator's duck was taken down at 02:20 by a one-shot timer.
+  Open: whether the nightly can bring up its own Pollen duck while the operator's duck is up is
+  not checked.
 
-**Naming leftovers found on the way (for B2):** the registration entry-point group
-`robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag.
+**Naming leftovers found on the way (for B2):** ~~the registration entry-point group
+`robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag~~. Gone from the code with B2
+(921c4c43); the names guard finds them only in `docs/wip` and its own self-test.
 
 ## 5. The plan to close sections 3 and 4, before Gate C
 
@@ -448,10 +486,11 @@ The token, the real robots on their profiles, the measured start pose, the LEGO 
   - ~~Amendment 5 is proposed, not accepted.~~ Accepted by the operator, 2026-12-14 (ADR-0040).
   - The NXT's and the EV3's profiles name no `footprint.overhead_clear_m`; the evaluator uses the
     robot's `footprint.height_m` for them (W8's new profile version could name it).
-  - The NXT's two longest-detour seeds (challenge 4, seeds 4 and 5) ended 0.241 m and 0.293 m
-    from the goal, against a reached radius of 0.30 m: a pass by 7 mm that another start of the
-    same seed could miss.
-  - Challenges 2, 3 and 5 to 20 were not run on the LEGO robots; 21 to 23 need a live map or were
+  - ~~The NXT's two longest-detour seeds (challenge 4, seeds 4 and 5) ended 0.241 m and 0.293 m
+    from the goal, against a reached radius of 0.30 m.~~ Five starts each (W7): 10 of 10 reached,
+    0.07 to 0.21 m (0f604e2f, 9c00a133, b2fc8ca4).
+  - ~~Challenges 2, 3 and 5 to 20 were not run on the LEGO robots.~~ W7 ran them: pass except NXT
+    6 seed 2 (a load flake, above). 21 to 23 need a live map or were
     not run; 24 to 31 now draw with the profile's `lethal_m` (the operator, 2026-12-14; the duck's
     draws changed once, sha256 33a057a7... to c72c9e7cdf9d...).
 
@@ -475,7 +514,7 @@ Done 2026-12-14 where struck; the rest is open with its evidence (CORE-PATH-PLAN
   (9001d7f3).
 - ~~**Failing first:**~~ done for the SIGKILL stub, the truth token and the alarm-window page race
   (b7817e45); `18a40035` (a storm, red on `c011b912`) and the 409 (pinned in
-  `test_api.py`, not red) on fix/nxt-page-tests.
+  `test_api.py`, not red) (f1bd1728).
 - ~~**The duck's stand-up after W3:**~~ 12 tries (6b41fdcb).
 - ~~**`host-check` on this machine:**~~ (fc3015e4).
 - ~~**The sim-first stand-in on the core path:**~~ the key (e743ae8d); closed by the operator: the

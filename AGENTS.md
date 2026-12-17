@@ -58,24 +58,27 @@ tests reach a simulated robot only through the host service and its API
 (`TESTS_EXTRA["mission_control"]` is `{runfile, observatory}`); the runner's batch courses bring
 the robot up and place it through the host service, with no host file.
 
-**Known gaps (2026-12-12, rechecked 2026-12-15):**
+**Known gaps (2026-12-12, rechecked 2026-12-17):**
 
 - `sim_deployed.py` (the deployed container drives the duck) is on the core path (W4): a host
-  service brings the duck up, `scripts/deploy.py` mounts the gate socket the service says is up.
-  Written and its mounts tested; not run (Docker is the operator's).
-- `outpost-runner challenge` runs the NXT and the EV3 too (W6, 2c61bc83, ADR-0040 amendment 5: a
-  scene sent
-  by content, the truth token asked of the host service). Its challenges 2, 3 and 5 to 20 were not
-  run on them (OPEN-ITEMS W6).
+  service brings the duck up, `scripts/deploy.py` mounts the Pollen sockets folder whether the duck
+  is up or not (8a70e6a4, run live 2026-12-17: the duck came up after the deploy, read-only
+  mount). The Docker part of `sim_deployed.py` itself is not run (Docker is the operator's). The
+  mounted folder also holds the duck's own sockets, reachable around the gate's lease: accepted
+  for the simulator, open.
 - Several simulated robots may be up at once (ADR-0040 amendment 3: a slot per robot, its own state
   folder and free ports); the machine's simulator lock serialises each bring-up, placement and
-  take-down, not the robots' lives. I found no run with two simulators up at once.
+  take-down, not the robots' lives. No run has had two simulators up at once.
 - The real NXT and EV3 are `real` entries on their registered profiles (`nxt-shooterbot`,
   `ev3-track3r`): the host service's `real` driver gives the gate the installation names and
   starts nothing; nothing has been run. The Track3r's profile declares no speed, so Mission
-  Control refuses its adapter until one is measured; no profile holds a battery limit (phase E).
+  Control lists its adapter offline until one is measured. Battery limits are in the LEGO profiles
+  (0daa7c81); phase E's other values are open.
 - A duck goal placed away from its dock is refused `cannot_place` (Pollen's simulator cannot place
   the trunk); `sim_duck.py` has the two cases.
+- Open tests: the EV3 navigator's "no room to turn" refusal in scene mode on CI, and the load
+  flakes, listed in `docs/wip/OPEN-ITEMS.md`. `outpost-runner challenge` runs the NXT and the EV3
+  (W6, W7: challenges 2, 3 and 5 to 20 pass, NXT 6 seed 2 excepted).
 
 The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 
