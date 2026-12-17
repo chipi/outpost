@@ -23,7 +23,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from outpost_runner import hostsession, privatehost, scenemode
+from outpost_runner import hostsession, pass_load, privatehost, scenemode
 from outpost_runner import challenge as course
 from outpost_runner.placement import TOKEN_ENV, HostService, Refused
 from runfile import goalspec, scenefile
@@ -143,9 +143,10 @@ def play_repeat(item, tag: str, n: int, referee: str, call, prior: dict | None, 
 
 
 def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=None, call=rpc_call, reached_m: float | None = None, prior_map=None, load=None, clock=time.time,
-                   sleep=time.sleep) -> dict:
+                   sleep=time.sleep, guard=None) -> dict:
     """The item's record for pass.json: the item's fields, its `runs` (a row per repeat), `counts`, the load and the time at the start and end. The robot is brought up first and taken down
     at the end, whatever happens."""
+    guard = guard or pass_load.LoadGuard(load)
     tag = f"pass:{pid}/{item.id}"
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -172,7 +173,13 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
                 reached_m, prior_map = _from_installation(item, host, reached_m, prior_map, folder)
             prior = prior_map() if item.map == "prior" else None
             for n in seeds:
-                rows.append(play_repeat(item, tag, n, referee, call, prior, reached_m, clock, sleep))
+                waited = guard.wait(f"{item.id} repeat {n}")
+                if not waited["ok"]:
+                    rows.append(pass_load.skipped(n, tag, waited, guard.limit))
+                    continue
+                with guard.watch() as peak:
+                    row = play_repeat(item, tag, n, referee, call, prior, reached_m, clock, sleep)
+                rows.append(pass_load.judged_under(row, peak.value, guard.limit, waited["waited_s"]))
         else:
             rows = [{"seed": n, "tag": f"{tag}/{n}", "run": None, "verdict": "missing", "reason": why, "final_error_m": None} for n in seeds]
     finally:
@@ -183,6 +190,7 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
             print(f"pass: taking {item.robot} down: {exc}", flush=True)
     rec["runs"] = rows
     rec["load_end"] = load()
+    rec["load_peak"] = pass_load.item_peak(rec)
     rec["ended"] = datetime.fromtimestamp(clock()).isoformat(timespec="seconds")
     rec["counts"] = {v: sum(r["verdict"] == v for r in rows) for v in ("pass", "fail", "no_verdict", "missing", "refused")}
     return rec

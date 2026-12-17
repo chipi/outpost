@@ -5,7 +5,9 @@
 A and B are passes' folders or their pass.json. Per robot, one table: for each item the passed, failed and no-verdict counts of each pass, the median and the largest final error of
 the judged runs, the item's band (set in the dataset beforehand) and whether the difference in the passed counts is within it. Then the seeds whose verdict differs, each with the
 tag that finds its run in the Observatory, and the item's thin seeds (the ones that pass by a small margin) in both passes. The two passes' arms and loads are at the top: a pass
-that ran at a higher load is said to have. Nothing is judged beyond the band: whatever differs is opened run by run.
+that ran at a higher load is said to have, each item's highest load is in its row, and the seeds a pass set aside for load (`no_verdict` `load`: the load was at or over the limit before
+or during them) are named. Such a seed cannot be compared: the band is checked over the seeds both passes have a verdict for. Nothing is judged beyond the band: whatever differs is opened
+run by run.
 
 Exit status: 0 every item within its band, 1 an item outside it (or the two passes' seeds differ, so no band applies), 2 refused: not passes, or not of the same dataset (name, rev
 and sha256 of the file)."""
@@ -47,6 +49,16 @@ def m(v) -> str:
     return "-" if v is None else f"{v:.3f}"
 
 
+def load_aside(item: dict) -> list:
+    """The item's seeds that were set aside for load (no_verdict `load`): not judged, so not compared."""
+    return [r["seed"] for r in item["runs"] if r.get("no_verdict") == "load"]
+
+
+def peak(item: dict) -> str:
+    v = item.get("load_peak")
+    return "-" if v is None else f"{v:g}"
+
+
 def by_seed(item: dict) -> dict:
     return {r["seed"]: r for r in item["runs"]}
 
@@ -68,42 +80,56 @@ def compare(a: dict, b: dict) -> tuple:
         out.append(f"- The loads at the start differ by {abs(a['load']['start'] - b['load']['start']):g}: timing-bound items (the duck's) are read with that in mind")
     ok = True
     robots = sorted({i["robot"] for i in [*a["items"], *b["items"]]})
-    rows_diff, thin = [], []
+    rows_diff, thin, set_aside, partial = [], [], [], False
     for robot in robots:
         notes: list = []
-        out += ["", f"## {robot}", "", "| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | within band |",
-                "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- |"]
+        out += ["", f"## {robot}", "", "| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | load peak A / B | within band |",
+                "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |"]
         for iid in [i for i in ia if ia[i]["robot"] == robot] + [i for i in ib if ib[i]["robot"] == robot and i not in ia]:
             if iid not in ia or iid not in ib:
-                out.append(f"| {iid} | | | | | | | | | | only in {'A' if iid in ia else 'B'} |")
+                out.append(f"| {iid} | | | | | | | | | | | only in {'A' if iid in ia else 'B'} |")
                 ok = False
                 continue
             x, y = ia[iid], ib[iid]
             ta, tb = tally(x), tally(y)
             if x["seeds"] != y["seeds"]:
-                out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | | seeds differ: no band applies |")
+                out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | | | seeds differ: no band applies |")
                 ok = False
                 continue
-            diff = abs(ta["pass"] - tb["pass"])
-            within = diff <= x["band"]
+            sa, sb = by_seed(x), by_seed(y)
+            aside = sorted({*load_aside(x), *load_aside(y)})
+            seeds = [s for s in x["seeds"] if s not in aside]
+            diff = abs(sum(sa[s]["verdict"] == "pass" for s in seeds) - sum(sb[s]["verdict"] == "pass" for s in seeds))
+            within = bool(seeds) and diff <= x["band"]
             ok = ok and within
             note = "yes" if within else "NO"
+            if aside:
+                partial = True
+                note += (f" (over seeds {', '.join(map(str, seeds))}; seeds {', '.join(map(str, aside))} set aside for load cannot be compared)" if seeds
+                         else " (no seed both passes have a verdict for: all set aside for load, cannot be compared)")
             if ta["no_verdict"] or tb["no_verdict"] or ta["missing"] or tb["missing"]:
                 note += f" (no verdict or missing: {ta['no_verdict'] + ta['missing']} / {tb['no_verdict'] + tb['missing']})"
             out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | {diff} | {ta['fail']} / {tb['fail']} | {ta['refused']} / {tb['refused']} | {ta['no_verdict']} / {tb['no_verdict']} | "
-                       f"{m(ta['median'])} / {m(tb['median'])} | {m(ta['max'])} / {m(tb['max'])} | {note} |")
+                       f"{m(ta['median'])} / {m(tb['median'])} | {m(ta['max'])} / {m(tb['max'])} | {peak(x)} / {peak(y)} | {note} |")
             if x.get("kind") == "goal":
                 g = x["goal"]
                 notes.append(f"- {iid}: a goal item: to ({g['x']:.1f}, {g['y']:.1f}) in {g['within_s']:g} s from ({x['start'][0]:.1f}, {x['start'][1]:.1f}), {x['map']} map, "
                              f"{len(x['seeds'])} repeats; \"passed\" is reached by the simulator's truth, \"refused\" a placement or goal the referee or the navigator refused")
-            sa, sb = by_seed(x), by_seed(y)
-            for s in x["seeds"]:
+            for s in seeds:
                 if sa[s]["verdict"] != sb[s]["verdict"]:
                     rows_diff.append((iid, s, sa[s], sb[s]))
+            set_aside += [(iid, s, side, r) for side, rs in (("A", sa), ("B", sb)) for s in x["seeds"] if (r := rs[s]).get("no_verdict") == "load"]
             for s in x.get("thin", []):
                 thin.append((iid, s, sa.get(s), sb.get(s)))
         if notes:
             out += ["", *notes]
+    out += ["", "## Seeds set aside for load", ""]
+    if set_aside:
+        out += ["Set aside for load: the 1-minute load was at or over the limit before or during these seeds, so they have no verdict and are not compared (the verdict they had under load is for reading).", "",
+                "| item | seed | pass | load peak | verdict under load | tag |", "| --- | ---: | --- | ---: | --- | --- |"]
+        out += [f"| {i} | {s} | {side} | {r['load_peak']:g} | {r.get('verdict_under_load') or 'not run'} | `{r['tag']}` |" for i, s, side, r in set_aside if r.get("load_peak") is not None]
+    else:
+        out.append("Set aside for load: none.")
     out += ["", "## Seeds whose verdict differs", ""]
     if rows_diff:
         out += ["| item | seed | A | B | tag A | tag B |", "| --- | ---: | --- | --- | --- | --- |"]
@@ -113,7 +139,8 @@ def compare(a: dict, b: dict) -> tuple:
     if thin:
         out += ["", "## Thin seeds (a pass by a small margin: a start that could go either way)", "", "| item | seed | A | B |", "| --- | ---: | --- | --- |"]
         out += [f"| {i} | {s} | {ra['verdict']}, error {m(ra.get('final_error_m'))} m | {rb['verdict']}, error {m(rb.get('final_error_m'))} m |" for i, s, ra, rb in thin if ra and rb]
-    out += ["", f"BAND CHECK: {'every item within its band' if ok else 'an item is outside its band, or cannot be compared'}"]
+    out += ["", f"BAND CHECK: {'every item within its band' if ok else 'an item is outside its band, or cannot be compared'}"
+                    f"{'; seeds set aside for load were not compared' if partial else ''}"]
     return "\n".join(out) + "\n", ok
 
 

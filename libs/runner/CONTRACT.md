@@ -165,6 +165,16 @@ Leaving the pass takes every robot down through the service, then stops it by th
 its start. It refuses (75) when the 1-minute load is at or over the limit, and (2) without the
 simulator lock held.
 
+**The load, per seed** (`outpost_runner.pass_load`; RFC-0045 Amendment 1 item 4). The limit is
+checked again before every seed (a goal item's repeat) or, for a course item, before every run of
+consecutive seeds the course plays in one bring-up. At or over the limit, the pass waits for the
+1-minute load to drop under it, up to `--load-wait-s` (default 600), logging the wait; if it does
+not drop the seed is not run and is recorded `no_verdict` with `no_verdict: "load"`. While a seed
+runs the load is read from `/proc/loadavg` every second and its highest value kept as the seed's
+`load_peak`; a seed whose peak was at or over the limit is recorded `no_verdict` `load` too, with
+the verdict its run had kept beside it as `verdict_under_load`, for reading, never counted. A
+course item's seeds that share a bring-up share a peak.
+
 **The tag.** `challenge --tag T` gives each run's record `goal_run {id, name: "T/<seed>"}`, the
 field a goal of Mission Control has. A pass's runs are `pass:<pass id>/<item>/<seed>`.
 
@@ -175,16 +185,19 @@ field a goal of Mission Control has. A pass's runs are `pass:<pass id>/<item>/<s
 | `id`, `label`, `state` | the pass id (`YYYYMMDD-HHMMSS[-label]`), `running`, `complete` or `interrupted` |
 | `dataset` | `name`, `rev`, `sha256` of the file, `path` |
 | `selection` | `only` (item ids) and `seeds` (first N), when the pass was cut |
-| `load` | `limit`, and the 1-minute load at `start`; each item has `load_start` and `load_end` |
+| `load` | `limit`, the 1-minute load at `start`, and `wait_s` (`--load-wait-s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
 | `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
 | `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]` |
-| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict`, `build` |
+| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `load` when set aside for load), `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
 
 **`outpost-runner pass compare A B`** prints Markdown: per robot a table with each item's counts,
-median and largest final error, band and whether the difference in the passed counts is within
-it; then the seeds whose verdict differs, with the tags, and the thin seeds in both passes. Exit
-0 when every item is within its band, 1 when one is outside it (or the seeds differ), 2 when
-refused (not a pass, or two datasets).
+median and largest final error, band and whether the difference in the passed counts is within it,
+and each item's load peak in A and B; then the seeds set aside for load (named, with their peak
+and tag), the seeds whose verdict differs, with the tags, and the thin seeds in both passes. A
+seed set aside for load in either pass cannot be compared: the band is checked over the seeds both
+passes have a verdict for, and the row says which were left out (an item with none left is "cannot
+be compared", outside). Exit 0 when every item is within its band, 1 when one is outside it (or
+the seeds differ), 2 when refused (not a pass, or two datasets).
 
 **A goal item is played through the referee**, not a child course (`outpost_runner.pass_goal`).
 The robot is brought up on the private service with its referee, as Mission Control brings it up;

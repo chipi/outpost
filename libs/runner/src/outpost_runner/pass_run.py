@@ -9,7 +9,8 @@ registrations (navigator, profile, models) and simulators the runs use. Run it a
 
 It writes `<out>/<pass id>/pass.json`, rewritten after each item: the dataset (name, rev, sha256), the arm (commit, whether its tree is clean, untracked files included, the profiles'
 checksums, the simulator check), the load at the start and at each item, and each item's runs with their tags, verdicts and final errors. A pass records; it does not judge: the
-comparison is `outpost-runner pass compare`. It refuses to start above the load limit ($LOAD_MAX, default 8, as the nightly), without the machine's simulator lock held, and for a
+comparison is `outpost-runner pass compare`. It refuses to start above the load limit ($LOAD_MAX, default 8, as the nightly), waits before each seed for the load to drop under it (--load-wait-s) and keeps each seed's load
+peak: a seed that could not start, or peaked at or over the limit, is no_verdict `load` (pass_load). It refuses without the machine's simulator lock held, and for a
 dataset or an arm it cannot play. It ends 75 (EX_TEMPFAIL) when the load is over the limit, 2 when refused, 1 when an item has runs missing, else 0.
 """
 
@@ -27,7 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 from outpost_runner import dataset as datasets
-from outpost_runner import pass_goal
+from outpost_runner import pass_goal, pass_load
 from outpost_runner.privatehost import HostError, PrivateHost, program_env
 from runfile import installation, registry
 from runfile.catalog import default_data
@@ -36,6 +37,7 @@ from runfile.profilestore import describe
 REPO = datasets.REPO
 LOAD_MAX = 8.0                 # the 1-minute load under which the machine is quiet enough for the simulators' timing (the nightly's guard, scripts/nightly/nightly-sim.sh)
 EX_TEMPFAIL = 75
+LOAD_WAIT_S = 600.0            # how long a seed waits for the load to drop under the limit before it is set aside (pass_load)
 SEED_TIMEOUT_S = 1500.0        # one seed of the course, bring-up included, the longest (the duck's restart is about 45 s); a child over it is killed by its pid
 LOADAVG = "LOADAVG_FILE"       # the same override the nightly has: a file in place of /proc/loadavg
 
@@ -140,17 +142,30 @@ def run_record(seed: int, tag: str, row: dict | None) -> dict:
             "build": build.get("id") if isinstance(build, dict) else build}
 
 
-def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_child, load=load_now, clock=time.time) -> dict:
+def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_child, load=load_now, clock=time.time, guard=None) -> dict:
+    """The course's item, one bring-up per run of consecutive seeds. The load is waited on before each group and its peak kept while the group runs: a group that could not start
+    under the limit, or peaked at or over it, is `no_verdict` `load` (a group's seeds share one peak: the course runs them in one bring-up)."""
+    guard = guard or pass_load.LoadGuard(load)
     tag = f"pass:{pid}/{item.id}"
     folder.mkdir(parents=True, exist_ok=True)
     rec = {"id": item.id, "robot": item.robot, "env": item.env, "challenge": item.challenge, "seeds": list(seeds), "band": item.band, "thin": list(item.thin), "tag": tag,
            "started": datetime.fromtimestamp(clock()).isoformat(timespec="seconds"), "load_start": load(), "exits": []}
+    seen: dict = {}
     for first, count in seed_groups(seeds):
+        group = range(first, first + count)
+        waited = guard.wait(f"{item.id} seeds {first}-{first + count - 1}")
+        if not waited["ok"]:
+            seen.update({s: (None, waited) for s in group})
+            continue
         argv = challenge_argv(item, first, count, host.url, data, folder, tag)
-        rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
+        with guard.watch() as peak:
+            rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
+        seen.update({s: (peak.value, waited) for s in group})
     rows = read_rows(folder, item.challenge)
-    rec["runs"] = [run_record(s, tag, rows.get(s)) for s in seeds]
+    rec["runs"] = [pass_load.skipped(s, tag, seen[s][1], guard.limit) if seen[s][0] is None
+                   else pass_load.judged_under(run_record(s, tag, rows.get(s)), seen[s][0], guard.limit, seen[s][1]["waited_s"]) for s in seeds]
     rec["load_end"] = load()
+    rec["load_peak"] = pass_load.item_peak(rec)
     rec["ended"] = datetime.fromtimestamp(clock()).isoformat(timespec="seconds")
     rec["counts"] = {v: sum(r["verdict"] == v for r in rec["runs"]) for v in ("pass", "fail", "no_verdict", "missing")}
     return rec
@@ -177,8 +192,10 @@ def write_json(path: Path, doc: dict) -> None:
 
 
 def run_pass(ds, arm: Path, out: Path, host, data: Path, load_max: float, label: str | None = None, only=None, seed_limit: int | None = None, child=run_child, load=load_now,
-             check=simulator_check, now=datetime.now, goal=pass_goal.play_goal_item) -> dict:
-    """Play the dataset's items on `host` (a started PrivateHost: .url, .env(), .installation) and write `<out>/<pass id>/pass.json`; returns it."""
+             check=simulator_check, now=datetime.now, goal=pass_goal.play_goal_item, load_wait_s: float = LOAD_WAIT_S, guard_load=None, wait_sleep=time.sleep, wait_clock=time.monotonic,
+             sample_s: float = pass_load.SAMPLE_S) -> dict:
+    """Play the dataset's items on `host` (a started PrivateHost: .url, .env(), .installation) and write `<out>/<pass id>/pass.json`; returns it.
+    `guard_load` reads the load for the per-seed wait and the sampling (default `load`); `wait_sleep`, `wait_clock` and `sample_s` are the guard's, for a test."""
     items = [i for i in ds.items if not only or i.id in only]
     if not items:
         raise Refused(f"pass run: no item of {ds.name} is named by --only {sorted(only or [])}")
@@ -187,16 +204,18 @@ def run_pass(ds, arm: Path, out: Path, host, data: Path, load_max: float, label:
     folder.mkdir(parents=True)
     doc = {"pass": 1, "id": pid, "label": label, "state": "running", "dataset": {"name": ds.name, "rev": ds.rev, "sha256": ds.sha256, "path": str(ds.path)},
            "selection": {"only": sorted(only or []), "seeds": seed_limit}, "started": now().isoformat(timespec="seconds"),
-           "load": {"limit": load_max, "start": load()},
+           "load": {"limit": load_max, "start": load(), "wait_s": load_wait_s},
            "arm": {**checkout_state(Path(arm)), "runner": checkout_state(REPO), "host_service": host.url, "installation": str(host.installation),
                    "profiles": profiles_of(host.installation, {i.robot for i in items}),
                    "check": check(Path(arm), host.installation) if any(i.env == "pollen" for i in items) else None},
            "items": []}
     write_json(folder / "pass.json", doc)
+    guard = pass_load.LoadGuard(guard_load or load, limit=load_max, wait_s=load_wait_s, interval=sample_s, sleep=wait_sleep, clock=wait_clock)
     try:
         for item in items:
             seeds = item.seeds[:seed_limit] if seed_limit else item.seeds
-            doc["items"].append(goal(item, pid, host, data, folder / item.id, seeds, load=load) if item.kind == "goal" else play_item(item, pid, host, data, folder / item.id, seeds, child, load))
+            doc["items"].append(goal(item, pid, host, data, folder / item.id, seeds, load=load, guard=guard) if item.kind == "goal"
+                              else play_item(item, pid, host, data, folder / item.id, seeds, child, load, guard=guard))
             write_json(folder / "pass.json", doc)
         doc["state"] = "complete"
     except BaseException:
@@ -219,7 +238,9 @@ def summary(doc: dict) -> str:
     for i in doc["items"]:
         c = i["counts"]
         said = (f"{c['pass']} reached, {c['refused']} refused, {c['fail']} failed" if i.get("kind") == "goal" else f"{c['pass']} passed, {c['fail']} failed")
-        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}")
+        aside = sum(r.get("no_verdict") == pass_load.REASON for r in i["runs"])
+        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict{f' ({aside} for load)' if aside else ''}, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}"
+                     + (f", peak {i['load_peak']:g}" if i.get("load_peak") is not None else ""))
     return "\n".join(lines)
 
 
@@ -231,6 +252,8 @@ def main() -> int:
     ap.add_argument("--label", help="words for the pass's id and record")
     ap.add_argument("--data", type=Path, default=default_data(), help="the data folder the runs are written to, the Observatory's (default $OBSERVATORY_DATA)")
     ap.add_argument("--load-max", type=float, default=float(os.environ.get("LOAD_MAX", LOAD_MAX)), help="refuse to start when the 1-minute load is at or over this (default $LOAD_MAX or 8)")
+    ap.add_argument("--load-wait-s", type=float, default=LOAD_WAIT_S, help="before each seed, wait up to this many seconds for the 1-minute load to drop under --load-max; a seed that "
+                    "cannot start is recorded no_verdict `load` (default 600)")
     ap.add_argument("--only", help="comma-separated item ids: play only these")
     ap.add_argument("--seeds", type=int, help="play only the first N seeds of each item")
     ap.add_argument("--keep", action="store_true", help="keep the private host service's scratch folder")
@@ -256,7 +279,7 @@ def main() -> int:
     try:
         with PrivateHost(arm, pairs, args.data, keep=args.keep) as host:
             print(f"pass run: {ds.name} on {arm}, private host service {host.url}, scratch {host.tmp}", flush=True)
-            doc = run_pass(ds, arm, args.out, host, args.data, args.load_max, args.label, only, args.seeds)
+            doc = run_pass(ds, arm, args.out, host, args.data, args.load_max, args.label, only, args.seeds, load_wait_s=args.load_wait_s)
     except (Refused, HostError) as e:
         print(e, file=sys.stderr)
         return e.code if isinstance(e, Refused) else 2

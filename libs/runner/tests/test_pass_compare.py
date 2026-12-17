@@ -141,6 +141,39 @@ check("one repeat refused, band 1: within, exit 0; reached 6 of 6 against 5 of 6
 code, text, _ = cli(write(ga, "ga.json"), write(ga, "ga2.json"))
 check("a goal pass compared with itself is within its band, exit 0", code == 0 and "BAND CHECK: every item within its band" in text, text)
 
+# ---- the load: a peak column, the seeds set aside, and a band over the seeds both passes have verdicts for -----------------------------------------------------------------
+def aside(doc, seeds, peak=15.0):
+    """`doc` with `seeds` of its item set aside for load: no_verdict `load`, the verdict it had kept as `verdict_under_load`."""
+    doc = copy.deepcopy(doc)
+    it = doc["items"][0]
+    for r in it["runs"]:
+        if r["seed"] in seeds:
+            r.update(verdict_under_load=r["verdict"], verdict="no_verdict", no_verdict="load", load_peak=peak)
+    it["load_peak"] = peak
+    it["counts"] = {v: sum(r["verdict"] == v for r in it["runs"]) for v in ("pass", "fail", "no_verdict", "missing")}
+    return doc
+
+
+quiet = copy.deepcopy(a)
+quiet["items"][0]["load_peak"] = 3.0
+code, text, _ = cli(write(quiet, "q.json"), write(aside(same, {3}), "s3.json"))
+check("the table has a load-peak column for A and B", "load peak A / B" in text and "| 3 / 15 |" in text, text)
+check("a line names every seed set aside for load, with its pass and its tag, and says it is not compared", "set aside for load" in text.lower() and "`pass:bbbb/nxt-ch4/3`" in text
+      and "cannot be compared" in text, text)
+check("the passed counts exclude the set-aside seed as today", "| nxt-ch4 | 1 | 6 of 6 | 5 of 6 |" in text and "| 0 / 1 |" in text, text)
+
+b3 = aside(same, {1, 2, 3})
+code, text, _ = cli(pa, write(b3, "s123.json"))
+check("seeds set aside for load do not count against the band: the passed counts differ by 3 (band 1), but over the seeds both have verdicts for the difference is 0: within, exit 0, and said",
+      code == 0 and "| yes" in text and "seeds 1, 2, 3" in text and "BAND CHECK" in text and "cannot be compared" in text, (code, text))
+dropped = aside(run("iiii", {**six, 5: "fail", 6: "fail"}, thin=(4, 5)), {3})
+code, text, _ = cli(pa, write(dropped, "d.json"))
+check("a real difference outside the band on the seeds that can be compared is still outside it: exit 1", code == 1 and "| NO" in text, (code, text))
+code, text, _ = cli(pa, write(aside(same, {1, 2, 3, 4, 5, 6}), "all.json"))
+check("an item with no seed both passes have verdicts for cannot be compared at all: exit 1", code == 1 and "no seed" in text and "BAND CHECK: an item is outside its band, or cannot be compared" in text, (code, text))
+code, text, _ = cli(pa, pb)
+check("passes with no seed set aside say none", "Set aside for load: none" in text and "load peak A / B" in text, text)
+
 shutil.rmtree(tmp, True)
 print("test_pass_compare FAIL" if failures else "test_pass_compare PASS")
 raise SystemExit(1 if failures else 0)

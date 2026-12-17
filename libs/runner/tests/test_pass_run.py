@@ -84,6 +84,7 @@ def course(argv, env, log, timeout):
 loads = iter([1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0])
 seen_check = []
 doc = pass_run.run_pass(ds, arm, tmp / "passes", host, tmp / "data", 8.0, "a test", only={"nxt-ch1", "duck-ch2"}, seed_limit=4, child=course, load=lambda: next(loads),
+                        guard_load=lambda: 1.0,
                         check=lambda a, i: seen_check.append((a, i)) or {"rc": 0, "text": "HOST-CHECK PASS"}, now=lambda: datetime(2026, 12, 16, 11, 30, 5))
 saved = json.loads((tmp / "passes" / doc["id"] / "pass.json").read_text())
 check("pass.json is written, as returned, under <out>/<pass id>/", saved == doc and doc["id"] == "20261216-113005-a-test" and doc["state"] == "complete", doc["id"])
@@ -95,7 +96,7 @@ profile = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_
 check("it records each robot's profile by its checksum and file, from the arm's registration", set(doc["arm"]["profiles"]) == {"duck", "nxt-shooterbot"}
       and len(doc["arm"]["profiles"]["nxt-shooterbot"]["checksum"]) >= 16 and doc["arm"]["profiles"]["nxt-shooterbot"]["path"].endswith("robots/nxt-shooterbot/profile.json"), doc["arm"]["profiles"])
 check("the simulator check runs once, for the duck's item, over the pass's installation", seen_check == [(arm, installed)] and doc["arm"]["check"]["rc"] == 0, seen_check)
-check("the load is recorded at the start and at each item", doc["load"] == {"limit": 8.0, "start": 1.0} and [(i["load_start"], i["load_end"]) for i in doc["items"]] == [(1.5, 2.0), (2.5, 3.0)],
+check("the load is recorded at the start and at each item", doc["load"] == {"limit": 8.0, "start": 1.0, "wait_s": 600.0} and [(i["load_start"], i["load_end"]) for i in doc["items"]] == [(1.5, 2.0), (2.5, 3.0)],
       (doc["load"], [(i["load_start"], i["load_end"]) for i in doc["items"]]))
 duck = next(i for i in doc["items"] if i["id"] == "duck-ch2")
 check("an item's runs are tagged pass:<pass id>/<item>/<seed>", [r["tag"] for r in duck["runs"]] == [f"pass:{doc['id']}/duck-ch2/{s}" for s in (1, 2, 3, 4)], [r["tag"] for r in duck["runs"]])
@@ -135,6 +136,75 @@ check("the summary says reached, refused and failed of a goal item", "nxt-gap: 1
 sel = pass_run.run_pass(gds, arm, tmp / "passes5", host, tmp / "data", 8.0, "cut", only={"nxt-gap"}, seed_limit=1, child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
                         now=lambda: datetime(2026, 12, 16, 13, 5, 0))
 check("--seeds cuts a goal item's repeats too", played[-1][-1] == [1] and sel["items"][0]["seeds"] == [1], played[-1])
+# ---- the load guard: a seed is judged only if the machine was quiet before it and during it (RFC-0045 Amendment 1 item 4) -------------------------------------------------
+import threading    # noqa: E402
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+        self.slept = 0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+        self.slept += 1
+
+
+def guarded(reader, label, child=course, wait_s=20.0, hour=14):
+    clock = FakeClock()
+    d = pass_run.run_pass(ds, arm, tmp / "passesL", host, tmp / "data", 8.0, label, only={"nxt-ch1"}, seed_limit=2, child=child, load=lambda: 1.0, check=lambda a, i: None,
+                          now=lambda: datetime(2026, 12, 17, hour, 0, 0), load_wait_s=wait_s, guard_load=reader, wait_sleep=clock.sleep, wait_clock=clock, sample_s=0.001)
+    return d, d["items"][0], clock
+
+
+# 1. the load is over the limit before the seed: it waits, then runs
+script = iter([9.0, 9.0, 3.0])
+n_before = len(calls)
+d, it, clk = guarded(lambda: next(script, 1.0), "waits")
+check("before a seed at a load over the limit, the pass waits for it to drop, then runs the seed", len(calls) == n_before + 1 and clk.slept == 2 and it["runs"][0]["load_wait_s"] == 10.0
+      and [r["verdict"] for r in it["runs"]] == ["pass", "fail"], (len(calls) - n_before, clk.slept, it["runs"]))
+check("the pass records the wait it will make", d["load"]["wait_s"] == 20.0, d["load"])
+
+# 2. it never drops: the seeds are set aside as no_verdict `load`, the course is not run, the pass goes on
+n_before = len(calls)
+d, it, clk = guarded(lambda: 12.0, "never", hour=15)
+check("a load that does not drop within the wait: the seeds are no_verdict `load`, neither pass nor fail, the course was not started",
+      len(calls) == n_before and [(r["verdict"], r["no_verdict"]) for r in it["runs"]] == [("no_verdict", "load")] * 2 and it["counts"] == {"pass": 0, "fail": 0, "no_verdict": 2, "missing": 0}
+      and d["state"] == "complete" and "12" in it["runs"][0]["reason"], (it["counts"], it["runs"][0]))
+
+# 3. the load rises during the seed: its peak is recorded and the seed is set aside, its verdict kept beside it
+state = {"v": 1.0}
+rose = threading.Event()
+
+
+def reader():
+    v = state["v"]
+    if v >= 8.0:
+        rose.set()
+    return v
+
+
+def spikes(argv, env, log, timeout):
+    state["v"] = 15.0
+    rose.wait(5)
+    r = course(argv, env, log, timeout)
+    state["v"] = 1.0
+    return r
+
+
+d, it, clk = guarded(reader, "peak", child=spikes, hour=16)
+check("a seed whose peak reached the limit is no_verdict `load`, its verdict kept as `verdict_under_load`, its `load_peak` recorded",
+      [(r["verdict"], r["no_verdict"], r["verdict_under_load"], r["load_peak"]) for r in it["runs"]] == [("no_verdict", "load", "pass", 15.0), ("no_verdict", "load", "fail", 15.0)], it["runs"])
+check("the item's load_peak is the highest of its seeds', and the set-aside seeds are not counted as passes or fails", it["load_peak"] == 15.0 and it["counts"]["pass"] == 0 and it["counts"]["fail"] == 0
+      and it["counts"]["no_verdict"] == 2, (it["load_peak"], it["counts"]))
+state["v"] = 1.0
+d, it, clk = guarded(lambda: 2.5, "calm", hour=17)
+check("a quiet seed keeps its verdict and records the peak", [(r["verdict"], r["load_peak"]) for r in it["runs"]] == [("pass", 2.5), ("fail", 2.5)] and it["load_peak"] == 2.5
+      and "verdict_under_load" not in it["runs"][0], it["runs"])
+
 # ---- interrupted: what had run stays -----------------------------------------------------------------------------------------------------------
 n = [0]
 
