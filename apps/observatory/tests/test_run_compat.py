@@ -22,7 +22,9 @@ from mcap.reader import make_reader
 from playwright.sync_api import sync_playwright
 
 from helpers import T0_NS, Checks, catalog, get, import_fixture, scene, serve, wait_until
+from runfile import mcapio
 from runfile.adapters import nxt
+from runfile.store import build
 from observatory.shots import launch
 
 check = Checks("RUN COMPAT")
@@ -134,6 +136,54 @@ def plot_tooltip(pg, x_frac):
     return h * 3600 + int(m.group(2)) * 60 + float(m.group(3)), v, texts
 
 
+SENSOR_TOPICS = {"/cam/depth": "foxglove.RawImage", "/cam/infra1": "foxglove.RawImage", "/cam/color": "foxglove.CompressedImage",
+                 "/cam/video": "foxglove.CompressedVideo", "/cam/calibration": "foxglove.CameraCalibration", "/cam/detections": "foxglove.ImageAnnotations",
+                 "/cam/points": "foxglove.PointCloud", "/lidar/scan": "foxglove.LaserScan", "/cam/stats": "outpost.SensorStats"}
+DEVICE_CLOCK = "1970-01-01T00:16:40.000000123Z"      # a sensor's own clock is a field of its messages, not the log time
+
+
+def write_sensor_run(data: Path) -> Path:
+    """A run of three ticks with one message of every sensor channel after each, as a reader writes them (the bytes as given)."""
+    from google.protobuf import json_format
+    from runfile import keys, schemas, sensorstats
+
+    def pb(short, **fields):
+        m = schemas.message_class(short)()
+        json_format.ParseDict(fields, m)
+        return m.SerializeToString()
+
+    pose = {"position": {"x": 0, "y": 0, "z": 0}, "orientation": {"x": 0, "y": 0, "z": 0, "w": 1}}
+    stats = sensorstats.message_class()(sensor="cam", time_ns=T0_NS)
+    stats.streams.add(name="depth", frames=3, drops=0, rate_hz=30.0, fill=0.9)
+    stats.regions.add(id=1, stream="depth", x0=0, y0=0, x1=2, y1=2, pixels=4, valid=4, fill=1.0, mean_mm=1000.0, std_mm=1.5)
+    image = {"timestamp": DEVICE_CLOCK, "frame_id": "cam_depth", "width": 4, "height": 2, "encoding": "16UC1", "step": 8,
+             "data": base64.b64encode(bytes(range(16))).decode()}
+    messages = {
+        "/cam/depth": pb("RawImage", **image),
+        "/cam/infra1": pb("RawImage", **dict(image, frame_id="cam_infra1", encoding="mono8", step=4)),
+        "/cam/color": pb("CompressedImage", timestamp=DEVICE_CLOCK, frame_id="cam_color", format="jpeg", data="/9j/4AAQSkZJRg=="),
+        "/cam/video": pb("CompressedVideo", timestamp=DEVICE_CLOCK, frame_id="cam_color", format="h264", data="AAAAAWdCAB/a"),
+        "/cam/calibration": pb("CameraCalibration", timestamp=DEVICE_CLOCK, frame_id="cam_depth", width=4, height=2, distortion_model="plumb_bob",
+                               D=[0.1, 0, 0, 0, 0], K=[300.0, 0, 2, 0, 300.0, 1, 0, 0, 1], R=[1, 0, 0, 0, 1, 0, 0, 0, 1],
+                               P=[300.0, 0, 2, 0, 0, 300.0, 1, 0, 0, 0, 1, 0]),
+        "/cam/detections": pb("ImageAnnotations", points=[{"timestamp": DEVICE_CLOCK, "type": "LINE_LOOP", "thickness": 2,
+                                                           "points": [{"x": 1, "y": 1}, {"x": 3, "y": 1}, {"x": 3, "y": 2}],
+                                                           "outline_color": {"r": 0, "g": 1, "b": 0, "a": 1}}]),
+        "/cam/points": pb("PointCloud", timestamp=DEVICE_CLOCK, frame_id="cam_depth", pose=pose, point_stride=12,
+                          fields=[{"name": n, "offset": 4 * i, "type": 7} for i, n in enumerate("xyz")], data="AACAPwAAAEAAAEBA"),
+        "/lidar/scan": pb("LaserScan", timestamp=DEVICE_CLOCK, frame_id="lidar", pose=pose, start_angle=-1.5, end_angle=1.5,
+                          ranges=[1.0, 2.0, 3.0], intensities=[1.0, 2.0, 3.0]),
+        "/cam/stats": stats.SerializeToString(),
+    }
+    key = keys.make_key("rig", "bench", "viewer")
+    rec = mcapio.Recorder(keys.run_dir(data, key), mcapio.new_run(key, {"name": "rig", "radius": 0.1, "height": 0.1}, "bench", "goal-run", T0_NS, "given"))
+    for i in range(3):
+        rec.add(0.1 * i, "tick", {"belief": [0.1 * i, 0.0, 0.0], "t_src": 0.1 * i, "raw": {}})
+        for topic, data_ in messages.items():
+            rec.add(0.1 * i + 0.01, "sensor", {"topic": topic, "schema": SENSOR_TOPICS[topic], "data": data_})
+    return rec.close()
+
+
 with tempfile.TemporaryDirectory(prefix="compat-") as tmp:
     tmp = Path(tmp)
     os.chmod(tmp, 0o755)
@@ -175,6 +225,29 @@ with tempfile.TemporaryDirectory(prefix="compat-") as tmp:
     check("Rerun, a run with objects and sightings: `mcap convert` still decodes the Foxglove topics", rc == 0 and {"/belief/pose", "/truth/pose", "/tf"} <= got, sorted(got))
     rc, out = run([RERUN, "rrd", "verify", fridge_rrd])
     check("Rerun, a run with objects and sightings: `rerun rrd verify` passes the converted file", rc == 0, out[-200:])
+
+    # ---- (a3) a run with a sensor's channels (ADR-0042 decision 12, runfile.sensors): Foxglove's image, calibration, annotation, scan, cloud and
+    # video messages and our stats must open in Rerun as the other channels do ----
+    sensor_run = write_sensor_run(tmp / "sensor-data")
+    rc, out = run([RERUN, "mcap", "check", sensor_run])
+    check("Rerun, a run with a sensor's channels: `rerun mcap check` passes every channel (each of the nine, the stats among them)",
+          rc == 0 and "Issues" in out and not re.search(r"^(warn|error)", out, re.M | re.I) and all(t in out for t in SENSOR_TOPICS), out[-400:])
+    sensor_rrd = tmp / "sensor.rrd"
+    rc, out = run([RERUN, "mcap", "convert", "-d", "protobuf", "--disable-raw-fallback", sensor_run, "-o", sensor_rrd])
+    got = entities(out)
+    check("Rerun, a run with a sensor's channels: `mcap convert` decodes an entity for the image, the calibration, the annotations and the scan, and the "
+          "belief too", rc == 0 and {"/cam/depth", "/cam/color", "/cam/calibration", "/cam/detections", "/lidar/scan", "/belief/pose"} <= got, sorted(got))
+    rc, out = run([RERUN, "rrd", "verify", sensor_rrd])
+    check("Rerun, a run with a sensor's channels: `rerun rrd verify` passes the converted file", rc == 0, out[-200:])
+    with open(sensor_run, "rb") as fh:
+        summ = make_reader(fh).get_summary()
+        sensor_schemas = {ch.topic: (summ.schemas[ch.schema_id].name, summ.statistics.channel_message_counts[ch.id]) for ch in summ.channels.values()
+                          if ch.topic in SENSOR_TOPICS}
+    check("the file carries each sensor channel with its schema, counted (3 messages each)",
+          sensor_schemas == {t: (SENSOR_TOPICS[t], 3) for t in SENSOR_TOPICS}, sensor_schemas)
+    check("Observatory: the same file loads, and a sensor message is a record of its own in a pages' view of the run, with no frame held",
+          (lambda d: d.run["rejects"] == 0 and sum(1 for *_, k, p in d.log if k == "sensor") == 3 * len(SENSOR_TOPICS)
+           and all(set(p) == {"topic", "ns", "bytes"} for *_, k, p in d.log if k == "sensor"))(build(mcapio.read(Path(sensor_run).parent))))
 
     # ---- (b) Lichtblick: skipped unless COMPAT_LICHTBLICK=1 (ADR-0007 "Compatibility") ------------------------
     if LICHTBLICK_ON:

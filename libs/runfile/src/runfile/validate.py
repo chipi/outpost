@@ -3,7 +3,7 @@ A bad record is skipped and counted by the run, never applied half way."""
 
 import math
 
-from runfile import keys, signals
+from runfile import keys, sensors, signals
 
 
 class BrokenRun(Exception):
@@ -48,6 +48,30 @@ def _run(p):
     if g is not None and not (isinstance(g, dict) and isinstance(g.get("id"), int) and not isinstance(g["id"], bool)
                               and isinstance(g.get("name"), str)):
         return "goal_run is not an object with an integer id and a name"
+    if p.get("parts") is not None:
+        err = _parts(p["parts"])
+        if err:
+            return err
+    return None
+
+
+def _parts(parts):
+    """The run record's `parts` (ADR-0042 decision 9): the source programs a run merged, each with its program and version."""
+    if not isinstance(parts, list):
+        return "parts is not a list"
+    for part in parts:
+        if not isinstance(part, dict):
+            return "a part is not an object"
+        for k in ("program", "version"):
+            if not isinstance(part.get(k), str) or not part[k]:
+                return f"a part has no {k}"
+        for k in ("host", "link", "calibration_sha256", "settings_sha256"):
+            if part.get(k) is not None and not isinstance(part[k], str):
+                return f"a part's {k} is not text"
+        if part.get("device") is not None and not isinstance(part["device"], dict):
+            return "a part's device is not an object"
+        if part.get("rate_hz") is not None and not _num(part["rate_hz"]):
+            return "a part's rate_hz is not a finite number"
     return None
 
 
@@ -214,8 +238,27 @@ def _end(p):
     return None if isinstance(p.get("verdict"), str) else "verdict missing"
 
 
+def _sensor(p):
+    """A sensor's message as a record (runfile.sensors): its topic is a sensor channel's, `ns` its log time, `bytes` its size, and, in a copy's
+    view, the schema it carries is the stream's and `data` is as long as `bytes` says."""
+    sc = sensors.channel(p.get("topic"))
+    if sc is None:
+        return f"{p.get('topic')!r} is not a sensor channel"
+    if not (isinstance(p.get("ns"), int) and not isinstance(p["ns"], bool) and p["ns"] >= 0):
+        return "ns is not a non-negative integer"
+    if not (isinstance(p.get("bytes"), int) and not isinstance(p["bytes"], bool) and p["bytes"] >= 0):
+        return "bytes is not a non-negative integer"
+    s = p.get("schema")
+    if s is not None and (s.get("name") if isinstance(s, dict) else s) != sc.schema:
+        return f"{p['topic']} carries {sc.schema}, not {s.get('name') if isinstance(s, dict) else s!r}"
+    if p.get("data") is not None and (not isinstance(p["data"], (bytes, bytearray)) or len(p["data"]) != p["bytes"]):
+        return "data is not as many bytes as bytes says"
+    return None
+
+
 CHECKS = {"run": _run, "epoch": _epoch, "tick": _tick, "signals": _signals, "plan": _plan, "world": _world, "event": _event,
-          "depth_frame": _depth_frame, "range_frame": _range_frame, "objects": _objects, "sighting": _sighting, "segment": _segment, "end": _end}
+          "depth_frame": _depth_frame, "range_frame": _range_frame, "objects": _objects, "sighting": _sighting, "segment": _segment, "end": _end,
+          "sensor": _sensor}
 
 
 def check(t, kind: str, p, last_t: float) -> str | None:

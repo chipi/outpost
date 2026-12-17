@@ -7,7 +7,8 @@ each step is a change of its own, with its tests written first (AGENTS.md, `repr
 **Note, 2026-12-16: the new code is built, this plan's steps are not.** The Workshop MVP built the
 reader as `libs/sensor` (`outpost_sensor`), the viewer component as `libs/web/viewer` and the app
 as `apps/workshop`, on main at `03c4711a` ([the build plan](WORKSHOP-BUILD-PLAN.md), "Where each
-step stands"); none of the steps below is. Where the build differs from what the steps assume, a
+step stands"); of the steps below only step 1 is (2026-12-17, its "As built" note). Where the
+build differs from what the steps assume, a
 dated "as built, differs" note says so. **The notes do not change the plan's decisions:** whether
 the plan follows the build or the build follows the plan is decision C3 of
 [the review's findings](WORKSHOP-REVIEW-FINDINGS.md), pending the operator.
@@ -237,6 +238,42 @@ Risk:
 Medium. `wire.py` and `mcapio.py` are on every run's path (the duck's writer, the NXT's recorder,
 the runner's copy, the Observatory's reader). The change is additive, but the `Assembler` is a
 state machine (`INSIDE`, `wire.py:287-288`): a new kind must not be taken for a part of a tick.
+
+**As built, step 1 (2026-12-17, branch `viewer-step1`, `libs/runfile` and its tests only).**
+
+- **Schemas.** `FOXGLOVE` holds the five (`CompressedImage`, `CompressedVideo`, `CameraCalibration`,
+  `ImageAnnotations`, `LaserScan`), their published JSON schemas copied beside the others from
+  foxglove-sdk's `schemas/jsonschema` (every property of each is a field of the 0.4.0 protobuf).
+  No dependency: `RawImage` (decision 8's `/depth`, `16UC1`) was already there. `outpost.SensorStats`
+  is `runfile.sensorstats`: a copy of `libs/sensor`'s table, and a test loads
+  `outpost_sensor/statsproto.py` by path and holds the descriptor set (byte for byte), the `.proto`
+  text, the table and the bytes `encode` makes equal to it. It is protobuf, not a `miniview.*` JSON
+  schema, as the build made it (the "as built" note under item 3); item 2's JSON is not built.
+- **The rule.** `runfile.sensors`: `STREAMS` (stream to schema), `RESERVED`, `channel(topic)`,
+  `topic(sensor, stream)`. `wire.CHANNELS` is untouched, so a topic outside both still fails
+  (`mcapio._channel` raises `KeyError`, `Assembler.feed` raises `unknown topic`).
+- **The `sensor` kind** (item 4): written by `Recorder.add(t, "sensor", {topic, schema, data,
+  metadata?})` as the bytes given, on a channel that registers the schema the part carries (item
+  5); read as `{topic, ns, bytes}` and, with `keep_raw`, `{topic, schema, metadata, ns, bytes,
+  data}` (`Follower` now keeps each sensor channel's schema and metadata). `validate.CHECKS` has
+  it; `Store` keeps no payload. It is written at `started_at_ns + t` like every record: `ns` is the
+  source file's log time, kept so the merge (step 2) can map it, and not used to place the record
+  in a copy. A sensor message inside an open tick drops the tick, as any foreign topic does.
+- **The old channels** (item 6): `runfile.sensors.OLD_CHANNELS`, `/depth/raw` as sensor `tof`,
+  stream `depth`; its two sidecars; `/depth` as the navigator's, frame `map`. Nothing about how the
+  duck's channels are written or read moved.
+- **`parts`** (item 7): `new_run(..., parts=[...])` and a `validate` check; not in the
+  `miniview.run` JSON schema, so a run without `parts` is written byte for byte as before. Deriving
+  `parts` from the reader's `outpost.recording` metadata is the integration's.
+- **Not built:** `miniview.run`'s schema does not list `parts`; Lichtblick was not run
+  (`COMPAT_LICHTBLICK=1` needs Docker); no real reader's file was read, only messages built in the
+  tests with the protobuf classes; compression stays open (item 8).
+- **Gate, run:** `tests/test_viewer_messages.py` and `tests/test_old_runs_identical.py` (in
+  `LIBS_TESTS`); `test_run_compat.py` gained a run with every sensor channel (Rerun's `mcap check`,
+  `convert`, `rrd verify`, and the Observatory's `Store`). The old-runs test holds digests, taken on
+  the code before the change, of the three duck runs and the NXT run in the Observatory's fixtures,
+  explore9 imported, and a run written here with every record kind a run had: the file's schemas,
+  channels and messages, the records read with and without `keep_raw`, and the built summary.
 
 ## 4. Step 5a: the viewer component
 

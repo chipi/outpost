@@ -24,7 +24,7 @@ from mcap.records import Channel, Header, Message, Schema
 from mcap.stream_reader import StreamReader
 from mcap.writer import CompressionType, Writer
 
-from runfile import keys, schemas, wire
+from runfile import keys, schemas, sensors, wire
 
 FORMAT = 2
 LIVE, FINAL, LOCK = "run.live.mcap", "run.mcap", "writer.lock"
@@ -40,15 +40,16 @@ class WriterBusy(Exception):
 def new_run(key: str, robot: dict, scene: str, kind: str, started_at_ns: int, started_at_source: str = "writer",
             source: dict | None = None, run_uuid: str | None = None, signals: list | None = None,
             odometry: dict | None = None, no_pose: str | None = None, writer: dict | None = None,
-            goal_run: dict | None = None) -> dict:
+            goal_run: dict | None = None, parts: list | None = None) -> dict:
     """The run record. `signals` declares the robot's named values (runfile.signals); `odometry` says how the pose was
     computed, `no_pose` why there is none (a robot with signals only); `writer` names the program that writes the run;
-    `goal_run` says which goal run of Mission Control the run is, {id, name, kind, ...} (RFC-0014 §3.11 item 4)."""
+    `goal_run` says which goal run of Mission Control the run is, {id, name, kind, ...} (RFC-0014 §3.11 item 4); `parts` lists the source
+    programs the run merged, one entry each (ADR-0042 decision 9: program, version, host, device, link, calibration_sha256, settings_sha256, rate_hz)."""
     keys.split_key(key)
     rec = {"format": FORMAT, "key": key, "uuid": run_uuid or str(uuidlib.uuid4()), "robot": robot, "scene": scene,
            "kind": kind, "started_at_ns": int(started_at_ns), "started_at_source": started_at_source,
            "writer": writer or {"program": "miniview", "version": VERSION}}
-    for k, v in (("source", source), ("signals", signals), ("odometry", odometry), ("no_pose", no_pose), ("goal_run", goal_run)):
+    for k, v in (("source", source), ("signals", signals), ("odometry", odometry), ("no_pose", no_pose), ("goal_run", goal_run), ("parts", parts)):
         if v:
             rec[k] = v
     return rec
@@ -114,6 +115,8 @@ class Recorder:
         # A channel is written with its first message: a run without raw frames has no /depth/raw, and Lichtblick opens no
         # empty Image panel for it.
         self._ch, self._sid = {}, {}
+        self._sensor_ch = {}          # a sensor channel's topic -> (channel id, (name, encoding, data)): its schema is fixed by its first message
+        self._sensor_sid = {}         # (name, encoding, data) -> schema id
         self.sigs = wire.signal_set(run)
         if self.sigs:
             sid = self._w.register_schema("miniview.Signals", "protobuf", self.sigs.descriptor_set)
@@ -129,8 +132,26 @@ class Recorder:
             self._w.add_message(self.channel(topic), ns, data, pub)
 
     def _emit(self, t: float, kind: str, p: dict) -> None:
-        self._write(wire.to_messages(t, kind, p, self.base_ns, self.sigs))
-        self._fh.flush()                      # once per record: a tick or a map is on disk whole or not at all
+        if kind == "sensor":
+            self._sensor(t, p)
+        else:
+            self._write(wire.to_messages(t, kind, p, self.base_ns, self.sigs))
+        self._fh.flush()
+
+    def _sensor(self, t: float, p: dict) -> None:
+        """A sensor's message, as given: its channel registers the schema the part carries (a part's own descriptor, not `schemas.schema_for`),
+        and the bytes are written unchanged, so the device's clock stays in the message's own fields and only the log time is the run's."""
+        name, enc, data, meta = wire.sensor_schema(p)     # before anything is registered: a refused message leaves no channel behind
+        (topic, ns, pub, payload), = wire.to_messages(t, "sensor", p, self.base_ns)
+        known = self._sensor_ch.get(topic)
+        if known is not None and known[1] != (name, enc, data):
+            raise ValueError(f"{topic} carries another schema than the one its channel was registered with")
+        if known is None:
+            sid = self._sensor_sid.get((name, enc, data))
+            if sid is None:
+                sid = self._sensor_sid[(name, enc, data)] = self._w.register_schema(name, enc, data)
+            self._sensor_ch[topic] = (self._w.register_channel(topic, "protobuf", sid, meta), (name, enc, data))
+        self._w.add_message(self._sensor_ch[topic][0], ns, payload, pub)                      # once per record: a tick or a map is on disk whole or not at all
 
     # The tick protocol (ADR-0007), for a writer that has the parts of a tick one by one: begin_tick writes /belief/pose,
     # then at most one each of tick_truth, tick_depth, tick_command, tick_tilt, in that order, then end_tick writes
@@ -341,6 +362,8 @@ class Follower:
         self.asm = wire.Assembler(keep_raw)
         self.offset = 0
         self.topics = {}
+        self.schemas = {}         # schema id -> the file's Schema, for a sensor channel's copy
+        self.channels = {}        # channel id -> {"schema": {name, encoding, data}, "metadata"}, for the sensor channels only
         self.taken = 0            # messages read from the live file
         self.done = False         # run.mcap was read: the run is complete
         self.partials = 0
@@ -355,7 +378,7 @@ class Follower:
 
     def _start_over(self) -> None:
         self.asm = wire.Assembler(self.keep_raw)
-        self.offset, self.topics, self.taken, self.partials = 0, {}, 0, 0
+        self.offset, self.topics, self.schemas, self.channels, self.taken, self.partials = 0, {}, {}, {}, 0, 0
         self.generation += 1
         self.rewrites += 1
 
@@ -422,18 +445,23 @@ class Follower:
                 return
 
     def _iter_take(self, recs, skip: int, fresh: bool = False):
-        topics = {} if fresh else self.topics
+        topics, schemas, channels = ({}, {}, {}) if fresh else (self.topics, self.schemas, self.channels)
         seen = 0
         try:
             for rec in recs:
-                if isinstance(rec, Channel):
+                if isinstance(rec, Schema):
+                    schemas[rec.id] = rec
+                elif isinstance(rec, Channel):
                     topics[rec.id] = rec.topic
+                    if sensors.channel(rec.topic) is not None and rec.schema_id in schemas:
+                        s = schemas[rec.schema_id]
+                        channels[rec.id] = {"schema": {"name": s.name, "encoding": s.encoding, "data": s.data}, "metadata": dict(rec.metadata)}
                 elif isinstance(rec, Message):
                     seen += 1
                     if seen <= skip:
                         continue
                     try:
-                        yield from self.asm.feed(topics[rec.channel_id], rec.log_time, rec.data)
+                        yield from self.asm.feed(topics[rec.channel_id], rec.log_time, rec.data, channels.get(rec.channel_id))
                     except Exception as e:      # one message that is not what its channel says costs that record only
                         self.asm.pending = None
                         self.errors.append(f"{topics.get(rec.channel_id)} at {rec.log_time}: {type(e).__name__}: {e}")

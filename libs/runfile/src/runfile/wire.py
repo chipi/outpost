@@ -12,11 +12,11 @@ import struct
 
 from google.protobuf import json_format
 
-from runfile import schemas
+from runfile import schemas, sensors
 from runfile.navcontract import stop_before
 from runfile.signals import SignalSet
 
-KINDS = ("run", "epoch", "tick", "signals", "plan", "world", "event", "depth_frame", "range_frame", "objects", "sighting", "segment", "end")
+KINDS = ("run", "epoch", "tick", "signals", "plan", "world", "event", "depth_frame", "range_frame", "objects", "sighting", "segment", "end", "sensor")
 
 CHANNELS = {                          # topic -> schema
     "/miniview/run": "miniview.run",
@@ -271,7 +271,33 @@ def to_messages(t: float, kind: str, p: dict, base_ns: int, sigs: SignalSet | No
         return [m("/miniview/segment", p)]
     if kind == "end":
         return [m("/miniview/end", p)]
+    if kind == "sensor":
+        sensor_schema(p)
+        return [(p["topic"], ns, ns, p["data"])]
     raise ValueError(f"unknown record kind {kind!r}")
+
+
+def sensor_schema(p: dict) -> tuple:
+    """(schema name, schema encoding, schema data, channel metadata) of a `sensor` record, refusing what the per-sensor rule does not allow:
+    a topic that is not `/<sensor>/<stream>` of runfile.sensors, a schema that is not the stream's, bytes that are not bytes. A schema given by
+    name is stored as the run format stores it (`schemas.schema_for`); one given whole ({name, encoding, data}) is stored as the part carried it."""
+    sc = sensors.channel(p.get("topic"))
+    if sc is None:
+        raise ValueError(f"{p.get('topic')!r} is not a sensor channel (/<sensor>/<stream>, the stream one of {', '.join(sensors.STREAMS)})")
+    if not isinstance(p.get("data"), (bytes, bytearray)):
+        raise ValueError(f"{p['topic']}: the message is not bytes")
+    s = p.get("schema")
+    name = s.get("name") if isinstance(s, dict) else s
+    if name != sc.schema:
+        raise ValueError(f"{p['topic']} carries {sc.schema}, not {name!r}")
+    if isinstance(s, dict) and s.get("data") is not None:
+        enc, data = s.get("encoding") or "protobuf", s["data"]
+    else:
+        enc, data = schemas.schema_for(name)
+    meta = p.get("metadata") or {}
+    if not all(isinstance(k, str) and isinstance(v, str) for k, v in meta.items()):
+        raise ValueError(f"{p['topic']}: the channel's metadata is not text to text")
+    return name, enc, bytes(data), dict(meta)
 
 
 # The tick protocol (ADR-0007, extended by ADR-0013): a tick is /belief/pose first, then at most one each of /truth/pose,
@@ -334,8 +360,26 @@ class Assembler:
     def _t(self, ns: int) -> float:
         return round((ns - self.base_ns) / 1e9, 6)
 
-    def feed(self, topic: str, ns: int, data: bytes) -> list:
-        """The records this message completes (usually none or one). ValueError for what is not ours."""
+    def _sensor(self, topic: str, ns: int, data: bytes, sc: sensors.SensorChannel, channel: dict | None) -> list:
+        """A sensor's message: a record of its own, passed through (the bytes are the reader's, decoded by whoever draws them). It is never a
+        part of a tick: one that arrives while a tick is open drops that tick, as any other topic outside the tick's does. Without keep_raw the
+        record is the message's identity and size, so the pages' view never holds a frame."""
+        if self.base_ns is None:
+            raise ValueError("a message before the run record")
+        t = self._t(ns)
+        if self.pending:
+            self._interrupt(topic, t)
+        if not self.keep_raw:
+            return [(t, "sensor", {"topic": topic, "ns": ns, "bytes": len(data)})]
+        ch = channel or {}
+        return [(t, "sensor", {"topic": topic, "schema": ch.get("schema") or {"name": sc.schema}, "metadata": dict(ch.get("metadata") or {}),
+                               "ns": ns, "bytes": len(data), "data": bytes(data)})]
+
+    def feed(self, topic: str, ns: int, data: bytes, channel: dict | None = None) -> list:
+        """The records this message completes (usually none or one). ValueError for what is not ours. `channel` is what the file says of the
+        message's channel ({"schema": {name, encoding, data}, "metadata"}), which a sensor message's copy carries."""
+        if (sc := sensors.channel(topic)) is not None:
+            return self._sensor(topic, ns, data, sc, channel)
         if self.sigs is not None and topic == self.sigs.topic:
             o = self.sigs.decode(data)
         else:

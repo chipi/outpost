@@ -123,6 +123,54 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   robot's eye (RFC-0013: where the sensor was), `derived` and `t_src` are for a replay (a reader with
   `keep_raw`), not for the pages.
 
+  **A sensor's channels** (ADR-0042 decisions 8 and 9; VIEWER-PLATFORM-PLAN step 1; an addition, no
+  version change, ADR-0034 decision 3). A topic `/<sensor>/<stream>` with `<stream>` in the table
+  below is a sensor channel (`runfile.sensors`). `<sensor>` is one path segment (lower case letters,
+  digits and hyphens, as `libs/sensor` names it), and never `belief`, `truth`, `depth`, `map`, `tf`
+  or `miniview`, so a sensor cannot shadow `/depth/raw`. Every sensor channel is protobuf with the
+  schema's `FileDescriptorSet`; a message is written **as the reader made it**: the bytes are
+  unchanged, its own `timestamp` is the device's clock (the log time is the run's start plus `t`),
+  and the channel's metadata is kept (a detections channel names its model by `model.sha256`). A
+  topic that is neither in `wire.CHANNELS` nor a sensor channel is still an error.
+
+  | Stream | Schema | Holds |
+  | --- | --- | --- |
+  | `depth` | `foxglove.RawImage` | `16UC1`, millimetres, 0 is no reading |
+  | `color` | `foxglove.CompressedImage` | the colour image (JPEG) |
+  | `video` | `foxglove.CompressedVideo` | the OAK's on-device H.264, passed through |
+  | `infra1`, `infra2` | `foxglove.RawImage` | the infrared images |
+  | `calibration` | `foxglove.CameraCalibration` | one message for each image stream |
+  | `points` | `foxglove.PointCloud` | the sensor's own points, in the sensor's frame |
+  | `detections` | `foxglove.ImageAnnotations` | the model's boxes, in the colour image's pixels |
+  | `scan` | `foxglove.LaserScan` | a 2-D scan |
+  | `stats` | `outpost.SensorStats` | protobuf, `runfile.sensorstats`: `libs/sensor`'s table, `.proto` and descriptor set, byte for byte (a test loads that file and compares) |
+
+  **The `sensor` record** is one message of a sensor channel, passed through and never assembled
+  into a tick: `(t, "sensor", p)`. To write one, `add(t, "sensor", {topic, schema, data,
+  metadata?})`: `schema` the schema's name (stored as the run format stores it) or `{name,
+  encoding, data}` (stored as the part carried it), `data` the message's bytes. The topic, the
+  stream's schema and the bytes are checked, a topic keeps the schema it first had, and the message
+  is written at `started_at_ns + t`. The reader's view (no `keep_raw`) is `{topic, ns, bytes}`:
+  the message's log time and size, so a frame is never held in the server's memory (`Store` keeps
+  no payload; the Observatory finds a frame by seeking in the file). A copy's view (`keep_raw`, the
+  runner's `TruthCopy`) is `{topic, schema: {name, encoding, data}, metadata, ns, bytes, data}`.
+  A sensor message arriving inside a tick drops that tick, as any topic outside it does.
+  `validate` has the kind: a topic outside the rule, a schema that is not the stream's, `ns` or
+  `bytes` that are not non-negative integers, `data` that is not `bytes` long, are rejects.
+
+  **The run record's `parts`** (optional): the source programs the run merged, each
+  `{program, version, host?, device?, link?, calibration_sha256?, settings_sha256?, rate_hz?}`
+  (`new_run(..., parts=[...])`; `validate` checks it; `miniview.run` is unchanged, so a run
+  without `parts` is written byte for byte as before). The reader records `outpost.recording`
+  metadata today (`libs/sensor/CONTRACT.md`); deriving `parts` from it is the integration's.
+
+  **The duck's old depth channels** are not rewritten (ADR-0034 decision 4); a viewer reads them
+  through `runfile.sensors.OLD_CHANNELS`: `/depth/raw` is the duck's sensor `tof`, stream `depth`
+  (frame `tof`, 8 x 8, `16UC1`); `/depth/status` and `/miniview/depth_frame` are that frame's
+  sidecars; and **`/depth` is the navigator's derived points in frame `map`, not a sensor's
+  points**: a viewer must not draw it as the device's. The duck's channels move to per-sensor
+  names when it gets a reader (decision 8).
+
   **The runner's own events** (a challenge run, `outpost_runner.challenge`; no format change:
   events, as the navigator's):
   - `anomaly` with `raw.source` `harness`, `module` `runner`, `detector` and `anomaly`

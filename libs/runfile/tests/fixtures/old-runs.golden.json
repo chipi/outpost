@@ -1,0 +1,104 @@
+{
+ "explore9 (imported here)": {
+  "built": "e21ab92ea6bff4b3f976cd550026e8ad4abac53d5f76d2906e56a6a003784974",
+  "file": {
+   "channels": 6,
+   "messages": 3,
+   "schemas": 6,
+   "sha256": "3f4ebe39c19df1231b2319dbf16b3e5d03e0c6105e2326472269daf07e4cd062"
+  },
+  "records": {
+   "records": 3,
+   "sha256": "5facb55930785f1bf597c88a0331d952fc67ae1acb23a549f4dc3284defbc9c9"
+  },
+  "records_keep_raw": {
+   "records": 3,
+   "sha256": "5facb55930785f1bf597c88a0331d952fc67ae1acb23a549f4dc3284defbc9c9"
+  }
+ },
+ "nxt/run-20261114-145402": {
+  "built": "f4f37ab93876b6c3e2d4b4f6f731079e481d4ae8b351dc294942540f869fd40d",
+  "file": {
+   "channels": 4,
+   "messages": 19,
+   "schemas": 4,
+   "sha256": "7dc762231db39549e601e224ecbba3cc5672c465de7451fb5d16ee6cb0f29e7d"
+  },
+  "records": {
+   "records": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "records_keep_raw": {
+   "records": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  }
+ },
+ "realruns/duck/ch24-s2/run-20261202-150710": {
+  "built": "525b65fef20cd18efe2ebfdb0a8c89dc9d770ccbd87daede8e6661f939e5b69b",
+  "file": {
+   "channels": 26,
+   "messages": 4009,
+   "schemas": 24,
+   "sha256": "3fc55ef3c509ef3be87114c0889cbc512715a6cab7645bb6baec0c169c9f623d"
+  },
+  "records": {
+   "records": 625,
+   "sha256": "08a3ff4a2f786d1e77e505e92af6ed1104c5a87460c920c966eeacb1507ef07c"
+  },
+  "records_keep_raw": {
+   "records": 666,
+   "sha256": "1d45a63f3374af048ebf2465541e88f47bc435e22ff88ff79e86b166a2b9579c"
+  }
+ },
+ "realruns/duck/ch3-s2/run-20261202-162935": {
+  "built": "18c30324bfc9441d21d5a87d8475546385a61bc20ad13a782a8679765cce2f38",
+  "file": {
+   "channels": 26,
+   "messages": 3287,
+   "schemas": 24,
+   "sha256": "00715eba7e8ae41ddaccd92bceacc339f00004b9e12fd2ec8e126dfb90123ca6"
+  },
+  "records": {
+   "records": 502,
+   "sha256": "62481c82eb0907bc14d83741fdc19e78e4f38915f56a0a509e80c578a1391d5c"
+  },
+  "records_keep_raw": {
+   "records": 523,
+   "sha256": "70ef1df366a257f08a15916eae99908216cf8d911886f95f39050e6eb0b56dca"
+  }
+ },
+ "realruns/duck/ch31-s304-probe-4d212a/run-20261204-172459": {
+  "built": "1322c8361a46884fb368e75d926c5401057797035bb60f8f46a5cb66708019f9",
+  "file": {
+   "channels": 26,
+   "messages": 761,
+   "schemas": 24,
+   "sha256": "0c3454d1ebcb8e98b0dd1d3d8f9a9c51af7c85a28a1564af20e9be337a2e2eaf"
+  },
+  "records": {
+   "records": 123,
+   "sha256": "50568d102ac42d9d8d52f3f5f28d45223d2621eb17a1a127605f5f44faf755ed"
+  },
+  "records_keep_raw": {
+   "records": 131,
+   "sha256": "7458b9f7cf81f12d1165182f969f659e357c141be326de4eb74fcf7100df2879"
+  }
+ },
+ "synthetic, every old kind (written here)": {
+  "built": "2d5b786f7630df1364368e000aff331476bf86d0ba02cbda2bd1755421fab7a0",
+  "file": {
+   "channels": 42,
+   "messages": 24,
+   "schemas": 38,
+   "sha256": "95314f6adf7594b8b924e306b7b5dddf207acd6f2bb9ef1d668349603b35943a"
+  },
+  "records": {
+   "records": 15,
+   "sha256": "c6ebbc1a0ea5a57984f6a732845873c1b3998ee8b41748a2d03479446f01f8d9"
+  },
+  "records_keep_raw": {
+   "records": 15,
+   "sha256": "d05d03315c8567d05fba290b3eb0f3cd83478f42d2a2b1ad710ec6c13fafd0bb"
+  }
+ }
+}

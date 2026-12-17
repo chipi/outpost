@@ -89,7 +89,7 @@ class RunData:
         if kind == "run":
             r.update({k: p[k] for k in ("key", "uuid", "scene", "kind", "robot", "started_at_ns", "started_at_source",
                                         "writer", "source", "signals", "odometry", "no_pose", "goal_run", "evaluator_scene", "evaluator_layout", "evaluator_profile",
-                                        "evaluator_truth", "simulator") if k in p})
+                                        "evaluator_truth", "simulator", "parts") if k in p})
             r["id"] = p["key"].rsplit("/", 1)[-1]
             for d in p.get("signals") or ():
                 self.sig_kinds[d["name"]] = d["kind"]
@@ -155,6 +155,8 @@ class RunData:
             if isinstance(p.get("truth_copy"), dict):
                 r["truth_copy"] = p["truth_copy"]          # the truth copy's integrity, which the runner's copy writes (ADR-0033)
         self.seq += 1
+        if kind == "sensor":                       # a frame's bytes are never held in the server's memory (step 5b finds one by seeking in the file)
+            p = {k: p[k] for k in ("topic", "ns", "bytes")}
         self.log.append((self.seq, t, kind, p))
         self.mem += _cost(kind, p)
 

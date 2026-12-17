@@ -1,12 +1,17 @@
 """The schemas of a format 2 run (ADR-0007): Foxglove's protobuf schemas (the foxglove-schemas-protobuf package) for the
-standard shapes, our own `miniview.*` JSON schemas for the rest. Foxglove's published JSON schemas stay copied in schemas/
+standard shapes, our own `miniview.*` JSON schemas for the rest, and `outpost.SensorStats` (protobuf, runfile.sensorstats) for a
+sensor's stats. The run record's `parts` (a run's merged sources) is not in `miniview.run`: that schema stays as it was, so a run written
+without them is written byte for byte as before (tests/test_old_runs_identical.py); `validate` checks them. Foxglove's published JSON schemas stay copied in schemas/
 (MIT, github.com/foxglove/schemas) as the reference the tests check the protobuf messages against."""
 
 import json
 from pathlib import Path
 
+from runfile import sensorstats
+
 HERE = Path(__file__).resolve().parent / "schemas"
-FOXGLOVE = ("PoseInFrame", "FrameTransform", "Grid", "PointCloud", "RawImage")
+FOXGLOVE = ("PoseInFrame", "FrameTransform", "Grid", "PointCloud", "RawImage",
+            "CompressedImage", "CompressedVideo", "CameraCalibration", "ImageAnnotations", "LaserScan")      # the last five: a sensor's channels (runfile.sensors)
 
 
 def _obj(required: list, **props) -> dict:
@@ -100,6 +105,8 @@ def schema_for(name: str) -> tuple:
     ns, _, short = name.partition(".")
     if ns == "foxglove":
         return "protobuf", descriptor_set(short)
+    if name == "outpost.SensorStats":
+        return "protobuf", sensorstats.descriptor_set()
     return "jsonschema", json.dumps(dict(MINIVIEW[short], title=name), separators=(",", ":")).encode()
 
 
