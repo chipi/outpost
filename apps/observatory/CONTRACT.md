@@ -499,8 +499,9 @@ here goes through `Store`: the run's loaded records are not touched.
   channel by log time, then by file order, from 0; every answer carries its number in `X-Index`.
   By default the answer is the **first** message (lowest index) of the latest log time at or before
   `t`; with `after=1` the first message with a log time greater than `t`; with `after_index=N` the
-  message at index N + 1 (N from -1; `t` is not needed and is ignored). A reader that wrote
-  several messages at one log time (an image stream's calibration, once per tick) is read whole by
+  message at index N + 1 (N from 0; a `t` beside it is checked and ignored, and without one it
+  still works). A reader that wrote several messages at one log time (an image stream's
+  calibration, once per tick) is read whole by
   taking the first and stepping `after_index` while `X-Log-Time-Ns` is unchanged. `after` and
   `after_index` together are a 400. The device's own clock is in the message's bytes and is never
   the log time. Paths are validated as every run route's are. A broken run is a 409.

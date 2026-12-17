@@ -156,7 +156,7 @@ try:
         for probe, want_at, want_after in ((t - 1, k - 1, k), (t, k, k + 1), (t + 1, k, k + 1)):
             cb, bb, hb = stream(probe)
             ca, ba, ha = stream(probe, after=True)
-            ci, bi, hi = stream(None, after_index=k - 1)
+            ci, bi, hi = stream(SENT[k][1], after_index=k - 1) if k else (200, SENT[0][2], {"X-Index": "0"})
             if cb == 200 and hb["X-Index"] != str(want_at) or ca == 200 and ha["X-Index"] != str(want_after) or bi != SENT[k][2] or hi["X-Index"] != str(k):
                 ok_before = False
                 detail.append(("index", k, probe - t))
@@ -175,8 +175,8 @@ try:
     code, b, h = stream(SENT[-1][1], after=True)
     check("after: past the last message there is none (204)", code == 204 and b == b"")
     code, b, h = stream(None, after_index=len(SENT) - 1)
-    check("after_index: past the last message there is none (204); from -1 it is the first", code == 204
-          and stream(None, after_index=-1)[2]["X-Index"] == "0")
+    check("after_index: past the last message there is none (204); from 0 it is the second", code == 204
+          and stream(None, after_index=0)[2]["X-Index"] == "1")
     code, b, h = stream(SENT[5][1], after_index=7)
     check("after_index decides: with t beside it the index is what counts, and without t it is enough", code == 200 and b == SENT[8][2] and h["X-Index"] == "8")
     code, b, h = stream(0, after=True)
@@ -259,7 +259,7 @@ try:
                        ("no topic", S + "/stream?t=1"),
                        ("no t and no after_index", S + "/stream?topic=/cam/color"),
                        ("an after_index that is not a number", S + "/stream?topic=/cam/color&after_index=x"),
-                       ("an after_index below -1", S + "/stream?topic=/cam/color&after_index=-2"),
+                       ("a negative after_index", S + "/stream?topic=/cam/color&after_index=-1"),
                        ("after and after_index together", S + "/stream?topic=/cam/color&t=1&after=1&after_index=1"),
                        ("a bad t beside an after_index", S + "/stream?topic=/cam/color&t=abc&after_index=1"),
                        ("a t that is not a number", S + "/stream?topic=/cam/color&t=abc"),

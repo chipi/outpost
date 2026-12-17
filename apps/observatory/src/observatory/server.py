@@ -745,8 +745,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(400, f"t: {t!r} is not a log time in whole nanoseconds")
             if after not in ("0", "1"):
                 raise HttpError(400, f"after: {after!r} is not 0 or 1")
-            if after_index is not None and not re.fullmatch(r"-1|[0-9]{1,15}", after_index):
-                raise HttpError(400, f"after_index: {after_index!r} is not a message index (a whole number, -1 for the first message)")
+            if after_index is not None and not re.fullmatch(r"[0-9]{1,15}", after_index):
+                raise HttpError(400, f"after_index: {after_index!r} is not a message index (a whole number from 0)")
             if after_index is not None and after == "1":
                 raise HttpError(400, "after and after_index are two ways to say the same thing: give one")
             m = self.seeker.find(ld.dir, topic, None if t is None else int(t), after == "1", None if after_index is None else int(after_index))
