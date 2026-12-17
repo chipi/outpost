@@ -56,12 +56,13 @@ no pull request (the operator, 2026-12-16).
    `--state` is the reader's state folder.
 
    ```sh
-   mkdir -p ~/workshop-state
+   mkdir -p ~/workshop-state/recordings
    uv run outpost-sensor serve --device oak --name oak1 --ws-port 8765 --control-port 8766 --recordings-port 8767 \
-     --start depth,color --state ~/workshop-state --recordings /Volumes/Sensors/recordings
+     --start depth,color --state ~/workshop-state --recordings ~/workshop-state/recordings
    ```
 
-   (Replace `/Volumes/Sensors/recordings` with your external disk's folder. `serve` prints
+   (Recordings go to a work folder on the internal disk for testing, as you said; an external
+   disk's folder replaces it later. `serve` prints
    `recordings: http://127.0.0.1:8767/`, the reader's own recordings server, and `recordings folder:
    <folder>` last.) Then, in a second terminal, our own viewer page:
 
@@ -78,7 +79,7 @@ no pull request (the operator, 2026-12-16).
 
    ```sh
    mkdir -p ~/workshop-state && cp ~/robotics-lab/apps/workshop/tests/fixtures/units.json ~/workshop-state/units.json
-   echo '{"readers": {"oak1": {"control": 8766, "ws": 8765, "recordings": 8767}}, "recordings": "/Volumes/Sensors/recordings"}' > ~/workshop-state/installation.json
+   echo "{\"readers\": {\"oak1\": {\"control\": 8766, \"ws\": 8765, \"recordings\": 8767}}, \"recordings\": \"$HOME/workshop-state/recordings\"}" > ~/workshop-state/installation.json
    cd ~/robotics-lab/apps/workshop && uv sync --frozen
    uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --installation ~/workshop-state/installation.json
    ```
@@ -168,8 +169,9 @@ no pull request (the operator, 2026-12-16).
   new dependency, approved with this choice).
 - **The recordings folders: proposed, not set.** The X3 has no external disk now (one 1.9 TB
   internal disk, 375 GB free): `/srv/robotics-lab/recordings` until one is plugged in. The Mac
-  had none mounted on 2026-12-17 (read by the prod session): the default state folder until one
-  is, then `/Volumes/<disk>/outpost/recordings`.
+  had none mounted on 2026-12-17 (read by the prod session); for testing, a work folder on its
+  internal disk will do (the operator, through the prod session, 2026-12-17):
+  `~/workshop-state/recordings`, in the commands above. Then `/Volumes/<disk>/outpost/recordings`.
 - **The mockup's Viewer board: update it** to what is built (the operator's go).
 - **C6, the comparison's tolerances: kept for now, marked as chosen, not measured.** The numbers in
   `libs/sensor/src/outpost_sensor/compare.py` (1 Hz, 0.5 %, 0.1 mm, ...) stay as they are, and
