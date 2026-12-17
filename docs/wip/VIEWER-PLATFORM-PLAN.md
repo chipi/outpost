@@ -89,12 +89,11 @@ path is relative (`1af8548b`). Section 12's questions stay the operator's.
 ## 2. Names before and after B2
 
 B2 renames commands, targets and variables ([MACRO-PLAN](MACRO-PLAN.md), "Phase B2"). Its plan is
-`docs/wip/B2-PLAN.md` on the local branch `b2-commands` (commit `0beeedab`; there is no
-`origin/b2-commands`, and the plan is not on `main`). B2 has not landed. This plan writes the name
-that exists today, then the B2 name from that plan in parentheses where a step uses it. Whoever
-builds a step after B2 uses the right column.
+`docs/wip/B2-PLAN.md`, on `main`. B2 landed as `921c4c43`. This plan was written before it and
+writes the name that existed then, then the B2 name from that plan in parentheses where a step
+uses it. Whoever builds a step now uses the right column.
 
-| Today | After B2 (from the B2 plan, not landed) |
+| Today | After B2 (landed, 921c4c43) |
 | --- | --- |
 | `lab-nav-server`, `lab-challenge` | `outpost-runner referee`, `outpost-runner challenge` |
 | `lego-connect` | `outpost-connect --robot R` |

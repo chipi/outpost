@@ -21,8 +21,8 @@ required, `0` asks the system for a free one, and the chosen port is printed (`s
 
 ## Started by a host service (VIEWER-PLATFORM-PLAN step 3)
 
-**Written 2026-12-17 for step 3; not built: `--address-file` below does not exist yet (the reader's
-side, Computer vision's), and no host service starts a reader (step 3, the robotics lab's).** It
+**Written 2026-12-17 for step 3. Built: the reader's side, `--address-file` (7095b4e4). Not built:
+no host service starts a reader yet (step 3, the robotics lab's).** It
 follows how the host service already starts `outpost-connect` (`outpost_host/mujoco.py`): the
 service runs a program with every value on its command line, writes the pid file itself, judges
 readiness by asking the program's own socket, and stops it by its pid file.
@@ -32,20 +32,33 @@ readiness by asking the program's own socket, and stops it by its pid file.
   --address-file PATH [--start a,b]`. Every value comes from the caller; the reader reads no host
   file, installation or profile. `--name` follows the reader-name rule above `serve --help`
   prints. The command line names `outpost-sensor`, which is what a pid check matches.
-- **The pid file** is the service's to write, beside its other programs' (`<entry state>/
-  outpost-sensor-<name>.pid` is a suggestion for step 3); the reader writes none.
+- **The pid file and the log** are the service's to write, as `start_daemon` does for its other
+  programs: `<entry state>/outpost-sensor-<name>.pid` and `<entry state>/outpost-sensor-<name>.log`.
+  The reader writes neither.
+- **Loopback only.** The three servers bind `127.0.0.1` and there is no flag to widen it, until
+  ADR-0042's open question on the browser's address and TLS is decided (VIEWER-PLATFORM-PLAN
+  section 12).
+- **No lock.** The reader never takes `outpost-host lock`, and the service passes it no lock claim:
+  a real robot's reader takes none.
 - **The address file.** Once all three servers listen and the device is open, the reader writes
   `PATH` atomically (a temporary file in the same folder, then a rename) as JSON:
   `{"contract": 1, "name": N, "pid": <its pid>, "ws": "ws://127.0.0.1:P", "control":
   "127.0.0.1:P", "recordings": "http://127.0.0.1:P/", "device": {"maker", "model", "serial"}}`.
   It removes the file when it stops. Its presence is not readiness on its own: a reader killed
-  hard leaves it.
+  hard leaves it. **Bound:** the file appears within 30 s of the start, or the service treats the
+  start as failed. The 30 s is chosen, not measured: opening an OAK or a D435 has not been timed
+  (measure it on the first camera run).
 - **Readiness** is the control seam answering: `hello` gives contract 1, and `streams.list`
   answers (the device is open). With `--start`, readiness also waits for those streams in
   `streams.list`'s `active`. A service that sees the process exit before then reads its log and
-  stops; exit status 2 means a bad argument, a driver that is not installed, or no device.
+  stops; exit status 2 means a bad argument, a driver that is not installed, or no device. A
+  device that cannot be opened exits 1 before any server binds, with one line on stderr naming
+  why (`outpost-sensor: cannot start the reader: <error type>: <message>`).
 - **Stop** is SIGTERM to the pid the pid file names, once its command line is checked to name
-  `outpost-sensor`. The reader then reverts a controller's settings, ends a recording cleanly
+  `outpost-sensor`. With several readers `outpost-sensor serve` is not unique: the token the
+  service matches is the `--address-file` PATH, unique per entry, which the command line carries
+  verbatim (`--name` is on it too). The reader then reverts a controller's settings, ends a
+  recording cleanly
   (the file is closed and valid), closes its three servers and the device, removes the address
   file and exits 0. The service sends SIGKILL after its grace period; a reader killed so leaves
   a recording without its summary (readable to its last chunk) and its address file.
