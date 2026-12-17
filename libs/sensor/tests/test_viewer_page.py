@@ -500,6 +500,10 @@ def order_checks(browser, url, control):
     page.wait_for_selector('.vw-panel[data-topic="/cam/depth"] canvas', timeout=30000)
     order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map(s => s.dataset.topic)")
     check("depth comes before colour however the first messages arrive", order[:2] == ["/cam/depth", "/cam/color"], order)
+    # the first depth panel's range controls are near-0 and far-0 whichever panel came first: they were numbered by every panel made before, so a
+    # colour frame that came first made them -1 and a test filling #vw-far-0 timed out (CI run 50080592909, 2026-12-17)
+    ids = page.evaluate("[...document.querySelectorAll('.vw-panel[data-topic=\"/cam/depth\"] .vw-range input')].map((i) => i.id)")
+    check("the first depth panel's range controls are vw-near-0 and vw-far-0 even when colour arrived first", ids == ["vw-near-0", "vw-far-0"], ids)
     check("the reordered page has no console error or failed request", not problems, problems)
     ctx.close()
     seam.call("controller.release")
@@ -1031,11 +1035,14 @@ def run_live_checks(browser, stub, key, path):
     d0 = page.evaluate("window.viewer.player.duration")
     check("live run: opened with the end the first read gave, which is not the file's end, and the header says it is still being written",
           page.evaluate("window.viewer.player.live") is True and d0 < span - 500 and "still being written" in page.inner_text(".vw-device"), (d0, span))
-    page.evaluate("""() => { window.__samples = []; setInterval(() => { const p = window.viewer.player;
-        window.__samples.push({ d: p.duration, pos: p.position, live: p.live, playing: p.playing, link: document.querySelector('.vw-link').textContent, max: +document.querySelector('.vw-position').max }); }, 40); }""")
+    page.evaluate("""() => { window.__sample = () => { const p = window.viewer.player;
+        window.__samples.push({ d: p.duration, pos: p.position, live: p.live, playing: p.playing, link: document.querySelector('.vw-link').textContent, max: +document.querySelector('.vw-position').max }); };
+        window.__samples = []; setInterval(window.__sample, 40); }""")
     page.click('[data-action="play"]')
     o.link("ended", timeout=40000)
-    samples = page.evaluate("window.__samples")
+    # one more sample at 'ended': the last read's longer end and 'ended' can come within one frame, between two 40 ms samples, so the last sample
+    # could still hold the end before it (seen once: 2999.64 against the file's 3000.17 ms, with the stub's last answer right)
+    samples = page.evaluate("(() => { window.__sample(); return window.__samples; })()")
     c = o.settle()
     reads = [r for r in stub.log[mark:] if r["kind"] == "listing"]
     check("live run: /streams was read again: more than twice, with the end growing and the last answer 'live: false'",

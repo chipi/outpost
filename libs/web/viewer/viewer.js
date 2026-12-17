@@ -193,12 +193,15 @@ export function mount(root, { source, controls } = {}) {
     return sec;
   }
 
+  // the range controls are numbered among the depth panels only: counted over every panel, a colour frame that came first changed their ids
+  let depthPanels = 0;
   function depthPanelFor(topic) {
     const sec = panelShell(topic, `Depth ${topic}`, 'depth');
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Depth image from ${topic}` });
     const readout = el('output', { class: 'vw-readout', text: ' ' });
-    const near = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.near, id: idPrefix + 'near-' + panels.size });
-    const far = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.far, id: idPrefix + 'far-' + panels.size });
+    const n = depthPanels++;
+    const near = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.near, id: idPrefix + 'near-' + n });
+    const far = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.far, id: idPrefix + 'far-' + n });
     const nearOut = el('output', { text: `${range.near} mm` }), farOut = el('output', { text: `${range.far} mm` });
     const wrap = el('div', { class: 'vw-stage' }, canvas);
     const pair = el('div', { class: 'vw-pair' }, wrap);
