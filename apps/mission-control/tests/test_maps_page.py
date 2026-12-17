@@ -231,6 +231,42 @@ with sync_playwright() as p:
     check("the selector's map is shown and the Goal panel's choice (the run's map) stays on the live map", page.input_value("#g-map") == "live")
     page.unroute("**/api/v1/robots/fake-1/map-choices")
 
+    # --- two reads of the choices in flight: the newer answer is the page's, however late the older one arrives ------------------------------
+    def with_label(label):
+        return {**choices, "choices": [choices["choices"][0], {**choices["choices"][1], "label": label}]}
+
+    older, newer, sent, older_answered = with_label("OLDER answer"), with_label("NEWER answer"), [], []
+
+    def hold_the_first(route):
+        sent.append(route.request.url)
+        if len(sent) == 1:
+            page.wait_for_timeout(1500)
+            route.fulfill(json=older)
+            older_answered.append(1)
+        else:
+            route.fulfill(json=newer)
+
+    page.route("**/api/v1/robots/fake-1/map-choices", hold_the_first)
+    name = "[data-map-row='third'] input[aria-label='Map name']"
+    page.fill(name, "Third once")
+    page.press(name, "Enter")
+    end = time.time() + 8
+    while not sent and time.time() < end:
+        page.wait_for_timeout(30)
+    page.fill(name, "Third twice")
+    page.press(name, "Enter")
+    wait(page, "window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.some(c => c.label === 'NEWER answer')")
+    end = time.time() + 8
+    while not older_answered and time.time() < end:
+        page.wait_for_timeout(30)
+    page.evaluate("new Promise((r) => setTimeout(r, 0))")
+    offered = page.locator("#g-map option").all_inner_texts()
+    check("the older read answers last and the page still shows the newer answer's choices", bool(older_answered) and "NEWER answer" in offered and "OLDER answer" not in offered, (len(sent), offered))
+    page.unroute("**/api/v1/robots/fake-1/map-choices")
+    page.fill(name, "third")
+    page.press(name, "Enter")
+    wait(page, "window.__mc.maps.state().maps.some(m => m.name === 'third')")
+
     # --- an ad hoc site: a map and a name, the robot put there --------------------------------------------------------------------------------
     yaml4, pgm4 = make_pair("plan-b")
     page.check("#mi-new")

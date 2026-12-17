@@ -1145,8 +1145,9 @@ function startBody() {
 // still sent, unless it is the robot's own live map, which is what a run that names no map has always planned on.
 // A robot with no live map of its own has none to draw: the map shows what it was offered (the simulator's scene, a stored map of its site), the Goal panel's
 // Map choice when that names one, and says which, or why there is none. A robot with a live map shows that one (selectRobot, the `map` event).
+let givenMapSeq = 0, mapChoicesSeq = 0;
 async function loadGivenMap() {
-  const id = S.robot, r = robot();
+  const id = S.robot, r = robot(), seq = ++givenMapSeq;
   if (!r || (r.capabilities && r.capabilities.map)) { setKids($("mapnote")); return; }
   const pick = S.mapChoices && S.mapChoices.choices.find((x) => x.key === $("g-map").value && x.mode !== "live");
   let map = null, note;
@@ -1154,7 +1155,7 @@ async function loadGivenMap() {
     const j = await api("GET", `/robots/${id}/given-map` + (pick ? "?choice=" + encodeURIComponent(pick.key) : ""));
     map = j.map; note = map ? "Map shown: " + map.choice.label : "No map shown: " + j.why;
   } catch (e) { note = "No map shown: " + e.message; }
-  if (S.robot !== id) return;
+  if (S.robot !== id || seq !== givenMapSeq) return;
   S.map = map;
   setKids($("mapnote"), note);
   requestDraw();
@@ -1162,10 +1163,10 @@ async function loadGivenMap() {
 $("g-map").addEventListener("change", guard(async () => { Maps.followChoice($("g-map").value); await loadGivenMap(); }));
 
 async function loadMapChoices() {
-  const id = S.robot, r = robot();
+  const id = S.robot, r = robot(), seq = ++mapChoicesSeq;
   let c = null;
   if (r && r.capabilities.navigator) { try { c = await api("GET", `/robots/${id}/map-choices`); } catch (e) { c = null; } }
-  if (S.robot !== id) return;
+  if (S.robot !== id || seq !== mapChoicesSeq) return;     // a newer read is out or answered: only the latest answer paints
   S.mapChoices = c; paintMapChoices();
   await loadGivenMap();
 }
