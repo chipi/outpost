@@ -84,7 +84,9 @@ have two writers.
 > own recording, as a file of its own, in wall-clock time, and never into the payload's folder nor
 > into the official run. The runner follows each part and writes the official run: it copies the
 > payload's records, puts the nearest truth sample into each of the payload's ticks, adds its own
-> evaluated events, and merges the reader's records by log time. Truth is added to the payload's
+> evaluated events, and writes the reader's records between the payload's ticks, each placed by
+> the payload's clock (the source's `started_at_ns + t` plus its offset), never by the record's own
+> log time. Truth is added to the payload's
 > ticks only: a reader's record carries none, and a reader's file with a channel that is not a
 > sensor's (a pose, a tick, a truth channel) is refused, never skipped.
 
