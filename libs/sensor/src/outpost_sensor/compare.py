@@ -2,7 +2,11 @@
 reading a controller held and answers the difference and the verdict, so a page only draws them (ADR-0005: nothing is recomputed in a page).
 
 `NUMBERS` is the one table of what is compared and how much change is too small to call: a reading moves a little by itself, and a verdict for that would be
-noise. It is the table in libs/sensor/CONTRACT.md ("Comparing a held reading")."""
+noise. It is the table in libs/sensor/CONTRACT.md ("Comparing a held reading").
+
+Every `tol` below is CHOSEN, NOT MEASURED (the operator kept them for now, 2026-12-17: WORKSHOP-REVIEW-FINDINGS C6). They are set from the first real
+camera run: record a still scene of about 60 s with nothing moving, measure how much each number varies on its own over that minute (the /stats channel
+of the recording holds the series), and set each tolerance from that spread. Until then a verdict of better, worse or unchanged is a guess at noise."""
 
 from dataclasses import dataclass
 

@@ -102,9 +102,17 @@ value is not the held one. A difference within the tolerance is `unchanged`; a n
 | `mean` | Depth in the region, mean | mm | 1 | neither | 0 | the region |
 | `spread` | Spread in the region | mm | 2 | lower | 0.1 | the region |
 
-The tolerances are chosen, not measured on a camera (`tests/test_compare.py` holds this table to the
-code). Two tabs of one Workshop share its one connection to the reader, so they share one region and
-one hold.
+**Every tolerance above is chosen, not measured** (kept for now by the operator, 2026-12-17). No
+camera has run: the numbers are a guess at how much a reading moves on its own. How they will be
+measured, on the first real camera run: record a still scene of about 60 s with nothing moving,
+work out how much each number varies by itself over that minute, and set each tolerance from that
+spread. The recording holds the series in its `/<name>/stats` channel (`outpost.SensorStats`: each
+stream's `rate_hz`, `drops` and `fill`, and, only when a region was set on a connection while it
+recorded, that region's `fill`, `mean_mm` and `std_mm`), so a recording made with a region set is
+enough. Reading the series out of a file needs a small script that is not written: the project has
+the stats' encoder (`statsproto.py`) and no decoder, and no command that prints them.
+`tests/test_compare.py` holds this table to the code. Two tabs of one Workshop share its one
+connection to the reader, so they share one region and one hold.
 
 ## The maker's own dump
 

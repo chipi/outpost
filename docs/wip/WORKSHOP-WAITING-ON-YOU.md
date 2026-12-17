@@ -110,6 +110,16 @@ no pull request (the operator, 2026-12-16).
      restart (a recording sees the restart: finding B9, open). Try each once; say which the camera
      refuses.
 
+   **Then the still scene** (C6), with the reader and the Workshop still running and the camera
+   pointed at a scene where nothing moves (a wall, the tripod fixed): on `OAK-1`'s page draw a region
+   on the depth image (the region's numbers are only recorded while one is set), press Record, leave
+   everything still for about 60 s, press Stop, and **send the recording file** (it is in the
+   `--recordings` folder). The comparison's tolerances (`outpost_sensor/compare.py`, 1 Hz, 0.5 %, 0.1
+   mm, ...) are chosen, not measured; the recording's `/oak1/stats` channel holds each number's
+   series over that minute, and each tolerance is set from how much its number varies on its own.
+   Reading those series out of the file needs a small script that is not written yet (the project
+   encodes the stats and has no decoder): it is written when the file arrives.
+
    A Foxglove-compatible viewer also works on `ws://localhost:8765`, but our server speaks only
    the subprotocol `foxglove.sdk.v1`, so a client offering only `foxglove.websocket.v1` is refused
    (not checked against Lichtblick).
@@ -146,6 +156,14 @@ no pull request (the operator, 2026-12-16).
   `libs/web/vendor/npm/` with its licence and sha256s, loaded through an import map. No decoder code
   of ours. The alternatives were a small converter of our own, wrapping the CommonJS file, or the
   protocol's JSON encoding (a third more bytes for images).
+
+## Decided by you, 2026-12-17 (recorded)
+
+- **C6, the comparison's tolerances: kept for now, marked as chosen, not measured.** The numbers in
+  `libs/sensor/src/outpost_sensor/compare.py` (1 Hz, 0.5 %, 0.1 mm, ...) stay as they are, and
+  `compare.py` and `libs/sensor/CONTRACT.md` say they are chosen. They are set from the first real
+  camera run: a still scene of about 60 s, how much each number varies on its own, each tolerance
+  from that (the step is in "Needs you at the laptop", item 1).
 
 ## Decided by you, 2026-12-16 (recorded)
 
