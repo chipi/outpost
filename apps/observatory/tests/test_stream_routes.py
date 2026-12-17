@@ -15,11 +15,11 @@ from mcap.reader import make_reader
 
 from helpers import T0_NS, Checks, catalog, make_run, run_record, serve, tick, get
 from observatory import seek
+from seek_fixtures import DEVICE_S, at_ns, calibration as cal, image, sensor, stats
 from runfile import keys, mcapio, schemas, sensors, sensorstats
 
 check = Checks("STREAM_ROUTES")
 RUN = "/api/v1/runs/duck/empty-floor/{}"
-DEVICE_S = 1_000.0                    # the device's clock: unrelated to the log time, as the recorded messages carry it
 
 
 def raw(base, path):
@@ -34,29 +34,6 @@ def raw(base, path):
 def brief(body):
     """A /streams answer without the schemas' bytes, for a check's detail."""
     return dict(body, streams=[{k: v for k, v in x.items() if k != "schema_data_b64"} for x in body["streams"]]) if isinstance(body, dict) and "streams" in body else body
-
-
-def image(i: int, rng: random.Random, size: int = 40_000) -> bytes:
-    msg = schemas.message_class("CompressedImage")()
-    msg.timestamp.seconds, msg.timestamp.nanos = int(DEVICE_S) + i, 123
-    msg.frame_id, msg.format, msg.data = "cam", "jpeg", rng.randbytes(size)      # random bytes do not compress: the chunks fill
-    return msg.SerializeToString()
-
-
-def stats(i: int) -> bytes:
-    msg = sensorstats.message_class()()
-    msg.sensor, msg.time_ns = "cam", 5_000 + i
-    s = msg.streams.add()
-    s.name, s.frames, s.drops, s.rate_hz, s.fill = "color", 30 + i, i, 29.9, 0.5
-    return msg.SerializeToString()
-
-
-def sensor(topic, schema, data, **kw):
-    return {"topic": topic, "schema": schema, "data": data, **kw}
-
-
-def at_ns(t):
-    return T0_NS + round(t * 1e9)
 
 
 rng = random.Random(7)
@@ -203,11 +180,6 @@ try:
     sk.chunk_budget = seek.Seeker(cat.cache_bytes).chunk_budget
 
     # ---- ties: the reader writes several messages at one log time (an image stream's calibration, once per tick) ---------------------------------
-    def cal(i):
-        m = schemas.message_class("CameraCalibration")()
-        m.frame_id, m.width, m.height = f"cam-{i}", 640, 400
-        return m.SerializeToString()
-
     tied = [cal(i) for i in range(4)]
     make_run(data, "duck/empty-floor/tie", [(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]}),
                                             (1.0, "sensor", sensor("/cam/calibration", "foxglove.CameraCalibration", tied[0])),
