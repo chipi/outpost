@@ -297,8 +297,14 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   (`f86b9cba`): `runfile.sensors` (the stream table, the reserved roots, the old channels) and
   `runfile.sensorstats` (a copy of the reader's `outpost.SensorStats`, held equal by a test). No
   run holds a sensor channel yet: the runner's merge is step 2.
-- **Decision 9, the rest.** The runner's merge, a goal run's kept frames, the run record's `parts`,
-  a recording as a run in the run store (V5b), the ADR-0022 amendment.
+- **Decision 9, the merge (step 2, `2a455706`).** The runner merges a reader's recording into the
+  official run: `TruthCopy.add_part` follows the reader's plain MCAP file (not a run folder) and
+  places each record by the payload's clock (`started_at_ns + t`), never by the record's log time;
+  the rate in the conditions is the `parts` entry's `rate_hz` only. The reader's side
+  (`9f271824`): a frame is on disk within 0.5 s while recording, and `record.start` answers with
+  the file and its metadata on disk. The ADR-0022 amendment is a Proposed section of ADR-0022, for
+  the operator. **Not built:** a goal run's kept frames, a recording as a run in the run store
+  (V5b).
 - **Decision 10, the rest.** A recorded source from a run key and a playhead through the
   Observatory's API, and "renders headless for bench reports (ADR-0003)": the page tests draw the
   component in headless Chromium, but nothing renders it for a bench report.
