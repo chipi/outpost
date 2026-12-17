@@ -1,7 +1,14 @@
 """The vocabulary, the Setting type, and the declarations of the three drivers (RFC-0046 section 3.4a)."""
 
+import copy
+import json
+import os
+import re
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from outpost_sensor import vocabulary as v
@@ -266,3 +273,129 @@ class TestRealDriversDeclare(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FILE = Path(v.__file__).with_name("vocabulary.json")
+SCHEMA = Path(v.__file__).with_name("vocabulary.schema.json")
+TYPE_CHECK = {"object": dict, "array": list, "string": str}
+
+
+def schema_errors(value, schema, root, path="$") -> list[str]:
+    """What is wrong with `value` against `schema`, for the subset of JSON Schema 2020-12 that vocabulary.schema.json uses (type, const, enum, required, properties,
+    additionalProperties, items, minItems, minProperties, uniqueItems, minLength, pattern, allOf, if/then/else, not, $ref into $defs). There is no jsonschema package in
+    this project and none is added: this walks the file's own schema, so a keyword it does not know is itself an error and the schema cannot grow past the check."""
+    known = {"$schema", "$id", "title", "description", "type", "const", "enum", "required", "properties", "additionalProperties", "items", "minItems", "minProperties",
+             "uniqueItems", "minLength", "pattern", "allOf", "if", "then", "else", "not", "$ref", "$defs"}
+    if set(schema) - known:
+        return [f"{path}: the check does not know the keyword(s) {sorted(set(schema) - known)}"]
+    if "$ref" in schema:
+        target = root
+        for part in schema["$ref"].removeprefix("#/").split("/"):
+            target = target[part]
+        return schema_errors(value, target, root, path)
+    out = []
+    if "type" in schema and not isinstance(value, TYPE_CHECK[schema["type"]]):
+        return [f"{path}: not a {schema['type']}"]
+    if "const" in schema and value != schema["const"]:
+        out.append(f"{path}: not {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        out.append(f"{path}: {value!r} is not one of {schema['enum']}")
+    if isinstance(value, str):
+        if len(value) < schema.get("minLength", 0):
+            out.append(f"{path}: too short")
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            out.append(f"{path}: {value!r} does not match {schema['pattern']}")
+    if isinstance(value, dict):
+        out += [f"{path}: missing {k!r}" for k in schema.get("required", ()) if k not in value]
+        if len(value) < schema.get("minProperties", 0):
+            out.append(f"{path}: too few properties")
+        props = schema.get("properties", {})
+        extra = schema.get("additionalProperties", True)
+        for k, item in value.items():
+            if k in props:
+                out += schema_errors(item, props[k], root, f"{path}.{k}")
+            elif extra is False:
+                out.append(f"{path}: unexpected {k!r}")
+            elif isinstance(extra, dict):
+                out += schema_errors(item, extra, root, f"{path}.{k}")
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            out.append(f"{path}: too few items")
+        if schema.get("uniqueItems") and len({json.dumps(i, sort_keys=True) for i in value}) != len(value):
+            out.append(f"{path}: items repeat")
+        for i, item in enumerate(value):
+            if "items" in schema:
+                out += schema_errors(item, schema["items"], root, f"{path}[{i}]")
+    for sub in schema.get("allOf", ()):
+        out += schema_errors(value, sub, root, path)
+    if "if" in schema:
+        branch = "then" if not schema_errors(value, schema["if"], root, path) else "else"
+        if branch in schema:
+            out += schema_errors(value, schema[branch], root, path)
+    if "not" in schema and not schema_errors(value, schema["not"], root, path):
+        out.append(f"{path}: matches what the schema forbids")
+    return out
+
+
+class TestTheFile(unittest.TestCase):
+    """RFC-0046 BYO: the vocabulary is the data file `vocabulary.json`, so a program in any language reads it; this module only loads it."""
+
+    def setUp(self):
+        self.doc = json.loads(FILE.read_text(encoding="utf-8"))
+        self.schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+
+    def test_the_file_validates_against_its_schema(self):
+        self.assertEqual(schema_errors(self.doc, self.schema, self.schema), [])
+
+    def test_the_schema_is_draft_2020_12_and_the_check_refuses_what_the_schema_forbids(self):
+        self.assertEqual(self.schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        for name, mutate, text in (
+            ("an enum without its values", lambda d: d["common"][6].pop("values"), "missing 'values'"),
+            ("a number without its unit", lambda d: d["common"][13].pop("unit"), "missing 'unit'"),
+            ("a bool with a unit", lambda d: d["common"][0].update(type="bool", unit="m"), "forbids"),
+            ("an unknown type", lambda d: d["common"][0].update(type="blob"), "is not one of"),
+            ("a meaning with no full stop", lambda d: d["common"][0].update(meaning="no stop"), "does not match"),
+            ("another version", lambda d: d.update(vocabulary_version=2), "not 1"),
+            ("a key the schema does not have", lambda d: d["common"][0].update(note="x"), "unexpected 'note'"),
+        ):
+            doc = copy.deepcopy(self.doc)
+            mutate(doc)
+            with self.subTest(name):
+                self.assertTrue(any(text in e for e in schema_errors(doc, self.schema, self.schema)), name)
+
+    def test_the_module_serves_what_the_file_holds(self):
+        self.assertEqual(self.doc["vocabulary_version"], v.VOCABULARY_VERSION)
+        self.assertEqual(self.doc["types"], list(v.TYPES))
+        self.assertEqual([t["name"] for t in self.doc["common"]], list(v.COMMON))
+        self.assertEqual({k: [t["name"] for t in terms] for k, terms in self.doc["kinds"].items()}, {k: list(b) for k, b in v.KIND_TERMS.items()})
+
+    def test_a_file_of_another_version_is_refused(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
+            path = Path(tmp) / "vocabulary.json"
+            path.write_text(json.dumps({**self.doc, "vocabulary_version": 2}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "vocabulary_version is 2"):
+                v.load(path)
+
+    def declared(self):
+        """(driver, kinds, capabilities, settings) of each driver the repository registers, built on the stubs of the drivers' own tests (no camera)."""
+        import test_oak_driver as oak
+        import test_realsense_driver as rs
+
+        fake = FakeDevice()
+        found = [("fake", ["depth_image", "image", "detections"], fake.capabilities(), fake.settings())]
+        o = oak.make_device(oak.make_dai())
+        found.append(("oak", oak.KINDS, o.capabilities(), o.settings()))
+        r = rs.device(rs.Sensor(150.0))
+        r._dev.query_sensors = lambda: [SimpleNamespace(get_stream_profiles=lambda: [rs.Profile("stream.depth", "z16", 848, 480, 30), rs.Profile("stream.color", "rgb8", 640, 480, 30)])]
+        found.append(("realsense", ["depth_image", "image"], r.capabilities(), r.settings()))
+        return found
+
+    def test_every_term_the_drivers_declare_is_in_the_file(self):
+        in_file = {t["name"] for t in self.doc["common"]}
+        by_kind = {k: {t["name"] for t in terms} for k, terms in self.doc["kinds"].items()}
+        for driver, kinds, caps, settings in self.declared():
+            allowed = in_file.union(*(by_kind[k] for k in kinds))
+            with self.subTest(driver):
+                self.assertTrue(caps, driver)
+                self.assertEqual(sorted(set(caps) - allowed), [])
+                self.assertEqual(sorted({s.term for s in settings if s.term} - allowed), [])

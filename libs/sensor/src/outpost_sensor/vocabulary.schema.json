@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.schema.json",
+  "title": "The sensor capability vocabulary (RFC-0046 section 3.4a)",
+  "description": "The shape of vocabulary.json: a common block every sensor may declare from and one block per kind. A driver in any language declares only terms found here.",
+  "type": "object",
+  "required": ["vocabulary_version", "types", "common", "kinds"],
+  "additionalProperties": false,
+  "properties": {
+    "vocabulary_version": { "const": 1 },
+    "types": {
+      "description": "The value types a term can have: bool; enum (one of its values); number (its unit is in the term); text (a non-empty string); list (a JSON list).",
+      "const": ["bool", "enum", "number", "text", "list"]
+    },
+    "common": { "$ref": "#/$defs/block" },
+    "kinds": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/block" }
+    }
+  },
+  "$defs": {
+    "block": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/term" }
+    },
+    "term": {
+      "type": "object",
+      "required": ["name", "type", "meaning"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+        "type": { "enum": ["bool", "enum", "number", "text", "list"] },
+        "values": {
+          "description": "An enum's allowed values; only an enum has them.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "unit": {
+          "description": "A number's unit; only a number has one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "meaning": { "type": "string", "pattern": "^[^\\n]+\\.$" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["values"] }, "else": { "not": { "required": ["values"] } } },
+        { "if": { "properties": { "type": { "const": "number" } } }, "then": { "required": ["unit"] }, "else": { "not": { "required": ["unit"] } } }
+      ]
+    }
+  }
+}

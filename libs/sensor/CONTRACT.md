@@ -396,6 +396,7 @@ describe themselves; the control seam, the Workshop and any bench that needs a c
 declaration. `DRIVER_API` stays 1: the additions are not yet released.
 
 **Capabilities.** `Device.capabilities()` returns a dict of term to value. The terms are in
+`outpost_sensor/vocabulary.json` (data, not code: see "The vocabulary file" below), loaded by
 `outpost_sensor.vocabulary`: `COMMON` (identity, link and power, firmware, time and sync, rate,
 calibration, mount, recording) for every sensor, and one block per kind (`depth_image`, `image`,
 `scan2d`, `tof8x8`, `range`, `imu`, `gyro`, `colour`, `touch`, `detections`, `odometry`).
@@ -622,6 +623,20 @@ its device itself and speaks the same two faces the reader does:
   `127.0.0.1` with a required port;
 - the Foxglove channels as listed above (`/<name>/<stream>`, `/<name>/calibration`, `/<name>/stats`
   with the `outpost.SensorStats` schema), on `127.0.0.1`.
+
+**The vocabulary file.** A driver declares only terms of the fixed vocabulary, and the vocabulary is
+a data file, so a program in any language reads it and copies nothing by hand:
+
+- `libs/sensor/src/outpost_sensor/vocabulary.json`, version `vocabulary_version: 1` (as `kinds.json`
+  has `kinds_version`); raw: <https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.json>.
+- `{vocabulary_version, types, common: [term], kinds: {kind: [term]}}`; a term is `{name, type,
+  meaning}`, an `enum` also `values` (its allowed values) and a `number` also `unit`.
+- Its shape is `vocabulary.schema.json` beside it (JSON Schema draft 2020-12); raw: <https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.schema.json>.
+  `tests/test_vocabulary.py` checks the file against it with a small structural check of its own
+  (no `jsonschema` package is a dependency); a program may validate with any 2020-12 validator.
+- `outpost_sensor.vocabulary` only loads the file; a term is added in the file, reviewed like code,
+  and a change that is not additive raises the version. The wheel carries both files, as it carries
+  `kinds.json`. The seam's `vocabulary.terms` answers the same terms to a client that would rather ask.
 
 The Workshop treats it like a reader. Its conformance kit is wire-level (a program that connects to
 the two ports and checks them); it is to come (RFC-0046 BYO-5) and is not built. Until then the

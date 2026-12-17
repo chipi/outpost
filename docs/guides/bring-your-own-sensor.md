@@ -54,6 +54,15 @@ uv run outpost-sensor check --device NAME   # the kit against the real device, n
 `check` prints every value it reads and each check as PASS or FAIL with what it saw. The flags of
 each command are in [the command line guide](command-line.md#8-the-sensor-reader-and-the-workshop).
 
+The capability vocabulary a driver declares from is a data file, not Python code:
+[`vocabulary.json`](https://github.com/chipi/robotics-lab/blob/main/libs/sensor/src/outpost_sensor/vocabulary.json),
+`vocabulary_version` 1, with its JSON Schema (draft 2020-12), `vocabulary.schema.json`, beside it.
+A driver written in another language, such as a Swift app for a phone, reads that file and does not
+copy it by hand. It lists each term's name, type, unit, allowed values and meaning, for the common
+block and for each kind. The raw path, for a program that fetches it:
+
+<https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.json>
+
 A driver from outside the repository is meant to be a separate program that speaks the reader's
 two faces. **Its wire-level kit is not built**, so today only a driver inside the repository can be
 accepted.
