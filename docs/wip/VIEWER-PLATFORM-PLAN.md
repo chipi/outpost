@@ -50,6 +50,42 @@ creates the unit they name.
 | 6 | Mission Control gives the reader's address and loads the viewer lazily | steps 3 and 5a; the fix on branch `mc-unreadable-robot` landed | B2 (`MC_*` and the page-test target renamed) | No |
 | 7 | `scripts/check_boundaries.py` rows, a JS rule, `check_test_stacks.py` | none | rides with 1, 3, 5a | No |
 
+### Who does what (agreed 2026-12-17, released by the operator)
+
+The operator released the steps on 2026-12-17 and closed Gate C as it stands (the hand-driven goal
+per robot is not a wait for this work), in both sessions. The robotics lab session and the Computer
+vision session agreed the order and the split below.
+
+**Order.** Steps 1, 2, 5a, 5b and 6 move no robot's behaviour; steps 3 and 4 do, and phase D's
+two reference passes are phase E's "before", so 3 and 4 come after them:
+
+1. Now, in parallel: step 1 (`libs/runfile`) and the rest of step 5a with C2's viewer side.
+2. Step 2 (the runner's merge, a second follower, the ADR-0022 amendment's text for the operator).
+3. Phase D's reference passes, on a quiet machine with the duck's simulator down.
+4. Steps 3 and 4, each with its own before and after on the LEGO goal set and the duck's
+   challenges. Step 4 waits for `libs/navcore`'s open fix (`fix/ev3-no-room`).
+5. Step 5b after steps 1 and 5a; step 6 after steps 3 and 5a. Step 7's rows ride with each.
+
+**Who.**
+
+| Area | Session | Steps |
+| --- | --- | --- |
+| `libs/runfile`, `libs/runner`, the host service, the Observatory, Mission Control, the boundary rows | robotics lab | 1, 2, 3, 4, 5b (with the seek path C2 needs), 6, 7 |
+| `libs/sensor` (the reader program, its command line, readiness and address file), `libs/web/viewer`, `apps/workshop` | Computer vision | 5a, C2's viewer side, the reader's side of step 3 and of step 4's face if it lives in `libs/sensor` |
+
+**The first interface:** the reader's start contract, written in
+[`libs/sensor/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/sensor/CONTRACT.md),
+"Started by a host service", before step 3 is built. Each session runs the other's gates that its
+change touches (the robotics lab runs `test-pass` on steps 1 and 2).
+
+**Stale since this plan was written** (the robotics lab, 2026-12-17): section 2's name table (now
+`outpost-runner referee`, `outpost-gate`, `outpost-connect`; the `sim-*` targets are
+`test-core-path`); step 6's wait on `mc-unreadable-robot` (landed, `8d56d67f`); `runfile.scratch`
+exists (`d178515d`), and `libs/runner`'s `privatehost.py` starts a private host service per arm,
+which step 3's tests can reuse; the core path's stack takes its robot down on exit (`c870c892`);
+the deploy mounts the Pollen sockets folder whether or not the robot is up (`8a70e6a4`); every web
+path is relative (`1af8548b`). Section 12's questions stay the operator's.
+
 ## 2. Names before and after B2
 
 B2 renames commands, targets and variables ([MACRO-PLAN](MACRO-PLAN.md), "Phase B2"). Its plan is

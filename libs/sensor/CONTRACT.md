@@ -4,7 +4,8 @@
 of the Workshop build plan; the two faces are read by V3's viewer and V4's Workshop. **V5a added, and
 the contract number stays 1 because every change is additive:** the recorder (`record.*`, `snapshot`,
 below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. **V7 added, also additive:** the
-`detections` kind (a stream, two channels, the model named by its checksum; "Detections" below), and
+`detections` kind (a stream on one channel, `foxglove.ImageAnnotations`, the model named by its
+checksum; "Detections" below), and
 `refused` in `streams.list`. Not built here: TLS and a token
 (ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot, a recording
 as a run in the run store (V5b), and the navigator's face (seam 7: `camera.info`, `camera.detect`,
@@ -17,6 +18,43 @@ Both faces bind `127.0.0.1` and refuse any other host with an error, in the read
 on the command line. The remote entrance is designed later. There is no default port: a port is
 required, `0` asks the system for a free one, and the chosen port is printed (`serve`) or read from
 `Reader.ws_port` and `ControlServer.port`.
+
+## Started by a host service (VIEWER-PLATFORM-PLAN step 3)
+
+**Written 2026-12-17 for step 3; not built: `--address-file` below does not exist yet (the reader's
+side, Computer vision's), and no host service starts a reader (step 3, the robotics lab's).** It
+follows how the host service already starts `outpost-connect` (`outpost_host/mujoco.py`): the
+service runs a program with every value on its command line, writes the pid file itself, judges
+readiness by asking the program's own socket, and stops it by its pid file.
+
+- **The command.** `<repo>/libs/sensor/.venv/bin/outpost-sensor serve --device D [--serial S]
+  --name N --ws-port 0 --control-port 0 --recordings-port 0 --state DIR --recordings DIR
+  --address-file PATH [--start a,b]`. Every value comes from the caller; the reader reads no host
+  file, installation or profile. `--name` follows the reader-name rule above `serve --help`
+  prints. The command line names `outpost-sensor`, which is what a pid check matches.
+- **The pid file** is the service's to write, beside its other programs' (`<entry state>/
+  outpost-sensor-<name>.pid` is a suggestion for step 3); the reader writes none.
+- **The address file.** Once all three servers listen and the device is open, the reader writes
+  `PATH` atomically (a temporary file in the same folder, then a rename) as JSON:
+  `{"contract": 1, "name": N, "pid": <its pid>, "ws": "ws://127.0.0.1:P", "control":
+  "127.0.0.1:P", "recordings": "http://127.0.0.1:P/", "device": {"maker", "model", "serial"}}`.
+  It removes the file when it stops. Its presence is not readiness on its own: a reader killed
+  hard leaves it.
+- **Readiness** is the control seam answering: `hello` gives contract 1, and `streams.list`
+  answers (the device is open). With `--start`, readiness also waits for those streams in
+  `streams.list`'s `active`. A service that sees the process exit before then reads its log and
+  stops; exit status 2 means a bad argument, a driver that is not installed, or no device.
+- **Stop** is SIGTERM to the pid the pid file names, once its command line is checked to name
+  `outpost-sensor`. The reader then reverts a controller's settings, ends a recording cleanly
+  (the file is closed and valid), closes its three servers and the device, removes the address
+  file and exits 0. The service sends SIGKILL after its grace period; a reader killed so leaves
+  a recording without its summary (readable to its last chunk) and its address file.
+- **Adoption** (a service restarted while its reader runs): the pid file's process is still
+  `outpost-sensor`, its address file names the same pid, and its control seam answers `hello`.
+  Then the service takes the addresses from the address file. Otherwise it stops what the pid
+  file names and starts the reader again.
+- **Not in this contract:** an address beyond loopback, TLS and the token (ADR-0042 decisions 4
+  and 5, open), and the navigator's face (seam 7, step 4).
 
 ## The control seam
 

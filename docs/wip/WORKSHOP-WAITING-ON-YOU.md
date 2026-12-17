@@ -135,16 +135,17 @@ no pull request (the operator, 2026-12-16).
    section 3.5, "Where sensor streams are written"); the installation file's `recordings` key
    comes with integration. Until then a reader without the flag writes to `<state>/recordings`.
 
-1. **Intel's USB vendor id on the D435f's page.** Its `match` has the product id `0B07` and no
-   vendor id, because `8086` is written nowhere in the repository. Add it (with a source), or leave
-   it out.
+1. **Intel's USB vendor id on the D435f's page** (parked, 2026-12-17, below). Its `match` has the
+   product id `0B07` and no vendor id, because `8086` is written nowhere in the repository. Add it
+   (with a source), or leave it out.
 2. **RFC-0046** (bring your own sensor): **accepted by you, 2026-12-17.** BYO-2 has still not run
    against a real camera.
-3. **The remote entrance** (ADR-0042, open): when a page and a camera are on different machines,
-   pages reach readers through one encrypting entrance: Caddy (automatic certificates, a new
-   dependency) or a small forwarder of our own. Not needed while everything runs on one machine.
-4. **The mockup's Viewer board**: show a "declared by this camera" panel (capabilities and
-   settings from the declaration) in place of OAK-flavoured settings. Optional.
+3. **The remote entrance** (Caddy, decided 2026-12-17, below): when a page and a camera are on
+   different machines, pages reach readers through one encrypting entrance: Caddy (automatic
+   certificates, a new dependency) or a small forwarder of our own. Not needed while everything
+   runs on one machine.
+4. **The mockup's Viewer board** (update it, 2026-12-17, below): show a "declared by this camera"
+   panel (capabilities and settings from the declaration) in place of OAK-flavoured settings.
 5. **The review's open decisions:** C1, C3 and C6 to C8 are decided (2026-12-17); C2 stays open
    until integration (step 5b) in [the findings](WORKSHOP-REVIEW-FINDINGS.md).
 
@@ -159,6 +160,17 @@ no pull request (the operator, 2026-12-16).
 
 ## Decided by you, 2026-12-17 (recorded)
 
+- **Integration released; Gate C closed as it stands.** The hand-driven goal per robot is no wait
+  for the viewer integration. The order and the split with the robotics lab session are in
+  VIEWER-PLATFORM-PLAN, section 1, "Who does what".
+- **Intel's vendor id on the D435f page: parked** until a real camera is attached and tested.
+- **The remote entrance: Caddy** (built when a page and a camera are on different machines; it is a
+  new dependency, approved with this choice).
+- **The recordings folders: proposed, not set.** The X3 has no external disk now (one 1.9 TB
+  internal disk, 375 GB free): `/srv/robotics-lab/recordings` until one is plugged in. The Mac
+  had none mounted on 2026-12-17 (read by the prod session): the default state folder until one
+  is, then `/Volumes/<disk>/outpost/recordings`.
+- **The mockup's Viewer board: update it** to what is built (the operator's go).
 - **C6, the comparison's tolerances: kept for now, marked as chosen, not measured.** The numbers in
   `libs/sensor/src/outpost_sensor/compare.py` (1 Hz, 0.5 %, 0.1 mm, ...) stay as they are, and
   `compare.py` and `libs/sensor/CONTRACT.md` say they are chosen. They are set from the first real
