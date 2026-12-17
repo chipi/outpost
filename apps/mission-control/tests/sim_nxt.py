@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from common import check, finish
-from corepath import REPO, Stack, Stop, check_imports, wait_for
+from corepath import REPO, Stack, Stop, check_imports, wait_for, wait_still
 
 START = (0.0, 2.0, math.pi / 2)           # facing north, down the corridor to the north wall
 SCENE = REPO / "scenes" / "apartment" / "scene.json"
@@ -161,7 +161,7 @@ def session(s: Stack) -> None:
         check("releasing frees the robot and ends the recording: a finished run", wait_for(lambda: robot()["lock"]["holder"] is None and not status().get("recording"), 5),
               robot()["lock"])
         runs["drive"] = key
-        check("and the robot stands still once released (nxt-web stopped the tracks)", stands_still() and tracks_idle(), status().get("tracks"))
+        check("and the robot stands still once released (nxt-web stopped the tracks)", wait_still(truth) and tracks_idle(), status().get("tracks"))
 
     # --- the wall: the 15 cm obstacle stop, on a real distance -------------------------------------------------------------
     if wanted("wall"):

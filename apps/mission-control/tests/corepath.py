@@ -71,6 +71,20 @@ def wait_for(cond, seconds, every=0.5):
     return None
 
 
+def stands_still(truth, seconds=0.6) -> bool:
+    """One look: the truth pose (x, y, yaw) is the same `seconds` apart."""
+    a = truth()
+    time.sleep(seconds)
+    b = truth()
+    return math.dist(a[:2], b[:2]) < 1e-3 and abs(a[2] - b[2]) < 1e-3
+
+
+def wait_still(truth, timeout=10.0, seconds=0.3) -> bool:
+    """The robot comes to rest within `timeout`. A stop that lands late (the tracks coast, the gate was not scheduled) is still a stop; one
+    that never lands fails after the bound."""
+    return bool(wait_for(lambda: stands_still(truth, seconds), timeout, 0.1))
+
+
 def imports_of(path: Path) -> set:
     found = set()
     for node in ast.walk(ast.parse(path.read_text())):

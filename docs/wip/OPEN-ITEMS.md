@@ -110,25 +110,28 @@ operator's file, all six failed "which robot?".
     the status and the command log too: a product property, not changed here (a real robot's SD
     card). "run time only grows" (`test_recorder_v2`) did not reproduce in 36 loaded runs.
   - **CPU starvation of the simulator (`test_nxt_sim`, libs/navcore and libs/legoconnect):
-    reproduced, not fixed.** 5 of 72 runs at 40 to 64 busy loops (cpu `some` 60 to 70 %, io 0 %,
-    memory 0 %): a negative turn that left the robot where it was (back 1.08 rad of 1.09), a forward
-    second that travelled 0.087 m of 0.15, a belief 1.22 against the truth's 1.41 rad, the range at
-    the 15 cm stop 160 mm. The tests drive for a wall-clock second and assert on what a second gave;
-    the gate's threads waited on the run queue (per-thread `schedstat` sums to seconds per 0.25 s at
-    start-up). Proposed: drive until the truth has moved the distance or angle (bounded), then
-    compare the odometry with the truth; the symmetry of a turn and its turn back is the assumption
-    load breaks.
+    reproduced, fixed.** 5 of 72 runs at 40 to 64 busy loops (cpu `some` 60 to 70 %, io 0 %, memory
+    0 %): a negative turn that left the robot where it was (back 1.08 rad of 1.09), a forward second
+    that travelled 0.087 m of 0.15, a belief 1.22 against the truth's 1.41 rad, the range at the 15
+    cm stop 160 mm. The tests drove a wall-clock second and asserted on what a second gave. They now
+    drive until the truth has moved the distance or angle (bounded), wait for rest, and compare the
+    odometry with the truth; the turn back is checked as a turn toward the start that the belief
+    agrees with, not a return to 0.1 rad. Made deterministic by `NXT_SIM_STALL_S`, a test-only seam
+    that stops the gate (SIGSTOP) for that long at the start of every drive: the old assertions fail
+    under 0.6 s (navcore, the turn back) and 1.5 s (both tests: forward, positive turn, applied
+    twist), the new ones pass at 0, 0.6 and 1.5 s, and 83 of 84 under 64 busy loops (the one
+    failure, a 0.1 rad tolerance on belief against truth, was widened to the file's 0.15).
   - **Not reproduced:** `test_duck_adapter` (33 of 33 under 6 writers or 64 busy loops: its process
     never entered `D`, its SQLite and socket work stays in the page cache),
     `test_palette_verbs_pages` (42 of 42; the browser sat in `D` for 12 s and still loaded),
     `test_body_duck_page` (3 of 3), `sim_nxt --only drive` (14 of 14 under busy loops or writers;
-    its "stands still" check measures 0.6 s straight after the release, so a stop that lands late
-    would fail it: a wait for standing still, bounded, is the proposal), NXT challenge 6 seed 2 (not
-    run: a batch, and a score). The whole-process-stall lead of ACCEPTANCE-PASS (zram, memory
-    `full`) stays unproven: the machine showed `memory full` 20 % and swap-ins of 50 to 90 pages per
-    0.25 s for a second while a run started, on its own.
+    its "stands still" check took one look 0.6 s after the release, so a stop that lands late would
+    fail it: now `corepath.wait_still`, bounded; `test_wait_still.py` fails the old look on a stop
+    at 1 s), NXT challenge 6 seed 2 (not run: a batch, and a score). The whole-process-stall lead of
+    ACCEPTANCE-PASS (zram, memory `full`) stays unproven: the machine showed `memory full` 20 % and
+    swap-ins of 50 to 90 pages per 0.25 s for a second while a run started, on its own.
   - Another finding on the way: `test_recorder_sim` and `test_recorder_v2` bind fixed ports (9183,
-    8771 to 8773), so two copies, or another project's CI on this machine, collide.
+    8771 to 8773), so two copies, or another project's CI on this machine, collide: now free ports.
 - `sim-nxt` failed 2 of 8 runs at load 8 to 12 (`link_lost`, a dropped request), and one duck run
   had 2 of 297 ticks unpaired at load 7.9. **Partly closed.** The gate, the referee, Mission
   Control and the sampler now say when they were not scheduled or read slowly, with the time
