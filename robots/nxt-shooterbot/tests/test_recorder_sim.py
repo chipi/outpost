@@ -47,6 +47,11 @@ def call(base, path, body=None):
         return e.code, json.loads(e.read())
 
 
+def rows_written(base):
+    rec = call(base, "/api/status")[1].get("recording")
+    return rec["rows"] if rec else 0
+
+
 def drive_for(base, session, seconds, left, right):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -74,6 +79,11 @@ try:
     session = call(base, "/api/lock", {"action": "acquire", "client": "sim-rec"})[1]["session"]
     drive_for(base, session, 1.2, 60, 60)
     drive_for(base, session, 1.6, -50, 50)                       # a spin to the left
+    # the sampler's rate is the host's to give (a stalled disk stops it for seconds): wait for the 16 rows the tick check needs, driving on
+    # (the 0.6 s deadman) rather than assume 2.8 s of drive made them
+    end = time.monotonic() + 30
+    while rows_written(base) < 16 and time.monotonic() < end:
+        drive_for(base, session, 0.2, -50, 50)
     call(base, "/api/record/stop", {})
     run_dir = keys.run_dir(mv, key)
     records = mcapio.read(run_dir, keep_raw=True)

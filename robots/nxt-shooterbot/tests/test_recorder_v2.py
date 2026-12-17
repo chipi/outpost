@@ -46,6 +46,11 @@ def wait_until(cond, timeout=15.0, every=0.05, what="condition"):
         time.sleep(every)
 
 
+def rows_written(base):
+    rec = call(base, "/api/status")[1].get("recording")
+    return rec["rows"] if rec else 0
+
+
 def call(base, path, body=None):
     req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), method="POST" if body is not None else "GET",
                                  headers={"Content-Type": "application/json"})
@@ -78,6 +83,12 @@ class Server:
                 self.session = call(self.base, "/api/lock", {"action": "acquire", "client": "test"})[1]["session"]
             call(self.base, "/api/drive", {"left": left, "right": right, "session": self.session})
             time.sleep(0.2)
+
+    def drive_until_rows(self, rows, left=50, right=50):
+        """Keep the drive going until the recording has `rows` more rows: the sampler's rate is the host's to give (a disk stall
+        stops it for seconds), so a test waits for the rows it needs rather than for the time they would take."""
+        want = rows_written(self.base) + rows
+        wait_until(lambda: (self.drive_for(0.2, left, right) or True) and rows_written(self.base) >= want, 30, what=f"{rows} more rows of the recording")
 
     def close(self):
         self.p.terminate()
@@ -114,7 +125,7 @@ try:
         d = ld.data.run["odometry"]
         check("the run record carries the geometry and where it came from (the config)", d["sprocket_diameter_m"] == 0.043 and d["track_width_m"] == 0.12 and d["source"] == "config"
               and d["left"] == "C" and d["right"] == "B")
-        s.drive_for(0.6, left=-40, right=40)                                    # a spin: left back, right ahead (the fake brick's tachos follow)
+        s.drive_until_rows(3, left=-40, right=40)                                  # a spin: left back, right ahead (the fake brick's tachos follow)
         code, r = call(s.base, "/api/record/stop", {})
         done = call(s.base, "/api/runs")[1]["runs"][0]
         run_dir = keys.run_dir(mv, key)
@@ -172,7 +183,7 @@ try:
     try:
         r = call(s.base, "/api/record/start", {})[1]
         key = f"nxt/unmapped/{r['recording'][:-4]}"
-        s.drive_for(1.0)
+        s.drive_until_rows(6)
         call(s.base, "/api/record/stop", {})
         cat = Catalog(mv2, index=tmp / "idx-b.sqlite")
         cat.scan()
@@ -198,7 +209,7 @@ try:
     try:
         code, r = call(s.base, "/api/record/start", {})
         st = call(s.base, "/api/status")[1]
-        time.sleep(0.6)
+        wait_until(lambda: rows_written(s.base) >= 5, 30, what="5 rows of the recording")
         call(s.base, "/api/record/stop", {})
         rows = (s.root / "runs" / r["recording"]).read_text().splitlines()
         check("the recording starts anyway, the status says why there is no miniview run, and the CSV gets its rows",

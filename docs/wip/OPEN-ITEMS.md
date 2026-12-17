@@ -91,18 +91,44 @@ operator's file, all six failed "which robot?".
 
 **Tests and flakes** (W7, 2026-12-14; CORE-PATH-PLAN "W7 as built" has the numbers):
 
-- **Load flakes: one investigation pending.** One list, one investigation, not one per test. Seen
-  once or more under load and passing alone: `test_duck_adapter`, `test_recorder_sim`,
-  `test_recorder_v2`, `test_palette_verbs_pages`, `test_body_duck_page`, `test_nxt_sim`, sim_nxt's
-  "stands still once released", NXT challenge 6 seed 2. Evidence is recorded below for
-  `test_duck_adapter`, `test_recorder_sim`, `test_palette_verbs_pages`, `test_body_duck_page`,
-  `sim-nxt` (`link_lost`, partly explained by 12ea65b4) and challenge 6 seed 2 (W7's table); the
-  coordinator's agents saw, on 2026-12-16, each passing on a rerun: `test_recorder_v2` once ("run
-  time only grows", load 15), `test_nxt_sim` failing on a branch and on a clean origin/main worktree
-  at load 18 to 30, and sim_nxt's "stands still once released" once (load 11); their logs were not
-  kept. Separate, not a load flake: the EV3 navigator's "no room to turn" refusal in scene mode on
-  CI (run 49993284503; 1f91de64 held a turn through a slow plan and did not end it); a fix is in
-  progress on `fix/ev3-no-room`.
+- **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
+  reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
+  every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the
+  tests ran in parallel copies under load we started and stopped ourselves (busy loops; `dd
+  conv=fsync` writers on the same btrfs). Nothing system-wide was touched, and memory pressure was
+  not forced, so the memory/swap lead below is untested.
+  - **I/O stall of the recording thread (`test_recorder_sim`, `test_recorder_v2`): reproduced,
+    fixed.** Under 3 writers (io `full` 40 to 95 %) 7 of 32, 8 of 32 and 4 of 20 runs failed; the
+    gate's own thread sat in `D` (`balance_dirty_pages`, `folio_wait_bit_common`: a write into a
+    page under writeback) for up to 4.75 s, so the recording had 5 to 15 ticks where the test
+    assumed 28, and a 0.6 s "spin" or a 1 s drive reached no sample. CPU load alone (64 busy loops,
+    load 59) passed 40 of 40. The tests waited on the clock for what the sampler gives; they now
+    drive until the recording has the rows they need (bounded 30 s). Seen failing first by slowing
+    the sampler to 3 Hz (the same three failures), green at 3 and 10 Hz, 32 of 32 under the writers.
+    `nxt-web` writes the CSV and the run under the recorder's lock in the sampling thread, and
+    `event()` (the command log, which the drive path reaches) takes that lock, so a disk stall holds
+    the status and the command log too: a product property, not changed here (a real robot's SD
+    card). "run time only grows" (`test_recorder_v2`) did not reproduce in 36 loaded runs.
+  - **CPU starvation of the simulator (`test_nxt_sim`, libs/navcore and libs/legoconnect):
+    reproduced, not fixed.** 5 of 72 runs at 40 to 64 busy loops (cpu `some` 60 to 70 %, io 0 %,
+    memory 0 %): a negative turn that left the robot where it was (back 1.08 rad of 1.09), a forward
+    second that travelled 0.087 m of 0.15, a belief 1.22 against the truth's 1.41 rad, the range at
+    the 15 cm stop 160 mm. The tests drive for a wall-clock second and assert on what a second gave;
+    the gate's threads waited on the run queue (per-thread `schedstat` sums to seconds per 0.25 s at
+    start-up). Proposed: drive until the truth has moved the distance or angle (bounded), then
+    compare the odometry with the truth; the symmetry of a turn and its turn back is the assumption
+    load breaks.
+  - **Not reproduced:** `test_duck_adapter` (33 of 33 under 6 writers or 64 busy loops: its process
+    never entered `D`, its SQLite and socket work stays in the page cache),
+    `test_palette_verbs_pages` (42 of 42; the browser sat in `D` for 12 s and still loaded),
+    `test_body_duck_page` (3 of 3), `sim_nxt --only drive` (14 of 14 under busy loops or writers;
+    its "stands still" check measures 0.6 s straight after the release, so a stop that lands late
+    would fail it: a wait for standing still, bounded, is the proposal), NXT challenge 6 seed 2 (not
+    run: a batch, and a score). The whole-process-stall lead of ACCEPTANCE-PASS (zram, memory
+    `full`) stays unproven: the machine showed `memory full` 20 % and swap-ins of 50 to 90 pages per
+    0.25 s for a second while a run started, on its own.
+  - Another finding on the way: `test_recorder_sim` and `test_recorder_v2` bind fixed ports (9183,
+    8771 to 8773), so two copies, or another project's CI on this machine, collide.
 - `sim-nxt` failed 2 of 8 runs at load 8 to 12 (`link_lost`, a dropped request), and one duck run
   had 2 of 297 ticks unpaired at load 7.9. **Partly closed.** The gate, the referee, Mission
   Control and the sampler now say when they were not scheduled or read slowly, with the time
