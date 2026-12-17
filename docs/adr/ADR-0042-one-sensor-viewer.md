@@ -302,12 +302,15 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   places each record by the payload's clock (`started_at_ns + t`), never by the record's log time;
   the rate in the conditions is the `parts` entry's `rate_hz` only. The reader's side
   (`9f271824`): a frame is on disk within 0.5 s while recording, and `record.start` answers with
-  the file and its metadata on disk. The ADR-0022 amendment is a Proposed section of ADR-0022, for
-  the operator. **Not built:** a goal run's kept frames, a recording as a run in the run store
-  (V5b).
-- **Decision 10, the rest.** A recorded source from a run key and a playhead through the
-  Observatory's API, and "renders headless for bench reports (ADR-0003)": the page tests draw the
-  component in headless Chromium, but nothing renders it for a bench report.
+  the file and its metadata on disk. ADR-0022 is amended (the operator, 2026-12-17, `d98c0516`):
+  each source writes its own part, the runner is the official run's one writer, a reader's records
+  are placed by the payload's clock. **Not built:** a goal run's kept frames, a recording as a run
+  in the run store (V5b).
+- **Decision 10, the run source (step 5a, `dca38150`).** The viewer's `run(api, key, playhead)`
+  reads a run through the Observatory's seek API, agreed with the robotics lab on 2026-12-17; it is
+  tested against a stub of that API, and the Observatory's own path is step 5b. **Not built:**
+  "renders headless for bench reports (ADR-0003)": the page tests draw the component in headless
+  Chromium, but nothing renders it for a bench report.
 - **Decision 11, as written.** `outpost_sensor` allowed `runfile` and `robotgate`: a departure, item
   11 below.
 - **Decision 12.** Built in step 1 (`f86b9cba`): `test_run_compat` writes a run with a message on
