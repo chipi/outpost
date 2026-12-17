@@ -70,9 +70,13 @@ date)`, `decided (operator, date)`.
   Built: `c43266cd`, `840ec441`; `scripts/check_web_paths.py` covers both folders.
 - C5 (R1-12): `mcap`, `@mcap/core`, `@foxglove/crc`, `heap-js`, `numpy` taken without a veto
   line. `decided (operator, 2026-12-16)`: approved
-- C6 (R1-15): the page decides better or worse with tolerances of its own. `open`
+- C6 (R1-15): the page decides better or worse with tolerances of its own.
+  `decided (operator, 2026-12-17)`: kept for now, marked chosen, not measured, set from a
+  still-scene recording on the first real camera run (`7ee14a10`).
 - C7 (R3-18): a program in another language must copy the vocabulary from Python; the minimum
-  method set per page feature is not listed. `open`
+  method set per page feature is not listed. `decided (operator, 2026-12-17)`: the vocabulary is
+  a data file, `libs/sensor/src/outpost_sensor/vocabulary.json`, with `vocabulary.schema.json`
+  (`aa5ffeef`). The minimum method set per page feature is still not listed.
 - C8 (R1-8, R3-19): `detections` is built while RFC-0046 is Proposed; the Workshop's kinds and
   the OAK page cannot name it. `decided (operator, 2026-12-17)`: RFC-0046 accepted; the twelve kinds
   with `detections` are in the kind table (`051a03cd`).
@@ -180,4 +184,4 @@ says the viewer page's test is "not in `ci-fast` or `ci` yet", and since `03c471
 - D9: the installation keys `units` and `recordings` belong to VIEWER-PLATFORM-PLAN step 3.
 - B13 and B14: go (above).
 
-Still open: C1 to C3 (to discuss), C6 to C8.
+Still open: C1 to C3 (to discuss).
