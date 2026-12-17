@@ -285,6 +285,11 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
   the duration and the slider, and wakes the streams that had met a 204. At the end of what is
   written the playhead stays where it is and the link stays `playing`; `ended` is said only after
   an answer with `live: false` and every stream's 204. New streams that appear are added.
+  `X-Index` stays valid in a live run while each stream's `count` only grows (the runner writes in
+  log-time order; the robotics lab, 2026-12-17). **Not built:** a `count` that changes other than
+  by growing is not detected, so the viewer would not drop its cursors then. A `t` outside
+  [`start_ns`, `end_ns`] is no error: before a stream's first message it answers 204, after its last
+  message, that message (the Observatory, `620cc92d`); `start_ns` and `end_ns` span the whole run.
 - **The header** is the run's key, its stream count and, for a live run, "still being written";
   and, for each of the run's `parts`, the unit (`device` maker and model, serial), the link and the
   calibration hash (its first twelve characters, the whole in the tooltip), as a recording's header

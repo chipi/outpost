@@ -841,6 +841,14 @@ def run_open_seek_checks(browser, stub, key, path):
     with urllib.request.urlopen(f"{stub.base}/api/v1/runs/{key}/stream?topic={urllib.parse.quote(first_topic)}&t={start}") as r:
         exposed = r.headers.get("Access-Control-Expose-Headers", "")
         check("run source: a stream answer exposes X-Log-Time-Ns, X-Publish-Time-Ns and X-Index, and carries X-Index (0 for the first message)", exposed == "X-Log-Time-Ns, X-Publish-Time-Ns, X-Index" and r.headers.get("X-Index") == "0", (exposed, r.headers.get("X-Index")))
+    # a t outside [start_ns, end_ns] as the Observatory answers it (620cc92d): before the first message none (204), after the last the last (the first of its ties)
+    with urllib.request.urlopen(f"{stub.base}/api/v1/runs/{key}/stream?topic={urllib.parse.quote(first_topic)}&t={start - 1}") as r:
+        before = r.status
+    with urllib.request.urlopen(f"{stub.base}/api/v1/runs/{key}/stream?topic={urllib.parse.quote(first_topic)}&t={start + 10**15}") as r:
+        after_end = (r.status, r.headers.get("X-Log-Time-Ns"), r.headers.get("X-Index"))
+    times = logs[first_topic]
+    check("run source: a t before the first message is 204, and after the last it is the last message (as the Observatory's seek path)",
+          before == 204 and after_end == (200, str(times[-1]), str(times.index(times[-1]))), (before, after_end, times[-1]))
     check("run source: the duration is the API's start_ns to end_ns", abs(page.evaluate("window.viewer.player.duration") - span) < 1e-6, (page.evaluate("window.viewer.player.duration"), span))
     first = {}
     for r in msgs:

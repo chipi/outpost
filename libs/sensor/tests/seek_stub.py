@@ -11,7 +11,8 @@ the viewer's page (`/`, the import map of `outpost-sensor view`'s page), the vie
   A message's index is its position in its topic, 0-based, ordered by log time then file order (the base is this stub's assumption, for the robotics lab to confirm).
   Stream answers carry Access-Control-Expose-Headers: X-Log-Time-Ns, X-Publish-Time-Ns, X-Index.
 
-Strict where the real server will be, so a page that is not careful fails here: a `t` outside [start_ns, end_ns] or an `after_index` that is not digits is 400, a run key
+Strict where the real server is (apps/observatory, seek.py, 620cc92d), so a page that is not careful fails here: a `t` or an `after_index` that is not digits is
+400 (a `t` outside [start_ns, end_ns] is not: before the first message it finds none, 204; after the last, the last), a run key
 that is not three parts is 404, a topic the run does not hold is 400 (404 is for an unknown run only). A live run (`live=True`) grows: each read of /streams reveals one more `step_s` of the file, and the last read says
 `live: false`. Every request is written down in `log`, with its Range header if it had one (a page that reads a recording by byte ranges is a failure of the test).
 Standard library and the `mcap` package (the test's venv has it)."""
@@ -236,9 +237,11 @@ class Stub(http.server.ThreadingHTTPServer):
         if topic not in run.channels:
             entry["status"] = 400
             return h.reply(400, f"the run holds no {topic}".encode())
-        if not t.isdigit() or not run.start <= int(t) <= (run.seen_end() if run.live else run.end):
+        # as the Observatory's seek path (620cc92d): a t outside [start_ns, end_ns] is no error; before the first message it finds none (204), after
+        # the last it finds the last
+        if not t.isdigit():
             entry["status"] = 400
-            return h.reply(400, f"t must be an integer in [start_ns, end_ns], got {t!r}".encode())
+            return h.reply(400, f"t must be a whole number of nanoseconds, got {t!r}".encode())
         if ai is not None and not ai.isdigit():
             entry["status"] = 400
             return h.reply(400, f"after_index must be a non-negative integer, got {ai!r}".encode())
