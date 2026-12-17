@@ -33,7 +33,7 @@ export function runKey(key) {
 
 // openRun(api, key, { playhead, drawn, onChannels, onMessage, onState, onMeta, onPosition, onRange })
 //   -> { play(), pause(), seek(ms), close(), position, duration, playing, live, opened }
-//   key: "robot/scene/run", three parts of [a-z0-9_-]+. playhead: ms from the run's first message. drawn(channel) says which streams the page draws: only those are asked for.
+//   key: "robot/scene/run", three parts of [a-z0-9_-]+. playhead: ms from start_ns, the run's start (which can be before the first sensor message). drawn(channel) says which streams the page draws: only those are asked for.
 //   onState(state, detail): 'opening', 'paused', 'playing', 'ended', 'error'; onRange() when a live run's end moved.
 export function openRun(api, key, opts = {}) {
   const parts = runKey(key);
@@ -78,7 +78,7 @@ export function openRun(api, key, opts = {}) {
     let m = t < start ? null : await fetchMessage(c.ch, t, false);   // nothing is logged before the run's first message, and the API refuses a t outside the run
     if (!m) {
       m = await fetchMessage(c.ch, t, true);
-      if (!m || m.t - t > slack) return { shown: [], next: null };
+      if (!m || m.t - t > slack) return { shown: [], next: null, first: m };   // first: the stream's first message after t, which opening may move the playhead to
     }
     const shown = [m];
     for (;;) {
@@ -89,10 +89,22 @@ export function openRun(api, key, opts = {}) {
     }
   }
 
-  async function seekTo(at, mine, slackMs = SEEK_SLACK_MS) {
-    const target = Math.max(0, Math.min(duration(), at)), t = clamp(start + ns(target));
-    const walks = await Promise.all(cursors.map((c) => latestAt(c, t, ns(slackMs))));
+  // opening: true on the run's first seek only. start_ns is the run's start, and the sensors start later (the real Observatory's first sensor message is about a second after
+  // it), so a playhead before every stream's first message would open blank: when no drawn stream has a message within the slack, the playhead moves to the earliest first
+  // message of the drawn streams and each stream shows its message at or before it. A later seek keeps blank where there is nothing.
+  async function seekTo(at, mine, slackMs = SEEK_SLACK_MS, opening = false) {
+    let target = Math.max(0, Math.min(duration(), at)), t = clamp(start + ns(target));
+    let walks = await Promise.all(cursors.map((c) => latestAt(c, t, ns(slackMs))));
     if (closed || mine !== gen) return;
+    if (opening && walks.length && walks.every((w) => w.shown.length === 0)) {
+      const firsts = walks.map((w) => w.first).filter(Boolean);
+      if (firsts.length) {
+        const earliest = firsts.reduce((a, b) => (b.t < a.t ? b : a));
+        t = earliest.t; target = Math.max(0, Math.min(duration(), earliest.ms));
+        walks = await Promise.all(cursors.map((c) => latestAt(c, t, 0n)));
+        if (closed || mine !== gen) return;
+      }
+    }
     const found = walks.flatMap((w) => w.shown);
     found.sort((a, b) => (a.m.t < b.m.t ? -1 : a.m.t > b.m.t ? 1 : 0));   // stable: the messages of one log time stay in index order
     for (const { c, m } of found) onMessage(c.ch, m.data, m.t);
@@ -197,7 +209,7 @@ export function openRun(api, key, opts = {}) {
     onMeta({ run: key, live, streams: channels.length, parts: Array.isArray(j.parts) ? j.parts : [] }, j);
     onChannels(channels);
     if (live) timer = setInterval(refresh, POLL_MS);
-    await serial(async () => { await seekTo(playhead, gen, OPEN_SLACK_MS); onState('paused', {}); });
+    await serial(async () => { await seekTo(playhead, gen, OPEN_SLACK_MS, true); onState('paused', {}); });
   }).catch(fail);
   onState('opening', {});
   return player;

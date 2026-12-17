@@ -21,7 +21,7 @@ export const live = (url, token) => ({ kind: 'live', url, token });
 // a recording the reader wrote, by the URL of a server that answers byte ranges (the Workshop's, or `outpost-sensor view`'s); read only
 export const recorded = (url) => ({ kind: 'recorded', url });
 // a run read through the Observatory's seek API: `api` is the API's base, relative to the page (the page's own address: never from the origin's root), `key` is
-// "robot/scene/run", `playhead` the ms from the run's first message the viewer opens at
+// "robot/scene/run", `playhead` the ms from start_ns (the run's start, before the first sensor message) the viewer opens at
 export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
 
 // what the page does with a message of each schema; a stream outside this is listed under "Channels not drawn" and, in a run, never asked for

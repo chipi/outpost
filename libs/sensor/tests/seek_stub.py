@@ -75,11 +75,12 @@ def part_entry(m, recording):
 
 
 class Run:
-    def __init__(self, path, live=False, step_s=1.0, delay_s=0.0, parts=None):
+    def __init__(self, path, live=False, step_s=1.0, delay_s=0.0, parts=None, lead_ns=0):
         with open(path, "rb") as f:
             reader = make_reader(f)
             summary = reader.get_summary()
-            self.start, self.end = summary.statistics.message_start_time, summary.statistics.message_end_time
+            # lead_ns: the run began this long before its first sensor message (the real start_ns is the whole run's, not the sensors')
+            self.start, self.end = summary.statistics.message_start_time - lead_ns, summary.statistics.message_end_time
             self.channels = {c.topic: (c, summary.schemas[c.schema_id]) for c in summary.channels.values()}
             self.times = {t: [] for t in self.channels}
             self.data = {t: [] for t in self.channels}
@@ -191,8 +192,8 @@ class Stub(http.server.ThreadingHTTPServer):
     def base(self):
         return f"http://127.0.0.1:{self.server_address[1]}"
 
-    def add(self, key, path, live=False, step_s=1.0, delay_s=0.0, parts=None):
-        self.runs[key] = Run(path, live=live, step_s=step_s, delay_s=delay_s, parts=parts)
+    def add(self, key, path, live=False, step_s=1.0, delay_s=0.0, parts=None, lead_ns=0):
+        self.runs[key] = Run(path, live=live, step_s=step_s, delay_s=delay_s, parts=parts, lead_ns=lead_ns)
         return self.runs[key]
 
     def messages(self, key=None):

@@ -807,12 +807,14 @@ def run_checks(browser, control, det_recordings, every):
         stub.add("workshop/bench/growing", path, live=True, step_s=1.0, delay_s=0.3)
         stub.add("workshop/bench/every", written)
         stub.add("workshop/bench/noparts", path, parts=[])
+        stub.add("workshop/bench/early", path, lead_ns=1_040_000_000)
         run_open_seek_checks(browser, stub, "workshop/bench/replay", path)
         run_play_checks(browser, stub, "workshop/bench/replay", path)
         run_prefix_checks(browser, stub, "workshop/bench/replay")
         run_live_checks(browser, stub, "workshop/bench/growing", path)
         run_every_checks(browser, stub, "workshop/bench/every", table)
         run_noparts_checks(browser, stub, "workshop/bench/noparts")
+        run_early_start_checks(browser, stub, "workshop/bench/early", path)
     finally:
         stub.shutdown()
         stub.server_close()
@@ -981,6 +983,25 @@ def run_play_checks(browser, stub, key, path):
     most = max(sum(r["status"] == 200 and r["topic"] == t for r in played) for t in logs)
     check("run source: never faster than the page draws: no stream had more messages than animation frames", most <= raf1 - raf0, (most, raf1 - raf0))
     check("run source: no page error, console error or failed request", not o.problems, o.problems)
+    o.ctx.close()
+
+
+def run_early_start_checks(browser, stub, key, path):
+    """A run that began before its first sensor message (start_ns is the run's, as the real Observatory's): opened at playhead 0 the page draws the first sensor frame."""
+    logs, _, _ = file_logs(path)
+    lead = (min(v[0] for v in logs.values()) - stub.runs[key].start) / 1e6
+    o = RunPage(browser, f"{stub.base}/?run={key}")
+    o.page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    try:
+        c = o.settle()
+    except AssertionError:   # nothing arrived: the check below says so
+        c = o.page.evaluate("({ ...window.viewer.counters })")
+    pos = o.page.evaluate("window.viewer.player.position")
+    check("run source: a run whose first sensor message is %.0f ms after start_ns, opened at playhead 0, shows the first sensor frame (beyond opening's 250 ms slack)" % lead,
+          lead > 250 and c["received"] > 0, (lead, c))
+    check("run source: and the playhead is the first sensor message's offset from start_ns, paused", abs(pos - lead) < 1 and not o.page.evaluate("window.viewer.player.playing"), (pos, lead))
+    check("run source: and no console error or failed request", not o.problems, o.problems)
     o.ctx.close()
 
 

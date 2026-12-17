@@ -200,23 +200,26 @@ def checks(browser, front, port):
           listing["parts"])
     part = listing["parts"][0]
 
-    # ---- KNOWN GAP, pinned as it is: the real start_ns is the run's first record (the epoch, 1.0 s before the first sensor message), the viewer's playhead 0 is start_ns, and
-    # opening shows a message at most OPEN_SLACK_MS (250 ms) after it. So a page opened at the default playhead 0 draws nothing until played or sought. The viewer's CONTRACT says
-    # "ms from the run's first message"; the Observatory's CONTRACT says start_ns is "the first and last log time of the whole run, not of the sensors". When one side
-    # changes, this check flips: then replace it with "opens at 0 and draws depth".
+    # ---- opened at the default playhead 0 (start_ns is the run's start; the first sensor message is ~1.04 s later, beyond OPEN_SLACK_MS): no stream has a message within the
+    # slack, so the viewer moves the playhead to the earliest first message of the drawn streams and shows each stream's message at or before it
     mark = len(front.log)
     z = common.RunPage(browser, f"{front.base}/?run={KEY}")
     z.page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
     z.link("recorded")
-    time.sleep(1.0)
-    zc = z.page.evaluate("({ ...window.viewer.counters })")
+    try:
+        zc = settle(z)
+    except AssertionError:   # nothing arrived: the check below says so
+        zc = z.page.evaluate("({ ...window.viewer.counters })")
     zm = messages(front, mark)
     first = {r["topic"]: r for r in zm if r["after"] == "1"}
-    check("KNOWN GAP: opened at the default playhead 0 the page draws nothing (first sensor message at +%.2f s, opening shows at most 250 ms after): all four streams answer 204 at t=start_ns, then the first after" %
-          ((int(first["/cam/color"]["log"]) - START) / 1e9 if "/cam/color" in first else -1),
-          zc["received"] == 0 and zc["depthUploads"] == 0 and {r["topic"] for r in zm if r["status"] == 204 and r["after"] is None} == set(COUNTS)
-          and all(int(r["log"]) - START > 250 * 10**6 for r in first.values()), (zc, {t: r["log"] for t, r in first.items()}))
-    check("KNOWN GAP page: no console error, failed request or 4xx", not z.problems, z.problems)
+    lead = min(int(r["log"]) for r in first.values() if r["log"]) - START
+    zpos = z.page.evaluate("window.viewer.player.position")
+    check("opened at the default playhead 0 the page shows the first sensor frame (the colour at +1.040 s; the depth starts 10 ms later): all four streams answer 204 at t=start_ns, then the first after it (first sensor message at +%.3f s, beyond 250 ms)" % (lead / 1e9),
+          zc["received"] > 0 and {r["topic"] for r in zm if r["status"] == 204 and r["after"] is None} >= set(COUNTS) and lead > 250 * 10**6,
+          (zc, {t: r["log"] for t, r in first.items()}))
+    check("opened at 0 the playhead is the first sensor message's offset from start_ns (about 1040 ms), paused", abs(zpos - lead / 1e6) < 1 and abs(zpos - 1040) < 5 and not z.page.evaluate("window.viewer.player.playing"),
+          (zpos, lead / 1e6))
+    check("opened at 0: no console error, failed request or 4xx", not z.problems, z.problems)
     z.ctx.close()
 
     # ---- open at the playhead (1100 ms: after the first tick's messages, at the fixture's first 40 to 60 ms past 1.0 s), paused
@@ -270,7 +273,7 @@ def checks(browser, front, port):
     page = o.page
     page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
     o.link("recorded")
-    settle(o, started=False)   # opened at 0: nothing is drawn yet (the known gap above)
+    settle(o)   # opened at 0: the playhead moved to the first sensor message and showed it
     page.click('[data-action="play"]')
     o.link("ended", timeout=60000)
     c = settle(o)
@@ -278,7 +281,9 @@ def checks(browser, front, port):
     run = messages(front, mark)
     ok, detail = True, {}
     for topic, n in COUNTS.items():
-        got = [int(r["index"]) for r in run if r["topic"] == topic and r["status"] == 200]
+        raw = [int(r["index"]) for r in run if r["topic"] == topic and r["status"] == 200]
+        got = [x for i, x in enumerate(raw) if i == 0 or x != raw[i - 1]]   # opening asks index 0 twice: the after=1 probe, then the message at or before the moved playhead
+        ok &= len(raw) - len(got) <= 1
         ok &= got == list(range(n))
         detail[topic] = (len(got), n, len(set(got)))
     check("played to the end: the link says ended, the playhead is at the end", page.evaluate("Math.abs(window.viewer.player.position - window.viewer.player.duration) < 1e-6"), page.inner_text(".vw-time"))

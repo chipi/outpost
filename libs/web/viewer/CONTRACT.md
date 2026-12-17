@@ -256,10 +256,14 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
   advertisement, with its schema (`/cam/video: foxglove.CompressedVideo is not drawn yet`). A
   `RawImage` of another encoding than `16UC1` is asked for one message and listed with the encoding
   (`/cam/infra1: image encoding mono8 is not drawn`).
-- **Opening** at the playhead (default 0, in ms from the run's first message), paused: each drawn
+- **Opening** at the playhead (default 0, in ms from `start_ns`, the run's start, which can be
+  before the first sensor message: the slider spans `start_ns` to `end_ns`), paused: each drawn
   stream is asked for its message at or before it; where there is none, for the first after it,
-  shown when within 250 ms (50 ms for a later seek). So a run opens with its images, boxes and
-  stats, as a recording does.
+  shown when within 250 ms (50 ms for a later seek). **When no drawn stream has a message at or
+  before the playhead or within 250 ms after it, opening moves the playhead to the earliest first
+  message of the drawn streams** and shows each stream's message at or before it (ties read whole),
+  so the page opens on the first sensor frame, not blank. A later seek does not: it shows blank
+  where there is nothing. So a run opens with its images, boxes and stats, as a recording does.
 - **A seek** asks each drawn stream, in parallel, for the message at or before the playhead's `t`
   (the first of those tied at that log time), then reads the rest of the tie: `after_index` is the
   index of the answer before, until an answer has another log time or is a 204. So the
