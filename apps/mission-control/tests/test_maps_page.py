@@ -8,6 +8,7 @@ Runs in the viewer's environment (see test_page.py): make test-mission-control-p
 import atexit
 import base64
 import json
+import os
 import shutil
 import tempfile
 import threading
@@ -203,14 +204,15 @@ with sync_playwright() as p:
 
     # --- the Goal panel's Map choice and the selector follow each other ------------------------------------------------------------------------
     yaml3, pgm3 = make_pair("third")
+    choices = {"ok": True, "robot": "fake-1", "site": "flat", "default": "live", "why": None, "senses_drops": None,
+               "choices": [{"key": "live", "mode": "live", "label": "the robot's live map"}, {"key": "prior:third", "mode": "prior", "map": {"site": "flat", "id": "third"}, "label": "third (the site's default)"}]}
+    # installed before the import: the import makes the page read the choices (Maps.changed), and that read must be the one this route answers, however late
+    answer_after = float(os.environ.get("MAPS_CHOICES_DELAY", "0"))
+    page.route("**/api/v1/robots/fake-1/map-choices", lambda r: (time.sleep(answer_after), r.fulfill(json=choices))[1])
     page.set_input_files("#mi-file", [yaml3, pgm3])
     wait(page, "!document.getElementById('gi-box').hidden")
     page.click("#gi-import")
     wait(page, "document.querySelectorAll('#map-list li').length === 1")
-    choices = {"ok": True, "robot": "fake-1", "site": "flat", "default": "live", "why": None, "senses_drops": None,
-               "choices": [{"key": "live", "mode": "live", "label": "the robot's live map"}, {"key": "prior:third", "mode": "prior", "map": {"site": "flat", "id": "third"}, "label": "third (the site's default)"}]}
-    page.route("**/api/v1/robots/fake-1/map-choices", lambda r: r.fulfill(json=choices))
-    page.evaluate("window.__mc.S.mapChoices = %s; paintMapChoices()" % json.dumps(choices))
     wait(page, "!document.getElementById('g-map-row').hidden")
     page.select_option("#map-sel", "")
     page.select_option("#g-map", "prior:third")
