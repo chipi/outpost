@@ -283,10 +283,15 @@ recorded) and passed alone; not yet diagnosed.
   kept no Popen, so nothing waited; now every started program is owned and reaped when stopped and
   at the next start (`test_reap.py`). A program that dies by itself stays a zombie until the next
   start or stop. The operator's running service gets the fix at its next restart.
-- The deployed Mission Control reaches a simulated robot only if it was up when the stack was
-  deployed (the gate socket is mounted at deploy time). A robot brought up afterwards from the page
-  is listed but cannot be reached until the next deploy; the deploy says so in a NOTE, the page does
-  not.
+- The deployed Mission Control reached a simulated robot only if it was up when the stack was
+  deployed (the gate socket was mounted at deploy time). Fixed 2026-12-17: deploy.py mounts the
+  Pollen robot's socket folder (`<state>/host/<robot>-pollen/sim/`, read only) whether the robot is
+  up or not; a MuJoCo robot's gate is a loopback port and needs no mount. Accepted by the operator,
+  open: that folder also holds the simulated duck's own sockets (robot, config, map, camera, ToF),
+  so the container can reach them around the gate's lease (RFC-0017); no truth is in it (ADR-0022
+  holds). The clean fix is the gate socket in a folder of its own (the Pollen driver), to be done
+  with a Pollen run. Not yet verified live: a socket through a read-only mount, and a duck brought
+  up after the deploy.
 - `test_duck_adapter` times out on `POST /goal-runs` (15 s) under load: in `ci-fast` on main
   (2026-12-15) and on B2 (2026-12-16); 3 of 3 alone pass. Diagnosed 2026-12-16, not reproduced: the
   request does a facts read (3 gate calls), three SQLite writes, the navigator's `hello` and
