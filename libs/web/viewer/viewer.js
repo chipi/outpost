@@ -12,6 +12,7 @@
 //     DOM node per box, no draw per pixel.
 import { connect } from './foxglove.js';
 import { openRecording } from './mcap.js';
+import { openRun, runKey } from './seek.js';
 import { makeDecoder } from './proto.js';
 import { readStageTokens, parseColor } from '../stage/stage.js';
 import { createRedraw } from '../stage/redraw.js';
@@ -19,6 +20,12 @@ import { createRedraw } from '../stage/redraw.js';
 export const live = (url, token) => ({ kind: 'live', url, token });
 // a recording the reader wrote, by the URL of a server that answers byte ranges (the Workshop's, or `outpost-sensor view`'s); read only
 export const recorded = (url) => ({ kind: 'recorded', url });
+// a run read through the Observatory's seek API: `api` is the API's base, relative to the page (the page's own address: never from the origin's root), `key` is
+// "robot/scene/run", `playhead` the ms from the run's first message the viewer opens at
+export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
+
+// what the page does with a message of each schema; a stream outside this is listed under "Channels not drawn" and, in a run, never asked for
+const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'outpost.SensorStats']);
 
 const CLOUD_POINTS = 20000;
 const DEPTH_MAX_MM = 10000;
@@ -58,8 +65,8 @@ function depthSamples(m) {
 }
 
 export function mount(root, { source, controls } = {}) {
-  if (!source || (source.kind !== 'live' && source.kind !== 'recorded')) throw new Error('mount: a source is required (live(url, token) or recorded(url))');
-  const isRecorded = source.kind === 'recorded';
+  if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, token), recorded(url) or run(api, key))');
+  const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
   const controlUrl = !isRecorded && controls && controls.url ? controls.url : null;   // a recording has no device to ask and no region to set
   if (!document.querySelector('link[data-viewer-css]')) {
@@ -140,6 +147,13 @@ export function mount(root, { source, controls } = {}) {
       kv('recorded', `${h.kind} ${h.created_utc}${h.decimate_hz ? `, ${h.decimate_hz === 'full' ? 'every frame' : h.decimate_hz + ' Hz'}` : ''}`),
       settings && kv('settings', `settings ${settings}`),
       h.note && kv('note', `note: ${h.note}`)].filter(Boolean));
+  }
+
+  // a run's header is what the seek API says of it: its key, whether it is still being written, how many streams it holds (the API gives no unit or link)
+  function runHeader(info) {
+    headerEl.replaceChildren(el('strong', { class: 'vw-ident', text: `run ${info.run}` }),
+      el('span', { class: 'vw-kv', 'data-k': 'streams', text: `${info.streams} streams` }),
+      ...(info.live ? [el('span', { class: 'vw-kv', 'data-k': 'live', text: 'still being written' })] : []));
   }
 
   // ---- the transport of a recording: play and pause, a position
@@ -597,19 +611,23 @@ export function mount(root, { source, controls } = {}) {
 
   // ---- the link, and the theme
   let ui = null;
-  const client = isRecorded
-    ? (player = openRecording(source.url, {
-      onMessage,
-      onChannels: noteChannels,
-      onMeta: (meta) => { recordedHeader(meta); ui.opened(); },
-      onPosition: () => ui.position(),
-      onState: (state, d) => {
-        linkEl.dataset.state = state === 'playing' ? 'live' : state === 'error' ? 'closed' : 'recorded';
-        linkEl.textContent = state === 'error' ? `could not read the recording: ${d.message}` : state === 'opening' ? 'opening' : state === 'playing' ? 'playing' : state === 'ended' ? 'ended' : 'recorded';
-        if (ui) ui.state(state);
-      },
-    }))
-    : connect(source.url, {
+  const playerCallbacks = {
+    onMessage,
+    onPosition: () => ui.position(),
+    onState: (state, d) => {
+      linkEl.dataset.state = state === 'playing' ? 'live' : state === 'error' ? 'closed' : 'recorded';
+      linkEl.textContent = state === 'error' ? `could not read the ${source.kind === 'run' ? 'run' : 'recording'}: ${d.message}` : state === 'opening' ? 'opening' : state === 'playing' ? 'playing' : state === 'ended' ? 'ended' : 'recorded';
+      if (ui) ui.state(state);
+    },
+  };
+  const client = source.kind === 'recorded'
+    ? (player = openRecording(source.url, { ...playerCallbacks, onChannels: noteChannels, onMeta: (meta) => { recordedHeader(meta); ui.opened(); } }))
+    : source.kind === 'run'
+      // the advertisement already says what has no panel, so the list of channels not drawn does not wait for a message a run never fetches for it
+      ? (player = openRun(source.api, source.key, { ...playerCallbacks, playhead: source.playhead, drawn: (c) => DRAWN.has(c.schemaName), onRange: () => ui && ui.opened(),
+        onChannels: (list) => { noteChannels(list); for (const c of list) if (!DRAWN.has(c.schemaName)) notes.set(c.topic, `${c.schemaName} is not drawn yet`); paintNotes(); },
+        onMeta: (info) => { runHeader(info); ui.opened(); } }))
+      : connect(source.url, {
       token: source.token,
       onMessage,
       onChannels: noteChannels,

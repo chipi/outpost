@@ -7,6 +7,7 @@ Run with the Observatory's venv (it has Playwright) after `uv sync` in libs/sens
   cd apps/observatory && uv run --frozen python ../../libs/sensor/tests/test_viewer_page.py
 Not a unittest module: the sensor's own `unittest discover` finds nothing here. `make test-viewer-pages` runs it."""
 
+import ast
 import http.client
 import http.server
 import json
@@ -22,6 +23,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import seek_stub  # noqa: E402  (the stand-in for the Observatory's seek API, in this folder)
 
 SENSOR = Path(__file__).resolve().parents[1]
 VENV_BIN = SENSOR / ".venv" / "bin"
@@ -96,6 +100,7 @@ def main():
     from playwright.sync_api import sync_playwright
 
     procs = []
+    every = Path(tempfile.mkdtemp(prefix="viewer-every-", dir=os.environ.get("TMPDIR")))
     recordings = Path(tempfile.mkdtemp(prefix="viewer-recordings-", dir=os.environ.get("TMPDIR")))
     det_recordings = Path(tempfile.mkdtemp(prefix="viewer-detections-", dir=os.environ.get("TMPDIR")))
     try:
@@ -122,6 +127,7 @@ def main():
                 replay_checks(browser, url, control, recordings, seen["recordings: "])
                 prefix_checks(browser, url, recordings, seen["recordings: "])
                 detection_checks(browser, dv["viewer: "], dseen["control seam: "], det_recordings)
+                run_checks(browser, dseen["control seam: "], det_recordings, every)
                 order_checks(browser, url, control)
             finally:
                 browser.close()
@@ -135,6 +141,7 @@ def main():
                 proc.kill()
         shutil.rmtree(recordings, ignore_errors=True)
         shutil.rmtree(det_recordings, ignore_errors=True)
+        shutil.rmtree(every, ignore_errors=True)
 
 
 def open_page(browser, url, scheme="dark"):
@@ -225,7 +232,7 @@ class PrefixProxy(http.server.ThreadingHTTPServer):
                 data = r.read()
                 conn.close()
                 self.send_response(r.status)
-                for k in ("Content-Type", "Content-Range", "Accept-Ranges"):
+                for k in ("Content-Type", "Content-Range", "Accept-Ranges", "X-Log-Time-Ns", "X-Publish-Time-Ns"):
                     if r.getheader(k):
                         self.send_header(k, r.getheader(k))
                 self.send_header("Content-Length", str(len(data)))
@@ -697,6 +704,332 @@ def detection_checks(browser, url, control, recordings):
     check("the floor works on a recording too: at 0.95 no box is shown", page.evaluate("window.viewer.debug.overlay.shown") == 0 and page.inner_text(".vw-det-summary").startswith("0 of 3 boxes shown"), page.inner_text(".vw-det-summary"))
     check("a replay has no console error, failed or 4xx request, and sent no control request", not problems and rpcs == [], (problems, rpcs))
     ctx.close()
+
+
+# ---- the run source (step 5a's third source): a run read through the Observatory's seek API, against the stand-in in seek_stub.py. The real path is the robotics lab's
+# (step 5b); the API here is the one agreed with it on 2026-12-17.
+
+PIXELS = """(sel) => { const c = document.querySelector(sel); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set(); let opaque = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) { opaque++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } }
+    return { w: c.width, h: c.height, opaque, colours: seen.size }; }"""
+# animation frames, counted: the run source hands over at most one message of a stream for each
+RAF_COUNT = "(() => { window.__raf = 0; const f = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => f((t) => { window.__raf++; cb(t); }); })();"
+
+
+def file_logs(path):
+    """The log times of each topic of an MCAP and the file's first and last message time, read with the `mcap` package: independent of the stub that serves the file."""
+    from mcap.reader import make_reader
+
+    out = {}
+    with open(path, "rb") as f:
+        reader = make_reader(f)
+        stats = reader.get_summary().statistics
+        for _, channel, message in reader.iter_messages():
+            out.setdefault(channel.topic, []).append(message.log_time)
+    return out, stats.message_start_time, stats.message_end_time
+
+
+def streams_table():
+    """runfile.sensors.STREAMS, read as text: outpost_sensor may not import runfile (check_boundaries)."""
+    tree = ast.parse((Path(__file__).resolve().parents[2] / "runfile" / "src" / "runfile" / "sensors.py").read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "STREAMS":
+            return ast.literal_eval(node.value)
+    raise AssertionError("runfile/sensors.py has no STREAMS")
+
+
+class RunPage:
+    """A page of the stub (or of a proxy before it). The browser logs each 404 of a message request as a console error, and the API answers 404 when there is nothing at or
+    before t: those are counted in `nones`, from the console's own location, and every other error is a problem."""
+
+    def __init__(self, browser, url):
+        self.ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        self.ctx.add_init_script(INSTRUMENT)
+        self.ctx.add_init_script(RAF_COUNT)
+        self.page = page = self.ctx.new_page()
+        self.problems, self.nones, self.requested = [], [], []
+
+        def console(m):
+            if m.type != "error":
+                return
+            if "status of 404" in m.text and "/stream?" in (m.location.get("url") or ""):
+                self.nones.append(m.location["url"])
+            else:
+                self.problems.append(f"console: {m.text}")
+
+        page.on("pageerror", lambda e: self.problems.append(f"pageerror: {e}"))
+        page.on("console", console)
+        page.on("requestfailed", lambda r: self.problems.append(f"failed: {r.url}"))
+        page.on("response", lambda r: r.status >= 400 and not (r.status == 404 and "/stream?" in r.url) and self.problems.append(f"{r.status}: {r.url}"))
+        page.on("request", lambda r: self.requested.append((r.method, r.url)))
+        page.goto(url)
+
+    def link(self, text, timeout=30000):
+        self.page.wait_for_function("(t) => document.querySelector('.vw-link').textContent === t", arg=text, timeout=timeout)
+
+    def settle(self, timeout=20):
+        """The counters once nothing more arrives or is drawn: every message received was drawn or replaced by a later one, twice in a row 200 ms apart."""
+        deadline, prev = time.monotonic() + timeout, None
+        while time.monotonic() < deadline:
+            c = self.page.evaluate("({ ...window.viewer.counters })")
+            if c["received"] > 0 and c["received"] == c["drawn"] + c["replaced"] + c["decodeErrors"] and c == prev:
+                return c
+            prev = c
+            time.sleep(0.2)
+        raise AssertionError(f"the page did not settle: {prev}")
+
+
+def run_checks(browser, control, det_recordings, every):
+    """The run source against the seek API's stand-in: a run of the reader's own recording (depth, colour, detections, with their calibration and stats), opened, seeked,
+    played, behind a path prefix and while still being written, and a run with a message on every stream the run format names."""
+    seam = Seam(control)
+    seam.call("controller.acquire")
+    before = set(det_recordings.glob("cam-*.mcap"))
+    seam.call("record.start", streams=["depth", "color", "detections"], note="a run through the seek API", decimate_hz=5)
+    until_recorded(seam, 3.0)
+    seam.call("record.stop")
+    seam.close()
+    (path,) = set(det_recordings.glob("cam-*.mcap")) - before
+    table = streams_table()
+    written = every / "every-stream.mcap"
+    subprocess.run([str(VENV_BIN / "python"), str(SENSOR / "tests" / "write_every_stream.py"), str(written), json.dumps(table)], check=True, capture_output=True, text=True)
+
+    stub = seek_stub.Stub()
+    try:
+        stub.add("workshop/bench/replay", path)
+        stub.add("workshop/bench/growing", path, live=True, step_s=1.0, delay_s=0.3)
+        stub.add("workshop/bench/every", written)
+        run_open_seek_checks(browser, stub, "workshop/bench/replay", path)
+        run_play_checks(browser, stub, "workshop/bench/replay", path)
+        run_prefix_checks(browser, stub, "workshop/bench/replay")
+        run_live_checks(browser, stub, "workshop/bench/growing", path)
+        run_every_checks(browser, stub, "workshop/bench/every", table)
+    finally:
+        stub.shutdown()
+        stub.server_close()
+
+
+def run_open_seek_checks(browser, stub, key, path):
+    logs, start, end = file_logs(path)
+    span = (end - start) / 1e6
+    mark = len(stub.log)
+    o = RunPage(browser, f"{stub.base}/?run={key}")
+    page = o.page
+    for sel in ('.vw-panel[data-topic="/cam/depth"] canvas', '.vw-panel[data-topic="/cam/color"] canvas.vw-overlay'):
+        page.wait_for_selector(sel, timeout=30000)
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    c = o.settle()
+    since = stub.log[mark:]
+    msgs = [r for r in since if r["kind"] == "message"]
+    check("run source: opens at the playhead, paused: both images and the boxes drawn, the link says recorded", c["depthUploads"] > 0 and c["colorUploads"] > 0 and c["overlayDraws"] > 0, c)
+    header = page.inner_text(".vw-device")
+    check("run source: the header names the run and its stream count", f"run {key}" in header and "5 streams" in header, header)
+    check("run source: the duration is the API's start_ns to end_ns", abs(page.evaluate("window.viewer.player.duration") - span) < 1e-6, (page.evaluate("window.viewer.player.duration"), span))
+    first = {}
+    for r in msgs:
+        first.setdefault(r["topic"], r)
+    check("run source: opening asks each of the five drawn streams, at t = start_ns exactly (an epoch ns is beyond 2^53: it is not rounded)",
+          set(first) == set(logs) and all(r["t"] == start and not r["after"] for r in first.values()), {t: (r["t"] - start, r["after"]) for t, r in first.items()})
+    check("run source: every request of the page went to the API or to the page's own files, none with a Range header and none for a .mcap",
+          all(r["kind"] in ("page", "lib", "listing", "message") for r in since) and not any(r["range"] or ".mcap" in r["path"] for r in since), [r["path"] for r in since if r["kind"] == "other"][:3])
+    check("run source: the API's own paths only: /streams once, /stream?topic= for the rest", sum(r["kind"] == "listing" for r in since) == 1
+          and all(r["path"].startswith(f"/api/v1/runs/{key}/stream") for r in since if r["kind"] in ("listing", "message")), [r["path"] for r in since if r["kind"] == "listing"])
+    depth, colour = page.evaluate(PIXELS, '[data-topic="/cam/depth"] canvas'), page.evaluate(PIXELS, '[data-topic="/cam/color"] canvas')
+    check("run source: depth and colour are drawn at their size, from the bytes the API sent", depth["w"] == 64 and depth["opaque"] == 64 * 48 and depth["colours"] > 1
+          and colour["w"] == 64 and colour["opaque"] == 64 * 48 and colour["colours"] > 50, (depth, colour))
+    ov = page.evaluate("window.viewer.debug.overlay")
+    check("run source: the detections overlay is drawn, with the model's checksum from the stream's metadata", ov is not None and ov["total"] == 3 and len(ov["sha256"] or "") == 64, ov)
+    check("run source: nothing is listed as not drawn", page.locator(".vw-notes li").count() == 0, page.inner_text(".vw-notes"))
+    n200 = sum(r["status"] == 200 for r in msgs)
+    check("run source: received equals the 200 answers (a message is received once), and each was drawn or replaced by a later one", c["received"] == n200, (c["received"], n200))
+
+    # ---- seek: the slider to the middle asks each drawn stream for its message at or before the playhead
+    mid = int(span / 2)
+    t_mid = start + mid * 10**6
+    mark = len(stub.log)
+    page.evaluate("(v) => { const s = document.querySelector('.vw-position'); s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }", mid)
+    page.wait_for_function("(m) => Math.abs(window.viewer.player.position - m) < 2", arg=mid, timeout=10000)
+    o.link("recorded")
+    c2 = o.settle()
+    seek = [r for r in stub.log[mark:] if r["kind"] == "message"]
+    plain = [t for t in logs if not t.endswith("/calibration")]
+    one = {t: [r for r in seek if r["topic"] == t] for t in logs}
+    check("run source: a seek asks each drawn stream once for the message at or before the playhead, t exact, and none with after=1 (each stream has one)",
+          all(len(one[t]) == 1 and one[t][0]["t"] == t_mid and not one[t][0]["after"] for t in plain) and not any(r["after"] for r in seek), {t: len(v) for t, v in one.items()})
+    check("run source: and the message each answer holds is the file's latest at or before t",
+          all(one[t][0]["log"] == max(x for x in logs[t] if x <= t_mid) for t in plain), {t: (one[t][0]["log"] - t_mid) for t in plain})
+    cal = one["/cam/calibration"]
+    check("run source: the calibration channel, one message for each image stream, is asked for up to four times, each from just before the last answer",
+          1 <= len(cal) <= 4 and cal[0]["t"] == t_mid and all(cal[i + 1]["t"] == cal[i]["log"] - 1 for i in range(len(cal) - 1)), [(r["t"] - t_mid, r["log"]) for r in cal])
+    n200 = sum(r["status"] == 200 for r in seek)
+    check("run source: the transport stays paused after the seek, and what arrived was received once", not page.evaluate("window.viewer.player.playing") and c2["received"] - c["received"] == n200,
+          (c2["received"] - c["received"], n200))
+
+    # ---- pause: the playhead stops where it was, and play goes on to the end
+    page.click('[data-action="play"]')
+    page.wait_for_function("(m) => window.viewer.player.position > m + 400", arg=mid, timeout=10000)
+    page.click('[data-action="play"]')
+    held = page.evaluate("window.viewer.player.position")
+    time.sleep(0.5)
+    check("run source: pause stops the playhead where it was", not page.evaluate("window.viewer.player.playing") and page.evaluate("window.viewer.player.position") == held
+          and page.inner_text('[data-action="play"]') == "Play", held)
+    page.click('[data-action="play"]')
+    o.link("ended", timeout=30000)
+    c3 = o.settle()
+    calls = page.evaluate("({ ...window.__calls })")
+    check("run source: played to the end: the link says ended, the slider and the readout are at the end", int(page.input_value(".vw-position")) >= int(span) - 1
+          and f"{span / 1000:.1f} / {span / 1000:.1f} s" in page.inner_text(".vw-time"), page.inner_text(".vw-time"))
+    check("run source: the draw rules hold on a run: one putImageData for each depth image, one drawImage for each colour image, no fillRect, one stroke for each box, nothing failed to decode",
+          calls["putImageData"] == c3["depthUploads"] and calls["drawImage"] == c3["colorUploads"] and calls["fillRect"] == 0 and calls["strokeRect"] == c3["overlayBoxes"] and c3["decodeErrors"] == 0, (calls, c3))
+    check("run source: latest wins and the page says so: every message received was drawn or replaced", c3["received"] == c3["drawn"] + c3["replaced"], c3)
+    check("run source: the cloud's geometry was made at most once", c3["cloudGeometries"] <= 1, c3)
+    none = sum(r["status"] == 404 for r in stub.log[mark:] if r["kind"] == "message")
+    check("run source: no page error, console error or failed request; the browser's console line for each 404 of the API's 'none' is counted, not hidden",
+          not o.problems and len(o.nones) >= none > 0, (o.problems, len(o.nones), none))
+    o.ctx.close()
+
+
+def run_play_checks(browser, stub, key, path):
+    """Open at a playhead in the middle, play to the end uninterrupted: each stream is stepped with after=1 from the last message it handed over, in order, once."""
+    logs, start, end = file_logs(path)
+    span = (end - start) / 1e6
+    mid = int(span / 2)
+    t_mid = start + mid * 10**6
+    mark = len(stub.log)
+    o = RunPage(browser, f"{stub.base}/?run={key}&t={mid}")
+    page = o.page
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    o.settle()
+    opening = [r for r in stub.log[mark:] if r["kind"] == "message"]
+    check("run source: opened at a playhead (t=%d ms): the position is it, and each stream asked at t exactly" % mid, abs(page.evaluate("window.viewer.player.position") - mid) < 1
+          and all(r["t"] == t_mid and not r["after"] for r in opening if not r["topic"].endswith("calibration")) and len({r["topic"] for r in opening}) == len(logs),
+          [(r["topic"], r["t"] - t_mid) for r in opening])
+    shown = {}
+    for r in opening:
+        if r["status"] == 200:
+            shown[r["topic"]] = max(shown.get(r["topic"], 0), r["log"])
+    mark = len(stub.log)
+    raf0 = page.evaluate("window.__raf")
+    page.click('[data-action="play"]')
+    o.link("ended", timeout=30000)
+    raf1 = page.evaluate("window.__raf")
+    c = o.settle()
+    played = [r for r in stub.log[mark:] if r["kind"] == "message"]
+    ok, detail = True, {}
+    for topic, times in logs.items():
+        steps = [r for r in played if r["topic"] == topic]
+        want = sorted({x for x in times if x > shown.get(topic, start)})   # a calibration is one message for each log time: two that share one are one answer
+        got = [r["log"] for r in steps if r["status"] == 200]
+        chained = [r["t"] for r in steps] == [shown.get(topic, start)] + got
+        ok &= all(r["after"] for r in steps) and got == want and chained and steps[-1]["status"] == 404 and sum(r["status"] == 404 for r in steps) == 1
+        detail[topic] = (len(got), len(want), chained)
+    check("run source: played from the middle, each stream was stepped with after=1 from the last message it handed over: in order, once, ending on one 404", ok, detail)
+    cal = logs["/cam/calibration"]
+    check("what the seek API cannot carry: the recorder writes the calibration of each image stream at one log time, so the file has %d messages at %d times and the page is served one of each"
+          % (len(cal), len(set(cal))), len(cal) > len(set(cal)) > 0 and sum(r["status"] == 200 for r in played if r["topic"] == "/cam/calibration") == len([x for x in set(cal) if x > shown["/cam/calibration"]]))
+    n200 = sum(r["status"] == 200 for r in opening + played)
+    check("run source: received equals the answers the API sent (nothing dropped or doubled), and the playhead ended at the run's end", c["received"] == n200 and abs(page.evaluate("window.viewer.player.position") - span) < 1e-6, (c["received"], n200))
+    most = max(sum(r["status"] == 200 and r["topic"] == t for r in played) for t in logs)
+    check("run source: never faster than the page draws: no stream had more messages than animation frames", most <= raf1 - raf0, (most, raf1 - raf0))
+    check("run source: no page error, console error or failed request", not o.problems, o.problems)
+    o.ctx.close()
+
+
+def run_prefix_checks(browser, stub, key):
+    """The run source behind a prefix-stripping proxy: the API is reached by a path relative to the page, so nothing leaves the prefix."""
+    proxy = PrefixProxy(stub.server_address[1], "/run-view")
+    try:
+        mark = len(stub.log)
+        o = RunPage(browser, f"{proxy.base}/run-view/?run={key}")
+        page = o.page
+        page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+        o.link("recorded")
+        page.click('[data-action="play"]')
+        page.wait_for_function("window.viewer.player.position > 500", timeout=15000)
+        paths = sorted({urllib.parse.urlsplit(u).path for _, u in o.requested})
+        api = [p for p in paths if "/api/v1/runs/" in p]
+        check("behind /run-view/ (run): no request left the prefix, and the page asked its library and the API through it",
+              not proxy.outside and all(p.startswith("/run-view/") for p in paths) and any("/lib/viewer/seek.js" in p for p in paths)
+              and all(p.startswith(f"/run-view/api/v1/runs/{key}/stream") for p in api) and len(api) >= 2, (proxy.outside, paths[:8]))
+        check("behind /run-view/ (run): the run drew through it, and the seek API's headers came through the proxy", page.evaluate("window.viewer.counters.depthUploads") > 0
+              and page.evaluate("window.viewer.counters.colorUploads") > 0, page.evaluate("({ ...window.viewer.counters })"))
+        check("behind /run-view/ (run): no console error, no failed request, no 4xx but the API's 'none'", not o.problems, o.problems)
+        check("behind /run-view/ (run): no byte range, no .mcap", not any(r["range"] or ".mcap" in r["path"] for r in stub.log[mark:]))
+        o.ctx.close()
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+
+
+def run_live_checks(browser, stub, key, path):
+    """A run still being written: /streams says live and its end_ns is the latest record, which grows with each read (the stub reveals a second of the file for each);
+    the viewer reads /streams again, extends the duration and the slider, and waits at the end rather than stop until the answer says the run is finished."""
+    logs, start, end = file_logs(path)
+    span = (end - start) / 1e6
+    mark = len(stub.log)
+    o = RunPage(browser, f"{stub.base}/?run={key}")
+    page = o.page
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    d0 = page.evaluate("window.viewer.player.duration")
+    check("live run: opened with the end the first read gave, which is not the file's end, and the header says it is still being written",
+          page.evaluate("window.viewer.player.live") is True and d0 < span - 500 and "still being written" in page.inner_text(".vw-device"), (d0, span))
+    page.evaluate("""() => { window.__samples = []; setInterval(() => { const p = window.viewer.player;
+        window.__samples.push({ d: p.duration, pos: p.position, live: p.live, playing: p.playing, link: document.querySelector('.vw-link').textContent, max: +document.querySelector('.vw-position').max }); }, 40); }""")
+    page.click('[data-action="play"]')
+    o.link("ended", timeout=40000)
+    samples = page.evaluate("window.__samples")
+    c = o.settle()
+    reads = [r for r in stub.log[mark:] if r["kind"] == "listing"]
+    check("live run: /streams was read again: more than twice, with the end growing and the last answer 'live: false'",
+          len(reads) >= 3 and len({r["end_ns"] for r in reads}) >= 3 and reads[-1]["live"] is False and all(r["live"] for r in reads[:-1]), [(r["end_ns"] - start, r["live"]) for r in reads])
+    durations = [s["d"] for s in samples]
+    check("live run: the duration only grew, to the file's span, and the slider's maximum followed it", durations == sorted(durations) and abs(durations[-1] - span) < 1e-6 and durations[0] < durations[-1]
+          and samples[-1]["max"] >= int(span) and samples[0]["max"] < samples[-1]["max"], (durations[0], durations[-1], span))
+    waited = [s for s in samples if s["live"] and s["playing"] and s["pos"] >= s["d"] - 1e-6]
+    check("live run: the playhead reached the end of what was written while the run was live and stayed playing, not ended", len(waited) >= 1 and all(s["link"] == "playing" for s in waited), len(waited))
+    check("live run: 'ended' was never said while the run was live", all(not s["live"] for s in samples if s["link"] == "ended"))
+    got = {t: sorted({r["log"] for r in stub.log[mark:] if r["kind"] == "message" and r["topic"] == t and r["status"] == 200}) for t in logs}
+    check("live run: every message of the finished run reached the page, whatever the end was when it was asked",
+          all(got[t] == sorted(set(logs[t])) for t in logs) and c["received"] == sum(1 for r in stub.log[mark:] if r["kind"] == "message" and r["status"] == 200),
+          {t: (len(got[t]), len(set(logs[t]))) for t in logs})
+    check("live run: no page error or failed request", not o.problems, o.problems)
+    o.ctx.close()
+
+
+def run_every_checks(browser, stub, key, table):
+    """C2's viewer side and the viewer test for every sensor channel the run format names: a message on each stream of runfile.sensors.STREAMS, each drawn or listed
+    under 'Channels not drawn', none throwing, and a stream the page does not draw never asked for."""
+    expect = {   # stream -> what shows it: a selector of what is drawn, or the text its note holds (the schema, or the image encoding)
+        "depth": ('[data-topic="/cam/depth"] canvas', None), "color": ('[data-topic="/cam/color"] canvas', None), "calibration": ('.vw-panel[aria-label^="Point cloud"]', None),
+        "detections": ('.vw-overlay', None), "stats": ('.vw-stat[data-stream="depth"]', None),
+        "infra1": (None, "mono8"), "infra2": (None, "mono8"), "video": (None, "foxglove.CompressedVideo"), "points": (None, "foxglove.PointCloud"), "scan": (None, "foxglove.LaserScan")}
+    check("every stream of runfile.sensors.STREAMS is accounted for, drawn or not drawn (a new stream fails here until it is decided)", set(expect) == set(table), sorted(set(expect) ^ set(table)))
+    mark = len(stub.log)
+    o = RunPage(browser, f"{stub.base}/?run={key}")
+    page = o.page
+    page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    page.wait_for_function("window.viewer.debug.cloud && window.viewer.counters.cloudUpdates > 0", timeout=30000)
+    c = o.settle()
+    notes = page.evaluate("[...document.querySelectorAll('.vw-notes li')].map(l => l.textContent)")
+    for stream, (selector, reason) in expect.items():
+        topic = f"/cam/{stream}"
+        if selector:
+            check(f"every stream: {stream} ({table[stream]}) is drawn", page.locator(selector).count() >= 1 and not any(n.startswith(topic + ":") for n in notes), (selector, notes))
+        else:
+            check(f"every stream: {stream} ({table[stream]}) is listed under 'Channels not drawn' with {reason}", any(n.startswith(topic + ":") and reason in n for n in notes), notes)
+    asked = {r["topic"] for r in stub.log[mark:] if r["kind"] == "message"}
+    check("every stream: only the streams the page draws were asked for (infra1 and infra2 are RawImages: asked, and refused by their encoding); video, points and scan never",
+          asked == {f"/cam/{s}" for s, (sel, _) in expect.items() if sel} | {"/cam/infra1", "/cam/infra2"}, sorted(asked))
+    check("every stream: nothing threw: no page error, no decode or draw failure, no 4xx but 'none'", c["decodeErrors"] == 0 and not o.problems and not any("failed" in n for n in notes), (c["decodeErrors"], o.problems, notes))
+    stats_row = page.inner_text('.vw-stat[data-stream="depth"]')
+    check("every stream: the stats are shown as recorded (the fixture's 10.0 Hz and its frame count), not recomputed", "10.0 Hz" in stats_row and "1 frames" in stats_row, stats_row)
+    bad = page.evaluate("import('./lib/viewer/viewer.js').then((m) => { const e = []; for (const k of ['a/b', 'a/b/c/d', 'A/b/c', 'a/b/../c', '']) { try { m.run('api/v1', k); e.push('accepted ' + k); } catch (x) { e.push(x.message); } } return e; })")
+    check("a run key is three parts of [a-z0-9_-]: any other is refused where the source is made", all("robot/scene/run" in m for m in bad), bad)
+    o.ctx.close()
 
 
 if __name__ == "__main__":

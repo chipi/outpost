@@ -1,8 +1,9 @@
 # The sensor viewer's contract
 
 Status: built (V3 of [WORKSHOP-BUILD-PLAN](../../../docs/wip/WORKSHOP-BUILD-PLAN.md), step 5a of
-[VIEWER-PLATFORM-PLAN](../../../docs/wip/VIEWER-PLATFORM-PLAN.md)); the live source, and in V5a the
-file source (a recording the reader wrote).
+[VIEWER-PLATFORM-PLAN](../../../docs/wip/VIEWER-PLATFORM-PLAN.md)); the live source, in V5a the
+file source (a recording the reader wrote) and the run source (a run read through the Observatory's
+seek API: built against a stand-in, because the API is step 5b's and not built yet).
 [ADR-0042](../../../docs/adr/ADR-0042-one-sensor-viewer.md) decision 10. ES modules, no build step,
 beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` checks it,
 `tests/test_viewer_imports.py`).
@@ -10,15 +11,19 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-import { mount, live, recorded } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
+import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
 viewer.destroy();
 const replay = mount(element, { source: recorded('http://127.0.0.1:8789/cam-20261216T101500Z.mcap') });   // the reader's own recordings address
+const seen = mount(element, { source: run('../api/v1', 'duck/office/20261217-101500', 1500) });   // the Observatory's API, relative to the page; a run key; the playhead in ms
 ```
 
 - **`source`** (required): `live(url, token?)`, a Foxglove WebSocket URL (a token is sent as the
-  `token` query parameter), or `recorded(url)` (V5a), the file source below. A recorded source from
-  a run key and a playhead through the Observatory is not built (V5b).
+  `token` query parameter), `recorded(url)` (V5a), the file source below, or
+  `run(api, key, playhead?)`, the run source below. The plan's name for the last,
+  `recorded(api, runKey, playhead)`, is taken by the built `recorded(url)`, so the run source has
+  its own name; `key` is the string `robot/scene/run` and `run` refuses any other at once, before a
+  page is built around it.
 - **`controls`** (optional, live only; a recorded source has no device to ask): `{url}`, the
   same-origin address of a JSON-RPC proxy to the reader's control seam (`outpost-sensor view`
   serves it at `rpc`, relative to the page). Without it the viewer is **view only**:
@@ -51,7 +56,7 @@ const replay = mount(element, { source: recorded('http://127.0.0.1:8789/cam-2026
   (both themes, from `data-theme` or the system) and the viewer loads its own `viewer.css`. The
   server must serve a file named `+esm` as JavaScript.
 
-- **Returns** `{counters, debug, stats, player, destroy()}`; `player` is the recorded source's
+- **Returns** `{counters, debug, stats, player, destroy()}`; `player` is the recorded or run source's
   playhead (below) and `null` for a live one. `counters` (`received`, `replaced`, `drawn`,
   `images`, `depthUploads`, `colorUploads`, `cloudGeometries`, `cloudUpdates`, `decodeErrors`,
   `reconnects`) is what the page tests read; `debug` holds the cloud's geometry and renderer for
@@ -184,6 +189,93 @@ viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
   page test counts them on a replay.
 - **A region** (`stats.region`) is live only: a recording has no connection to the device.
 
+## The run source: `run(api, key, playhead)` (step 5a's third source)
+
+A run read through the Observatory's **seek API**, one message at a time, played into the same
+panels by the same code (`libs/web/viewer/seek.js`). ADR-0042 decision 10 and
+VIEWER-PLATFORM-PLAN step 5b item 1.
+
+**Status of the API: agreed with the robotics lab on 2026-12-17; built by the Observatory in step
+5b (`apps/observatory/CONTRACT.md`), not built yet.** The viewer's side is built and tested
+against a stand-in (`libs/sensor/tests/seek_stub.py`, a standard-library server that serves the API
+below from MCAP files the test made); that the real server answers the same is step 5b's gate, not
+this file's.
+
+`api` is the API's base, **relative to the page** (`api/v1`, `../api/v1`: never from the origin's
+root, `scripts/check_web_paths.py`); the viewer adds what follows. `{robot}`, `{scene}` and `{run}`
+are the three parts of the run's key, each of `[a-z0-9_-]+`.
+
+```text
+GET <api>/runs/{robot}/{scene}/{run}/streams
+  -> {"run", "live", "start_ns", "end_ns",
+      "streams": [{"topic", "schema_name", "schema_encoding" ("protobuf"|"jsonschema"), "schema_data_b64",
+                   "message_encoding", "metadata", "count", "rate_hz"}]}
+GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1]
+  -> the message at or before NS (the first after it with after=1): its bytes as recorded,
+     application/octet-stream, headers X-Log-Time-Ns and X-Publish-Time-Ns; 404 when there is none
+```
+
+- **The topic is in the query, never the path** (a proxy decodes `%2F`). `t` is an absolute run log
+  time in nanoseconds in `[start_ns, end_ns]`, written in decimal digits. **An epoch nanosecond is
+  beyond 2^53**, so the viewer reads `start_ns` and `end_ns` as digits (whether the server wrote
+  them as numbers or strings) and keeps every time as a `BigInt`; a `t` is never rounded
+  (`test_viewer_page.py` asks at `t = start_ns` and compares the stub's log to the digit).
+- **A message's time is `X-Log-Time-Ns`**, which the page needs to step on; an answer without it is
+  an error. A page on another origin than the API needs `Access-Control-Expose-Headers: X-Log-Time-Ns,
+  X-Publish-Time-Ns`. `X-Publish-Time-Ns` is not read. `count` and `rate_hz` are carried in the
+  channel and not drawn.
+- **A stream is decoded by the schema the API advertises** (`schema_data_b64` is the Schema record's
+  bytes), by protobufjs reflection exactly as the live source's, in `proto.js`. The viewer has no
+  zstd, no lz4, no MCAP reader on this path and sends no `Range` header: **C2's viewer side is that
+  a run is read through the seek API, never as zstd in the page**; the API sends a message's bytes
+  as the Schema record describes them.
+- **Which streams are asked for:** those the page draws (schemas `foxglove.RawImage`,
+  `foxglove.CompressedImage`, `foxglove.CameraCalibration`, `foxglove.ImageAnnotations`,
+  `outpost.SensorStats`). A stream of any other schema (`CompressedVideo`, `PointCloud`,
+  `LaserScan` ...) is **never asked for**: it is listed under "Channels not drawn" at once, from the
+  advertisement, with its schema (`/cam/video: foxglove.CompressedVideo is not drawn yet`). A
+  `RawImage` of another encoding than `16UC1` is asked for one message and listed with the encoding
+  (`/cam/infra1: image encoding mono8 is not drawn`).
+- **Opening** at the playhead (default 0, in ms from the run's first message), paused: each drawn
+  stream is asked for its message at or before it; where there is none, for the first after it,
+  shown when within 250 ms (50 ms for a later seek). So a run opens with its images, boxes and
+  stats, as a recording does.
+- **A seek** asks each drawn stream once, at the playhead's `t`, in parallel. The calibration channel
+  has a message for each image stream, so it is asked up to four times, each from one nanosecond
+  before the last answer. A seek shows what came back, oldest first, and goes on from the newest of
+  each stream.
+- **Play** steps each stream with `after=1` from the last message it handed over, at the pace the
+  messages were logged (the playhead is the page's clock). A stream's next message is asked for once
+  the last one was handed over and handed over when the playhead reaches it, **at most one of a
+  stream for each animation frame**: the source never runs ahead of what the page draws, and a
+  message the page is too slow for is replaced by the next (**latest wins**, `counters.replaced`).
+  A 404 to `after=1` is that stream's end. When every stream has ended and the playhead is at the
+  end, the link says `ended`; Play then starts again from the start. **Pause and seek** drop the
+  answers still in flight (they are not aborted: an aborted request is a failed request) and ask
+  again from where the playhead is.
+- **A live run** has `"live": true` in `/streams`, and `end_ns` is the latest record on disk: **the
+  viewer never assumes a fixed end.** It reads `/streams` again every second while `live`, and
+  at once (at most every 250 ms) when the playhead reaches the end it knows; a longer end extends
+  the duration and the slider, and wakes the streams that had met a 404. At the end of what is
+  written the playhead stays where it is and the link stays `playing`; `ended` is said only after
+  an answer with `live: false` and every stream's 404. New streams that appear are added.
+- **The header** is the run's key, its stream count and, for a live run, "still being written". The
+  API gives no unit, link or calibration hash (those are the run's `parts`, step 1 item 7, which
+  step 5b's inspector shows). A detections channel's `metadata` names the model, as in a recording.
+- **The draw rules are the live ones, unchanged:** one `putImageData` for each depth image, one
+  `drawImage` for each colour image, one overlay draw for each detections message, one cloud
+  geometry updated in place, latest wins; the stats are the run's own `outpost.SensorStats` messages,
+  shown as recorded, nothing recomputed in the page. A region is live only.
+- **What does not fit the API, as built:** (1) the browser writes a console error for **each 404**
+  of a message request, so every open, seek or step that finds nothing, and every stream's last step,
+  is one: the test counts them from the console's own location (`nones`) and treats any other as a
+  failure. (2) **Two messages of one topic that share a log time cannot both be reached**: the
+  reader's recorder writes the calibration of every image stream of a tick at one log time, and
+  `at or before t` answers one, `after=1` skips them all; the stand-in answers the last, so the
+  page is served one calibration for each tick and the point cloud draws only if it is the depth
+  stream's (`test_viewer_page.py` counts the messages and the times). A tie-free answer needs a
+  field the API does not have (a message's index in the topic, or `frame_id`).
+
 ## The channels it reads
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
@@ -200,8 +292,13 @@ The detections overlay on a real camera's boxes (the page test runs on the fake'
 detections stream whose image is a depth stream (the overlay is for colour panels); more than one
 detections stream a sensor.
 
-A recording compressed with zstd or lz4 (refused, with the reason); a recording of a run in the
-Observatory's store (V5b); compressed images and video; the OAK's and the D435f's real frames (the page
-test runs on the fake device's 64 x 48 frames, so the timing of an 848 x 480 stream is not measured
-here); a theme other than dark and light; a phone's width; the point cloud's look (its pixels are
+A recording compressed with zstd or lz4 (refused, with the reason); the run source against the
+Observatory's own server (the page test runs on a stand-in; step 5b's gate is the first time the
+two meet); a run whose streams are far longer than the test's three seconds (the pace of a stream
+above the page's animation frame rate is not caught up: the source hands over one message of a
+stream for each frame, so it would fall behind); a stream that appears in a live run after the
+first read, Play from the end of a finished run, the stats' `fault` (built, none run); compressed
+images and video; the OAK's and the D435f's real frames (the page test runs on the fake device's
+64 x 48 frames, so the timing of an 848 x 480 stream is not measured here); a theme other than dark
+and light; a phone's width; the point cloud's look (its pixels are
 checked to be drawn, not that they are right).
