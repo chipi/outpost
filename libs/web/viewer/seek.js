@@ -101,7 +101,7 @@ export function openRun(api, key, opts = {}) {
       if (firsts.length) {
         const earliest = firsts.reduce((a, b) => (b.t < a.t ? b : a));
         t = earliest.t; target = Math.max(0, Math.min(duration(), earliest.ms));
-        walks = await Promise.all(cursors.map((c) => latestAt(c, t, 0n)));
+        walks = await Promise.all(cursors.map((c) => latestAt(c, t, ns(slackMs))));   // the same opening rule at the moved playhead: a stream starting just after the first (depth 10 ms after colour) is shown too
         if (closed || mine !== gen) return;
       }
     }

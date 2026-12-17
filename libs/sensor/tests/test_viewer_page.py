@@ -998,8 +998,8 @@ def run_early_start_checks(browser, stub, key, path):
     except AssertionError:   # nothing arrived: the check below says so
         c = o.page.evaluate("({ ...window.viewer.counters })")
     pos = o.page.evaluate("window.viewer.player.position")
-    check("run source: a run whose first sensor message is %.0f ms after start_ns, opened at playhead 0, shows the first sensor frame (beyond opening's 250 ms slack)" % lead,
-          lead > 250 and c["received"] > 0, (lead, c))
+    check("run source: a run whose first sensor message is %.0f ms after start_ns, opened at playhead 0, draws depth (beyond opening's 250 ms slack)" % lead,
+          lead > 250 and c["received"] > 0 and c["depthUploads"] > 0, (lead, c))
     check("run source: and the playhead is the first sensor message's offset from start_ns, paused", abs(pos - lead) < 1 and not o.page.evaluate("window.viewer.player.playing"), (pos, lead))
     check("run source: and no console error or failed request", not o.problems, o.problems)
     o.ctx.close()

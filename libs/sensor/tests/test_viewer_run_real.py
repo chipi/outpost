@@ -214,8 +214,8 @@ def checks(browser, front, port):
     first = {r["topic"]: r for r in zm if r["after"] == "1"}
     lead = min(int(r["log"]) for r in first.values() if r["log"]) - START
     zpos = z.page.evaluate("window.viewer.player.position")
-    check("opened at the default playhead 0 the page shows the first sensor frame (the colour at +1.040 s; the depth starts 10 ms later): all four streams answer 204 at t=start_ns, then the first after it (first sensor message at +%.3f s, beyond 250 ms)" % (lead / 1e9),
-          zc["received"] > 0 and {r["topic"] for r in zm if r["status"] == 204 and r["after"] is None} >= set(COUNTS) and lead > 250 * 10**6,
+    check("opened at the default playhead 0 the page draws depth (the colour is the first message at +1.040 s, the depth 10 ms later): all four streams answer 204 at t=start_ns, then the first after it (first sensor message at +%.3f s, beyond 250 ms)" % (lead / 1e9),
+          zc["received"] > 0 and zc["depthUploads"] > 0 and {r["topic"] for r in zm if r["status"] == 204 and r["after"] is None} >= set(COUNTS) and lead > 250 * 10**6,
           (zc, {t: r["log"] for t, r in first.items()}))
     check("opened at 0 the playhead is the first sensor message's offset from start_ns (about 1040 ms), paused", abs(zpos - lead / 1e6) < 1 and abs(zpos - 1040) < 5 and not z.page.evaluate("window.viewer.player.playing"),
           (zpos, lead / 1e6))

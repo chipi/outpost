@@ -261,7 +261,8 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
   stream is asked for its message at or before it; where there is none, for the first after it,
   shown when within 250 ms (50 ms for a later seek). **When no drawn stream has a message at or
   before the playhead or within 250 ms after it, opening moves the playhead to the earliest first
-  message of the drawn streams** and shows each stream's message at or before it (ties read whole),
+  message of the drawn streams**, and applies the same rule there: each stream shows its message at
+  or before the moved playhead, or else its first within 250 ms after it (ties read whole),
   so the page opens on the first sensor frame, not blank. A later seek does not: it shows blank
   where there is nothing. So a run opens with its images, boxes and stats, as a recording does.
 - **A seek** asks each drawn stream, in parallel, for the message at or before the playhead's `t`
