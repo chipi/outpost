@@ -16,6 +16,7 @@ import hmac
 import json
 import math
 import os
+import queue
 import signal
 import threading
 import time
@@ -76,6 +77,8 @@ class Controller:
         self.events = collections.deque(maxlen=500)
         self.event_seq = 0
         self._events_lock = threading.Lock()
+        self._event_writes = queue.SimpleQueue()      # runs/events.jsonl's lines, written in order by one thread: never under a lock the command path takes
+        self._event_writer = None
         self._last_drive_logged = (0, 0)
         # Why the brick last stopped itself, held until the next motion command or STOP: the brick's own flag is cleared by the
         # watchdog's stop 0.1 s after the deadman fires, and a poller at 2 Hz would miss it.
@@ -111,12 +114,33 @@ class Controller:
                      "kind": kind, "ok": ok, **detail}
             self.events.append(entry)
             self.recorder.log_event(entry)
+            if self._event_writer is None:
+                self._event_writer = threading.Thread(target=self._write_events, daemon=True, name="events-writer")
+                self._event_writer.start()
+            self._event_writes.put((self.events_path, json.dumps(entry) + "\n"))
+
+    def _write_events(self) -> None:
+        while True:
+            job = self._event_writes.get()
+            if callable(job):
+                job()
+                continue
+            path, line = job
             try:
-                self.events_path.parent.mkdir(parents=True, exist_ok=True)
-                with self.events_path.open("a") as f:
-                    f.write(json.dumps(entry) + "\n")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("a") as f:
+                    f.write(line)
             except OSError:
                 pass
+
+    def flush_events(self, timeout: float | None = None) -> None:
+        """Wait until every line of the command log made so far is in its file (at shutdown, and before the file is read)."""
+        with self._events_lock:
+            if self._event_writer is None:
+                return
+            done = threading.Event()
+            self._event_writes.put(done.set)
+        done.wait(timeout)
 
     def connect(self, link: str | None = None) -> None:
         """Connect if not connected. With a link ("auto", "usb", "bluetooth") different from the
@@ -418,6 +442,7 @@ def make_handler(controller: Controller):
             elif path == "/api/diagnostics":
                 self._handle(lambda: self._json(200, c.diagnostics()))
             elif path == "/api/events/download":
+                c.flush_events(2.0)
                 data = c.events_path.read_bytes() if c.events_path.exists() else b""
                 self._attachment("events.jsonl", data, "application/x-ndjson")
             elif path == "/api/files/view":
@@ -672,6 +697,7 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
             truth.shutdown()
             truth.server_close()
         controller.recorder.stop()
+        controller.flush_events(10.0)
         if controller.robot is not None:
             controller.robot.close()
         print("stopped: motors idled", flush=True)

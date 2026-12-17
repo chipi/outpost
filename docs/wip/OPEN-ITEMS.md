@@ -113,10 +113,11 @@ operator's file, all six failed "which robot?".
     made, and one writer thread writes them (`recorder.py`; a run is identical to before, compared
     on a clocked recording). `tests/test_recorder_stall.py` blocks the CSV's write and shows event,
     drive, status, takeover, STOP and the sample feed answering within a second (red before, green
-    after). It reaches the real NXT at the operator's next real-robot session, with their go. Still
-    open: `Controller.event` appends `events.jsonl` under its own lock, a second disk write the
-    command log waits on. "run time only grows" (`test_recorder_v2`) did not reproduce in 36 loaded
-    runs.
+    after). The command log's own file, `events.jsonl`, was a second write under `_events_lock`: it
+    is now queued and written by its own thread too (`Controller.flush_events` drains it at
+    shutdown and before the page downloads it), and the same test blocks it. Both reach the real
+    NXT at the operator's next real-robot session, with their go. "run time only grows"
+    (`test_recorder_v2`) did not reproduce in 36 loaded runs.
   - **CPU starvation of the simulator (`test_nxt_sim`, libs/navcore and libs/legoconnect):
     reproduced, fixed.** 5 of 72 runs at 40 to 64 busy loops (cpu `some` 60 to 70 %, io 0 %, memory
     0 %): a negative turn that left the robot where it was (back 1.08 rad of 1.09), a forward second

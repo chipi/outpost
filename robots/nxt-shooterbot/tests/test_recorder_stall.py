@@ -5,6 +5,7 @@ while it is blocked a drive, the command log, the lease's takeover, STOP and `st
 events reach the run in the order they were made. Never opens a real brick.
 Run: make test-gate (or python robots/nxt-shooterbot/tests/test_recorder_stall.py)."""
 
+import json
 import shutil
 import sys
 import tempfile
@@ -46,6 +47,12 @@ class StallingFile:
     def flush(self):
         self._stall()
         return self._real.flush()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def close(self):
         return self._real.close()
@@ -121,6 +128,58 @@ finally:
     release.set()
     del recorder_mod.open
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+# The command log's own file (runs/events.jsonl) blocked, the recorder's not: the same paths answer, and the file gets every line, in order.
+class StallingPath:
+    """The command log's path: appending to it opens a file whose write blocks once armed."""
+
+    def __init__(self, path, armed, entered, release):
+        self._path, self._armed, self._entered, self._release = path, armed, entered, release
+        self.parent = path.parent
+
+    def open(self, mode="r"):
+        return StallingFile(real_open(self._path, mode), self._armed, self._entered, self._release)
+
+    def exists(self):
+        return self._path.exists()
+
+    def read_bytes(self):
+        return self._path.read_bytes()
+
+
+tmp2 = Path(tempfile.mkdtemp(prefix="nxt-ev-stall-", dir=os.environ.get("TMPDIR")))
+armed2, entered2, release2 = threading.Event(), threading.Event(), threading.Event()
+try:
+    cfg = Config(drive_mode="direct", sample_hz=10.0)
+    ctl = Controller(cfg, fake=True, config_path=tmp2 / "config.json", miniview_data=tmp2 / "mv", takeover_names=("rival",))
+    ctl.events_path = StallingPath(tmp2 / "events.jsonl", armed2, entered2, release2)
+    ctl.robot = FakeRobot(cfg)
+    armed2.set()
+    first = threading.Thread(target=lambda: ctl.event("first, blocked on the disk"), daemon=True)
+    first.start()
+    check("the command log's write reached the disk and is blocked there", entered2.wait(5))
+    ok, _ = within(PROMPT_S, lambda: ctl.event("note during the stall"))
+    check("events.jsonl blocked: the command log answers", ok)
+    ok, _ = within(PROMPT_S, lambda: ctl.drive(30, 30))
+    check("events.jsonl blocked: a drive answers", ok)
+    ok, st = within(PROMPT_S, ctl.status)
+    check("events.jsonl blocked: status answers", ok and st["connected"] is True)
+    ok, _ = within(PROMPT_S, lambda: (ctl.lock.acquire("page"), ctl.lock.takeover("rival")))
+    check("events.jsonl blocked: a takeover answers", ok)
+    ok, _ = within(PROMPT_S, lambda: (ctl.stop("page"), ctl.event("stop", ok=True, client="page")))
+    check("events.jsonl blocked: STOP answers", ok)
+    release2.set()
+    first.join(10)
+    getattr(ctl, "flush_events", lambda: None)()
+    lines = [json.loads(line) for line in (tmp2 / "events.jsonl").read_text().splitlines()]
+    kinds, seqs = [e["kind"] for e in lines], [e["seq"] for e in lines]
+    check("released, events.jsonl holds every line made, in the order they were made",
+          kinds[:2] == ["first, blocked on the disk", "note during the stall"] and "drive" in kinds and "stop" in kinds
+          and seqs == sorted(seqs) and len(seqs) == len(set(seqs)), kinds)
+finally:
+    release2.set()
+    shutil.rmtree(tmp2, ignore_errors=True)
 
 print("test_recorder_stall", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)
