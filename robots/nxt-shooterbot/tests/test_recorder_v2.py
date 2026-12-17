@@ -9,6 +9,7 @@ import json
 import math
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import atexit
@@ -44,6 +45,12 @@ def wait_until(cond, timeout=15.0, every=0.05, what="condition"):
         if time.monotonic() > end:
             raise TimeoutError(f"timed out after {timeout} s waiting for {what}")
         time.sleep(every)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def rows_written(base):
@@ -101,7 +108,7 @@ try:
     # ---- with the wheel geometry: a pose from the fake brick's tachos, live while recording ------------------------------
     mv = tmp / "mv"
     cfg = Config(sample_hz=10.0, odom_sprocket_diameter_m=0.043, odom_track_width_m=0.12)
-    s = Server(tmp / "a", cfg, mv, 8771)
+    s = Server(tmp / "a", cfg, mv, free_port())
     try:
         code, r = call(s.base, "/api/record/start", {})
         name = r["recording"][:-4]
@@ -179,7 +186,7 @@ try:
 
     # ---- without the wheel geometry: signals only, and the reason ------------------------------------------------------------
     mv2 = tmp / "mv2"
-    s = Server(tmp / "b", Config(sample_hz=10.0), mv2, 8772)
+    s = Server(tmp / "b", Config(sample_hz=10.0), mv2, free_port())
     try:
         r = call(s.base, "/api/record/start", {})[1]
         key = f"nxt/unmapped/{r['recording'][:-4]}"
@@ -205,7 +212,7 @@ try:
     # ---- a data folder that cannot be written costs the Observatory run, never the recording ---------------------------------------
     blocker = tmp / "not-a-folder"
     blocker.write_text("a file where the folder should be")
-    s = Server(tmp / "c", Config(sample_hz=10.0), blocker / "mv", 8773)
+    s = Server(tmp / "c", Config(sample_hz=10.0), blocker / "mv", free_port())
     try:
         code, r = call(s.base, "/api/record/start", {})
         st = call(s.base, "/api/status")[1]

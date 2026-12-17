@@ -10,10 +10,12 @@ import json
 import math
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -70,6 +72,18 @@ def start(cmd, **kw) -> subprocess.Popen:
     return p
 
 
+# A test-only stall: NXT_SIM_STALL_S=0.6 stops the gate (SIGSTOP) for that long at the start of every drive, as a loaded host does by not
+# scheduling it. The checks must hold under it; they were red under it when they assumed a second of drive gave a second of motion.
+STALL_S = float(os.environ.get("NXT_SIM_STALL_S", "0"))
+
+
+def stall_gate():
+    if STALL_S > 0:
+        pid = procs[0].pid
+        os.kill(pid, signal.SIGSTOP)
+        threading.Timer(STALL_S, os.kill, (pid, signal.SIGCONT)).start()
+
+
 def truth() -> tuple:
     with urllib.request.urlopen(f"http://127.0.0.1:{TRUTH_PORT}/api/sim/truth", timeout=5) as r:
         return tuple(json.loads(r.read())["pose"])
@@ -115,6 +129,7 @@ try:
 
     def drive(vx, vyaw, seconds):
         """The plugin's command every 0.1 s, as the navigator's loop; then the newest state once the sampler has caught up."""
+        stall_gate()
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             lw.command(vx, vyaw)
@@ -122,9 +137,26 @@ try:
         time.sleep(0.35)
         loc.fix(lambda **kw: None)
 
+    def drive_until(vx, vyaw, done, timeout=15.0):
+        """The same command every 0.1 s until done() says the truth has gone far enough (bounded), then until the robot and the belief have
+        come to rest. What a second of drive gives is the host's to say (a gate not scheduled gives less): the checks ask for an effect, not a time."""
+        stall_gate()
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and not done():
+            lw.command(vx, vyaw)
+            time.sleep(0.1)
+        lw.stop()
+        last, still = None, 0
+        while time.monotonic() < end + 5 and still < 3:
+            time.sleep(0.15)
+            loc.fix(lambda **kw: None)
+            now = (truth(), loc.pose())
+            still = still + 1 if last and all(abs(a - b) < 1e-3 for x, y in zip(now, last) for a, b in zip(x, y)) else 0
+            last = now
+
     # ---- a move goes out and the pose comes back: forward ---------------------------------------------------------------------------------
     t0, p0 = truth(), loc.pose()
-    drive(0.15, 0.0, 1.0)
+    drive_until(0.15, 0.0, lambda: truth()[1] - t0[1] > 0.12)
     t1, p1 = truth(), loc.pose()
     check("diffdrive command forward: the truth went north and the belief went north by the same distance, within 3 cm",
           t1[1] - t0[1] > 0.1 and abs((p1[1] - p0[1]) - (t1[1] - t0[1])) < 0.03 and abs(p1[0] - p0[0]) < 0.03, (t0, t1, p0, p1))
@@ -135,14 +167,15 @@ try:
 
     # ---- a turn: counter-clockwise positive, in the truth and in the belief ---------------------------------------------------------------------
     yaw0, h0 = truth()[2], loc.pose()[2]
-    drive(0.0, 1.0, 1.0)
+    drive_until(0.0, 1.0, lambda: wrap(truth()[2] - yaw0) > 0.8)
     turned, believed = wrap(truth()[2] - yaw0), wrap(loc.pose()[2] - h0)
     check("diffdrive command with a positive vyaw: the robot turned left (truth) and the belief's yaw rose with it",
           turned > 0.3 and believed > 0.3 and 0.9 < believed / turned < 1.4, (turned, believed))
-    drive(0.0, -1.0, 1.0)
+    drive_until(0.0, -1.0, lambda: wrap(truth()[2] - yaw0) < 0.35)
     back = wrap(truth()[2] - yaw0)
-    check("a negative vyaw turns it back: the heading returns, in the truth and in the belief",
-          abs(back) < 0.1 and abs(wrap(loc.pose()[2] - h0)) < 0.15, (back, loc.pose()[2] - h0))
+    # not "returns to within 0.1 rad": that held only when the turn out and the turn back were equal seconds of the same simulator, and the tracks coast
+    check("a negative vyaw turns it back: the heading came back toward the start, in the truth, and the belief says the same turn",
+          abs(back) < 0.5 * turned and abs(wrap(loc.pose()[2] - h0) - back) < 0.15, (back, turned, loc.pose()[2] - h0))
 
     # ---- drive(): a heading error becomes the twist the robot then follows ----------------------------------------------------------------------
     st = FollowState()
@@ -175,7 +208,9 @@ try:
             reflex = reflex or rs.derive(seen_frames[-1], states[-1], 0.0, loc.pose()).block < rs.reflex_ahead_m
         stopped = bool(states[-1]["safety"]["obstacle_stop"])
     check("driving at the wall: range1d's block fell under reflex_ahead_m before the brick's own 15 cm stop acted", reflex and stopped, (reflex, stopped))
-    check("the range on the sensor at the stop is under the gate's 15 cm, as the stop says", rs.nearest_mm() is not None and rs.nearest_mm() < 150, rs.nearest_mm())
+    # the range frame that arrives with the stop flag can be the one before it (160 mm on a loaded host): the next frames are the robot at rest
+    check("the range on the sensor at the stop is under the gate's 15 cm, as the stop says",
+          wait(lambda: rs.nearest_mm() is not None and rs.nearest_mm() < 150, 3), rs.nearest_mm())
     check("the belief stopped with the robot, short of the wall (y under 2.94 less the body)", loc.pose()[1] < 2.94 - 0.1 and abs(loc.pose()[1] - truth()[1]) < 0.06,
           (loc.pose(), truth()))
     stop_pose = loc.pose()

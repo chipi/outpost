@@ -12,10 +12,12 @@ import json
 import math
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -83,6 +85,18 @@ def stop_nxt_web(p) -> None:
         p.wait(timeout=5)
     except subprocess.TimeoutExpired:
         p.kill()
+
+
+# A test-only stall: NXT_SIM_STALL_S=0.6 stops the gate (SIGSTOP) for that long at the start of every drive, as a loaded host does by not
+# scheduling it. The checks must hold under it; they were red under it when they assumed a second of drive gave a second of motion.
+STALL_S = float(os.environ.get("NXT_SIM_STALL_S", "0"))
+
+
+def stall_gate():
+    if STALL_S > 0:
+        pid = nxt.pid
+        os.kill(pid, signal.SIGSTOP)
+        threading.Timer(STALL_S, os.kill, (pid, signal.SIGCONT)).start()
 
 
 def truth() -> tuple:
@@ -164,12 +178,34 @@ try:
         time.sleep(0.35)
         return stream.latest
 
+    def drive_until(vx, vyaw, done, timeout=15.0, stop=True):
+        """robot.move every 0.1 s until done() says the truth has gone far enough (bounded); the state at that moment, then the state once the
+        robot and its odometry are at rest. What a second of drive gives is the host's to say (a gate not scheduled gives less)."""
+        stall_gate()
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and not done():
+            a.call("robot.move", {"vx": vx, "vy": 0.0, "vyaw": vyaw})
+            time.sleep(0.1)
+        during = stream.latest
+        if stop:                     # not before the deadman's own check: there the gate must be the one that stops the robot
+            a.call("robot.move", {"vx": 0.0, "vy": 0.0, "vyaw": 0.0})
+        last, still = None, 0
+        while time.monotonic() < end + 5 and still < 3:
+            time.sleep(0.15)
+            now = (truth(), tuple(stream.latest["odom"]["position"]) + (stream.latest["odom"]["yaw"],))
+            still = still + 1 if last and all(abs(p - q) < 1e-3 for x, y in zip(now, last) for p, q in zip(x, y)) else 0
+            last = now
+        return during, stream.latest
+
+    def turn_of(t0, t1):
+        return (t1[2] - t0[2] + math.pi) % math.tau - math.pi
+
     # a turn: counter-clockwise positive, the robot's yaw and the odometry's agree in sign
     t0 = truth()
     # two thirds of a full turn, the track powers the odometry check was set on: at the lower powers
     # of 1.0 rad/s on a 1.85 full turn the model's tracks scrub more and the odometry reads 9 to 11 % short
-    drive(0.0, json.loads(PROFILE.read_text())["locomotion"]["yaw_max_rad_s"] * 2 / 3, 1.0)
-    s = settled()
+    yaw_cmd = json.loads(PROFILE.read_text())["locomotion"]["yaw_max_rad_s"] * 2 / 3
+    _, s = drive_until(0.0, yaw_cmd, lambda: turn_of(t0, truth()) > 1.0)
     t1 = truth()
     turned = (t1[2] - t0[2] + math.pi) % math.tau - math.pi
     check("robot.move with a positive vyaw turns the robot left (truth) and the odometry's yaw rises",
@@ -181,20 +217,20 @@ try:
     check("on the model's own track width the odometry's turn is the truth's, within 10 percent",
           0.9 < s["odom"]["yaw"] / turned < 1.1, (s["odom"]["yaw"], turned))
     check("a turn on the spot does not move the odometry's position", math.hypot(*s["odom"]["position"][:2]) < 0.03, s["odom"])
-    drive(0.0, -json.loads(PROFILE.read_text())["locomotion"]["yaw_max_rad_s"] * 2 / 3, 1.0)
-    s = settled()
-    back = (truth()[2] - t0[2] + math.pi) % math.tau - math.pi
-    check("a negative vyaw turns it back: the heading and the odometry's yaw return", abs(back) < 0.1 and abs(s["odom"]["yaw"]) < 0.15, (back, s["odom"]))
+    _, s = drive_until(0.0, -yaw_cmd, lambda: turn_of(t0, truth()) < 0.3)
+    back = turn_of(t0, truth())
+    # not "returns to within 0.1 rad": that held only when the turn out and the turn back were equal seconds of one simulator, and the tracks coast
+    check("a negative vyaw turns it back: the heading came back toward the start, in the truth, and the odometry's yaw says the same turn",
+          abs(back) < 0.5 * turned and abs(s["odom"]["yaw"] - back) < 0.1, (back, turned, s["odom"]))
 
     # forward: odom x grows with the robot's travel (the odometry frame starts at the first pose, facing +x; the robot faces north)
-    t0 = truth()
-    drive(0.15, 0.0, 1.0)
-    s = settled()
-    travelled = truth()[1] - t0[1]
-    x = s["odom"]["position"][0]
+    t0, o0 = truth(), stream.latest["odom"]["position"]
+    during, s = drive_until(0.15, 0.0, lambda: math.dist(truth()[:2], t0[:2]) > 0.12, stop=False)
+    travelled = math.dist(truth()[:2], t0[:2])         # the path: the robot is where the turn back left it, not exactly north
+    x = math.dist(s["odom"]["position"][:2], o0[:2])
     check("robot.move forward: odom x grows", x > 0.1, s["odom"])
     check("and it is the distance the robot travelled, within 3 cm", abs(x - travelled) < 0.03, (x, travelled))
-    check("applied is the tracks' twist", abs(s["move"]["applied"][0] - 0.15) < 0.01, s["move"])
+    check("applied is the tracks' twist", abs(during["move"]["applied"][0] - 0.15) < 0.01, during["move"])
 
     # the gate's deadman: nothing sent, the gate stops the tracks itself
     flagged = wait(lambda: stream.latest["safety"]["deadman_stop"] and stream.latest, 4)
@@ -218,7 +254,7 @@ try:
     y = truth()[1]
     check("the robot stopped short of the wall, not on it (the sensor 15 cm off: the centre near 2.69)", 2.55 < y < WALL_Y - 0.10, y)
     check("the odometry reports the same advance", abs(stream.latest["odom"]["position"][0] - (y - 2.3)) < 0.05, (stream.latest["odom"], y))
-    check("states went on arriving all along", len(states) > 100, len(states))
+    check("states went on arriving all along", wait(lambda: len(states) > 100, 15), len(states))
     check("the depth frames' range shrank as the robot drove at the wall, to the gate's stop (under 0.15 m on the sensor)",
           frames[-1]["range_m"] is not None and frames[-1]["range_m"] < 0.15 and min(f["range_m"] for f in frames if f["range_m"] is not None) < 0.15
           and frames[-1]["range_m"] < f0["range_m"] - 0.3, (f0, frames[-1]))

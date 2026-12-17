@@ -10,6 +10,7 @@ import json
 import math
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,12 @@ def call(base, path, body=None):
         return e.code, json.loads(e.read())
 
 
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def rows_written(base):
     rec = call(base, "/api/status")[1].get("recording")
     return rec["rows"] if rec else 0
@@ -61,7 +68,7 @@ def drive_for(base, session, seconds, left, right):
 
 tmp = Path(tempfile.mkdtemp(prefix="nxt-sim-rec-"))
 atexit.register(shutil.rmtree, tmp, True)
-mv, port = tmp / "mv", 9183
+mv, port = tmp / "mv", free_port()
 cfgmod.save(Config(sample_hz=10.0), tmp / "config.json")        # no wheel geometry: the sim's own is used
 env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(mv))
 proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
