@@ -145,8 +145,8 @@ no pull request (the operator, 2026-12-16).
    dependency) or a small forwarder of our own. Not needed while everything runs on one machine.
 4. **The mockup's Viewer board**: show a "declared by this camera" panel (capabilities and
    settings from the declaration) in place of OAK-flavoured settings. Optional.
-5. **The review's open decisions** (C1 to C3, C6 to C8 in
-   [the findings](WORKSHOP-REVIEW-FINDINGS.md)): discussed after the documents and the pages.
+5. **The review's open decisions:** C1, C3 and C6 to C8 are decided (2026-12-17); C2 stays open
+   until integration (step 5b) in [the findings](WORKSHOP-REVIEW-FINDINGS.md).
 
 ## Decided while you were away (veto if you disagree)
 

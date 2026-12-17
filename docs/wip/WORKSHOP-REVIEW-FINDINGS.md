@@ -59,12 +59,16 @@ date)`, `decided (operator, date)`.
 ## C. Decisions for the operator
 
 - C1 (R1-6): a recording's bytes go base64 over the control seam and through the Workshop.
-  `open`: discussed after D and E
-- C2 (R1-7, R3-21): the viewer reads uncompressed files only; the run store is zstd. `open`:
-  discussed after D and E
+  `decided (operator, 2026-12-17)`: as ADR-0042 decision 5 says, no app forwards a stream; the
+  reader serves its own recordings and the page reads them from it (`6bc646d1`).
+- C2 (R1-7, R3-21): the viewer reads uncompressed files only; the run store is zstd. `open`
+  (operator, 2026-12-17): until integration, VIEWER-PLATFORM-PLAN step 5b, whose plan is the
+  Observatory's seek API.
 - C3 (R1-4, R3-22): the channel table changed in V7 (`detections`, `annotations`, raw colour;
   `outpost.SensorStats` against the plan's `miniview.*`; the recording's metadata records).
-  `open`: discussed after D and E
+  `decided (operator, 2026-12-17)`: as ADR-0042 decisions 4 and 8 say: `/color` is
+  `CompressedImage`, `/detections` is `ImageAnnotations`, the stats are protobuf (`70b580db`,
+  `bb1d9c76`, `525f5b18`).
 - C4 (R3-20): every path relative. `decided (operator, 2026-12-16)`: every path relative;
   the robotics lab session does the other apps and `libs/web` outside the viewer
   Built: `c43266cd`, `840ec441`; `scripts/check_web_paths.py` covers both folders.
@@ -133,7 +137,7 @@ against the reader or a recording; every "Built" line says so.
 - D12 (R1, the integration list): VIEWER-PLATFORM-PLAN names `libs/sensorread`, the old channel
   table, the reader's flags, kinds, installation keys. `fixed 368e8f8c`: `libs/sensor` throughout;
   dated "as built, differs" notes on the channels, the recorder's metadata, the reader's flags and
-  kinds and the Workshop's flags. The plan's decisions are not changed: that is C3, still `open`.
+  kinds and the Workshop's flags. The plan's decisions are not changed; C3 is decided (above).
 - D13 (R3-5): the waiting list's `uv sync` without `--frozen`; the reader without `--state`
   writes to the internal disk. `fixed 368e8f8c` in the waiting list (covered by D2); the default
   itself is unchanged.
@@ -184,4 +188,4 @@ says the viewer page's test is "not in `ci-fast` or `ci` yet", and since `03c471
 - D9: the installation keys `units` and `recordings` belong to VIEWER-PLATFORM-PLAN step 3.
 - B13 and B14: go (above).
 
-Still open: C1 to C3 (to discuss).
+Still open: C2, until integration (step 5b).
