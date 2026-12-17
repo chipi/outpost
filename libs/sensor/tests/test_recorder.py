@@ -2,6 +2,7 @@
 official `mcap` package, the cap, the free-space stop, the folder rules and the controller rule. Every recording goes to a temporary
 folder or state folder: a test never writes to the user's own."""
 
+import io
 import json
 import os
 import tempfile
@@ -12,7 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from mcap.exceptions import McapError
 from mcap.reader import make_reader
+from mcap.records import Message, Metadata
+from mcap.stream_reader import StreamReader
 
 from outpost_sensor import recorder
 
@@ -117,6 +121,48 @@ class TestRecord(RecorderCase):
         self.assertEqual((head["note"], head["sensor"], head["decimate_hz"], head["max_s"]), ("a wall at 1 m", "cam", "5.0", "300.0"))
         self.assertEqual(json.loads(head["streams"]), ["depth", "color"])
         self.assertEqual((end["reason"], json.loads(end["frames"])), ("stopped", stopped["last"]["frames"]))
+
+    def test_record_start_answers_with_the_file_on_disk_and_its_metadata_readable_by_the_path_it_names(self):
+        c = self.controller()
+        started = c.call("record.start", streams=["depth"], note="the runner reads this at once")["result"]
+        path = Path(started["path"])
+        self.assertTrue(path.is_absolute())
+        self.assertEqual((path.name, path.parent.resolve()), (started["name"], self.folder.resolve()))
+        with open(path, "rb") as f:  # no wait: the answer is the signal, the recording is still going; the file has no footer yet, so the stream is read
+            meta = {}
+            try:
+                for r in StreamReader(f, skip_magic=False, emit_chunks=False).records:
+                    if isinstance(r, Metadata):
+                        meta[r.name] = r.metadata
+            except McapError:  # the chunk being written has no end yet: the records before it were read
+                pass
+        self.assertEqual(meta["outpost.recording"]["note"], "the runner reads this at once")
+        self.assertEqual(json.loads(meta["outpost.recording"]["streams"]), ["depth"])
+        c.call("record.stop")
+
+    def test_a_frame_is_readable_from_the_growing_file_within_the_bound_of_its_arrival(self):
+        """A follower reads the file as it is written: each message's lag from its arrival (the log time, the host's clock) to the first poll
+        that sees it. The bound is 0.5 s; the test allows 1 s for scheduling on a loaded machine."""
+        c = self.controller(("color",))
+        c.call("record.start", streams=["color"], decimate_hz=1)
+        (path,) = self.files()
+        seen, lags = set(), []
+        deadline = time.monotonic() + 4.5
+        while time.monotonic() < deadline:
+            with open(path, "rb") as f:
+                data = f.read()
+            got_ns = time.time_ns()
+            try:
+                for rec in StreamReader(io.BytesIO(data), skip_magic=False, emit_chunks=False, validate_crcs=False).records:
+                    if isinstance(rec, Message) and rec.log_time not in seen:
+                        seen.add(rec.log_time)
+                        lags.append((got_ns - rec.log_time) / 1e9)
+            except Exception:  # the chunk being written has no end yet: what came before it was read
+                pass
+            time.sleep(0.02)
+        c.call("record.stop")
+        self.assertGreaterEqual(len(lags), 6, "frames and the 0.5 s ticks should have been seen while recording")
+        self.assertLess(max(lags), 1.0, f"lags {sorted(lags)[-3:]}")
 
     def test_the_full_stream_when_asked(self):
         c = self.controller(("depth",))

@@ -38,6 +38,7 @@ DEFAULT_DECIMATE_HZ = 5.0
 DEFAULT_MIN_FREE_BYTES = 2_000_000_000  # 2 GB (10^9 bytes): below it a recording stops and a new one is refused
 CHECK_S = 1.0  # how often the cap's neighbours (free space, the streams still running) are looked at
 QUEUE_FRAMES = 16
+FLUSH_S = 0.5  # a frame is on disk at most this long after it reached the host: a follower of the growing file (the runner's merge) drops what comes late
 STOP_WAIT_S = 5.0  # how long a stop waits for the writer to finish the file; a stuck writer is reported, not waited for
 MAX_NOTE = 500
 # Uncompressed: the viewer's file source reads the chunks in the browser, which has no zstd or lz4, and the standard library has neither
@@ -108,6 +109,7 @@ class _Session:
     stopping: threading.Event = field(default_factory=threading.Event)  # the writer finishes what is queued and ends: a stop that could not queue _STOP
     thread: threading.Thread | None = None
     next_check: float = 0.0
+    unflushed_ns: int | None = None  # the arrival of the oldest message written and not yet flushed to the file
 
 
 class Recorder:
@@ -248,8 +250,13 @@ class Recorder:
                 ctx, writer, channels, calibration, stats = self._open(path, streams)
             except Exception as e:
                 raise Refused("write_failed", f"{path} cannot be written: {e}") from None
-            writer.write_metadata("outpost.recording", header)
-            self._attach(writer, dump)
+            try:
+                writer.write_metadata("outpost.recording", header)
+                self._attach(writer, dump)
+                writer.flush()  # the answer to record.start is the signal that the file and its header are on disk (the runner writes its run record after it)
+            except Exception as e:
+                writer.close()
+                raise Refused("write_failed", f"{path} cannot be written: {e}") from None
             s = _Session(path, ctx, writer, streams, channels, calibration, stats, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
                          free=free)
             s.next_check = s.t0 + CHECK_S
@@ -257,7 +264,7 @@ class Recorder:
             s.thread = threading.Thread(target=self._work, args=(s,), name=f"recorder-{self.reader.name}", daemon=True)
             s.thread.start()
         self.on_tick(self.reader.stats_message(), self.reader.calibration_for(streams))  # the first frame of the file shows the numbers and the cloud's calibration
-        return self.status()
+        return {**self.status(), "path": str(path.absolute())}
 
     def recording_streams(self) -> set:
         """The streams of the recording now, or none."""
@@ -325,11 +332,20 @@ class Recorder:
             frame, log_ns = item
             s.channels[frame.stream].log(frame, log_time=log_ns)
             s.frames[frame.stream] = s.frames.get(frame.stream, 0) + 1
-            return
-        _, stats, calibration, log_ns = item
-        for stream, k in calibration:
-            s.calibration.log(camera_calibration(self.reader.name, stream, k), log_time=log_ns)
-        s.stats.log(stats, log_time=log_ns)
+        else:
+            _, stats, calibration, log_ns = item
+            for stream, k in calibration:
+                s.calibration.log(camera_calibration(self.reader.name, stream, k), log_time=log_ns)
+            s.stats.log(stats, log_time=log_ns)
+        if s.unflushed_ns is None:
+            s.unflushed_ns = log_ns
+
+    def _flush_due(self, s: _Session, force: bool = False) -> None:
+        """Close the open chunk and flush the file once its oldest message is FLUSH_S old (by arrival), so a reader of the growing file sees
+        frames within that bound and not only when the chunk fills. The writer's flush ends the chunk, so one costs a chunk's overhead, not an fsync."""
+        if s.unflushed_ns is not None and (force or time.time_ns() - s.unflushed_ns >= FLUSH_S * 1e9):
+            s.writer.flush()
+            s.unflushed_ns = None
 
     def _check(self, s: _Session) -> str | None:
         """The cap's neighbours, once a second: free space, and the recorded streams still running."""
@@ -347,8 +363,9 @@ class Recorder:
         reason, error = s.reason, None
         try:
             while True:
+                wait = 0.2 if s.unflushed_ns is None else min(0.2, max(0.0, FLUSH_S - (time.time_ns() - s.unflushed_ns) / 1e9))
                 try:
-                    item = s.q.get(timeout=0.2)
+                    item = s.q.get(timeout=wait)
                 except queue.Empty:
                     item = None
                     if s.stopping.is_set():
@@ -359,6 +376,7 @@ class Recorder:
                     break
                 if item is not None:
                     self._write(s, item)
+                self._flush_due(s)
                 now = self._clock()
                 if now - s.t0 >= s.max_s:
                     reason = "cap"

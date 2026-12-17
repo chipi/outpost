@@ -279,6 +279,26 @@ is up to 500 characters. A recording goes on if the controller releases or goes:
 the cap, the disk or the reader ends it. Frames go through a queue to a writer thread, so a slow
 disk drops recorded frames (`dropped_frames` in the status) and never slows the live stream.
 
+**When `record.start` answers, the file exists with its `outpost.recording` metadata on disk.** The
+answer is `record.status`'s with the file's `path` (absolute) as well as its `name`: the file is in
+the recordings folder under its final name, and the MCAP header, the `outpost.recording` metadata
+and the settings dump attachment are written and flushed before the answer. A follower may open it
+at once. The
+schemas and channels of the image and detections streams are not yet there: the MCAP writer
+(foxglove's) writes a channel with its first message, and no message is invented to force it, so a
+stream's schema appears in the file with its first frame. A header that cannot be written is
+refused (`write_failed`); no recording is left running.
+
+**Bounded delay to disk.** While recording, a frame is on disk at most **0.5 s** after the reader
+received it (`recorder.FLUSH_S`, by the frame's arrival time on the host), plus the writer thread's
+scheduling and the disk's own time (on a stalled disk the queue drops frames, `dropped_frames`). The
+writer closes and flushes the current chunk when its oldest message is 0.5 s old, as well as when it
+reaches the chunk size, so a reader of the growing file (the runner's merge) sees complete chunks
+no more than 0.5 s late. The file is flushed to the operating system (`flush()`, which the MCAP writer
+does as it ends a chunk); there is **no `fsync`**: a reader on the same host sees the page cache, and
+a power cut loses at most what the disk had not taken, as before. The cost is a chunk per 0.5 s at
+most, so a low rate makes small chunks.
+
 **The modes a stream runs in** (R8, R16: resolution, rate and format) are in the recording's header,
 `modes` (JSON, `{stream: {name, kind, width, height, fps, encoding, image}}`, the modes that were
 started), so a session records what it ran. `streams.start` that would change the mode of a stream
