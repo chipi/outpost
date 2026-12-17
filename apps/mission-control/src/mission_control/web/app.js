@@ -354,27 +354,28 @@ async function selectRobot(id, quiet) {
   renderAll();
 }
 
-async function loadSites() { S.sites = (await api("GET", "/sites")).sites; renderSites(); }
+let sitesSeq = 0, siteSeq = 0, goalsSeq = 0, runsSeq = 0, runDetailSeq = 0;      // each loader paints only the answer of the latest read it made
+async function loadSites() { const seq = ++sitesSeq, sites = (await api("GET", "/sites")).sites; if (seq !== sitesSeq) return; S.sites = sites; renderSites(); }
 
 async function loadSite() {
-  const site = S.site;
+  const site = S.site, seq = ++siteSeq;
   if (site) {
     const [objects, areas] = await Promise.all([api("GET", `/sites/${site}/objects`).then((j) => j.objects),
                                                 api("GET", `/sites/${site}/areas`).then((j) => j.areas)]);
-    if (S.site !== site) return;
+    if (S.site !== site || seq !== siteSeq) return;
     [S.objects, S.areas] = [objects, areas];
   } else { S.objects = []; S.areas = []; }
   renderSites(); renderAreas(); renderObjects(); renderGoalFields(); paintObjSuggest(); requestDraw();
   await Maps.load();
 }
 
-async function loadGoals() { S.goals = (await api("GET", "/goals")).goals; renderLibrary(); }
+async function loadGoals() { const seq = ++goalsSeq, goals = (await api("GET", "/goals")).goals; if (seq !== goalsSeq) return; S.goals = goals; renderLibrary(); }
 
 async function loadRuns() {
-  const rid = S.robot;
+  const rid = S.robot, seq = ++runsSeq;
   if (!rid) return;
   const runs = (await api("GET", `/goal-runs?robot=${rid}`)).runs.slice(0, 8);
-  if (S.robot !== rid) return;
+  if (S.robot !== rid || seq !== runsSeq) return;
   S.runs = runs;
   const live = runs.find((x) => !TERMINAL.includes(x.state));
   if (live && live.progress && live.progress.pose) S.beliefs[rid] = live.progress.pose; else delete S.beliefs[rid];
@@ -386,8 +387,8 @@ async function loadRuns() {
 
 let detail = null;
 async function loadRunDetail(id) {
-  const d = (await api("GET", "/goal-runs/" + id)).run;
-  if (S.run !== id) return;        // another run was picked while this one was out
+  const seq = ++runDetailSeq, d = (await api("GET", "/goal-runs/" + id)).run;
+  if (S.run !== id || seq !== runDetailSeq) return;        // another run was picked while this one was out
   detail = d;
   renderRunDetail();
 }

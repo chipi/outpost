@@ -255,6 +255,40 @@ with sync_playwright() as p:
         check("late: refreshRobot: the older refresh's late answer does not overwrite the newer", label("fake-1") == fresh_label, label("fake-1"))
         pg.unroute(re.compile(r".*/api/v1/robots/fake-1$"))
 
+        # the older of two reads of one thing answers last (same site, same run, same robot: only the order tells them apart)
+        def older_answers_last(name, pattern, call_js, mutate, read_js):
+            held = []
+            pg.route(pattern, lambda r: held.append(r) if not held else r.continue_())
+            pg.evaluate(f"void (window.__po = {call_js})")
+            until(pg, lambda: held)
+            pg.evaluate(call_js)
+            fresh = pg.evaluate(read_js)
+            resp = held[0].fetch()
+            j = resp.json()
+            mutate(j)
+            held[0].fulfill(response=resp, json=j)
+            pg.evaluate("window.__po")
+            now = pg.evaluate(read_js)
+            check(f"late: {name}: the older read's late answer does not overwrite the newer", now == fresh and "STALE" not in now, (fresh, now))
+            pg.unroute(pattern)
+
+        def stale_first(key, field):
+            def mutate(j):
+                for x in j[key]:
+                    x[field] = "STALE"
+            return mutate
+
+        pg.evaluate(f"window.__mc.S.site = '{SITE_B}'")
+        older_answers_last("loadSite", re.compile(rf".*/sites/{SITE_B}/objects$"), "window.__mc.loadSite()", stale_first("objects", "kind"), "window.__mc.S.objects.map((o) => o.kind).join()")
+        pg.evaluate("window.__mc.S.site = null; window.__mc.loadSite()")
+        pg.evaluate(f"window.__mc.S.run = {NEWER}")
+        older_answers_last("loadRunDetail", re.compile(rf".*/goal-runs/{NEWER}$"), f"window.__mc.loadRunDetail({NEWER})", lambda j: j["run"].update(state="STALE"),
+                           "document.getElementById('run-detail').textContent")
+        older_answers_last("loadRuns", re.compile(r".*/goal-runs\?robot=fake-1$"), "loadRuns()", lambda j: [r["goal"].update(name="STALE") for r in j["runs"]],
+                           "window.__mc.S.runs.map((r) => r.goal.name).join()")
+        older_answers_last("loadSites", re.compile(r".*/api/v1/sites$"), "loadSites()", stale_first("sites", "name"), "window.__mc.S.sites.map((s) => s.name).join()")
+        older_answers_last("loadGoals", re.compile(r".*/api/v1/goals$"), "loadGoals()", stale_first("goals", "name"), "window.__mc.S.goals.map((g) => g.name).join()")
+
         # refreshRobot: the robot left the list while the answer was out
         held = []
         pg.route(re.compile(r".*/api/v1/robots/fake-2$"), lambda r: held.append(r))
