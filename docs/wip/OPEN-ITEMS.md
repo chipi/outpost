@@ -91,16 +91,18 @@ operator's file, all six failed "which robot?".
 
 **Tests and flakes** (W7, 2026-12-14; CORE-PATH-PLAN "W7 as built" has the numbers):
 
-- **Load flakes: one investigation pending.** One list, one investigation, not one per test.
-  Seen once or more under load and passing alone: `test_duck_adapter`, `test_recorder_sim`,
+- **Load flakes: one investigation pending.** One list, one investigation, not one per test. Seen
+  once or more under load and passing alone: `test_duck_adapter`, `test_recorder_sim`,
   `test_recorder_v2`, `test_palette_verbs_pages`, `test_body_duck_page`, `test_nxt_sim`, sim_nxt's
   "stands still once released", NXT challenge 6 seed 2. Evidence is recorded below for
   `test_duck_adapter`, `test_recorder_sim`, `test_palette_verbs_pages`, `test_body_duck_page`,
-  `sim-nxt` (`link_lost`, partly explained by 12ea65b4) and challenge 6 seed 2 (W7's table);
-  none is recorded here for `test_recorder_v2`, `test_nxt_sim` and "stands still once released"
-  (named by the operator, 2026-12-17). Separate, not a load flake: the EV3 navigator's "no room to
-  turn" refusal in scene mode on CI (run 49993284503; 1f91de64 held a turn through a slow plan and
-  did not end it); a fix is in progress on `fix/ev3-no-room`.
+  `sim-nxt` (`link_lost`, partly explained by 12ea65b4) and challenge 6 seed 2 (W7's table); the
+  coordinator's agents saw, on 2026-12-16, each passing on a rerun: `test_recorder_v2` once ("run
+  time only grows", load 15), `test_nxt_sim` failing on a branch and on a clean origin/main worktree
+  at load 18 to 30, and sim_nxt's "stands still once released" once (load 11); their logs were not
+  kept. Separate, not a load flake: the EV3 navigator's "no room to turn" refusal in scene mode on
+  CI (run 49993284503; 1f91de64 held a turn through a slow plan and did not end it); a fix is in
+  progress on `fix/ev3-no-room`.
 - `sim-nxt` failed 2 of 8 runs at load 8 to 12 (`link_lost`, a dropped request), and one duck run
   had 2 of 297 ticks unpaired at load 7.9. **Partly closed.** The gate, the referee, Mission
   Control and the sampler now say when they were not scheduled or read slowly, with the time
