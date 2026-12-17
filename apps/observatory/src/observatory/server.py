@@ -21,6 +21,9 @@
                                                       detectors named in `on` added and those in `off` left out; computed on request and kept
                                                       until the run, its layout, a detector or the choice changes
         .../presence                                  when each stream has data (the timeline's rows)
+        .../streams                                   the run's sensor channels: schema (as recorded), count, rate; read through the file's indexes
+        .../stream?topic=&t=&after=                   one message of a sensor channel, at or before t (log time, ns), or with after=1 the first after
+                                                      it: the bytes as recorded, application/octet-stream (ADR-0042 decision 9)
         .../live?since=                               Server-Sent Events, one per record, named by its kind, id = seq;
                                                       then `status`; resumes after `since` or Last-Event-ID
     GET /api/v1/robots                                the robots with a description, and what each has (RFC-0011 §3.4)
@@ -40,6 +43,7 @@ Errors are JSON ({"error": ...}): 400 bad input, 404, 405, 409 (no ticks yet, a 
 also in the log. gzip for JSON over 1 KB when accepted; static files carry an ETag.
 """
 
+import base64
 import bisect
 import gzip
 import http.client
@@ -60,9 +64,9 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from runfile import env, keys, scenefile
+from runfile import env, keys, scenefile, sensors
 from runfile.profile import checksum as profile_checksum, merge_variant
-from observatory import query, robots
+from observatory import query, robots, seek
 from runfile.catalog import Catalog
 
 log = logging.getLogger("observatory")
@@ -592,7 +596,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError as e:
                 raise HttpError(400, str(e)) from None
             what = parts[4] if len(parts) > 4 else ""
-            if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "presence", "live"):
+            if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "presence", "live", "streams", "stream"):
                 raise HttpError(404, "not found")
             ld = cat.get(key)
             if ld is None:
@@ -601,6 +605,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(409, f"the run is broken: {ld.error}")
             if what == "live":
                 return self._live(ld, q)
+            if what in ("streams", "stream"):
+                return self._streams(ld, what, q)
             return self._run_answer(ld, what, q)
         if parts == ["robots"]:
             return self._json(robots.listing())
@@ -715,6 +721,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.flush()
         finally:
             conn.close()
+
+    def _streams(self, ld, what: str, q: dict) -> None:
+        """The viewer's recorded source (ADR-0042 decision 9): a run's sensor channels, and one message of one by time, as recorded (observatory.seek).
+        Neither touches the run's loaded records."""
+        try:
+            if what == "streams":
+                s = self.seeker.streams(ld.dir)
+                live = s["live"] and self.catalog.status(ld) == "live"
+                streams = [{k: v for k, v in x.items() if k != "schema_data"} | {"schema_data_b64": base64.b64encode(x["schema_data"]).decode()}
+                           for x in s["streams"]]
+                return self._json({"run": ld.key, "live": live, "start_ns": s["start_ns"], "end_ns": s["end_ns"], "streams": streams})
+            topic, t, after = q.get("topic"), q.get("t"), q.get("after") or "0"
+            if not topic:
+                raise HttpError(400, "topic: a sensor channel's topic is required")
+            if not sensors.channel(topic):
+                raise HttpError(400, f"topic: {topic!r} is not a sensor channel (/<sensor>/<stream>)")
+            if t is None or not re.fullmatch(r"[0-9]{1,19}", t):
+                raise HttpError(400, f"t: {t!r} is not a log time in whole nanoseconds")
+            if after not in ("0", "1"):
+                raise HttpError(400, f"after: {after!r} is not 0 or 1")
+            m = self.seeker.find(ld.dir, topic, int(t), after == "1")
+        except seek.NotSensor:
+            raise HttpError(400, f"topic: {q.get('topic')!r} is not a sensor channel of this run") from None
+        except seek.NoFile:
+            raise HttpError(404, f"no file for run {ld.key!r}") from None
+        except seek.Unreadable as e:
+            raise HttpError(409, f"the run's file cannot be sought: {e}") from None
+        if m is None:
+            raise HttpError(404, f"no message {'after' if after == '1' else 'at or before'} {t} on {topic}")
+        self._send(200, m.data, "application/octet-stream", {"X-Log-Time-Ns": str(m.log_time), "X-Publish-Time-Ns": str(m.publish_time)},
+                   cache="no-store" if self.catalog.status(ld) == "live" else "private, max-age=3600")
 
     def _snapshot(self, ld):
         """(run copy, n ticks, seq) taken under the run's lock; what is served is built after it is released."""
@@ -860,7 +897,7 @@ def make_server(catalog: Catalog, host: str = "127.0.0.1", port: int = 8070, fol
     if follow:
         catalog.index.hold()
     catalog.scan()
-    handler = type("BoundHandler", (Handler,), {"catalog": catalog})
+    handler = type("BoundHandler", (Handler,), {"catalog": catalog, "seeker": seek.Seeker(catalog.cache_bytes)})
     httpd = http.server.ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
     if follow:

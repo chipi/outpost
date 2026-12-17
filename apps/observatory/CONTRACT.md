@@ -278,6 +278,8 @@ are final until the file changes (size, mtime, inode). A restart opens only runs
 | `.../tightest` | the run's tightest point (the replay's stage 5), as `observatory clearance` measures it, against the truth `.../clearance` reads: `{"available": true, "tightest": {"t", "clearance_m", "obstacle", "truth": [x, y, yaw], "belief": [x, y, yaw], "longitudinal_m", "lateral_m", "normal_m", "cross_track_m", "split": {"plan_m", "belief_m", "truth_m", "following_m", "localization_m"}}, "near": {"n", "within_m", "<term>_p95_m", "<term>_n"}, "layouts": [paths]}`; the split adds up: `plan_m - following_m - localization_m = truth_m`; `plan_m`, `following_m` and `cross_track_m` are null where no plan was in force. Read from the whole run, so kept, one answer per run (the last 32 asked), until the run's files or the layout's change. `{"available": false, "why"}` with no layout, no truth or no ticks yet |
 | `.../anomalies?on=&off=` | what the analysis found in the run (RFC-0019 section 3.2): the default track's detectors, with those named in `on` added and those in `off` left out (comma lists of detector ids; any other name is a 400), over the run as recorded so far, as `observatory anomalies` runs them, against the truth `.../clearance` reads: `{"available": true, "found": [records (RFC-0019 section 2.1) whose source is "analysis"], "chosen": [ids], "ran": [ids], "not_applied": {id: why}, "failed": {id: error}, "not_run": {id: why}, "detectors": {id: {"version", "rule", "default", "note"}}, "layouts": [paths], "why_no_layout"}`; a detector that raises is in `failed` and the others still run; what the robot and the harness tagged are the run's events, not in it. Computed on request and kept, one answer per run and choice of detectors (the last 32 asked), until the run's files, the layout's files or a detector's version change. `{"available": false, "why"}` when the layout or the run cannot be read |
 | `.../presence` | per stream, the spans or times it has data |
+| `.../streams` | the run's sensor channels, read through the file's indexes, not `Store` (below): `{"run", "live", "start_ns", "end_ns", "streams": [{"topic", "schema_name", "schema_encoding", "schema_data_b64", "message_encoding", "metadata", "count", "rate_hz"}]}`; `streams` is `[]` for a run with no sensor channel |
+| `.../stream?topic=&t=&after=` | one message of a sensor channel, as recorded (below): `application/octet-stream`, with `X-Log-Time-Ns` and `X-Publish-Time-Ns`; at or before `t` (the run's log time in whole nanoseconds), with `after=1` the first strictly after it; 404 when there is none, 400 for a topic that is not a sensor channel of the run or a bad `t` |
 | `.../live?since=SEQ` | Server-Sent Events, below |
 | `GET /api/v1/robots` | the robots with a description (`robots/<robot>/robot.urdf` under `OBSERVATORY_ROBOTS`, default the repository's `robots/`): `[{"name", "label", "description": true, "links", "joints", "meshes", "meshes_missing", "simulator", "backend"}]` (RFC-0011 §3.4; the rest from `robot.json`) |
 | `GET /api/v1/robots/{robot}` | its description: `{"name", "label", "root", "links": [{"name", "visuals": [{"mesh", "url", "origin": {"pos", "quat"}, "rgba"}]}], "joints": [{"name", "type", "parent", "child", "origin", "axis", "lower", "upper"}] (from the root out), "meshes_missing": [...], "stand_z": m \| null}` (`stand_z`: the root's height standing, from `robot.json`); 404 for an unknown robot |
@@ -473,6 +475,36 @@ fails when the two part).
 - Grid cells are row-major from the lowest y: `?` unknown, `.` free, `#` occupied; cell (i, j) has
   its
   centre at `origin + ((i + 0.5) res, (j + 0.5) res)`.
+
+### `.../streams` and `.../stream`: the seek path (ADR-0042 decision 9, plan step 5b)
+
+What the viewer's recorded source reads: a run's sensor channels, and one message of one of them
+by time. The store's runs are zstd-chunked and a browser has no zstd, so the Observatory
+decompresses and the page gets the message bytes as they were recorded. Read only, and nothing
+here goes through `Store`: the run's loaded records are not touched.
+
+- **Which channels.** A topic is a sensor channel when `runfile.sensors.channel` says so
+  (`/<sensor>/<stream>`, `<stream>` in the table above). The duck's old `/depth/raw` is not one.
+- **`streams`.** `schema_data_b64` is the MCAP Schema record's `data`, base64 (a protobuf
+  `FileDescriptorSet`); `schema_encoding` is `protobuf` or `jsonschema`; `metadata` is the
+  channel's; `count` is its messages and `rate_hz` is `(count - 1)` over its first-to-last span
+  (null for fewer than two). `start_ns` and `end_ns` are the first and last log time of the
+  whole run, not of the sensors. `live` is true while the run's writer is alive; the answer is
+  then what is on disk so far and `end_ns` is the latest record.
+- **`stream`.** `t` is an absolute log time in whole nanoseconds (the `X-Log-Time-Ns` of an earlier
+  answer, or `start_ns` plus an offset), 400 for anything else. The message is the latest at or
+  before `t` (among messages with one log time, the one written last); with `after=1` the first
+  strictly after `t` (the one written first). A message's own clock, the device's, is in its bytes
+  and is never the log time. Paths are validated as every run route's are. A broken run is a 409.
+- **How it seeks.** A finished run is read through the summary's chunk indexes and each chunk's
+  message index for the channel: the first request for a channel reads those small records (no
+  chunk is decompressed), then a request is a bisect and the decompression of the one chunk that
+  holds the message. A run still being written has no index (`run.live.mcap` is unchunked): its
+  records are walked once, headers only, and then only what the file gained since the last request.
+  Both are cached per file, bounded by `OBSERVATORY_CACHE_MB` (a quarter for decompressed chunks,
+  an eighth for the indexes), and read again when the file changes; a finished run's answers carry
+  `Cache-Control: private, max-age=3600`, a live run's `no-store`.
+- Not on the MCP allow-list (below): the body is bytes, not JSON.
 
 ### `/control/...`: Mission Control behind this origin (RFC-0024 step 3)
 
