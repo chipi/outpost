@@ -266,6 +266,47 @@ only then reports the end, so the runner's truth and verdict are of the robot at
 `Navigator.come_to_rest`: still is under 2 mm and 1 degree over 0.2 s, the cap 2 s; its `rest`
 event has `held_s`, `still` and `odom_moved_m`. A robot with no odometry ends at once.
 
+## A reader's recording in the official run (VIEWER-PLATFORM-PLAN step 2)
+
+**Built, 2026-12-17: the merge (`TruthCopy.add_part`). Not built: nothing hands it a recording
+(the host service starts the reader and gives the runner its recording in step 3), so no goal
+run has a reader yet. With no recording the official run is what it was, byte for byte
+(`test_part_merge.py` in libs/runfile holds the digests, taken before the change). ADR-0022's
+amendment that this follows is Proposed, not accepted.**
+
+A reader (`libs/sensor`) writes its own MCAP recording, in wall-clock time; the runner stays the
+official run's one writer and merges it. This is not a navigator method and the navigator sees
+none of it: the recording is a file only `TruthCopy` opens, the payload is given nothing new,
+and the runner's count of connections to the truth is not touched.
+
+- **The window.** Each payload source (a goal's run, or one of an evaluation's payloads) has a
+  window, from its run record's `started_at_ns` to the wall time of its last record. A reader's
+  record is kept only inside a window and is placed at that source's `started_at_ns + t` plus
+  its offset in the official run (`next_source` shifts a later source by `last_t + 1.0`), never
+  at the record's own ns. Before the first window, between two and after the last, the records
+  are cut and counted (`outside`). A calibration, a state, not a series: the latest one logged
+  before a window is carried to its start.
+- **Between ticks.** A sensor record is written whole, in time order with the runner's own
+  records (`add_ahead`); a tick is written whole by `Recorder.add`, so none holds one. It never
+  passes `_pair`: no truth, no pose, no tick part. The bytes and the schema the reader wrote are
+  kept.
+- **Only sensor channels.** A message on a topic outside `runfile.sensors` (a pose, a tick, a
+  reserved root such as `/depth/raw`), a recording that is not `kind: record` and a file with no
+  `outpost.recording` metadata are refused (`ValueError` from `pump`), never skipped.
+- **The lag.** A reader's file is read as it grows, and a chunk reaches the file late. So with a
+  recording the payload's records are copied `part_lag_s` (1 s, chosen not measured) behind the
+  wall clock; the official run, live, is that late. A reader's record that still comes after the
+  copy has passed its time is counted (`late`) and not written. With no recording nothing is
+  held.
+- **The run record** gains `parts` (`validate._parts`): per recording its program and version,
+  host, `sensor`, `recording` (the file's name), device, link, `calibration_sha256`,
+  `settings_sha256`, `rate_hz` (the reader's decimation; absent for the full stream) and
+  `streams`, read from the recording's `outpost.recording` metadata when the run record is
+  written, so a recording must have begun by then. The end record's `truth_copy` gains `parts:
+  {merged, outside, late}` only then.
+- **Test.** `libs/runner/tests/test_part_fake_reader.py` runs the reader's fake device as a
+  program (its own venv, its control seam over a socket) and merges what it records.
+
 ## 1.12: `progress.plan` (acceptance D1)
 
 Additive: a navigator below 1.12 sends no `plan`, and a reader treats its absence as "not reported".

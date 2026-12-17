@@ -425,6 +425,32 @@ High, and the highest of the plan: this is the official run's one writer for eve
 misordered record is dropped by the reader (`truthcopy.py:211`), silently losing a tick. The
 mitigation is item 7 and the red-first tests.
 
+**As built, step 2 (2026-12-17, branch `viewer-step2`).** What differs from the list above:
+
+- **The part is the reader's file, not a run folder.** `TruthCopy.add_part(recording)` takes the
+  MCAP file `libs/sensor` writes (`mcapio.PartFollower`: the live reader on one file, so it follows
+  a recording being written and reads a finished one). Item 1's "`add_part(dir)`" and a part "in the
+  run format" do not exist: the reader's file has no run record.
+- **The windows** are as item 2: `started_at_ns` to the source's last record, placement
+  `started_at_ns + t` plus the source's offset (item 2's "its offset"). One addition: a calibration
+  logged before a window is carried to its start, because the viewer needs it and it is a state.
+- **The lag.** Not in the plan, needed: a reader's file reaches the disk in chunks, so a live copy
+  would find every frame already behind the tick it follows. With a part the payload's records are
+  copied `part_lag_s` (1 s) behind the wall clock; a record that still comes late is counted
+  (`parts.late`) and not written. 1 s is chosen, not measured; it needs the reader's recorder to
+  flush by time (libs/sensor's to say; its recorder uses the SDK's chunk size).
+- **`parts`** is built from the recording's `outpost.recording` metadata when the run record is
+  written (item 7's "as built" note), so a recording must have begun before the payload's run
+  record; the rate is in the `parts` entry and not in the run's `conditions` (the run has no
+  `conditions`; a goal's are the goal's).
+- **Not built:** nothing hands `add_part` a recording (`navapi.py` and `remote.py` are as they were:
+  step 3 has the reader's address, and its recording's path with it); the full-stream request
+  (item 6, section 12); the `late` and `outside` counts are not shown by any page.
+- **Gate, run:** `libs/runfile/tests/test_part_merge.py` (in `LIBS_TESTS`) holds the digests of
+  today's copy, taken on the code before the change, for one goal, an evaluation, two payloads and
+  a live copy, and the merge's own cases; `libs/runner/tests/test_part_fake_reader.py` (in
+  `test-runner-sim`) merges a recording made by `libs/sensor`'s fake device run as a program.
+
 ## 6. Step 3: the host service starts the reader
 
 Today (built):

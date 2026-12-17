@@ -230,6 +230,13 @@ for mod in ("truthcopy", "scenefile", "scenemap"):
               any("FORBIDDEN_MODULES" in g and f"runfile.{mod}" in g and "libs/sensor/src/outpost_sensor/a.py" in g for g in got), got)
 got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import json\n"}), project(r, "libs/runfile", "runfile", {})))
 check("... and a reader that imports none of them passes", got == [], got)
+# VIEWER-PLATFORM-PLAN step 2: the runner merges a reader's recording by reading its file through runfile (mcapio.PartFollower), never by
+# importing the reader; no one that sits on the truth's side, nor the navigator, nor Mission Control, imports outpost_sensor either
+for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the host library", "libs/simhost", "outpost_host"),
+                         ("the navigator's core", "libs/navcore", "navcore"), ("Mission Control", "apps/mission-control", "mission_control")):
+    got = run(lambda r: (project(r, where, pkg, {"a.py": "import outpost_sensor\nfrom outpost_sensor import reader\n"}),
+                         project(r, "libs/sensor", "outpost_sensor", {}), project(r, "libs/runfile", "runfile", {})))
+    check(f"{unit} may not import outpost_sensor: the reader's recording is read as a file, through the run format", len(got) == 2, got)
 got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"a.py": "from runfile import scenefile\n"}), project(r, "libs/runfile", "runfile", {})))
 check("the runner, which holds the scene, still imports it", got == [], got)
 # RFC-0040 step S2 (3.5 condition 3): the converter that makes the scene a map is the runner's, never the core's or its plugins'

@@ -1,0 +1,78 @@
+{
+ "evaluation": {
+  "end": "a2fe1371fb75902195c81e01bb60c5385f9a0ebfeeb4b002de4da08dca7289c9",
+  "file": {
+   "channels": 22,
+   "messages": 70,
+   "schemas": 20,
+   "sha256": "62dca29ddc4e8ef6168f94a380de65ab7498e91225b28f5ed154bd0874c26a89"
+  },
+  "records": "01605be17dc8fe29e37f7b0e4f7f77e9398992ba9ce1091abcc14d958cba257a",
+  "records_keep_raw": "884c36e1ce9d67c4a0680631bd12c05beaf83a7bd58296c8ef77ac78dc112545",
+  "stats": {
+   "after_truth": 0,
+   "max_gap_ms": 0.0,
+   "max_gap_t": null,
+   "paired": 12,
+   "ticks": 12,
+   "unpaired": 0
+  }
+ },
+ "live": {
+  "end": "ee00351da2ee1acc1b9ec20e52e21716acd35c7af264a17fc1c187458a439c7b",
+  "file": {
+   "channels": 22,
+   "messages": 37,
+   "schemas": 20,
+   "sha256": "3069518254533bf3abe2b6cc1ceeecfa1ec65f505a285e3b38acc57791240bfa"
+  },
+  "records": "edcc9e74ecd82390b46a4dbbdee6088b057ae239eae539087dee5efb51f66f36",
+  "records_keep_raw": "487fa9bd5f56e6f129b9c00ffe932b9ee40c33de00cc669780d5a26b72e43621",
+  "stats": {
+   "after_truth": 0,
+   "max_gap_ms": 0.0,
+   "max_gap_t": null,
+   "paired": 6,
+   "ticks": 6,
+   "unpaired": 0
+  }
+ },
+ "one goal": {
+  "end": "020682bc71a6948aafbe2a53bb0261a37af8772625f260239493c3b7124c0a8f",
+  "file": {
+   "channels": 22,
+   "messages": 36,
+   "schemas": 20,
+   "sha256": "9eea015c6ea47c288cc23f397053e571e1fddba23631a9c7e7b86b5b7c69f73b"
+  },
+  "records": "f18d717e815ebbedf315d2f790d6da3711eb6e352aa25b89cb661f0f8f875c8d",
+  "records_keep_raw": "5f4af9c82005f3f74a066d9d25e03aa9b19e6d6915075c8d6158d486e30180f7",
+  "stats": {
+   "after_truth": 0,
+   "max_gap_ms": 0.0,
+   "max_gap_t": null,
+   "paired": 6,
+   "ticks": 6,
+   "unpaired": 0
+  }
+ },
+ "two payloads": {
+  "end": "f60abc382ff0bccb69379cb4e460eb8167f794d97ac3ed59f5ef0db0752f5aed",
+  "file": {
+   "channels": 22,
+   "messages": 70,
+   "schemas": 20,
+   "sha256": "f3f203b5e84ee9a0b237498fbe1b73ee8a034aecc57251d6d6020f1069da7243"
+  },
+  "records": "7210c03b1cae295087fe37ce99e22ed40b669510a3c59a99f14197b3be6974b4",
+  "records_keep_raw": "9095402a4752ff67bb1816ffa6a885b863de03fbe11b7901807f9b72b598af66",
+  "stats": {
+   "after_truth": 0,
+   "max_gap_ms": 0.0,
+   "max_gap_t": null,
+   "paired": 12,
+   "ticks": 12,
+   "unpaired": 0
+  }
+ }
+}

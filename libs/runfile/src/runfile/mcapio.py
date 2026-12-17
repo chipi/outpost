@@ -20,7 +20,7 @@ from pathlib import Path
 
 from mcap.exceptions import EndOfFile
 from mcap.opcode import Opcode
-from mcap.records import Channel, Header, Message, Schema
+from mcap.records import Channel, Header, Message, Metadata, Schema
 from mcap.stream_reader import StreamReader
 from mcap.writer import CompressionType, Writer
 
@@ -474,3 +474,38 @@ class Follower:
 
 def read(run_dir: Path, keep_raw: bool = False) -> list:
     return Follower(run_dir, keep_raw).poll()
+
+
+class PartFollower(Follower):
+    """A reader's recording (libs/sensor's `outpost.recording` file): a plain MCAP file, not a run folder, followed while the reader writes it
+    and read the same way once it is finished (the live reader stops at the file's DataEnd). `poll` gives one tuple per message,
+    (topic, ns, schema {name, encoding, data}, channel metadata, bytes): `ns` is the reader's own log time, which the merge maps and never
+    writes. `meta` holds the file's metadata records by name (`outpost.recording`, `outpost.recording.end`). A message on a channel that is not a
+    sensor's (runfile.sensors) is an error, taken with `take_errors`: the reader's file cannot carry a truth-looking channel into a run."""
+
+    def __init__(self, path: Path):
+        super().__init__(Path(path).parent)
+        self.path = Path(path)
+        self.meta = {}
+
+    def iter_poll(self):
+        if self.path.exists():
+            yield from self._iter_live(self.path)
+
+    def _iter_take(self, recs, skip: int, fresh: bool = False):
+        for rec in recs:
+            if isinstance(rec, Schema):
+                self.schemas[rec.id] = rec
+            elif isinstance(rec, Channel):
+                self.topics[rec.id] = rec.topic
+                self.channels[rec.id] = (rec.schema_id, dict(rec.metadata))
+            elif isinstance(rec, Metadata):
+                self.meta[rec.name] = dict(rec.metadata)
+            elif isinstance(rec, Message):
+                topic = self.topics.get(rec.channel_id)
+                if sensors.channel(topic) is None:
+                    self.errors.append(f"{self.path.name}: {topic!r} at {rec.log_time} is not a sensor channel (/<sensor>/<stream>)")
+                    continue
+                schema_id, metadata = self.channels[rec.channel_id]
+                s = self.schemas[schema_id]
+                yield topic, rec.log_time, {"name": s.name, "encoding": s.encoding, "data": s.data}, metadata, bytes(rec.data)
