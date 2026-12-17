@@ -17,12 +17,12 @@ import tempfile
 import time
 from pathlib import Path
 
+import fake_reader
 from runfile import keys, mcapio, sensors
 from runfile.store import build
 from runfile.truthcopy import TruthCopy, TruthLog
 
 failures = []
-READER = Path(__file__).resolve().parents[2] / "sensor" / ".venv" / "bin" / "outpost-sensor"
 
 
 def check(name, cond, detail=""):
@@ -35,53 +35,7 @@ tmp = Path(tempfile.mkdtemp(prefix="part-fake-reader-"))
 atexit.register(shutil.rmtree, tmp, True)
 
 
-def record_with_the_reader(folder: Path, seconds: float) -> Path:
-    """The fake reader, as a program: serve, take the control, start depth and colour, record at 5 Hz for `seconds`, stop, stop the reader."""
-    if not READER.exists():
-        raise SystemExit(f"FAIL {READER} is not built: make sync-sensor (cd libs/sensor && uv sync --frozen)")
-    (folder / "rec").mkdir(parents=True)
-    address = folder / "reader.json"
-    proc = subprocess.Popen([str(READER), "serve", "--device", "fake", "--name", "cam", "--ws-port", "0", "--control-port", "0", "--recordings-port", "0",
-                             "--state", str(folder / "state"), "--recordings", str(folder / "rec"), "--address-file", str(address)],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    try:
-        deadline = time.monotonic() + 30
-        while not address.exists():
-            if proc.poll() is not None or time.monotonic() > deadline:
-                raise SystemExit(f"FAIL the reader did not start: {proc.stderr.read() if proc.poll() is not None else 'no address file in 30 s'}")
-            time.sleep(0.05)
-        port = int(json.loads(address.read_text())["control"].rsplit(":", 1)[1])
-        sock = socket.create_connection(("127.0.0.1", port), timeout=10)
-        fh, n = sock.makefile("rwb"), [0]
-
-        def call(method, **params):
-            n[0] += 1
-            fh.write((json.dumps({"jsonrpc": "2.0", "id": n[0], "method": method, "params": params}) + "\n").encode())
-            fh.flush()
-            reply = json.loads(fh.readline())
-            assert "error" not in reply, reply
-            return reply["result"]
-
-        call("controller.acquire")
-        call("streams.start", names=["depth", "color"])
-        call("record.start", streams=["depth", "color"], decimate_hz=5)
-        time.sleep(seconds)
-        call("record.stop")
-        sock.close()
-    finally:
-        proc.send_signal(signal.SIGTERM)
-        try:
-            proc.wait(15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-        proc.stderr.close()
-    files = sorted((folder / "rec").glob("*.mcap"))
-    assert len(files) == 1, files
-    return files[0]
-
-
-recording = record_with_the_reader(tmp / "reader", 2.2)
+recording = fake_reader.record_with_the_reader(tmp / "reader", 2.2)
 pf = mcapio.PartFollower(recording)
 frames = pf.poll()
 ns = [f[1] for f in frames]
@@ -89,26 +43,11 @@ check("the reader's file holds depth, colour, calibration and stats, all on sens
       {sensors.channel(f[0]).stream for f in frames} >= {"depth", "color", "calibration", "stats"} and not pf.take_errors()
       and pf.meta["outpost.recording"]["kind"] == "record" and pf.meta["outpost.recording.end"]["reason"] == "stopped", sorted({f[0] for f in frames}))
 
-# the payload: a run of ticks every 0.1 s, started 0.15 s before the reader's first message and ending 0.15 s after its last
-start = min(ns) - 150_000_000
-span = (max(ns) - min(ns)) / 1e9 + 0.3
-count = int(span / 0.1)
-key = keys.make_key("rover", "bench", "payload")
-rec = mcapio.Recorder(keys.run_dir(tmp / "payload", key), mcapio.new_run(key, {"name": "rover", "radius": 0.1, "height": 0.1}, "bench", "goal-run", start, "writer"))
-truth = TruthLog()
-for i in range(1, count + 1):
-    wall = start + i * 100_000_000
-    rec.add(i / 10, "tick", {"belief": [0.01 * i, 0.0, 0.0], "t_src": i / 10, "raw": {"wall_ns": wall}})
-    truth.add(wall, [0.5 + 0.01 * i, 0.2, 0.0])
-rec.close()
+key, start, count, truth = fake_reader.make_payload(tmp, ns)
 
 
-def official(name: str, part: Path | None) -> tuple[TruthCopy, Path]:
-    k = keys.make_key("rover", "bench", name)
-    copy = TruthCopy(keys.run_dir(tmp / "payload", key), keys.run_dir(tmp / name, k), k, truth.nearest, part_lag_s=0.0)
-    if part:
-        copy.add_part(part)
-    return copy, copy.finish("passed")
+def official(name: str, part: Path | None):
+    return fake_reader.official(tmp, key, truth, "rover", "bench", name, part)
 
 
 plain, plain_done = official("plain", None)
