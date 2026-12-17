@@ -68,7 +68,9 @@ the robot up and place it through the host service, with no host file.
   for the simulator, open.
 - Several simulated robots may be up at once (ADR-0040 amendment 3: a slot per robot, its own state
   folder and free ports); the machine's simulator lock serialises each bring-up, placement and
-  take-down, not the robots' lives. No run has had two simulators up at once.
+  take-down, not the robots' lives. The operator's host service has had the NXT and the EV3 in
+  MuJoCo and the duck in Pollen up together since 2026-12-16, all three online in the deployed
+  Mission Control; no goal has yet run on two of them at the same time.
 - The real NXT and EV3 are `real` entries on their registered profiles (`nxt-shooterbot`,
   `ev3-track3r`): the host service's `real` driver gives the gate the installation names and
   starts nothing; nothing has been run. The Track3r's profile declares no speed, so Mission
