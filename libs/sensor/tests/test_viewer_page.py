@@ -232,12 +232,14 @@ class PrefixProxy(http.server.ThreadingHTTPServer):
                 data = r.read()
                 conn.close()
                 self.send_response(r.status)
-                for k in ("Content-Type", "Content-Range", "Accept-Ranges", "X-Log-Time-Ns", "X-Publish-Time-Ns"):
+                for k in ("Content-Type", "Content-Range", "Accept-Ranges", "X-Log-Time-Ns", "X-Publish-Time-Ns", "X-Index"):
                     if r.getheader(k):
                         self.send_header(k, r.getheader(k))
-                self.send_header("Content-Length", str(len(data)))
+                if r.status != 204:
+                    self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(data)
+                if r.status != 204:
+                    self.wfile.write(data)
 
             def handle_quietly(self):
                 try:
@@ -738,29 +740,30 @@ def streams_table():
     raise AssertionError("runfile/sensors.py has no STREAMS")
 
 
+def undelivered(reqs):
+    """The answers of a seek or an open that the page holds back, not yet handed over: the one that ended each stream's walk through the messages tied at a log time (the
+    message after the tie, kept for Play). It is the last request of the stream, an after_index one, and a 200."""
+    last = {}
+    for r in reqs:
+        last[r["topic"]] = r
+    return sum(r["after_index"] is not None and r["status"] == 200 for r in last.values())
+
+
 class RunPage:
-    """A page of the stub (or of a proxy before it). The browser logs each 404 of a message request as a console error, and the API answers 404 when there is nothing at or
-    before t: those are counted in `nones`, from the console's own location, and every other error is a problem."""
+    """A page of the stub (or of a proxy before it). The API answers 204 when there is nothing (a 204 logs nothing in the console), so any console error, any 4xx and any
+    failed request is a problem."""
 
     def __init__(self, browser, url):
         self.ctx = browser.new_context(viewport={"width": 1100, "height": 900})
         self.ctx.add_init_script(INSTRUMENT)
         self.ctx.add_init_script(RAF_COUNT)
         self.page = page = self.ctx.new_page()
-        self.problems, self.nones, self.requested = [], [], []
-
-        def console(m):
-            if m.type != "error":
-                return
-            if "status of 404" in m.text and "/stream?" in (m.location.get("url") or ""):
-                self.nones.append(m.location["url"])
-            else:
-                self.problems.append(f"console: {m.text}")
+        self.problems, self.requested = [], []
 
         page.on("pageerror", lambda e: self.problems.append(f"pageerror: {e}"))
-        page.on("console", console)
+        page.on("console", lambda m: m.type == "error" and self.problems.append(f"console: {m.text}"))
         page.on("requestfailed", lambda r: self.problems.append(f"failed: {r.url}"))
-        page.on("response", lambda r: r.status >= 400 and not (r.status == 404 and "/stream?" in r.url) and self.problems.append(f"{r.status}: {r.url}"))
+        page.on("response", lambda r: r.status >= 400 and self.problems.append(f"{r.status}: {r.url}"))
         page.on("request", lambda r: self.requested.append((r.method, r.url)))
         page.goto(url)
 
@@ -799,11 +802,13 @@ def run_checks(browser, control, det_recordings, every):
         stub.add("workshop/bench/replay", path)
         stub.add("workshop/bench/growing", path, live=True, step_s=1.0, delay_s=0.3)
         stub.add("workshop/bench/every", written)
+        stub.add("workshop/bench/noparts", path, parts=[])
         run_open_seek_checks(browser, stub, "workshop/bench/replay", path)
         run_play_checks(browser, stub, "workshop/bench/replay", path)
         run_prefix_checks(browser, stub, "workshop/bench/replay")
         run_live_checks(browser, stub, "workshop/bench/growing", path)
         run_every_checks(browser, stub, "workshop/bench/every", table)
+        run_noparts_checks(browser, stub, "workshop/bench/noparts")
     finally:
         stub.shutdown()
         stub.server_close()
@@ -825,6 +830,17 @@ def run_open_seek_checks(browser, stub, key, path):
     check("run source: opens at the playhead, paused: both images and the boxes drawn, the link says recorded", c["depthUploads"] > 0 and c["colorUploads"] > 0 and c["overlayDraws"] > 0, c)
     header = page.inner_text(".vw-device")
     check("run source: the header names the run and its stream count", f"run {key}" in header and "5 streams" in header, header)
+    part = stub.runs[key].parts[0]
+    check("run source: the stub's part has the step 2 field names: program, device (maker, model, serial), link, calibration_sha256, settings_sha256, rate_hz",
+          {"program", "device", "link", "calibration_sha256", "settings_sha256", "rate_hz"} <= set(part) and {"maker", "model", "serial"} <= set(part["device"]), part)
+    sha = page.get_attribute('.vw-kv[data-k="calibration"]', "title")
+    check("run source: the header shows the unit, link and calibration hash from the run's parts (the whole hash in the tooltip)",
+          all(x in header for x in (f"{part['device']['maker']} {part['device']['model']}", f"serial {part['device']['serial']}", f"link USB {part['link']}", f"calibration {part['calibration_sha256'][:12]}"))
+          and sha == part["calibration_sha256"] and len(sha) == 64, (header, sha))
+    first_topic = next(t for t in logs if logs[t][0] == start)
+    with urllib.request.urlopen(f"{stub.base}/api/v1/runs/{key}/stream?topic={urllib.parse.quote(first_topic)}&t={start}") as r:
+        exposed = r.headers.get("Access-Control-Expose-Headers", "")
+        check("run source: a stream answer exposes X-Log-Time-Ns, X-Publish-Time-Ns and X-Index, and carries X-Index (0 for the first message)", exposed == "X-Log-Time-Ns, X-Publish-Time-Ns, X-Index" and r.headers.get("X-Index") == "0", (exposed, r.headers.get("X-Index")))
     check("run source: the duration is the API's start_ns to end_ns", abs(page.evaluate("window.viewer.player.duration") - span) < 1e-6, (page.evaluate("window.viewer.player.duration"), span))
     first = {}
     for r in msgs:
@@ -841,8 +857,12 @@ def run_open_seek_checks(browser, stub, key, path):
     ov = page.evaluate("window.viewer.debug.overlay")
     check("run source: the detections overlay is drawn, with the model's checksum from the stream's metadata", ov is not None and ov["total"] == 3 and len(ov["sha256"] or "") == 64, ov)
     check("run source: nothing is listed as not drawn", page.locator(".vw-notes li").count() == 0, page.inner_text(".vw-notes"))
-    n200 = sum(r["status"] == 200 for r in msgs)
-    check("run source: received equals the 200 answers (a message is received once), and each was drawn or replaced by a later one", c["received"] == n200, (c["received"], n200))
+    n200 = sum(r["status"] == 200 for r in msgs) - undelivered(msgs)
+    check("run source: received equals the 200 answers less the ones held for Play (a message is received once), and each was drawn or replaced by a later one",
+          c["received"] == n200, (c["received"], n200))
+    check("run source: every answer carries X-Index, and the page reads every message tied at the log time it was given: each stream is asked after_index=its index until the time changes",
+          all(r["index"] is not None for r in msgs if r["status"] == 200) and all(r["after_index"] is not None for r in msgs if r["after_index"] is not None and r["status"] in (200, 204)),
+          [(r["topic"], r["index"], r["after_index"], r["status"]) for r in msgs])
 
     # ---- seek: the slider to the middle asks each drawn stream for its message at or before the playhead
     mid = int(span / 2)
@@ -855,16 +875,28 @@ def run_open_seek_checks(browser, stub, key, path):
     seek = [r for r in stub.log[mark:] if r["kind"] == "message"]
     plain = [t for t in logs if not t.endswith("/calibration")]
     one = {t: [r for r in seek if r["topic"] == t] for t in logs}
-    check("run source: a seek asks each drawn stream once for the message at or before the playhead, t exact, and none with after=1 (each stream has one)",
-          all(len(one[t]) == 1 and one[t][0]["t"] == t_mid and not one[t][0]["after"] for t in plain) and not any(r["after"] for r in seek), {t: len(v) for t, v in one.items()})
+    check("run source: a seek asks each drawn stream at the playhead, t exact, once without after_index; the message at or before t is the stream's own",
+          all(one[t][0]["t"] == t_mid and not one[t][0]["after"] and one[t][0]["after_index"] is None for t in logs) and not any(r["after"] for r in seek)
+          and all(sum(r["after_index"] is None for r in one[t]) == 1 for t in logs), {t: len(v) for t, v in one.items()})
     check("run source: and the message each answer holds is the file's latest at or before t",
-          all(one[t][0]["log"] == max(x for x in logs[t] if x <= t_mid) for t in plain), {t: (one[t][0]["log"] - t_mid) for t in plain})
+          all(one[t][0]["log"] == max(x for x in logs[t] if x <= t_mid) for t in logs), {t: (one[t][0]["log"] - t_mid) for t in logs})
+    # the walk through a tie: after_index = the index of the answer before, while the log time stays the same; the answer that changes it (or a 204) ends it
+    walks = {t: [r for r in one[t] if r["status"] == 200] for t in logs}
+    ok = all(all(one[t][k + 1]["after_index"] == one[t][k]["index"] for k in range(len(one[t]) - 1)) and one[t][-1]["after_index"] is not None
+             and (one[t][-1]["status"] == 204 or one[t][-1]["log"] != one[t][0]["log"]) and all(r["log"] == one[t][0]["log"] for r in one[t][:-1]) for t in logs)
+    check("run source: each stream's walk: after_index is the index of the answer before, and it ends on the first answer with another log time or on a 204", ok,
+          {t: [(r["index"], r["after_index"], r["status"]) for r in one[t]] for t in logs})
     cal = one["/cam/calibration"]
-    check("run source: the calibration channel, one message for each image stream, is asked for up to four times, each from just before the last answer",
-          1 <= len(cal) <= 4 and cal[0]["t"] == t_mid and all(cal[i + 1]["t"] == cal[i]["log"] - 1 for i in range(len(cal) - 1)), [(r["t"] - t_mid, r["log"]) for r in cal])
-    n200 = sum(r["status"] == 200 for r in seek)
+    tied = logs["/cam/calibration"].count(one["/cam/calibration"][0]["log"])
+    check("run source: every calibration of the tick is reachable: the file has %d messages at the log time the seek landed on and the walk answers all %d, at their indexes in order" % (tied, tied),
+          tied >= 1 and [r["index"] for r in cal[:tied]] == list(range(cal[0]["index"], cal[0]["index"] + tied)) and all(r["log"] == cal[0]["log"] for r in cal[:tied]),
+          [(r["index"], r["log"] - cal[0]["log"], r["status"]) for r in cal])
+    n200 = sum(r["status"] == 200 for r in seek) - undelivered(seek)
     check("run source: the transport stays paused after the seek, and what arrived was received once", not page.evaluate("window.viewer.player.playing") and c2["received"] - c["received"] == n200,
           (c2["received"] - c["received"], n200))
+    calls_seek = page.evaluate("window.viewer.counters.cloudUpdates")
+    check("run source: the point cloud draws from the depth stream's calibration, found among the calibrations of the tick", calls_seek > 0 and page.evaluate("window.viewer.debug.cloud.count") > 500,
+          page.evaluate("({ ...window.viewer.counters })"))
 
     # ---- pause: the playhead stops where it was, and play goes on to the end
     page.click('[data-action="play"]')
@@ -884,9 +916,8 @@ def run_open_seek_checks(browser, stub, key, path):
           calls["putImageData"] == c3["depthUploads"] and calls["drawImage"] == c3["colorUploads"] and calls["fillRect"] == 0 and calls["strokeRect"] == c3["overlayBoxes"] and c3["decodeErrors"] == 0, (calls, c3))
     check("run source: latest wins and the page says so: every message received was drawn or replaced", c3["received"] == c3["drawn"] + c3["replaced"], c3)
     check("run source: the cloud's geometry was made at most once", c3["cloudGeometries"] <= 1, c3)
-    none = sum(r["status"] == 404 for r in stub.log[mark:] if r["kind"] == "message")
-    check("run source: no page error, console error or failed request; the browser's console line for each 404 of the API's 'none' is counted, not hidden",
-          not o.problems and len(o.nones) >= none > 0, (o.problems, len(o.nones), none))
+    none = sum(r["status"] == 204 for r in stub.log[mark:] if r["kind"] == "message")
+    check("run source: no page error, console error, 4xx or failed request, with %d 'none' answers (204) on the way: a 204 logs nothing" % none, not o.problems and none > 0, (o.problems, none))
     o.ctx.close()
 
 
@@ -904,12 +935,8 @@ def run_play_checks(browser, stub, key, path):
     o.settle()
     opening = [r for r in stub.log[mark:] if r["kind"] == "message"]
     check("run source: opened at a playhead (t=%d ms): the position is it, and each stream asked at t exactly" % mid, abs(page.evaluate("window.viewer.player.position") - mid) < 1
-          and all(r["t"] == t_mid and not r["after"] for r in opening if not r["topic"].endswith("calibration")) and len({r["topic"] for r in opening}) == len(logs),
+          and all(r["t"] == t_mid and not r["after"] for r in opening if r["after_index"] is None and not r["topic"].endswith("calibration")) and len({r["topic"] for r in opening}) == len(logs),
           [(r["topic"], r["t"] - t_mid) for r in opening])
-    shown = {}
-    for r in opening:
-        if r["status"] == 200:
-            shown[r["topic"]] = max(shown.get(r["topic"], 0), r["log"])
     mark = len(stub.log)
     raf0 = page.evaluate("window.__raf")
     page.click('[data-action="play"]')
@@ -919,21 +946,41 @@ def run_play_checks(browser, stub, key, path):
     played = [r for r in stub.log[mark:] if r["kind"] == "message"]
     ok, detail = True, {}
     for topic, times in logs.items():
-        steps = [r for r in played if r["topic"] == topic]
-        want = sorted({x for x in times if x > shown.get(topic, start)})   # a calibration is one message for each log time: two that share one are one answer
-        got = [r["log"] for r in steps if r["status"] == 200]
-        chained = [r["t"] for r in steps] == [shown.get(topic, start)] + got
-        ok &= all(r["after"] for r in steps) and got == want and chained and steps[-1]["status"] == 404 and sum(r["status"] == 404 for r in steps) == 1
-        detail[topic] = (len(got), len(want), chained)
-    check("run source: played from the middle, each stream was stepped with after=1 from the last message it handed over: in order, once, ending on one 404", ok, detail)
+        seq = [r for r in opening + played if r["topic"] == topic]
+        mine = [r for r in played if r["topic"] == topic]
+        answers = [r for r in seq if r["status"] == 200]
+        want = list(range(answers[0]["index"], len(times)))   # every message from the first the page was given to the last, each once
+        prev, linked = None, True
+        for r in seq:
+            if r["after_index"] is not None:
+                linked &= prev is not None and r["after_index"] == prev["index"] and r["t"] == prev["log"]
+            if r["status"] == 200:
+                prev = r
+        ends = [r for r in mine if r["status"] == 204]
+        ok &= [r["index"] for r in answers] == want and linked and len(ends) == 1 and mine[-1]["status"] == 204 and all(r["after_index"] is not None for r in mine)
+        detail[topic] = (len(answers), len(want), linked, len(ends))
+    check("run source: played from the middle, each stream was stepped with after_index = the index of the answer before: every message from the first given to the last, in index order, once, ending on one 204", ok, detail)
     cal = logs["/cam/calibration"]
-    check("what the seek API cannot carry: the recorder writes the calibration of each image stream at one log time, so the file has %d messages at %d times and the page is served one of each"
-          % (len(cal), len(set(cal))), len(cal) > len(set(cal)) > 0 and sum(r["status"] == 200 for r in played if r["topic"] == "/cam/calibration") == len([x for x in set(cal) if x > shown["/cam/calibration"]]))
+    cal_got = [r for r in opening + played if r["topic"] == "/cam/calibration" and r["status"] == 200]
+    check("every calibration of a tick is reachable: the file has %d calibrations at %d log times; from the first the page was given, it was served each one, none skipped"
+          % (len(cal), len(set(cal))), len(cal) > len(set(cal)) > 0 and [r["index"] for r in cal_got] == list(range(cal_got[0]["index"], len(cal))), (len(cal), len(cal_got)))
     n200 = sum(r["status"] == 200 for r in opening + played)
     check("run source: received equals the answers the API sent (nothing dropped or doubled), and the playhead ended at the run's end", c["received"] == n200 and abs(page.evaluate("window.viewer.player.position") - span) < 1e-6, (c["received"], n200))
     most = max(sum(r["status"] == 200 and r["topic"] == t for r in played) for t in logs)
     check("run source: never faster than the page draws: no stream had more messages than animation frames", most <= raf1 - raf0, (most, raf1 - raf0))
     check("run source: no page error, console error or failed request", not o.problems, o.problems)
+    o.ctx.close()
+
+
+def run_noparts_checks(browser, stub, key):
+    """A run whose record has no parts: the header is what it was before parts, the key and the stream count."""
+    o = RunPage(browser, f"{stub.base}/?run={key}")
+    o.page.wait_for_function("window.viewer.player && window.viewer.player.duration > 0", timeout=30000)
+    o.link("recorded")
+    header = o.page.inner_text(".vw-device")
+    check("run source: a run with no parts has the header of the key and the stream count, no unit, link or calibration", f"run {key}" in header and "5 streams" in header
+          and not any(x in header for x in ("serial", "link", "calibration")), header)
+    check("run source: and no console error or failed request", not o.problems, o.problems)
     o.ctx.close()
 
 
@@ -955,7 +1002,7 @@ def run_prefix_checks(browser, stub, key):
               and all(p.startswith(f"/run-view/api/v1/runs/{key}/stream") for p in api) and len(api) >= 2, (proxy.outside, paths[:8]))
         check("behind /run-view/ (run): the run drew through it, and the seek API's headers came through the proxy", page.evaluate("window.viewer.counters.depthUploads") > 0
               and page.evaluate("window.viewer.counters.colorUploads") > 0, page.evaluate("({ ...window.viewer.counters })"))
-        check("behind /run-view/ (run): no console error, no failed request, no 4xx but the API's 'none'", not o.problems, o.problems)
+        check("behind /run-view/ (run): no console error, no failed request, no 4xx (a 'none' is a 204)", not o.problems, o.problems)
         check("behind /run-view/ (run): no byte range, no .mcap", not any(r["range"] or ".mcap" in r["path"] for r in stub.log[mark:]))
         o.ctx.close()
     finally:
@@ -995,6 +1042,8 @@ def run_live_checks(browser, stub, key, path):
     check("live run: every message of the finished run reached the page, whatever the end was when it was asked",
           all(got[t] == sorted(set(logs[t])) for t in logs) and c["received"] == sum(1 for r in stub.log[mark:] if r["kind"] == "message" and r["status"] == 200),
           {t: (len(got[t]), len(set(logs[t]))) for t in logs})
+    cal_idx = sorted({r["index"] for r in stub.log[mark:] if r["kind"] == "message" and r["topic"] == "/cam/calibration" and r["status"] == 200})
+    check("live run: every calibration of the finished run was reached, by index (ties walked, none skipped)", cal_idx == list(range(len(logs["/cam/calibration"]))), (len(cal_idx), len(logs["/cam/calibration"])))
     check("live run: no page error or failed request", not o.problems, o.problems)
     o.ctx.close()
 
@@ -1024,7 +1073,7 @@ def run_every_checks(browser, stub, key, table):
     asked = {r["topic"] for r in stub.log[mark:] if r["kind"] == "message"}
     check("every stream: only the streams the page draws were asked for (infra1 and infra2 are RawImages: asked, and refused by their encoding); video, points and scan never",
           asked == {f"/cam/{s}" for s, (sel, _) in expect.items() if sel} | {"/cam/infra1", "/cam/infra2"}, sorted(asked))
-    check("every stream: nothing threw: no page error, no decode or draw failure, no 4xx but 'none'", c["decodeErrors"] == 0 and not o.problems and not any("failed" in n for n in notes), (c["decodeErrors"], o.problems, notes))
+    check("every stream: nothing threw: no page error, no decode or draw failure, no 4xx", c["decodeErrors"] == 0 and not o.problems and not any("failed" in n for n in notes), (c["decodeErrors"], o.problems, notes))
     stats_row = page.inner_text('.vw-stat[data-stream="depth"]')
     check("every stream: the stats are shown as recorded (the fixture's 10.0 Hz and its frame count), not recomputed", "10.0 Hz" in stats_row and "1 frames" in stats_row, stats_row)
     bad = page.evaluate("import('./lib/viewer/viewer.js').then((m) => { const e = []; for (const k of ['a/b', 'a/b/c/d', 'A/b/c', 'a/b/../c', '']) { try { m.run('api/v1', k); e.push('accepted ' + k); } catch (x) { e.push(x.message); } } return e; })")

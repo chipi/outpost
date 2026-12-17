@@ -2,15 +2,16 @@
 // the same callbacks the live source and the file source call. Nothing here reads a file, a byte range or a chunk: a seek asks each drawn stream for its message at or
 // before the playhead, and playing asks for the one after the last, so the page holds one message of each stream and never a whole recording (and never zstd).
 //
-// The API (agreed with the robotics lab 2026-12-17, built by the Observatory in step 5b), relative to the api base the page passes:
-//   GET runs/{robot}/{scene}/{run}/streams -> { run, live, start_ns, end_ns, streams: [{ topic, schema_name, schema_encoding, schema_data_b64, message_encoding, metadata, count, rate_hz }] }
-//   GET runs/{robot}/{scene}/{run}/stream?topic=T&t=NS[&after=1] -> the message at or before NS (the first after it with after=1), its bytes as recorded, headers
-//     X-Log-Time-Ns and X-Publish-Time-Ns; 404 when there is none.
+// The API (agreed with the robotics lab 2026-12-17, amended the same day; built by the Observatory in step 5b), relative to the api base the page passes:
+//   GET runs/{robot}/{scene}/{run}/streams -> { run, live, start_ns, end_ns, streams: [{ topic, schema_name, schema_encoding, schema_data_b64, message_encoding, metadata, count, rate_hz }],
+//     parts: [the run record's parts, or none] }
+//   GET runs/{robot}/{scene}/{run}/stream?topic=T&t=NS[&after=1][&after_index=N] -> the message at or before NS (of the messages tied at that log time, the first); the first
+//     after NS with after=1; with after_index=N, the message of index N+1. Its bytes as recorded, headers X-Log-Time-Ns, X-Publish-Time-Ns and X-Index (its position in its
+//     topic, 0-based, ordered by log time then file order). 204 when there is none, 404 for an unknown run, 400 for a bad topic or t.
 // A live run (still being written) has `live: true` in /streams and an end_ns that is the latest record on disk: the end is read again, never assumed.
 
 const SEEK_SLACK_MS = 50;       // a seek shows a message up to this after the position when none is at or before it (as the file source's seek does)
 const OPEN_SLACK_MS = 250;      // opening shows the first message of every stream, whatever their rates
-const CALIBRATIONS_PER_SEEK = 4; // the one calibration channel carries a message for each image stream, so a seek takes its latest few, one request each
 const POLL_MS = 1000;           // a live run's /streams is read again this often
 const PART = /^[a-z0-9_-]+$/;
 
@@ -48,15 +49,15 @@ export function openRun(api, key, opts = {}) {
   const duration = () => ms(end, start);
   const clamp = (t) => (t < start ? start : t > end ? end : t);
 
-  async function fetchMessage(channel, t, after) {
-    const r = await fetch(`${root}/stream?topic=${encodeURIComponent(channel.topic)}&t=${t}${after ? '&after=1' : ''}`, { signal: ctl.signal });
-    if (r.status === 404) return null;
+  async function fetchMessage(channel, t, after, index) {   // index: ask for the message after it (t is still the last one's time)
+    const r = await fetch(`${root}/stream?topic=${encodeURIComponent(channel.topic)}&t=${t}${after ? '&after=1' : ''}${index === undefined ? '' : `&after_index=${index}`}`, { signal: ctl.signal });
+    if (r.status === 204) return null;
     if (!r.ok) throw new Error(`${channel.topic}: the run's API answered ${r.status}`);
-    const log = r.headers.get('X-Log-Time-Ns');
-    if (log === null) throw new Error(`${channel.topic}: the answer has no X-Log-Time-Ns (a page on another origin needs Access-Control-Expose-Headers for it)`);
+    const log = r.headers.get('X-Log-Time-Ns'), at = r.headers.get('X-Index');
+    if (log === null || at === null) throw new Error(`${channel.topic}: the answer has no ${log === null ? 'X-Log-Time-Ns' : 'X-Index'} (a page on another origin needs Access-Control-Expose-Headers for it)`);
     const data = new Uint8Array(await r.arrayBuffer());
     const t0 = BigInt(log);
-    return { t: t0, ms: ms(t0, start), data };
+    return { t: t0, ms: ms(t0, start), index: Number(at), data };
   }
 
   async function read() {
@@ -67,37 +68,40 @@ export function openRun(api, key, opts = {}) {
 
   const channelOf = (s, id) => ({ id, topic: s.topic, encoding: s.message_encoding, schemaName: s.schema_name, schemaEncoding: s.schema_encoding, schema: s.schema_data_b64 || '',
     metadata: s.metadata || {}, count: s.count, rateHz: s.rate_hz });
-  const cursorOf = (ch, from) => ({ ch, from, next: null, fetching: false, end: false });
+  // index: the last message handed over, which playing steps from by after_index (null until one was: then by time)
+  const cursorOf = (ch, from) => ({ ch, from, index: null, next: null, fetching: false, end: false });
 
-  // a seek's messages of one stream: the latest at or before t (for the calibration channel, the latest few, each asked from just before the last), or, when none,
-  // the first after t if it is within the slack
+  // a seek's messages of one stream: those at the latest log time at or before t (or, when none, at the first after t if it is within the slack). Messages tied at one log time
+  // (the calibrations of every image stream, written at one tick) are all read: the API answers the first of them, then each is asked for by after_index while the log
+  // time stays the same. The answer that ends the walk is the stream's next message, and is kept for playing.
   async function latestAt(c, t, slack) {
-    const want = c.ch.schemaName === 'foxglove.CameraCalibration' ? CALIBRATIONS_PER_SEEK : 1, out = [];
-    for (let at = t; out.length < want; ) {
-      if (at < start) break;   // nothing is logged before the run's first message, and the API refuses a t outside the run
-      const m = await fetchMessage(c.ch, at, false);
-      if (!m) break;
-      out.push(m);
-      at = m.t - 1n;
+    let m = t < start ? null : await fetchMessage(c.ch, t, false);   // nothing is logged before the run's first message, and the API refuses a t outside the run
+    if (!m) {
+      m = await fetchMessage(c.ch, t, true);
+      if (!m || m.t - t > slack) return { shown: [], next: null };
     }
-    if (!out.length) {
-      const m = await fetchMessage(c.ch, t, true);
-      if (m && m.t - t <= slack) out.push(m);
+    const shown = [m];
+    for (;;) {
+      const n = await fetchMessage(c.ch, m.t, false, m.index);
+      if (!n || n.t !== m.t) return { shown: shown.map((x) => ({ c, m: x })), next: n };
+      shown.push(n);
+      m = n;
     }
-    return out.map((m) => ({ c, m }));
   }
 
   async function seekTo(at, mine, slackMs = SEEK_SLACK_MS) {
     const target = Math.max(0, Math.min(duration(), at)), t = clamp(start + ns(target));
-    const found = (await Promise.all(cursors.map((c) => latestAt(c, t, ns(slackMs))))).flat();
+    const walks = await Promise.all(cursors.map((c) => latestAt(c, t, ns(slackMs))));
     if (closed || mine !== gen) return;
-    found.sort((a, b) => (a.m.t < b.m.t ? -1 : a.m.t > b.m.t ? 1 : 0));
+    const found = walks.flatMap((w) => w.shown);
+    found.sort((a, b) => (a.m.t < b.m.t ? -1 : a.m.t > b.m.t ? 1 : 0));   // stable: the messages of one log time stay in index order
     for (const { c, m } of found) onMessage(c.ch, m.data, m.t);
-    for (const c of cursors) {
-      const mine = found.filter((f) => f.c === c);
-      c.from = mine.length ? mine[mine.length - 1].m.t : t;   // playing goes on from the newest message shown, or from the position when none was
-      c.next = null; c.fetching = false; c.end = false;
-    }
+    cursors.forEach((c, i) => {
+      const w = walks[i].shown, last = w.length ? w[w.length - 1].m : null;
+      c.from = last ? last.t : t;   // playing goes on from the newest message shown, or from the position when none was
+      c.index = last ? last.index : null;
+      c.next = walks[i].next; c.fetching = false; c.end = false;
+    });
     pos = target; last = performance.now();
     onPosition(pos);
   }
@@ -107,7 +111,7 @@ export function openRun(api, key, opts = {}) {
   function step(c) {
     const mine = gen;
     c.fetching = true;
-    fetchMessage(c.ch, c.from, true).then((m) => {
+    fetchMessage(c.ch, c.from, c.index === null, c.index === null ? undefined : c.index).then((m) => {
       if (mine !== gen || closed) return;   // a seek or a pause began a new epoch: it reset this cursor
       c.fetching = false;
       if (m) c.next = m; else c.end = true;
@@ -120,7 +124,7 @@ export function openRun(api, key, opts = {}) {
     pos = Math.min(duration(), pos + Math.max(0, now - last));
     last = now;
     for (const c of cursors) {
-      if (c.next && c.next.ms <= pos) { const m = c.next; c.next = null; c.from = m.t; onMessage(c.ch, m.data, m.t); }
+      if (c.next && c.next.ms <= pos) { const m = c.next; c.next = null; c.from = m.t; c.index = m.index; onMessage(c.ch, m.data, m.t); }
       if (!c.next && !c.end && !c.fetching) step(c);
     }
     onPosition(pos);
@@ -146,7 +150,7 @@ export function openRun(api, key, opts = {}) {
         cursors.push(...added.filter(drawn).map((ch) => cursorOf(ch, clamp(start + ns(pos)))));
         onChannels(channels);
       }
-      if (grew) for (const c of cursors) c.end = false;   // a 404 at the old end is no longer the end
+      if (grew) for (const c of cursors) c.end = false;   // a 204 at the old end is no longer the end
       if (!live && timer !== null) { clearInterval(timer); timer = null; }
       onRange();
     } catch (e) { fail(e); } finally { refreshing = false; }
@@ -190,7 +194,7 @@ export function openRun(api, key, opts = {}) {
     channels = j.streams.map(channelOf);
     cursors = channels.filter(drawn).map((ch) => cursorOf(ch, start));
     opened = true;
-    onMeta({ run: key, live, streams: channels.length }, j);
+    onMeta({ run: key, live, streams: channels.length, parts: Array.isArray(j.parts) ? j.parts : [] }, j);
     onChannels(channels);
     if (live) timer = setInterval(refresh, POLL_MS);
     await serial(async () => { await seekTo(playhead, gen, OPEN_SLACK_MS); onState('paused', {}); });

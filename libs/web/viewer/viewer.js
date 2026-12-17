@@ -149,11 +149,20 @@ export function mount(root, { source, controls } = {}) {
       h.note && kv('note', `note: ${h.note}`)].filter(Boolean));
   }
 
-  // a run's header is what the seek API says of it: its key, whether it is still being written, how many streams it holds (the API gives no unit or link)
+  // a run's header is what the seek API says of it: its key, whether it is still being written, how many streams it holds, and, when the run record has parts, each one's
+  // unit, link and calibration hash (the fields runfile's truthcopy writes: device {maker, model, serial}, link, calibration_sha256); a run with none shows the first three only
   function runHeader(info) {
-    headerEl.replaceChildren(el('strong', { class: 'vw-ident', text: `run ${info.run}` }),
-      el('span', { class: 'vw-kv', 'data-k': 'streams', text: `${info.streams} streams` }),
-      ...(info.live ? [el('span', { class: 'vw-kv', 'data-k': 'live', text: 'still being written' })] : []));
+    const kv = (k, text, title) => el('span', { class: 'vw-kv', 'data-k': k, ...(title ? { title } : {}), text });
+    const parts = (info.parts || []).flatMap((p) => {
+      const d = p.device || {};
+      return [
+        (d.maker || d.model) && el('strong', { class: 'vw-ident', text: [d.maker, d.model].filter(Boolean).join(' ') }),
+        d.serial && kv('serial', `serial ${d.serial}`),
+        p.link && kv('link', `link USB ${p.link}`),
+        p.calibration_sha256 && kv('calibration', `calibration ${p.calibration_sha256.slice(0, 12)}`, p.calibration_sha256)].filter(Boolean);
+    });
+    headerEl.replaceChildren(el('strong', { class: 'vw-ident', text: `run ${info.run}` }), kv('streams', `${info.streams} streams`),
+      ...(info.live ? [kv('live', 'still being written')] : []), ...parts);
   }
 
   // ---- the transport of a recording: play and pause, a position

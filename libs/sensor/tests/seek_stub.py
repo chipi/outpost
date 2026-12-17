@@ -3,12 +3,16 @@ is the robotics lab's and is not built, so the viewer's run source is built and 
 the viewer's page (`/`, the import map of `outpost-sensor view`'s page), the viewer's library (`/lib/...`, as `view` serves it), and the API under `/api/v1/`:
 
   GET /api/v1/runs/{robot}/{scene}/{run}/streams
-      -> {"run", "live", "start_ns", "end_ns", "streams": [{"topic", "schema_name", "schema_encoding", "schema_data_b64", "message_encoding", "metadata", "count", "rate_hz"}]}
-  GET /api/v1/runs/{robot}/{scene}/{run}/stream?topic=T&t=NS[&after=1]
-      -> the message at or before NS (the first after it with after=1), its bytes as recorded, application/octet-stream, X-Log-Time-Ns and X-Publish-Time-Ns; 404 when none
+      -> {"run", "live", "start_ns", "end_ns", "streams": [{"topic", "schema_name", "schema_encoding", "schema_data_b64", "message_encoding", "metadata", "count", "rate_hz"}],
+          "parts": [the run record's parts, in the shape runfile's truthcopy writes them, or []]}
+  GET /api/v1/runs/{robot}/{scene}/{run}/stream?topic=T&t=NS[&after=1][&after_index=N]
+      -> the message at or before NS: of the messages tied at the latest log time, the FIRST; or the first after NS with after=1; or, with after_index=N, the message of
+         index N+1 (t is still checked). Bytes as recorded, application/octet-stream, X-Log-Time-Ns, X-Publish-Time-Ns and X-Index; 204 when there is none.
+  A message's index is its position in its topic, 0-based, ordered by log time then file order (the base is this stub's assumption, for the robotics lab to confirm).
+  Stream answers carry Access-Control-Expose-Headers: X-Log-Time-Ns, X-Publish-Time-Ns, X-Index.
 
-Strict where the real server will be, so a page that is not careful fails here: a `t` outside [start_ns, end_ns] is 400, a run key that is not three parts is 404, a topic
-the run does not hold is 404 on its own words. A live run (`live=True`) grows: each read of /streams reveals one more `step_s` of the file, and the last read says
+Strict where the real server will be, so a page that is not careful fails here: a `t` outside [start_ns, end_ns] or an `after_index` that is not digits is 400, a run key
+that is not three parts is 404, a topic the run does not hold is 400 (404 is for an unknown run only). A live run (`live=True`) grows: each read of /streams reveals one more `step_s` of the file, and the last read says
 `live: false`. Every request is written down in `log`, with its Range header if it had one (a page that reads a recording by byte ranges is a failure of the test).
 Standard library and the `mcap` package (the test's venv has it)."""
 
@@ -29,6 +33,8 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "viewer", "stage", "vendor/three
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
 TYPES = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
          ".woff2": "font/woff2", ".woff": "font/woff"}
+
+EXPOSED = "X-Log-Time-Ns, X-Publish-Time-Ns, X-Index"
 
 PAGE = """<!doctype html>
 <html lang="en" data-density="regular">
@@ -56,8 +62,19 @@ window.viewer = mount(document.getElementById('app'), { source: run('api/v1', q.
 """
 
 
+def part_entry(m, recording):
+    """One of the run record's `parts`, from a recording's `outpost.recording` metadata: the shape of runfile's truthcopy `_part_entries` (read as text, not imported),
+    a key with no value left out."""
+    device = {k: m[f"unit.{k}"] for k in ("maker", "model", "serial", "firmware", "hardware_revision", "sdk") if m.get(f"unit.{k}")}
+    rate = m.get("decimate_hz")
+    entry = {"program": "outpost-sensor", "version": m.get("reader.version"), "host": m.get("host.os"), "sensor": m.get("sensor"), "recording": recording,
+             "device": device or None, "link": m.get("link.usb_speed"), "calibration_sha256": m.get("calibration.sha256"), "settings_sha256": m.get("settings_dump.sha256"),
+             "rate_hz": None if rate in (None, "", "full") else float(rate), "streams": json.loads(m["streams"]) if m.get("streams") else None}
+    return {k: v for k, v in entry.items() if v is not None}
+
+
 class Run:
-    def __init__(self, path, live=False, step_s=1.0, delay_s=0.0):
+    def __init__(self, path, live=False, step_s=1.0, delay_s=0.0, parts=None):
         with open(path, "rb") as f:
             reader = make_reader(f)
             summary = reader.get_summary()
@@ -68,6 +85,14 @@ class Run:
             for _, channel, message in reader.iter_messages():
                 self.times[channel.topic].append((message.log_time, message.publish_time))
                 self.data[channel.topic].append(message.data)
+            for topic in self.times:   # the index: log time, then file order (sorted() is stable)
+                order = sorted(range(len(self.times[topic])), key=lambda i: self.times[topic][i][0])
+                self.times[topic] = [self.times[topic][i] for i in order]
+                self.data[topic] = [self.data[topic][i] for i in order]
+            meta = {m.name: dict(m.metadata) for m in reader.iter_metadata()}
+        self.parts = [part_entry(meta["outpost.recording"], Path(path).name)] if "outpost.recording" in meta else []
+        if parts is not None:   # a run whose record has none, or others
+            self.parts = parts
         self.live, self.step_s, self.reads, self.delay_s = live, step_s, 0, delay_s   # delay_s: how long an answer to /streams takes, so a page can be seen waiting for it
         self._lock = threading.Lock()
 
@@ -97,16 +122,23 @@ class Run:
                 streams.append({"topic": topic, "schema_name": schema.name, "schema_encoding": schema.encoding, "schema_data_b64": base64.b64encode(schema.data).decode(),
                                 "message_encoding": channel.message_encoding, "metadata": dict(channel.metadata), "count": n, "rate_hz": (n - 1) / span if span else 0.0})
             end = self.seen_end() if self.live else self.end
-            return {"run": key, "live": self.growing, "start_ns": self.start, "end_ns": end, "streams": streams}, end
+            return {"run": key, "live": self.growing, "start_ns": self.start, "end_ns": end, "streams": streams, "parts": self.parts}, end
 
-    def message(self, topic, t, after):
-        """(log_ns, publish_ns, bytes) or None; bounded by what is visible now."""
+    def message(self, topic, t, after, after_index=None):
+        """(log_ns, publish_ns, bytes, index) or None; bounded by what is visible now. At or before t: the first of the messages tied at the latest log time."""
         with self._lock:
             logs = [x for x, _ in self.times[topic]][: self.visible(topic)]
-            i = bisect.bisect_right(logs, t) - (0 if after else 1)
+            if after_index is not None:
+                i = after_index + 1
+            elif after:
+                i = bisect.bisect_right(logs, t)
+            else:
+                i = bisect.bisect_right(logs, t) - 1
+                if i >= 0:
+                    i = bisect.bisect_left(logs, logs[i])
             if i < 0 or i >= len(logs):
                 return None
-            return self.times[topic][i][0], self.times[topic][i][1], self.data[topic][i]
+            return self.times[topic][i][0], self.times[topic][i][1], self.data[topic][i], i
 
     def seen_end(self):
         h = self.horizon
@@ -130,13 +162,15 @@ class Stub(http.server.ThreadingHTTPServer):
 
             def reply(self, status, body=b"", ctype="text/plain; charset=utf-8", headers=()):
                 self.send_response(status)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(body)))
+                if status != 204:   # a 204 has no body and no content headers
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 for k, v in headers:
                     self.send_header(k, v)
                 self.end_headers()
-                self.wfile.write(body)
+                if status != 204:
+                    self.wfile.write(body)
 
             def do_GET(self):
                 try:
@@ -156,8 +190,8 @@ class Stub(http.server.ThreadingHTTPServer):
     def base(self):
         return f"http://127.0.0.1:{self.server_address[1]}"
 
-    def add(self, key, path, live=False, step_s=1.0, delay_s=0.0):
-        self.runs[key] = Run(path, live=live, step_s=step_s, delay_s=delay_s)
+    def add(self, key, path, live=False, step_s=1.0, delay_s=0.0, parts=None):
+        self.runs[key] = Run(path, live=live, step_s=step_s, delay_s=delay_s, parts=parts)
         return self.runs[key]
 
     def messages(self, key=None):
@@ -197,17 +231,22 @@ class Stub(http.server.ThreadingHTTPServer):
             entry["end_ns"], entry["live"] = end, body["live"]
             return h.reply(200, json.dumps(body).encode(), "application/json")
         topic, t, after = (q.get("topic") or [""])[0], (q.get("t") or [""])[0], (q.get("after") or [""])[0] == "1"
-        entry.update(kind="message", key=key, topic=topic, after=after, status=None, log=None)
+        ai = (q.get("after_index") or [None])[0]
+        entry.update(kind="message", key=key, topic=topic, after=after, after_index=None, status=None, log=None, index=None)
         if topic not in run.channels:
-            entry["status"] = 404
-            return h.reply(404, f"the run holds no {topic}".encode())
+            entry["status"] = 400
+            return h.reply(400, f"the run holds no {topic}".encode())
         if not t.isdigit() or not run.start <= int(t) <= (run.seen_end() if run.live else run.end):
             entry["status"] = 400
             return h.reply(400, f"t must be an integer in [start_ns, end_ns], got {t!r}".encode())
-        entry["t"] = int(t)
-        found = run.message(topic, int(t), after)
+        if ai is not None and not ai.isdigit():
+            entry["status"] = 400
+            return h.reply(400, f"after_index must be a non-negative integer, got {ai!r}".encode())
+        entry["t"], entry["after_index"] = int(t), None if ai is None else int(ai)
+        found = run.message(topic, int(t), after, entry["after_index"])
         if found is None:
-            entry["status"] = 404
-            return h.reply(404, b"no message")
-        entry["status"], entry["log"] = 200, found[0]
-        return h.reply(200, found[2], "application/octet-stream", [("X-Log-Time-Ns", str(found[0])), ("X-Publish-Time-Ns", str(found[1]))])
+            entry["status"] = 204
+            return h.reply(204, headers=[("Access-Control-Expose-Headers", EXPOSED)])
+        entry["status"], entry["log"], entry["index"] = 200, found[0], found[3]
+        return h.reply(200, found[2], "application/octet-stream", [("X-Log-Time-Ns", str(found[0])), ("X-Publish-Time-Ns", str(found[1])), ("X-Index", str(found[3])),
+                                                                 ("Access-Control-Expose-Headers", EXPOSED)])

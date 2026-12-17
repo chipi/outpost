@@ -195,7 +195,8 @@ A run read through the Observatory's **seek API**, one message at a time, played
 panels by the same code (`libs/web/viewer/seek.js`). ADR-0042 decision 10 and
 VIEWER-PLATFORM-PLAN step 5b item 1.
 
-**Status of the API: agreed with the robotics lab on 2026-12-17; built by the Observatory in step
+**Status of the API: agreed with the robotics lab on 2026-12-17 (amended the same day: `X-Index`,
+`after_index`, 204 for none, `parts`); built by the Observatory in step
 5b (`apps/observatory/CONTRACT.md`), not built yet.** The viewer's side is built and tested
 against a stand-in (`libs/sensor/tests/seek_stub.py`, a standard-library server that serves the API
 below from MCAP files the test made); that the real server answers the same is step 5b's gate, not
@@ -209,21 +210,40 @@ are the three parts of the run's key, each of `[a-z0-9_-]+`.
 GET <api>/runs/{robot}/{scene}/{run}/streams
   -> {"run", "live", "start_ns", "end_ns",
       "streams": [{"topic", "schema_name", "schema_encoding" ("protobuf"|"jsonschema"), "schema_data_b64",
-                   "message_encoding", "metadata", "count", "rate_hz"}]}
-GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1]
-  -> the message at or before NS (the first after it with after=1): its bytes as recorded,
-     application/octet-stream, headers X-Log-Time-Ns and X-Publish-Time-Ns; 404 when there is none
+                   "message_encoding", "metadata", "count", "rate_hz"}],
+      "parts": [{"program", "device": {"maker", "model", "serial", ...}, "link", "calibration_sha256",
+                 "settings_sha256", "rate_hz", ...}]}       // the run record's parts, or []
+GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&after_index=N]
+  -> the message at or before NS (of the messages tied at that log time, the FIRST), or with
+     after=1 the first with a log time after NS, or with after_index=N the message of index N+1:
+     its bytes as recorded, application/octet-stream, headers X-Log-Time-Ns, X-Publish-Time-Ns
+     and X-Index; 204 No Content when there is none
 ```
+
+- **`X-Index` is the message's position in its topic, 0-based, ordered by log time and then file
+  order** (the base and the order are the viewer's and the stand-in's assumption; the robotics lab
+  confirms them in step 5b). `after_index=N` is the message of index `N+1`, whatever its time;
+  `t` is still sent (the last message's time) and checked.
+- **Errors:** 204 for "none" (at or before and after alike, `after_index` past the end), 404 only
+  for an unknown run, 400 for a bad topic or `t`. A 204 writes nothing in the browser's console,
+  which the page test relies on: it fails on any console error.
+- **`parts`** are the run record's parts as `runfile`'s `truthcopy` writes them (step 2):
+  `program`, `device` (`maker`, `model`, `serial`, `firmware`, `hardware_revision`, `sdk`, each
+  present only when known), `link` (the USB speed), `calibration_sha256`, `settings_sha256`,
+  `rate_hz`, and also `version`, `host`, `sensor`, `recording`, `streams`. The stand-in builds them
+  from a recording's `outpost.recording` metadata in that shape (`seek_stub.part_entry`, read as
+  text from `runfile`, not imported). The viewer reads only `device`, `link` and
+  `calibration_sha256`.
 
 - **The topic is in the query, never the path** (a proxy decodes `%2F`). `t` is an absolute run log
   time in nanoseconds in `[start_ns, end_ns]`, written in decimal digits. **An epoch nanosecond is
   beyond 2^53**, so the viewer reads `start_ns` and `end_ns` as digits (whether the server wrote
   them as numbers or strings) and keeps every time as a `BigInt`; a `t` is never rounded
   (`test_viewer_page.py` asks at `t = start_ns` and compares the stub's log to the digit).
-- **A message's time is `X-Log-Time-Ns`**, which the page needs to step on; an answer without it is
-  an error. A page on another origin than the API needs `Access-Control-Expose-Headers: X-Log-Time-Ns,
-  X-Publish-Time-Ns`. `X-Publish-Time-Ns` is not read. `count` and `rate_hz` are carried in the
-  channel and not drawn.
+- **A message's time is `X-Log-Time-Ns` and its position `X-Index`**, which the page needs to step
+  on; an answer without either is an error. A page on another origin than the API needs
+  `Access-Control-Expose-Headers: X-Log-Time-Ns, X-Publish-Time-Ns, X-Index`. `X-Publish-Time-Ns`
+  is not read. `count` and `rate_hz` are carried in the channel and not drawn.
 - **A stream is decoded by the schema the API advertises** (`schema_data_b64` is the Schema record's
   bytes), by protobufjs reflection exactly as the live source's, in `proto.js`. The viewer has no
   zstd, no lz4, no MCAP reader on this path and sends no `Range` header: **C2's viewer side is that
@@ -240,41 +260,46 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1]
   stream is asked for its message at or before it; where there is none, for the first after it,
   shown when within 250 ms (50 ms for a later seek). So a run opens with its images, boxes and
   stats, as a recording does.
-- **A seek** asks each drawn stream once, at the playhead's `t`, in parallel. The calibration channel
-  has a message for each image stream, so it is asked up to four times, each from one nanosecond
-  before the last answer. A seek shows what came back, oldest first, and goes on from the newest of
-  each stream.
-- **Play** steps each stream with `after=1` from the last message it handed over, at the pace the
-  messages were logged (the playhead is the page's clock). A stream's next message is asked for once
-  the last one was handed over and handed over when the playhead reaches it, **at most one of a
-  stream for each animation frame**: the source never runs ahead of what the page draws, and a
-  message the page is too slow for is replaced by the next (**latest wins**, `counters.replaced`).
-  A 404 to `after=1` is that stream's end. When every stream has ended and the playhead is at the
+- **A seek** asks each drawn stream, in parallel, for the message at or before the playhead's `t`
+  (the first of those tied at that log time), then reads the rest of the tie: `after_index` is the
+  index of the answer before, until an answer has another log time or is a 204. So the
+  calibration channel, which holds a message for each image stream at one log time (the reader's
+  recorder writes them at one tick), is read whole, and any other stream is asked once more to
+  learn that it has no tie. The answer that ended the walk is that stream's next message and is
+  kept for Play, not shown. A seek shows what came back, oldest first (ties in index order), and
+  goes on from the newest of each stream.
+- **Play** steps each stream from the last message it handed over with `after_index` = its `X-Index`
+  (and `t` = its log time), or with `after=1` from the position when the seek found none, at the
+  pace the messages were logged (the playhead is the page's clock). A stream's next message is
+  asked for once the last one was handed over and handed over when the playhead reaches it,
+  **at most one of a stream for each animation frame**: the source never runs ahead of what the
+  page draws, and a message the page is too slow for is replaced by the next (**latest wins**,
+  `counters.replaced`).
+  A 204 is that stream's end. When every stream has ended and the playhead is at the
   end, the link says `ended`; Play then starts again from the start. **Pause and seek** drop the
   answers still in flight (they are not aborted: an aborted request is a failed request) and ask
   again from where the playhead is.
 - **A live run** has `"live": true` in `/streams`, and `end_ns` is the latest record on disk: **the
   viewer never assumes a fixed end.** It reads `/streams` again every second while `live`, and
   at once (at most every 250 ms) when the playhead reaches the end it knows; a longer end extends
-  the duration and the slider, and wakes the streams that had met a 404. At the end of what is
+  the duration and the slider, and wakes the streams that had met a 204. At the end of what is
   written the playhead stays where it is and the link stays `playing`; `ended` is said only after
-  an answer with `live: false` and every stream's 404. New streams that appear are added.
-- **The header** is the run's key, its stream count and, for a live run, "still being written". The
-  API gives no unit, link or calibration hash (those are the run's `parts`, step 1 item 7, which
-  step 5b's inspector shows). A detections channel's `metadata` names the model, as in a recording.
+  an answer with `live: false` and every stream's 204. New streams that appear are added.
+- **The header** is the run's key, its stream count and, for a live run, "still being written";
+  and, for each of the run's `parts`, the unit (`device` maker and model, serial), the link and the
+  calibration hash (its first twelve characters, the whole in the tooltip), as a recording's header
+  shows them. A run with no parts shows the first three only. A detections channel's `metadata`
+  names the model, as in a recording.
 - **The draw rules are the live ones, unchanged:** one `putImageData` for each depth image, one
   `drawImage` for each colour image, one overlay draw for each detections message, one cloud
   geometry updated in place, latest wins; the stats are the run's own `outpost.SensorStats` messages,
   shown as recorded, nothing recomputed in the page. A region is live only.
-- **What does not fit the API, as built:** (1) the browser writes a console error for **each 404**
-  of a message request, so every open, seek or step that finds nothing, and every stream's last step,
-  is one: the test counts them from the console's own location (`nones`) and treats any other as a
-  failure. (2) **Two messages of one topic that share a log time cannot both be reached**: the
-  reader's recorder writes the calibration of every image stream of a tick at one log time, and
-  `at or before t` answers one, `after=1` skips them all; the stand-in answers the last, so the
-  page is served one calibration for each tick and the point cloud draws only if it is the depth
-  stream's (`test_viewer_page.py` counts the messages and the times). A tie-free answer needs a
-  field the API does not have (a message's index in the topic, or `frame_id`).
+- **What the API carries, checked:** every calibration of a tick is reachable (the page test counts
+  the file's calibrations and the answers, by index, on a seek, on Play and on a run read through),
+  and the point cloud draws from the depth stream's own calibration, which the page picks by
+  `frame_id` among them. Before the amendment, two messages of one topic at one log time could not
+  both be reached (`at or before t` answered one, `after=1` skipped the rest) and the page asked
+  the calibration channel up to four times as a workaround; that is gone.
 
 ## The channels it reads
 
