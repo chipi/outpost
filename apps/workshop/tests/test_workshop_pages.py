@@ -361,7 +361,12 @@ def learn_region_numbers(page):
 def learn_before_after(page):
     """With a hold active and the fake's noise raised: the table shows the spread up and worse, the fill unchanged, the held frame still the held one."""
     row = lambda k, c: page.inner_text(f"#numbers [data-key={k}] [data-k={c}]")
-    page.wait_for_function("(() => { const t = document.querySelector('#numbers [data-key=spread] [data-k=verdict]').textContent; return t.includes('worse'); })()", timeout=20000)
+    # wait for the reader's comparison after the change, not for "worse": the spread's tolerance (0.1 mm, chosen, not measured, C6) is inside the
+    # 2 mm noise's own wobble, so "worse" can show before the new noise reaches the stats (CI, d718f514: held 1.97, live 2.07, "No setting has
+    # changed since"); the held-settings line and a spread well above the held one both come from the comparison that saw the 8 mm
+    page.wait_for_function("document.querySelector('#held-settings').textContent.includes('fake.noise_mm: 2 to 8')", timeout=20000)
+    page.wait_for_function("(() => { const n = (k) => parseFloat(document.querySelector(`#numbers [data-key=spread] [data-k=${k}]`).textContent);"
+                           " return n('live') > n('held') + 3; })()", timeout=20000)
     held, live, diff = (float(row("spread", c).split()[0]) for c in ("held", "live", "diff"))
     check("a hold, then noise 2 to 8 mm: the spread's live number is above the held one by the difference the table shows", live > held + 3 and abs((live - held) - diff) < 0.02, [held, live, diff])
     check("the difference is marked worse, through the warn status token", page.locator("#numbers [data-key=spread] .ui-badge[data-status=warn]").count() == 1
