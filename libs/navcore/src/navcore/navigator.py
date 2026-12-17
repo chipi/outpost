@@ -1408,8 +1408,9 @@ class Navigator:
             pose = self.localisation.pose()
             if path is None or now - planned_at > REPLAN_S:
                 # a plan longer than a tick (the last one was: 0.2 s idle and 1.2 s under load on the EV3's prior-map goal) is a pause in this loop while the
-                # robot keeps its last command until its deadman: a pivot sent before it would run on, unwatched, through the pause and past its heading
-                if plan_took > TICK_S and self._applied.vyaw and not self._applied.vx:
+                # robot keeps its last command until its deadman: a pivot sent before it would run on, unwatched, through the pause and past its heading,
+                # and a walk 0.36 m (1.2 s at 0.3 m/s) into the wall ("no room to turn", 0.03 m, on the EV3's scene goal)
+                if plan_took > TICK_S and (self._applied.vyaw or self._applied.vx or self._applied.vy):
                     self.move(Twist())
                 # what the sensor saw since the last tick is in the memory before the plan and the pivot gate use it: a
                 # duck that has not moved yet had none (challenge 7: the room read from whole cells alone)

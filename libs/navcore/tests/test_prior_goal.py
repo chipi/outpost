@@ -282,31 +282,34 @@ try:
     check("a goal with no map plans on the free box, as before: recorded as free_box, the path straight (no detour north)",
           seen and len(maps) == 1 and maps[0]["mode"] == "free_box" and plans and max(abs(p[1]) for p in plans[0]["path"]) < 0.3, maps)
 
-    # ---- a replan is a pause in the 10 Hz loop (0.2 s on an idle machine, 1.2 s on a loaded one, measured on the EV3's goal): the turn the robot was sent
-    # last must not run through it unwatched (the gate keeps a command 0.6 s, and the pivot's overshoot flipped the turn's sign 16 times on CI) ----------
-    real_plan, real_replan_s, stalled = navmod.plan_narrowing, navmod.REPLAN_S, {"calls": 0}
+    # ---- a replan is a pause in the 10 Hz loop (0.2 s on an idle machine, 1.2 s on a loaded one, measured on the EV3's goal): what the robot was sent
+    # last must not run through it unwatched (the gate keeps a command 0.6 s: a pivot's overshoot flipped the turn's sign 16 times on CI, and a walk
+    # of 0.36 m through one put the robot 3 cm from the wall, "no room to turn") ----------------------------------------------------------------
+    real_plan, real_replan_s = navmod.plan_narrowing, navmod.REPLAN_S
+    for what, at in (("pivots first", (-1.0, 0.0)), ("walks straight", (1.0, 0.0))):
+        stalled = {"calls": 0}
 
-    def slow_second_plan(*a, **k):
-        stalled["calls"] += 1
-        if stalled["calls"] == 1:
-            time.sleep(0.3)          # a plan longer than a tick: the navigator knows from it that the next one will pause the loop too
-        if stalled["calls"] == 2:
-            stalled["last"], stalled["turned"] = stub.sent[-1] if stub.sent else None, any(c[1] for c in stub.sent)
-            time.sleep(1.0)
-        return real_plan(*a, **k)
+        def slow_second_plan(*a, stalled=stalled, **k):
+            stalled["calls"] += 1
+            if stalled["calls"] == 1:
+                time.sleep(0.3)          # a plan longer than a tick: the navigator knows from it that the next one will pause the loop too
+            if stalled["calls"] == 2:
+                stalled["last"], stalled["moving"] = stub.sent[-1] if stub.sent else None, any(c != (0.0, 0.0) for c in stub.sent)
+                time.sleep(1.0)
+            return real_plan(*a, **k)
 
-    navmod.plan_narrowing, navmod.REPLAN_S = slow_second_plan, 0.3
-    stub.sent.clear()
-    try:
-        srv.call("goal.start", goal(at=(-1.0, 0.0)))
-        wait_for(lambda: stalled["calls"] >= 2, 10.0)
-        srv.call("goal.cancel", {})
-        wait_for(lambda: srv.call("goal.status", {})["state"] in ("cancelled", "reached", "failed", "stalled", "stopped_by_guardrail", "timeout"))
-    finally:
-        navmod.plan_narrowing, navmod.REPLAN_S = real_plan, real_replan_s
-    check("a goal behind the robot pivots first: a turn command had been sent before the second plan began", stalled.get("turned") is True, stalled)
-    check("the command sent last before a replan that takes a second is a zero: the turn does not run through it on the last command",
-          stalled.get("last") == (0.0, 0.0), stalled)
+        navmod.plan_narrowing, navmod.REPLAN_S = slow_second_plan, 0.3
+        stub.sent.clear()
+        try:
+            srv.call("goal.start", goal(at=at))
+            wait_for(lambda: stalled["calls"] >= 2, 10.0)
+            srv.call("goal.cancel", {})
+            wait_for(lambda: srv.call("goal.status", {})["state"] in ("cancelled", "reached", "failed", "stalled", "stopped_by_guardrail", "timeout"))
+        finally:
+            navmod.plan_narrowing, navmod.REPLAN_S = real_plan, real_replan_s
+        check(f"a goal that {what}: the robot had been sent a command before the second plan began", stalled.get("moving") is True, stalled)
+        check(f"... and the command sent last before a replan that takes a second is a zero: it does not run through it on the last command ({what})",
+              stalled.get("last") == (0.0, 0.0), stalled)
 
     # ---- a connector that is slow to give its first state (seen on MuJoCo, 3 runs in 9): the placement is the word about where the robot is
     # now, which wants its odometry now, so a goal with a map waits for the first state before it places and plans ----------------------------
