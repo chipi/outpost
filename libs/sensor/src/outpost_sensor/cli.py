@@ -2,13 +2,14 @@
 
 import argparse
 import json
+import os
 import signal
 import sys
 import threading
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
-from outpost_sensor import conformance, registry
+from outpost_sensor import CONTRACT, conformance, registry
 from outpost_sensor.control import ControlServer
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
@@ -95,7 +96,25 @@ def cmd_check(args) -> int:
     return 1 if failed else 0
 
 
+def _write_address_file(path: Path, doc: dict) -> None:
+    """Atomic, so a host service that sees the file sees all of it."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w") as f:
+            json.dump(doc, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def cmd_serve(args) -> int:
+    address_file = args.address_file
+    if address_file is not None and not address_file.parent.is_dir():
+        print(f"outpost-sensor: --address-file's folder {address_file.parent} does not exist", file=sys.stderr)
+        return 2
     try:
         device = registry.find(args.device, args.serial)
         if args.min_free_gb < 0:
@@ -105,6 +124,9 @@ def cmd_serve(args) -> int:
     except (registry.DriverUnavailable, ValueError) as exc:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:  # a device that will not open: one line, so a host service reading the log finds the reason at once
+        print(f"outpost-sensor: cannot start the reader: {type(exc).__name__}: {' '.join(str(exc).split())}", file=sys.stderr)
+        return 1
     try:
         control = ControlServer(reader, args.control_port, LOOPBACK)
     except (ValueError, OSError) as exc:
@@ -121,6 +143,7 @@ def cmd_serve(args) -> int:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
+    written = False
     try:
         if args.start:
             reader.start_streams(args.start.split(","))
@@ -131,12 +154,22 @@ def cmd_serve(args) -> int:
         print(f"recordings: http://{LOOPBACK}:{served.port}/")
         rec = reader.recorder
         print(f"recordings folder: {rec.folder}" + ("" if args.recordings is None else " (set)") + ("" if rec.folder.is_dir() or args.recordings is None else " (does not exist: recording will be refused)"), flush=True)
+        if address_file is not None:
+            _write_address_file(address_file, {
+                "contract": CONTRACT, "name": args.name, "pid": os.getpid(),
+                "ws": f"ws://{LOOPBACK}:{reader.ws_port}", "control": f"{LOOPBACK}:{control.port}",
+                "recordings": f"http://{LOOPBACK}:{served.port}/",
+                "device": {"maker": ident.maker, "model": ident.model, "serial": ident.serial},
+            })
+            written = True
         stop.wait()
     finally:
         served.close()
         control.close()
         reader.revert_settings()  # a closed connection's handler does this too, but on a daemon thread that nothing joins: the process can exit before it is done
         reader.close()
+        if written:
+            address_file.unlink(missing_ok=True)  # last: its presence says the reader is up, so it goes once everything is closed
     return 0
 
 
@@ -189,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--recordings", type=Path, help="the folder recordings and snapshots are written to, on any disk (an external one too); it must exist, and one that is set and missing is reported, never created. Unset: <state>/recordings")
     serve.add_argument("--state", type=Path, help="the reader's state folder (default: the platform's per-user one, outpost/ under XDG_STATE_HOME or ~/.local/state, ~/Library/Application Support on macOS); recordings go to its recordings/ folder when --recordings is unset, and that folder is created")
     serve.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_BYTES / 1_000_000_000, help="a recording is refused, or stops cleanly, when the recordings disk has less than this many GB (10^9 bytes) free (default %(default)g)")
+    serve.add_argument("--address-file", type=Path, help="written atomically as JSON once the three servers listen, the device is open and the --start streams run (contract, name, pid, the three addresses, the device's identity), for a host service that started this reader on port 0; removed on a clean stop. Its folder must exist (exit 2 if not)")
     serve.set_defaults(run=cmd_serve)
 
     view = sub.add_parser("view", help="the standalone viewer page on loopback: it reads a reader's browser face, and its control seam when given; it records nothing")
