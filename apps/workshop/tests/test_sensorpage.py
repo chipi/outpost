@@ -12,7 +12,7 @@ SENSORS = Path(__file__).resolve().parents[3] / "sensors"
 
 
 def page(**over):
-    p = {"sensor_version": 1, "revision": 1, "id": "tst", "name": "Test", "maker": "Maker",
+    p = {"sensor_version": 1, "revision": 1, "id": "tst", "name": "Test", "maker": "Maker", "status": "draft",
          "provides": [{"kind": "range", "id": "range"}],
          "documents": [{"title": "T", "kind": "datasheet", "url": "https://x", "read_at": "2026-12-16", "archive": False}],
          "facts": {"f": {"value": 1, "unit": "m", "source": "https://x", "quote": "one", "read_at": "2026-12-16", "official": True}},
@@ -28,12 +28,20 @@ def write(root: Path, folder: str, raw) -> None:
 
 
 class RealPages(unittest.TestCase):
-    def test_both_pages_validate(self):
-        for sid in ("oak", "d435"):
+    def test_every_page_of_the_folder_validates(self):
+        folders = sorted(p.name for p in SENSORS.iterdir() if p.is_dir())
+        self.assertTrue(folders)
+        for sid in folders:
             self.assertEqual(sp.load_sensor(SENSORS / sid / "sensor.json")["id"], sid)
 
     def test_catalog_of_the_folder(self):
-        self.assertEqual(set(sp.catalog(SENSORS)), {"oak", "d435", "iphone15pro"})
+        # read from the folder, not listed here: a page added by a reviewed change needs no edit of this test
+        self.assertEqual(set(sp.catalog(SENSORS)), {p.name for p in SENSORS.iterdir() if p.is_dir()})
+
+    def test_the_pages_status_is_the_repositorys_own_claim_and_a_verified_one_holds_its_check(self):
+        for sid, raw in sp.catalog(SENSORS).items():
+            self.assertIn(raw["status"], sp.STATUSES, sid)
+            self.assertEqual("verified" in raw, raw["status"] == "verified", sid)
 
     def test_every_fact_has_its_source(self):
         for raw in sp.catalog(SENSORS).values():
@@ -57,6 +65,53 @@ class Fields(unittest.TestCase):
         sp.validate_sensor(page(driver="uvc", match={"model": "Logi*"}))
         sp.validate_sensor(page(driver="realsense", match={"model": "RealSense D435F", "usb": {"vid": "8086", "pid": "0b07"}}))
         sp.validate_sensor(page(driver="x", match={"model": "m", "usb": {"pid": "0B07"}}))
+
+    def test_status_is_required_and_one_of_three(self):
+        raw = page()
+        del raw["status"]
+        with self.assertRaisesRegex(ValueError, "sensor: status is required"):
+            sp.validate_sensor(raw)
+        for good in ("draft", "retired"):
+            sp.validate_sensor(page(status=good))
+        for bad in ("Draft", "known to work", "", None, 1, ["draft"]):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, r"sensor\.status must be one of draft, verified, retired"):
+                sp.validate_sensor(page(status=bad))
+
+    def test_verified_belongs_to_a_verified_page_only(self):
+        ok = {"at": "2026-12-18", "by": "operator", "check": "check.txt"}
+        sp.validate_sensor(page(status="verified", verified=ok))
+        for status in ("draft", "retired"):
+            with self.assertRaisesRegex(ValueError, r"sensor\.verified is the record of the check.*status is '%s', verified is given" % status):
+                sp.validate_sensor(page(status=status, verified=ok))
+        with self.assertRaisesRegex(ValueError, r"status is 'verified', verified is missing"):
+            sp.validate_sensor(page(status="verified"))
+
+    def test_verified_record_is_checked(self):
+        ok = {"at": "2026-12-18", "by": "operator", "check": "check.txt"}
+        for bad, message in (
+            ({k: v for k, v in ok.items() if k != "check"}, r"sensor\.verified: check is required"),
+            ({k: v for k, v in ok.items() if k != "at"}, r"sensor\.verified: at is required"),
+            ({k: v for k, v in ok.items() if k != "by"}, r"sensor\.verified: by is required"),
+            ({**ok, "at": "2026"}, r"sensor\.verified\.at"),
+            ({**ok, "by": " "}, r"sensor\.verified\.by must be a non-empty string"),
+            ({**ok, "check": "../check.txt"}, r"verified\.check must be a file name in the page's folder"),
+            ({**ok, "check": "sub/check.txt"}, r"verified\.check must be a file name in the page's folder"),
+            ({**ok, "check": "/etc/passwd"}, r"verified\.check must be a file name in the page's folder"),
+            ({**ok, "check": ".."}, r"verified\.check must be a file name in the page's folder"),
+            ({**ok, "serial": "123"}, r"unknown fields \['serial'\]"),
+            ("check.txt", r"sensor\.verified must be an object"),
+        ):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, message):
+                sp.validate_sensor(page(status="verified", verified=bad))
+
+    def test_load_wants_the_check_file_in_the_pages_folder(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+            raw = page(status="verified", verified={"at": "2026-12-18", "by": "operator", "check": "check.txt"})
+            write(Path(d), "tst", raw)
+            with self.assertRaisesRegex(ValueError, r"verified\.check names 'check.txt', which is not a file in the page's folder"):
+                sp.load_sensor(Path(d) / "tst" / "sensor.json")
+            (Path(d) / "tst" / "check.txt").write_text("range: ok\n")
+            self.assertEqual(sp.load_sensor(Path(d) / "tst" / "sensor.json")["status"], "verified")
 
     def test_bad_driver_refused(self):
         for bad in ("", "Real Sense", 3, None):
@@ -186,12 +241,12 @@ class Catalog(unittest.TestCase):
         write(self.root, "tst2", page(id="tst2"))
         self.assertEqual(set(sp.catalog(self.root)), {"tst", "tst2"})
 
-    def test_third_page_beside_the_real_ones(self):
+    def test_a_new_page_beside_the_real_ones(self):
         for sid in ("oak", "d435"):
             (self.root / sid).mkdir()
             (self.root / sid / "sensor.json").write_text((SENSORS / sid / "sensor.json").read_text())
-        write(self.root, "tof", page(id="tof"))
-        self.assertEqual(set(sp.catalog(self.root)), {"oak", "d435", "tof"})
+        write(self.root, "newcomer", page(id="newcomer"))
+        self.assertEqual(set(sp.catalog(self.root)), {"oak", "d435", "newcomer"})
 
     def test_folder_name_must_be_the_id(self):
         write(self.root, "other", page())

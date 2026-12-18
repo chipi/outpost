@@ -4,6 +4,7 @@
   "id": "iphone15pro",
   "name": "Apple iPhone 15 Pro",
   "maker": "Apple",
+  "status": "draft",
   "provides": [
     {
       "kind": "depth_image",

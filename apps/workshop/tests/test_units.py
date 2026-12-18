@@ -144,7 +144,7 @@ class AgainstTheCatalog(unittest.TestCase):
                 units.validate_units(raw, sensor_ids=set(sensorpage.catalog(root)))
             (root / "tof").mkdir()
             (root / "tof" / "sensor.json").write_text(json.dumps(
-                {"sensor_version": 1, "revision": 1, "id": "tof", "name": "ToF", "maker": "M", "provides": [{"kind": "tof8x8", "id": "grid"}],
+                {"sensor_version": 1, "revision": 1, "id": "tof", "name": "ToF", "maker": "M", "status": "draft", "provides": [{"kind": "tof8x8", "id": "grid"}],
                  "documents": [], "facts": {}, "pictures": [], "sim": {}, "settings": {"navigator": {}, "driver": {}}}))
             units.validate_units(raw, sensor_ids=set(sensorpage.catalog(root)))
 

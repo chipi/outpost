@@ -4,6 +4,7 @@
   "id": "d435",
   "name": "RealSense Depth Camera D435f",
   "maker": "RealSense (formerly Intel RealSense)",
+  "status": "draft",
   "driver": "realsense",
   "match": {"model": "RealSense D435F", "usb": {"pid": "0B07"}},
   "provides": [

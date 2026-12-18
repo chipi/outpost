@@ -18,8 +18,12 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 KIND_TABLE = json.loads(Path(__file__).with_name("kinds.json").read_text())["kinds"]
 SENSOR_KINDS = frozenset(KIND_TABLE)
 
-REQUIRED = ("sensor_version", "revision", "id", "name", "maker", "provides", "documents", "facts", "pictures", "sim", "settings")
-OPTIONAL = ("driver", "match")  # RFC-0046 section 3.4: the driver that reads the model and how a plugged-in device is recognised as it
+REQUIRED = ("sensor_version", "revision", "id", "name", "maker", "status", "provides", "documents", "facts", "pictures", "sim", "settings")
+OPTIONAL = ("driver", "match", "verified")  # RFC-0046 section 3.4: the driver that reads the model and how a plugged-in device is recognised as it; section A4: `verified`
+# RFC-0046 amendment A4: a draft is written from the maker's documents and no unit of it has been run; verified is a unit passed `outpost-sensor check` and a first
+# session (the page then carries `verified`); retired is no longer made or used, kept so old runs still resolve
+STATUSES = ("draft", "verified", "retired")
+CHECK_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")  # a bare file name: the check's output is kept in the page's own folder, never named by a path
 HTTPS = re.compile(r"https://[^\s/?#]+\S*")  # a page shows these as links: only https, so a link can never be javascript: or data:
 USB_ID = re.compile(r"^[0-9A-Fa-f]{4}$")
 
@@ -38,6 +42,13 @@ def validate_sensor(raw, where: str = "sensor") -> None:
         raise ValueError(f"{where}.id must be lower-case letters, digits and hyphens, not {raw['id']!r}")
     c.text(raw["name"], f"{where}.name")
     c.text(raw["maker"], f"{where}.maker")
+    if raw["status"] not in STATUSES:
+        raise ValueError(f"{where}.status must be one of {', '.join(STATUSES)}, not {raw['status']!r}")
+    if (raw["status"] == "verified") != ("verified" in raw):
+        raise ValueError(f"{where}.verified is the record of the check that made a page verified: it belongs to a page with status 'verified' and to no other "
+                         f"(status is {raw['status']!r}, verified is {'given' if 'verified' in raw else 'missing'})")
+    if "verified" in raw:
+        _verified(raw["verified"], f"{where}.verified")
     _provides(raw["provides"], f"{where}.provides")
     _documents(raw["documents"], f"{where}.documents")
     _facts(raw["facts"], f"{where}.facts")
@@ -52,6 +63,17 @@ def validate_sensor(raw, where: str = "sensor") -> None:
         if "driver" not in raw:
             raise ValueError(f"{where}.match is how the driver recognises the device: a page with a match names its driver")
         _match(raw["match"], f"{where}.match")
+
+
+def _verified(v, where: str) -> None:
+    """`at` the date it passed, `by` who ran it, `check` the file in the page's folder holding `outpost-sensor check`'s output with the unit's serial removed
+    (a shared page names no one's unit; `load_sensor` checks the file is there, and what it holds is the reviewer's to read)."""
+    c.obj(v, where, ("at", "by", "check"))
+    c.date(v["at"], f"{where}.at")
+    c.text(v["by"], f"{where}.by")
+    c.text(v["check"], f"{where}.check")
+    if not CHECK_FILE.match(v["check"]) or v["check"] in (".", ".."):
+        raise ValueError(f"{where}.check must be a file name in the page's folder, not {v['check']!r}")
 
 
 def _match(v, where: str) -> None:
@@ -157,6 +179,8 @@ def load_sensor(path) -> dict:
     except json.JSONDecodeError as e:
         raise ValueError(f"{path}: not JSON: {e}") from None
     validate_sensor(raw, _where(path))
+    if "verified" in raw and not (path.parent / raw["verified"]["check"]).is_file():
+        raise ValueError(f"{path}: verified.check names {raw['verified']['check']!r}, which is not a file in the page's folder")
     return raw
 
 

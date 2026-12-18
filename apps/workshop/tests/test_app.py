@@ -23,7 +23,7 @@ REPO_SENSORS = HERE.parents[2] / "sensors"
 
 
 def page(pid="tst", kind="range", **over):
-    p = {"sensor_version": 1, "revision": 1, "id": pid, "name": f"Test {pid}", "maker": "Maker", "provides": [{"kind": kind, "id": "r"}],
+    p = {"sensor_version": 1, "revision": 1, "id": pid, "name": f"Test {pid}", "maker": "Maker", "status": "draft", "provides": [{"kind": kind, "id": "r"}],
          "documents": [{"title": "T", "kind": "datasheet", "url": "https://x", "read_at": "2026-12-16", "archive": False}],
          "facts": {"f": {"value": 1, "unit": "m", "source": "https://x", "quote": "one", "read_at": "2026-12-16", "official": True}},
          "pictures": [], "sim": {}, "settings": {"navigator": {}, "driver": {}}}

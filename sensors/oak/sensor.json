@@ -4,6 +4,7 @@
   "id": "oak",
   "name": "Luxonis OAK-D Lite (OAK-D-LITE-AF)",
   "maker": "Luxonis",
+  "status": "draft",
   "driver": "oak",
   "match": {"model": "OAK-D-LITE-AF"},
   "provides": [
