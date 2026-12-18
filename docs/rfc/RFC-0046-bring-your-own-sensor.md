@@ -316,8 +316,8 @@ contracts. Both are tracked as C7 and D14 of
 
 ## Amendment of 2026-12-18: catalogs, drafts and sharing
 
-**Status: Accepted by the operator, 2026-12-18. CAT-2 built 2026-12-18 and CAT-3 built 2026-12-18
-(Workshop side, end of A8); the other steps are not built: they are A8's.**
+**Status: Accepted by the operator, 2026-12-18. Built 2026-12-18: CAT-1, CAT-2, CAT-3 (the
+Workshop's side) and CAT-4 (end of A8). Not built: CAT-3's `runfile` installation keys and CAT-5.**
 Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
 draft and promote it when the hardware is checked; let a new user start from what we have, or add
 their own; share some robots and sensors with a small community and keep others private.
