@@ -41,8 +41,8 @@ needs USB 3"), the way a rate below `rate_hz_min` does.
 
 **R2. Unit confirmation reads the device's own identity.** *Confirms* RFC-0043 section 3.3 and
 RFC-0042 section 3.5 (unit confirmation), with the fields named.
-Seen: the D435f reports its serial (243222072953), ASIC serial and firmware (5.17.3.10); the OAK
-reports its device id (1944301011F7077E00), board and revision (DM9095, R3M2E5) and product
+Seen: the D435f reports its serial, ASIC serial and firmware (5.17.3.10); the OAK
+reports its device id, board and revision (DM9095, R3M2E5) and product
 (OAK-D-LITE-AF). The unit record's `serial`, `hardware_revision` and `firmware` are filled from
 these, and the session checks them. Product variants matter: the `-AF` is the autofocus colour
 camera, a different sensor page fact from the fixed-focus model.

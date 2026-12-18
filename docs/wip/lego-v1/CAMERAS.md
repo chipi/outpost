@@ -57,7 +57,7 @@ no data. To buy: USB-C to USB-C, 1 m or shorter, marked USB 3.2 Gen 1 (5 Gbps) o
 
 | Fact | Value | Source |
 | --- | --- | --- |
-| Serial | 243222072953 | `rs-enumerate-devices`, 2026-12-15 |
+| Serial | read; kept in the units file, not here (2026-12-18) | `rs-enumerate-devices`, 2026-12-15 |
 | ASIC serial | 320143021493 | same |
 | Firmware | 5.17.3.10 | same; newer than the 5.17.0.10 the AUR package bundles, so no update before measuring |
 | Product ID | 0B07 | same |
@@ -98,7 +98,7 @@ the middle of the depth image only.
 
 | Fact | Value | Source |
 | --- | --- | --- |
-| Device id | 1944301011F7077E00 | `dai.Device.getAllAvailableDevices()`, depthai 3.13.0, 2026-12-15 |
+| Device id | read; kept in the units file, not here (2026-12-18) | `dai.Device.getAllAvailableDevices()`, depthai 3.13.0, 2026-12-15 |
 | Platform | Myriad X (`X_LINK_MYRIAD_X`), over USB (`X_LINK_USB_VSC`) | same |
 | Calibration file | `~/cameras/oakd-lite-calibration.json` on the Mac (`readCalibration().eepromToJson()`), copied to `~/cameras/mac/` on the X3 | saved, factory |
 | Board | DM9095 rev R3M2E5, product OAK-D-LITE-AF, calibrated 2025-10-12 (`batchTime`), calibration format version 7 | the calibration file |
@@ -127,7 +127,7 @@ measures both.
 - The calibration was saved on both links (the second overwrote the first; the factory values are
   the same).
 - **OAK Viewer 1.6.3** (Luxonis's desktop app, built on depthai v3, macOS 12+ arm64 and x86_64)
-  connects: `1944301011F7077E00 (USB 0.1.4)`, RVC2, model **OAK-D-LITE-AF** (the autofocus colour
+  connects: `<device id> (USB 0.1.4)`, RVC2, model **OAK-D-LITE-AF** (the autofocus colour
   camera). Its "Stereo 3D" pipeline streams depth at 640x400 and a coloured point cloud, the same
   room the D435f saw.
 - What the depth shows: holes on plain and dark surfaces and around the lamps, blocky edges, and a
