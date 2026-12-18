@@ -160,6 +160,22 @@ seeds' spread.
 
 **Gate E:** every bypass in RFC-0044's table is closed, each with its before and after recorded.
 
+### The timeline around the real duck (the operator, 2026-12-18)
+
+The real duck arrives in one to two weeks. Nothing in phase E needs it (every step is about the
+simulators' values; the duck's `real` variant stays as it is until the duck exists), so:
+
+1. **Until it arrives:** phase E steps 2 to 7, each with its evaluation against the reference;
+   VIEWER-PLATFORM-PLAN step 4 (the operator's duck simulator down for about an hour); from
+   2026-12-21, with the operator, the LEGO robots' real work (calibration, the hand-driven goal per
+   robot, the real brick's deadman, the Track3r's speed).
+2. **Prepared before it arrives:** a bring-up checklist (its `real` entry, what to measure for its
+   real variant, the order of the first steps) and the learned controllers' real-robot safety
+   review (ADR-0028 decision 6): until that review, learned controllers stay the simulator's.
+3. **When it arrives:** the operator runs the checklist; the measured values go into its `real`
+   variant, written by the operator (AGENTS.md rule 6).
+4. **Then** phase F.
+
 ### Phase F. Afterwards (not scheduled)
 
 These are the consolidations that need before and after runs, which phase D makes cheap:
