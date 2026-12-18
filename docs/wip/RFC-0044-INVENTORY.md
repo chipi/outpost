@@ -68,11 +68,13 @@ P7 shows 0 because the checker cannot see it, not because it is closed.
   (2026-12-13, "no robot-file speeds or battery"); the battery's span moved to the LEGO profiles in
   0daa7c81 (2026-12-15). What is left of P1 is the factsheet fallback (`limits.get("maximumSpeed")`)
   for a robot with no profile: only the fake robot's example file reaches it (B lines below).
+  Step 4c closed it for the LEGO robots (a profile without the speeds is refused).
 - **P2, the speed half.** `libs/legoconnect/src/outpost_connect/settings.py` takes `full_speed_mps`
   and `full_turn_rps` from the profile's `locomotion` and has no flag for them; 0daa7c81 ("the
   connector reads the profile only"). `libs/legoconnect/tests/test_profile_only.py` holds it. Open
   half: it reads the base raw, no variant merged. No profile has a `variants.sim` locomotion number,
-  so the two are equal (the step's equal-today test).
+  so the two are equal (the step's equal-today test). Closed by step 4b: the connector reads the
+  merged variant.
 
 ## A: options (21)
 
@@ -182,14 +184,41 @@ profile); the lease constants are equal everywhere.
    open. The code answers the first half: they are two checks (the C table's note above). Whether
    the 2.0 should be the profile's is still the operator's.
 
-## The report (`scripts/check_profile_sources.py`, main `bce4ef17`)
+## Step 4 (2026-12-18, branch `rfc0044-step4`): the lines it closed
+
+Step 1's report had A=21 B=18 C=42 over 188 profile keys; after step 4 the checker says A=16 B=18
+C=42 over 190 keys (the two new `localisation.odometry` keys of each of the NXT and the EV3 base
+fold to two leaf names). Five lines closed, all A, and nothing else left the report:
+
+- `apps/observatory/src/observatory/cli.py` `--sprocket-diameter` and `--track-width` (P3): the import
+  reads `--profile` and `--variant`; the geometry is the profile's `localisation.odometry`
+  (4a, `1783430d`).
+- `libs/legoconnect/src/outpost_connect/cli.py` `--odom-sprocket-diameter-m` and
+  `--odom-track-width-m` (P3): removed; `settings.load(profile, variant)` reads the geometry and
+  the speeds from the merged profile (4a, 4b `2b29fc2f`: P2's open half, the variant, is closed
+  too, with `test_settings_profile.py`).
+- `robots/nxt-shooterbot/src/outpost_brick/web.py` `--sim-params` (P4): removed with
+  `WorldParams.from_dict`; the NXT's and the EV3's gates build `WorldParams.from_profile`
+  (4d `20ed5d07`).
+
+Closed without leaving a line (the checker does not see them): the gate config's `odom_*` keys
+(refused, 4a); the host service's connector geometry (refused, 4a) and `params` (refused, 4d);
+the LEGO factsheet fallback in `LegoAdapter` (refused, 4c `23f6f8de`: P1's rest, for the LEGO
+robots); the EV3 gate's `WorldParams()` with no profile (4d); P9's stop and deadman constants,
+which stay constants (the bricks' programs cannot read a profile) and are held equal to
+`emergency_mm` and `deadman_s` by tests (4e `475a64da`; their C lines remain in the report).
+
+Still in the report, not closed by step 4: the two `factsheet.physicalParameters` B lines of
+`robots.example/fake-1.json`. They are the fake robot's own limits (`fake.py:752` reads them for a
+robot that has no profile), not a LEGO fallback; whether the fake takes a profile is not decided
+here. P10 has no LEGO line: all ten are Mission Control's duck and site constants, the
+Observatory's and the runner's duck sensor constants, the duck's probes and the format's two
+defaults, so step 4 closed none of them.
+
+## The report (`scripts/check_profile_sources.py`, rfc0044-step4 head, after step 4)
 
 ```text
-A apps/observatory/src/observatory/cli.py:541 --sprocket-diameter -> localisation.odometry.sprocket_diameter_m (not yet a key: P3)
-A apps/observatory/src/observatory/cli.py:542 --track-width -> localisation.odometry.track_width_m (not yet a key: P3)
-A apps/observatory/src/observatory/cli.py:607 --n -> error_budget.terms.cross_track_m.n, error_budget.terms.normal_error_m.n, error_budget.terms.plan_loss_m.n
-A libs/legoconnect/src/outpost_connect/cli.py:28 --odom-sprocket-diameter-m -> removed name; localisation.odometry.sprocket_diameter_m (not yet a key: P3)
-A libs/legoconnect/src/outpost_connect/cli.py:29 --odom-track-width-m -> removed name; localisation.odometry.track_width_m (not yet a key: P3)
+A apps/observatory/src/observatory/cli.py:623 --n -> error_budget.terms.cross_track_m.n, error_budget.terms.normal_error_m.n, error_budget.terms.plan_loss_m.n
 A libs/navcore/src/navcore/generic.py:110 --depth-impairment -> sensors.*.impairment (P8)
 A libs/navcore/src/navcore/generic_payload.py:89 --depth-impairment -> sensors.*.impairment (P8)
 A libs/navcore/src/navcore/generic_payload.py:97 --local-controller -> plugins.local_controller (P6)
@@ -205,7 +234,6 @@ A robots/duck/src/duck/nav/controller_args.py:10 --local-controller -> plugins.l
 A robots/duck/src/duck/nav/controller_args.py:13 --model-rate -> models.local_controller (P6)
 A robots/duck/src/duck/nav/server.py:99 --depth-impairment -> sensors.*.impairment (P8)
 A robots/duck/src/duck/payload.py:61 --depth-impairment -> sensors.*.impairment (P8)
-A robots/nxt-shooterbot/src/outpost_brick/web.py:612 --sim-params -> removed name; the simulated world's parameters (P4)
 B apps/mission-control/robots.example/fake-1.json:capabilities.map.resolution_m resolution_m -> capabilities.map.resolution_m
 B apps/mission-control/robots.example/fake-1.json:control.deadman_s deadman_s -> control.deadman_s
 B apps/mission-control/robots.example/fake-1.json:control.lease_s lease_s -> control.lease_s
@@ -226,13 +254,13 @@ B robots/duck/calibration/sim.json:straight_rad_s straight_rad_s -> localisation
 B robots/duck/calibration/sim.json:tof.pitch_offset_deg pitch_offset_deg -> sensors.tof8x8.mount.pitch_offset_deg
 C apps/ev3-gate/ev3_gate.py:355 DEADMAN_S -> control.deadman_s
 C apps/ev3-gate/ev3_gate.py:51 LEASE_S -> control.lease_s
-C apps/ev3-gate/ev3_sim_mujoco.py:30 MAX_STEP_S -> locomotion.rest.max_s, looking.max_s
+C apps/ev3-gate/ev3_sim_mujoco.py:31 MAX_STEP_S -> locomotion.rest.max_s, looking.max_s
 C apps/mission-control/src/mission_control/alarms.py:6 WINDOW_S -> localisation.landmarks.window_s, locomotion.rest.window_s, locomotion.stuck.window_s
 C apps/mission-control/src/mission_control/duck.py:33 STATE_STALE_S -> anomalies.state_stale_s
 C apps/mission-control/src/mission_control/robots.py:47 MAX_SESSIONS -> locomotion.rest.max_s, looking.max_s
 C apps/mission-control/src/mission_control/sites.py:25 ASSOC_M -> error_budget.assoc_m
 C apps/mission-control/src/mission_control/sites.py:26 UNIQUE_M -> error_budget.unique_m
-C apps/observatory/src/observatory/cli.py:452 VALID_STATUS -> sensors.tof8x8.valid_status
+C apps/observatory/src/observatory/cli.py:468 VALID_STATUS -> sensors.tof8x8.valid_status
 C apps/observatory/src/observatory/video/engines/mujoco_engine.py:32 EYE_AHEAD_M -> locomotion.arc.ahead_m
 C libs/gate/src/robotgate/__init__.py:23 LEASE_SECONDS -> control.lease_s
 C libs/gateserver/src/outpost_gate/core.py:26 LEASE_S -> control.lease_s
@@ -267,5 +295,5 @@ C robots/nxt-shooterbot/src/outpost_brick/deadman.py:9 DEADMAN_S -> control.dead
 C scripts/stabilize/drift.py:15 WINDOW_S -> localisation.landmarks.window_s, locomotion.rest.window_s, locomotion.stuck.window_s
 C scripts/stabilize/map_agree.py:13 SCALES -> localisation.odometry.scale, sensors.tof8x8.impairment.scale
 SKIP nav2 (not in this checkout)
-SUMMARY A=21 B=18 C=42 profile_keys=188 skipped=1 unreadable=0
+SUMMARY A=16 B=18 C=42 profile_keys=190 skipped=1 unreadable=0
 ```

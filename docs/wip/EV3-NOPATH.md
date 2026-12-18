@@ -751,3 +751,11 @@ What was awkward to get from a run record:
   returns "the depth frames of this run with their pairing", so each script wrote its own.
 - **Two worktrees.** The baseline needed its own venvs (`make control-sync libs-sync nxt-sync
   duck-sync`) and the ignored mesh folders copied from the other worktree.
+- **The world's numbers.** (RFC-0044 step 4d, 2026-12-18.) A LEGO run's record says `simulator:
+  {"engine": "mujoco"}` and nothing of the `WorldParams` the gate built: the cone, the range, the
+  sensor's mount, the body radius and height. Whether a change moved them was only to be had by
+  building the old defaults and the new `from_profile` in a script and printing both; no run says
+  which numbers it ran on.
+- **Which profile file a gate read.** An NXT recording's `odometry.source` says `profile sim` or
+  `profile real`, the variant, not the file or its checksum; a run made on a stored version of a
+  profile and one made on the repo's cannot be told apart from the record.

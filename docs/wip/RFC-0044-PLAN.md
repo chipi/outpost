@@ -320,6 +320,85 @@ reading the real brick's `config.json` to find the difference, are the operator'
 **Undo:** revert per commit; 4a and 4b go together if 4b is reverted (the connector needs the
 geometry from somewhere).
 
+### Step 4: as built (2026-12-18)
+
+Built on origin/main `95494408`, branch `rfc0044-step4`; commits 4a `1783430d`, 4b `2b29fc2f`, 4c
+`23f6f8de`, 4d `20ed5d07`, 4e `475a64da`, then the two CAT-5 commits (`fb1f58f2` for
+`nxt-shooterbot`, `12847c99` for `ev3-base`) and this note. Each of 4a to 4d had its tests written
+first and seen failing on the commit before it (the commit messages quote the failures); 4e is
+equal-today and was not red-first, as stated above.
+
+- **The values.** The resolved-values dump (every leaf of every robot, sim and real, minus
+  `measured`, `why`, `provenance` and `profile_version`) before and after each commit: 4a added
+  eight leaves and changed none (`localisation.odometry.sprocket_diameter_m` and `track_width_m` of
+  `nxt-shooterbot` and `ev3-base`, in sim and real); 4b to 4e left the dump equal to 4a's. The
+  numbers are what `MjWorld.track_geometry` measured, to the digit (NXT 0.03819718634205488 and
+  0.15986157215339955; EV3 base 0.056002 and 0.11389471044356042), so no run's odometry moved.
+- **The sprocket is `sim-measured`, not `datasheet`** (a deviation from RFC 4.5): the NXT's
+  0.0382 m is what 0.3 m/s and 9 degrees of tacho per second per percent imply, the model's two
+  assumed numbers, not a sprocket read off a datasheet. The records are
+  `robots/<robot>/calibration/sim/2026-12-18-mujoco-track-geometry.json` (protocol
+  `mujoco-track-geometry`, tolerance 0.0005 m); `test_mj_odometry.py` re-measures the world against
+  them.
+- **4a and a real brick.** No number to propose: the repo holds no real brick's geometry (the gate
+  config's `odom_*` defaulted to unset, the two real recordings were made with none). What 4a
+  changes for a real NXT: its recordings now get a pose from the profile's inherited sim-measured
+  geometry where they had none, and a brick `config.json` whose `odom_*` are numbers is refused at
+  the gate's start. Whether the operator's brick has numbers there was not read (rule 6); if it
+  does, they go into a per-machine profile version, written by the operator, before this is
+  deployed to that machine.
+- **The simulated worlds (4d).** The effective `WorldParams` before (the defaults the gates used)
+  and after (`from_profile`): none moved for the NXT. For the EV3 base `speed_m_s` (0.3 to 0.497)
+  and `us_forward_m` (0.10 to 0.08609) moved but are not read (the model's `no_load_rad_s` and its
+  `ultrasonic` site decide, and a test holds them equal to the profile's: top speed 0.4984 against
+  0.497, within 1 percent); `body_radius_m` (0.10 to 0.11) and `body_height_m` (0.12 to 0.115)
+  are read by the start-pose check only. The pass below was run because of those two.
+- **Tests start a gate on the profile they name.** This machine's installation registers the main
+  checkout's robots, whose `registration.json` this tree refuses (`status` is required), so a gate
+  that took "its own profile on this machine" in a test failed. The tests that start a gate pass
+  `--profile`, and the host service hands the gate the connector's profile file; a test must not
+  read the machine's installation (as Mission Control's tests already do not).
+- **P10 has no LEGO line** (the inventory's ten are the duck's, Mission Control's sites and the
+  format's defaults): the plan's "LEGO lines of P10" are none, and no 4f was made.
+- **The inventory:** five A lines closed (see its step 4 section); A=21 to 16.
+
+**The pass of the LEGO items** (`outpost-runner evaluation run profile-check --only nxt-ch1 ...
+ev3-gap`, under `outpost-host lock`, into the installation's data folder), arm `475a64da`, against
+reference B `20261217-233413-rfc-0044-reference-2-main-6309ac75-2026-12-17`:
+
+- `20261218-231144-rfc-0044-step4-lego` (load 5.08 at the start): every item but `ev3-ch2`. All six
+  seeds of `ev3-ch2` were set aside for load (peak 9.62: other projects on this machine, not the
+  lab's processes); their verdicts under load were pass, for reading only.
+- `20261218-232953-rfc-0044-step4-lego-ev3-ch2` (load 6.64 at the start; the tree had two
+  changed docs files): `ev3-ch2` alone, rerun.
+
+| item | band | passed B (reference) | passed after | difference | within band |
+| --- | ---: | ---: | ---: | ---: | --- |
+| nxt-ch1 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| nxt-ch2 | 1 | 5 of 6 | 5 of 6 | 0 | yes (seed 4 fails in both) |
+| nxt-ch3 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| nxt-ch4 | 1 | 6 of 6 | 6 of 6 | 0 | yes (seeds 4 and 5 thin in both) |
+| nxt-ch5 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| nxt-gap | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| ev3-ch1 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| ev3-ch2 | 1 | 6 of 6 | 6 of 6 (the rerun) | 0 | yes |
+| ev3-ch3 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| ev3-ch4 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| ev3-ch5 | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+| ev3-gap | 1 | 6 of 6 | 6 of 6 | 0 | yes |
+
+No item is outside its band and no seed's verdict differs. The two comparisons exit 1 for what
+they did not hold: the duck's five items (not played, by the brief), `ev3-ch2` in the first (set
+aside for load) and the other eleven items in the second (not played again). The median errors
+moved by under 0.04 m (`nxt-gap` 0.127 to 0.093, `nxt-ch2` 0.097 to 0.123, `ev3-ch1` 0.048 to
+0.046). The load peaks of the passes (5 to 9.6) are higher than the reference's (1 to 2): the
+error medians are read with that in mind. Not covered: the duck's items; `nxt-ch2` seed 4 (fails
+in both passes, as before); any run on a machine with other work absent.
+
+**CAT-5.** `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1` and `ROBOT=ev3-base`:
+every stage PASS; the verified blocks are rewritten on `475a64da` and `fb1f58f2`, both ancestors
+of the head. The run needs a clean tree: the docs of this note were set aside for it.
+
 ## Step 5: the duck's `calibration/sim.json` (P5)
 
 **Changes:** `robots/duck/sim/probes/floor_fit.py`, `robots/duck/tests/test_cliff.py`,
