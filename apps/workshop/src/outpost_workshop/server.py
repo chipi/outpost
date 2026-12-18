@@ -1,6 +1,6 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages, standard library only.
 
-    GET /api/v1/sensors  /sensors/{id}  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
+    GET /api/v1/sensors  /sensors/{id}  /catalogs  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc                          JSON, see api.py
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
             return 200, w.rpc(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "record":
             return 200, w.record_from_device(rest[1], body)
-        if rest and rest[0] in ("sensors", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET
+        if rest and rest[0] in ("sensors", "catalogs", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET
             raise api.ApiError(405, "method_not_allowed", f"/api/v1/{'/'.join(rest)} is not a POST route")
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
 
@@ -145,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.sensors_list()
         if len(rest) == 2 and rest[0] == "sensors":
             return w.sensor(rest[1])
+        if rest == ["catalogs"]:
+            return w.catalogs_list()
         if rest == ["units"]:
             return w.units_list(query)
         if len(rest) == 2 and rest[0] == "units":

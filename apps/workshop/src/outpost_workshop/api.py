@@ -7,7 +7,7 @@ import json
 import threading
 from pathlib import Path
 
-from . import desk, seam, sensorpage, units
+from . import catalogs as catalogs_mod, desk, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -76,7 +76,9 @@ def where_of(v):
 
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
-                 recordings_ports: dict | None = None, recordings_folder: str | None = None):
+                 recordings_ports: dict | None = None, recordings_folder: str | None = None, catalogs: "catalogs_mod.Catalogs | None" = None):
+        # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
+        self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
         self.state = Path(state) if state is not None else None  # presets only; the units file is --units
         self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from the installation file (--installation)
@@ -86,22 +88,38 @@ class Workshop:
         self._write_lock = threading.Lock()
 
     # ---- the catalog ----
-    def _summary(self, page: dict) -> dict:
-        return {"id": page["id"], "name": page["name"], "maker": page["maker"], "kinds": kinds_of(page), "driver": page.get("driver"),
+    def _read(self):
+        """({id: page}, problems, {id: catalog label}) of every catalog, at the request (a page added to any of them shows without a restart)."""
+        return self.catalogs.read(load_pages)
+
+    def _pages(self):
+        pages, problems, _ = self._read()
+        return pages, problems
+
+    def catalogs_list(self) -> dict:
+        """The catalogs in use and where each is (GET /api/v1/catalogs): the path the person keeps their private pages in, and why a catalog cannot be read."""
+        pages, problems, labels = self._read()
+        counts = {}
+        for label in labels.values():
+            counts[label] = counts.get(label, 0) + 1
+        return {"catalogs": self.catalogs.listing(counts), "problems": problems}
+
+    def _summary(self, page: dict, label: str) -> dict:
+        return {"catalog": label, "id": page["id"], "name": page["name"], "maker": page["maker"], "kinds": kinds_of(page), "driver": page.get("driver"),
                 "match": page.get("match"), "stage": stage_of(page), "revision": page["revision"], "facts": len(page["facts"]),
                 "status": page["status"], "badge": PAGE_BADGE[page["status"]]}
 
     def sensors_list(self) -> dict:
-        pages, problems = load_pages(self.sensors)
-        return {"sensors": [self._summary(p) for p in pages.values()], "problems": problems}
+        pages, problems, labels = self._read()
+        return {"sensors": [self._summary(p, labels[p["id"]]) for p in pages.values()], "problems": problems}
 
     def sensor(self, sid: str) -> dict:
-        pages, problems = load_pages(self.sensors)
+        pages, problems, labels = self._read()
         if sid not in pages:
             why = next((p["reason"] for p in problems if p["folder"] == sid), None)
             raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if why else f" (the pages are {sorted(pages)})"))
         rows = [u["label"] for u in self._unit_rows(pages) if u["sensor"] == sid]
-        return {"sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows}
+        return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows}
 
     # ---- the units ----
     def _read_units(self) -> dict:
@@ -141,7 +159,7 @@ class Workshop:
         """The units, filtered by `q` (a word of the label, sensor, maker, serial or place) and the facets `kind`, `maker`, `where` (its kind)
         and `status`; the facet counts are over all the units, so a facet that would empty the list still shows what it would hold."""
         q = query or {}
-        pages, _ = load_pages(self.sensors)
+        pages, _ = self._pages()
         rows = self._unit_rows(pages)
         facets = {"kind": {}, "maker": {}, "where": {}, "status": {}}
         for r in rows:
@@ -161,7 +179,7 @@ class Workshop:
         return {"units": shown, "total": len(rows), "facets": {k: dict(sorted(v.items())) for k, v in facets.items()}}
 
     def unit(self, label: str) -> dict:
-        pages, _ = load_pages(self.sensors)
+        pages, _ = self._pages()
         for r in self._unit_rows(pages):
             if r["label"] == label:
                 record = r.pop("_record")
@@ -257,7 +275,7 @@ class Workshop:
     def discover(self) -> dict:
         """Every configured reader's devices against the units file and the catalog: the four offers. It writes nothing; accepting an offer is a
         POST of the operator's own, and no offer touches a robot profile or a sensor page."""
-        pages, _ = load_pages(self.sensors)
+        pages, _, labels = self._read()
         rows = self._unit_rows(pages)
         by_serial = {r["serial"]: r for r in rows if r["serial"]}
         probes = self._probes()
@@ -275,13 +293,14 @@ class Workshop:
                 page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
                 if page is not None:
                     sha = self._calibration_hash(p["name"])
-                    offers.append({**base, "offer": "new_unit", "sensor": {"id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]]},
+                    offers.append({**base, "offer": "new_unit", "sensor": {"catalog": labels[page["id"]], "id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]]},
                                    "draft": draft_unit(page, p["name"], d, sha, self._available_modes(p["name"])),
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
                     continue
                 offers.append({**base, "offer": "new_model", "agent": False,
                                "summary": f"{ident.get('maker')} {ident.get('model')} is read by the reader's driver and has no catalog page", "links": NEW_MODEL_LINKS,
-                               "steps": ["Add sensors/<id>/sensor.json for this model (RFC-0043 section 3.2), each fact with a quote and a link to the maker's document.",
+                               "catalog": self._private_path(),
+                               "steps": [f"Add {self._private_sensors()}/<id>/sensor.json for this model, in your private catalog (RFC-0043 section 3.2), each fact with a quote and a link to the maker's document.",
                                          f"Give it `driver` (the reader's driver) and `match.model` \"{ident.get('model')}\" so a device is recognised as it.",
                                          "Plug it in again: the Workshop will then offer the unit.",
                                          "Not built in this step: the Workshop drafts no page and calls no agent; the steps are the manual way (RFC-0046 section 3.5 describes the agent's)."]})
@@ -294,6 +313,14 @@ class Workshop:
             offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "how": how,
                            "drivers": listed, "summary": "no reader sees a device" if probes else "no reader is configured"})
         return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
+
+    def _private_path(self) -> str | None:
+        p = self.catalogs.private
+        return str(p.folder) if p else None
+
+    def _private_sensors(self) -> str:
+        p = self.catalogs.private
+        return str(p.sensors) if p else "sensors"
 
     def _calibration_file(self, reader: str) -> tuple[str, bytes]:
         """(sha256, bytes) of the reader's calibration file (`calibration.file`, a read): the file the factory calibration is kept as. The bytes must hash to the
@@ -330,7 +357,7 @@ class Workshop:
                 raise ApiError(409, "calibration_changed", f"the device's calibration is {sha[:12]}, not {str(named)[:12]} as the offer said: look again")
             record["factory_calibration"] = {**record["factory_calibration"], "file": desk.calibration_file_name(sha)}
             saved = (self.units_file.parent / desk.calibration_file_name(sha), data)
-        pages, _ = load_pages(self.sensors)
+        pages, _ = self._pages()
         with self._write_lock:
             existing = self._read_units()
             if label in existing:
@@ -382,7 +409,7 @@ class Workshop:
             old_file = was_factory.get("file")
             by = f"operator: re-recorded from the device ({kept}" + (f"; the factory calibration was {old_file}" if old_file and any(c["name"] == "calibration" for c in changes) else "") + ")"
             record["history"] = [*(record.get("history") if isinstance(record.get("history"), list) else []), {"at": today(), "where": record["where"], "by": by}]
-            pages, _ = load_pages(self.sensors)
+            pages, _ = self._pages()
             try:
                 units.validate_units({label: record}, "unit", sensor_ids=set(pages))
             except ValueError as e:
@@ -449,7 +476,7 @@ class Workshop:
             desk.check_preset(body.get("sensor"), body.get("settings"), body.get("note"))
         except ValueError as e:
             raise ApiError(422, "invalid_preset", str(e)) from None
-        pages, _ = load_pages(self.sensors)
+        pages, _ = self._pages()
         if body["sensor"] not in pages:
             raise ApiError(422, "invalid_preset", f"no sensor page {body['sensor']!r}")
         folder = self._presets_dir()
@@ -533,7 +560,7 @@ class Workshop:
                 "drivers_why": None if any(d is not None for _, d, _ in listings) else ("no reader configured" if not listings else "no configured reader answered")}
 
     def kinds(self, owned: bool = False) -> dict:
-        pages, problems = load_pages(self.sensors)
+        pages, problems, labels = self._read()
         rows = self._unit_rows(pages)
         probes = self._probes()
         listings = [(p["name"], *self._drivers_of(p)) for p in probes]
@@ -550,7 +577,7 @@ class Workshop:
                 "maturity": table["maturity"], "offered_now": self._offered_now(kind, probes),
                 "parts": {part: table[part] for part in ("message", "viewer_panel", "simulator_adapter", "benches", "conformance_test")},
                 **self._kind_drivers(kind, pages, listings),
-                "models": [{"id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p), "status": p["status"], "badge": PAGE_BADGE[p["status"]]}
+                "models": [{"catalog": labels[p["id"]], "id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p), "status": p["status"], "badge": PAGE_BADGE[p["status"]]}
                            for p in pages.values() if kind in kinds_of(p)],
                 "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine]})
         return {"kinds": out, "owned_only": owned, "problems": problems}

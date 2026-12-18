@@ -5,9 +5,11 @@ object per line. The Workshop imports nothing of the repository's, so this speak
 by `controller.release` or when the Workshop stops (the reader then puts back every setting the Workshop changed)."""
 import ipaddress
 import json
+import os
 import re
 import socket
 import threading
+from pathlib import Path
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -76,6 +78,32 @@ def load_installation(path) -> tuple[dict, dict, dict, str | None]:
         if "recordings" in entry:
             rec[name] = entry["recordings"]
     return out, ws, rec, folder
+
+
+def load_catalog_settings(path) -> tuple[str | None, list]:
+    """(catalog, catalogs) of the installation file: `catalog` is the private catalog's folder, `catalogs` a list of other people's folders (RFC-0046 A3).
+    `~` is the person's home and a relative path is relative to the installation file's folder. The Workshop's own installation holds them until `runfile`'s
+    does, with the robotics lab (RFC-0046 A8, CAT-3). Neither key is required."""
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"--installation {path}: {e}") from None
+    if not isinstance(doc, dict):
+        raise ValueError(f"--installation {path}: wants a JSON object")
+    base = Path(os.path.abspath(path)).parent
+
+    def folder(v, where):
+        if not (isinstance(v, str) and v):
+            raise ValueError(f"--installation {path}: `{where}` is a folder path, got {v!r}")
+        p = Path(v).expanduser()
+        return str(p if p.is_absolute() else base / p)
+
+    private = folder(doc["catalog"], "catalog") if "catalog" in doc else None
+    others = doc.get("catalogs", [])
+    if not isinstance(others, list):
+        raise ValueError(f"--installation {path}: `catalogs` is a list of folder paths, got {others!r}")
+    return private, [folder(v, f"catalogs[{i}]") for i, v in enumerate(others)]
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:
