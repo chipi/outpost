@@ -596,9 +596,11 @@ What differs from the list above:
   never an import; `check-boundaries` is unchanged. Items 3 (`restore` and `programs` for `Real`),
   4 (`Real`'s reader) and the `Real` rows of the gate are **not built**: a `real` entry starts no
   fake reader.
-- **Item 5 is not followed, the operator's rule is.** A reader that does not start fails the `up`
-  at once, with its own stderr line (`exited 1: outpost-sensor: cannot start the reader: ...`), at
-  the 30 s bound with the end of its log; the robot's driver is taken down with it.
+- **Item 5 is decided: a reader that fails to start fails the robot's `up`, as built (the
+  operator, 2026-12-18; the reader's start contract, libs/sensor/CONTRACT.md, says the same).** The
+  `up` fails at once, with its own stderr line (`exited 1: outpost-sensor: cannot start the reader:
+  ...`), or at the 30 s bound with the end of its log; the robot's driver is taken down with it.
+  Item 5 is closed.
 - **The row.** `sensors: {<robot>: {ws, control, recordings, recordings_dir}}` in `/environments`
   and in `/status`, present only while a reader runs (a robot with no switch has the answers it had,
   byte for byte; a test compares them). The sensor's name is the robot's. `recordings_dir` is the
