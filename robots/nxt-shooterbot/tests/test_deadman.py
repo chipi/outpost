@@ -102,5 +102,13 @@ for variant in ("sim", "real"):
     check(f"the {variant} profile's control.deadman_s equals the simulated brick's DEADMAN_S and robotd.nxc's DEADMAN_MS/1000",
           merged == deadman.DEADMAN_S == nxc_deadman, (merged, deadman.DEADMAN_S, nxc_deadman))
 
+# RFC-0044 step 4e, equal today (no code changed; the programs run on the brick without the profile): the brick's forward stop is the profile's
+# `sensors.ultrasonic.emergency_mm`, in the simulated brick (`deadman.MIN_CM`) and in robotd.nxc (`#define MIN_CM`, read as text), for both variants.
+nxc_stop_cm = int(re.search(r"^#define\s+MIN_CM\s+(\d+)", nxc, re.M).group(1))
+for variant in ("sim", "real"):
+    stop_mm = load_profile(REPO / "robots" / "nxt-shooterbot" / "profile.json", variant).get("sensors.ultrasonic.emergency_mm")
+    check(f"the {variant} profile's sensors.ultrasonic.emergency_mm equals the simulated brick's MIN_CM times 10 and robotd.nxc's",
+          stop_mm is not None and stop_mm == deadman.MIN_CM * 10 == nxc_stop_cm * 10, (stop_mm, deadman.MIN_CM, nxc_stop_cm))
+
 print("DEADMAN", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

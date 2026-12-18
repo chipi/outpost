@@ -4,9 +4,12 @@ program and in the library, to robotgate and runfile, so they cannot drift.
 Needs robotgate and runfile: runs in robots/nxt-shooterbot's venv (make sync-gate).
 Run: make test-gate ROBOT=ev3-base"""
 
+from pathlib import Path
+
 import outpost_gate
 import robotgate
 from runfile import jsonrpc
+from runfile.profile import load_profile
 
 from ev3test import check, ev3_gate, finish
 
@@ -31,4 +34,14 @@ for line in (b"not json", b"[1]", b'{"id": 3}', b'{"id": 4, "method": "x", "para
 refusal = lambda m, p: (_ for _ in ()).throw(outpost_gate.GateError("held", "driven by a", holder="a"))     # noqa: E731
 check("and a refusal the same", outpost_gate.answer(b'{"id": 6, "method": "x"}', refusal)
       == jsonrpc.answer(b'{"id": 6, "method": "x"}', lambda m, p: (_ for _ in ()).throw(robotgate.GateError("held", "driven by a", holder="a"))))
+# RFC-0044 step 4e, equal today (no code changed: the program runs on the brick without the profile, so it cannot read it): the gate's forward stop is the
+# range sensor's `emergency_mm` of each EV3 profile, in both variants. A profile that moves the stop fails here until the program follows.
+REPO = Path(__file__).resolve().parents[3]
+for robot, sensor in (("ev3-base", "range"), ("ev3-track3r", "infrared")):
+    for variant in (("sim", "real") if robot == "ev3-base" else ("real",)):
+        stop_mm = load_profile(REPO / "robots" / robot / "profile.json", variant).get(f"sensors.{sensor}.emergency_mm")
+        check(f"MIN_RANGE_CM times 10 is {robot}'s {variant} sensors.{sensor}.emergency_mm", stop_mm is not None and ev3_gate.MIN_RANGE_CM * 10 == stop_mm,
+              (ev3_gate.MIN_RANGE_CM, stop_mm))
+check("DEADMAN_S is the three EV3 profiles' control.deadman_s", all(
+    ev3_gate.DEADMAN_S == load_profile(REPO / "robots" / r / "profile.json", "real").get("control.deadman_s") for r in ("ev3-base", "ev3-track3r")))
 finish("test_constants")
