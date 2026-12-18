@@ -155,8 +155,10 @@ no pull request (the operator, 2026-12-16).
    Sensor" on LEGO's archived NXT 2.0 list; (c) the NXT ultrasonic's "0 to 255 cm, ±3 cm" that
    RFC-0043 cites, not found on any LEGO page read; (d) the robot profiles' EV3 infrared `range_m`
    0.7, which no LEGO source gives (the robotics lab's; a profile change needs its before and after).
-7. **Your private catalog repository:** suggested name `chipi/outpost-catalog-private`, cloned to
-   the default folder (`~/Documents/Outpost/catalog`). Not created: it waits for your go.
+7. **Your private catalog repository:** created 2026-12-18 at your go, private,
+   `chipi/outpost-catalog-private`, cloned on the X3 to the default folder
+   (`~/Documents/Outpost/catalog`), with the Workshop's README and an empty `sensors/`. On the Mac:
+   `git clone git@github.com:chipi/outpost-catalog-private ~/Documents/Outpost/catalog`.
 
 ## Decided while you were away (veto if you disagree)
 
