@@ -2,7 +2,8 @@
 
 **Status:** Accepted, 2026-12-18, by the operator. Drafted 2026-12-11; updated 2026-12-18 with
 [the advisor's review](RFC-0044-REVIEW-2026-12-11.md) applied and every path checked against main
-`e130ca31`. Step 0 (the reference passes) is built; step 1 is next.
+`e130ca31`. Step 0 (the reference passes) is built; step 1 is built (2026-12-18, read-only), for the
+operator's review of its inventory before step 2.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
 (what the build must show) and 9 (the steps). This note holds the detail the steps need: what
 changes, which tests are written first, how each step is compared before and after, and how it is
@@ -103,6 +104,34 @@ that creates it; one that is not listed does not run in `ci-fast`.
 inventory before step 2. The inventory may add paths; each joins step 4, 5 or 6.
 
 **Undo:** revert; nothing reads the new files.
+
+### Step 1: as built (2026-12-18)
+
+Built on main `bce4ef17`, read-only: no profile, value or consumer changed.
+
+- `scripts/check_profile_sources.py`, report mode (exit 0), and its self-test
+  `scripts/test_check_profile_sources.py` (run from `make lint`). The self-test was written first and
+  failed with no script (`ModuleNotFoundError: No module named 'check_profile_sources'`), then
+  passed. Its report on main: 21 options (A), 18 file keys (B), 42 constants (C), `nav2/` skipped
+  (gone).
+- Deviation from the RFC's decision 20 and the changes list above: the report also matches module
+  level constants by name (kind C), at the operator's instruction, as leads for the inventory. Most
+  are another quantity with the same words (27 of 42); the step-7 guard decides whether any kind C
+  rule stays. The alias table and the denylist are in the script.
+- [`RFC-0044-INVENTORY.md`](RFC-0044-INVENTORY.md): the 81 lines sorted: P1 (the factsheet part,
+  2), P3 (4), P4 (1), P5 (10), P6 (4), P8 (6), P9 (6), a new P10 (10: a robot's number copied as a
+  constant beside the profile's key), 38 not a robot value; P2 and P7 none (P7 is not visible to
+  the checker). P1 and the speed half of P2 are closed by f8225dca and 0daa7c81.
+- The equal-today tests, all passing on main by design:
+  `apps/mission-control/tests/test_profile_resolved.py`
+  (in `CONTROL_TESTS`: the adapter made as `environments.py` makes it, `nxt-shooterbot` and
+  `ev3-base`, `sim` and `real`; `robots.ev3-mujoco/ev3-mj-1.json` is gone, the entry replaces it),
+  `libs/legoconnect/tests/test_profile_only.py` (`settings.load` against the merged sim profile) and
+  `robots/duck/tests/test_profile.py` (the kit's ToF mount, the pivot creep and the odometry scale).
+  The NXT cone's equality was already in `robots/nxt-shooterbot/tests/test_sim.py`.
+- A finding the inventory raises, not tested here: the NXT brick's deadman is 0.5 s (`robotd.nxc`,
+  `deadman.py`) and its profile says `control.deadman_s` 0.6.
+- Next: the operator reviews the inventory; step 2 is not started.
 
 ## Step 2: `provenance`, profile_version 4
 

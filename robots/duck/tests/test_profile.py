@@ -399,5 +399,20 @@ check("a store folder: each load reads its current version (2, then 1 after goin
       == (0.25, 2, RAW["locomotion"]["cruise_mps"], 1, "given"), (first.meta, second.meta))
 shutil.rmtree(tmp, True)
 
+# RFC-0044 step 1, equal today (equality only: it catches a wrong value, not a bypass that agrees): what the navigator's kit and its calibration loaders
+# give for the simulator is the merged sim profile's ToF mount, pivot creep and odometry scale. The loaders read the profile through duck.profile.load;
+# `SIM` is the same file through runfile directly.
+from duck.nav import kit  # noqa: E402
+
+mount_sim = SIM.sensors.tof8x8.mount
+check("the kit's ToF mount (what the calibration event records) is the merged sim profile's",
+      kit.tof_cal(SIM) == {"pitch_offset_deg": float(mount_sim.pitch_offset_deg), "range_kind": mount_sim.range_kind}
+      and kit.DUCK_KIT.calibration(SIM) == {"tof": kit.tof_cal(SIM)}, kit.tof_cal(SIM))
+check("the navigator's loaded ToF mount in sim is the merged sim profile's", run.load_tof("sim") == kit.tof_cal(SIM), run.load_tof("sim"))
+check("the navigator's loaded pivot creep in sim is the merged sim profile's locomotion.pivot.vx_mps",
+      run.load_pivot_vx("sim") == float(SIM.locomotion.pivot.vx_mps), run.load_pivot_vx("sim"))
+check("the navigator's loaded odometry scale in sim is the merged sim profile's localisation.odometry.scale",
+      run.load_scale("sim") == float(SIM.localisation.odometry.scale), run.load_scale("sim"))
+
 print("PROFILE", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

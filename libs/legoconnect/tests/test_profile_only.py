@@ -51,5 +51,19 @@ profile_reads = [n.args[0].value for n in ast.walk(tree) if isinstance(n, ast.Ca
                  and n.args and isinstance(n.args[0], ast.Constant) and n.args[0].value in ("battery", "locomotion")]
 check("lego.py: the battery and the speeds are read from the profile's blocks", sorted(set(profile_reads)) == ["battery", "locomotion"], profile_reads)
 
+# RFC-0044 step 1, equal today (equality only; it catches a wrong value, not a bypass that agrees): with no speed given anywhere, `settings.load` has the
+# speeds of the merged sim profile. It reads the profile's base raw, so a `variants.sim` locomotion number would not reach it (RFC-0044 section 2, P2);
+# no profile has one, which is why the two are equal. The wheel geometry is the caller's (P3) and is not compared.
+from outpost_connect import settings  # noqa: E402
+from runfile.profile import load_profile  # noqa: E402
+
+GEOMETRY = {"sprocket_diameter_m": 0.04, "track_width_m": 0.11}
+for robot in ("nxt-shooterbot", "ev3-base"):
+    profile_path = REPO / "robots" / robot / "profile.json"
+    merged = load_profile(profile_path, "sim").locomotion
+    loaded = settings.load(profile_path, **GEOMETRY)
+    check(f"{robot}: settings.load with no speed flag has the merged sim profile's cruise_mps and yaw_max_rad_s",
+          (loaded.full_speed_mps, loaded.full_turn_rps) == (merged.cruise_mps, merged.yaw_max_rad_s), (loaded.full_speed_mps, loaded.full_turn_rps))
+
 print("PROFILE-ONLY", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

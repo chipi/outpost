@@ -202,6 +202,7 @@ nav:
     - "Consolidation: the inventory": wip/CONSOLIDATION-INVENTORY.md
     - "Naming: removing lab": wip/NAMING.md
     - "RFC-0044: the build plan and its test plan": wip/RFC-0044-PLAN.md
+    - "RFC-0044: the inventory of values named outside the profile": wip/RFC-0044-INVENTORY.md
     - "Onboarding a sensor: the stages and the fourteen gaps": wip/SENSOR-ONBOARDING.md
     - "The learning arc: the plan and its gates": wip/LEARNING-ARC-PLAN.md
     - "The learning arc: findings": wip/LEARNING-ARC-FINDINGS.md
