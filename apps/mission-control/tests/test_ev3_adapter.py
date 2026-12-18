@@ -33,6 +33,7 @@ atexit.register(shutil.rmtree, tmp, True)
 
 brick, PORT = standin.ev3_gate_fake()
 from runfile import installation  # noqa: E402
+from runfile.profile import load_profile  # noqa: E402
 
 (tmp / "installation.json").write_text(json.dumps({"installation": 1, "robots": {"ev3-base": {"registration": str(REGISTRATION), "variant": "real", "placement": "workstation"}}}))
 os.environ[installation.ENV] = str(tmp / "installation.json")
@@ -105,7 +106,10 @@ nav = declared.make_navigator(None)
 check("a robot whose capabilities declare a navigator is given the shared navigator client, at the robot file's `navigator` address", type(nav) is NavigatorClient and nav.address == ("127.0.0.1", 8691),
       (type(nav).__name__, getattr(nav, "address", None)))
 try:
-    LegoAdapter(RobotConfig({"id": "x", "kind": "x", "adapter": {"type": "lego", "gate": "b:1"}, "factsheet": {"physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5}}})).make_navigator(None)
+    raw_profile = json.loads((ROOT / "robots" / "ev3-base" / "profile.json").read_text())
+    del raw_profile["capabilities"]["navigator"]                  # the same robot with no navigator declared; its speeds are the profile's, as they must be (RFC-0044 step 4c)
+    (tmp / "no-navigator.json").write_text(json.dumps(raw_profile))
+    LegoAdapter(RobotConfig(FILE, profile=load_profile(tmp / "no-navigator.json", "real"))).make_navigator(None)
     check("one that declares none is refused with 501, as before", False)
 except ApiError as exc:
     check("one that declares none is refused with 501, as before", exc.status == 501 and exc.code == "not_built", (exc.status, exc.code))

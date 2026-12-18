@@ -129,8 +129,12 @@ try:
 except ConfigError as exc:
     check("an NXT file with no scale (no profile, no factsheet speed) is refused, saying what to set", "cruise_mps" in str(exc), str(exc))
 raw["factsheet"]["physicalParameters"] = {"maximumSpeed": 0.2, "maximumAngularSpeed": 1.0}
-adapter = make_adapter(RobotConfig(raw), None)
-check("with a factsheet speed the scale comes from it", (adapter.max_vx, adapter.max_vyaw) == (0.2, 1.0))
+try:
+    make_adapter(RobotConfig(raw), None)
+    check("with a factsheet speed and no profile it is still refused: the factsheet is no source of the scale (RFC-0044 step 4c)", False)
+except ConfigError as exc:
+    check("with a factsheet speed and no profile it is still refused: the factsheet is no source of the scale (RFC-0044 step 4c)",
+          "cruise_mps" in str(exc) and "yaw_max_rad_s" in str(exc), str(exc))
 
 # --- the validator is the run format library's (RFC-0020 step 1): this module re-exports it, one set of rules ---------------------
 import runfile.profile as profile_rules  # noqa: E402

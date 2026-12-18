@@ -22,7 +22,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from common import FAKE_FILE, Clock, check, finish, installation_file
+from common import FAKE_FILE, Clock, check, finish, installation_file, pointer
 import standin
 from standin import GateProcess
 
@@ -167,28 +167,33 @@ def nxt_up() -> bool:
         return False
 
 
-# LEGO robot files that hold the robot itself (no profile): the speeds are the factsheet's, test-local stand-ins; the real bricks are installation entries on
-# their registered profiles (ADR-0040), no robot file is kept for them
-def NXT_FILE() -> dict:
-    return json.loads(r"""{"id": "nxt-1", "label": "NXT Shooterbot", "kind": "nxt-shooterbot", "adapter": {"type": "lego", "gate": "127.0.0.1:8001", "call_timeout_s": 5.0}, "factsheet": {"typeSpecification": {"seriesName": "LEGO NXT 2.0 (8547)", "mobileRobotKinematics": "DIFFERENTIAL"}, "protocolFeatures": {"mobileRobotActions": [{"actionType": "fire", "actionScopes": ["INSTANT"], "blockingTypes": ["HARD"], "pauseAllowed": false, "cancelAllowed": false, "irreversible": true}]}, "physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5}}, "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "capabilities": {"sensors": [{"id": "ultrasonic", "kind": "range", "port": "4", "source": "nxt-web", "range_m": 2.55}, {"id": "colour", "kind": "colour", "port": "3", "source": "nxt-web"}], "recognisers": [], "guardrails": [], "skills": [], "description": "LEGO NXT 2.0 on tracks, behind nxt-web; no pose, no map, no navigator: status, drive and STOP only. Its speeds are not measured: full_speed_mps and full_turn_rps are assumed values for a full track command"}, "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}}""")
+# The two LEGO robots, as registered robots with a profile of their own in the test's folder (RFC-0044 step 4c: the speeds are a profile's, never a factsheet's): copies of
+# robots/nxt-shooterbot's and robots/ev3-base's profiles, the EV3's without the navigator it declares (what is stated per adapter in EXPECT is the NXT's and the EV3's
+# lack of one, as before). The real bricks are installation entries on their registered profiles (ADR-0040); no robot file is kept for them.
+def stand_in(robot: str, navigator: bool) -> dict:
+    folder = tmp / "registered" / robot
+    folder.mkdir(parents=True, exist_ok=True)
+    raw = json.loads((ROOT / "robots" / robot / "profile.json").read_text())
+    if not navigator:
+        raw["capabilities"].pop("navigator", None)
+    (folder / "profile.json").write_text(json.dumps(raw))
+    (folder / "registration.json").write_text(json.dumps({"registration": 1, "name": robot, "profile": "profile.json", "status": "active",
+                                                          "environments": {"mujoco": {"status": "draft"}}}))
+    return {"registration": str(folder / "registration.json"), "variant": "real"}
 
 
-def EV3_FILE() -> dict:
-    return json.loads(r"""{"id": "ev3-1", "label": "EV3 Track3r", "kind": "ev3-track3r", "adapter": {"type": "lego", "gate": "ev3dev.local:8001", "call_timeout_s": 5.0}, "factsheet": {"typeSpecification": {"seriesName": "LEGO EV3 31313, Track3r", "mobileRobotKinematics": "DIFFERENTIAL"}, "physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.5}}, "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "capabilities": {"sensors": [{"id": "range", "kind": "range", "source": "ev3-gate", "range_m": 2.55}, {"id": "gyro", "kind": "gyro", "source": "ev3-gate"}], "recognisers": [], "guardrails": [], "skills": [], "description": "LEGO EV3 on tracks (the Track3r), behind its own gate (apps/ev3-gate/ev3_gate.py on ev3dev; the brick's address is a guess, ev3dev's default hostname, so set it); no pose, no map, no navigator: status, drive and STOP only. Its speeds are not measured: full_speed_mps and full_turn_rps are assumed values for a full track command. The range sensor (ultrasonic or IR) and the gyro are listed because the Track3r's set may carry them; the state leaves out one the brick does not have"}, "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}}""")
+os.environ[installation.ENV] = str(installation_file(tmp / "lego-installation.json", robots={"nxt-shooterbot": stand_in("nxt-shooterbot", False),
+                                                                                           "ev3-base": stand_in("ev3-base", False)}))
 
 
 def nxt_mc(answers: bool) -> MissionControl:
-    raw = NXT_FILE()
-    raw["adapter"]["gate"] = f"127.0.0.1:{NXT_GATE_PORT if answers else free_port()}"
-    raw["adapter"]["allow_real_runs"] = True        # a file that holds the NXT itself is a real robot: a hand drive asks for the key (nxt-web is --fake)
-    return MissionControl([RobotConfig(raw)])
+    gate = f"127.0.0.1:{NXT_GATE_PORT if answers else free_port()}"
+    return MissionControl([RobotConfig(pointer("nxt-shooterbot", "nxt-1", "NXT Shooterbot", gate=gate, allow_real_runs=True))])      # the real variant is a real robot: a hand drive asks for the key (nxt-web is --fake)
 
 
 def ev3_mc(answers: bool) -> MissionControl:
-    raw = EV3_FILE()
-    raw["adapter"]["gate"] = f"127.0.0.1:{EV3_GATE_PORT if answers else free_port()}"
-    raw["adapter"]["allow_real_runs"] = True        # a file that holds the EV3 itself is a real robot: a hand drive asks for the key (the gate is --fake)
-    return MissionControl([RobotConfig(raw)])
+    gate = f"127.0.0.1:{EV3_GATE_PORT if answers else free_port()}"
+    return MissionControl([RobotConfig(pointer("ev3-base", "ev3-1", "EV3 base", gate=gate, allow_real_runs=True))])      # the real variant is a real robot: a hand drive asks for the key (the gate is --fake)
 
 
 # What differs by design, and nothing else: the pose, the map, the sighting, the navigator, the gate of its own, the Observatory's page, and what "online" measures

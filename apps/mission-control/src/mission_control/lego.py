@@ -339,8 +339,8 @@ class LegoAdapter:
 
     What a full track command is, the forward speed of both tracks at 100 and the turn of the tracks 50 apart each way, is the robot's profile
     (`locomotion.cruise_mps` and `yaw_max_rad_s`; RFC-0044, rule 1 of AGENTS.md: a robot value reaches code only through the profile). An adapter block
-    that names `full_speed_mps`, `full_turn_rps` or the battery's span is refused: it would override the profile. A robot with no profile takes them from its
-    factsheet's maximumSpeed and maximumAngularSpeed. The speeds are not measured, so they are assumed values. The battery's 0 % and 100 % are the profile's `battery.empty_mv` and `full_mv` (assumed too); a robot with no profile has no battery percent. The robot's capabilities.sensors name the sensors:
+    that names `full_speed_mps`, `full_turn_rps` or the battery's span is refused: it would override the profile. A robot whose profile declares neither (or that has
+    no profile) is refused: the factsheet's maximumSpeed and maximumAngularSpeed are no source of them (RFC-0044 step 4c). The speeds are not measured, so they are assumed values. The battery's 0 % and 100 % are the profile's `battery.empty_mv` and `full_mv` (assumed too); a robot with no profile has no battery percent. The robot's capabilities.sensors name the sensors:
     nxt-web's by port, the EV3's by kind, `range` and `gyro`; the gate reports what it finds, and a declared sensor the brick does not have is left out of
     the state."""
 
@@ -349,7 +349,6 @@ class LegoAdapter:
 
         options = cfg.adapter
         self.program: Program | None = None        # the gate's own, from its `hello` (`connect`); a gate that has not answered yet has none
-        limits = cfg.factsheet.get("physicalParameters", {})
         locomotion = cfg.profile.data.get("locomotion", {}) if cfg.profile is not None else {}
         if "url" in options:
             raise ConfigError(f"{cfg.id}: the LEGO adapter reaches the gate socket, not nxt-web's HTTP API (RFC-0033 gap 4): name "
@@ -372,11 +371,13 @@ class LegoAdapter:
             self._gate_static = self._address(cfg.id, gate, ConfigError)
             self._nav_static = options.get("navigator") or self._navigator(cfg, ConfigError) or DEFAULT_NAVIGATOR
         self.navigator_declared = bool(cfg.capabilities.get("navigator"))
-        self.max_vx = locomotion.get("cruise_mps") or limits.get("maximumSpeed")
-        self.max_vyaw = locomotion.get("yaw_max_rad_s") or limits.get("maximumAngularSpeed")
+        self.max_vx = locomotion.get("cruise_mps")
+        self.max_vyaw = locomotion.get("yaw_max_rad_s")
         if not self.max_vx or not self.max_vyaw:
-            raise ConfigError(f"{cfg.id}: the LEGO adapter needs the profile's locomotion.cruise_mps and yaw_max_rad_s (or the factsheet's maximumSpeed "
-                              f"and maximumAngularSpeed) to turn a speed into a track command; robot {cfg.robot!r} declares none (its profile says what is missing)")
+            missing = [k for k, v in (("cruise_mps", self.max_vx), ("yaw_max_rad_s", self.max_vyaw)) if not v]
+            raise ConfigError(f"{cfg.id}: the LEGO adapter needs the profile's locomotion.{' and '.join(missing)} to turn a speed into a track command; "
+                              f"{'robot ' + repr(cfg.robot) + ' declares none (its profile says why)' if cfg.profile is not None else 'the robot file points at no profile'}: "
+                              f"the factsheet's maximumSpeed and maximumAngularSpeed are no source of them (RFC-0044 step 4c)")
         self.max_vx, self.max_vyaw = float(self.max_vx), float(self.max_vyaw)
         # the brick's battery in millivolts, as a percent of the profile's span (battery.empty_mv, full_mv; assumed, not measured); a robot with no
         # profile has no span, so no percent

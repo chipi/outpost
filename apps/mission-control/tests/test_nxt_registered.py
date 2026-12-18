@@ -149,6 +149,26 @@ b = LegoAdapter(RobotConfig(POINTER))
 check("a profile with other numbers drives the adapter's", (b.max_vx, b.max_vyaw) == (0.2, 2.0), (b.max_vx, b.max_vyaw))
 check("the battery's percent is the profile's span: 8000 mV is 50 % of 7000 to 9000, 0 at 7000, 100 past 9000, none unread",
       b.battery_pct(8000) == 50 and b.battery_pct(7000) == 0 and b.battery_pct(9500) == 100 and b.battery_pct(None) is None, (b.battery_pct(8000), b.empty_mv, b.full_mv))
+# --- RFC-0044 step 4c: a profile without the two speeds is refused; the factsheet's maximumSpeed is no source of them -------------------------------
+nospeed = tmp / "nxt-nospeed"
+nospeed.mkdir()
+bare = json.loads((FOLDER / "profile.json").read_text())
+for key in ("cruise_mps", "yaw_max_rad_s"):
+    del bare["locomotion"][key]
+    del bare["locomotion"]["provenance"][key]
+bare["factsheet"]["physicalParameters"] = {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.85}      # the numbers the adapter used to fall back on
+(nospeed / "profile.json").write_text(json.dumps(bare))
+(nospeed / "registration.json").write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}}))
+install("nospeed.json", registration=nospeed / "registration.json", variant="sim", connections={"nxt-gate": GATE})
+try:
+    LegoAdapter(RobotConfig(POINTER))
+    said = "built"
+except ConfigError as exc:
+    said = str(exc)
+check("must fail: a profile with no cruise_mps and no yaw_max_rad_s, whose factsheet has maximumSpeed and maximumAngularSpeed, is refused naming both profile keys",
+      "locomotion.cruise_mps and yaw_max_rad_s" in said and "built" not in said, said)
+check("the refusal says the factsheet is no source of them", "factsheet" in said, said)
+install("other.json", registration=other / "registration.json", variant="sim", connections={"nxt-gate": GATE})
 registered = LegoAdapter(sim)
 check("the registered robot's span is its profile's 6000 to 8400 mV (7200 mV is 50 %)",
       (registered.empty_mv, registered.full_mv) == (float(raw["battery"]["empty_mv"]), float(raw["battery"]["full_mv"])) == (6000.0, 8400.0)
