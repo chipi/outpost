@@ -89,9 +89,7 @@ def truth() -> tuple:
         return tuple(json.loads(r.read())["pose"])
 
 
-# The MuJoCo model's own tachos' geometry: the same numbers libs/legoconnect/tests/test_nxt_sim.py gives its connector.
-D = 0.3 / (100 * 9.0) * 360.0 / math.pi
-W = 0.15986157215339955
+# The connector's wheel geometry is the NXT profile's (localisation.odometry), as the model's own tachos measure it.
 prof = profile("nxt")
 stream = rpc = plugins = None
 try:
@@ -99,7 +97,7 @@ try:
            "--config", str(tmp / "config.json")], env=env)
     ROBOT, DEPTH = tmp / "robot.sock", tmp / "depth.sock"
     start([OUTPOST_CONNECT, "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(ROBOT), "--depth-socket", str(DEPTH),
-           "--profile", str(ROBOTS["nxt"]), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)])
+           "--profile", str(ROBOTS["nxt"])])
 
     plugins = capability_plugins.load(prof)
     lw, rs, loc = plugins["locomotion"], plugins["range_sensing"], plugins["localisation"]

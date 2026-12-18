@@ -1,7 +1,8 @@
 """outpost-connect: the connector in front of one LEGO gate (RFC-0038 section 3.4).
 
-    outpost-connect --robot nxt-shooterbot --gate 127.0.0.1:8001 --bind /run/outpost/nxt-robot.sock \
-        --odom-sprocket-diameter-m 0.038 --odom-track-width-m 0.16     # the profile is the robot's own, from the registry; --profile FILE names another
+    outpost-connect --robot nxt-shooterbot --gate 127.0.0.1:8001 --bind /run/outpost/nxt-robot.sock
+        # the profile is the robot's own, from the registry; --profile FILE names another. Its speeds and its wheel geometry are the profile's, in the
+        # robot's variant (the installation's robots.<name>.variant, else sim: the connector fronts a simulator's gate unless the installation says real)
 
 The navigator's `sockets.robot` is then the --bind path."""
 
@@ -15,7 +16,12 @@ from runfile import registry
 
 from . import connector, settings
 
-GIVEN = ("sprocket_diameter_m", "track_width_m", "left", "right", "invert_left", "invert_right")
+GIVEN = settings.PORTS
+
+
+def settings_of(robot: str, profile: Path, given: dict) -> settings.Settings:
+    """The connector's settings for the registered robot: the profile file in the variant the installation runs the robot in (else sim); ports from `given`."""
+    return settings.load(profile, registry.variant(robot, "sim"), **given)
 
 
 def main(argv=None) -> int:
@@ -24,9 +30,8 @@ def main(argv=None) -> int:
     ap.add_argument("--gate", required=True, help="the LEGO gate's JSON-RPC socket, host:port (the gate's --bind)")
     ap.add_argument("--bind", required=True, type=Path, help="the Unix socket that is the navigator's robot socket")
     ap.add_argument("--depth-socket", type=Path, help="a second Unix socket, the navigator's sockets.depth: range.stream, the gate's range as frames")
-    ap.add_argument("--profile", type=Path, help="a profile file other than the robot's registered one (a stored version): locomotion.cruise_mps and yaw_max_rad_s, the only source of its speeds")
-    ap.add_argument("--odom-sprocket-diameter-m", type=float, dest="sprocket_diameter_m")
-    ap.add_argument("--odom-track-width-m", type=float, dest="track_width_m", help="the EFFECTIVE track width for turning (ADR-0013)")
+    ap.add_argument("--profile", type=Path, help="a profile file other than the robot's registered one (a stored version): the only source of its speeds (locomotion) and its "
+                    "wheel geometry (localisation.odometry)")
     ap.add_argument("--left")
     ap.add_argument("--right")
     ap.add_argument("--invert-left", action="store_true", default=None)
@@ -38,7 +43,7 @@ def main(argv=None) -> int:
         ap.error(f"--gate is host:port, not {args.gate!r}")
     given = {k: v for k, v in vars(args).items() if k in GIVEN and v is not None}
     try:
-        robot = settings.load(args.profile or registry.profile_file(args.robot), **given)
+        robot = settings_of(args.robot, args.profile or registry.profile_file(args.robot), given)
     except (settings.SettingsError, LookupError) as exc:
         print(f"outpost-connect: {exc}", file=sys.stderr)
         return 2

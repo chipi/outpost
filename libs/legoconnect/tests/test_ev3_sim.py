@@ -85,8 +85,7 @@ def truth():
 server = hub = stream = None
 clients = []
 try:
-    geo = truth_get("/api/sim/geometry")
-    robot = settings.load(PROFILE, sprocket_diameter_m=geo["sprocket_diameter_m"], track_width_m=geo["track_width_m"])
+    robot = settings.load(PROFILE, "sim")
     check("the EV3 profile turns the gyro path on and names the two wheels as its joints", robot.gyro is True and robot.joints == ("left", "right"), robot)
     SOCK = tmp / "robot.sock"
     server, hub = connector.serve(SOCK, ("127.0.0.1", PORT), robot)

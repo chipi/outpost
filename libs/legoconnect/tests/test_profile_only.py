@@ -62,7 +62,7 @@ from runfile.profile import load_profile  # noqa: E402
 for robot in ("nxt-shooterbot", "ev3-base"):
     profile_path = REPO / "robots" / robot / "profile.json"
     merged = load_profile(profile_path, "sim")
-    loaded = settings.load(profile_path)
+    loaded = settings.load(profile_path, "sim")
     check(f"{robot}: settings.load with no speed flag has the merged sim profile's cruise_mps and yaw_max_rad_s",
           (loaded.full_speed_mps, loaded.full_turn_rps) == (merged.locomotion.cruise_mps, merged.locomotion.yaw_max_rad_s), (loaded.full_speed_mps, loaded.full_turn_rps))
     # RFC-0044 step 4a: the wheel geometry is the profile's `localisation.odometry`, named by nothing else
@@ -75,7 +75,7 @@ for robot in ("nxt-shooterbot", "ev3-base"):
         raw["localisation"].setdefault("odometry", {}).update(track_width_m=0.25, sprocket_diameter_m=0.045)
         copy = Path(tmp) / "profile.json"
         copy.write_text(json.dumps(raw))
-        followed = settings.load(copy)
+        followed = settings.load(copy, "sim")
         check(f"{robot}: a copy of the profile with another track width and sprocket gives the connector those",
               (followed.sprocket_diameter_m, followed.track_width_m) == (0.045, 0.25), (followed.sprocket_diameter_m, followed.track_width_m))
 

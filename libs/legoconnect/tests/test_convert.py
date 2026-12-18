@@ -46,40 +46,35 @@ check("1 rad/s asked is 27 percent each way with 1.85, 33 with 1.5", to_tracks(m
       (to_tracks(mj, 0.0, 1.0), to_tracks(S, 0.0, 1.0)))
 check("to_twist reads the tracks back as a twist", to_twist(S, 50, 50) == (0.15, 0.0) and to_twist(S, -25, 25) == (0.0, 0.75), to_twist(S, -25, 25))
 
-# the settings: the speeds from the profile and nowhere else; the geometry and the ports from the command line
+# the settings: the speeds and the wheel geometry from the profile and nowhere else; the ports from the command line
 profile = REPO / "robots" / "nxt-shooterbot" / "profile.json"
-geometry = {"sprocket_diameter_m": 0.0382, "track_width_m": 0.16}
-real = settings.load(profile, **geometry)
-check("the speeds are the profile's cruise_mps 0.3 and yaw_max_rad_s 1.85",
-      real.full_turn_rps == 1.85 and real.full_speed_mps == 0.3 and (real.sprocket_diameter_m, real.track_width_m) == (0.0382, 0.16), real)
+real = settings.load(profile, "real")
+check("the speeds are the profile's cruise_mps 0.3 and yaw_max_rad_s 1.85, the geometry its localisation.odometry",
+      real.full_turn_rps == 1.85 and real.full_speed_mps == 0.3
+      and (real.sprocket_diameter_m, real.track_width_m) == (0.03819718634205488, 0.15986157215339955), real)
 s = real
 loaded = json.loads(profile.read_text())["locomotion"]
 check("they are the profile's numbers, whatever they are", (s.full_speed_mps, s.full_turn_rps) == (loaded["cruise_mps"], loaded["yaw_max_rad_s"]))
 check("the ports default to nxt-web's (C left, B right) and a given one wins", (s.left, s.right, s.invert_left) == ("C", "B", False)
-      and settings.load(profile, left="A", invert_left=True, **geometry).left == "A")
+      and settings.load(profile, "sim", left="A", invert_left=True).left == "A")
 check("the joints are the profile's joints.names", s.joints == ("left", "right", "shooter"), s.joints)
-check("a speed on the command line is not read: the profile's stays", settings.load(profile, full_turn_rps=2.0, full_speed_mps=0.9, **geometry)
-      .full_turn_rps == 1.85)
-with tempfile.TemporaryDirectory() as tmp:
-    bare = Path(tmp) / "bare.json"
-    bare.write_text(json.dumps({"locomotion": {"cruise_mps": 0.4}}))
-    for name, args in (("no profile", (None,)), ("a profile with no yaw_max_rad_s", (bare,))):
-        try:
-            settings.load(*args, **geometry)
-            check(f"{name}: the speeds are refused, never guessed", False)
-        except SettingsError as exc:
-            check(f"{name}: the speeds are refused, never guessed", "full_turn_rps" in str(exc), exc)
+for given in ({"full_turn_rps": 2.0}, {"full_speed_mps": 0.9}, {"sprocket_diameter_m": 0.05}, {"track_width_m": 0.2}):
+    try:
+        settings.load(profile, "sim", **given)
+        check(f"{sorted(given)[0]} named by the caller is refused: the profile's stays", False)
+    except SettingsError as exc:
+        check(f"{sorted(given)[0]} named by the caller is refused: the profile's stays", sorted(given)[0] in str(exc), exc)
+track3r = REPO / "robots" / "ev3-track3r" / "profile.json"         # declares no speed and no wheel geometry (ADR-0040 amendment 3)
+for name, args in (("no profile", (None, "sim")), ("a profile that declares no speed and no geometry", (track3r, "real"))):
+    try:
+        settings.load(*args)
+        check(f"{name}: refused, never guessed", False)
+    except SettingsError as exc:
+        check(f"{name}: refused, never guessed", name == "no profile" and "no profile" in str(exc) or "full_turn_rps" in str(exc)
+              and "sprocket_diameter_m" in str(exc) and "track_width_m" in str(exc), exc)
 ev3_profile = REPO / "robots" / "ev3-base" / "profile.json"
 check("a profile that declares a gyro sensor turns the gyro path on; the NXT's, with none, leaves it off",
-      settings.load(ev3_profile, **geometry).gyro is True and settings.load(profile, **geometry).gyro is False)
-with tempfile.TemporaryDirectory() as tmp:
-    no_geometry = Path(tmp) / "no-geometry.json"
-    no_geometry.write_text(json.dumps({"locomotion": {"cruise_mps": 0.3, "yaw_max_rad_s": 1.85}}))
-    try:
-        settings.load(no_geometry)
-        check("a profile with no localisation.odometry is refused, never guessed", False)
-    except SettingsError as exc:
-        check("a profile with no localisation.odometry is refused, never guessed", "sprocket_diameter_m" in str(exc) and "track_width_m" in str(exc), exc)
+      settings.load(ev3_profile, "sim").gyro is True and settings.load(profile, "sim").gyro is False)
 for bad in ({"full_speed_mps": 0.0}, {"full_turn_rps": -1.0}, {"track_width_m": float("nan")}, {"sprocket_diameter_m": True}):
     try:
         Settings(**{**S.__dict__, **bad})

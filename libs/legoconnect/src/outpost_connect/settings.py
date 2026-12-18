@@ -1,7 +1,8 @@
 """The robot's numbers the connector turns a navigator's command and a gate's tachos by (RFC-0038 section 3.4).
 
-None is hard-coded: the speeds and the wheel geometry come from the robot's profile and nowhere else (rule 1 of AGENTS.md, RFC-0044), the same
-place Mission Control's LEGO adapter reads the speeds from (`mission_control/lego.py`).
+None is hard-coded: the speeds and the wheel geometry come from the robot's profile, merged for the variant the connector runs in (`sim` or `real`),
+and nowhere else (rule 1 of AGENTS.md, RFC-0044), the same place Mission Control's LEGO adapter reads the speeds from (`mission_control/lego.py`).
+Neither is a flag, a host's or a robot file's.
 `joints` are the profile's `joints.names`: the joints the robot's state carries angles for, in the order of its `joints` list (state.py). `gyro` is
 true when the profile declares a sensor of kind `gyro`: the heading is then the gate's gyro, not the tachos' difference (state.py).
 `full_speed_mps` and `full_turn_rps` say what a full track command is: a forward speed of full_speed_mps is both tracks at 100, a
@@ -9,12 +10,14 @@ turn of full_turn_rps is the tracks 50 apart each way. The geometry is the effec
 tachos back as its motion (robots/nxt-shooterbot, ADR-0013): the profile's `localisation.odometry`; never guessed: a connector without them
 cannot dead-reckon and refuses to start."""
 
-import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from runfile.profile import FormatError, load_profile
+
 FULL = 100          # a track at full power, in the gate's percent
+PORTS = ("left", "right", "invert_left", "invert_right")      # what the command line may still name: the wiring, which is the connector's, not the robot's
 
 
 class SettingsError(ValueError):
@@ -58,19 +61,28 @@ def to_twist(s: Settings, left: float, right: float) -> tuple:
     return (left + right) / 2 / FULL * s.full_speed_mps, (right - left) / FULL * s.full_turn_rps
 
 
-def load(profile: Path | None = None, **given) -> Settings:
-    """Settings from the profile's locomotion block (cruise_mps, yaw_max_rad_s) and its localisation.odometry (sprocket_diameter_m, track_width_m):
-    a speed is never named by a robot file or a flag. `given` (the command line) names the ports and their directions: left, right, invert_left,
-    invert_right; the wheel geometry too, until its flags go (RFC-0044 step 4b)."""
-    declared = json.loads(Path(profile).read_text()) if profile else {}
+def load(profile: Path | None, variant: str, **given) -> Settings:
+    """Settings from the profile file as it is in `variant`: the locomotion block's cruise_mps and yaw_max_rad_s and localisation.odometry's
+    sprocket_diameter_m and track_width_m. A speed or the wheel geometry is never named by a robot file, a flag or the caller: `given` (the command line)
+    names the ports and their directions only (`PORTS`)."""
+    named = sorted(set(given) - set(PORTS))
+    if named:
+        raise SettingsError(f"{', '.join(named)}: not the caller's to name; the speeds are the profile's locomotion.cruise_mps and yaw_max_rad_s, and the wheel "
+                            f"geometry its localisation.odometry.sprocket_diameter_m and track_width_m (RFC-0044)")
+    if profile is None:
+        raise SettingsError("no profile: the speeds and the wheel geometry are the robot's profile's, merged for its variant")
+    try:
+        declared = load_profile(profile, variant).data
+    except (FormatError, OSError, ValueError) as exc:
+        raise SettingsError(f"{profile}: {exc}") from None
     locomotion = declared.get("locomotion", {})
     odometry = declared.get("localisation", {}).get("odometry", {})
     pick = lambda key: given.get(key)    # noqa: E731
     values = {
         "full_speed_mps": locomotion.get("cruise_mps"),
         "full_turn_rps": locomotion.get("yaw_max_rad_s"),
-        "sprocket_diameter_m": pick("sprocket_diameter_m") if pick("sprocket_diameter_m") is not None else odometry.get("sprocket_diameter_m"),
-        "track_width_m": pick("track_width_m") if pick("track_width_m") is not None else odometry.get("track_width_m"),
+        "sprocket_diameter_m": odometry.get("sprocket_diameter_m"),
+        "track_width_m": odometry.get("track_width_m"),
     }
     missing = [k for k, v in values.items() if v is None]
     if missing:

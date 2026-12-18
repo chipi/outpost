@@ -44,8 +44,6 @@ APARTMENT = REPO / "scenes" / "apartment" / "scene.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
 START = (0.0, 2.3, math.pi / 2)                 # the robot's start in the apartment, facing north, in the site frame (the apartment's)
 GOAL = (1.0, 2.3)
-D = 0.3 / (100 * 9.0) * 360.0 / math.pi         # the model's tachos' geometry, as test_nxt_sim gives its connector
-W = 0.15986157215339955
 
 for binary in (GATE, OUTPOST_CONNECT):
     if not Path(binary).is_file():
@@ -123,7 +121,7 @@ def prove(engine: str) -> None:
         cmd = [GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(truth_port), "--bind", f"127.0.0.1:{gate}",
                "--config", str(tmp / "config.json")]
         for c in (cmd, [OUTPOST_CONNECT, "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{gate}", "--bind", str(robot_sock), "--depth-socket", str(depth_sock),
-                       "--profile", str(ROBOTS["nxt"]), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)]):
+                       "--profile", str(ROBOTS["nxt"])]):
             p = subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
             procs.append(p)
             p.stdout.readline()

@@ -104,11 +104,9 @@ def truth() -> tuple:
         return tuple(json.loads(r.read())["pose"])
 
 
-# The MuJoCo model's own tachos' geometry (MjWorld.track_geometry): the sprocket reads 0.3 m/s over 9 deg/s per percent, and the track width is the one
-# MjWorld measures from the model (0.1599 m, as test_nxt_navigator_sim has it); the speeds are the profile's.
-D = 0.3 / (100 * 9.0) * 360.0 / math.pi
-W = 0.15986157215339955
-robot = settings.load(PROFILE, sprocket_diameter_m=D, track_width_m=W)
+# The speeds and the MuJoCo model's own tachos' geometry (MjWorld.track_geometry, recorded in the profile as sim-measured) are the profile's.
+robot = settings.load(PROFILE, "sim")
+D, W = robot.sprocket_diameter_m, robot.track_width_m
 SOCK = tmp / "robot.sock"
 
 nxt = start_nxt_web()
@@ -274,7 +272,7 @@ try:
     # a command-line connector: the same, started the way it is run
     cli_sock = tmp / "cli.sock"
     cli = subprocess.Popen([sys.executable, "-m", "outpost_connect.cli", "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(cli_sock),
-                            "--profile", str(PROFILE), "--odom-sprocket-diameter-m", str(D), "--odom-track-width-m", str(W)],
+                            "--profile", str(PROFILE)],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     procs.append(cli)
     cli.stdout.readline()
