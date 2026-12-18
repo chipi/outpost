@@ -524,7 +524,7 @@ sensor pages now use.
   `VERIFY=1` writes goes to `$NIGHTLY_DIR/<date>/verified/`, never into its checkout, and it
   commits nothing ([the guide](../guides/nightly-duck.md)).
 - **Where it stands** (see the registrations): `make test-core-path VERIFY=1` passed
-  on 2026-12-18 at commit `833ab5f7` for `nxt-shooterbot` and `ev3-base` on MuJoCo: those two
+  on 2026-12-18 at commit `b6d7fffe` for `nxt-shooterbot` and `ev3-base` on MuJoCo: those two
   `mujoco` environments are **verified**. Every other environment is **draft**: all four `real`
   ones (the operator's, rule 6), `ev3-track3r` (real only, no speed measured), and the duck's
   `pollen` (the operator's duck simulator was up, so it was not run, by the operator's order).

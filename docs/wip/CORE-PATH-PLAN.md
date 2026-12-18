@@ -1228,6 +1228,6 @@ and `tests/verify_write.py` turns that into `robots/<robot>/verified-<env>.json`
 registration's `verified` block after the robot's whole suite (`sim_nxt.py`, `sim_ev3.py`,
 `sim_duck.py`) passed as well. It is for simulators; `ENV=real` is refused at three places. Run
 under the sim lock on 2026-12-18: `nxt-shooterbot mujoco` and `ev3-base mujoco`, both `EXIT=0`,
-at commit `833ab5f7`; the duck on Pollen was not run (the operator's simulator was up).
+at commit `b6d7fffe`; the duck on Pollen was not run (the operator's simulator was up).
 **Not covered:** the duck's `pollen` and every `real` stay draft; the verify run does not repeat
 the challenge course or the goal sets; a profile change that does not touch a value is not seen.
