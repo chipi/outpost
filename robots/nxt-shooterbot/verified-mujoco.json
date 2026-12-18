@@ -1,0 +1,33 @@
+{
+  "summary": 1,
+  "robot": "nxt-shooterbot",
+  "environment": "mujoco",
+  "stages": [
+    {
+      "stage": "inputs",
+      "result": "PASS"
+    },
+    {
+      "stage": "bring-up",
+      "result": "PASS"
+    },
+    {
+      "stage": "placement",
+      "result": "PASS"
+    },
+    {
+      "stage": "run",
+      "result": "PASS"
+    },
+    {
+      "stage": "down",
+      "result": "PASS"
+    }
+  ],
+  "commit": "a384ae76c179b65ea52f7fda9d9c7b3a004dd2f5",
+  "profile_sha256": "13f6c64d7e2fd235c4f8371f0f94791698e3c153e5670faaab8ba23418702d7c",
+  "date": "2026-12-18",
+  "run_keys": [
+    "nxt-shooterbot/apartment/mc1-20261218-191314"
+  ]
+}

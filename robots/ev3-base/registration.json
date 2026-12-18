@@ -4,7 +4,7 @@
   "profile": "profile.json",
   "status": "active",
   "environments": {
-    "mujoco": {"status": "draft"},
+    "mujoco": {"status": "verified", "verified": {"at": "2026-12-18", "by": "make test-core-path VERIFY=1", "commit": "a384ae76c179b65ea52f7fda9d9c7b3a004dd2f5", "profile_sha256": "5c217d6c81cd6e5907f06b696e106456e2716bda4bbb12be920a35076b647105", "check": "verified-mujoco.json"}},
     "real": {"status": "draft"}
   },
   "payload": ["../../libs/navcore/.venv/bin/python", "-m", "navcore.generic_payload"],

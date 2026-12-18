@@ -522,7 +522,13 @@ sensor pages now use.
 - **The nightly** (`scripts/nightly/nightly-sim.sh`) runs `VERIFY=1` for each simulated robot and
   reports `NIGHTLY STALE` and a failed target in its output; it commits nothing and leaves what
   `VERIFY=1` wrote in its checkout ([the guide](../guides/nightly-duck.md)).
-- **Where it stands** (see the registrations): STATES_LINE
+- **Where it stands** (see the registrations): `make test-core-path VERIFY=1` passed
+  on 2026-12-18 at commit `a384ae76` for `nxt-shooterbot` and `ev3-base` on MuJoCo: those two
+  `mujoco` environments are **verified**. Every other environment is **draft**: all four `real`
+  ones (the operator's, rule 6), `ev3-track3r` (real only, no speed measured), and the duck's
+  `pollen` (the operator's duck simulator was up, so it was not run, by the operator's order).
+  Nothing is retired. The profile checksum is of the values only, so notes and
+  provenance edits do not make these stale
 
 **Not built or not covered:** `real` verified from a goal's Observatory key (point 4 is the
 operator's, with a go; no code writes it); the nightly cannot re-verify `real`, so a `real` that

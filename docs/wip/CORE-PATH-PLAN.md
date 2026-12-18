@@ -1217,3 +1217,17 @@ course (it runs, OPEN-ITEMS W6; not repeated here). A real robot. A repeat of an
 two `make ci-fast` runs stopped at their first failing target, so what came after it ran only in
 the third and the final run. `make ci-fast` ran with the working tree's uncommitted docs (not
 mine); no code was uncommitted.
+
+## CAT-5: `VERIFY=1` as built (2026-12-18)
+
+`make test-core-path ROBOT= ENV= VERIFY=1` is this plan's core path made a status
+([RFC-0046](../rfc/RFC-0046-bring-your-own-sensor.md), "CAT-5, decided by the operator"). The five
+stages are `test_core_path.py`'s, named `inputs`, `bring-up`, `placement`, `run`, `down`; the
+test writes their results and the goal run's Observatory key (`--stages-out`) only when all pass,
+and `tests/verify_write.py` turns that into `robots/<robot>/verified-<env>.json` and the
+registration's `verified` block after the robot's whole suite (`sim_nxt.py`, `sim_ev3.py`,
+`sim_duck.py`) passed as well. It is for simulators; `ENV=real` is refused at three places. Run
+under the sim lock on 2026-12-18: `nxt-shooterbot mujoco` and `ev3-base mujoco`, both `EXIT=0`,
+at commit `a384ae76`; the duck on Pollen was not run (the operator's simulator was up).
+**Not covered:** the duck's `pollen` and every `real` stay draft; the verify run does not repeat
+the challenge course or the goal sets; a profile change that does not touch a value is not seen.
