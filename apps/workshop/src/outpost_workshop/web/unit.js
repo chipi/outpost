@@ -145,10 +145,14 @@ async function liveView(card, reader, unit) {
   // only the redraw started last may draw: two in flight (an action's own refresh, the fault poll's) could otherwise land out of order, and the
   // older one's answer would put back a stream the person had just switched off
   let drawSeq = 0;
+  // and none draws while a stream switch is with the reader: its answer is the reader's state from before the switch, so the switch would come back on and
+  // the next change, which reads the switches, would start the stream again (CI run 50311501151); the switch's own redraw comes after the reader's answer
+  let switching = 0;
+  const mayDraw = (seq) => seq === drawSeq && switching === 0;
   async function refresh() {
     const seq = ++drawSeq;
     const [settings, streams, caps, origins, dump] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
-    if (seq === drawSeq) drawControls(settings, streams, caps, origins, dump);
+    if (mayDraw(seq)) drawControls(settings, streams, caps, origins, dump);
   }
 
   function setting(s) {
@@ -202,7 +206,12 @@ async function liveView(card, reader, unit) {
     const wantedNames = (changed, on) => streams.offered.map((o) => o.name).filter((n) => (n === changed ? on : document.getElementById('stream-' + n).checked));
     const start = async (names) => {
       const modes = selectedModes();
-      await (names.length ? rpc('streams.start', { names, modes: Object.fromEntries(Object.entries(modes).filter(([n]) => names.includes(n) && n !== 'detections')) }) : rpc('streams.stop'));
+      switching += 1;
+      try {
+        await (names.length ? rpc('streams.start', { names, modes: Object.fromEntries(Object.entries(modes).filter(([n]) => names.includes(n) && n !== 'detections')) }) : rpc('streams.stop'));
+      } finally {
+        switching -= 1;
+      }
       say(`Streams running: ${names.join(', ') || 'none'}.`);
       await refresh();
     };
@@ -279,7 +288,7 @@ async function liveView(card, reader, unit) {
     say(`Applied ${Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ')}.`);
     const seq = ++drawSeq;
     const [streams, caps, origins, dump] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
-    if (seq === drawSeq) drawControls(r.settings, streams, caps, origins, dump);
+    if (mayDraw(seq)) drawControls(r.settings, streams, caps, origins, dump);
   }
 
   async function drawPresets() {

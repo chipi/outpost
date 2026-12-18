@@ -651,6 +651,35 @@ def origin_checks(page, base):
     page.click("#capabilities summary")
 
 
+def stale_redraw_checks(page, base):
+    """A redraw that lands while a stream switch is still with the reader drew the reader's state from before the switch: the switch came back on, and the
+    next change read it and started the stream again (CI run 50311501151: detections running where only depth should). The switch's request is held here
+    while a setting's own redraw lands."""
+    held = []
+
+    def hold(route):
+        if '"streams.start"' in (route.request.post_data or "") and not held:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/readers/fake/rpc", hold)
+    page.uncheck("#stream-color")
+    noise = page.input_value("[data-setting='fake.noise_mm'] input")
+    page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", noise)
+    page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Applied')", timeout=15000)
+    page.wait_for_timeout(500)  # the setting's redraw is answered at once: only the switch's request is held
+    came_back = page.is_checked("#stream-color")
+    for r in held:
+        r.continue_()
+    page.unroute("**/readers/fake/rpc", hold)
+    page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth.'", timeout=15000)
+    check("Controls: a redraw that lands while a stream switch is with the reader does not put the switch back", len(held) == 1 and not came_back
+          and not page.is_checked("#stream-color") and rpc(base, "streams.list")["active"] == ["depth"], [len(held), came_back, rpc(base, "streams.list")["active"]])
+    page.check("#stream-color")
+    page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth, color.'", timeout=15000)
+
+
 def mode_checks(page, base):
     """R8, R16: each stream's modes are the reader's declaration (`streams.list` `available`), drawn as a select; choosing one restarts the stream in it, and a
     mode picked for a stream that is off is used when it is switched on."""
@@ -1010,6 +1039,7 @@ def desk_checks(browser, base, scratch, recordings_url):
 
         record_checks(page, base, scratch / "recordings", state, recordings_url)
         detection_checks(page, base)
+        stale_redraw_checks(page, base)
         mode_checks(page, base)
         origin_checks(page, base)
         no_inference_checks(browser, scratch)
