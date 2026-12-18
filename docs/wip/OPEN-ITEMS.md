@@ -73,9 +73,16 @@ operator's file, all six failed "which robot?".
   (index and handover links, the decision inventory, ADR-0027's kinds, the missing RFC numbers).
 - A5: RFC-0044 with its review applied, before phase E.
 - D (RFC-0045's test runs): the minimum is built (D5 b212b038: `pass compare`; D6 27aa776b: the
-  LEGO door-gap goal items, live on the NXT and the EV3). Open (MACRO-PLAN's D row): the two
-  reference passes on a quiet machine with the operator's duck down; the MCP server, `--json` and
-  the Observatory's tag filter; the duck and the EV3 on `make test-pass` not run.
+  LEGO door-gap goal items, live on the NXT and the EV3). ~~The two reference passes on a quiet
+  machine~~ Done 2026-12-18 (6309ac75 the per-seed load check; pass ids in MACRO-PLAN's D row and
+  RFC-0044 "Step 0, the reference pass: as built"). Open (MACRO-PLAN's D row): the MCP server,
+  `--json` and the Observatory's tag filter; the duck and the EV3 on `make test-pass` not run.
+  - Open: the reference passes' data lives outside the repo, at `/work/robotics-lab/passes`, not
+    backed up by git; only the ids and the result are in RFC-0044.
+  - Open: `pass compare` exits 0 with seeds set aside when the rest are within band; read its
+    "Seeds set aside for load" section before trusting the exit code.
+  - Open: a course item's seeds share one bring-up and so one load peak; one peak sets aside the
+    whole item (A's `duck-ch1`, ten seeds).
 - E (RFC-0044's values): not started.
 
 **This machine and production:**

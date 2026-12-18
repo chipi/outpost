@@ -253,3 +253,60 @@ paths; each joins step 4, 5 or 6 before step 7.
 
 Cost: the before and after runs take the simulator lock; the duck's take the longest (challenges 1
 to 5 times ten seeds, twice, per step). No GPU, no DGX, no paid API.
+
+### Step 0, the reference pass: as built (2026-12-18)
+
+This records what was run; it decides nothing, and the RFC stays Draft. Step 0 is two passes of
+`datasets/profile-check.json` rev 2 ([RFC-0045](RFC-0045-datasets-arms-and-passes.md)) on main
+`6309ac75`, the arm checkout `/work/robotics-lab/ref-pass`, one after the other on a quiet machine,
+each seed judged only if the 1-minute load stayed under 8 (RFC-0045 Amendment 1, "Reference
+passes, as built"):
+
+- A: `20261217-223004-rfc-0044-reference-1-main-6309ac75-2026-12-17` (22:30 to 23:34).
+- B: `20261217-233413-rfc-0044-reference-2-main-6309ac75-2026-12-17` (23:34 to 00:35).
+- A's `duck-ch1` was set aside for load (peak 14.22), so no seed had a verdict. It was rerun as
+  `20261218-074742-rfc-0044-reference-1-duck-ch1-again-main-6309ac75-2026-12-18` (peak 6.17) and
+  compared with B.
+- Where: `/work/robotics-lab/passes/` (`compare-reference.md`, `compare-duck-ch1.md`, the data in
+  `data/`, each run tagged `pass:<pass id>/<item>/<seed>`). It is outside the repo and not backed
+  up by git (OPEN-ITEMS).
+- Not counted: two earlier attempts on 2026-12-17 (on `d0d154a1`; pass B there ran at load up to
+  27, with only a check at the start of the pass) and one stopped by the coordinator after 15
+  minutes.
+
+Result: all 17 items are within their bands. "Passed" is out of the item's seeds (duck 10, the
+LEGO robots 6); for `duck-ch1`, A is the rerun.
+
+| Item | Band | Passed A | Passed B | Within band |
+| --- | ---: | ---: | ---: | --- |
+| duck-ch1 | 2 | 10 (rerun) | 10 | yes |
+| duck-ch2 | 2 | 10 | 10 | yes |
+| duck-ch3 | 2 | 10 | 10 | yes |
+| duck-ch4 | 2 | 10 | 10 | yes |
+| duck-ch5 | 2 | 10 | 8 | yes |
+| ev3-ch1 | 1 | 6 | 6 | yes |
+| ev3-ch2 | 1 | 6 | 6 | yes |
+| ev3-ch3 | 1 | 6 | 6 | yes |
+| ev3-ch4 | 1 | 6 | 6 | yes |
+| ev3-ch5 | 1 | 6 | 6 | yes |
+| ev3-gap | 1 | 6 | 6 | yes |
+| nxt-ch1 | 1 | 6 | 6 | yes |
+| nxt-ch2 | 1 | 5 | 5 | yes |
+| nxt-ch3 | 1 | 6 | 6 | yes |
+| nxt-ch4 | 1 | 6 | 6 | yes |
+| nxt-ch5 | 1 | 5 | 6 | yes |
+| nxt-gap | 1 | 6 | 6 | yes |
+
+Seeds to read, not hide:
+
+- Verdict differs between A and B: `duck-ch5` seeds 7 and 10 (pass in A, fail in B; the largest
+  error in B is 1.319 m) and `nxt-ch5` seed 2 (fail in A, pass in B).
+- `nxt-ch2` seed 4 fails in both passes (largest error about 1.8 m), so it is in the "before".
+- Set aside for load: A's ten `duck-ch1` seeds (peak 14.22); their verdicts under load (nine
+  pass, seed 4 fail) are kept for reading and are not compared.
+- Thin passes: `nxt-ch4` seeds 4 and 5 (errors 0.127 to 0.225 m).
+- `compare-duck-ch1.md` exits 1 only because the other 16 items are absent from the rerun.
+
+These passes (A with the `duck-ch1` rerun, and B) are the "before" for steps 1 to 7: each step's
+"after" pass uses the same dataset rev, and its comparison is read against the seeds above, not
+against exact equality. What the steps change is still decided, not built.

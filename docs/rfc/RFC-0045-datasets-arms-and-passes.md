@@ -446,8 +446,30 @@ moved from the Mission Control tests to `runfile.scratch`); `pass run`; `pass co
 - Not run: the duck's items on Pollen's simulator (the operator's duck was up; nothing of Pollen
   was started), so `pass run` for a duck item, `outpost-host check` as the pass records it, and
   `make test-pass ROBOT=duck` are tested only on fixtures. The EV3 was not run either.
-- What remains of phase D's minimum: the LEGO door-gap goal items, and the two reference passes
-  on a quiet machine.
+- What remained of phase D's minimum: the LEGO door-gap goal items (Amendment 2), and the two
+  reference passes on a quiet machine (done 2026-12-18, below).
+
+**Reference passes, as built (2026-12-18, `6309ac75`):** decision 4's load rule was first a check
+at the start of a pass. The 2026-12-17 attempt showed that was not enough: its pass B passed that
+check and then ran at a load up to 27. `pass run` now checks the load per seed
+(`libs/runner/src/outpost_runner/pass_load.py`):
+
+- Before each seed it waits up to `--load-wait-s` (600) for the 1-minute load to fall under the
+  limit, else the seed is `no_verdict` with reason `load`.
+- It samples `/proc/loadavg` every second while the seed runs and records `load_peak` per seed and
+  per item. A seed whose peak reached the limit (8) is `no_verdict` `load`; the verdict it had is
+  kept as `verdict_under_load`, for reading.
+- `pass compare` shows each item's load peak, names the seeds set aside, and checks the band over
+  the seeds both passes have a verdict for.
+- The grouping is coarse: a course item's seeds share one bring-up, so one peak sets aside the
+  whole item (a goal item's repeats are each their own seed). A's `duck-ch1` was set aside this
+  way, all ten seeds, and rerun alone.
+- `pass compare` exits 0 when the seeds it could compare are within band, even with seeds set
+  aside; the set-aside section has to be read.
+
+The reference passes are done: two passes and the `duck-ch1` rerun, all 17 items within band. The
+ids, the result and the seeds that differ are in
+[RFC-0044](RFC-0044-simulator-and-real-values.md) "Step 0, the reference pass: as built".
 
 ## Amendment 2 (2026-12-16): the LEGO goal items
 
