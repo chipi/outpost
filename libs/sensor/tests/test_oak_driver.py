@@ -46,12 +46,12 @@ def make_device(dai, ir=(), cameras=None):
     if hasattr(package, "oak_device"):
         delattr(package, "oak_device")
     info = mock.MagicMock()
-    info.getDeviceId.return_value = "1944301011F7077E00"
+    info.getDeviceId.return_value = "0000000000000000AA"
     info.name = "0.1.4"
     d = oak_device.OakDevice(info)
     d._mod = oak_device
     d._device = mock.MagicMock()
-    d._device.getDeviceId.return_value = "1944301011F7077E00"
+    d._device.getDeviceId.return_value = "0000000000000000AA"
     d._device.getOSVersion.return_value = ""
     d._device.getUsbSpeed.return_value.name = "SUPER"
     d._device.getConnectedIMU.return_value = "NONE"
@@ -62,7 +62,7 @@ def make_device(dai, ir=(), cameras=None):
     d._calibration.getEepromData.return_value.productName = "OAK-D-LITE-AF"
     d._calibration.getEepromData.return_value.boardName = "DM9095"
     d._calibration.getEepromData.return_value.boardRev = "R3M2E5"
-    d._calibration.getBaselineDistance.return_value = 7.473
+    d._calibration.getBaselineDistance.return_value = 7.556
     d._calibration.getCameraIntrinsics.return_value = [[500.0, 0, 320.0], [0, 501.0, 200.0], [0, 0, 1]]
     return d
 
@@ -305,7 +305,7 @@ class TestDeclaredFromTheDevice(unittest.TestCase):
         from outpost_sensor.drivers import oak_models
 
         caps = self.caps()
-        self.assertEqual((caps["identity.model"], caps["link.kind"], caps["depth.baseline_m"], caps["imu.present"]), ("OAK-D-LITE-AF", "usb3", 0.07473, False))
+        self.assertEqual((caps["identity.model"], caps["link.kind"], caps["depth.baseline_m"], caps["imu.present"]), ("OAK-D-LITE-AF", "usb3", 0.07556, False))
         self.assertNotIn("imu.part", caps)
         self.assertEqual((caps["model.sha256"], caps["model.name"], caps["compute.inference"]), (oak_models.DEFAULT.sha256, oak_models.DEFAULT.zoo_identifier, True))
         self.assertNotIn("model.classes", caps)  # read from the archive only once it is loaded and hashed

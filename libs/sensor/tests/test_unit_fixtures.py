@@ -1,5 +1,5 @@
 """The Workshop's sample units file keeps, for the OAK, the hash the reader computes of the calibration it reads: `canonical_hash` of the
-device's `eepromToJson()` dict, which is what the operator's saved file holds. The file is committed here as a fixture, byte for byte (sha256 792a0bb6...647d),
+device's `eepromToJson()` dict, which is what the saved file holds. The file is committed here as a fixture, byte for byte (a made-up file of the OAK-D-Lite calibration's shape),
 so CI checks the hash too."""
 import json
 import unittest

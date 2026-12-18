@@ -270,8 +270,8 @@ def checks(browser, base):
     ctx, page, problems = open_page(browser, base + "/units/OAK-1")
     page.wait_for_selector("#record")
     t = page.inner_text("main")
-    check("a unit no reader has shows its record, says why no reader has it and draws no viewer", "OAK-1" in t and "1944301011F7077E00" in t
-          and "no reader has a device with serial 1944301011F7077E00" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
+    check("a unit no reader has shows its record, says why no reader has it and draws no viewer", "OAK-1" in t and "0000000000000000AA" in t
+          and "no reader has a device with serial 0000000000000000AA" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
     check("a unit's page has no console error or failed request", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/units/GHOST-1")

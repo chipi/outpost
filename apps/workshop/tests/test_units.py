@@ -23,7 +23,7 @@ class Fixture(unittest.TestCase):
     def test_fixture_validates(self):
         raw = units.load_units(FIXTURE)
         self.assertEqual(set(raw), {"D435F-1", "OAK-1"})
-        self.assertEqual(raw["D435F-1"]["serial"], "243222072953")
+        self.assertEqual(raw["D435F-1"]["serial"], "000000000042")
 
     def test_fixture_units_name_pages_that_exist(self):
         units.load_units(FIXTURE, set(sensorpage.catalog(SENSORS)))

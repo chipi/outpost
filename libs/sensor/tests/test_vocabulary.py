@@ -233,7 +233,7 @@ def _realsense_device():
     rs = mock.MagicMock()
     rs.__version__ = "2.59.2.11152"
     fields = {
-        rs.camera_info.serial_number: "243222072953",
+        rs.camera_info.serial_number: "000000000042",
         rs.camera_info.name: "Intel RealSense D435F",
         rs.camera_info.firmware_version: "5.17.3.10",
         rs.camera_info.product_id: "0B07",

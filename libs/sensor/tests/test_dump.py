@@ -132,7 +132,7 @@ class TestRealDrivers(unittest.TestCase):
         d._pipeline.serializeToJson.return_value = {"nodes": [{"id": 1, "name": "StereoDepth"}], "connections": []}
         dump = d.settings_dump()
         d._pipeline.serializeToJson.assert_called_with(False)
-        self.assertEqual((dump.format, dump.name), ("depthai-pipeline-json", "1944301011F7077E00-pipeline.json"))
+        self.assertEqual((dump.format, dump.name), ("depthai-pipeline-json", "0000000000000000AA-pipeline.json"))
         self.assertEqual(json.loads(dump.data), {"connections": [], "nodes": [{"id": 1, "name": "StereoDepth"}]})
         self.assertEqual(d.settings_dump().sha256, dump.sha256)
 
