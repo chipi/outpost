@@ -29,6 +29,7 @@
   ],
   "facts": {
     "rate_max_dps": {
+      "term": "gyro.range_dps",
       "value": 440,
       "unit": "deg/s",
       "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",

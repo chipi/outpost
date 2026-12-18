@@ -40,6 +40,7 @@
       "official": true
     },
     "fusion_on_device": {
+      "term": "fusion.on_device",
       "value": true,
       "unit": null,
       "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",

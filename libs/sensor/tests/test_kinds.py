@@ -9,6 +9,7 @@ from outpost_sensor import kinds, vocabulary
 
 REPO = Path(__file__).resolve().parents[3]
 COPY = REPO / "apps" / "workshop" / "src" / "outpost_workshop" / "kinds.json"
+VOCABULARY_COPY = COPY.with_name("vocabulary.json")
 
 
 class TestTheTable(unittest.TestCase):
@@ -20,6 +21,10 @@ class TestTheTable(unittest.TestCase):
 
     def test_the_workshops_copy_is_byte_equal(self):
         self.assertEqual(COPY.read_bytes(), kinds.KINDS_FILE.read_bytes(), "run the generator again: the two files must be the same bytes")
+
+    def test_the_workshops_copy_of_the_vocabulary_is_byte_equal(self):
+        # a sensor page's `term` is checked against it (RFC-0046 A5 step 3: Promote compares a fact with the term the device reports)
+        self.assertEqual(VOCABULARY_COPY.read_bytes(), vocabulary.VOCABULARY_FILE.read_bytes(), "copy libs/sensor's vocabulary.json over the Workshop's: the two must be the same bytes")
 
     def test_the_kinds_runfile_has_are_those_marked_and_the_two_it_does_not_are_touch_and_detections(self):
         tree = ast.parse((REPO / "libs/runfile/src/runfile/profile.py").read_text())  # as text: outpost_sensor may not import runfile's profile for this

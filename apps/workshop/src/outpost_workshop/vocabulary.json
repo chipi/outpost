@@ -1,0 +1,787 @@
+{
+  "vocabulary_version": 1,
+  "types": [
+    "bool",
+    "enum",
+    "number",
+    "text",
+    "list"
+  ],
+  "common": [
+    {
+      "name": "identity.maker",
+      "type": "text",
+      "meaning": "The maker's name."
+    },
+    {
+      "name": "identity.model",
+      "type": "text",
+      "meaning": "The model name as the device reports it."
+    },
+    {
+      "name": "identity.serial",
+      "type": "text",
+      "meaning": "The unit's serial number."
+    },
+    {
+      "name": "identity.hardware_revision",
+      "type": "text",
+      "meaning": "The hardware revision or variant id the device reports."
+    },
+    {
+      "name": "identity.usb_vid",
+      "type": "text",
+      "meaning": "The USB vendor id, four hexadecimal digits."
+    },
+    {
+      "name": "identity.usb_pid",
+      "type": "text",
+      "meaning": "The USB product id, four hexadecimal digits."
+    },
+    {
+      "name": "link.kind",
+      "type": "enum",
+      "values": [
+        "usb2",
+        "usb3",
+        "uart",
+        "i2c",
+        "spi",
+        "ethernet",
+        "bluetooth",
+        "gate"
+      ],
+      "meaning": "How the device is connected (gate: through a robot's gate)."
+    },
+    {
+      "name": "link.speed",
+      "type": "text",
+      "meaning": "The link's speed in the maker's own word."
+    },
+    {
+      "name": "link.port_path",
+      "type": "text",
+      "meaning": "Where the device is plugged in, as the system names the port."
+    },
+    {
+      "name": "power.external",
+      "type": "bool",
+      "meaning": "Whether the device takes power from a source other than its data link."
+    },
+    {
+      "name": "firmware.version",
+      "type": "text",
+      "meaning": "The firmware version the device runs."
+    },
+    {
+      "name": "firmware.updatable",
+      "type": "bool",
+      "meaning": "Whether the firmware can be updated on its own, apart from the SDK."
+    },
+    {
+      "name": "time.domain",
+      "type": "enum",
+      "values": [
+        "device",
+        "host",
+        "global"
+      ],
+      "meaning": "Whose clock stamps the data."
+    },
+    {
+      "name": "time.latency_ms",
+      "type": "number",
+      "unit": "ms",
+      "meaning": "The measured latency from capture to the host; measured, never declared from a datasheet."
+    },
+    {
+      "name": "sync.hardware",
+      "type": "bool",
+      "meaning": "Whether the device takes or gives a hardware sync signal."
+    },
+    {
+      "name": "rate.modes_hz",
+      "type": "list",
+      "meaning": "The rates the device offers, in hertz."
+    },
+    {
+      "name": "rate.set",
+      "type": "bool",
+      "meaning": "Whether the rate can be set."
+    },
+    {
+      "name": "calibration.read",
+      "type": "bool",
+      "meaning": "Whether the device's calibration can be read."
+    },
+    {
+      "name": "calibration.write",
+      "type": "bool",
+      "meaning": "Whether a calibration can be written to the device."
+    },
+    {
+      "name": "calibration.slots",
+      "type": "number",
+      "unit": "slots",
+      "meaning": "How many calibrations the device stores."
+    },
+    {
+      "name": "calibration.self",
+      "type": "bool",
+      "meaning": "Whether the device can calibrate itself."
+    },
+    {
+      "name": "calibration.restore_factory",
+      "type": "bool",
+      "meaning": "Whether the factory calibration can be restored."
+    },
+    {
+      "name": "mount.frame",
+      "type": "text",
+      "meaning": "The device's axes stated against REP-103 (x forward, y left, z up)."
+    },
+    {
+      "name": "mount.optical_frame",
+      "type": "text",
+      "meaning": "The optical frame's axes, where the device has one."
+    },
+    {
+      "name": "record.native",
+      "type": "text",
+      "meaning": "The maker's own recording format."
+    }
+  ],
+  "kinds": {
+    "depth_image": [
+      {
+        "name": "depth.method",
+        "type": "enum",
+        "values": [
+          "passive_stereo",
+          "active_stereo",
+          "structured_light",
+          "itof",
+          "dtof"
+        ],
+        "meaning": "How depth is made."
+      },
+      {
+        "name": "depth.baseline_m",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The distance between the two stereo cameras."
+      },
+      {
+        "name": "depth.where",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where depth is computed."
+      },
+      {
+        "name": "emitter.present",
+        "type": "bool",
+        "meaning": "Whether the device adds its own light."
+      },
+      {
+        "name": "emitter.kind",
+        "type": "enum",
+        "values": [
+          "dot_projector",
+          "flood"
+        ],
+        "meaning": "What kind of light the emitter gives."
+      },
+      {
+        "name": "emitter.wavelength_m",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The emitter's wavelength."
+      },
+      {
+        "name": "emitter.on",
+        "type": "bool",
+        "meaning": "Whether the emitter is on."
+      },
+      {
+        "name": "emitter.power",
+        "type": "number",
+        "unit": "fraction",
+        "meaning": "The emitter's power as a fraction of its maximum, 0 to 1."
+      },
+      {
+        "name": "depth.min_z_m",
+        "type": "list",
+        "meaning": "The nearest depth the device reports, in metres, per mode."
+      },
+      {
+        "name": "depth.extended_range",
+        "type": "bool",
+        "meaning": "Whether an extended range mode exists (extended disparity, disparity shift)."
+      },
+      {
+        "name": "depth.subpixel",
+        "type": "bool",
+        "meaning": "Whether subpixel disparity exists."
+      },
+      {
+        "name": "depth.confidence",
+        "type": "bool",
+        "meaning": "Whether the device gives a per-pixel confidence."
+      },
+      {
+        "name": "depth.preset",
+        "type": "text",
+        "meaning": "The depth preset in use, by the maker's name."
+      },
+      {
+        "name": "filters.spatial",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where the spatial filter runs, when the device has one."
+      },
+      {
+        "name": "filters.temporal",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where the temporal filter runs, when the device has one."
+      },
+      {
+        "name": "filters.hole_filling",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where the hole-filling filter runs, when the device has one."
+      },
+      {
+        "name": "filters.decimation",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where the decimation filter runs, when the device has one."
+      },
+      {
+        "name": "streams.color",
+        "type": "bool",
+        "meaning": "Whether the device has a colour stream."
+      },
+      {
+        "name": "streams.infrared",
+        "type": "bool",
+        "meaning": "Whether the device has infrared streams."
+      },
+      {
+        "name": "streams.mono",
+        "type": "bool",
+        "meaning": "Whether the device has monochrome streams."
+      },
+      {
+        "name": "color.focus",
+        "type": "enum",
+        "values": [
+          "fixed",
+          "auto"
+        ],
+        "meaning": "Whether the colour camera's focus is fixed or automatic."
+      },
+      {
+        "name": "color.shutter",
+        "type": "enum",
+        "values": [
+          "global",
+          "rolling"
+        ],
+        "meaning": "The colour camera's shutter."
+      },
+      {
+        "name": "align.depth_to_color",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where depth is aligned to the colour image."
+      },
+      {
+        "name": "exposure.auto",
+        "type": "bool",
+        "meaning": "Whether automatic exposure exists."
+      },
+      {
+        "name": "exposure.roi",
+        "type": "bool",
+        "meaning": "Whether the exposure region of interest can be set."
+      },
+      {
+        "name": "exposure.manual_us",
+        "type": "bool",
+        "meaning": "Whether the exposure time can be set in microseconds."
+      },
+      {
+        "name": "gain",
+        "type": "bool",
+        "meaning": "Whether the gain can be set."
+      },
+      {
+        "name": "hdr",
+        "type": "bool",
+        "meaning": "Whether high dynamic range exists."
+      },
+      {
+        "name": "imu.present",
+        "type": "bool",
+        "meaning": "Whether the device has an IMU."
+      },
+      {
+        "name": "imu.part",
+        "type": "text",
+        "meaning": "The IMU's part name."
+      },
+      {
+        "name": "imu.rate_hz",
+        "type": "number",
+        "unit": "Hz",
+        "meaning": "The IMU's rate."
+      },
+      {
+        "name": "compute.inference",
+        "type": "bool",
+        "meaning": "Whether the device runs neural networks."
+      },
+      {
+        "name": "compute.encode",
+        "type": "list",
+        "meaning": "The encodings the device does itself (H.264, MJPEG)."
+      }
+    ],
+    "image": [
+      {
+        "name": "image.modes",
+        "type": "list",
+        "meaning": "The modes offered: resolution, rate, format."
+      },
+      {
+        "name": "color.focus",
+        "type": "enum",
+        "values": [
+          "fixed",
+          "auto"
+        ],
+        "meaning": "Whether the focus is fixed or automatic."
+      },
+      {
+        "name": "color.shutter",
+        "type": "enum",
+        "values": [
+          "global",
+          "rolling"
+        ],
+        "meaning": "The shutter."
+      },
+      {
+        "name": "exposure.auto",
+        "type": "bool",
+        "meaning": "Whether automatic exposure exists."
+      },
+      {
+        "name": "exposure.roi",
+        "type": "bool",
+        "meaning": "Whether the exposure region of interest can be set."
+      },
+      {
+        "name": "exposure.manual_us",
+        "type": "bool",
+        "meaning": "Whether the exposure time can be set in microseconds."
+      },
+      {
+        "name": "gain",
+        "type": "bool",
+        "meaning": "Whether the gain can be set."
+      },
+      {
+        "name": "white_balance",
+        "type": "bool",
+        "meaning": "Whether the white balance can be set."
+      },
+      {
+        "name": "hdr",
+        "type": "bool",
+        "meaning": "Whether high dynamic range exists."
+      },
+      {
+        "name": "lens.hfov_deg",
+        "type": "number",
+        "unit": "deg",
+        "meaning": "The lens's horizontal field of view."
+      },
+      {
+        "name": "lens.distortion_model",
+        "type": "text",
+        "meaning": "The distortion model the calibration uses."
+      },
+      {
+        "name": "compute.encode",
+        "type": "list",
+        "meaning": "The encodings the device does itself."
+      }
+    ],
+    "scan2d": [
+      {
+        "name": "scan.method",
+        "type": "enum",
+        "values": [
+          "triangulation",
+          "time_of_flight"
+        ],
+        "meaning": "How range is measured."
+      },
+      {
+        "name": "scan.rotation_hz",
+        "type": "number",
+        "unit": "Hz",
+        "meaning": "The rotation rate; a setting names it when it can be set, and it is fixed otherwise."
+      },
+      {
+        "name": "scan.angular_step_deg",
+        "type": "number",
+        "unit": "deg",
+        "meaning": "The angle between two readings."
+      },
+      {
+        "name": "scan.range_min_m",
+        "type": "list",
+        "meaning": "The nearest range, in metres, per mode."
+      },
+      {
+        "name": "scan.range_max_m",
+        "type": "list",
+        "meaning": "The farthest range, in metres, per mode."
+      },
+      {
+        "name": "scan.modes",
+        "type": "list",
+        "meaning": "The maker's named scan modes."
+      },
+      {
+        "name": "motor.on",
+        "type": "bool",
+        "meaning": "Whether the motor is on."
+      },
+      {
+        "name": "motor.speed",
+        "type": "number",
+        "unit": "rpm",
+        "meaning": "The motor's speed."
+      },
+      {
+        "name": "scan.intensity",
+        "type": "bool",
+        "meaning": "Whether each reading carries an intensity."
+      },
+      {
+        "name": "scan.direction",
+        "type": "enum",
+        "values": [
+          "clockwise",
+          "counterclockwise"
+        ],
+        "meaning": "The direction the angles increase."
+      },
+      {
+        "name": "scan.zero_angle",
+        "type": "number",
+        "unit": "deg",
+        "meaning": "Where angle zero points, against the mount frame."
+      }
+    ],
+    "tof8x8": [
+      {
+        "name": "grid.rows",
+        "type": "number",
+        "unit": "rows",
+        "meaning": "The grid's rows."
+      },
+      {
+        "name": "grid.cols",
+        "type": "number",
+        "unit": "cols",
+        "meaning": "The grid's columns."
+      },
+      {
+        "name": "grid.fov_deg",
+        "type": "number",
+        "unit": "deg",
+        "meaning": "The grid's field of view."
+      },
+      {
+        "name": "range.max_m",
+        "type": "list",
+        "meaning": "The farthest range, in metres, per mode."
+      },
+      {
+        "name": "range.modes",
+        "type": "list",
+        "meaning": "The range modes offered (short, long)."
+      },
+      {
+        "name": "integration_time_ms",
+        "type": "number",
+        "unit": "ms",
+        "meaning": "The integration time."
+      },
+      {
+        "name": "sharpener",
+        "type": "bool",
+        "meaning": "Whether a sharpener exists."
+      },
+      {
+        "name": "targets_per_zone",
+        "type": "number",
+        "unit": "targets",
+        "meaning": "How many targets a zone reports."
+      },
+      {
+        "name": "status_codes",
+        "type": "list",
+        "meaning": "The status codes and which of them mean valid."
+      },
+      {
+        "name": "emitter.wavelength_m",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The emitter's wavelength."
+      }
+    ],
+    "range": [
+      {
+        "name": "range.method",
+        "type": "enum",
+        "values": [
+          "ultrasonic",
+          "infrared",
+          "time_of_flight",
+          "laser"
+        ],
+        "meaning": "How range is measured."
+      },
+      {
+        "name": "range.min_m",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The nearest range."
+      },
+      {
+        "name": "range.max_m",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The farthest range."
+      },
+      {
+        "name": "beam.cone_deg",
+        "type": "number",
+        "unit": "deg",
+        "meaning": "The beam's cone."
+      },
+      {
+        "name": "range.resolution_m",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The smallest step in the reading."
+      },
+      {
+        "name": "range.modes",
+        "type": "list",
+        "meaning": "The modes offered (continuous, single shot, listen only)."
+      },
+      {
+        "name": "range.no_target_value",
+        "type": "number",
+        "unit": "m",
+        "meaning": "The value reported when nothing is in range."
+      }
+    ],
+    "imu": [
+      {
+        "name": "imu.axes",
+        "type": "list",
+        "meaning": "The sensors it has: accelerometer, gyro, magnetometer."
+      },
+      {
+        "name": "imu.ranges",
+        "type": "list",
+        "meaning": "The ranges, per axis set."
+      },
+      {
+        "name": "imu.rate_hz",
+        "type": "number",
+        "unit": "Hz",
+        "meaning": "The rate."
+      },
+      {
+        "name": "fusion.on_device",
+        "type": "bool",
+        "meaning": "Whether the chip computes the orientation."
+      },
+      {
+        "name": "fusion.modes",
+        "type": "list",
+        "meaning": "The fusion modes offered."
+      },
+      {
+        "name": "calibration.status",
+        "type": "list",
+        "meaning": "Each sensor's calibration status as the chip reports it."
+      },
+      {
+        "name": "imu.frame",
+        "type": "text",
+        "meaning": "The frame the readings are in."
+      }
+    ],
+    "gyro": [
+      {
+        "name": "gyro.axes",
+        "type": "list",
+        "meaning": "The axes it measures."
+      },
+      {
+        "name": "gyro.range_dps",
+        "type": "number",
+        "unit": "deg/s",
+        "meaning": "The range."
+      },
+      {
+        "name": "gyro.modes",
+        "type": "list",
+        "meaning": "The modes offered (rate, angle)."
+      },
+      {
+        "name": "gyro.reset",
+        "type": "bool",
+        "meaning": "Whether it can be zeroed on demand."
+      },
+      {
+        "name": "gyro.drift_compensation",
+        "type": "bool",
+        "meaning": "Whether the device compensates drift."
+      }
+    ],
+    "colour": [
+      {
+        "name": "colour.modes",
+        "type": "list",
+        "meaning": "The modes offered (colour, reflected light, ambient)."
+      },
+      {
+        "name": "colour.classes",
+        "type": "list",
+        "meaning": "The colour names it reports."
+      },
+      {
+        "name": "colour.raw_rgb",
+        "type": "bool",
+        "meaning": "Whether it gives raw red, green and blue."
+      },
+      {
+        "name": "light.on",
+        "type": "bool",
+        "meaning": "Whether its light can be switched."
+      }
+    ],
+    "touch": [
+      {
+        "name": "touch.modes",
+        "type": "list",
+        "meaning": "The modes offered (pressed, bumped count)."
+      },
+      {
+        "name": "touch.debounce_ms",
+        "type": "number",
+        "unit": "ms",
+        "meaning": "The debounce time."
+      }
+    ],
+    "detections": [
+      {
+        "name": "model.sha256",
+        "type": "text",
+        "meaning": "The checksum of the model that runs (AGENTS.md rule 7)."
+      },
+      {
+        "name": "model.name",
+        "type": "text",
+        "meaning": "The model's name."
+      },
+      {
+        "name": "model.classes",
+        "type": "list",
+        "meaning": "The classes the model reports."
+      },
+      {
+        "name": "model.input_px",
+        "type": "list",
+        "meaning": "The model's input size, width and height in pixels."
+      },
+      {
+        "name": "threshold",
+        "type": "number",
+        "unit": "fraction",
+        "meaning": "The confidence below which a detection is dropped."
+      },
+      {
+        "name": "compute.where",
+        "type": "enum",
+        "values": [
+          "device",
+          "host"
+        ],
+        "meaning": "Where the model runs."
+      },
+      {
+        "name": "depth.per_box",
+        "type": "bool",
+        "meaning": "Whether each box carries a depth."
+      }
+    ],
+    "odometry": [
+      {
+        "name": "odometry.source",
+        "type": "enum",
+        "values": [
+          "wheels",
+          "tracks",
+          "visual"
+        ],
+        "meaning": "What the odometry is computed from."
+      },
+      {
+        "name": "odometry.frame",
+        "type": "text",
+        "meaning": "The frame it is in."
+      },
+      {
+        "name": "odometry.rate_hz",
+        "type": "number",
+        "unit": "Hz",
+        "meaning": "The rate."
+      },
+      {
+        "name": "odometry.covariance",
+        "type": "bool",
+        "meaning": "Whether it gives a covariance."
+      }
+    ]
+  }
+}

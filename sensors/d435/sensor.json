@@ -44,6 +44,7 @@
       "read_at": "2026-12-16", "official": true
     },
     "projector_wavelength_m": {
+      "term": "emitter.wavelength_m",
       "value": 8.5e-7, "unit": "m",
       "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
       "quote": "Laser Wavelength 850nm ± 10 nm nominal @ 20°C",
@@ -57,6 +58,7 @@
       "read_at": "2026-12-16", "official": true
     },
     "imu": {
+      "term": "imu.present",
       "value": false, "unit": null,
       "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
       "quote": "D435i/D435if includes Inertial Measurement Unit (IMU) for 6 Degrees of Freedom (6DoF) data",

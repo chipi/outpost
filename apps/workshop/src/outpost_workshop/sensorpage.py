@@ -18,6 +18,12 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 KIND_TABLE = json.loads(Path(__file__).with_name("kinds.json").read_text())["kinds"]
 SENSOR_KINDS = frozenset(KIND_TABLE)
 
+# The capability vocabulary (RFC-0046 section 3.4a): a copy of libs/sensor/src/outpost_sensor/vocabulary.json, which libs/sensor/tests/test_kinds.py keeps byte-equal.
+# A fact may name the term the device reports it as (`term`), so Promote can compare the two; a term is one of the common block's or of a kind the page provides.
+_VOCABULARY = json.loads(Path(__file__).with_name("vocabulary.json").read_text())
+COMMON_TERMS = {t["name"]: t for t in _VOCABULARY["common"]}
+KIND_TERMS = {kind: {t["name"]: t for t in terms} for kind, terms in _VOCABULARY["kinds"].items()}
+
 REQUIRED = ("sensor_version", "revision", "id", "name", "maker", "status", "provides", "documents", "facts", "pictures", "sim", "settings")
 OPTIONAL = ("driver", "match", "verified")  # RFC-0046 section 3.4: the driver that reads the model and how a plugged-in device is recognised as it; section A4: `verified`
 # RFC-0046 amendment A4: a draft is written from the maker's documents and no unit of it has been run; verified is a unit passed `outpost-sensor check` and a first
@@ -51,7 +57,7 @@ def validate_sensor(raw, where: str = "sensor") -> None:
         _verified(raw["verified"], f"{where}.verified")
     _provides(raw["provides"], f"{where}.provides")
     _documents(raw["documents"], f"{where}.documents")
-    _facts(raw["facts"], f"{where}.facts")
+    _facts(raw["facts"], f"{where}.facts", {p["kind"] for p in raw["provides"]})
     _pictures(raw["pictures"], f"{where}.pictures")
     if not isinstance(raw["sim"], dict):
         raise ValueError(f"{where}.sim must be an object")
@@ -67,13 +73,21 @@ def validate_sensor(raw, where: str = "sensor") -> None:
 
 def _verified(v, where: str) -> None:
     """`at` the date it passed, `by` who ran it, `check` the file in the page's folder holding `outpost-sensor check`'s output with the unit's serial removed
-    (a shared page names no one's unit; `load_sensor` checks the file is there, and what it holds is the reviewer's to read)."""
-    c.obj(v, where, ("at", "by", "check"))
+    (a shared page names no one's unit; `load_sensor` checks the file is there, and what it holds is the reviewer's to read), and `differences` the facts the
+    device reported differently when it was promoted, if any."""
+    c.obj(v, where, ("at", "by", "check"), ("differences",))
     c.date(v["at"], f"{where}.at")
     c.text(v["by"], f"{where}.by")
     c.text(v["check"], f"{where}.check")
     if not CHECK_FILE.match(v["check"]) or v["check"] in (".", ".."):
         raise ValueError(f"{where}.check must be a file name in the page's folder, not {v['check']!r}")
+    if "differences" in v:
+        # the facts whose value the device reported differently when the page was promoted, left as the maker's and shown beside the verified mark (Promote never edits a fact)
+        c.array(v["differences"], f"{where}.differences")
+        for i, d in enumerate(v["differences"]):
+            c.obj(d, f"{where}.differences[{i}]", ("fact", "term", "page", "device"))
+            c.text(d["fact"], f"{where}.differences[{i}].fact")
+            c.text(d["term"], f"{where}.differences[{i}].term")
 
 
 def _match(v, where: str) -> None:
@@ -123,13 +137,40 @@ def _documents(v, where: str) -> None:
         c.flag(d["archive"], f"{w}.archive")
 
 
-def _facts(v, where: str) -> None:
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def term_of(name: str, kinds) -> dict | None:
+    """The vocabulary term of this name for a page that provides these kinds: the common block's, else the first kind's block that has it."""
+    if name in COMMON_TERMS:
+        return COMMON_TERMS[name]
+    return next((KIND_TERMS[k][name] for k in kinds if k in KIND_TERMS and name in KIND_TERMS[k]), None)
+
+
+def _term(f: dict, w: str, kinds) -> None:
+    """`term` names what the device calls this fact, so that a value it reports can be compared with it. The value must be of the term's type, and a number
+    must be in the term's unit: the comparison never converts."""
+    c.text(f["term"], f"{w}.term")
+    t = term_of(f["term"], kinds)
+    if t is None:
+        raise ValueError(f"{w}.term: {f['term']!r} is not a term of the vocabulary's common block or of the kinds this page provides ({sorted(kinds)})")
+    v = f["value"]
+    ok = {"bool": isinstance(v, bool), "number": _is_number(v), "text": isinstance(v, str), "list": isinstance(v, list),
+          "enum": isinstance(v, str) and v in t.get("values", ())}[t["type"]]
+    if not ok:
+        raise ValueError(f"{w}.value {v!r} is not a {t['type']}, the type of the term {t['name']}")
+    if t.get("unit") and f["unit"] != t["unit"]:
+        raise ValueError(f"{w}.unit is {f['unit']!r}, the term {t['name']} is in {t['unit']!r}: the fact is given in the term's unit or has no term")
+
+
+def _facts(v, where: str, kinds=()) -> None:
     """A fact is never without its source: the maker's number, the page it was read on, the words, the date and whether it is official."""
     if not isinstance(v, dict):
         raise ValueError(f"{where} must be an object")
     for name, f in v.items():
         w = f"{where}.{name}"
-        c.obj(f, w, ("value", "unit", "source", "quote", "read_at", "official"), ("locator",))
+        c.obj(f, w, ("value", "unit", "source", "quote", "read_at", "official"), ("locator", "term", "tolerance"))
         if f["value"] is None:
             raise ValueError(f"{w}.value must not be null (a fact the maker does not give is left out)")
         if f["unit"] is not None:
@@ -141,6 +182,13 @@ def _facts(v, where: str) -> None:
             c.text(f["locator"], f"{w}.locator")
         c.date(f["read_at"], f"{w}.read_at")
         c.flag(f["official"], f"{w}.official")
+        if "term" in f:
+            _term(f, w, kinds)
+        if "tolerance" in f:
+            if "term" not in f:
+                raise ValueError(f"{w}.tolerance is how far the device's value may be from this one and still agree: a fact with a tolerance names its term")
+            if not (_is_number(f["tolerance"]) and f["tolerance"] > 0 and _is_number(f["value"])):
+                raise ValueError(f"{w}.tolerance must be a number above 0, in the fact's unit, on a fact whose value is a number, not {f['tolerance']!r}")
 
 
 def _pictures(v, where: str) -> None:

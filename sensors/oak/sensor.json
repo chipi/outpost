@@ -18,6 +18,7 @@
   ],
   "facts": {
     "stereo_baseline_m": {
+      "term": "depth.baseline_m",
       "value": 0.075, "unit": "m",
       "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
       "quote": "This OAK camera has a baseline of 7.5 cm (75 mm) - the distance between the left and the right stereo camera.",
@@ -42,6 +43,7 @@
       "read_at": "2026-12-16", "official": true
     },
     "dot_projector": {
+      "term": "emitter.present",
       "value": false, "unit": null,
       "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
       "quote": "Dot projector No Infrared No",
@@ -66,6 +68,7 @@
       "read_at": "2026-12-16", "official": true
     },
     "imu_part": {
+      "term": "imu.part",
       "value": "BMI270", "unit": null,
       "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
       "quote": "This OAK camera has an integrated BMI270, a 6-axis IMU (Inertial Measurement Unit). Due to cost reduction efforts, all OAK-D-Lite cameras backed on Kickstarter do not have an IMU on board.",
