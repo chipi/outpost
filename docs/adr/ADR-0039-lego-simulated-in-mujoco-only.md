@@ -35,6 +35,9 @@ Since then:
 2. What the two engines shared stays: `WorldParams`, `Box` and `load_scene` in `nxt_lab/world.py`, and
    the check that a start pose is free. `--sim-params` refuses `turn_rad_s`, `turn_slip` and
    `track_geometry`, by name, as removed with the kinematic engine: MuJoCo's geometry decides them.
+   Amended 2026-12-18 ([RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md) step 4d):
+   `--sim-params` is gone; the world's numbers are the robot's profile's
+   (`WorldParams.from_profile`).
 3. `nxt-mujoco-sim` is the NXT's one host kind. Mission Control has one NXT sim robot folder,
    `robots.nxt-registered` (id `nxt-1`), which names no turn rate. Amended 2026-12-11: the simulator
    and a real brick read the same profile value, 1.85 rad/s (the MuJoCo model's full turn); the split

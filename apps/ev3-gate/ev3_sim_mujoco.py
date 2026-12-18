@@ -25,6 +25,7 @@ from pathlib import Path
 
 from outpost_mujoco.mj_world import MjWorld
 from outpost_mujoco.world import WorldParams
+from runfile.profile import load_profile
 
 BATTERY_MV = 7400               # SIMULATED, a fixed value: six AA cells, fresh
 MAX_STEP_S = 0.25
@@ -50,14 +51,16 @@ class MujocoHardware(object):
     simulated = True
     engine = "mujoco"
 
-    def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic):
+    def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic, params=None):
         robot_xml = Path(robot_xml)
         self.clock = clock
         self.lock = threading.RLock()
+        # the world's cone, range and body are the robot's profile's, in the simulator's variant (RFC-0044 step 4d); the profile beside the model when none is given
+        params = params or WorldParams.from_profile(load_profile(robot_xml.parent / "profile.json", "sim"))
         if scene:
-            self.world = MjWorld.from_scene(scene, WorldParams(), tuple(start), robot=robot_xml)
+            self.world = MjWorld.from_scene(scene, params, tuple(start), robot=robot_xml)
         else:
-            self.world = MjWorld([], None, WorldParams(), tuple(start), robot=robot_xml)
+            self.world = MjWorld([], None, params, tuple(start), robot=robot_xml)
         self.has_gyro, self.has_range = True, True
         self.ports = ["B", "C"]
         self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world._jid(side)]) for side in ("left", "right")]

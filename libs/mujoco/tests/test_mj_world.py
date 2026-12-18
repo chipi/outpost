@@ -6,6 +6,7 @@ Needs the meshes `make build-robot ROBOT=lego` builds (not committed): without t
 
 import json
 import math
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ if not (REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl")
     sys.exit(0)
 
 from outpost_mujoco.mj_world import MjWorld
+from outpost_mujoco import world as world_module
 from outpost_mujoco.world import Box, WorldParams, load_scene
 
 
@@ -188,6 +190,88 @@ real = time.perf_counter() - t0
 factor = 10.0 / real
 print(f"INFO real-time factor: {factor:.0f}x (10 s of drive and turn in {real:.2f} s, MuJoCo step {w.model.opt.timestep} s, range read each 20 ms step is not included)")
 check("it runs faster than real time here (more than 5x)", factor > 5, factor)
+
+# ---- the world is the profile's (RFC-0044 step 4d): WorldParams.from_profile, built the way the gate builds it ----------------------------
+import copy
+import tempfile
+
+from runfile.profile import Profile, load_profile
+
+NXT_PROFILE = REPO / "robots" / "nxt-shooterbot" / "profile.json"
+TMP = Path(tempfile.mkdtemp(prefix="mj-from-profile-"))
+
+
+def profile_with(path, **edits):
+    """A copy of a profile file with dotted keys set (the block's provenance is already there: the numbers are the same kind of number), loaded as sim."""
+    raw = json.loads(Path(path).read_text())
+    for dotted, value in edits.items():
+        node = raw
+        *head, last = dotted.split("__")
+        for part in head:
+            node = node[part]
+        node[last] = value
+    out = TMP / f"{len(list(TMP.iterdir()))}.json"
+    out.write_text(json.dumps(raw))
+    return load_profile(out, "sim")
+
+
+def gate_world(profile, boxes=(), start=(0.0, 0.0, 0.0), robot=None):
+    """What a gate does with its profile: WorldParams.from_profile, then the world."""
+    return MjWorld(list(boxes), None, WorldParams.from_profile(profile), start, robot=robot)
+
+
+def fan_deg(world):
+    """The angle between the first and the last ray of the ultrasonic's fan, from the model's own sites."""
+    import mujoco
+    mujoco.mj_forward(world.model, world.data)
+    axes = [np.array(world.data.site_xmat[mujoco.mj_name2id(world.model, mujoco.mjtObj.mjOBJ_SITE, f"us{k}")]).reshape(3, 3)[:, 2] for k in range(world.params.us_rays)]
+    return math.degrees(math.acos(float(np.clip(axes[0] @ axes[-1], -1.0, 1.0))))
+
+
+def wall_at(face_m):
+    return [Box("wall", face_m + 0.05, 0.0, 0.0, 1.0, 0.05, 5.0)]
+
+
+base = load_profile(NXT_PROFILE, "sim")
+p = WorldParams.from_profile(base)
+check("from_profile: the NXT's cone, range, mount, body and speed are the profile's",
+      (p.us_cone_deg, p.us_max_cm, p.us_forward_m, p.us_height_m, p.body_radius_m, p.body_height_m, p.speed_m_s) == (30.0, 255, 0.10, 0.08, 0.10, 0.12, 0.3), p)
+check("and what the profile does not hold stays the world's own: rays, step, tacho ratio, resolution",
+      (p.us_rays, p.step_s, p.tacho_deg_s_per_power, p.us_resolution_cm) == (9, 0.02, 9.0, 1), p)
+check("the default world's fan is 30 degrees", abs(fan_deg(gate_world(base)) - 30.0) < 0.01, fan_deg(gate_world(base)))
+narrow = gate_world(profile_with(NXT_PROFILE, sensors__ultrasonic__fov_deg=25))
+check("a copy of the NXT's profile with sensors.ultrasonic.fov_deg 25: the ray fan spans 25 degrees", abs(fan_deg(narrow) - 25.0) < 0.01, fan_deg(narrow))
+short = gate_world(profile_with(NXT_PROFILE, sensors__ultrasonic__range_m=1.5), wall_at(2.0))
+check("a copy with range_m 1.5: a wall at 2.0 m reads 150, nothing in range, where the profile's own 2.55 m reads it", short.range_cm() == 150
+      and abs(gate_world(base, wall_at(2.0)).range_cm() - 190) <= 1, (short.range_cm(), gate_world(base, wall_at(2.0)).range_cm()))
+mount = gate_world(profile_with(NXT_PROFILE, sensors__ultrasonic__mount=dict(copy.deepcopy(base.get("sensors.ultrasonic.mount")), x_m=0.14)), wall_at(1.0))
+check("a copy with the sensor's mount 0.14 m ahead: a wall 1.0 m from the centre reads 86, not 90", abs(mount.range_cm() - 86) <= 1, mount.range_cm())
+slow = gate_world(profile_with(NXT_PROFILE, locomotion__cruise_mps=0.15), wall_at(50.0))
+run(slow, 100, 100, 2.0)
+check("a copy with cruise_mps 0.15: full power drives half as far (the profile's speed is the track's)", abs(slow.pose()[0] - 0.3) < 0.02, slow.pose())
+near = wall_at(0.25)
+try:
+    gate_world(base, near)
+    ok_default = True
+except ValueError:
+    ok_default = False
+try:
+    gate_world(profile_with(NXT_PROFILE, footprint__radius_m=0.40), near)
+    refused = False
+except ValueError:
+    refused = True
+check("a copy with footprint.radius_m 0.40: a start 0.2 m from a wall's face is refused, where the profile's 0.10 m body starts there", ok_default and refused, (ok_default, refused))
+try:
+    without = copy.deepcopy(base.data)
+    del without["sensors"]["ultrasonic"]
+    WorldParams.from_profile(Profile(without, "sim"))
+    said = ""
+except ValueError as exc:
+    said = str(exc)
+check("a profile with no range sensor is refused, saying so", "range" in said, said)
+check("--sim-params and its parameters file are gone: WorldParams has no from_dict and no REMOVED note",
+      not hasattr(WorldParams, "from_dict") and not hasattr(world_module, "REMOVED"))
+shutil.rmtree(TMP, ignore_errors=True)
 
 print("MJ WORLD", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

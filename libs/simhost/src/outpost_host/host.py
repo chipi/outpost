@@ -27,7 +27,8 @@ simulator's truth (`GET /api/sim/truth` and `/api/sim/geometry`, read-only, on t
 nxt-web's own page and API (`--port`) are on `page_port` when the file names one (nxt-web only), else on a free port. `start` is x, y in metres and yaw in radians (the truth's unit); `project` is the robots/nxt-shooterbot checkout (the nxt-web program's project)
 whose venv runs the simulator (MuJoCo, outpost_mujoco). The optional `program` is the gate program's file (default `.venv/bin/outpost-gate` in `project`,
 or `apps/ev3-gate/ev3_sim.py` beside it); `model` (EV3 only; default robots/ev3-base/robot.xml) is the robot's MuJoCo model, which
-nxt-web has built in; `params` (nxt-web only) is a JSON overriding outpost_mujoco.world.WorldParams, passed as `--sim-params`; `takeover_names`
+nxt-web has built in; the world's numbers (the ultrasonic's cone, range and mount, the body, the NXT's speed) are the robot's profile's, read by the gate program
+(RFC-0044 step 4d): a `params` file is refused, `params: null` is what a host file once wrote and still loads; `takeover_names`
 (both gate programs) is a file of client names (one per line) that may take the control lock from its holder, passed as `--takeover-names` (nxt-web) or `--takeover` per name (the EV3);
 absent or null: nobody may.
 
@@ -126,7 +127,6 @@ class MujocoHost:
     scene: Path             # scene.json for --world
     start: tuple            # x, y, yaw: metres, metres, radians (the unit of the truth's pose)
     model: Path | None = None               # the robot's MuJoCo model (--model), where the gate program takes one: the EV3's; None for nxt-web
-    params: Path | None = None              # JSON overriding outpost_mujoco.world.WorldParams (nxt-web), or None
     takeover_names: Path | None = None      # nxt-web's --takeover-names file, or None: nobody may take the lock
     connector: Connector | None = None      # started in front of the gate on reset; None: the host has no robot or depth socket
     page_port: int | None = None            # nxt-web's own page and API (--port), where a caller wants them; None: a free port nobody here needs
@@ -151,7 +151,6 @@ class MujocoHost:
             d["model"] = str(self.model)
         d["takeover_names"] = None if self.takeover_names is None else str(self.takeover_names)
         if self.gate_program == "nxt-web":
-            d["params"] = None if self.params is None else str(self.params)
             d["page_port"] = self.page_port
         if self.connector is not None:
             c = self.connector
@@ -228,11 +227,14 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if not isinstance(start, list) or len(start) != 3 or not all(
             isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in start):
         raise bad(f"'start' must be [x, y, yaw] in metres and radians, not {start!r}")
-    only = {"nxt-web": ("params", "page_port"), "ev3-gate": ("model",)}      # the keys one gate program takes and the other does not
+    if d.get("params") is not None:
+        raise bad("'params' is gone: the simulated world's numbers (the ultrasonic's cone, range and mount, the body, the speed) are the robot's profile's "
+                  "(sensors, footprint, locomotion), RFC-0044 step 4d")
+    only = {"nxt-web": ("page_port",), "ev3-gate": ("model",)}      # the keys one gate program takes and the other does not
     for k in {k for ks in only.values() for k in ks} - set(only[program_name]):
         if d.get(k) is not None:
             raise bad(f"'{k}' is not a key of gate_program {program_name!r}")
-    for k in ("program", "model", "params", "takeover_names"):
+    for k in ("program", "model", "takeover_names"):
         if d.get(k) is not None and (not isinstance(d[k], str) or not d[k]):
             raise bad(f"'{k}' must be a path or null")
     page_port = d.get("page_port")
@@ -245,7 +247,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
         project / ".venv" / "bin" / "outpost-gate"
     model = None if nxt else _path(d["model"]) if d.get("model") else project.parents[1] / "robots" / "ev3-base" / "robot.xml"
     return MujocoHost(source, d["kind"], robot, _path(d["state"]), program_name, d["gate"], truth_port, project, program, _path(d["scene"]),
-                      tuple(float(v) for v in start), model, _path(d["params"]) if d.get("params") else None,
+                      tuple(float(v) for v in start), model,
                       _path(d["takeover_names"]) if d.get("takeover_names") else None,
                       _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"), page_port)
 

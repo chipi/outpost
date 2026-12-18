@@ -44,7 +44,7 @@ inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {"re
 host_source = tmp / "host-source"
 description = {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "state"),
                "gate_program": "nxt-web", "gate": "127.0.0.1:2", "truth_port": 1, "project": str(tmp), "scene": str(REPO / "scenes" / "apartment" / "scene.json"),
-               "start": [0, 2, 1.5707963], "params": None}
+               "start": [0, 2, 1.5707963]}
 host = outpost_host.parse(description, host_source)
 os.environ[installation.ENV] = str(inst)
 robots.select("nxt-shooterbot")

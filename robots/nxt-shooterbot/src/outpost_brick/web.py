@@ -613,8 +613,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--start", type=float, nargs=3, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0),
                         help="the simulated robot's start pose: metres, metres, degrees counter-clockwise (default 0 0 0)")
     parser.add_argument("--profile", type=Path, help="the robot's profile file (default: the robot's own on this machine, the installation's or its registration's): its "
-                        "localisation.odometry is the wheel geometry of a recording's pose")
-    parser.add_argument("--sim-params", type=Path, help="JSON file overriding the world's parameters (outpost_mujoco.world.WorldParams): speed, the ultrasonic's cone")
+                        "localisation.odometry is the wheel geometry of a recording's pose, and with --env mujoco its sensors, footprint and locomotion are the world's")
     parser.add_argument("--config", type=Path, default=config_mod.CONFIG_PATH, help="port setup file")
     parser.add_argument("--data", type=Path, help="the lab data folder the recordings are written to as Observatory runs (default: $OBSERVATORY_DATA, else observatory/ in this program's data folder)")
     parser.add_argument("--takeover-names", type=Path, help="file of client names (one per line) that may take the control lock from its holder; empty: nobody")
@@ -647,13 +646,35 @@ def profile_odometry(args, parser: argparse.ArgumentParser, variant: str) -> tup
     return found, f"wheel geometry: {path} ({variant}): {found[0]} m sprocket, {found[1]} m track"
 
 
+def world_profile(args, parser: argparse.ArgumentParser) -> Path:
+    """The profile file the simulated world's numbers come from: --profile, else the robot's own on this machine (the installation's or its registration's)."""
+    from runfile import registry
+
+    try:
+        return args.profile or registry.profile_file(args.robot)
+    except (OSError, ValueError, LookupError) as exc:
+        parser.error(f"the simulated world's numbers are the robot's profile's, and this machine has none for {args.robot!r}: {exc}")
+
+
+def world_params(args, parser: argparse.ArgumentParser) -> WorldParams:
+    """The simulated world's numbers: the robot's profile in the simulator's variant (RFC-0044 step 4d). A profile that cannot be read, or does not give the
+    world what it needs, stops the start."""
+    from runfile.profile import load_profile
+
+    path = world_profile(args, parser)
+    try:
+        return WorldParams.from_profile(load_profile(path, "sim"))
+    except (OSError, ValueError) as exc:
+        parser.error(f"the simulated world's numbers are the profile's ({path}): {exc}")
+
+
 def serve(args, parser: argparse.ArgumentParser) -> None:
     """The NXT's gate program: `args` are outpost_gate.args.add_common's and add_arguments'."""
     sim = args.env == "mujoco"
     if sim and (args.fake or not args.world):
         parser.error("--env mujoco takes --world and is not combined with --fake")
-    if (args.world or args.sim_params) and not sim:
-        parser.error("--world and --sim-params only go with --env mujoco")
+    if args.world and not sim:
+        parser.error("--world only goes with --env mujoco")
     if args.truth_listen is not None and not sim:
         parser.error("--truth-port only goes with --env mujoco: a fake or a real brick has no truth")
     # bound first: a port in use stops the start before the brick is touched
@@ -676,10 +697,7 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
             parser.error(f"the truth port cannot listen on {gate_host}:{args.truth_listen}: {exc} (--truth-port)")
     world = None
     if sim:
-        try:
-            params = WorldParams.from_dict(json.loads(args.sim_params.read_text())) if args.sim_params else None
-        except ValueError as exc:
-            parser.error(f"--sim-params {args.sim_params}: {exc}")
+        params = world_params(args, parser)
         x, y, yaw_deg = args.start
         start = (x, y, math.radians(yaw_deg))
         try:

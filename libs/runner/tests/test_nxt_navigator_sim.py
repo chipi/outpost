@@ -147,7 +147,7 @@ def prove(engine: str) -> None:
     def description_for(start: tuple) -> dict:
         return {"host": 1, "kind": kind, "robot": "nxt-shooterbot", "state": str(tmp / "sim-state"),
                 "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT),
-                "scene": str(SCENE_FILE), "start": list(start), "params": None,
+                "scene": str(SCENE_FILE), "start": list(start),
                 "connector": {}}      # the wheel geometry is the profile's
 
     def truth() -> tuple:

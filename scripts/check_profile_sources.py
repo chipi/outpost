@@ -27,7 +27,7 @@ ALIASES = {
     "odom_track_width_m": "localisation.odometry.track_width_m (P3)",
     "sprocket_diameter": "localisation.odometry.sprocket_diameter_m (P3)",
     "track_width": "localisation.odometry.track_width_m (P3)",
-    "sim_params": "the simulated world's parameters (P4)",
+    "sim_params": "the simulated world's parameters (P4; gone in step 4d: the world reads the profile)",
     "local_controller": "plugins.local_controller (P6)",
     "model_rate": "models.local_controller (P6)",
     "depth_impairment": "sensors.*.impairment (P8)",

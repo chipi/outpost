@@ -72,7 +72,7 @@ procs = []
 
 def start_nxt_web() -> subprocess.Popen:
     p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(TRUTH_PORT),
-                          "--bind", f"127.0.0.1:{GATE_PORT}", "--config", str(tmp / "config.json")],
+                          "--bind", f"127.0.0.1:{GATE_PORT}", "--config", str(tmp / "config.json"), "--profile", str(PROFILE)],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     procs.append(p)
     p.stdout.readline()

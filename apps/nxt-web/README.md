@@ -55,9 +55,10 @@ real distance. It needs MuJoCo, an optional extra (`make sync-gate` installs it;
 --extra mujoco` in this folder), and the model's meshes (`make ldraw-fetch build-robot
 ROBOT=lego`); without
 them `--sim` says so and stops. The Pi never needs either. The model turns by its own geometry and
-contact: its effective track width is 0.16 m, measured from the model. `--sim-params` takes a JSON
-file that overrides WorldParams (the speed, the sensor's cone and rays); `turn_rad_s`, `turn_slip`
-and `track_geometry` of the removed 2D kinematic world are refused by name. Every number of the
+contact: its effective track width is 0.16 m, measured from the model. The world's cone, range,
+sensor mount, body and speed are the robot's profile's (`--profile`, else the robot's own on this
+machine; RFC-0044 step 4d): there is no `--sim-params`, and the removed 2D kinematic world's
+`turn_rad_s`, `turn_slip` and `track_geometry` have no place in a profile. Every number of the
 model is an assumption until measured (RFC-0037, level 2). Colour is not simulated.
 
 Under Mission Control, simhost's host kind `mujoco` starts `outpost-gate --env mujoco`

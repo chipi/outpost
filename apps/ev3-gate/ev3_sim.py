@@ -76,6 +76,8 @@ def truth_server(hardware, host, port):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="The EV3's gate program on a MuJoCo brick, and the world's truth on a port of its own")
     ap.add_argument("--model", required=True, metavar="ROBOT_XML", help="the robot's MuJoCo model, e.g. robots/ev3-base/robot.xml")
+    ap.add_argument("--profile", metavar="PROFILE_JSON", help="the robot's profile: its range sensor, footprint and locomotion are the world's numbers "
+                    "(default: profile.json beside the model)")
     ap.add_argument("--world", metavar="SCENE_JSON", help="the scene's boxes and bounds (default: a bare floor)")
     ap.add_argument("--start", nargs=3, type=float, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0), help="the start pose, metres and degrees")
     ap.add_argument("--host", default="127.0.0.1", help="the address both ports listen on (no authentication)")
@@ -86,7 +88,11 @@ def main(argv=None):
     gate = load_gate()
     import ev3_sim_mujoco       # nxt-web's venv: MuJoCo and outpost_mujoco
 
-    hardware = ev3_sim_mujoco.MujocoHardware(args.model, args.world, (args.start[0], args.start[1], math.radians(args.start[2])))
+    try:
+        params = None if not args.profile else ev3_sim_mujoco.WorldParams.from_profile(ev3_sim_mujoco.load_profile(args.profile, "sim"))
+    except (OSError, ValueError) as exc:
+        ap.error("--profile {}: {}".format(args.profile, exc))
+    hardware = ev3_sim_mujoco.MujocoHardware(args.model, args.world, (args.start[0], args.start[1], math.radians(args.start[2])), params=params)
     server = truth_server(hardware, args.host, args.truth_port)
     threading.Thread(target=server.serve_forever, name="truth", daemon=True).start()
     sys.stdout.write("ev3-sim truth on {}:{}\n".format(args.host, server.server_address[1]))

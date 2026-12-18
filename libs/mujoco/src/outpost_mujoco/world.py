@@ -2,18 +2,19 @@
 the check that a start pose is free. The physics is MuJoCo's (outpost_mujoco.mj_world); the 2D kinematic world that stood here was removed with
 ADR-0039, and with it the turn rate, the turn slip and the track geometry it took from WorldParams.
 
+A gate builds its WorldParams with `WorldParams.from_profile` (RFC-0044 step 4d): the ultrasonic's cone, range and mount, the body and the NXT's
+speed are the robot's profile's, merged for the simulator; nothing else names them. The defaults below are for a world built with no robot at all
+(a test's wall); `us_rays`, `step_s`, `tacho_deg_s_per_power` and `us_resolution_cm` are the world's own and are in no profile.
+
 Every number in WorldParams is an assumption until D1 measures it on the brick (NXT-MVP1.md); none is a measurement."""
 
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from runfile import scenefile
-
-# what a --sim-params file or a WorldParams once had, for the 2D world's turn: refused by name, not as "unknown"
-REMOVED = ("turn_rad_s", "turn_slip", "track_geometry")
 
 
 @dataclass
@@ -46,15 +47,23 @@ class WorldParams:
             raise ValueError("us_rays must be at least 1")
 
     @classmethod
-    def from_dict(cls, data: dict) -> "WorldParams":
-        gone = sorted(set(data) & set(REMOVED))
-        if gone:
-            raise ValueError(f"world parameter(s) {gone} were removed with the kinematic engine (ADR-0039): MuJoCo's geometry and contact "
-                             "decide how the robot turns and what its tachos read, so they are not parameters")
-        unknown = set(data) - {f.name for f in fields(cls)}
-        if unknown:
-            raise ValueError(f"unknown world parameter(s): {sorted(unknown)}")
-        params = cls(**data)
+    def from_profile(cls, profile) -> "WorldParams":
+        """The world's numbers from a robot's profile (a `runfile.profile.Profile`, merged for the simulator): the range sensor's `fov_deg`, `range_m`
+        and `mount` (`x_m`, and `z_m` when it has one: a model with a site of its own, the EV3's, places the sensor itself), the footprint's `radius_m` and
+        `height_m`, and `locomotion.cruise_mps` (the NXT's track speed; a wheeled base's is its model's, which a test holds equal to the profile's).
+        ValueError, saying which, for a profile that has none of them."""
+        ranges = {name: s for name, s in (profile.get("sensors") or {}).items() if isinstance(s, dict) and s.get("kind") == "range"}
+        if len(ranges) != 1:
+            raise ValueError(f"the profile has {len(ranges)} range sensors ({sorted(ranges)}): the world's ultrasonic is the one, in `sensors`")
+        (name, sensor), = ranges.items()
+        wanted = {"us_cone_deg": sensor.get("fov_deg"), "us_max_cm": None if sensor.get("range_m") is None else round(sensor["range_m"] * 100),
+                  "us_forward_m": (sensor.get("mount") or {}).get("x_m"), "body_radius_m": profile.get("footprint.radius_m"),
+                  "body_height_m": profile.get("footprint.height_m"), "speed_m_s": profile.get("locomotion.cruise_mps")}
+        missing = [key for key, value in wanted.items() if value is None]
+        if missing:
+            raise ValueError(f"the profile's sensors.{name}, footprint and locomotion do not give the world {missing}")
+        height = (sensor.get("mount") or {}).get("z_m")
+        params = cls(**wanted, **({} if height is None else {"us_height_m": height}))
         params.validate()
         return params
 

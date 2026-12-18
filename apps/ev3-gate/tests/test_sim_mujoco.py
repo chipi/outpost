@@ -37,9 +37,10 @@ import ev3_sim_mujoco  # noqa: E402
 
 
 class SimBrick:
-    def __init__(self):
+    def __init__(self, profile=None):
         self.proc = subprocess.Popen([sys.executable, SIM_PROGRAM, "--model", str(XML), "--world", str(SCENE), "--start",
-                                      str(START[0]), str(START[1]), str(math.degrees(START[2])), "--port", "0", "--truth-port", "0"],
+                                      str(START[0]), str(START[1]), str(math.degrees(START[2])), "--port", "0", "--truth-port", "0",
+                                      *(["--profile", str(profile)] if profile else [])],
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         lines = [self.proc.stdout.readline(), self.proc.stdout.readline()]       # the truth's line, then the gate's
         ports = {}
@@ -279,4 +280,25 @@ for i in range(100):
 stop_m = bare.sim_truth()["pose"][0] - x_brake
 check("a brake from full power stops it level (nose-down under 5 degrees at any time, level at rest) in 0.04 to 0.2 m: {:.1f} deg, {:.3f} m".format(worst, stop_m),
       worst < 5.0 and pitch_deg(bare.world) < 0.5 and 0.04 < stop_m < 0.2 and bare.read()["positions"][0] > 0, (worst, pitch_deg(bare.world), stop_m))
+# --- the world is the profile's (RFC-0044 step 4d): the gate started on a copy of the EV3 base's profile whose sensors.range.range_m is 0.5 reads nothing beyond 50 cm ---
+import json as _json
+import shutil
+import tempfile
+
+scratch = Path(tempfile.mkdtemp(prefix="ev3-sim-profile-"))
+try:
+    raw = _json.loads((REPO / "robots" / "ev3-base" / "profile.json").read_text())
+    raw["sensors"]["range"]["range_m"] = 0.5
+    (scratch / "profile.json").write_text(_json.dumps(raw))
+    seen = []
+    for profile in (None, scratch / "profile.json"):
+        probe = SimBrick(profile)
+        try:
+            seen.append(Wire(probe.port, "sim-profile").call("robot.state")["range_m"])
+        finally:
+            probe.stop()
+    check("the gate on the profile sees the north wall 85 cm away; on a copy with range_m 0.5 it reads nothing beyond 50 cm",
+          seen[0] is not None and abs(seen[0] - 0.85) < 0.03 and (seen[1] is None or seen[1] <= 0.5), seen)
+finally:
+    shutil.rmtree(scratch, ignore_errors=True)
 finish("test_sim_mujoco")

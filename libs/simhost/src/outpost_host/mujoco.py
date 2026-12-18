@@ -181,9 +181,11 @@ def _command(host: MujocoHost, scene) -> list:
     x, y, yaw = host.start
     start = ["--start", str(x), str(y), str(math.degrees(yaw))]
     common = [str(host.program), "--robot", host.robot, "--env", "mujoco", "--bind", host.gate, "--world", str(scene or host.scene), "--truth-port", str(host.truth_port), *start]
+    if host.connector is not None:          # the world's numbers and the connector's speeds are one file: the connector's (RFC-0044 step 4d)
+        common += ["--profile", str(host.connector.profile)]
     if host.gate_program == "nxt-web":
         ghost = host.gate.rpartition(":")[0]
-        return common + (["--page", f"{ghost}:{host.page_port}"] if host.page_port else []) + (["--sim-params", str(host.params)] if host.params else []) + \
+        return common + (["--page", f"{ghost}:{host.page_port}"] if host.page_port else []) + \
             (["--takeover-names", str(host.takeover_names)] if host.takeover_names else [])
     return common + ["--model", str(host.model)] + [a for n in _takeover_names(host) for a in ("--takeover", n)]
 

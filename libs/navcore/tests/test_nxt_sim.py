@@ -94,7 +94,7 @@ prof = profile("nxt")
 stream = rpc = plugins = None
 try:
     start([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(TRUTH_PORT), "--bind", f"127.0.0.1:{GATE_PORT}",
-           "--config", str(tmp / "config.json")], env=env)
+           "--config", str(tmp / "config.json"), "--profile", str(ROBOTS["nxt"])], env=env)
     ROBOT, DEPTH = tmp / "robot.sock", tmp / "depth.sock"
     start([OUTPOST_CONNECT, "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(ROBOT), "--depth-socket", str(DEPTH),
            "--profile", str(ROBOTS["nxt"])])

@@ -259,5 +259,26 @@ else:
               (Path(tmp) / "robot.xml").read_text() == XML.read_text())
         check("and robot.urdf too", (Path(tmp) / "robot.urdf").read_text() == (BASE / "robot.urdf").read_text())
 
+# ---- the profile's numbers and the model's (RFC-0044 step 4d, decision 13): the EV3's speed and sensor mount are robot.xml's, a test holds them equal -----
+import json as _json
+
+from runfile.profile import load_profile
+
+PROFILE = load_profile(REPO / "robots" / "ev3-base" / "profile.json", "sim")
+model_speed = float(ET.parse(XML).getroot().find(".//numeric[@name='no_load_rad_s']").get("data")) * float(
+    ET.parse(XML).getroot().find(".//numeric[@name='wheel_radius_m']").get("data"))
+check("robot.xml's top speed (no-load rad/s times the wheel's radius) is the profile's cruise_mps, within 1 %",
+      abs(model_speed - PROFILE.get("locomotion.cruise_mps")) < 0.01 * model_speed, (model_speed, PROFILE.get("locomotion.cruise_mps")))
+site = next(s for s in ET.parse(XML).getroot().iter("site") if s.get("name") == "ultrasonic")
+mount = [float(v) for v in site.get("pos").split()]
+sensor = PROFILE.get("sensors.range")
+check("robot.xml's ultrasonic site is the profile's sensors.range mount, x and y",
+      abs(mount[0] - sensor["mount"]["x_m"]) < 1e-9 and abs(mount[1] - sensor["mount"]["y_m"]) < 1e-9, (mount, sensor["mount"]))
+p = WorldParams.from_profile(PROFILE)
+check("from_profile on the EV3 base: its cone, range and body are the profile's (the mount and the speed are the model's, above)",
+      (p.us_cone_deg, p.us_max_cm, p.body_radius_m, p.body_height_m) == (30.0, 255, 0.11, 0.115), p)
+w = MjWorld([Box("wall", 1.05, 0.0, 0.0, 1.0, 0.05, 5.0)], None, p, (0.0, 0.0, 0.0), robot=XML)
+check("a world built with it reads the wall from the model's site: 1.0 m less the 8.6 cm mount, within 1 cm", abs(w.range_cm() - (100 - 8.609)) <= 1, w.range_cm())
+
 print("MJ EV3 BASE", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

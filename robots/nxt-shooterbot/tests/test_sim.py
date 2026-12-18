@@ -41,16 +41,10 @@ profile_cone = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").
 check("the NXT's profile declares the cone this world reads across: range1d@1 asks the map about that cone (acceptance gap N7), so the two are one number",
       profile_cone == WorldParams().us_cone_deg, (profile_cone, WorldParams().us_cone_deg))
 try:
-    WorldParams.from_dict({"speed_m_s": 0.3, "warp": 9})
-    check("an unknown parameter is refused", False)
-except ValueError as exc:
-    check("an unknown parameter is refused", "warp" in str(exc), exc)
-try:
     WorldParams(us_cone_deg=200.0).validate()
     check("a cone of 200 degrees is refused", False)
 except ValueError:
     check("a cone of 200 degrees is refused", True)
-check("the speed is a parameter, not a constant in the code", WorldParams.from_dict({"speed_m_s": 0.6}).speed_m_s == 0.6)
 
 
 
@@ -82,7 +76,8 @@ check("--truth-port without --sim is refused: a fake has no truth", bad.returnco
 
 (tmp / "config.json").write_text(json.dumps(Config().to_dict()))
 port, truth_port = 9182, 9186
-proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json"),
+                         "--profile", str(NXT_DIR / "profile.json")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     print("server:", proc.stdout.readline().strip())

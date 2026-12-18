@@ -356,11 +356,27 @@ _stub.mkdir(parents=True)
 (_stub / "python").chmod(0o755)
 
 NXT = {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "nxt-state"), "gate_program": "nxt-web", "gate": "127.0.0.1:8124",
-       "truth_port": 8123, "project": str(tmp / "nxt-web"), "scene": str(tmp / "scene.json"), "start": [0.5, -1, 1.5], "params": None}
+       "truth_port": 8123, "project": str(tmp / "nxt-web"), "scene": str(tmp / "scene.json"), "start": [0.5, -1, 1.5]}
 nh = load(write(NXT, "nxt.json"))
 check("an nxt host file loads as a MujocoHost, the kind kept, the nxt-web program found in the project's venv",
       isinstance(nh, outpost_host.MujocoHost) and nh.kind == "mujoco" and nh.gate_program == "nxt-web" and nh.program == tmp / "nxt-web" / ".venv" / "bin" / "outpost-gate"
-      and nh.model is None and nh.start == (0.5, -1.0, 1.5) and nh.scene == tmp / "scene.json" and nh.params is None, nh)
+      and nh.model is None and nh.start == (0.5, -1.0, 1.5) and nh.scene == tmp / "scene.json" and not hasattr(nh, "params"), nh)
+try:
+    outpost_host.parse({**NXT, "params": "/p.json"}, tmp / "np.json")
+    said = ""
+except outpost_host.HostError as exc:
+    said = str(exc)
+check("RFC-0044 step 4d: an nxt host file naming a `params` file is refused, saying the world's numbers are the profile's (sim-params is gone)",
+      "params" in said and "profile" in said and str(tmp / "np.json") in said, said)
+check("a host file that says `params: null` (what a host file once wrote) still loads, and as_json no longer writes the key",
+      outpost_host.parse({**NXT, "params": None}, tmp / "nn.json").gate == NXT["gate"] and "params" not in nh.as_json(), nh.as_json())
+(_stub / "outpost-gate").write_text("")          # _command asks that the program exists; nothing runs it here
+check("the command line has no --sim-params", "--sim-params" not in mujoco._command(nh, None), mujoco._command(nh, None))
+check("a host with no connector block gives the gate no --profile: it reads its own on this machine", "--profile" not in mujoco._command(nh, None))
+nc = outpost_host.parse({**NXT, "connector": {"profile": str(tmp / "p.json")}}, tmp / "nc.json")
+ncmd = mujoco._command(nc, None)
+check("a host with a connector block gives the gate the connector's profile file as --profile: the gate's world and the connector's speeds are one file",
+      ncmd[ncmd.index("--profile") + 1] == str(tmp / "p.json") and ncmd.count("--profile") == 1, ncmd)
 check("its truth port is nxt-web's own, and it names two connections: the truth and the gate socket",
       nh.truth_port == 8123 and nh.connections() == {"truth": "http://127.0.0.1:8123", "gate": "127.0.0.1:8124"}, nh.connections())
 ng = outpost_host.parse({**NXT, "gate": "127.0.0.1:9001"}, tmp / "ng.json")

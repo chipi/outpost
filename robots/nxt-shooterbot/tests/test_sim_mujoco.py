@@ -176,25 +176,54 @@ def http(base, path, body=None):
 GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 tmp = Path(tempfile.mkdtemp())
 env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "obs"))
-for name in ("turn_rad_s", "turn_slip", "track_geometry"):
-    try:
-        WorldParams.from_dict({name: 1.0})
-        said = ""
-    except ValueError as exc:
-        said = str(exc)
-    check(f"WorldParams refuses {name}, naming it as removed with the kinematic engine (ADR-0039)", name in said and "removed" in said and "kinematic" in said, said)
 check("the kinematic world is gone: outpost_mujoco.world has WorldParams, Box, load_scene and no World", not hasattr(world_module, "World") and not hasattr(world_module, "ray_box_distance")
       and not hasattr(WorldParams(), "turn_slip"))
 bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--bind", "127.0.0.1:0", "--engine", "mujoco", "--fake"], capture_output=True, text=True, env=env)
 check("--engine is not an option any more (MuJoCo is the only engine)", bad.returncode == 2 and "unrecognized arguments: --engine" in bad.stderr, bad.stderr[-160:])
-(tmp / "params.json").write_text(json.dumps({"turn_slip": 0.9}))
+(tmp / "params.json").write_text(json.dumps({"speed_m_s": 0.6}))
 try:
-    bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--sim-params", str(tmp / "params.json"), "--page", "127.0.0.1:9184", "--bind", "127.0.0.1:0"],
-                         capture_output=True, text=True, env=env, timeout=30)
-    check("--sim-params naming turn_slip is refused with the reason, before the world is built",
-          bad.returncode == 2 and "turn_slip" in bad.stderr and "removed" in bad.stderr and "kinematic" in bad.stderr, bad.stderr[-200:])
+    bad = subprocess.run([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--sim-params", str(tmp / "params.json"), "--page", "127.0.0.1:9184",
+                          "--bind", "127.0.0.1:0"], capture_output=True, text=True, env=env, timeout=30)
+    check("--sim-params is not an option any more: the world's numbers are the profile's (RFC-0044 step 4d)",
+          bad.returncode == 2 and "unrecognized arguments: --sim-params" in bad.stderr, bad.stderr[-200:])
 except subprocess.TimeoutExpired:
-    check("--sim-params naming turn_slip is refused with the reason, before the world is built", False, "nxt-web started instead of refusing")
+    check("--sim-params is not an option any more: the world's numbers are the profile's (RFC-0044 step 4d)", False, "the gate started instead of refusing")
+
+# the gate builds its world from its profile: a copy whose range_m is 0.5 gives a sensor that reads nothing beyond 50 cm, from the same start and the same wall
+(tmp / "config.json").write_text(json.dumps(Config().to_dict()))
+
+
+def ultrasonic_cm(page, truth_port, profile):
+    """The distance the gate's ultrasonic reads at the start (0, 2) facing the north wall, with the gate started on `profile`."""
+    p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{page}",
+                          "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json"), "--profile", str(profile)],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    try:
+        p.stdout.readline()
+        end = time.monotonic() + 15
+        while time.monotonic() < end:
+            try:
+                samples = http(f"http://127.0.0.1:{page}", "/api/live?since=0")[1]["samples"]
+            except OSError:
+                samples = []                # the page is not up yet
+            if samples and samples[-1]["sensors"]["4"]["value"] is not None:
+                return samples[-1]["sensors"]["4"]["value"]
+            time.sleep(0.2)
+        return None
+    finally:
+        p.terminate()
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+short = json.loads((NXT_DIR / "profile.json").read_text())
+short["sensors"]["ultrasonic"]["range_m"] = 0.5
+(tmp / "short.json").write_text(json.dumps(short))
+own, cut = ultrasonic_cm(9182, 9186, NXT_DIR / "profile.json"), ultrasonic_cm(9183, 9187, tmp / "short.json")
+check("a gate started on the profile reads the north wall 84 cm away; one started on a copy with sensors.ultrasonic.range_m 0.5 reads 50, nothing in range",
+      own is not None and abs(own - 84) <= 2 and cut == 50, (own, cut))
 
 (tmp / "config.json").write_text(json.dumps(Config().to_dict()))
 port, truth_port = 9181, 9185
@@ -205,6 +234,12 @@ proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "
 try:
     print("server:", proc.stdout.readline().strip())
     base = f"http://127.0.0.1:{port}"
+    for _ in range(150):                 # the first line is the truth port's, printed before the page is listening
+        try:
+            http(base, "/api/status")
+            break
+        except OSError:
+            time.sleep(0.1)
     status = http(base, "/api/status")[1]
     check("status: connected, link sim, the engine in the link's detail",
           status["connected"] and status["link"] == "sim" and "mujoco simulator" in status["link_detail"], status["link_detail"])

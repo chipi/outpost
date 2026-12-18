@@ -121,7 +121,7 @@ def prove(engine: str) -> None:
 
     try:
         cmd = [GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2.3", "90", "--page", "127.0.0.1:0", "--truth-port", str(truth_port), "--bind", f"127.0.0.1:{gate}",
-               "--config", str(tmp / "config.json")]
+               "--config", str(tmp / "config.json"), "--profile", str(ROBOTS["nxt"])]
         for c in (cmd, [OUTPOST_CONNECT, "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{gate}", "--bind", str(robot_sock), "--depth-socket", str(depth_sock),
                        "--profile", str(ROBOTS["nxt"])]):
             p = subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
