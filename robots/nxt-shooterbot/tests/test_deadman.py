@@ -1,8 +1,10 @@
 """robotd-lite's protocol and the simulated program's behaviour (no hardware).
 Run: make test-gate, or python robots/nxt-shooterbot/tests/test_deadman.py from the repo."""
 
+import re
 import sys
 import time
+from pathlib import Path
 
 from outpost_brick import deadman
 from outpost_brick.config import Config
@@ -86,6 +88,19 @@ check("exchange writes to mailbox 1", robot._brick.sent == [(0, b"D00071201201")
 check("exchange drops a late answer and returns its own", state and state["seq"] == 7, state)
 robot._brick = StubBrick([])
 check("no answer -> None, not an error", robot._exchange(deadman.query(8)) is None)
+
+# RFC-0044 step 1, equal today (equality only): the profile's deadman is the brick program's own, the simulated one's and robotd.nxc's #define. The
+# robot's own profile file, not the installation's copy: the operator's store is not read here. nxt-web's host watchdog (web.py WATCHDOG_SECONDS 0.6)
+# is the gate's backstop, a different quantity, and is not compared (RFC-0044 decision 18).
+from runfile.profile import load_profile  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[3]
+nxc = (REPO / "apps" / "nxt-web" / "programs" / "robotd.nxc").read_text()
+nxc_deadman = int(re.search(r"^#define\s+DEADMAN_MS\s+(\d+)", nxc, re.M).group(1)) / 1000
+for variant in ("sim", "real"):
+    merged = load_profile(REPO / "robots" / "nxt-shooterbot" / "profile.json", variant).control.deadman_s
+    check(f"the {variant} profile's control.deadman_s equals the simulated brick's DEADMAN_S and robotd.nxc's DEADMAN_MS/1000",
+          merged == deadman.DEADMAN_S == nxc_deadman, (merged, deadman.DEADMAN_S, nxc_deadman))
 
 print("DEADMAN", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

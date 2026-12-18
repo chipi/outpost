@@ -56,7 +56,7 @@ install(variant="sim", placement="workstation", connections={"nxt-gate": GATE})
 sim = RobotConfig(POINTER)
 real_ids = lambda cfg: [s["id"] for s in cfg.capabilities["sensors"]]
 check("the pointer file's robot is the profile's: kind, label, the fire action, control", sim.kind == "nxt-shooterbot" and sim.label == "NXT Shooterbot"
-      and sim.factsheet["protocolFeatures"]["mobileRobotActions"][0]["actionType"] == "fire" and sim.control["deadman_s"] == 0.6, (sim.kind, sim.label))
+      and sim.factsheet["protocolFeatures"]["mobileRobotActions"][0]["actionType"] == "fire" and sim.control["deadman_s"] == 0.5, (sim.kind, sim.label))
 check("must fail: the robot's body for the page: the drive (tracks), the joints the robot measures (its motors), the footprint with its own note, and what uses each sensor",
       sim.body["drive"] == "tracks" and sim.body["joints"] == ["left", "right", "shooter"] and sim.body["footprint"]["radius_m"] == 0.10 and sim.body["footprint"]["measured"].startswith("not measured")
       and sim.body["used_by"] == {"ultrasonic": ["range1d@1"]}, sim.body)

@@ -10,7 +10,7 @@
       {"actionType": "fire", "actionScopes": ["INSTANT"], "blockingTypes": ["HARD"], "pauseAllowed": false, "cancelAllowed": false, "irreversible": true}
     ]}
   },
-  "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []},
+  "control": {"deadman_s": 0.5, "lease_s": 20.0, "takeover": []},
   "footprint": {
     "shape": "circle",
     "radius_m": 0.10,
