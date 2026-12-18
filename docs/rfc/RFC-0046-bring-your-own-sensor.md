@@ -317,7 +317,8 @@ contracts. Both are tracked as C7 and D14 of
 ## Amendment of 2026-12-18: catalogs, drafts and sharing
 
 **Status: Accepted by the operator, 2026-12-18. Built 2026-12-18: CAT-1, CAT-2, CAT-3 (the
-Workshop's side) and CAT-4 (end of A8). Not built: CAT-3's `runfile` installation keys and CAT-5.**
+Workshop's side), CAT-4 and CAT-5's shared rules (end of A8). Not built: CAT-3's `runfile`
+installation keys and CAT-5's registrations, registry, display and verify run.**
 Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
 draft and promote it when the hardware is checked; let a new user start from what we have, or add
 their own; share some robots and sensors with a small community and keep others private.
@@ -403,8 +404,9 @@ Kind maturity (section 3.7) counts verified pages only.
 5. **Another person, a sensor no catalog has:** Discover says "new model"; the Workshop starts a
    draft page in their private catalog from a template; a driver comes too if none fits
    (section 3.3).
-6. **Robots:** the same three statuses for a robot's registration, with the robotics lab: a robot
-   is built from library robots and catalog sensors, or registered new as a draft.
+6. **Robots:** statuses for a robot's registration, with the robotics lab: a robot is built from
+   library robots and catalog sensors, or registered new as a draft. Their shape is CAT-5's,
+   below.
 
 ### A6. Not shared, whatever the catalog
 
@@ -438,7 +440,7 @@ values (a step below).
 | CAT-2 | `status` and `verified` on a sensor page; the sixteen drafts; the Workshop shows the status; kind maturity counts verified pages | `sensors/`, the Workshop |
 | CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop (built 2026-12-18); `runfile`'s installation keys at integration, with the robotics lab (not built) |
 | CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit (built 2026-12-18: `outpost-sensor check --report`, `term` on a fact, the Workshop's compare and promote; see `apps/workshop/CONTRACT.md`, "Promote"; not run on a real device) | the Workshop, the reader |
-| CAT-5 | The statuses for robots | with the robotics lab |
+| CAT-5 | The statuses for robots (decided 2026-12-18, below) | the shared rules: `runfile.catalogstatus` (built); the registrations, the registry, Mission Control and the verify run: the robotics lab (not built) |
 
 **CAT-2, built (2026-12-18):** `status` is required on every page, and `verified` is required on a
 verified page and refused on any other (`sensorpage.validate_sensor`; `load_sensor` also wants the
@@ -460,3 +462,30 @@ in use; the same id in two catalogs is refused with both files named; Discover's
 the private catalog. **Not built:** `runfile`'s installation does not hold `catalog` or `catalogs`
 (they join it at integration, with the robotics lab); publishing and taking a page (A2); robots in
 a catalog. Run on Linux only: macOS and Windows paths are tested with the platform named, not run.
+
+**CAT-5, decided by the operator (2026-12-18), agreed with the robotics lab:**
+
+1. A robot's registration has a top-level `status`, `active` or `retired` (retired is about the
+   robot, not one environment), and each of its environments has `status`, `draft` or `verified`,
+   with `verified` when verified. The registry refuses a registration without them.
+2. `verified` is `{at, by, commit, profile_sha256, check}`: what was verified. When the merged
+   profile for that environment no longer has that checksum, the status reads "verified, profile
+   changed since": still drivable, shown as a warning.
+3. A simulator environment is verified by the core path passing all five stages there
+   (`make test-core-path ROBOT= ENV= VERIFY=1`). The check file beside the registration is a
+   machine-neutral summary written by that run, never by hand: the five stages with their result,
+   the commit, the profile checksum, the date and the Observatory run keys. The full log stays in
+   the data folder (it holds this machine's paths, ports and pids).
+4. `real` is `draft` until the operator drives a goal on the real robot from Mission Control; its
+   `verified` is written from that run's Observatory key, with the operator's go. No agent writes
+   `verified` for a real environment.
+5. A draft is a warning, not a lock: Mission Control shows each environment's status and still
+   drives a draft.
+6. The rules are one module, `runfile.catalogstatus` (standard library only); the Workshop keeps a
+   byte-equal copy for its sensor pages, held equal by a test, since it imports nothing of the
+   repository's. A sim robot re-verified nightly keeps its status current while profile values move.
+
+**Built (2026-12-18):** `runfile.catalogstatus` (the sensor page's rules, a robot's and an
+environment's, the profile checksum and the stale reading) and the Workshop's copy, which its
+sensor pages now use. **Not built:** the registrations' statuses, the registry's checks, Mission
+Control's display, the `VERIFY=1` run and the nightly (the robotics lab's).
