@@ -145,11 +145,11 @@ path: the test runs are missions and courses, never a second way to run.
 shown together in the Observatory. Running the same pass twice gives the same outcomes within the
 seeds' spread.
 
-**Minimum scope (operator, 2026-12-16; RFC-0045 Amendment 1):** what phase E's step 0 needs and
-no more: the dataset file and loader, the tag hook, a private host service per arm, `evaluation run`,
-`evaluation compare`. The gate above is met in two stages: the minimum, then the reference passes on a
-quiet machine, the LEGO door-gap goal items, and the MCP server, `--json` and the Observatory's
-tag filter.
+**Minimum scope (operator, 2026-12-16; RFC-0045 Amendment 1):** what phase E's step 0 needs and no
+ more: the dataset file and loader, the tag hook, a private host service per arm, `evaluation run`,
+ `evaluation compare`. The gate above is met in two stages: the minimum, then the reference passes
+ on a quiet machine, the LEGO door-gap goal items, and the MCP server, `--json` and the
+ Observatory's tag filter.
 
 ### Phase E. RFC-0044: the values
 
