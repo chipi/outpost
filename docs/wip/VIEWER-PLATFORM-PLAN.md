@@ -576,6 +576,55 @@ Medium to high. Orphans and a held USB device are the failure the design exists 
 adoption code has had W5's hardening and the Fable review of phase C. The stop path is the one
 that broke on 2026-12-15 (`_gone`), so it is tested with real processes, not mocks.
 
+**As built, step 3 (2026-12-18, branch `viewer-step3`): TEMPORARY, the fake reader only.** The
+operator decided on 2026-12-18 for option (b): no real camera is on a robot, so the host service
+starts only libs/sensor's **fake** reader, behind a switch in the robot's `registration.json`
+(`"reader": {"device": "fake", "temporary": true}`, optional `"start": ["depth", "color"]`;
+`runfile.registry`, read as `READER`). **The switch is TEMPORARY.** It is a registration switch for
+a stand-in, not a robot value (AGENTS.md rule 1), it is off when omitted, and no robot of the
+repository sets it (a test says so). It is replaced by option (a): a robot gets a reader when its
+profile's `sensors.<id>` names a sensor page with a `driver` (RFC-0043, once accepted and a real
+camera goes on a robot); then the key is removed from `REG_KEYS`, `_flag` in
+`libs/simhost/src/outpost_host/reader.py` reads the profile, and item 8 above is met.
+
+What differs from the list above:
+
+- **One new module, `outpost_host/reader.py`, not the drivers.** The service holds a `reader`
+  beside its `referee` (`Service(..., reader=Reader())`, wired in `outpost-host serve`); `_do_up`
+  starts it after the driver's `up` and before the referee, `_cleanup` stops it before the driver's
+  `down`. It is a program (`libs/sensor/.venv/bin/outpost-sensor serve`, the contract's command),
+  never an import; `check-boundaries` is unchanged. Items 3 (`restore` and `programs` for `Real`),
+  4 (`Real`'s reader) and the `Real` rows of the gate are **not built**: a `real` entry starts no
+  fake reader.
+- **Item 5 is not followed, the operator's rule is.** A reader that does not start fails the `up`
+  at once, with its own stderr line (`exited 1: outpost-sensor: cannot start the reader: ...`), at
+  the 30 s bound with the end of its log; the robot's driver is taken down with it.
+- **The row.** `sensors: {<robot>: {ws, control, recordings, recordings_dir}}` in `/environments`
+  and in `/status`, present only while a reader runs (a robot with no switch has the answers it had,
+  byte for byte; a test compares them). The sensor's name is the robot's. `recordings_dir` is the
+  folder its recordings go to (`<entry>/reader/recordings`, made by the reader at its first
+  recording), for step 2's `add_part`; `ws` is what step 6's row calls `stream`, not a browser
+  address (finding 6 stands).
+- **Adoption** is by the pid file, the address file and a `hello`, and an entry whose reader is no
+  longer that reader is stopped whole (the contract says the service starts the reader again;
+  this does not). `up.json` gains `reader` only when one runs.
+- **Gate, run:** `libs/simhost/tests/test_reader.py` (in `make test-host`) and the switch's cases
+  in `libs/runfile/tests/test_registration.py` (in `LIBS_TESTS`). Rule 5, on the NXT on MuJoCo,
+  with the switch off and on in a scratch registration (depth and colour started), `make
+  sim-core-goals` (a refused free-box goal and a scene-mode goal to `reached`), alternating, five
+  runs each, on a machine with load average 9 to 20 (the operator's three robots up beside it):
+  all ten runs passed every check and reached; the goal run's `length_s` was 10.3 to 13.2 s off
+  (mean 12.0) and 10.4 to 13.0 s on (mean 12.1), truth samples 207 to 266 off and 209 to 264 on, so
+  the difference is inside each arm's spread. The reader used 2.2 to 3.0 CPU seconds in 18 to 20 s
+  of the run (about 11 to 16 % of one core; the reader was printed for the last three "on" runs
+  only); on `down` its process and address file were gone. Not
+  measured: the real-time factor (the goal set does not print it), the duck.
+- **Not built, step 3's remaining items:** the reader's recording handed to the runner
+  (`add_part` has no caller: `remote.py` and `navapi.py` are as they were), a reader on `real`
+  entries and `Real`'s `restore` and `programs`, a reader that fails without failing the robot,
+  the installation's `units` and `recordings` keys (item 9), ADR-0040 amendment 6, and the
+  duck's own comparison (Pollen was not run).
+
 ## 7. Step 4: the navigator's face
 
 Today (built):

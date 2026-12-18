@@ -293,13 +293,17 @@ test-connect: sync-libs sync-gate ## The LEGO connector (RFC-0038 section 3.4) i
 	@echo "test-connect PASS"
 
 .PHONY: test-host
-test-host: sync-libs sync-gate ## The NXT host kinds start the LEGO connector in front of nxt-web (RFC-0038 step 9b), and the EV3's in front of its gate on MuJoCo (step 11): after a reset a live robot socket answers hello and a depth socket streams range.frame, on MuJoCo (the meshes: make ldraw-fetch build-robot ROBOT=lego); down leaves no process and no socket (free loopback ports; no duck, no brick)
+test-host: sync-libs sync-gate ## The NXT host kinds start the LEGO connector in front of nxt-web (RFC-0038 step 9b), and the EV3's in front of its gate on MuJoCo (step 11): after a reset a live robot socket answers hello and a depth socket streams range.frame; the host service starts the temporary fake sensor reader a registration switches on, adopts and stops it (libs/simhost/tests/test_reader.py: libs/sensor's fake device as a program, VIEWER-PLATFORM-PLAN step 3), on MuJoCo (the meshes: make ldraw-fetch build-robot ROBOT=lego); down leaves no process and no socket (free loopback ports; no duck, no brick)
 	@log=$$(mktemp); \
 	  if (cd libs/simhost && uv run --frozen python tests/test_nxt_connector.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_nxt_connector.py"; \
 	  else echo "FAIL libs/simhost/tests/test_nxt_connector.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
 	@log=$$(mktemp); \
 	  if (cd libs/simhost && uv run --frozen python tests/test_ev3_connector.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_ev3_connector.py"; \
 	  else echo "FAIL libs/simhost/tests/test_ev3_connector.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
+	@(cd libs/sensor && uv sync --frozen --quiet) || exit 1
+	@log=$$(mktemp); \
+	  if (cd libs/simhost && uv run --frozen python tests/test_reader.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_reader.py"; \
+	  else echo "FAIL libs/simhost/tests/test_reader.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
 	@echo "test-host PASS"
 
 .PHONY: test-gate-mutants

@@ -16,11 +16,11 @@ Routes, JSON over HTTP:
 
 | Method | Path | Body | Answer |
 | --- | --- | --- | --- |
-| GET | `/environments` | | this machine's entries: `up`, and for an up one `gate`, `truth`, `referee`, `sockets` |
+| GET | `/environments` | | this machine's entries: `up`, and for an up one `gate`, `truth`, `referee`, `sockets`, and `sensors` when a sensor reader runs (below) |
 | POST | `/up` | `{robot, environment, scene?, profile_version?, referee?}` | 202 `{state: starting}`; poll `/status` |
 | POST | `/down` | `{robot, force?}` | 202; 409 `goal_running` unless `force` |
 | POST | `/place` | `{robot, start?, scene?, force?}` | 202 `{state: placing}`; 409 as `/down`; 422 `cannot_place` |
-| GET | `/status` | | `{robots: {R: {state: down/starting/up/placing/failed, reason?, environment?, op?, progress?}}, lock}` |
+| GET | `/status` | | `{robots: {R: {state: down/starting/up/placing/failed, reason?, environment?, op?, progress?, sensors?}}, lock}` |
 
 - **Reach.** Loopback by default. Bound beyond it, the service refuses to start without
   `OUTPOST_HOST_TOKEN`, and `up`, `down` and `place` need `Authorization: Bearer <token>`.
@@ -93,6 +93,26 @@ Routes, JSON over HTTP:
   referee restored, taken down or placed as any other. Anything else it left, a half-started entry
   or an up one with a program gone, is **stopped**; a pid file whose process is not its program is
   never signalled, and its record goes. Both are said in the service's log.
+- **The sensor reader (TEMPORARY).** A robot whose registration says `"reader": {"device": "fake",
+  "temporary": true}` (optionally `"start": ["depth", "color"]`; off when omitted, on for no robot
+  of the repository) has libs/sensor's **fake** reader started beside its gate by `up`
+  (`outpost-sensor serve --device fake --name <robot> --ws-port 0 --control-port 0
+  --recordings-port 0 --state <entry>/reader --address-file <entry>/outpost-sensor.address.json`,
+  its pid and log `outpost-sensor-<robot>.pid` and `.log` in the entry's folder; a program, never an
+  import; no simulator lock). `up` waits up to 30 s for the address file and the control seam
+  (`hello` contract 1, `streams.list`), and fails at once, with the reader's own stderr line, when
+  the process exits first. The row and `/status` then carry `sensors: {<robot>: {ws, control,
+  recordings, recordings_dir}}`; a robot with no switch has no `sensors` and its answers are
+  byte for byte what they were. `down` stops the reader (SIGTERM, SIGKILL after the grace, only if
+  its command line names `outpost-sensor` and this entry's address file) and removes the address
+  file. `up.json` gains `reader` only when one runs: a restarted service adopts the entry only if
+  that reader is still the pid file's process, its address file names that pid and its control seam
+  answers `hello`; otherwise it stops the entry whole. **This switch is temporary** (the operator,
+  2026-12-18, option b): it is a registration switch for a stand-in, not a robot value (AGENTS.md
+  rule 1), and is replaced by option (a), a robot getting a reader when its profile's
+  `sensors.<id>` names a sensor page with a `driver` (RFC-0043). Not built: the reader's recording
+  handed to the runner (`TruthCopy.add_part`), a reader on `real` entries, a reader that fails
+  without failing the robot (plan step 3, item 5).
 
 ## The command line
 

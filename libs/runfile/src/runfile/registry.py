@@ -16,7 +16,12 @@ Paths (the profile, sim, and a command's program when it is a relative path with
 `payload` and `navigator_api` are optional: a robot with no navigator (the NXT) leaves both out and reads as None. `tools` is optional: the robot's own
 programs for the Observatory's verbs, by name (`record`, `rerun`, `replay`, `picture`, `world`), each a command like `payload` that the Observatory runs
 with the verb's arguments (observatory.tools): it never imports them (ADR-0041 decision 4, B2-PLAN shape 4); a robot without one is refused with a reason. `placements` is where
-the robot's software can run (RFC-0025 §3.8: "workstation" now; the Pi module adds more); omitted, it reads as an empty list."""
+the robot's software can run (RFC-0025 §3.8: "workstation" now; the Pi module adds more); omitted, it reads as an empty list.
+
+`reader` is TEMPORARY (VIEWER-PLATFORM-PLAN step 3, the operator's decision of 2026-12-18, option b): `{"device": "fake", "temporary": true[, "start": ["depth", "color"]]}` makes the
+host service start libs/sensor's FAKE reader beside the robot's gate when it brings the robot up. It is a switch for the temporary fake, off when omitted, and no robot of the repository
+sets it; it is not a robot value (AGENTS.md rule 1). It is replaced by option (a): a robot gets a reader when its profile's `sensors.<id>` names a sensor page with a `driver`
+(RFC-0043), and then this key is removed. Read as `READER`: None, or {"device": "fake", "start": [names]}."""
 
 from __future__ import annotations
 
@@ -27,7 +32,7 @@ from pathlib import Path
 
 GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "payload", "navigator_api", "sim", "placements", "tools"}
+REG_KEYS = {"registration", "name", "profile", "payload", "navigator_api", "sim", "placements", "tools", "reader"}
 
 
 class ProfileSourceError(ValueError):
@@ -108,7 +113,22 @@ def load_registration(path: Path, name: str):
     if not (isinstance(placements, list) and all(isinstance(x, str) and x for x in placements)):
         raise bad("'placements' must be a list of non-empty names, like workstation")
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
-                                 SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path)
+                                 SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path, READER=_reader(d.get("reader"), bad))
+
+
+def _reader(v, bad):
+    """The temporary fake reader's switch (see the module's text): None when absent; else {"device": "fake", "start": [...]}. Anything but the fake, or without
+    `"temporary": true` (the flag says what it is), is refused."""
+    if v is None:
+        return None
+    if not (isinstance(v, dict) and set(v) <= {"device", "temporary", "start"}):
+        raise bad("'reader' must be {\"device\": \"fake\", \"temporary\": true} (and optionally \"start\": [stream names]): the temporary fake reader's switch, nothing else")
+    if v.get("device") != "fake" or v.get("temporary") is not True:
+        raise bad(f"'reader' is {v!r}: only the fake reader, and only with \"temporary\": true, is switched on here (a robot's real reader comes from its profile's sensors, RFC-0043)")
+    start = v.get("start", [])
+    if not (isinstance(start, list) and all(isinstance(x, str) and x for x in start)):
+        raise bad("'reader.start' must be a list of stream names, like depth")
+    return {"device": "fake", "start": start}
 
 
 def names(inst=False) -> list:

@@ -1,7 +1,7 @@
 """The host service (ADR-0040 decision 11 and amendment 1, ADR-0041): one per machine, which brings a robot up in one of its environments, places
 it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.1:8050). Standard library only, JSON over HTTP.
 
-    GET  /environments   {"environments": [{robot, environment, up, host, scene?, spawn?,  and, when up: gate, truth, referee?, sockets?, host_json}]}
+    GET  /environments   {"environments": [{robot, environment, up, host, scene?, spawn?,  and, when up: gate, truth, referee?, sockets?, sensors?, host_json}]}
                          this machine's entries of the installation; `host_json` is the simulator host's own description (a caller that needs the host reads it with
                          outpost_host.parse: there is no host file); the addresses are host:port (the gate's and the referee's TCP, the truth's
                          HTTP), a gate's Unix socket a path, as the process listens (loopback: see "Reach")
@@ -9,7 +9,8 @@ it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.
     POST /down           {robot, force?}                                            202; 409 goal_running while the referee has a goal running
     POST /place          {robot, start?, scene?, force?}                            202 {"state": "placing"}; 409 as /down; 422 cannot_place
     POST /truth-token    {robot}                                                    200 {"truth_token"}: once per `up`, to the caller of an `up` with `referee: false` (ADR-0040 amendment 5)
-    GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?}}, "lock": {held, holder}}
+    GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?, "sensors"?}}, "lock": {held, holder}}
+                         `sensors` ({name: {ws, control, recordings, recordings_dir}}) is there only when a sensor reader runs: the registration's TEMPORARY `reader` switch (outpost_host.reader)
 
 `up` and `place` answer at once and work in a thread; `/status` is how a caller waits. `op` is there while a thread works (`down` is one: the state
 stays `up` until it is done). `scene` is the scene's own JSON by content (the service writes the world file under the entry's folder) or the path of
@@ -106,6 +107,7 @@ class Slot:
     progress: dict | None = None        # the step the driver told last (`Job.report`) while `up` or `place` works: {phase, try?, of?, step}
     steps: int = 0                      # how many it has told: `progress.step`, which moves with every report
     truth_claimed: bool = False         # the truth token was given to its one reader (`truth_token`): for the life of this `up`; an adopted entry's is, so a restarted service never gives it out
+    sensors: dict | None = None         # the sensor reader this `up` started (outpost_host.reader, the registration's temporary `reader` switch): {name: {ws, control, recordings, recordings_dir}}
 
 
 def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
@@ -173,10 +175,11 @@ class _Cancelled(Exception):
 
 class Service:
     def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
-                 say=lambda m: print(m, flush=True)):
+                 say=lambda m: print(m, flush=True), reader=None):
         """`drivers`: environment name -> a driver (`starts_simulator` False when it starts none: it takes no simulator lock; `up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
-        `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all."""
-        self.inst, self.drivers, self.referee, self.ask, self.say = installation, drivers, referee, ask, say
+        `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all. `reader`: the sensor reader
+        (outpost_host.reader.Reader: `start(job, running) -> sensors | None`, `stop(job)`, `record(job)`, `adopt(job, record) -> sensors | None`); None: none is ever started."""
+        self.inst, self.drivers, self.referee, self.ask, self.say, self.reader = installation, drivers, referee, ask, say, reader
         self.host, self.port = split_bind(bind)
         self.token = token or None
         if not is_loopback(self.host) and not self.token:
@@ -247,6 +250,8 @@ class Service:
                         row["host_json"] = slot.running.host_json
                     if slot.referee:
                         row["referee"] = slot.referee
+                    if slot.sensors:
+                        row["sensors"] = slot.sensors
                 out.append(row)
         return {"environments": out}
 
@@ -263,6 +268,8 @@ class Service:
                     row["op"] = s.op
                     if s.progress and s.op in ("up", "place"):
                         row["progress"] = dict(s.progress)
+                if s.sensors and s.state != "down":
+                    row["sensors"] = s.sensors
                 robots[name] = row
         return {"robots": robots, "lock": lock.status()}
 
@@ -394,7 +401,8 @@ class Service:
         try:
             job.state.mkdir(parents=True, exist_ok=True)
             (job.state / RECORD).write_text(json.dumps({"environment": slot.environment, "referee": slot.referee, "scene": None if scene is None else str(scene),
-                                                        "profile_version": job.profile_version}))
+                                                        "profile_version": job.profile_version,
+                                                        **({"reader": self.reader.record(job)} if slot.sensors and self.reader is not None else {})}))      # the key only when one runs: no reader, the record is as it was
         except OSError as exc:
             self.say(f"outpost-host: {job.robot}: the record that lets a restarted service adopt it could not be written: {exc}")
 
@@ -406,7 +414,7 @@ class Service:
         with self._mutex:
             slot.state, slot.reason, slot.op = "failed", f"{type(exc).__name__}: {exc}"[:1500], None
             if not keep:
-                slot.running, slot.referee = None, None
+                slot.running, slot.referee, slot.sensors = None, None, None
                 self._forget(slot.job)
         self.say(f"outpost-host: {slot.job.robot} failed: {slot.reason}")
 
@@ -416,6 +424,11 @@ class Service:
                 self.referee.stop(slot.job)
         except Exception as exc:                # a cleanup that fails must not hide the failure that caused it
             self.say(f"outpost-host: stopping {slot.job.robot}'s referee: {exc}")
+        try:
+            if self.reader is not None:     # by its pid file, whether or not the registration switches it on now
+                self.reader.stop(slot.job)
+        except Exception as exc:
+            self.say(f"outpost-host: stopping {slot.job.robot}'s sensor reader: {exc}")
         try:
             driver.down(slot.job, slot.running)
         except Exception as exc:
@@ -446,6 +459,12 @@ class Service:
                     cancelled = slot.cancel
                 if cancelled:
                     raise _Cancelled()
+                sensors = self.reader.start(job, running) if self.reader is not None else None      # beside the gate, before the referee: a reader that fails fails the `up`
+                with self._mutex:
+                    slot.sensors = sensors
+                    cancelled = slot.cancel
+                if cancelled:
+                    raise _Cancelled()
                 address = self.referee.start(job, running) if with_referee else None
                 with self._mutex:
                     cancelled = slot.cancel
@@ -456,6 +475,7 @@ class Service:
             if isinstance(exc, _Cancelled) or slot.cancel:
                 with self._mutex:
                     slot.state, slot.reason, slot.op, slot.running, slot.referee, slot.cancel = "down", None, None, None, None, False
+                    slot.sensors = None
                 self._forget(job)
                 self.say(f"outpost-host: {job.robot} start cancelled")
             else:
@@ -484,6 +504,7 @@ class Service:
         finally:
             with self._mutex:
                 slot.state, slot.reason, slot.op, slot.running, slot.referee = "down", None, None, None, None
+                slot.sensors = None
             self._forget(slot.job)
 
     # -- what an earlier service left ---------------------------------------------------------------------------------------------------------
@@ -527,14 +548,20 @@ class Service:
             if up and up.get("referee"):
                 programs.append((state / "referee.pid", REFEREE_PROGRAM))
             gone = [name for pid_file, name in programs if not self._alive(pid_file, name)]
+            sensors = None
+            if up and up.get("reader"):         # a reader this entry's `up` started: still that reader, or the entry is not adopted (and the reader is stopped with the rest)
+                sensors = self.reader.adopt(job, up["reader"]) if self.reader is not None else None
+                if sensors is None:
+                    gone.append("outpost-sensor")
             with self._mutex:
                 taken = self.slots.get(e.robot)
             if up and running is not None and programs and not gone and not (taken and taken.state != "down"):
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
                 with self._mutex:
-                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True)
+                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors)
                 job.progress = self._reporter(slot)
-                self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service")
+                self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service"
+                         + (" and its sensor reader" if sensors else ""))
                 continue
             slot = Slot("down", None, e.environment, None, job, running)
             self._cleanup_locked(slot, driver, "adopt (cleanup)")
@@ -634,3 +661,4 @@ class Service:
                 self._cleanup_locked(slot, self.drivers[slot.environment], "down")
                 self._forget(slot.job)
                 slot.state, slot.running, slot.referee, slot.op, slot.cancel = "down", None, None, None, False
+                slot.sensors = None
