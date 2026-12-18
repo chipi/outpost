@@ -205,5 +205,8 @@ the strict build) runs before every push.
 
 ## Licence
 
-[MIT](LICENSE). One file is vendored with its own terms: `libs/runfile/src/runfile/schemas/LICENSE-foxglove-schemas.txt`
-(Foxglove's schemas).
+The code is [MIT](LICENSE). The catalog's data (sensor pages, robots' profiles and registrations) is
+CC BY 4.0: see [LICENSE-DATA.md](LICENSE-DATA.md), which also lists the third-party material under
+its own terms: the Microduck's model from Pollen Robotics ([robots/duck/NOTICE.md](robots/duck/NOTICE.md)),
+the LDraw models, Foxglove's schemas (`libs/runfile/src/runfile/schemas/LICENSE-foxglove-schemas.txt`)
+and the vendored browser libraries (`libs/web/vendor/npm/`).

@@ -413,12 +413,21 @@ the installation's. **Found 2026-12-18:** the Workshop's test fixtures
 serials and the OAK's real calibration, in the public repository. They are replaced by made-up
 values (a step below).
 
-### A7. Open, for the operator
+### A7. Licences (decided by the operator, 2026-12-18)
 
-1. **Pollen's licence** for what `robots/duck/` holds from Pollen (meshes, models): whether it
-   allows redistribution under this repository. Not checked.
-2. **A licence for catalog data:** MIT is written for code; a data licence (for example CC-BY 4.0)
-   would say how shared pages and profiles may be reused.
+1. **Pollen's licence.** Pollen's `microduck_rl` (the pinned commit) licenses its code and its
+   MuJoCo descriptions (`.xml`) under Apache 2.0 and its 3D meshes (`.stl`) under CC BY-NC-SA 4.0
+   (its `LICENSE-MODELS.md`, added 2026-10-09). This repository commits no mesh (`from_mjcf.py`
+   generates them on each machine); it commits `robot.urdf`, derived from the Apache 2.0
+   description.
+   [`robots/duck/NOTICE.md`](https://github.com/chipi/robotics-lab/blob/main/robots/duck/NOTICE.md)
+   credits Pollen, names both licences and the changes, and says the generated meshes are CC
+   BY-NC-SA 4.0 (credit, no commercial use, share alike), which also applies if the Observatory
+   ever serves them publicly.
+2. **The catalog's data is CC BY 4.0**
+   ([`LICENSE-DATA.md`](https://github.com/chipi/robotics-lab/blob/main/LICENSE-DATA.md)): sensor
+   pages and robots' `profile.json`, `registration.json` and `robot.json`; the code stays MIT. The makers'
+   quotes in a sensor page stay their authors'; third-party material keeps its own terms.
 
 ### A8. Steps
 
