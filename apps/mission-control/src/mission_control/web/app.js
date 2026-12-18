@@ -455,6 +455,15 @@ function followEnvironment(id) {
   }, 2000);
 }
 // What the host service says it is doing while it brings the environment up or restarts the simulator: "restarting the simulator, try 2 of 6".
+// The registration's status of the chosen environment (RFC-0046, CAT-5): verified, or a warning (draft; verified, profile changed since). A warning is never a lock.
+function envStatus(r) {
+  const s = (r.environment_statuses || {})[r.environment];
+  if (!s) return null;
+  const when = s.verified ? `verified ${s.verified.at}, commit ${s.verified.commit.slice(0, 8)}` : null;
+  const why = s.state === "draft" ? "Not verified: the core path has not passed in this environment; it can still be driven" : s.state === "stale"
+    ? `${when}; the profile's values changed since, so it is not known to still pass; it can still be driven` : s.state === "unknown" ? s.reason : when;
+  return h("span", { class: "env-status" + (s.warning ? " warn" : ""), "data-status": s.state, title: why }, s.warning ? s.text + " (warning)" : s.text);
+}
 const progressText = (p) => p.phase + (p.try ? `, try ${p.try} of ${p.of}` : "");
 function environmentRow(r) {
   if (!r.environments) return null;
@@ -464,6 +473,7 @@ function environmentRow(r) {
     h("label", { class: "inline", for: "env-" + r.id }, "Environment"),
     h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "The environment of " + r.id, value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
       r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, e))),
+    envStatus(r),
     h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
     r.environment_progress ? h("span", { class: "env-progress", title: "What its host service is doing now" }, progressText(r.environment_progress)) : null,
     canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true)) }, "Bring up") : null,

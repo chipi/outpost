@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parents[3]
 rover = tmp / "rover"
 (rover / "sim").mkdir(parents=True)
 (rover / "profile.json").write_text(json.dumps(small_profile()))
-GOOD = {"registration": 1, "name": "rover", "profile": "profile.json",
+GOOD = {"registration": 1, "name": "rover", "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}},
         "payload": [".venv/bin/python", "-m", "rover.payload"], "navigator_api": ["python3", "-m", "rover.server"], "sim": "sim"}
 
 
@@ -85,7 +85,7 @@ except RegistrationError as e:
 check("must fail: a registration file that does not exist is refused (no fallback to an entry point)", "no registration file" in said, said)
 
 # a robot with no navigator and no payload (the NXT, phase 5 unit D4): both commands are optional; it names where it can run
-bare = {"registration": 1, "name": "rover", "profile": "profile.json", "placements": ["workstation"]}
+bare = {"registration": 1, "name": "rover", "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}, "placements": ["workstation"]}
 b = registry.module("rover", inst({"rover": {"registration": str(reg(bare, "bare.json"))}}))
 check("a robot with no payload and no navigator_api reads as None for both, and its placements as a list",
       b.PAYLOAD is None and b.NAVIGATOR_API is None and b.SIM is None and b.PLACEMENTS == ["workstation"], b)

@@ -19,7 +19,7 @@ rover.mkdir()
 (rover / "profile.json").write_text((Path(__file__).resolve().parents[3] / "robots/duck/profile.json").read_text())
 (rover / "echo.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\nsys.exit(3 if 'fail' in sys.argv else 0)\n")
 (rover / "registration.json").write_text(json.dumps({
-    "registration": 1, "name": "rover", "profile": "profile.json", "tools": {"record": [sys.executable, "echo.py"]}}))
+    "registration": 1, "name": "rover", "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}, "tools": {"record": [sys.executable, "echo.py"]}}))
 inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "robots": {"rover": {"registration": str(rover / "registration.json")}}}))
 

@@ -14,7 +14,11 @@ the chosen environment is up (`addresses`). The truth address is the host servic
 Control does not use it. A read of a host service is kept for READ_TTL_S, so the robots' state loops do not each ask.
 
 `robot_configs` makes the robot configuration of each such robot: its registered name is its id, its adapter is chosen from the `backend` of the
-robot's own `robot.json` (a LEGO gate program: lego; robotd: the duck's), and the profile is the registered one."""
+robot's own `robot.json` (a LEGO gate program: lego; robotd: the duck's), and the profile is the registered one.
+
+Each environment also carries its registration's status (RFC-0046, CAT-5: `runfile.registry.states_of`): `draft`, `verified`, or `stale` (verified at another merged
+profile, "verified, profile changed since"), read against the profile this machine runs the robot on. Anything but verified is a warning, never a lock: Mission
+Control still brings it up and drives it."""
 
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ TOKEN_ENV = "OUTPOST_HOST_TOKEN"
 READ_TTL_S = 1.0        # how long a read of a host service is kept: the state loops of several robots share it
 CALL_S = 2.0            # the longest any one call to a host service may take: none on the core path blocks longer (ADR-0040 decision 3)
 ADAPTERS = {"nxt-web": "lego", "ev3-gate": "lego", "robotd": "duck-sim"}      # `backend` of a robot's robot.json -> the adapter type
+STATUS_TEXT = {"draft": "draft", "verified": "verified", "stale": "verified, profile changed since", "unknown": "status not known"}
 UP_STATES = ("up", "placing")        # the robot is there; a placing one has its simulator restarted under it and keeps its addresses
 
 
@@ -68,6 +73,7 @@ class Environments:
         for e in inst.environments:
             self._entries.setdefault(e.robot, []).append(e)
         self._chosen: dict = {}
+        self._status_cache: dict = {}       # robot -> (the registration's and the profile's stat, {environment: status}, the robot's status)
         self._reads: dict = {}      # host URL -> (when, what it said)
         self._seen: dict = {}       # robot -> (environment, its /environments row): the last one seen up, kept while the simulator is placed
         self._lock = threading.Lock()       # the tables
@@ -95,6 +101,45 @@ class Environments:
 
     def entry(self, robot: str, environment: str):
         return next((e for e in self._entries.get(robot, ()) if e.environment == environment), None)
+
+    def status(self, robot: str, environment: str) -> dict | None:
+        """The registration's status of the robot's environment, read now: `{state: draft|verified|stale|unknown, text, warning, verified?: {at, commit}, reason?}`;
+        None for a robot with no registration file. Kept while the registration file and the profile it runs on stand unchanged (`unknown`, with the reason, when they cannot be read)."""
+        return self._statuses(robot).get(environment)
+
+    def robot_status(self, robot: str) -> str | None:
+        self._statuses(robot)
+        return self._status_cache.get(robot, (None, None, None))[2]
+
+    def _statuses(self, robot: str) -> dict:
+        r = self.inst.robot(robot)
+        if r is None or r.registration is None:
+            return {}
+        try:
+            profile = registry.profile_file(robot, self.inst)
+            sig = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in (Path(r.registration), Path(profile)))
+        except (OSError, ValueError, LookupError) as exc:
+            return self._unknown(robot, str(exc))
+        with self._lock:
+            cached = self._status_cache.get(robot)
+        if cached and cached[0] == sig:
+            return cached[1]
+        try:
+            reg = registry.module(robot, self.inst)
+            rows = registry.states_of(reg, profile)
+        except (OSError, ValueError, LookupError) as exc:
+            return self._unknown(robot, str(exc))
+        out = {}
+        for env, row in rows.items():
+            out[env] = {"state": row["state"], "text": STATUS_TEXT[row["state"]], "warning": row["state"] != "verified",
+                        **({"verified": {"at": row["verified"]["at"], "commit": row["verified"]["commit"]}} if "verified" in row else {})}
+        with self._lock:
+            self._status_cache[robot] = (sig, out, reg.STATUS)
+        return out
+
+    def _unknown(self, robot: str, why: str) -> dict:
+        """Every environment of the robot as `unknown` with the reason: a registration that cannot be read does not stop the listing."""
+        return {e.environment: {"state": "unknown", "text": STATUS_TEXT["unknown"], "warning": True, "reason": why} for e in self._entries.get(robot, ())}
 
     # --- the host services ---------------------------------------------------------------------------------------------------------------
 
@@ -163,7 +208,7 @@ class Environments:
         self._chosen[robot] = environment
 
     def listing(self, robot: str, fresh: bool = False) -> list:
-        """One row per environment of the robot: `{environment, host, state, up, chosen, real, bring_up, reason?, progress?, elsewhere?, scene?, spawn?}`;
+        """One row per environment of the robot: `{environment, host, state, up, chosen, real, bring_up, status, reason?, progress?, elsewhere?, scene?, spawn?}`;
         `bring_up` says whether asking for it can work now (it is down or failed, and the service answers)."""
         out = []
         chosen = self.chosen(robot)
@@ -183,6 +228,9 @@ class Environments:
                 row["scene"] = e.scene
             if e.spawn is not None:
                 row["spawn"] = list(e.spawn)
+            status = self.status(robot, e.environment)
+            if status is not None:
+                row["status"] = status
             out.append(row)
         return out
 

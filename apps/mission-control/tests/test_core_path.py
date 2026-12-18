@@ -17,6 +17,10 @@ The stages run in order and the first that cannot proceed stops the session with
   4. The run: ends, and the Observatory's API lists it with a verdict.
   5. Down: the host service's `/down`; its `/status` says the robot is `down`.
 
+`--stages-out FILE` (make test-core-path VERIFY=1, RFC-0046 CAT-5) writes `{"stages": {name: "PASS"}, "run_keys": [...]}` there when, and only when, all five stages passed
+and no check failed: the names are verifyrun.STAGES. Nothing is written for a failed or stopped session, and `--env real` is refused: real is verified by the operator, after
+a goal driven on the real robot, never by this test. The Makefile then runs verify_write.py after the robot's whole suite has passed.
+
 Interfaces this test fixes (the implementation meets them or the plan and this test change together):
   - Mission Control: GET {API}/robots/{robot}/environments -> {"ok": true, "environments": [{"environment": "mujoco", "up": bool, ...}]};
     POST {API}/robots/{robot}/environment {"environment": E} -> 2xx at once; {API} is /api/v1 as Mission Control's other routes.
@@ -26,10 +30,12 @@ Interfaces this test fixes (the implementation meets them or the plan and this t
   - The goal run's `placement` carries `truth_pose` [x, y, yaw]: the simulator's truth once the restart settled, before the goal started."""
 
 import argparse
+import json
 import math
+import sys
 from pathlib import Path
 
-from common import check, finish
+from common import check, failures, finish
 from corepath import API, ENDED, Stack, Stop, call, check_imports, pose, wait_for
 
 START = (-0.4, 2.3, math.pi / 2)
@@ -43,8 +49,11 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--robot", default="nxt-shooterbot")
 ap.add_argument("--env", default="mujoco")
 ap.add_argument("--keep", action="store_true", help="keep the working folder to read after a failure")
+ap.add_argument("--stages-out", help="write the five stages' results and the run key here when all pass (VERIFY=1)")
 ARGS = ap.parse_args()
 ROBOT, ENV = ARGS.robot, ARGS.env
+if ARGS.stages_out and ENV == "real":
+    sys.exit("core path: --stages-out with --env real is refused: real is verified only by the operator, after a goal driven on the real robot (AGENTS.md rule 6)")
 
 
 def stage_place(s: Stack) -> str:
@@ -97,7 +106,7 @@ def stage_place(s: Stack) -> str:
     return str(run["id"])
 
 
-def stage_run(s: Stack, run_id: str) -> None:
+def stage_run(s: Stack, run_id: str) -> str:
     run = s.finished(run_id, RUN_WITHIN_S, 1.0)
     check(f"4. the goal run ends within {RUN_WITHIN_S} s", bool(run) and run.get("state") in ENDED, s.run(run_id))
     if not run:
@@ -108,18 +117,41 @@ def stage_run(s: Stack, run_id: str) -> None:
     check("4. the Observatory's API lists the run with a verdict", any(v not in (None, "") for v in verdicts), (st, verdicts))
     if not any(v not in (None, "") for v in verdicts):
         raise Stop("the Observatory lists no run with a verdict")
+    key = run.get("run_key") or ""
+    st, body = s.observatory(f"/runs/{key}") if key else (None, None)
+    check("4. the Observatory has the goal run under the key Mission Control gives it", st == 200, (key, st))
+    if st != 200:
+        raise Stop("the Observatory does not have the goal run under its run key")
+    return key
 
 
 def main() -> None:
+    results: dict = {}
+    keys: list = []
+
+    def staged(name: str) -> None:
+        """A stage passed when it ended with no new failed check."""
+        results[name] = "PASS" if len(failures) == before[0] else "FAIL"
+        before[0] = len(failures)
+
+    before = [len(failures)]
     try:
         check_imports(Path(__file__), Path(__file__).with_name("corepath.py"))
         with Stack(ROBOT, ENV, keep=ARGS.keep) as s:
+            staged("inputs")
             s.bring_up()
+            staged("bring-up")
             run_id = stage_place(s)
-            stage_run(s, run_id)
+            staged("placement")
+            keys.append(stage_run(s, run_id))
+            staged("run")
             s.down()
+            staged("down")
     except Stop as why:
         check("the session stopped at the first stage that cannot proceed", False, str(why))
+    if ARGS.stages_out and not failures and list(results) == ["inputs", "bring-up", "placement", "run", "down"] and set(results.values()) == {"PASS"}:
+        Path(ARGS.stages_out).write_text(json.dumps({"stages": results, "run_keys": keys}))
+        print(f"core path: the five stages passed; their results are in {ARGS.stages_out} for verify_write.py", flush=True)
     finish(f"core path {ROBOT} on {ENV}")
 
 

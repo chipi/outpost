@@ -143,7 +143,7 @@ prof = json.loads((FOLDER / "profile.json").read_text())
 prof["locomotion"]["cruise_mps"], prof["locomotion"]["yaw_max_rad_s"] = 0.2, 2.0
 prof["battery"]["empty_mv"], prof["battery"]["full_mv"] = 7000, 9000
 (other / "profile.json").write_text(json.dumps(prof))
-(other / "registration.json").write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": "profile.json"}))
+(other / "registration.json").write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}}))
 install("other.json", registration=other / "registration.json", variant="sim", connections={"nxt-gate": GATE})
 b = LegoAdapter(RobotConfig(POINTER))
 check("a profile with other numbers drives the adapter's", (b.max_vx, b.max_vyaw) == (0.2, 2.0), (b.max_vx, b.max_vyaw))

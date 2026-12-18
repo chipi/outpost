@@ -10,6 +10,7 @@ enabled and running, the user manager lingering.
 | --- | --- | --- |
 | `test-core-path ROBOT=nxt-shooterbot ENV=mujoco`, `test-core-path ROBOT=ev3-base ENV=mujoco` | GitHub Actions, job `sim-lego` in `.github/workflows/ci.yml` | MuJoCo is a locked Python dependency of the projects; nothing else is needed |
 | `test-core-path ROBOT=duck ENV=pollen` | this machine, nightly | Pollen's simulator, its checkouts and a Rust toolchain are the operator's |
+| the same three with `VERIFY=1` (RFC-0046 CAT-5) | this machine, nightly | each passing run rewrites the robot's `verified-<env>.json` and `verified` block; CI never does |
 
 The LEGO job exists because the C2b change broke `test-core-path ROBOT=ev3-base ENV=mujoco` and
 nobody saw it until a later run.
@@ -19,9 +20,25 @@ the meshes are the robots.
 
 ## The nightly run
 
-`scripts/nightly/nightly-sim.sh` runs `make test-core-path ROBOT=duck ENV=pollen`: the core
-path, then
-the duck's scenarios on the same simulator. It ends 0 only when it did.
+`scripts/nightly/nightly-sim.sh` runs `make test-core-path ... VERIFY=1` for `nxt-shooterbot` and
+`ev3-base` on MuJoCo and for `duck` on Pollen's simulator, one after the other: the core path,
+then the robot's scenarios. Never `real`. It ends 0 only when every target did and no
+registration was refused.
+
+- **What VERIFY=1 leaves.** A passing target rewrites `robots/<robot>/verified-<env>.json` and
+  the environment's `verified` block **in the checkout the unit runs from**
+  (`/work/robotics-lab/main`), so a night can leave that checkout with modified files. The night
+  never commits, adds, stashes or resets. It prints `NIGHTLY CHANGED (not committed)` for each file
+  it left, `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for every environment as the
+  registry reads it afterwards, and `NIGHTLY STALE <robot> <env>` for each stale one. A simulator
+  that failed tonight keeps its old record and reads against today's profile, so a changed profile
+  shows as stale beside the target's `FAIL`; `real` can only be stale, and only the operator
+  can verify it again. Stale alone does not fail the unit: the last line is `NIGHTLY SIM PASS (n
+  stale)`.
+- **How the result reaches the operator.** There is no notification beyond this machine: the
+  line above in `$NIGHTLY_DIR/<date>/nightly.log`, the same lines in the unit's journal
+  (`journalctl --user -u outpost-nightly.service -e`), and a failed unit (`systemctl --user
+  --failed`) when a target failed, the load guard skipped the night or a registration was refused.
 
 - **Its own installation, state and ports.** Each target builds a temporary installation, state
   folder and free ports in its own scratch folder (`corepath.Stack`); the script points
@@ -37,12 +54,13 @@ the duck's scenarios on the same simulator. It ends 0 only when it did.
   The script waits up to 30 minutes for the load to fall below it and otherwise ends 75
   (`EX_TEMPFAIL`) without starting anything: a skipped night is a failed unit, never a green one.
   `LOAD_MAX` and `LOAD_WAIT_S` change it for one run, not the unit.
-- **Logs** are `$NIGHTLY_DIR/<date>/nightly.log` and one log per target. Nothing is uploaded.
+- **Logs** are `$NIGHTLY_DIR/<date>/nightly.log` and one log per target
+  (`test-core-path-<robot>.log`). Nothing is uploaded.
 
 `scripts/nightly/nightly-sim.sh --dry-run` prints the plan and the guard's reading and starts
 nothing. `make test-makefile` runs `scripts/test_nightly.py`, which pins the guard (a loaded
-machine runs nothing, exactly 8 is not below 8, a failing target fails the night) with a stub
-`make`.
+machine runs nothing, exactly 8 is not below 8, a failing target fails the night, a stale reading is
+named, the night never commits) with a stub `make` and a stub for the registry's reading.
 
 ## Installing the timer (the operator)
 

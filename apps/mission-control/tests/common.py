@@ -3,6 +3,7 @@ on them. Nothing here touches a real robot or the simulator."""
 
 import copy
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -114,3 +115,25 @@ def finish_run(mc, clock, run_id, seconds: float = 120.0) -> dict:
     from mission_control.goals import TERMINAL
     run_for(mc, clock, seconds, until=lambda: run_state(mc, run_id) in TERMINAL)
     return mc.get_run(run_id)
+
+
+def scratch_registration(folder: Path, robot: str, states: dict) -> Path:
+    """A registration of the repository's robot in `folder`, with the status of each environment as the test wants it to read: `states` is
+    {environment: draft | verified | stale}. Its profile is the robot's own (absolute); the check file of a verified one is a stand-in beside it, and a stale one was
+    verified with another checksum. For the tests of what Mission Control shows of a status; the real registrations' are the registry's tests."""
+    from runfile import catalogstatus, profile
+    repo = Path(__file__).resolve().parents[3] / "robots" / robot
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy(repo / "robot.json", folder / "robot.json")
+    sha = catalogstatus.profile_sha256(profile.load_profile(repo / "profile.json", "sim").data)
+    envs = {}
+    for env, state in states.items():
+        if state == "draft":
+            envs[env] = {"status": "draft"}
+            continue
+        (folder / f"verified-{env}.json").write_text("{}")
+        envs[env] = {"status": "verified", "verified": {"at": "2026-12-18", "by": "make test-core-path VERIFY=1", "commit": "0123456789abcdef0123456789abcdef01234567",
+                                                          "profile_sha256": sha if state == "verified" else "f" * 64, "check": f"verified-{env}.json"}}
+    path = folder / "registration.json"
+    path.write_text(json.dumps({"registration": 1, "name": robot, "profile": str(repo / "profile.json"), "status": "active", "environments": envs}))
+    return path

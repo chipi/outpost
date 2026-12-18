@@ -1,5 +1,5 @@
 [Unit]
-Description=robotics-lab: the duck's simulator targets, nightly
+Description=robotics-lab: the simulated robots' core paths, nightly
 
 [Timer]
 OnCalendar=*-*-* 02:30:00

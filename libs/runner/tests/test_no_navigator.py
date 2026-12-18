@@ -35,7 +35,7 @@ REAL_REGISTRATION = REPO / "robots" / "nxt-shooterbot" / "registration.json"
 # a robot registered with no navigator: the NXT's profile under a registration of its own, since the NXT's real one names a navigator now (step 10)
 bare = tmp / "bare" / "registration.json"
 bare.parent.mkdir()
-bare.write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": str(REPO / "robots" / "nxt-shooterbot" / "profile.json")}))
+bare.write_text(json.dumps({"registration": 1, "name": "nxt-shooterbot", "profile": str(REPO / "robots" / "nxt-shooterbot" / "profile.json"), "status": "active", "environments": {"mujoco": {"status": "draft"}}}))
 inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "robots": {"nxt-shooterbot": {"registration": str(bare)}}}))
 (tmp / ".venv" / "bin").mkdir(parents=True)          # nxt-web's interpreter: the NXT kind's parse asks it whether MuJoCo imports

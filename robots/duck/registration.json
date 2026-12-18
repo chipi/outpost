@@ -2,6 +2,11 @@
   "registration": 1,
   "name": "duck",
   "profile": "profile.json",
+  "status": "active",
+  "environments": {
+    "pollen": {"status": "draft"},
+    "real": {"status": "draft"}
+  },
   "payload": [".venv/bin/python", "-m", "duck.payload"],
   "navigator_api": [".venv/bin/python", "-m", "duck.nav.server"],
   "sim": "sim",

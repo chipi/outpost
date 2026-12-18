@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 from playwright.sync_api import sync_playwright
 
-from common import Clock, check, finish, robot_file
+from common import Clock, check, finish, robot_file, scratch_registration
 from pageboot import boot
 
 from observatory.shots import launch
@@ -73,7 +73,7 @@ path = tmp / "installation.json"
 path.write_text(json.dumps({
     "installation": 1,
     "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "spawn": [0, 2.3, 1.5708]}, {"robot": NXT, "environment": "real", "host": URL}],
-    "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}}}))
+    "robots": {NXT: {"registration": str(scratch_registration(tmp / "reg" / NXT, NXT, {"mujoco": "verified", "real": "draft"}))}}}))
 os.environ["OUTPOST_INSTALLATION"] = str(path)
 inst = installation.load(path)
 envs = Environments(inst, ttl=0.0)
@@ -123,8 +123,12 @@ with sync_playwright() as p:
           page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]"))
     page.set_viewport_size({"width": 1280, "height": 900})
 
+    check("the card says the chosen environment's status: a verified one reads verified, with no warning", card.locator(".env-status").get_attribute("data-status") == "verified"
+          and card.locator(".env-status").inner_text() == "verified" and card.locator(".env-status.warn").count() == 0, card.locator(".env-status").inner_text())
     page.select_option(f"#env-{NXT}", "real")
     wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'real'")
+    check("a draft environment is shown as a warning, in words, and the card still has Bring up (a draft can be driven)", card.locator(".env-status").get_attribute("data-status") == "draft"
+          and card.locator(".env-status.warn").count() == 1 and "draft" in card.locator(".env-status").inner_text() and card.locator(".env-up").count() == 1, card.locator(".env-status").inner_text())
     check("choosing `real` only chooses: the host service was not asked for anything, and the card is the REAL robot's", HOST["calls"] == []
           and card.locator("[data-real]").count() == 1 and card.locator(".env-state").get_attribute("data-state") == "down", HOST["calls"])
     page.select_option(f"#env-{NXT}", "mujoco")

@@ -38,7 +38,7 @@ try:
     other = tmp / "duck-elsewhere"
     other.mkdir()
     shutil.copy(robot.PROFILE, other / "profile.json")
-    (other / "registration.json").write_text(json.dumps({"registration": 1, "name": "duck", "profile": "profile.json",
+    (other / "registration.json").write_text(json.dumps({"registration": 1, "name": "duck", "profile": "profile.json", "status": "active", "environments": {"pollen": {"status": "draft"}},
                                                          "payload": ["python3", "-m", "x"], "navigator_api": ["python3", "-m", "y"]}))
     inst_file.write_text(json.dumps({"installation": 1, "robots": {"duck": {"registration": str(other / "registration.json")}}}))
     r = registry.module("duck", installation.load(inst_file))

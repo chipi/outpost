@@ -62,7 +62,7 @@ atexit.register(cleanup)
 
 # ---- the installation: r1 has no registration, r3 one with no `reader`, r2 the switch on (with streams to start), r5 the switch on for a robot named `depth` (a name the reader refuses)
 robots = tmp / "robots"
-REG = {"registration": 1, "profile": "profile.json"}
+REG = {"registration": 1, "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}}
 
 
 def register(name: str, **extra) -> str:

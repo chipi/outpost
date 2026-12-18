@@ -317,8 +317,9 @@ contracts. Both are tracked as C7 and D14 of
 ## Amendment of 2026-12-18: catalogs, drafts and sharing
 
 **Status: Accepted by the operator, 2026-12-18. Built 2026-12-18: CAT-1, CAT-2, CAT-3 (the
-Workshop's side), CAT-4 and CAT-5's shared rules (end of A8). Not built: CAT-3's `runfile`
-installation keys and CAT-5's registrations, registry, display and verify run.**
+Workshop's side), CAT-4 and CAT-5 (the shared rules, and the robotics lab's part: registrations,
+registry, Mission Control's display, the verify run and the nightly). Not built: CAT-3's `runfile`
+installation keys.**
 Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
 draft and promote it when the hardware is checked; let a new user start from what we have, or add
 their own; share some robots and sensors with a small community and keep others private.
@@ -440,7 +441,7 @@ values (a step below).
 | CAT-2 | `status` and `verified` on a sensor page; the sixteen drafts; the Workshop shows the status; kind maturity counts verified pages | `sensors/`, the Workshop |
 | CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop (built 2026-12-18); `runfile`'s installation keys at integration, with the robotics lab (not built) |
 | CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit (built 2026-12-18: `outpost-sensor check --report`, `term` on a fact, the Workshop's compare and promote; see `apps/workshop/CONTRACT.md`, "Promote"; not run on a real device) | the Workshop, the reader |
-| CAT-5 | The statuses for robots (decided 2026-12-18, below) | the shared rules: `runfile.catalogstatus` (built); the registrations, the registry, Mission Control and the verify run: the robotics lab (not built) |
+| CAT-5 | The statuses for robots (decided 2026-12-18, below) | the shared rules: `runfile.catalogstatus`; the registrations, the registry, Mission Control, the verify run and the nightly: the robotics lab (all built 2026-12-18, below) |
 
 **CAT-2, built (2026-12-18):** `status` is required on every page, and `verified` is required on a
 verified page and refused on any other (`sensorpage.validate_sensor`; `load_sensor` also wants the
@@ -487,5 +488,46 @@ a catalog. Run on Linux only: macOS and Windows paths are tested with the platfo
 
 **Built (2026-12-18):** `runfile.catalogstatus` (the sensor page's rules, a robot's and an
 environment's, the profile checksum and the stale reading) and the Workshop's copy, which its
-sensor pages now use. **Not built:** the registrations' statuses, the registry's checks, Mission
-Control's display, the `VERIFY=1` run and the nightly (the robotics lab's).
+sensor pages now use.
+
+**The robotics lab's part, built 2026-12-18 (branch `cat5-status`):**
+
+- **Registrations.** Each `robots/*/registration.json` has `status` and `environments` beside it:
+  `environments` is `{<env>: {status, verified?}}`, one entry per environment the registration
+  supports and one line each. No registration listed environments before (`sim` is the duck's
+  simulator files, `placements` is where its software runs), so none was folded: `nxt-shooterbot`
+  and `ev3-base` have `mujoco` and `real`, `duck` has `pollen` and `real`, `ev3-track3r` has `real`
+  only (it has no MuJoCo model; a `mujoco` entry joins when it has). `ev3-spike3r` has no
+  registration yet. All are `active`.
+- **The registry** (`runfile.registry`) refuses a registration without `status` or
+  `environments`, an environment without a `status`, a `verified` block on a draft or missing on a
+  verified one, and a `check` file that is not beside the registration
+  (`RegistrationError`; the module reads as `STATUS` and `ENVIRONMENTS`).
+  `registry.environment_states(name, inst)` reads each environment as `draft`, `verified` or
+  `stale` against that environment's merged profile (`profile.load_profile` in `sim` for a
+  simulator, `real` for `real`) of the profile this machine runs the robot on; the profile is not
+  read for a draft. `python -m runfile.registry states <registration.json>...` prints them.
+- **The verify run.** `make test-core-path ROBOT= ENV= VERIFY=1` has `test_core_path.py` record
+  its five stages (`inputs`, `bring-up`, `placement`, `run`, `down`) and the goal run's
+  Observatory key, and, only after the robot's whole suite passed too, `tests/verify_write.py`
+  calls `runfile.verifyrun.write`: `verified-<env>.json` beside the registration (the stages with
+  PASS, the commit, `profile_sha256`, the date, the run keys; `check_summary` refuses any other
+  field, a stage that is not PASS, or a run key that is a path, an address or a port) and the
+  environment's `verified` block `{at, by: "make test-core-path VERIFY=1", commit,
+  profile_sha256, check}`. `ENV=real` is refused by the Makefile, by `test_core_path.py` and by
+  `verifyrun.write`; so are `ARGS` and `SUITE` and a checkout with uncommitted changes besides the
+  verify files. A failed stage writes nothing.
+- **Mission Control** shows each environment's status in its environments API and on the robot's
+  card, a draft or stale one as a warning, and still drives it (`apps/mission-control/CONTRACT.md`).
+- **The nightly** (`scripts/nightly/nightly-sim.sh`) runs `VERIFY=1` for each simulated robot and
+  reports `NIGHTLY STALE` and a failed target in its output; it commits nothing and leaves what
+  `VERIFY=1` wrote in its checkout ([the guide](../guides/nightly-duck.md)).
+- **Where it stands** (see the registrations): STATES_LINE
+
+**Not built or not covered:** `real` verified from a goal's Observatory key (point 4 is the
+operator's, with a go; no code writes it); the nightly cannot re-verify `real`, so a `real` that
+reads stale stays so until the operator drives a goal; the status is read against the profile this
+machine runs (a profile store's current version), not the registration's own, so a machine whose
+store differs from the verified profile shows stale though the repository's is verified; the
+Workshop does not show robots; a retired robot has no behaviour yet beyond the field (nothing is
+retired).

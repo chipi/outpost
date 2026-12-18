@@ -41,7 +41,7 @@ A command to an offline robot is an error and nothing is queued. A goal that a r
 | Call | Meaning |
 | --- | --- |
 | `GET /api/v1/robots` | `[{id, label, kind, real, online, lock, last_seen_age_s, driven_by}]`, plus `offline_reason` for a robot that is offline. `real` is true when a goal run, a hand drive or a calibration on this robot moves the real one: the profile's variant is `real`, or, for a robot file that holds the robot itself, any adapter but `fake`. The MCP server decides what it refuses on a real robot from it |
-| `GET /api/v1/robots/{id}/environments` | `{environments: [{environment, host, state, up, chosen, real, bring_up, reason?, progress?, elsewhere?, scene?, spawn?}]}`: the robot's environments, one per installation entry, each one's state read from its host service (see Environments); `409 no_environments` for a robot with no entries (its robot file binds the environment) |
+| `GET /api/v1/robots/{id}/environments` | `{environments: [{environment, host, state, up, chosen, real, bring_up, status, reason?, progress?, elsewhere?, scene?, spawn?}]}`: the robot's environments, one per installation entry, each one's state read from its host service and its `status` from its registration (see Environments); `409 no_environments` for a robot with no entries (its robot file binds the environment) |
 | `GET /api/v1/robots/{id}/readers` | `{environment, readers: [{name, ws, device, contract}]}`: the sensor readers the robot's chosen environment's host service says run (its `/status` `sensors`, keyed by robot then reader name), only while that environment is up or placing; `[]` (200) when it is not, has none, the robot has no entries (`environment` null) or the service does not answer. **No `control` and no `recordings` address, and no recordings folder**: the page is view only, the control seam is the Workshop's or a person's, and a goal run must never change a camera's settings. `device` is `{maker, model, serial}` (or null), `contract` the reader's own (the page draws contract 1 only). `404 not_found` for an unknown robot |
 | `POST /api/v1/robots/{id}/environment` | `{environment, up?}`: choose the robot's environment and, unless `up` is false, ask its host service to bring it up (`POST /up`, with `$OUTPOST_HOST_TOKEN` when set). Answers at once: `202 {environment: {...its row}}` while it is starting, `200` when it is up already or only chosen. `404 no_such_environment`; `409 robot_busy` (a run holds the robot and another environment is asked for); the host service's refusal as `host_<its code>` (`host_up_elsewhere`, `host_busy`, `host_unauthorized`...) with its status, `502 host_unreachable` when it does not answer |
 | `POST /api/v1/robots/{id}/environment/down` | `{force?}`: ask the host service to take the robot's chosen environment down (`POST /down`, with `$OUTPOST_HOST_TOKEN` when set); `202` with the row at once (the service ends its programs in a thread), `200` when it is already down (no call); `409 robot_busy` while a goal run holds the robot unless `force`, `409 up_elsewhere` when the service has the robot up in another environment, `409 host_goal_running` (the service's referee reports a goal running; `force` passes it on), `no_environments` for a robot with no entries |
@@ -1078,6 +1078,25 @@ runs. A robot that has entries is **environment-driven**:
   step}` (the duck's stand-up: "restarting the simulator", try 2 of 6). The listing's row has it as
   `progress`. The page shows it on the card and reads a robot that has environments every 3 s, since
   a restart for a placed goal is no state event.
+
+- **Each environment's status (RFC-0046, CAT-5; built 2026-12-18).** A registration carries a
+  `status` for the robot and one for each environment (`runfile.registry`, `runfile.catalogstatus`),
+  and a row of the listing carries the environment's: `status: {state, text, warning, verified?,
+  reason?}`. `state` is `draft` (the core path has not passed there), `verified`, or `stale` (it was
+  verified at another merged profile checksum: text "verified, profile changed since"), read against
+  the profile of the variant the environment runs (`sim`, or `real` for `real`) in the profile this
+  machine runs the robot on (the installation's, else the registration's own); `unknown` with the
+  `reason` when the registration or the profile cannot be read (the listing still answers).
+  `warning` is true for everything but `verified`; `verified` is `{at, commit}`, nothing of the
+  machine. **A warning is never a lock:** a draft or a stale environment is chosen, brought up and
+  driven like any other, and the card shows its status beside the chooser (the words, in the warning
+  colour, with the date and commit in its tooltip). `GET /robots` and `GET /robots/{id}` add
+  `environment_statuses` (the same readings by environment name) and `robot_status` (`active` or
+  `retired`) to a robot that has entries; a robot with none shows neither. The reading is kept
+  while the registration file and the profile file are unchanged. The registrations' own statuses
+  are the robotics lab's to write: `real` only by the operator, a simulator by `make test-core-path
+  VERIFY=1`. Mission Control writes none. Tests: `tests/test_environment_status.py` (API) and
+  `tests/test_environments_page.py` (the page).
 
 - **Down.** `POST /robots/{id}/environment/down` takes the chosen environment down through its host
   service; the page has a Take down button on a card whose environment is up or failed.

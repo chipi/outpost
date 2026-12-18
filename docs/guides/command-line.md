@@ -386,7 +386,7 @@ was never told to stop, and its belief of where it was stayed within 6 cm of the
 | `make ci` | `ci-fast` plus the pages in headless Chromium (the sensor viewer's and the Workshop's too), run compatibility, the images, `docs-lint` and `docs-build` | Docker, Chromium |
 | `make test-libs`, `test-robot ROBOT=duck`, `test-observatory`, `test-mission-control` | one project each | its `sync-*` first |
 | `make docs-validate` | markdownlint and the strict docs build | `make docs-install` |
-| `make test-core-path ROBOT=R ENV=E` | the core path as an operator's session over HTTP: the host service brings R up in E, Mission Control reports it, a goal with a `start_pose` is placed, the run has a verdict in the Observatory, the host service takes it down, then the robot's scenario suite on the same simulator, `SUITE=savemap` the duck's RFC-0040 session instead (`nxt-shooterbot mujoco`, `ev3-base mujoco`, `duck pollen`) | the sim lock; not in CI |
+| `make test-core-path ROBOT=R ENV=E [VERIFY=1]` | the core path as an operator's session over HTTP: the host service brings R up in E, Mission Control reports it, a goal with a `start_pose` is placed, the run has a verdict in the Observatory, the host service takes it down, then the robot's scenario suite on the same simulator, `SUITE=savemap` the duck's RFC-0040 session instead (`nxt-shooterbot mujoco`, `ev3-base mujoco`, `duck pollen`); `VERIFY=1` (a simulator, no `ARGS` or `SUITE`; refused for `ENV=real`, which only the operator verifies after a goal driven on the real robot) writes `robots/<robot>/verified-<env>.json` and the environment's `verified` block in `registration.json` when all of it passed (RFC-0046 CAT-5; [the registrations' statuses](#robot-and-environment-statuses)) | the sim lock; not in CI |
 | `make sim-core-goals` | the LEGO robots' goal runs on the same path: the session in `apps/mission-control/tests/sim_core_goals.py` | the sim lock; not in CI |
 | `make test-sensor` | the sensor reader (`libs/sensor`): drivers as plug-ins, the conformance kit, stats, the control seam, the Foxglove face and the recorder, against a fake device | in `ci-fast`; no camera |
 | `make test-workshop` | the Workshop (`apps/workshop`): the sensor pages in `sensors/`, a units file, the API and its server | in `ci-fast`; no camera |
@@ -429,6 +429,34 @@ uv run outpost-sensor view --port 8080 --ws ws://127.0.0.1:8765 --control 127.0.
 The first shows the fake device's streams; the second serves the page at `http://127.0.0.1:8080/`.
 The reader's contract is `libs/sensor/CONTRACT.md` and the Workshop's `apps/workshop/CONTRACT.md`.
 The targets that test them are in section 7.
+
+## Robot and environment statuses
+
+Every `robots/<robot>/registration.json` has a `status` (`active` or `retired`) and, for each
+environment the robot supports (a simulator's name, and `real`), an entry in `environments`:
+`{"status": "draft"}`, or `{"status": "verified", "verified": {at, by, commit, profile_sha256,
+check}}`. The registry refuses a registration without them. Mission Control shows each
+environment's status; a draft is a warning, never a lock (RFC-0046, CAT-5).
+
+```bash
+# a simulator environment is verified by the core path passing all five stages and the robot's suite
+make test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1
+# what the registry reads now: <robot> <environment> draft|verified|stale
+libs/runfile/.venv/bin/python -m runfile.registry states robots/*/registration.json
+```
+
+`VERIFY=1` leaves `robots/<robot>/verified-<env>.json` beside the registration: the five stage
+names with PASS, the commit, the merged profile's checksum, the date and the Observatory run
+keys, and nothing of the machine (the full log stays in the data folder). It also sets that
+environment's `verified` block. Nothing is committed: review the two files and commit them. A
+failed stage writes nothing. It refuses `ENV=real` (the operator verifies `real`, after a goal
+driven on the real robot), `ARGS` and `SUITE` (a subset verifies nothing), and a checkout with
+uncommitted changes besides the verify files (the commit would not be what ran).
+
+A verified environment reads **stale**, "verified, profile changed since", when its merged profile's
+values no longer have the recorded checksum (a note, a provenance or the format's version do not
+count). The nightly (`scripts/nightly/nightly-sim.sh`) re-runs `VERIFY=1` for each simulated robot;
+see [the nightly](nightly-duck.md).
 
 ## What this page does not cover
 

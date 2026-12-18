@@ -28,6 +28,22 @@ absent = plan(MUJOCO_PYTHON="/nonexistent/python")
 check("without one, robots falls back to the pinned model and a venv of its own (build-robot ROBOT=duck)",
       "simulator-mujoco-venv" in absent and "from_mjcf.py" in absent and "/nonexistent/python" not in absent, absent)
 
+def core_path(**var):
+    p = subprocess.run(["make", "-n", "-C", str(ROOT), "test-core-path"] + [f"{k}={v}" for k, v in var.items()], capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco")
+check("test-core-path without VERIFY writes nothing: no stages file, no verify_write", code == 0 and "verify_write" not in out and "--stages-out" not in out, out[-300:])
+code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco", VERIFY=1)
+check("VERIFY=1 has the core path write its stages, and writes the summary only after the whole recipe passed (verify_write is last)",
+      code == 0 and "--stages-out" in out and "verify_write.py" in out and out.index("test_core_path.py") < out.index("sim_nxt.py") < out.index("verify_write.py"), out[-600:])
+code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="real", VERIFY=1)
+check("VERIFY=1 with ENV=real is refused by the Makefile itself, planning nothing: real is the operator's (AGENTS.md rule 6)",
+      code != 0 and "real" in err and "operator" in err and "test_core_path" not in out, (code, err[-300:]))
+code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco", VERIFY=1, ARGS="--only wall")
+check("VERIFY=1 with ARGS (a subset of the suite) is refused: a subset verifies nothing", code != 0 and "whole default suite" in err and "test_core_path" not in out, (code, err[-200:]))
+
 if failures:
     sys.exit(f"FAIL: {failures}")
 print("test_makefile_robots PASS")

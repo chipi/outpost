@@ -18,6 +18,12 @@ programs for the Observatory's verbs, by name (`record`, `rerun`, `replay`, `pic
 with the verb's arguments (observatory.tools): it never imports them (ADR-0041 decision 4, B2-PLAN shape 4); a robot without one is refused with a reason. `placements` is where
 the robot's software can run (RFC-0025 §3.8: "workstation" now; the Pi module adds more); omitted, it reads as an empty list.
 
+`status` (`active` or `retired`) and `environments` are required (RFC-0046, CAT-5): one entry per environment the robot supports (a simulator's name, or `real`), each
+`{"status": "draft"}` or `{"status": "verified", "verified": {at, by, commit, profile_sha256, check}}`, the rules `runfile.catalogstatus`'s. A registration without
+them, or an environment without a status, is refused. `environment_states` reads each environment as `draft`, `verified` or `stale` (verified at another merged profile:
+the profile of the variant the environment runs, `sim` for a simulator and `real` for `real`). `check` is a file beside the registration, written by
+`make test-core-path VERIFY=1` (`runfile.verifyrun`); `python -m runfile.registry states <registration.json>...` prints the readings.
+
 `reader` is TEMPORARY (VIEWER-PLATFORM-PLAN step 3, the operator's decision of 2026-12-18, option b): `{"device": "fake", "temporary": true[, "start": ["depth", "color"]]}` makes the
 host service start libs/sensor's FAKE reader beside the robot's gate when it brings the robot up. It is a switch for the temporary fake, off when omitted, and no robot of the repository
 sets it; it is not a robot value (AGENTS.md rule 1). It is replaced by option (a): a robot gets a reader when its profile's `sensors.<id>` names a sensor page with a `driver`
@@ -25,14 +31,20 @@ sets it; it is not a robot value (AGENTS.md rule 1). It is replaced by option (a
 
 from __future__ import annotations
 
+import copy
 import json
+import re
+import sys
 import types
 from importlib.metadata import entry_points
 from pathlib import Path
 
+from runfile import catalogstatus
+
 GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "payload", "navigator_api", "sim", "placements", "tools", "reader"}
+REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "reader"}
+ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]+")
 
 
 class ProfileSourceError(ValueError):
@@ -81,6 +93,7 @@ def load_registration(path: Path, name: str):
     if d.get("name") != name:
         raise bad(f"registers {d.get('name')!r}, but the installation names it for {name!r}")
     here = path.parent
+    status, environments = _status(d, here, bad)
 
     def rel(v) -> Path:
         p = Path(v).expanduser()
@@ -113,7 +126,32 @@ def load_registration(path: Path, name: str):
     if not (isinstance(placements, list) and all(isinstance(x, str) and x for x in placements)):
         raise bad("'placements' must be a list of non-empty names, like workstation")
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
-                                 SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path, READER=_reader(d.get("reader"), bad))
+                                 SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path, READER=_reader(d.get("reader"), bad),
+                                 STATUS=status, ENVIRONMENTS=environments)
+
+
+def _status(d: dict, here: Path, bad) -> tuple:
+    """(the robot's status, {environment: its raw entry}) of a registration, each checked by catalogstatus; refused when either is missing."""
+    for k in ("status", "environments"):
+        if k not in d:
+            raise bad(f"'{k}' is required (CAT-5: the robot's status, and a status for each environment it supports)")
+    try:
+        catalogstatus.check_robot_status(d["status"], "registration")
+    except ValueError as exc:
+        raise bad(str(exc)) from None
+    envs = d["environments"]
+    if not (isinstance(envs, dict) and envs):
+        raise bad("'environments' must name at least one environment, each {\"status\": \"draft\"} or a verified one")
+    for env, raw in envs.items():
+        if not ENVIRONMENT_NAME.fullmatch(env):
+            raise bad(f"environment name {env!r} must be a simulator's name or real, like mujoco")
+        try:
+            catalogstatus.check_environment_status(raw, f"environments.{env}")
+        except ValueError as exc:
+            raise bad(str(exc)) from None
+        if "verified" in raw and not (here / raw["verified"]["check"]).is_file():
+            raise bad(f"environments.{env}.verified.check is {raw['verified']['check']!r}, which is not beside the registration")
+    return d["status"], copy.deepcopy(envs)
 
 
 def _reader(v, bad):
@@ -193,3 +231,59 @@ def profile_file(name: str, inst=False) -> Path:
     from runfile.profilestore import resolve
     inst = _inst(inst)
     return resolve(profile_source(name, inst))
+
+
+def variant_of(environment: str) -> str:
+    """The profile variant an environment runs on: `real` for `real`, `sim` for any simulator."""
+    return "real" if environment == "real" else "sim"
+
+
+def states_of(reg, profile_path) -> dict:
+    """{environment: {status, state, verified?}} of a registered robot: `state` is draft, verified or stale (catalogstatus.environment_state) against the merged
+    profile of `profile_path` in the environment's variant. A draft needs no profile read."""
+    from runfile import profile
+    merged: dict = {}
+    out = {}
+    for env, raw in getattr(reg, "ENVIRONMENTS", {}).items():
+        if raw["status"] == "verified" and variant_of(env) not in merged:
+            merged[variant_of(env)] = profile.load_profile(profile_path, variant_of(env)).data
+        row = {"status": raw["status"], "state": catalogstatus.environment_state(raw, merged.get(variant_of(env), {}))}
+        if "verified" in raw:
+            row["verified"] = copy.deepcopy(raw["verified"])
+        out[env] = row
+    return out
+
+
+def environment_states(name: str, inst=False) -> dict:
+    """Each environment of a registered robot read now (`states_of`), against the profile this machine runs the robot on (`profile_file`). {} for a robot that is
+    registered by entry point, with no registration file."""
+    inst = _inst(inst)
+    return states_of(module(name, inst), profile_file(name, inst))
+
+
+def robot_status(name: str, inst=False) -> str | None:
+    """`active` or `retired`; None for a robot with no registration file."""
+    return getattr(module(name, _inst(inst)), "STATUS", None)
+
+
+def main(argv=None) -> int:
+    """`python -m runfile.registry states <registration.json>...`: one line per environment, `<robot> <environment> <draft|verified|stale>`, from the file's own
+    profile; the nightly's report. Exit 1 when a file is refused."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) < 2 or args[0] != "states":
+        print("usage: python -m runfile.registry states <registration.json>...", file=sys.stderr)
+        return 2
+    code = 0
+    for f in map(Path, args[1:]):
+        try:
+            reg = load_registration(f, f.parent.name)
+            for env, row in states_of(reg, reg.PROFILE).items():
+                print(f"{reg.NAME} {env} {row['state']}")
+        except (RegistrationError, ValueError, OSError) as exc:
+            print(f"{f.parent.name} refused {exc}")
+            code = 1
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

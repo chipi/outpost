@@ -47,7 +47,7 @@ own = tmp / "own.json"
 own.write_text(json.dumps(profile))
 
 reg = tmp / "registration.json"
-reg.write_text(json.dumps({"registration": 1, "name": "rover", "profile": "own.json", "payload": ["rover-payload"],
+reg.write_text(json.dumps({"registration": 1, "name": "rover", "profile": "own.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}, "payload": ["rover-payload"],
                            "navigator_api": ["rover-nav"]}))
 
 

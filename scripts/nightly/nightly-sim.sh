@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
-# The duck's simulator target, nightly, on this machine (OPEN-ITEMS W7): `make test-core-path ROBOT=duck ENV=pollen`, the core path and then the duck's scenarios.
-# GitHub's runners cannot run Pollen's simulator, so these are the targets CI does not carry (the LEGO ones are in ci.yml, job sim-lego).
+# Every simulated robot's core path, nightly, on this machine: `make test-core-path ROBOT= ENV= VERIFY=1` for the NXT and the EV3 on MuJoCo and the duck on Pollen's
+# simulator (OPEN-ITEMS W7 for the duck's; RFC-0046 CAT-5 for VERIFY=1), the core path and then the robot's scenarios. GitHub's runners cannot run Pollen's simulator;
+# CI runs the LEGO targets without VERIFY (ci.yml, job sim-lego). Never `real`: the operator verifies that after a goal driven on the real robot.
+#
+# VERIFY=1 writes each passing robot's summary and `verified` block into this checkout (robots/<robot>/verified-<env>.json, registration.json). The night never commits,
+# adds, stashes or resets: it reports `NIGHTLY CHANGED` for what it left in the tree, and `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for every environment as the
+# registry reads it afterwards, `NIGHTLY STALE` for each stale one (a simulator that failed tonight stays as it was and is read against today's profile; `real` is the operator's).
+# The result reaches the operator as this log, the unit's journal and a failed unit (exit 1 when a target failed or a registration was refused; a stale reading alone does not
+# fail the unit, it is named in the final line).
 #
 # Its own everything: each target builds its own installation, state folder and ports in a scratch folder under $NIGHTLY_DIR (the tests'
 # corepath.Stack: a temporary installation, free ports), never ~/.config/outpost or ~/.local/state/outpost, so the operator's simulator and
@@ -26,10 +33,14 @@ DRY=0
 load() { cut -d' ' -f1 "$LOADAVG"; }
 below() { awk -v l="$1" -v m="$LOAD_MAX" 'BEGIN { exit !(l < m) }'; }
 
-TARGETS=("test-core-path ROBOT=duck ENV=pollen")
+TARGETS=("test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1" "test-core-path ROBOT=ev3-base ENV=mujoco VERIFY=1" "test-core-path ROBOT=duck ENV=pollen VERIFY=1")
+
+states() {
+  if [ -n "${STATES_COMMAND:-}" ]; then "$STATES_COMMAND"; else "$REPO/libs/runfile/.venv/bin/python" -m runfile.registry states "$REPO"/robots/*/registration.json; fi
+}
 
 if [ "$DRY" = 1 ]; then
-  echo "nightly duck run: repo $REPO, output $OUT, scratch $NIGHTLY_DIR/tmp, load $(load) (limit $LOAD_MAX, wait up to ${LOAD_WAIT_S}s)"
+  echo "nightly simulator run: repo $REPO, output $OUT, scratch $NIGHTLY_DIR/tmp, load $(load) (limit $LOAD_MAX, wait up to ${LOAD_WAIT_S}s)"
   for t in "${TARGETS[@]}"; do echo "would run: make $t"; done
   if below "$(load)"; then echo "load guard: would start now"; else echo "load guard: would wait"; fi
   exit 0
@@ -37,7 +48,7 @@ fi
 
 mkdir -p "$OUT" "$NIGHTLY_DIR/tmp"
 exec > >(tee -a "$OUT/nightly.log") 2>&1
-echo "nightly duck run $(date -Is): repo $REPO, load $(load)"
+echo "nightly simulator run $(date -Is): repo $REPO, load $(load)"
 
 waited=0
 until below "$(load)"; do
@@ -56,7 +67,8 @@ unset OUTPOST_INSTALLATION OUTPOST_SIM_LOCK_HELD
 cd "$REPO" || exit 1
 rc=0
 for t in "${TARGETS[@]}"; do
-  name=${t%% *}
+  robot=${t#*ROBOT=}; robot=${robot%% *}
+  name=${t%% *}-$robot
   echo "=== make $t $(date -Is) load $(load)"
   # no pipe: the exit status of make is the target's
   make $t >"$OUT/$name.log" 2>&1
@@ -64,5 +76,16 @@ for t in "${TARGETS[@]}"; do
   echo "=== make $t EXIT=$code ($(grep -c '^PASS' "$OUT/$name.log") PASS lines, $(grep -c '^FAIL' "$OUT/$name.log") FAIL lines); log $OUT/$name.log"
   [ "$code" -eq 0 ] || rc=1
 done
-echo "NIGHTLY DUCK $([ $rc -eq 0 ] && echo PASS || echo FAIL)"
+stale=0
+while read -r line; do
+  [ -n "$line" ] || continue
+  echo "NIGHTLY STATE $line"
+  case $line in
+    *" stale") echo "NIGHTLY STALE ${line% *}"; stale=$((stale + 1)) ;;
+    *" refused "*) echo "NIGHTLY REFUSED $line"; rc=1 ;;
+  esac
+done < <(states 2>&1)
+changed=$(git -C "$REPO" status --short -- robots 2>/dev/null | grep -E 'registration\.json$|verified-[a-z0-9_-]+\.json$')
+[ -z "$changed" ] || echo "$changed" | sed 's/^/NIGHTLY CHANGED (not committed) /'
+echo "NIGHTLY SIM $([ $rc -eq 0 ] && echo PASS || echo FAIL)$([ "$stale" -eq 0 ] || echo " ($stale stale)")"
 exit $rc
