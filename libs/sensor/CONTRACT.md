@@ -21,8 +21,11 @@ required, `0` asks the system for a free one, and the chosen port is printed (`s
 
 ## Started by a host service (VIEWER-PLATFORM-PLAN step 3)
 
-**Written 2026-12-17 for step 3. Built: the reader's side, `--address-file` (7095b4e4). Not built:
-no host service starts a reader yet (step 3, the robotics lab's).** It
+**Written 2026-12-17 for step 3. Built: the reader's side, `--address-file` (7095b4e4). The host
+service's side (step 3, the robotics lab's) is on its branch `viewer-step3`, not on main yet: a
+robot whose registration has `"reader": {"device": "fake", "temporary": true}` gets the fake
+reader, and no robot has it on (the operator, 2026-12-18: a temporary flag until a profile names a
+sensor page with a driver, RFC-0043).** It
 follows how the host service already starts `outpost-connect` (`outpost_host/mujoco.py`): the
 service runs a program with every value on its command line, writes the pid file itself, judges
 readiness by asking the program's own socket, and stops it by its pid file.
@@ -64,8 +67,13 @@ readiness by asking the program's own socket, and stops it by its pid file.
   a recording without its summary (readable to its last chunk) and its address file.
 - **Adoption** (a service restarted while its reader runs): the pid file's process is still
   `outpost-sensor`, its address file names the same pid, and its control seam answers `hello`.
-  Then the service takes the addresses from the address file. Otherwise it stops what the pid
-  file names and starts the reader again.
+  Then the service takes the addresses from the address file. Otherwise it stops the robot's whole
+  entry, the reader with the rest, rather than starting the reader alone again: a robot is not
+  left running without the reader it was brought up with (agreed with the robotics lab,
+  2026-12-18).
+- **The recordings folder** in the address file's world: with `--recordings` unset, the default
+  folder (`<state>/recordings`) exists by the time the address file is written; a folder that is
+  set is only reported, never created.
 - **Not in this contract:** an address beyond loopback, TLS and the token (ADR-0042 decisions 4
   and 5, open), and the navigator's face (seam 7, step 4).
 

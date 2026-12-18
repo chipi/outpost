@@ -570,7 +570,13 @@ def mode_checks(page, base):
     page.wait_for_function("document.querySelector('.vw-panel[data-topic=\"/cam/depth\"] canvas').width === 32", timeout=15000)
     check("Modes: the viewer draws the chosen size", page.evaluate("document.querySelector('.vw-panel[data-topic=\"/cam/depth\"] canvas').width") == 32)
     page.uncheck("#stream-color")
-    page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth.' && !document.querySelector('#stream-color').checked", timeout=15000)
+    seen = lambda: page.evaluate("[document.querySelector('#control-status').textContent, document.querySelector('#stream-color').checked, document.querySelector('#stream-depth').checked]")
+    try:
+        page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth.' && !document.querySelector('#stream-color').checked", timeout=15000)
+    except Exception:
+        pass  # the check below says what the page showed (CI run 50249311500 timed out here and said nothing)
+    check("Modes: switching colour off says so and leaves depth running", seen()[0] == "Streams running: depth." and seen()[1] is False,
+          [seen(), rpc(base, "streams.list")["active"]])
     page.wait_for_timeout(300)  # the controls are redrawn after the status is written
     page.select_option("#mode-color", label="32 x 24, 15 fps, rgb8")
     check("Modes: a mode picked for a stream that is off is kept, and the stream is still off", not page.is_checked("#stream-color") and "color" not in rpc(base, "streams.list")["active"]

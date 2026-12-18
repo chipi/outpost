@@ -87,6 +87,8 @@ class TestAddressFile(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as http:  # the server serves files by name only: a 404 is its HTTP answer
             urllib.request.urlopen(doc["recordings"] + "none.mcap", timeout=5)
         self.assertEqual(http.exception.code, 404)
+        # the default recordings folder exists once the address file is there: a host service reports it at once (step 3), not after a recording
+        self.assertTrue((self.folder / "state" / "recordings").is_dir())
         self.assertEqual(s.stop(), 0)
         self.assertFalse(s.path.exists())
         self.assertEqual(list(self.folder.glob("*.tmp")) + list(self.folder.glob(".*.tmp")), [])

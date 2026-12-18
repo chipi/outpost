@@ -153,6 +153,13 @@ def cmd_serve(args) -> int:
         print(f"control seam: {LOOPBACK}:{control.port}")
         print(f"recordings: http://{LOOPBACK}:{served.port}/")
         rec = reader.recorder
+        if args.recordings is None:
+            # the default folder is made at start, not at the first recording: a host service reports it as soon as the reader is up (step 3); a folder
+            # that was set is still only reported, never created (an unplugged disk looks like a missing one)
+            try:
+                rec.folder.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                print(f"outpost-sensor: the default recordings folder {rec.folder} cannot be created: {e}", file=sys.stderr)
         print(f"recordings folder: {rec.folder}" + ("" if args.recordings is None else " (set)") + ("" if rec.folder.is_dir() or args.recordings is None else " (does not exist: recording will be refused)"), flush=True)
         if address_file is not None:
             _write_address_file(address_file, {

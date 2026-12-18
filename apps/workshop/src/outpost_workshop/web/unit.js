@@ -142,9 +142,13 @@ async function liveView(card, reader, unit) {
     return h('span', { class: 'why origin', 'data-origin': 'unknown' }, 'origin not given by the reader');
   }
 
+  // only the redraw started last may draw: two in flight (an action's own refresh, the fault poll's) could otherwise land out of order, and the
+  // older one's answer would put back a stream the person had just switched off
+  let drawSeq = 0;
   async function refresh() {
+    const seq = ++drawSeq;
     const [settings, streams, caps, origins, dump] = await Promise.all([rpc('device.settings'), rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
-    drawControls(settings, streams, caps, origins, dump);
+    if (seq === drawSeq) drawControls(settings, streams, caps, origins, dump);
   }
 
   function setting(s) {
@@ -273,8 +277,9 @@ async function liveView(card, reader, unit) {
   async function apply(values) {
     const r = await rpc('settings.apply', { settings: values });
     say(`Applied ${Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ')}.`);
+    const seq = ++drawSeq;
     const [streams, caps, origins, dump] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
-    drawControls(r.settings, streams, caps, origins, dump);
+    if (seq === drawSeq) drawControls(r.settings, streams, caps, origins, dump);
   }
 
   async function drawPresets() {
