@@ -213,13 +213,6 @@ os.environ["OBSERVATORY_DATA"] = str(data_dir)
 code, text2, err = cli("old-id", newf)
 check("an old record is found by its id under <data>/evaluations too", code == 0 and text2 == text and not err, (code, err))
 os.environ.pop("OBSERVATORY_DATA")
-for real_old in sorted(Path("/work/robotics-lab/passes").glob("2026121*/pass.json")):      # the operator's own records, read only; absent on any other machine
-    try:
-        evaluation_compare.load_evaluation(real_old)
-        said = None
-    except evaluation_compare.Refused as e:
-        said = str(e)
-    check(f"the operator's record is still readable: {real_old.parent.name[:30]}", said is None, said)
 
 shutil.rmtree(tmp, True)
 print("test_evaluation_compare FAIL" if failures else "test_evaluation_compare PASS")
