@@ -22,7 +22,7 @@ required, `0` asks the system for a free one, and the chosen port is printed (`s
 ## Started by a host service (VIEWER-PLATFORM-PLAN step 3)
 
 **Written 2026-12-17 for step 3. Built: the reader's side, `--address-file` (7095b4e4). The host
-service's side (step 3, the robotics lab's) is built (VIEWER-PLATFORM-PLAN step 3): a
+service's side (step 3, the robotics lab's) is built (VIEWER-PLATFORM-PLAN step 3, 3c198be0): a
 robot whose registration has `"reader": {"device": "fake", "temporary": true}` gets the fake
 reader, and no robot has it on (the operator, 2026-12-18: a temporary flag until a profile names a
 sensor page with a driver, RFC-0043).** It
