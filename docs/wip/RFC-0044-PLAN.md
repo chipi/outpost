@@ -197,7 +197,9 @@ after for the simulated robots; `make test-core-path ROBOT=nxt-shooterbot ENV=mu
 ENV=mujoco` (not in CI); the pass of the LEGO items (below). 4a is the one place a real robot's
 number could move (the gate config's geometry against the profile's): its commit says whether a
 real brick's number differs; per RFC section 11, decision 3, it then keeps its own number in a
-per-machine version, and the repo's value does not change.
+per-machine version, and the repo's value does not change. Writing that per-machine version, and
+reading the real brick's `config.json` to find the difference, are the operator's (AGENTS.md rule
+6): an agent proposes the number, the operator writes it.
 
 **Undo:** revert per commit; 4a and 4b go together if 4b is reverted (the connector needs the
 geometry from somewhere).
