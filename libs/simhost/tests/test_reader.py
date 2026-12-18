@@ -18,7 +18,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from outpost_host import lock, service
+from outpost_host import lock, service, simulator
 from outpost_host.reader import Reader
 from outpost_host.service import Running
 from outpost_host.simulator import command_of, terminate
@@ -310,13 +310,30 @@ os.kill(pid, signal.SIGKILL)            # the reader dies hard: its address file
 wait(lambda: not alive(pid), 10)
 check("a reader killed hard leaves its address file (the file alone is not readiness)", Path(token("r2")).exists())
 stand_in_gate("r2")
-(folder("r2") / "gate.pid").write_text((folder("r2") / "gate.pid").read_text())
 gate_pid = int((folder("r2") / "gate.pid").read_text())
-svc4, said4 = None, []
+real_command_of, reads = simulator.command_of, {"empty": 3}
+
+
+def exec_window(pid: int):
+    """The stand-in's command line as a process in the middle of its exec has it: empty for a few reads (command_of's own answer for a live process whose memory is being replaced)."""
+    if pid == gate_pid and reads["empty"] > 0:
+        reads["empty"] -= 1
+        return ""
+    return real_command_of(pid)
+
+
+simulator.command_of = exec_window        # terminate() reads it by this name; the service's own `_alive` and the reader keep theirs
+said4 = []
 svc4 = service.Service(inst, {"mujoco": Driver()}, None, "127.0.0.1:0", None, say=said4.append, reader=Reader())
 svc4.adopt()
-check("with the reader gone the entry is not adopted: it is stopped whole (the gate stand-in too), and its files go", svc4.status()["robots"]["r2"] == {"state": "down"}
-      and wait(lambda: not alive(gate_pid), 10) and not Path(token("r2")).exists() and any("gone already" in m and "outpost-sensor" in m for m in said4), said4)
+simulator.command_of = real_command_of
+check("with the reader gone, the entry is not adopted: its /status is down", svc4.status()["robots"]["r2"] == {"state": "down"}, svc4.status()["robots"]["r2"])
+check("... the service says the reader was gone", any("gone already" in m and "outpost-sensor" in m for m in said4), said4)
+check("... the gate stand-in was stopped even though its command line read empty for a moment (an exec in progress is not 'not ours')", wait(lambda: not alive(gate_pid), 10) and reads["empty"] == 0,
+      (command_of(gate_pid), reads))
+check("... the dead reader's address file is gone", not Path(token("r2")).exists(), sorted(p.name for p in folder("r2").iterdir()))
+check("... and its pid file and the gate's pid file are gone", not (folder("r2") / "outpost-sensor-r2.pid").exists() and not (folder("r2") / "gate.pid").exists(),
+      sorted(p.name for p in folder("r2").iterdir()))
 
 # ---- a reused pid is not killed ---------------------------------------------------------------------------------------------------------------------------
 other = subprocess_popen(["bash", "-c", "exec -a somebody-elses-program sleep 300"])

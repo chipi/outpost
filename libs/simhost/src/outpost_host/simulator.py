@@ -98,6 +98,7 @@ GATE_S = 60.0                       # outpost-gate listening after it
 PLACE_WORST_S = STAND_TRIES * RESTART_S + GATE_S      # the host service's worst case for one `up` or `place`: a caller that waits for it waits longer
 
 GRACE_S = 10.0           # how long a program has to leave after SIGTERM before it is killed
+EXEC_S = 1.0             # how long `terminate` looks again at a live process whose command line reads empty (an exec in progress) before it takes it for not its own
 
 
 _OWN: dict = {}          # pid -> Popen of every program this process started and has not yet waited for
@@ -160,6 +161,10 @@ def terminate(pid_file: Path, name: str, grace_s: float | None = None) -> bool:
         return True
     pid = int(pid_file.read_text().strip() or 0)
     cmd = command_of(pid)
+    end = time.monotonic() + EXEC_S
+    while cmd == "" and not _gone(pid) and time.monotonic() < end:      # a live process with no command line is one in the middle of an exec: not "somebody else's", look again
+        time.sleep(0.02)
+        cmd = command_of(pid)
     if cmd and name in cmd:
         grace = GRACE_S if grace_s is None else grace_s
         for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5.0)):
