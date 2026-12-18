@@ -21,7 +21,7 @@ from pathlib import Path
 from mcap.reader import make_reader
 from playwright.sync_api import sync_playwright
 
-from helpers import T0_NS, Checks, catalog, get, import_fixture, scene, serve, wait_until
+from helpers import T0_NS, Checks, catalog, get, import_fixture, nxt_profile, scene, serve, wait_until
 from runfile import mcapio
 from runfile.adapters import nxt
 from runfile.store import build
@@ -334,7 +334,7 @@ with tempfile.TemporaryDirectory(prefix="compat-") as tmp:
     nxt_csv = Path(__file__).resolve().parent / "fixtures" / "nxt" / "runs" / "run-20261114-094243.csv"
     nkey = "nxt/unmapped/run-20261114-094243"
     nxt_data = tmp / "nxt-data"
-    nxt.import_csv(nxt_csv, nxt_data, tz="Europe/Zurich", sprocket=0.043, track=0.12, started_at_ns=T0_NS, say=lambda *_: None)
+    nxt.import_csv(nxt_csv, nxt_data, tz="Europe/Zurich", profile=nxt_profile(tmp), started_at_ns=T0_NS, say=lambda *_: None)
     bare_data = tmp / "nxt-bare"
     nxt.import_csv(nxt_csv, bare_data, tz="Europe/Zurich", started_at_ns=T0_NS, say=lambda *_: None)
     n_mcap, bare_mcap = nxt_data / "runs" / nkey / "run.mcap", bare_data / "runs" / nkey / "run.mcap"

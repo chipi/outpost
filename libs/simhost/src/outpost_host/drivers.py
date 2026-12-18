@@ -7,7 +7,7 @@ Where each thing that the old host file held comes from (docs/wip/CORE-PATH-PLAN
   - ports: free ones, picked at `up` (the gate's, the truth's, nxt-web's page, the duck's body server, the referee's);
   - project paths: the repository this package sits in;
   - the gate program: `backend` in the robot's `robot.json` (beside its registration);
-  - the LEGO connector's wheel geometry: measured by the running simulator; its profile: `registry.profile_file`, or a stored version;
+  - the LEGO connector's speeds and wheel geometry: its profile's (`registry.profile_file`, or a stored version), nothing of the host's;
   - Pollen's checkouts: the installation's `simulators.pollen`.
 No host file is written: the host's own description goes to the callers in /environments (`host_json`), and the referee reads it from there."""
 
@@ -175,11 +175,7 @@ class Mujoco:
         write_record(job, host)
         return host
 
-    def _running(self, host, job: Job | None = None) -> Running:
-        """`job` given: the simulator is asked for the wheel geometry (it is up) and the record is written again with it, so a restore needs no simulator."""
-        if job is not None:
-            host = mujoco.with_geometry(host)
-            write_record(job, host)
+    def _running(self, host) -> Running:
         host.state.mkdir(parents=True, exist_ok=True)
         ghost = host.gate.rpartition(":")[0]
         socks = {k: str(v) for k, v in host.connector_sockets.items()}
@@ -190,14 +186,13 @@ class Mujoco:
         try:
             job.report("starting the gate program and the connector")
             K.reset(host)
-            job.report("measuring the wheel geometry")
-            return self._running(host, job)
+            return self._running(host)
         except BaseException:
             self.down(job, Running({}, host=host))
             raise
 
     def restore(self, job: Job) -> Running:
-        """The entry's Running as an earlier service left it (its record), with nothing asked of the simulator: the host's description has the measured geometry."""
+        """The entry's Running as an earlier service left it (its record), with nothing asked of the simulator."""
         host, token = read_record(job)
         return self._running(dataclasses.replace(host, truth_token=token))
 
@@ -211,8 +206,7 @@ class Mujoco:
         host = self._host(job, sc, start or _scene_start(scene) or running.host.start, running)
         job.report("restarting the gate program and the connector at the start")
         K.reset(host)
-        job.report("measuring the wheel geometry")
-        return self._running(host, job)
+        return self._running(host)
 
     def down(self, job: Job, running: Running | None) -> None:
         if running is not None and running.host is not None:

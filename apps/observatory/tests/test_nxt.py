@@ -22,6 +22,7 @@ from runfile.store import RunData, build
 
 check = Checks("NXT")
 FIX = Path(__file__).resolve().parent / "fixtures" / "nxt"
+NXT_PROFILE = Path(__file__).resolve().parents[3] / "robots" / "nxt-shooterbot" / "profile.json"
 CSV_A, CSV_B = "run-20261114-094243", "run-20261114-145402"      # the first has no MCAP and no events in its time; the second has both
 
 
@@ -173,10 +174,25 @@ p1 = o.step({"C": 360, "B": None})
 p2 = o.step({"C": 360, "B": 360})
 check("a sample with no count for a track holds the pose, and the next one takes the whole distance since the last good count",
       p1 == (0.0, 0.0, 0.0) and abs(p2[0] - math.pi * 0.05) < 1e-9, (p1, p2))
-check("without both a diameter and a width above zero there is no geometry",
-      nxt.geometry_from({}, "x") is None and nxt.geometry_from({"odom_sprocket_diameter_m": 0.05}, "x") is None
-      and nxt.geometry_from({"odom_sprocket_diameter_m": 0.05, "odom_track_width_m": 0}, "x") is None
-      and nxt.geometry_from({"odom_sprocket_diameter_m": 0.05, "odom_track_width_m": 0.1}, "config.json").source == "config.json")
+check("without both a diameter and a width above zero there is no geometry; the ports are the config's, the numbers the profile's (RFC-0044 step 4a)",
+      nxt.geometry_from({}, "x", None) is None and nxt.geometry_from({}, "x", (0.05, None)) is None and nxt.geometry_from({}, "x", (0.05, 0)) is None
+      and nxt.geometry_from({"left": "L"}, "profile real", (0.05, 0.1)).source == "profile real"
+      and nxt.geometry_from({"left": "L"}, "profile real", (0.05, 0.1)).left == "L")
+
+
+def geo_profile(folder: Path, name: str, sprocket: float, track: float) -> Path:
+    """A copy of the NXT's profile whose `localisation.odometry` holds these two numbers."""
+    raw = json.loads(NXT_PROFILE.read_text())
+    raw["localisation"].setdefault("odometry", {}).update(sprocket_diameter_m=sprocket, track_width_m=track)
+    path = Path(folder) / name
+    path.write_text(json.dumps(raw))
+    return path
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    check("profile_odometry is the profile's two numbers in the variant, or None where the profile has none",
+          nxt.profile_odometry(geo_profile(tmp, "a.json", 0.043, 0.12), "real") == (0.043, 0.12)
+          and nxt.profile_odometry(geo_profile(tmp, "b.json", 0.05, 0.1), "sim") == (0.05, 0.1))
 
 # ---- the import: both real recordings -----------------------------------------------------------------------------
 IMPORT_TZ = "Europe/Zurich"
@@ -212,7 +228,7 @@ with tempfile.TemporaryDirectory() as tmp:
               and {d["name"]: d.get("unit") for d in run["signals"]}["s4_ultrasonic"] == "cm", kinds)
         check(f"{name}: key, scene, robot, kind, no pose and the reason, the source's SHA-256",
               run["key"] == f"nxt/unmapped/{name}" and run["scene"] == "unmapped" and run["robot"]["name"] == "nxt" and run["kind"] == "recording"
-              and run["ticks"] == 0 and run["no_pose"].startswith("no wheel geometry (set odom_sprocket_diameter_m and odom_track_width_m)")
+              and run["ticks"] == 0 and run["no_pose"].startswith("no wheel geometry (the profile")
               and run["source"]["sha256"] == nxt.sha256_of(runs / f"{name}.csv") and run["verdict"] == "recorded", run.get("no_pose"))
     a, b = cat.get(f"nxt/unmapped/{CSV_A}").data.run, cat.get(f"nxt/unmapped/{CSV_B}").data.run
     # started_at: a recording with its MCAP has the source's own clock (exact); one with only its file name has the name's time, local to the machine
@@ -281,9 +297,9 @@ with tempfile.TemporaryDirectory() as tmp:
     d3 = Path(tmp) / "data3"
     py = [sys.executable, "-m", "observatory.cli", "--data", str(d3)]
     env = {"OBSERVATORY_INDEX": str(Path(tmp) / "cli.sqlite"), "PATH": "/usr/bin:/bin"}
-    r = subprocess.run(py + ["import", "--robot", "nxt", "--tz", IMPORT_TZ, "--sprocket-diameter", "0.043", "--track-width", "0.12",
+    r = subprocess.run(py + ["import", "--robot", "nxt", "--tz", IMPORT_TZ, "--profile", str(geo_profile(tmp, "cli.json", 0.043, 0.12)),
                              str(runs / f"{CSV_B}.csv")], capture_output=True, text=True, env=env)
-    check("miniview import --robot nxt <csv> imports into scene unmapped, and says what it did", r.returncode == 0 and "pose from the tracks (command line)" in r.stdout
+    check("miniview import --robot nxt <csv> imports into scene unmapped, and says what it did", r.returncode == 0 and "pose from the tracks (profile real)" in r.stdout
           and (d3 / "runs" / "nxt" / "unmapped" / CSV_B / "run.mcap").exists(), r.stdout + r.stderr)
     r = subprocess.run(py + ["state", CSV_B, "--at", "2.6"], capture_output=True, text=True, env=env)
     check("miniview state of an NXT run with a pose prints the pose and the signals at t", r.returncode == 0 and "tick" in r.stdout and "signals at 2.49 s (sample 5 of 13)" in r.stdout
@@ -291,22 +307,27 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run(py + ["--data", str(data), "state", CSV_B, "--at", "2.6"], capture_output=True, text=True, env=env)
     check("and of one with no pose says why there is none, then the signals and the last event", r.returncode == 0 and "no pose: no wheel geometry" in r.stdout
           and "signals at 2.49 s" in r.stdout and "last event" in r.stdout, r.stdout + r.stderr)
-    r = subprocess.run(py + ["import", "--robot", "nxt", "--sprocket-diameter", "0.043", str(runs / f"{CSV_A}.csv")], capture_output=True, text=True, env=env)
-    check("only one of the two geometry values is refused", r.returncode != 0 and "both" in (r.stdout + r.stderr))
+    for flag in ("--sprocket-diameter", "--track-width"):
+        r = subprocess.run(py + ["import", "--robot", "nxt", flag, "0.043", str(runs / f"{CSV_A}.csv")], capture_output=True, text=True, env=env)
+        check(f"{flag} is gone: the geometry is the profile's", r.returncode == 2 and "unrecognized arguments" in r.stderr, r.stderr[-200:])
     r = subprocess.run(py + ["import", "--robot", "nxt", str(runs / f"{CSV_B}.csv")], capture_output=True, text=True, env=env)
     check("importing the same recording again is refused (the run exists)", r.returncode != 0 and "already exists" in (r.stdout + r.stderr), r.stdout + r.stderr)
 
     # ---- with the wheel geometry: a pose, from the tachos --------------------------------------------------------
     cfg = json.loads((FIX / "config.json").read_text())
     (Path(tmp) / "nxt" / "config.json").write_text(json.dumps(dict(cfg, odom_sprocket_diameter_m=0.043, odom_track_width_m=0.12)))
+    err = raises(nxt.CsvImportError, nxt.import_csv, runs / f"{CSV_B}.csv", Path(tmp) / "data3b", tz=IMPORT_TZ, say=lambda *_: None)
+    check("a config beside the recordings that names odom_sprocket_diameter_m or odom_track_width_m is refused, naming the profile's keys",
+          err is not None and "localisation.odometry" in str(err) and "odom_" in str(err), err)
+    (Path(tmp) / "nxt" / "config.json").write_text(json.dumps(cfg))
     d4 = Path(tmp) / "data4"
-    nxt.import_csv(runs / f"{CSV_B}.csv", d4, tz=IMPORT_TZ, say=lambda *_: None)
+    nxt.import_csv(runs / f"{CSV_B}.csv", d4, tz=IMPORT_TZ, say=lambda *_: None, profile=geo_profile(tmp, "d4.json", 0.043, 0.12))
     ld = catalog(d4).get(f"nxt/unmapped/{CSV_B}")
     run4, fr = ld.data.run, ld.data.frames
-    check("with the geometry in the config beside the recordings (the recording's own MCAP has none): a pose per sample, recorded with its source",
+    check("with the geometry in the profile (the recording's own MCAP and the config have none): a pose per sample, recorded with its source",
           run4["ticks"] == 13 and run4["samples"] == 13 and run4.get("no_pose") is None
           and run4["odometry"] == {"sprocket_diameter_m": 0.043, "track_width_m": 0.12, "left": "C", "right": "B", "invert_left": False, "invert_right": False,
-                                   "source": "config.json"}, run4.get("odometry"))
+                                   "source": "profile real"}, run4.get("odometry"))
     check("the pose starts at the origin (the first sample), the first four samples (50% straight: B and C each +225 deg) advance by 225/360*pi*0.043 m each",
           fr["belief"][0] == [0.0, 0.0, 0.0] and abs(fr["belief"][1][0] - 225 / 360 * math.pi * 0.043) < 1e-4 and abs(fr["belief"][1][1]) < 1e-4, fr["belief"][:2])
     check("the spin in the recording (left forward, right back: 40/-40) turns the robot clockwise, on the spot", fr["belief"][5][2] < -1.5 and abs(fr["belief"][5][0] - fr["belief"][3][0]) < 0.02, fr["belief"][3:6])
@@ -316,9 +337,10 @@ with tempfile.TemporaryDirectory() as tmp:
     s4 = {s["id"]: s for s in run4["streams"]}
     check("with a pose the pose streams are present, and the signals too", not s4["belief.pose"]["missing"] and not s4["signals.tacho_B"]["missing"])
     d5 = Path(tmp) / "data5"
-    nxt.import_csv(runs / f"{CSV_B}.csv", d5, tz=IMPORT_TZ, sprocket=0.05, track=0.10, say=lambda *_: None)
+    nxt.import_csv(runs / f"{CSV_B}.csv", d5, tz=IMPORT_TZ, say=lambda *_: None, profile=geo_profile(tmp, "d5.json", 0.05, 0.10), variant="sim")
     r5 = catalog(d5).get(f"nxt/unmapped/{CSV_B}").data.run
-    check("a geometry given on the command line wins over the config's, and says so", r5["odometry"]["sprocket_diameter_m"] == 0.05 and r5["odometry"]["source"] == "command line")
+    check("another profile gives the pose another geometry (perturbation), and the variant it was read in is the source's",
+          r5["odometry"]["sprocket_diameter_m"] == 0.05 and r5["odometry"]["track_width_m"] == 0.10 and r5["odometry"]["source"] == "profile sim", r5["odometry"])
 
 # ---- a run written live (what nxt-web does) -----------------------------------------------------------------------
 with tempfile.TemporaryDirectory() as tmp:

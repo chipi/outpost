@@ -95,7 +95,14 @@
     "free_box_m": 8.0,
     "provenance": {"grid_res_m": "assumed", "free_box_m": "assumed"},
     "measured": "assumed, not measured: grid_res_m is the duck's (robots/duck/profile.json localisation.grid_res_m), the cell the planner's rings and shadows were tuned on; free_box_m is the apartment scene's longer side (8 m, scenes/apartment/scene.json bounds -4 to 4), a guess at a room-sized place, not a measure of anywhere this robot has been",
-    "why": "the planner's cell (RFC-0038 D14): the size of one cell of the grid the navigator plans on, whatever draws it. free_box_m: the side of the all-free square round the start pose that the navigator plans on when a run names no map (RFC-0040 Q10, free_box@1), outside which nothing is passable; the core never takes this extent from a scene file. No `source` key: this robot's localisation (dead_reckoning@1) names no map service, so no map socket is given to its navigator"
+    "why": "the planner's cell (RFC-0038 D14): the size of one cell of the grid the navigator plans on, whatever draws it. free_box_m: the side of the all-free square round the start pose that the navigator plans on when a run names no map (RFC-0040 Q10, free_box@1), outside which nothing is passable; the core never takes this extent from a scene file. No `source` key: this robot's localisation (dead_reckoning@1) names no map service, so no map socket is given to its navigator",
+    "odometry": {
+      "sprocket_diameter_m": 0.056002,
+      "track_width_m": 0.11389471044356042,
+      "provenance": {"sprocket_diameter_m": "sim-measured", "track_width_m": "sim-measured"},
+      "measured": "sim-measured: the MuJoCo model's own tachos read back as its motion (outpost_mujoco `MjWorld.track_geometry` on robots/ev3-base/robot.xml, a turn on the spot at power 50; protocol `mujoco-track-geometry`, record robots/ev3-base/calibration/sim/2026-12-18-mujoco-track-geometry.json). The diameter is the model's wheel (the tacho counts the wheel's degrees); the width is the turn's. Not measured on a built robot: a real EV3's own numbers come from a calibration session and belong in a per-machine profile version, not in this file (RFC-0044 section 11, decision 3)",
+      "why": "the wheel geometry the tacho counts are metred by: the recorder's belief, outpost-connect's odometry and the Observatory's import read it from here and from nowhere else (a flag, a host file's `connector` block or a gate's config that names it is refused). track_width_m is the EFFECTIVE track width for turning: the wheels slip, so it is the number that makes a measured turn come out right, not the distance between them (ADR-0013)"
+    }
   },
   "capabilities": {
     "recognisers": [],

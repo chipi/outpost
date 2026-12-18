@@ -49,6 +49,15 @@ def wait_until(cond, timeout: float = 10.0, every: float = 0.01, what: str = "co
         time.sleep(every)
 
 
+def nxt_profile(folder: Path, sprocket: float = 0.043, track: float = 0.12) -> Path:
+    """A copy of the NXT's profile whose `localisation.odometry` is this wheel geometry: what an NXT import reads its pose's geometry from (RFC-0044 step 4a)."""
+    raw = json.loads((Path(__file__).resolve().parents[3] / "robots" / "nxt-shooterbot" / "profile.json").read_text())
+    raw["localisation"].setdefault("odometry", {}).update(sprocket_diameter_m=sprocket, track_width_m=track)
+    path = Path(folder) / "nxt-profile.json"
+    path.write_text(json.dumps(raw))
+    return path
+
+
 def import_fixture(data: Path, name: str = "explore9", robot: str = "duck", scene: str = "apartment") -> Path:
     """The fixture log (copied under `name` when that differs) imported into `data`; the run's folder."""
     src = data.parent / "logs" / name

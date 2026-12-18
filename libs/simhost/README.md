@@ -39,8 +39,8 @@ Routes, JSON over HTTP:
   test-core-path ROBOT=duck ENV=pollen`).
 - **Where the old host file's values come from.** The entry's folder is
   `<installation.state>/host/<robot>-<environment>/`; ports are free ones picked at `up`; project
-  paths are this repository's; the connector's wheel geometry is measured by the simulator
-  (`/api/sim/geometry`); Pollen's checkouts are the installation's `simulators.pollen`
+  paths are this repository's; the connector's speeds and wheel geometry are its profile's
+  (`localisation.odometry`, RFC-0044 step 4a); Pollen's checkouts are the installation's `simulators.pollen`
   (`microduck`, `microduck_rl`, optional `cargo_bin`). No host file is written: an up row of
   `/environments` carries the simulator host's own description as `host_json` (the row has it, and
   the addresses, from the moment the simulator is up, before the referee is: `up` stays false), and

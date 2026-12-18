@@ -82,12 +82,12 @@ plain = outpost_host.parse(RAW, tmp / "plain.json")
 check("a host with no connector block has no robot or depth socket, as before, and no gate socket either",
       outpost_host.socket(plain, "robot") is None and outpost_host.socket(plain, "depth") is None and outpost_host.gate(plain) is None, outpost_host.socket(plain, "robot"))
 try:
-    outpost_host.parse({**RAW, "connector": {"sprocket_diameter_m": 0.056}}, tmp / "bad.json")
-    check("a connector block with no track width is refused", False)
+    outpost_host.parse({**RAW, "connector": {"sprocket_diameter_m": 0.056, "track_width_m": 0.114}}, tmp / "bad.json")
+    check("a connector block that names the wheel geometry is refused: it is the profile's (RFC-0044 step 4a)", False)
 except outpost_host.HostError as exc:
-    check("a connector block with no track width is refused", "track_width_m" in str(exc), exc)
+    check("a connector block that names the wheel geometry is refused: it is the profile's (RFC-0044 step 4a)", "localisation.odometry" in str(exc), exc)
 
-h = outpost_host.parse({**RAW, "connector": {"sprocket_diameter_m": 0.056, "track_width_m": 0.114}}, tmp / "host-source")
+h = outpost_host.parse({**RAW, "connector": {}}, tmp / "host-source")
 check("the connector's profile defaults to the EV3 base's, not the NXT's", h.connector.profile == REPO / "robots" / "ev3-base" / "profile.json", h.connector.profile)
 check("the host round-trips through as_json", outpost_host.parse(h.as_json(), h.source) == h)
 robot, depth = outpost_host.socket(h, "robot"), outpost_host.socket(h, "depth")

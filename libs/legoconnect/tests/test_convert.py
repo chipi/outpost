@@ -72,11 +72,14 @@ with tempfile.TemporaryDirectory() as tmp:
 ev3_profile = REPO / "robots" / "ev3-base" / "profile.json"
 check("a profile that declares a gyro sensor turns the gyro path on; the NXT's, with none, leaves it off",
       settings.load(ev3_profile, **geometry).gyro is True and settings.load(profile, **geometry).gyro is False)
-try:
-    settings.load(profile)
-    check("no wheel geometry is refused, never guessed", False)
-except SettingsError as exc:
-    check("no wheel geometry is refused, never guessed", "sprocket_diameter_m" in str(exc) and "track_width_m" in str(exc), exc)
+with tempfile.TemporaryDirectory() as tmp:
+    no_geometry = Path(tmp) / "no-geometry.json"
+    no_geometry.write_text(json.dumps({"locomotion": {"cruise_mps": 0.3, "yaw_max_rad_s": 1.85}}))
+    try:
+        settings.load(no_geometry)
+        check("a profile with no localisation.odometry is refused, never guessed", False)
+    except SettingsError as exc:
+        check("a profile with no localisation.odometry is refused, never guessed", "sprocket_diameter_m" in str(exc) and "track_width_m" in str(exc), exc)
 for bad in ({"full_speed_mps": 0.0}, {"full_turn_rps": -1.0}, {"track_width_m": float("nan")}, {"sprocket_diameter_m": True}):
     try:
         Settings(**{**S.__dict__, **bad})

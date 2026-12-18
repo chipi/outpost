@@ -5,6 +5,8 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from runfile.adapters import nxt as nxt_run
+
 # Where config.json and runs/ live: apps/nxt-web (the brick's own folder, beside its NXC programs and build/) when run from a checkout, or
 # $OUTPOST_GATE_DATA (the Docker image sets /data).
 DATA_DIR = Path(os.environ.get("OUTPOST_GATE_DATA") or Path(__file__).resolve().parents[4] / "apps" / "nxt-web")
@@ -34,11 +36,6 @@ class Config:
     # when commands stop (RFC-0003 §2.3). "direct": motor commands from the PC, stopped only by
     # the server's watchdog — a crashed server or a lost link leaves the tracks running.
     drive_mode: str = "deadman"
-    # Wheel geometry for odometry (ADR-0013), in metres, unset until calibrated (docs/adr/ADR-0013, "Calibration"). The width
-    # is the EFFECTIVE track width for turning: tracks slip, so it is calibrated, not measured off the parts. With either
-    # unset a recording has no pose; the values are never guessed.
-    odom_sprocket_diameter_m: float | None = None
-    odom_track_width_m: float | None = None
 
     def validate(self) -> None:
         roles = (self.left, self.right, self.shooter)
@@ -57,25 +54,19 @@ class Config:
             raise ValueError("sample_hz must be 0.5..20")
         if self.drive_mode not in DRIVE_MODES:
             raise ValueError(f"drive_mode must be one of {DRIVE_MODES}")
-        for name in ("odom_sprocket_diameter_m", "odom_track_width_m"):
-            v = getattr(self, name)
-            if v is not None and not 0 < v <= 1:
-                raise ValueError(f"{name} must be above 0 and at most 1 (metres), or unset")
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict) -> "Config":
+        nxt_run.refuse_config_geometry(data, "config")      # the wheel geometry is the profile's (RFC-0044 step 4a), not this file's
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         config = cls(**known)
         config.sensors = {str(k): v for k, v in config.sensors.items()}
         config.fire_power = int(config.fire_power)
         config.fire_degrees = int(config.fire_degrees)
         config.sample_hz = float(config.sample_hz)
-        for name in ("odom_sprocket_diameter_m", "odom_track_width_m"):
-            v = getattr(config, name)
-            setattr(config, name, None if v in (None, "") else float(v))
         config.validate()
         return config
 
@@ -83,7 +74,10 @@ class Config:
 def load(path: Path = CONFIG_PATH) -> Config:
     if not path.exists():
         return Config()
-    return Config.from_dict(json.loads(path.read_text()))
+    try:
+        return Config.from_dict(json.loads(path.read_text()))
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
 
 
 def save(config: Config, path: Path = CONFIG_PATH) -> None:

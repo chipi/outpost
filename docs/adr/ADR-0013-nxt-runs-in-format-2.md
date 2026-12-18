@@ -17,6 +17,14 @@ world's own wheel geometry where the config has none (source `sim world`,
 Discussion, 2026-12-08); "never a guess" holds for a real brick. (2) A LEGO goal run is written by the
 navigator, not by this recorder ([RFC-0038](../rfc/RFC-0038-navigator-for-any-robot.md) D13); this
 recorder stays for driving by hand.
+**Amended 2026-12-18 ([RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md) step 4a):** the
+wheel geometry is the robot's profile's `localisation.odometry` (`sprocket_diameter_m`,
+`track_width_m`), in the variant the recording was made in, and nowhere else: nxt-web's config no
+longer holds `odom_sprocket_diameter_m` and `odom_track_width_m` (a config that sets them is
+refused), the import's `--sprocket-diameter` and `--track-width` are gone for `--profile` and
+`--variant`, and the recorder takes the simulator's geometry from the profile, where it is
+recorded as `sim-measured` (`robots/<robot>/calibration/sim/`), not from the world at run time.
+The decision's text below keeps the names of 2026-11-16.
 **Date:** 2026-11-16
 **Context documents:** [RFC-0010](../rfc/RFC-0010-run-store-v2.md),
 [RFC-0009](../rfc/RFC-0009-miniview.md) ("a run without a known scene"),

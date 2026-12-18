@@ -16,7 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from helpers import FIXTURE, LANE_PIXELS, OPEN_SECTIONS, T0_NS, boot, catalog, import_fixture, make_run, open_lanes, scene, serve, tick, wait_until
+from helpers import FIXTURE, LANE_PIXELS, OPEN_SECTIONS, T0_NS, boot, catalog, import_fixture, make_run, nxt_profile, open_lanes, scene, serve, tick, wait_until
 from runfile import keys
 from runfile.adapters import nxt
 from runfile.mcapio import Recorder
@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     tmp = Path(tmp)
     shutil.copytree(FIX, tmp / "nxt")
     data, data_odom = tmp / "data", tmp / "data-odom"
-    for d, kw in ((data, {}), (data_odom, {"sprocket": 0.043, "track": 0.12})):
+    for d, kw in ((data, {}), (data_odom, {"profile": nxt_profile(tmp)})):
         for name in (CSV_A, CSV_B):
             nxt.import_csv(tmp / "nxt" / "runs" / f"{name}.csv", d, tz="Europe/Zurich", say=lambda *_: None, **kw)
     import_fixture(data)                                     # a duck run in the same data folder: it must look as before

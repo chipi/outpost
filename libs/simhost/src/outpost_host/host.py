@@ -33,14 +33,14 @@ absent or null: nobody may.
 
 A host file with a `connector` block (RFC-0038 steps 9b and 11) also has the robot's `robot` and `depth` sockets, `<robot>.sock` and
 `<robot>-tof.sock` in `state`: a reset starts outpost-connect in front of the gate after the gate program has settled, and stops it with it.
-The block names the effective wheel geometry of the simulated tachos (MuJoCo's own, measured from the model: about 0.16 m of track for the
-NXT; the truth port's `/api/sim/geometry` measures it for either), which the connector never guesses, and optionally `program` (default
-`libs/legoconnect/.venv/bin/outpost-connect` beside the nxt-web checkout), `profile` (default `robots/nxt-shooterbot/profile.json`, or
-`robots/ev3-base/profile.json` for the EV3): the profile is the only source of the connector's speeds (RFC-0044).
+The block names `program` (default `libs/legoconnect/.venv/bin/outpost-connect` beside the nxt-web checkout) and `profile` (default
+`robots/nxt-shooterbot/profile.json`, or `robots/ev3-base/profile.json` for the EV3): the profile is the only source of the connector's speeds and of
+its wheel geometry (`localisation.odometry`, the simulated tachos' own, measured by MuJoCo and recorded in `calibration/sim/`; RFC-0044 step 4a). A
+block that names the geometry is refused.
 Without the block the host has neither socket and no connector is started. The truth stays on its own port: the connector never carries
 it (ADR-0022).
 
-    "connector": {"sprocket_diameter_m": 0.0382, "track_width_m": 0.1599}
+    "connector": {"profile": "robots/nxt-shooterbot/profile.json"}
 
 The kinds `nxt-mujoco-sim` and `ev3-mujoco-sim` this replaced are refused, naming `mujoco`; recorded runs keep the kind they were made with."""
 
@@ -60,7 +60,8 @@ KEYS = {"host", "kind", "robot", "pollen", "state", "truth_port", "cargo_bin", "
 MUJOCO_KEYS = {"host", "kind", "robot", "state", "gate_program", "gate", "truth_port", "project", "program", "model", "scene", "start", "params",
                "takeover_names", "page_port", "connector"}
 GATE_PROGRAMS = ("nxt-web", "ev3-gate")
-CONNECTOR_KEYS = {"sprocket_diameter_m", "track_width_m", "program", "profile"}
+CONNECTOR_KEYS = {"program", "profile"}
+GEOMETRY_KEYS = ("sprocket_diameter_m", "track_width_m")        # a connector block names none: the profile's localisation.odometry does
 CONNECTOR_SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock"}      # the duck's names (SOCKETS), for the two the connector serves
 
 
@@ -103,10 +104,8 @@ class Host:
 
 @dataclass(frozen=True)
 class Connector:
-    """The LEGO connector (libs/legoconnect, RFC-0038 section 3.4) a reset starts in front of nxt-web's gate. Its wheel geometry is the
-    effective one of the simulated world's own tachos, never guessed (outpost_connect.settings): the host file names it."""
-    sprocket_diameter_m: float | None   # None (both): measured from the running simulator's own tachos (/api/sim/geometry) at the reset
-    track_width_m: float | None
+    """The LEGO connector (libs/legoconnect, RFC-0038 section 3.4) a reset starts in front of nxt-web's gate. Its speeds and its wheel geometry
+    are the profile's (outpost_connect.settings), never the host's."""
     program: Path           # <repo>/libs/legoconnect/.venv/bin/outpost-connect
     profile: Path           # the robot's profile: locomotion.cruise_mps and yaw_max_rad_s, the connector's only source of its speeds
 
@@ -157,8 +156,6 @@ class MujocoHost:
         if self.connector is not None:
             c = self.connector
             d["connector"] = {"program": str(c.program), "profile": str(c.profile)}
-            if c.sprocket_diameter_m is not None:
-                d["connector"].update(sprocket_diameter_m=c.sprocket_diameter_m, track_width_m=c.track_width_m)
         return d
 
 
@@ -190,20 +187,16 @@ def _robot(d: dict, bad) -> str:
 def _connector(c, project: Path, bad, robot: str = "nxt-shooterbot") -> Connector | None:
     if c is None:
         return None
-    geometry = {"sprocket_diameter_m", "track_width_m"}
-    if not isinstance(c, dict) or not set(c) <= CONNECTOR_KEYS or len(geometry & set(c)) == 1:
-        raise bad("'connector' must be {\"sprocket_diameter_m\", \"track_width_m\": the effective wheel geometry of the simulated tachos (both, or neither: "
-                  "the simulator then measures it), and optionally \"program\": outpost-connect, \"profile\": the robot's profile.json}")
-    for k in geometry & set(c):
-        if isinstance(c[k], bool) or not isinstance(c[k], (int, float)) or not math.isfinite(c[k]) or c[k] <= 0:
-            raise bad(f"'connector.{k}' must be a number above 0, not {c[k]!r}")
+    if isinstance(c, dict) and set(c) & set(GEOMETRY_KEYS):
+        named = ", ".join(f"localisation.odometry.{k}" for k in GEOMETRY_KEYS if k in c)
+        raise bad(f"'connector' names the wheel geometry: it is the robot's profile's ({named}; RFC-0044 step 4a), not the host's: remove it from the block")
+    if not isinstance(c, dict) or not set(c) <= CONNECTOR_KEYS:
+        raise bad("'connector' must be {} or {\"program\": outpost-connect, \"profile\": the robot's profile.json}: the wheel geometry is the profile's")
     for k in ("program", "profile"):
         if c.get(k) is not None and (not isinstance(c[k], str) or not c[k]):
             raise bad(f"'connector.{k}' must be a path")
     repo = project.parents[1]          # <repo>/robots/nxt-shooterbot: the checkout's own neighbours are the defaults
-    return Connector(float(c["sprocket_diameter_m"]) if "sprocket_diameter_m" in c else None,
-                     float(c["track_width_m"]) if "track_width_m" in c else None,
-                     _path(c["program"]) if c.get("program") else repo / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect",
+    return Connector(_path(c["program"]) if c.get("program") else repo / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect",
                      _path(c["profile"]) if c.get("profile") else repo / "robots" / robot / "profile.json")
 
 

@@ -21,6 +21,8 @@ import urllib.request
 from pathlib import Path
 
 from runfile import keys, mcapio, scenefile
+from runfile.adapters import nxt as nxt_run
+from runfile.profile import load_profile
 from runfile.se2 import compose
 from outpost_brick import config as cfgmod
 from outpost_brick.config import Config
@@ -69,10 +71,10 @@ def drive_for(base, session, seconds, left, right):
 tmp = Path(tempfile.mkdtemp(prefix="nxt-sim-rec-"))
 atexit.register(shutil.rmtree, tmp, True)
 mv, port = tmp / "mv", free_port()
-cfgmod.save(Config(sample_hz=10.0), tmp / "config.json")        # no wheel geometry: the sim's own is used
+cfgmod.save(Config(sample_hz=10.0), tmp / "config.json")        # no wheel geometry in the config: it is the profile's
 env = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(mv))
-proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json"),
+                         "--profile", str(NXT_DIR / "profile.json")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     proc.stdout.readline()
     base = f"http://127.0.0.1:{port}"
@@ -103,8 +105,10 @@ try:
           js.get("id") == "apartment" and js.get("sha256") == hashlib.sha256(raw).hexdigest() and js.get("checksum") == scenefile.describe(APARTMENT)["checksum"]
           and js.get("path") == str(APARTMENT.resolve()), js)
     check("the run says which engine made it (MuJoCo, nxt-web's default)", run.get("simulator") == {"engine": "mujoco"}, run.get("simulator"))
-    check("with no geometry in the config the run still has a belief, from the sim's own numbers, and says so",
-          run["odometry"]["source"] == "sim world" and not run.get("no_pose"), run.get("odometry"))
+    odo = load_profile(NXT_DIR / "profile.json", "sim").localisation.odometry
+    check("the run has a belief from the profile's wheel geometry (the sim variant's), and says so",
+          run["odometry"]["source"] == "profile sim" and not run.get("no_pose")
+          and (run["odometry"]["sprocket_diameter_m"], run["odometry"]["track_width_m"]) == (odo.sprocket_diameter_m, odo.track_width_m), run.get("odometry"))
     ticks = [(t, p) for t, k, p in records if k == "tick"]
     epochs = [(t, p) for t, k, p in records if k == "epoch"]
     check("ticks, one epoch, and it comes before the first tick", len(ticks) > 15 and len(epochs) == 1 and epochs[0][0] <= ticks[0][0], (len(ticks), len(epochs)))
@@ -142,7 +146,8 @@ tmp2 = Path(tempfile.mkdtemp(prefix="nxt-rec-race-", dir=os.environ.get("TMPDIR"
 try:
     cfg = Config.from_dict({})
     world = MjWorld.from_scene(APARTMENT, None, (0.0, 2.0, math.pi / 2))
-    ctl = Controller(cfg, fake=True, config_path=tmp2 / "config.json", miniview_data=tmp2 / "mv", world=world)
+    ctl = Controller(cfg, fake=True, config_path=tmp2 / "config.json", miniview_data=tmp2 / "mv", world=world,
+                     odometry=nxt_run.profile_odometry(NXT_DIR / "profile.json", "sim"), odometry_source="profile sim")
     ctl.recorder.runs_dir = tmp2 / "runs"
     ctl.robot = SimRobot(cfg, world=world)
     class StartFirst:

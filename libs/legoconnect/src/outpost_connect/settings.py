@@ -1,12 +1,13 @@
 """The robot's numbers the connector turns a navigator's command and a gate's tachos by (RFC-0038 section 3.4).
 
-None is hard-coded: the speeds come from the robot's profile and nowhere else (rule 1 of AGENTS.md, RFC-0044), the same place Mission
-Control's LEGO adapter reads them from (`mission_control/lego.py`), and the wheel geometry from the caller.
+None is hard-coded: the speeds and the wheel geometry come from the robot's profile and nowhere else (rule 1 of AGENTS.md, RFC-0044), the same
+place Mission Control's LEGO adapter reads the speeds from (`mission_control/lego.py`).
 `joints` are the profile's `joints.names`: the joints the robot's state carries angles for, in the order of its `joints` list (state.py). `gyro` is
 true when the profile declares a sensor of kind `gyro`: the heading is then the gate's gyro, not the tachos' difference (state.py).
 `full_speed_mps` and `full_turn_rps` say what a full track command is: a forward speed of full_speed_mps is both tracks at 100, a
 turn of full_turn_rps is the tracks 50 apart each way. The geometry is the effective one, the numbers that read the robot's own
-tachos back as its motion (robots/nxt-shooterbot, ADR-0013); never guessed: a connector without them cannot dead-reckon and refuses to start."""
+tachos back as its motion (robots/nxt-shooterbot, ADR-0013): the profile's `localisation.odometry`; never guessed: a connector without them
+cannot dead-reckon and refuses to start."""
 
 import json
 import math
@@ -58,22 +59,24 @@ def to_twist(s: Settings, left: float, right: float) -> tuple:
 
 
 def load(profile: Path | None = None, **given) -> Settings:
-    """Settings from the profile's locomotion block (cruise_mps, yaw_max_rad_s): a speed is never named by a robot file or a flag. `given`
-    (the command line) names the wheel geometry, and the ports and their directions: sprocket_diameter_m, track_width_m, left, right,
-    invert_left, invert_right."""
+    """Settings from the profile's locomotion block (cruise_mps, yaw_max_rad_s) and its localisation.odometry (sprocket_diameter_m, track_width_m):
+    a speed is never named by a robot file or a flag. `given` (the command line) names the ports and their directions: left, right, invert_left,
+    invert_right; the wheel geometry too, until its flags go (RFC-0044 step 4b)."""
     declared = json.loads(Path(profile).read_text()) if profile else {}
     locomotion = declared.get("locomotion", {})
+    odometry = declared.get("localisation", {}).get("odometry", {})
     pick = lambda key: given.get(key)    # noqa: E731
     values = {
         "full_speed_mps": locomotion.get("cruise_mps"),
         "full_turn_rps": locomotion.get("yaw_max_rad_s"),
-        "sprocket_diameter_m": pick("sprocket_diameter_m"),
-        "track_width_m": pick("track_width_m"),
+        "sprocket_diameter_m": pick("sprocket_diameter_m") if pick("sprocket_diameter_m") is not None else odometry.get("sprocket_diameter_m"),
+        "track_width_m": pick("track_width_m") if pick("track_width_m") is not None else odometry.get("track_width_m"),
     }
     missing = [k for k, v in values.items() if v is None]
     if missing:
         where = {"full_speed_mps": "the profile's locomotion.cruise_mps", "full_turn_rps": "the profile's locomotion.yaw_max_rad_s",
-                 "sprocket_diameter_m": "--odom-sprocket-diameter-m", "track_width_m": "--odom-track-width-m"}
+                 "sprocket_diameter_m": "the profile's localisation.odometry.sprocket_diameter_m",
+                 "track_width_m": "the profile's localisation.odometry.track_width_m"}
         raise SettingsError(f"no value for {', '.join(missing)}: name {', '.join(where[k] for k in missing)}")
     for key in ("left", "right", "invert_left", "invert_right"):
         value = pick(key)

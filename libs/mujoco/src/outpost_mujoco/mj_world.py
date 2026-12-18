@@ -137,8 +137,9 @@ class MjWorld:
         the recorder takes for the belief of a sim run. The diameter is the wheel's, over the tacho ratio. The width is measured, not the
         wheel spacing: a skid-steer scrubs, so the width that turns the robot by what the tachos say is wider than its rows are apart
         (0.157 m against 0.14 m on the Shooterbot). It is measured once, on first use, by a turn on the spot on a bare floor in a copy of
-        this world, so a change to the model's friction, mass or motor changes it with them. Like a real robot's calibration, which would
-        write the same two numbers into the profile (RFC-0034) and have the config's odom_* override these."""
+        this world, so a change to the model's friction, mass or motor changes it with them. It is the protocol behind the profile's
+        `localisation.odometry` of the simulated robots (`sim-measured`, RFC-0044 step 4a): nothing reads this at run time, the profile is the one
+        home of the numbers and test_mj_odometry.py holds the two together."""
         if self._geometry is None:
             diameter = 2.0 * self._radius / self._tacho_ratio
             self._geometry = (diameter, self._measure_track_width(math.pi * diameter / 360.0))

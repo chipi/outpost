@@ -298,7 +298,7 @@ try:
     (tmp / ".venv" / "bin" / "python").chmod(0o755)
     nxt_host = outpost_host.parse({"host": 1, "kind": "mujoco", "robot": "nxt-shooterbot", "state": str(tmp / "nxt-state"),
                               "gate_program": "nxt-web", "gate": "127.0.0.1:10", "truth_port": 9, "project": str(tmp), "scene": str(tmp / "scene.json"),
-                              "start": [0, 0, 0], "connector": {"sprocket_diameter_m": 0.038, "track_width_m": 0.4}}, tmp / "nxt-host-source")
+                              "start": [0, 0, 0], "connector": {}}, tmp / "nxt-host-source")
     robot_sock = outpost_host.socket(nxt_host, "robot")
     check("must fail: an NXT host has no gate socket of its own: the connector's robot socket is the gate (no HostError)",
           robot_sock is not None and outpost_host.socket(nxt_host, "gate") is None and robots.gate_socket(nxt_host) == robot_sock, (robot_sock, robots.gate_socket(nxt_host)))

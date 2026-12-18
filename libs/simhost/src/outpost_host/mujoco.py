@@ -10,7 +10,6 @@ A restart answers its first truth with the start pose, so this reset meets "retu
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import math
 import os
@@ -72,22 +71,6 @@ def _get(url: str, timeout: float = 2.0, token: str | None = None) -> dict:
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"} if token else {})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
-
-
-def read_geometry(host: MujocoHost, timeout: float = 60.0) -> tuple:
-    """(sprocket_diameter_m, track_width_m) the running simulator's tachos imply (`GET /api/sim/geometry` on the truth port; both gate programs
-    serve it, measured on first use: a few seconds)."""
-    r = _get(_truth_url(host, "/api/sim/geometry"), timeout=timeout, token=_token(host))
-    return float(r["sprocket_diameter_m"]), float(r["track_width_m"])
-
-
-def with_geometry(host: MujocoHost) -> MujocoHost:
-    """The host with its connector's wheel geometry filled in from the running simulator, when the host file left it to be measured."""
-    c = host.connector
-    if c is None or c.sprocket_diameter_m is not None:
-        return host
-    d, w = read_geometry(host)
-    return dataclasses.replace(host, connector=dataclasses.replace(c, sprocket_diameter_m=d, track_width_m=w))
 
 
 def _truth_url(host: MujocoHost, path: str) -> str:
@@ -214,14 +197,12 @@ def _connector_program(host: MujocoHost) -> bool:
 
 
 def _connector_command(host: MujocoHost) -> list:
-    """outpost-connect in front of the gate (host.gate), serving the host's robot and depth sockets. The host's wheel geometry, measured from the
-    running simulator when the host file left it out (`with_geometry`: the gate is up by then)."""
-    host = with_geometry(host)
+    """outpost-connect in front of the gate (host.gate), serving the host's robot and depth sockets. It reads its speeds and its wheel geometry from the
+    profile it is given, and from nothing else (RFC-0044 step 4a)."""
     c = host.connector
     socks = host.connector_sockets
     return [str(c.program), "--robot", host.robot, "--gate", host.gate, "--bind", str(socks["robot"]), "--depth-socket", str(socks["depth"]),
-            "--profile", str(c.profile), "--odom-sprocket-diameter-m", str(c.sprocket_diameter_m),
-            "--odom-track-width-m", str(c.track_width_m)]
+            "--profile", str(c.profile)]
 
 
 def _ask(path: Path, method: str, params: dict | None = None):
@@ -329,12 +310,7 @@ def reset(host: MujocoHost, scene=None) -> None:
             raise RuntimeError(f"{name} exited ({proc.returncode}) on start:\n{(host.state / f'{name}.log').read_text()[-800:]}")
         if _at_start(host):
             if connects:
-                try:
-                    cmd = _connector_command(host)
-                except (OSError, ValueError, KeyError) as exc:
-                    stop(host)
-                    raise RuntimeError(f"the simulator's wheel geometry could not be read from {_truth_url(host, '/api/sim/geometry')}: {exc}") from None
-                _start_connector(host, cmd)
+                _start_connector(host, _connector_command(host))
             return
         time.sleep(0.1)
     stop(host)

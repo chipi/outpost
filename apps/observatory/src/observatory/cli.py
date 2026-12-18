@@ -68,6 +68,21 @@ def cmd_scene(args) -> None:
     print(f"scene {args.id}: {len(scene['boxes'])} boxes, {len(scene['hazards'])} hazards -> {p}")
 
 
+def _nxt_profile(args) -> tuple:
+    """(the profile file, the variant) the NXT's pose geometry is read from: `--profile`, else the robot's own on this machine (the installation's, or its
+    registration's); None for the file when this machine registers no such robot, and the import then has no pose and says why."""
+    from runfile import registry
+
+    robot = "nxt-shooterbot"
+    variant = args.variant or registry.variant(robot, "real")
+    if args.profile:
+        return Path(args.profile), variant
+    try:
+        return registry.profile_file(robot), variant
+    except (LookupError, registry.ProfileSourceError):
+        return None, variant
+
+
 def cmd_import(args) -> None:
     data = _cat(args).data
     if args.robot == "nxt":
@@ -75,10 +90,11 @@ def cmd_import(args) -> None:
 
         if args.follow:
             raise SystemExit("--follow is for the duck's log; nxt-web writes its runs live itself (ADR-0013)")
+        profile, variant = _nxt_profile(args)
         for f in args.logs:
             try:
-                nxt.import_csv(Path(f), data, args.scene or nxt.SCENE, tz=args.tz, sprocket=args.sprocket_diameter,
-                               track=args.track_width, config_path=Path(args.config) if args.config else None)
+                nxt.import_csv(Path(f), data, args.scene or nxt.SCENE, tz=args.tz, config_path=Path(args.config) if args.config else None,
+                               profile=profile, variant=variant)
             except nxt.CsvImportError as e:     # the library raises; the command says it and exits
                 raise SystemExit(str(e)) from None
     else:
@@ -538,9 +554,9 @@ def main() -> None:
     p.add_argument("--follow", action="store_true", help="follow a log still being written (a live run)")
     p.add_argument("--idle", type=float, default=60.0, help="with --follow: end after this many quiet seconds")
     p.add_argument("--tz", help="--robot nxt: the IANA time zone of the machine that recorded (the file name's time is local to it); default: this machine's")
-    p.add_argument("--sprocket-diameter", type=float, help="--robot nxt: the drive sprockets' diameter in metres (odometry); default: the config's odom_sprocket_diameter_m")
-    p.add_argument("--track-width", type=float, help="--robot nxt: the effective track width in metres (odometry); default: the config's odom_track_width_m")
-    p.add_argument("--config", help="--robot nxt: nxt-web's config.json (default: the one beside the recording's folder); the old MCAP's own config wins")
+    p.add_argument("--profile", help="--robot nxt: the robot's profile file whose localisation.odometry is the pose's wheel geometry (default: the robot's own on this machine)")
+    p.add_argument("--variant", choices=("sim", "real"), help="--robot nxt: the profile variant the recording was made in (default: the installation's for the robot, else real)")
+    p.add_argument("--config", help="--robot nxt: nxt-web's config.json (default: the one beside the recording's folder), for the motor ports; the old MCAP's own config wins; it must not name the wheel geometry")
     p.set_defaults(fn=cmd_import)
     p = sub.add_parser("repair", help="close a run whose writer died: compact it, verdict stopped")
     p.add_argument("run", help="the run's key (robot/scene/run), or its name when only one run has it")

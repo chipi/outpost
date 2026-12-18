@@ -219,12 +219,9 @@ class Recorder:
         try:
             world = self._world()
             key = f"{nxt_run.ROBOT}/{self._scene()}/{name}"
-            geometry = nxt_run.geometry_from(config.to_dict(), "config")
+            geometry = nxt_run.geometry_from(config.to_dict(), self.controller.odometry_source, self.controller.odometry)
             evaluator_scene = None
             if world is not None:
-                if geometry is None:      # a sim has no brick to measure: the wheel geometry its own tachos imply, so the belief exists
-                    d, w = world.track_geometry()
-                    geometry = nxt_run.Geometry(d, w, config.left, config.right, config.invert_left, config.invert_right, "sim world")
                 if world.scene_id:
                     evaluator_scene = {"id": world.scene_id, "path": world.scene_path, "checksum": world.scene_checksum,
                                    "sha256": world.scene_sha256}

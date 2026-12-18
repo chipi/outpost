@@ -1,0 +1,29 @@
+{
+  "protocol": "mujoco-track-geometry",
+  "protocol_rev": 1,
+  "date": "2026-12-18",
+  "by": "the simulator's own measurement (outpost_mujoco MjWorld.track_geometry), run by an agent for RFC-0044 step 4a",
+  "robot": "nxt-shooterbot",
+  "conditions": {
+    "environment": "the MuJoCo simulator (ADR-0039), on a bare floor, in a copy of the world",
+    "model": "robots/nxt-shooterbot/robot.xml",
+    "mujoco": "3.10.0",
+    "procedure": "a turn on the spot each way, 3 s at power 50 and a 0.02 s step; the width is (right travel - left travel) / the yaw turned, averaged over the two turns",
+    "repo_commit": "95494408"
+  },
+  "raw": "the world's own numbers, repeated at each run of libs/mujoco/tests/test_mj_odometry.py (it measures them again and holds them to this record within the tolerance); the measurement is deterministic: two runs on this commit gave the same sixteen digits",
+  "values": {
+    "localisation.odometry.sprocket_diameter_m": {
+      "value": 0.03819718634205488,
+      "stat": "computed, not run: twice the wheel radius over the tacho ratio (the model's wheel radius, and a tacho ratio taken so that power 100 reads 9 degrees per second per percent: the model's assumed numbers)",
+      "n": 1,
+      "tolerance": 0.0005
+    },
+    "localisation.odometry.track_width_m": {
+      "value": 0.15986157215339955,
+      "stat": "mean of the two turns on the spot (left and right), the tracks slip so it is wider than their rows are apart",
+      "n": 2,
+      "tolerance": 0.0005
+    }
+  }
+}

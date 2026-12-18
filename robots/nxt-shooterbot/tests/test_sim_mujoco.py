@@ -147,9 +147,8 @@ check("reset_world with a pose puts it exactly there", world.pose() == (0.5, 0.2
 # ---- truth is not odometry ---------------------------------------------------------------------------------------------
 clock = Clock()
 world = wall_world(50.0)
-cfg = Config(drive_mode="direct", odom_sprocket_diameter_m=0.3 / 900 * 360 / math.pi, odom_track_width_m=2 * 0.3 / 1.5)
-robot = sim(world, clock, drive_mode="direct", odom_sprocket_diameter_m=cfg.odom_sprocket_diameter_m, odom_track_width_m=cfg.odom_track_width_m)
-odom = nxt_run.Odometry(nxt_run.geometry_from(cfg.to_dict(), "test"))
+robot = sim(world, clock, drive_mode="direct")
+odom = nxt_run.Odometry(nxt_run.geometry_from({}, "test", (0.3 / 900 * 360 / math.pi, 2 * 0.3 / 1.5)))      # the 2D world's 0.4 m track: the number this check is about
 odom.step(robot.read_tachos())
 for _ in range(10):
     clock.run(robot, 0.1, 40, -40)
@@ -200,7 +199,8 @@ except subprocess.TimeoutExpired:
 (tmp / "config.json").write_text(json.dumps(Config().to_dict()))
 port, truth_port = 9181, 9185
 proc = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--env", "mujoco", "--world", str(APARTMENT), "--start", "0", "2", "90", "--page", f"127.0.0.1:{port}",
-                         "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json")],
+                         "--truth-port", str(truth_port), "--bind", "127.0.0.1:0", "--config", str(tmp / "config.json"),
+                         "--profile", str(NXT_DIR / "profile.json")],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     print("server:", proc.stdout.readline().strip())
@@ -239,8 +239,8 @@ try:
     http(base, "/api/record/stop", {})
     run = mcapio.read(keys.run_dir(tmp / "obs", f"nxt/apartment/{rec}"), keep_raw=True)[0][2]
     check("the run it recorded says which engine made it: simulator.engine is mujoco", run.get("simulator") == {"engine": "mujoco"}, run.get("simulator"))
-    check("and its belief's wheel geometry is the model's (an effective track width near the rows' 0.14 m), not the 2D world's 0.4 m",
-          run["odometry"]["source"] == "sim world" and 0.14 <= run["odometry"]["track_width_m"] <= 0.18, run.get("odometry"))
+    check("and its belief's wheel geometry is the profile's, which is the model's (an effective track width near the rows' 0.14 m), not the 2D world's 0.4 m",
+          run["odometry"]["source"] == "profile sim" and 0.14 <= run["odometry"]["track_width_m"] <= 0.18, run.get("odometry"))
 finally:
     proc.terminate()
     try:

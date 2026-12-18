@@ -6,7 +6,9 @@ the one place those names may stand, and is tested in apps/mission-control/tests
 Run: make test-libs, or `uv run python tests/test_profile_only.py` in libs/legoconnect."""
 
 import ast
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -53,17 +55,29 @@ check("lego.py: the battery and the speeds are read from the profile's blocks", 
 
 # RFC-0044 step 1, equal today (equality only; it catches a wrong value, not a bypass that agrees): with no speed given anywhere, `settings.load` has the
 # speeds of the merged sim profile. It reads the profile's base raw, so a `variants.sim` locomotion number would not reach it (RFC-0044 section 2, P2);
-# no profile has one, which is why the two are equal. The wheel geometry is the caller's (P3) and is not compared.
+# no profile has one, which is why the two are equal.
 from outpost_connect import settings  # noqa: E402
 from runfile.profile import load_profile  # noqa: E402
 
-GEOMETRY = {"sprocket_diameter_m": 0.04, "track_width_m": 0.11}
 for robot in ("nxt-shooterbot", "ev3-base"):
     profile_path = REPO / "robots" / robot / "profile.json"
-    merged = load_profile(profile_path, "sim").locomotion
-    loaded = settings.load(profile_path, **GEOMETRY)
+    merged = load_profile(profile_path, "sim")
+    loaded = settings.load(profile_path)
     check(f"{robot}: settings.load with no speed flag has the merged sim profile's cruise_mps and yaw_max_rad_s",
-          (loaded.full_speed_mps, loaded.full_turn_rps) == (merged.cruise_mps, merged.yaw_max_rad_s), (loaded.full_speed_mps, loaded.full_turn_rps))
+          (loaded.full_speed_mps, loaded.full_turn_rps) == (merged.locomotion.cruise_mps, merged.locomotion.yaw_max_rad_s), (loaded.full_speed_mps, loaded.full_turn_rps))
+    # RFC-0044 step 4a: the wheel geometry is the profile's `localisation.odometry`, named by nothing else
+    check(f"{robot}: settings.load with no geometry given has the profile's localisation.odometry",
+          (loaded.sprocket_diameter_m, loaded.track_width_m) == (merged.localisation.odometry.sprocket_diameter_m, merged.localisation.odometry.track_width_m),
+          (loaded.sprocket_diameter_m, loaded.track_width_m))
+    # perturbation: a copy of the profile with another width, another folder: the connector's settings follow the copy
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = json.loads(profile_path.read_text())
+        raw["localisation"].setdefault("odometry", {}).update(track_width_m=0.25, sprocket_diameter_m=0.045)
+        copy = Path(tmp) / "profile.json"
+        copy.write_text(json.dumps(raw))
+        followed = settings.load(copy)
+        check(f"{robot}: a copy of the profile with another track width and sprocket gives the connector those",
+              (followed.sprocket_diameter_m, followed.track_width_m) == (0.045, 0.25), (followed.sprocket_diameter_m, followed.track_width_m))
 
 print("PROFILE-ONLY", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

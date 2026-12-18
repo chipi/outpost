@@ -7,7 +7,9 @@ recording: its CSV, plus the events of its old MCAP or of events.jsonl) and nxt-
   `program`, ...): a number, or text for the colour name and the program. One signals tick per sample.
 - **Odometry.** With the wheel geometry (sprocket diameter, effective track width) the tacho counts of the two tracks give a
   pose, integrated per sample, in the robot's own frame, starting at the first sample: the run's belief pose (frame `map`).
-  Without both values there is no pose, and the run says why (`no_pose`): the geometry is never guessed.
+  The geometry is the robot's profile's `localisation.odometry` (RFC-0044 step 4a), in the variant the recording was made in, and
+  nowhere else: not a flag, not nxt-web's config, not the recording's own. Without both values there is no pose, and the run says
+  why (`no_pose`): the geometry is never guessed.
 - **Events.** nxt-web's command log (drive, stop, fire, programs, safety stops) as `event` records.
 """
 
@@ -31,7 +33,8 @@ SCENE = "unmapped"
 KIND = "recording"
 # Drawn size of the robot's marker, not a measurement: nxt-web does not know the robot's footprint.
 FOOTPRINT = {"radius": 0.10, "height": 0.12, "size": "nominal, for drawing only"}
-NO_POSE = "no wheel geometry (set odom_sprocket_diameter_m and odom_track_width_m)"
+NO_POSE = "no wheel geometry (the profile's localisation.odometry names no sprocket_diameter_m and track_width_m)"
+ODOM_KEYS = ("odom_sprocket_diameter_m", "odom_track_width_m")      # nxt-web's config once held the geometry; the profile does now
 NAME_TIME = re.compile(r"^run-(\d{8})-(\d{6})")
 UUID_NAMESPACE = uuid.UUID("6f6c6e6a-5b0c-4c0a-9f6e-6d696e697669")
 TICKS_ABOUT = ("A", "B", "C")
@@ -97,17 +100,35 @@ class Geometry:
                 "source": self.source}
 
 
-def geometry_from(cfg: dict | None, source: str, sprocket=None, track=None) -> Geometry | None:
-    """The geometry in a nxt-web config (a dict as config.json holds it), with values given directly taking over;
-    None unless both the diameter and the width are known and positive."""
+def profile_odometry(profile, variant: str) -> tuple | None:
+    """(sprocket_diameter_m, track_width_m) of the profile file's `localisation.odometry` in the variant (`sim` or `real`), the one place the wheel
+    geometry is named (RFC-0044 section 4.5); None when the profile names neither. A part it does not name reads as None."""
+    from runfile.profile import load_profile
+
+    p = load_profile(profile, variant)
+    d, w = p.get("localisation.odometry.sprocket_diameter_m"), p.get("localisation.odometry.track_width_m")
+    return None if d is None and w is None else (d, w)
+
+
+def refuse_config_geometry(cfg: dict | None, where: str) -> None:
+    """ValueError when a nxt-web config (a dict as config.json holds it) sets the wheel geometry: it is the profile's. A null or an empty value (what the
+    config wrote before, and an emptied field of the page) sets nothing."""
+    named = [k for k in ODOM_KEYS if (cfg or {}).get(k) not in (None, "")]
+    if named:
+        raise ValueError(f"{where}: {', '.join(named)} no longer set the wheel geometry: it is the robot's profile, localisation.odometry.sprocket_diameter_m "
+                         f"and track_width_m (RFC-0044); remove them from the config")
+
+
+def geometry_from(cfg: dict | None, source: str, odometry: tuple | None) -> Geometry | None:
+    """The wheel geometry: `odometry` is the profile's (sprocket_diameter_m, track_width_m) (`profile_odometry`), the ports and their directions are
+    nxt-web's config (a dict as config.json holds it); `source` says where the numbers came from. None unless both the diameter and the width are
+    known and positive."""
     cfg = cfg or {}
-    d = sprocket if sprocket is not None else cfg.get("odom_sprocket_diameter_m")
-    w = track if track is not None else cfg.get("odom_track_width_m")
+    d, w = odometry or (None, None)
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0 for x in (d, w)):
         return None
-    given = sprocket is not None or track is not None
     return Geometry(float(d), float(w), cfg.get("left", "C"), cfg.get("right", "B"), bool(cfg.get("invert_left", False)),
-                    bool(cfg.get("invert_right", False)), "command line" if given else source)
+                    bool(cfg.get("invert_right", False)), source)
 
 
 class Odometry:
@@ -297,9 +318,11 @@ def read_csv(path: Path) -> tuple:
 class CsvImportError(ValueError):
     """An nxt-web recording that cannot be imported, with the reason (a command turns it into its exit message)."""
 
-def import_csv(csv_path: Path, data: Path, scene: str = SCENE, say=print, tz: str | None = None, sprocket: float | None = None,
-               track: float | None = None, started_at_ns: int | None = None, config_path: Path | None = None) -> Path:
-    """One nxt-web recording (run-YYYYMMDD-HHMMSS.csv) into the data folder as the run `nxt/<scene>/<name>`; its path."""
+def import_csv(csv_path: Path, data: Path, scene: str = SCENE, say=print, tz: str | None = None, started_at_ns: int | None = None,
+               config_path: Path | None = None, profile: Path | None = None, variant: str = "real") -> Path:
+    """One nxt-web recording (run-YYYYMMDD-HHMMSS.csv) into the data folder as the run `nxt/<scene>/<name>`; its path. The pose's wheel geometry is
+    `profile`'s `localisation.odometry` in `variant` (the environment the recording was made in); with no profile there is no pose. A config beside the
+    recording that names the geometry is refused (CsvImportError)."""
     csv_path = Path(csv_path)
     if not csv_path.is_file():
         raise CsvImportError(f"no {csv_path}")
@@ -315,16 +338,18 @@ def import_csv(csv_path: Path, data: Path, scene: str = SCENE, say=print, tz: st
         file_cfg = json.loads(cfg_path.read_text())
     except (OSError, ValueError):
         file_cfg = None
-    # The motor mapping is the recording's own (its MCAP carried the config), the wheel geometry is the robot's: the
-    # recording's when it has one, else the config file's.
-    cfg, cfg_source = (old["config"], "recording") if old["config"] else (file_cfg, cfg_path.name)
-    if geometry_from(cfg, cfg_source) is None and geometry_from(file_cfg, cfg_path.name):
-        cfg = dict(cfg or {}, odom_sprocket_diameter_m=file_cfg["odom_sprocket_diameter_m"],
-                   odom_track_width_m=file_cfg["odom_track_width_m"])
-        cfg_source = cfg_path.name
-    geometry = geometry_from(cfg, cfg_source, sprocket, track)
-    if geometry is None and (sprocket is not None or track is not None):
-        raise CsvImportError("both --sprocket-diameter and --track-width are needed, and above zero")
+    try:
+        refuse_config_geometry(file_cfg, str(cfg_path))
+    except ValueError as e:
+        raise CsvImportError(str(e)) from None
+    # The motor mapping is the recording's own (its MCAP carried the config, whose old geometry keys are history and are not read); the wheel geometry is
+    # the robot's, the profile's.
+    cfg = old["config"] or file_cfg
+    try:
+        odometry = profile_odometry(profile, variant) if profile is not None else None
+    except ValueError as e:
+        raise CsvImportError(f"cannot import {csv_path}: the profile {profile} is not usable: {e}") from None
+    geometry = geometry_from(cfg, f"profile {variant}", odometry)
     logs = [e for p in ("events.jsonl", "events-fake.jsonl") for e in read_events_log(csv_path.parent / p)]
 
     named = time_in_name(csv_path.name)

@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[3]
 PROJECT = REPO / "robots" / "nxt-shooterbot"
 CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
-D = 0.3 / (100 * 9.0) * 360.0 / math.pi          # the sprocket the tachos imply; the odometry is not what this test judges
+PROFILE = REPO / "robots" / "nxt-shooterbot" / "profile.json"
 
 failures = []
 
@@ -76,13 +76,69 @@ def rpc_lines(path, requests, want, seconds=10.0):
     return messages
 
 
+def host_of(kind: str, state: Path, profile: Path = PROFILE):
+    """The host a reset starts: no wheel geometry anywhere in it, the connector reads the profile's (RFC-0044 step 4a)."""
+    return outpost_host.parse({"host": 1, "kind": kind, "robot": "nxt-shooterbot", "state": str(state), "gate_program": "nxt-web",
+                               "gate": f"127.0.0.1:{free_port()}", "truth_port": free_port(), "project": str(PROJECT),
+                               "scene": str(REPO / "scenes" / "apartment" / "scene.json"), "start": [0, 2.3, math.pi / 2],
+                               "connector": {"profile": str(profile)}}, tmp / f"{kind}.json")
+
+
+def turn_ratio(h, seconds: float = 2.5) -> tuple:
+    """(the connector's odometry yaw over the truth's yaw, the truth's yaw) after a turn on the spot driven through the connector's robot socket."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10.0)
+    s.connect(str(outpost_host.socket(h, "robot")))
+    f = s.makefile("rw")
+
+    def call(method, params=None):
+        f.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params is not None else {})}) + "\n")
+        f.flush()
+        while True:
+            m = json.loads(f.readline())
+            if m.get("id") == 1:
+                return m["result"]
+
+    try:
+        call("hello", {"client": "navigator"})
+        call("gate.acquire")
+        before = mujoco.read_truth(h)[1][2]
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            call("robot.move", {"vx": 0.0, "vy": 0.0, "vyaw": 0.8})
+            time.sleep(0.1)
+        call("robot.move", {"vx": 0.0, "vy": 0.0, "vyaw": 0.0})
+        time.sleep(0.8)
+        yaw = call("robot.state")["odom"]["yaw"]
+        turned = math.remainder(mujoco.read_truth(h)[1][2] - before, math.tau)
+    finally:
+        s.close()
+    return yaw / turned, turned
+
+
+def follows_the_profile() -> None:
+    """Perturbation (RFC-0044 plan, 4a): a copy of the NXT's profile with twice the track width, a host that names it, a turn on the spot: the connector's
+    odometry turns by half of what the robot did. A connector that took the width from anywhere else would read the same as the unperturbed one."""
+    raw = json.loads(PROFILE.read_text())
+    odo = raw["localisation"].setdefault("odometry", {})
+    odo["track_width_m"] = 0.32                    # twice the simulator's 0.16
+    copy = tmp / "profile-wide.json"
+    copy.write_text(json.dumps(raw))
+    for name, profile, low, high in (("the profile as it is", PROFILE, 0.85, 1.15), ("a profile with twice the track width", copy, 0.40, 0.60)):
+        h = host_of("mujoco", tmp / "follow", profile)
+        try:
+            outpost_host.reset(h)
+            ratio, turned = turn_ratio(h)
+        finally:
+            outpost_host.down(h)
+        check(f"the connector's odometry follows the profile's track width: {name}: a turn of {turned:.2f} rad is read as {ratio:.2f} of it, within {low} to {high}",
+              turned > 0.5 and low <= ratio <= high, (ratio, turned))
+
+
 def run(kind: str) -> None:
     state = tmp / kind[:6]
-    web, gate = free_port(), free_port()
-    h = outpost_host.parse({"host": 1, "kind": kind, "robot": "nxt-shooterbot", "state": str(state), "gate_program": "nxt-web",
-                       "gate": f"127.0.0.1:{gate}", "truth_port": web, "project": str(PROJECT),
-                       "scene": str(REPO / "scenes" / "apartment" / "scene.json"), "start": [0, 2.3, math.pi / 2],
-                       "connector": {"sprocket_diameter_m": D, "track_width_m": 0.1599}}, tmp / f"{kind}.json")
+    h = host_of(kind, state)
+    web = h.truth_port
     robot, depth = outpost_host.socket(h, "robot"), outpost_host.socket(h, "depth")
     check(f"{kind}: the host names a robot and a depth socket, no map and no gate socket (the NXT has no map; nxt-web's gate is TCP)",
           robot is not None and depth is not None and outpost_host.socket(h, "map") is None and outpost_host.socket(h, "gate") is None, (robot, depth))
@@ -124,6 +180,7 @@ elif not mujoco.has_mujoco(PROJECT):
     print("SKIP mujoco (nxt-web): nxt-web's venv has no mujoco (make sync-gate)")
 else:
     run("mujoco")
+    follows_the_profile()
 
 print("test_nxt_connector", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

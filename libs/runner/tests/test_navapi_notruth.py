@@ -291,7 +291,7 @@ try:
         simhost_nxt.has_mujoco = lambda project: True          # the parse asks nxt-web's venv; this test patches subprocess.Popen and has no venv
         nxt_host = outpost_host.parse({"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": str(tmp / "nxt-state"), "gate_program": "nxt-web",
                                   "gate": "127.0.0.1:2", "truth_port": 1, "project": str(tmp / "a" / "b"), "scene": str(tmp / "scene.json"),
-                                  "start": [0, 0, 0], "connector": {"sprocket_diameter_m": 0.04, "track_width_m": 0.4}}, tmp / "nxt.json")
+                                  "start": [0, 0, 0], "connector": {}}, tmp / "nxt.json")
         r, err = runner(True, "map-nxt", on=nxt_host, robot_socket=outpost_host.socket(nxt_host, "robot"))
         cmd = made["popen"][0].cmd if made["popen"] else []
         check("an NXT host with its connector's sockets: the navigator server starts with --robot and --depth from them and no --map, no camera",

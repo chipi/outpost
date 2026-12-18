@@ -54,9 +54,6 @@ SCENE_FILE = REPO / "scenes" / "apartment" / "scene.json"
 REGISTRATION = REPO / "robots" / "nxt-shooterbot" / "registration.json"
 MESHES = REPO / "robots" / "nxt-shooterbot" / "meshes" / "chassis_collision.stl"
 KINDS = {"mujoco": "mujoco"}
-# the odometry geometry the simulator's own tachos imply (MjWorld.track_geometry): the connector is given it as a robot's calibration would give it;
-# it is the sim's, not a measurement of the brick
-GEOMETRY = {"mujoco": (0.03819718634205488, 0.15986157215339955)}
 SCENE_RUN = {"start": (0.0, 2.3, math.pi / 2), "goal": (1.0, 2.3)}
 PRIOR_RUN = {"start": (-0.4, 2.3, math.pi / 2), "goal": (1.0, 2.0)}
 GOAL_WITHIN_S = 150
@@ -146,13 +143,12 @@ def prove(engine: str) -> None:
         "connections": {"nxt-gate": f"127.0.0.1:{gate}", "nxt-web": f"http://127.0.0.1:{web}"}}}}))
     os.environ[installation.ENV] = str(installed)
     os.environ.update(OUTPOST_GATE_DATA=str(tmp / "nxt-data"), OBSERVATORY_DATA=str(obs))
-    diameter, width = GEOMETRY[engine]
 
     def description_for(start: tuple) -> dict:
         return {"host": 1, "kind": kind, "robot": "nxt-shooterbot", "state": str(tmp / "sim-state"),
                 "gate_program": "nxt-web", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT),
                 "scene": str(SCENE_FILE), "start": list(start), "params": None,
-                "connector": {"sprocket_diameter_m": diameter, "track_width_m": width}}
+                "connector": {}}      # the wheel geometry is the profile's
 
     def truth() -> tuple:
         with urllib.request.urlopen(f"http://127.0.0.1:{truth_port}/api/sim/truth", timeout=5) as r:

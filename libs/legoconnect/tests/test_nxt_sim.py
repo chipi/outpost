@@ -289,9 +289,12 @@ try:
     c.close()
     cli.terminate()
     cli.wait(timeout=5)
+    bare = json.loads(PROFILE.read_text())
+    bare["localisation"].pop("odometry")
+    (tmp / "no-geometry.json").write_text(json.dumps(bare))
     cli_bare = subprocess.run([sys.executable, "-m", "outpost_connect.cli", "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{GATE_PORT}", "--bind", str(tmp / "x.sock"),
-                               "--profile", str(REPO / "robots" / "nxt-shooterbot" / "profile.json")],
-                              capture_output=True, text=True)
+                               "--profile", str(tmp / "no-geometry.json")],
+                              capture_output=True, text=True, timeout=60)
     check("outpost-connect with no wheel geometry refuses to start, naming what is missing", cli_bare.returncode == 2
           and "sprocket_diameter_m" in cli_bare.stderr, cli_bare.stderr[-200:])
 

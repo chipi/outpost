@@ -133,5 +133,33 @@ print(f"INFO 40/-40 for 1 s: truth {t:.3f} rad, belief {r.odom.pose()[2]:.3f} ra
 check("40/-40 for 1 s (the run that showed belief_off_truth): the belief turned by what the truth did, within 0.05 rad",
       abs(r.odom.pose()[2] - t) < 0.05, (t, r.odom.pose()[2]))
 
+# ---- the geometry the profiles hold (RFC-0044 step 4a) ---------------------------------------------------------------------
+# The simulator's own measurement is the protocol of robots/<robot>/calibration/sim/*-mujoco-track-geometry.json: its record names the numbers, the profile's
+# `localisation.odometry` holds them (`sim-measured`), and the world measures them again here, within the record's tolerance. Nothing else is the connector's,
+# the recorder's or the importer's geometry.
+import json  # noqa: E402
+
+from runfile.profile import load_profile  # noqa: E402
+
+KEYS = ("sprocket_diameter_m", "track_width_m")
+for robot in ("nxt-shooterbot", "ev3-base"):
+    folder = REPO / "robots" / robot
+    found = sorted((folder / "calibration" / "sim").glob("*-mujoco-track-geometry.json"))
+    check(f"{robot}: a sim record of the track geometry protocol", len(found) == 1, found)
+    if len(found) != 1:
+        continue
+    rec = json.loads(found[0].read_text())
+    measured = MjWorld([], None, WorldParams(), (0.0, 0.0, 0.0), robot=folder / "robot.xml").track_geometry()
+    for key, now in zip(KEYS, measured):
+        entry = rec["values"].get(f"localisation.odometry.{key}")
+        tol = entry["tolerance"] if entry else None
+        check(f"{robot}: the record names {key}, with a tolerance, and the world measures it within it", entry is not None and tol and abs(now - entry["value"]) <= tol,
+              (entry, now))
+        for variant in ("sim", "real"):
+            p = load_profile(folder / "profile.json", variant)
+            check(f"{robot}: the {variant} profile's localisation.odometry.{key} is the record's, and `sim-measured`",
+                  entry is not None and p.get(f"localisation.odometry.{key}") == entry["value"]
+                  and p.get(f"localisation.odometry.provenance.{key}") == "sim-measured", (entry, p.get("localisation.odometry")))
+
 print("MJ ODOMETRY", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

@@ -58,9 +58,6 @@ NXT_PROJECT = REPO / "robots" / "nxt-shooterbot"
 SCENE_FILE = REPO / "scenes" / "apartment" / "scene.json"
 REGISTRATION = REPO / "robots" / "ev3-base" / "registration.json"
 MESHES = REPO / "robots" / "ev3-base" / "meshes" / "chassis_collision.stl"
-# the wheels' geometry the model's own tachos imply (the truth port's /api/sim/geometry, measured on the model: a turn on the spot), given to the connector as a robot's
-# calibration would give it; it is the simulation's, not a measurement of a brick
-GEOMETRY = (0.056002, 0.11389471044356042)
 SCENE_RUN = {"start": (0.0, 2.3, math.pi / 2), "goal": (1.0, 2.3)}
 PRIOR_RUN = {"start": (-0.4, 2.3, math.pi / 2), "goal": (1.0, 2.0)}
 GOAL_WITHIN_S = 150
@@ -147,7 +144,7 @@ tally: list = []
 def description_for(start: tuple) -> dict:
     return {"host": 1, "kind": "mujoco", "robot": "ev3-base", "state": str(tmp / "sim-state"),
             "gate_program": "ev3-gate", "gate": f"127.0.0.1:{gate}", "truth_port": truth_port, "project": str(NXT_PROJECT), "scene": str(SCENE_FILE),
-            "start": list(start), "connector": {"sprocket_diameter_m": GEOMETRY[0], "track_width_m": GEOMETRY[1]}}
+            "start": list(start), "connector": {}}      # the wheel geometry is the profile's
 
 
 current: dict = {}

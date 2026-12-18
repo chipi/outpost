@@ -23,10 +23,10 @@ from pathlib import Path
 
 # a flag or a file key, and the profile key it is a copy of (the names are normalised: no leading dashes, dashes as underscores)
 ALIASES = {
-    "odom_sprocket_diameter_m": "localisation.odometry.sprocket_diameter_m (not yet a key: P3)",
-    "odom_track_width_m": "localisation.odometry.track_width_m (not yet a key: P3)",
-    "sprocket_diameter": "localisation.odometry.sprocket_diameter_m (not yet a key: P3)",
-    "track_width": "localisation.odometry.track_width_m (not yet a key: P3)",
+    "odom_sprocket_diameter_m": "localisation.odometry.sprocket_diameter_m (P3)",
+    "odom_track_width_m": "localisation.odometry.track_width_m (P3)",
+    "sprocket_diameter": "localisation.odometry.sprocket_diameter_m (P3)",
+    "track_width": "localisation.odometry.track_width_m (P3)",
     "sim_params": "the simulated world's parameters (P4)",
     "local_controller": "plugins.local_controller (P6)",
     "model_rate": "models.local_controller (P6)",

@@ -809,27 +809,24 @@ check("a host with no connector block starts no connector and has no robot or de
       and "connector" not in mh.as_json())
 
 # ---- the connector block (RFC-0038 step 9b): outpost-connect started in front of the gate once nxt-web has settled ----------------------
-CONN = {"sprocket_diameter_m": 0.0382, "track_width_m": 0.4}
+CONN = {}                                    # the wheel geometry is the profile's (RFC-0044 step 4a): the block names no number
 repo = tmp / "repo"                          # a checkout of its own, so the defaults land inside the test's folder: <repo>/robots/nxt-shooterbot
 shutil.copytree(proj, repo / "robots" / "nxt-shooterbot")
 MJ = {**MJ, "project": str(repo / "robots" / "nxt-shooterbot")}
 ch = outpost_host.parse({**MJ, "connector": CONN}, tmp / "conn.json")
 check("a connector block: the defaults are the nxt-web checkout's neighbours (outpost-connect's venv, the NXT's profile)",
       ch.connector.program == repo / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
-      and ch.connector.profile == repo / "robots" / "nxt-shooterbot" / "profile.json"
-      and ch.connector.sprocket_diameter_m == 0.0382 and ch.connector.track_width_m == 0.4)
-check("it reads back from its json, the resolved paths written", outpost_host.parse(ch.as_json(), ch.source) == ch and ch.as_json()["connector"]["program"] == str(ch.connector.program))
+      and ch.connector.profile == repo / "robots" / "nxt-shooterbot" / "profile.json")
+check("it reads back from its json, the resolved paths written, and holds no wheel geometry",
+      outpost_host.parse(ch.as_json(), ch.source) == ch and ch.as_json()["connector"]["program"] == str(ch.connector.program)
+      and set(ch.as_json()["connector"]) == {"program", "profile"} and not hasattr(ch.connector, "track_width_m"), ch.as_json()["connector"])
 check("it names the robot and depth sockets, `<robot>.sock` and `<robot>-tof.sock` in the state folder, and no map, gate or camera socket",
       outpost_host.socket(ch, "robot") == ch.state / "nxt-1.sock" and outpost_host.socket(ch, "depth") == ch.state / "nxt-1-tof.sock"
       and all(outpost_host.socket(ch, n) is None for n in ("map", "gate", "camera")) and outpost_host.require_socket(ch, "depth") == ch.state / "nxt-1-tof.sock", outpost_host.socket(ch, "robot"))
-blank = outpost_host.parse({**MJ, "connector": {}}, tmp / "blank.json")
-check("a connector block with no geometry is read: the simulator measures it at the reset (None, and not written back as numbers)",
-      blank.connector.sprocket_diameter_m is None and blank.connector.track_width_m is None
-      and "sprocket_diameter_m" not in blank.as_json()["connector"] and outpost_host.parse(blank.as_json(), blank.source) == blank, blank.connector)
-for why, c, says in [("a width only", {"track_width_m": 0.4}, "connector"),
+for why, c, says in [("a width", {"track_width_m": 0.4}, "localisation.odometry.track_width_m"),
+                     ("a diameter", {"sprocket_diameter_m": 0.0382}, "localisation.odometry.sprocket_diameter_m"),
+                     ("both numbers", {"sprocket_diameter_m": 0.0382, "track_width_m": 0.4}, "localisation.odometry"),
                      ("a key it does not know", {**CONN, "gate": "x"}, "connector"),
-                     ("a width of zero", {**CONN, "track_width_m": 0}, "track_width_m"), ("a width that is text", {**CONN, "track_width_m": "0.4"}, "track_width_m"),
-                     ("a diameter that is a bool", {**CONN, "sprocket_diameter_m": True}, "sprocket_diameter_m"),
                      ("an empty program", {**CONN, "program": ""}, "program"), ("a robot file, which the connector no longer reads", {**CONN, "robot_file": "nxt-1.json"}, "connector")]:
     msg = refused({**MJ, "connector": c})
     check(f"refused: a connector with {why}, the reason named with the file", says in msg and "mj.json" in msg, msg)
@@ -878,9 +875,8 @@ conn_exe.chmod(conn_exe.stat().st_mode | stat.S_IXUSR)
 ch = outpost_host.parse({**MJ, "state": str(tmp / "conn-state"), "connector": CONN}, tmp / "conn.json")
 outpost_host.reset(ch)
 clog = (ch.state / "outpost-connect.log").read_text()
-check("reset starts outpost-connect with the gate nxt-web serves, the host's two sockets, the profile and the geometry",
-      f"--robot nxt-1 --gate 127.0.0.1:{free + 1} --bind {ch.state / 'nxt-1.sock'} --depth-socket {ch.state / 'nxt-1-tof.sock'} --profile {ch.connector.profile} "
-      f"--odom-sprocket-diameter-m 0.0382 --odom-track-width-m 0.4" in clog and (ch.state / "outpost-connect.pid").exists(), clog)
+check("reset starts outpost-connect with the gate nxt-web serves, the host's two sockets and the profile, and no wheel geometry (the profile's)",
+      f"--robot nxt-1 --gate 127.0.0.1:{free + 1} --bind {ch.state / 'nxt-1.sock'} --depth-socket {ch.state / 'nxt-1-tof.sock'} --profile {ch.connector.profile}\n" in clog and "--odom" not in clog and (ch.state / "outpost-connect.pid").exists(), clog)
 _profile = json.loads((Path(outpost_host.__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "profile.json").read_text())
 check("the connector gets no turn rate of the host's own: it reads the profile's, which the sim variant does not override",
       "--full-turn-rps" not in clog and "--robot-file" not in clog and "locomotion" not in _profile["variants"]["sim"] and _profile["locomotion"]["yaw_max_rad_s"] == 1.85)

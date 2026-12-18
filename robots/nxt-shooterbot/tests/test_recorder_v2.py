@@ -25,6 +25,7 @@ from outpost_brick import config as cfgmod
 from outpost_brick.config import Config
 
 NXT_DIR = Path(__file__).resolve().parents[1]
+PROFILE = NXT_DIR / "profile.json"
 GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-gate"))
 failures = []
 
@@ -68,15 +69,28 @@ def call(base, path, body=None):
         return e.code, json.loads(e.read())
 
 
+def profile_with(root: Path, odometry: dict | None) -> Path:
+    """A copy of the NXT's profile whose `localisation.odometry` is `odometry` (updated onto the profile's own), or None: the block removed."""
+    raw = json.loads(PROFILE.read_text())
+    if odometry is None:
+        raw["localisation"].pop("odometry", None)
+    else:
+        raw["localisation"].setdefault("odometry", {}).update(odometry)
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / "profile.json"
+    path.write_text(json.dumps(raw))
+    return path
+
+
 class Server:
     """nxt-web --fake on a free port with its data in a folder of its own; stopped (SIGTERM, the path that finalizes a recording) on exit."""
 
-    def __init__(self, root: Path, config: Config, miniview_data: Path, port: int):
+    def __init__(self, root: Path, config: Config, miniview_data: Path, port: int, profile: Path = PROFILE):
         self.root, self.port = root, port
         root.mkdir(parents=True, exist_ok=True)
         cfgmod.save(config, root / "config.json")
         env = dict(os.environ, OUTPOST_GATE_DATA=str(root), OBSERVATORY_DATA=str(miniview_data))
-        self.p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(root / "config.json")], stdout=subprocess.PIPE,
+        self.p = subprocess.Popen([GATE, "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port}", "--bind", "127.0.0.1:0", "--config", str(root / "config.json"), "--profile", str(profile)], stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, env=env)
         self.p.stdout.readline()
         self.base = f"http://127.0.0.1:{port}"
@@ -107,8 +121,8 @@ atexit.register(shutil.rmtree, tmp, True)
 try:
     # ---- with the wheel geometry: a pose from the fake brick's tachos, live while recording ------------------------------
     mv = tmp / "mv"
-    cfg = Config(sample_hz=10.0, odom_sprocket_diameter_m=0.043, odom_track_width_m=0.12)
-    s = Server(tmp / "a", cfg, mv, free_port())
+    cfg = Config(sample_hz=10.0)
+    s = Server(tmp / "a", cfg, mv, free_port(), profile_with(tmp / "pa", {"sprocket_diameter_m": 0.043, "track_width_m": 0.12}))
     try:
         code, r = call(s.base, "/api/record/start", {})
         name = r["recording"][:-4]
@@ -130,7 +144,8 @@ try:
         check("the fake brick drove forward: the pose moves along +x, no sideways drift, heading 0", fr["belief"][-1][0] > 0.1 and abs(fr["belief"][-1][1]) < 1e-3
               and abs(fr["belief"][-1][2]) < 1e-6, fr["belief"][-1])
         d = ld.data.run["odometry"]
-        check("the run record carries the geometry and where it came from (the config)", d["sprocket_diameter_m"] == 0.043 and d["track_width_m"] == 0.12 and d["source"] == "config"
+        check("the run record carries the geometry and where it came from (the profile, a copy of the NXT's with other numbers: the recorder follows it)",
+              d["sprocket_diameter_m"] == 0.043 and d["track_width_m"] == 0.12 and d["source"] == "profile sim"
               and d["left"] == "C" and d["right"] == "B")
         s.drive_until_rows(3, left=-40, right=40)                                  # a spin: left back, right ahead (the fake brick's tachos follow)
         code, r = call(s.base, "/api/record/stop", {})
@@ -186,7 +201,7 @@ try:
 
     # ---- without the wheel geometry: signals only, and the reason ------------------------------------------------------------
     mv2 = tmp / "mv2"
-    s = Server(tmp / "b", Config(sample_hz=10.0), mv2, free_port())
+    s = Server(tmp / "b", Config(sample_hz=10.0), mv2, free_port(), profile_with(tmp / "pb", None))
     try:
         r = call(s.base, "/api/record/start", {})[1]
         key = f"nxt/unmapped/{r['recording'][:-4]}"
@@ -195,17 +210,12 @@ try:
         cat = Catalog(mv2, index=tmp / "idx-b.sqlite")
         cat.scan()
         run = cat.get(key).data.run
-        check("with no geometry in the config the run has signals and no pose, and says why",
-              run["ticks"] == 0 and run["samples"] >= 5 and run.get("no_pose", "").startswith("no wheel geometry (set odom_sprocket_diameter_m and odom_track_width_m)")
+        check("with no geometry in the profile the run has signals and no pose, and says why",
+              run["ticks"] == 0 and run["samples"] >= 5 and run.get("no_pose", "").startswith("no wheel geometry (the profile")
               and run.get("odometry") is None and next(x for x in run["streams"] if x["id"] == "belief.pose")["missing"], (run["ticks"], run["samples"], run.get("no_pose")))
-        status, resp = call(s.base, "/api/config", {"odom_sprocket_diameter_m": 0.043, "odom_track_width_m": None})
-        check("one of the two values is not geometry: set only the diameter and the next recording has no pose either", status == 200)
-        r = call(s.base, "/api/record/start", {})[1]
-        key2 = f"nxt/unmapped/{r['recording'][:-4]}"
-        time.sleep(0.5)
-        call(s.base, "/api/record/stop", {})
-        cat.scan()
-        check("with only one of the two values set there is still no pose", cat.get(key2).data.run["ticks"] == 0 and cat.get(key2).data.run.get("no_pose"))
+        status, resp = call(s.base, "/api/config", {"odom_sprocket_diameter_m": 0.043, "odom_track_width_m": 0.12})
+        check("the page's config no longer takes the wheel geometry: it is refused, naming the profile's keys",
+              status >= 400 and "localisation.odometry" in json.dumps(resp), (status, resp))
     finally:
         s.close()
 

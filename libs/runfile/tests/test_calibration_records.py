@@ -189,7 +189,9 @@ check("the duck's measured values are the three terms' `value`, `sim-measured`, 
 check("the duck's sim record names those three and nothing else",
       by_robot["duck"]["sim"] and set(by_robot["duck"]["sim"][0]["values"]) == DUCK_SIM, [sorted(r["values"]) for r in by_robot["duck"]["sim"]])
 others = {r: {p: k for env in ENVS for p, k in kinds(merged(raw, env)) if k in KIND_OF.values()} for r, raw in PROFILES.items() if r != "duck"}
-check("no other robot has a measured value (nothing is measured on a real robot, and the LEGO values are the later steps')", all(not v for v in others.values()), others)
+ODOMETRY = {f"localisation.odometry.{k}": "sim-measured" for k in ("sprocket_diameter_m", "track_width_m")}      # RFC-0044 step 4a: the simulator's own geometry
+check("no other robot has a measured value but the NXT's and the EV3 base's wheel geometry, `sim-measured` (nothing is measured on a real robot)",
+      others == {r: (ODOMETRY if r in ("nxt-shooterbot", "ev3-base") else {}) for r in others}, others)
 check("no robot has a real/ record: nothing has been measured on a real robot", not [(r, f.name) for r, e, f, _ in RECS if e == "real"])
 check("the three terms' records agree with the profile: the value, the term's stat and its n",
       all(v["value"] == get(merged(PROFILES["duck"], "sim"), p) and v["stat"] == get(merged(PROFILES["duck"], "sim"), p.removesuffix(".value") + ".stat")

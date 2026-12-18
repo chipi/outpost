@@ -30,6 +30,7 @@ from outpost_gate.args import parse_bind
 from outpost_gate.names import load_names
 from robotgate import PROTOCOL
 from runfile import lag
+from runfile.adapters import nxt as nxt_run
 
 from outpost_brick import config as config_mod
 from outpost_brick import deadman, diag
@@ -57,8 +58,10 @@ LOCKED_PATHS = ("/api/drive", "/api/fire", "/api/program/start", "/api/program/s
 
 class Controller:
     def __init__(self, config: Config, fake: bool, config_path: Path, link: str = "auto", miniview_data: Path | None = None,
-                 takeover_names=(), world=None):
+                 takeover_names=(), world=None, odometry: tuple | None = None, odometry_source: str = "profile"):
         self.config = config
+        self.odometry = odometry          # (sprocket_diameter_m, track_width_m) of the profile's localisation.odometry, or None: a recording has no pose
+        self.odometry_source = odometry_source
         self.config_path = config_path
         self.fake = fake
         self.world = world                # an MjWorld: the simulated brick drives in it (--sim); fake is True with it
@@ -609,12 +612,39 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--world", type=Path, help="the scene for --env mujoco, e.g. scenes/apartment/scene.json")
     parser.add_argument("--start", type=float, nargs=3, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0),
                         help="the simulated robot's start pose: metres, metres, degrees counter-clockwise (default 0 0 0)")
+    parser.add_argument("--profile", type=Path, help="the robot's profile file (default: the robot's own on this machine, the installation's or its registration's): its "
+                        "localisation.odometry is the wheel geometry of a recording's pose")
     parser.add_argument("--sim-params", type=Path, help="JSON file overriding the world's parameters (outpost_mujoco.world.WorldParams): speed, the ultrasonic's cone")
     parser.add_argument("--config", type=Path, default=config_mod.CONFIG_PATH, help="port setup file")
     parser.add_argument("--data", type=Path, help="the lab data folder the recordings are written to as Observatory runs (default: $OBSERVATORY_DATA, else observatory/ in this program's data folder)")
     parser.add_argument("--takeover-names", type=Path, help="file of client names (one per line) that may take the control lock from its holder; empty: nobody")
     parser.add_argument("--link", choices=sorted(LINK_BACKENDS), default="auto",
                         help="auto tries USB, then Bluetooth (/dev/rfcomm*)")
+
+
+def registry_variant(robot: str) -> str:
+    """The profile variant this machine runs the robot in: the installation's `robots.<name>.variant`, else real (a gate that is no simulator and no test double)."""
+    from runfile import registry
+
+    return registry.variant(robot, "real")
+
+
+def profile_odometry(args, parser: argparse.ArgumentParser, variant: str) -> tuple:
+    """((sprocket_diameter_m, track_width_m) of the robot's profile in `variant`, a line for the log), from --profile or the robot's own on this machine. The
+    pair is None, with the line saying why, when this machine registers no such robot or the profile names no geometry: a recording then has no pose. A
+    --profile that cannot be read stops the start."""
+    from runfile import registry
+
+    try:
+        path = args.profile or registry.profile_file(args.robot)
+        found = nxt_run.profile_odometry(path, variant)
+    except (OSError, ValueError, LookupError) as exc:
+        if args.profile:
+            parser.error(f"--profile {args.profile}: {exc}")
+        return None, f"wheel geometry: none ({exc}); a recording has no pose"
+    if found is None:
+        return None, f"wheel geometry: {path} names none in its {variant} variant; a recording has no pose"
+    return found, f"wheel geometry: {path} ({variant}): {found[0]} m sprocket, {found[1]} m track"
 
 
 def serve(args, parser: argparse.ArgumentParser) -> None:
@@ -661,8 +691,10 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
         except FileNotFoundError as exc:
             parser.error(str(exc))
 
+    variant = "sim" if sim or args.fake else registry_variant(args.robot)
+    odometry, odometry_line = profile_odometry(args, parser, variant)
     controller = Controller(config_mod.load(args.config), fake=args.fake or sim, world=world, config_path=args.config, link=args.link, miniview_data=args.data,
-                            takeover_names=load_names(args.takeover_names))
+                            takeover_names=load_names(args.takeover_names), odometry=odometry, odometry_source=f"profile {variant}")
     controller.connect()
     gate.attach(Gate(controller))
     gate.serve_in_background()
@@ -683,6 +715,7 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
     what = 'SIM robot' if sim else 'FAKE robot' if args.fake else 'NXT'
     print(f"{what}: " + (f"http://{page[0]}:{server.server_address[1]}  via {via}" if server is not None else f"no page  via {via}"), flush=True)
     print(f"gate socket: {gate_host}:{gate.server_address[1]}  JSON-RPC 2.0, gate protocol {PROTOCOL}", flush=True)
+    print(odometry_line, flush=True)
     try:
         if server is not None:
             server.serve_forever()
