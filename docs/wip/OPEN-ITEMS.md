@@ -103,6 +103,12 @@ operator's file, all six failed "which robot?".
 
 **This machine and production:**
 
+- Open: the Mac mini's profile store is still at profile_version 3; main reads version 4 only
+  since RFC-0044 step 2 (db04b3b0). The operator's go (2026-12-18): the agent converts it later
+  (`scripts/convert_profiles_v4.py --store <state>/profiles`, the dry run first, then `--apply`,
+  which keeps `<state>/profiles.before-v4`). Until it is converted, main is not deployed to the
+  Mac mini. This machine's store was empty, so nothing to convert here.
+
 - ~~The old folders `~/.config/robotics-lab` and `~/.local/state/robotics-lab` are still links to
   the new ones.~~ Removed 2026-12-15 (W10).
 - ~~The production stack on the X3 runs f423cc7e (B1); phase C is not deployed.~~ Deployed
