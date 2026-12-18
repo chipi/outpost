@@ -313,3 +313,119 @@ file to check a page against, and the docs site has no walk-through of adding a 
 [the guide](../guides/bring-your-own-sensor.md), which links the folders' own READMEs and
 contracts. Both are tracked as C7 and D14 of
 [the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md).
+
+## Proposed amendment (2026-12-18): catalogs, drafts and sharing
+
+**Status: Proposed, for the operator. Nothing above is changed by it, and nothing in it is built.**
+Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
+draft and promote it when the hardware is checked; let a new user start from what we have, or add
+their own; share some robots and sensors with a small community and keep others private.
+
+### A1. Two places, never mixed
+
+| | The catalogs | The installation |
+| --- | --- | --- |
+| Holds | sensor pages (`<catalog>/sensors/<id>/sensor.json`) and robots (a robot's folder with its `registration.json`) | units (each physical device, by serial), readers, environments, recordings, presets |
+| Is | data a person may share | this person's and this machine's, never shared |
+| Lives | a folder: the repository's, a private one, someone else's | the state folder (`units.json`, `installation.json`, `recordings/`, `presets/`) |
+| Changes by | a reviewed commit | the Workshop |
+
+A new user who clones the repository has every catalog page the repository holds and an empty
+installation: none of the operator's units, readers or recordings.
+
+### A2. Where a file lives decides who sees it
+
+A flag inside a file cannot keep it private: one push publishes it. Sharing is decided by which
+catalog a file lives in, and the Workshop reads several, each entry marked with its catalog:
+
+1. **The shared catalog:** this repository's `sensors/` and `robots/`. The repository is public
+   (MIT), so everything in it is shared: today the duck, the two LEGO robots and the OAK, D435f
+   and iPhone 15 Pro pages.
+2. **The private catalog:** one folder per person, set in the installation (A3). Same layout as
+   the shared one. It may be a git checkout of a private repository, so its files are kept
+   somewhere; the Workshop only reads the folder.
+3. **Other catalogs:** someone else's published catalog, added to the installation as a read-only
+   source (a folder, for example a clone of their repository).
+
+**Publishing** a page or a robot is moving it from the private catalog to the shared one in one
+reviewed commit. **Taking** one from another catalog is copying it into yours, with an `origin`
+naming where it came from. The same `id` in two catalogs the Workshop reads is refused with both
+named, never silently overridden.
+
+Robots need no new setting: the installation already names each robot's registration file by path
+(`robots.<name>.registration`, `runfile.registry`), so a robot in a private catalog is registered
+by pointing at it there.
+
+### A3. The private catalog folder: a setting with a default
+
+- **The setting:** the installation's `catalog` key, the private catalog's folder; the Workshop's
+  `--catalog DIR` overrides it for one run. Other catalogs: the installation's `catalogs` list.
+- **The default,** when the key is unset: a visible folder in the person's documents, as an app's
+  folder in "My Documents": `~/Documents/Outpost/catalog` on macOS, the XDG documents folder plus
+  `Outpost/catalog` on Linux (`~/Documents` when XDG names none), `%USERPROFILE%\Documents\Outpost\catalog`
+  on Windows. The Workshop shows the path in use and creates the default folder, with an empty
+  `sensors/` and a short README, the first time it is needed; a folder that is set and missing is
+  reported, never created (as the recordings folder, RFC-0042 section 3.5).
+- **The operator's choice:** the private catalog is a clone of a private repository (its name and
+  creating it are the operator's, not done here).
+
+### A4. A page's status: draft, verified, retired
+
+A page gains `status`:
+
+- **draft:** written from the maker's documents, every fact with its source and quote (the rule of
+  RFC-0043 section 3.2 is unchanged). No unit of it has been run.
+- **verified:** a unit has passed `outpost-sensor check` and a first session, and the page's facts
+  were compared with what the device reports. The page gains `verified: {at, by, check}`, where
+  `check` names a file in the page's folder with the check's output **with the unit's serial
+  removed** (a shared page names no one's unit).
+- **retired:** no longer made or used; kept so old runs still resolve.
+
+The Workshop shows the status beside every model, and a draft is never offered as known to work.
+Kind maturity (section 3.7) counts verified pages only.
+
+### A5. The flows
+
+1. **Drafts:** a page per sensor of the 2026-12-09 research, as drafts (this reverses the
+   operator's 2026-12-16 decision to drop the sixteen ids): nxt-us, nxt-light, nxt-sound,
+   nxt-touch, nxt-col, ev3-us, ev3-gyro, ev3-col, ev3-touch, ev3-ir, oak, d435, iphone, tof, imu,
+   lidar. The three pages that exist start as drafts until checked.
+2. **Hardware arrives:** plugged in, Discover matches it to its page (driver, `match`), and "new
+   unit" writes it to this person's units file (section 3.5, unchanged).
+3. **Promote:** run `outpost-sensor check` on the unit and a first session; the Workshop's Promote
+   step compares the page's facts with the device's report, marks each fact that agrees, lists each
+   that differs for a correction with its evidence, and writes `status: verified` with the check's
+   output. Promotion is one commit to the catalog the page lives in.
+4. **Another person, a sensor a catalog has:** clone, plug in, Discover matches, add the unit to
+   their own units file. A draft they check can come back to the page's catalog as their
+   promotion.
+5. **Another person, a sensor no catalog has:** Discover says "new model"; the Workshop starts a
+   draft page in their private catalog from a template; a driver comes too if none fits
+   (section 3.3).
+6. **Robots:** the same three statuses for a robot's registration, with the robotics lab: a robot
+   is built from library robots and catalog sensors, or registered new as a draft.
+
+### A6. Not shared, whatever the catalog
+
+Units and their serials, calibration files, recordings, presets, machine addresses and tokens:
+the installation's. **Found 2026-12-18:** the Workshop's test fixtures
+(`apps/workshop/tests/fixtures/units.json`, `libs/sensor/tests/fixtures/`) hold the operator's real
+serials and the OAK's real calibration, in the public repository. They are replaced by made-up
+values (a step below).
+
+### A7. Open, for the operator
+
+1. **Pollen's licence** for what `robots/duck/` holds from Pollen (meshes, models): whether it
+   allows redistribution under this repository. Not checked.
+2. **A licence for catalog data:** MIT is written for code; a data licence (for example CC-BY 4.0)
+   would say how shared pages and profiles may be reused.
+
+### A8. Steps
+
+| Step | What | Where |
+| --- | --- | --- |
+| CAT-1 | The fixtures' real serials and calibration replaced by made-up values | `apps/workshop`, `libs/sensor` tests |
+| CAT-2 | `status` and `verified` on a sensor page; the sixteen drafts; the Workshop shows the status; kind maturity counts verified pages | `sensors/`, the Workshop |
+| CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop; `runfile`'s installation keys at integration, with the robotics lab |
+| CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit | the Workshop, the reader |
+| CAT-5 | The statuses for robots | with the robotics lab |
