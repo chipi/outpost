@@ -34,7 +34,7 @@ no pull request (the operator, 2026-12-16).
    camera. With the OAK on the hub, its own cable, in this order:
 
    ```sh
-   cd ~/robotics-lab && git checkout main && git pull
+   cd ~/Projects/robotics-lab && git checkout main && git pull
    cd libs/sensor && uv sync --frozen --extra oak
    uv run outpost-sensor drivers
    uv run outpost-sensor list
@@ -71,7 +71,7 @@ no pull request (the operator, 2026-12-16).
    <folder>` last.) Then, in a second terminal, our own viewer page:
 
    ```sh
-   cd ~/robotics-lab/libs/sensor
+   cd ~/Projects/robotics-lab/libs/sensor
    uv run outpost-sensor view --port 8080 --ws ws://127.0.0.1:8765 --control 127.0.0.1:8766 --recordings http://127.0.0.1:8767/
    ```
 
@@ -82,9 +82,9 @@ no pull request (the operator, 2026-12-16).
    **Then the Workshop itself** (V4b), with the same reader still running, in place of `view`:
 
    ```sh
-   mkdir -p ~/workshop-state && cp ~/robotics-lab/apps/workshop/tests/fixtures/units.json ~/workshop-state/units.json
+   mkdir -p ~/workshop-state && cp ~/Projects/robotics-lab/apps/workshop/tests/fixtures/units.json ~/workshop-state/units.json
    echo "{\"readers\": {\"oak1\": {\"control\": 8766, \"ws\": 8765, \"recordings\": 8767}}, \"recordings\": \"$HOME/workshop-state/recordings\"}" > ~/workshop-state/installation.json
-   cd ~/robotics-lab/apps/workshop && uv sync --frozen
+   cd ~/Projects/robotics-lab/apps/workshop && uv sync --frozen
    uv run outpost-workshop serve --port 8090 --units ~/workshop-state/units.json --state ~/workshop-state --installation ~/workshop-state/installation.json
    ```
 
@@ -129,11 +129,13 @@ no pull request (the operator, 2026-12-16).
    sensor page (Sensors, then the OAK), give `~/workshop-state/oak-check.json` in the Promote panel
    and your name, read the comparison, and confirm. It writes `status: verified` and
    `check-<date>.json` into `sensors/oak/` of the checkout; commit and push that from the Mac
-   (`git add sensors/oak && git commit -m "OAK verified" && git push`).
+   (`cd ~/Projects/robotics-lab && git add sensors/oak && git commit -m "OAK verified" && git push`;
+   its remote is HTTPS, so the push asks for GitHub credentials if the Mac holds none).
 
-   **Once, before the Workshop's first start on the Mac:** clone the private catalog to its default
-   folder, or the Workshop makes an empty one there that is not the repository:
-   `git clone git@github.com:chipi/outpost-catalog-private ~/Documents/Outpost/catalog`.
+   **The private catalog on the Mac** is in place since 2026-12-18 (`~/Documents/Outpost/catalog`,
+   copied from the X3's clone, `origin` the private repository). macOS keeps Terminal out of
+   Documents until allowed: System Settings, Privacy & Security, Files & Folders, Terminal,
+   Documents Folder; then reopen Terminal.
 
    A Foxglove-compatible viewer also works on `ws://localhost:8765`, but our server speaks only
    the subprotocol `foxglove.sdk.v1`, so a client offering only `foxglove.websocket.v1` is refused
@@ -171,8 +173,8 @@ no pull request (the operator, 2026-12-16).
    0.7, which no LEGO source gives (the robotics lab's; a profile change needs its before and after).
 7. **Your private catalog repository:** created 2026-12-18 at your go, private,
    `chipi/outpost-catalog-private`, cloned on the X3 to the default folder
-   (`~/Documents/Outpost/catalog`), with the Workshop's README and an empty `sensors/`. On the Mac:
-   `git clone git@github.com:chipi/outpost-catalog-private ~/Documents/Outpost/catalog`.
+   (`~/Documents/Outpost/catalog`), with the Workshop's README and an empty `sensors/`; on the Mac
+   in the same folder (above).
 
 ## Decided while you were away (veto if you disagree)
 
