@@ -1,5 +1,5 @@
 // A sensor page (PRD-007 FR2): the page as the API validated it, `GET /sensors/{id}`. Every fact shows its value, unit, quote, source and locator.
-import { api, badge, fail, h, link, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, fail, h, link, shell, table, unitHref, put } from './common.js';
 
 const main = shell('Sensors');
 const id = decodeURIComponent(location.pathname.split('/').pop());
@@ -48,7 +48,7 @@ async function load() {
     put(main, 
       h('header', { class: 'card' }, h('h1', null, p.name),
         h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),
-          r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status))),
+          r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
         drawStatus(p)),
       h('section', { class: 'card', id: 'driver' }, h('h2', null, 'Driver and match'), drawDriver(p)),
       h('section', { class: 'card', id: 'facts' }, h('h2', null, 'Facts'), drawFacts(p.facts)),

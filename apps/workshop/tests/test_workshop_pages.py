@@ -106,6 +106,9 @@ def main():
         shutil.copytree(REPO / "sensors", sensors, ignore=shutil.ignore_patterns("README.md"))
         (sensors / "third-range").mkdir()
         (sensors / "third-range" / "sensor.json").write_text(json.dumps(third_page("third-range")))
+        private = scratch / "private"  # a temporary private catalog, passed with --catalog: the test never reads or makes a folder in the real documents
+        (private / "sensors" / "private-range").mkdir(parents=True)
+        (private / "sensors" / "private-range" / "sensor.json").write_text(json.dumps({**third_page("private-range"), "name": "Private test range finder"}))
         units = json.loads((WORKSHOP / "tests" / "fixtures" / "units.json").read_text())
         units["GHOST-1"] = {**units["OAK-1"], "sensor": "removed-model", "serial": "G1"}
         (scratch / "units.json").write_text(json.dumps(units))
@@ -115,7 +118,7 @@ def main():
         procs.append(reader)
         control = seen["control seam: "]
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
-                           "--sensors", str(sensors), "--state", str(scratch / "state"),
+                           "--sensors", str(sensors), "--catalog", str(private), "--state", str(scratch / "state"),
                            "--installation", installation("fake", scratch / "installation.json", seen, scratch / "recordings")], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
@@ -148,7 +151,7 @@ def checks(browser, base):
     sensors = get_json(base, "/sensors")
     # the repository's pages (copied into the scratch folder) and the test's own third page: a page added to sensors/ is no edit here
     repo_pages = {p.name for p in (REPO / "sensors").iterdir() if (p / "sensor.json").is_file()}
-    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == repo_pages | {"third-range"}
+    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == repo_pages | {"third-range", "private-range"}
           and {u["label"] for u in units["units"]} == {"D435F-1", "OAK-1", "GHOST-1"}
           and next(k for k in kinds["kinds"] if k["kind"] == "depth_image")["maturity"]["live"]["value"] is True)
 
@@ -197,6 +200,15 @@ def checks(browser, base):
     with_models = [k["kind"] for k in kinds["kinds"] if k["models"]]
     empty = [k["kind"] for k in kinds["kinds"] if not k["models"]]
     check("Sensors shows a card for each kind that has a model page, and for no other", cards == with_models and empty and not set(cards) & set(empty), [cards, empty])
+    cat_of = {s["id"]: s["catalog"] for s in sensors["sensors"]}
+    check("the API marks each model with its catalog: the repository's copied pages shared in name only here, the private page 'private'",
+          cat_of["private-range"] == "private" and cat_of["third-range"] == "shared" and cat_of["oak"] == "shared", cat_of)
+    range_row = page.inner_text("section[data-kind=range] tr:has-text('Private test range finder')")
+    check("Sensors shows the catalog beside the status badge: the private page says 'private', a repository page 'shared'",
+          "private" in range_row and page.locator("section[data-kind=range] [data-catalog=private]").count() == 1
+          and page.locator("section[data-kind=depth_image] [data-catalog=shared]").count() >= 1, range_row)
+    check("Sensors shows the path of the catalog in use: the private folder as the API gives it",
+          page.inner_text("[data-catalog-path=private]") == get_json(base, "/catalogs")["catalogs"][1]["path"] and page.locator("#catalogs").count() == 1)
     check("Sensors lists the kinds with no model page in one line, by name", page.inner_text("#empty-kinds") == f"No model page yet for: {', '.join(empty)}.", page.inner_text("#empty-kinds"))
     depth = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("depth_image")]
     text = page.inner_text("section[data-kind=depth_image]")
@@ -611,7 +623,7 @@ def no_inference_checks(browser, scratch):
         reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"), "--sensors", str(scratch / "sensors"),
-                           "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen, recordings)], ["workshop: "])
+                           "--catalog", str(scratch / "private"), "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen, recordings)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         ctx, page, problems = open_page(browser, base + "/units/FAKE-1")

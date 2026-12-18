@@ -1,6 +1,6 @@
 // Sensors (RFC-0046 section 3.7): the catalog by kind, from `GET /kinds`. The maturity columns, their reasons and the filter are the API's. A kind with no
 // model page is one line, not a card; a reason every kind shares (recorded, simulated) is said once at the top, not under each card.
-import { api, badge, fail, h, link, sensorHref, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, fail, h, link, sensorHref, shell, table, unitHref, put } from './common.js';
 
 const main = shell('Sensors');
 const COLUMNS = ['live', 'recorded', 'simulated', 'benched'];
@@ -45,7 +45,7 @@ function parts(k) {
 
 function kindCard(k, columns) {
   const models = k.models.length
-    ? table(['Model', 'Status', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), h('span', { 'data-model-status': m.id }, badge(m.badge, m.status)), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
+    ? table(['Model', 'Status', 'Catalog', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), h('span', { 'data-model-status': m.id }, badge(m.badge, m.status)), catalogTag(m.catalog), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
     : h('p', { class: 'muted' }, 'No model page for this kind yet.');
   return h('section', { class: 'card', 'data-kind': k.kind },
     h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models (${k.models.filter((m) => m.status === 'verified').length} verified), ${k.units.length} units`)),
@@ -58,17 +58,25 @@ function kindCard(k, columns) {
     k.units.length ? h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Units:'), k.units.map((u) => h('a', { href: unitHref(u.label) }, badge(u.badge, u.label)))) : null);
 }
 
+// the catalogs the Workshop reads and the path of each (RFC-0046 A3): the private one is where a new page goes
+function catalogsCard(cats) {
+  return h('section', { class: 'card', id: 'catalogs' }, h('h2', null, 'Catalogs'),
+    h('p', { class: 'muted' }, 'Where a page lives decides who sees it: the shared catalog is the repository\'s, the private one is yours alone.'),
+    table(['Catalog', 'Folder', 'Models', 'Note'], cats.catalogs.map((c) => [catalogTag(c.catalog), h('span', { class: 'mono', 'data-catalog-path': c.catalog }, c.path), String(c.models),
+      c.error ? h('span', { class: 'error', role: 'alert' }, badge('error', 'cannot read'), ` ${c.error}`) : c.default ? 'the default folder: set `catalog` in the installation file or --catalog to use another' : ''])));
+}
+
 async function load() {
   const mine = ++seq;
   try {
-    const r = await api('kinds' + (owned.checked ? '?owned=1' : ''));
+    const [r, cats] = await Promise.all([api('kinds' + (owned.checked ? '?owned=1' : '')), api('catalogs')]);
     if (mine !== seq) return;
     const said = shared(r.kinds);
     const columns = COLUMNS.filter((c) => !said.includes(c));
     const shown = everyKind.checked ? r.kinds : r.kinds.filter((k) => k.models.length);
     const empty = r.kinds.filter((k) => !k.models.length);
-    put(body,
-      r.problems.map((p) => h('p', { class: 'error', role: 'alert' }, badge('error', 'page refused'), ` ${p.folder}: ${p.reason}`)),
+    put(body, catalogsCard(cats),
+      r.problems.map((p) => h('p', { class: 'error', role: 'alert' }, badge('error', 'page refused'), ` (${p.catalog}) ${p.folder}: ${p.reason}`)),
       said.length ? h('section', { class: 'card', id: 'all-kinds' }, h('h2', null, 'For every kind'),
         h('ul', { class: 'maturity', 'aria-label': 'What holds for every kind' }, said.map((c) => line(c, r.kinds[0].maturity[c])))) : null,
       shown.length ? shown.map((k) => kindCard(k, columns)) : h('p', { class: 'muted' }, r.kinds.length ? 'No kind has a model page yet.' : 'You own no unit of any kind yet.'),

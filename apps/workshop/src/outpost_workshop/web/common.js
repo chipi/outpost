@@ -35,6 +35,8 @@ export function badge(status, word) {
 // an external link is an https:// one (a sensor page is validated so, a reader's own words are not): anything else is shown as text, never as a link that could run
 export const link = (text, href, external = false) => (external && !/^https:\/\/[^\s/?#]/.test(href) ? h('span', { class: 'why' }, text, ' (not a link)')
   : h('a', { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, text));
+// which catalog a model was read from (RFC-0046 A2): where a page lives decides who sees it, so every model says "shared", "private" or "other:<folder>"
+export const catalogTag = (label) => h('span', { class: 'catalog-tag', 'data-catalog': label }, badge('neutral', label));
 export const unitHref = (label) => 'units/' + encodeURIComponent(label);
 export const sensorHref = (id) => 'sensors/' + encodeURIComponent(id);
 
