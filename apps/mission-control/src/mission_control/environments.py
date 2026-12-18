@@ -216,6 +216,22 @@ class Environments:
             del self._seen[robot]
         return None
 
+    def readers(self, robot: str) -> list:
+        """The sensor readers the host service says run for the robot in its chosen environment (VIEWER-PLATFORM-PLAN step 6): `[{name, ws, device, contract}]`, from its
+        `/status` (`sensors: {<robot>: {<name>: {...}}}`), only while the environment is up. The reader's `control` and `recordings` addresses and its recordings folder are
+        not given: the page that shows the camera is view only, the control seam is the Workshop's or a person's, and a goal run never changes a camera's settings."""
+        env = self.chosen(robot)
+        entry = self.entry(robot, env) if env else None
+        if entry is None:
+            return []
+        data = self._read(entry.host)
+        if self._state(entry, data)[0] not in UP_STATES:
+            return []
+        sensors = (data["status"].get(robot) or {}).get("sensors")
+        mine = sensors.get(robot) if isinstance(sensors, dict) else None
+        return [{"name": r["name"], "ws": r["ws"], "device": r.get("device"), "contract": r.get("contract")}
+                for r in (mine.values() if isinstance(mine, dict) else ()) if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("ws"), str)]
+
     def why_not(self, robot: str) -> str:
         """Why the robot's chosen environment has no addresses: said as the reason an offline robot gives."""
         env = self.chosen(robot)

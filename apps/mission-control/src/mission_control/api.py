@@ -160,6 +160,11 @@ def robot_environments(c: Ctx):
     return {"ok": True, "environments": c.mc.robot_environments(c.args["id"])}
 
 
+@route("GET", "/robots/{id}/readers")
+def robot_readers(c: Ctx):
+    return {"ok": True, **c.mc.robot_readers(c.args["id"])}
+
+
 @route("POST", "/robots/{id}/environment")
 def robot_environment(c: Ctx):
     bring_up = c.body.get("up", True)
@@ -741,7 +746,8 @@ class Handler(BaseHTTPRequestHandler):
         p = (LIB / rel).resolve()
         if not rel or LIB.resolve() not in p.parents or not p.is_file():
             raise ApiError(404, "no_route", f"no such file {path}")
-        self._file(p, CONTENT_TYPES.get(p.suffix, "application/octet-stream"), "public, max-age=86400" if "vendor" in p.relative_to(LIB.resolve()).parts else "no-cache")
+        # a jsDelivr bundle the viewer imports is named `+esm`, with no extension (libs/web/vendor/npm/README.md)
+        self._file(p, CONTENT_TYPES[".js"] if p.name == "+esm" else CONTENT_TYPES.get(p.suffix, "application/octet-stream"), "public, max-age=86400" if "vendor" in p.relative_to(LIB.resolve()).parts else "no-cache")
 
     def _file(self, p: Path, ctype: str, cache: str = "no-cache") -> None:
         """A file with an ETag (304 when the client has it)."""

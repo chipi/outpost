@@ -583,7 +583,7 @@ function renderRobotPage() {
   $("rp-crumbs").hidden = !rt;
   document.body.classList.toggle("on-robot", !!rt);
   paintBar();
-  if (!rt) { closeBody(); stCloseDrawers(); requestDraw(); return; }
+  if (!rt) { closeBody(); closeCamera(); stCloseDrawers(); requestDraw(); return; }
   const r = S.robots.find((x) => x.id === id);
   if (r && S.robot !== id) { guard(() => selectRobot(id, true))(); return; }
   applyTab(rt.tab);
@@ -596,6 +596,7 @@ function renderRobotPage() {
     for (const k of ["facts", "alarms-body", "alarms-sum", "parts-body", "parts-sum", "body-sum", "readiness-body", "readiness-sum", "joints-body", "joints-sum", "modules-body", "settings-body", "calibration-body", "robotfacts-body", "actions-body"]) syncKids($("rp-" + k));
     stForget();
     closeBody();
+    closeCamera();
     return;
   }
   const pr = r.profile, now = nowS();
@@ -626,6 +627,7 @@ function renderRobotPage() {
   paintProfile(r);
   paintBody(r);
   paintAbilities(r);
+  paintCamera(r);
 }
 
 // What the robot is and runs, and what it can be asked to do (RFC-0032, read only). Asked of the server once per robot (and again on Refresh or when the
@@ -713,6 +715,74 @@ function actionsCard(ab) {
 }
 
 $("rp-robotfacts-refresh").addEventListener("click", guard(async () => { if (routeId()) await loadAbilities(routeId(), true); }));
+
+// The camera panel (VIEWER-PLATFORM-PLAN step 6, ADR-0042 decision 5): the sensor viewer (libs/web/viewer), VIEW ONLY, for the readers the robot's host service says
+// run in its chosen environment (`GET /robots/{id}/readers`: name, ws, device, contract, and no control or recordings address). The viewer and three.js are loaded
+// when the panel is first opened, never at first paint. The page is not the camera's controller: it never passes `controls` to the viewer, and a recorded run is
+// replayed through the Observatory's seek API, not the reader. The reader's ws address is loopback, so off loopback the panel says so instead of a broken view
+// (the remote entrance is the operator's, not built).
+const CAM = { robot: null, key: null, readers: [], open: false, sig: null, views: [] };
+let viewerMod = null;
+const onLoopback = () => ["127.0.0.1", "localhost", "::1", "[::1]"].includes(location.hostname);
+const cameraName = (rd) => (rd.device && rd.device.maker ? `${rd.device.maker} ${rd.device.model || ""}`.trim() : rd.name);
+
+function closeCamera() {
+  for (const v of CAM.views.splice(0)) { try { v.destroy(); } catch (e) { /* a viewer already gone */ } }
+  CAM.sig = null;
+  $("rp-camera-body").replaceChildren();
+}
+
+async function readReaders(id, key) {
+  try {
+    const j = await api("GET", `/robots/${id}/readers`);
+    if (CAM.robot !== id || CAM.key !== key) return;
+    CAM.readers = j.readers || [];
+  } catch (e) { CAM.readers = []; }          // a camera that cannot be listed is no camera: the page is as it was without one
+  renderRobotPage();
+}
+
+async function mountCamera(sig, targets) {
+  try {
+    viewerMod ||= await import("../lib/viewer/viewer.js");
+  } catch (e) {
+    if (CAM.sig === sig) for (const [, box] of targets) box.replaceChildren(h("div", { class: "bad" }, "The camera's view could not be loaded: " + e.message));
+    return;
+  }
+  if (CAM.sig !== sig) return;               // closed, or another robot's, while the module loaded
+  for (const [rd, box] of targets) CAM.views.push(viewerMod.mount(box, { source: viewerMod.live(rd.ws) }));
+}
+
+function paintCamera(r) {
+  const card = $("rp-camera"), head = $("rp-camera-head"), body = $("rp-camera-body");
+  if (CAM.robot !== r.id) { closeCamera(); Object.assign(CAM, { robot: r.id, key: null, readers: [], open: false }); }
+  const key = r.environments && ["up", "placing"].includes(r.environment_state) ? r.environment : null;        // a placing robot keeps its readers
+  if (key !== CAM.key) {
+    closeCamera();
+    Object.assign(CAM, { key, readers: [] });
+    if (key) readReaders(r.id, key);
+  }
+  card.hidden = !CAM.readers.length;
+  if (layoutMod) layoutMod.emptyNote();
+  if (card.hidden) { closeCamera(); body.hidden = true; return; }
+  head.setAttribute("aria-expanded", String(CAM.open));
+  body.hidden = !CAM.open;
+  syncKids($("rp-camera-sum"), CAM.readers.map(cameraName).join(", "));
+  if (!CAM.open) { closeCamera(); return; }
+  const sig = JSON.stringify(CAM.readers.map((rd) => [rd.name, rd.ws, rd.contract]));
+  if (CAM.sig === sig) return;               // built already: a state event is not a reason to touch a live view
+  closeCamera();
+  CAM.sig = sig;
+  const targets = [];
+  const parts = onLoopback() ? CAM.readers.map((rd) => {
+    if (rd.contract !== 1) return h("div", { class: "empty", "data-reader": rd.name }, `${cameraName(rd)} speaks contract ${rd.contract}; this page draws contract 1 only, so it draws nothing.`);
+    const box = h("div", { class: "cam-reader", "data-reader": rd.name });
+    targets.push([rd, box]);
+    return box;
+  }) : [h("div", { class: "empty" }, "The camera's view is available on this machine only.")];
+  body.replaceChildren(...parts);
+  if (targets.length) mountCamera(sig, targets);
+}
+$("rp-camera-head").addEventListener("click", () => { CAM.open = !CAM.open; renderRobotPage(); });
 
 // The body (RFC-0024 step 2): libs/web's component in bodyview.js, loaded only when the Body tab of a robot with a description is open.
 // Posed from the robot's live joint angles, each joint coloured by the worst alarm in the last minute that names it. The joint table and the

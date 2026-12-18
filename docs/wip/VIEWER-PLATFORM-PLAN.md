@@ -809,6 +809,32 @@ or draw-order change in the points layer shows; the plan above leaves that layer
 (`MC_*` and the page target are renamed). **Risk:** medium; `test-control-page` has a flake
 history, and the deployed container reads the installation at start (OPEN-ITEMS section 4a).
 
+**As built, step 6 (2026-12-18, branch `viewer-step6`).** It departs from the change list above
+as follows (the requirements are the viewer's owner's):
+
+- **The API is `GET /robots/{id}/readers`**, not a `sensors` key on the environment row:
+  `{environment, readers: [{name, ws, device, contract}]}` from the host service's `/status`
+  (step 3's shape), only while the chosen environment is up or placing. It gives no `control`,
+  no `recordings` and no recordings folder (view only: the control seam is the Workshop's or a
+  person's, and a goal run must not change a camera's settings). `ws` is the address as the
+  service gives it, not a public base: item 1's `stream` question (section 12) stays open, so the
+  card is for a page on loopback only and says "The camera's view is available on this machine
+  only." elsewhere.
+- **A Camera card on the robot page's Overview**, closed; opening it `import()`s
+  `libs/web/viewer/viewer.js` and mounts `live(ws)` with no `controls` (view only). A contract
+  other than 1 is said and nothing is drawn. No reader, no card, the page as it was. Change item 2
+  (a failed reader leaves the robot listed with the reason) is not built here: a reader that
+  fails fails the robot's `up` (item 5 of step 3), which the environment row already says.
+- **Tests:** `tests/test_readers_api.py` (`make test-mission-control`) and
+  `tests/test_camera_page.py` (`make test-mission-control-pages`, with a stand-in for the
+  reader's WebSocket, no reader started). They are Mission Control's own page tests, not
+  `test-viewer-pages`; no stub reader through `corepath.py` yet (step 7). The page's import map
+  gained `"/npm/"`, and `/lib/.../+esm` is served as JavaScript.
+- **Not built:** the viewer against a real reader's frames inside Mission Control (the test
+  gives the socket no frames; the viewer's own page tests cover drawing), the remote entrance,
+  a reader that appears or changes while the environment stays up (the card reads the readers
+  when the environment comes up).
+
 ## 9. Step 7: boundaries and test hygiene
 
 Each row is added by the step that creates the unit, so every step is checked from its first commit.

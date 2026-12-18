@@ -34,7 +34,7 @@ export function mount({ page, setOpen }) {
   // The Facts card is on the Overview too and is no layout panel: while it shows, the tab is not empty. It shows or hides when the robot's facts are read, not
   // when the layout changes, so app.js asks for this again then.
   function emptyNote(s) {
-    page.querySelector('#rp-layout-empty').hidden = !PANELS.filter((p) => p.tab === 'Overview').every((p) => isHidden(s, p.id)) || !page.querySelector('#rp-robotfacts').hidden;
+    page.querySelector('#rp-layout-empty').hidden = !PANELS.filter((p) => p.tab === 'Overview').every((p) => isHidden(s, p.id)) || !page.querySelector('#rp-robotfacts').hidden || !page.querySelector('#rp-camera').hidden;
   }
 
   function apply(s) {

@@ -1,0 +1,151 @@
+"""The readers of the selected robot and environment (VIEWER-PLATFORM-PLAN step 6): `GET /robots/{id}/readers` gives, from the host service's status, each sensor
+reader's name, ws, device and contract, and nothing else. A fake host service over HTTP, the shapes of outpost_host.service (`sensors: {<robot>: {<name>: {...}}}`
+since step 3's shape); no reader, no gate, no simulator.
+Run: cd apps/mission-control && uv run python tests/test_readers_api.py"""
+
+import json
+import os
+import shutil
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from common import Clock, check, finish, robot_file
+
+from mission_control.api import serve
+from mission_control.core import MissionControl
+from mission_control.environments import Environments, robot_configs
+from mission_control.robots import RobotConfig
+from runfile import installation
+
+REPO = Path(__file__).resolve().parents[3]
+tmp = Path(tempfile.mkdtemp(prefix="readers-"))
+HOST = {"status": {}, "rows": {}}
+
+
+class FakeHost(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        body = {"environments": list(HOST["rows"].values())} if self.path == "/environments" else {"robots": HOST["status"], "lock": {"held": False}}
+        raw = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeHost)
+fake.daemon_threads = True
+threading.Thread(target=fake.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{fake.server_address[1]}"
+NXT, EV3 = "nxt-shooterbot", "ev3-base"
+
+DEVICE = {"maker": "Luxonis", "model": "OAK-D Pro", "serial": "14442C10D1"}
+READER = {"name": NXT, "ws": "ws://127.0.0.1:41001", "control": "127.0.0.1:41002", "recordings": "http://127.0.0.1:41003/",
+          "recordings_dir": "/state/host/nxt-mujoco/reader/recordings", "device": DEVICE, "contract": 1}
+
+
+def say(robot, env, state="up", sensors=None):
+    HOST["status"][robot] = {"state": state, "environment": env, **({"sensors": sensors} if sensors else {})}
+    HOST["rows"][(robot, env)] = {"robot": robot, "environment": env, "up": state == "up", "host": URL, "gate": "127.0.0.1:8001", "referee": "127.0.0.1:8061",
+                                  **({"sensors": sensors} if sensors else {})}
+
+
+path = tmp / "installation.json"
+path.write_text(json.dumps({
+    "installation": 1,
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "spawn": [0, 2.3, 1.5708]}, {"robot": NXT, "environment": "real", "host": URL},
+                     {"robot": EV3, "environment": "mujoco", "host": URL, "spawn": [0, 0, 0]}],
+    "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}, EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")}}}))
+os.environ["OUTPOST_INSTALLATION"] = str(path)
+inst = installation.load(path)
+for robot, env in ((NXT, "mujoco"), (NXT, "real"), (EV3, "mujoco")):
+    say(robot, env, "down")
+envs = Environments(inst, token=None, ttl=0.0)
+clock = Clock()
+mc = MissionControl([RobotConfig(robot_file()), *robot_configs(inst, envs, set())], clock=clock, wall=clock, environments=envs)
+server = serve(mc, "127.0.0.1", 0)
+BASE = f"http://127.0.0.1:{server.server_address[1]}/api/v1"
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def call(p):
+    try:
+        with urllib.request.urlopen(BASE + p, timeout=10) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+def walk(v):
+    """Every key and string in a JSON value."""
+    if isinstance(v, dict):
+        for k, x in v.items():
+            yield k
+            yield from walk(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from walk(x)
+    elif isinstance(v, str):
+        yield v
+
+
+st, b = call(f"/robots/{NXT}/readers")
+check("a robot whose environment is down has no readers: 200 with an empty list", st == 200 and b["ok"] is True and b["readers"] == [] and b["environment"] == "mujoco", (st, b))
+
+say(NXT, "mujoco", "up", {NXT: {NXT: READER}})
+st, b = call(f"/robots/{NXT}/readers")
+check("an up environment with a reader: its name, ws, device and contract", st == 200 and b["readers"] == [{"name": NXT, "ws": READER["ws"], "device": DEVICE, "contract": 1}], b)
+seen = set(walk(b))
+check("... and not its control address or its recordings address, nor the folder of its recordings, anywhere in the answer",
+      not {"control", "recordings", "recordings_dir"} & seen and not any(s in seen for s in (READER["control"], READER["recordings"], READER["recordings_dir"])), b)
+st, b = call("/robots")
+gone = {READER["ws"], READER["control"], READER["recordings"], READER["recordings_dir"]}      # a robot's own answer has a `control` key of its own: the addresses are what must not appear
+check("... the robot list and the robot's own answer carry no reader address either", not gone & set(walk(b)) and not gone & set(walk(call(f"/robots/{NXT}")[1])), b)
+
+say(NXT, "mujoco", "up", {NXT: {"depth": {**READER, "name": "depth", "ws": "ws://127.0.0.1:41011"}, "color": {**READER, "name": "color", "ws": "ws://127.0.0.1:41021", "contract": 2}}})
+st, b = call(f"/robots/{NXT}/readers")
+check("the shape holds several readers, in the service's order, each with its own contract (a contract other than 1 is given as it is: the page says why it draws nothing)",
+      [(r["name"], r["ws"], r["contract"]) for r in b["readers"]] == [("depth", "ws://127.0.0.1:41011", 1), ("color", "ws://127.0.0.1:41021", 2)], b)
+
+say(NXT, "mujoco", "placing", {NXT: {NXT: READER}})
+st, b = call(f"/robots/{NXT}/readers")
+check("a placing robot keeps its readers (the service keeps them while it restarts the simulator)", [r["name"] for r in b["readers"]] == [NXT], b)
+
+say(NXT, "mujoco", "up", {NXT: {NXT: READER}})
+envs.choose(NXT, "real")
+st, b = call(f"/robots/{NXT}/readers")
+check("it is the chosen environment's: `real` is chosen and has none", st == 200 and b["environment"] == "real" and b["readers"] == [], b)
+envs.choose(NXT, "mujoco")
+
+HOST["status"][NXT]["sensors"] = {NXT: {NXT: "not a reader"}, "other": {"x": READER}}
+st, b = call(f"/robots/{NXT}/readers")
+check("a reader entry that is not an object, and another robot's, are not given", st == 200 and b["readers"] == [], b)
+HOST["status"][NXT]["sensors"] = "nonsense"
+st, b = call(f"/robots/{NXT}/readers")
+check("a `sensors` that is not a map is no reader", st == 200 and b["readers"] == [], b)
+
+say(EV3, "mujoco", "up")
+st, b = call(f"/robots/{EV3}/readers")
+check("a robot with no reader: 200, none", st == 200 and b["readers"] == [], b)
+st, b = call("/robots/fake-1/readers")
+check("a robot with no environments (its robot file binds it) has none either, and is not an error", st == 200 and b["readers"] == [] and b["environment"] is None, (st, b))
+st, b = call("/robots/nope/readers")
+check("an unknown robot is a 404", st == 404, b)
+fake.shutdown()
+fake.server_close()
+HOST["rows"].clear()
+st, b = call(f"/robots/{NXT}/readers")
+check("a host service that does not answer gives none, not an error", st == 200 and b["readers"] == [], (st, b))
+
+server.shutdown()
+mc.close()
+shutil.rmtree(tmp, True)
+finish("test_readers_api")

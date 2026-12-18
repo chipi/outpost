@@ -250,6 +250,12 @@ class MissionControl:
         self._environment_robot(rid)
         return self.environments.listing(rid)
 
+    def robot_readers(self, rid: str) -> dict:
+        """The sensor readers of the robot's chosen environment, for the page's camera panel: none (and no error) for a robot with no entries or no reader."""
+        self.robot(rid)
+        env = self.environments.chosen(rid) if self.environments is not None and self.environments.has(rid) else None
+        return {"environment": env, "readers": self.environments.readers(rid) if env else []}
+
     def choose_environment(self, rid: str, environment, bring_up: bool = True) -> dict:
         """Choose the robot's environment and ask its host service to bring it up (answered at once: the service says `starting`, and the listing
         says `up` when it is); `bring_up` false only chooses (the page's chooser: the operator then presses Bring up). The profile's variant follows
