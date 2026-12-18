@@ -84,6 +84,15 @@ operator's file, all six failed "which robot?".
   - Open: a course item's seeds share one bring-up and so one load peak; one peak sets aside the
     whole item (A's `duck-ch1`, ten seeds).
 - E (RFC-0044's values): not started.
+- F, to reconsider (the operator, 2026-12-18): where the lab keeps its files. Maybe everything that
+  makes sense goes under the installation's `data`, as evaluations now do (`data/evaluations/`,
+  next to `data/runs/` and `data/scenes/`). Today, on this machine:
+  - the index is `/work/robotics-lab/state/miniview/index.sqlite`: the Observatory's old name in
+    the path, while the code's documented default says `observatory`;
+  - there are two state folders: the installation's `state` (`~/.local/state/outpost`: `host/`,
+    `profiles/`) and `/work/robotics-lab/state` (`control/`, `deploy/`, `miniview/`), which the
+    installation does not name;
+  - the names `data`, `state` and `index` themselves may change too.
 
 **This machine and production:**
 
