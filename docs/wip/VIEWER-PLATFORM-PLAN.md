@@ -601,9 +601,12 @@ What differs from the list above:
   `up` fails at once, with its own stderr line (`exited 1: outpost-sensor: cannot start the reader:
   ...`), or at the 30 s bound with the end of its log; the robot's driver is taken down with it.
   Item 5 is closed.
-- **The row.** `sensors: {<robot>: {ws, control, recordings, recordings_dir}}` in `/environments`
+- **The row.** `sensors: {<robot>: {<name>: {name, ws, control, recordings, recordings_dir,
+  device: {maker, model, serial}, contract}}}` in `/environments`
   and in `/status`, present only while a reader runs (a robot with no switch has the answers it had,
-  byte for byte; a test compares them). The sensor's name is the robot's. `recordings_dir` is the
+  byte for byte; a test compares them). The reader's name is the robot's (one reader per robot, the
+  flag's limit; the shape holds several); `device` and `contract` are its address file's. Keyed by
+  name since 2026-12-18, agreed with the viewer's owner. `recordings_dir` is the
   folder its recordings go to (`<entry>/reader/recordings`, made by the reader at its first
   recording), for step 2's `add_part`; `ws` is what step 6's row calls `stream`, not a browser
   address (finding 6 stands).

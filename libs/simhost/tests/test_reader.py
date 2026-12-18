@@ -212,11 +212,15 @@ svc, url = start(Reader(), drv, said.append)
 st = up(url, "r2")
 check("switch on: up brings the robot up", st["state"] == "up", st)
 r = row(url, "r2")
-s = (r.get("sensors") or {}).get("r2", {})
-check("/environments gives the reader's addresses: ws, control and recordings, and the folder its recordings go to (what the run's merge reads)",
-      r["up"] and set(s) == {"ws", "control", "recordings", "recordings_dir"} and s["ws"].startswith("ws://127.0.0.1:") and s["control"].startswith("127.0.0.1:")
-      and s["recordings"].startswith("http://127.0.0.1:") and s["recordings_dir"] == str(folder("r2") / "reader" / "recordings"), r)
-check("... /status gives them too", call(url + "/status")["robots"]["r2"].get("sensors") == {"r2": s}, call(url + "/status")["robots"]["r2"])
+s = ((r.get("sensors") or {}).get("r2") or {}).get("r2", {})
+check("/environments gives the reader by name under its robot: name, ws, control, recordings, the folder its recordings go to (what the run's merge reads), device and contract",
+      r["up"] and set(r.get("sensors", {})) == {"r2"} and set(r["sensors"]["r2"]) == {"r2"}
+      and set(s) == {"name", "ws", "control", "recordings", "recordings_dir", "device", "contract"} and s["name"] == "r2" and s["contract"] == 1
+      and s["ws"].startswith("ws://127.0.0.1:") and s["control"].startswith("127.0.0.1:") and s["recordings"].startswith("http://127.0.0.1:")
+      and s["recordings_dir"] == str(folder("r2") / "reader" / "recordings")
+      and set(s["device"] or {}) == {"maker", "model", "serial"}, r)
+check("... its device is the address file's own", s.get("device") == json.loads(Path(token("r2")).read_text())["device"], s)
+check("... /status gives them too", call(url + "/status")["robots"]["r2"].get("sensors") == {"r2": {"r2": s}}, call(url + "/status")["robots"]["r2"])
 check("... and the gate's addresses are still the driver's", r["gate"] == "127.0.0.1:1111" and r["truth"] == "127.0.0.1:2222", r)
 check("the reader started inside the up that holds the machine lock, and was not given the claim to it", drv.held == [True]
       and lock.HELD.encode() + b"=" not in Path(f"/proc/{pid_of('r2')}/environ").read_bytes(), drv.held)

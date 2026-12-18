@@ -101,8 +101,10 @@ Routes, JSON over HTTP:
   its pid and log `outpost-sensor-<robot>.pid` and `.log` in the entry's folder; a program, never an
   import; no simulator lock). `up` waits up to 30 s for the address file and the control seam
   (`hello` contract 1, `streams.list`), and fails at once, with the reader's own stderr line, when
-  the process exits first. The row and `/status` then carry `sensors: {<robot>: {ws, control,
-  recordings, recordings_dir}}`; a robot with no switch has no `sensors` and its answers are
+  the process exits first. The row and `/status` then carry
+  `sensors: {<robot>: {<name>: {name, ws, control,
+  recordings, recordings_dir, device: {maker, model, serial}, contract}}}`; a robot with no switch has
+  no `sensors` and its answers are
   byte for byte what they were. `down` stops the reader (SIGTERM, SIGKILL after the grace, only if
   its command line names `outpost-sensor` and this entry's address file) and removes the address
   file. `up.json` gains `reader` only when one runs: a restarted service adopts the entry only if

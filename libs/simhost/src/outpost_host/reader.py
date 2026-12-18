@@ -72,9 +72,11 @@ def _read_address(job) -> dict | None:
 
 
 def _sensors(job, doc: dict) -> dict:
-    """What the row and /status give for the reader: per sensor name, the addresses a caller reaches it by and the folder its recordings go to (what the run's merge,
-    TruthCopy.add_part, reads a recording from: the service and the runner are on one machine)."""
-    return {doc["name"]: {"ws": doc["ws"], "control": doc["control"], "recordings": doc["recordings"], "recordings_dir": str(job.state / STATE / "recordings")}}
+    """What the row and /status give for the robot's readers: `{<robot>: {<reader name>: {...}}}`, the reader's addresses, the folder its recordings go to (what the run's
+    merge, TruthCopy.add_part, reads a recording from: the service and the runner are on one machine), and its device and contract as its address file states them. One
+    reader per robot is all the temporary switch allows; the shape holds several, and the folder here is then per reader."""
+    return {job.robot: {doc["name"]: {"name": doc["name"], "ws": doc["ws"], "control": doc["control"], "recordings": doc["recordings"],
+                                      "recordings_dir": str(job.state / STATE / "recordings"), "device": doc.get("device"), "contract": doc["contract"]}}}
 
 
 def _is_reader(job, pid: int) -> bool:
