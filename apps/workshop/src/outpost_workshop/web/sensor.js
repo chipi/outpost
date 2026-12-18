@@ -37,18 +37,21 @@ function drawPromote(p, catalog, reload) {
   const by = h('input', { class: 'ui-input', id: 'promote-by', placeholder: 'your name', 'aria-label': 'Your name, written into the page' });
   const compare = h('button', { class: 'ui-btn', type: 'button', id: 'promote-compare' }, 'Compare');
   const out = h('div', { id: 'promote-out', 'aria-live': 'polite' });
+  const problem = h('div', { id: 'promote-problem', 'aria-live': 'polite' });  // beside the table, so a refused Promote leaves the comparison and the person's name where they were
   const body = (extra) => ({ report: report.value.trim(), ...extra });
   compare.addEventListener('click', async () => {
+    put(problem);
     put(out, h('p', { class: 'muted' }, 'Comparing...'));
     try {
       const r = await post('sensors/' + encodeURIComponent(p.id) + '/compare', body({}));
       const accept = h('input', { type: 'checkbox', id: 'promote-accept' });
       const go = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'promote-go' }, 'Promote to verified');
       go.addEventListener('click', async () => {
+        put(problem);
         try {
           const done = await post('sensors/' + encodeURIComponent(p.id) + '/promote', body({ by: by.value.trim(), accept_differences: accept.checked }));
           reload(h('p', { class: 'card', id: 'promote-done', role: 'status' }, badge('ok', 'verified'), ' ', done.next, '. Written: ', done.written.map((f) => h('span', { class: 'mono' }, f + ' ')), '(the Workshop runs no git).'));
-        } catch (e) { put(out, h('p', { class: 'error', role: 'alert', id: 'promote-error' }, badge('error', 'not promoted'), ' ', e.message)); }
+        } catch (e) { put(problem, h('p', { class: 'error', role: 'alert', id: 'promote-error' }, badge('error', 'not promoted'), ' ', e.message)); }
       });
       put(out,
         h('p', { class: 'muted', id: 'promote-summary' }, `Report of ${r.report.date}: ${r.report.device.maker} ${r.report.device.model}, firmware ${r.report.device.firmware}, driver ${r.report.driver.name}; it passed. `,
@@ -64,7 +67,7 @@ function drawPromote(p, catalog, reload) {
   return h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'),
     h('p', { class: 'muted' }, 'After a unit passes ', h('span', { class: 'mono' }, 'outpost-sensor check --device ' + (p.driver || 'DRIVER') + ' --report FILE'),
       ' and a first session, give the report: the Workshop compares each fact that names a term with what the device reported, and on your confirmation marks this page verified in ', h('span', { class: 'mono' }, catalog), '.'),
-    h('p', null, h('label', null, 'Report ', report), ' ', compare), out);
+    h('p', null, h('label', null, 'Report ', report), ' ', compare), out, problem);
 }
 
 function drawDriver(page) {

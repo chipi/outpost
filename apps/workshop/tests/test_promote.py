@@ -145,6 +145,19 @@ class Base(unittest.TestCase):
         return str(f)
 
 
+class ReadReport(Base):
+    def test_a_file_that_is_not_there_says_so_and_nothing_else(self):
+        with self.assertRaises(promote.PromoteError) as e:
+            promote.read_report(self.reports / "none.json")
+        self.assertRegex(str(e.exception), r"none\.json is not a file$")
+
+    def test_a_file_that_is_not_json_says_so(self):
+        f = self.reports / "x.json"
+        f.write_text("{")
+        with self.assertRaisesRegex(promote.PromoteError, r"x\.json is not JSON"):
+            promote.read_report(f)
+
+
 class PromoteWrites(Base):
     def test_a_draft_in_the_private_catalog_becomes_verified_with_two_keys_and_the_check_file(self):
         folder = self.put(page("rng", kind="depth_image", driver="fake", match={"model": "FakeCam"}, facts={"b": fact(0.05, "m", term="depth.baseline_m")}))

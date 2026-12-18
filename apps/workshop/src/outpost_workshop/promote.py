@@ -37,6 +37,8 @@ def read_report(path) -> dict:
             raise PromoteError("bad_report", f"{p} is larger than {MAX_REPORT_BYTES} bytes: a check's report is not")
         raw = p.read_bytes()
         doc = json.loads(raw)
+    except PromoteError:
+        raise
     except OSError as e:
         raise PromoteError("bad_report", f"{p} cannot be read: {e}") from None
     except ValueError as e:
