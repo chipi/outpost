@@ -19,6 +19,33 @@ the driver reports (an exact string or a pattern), and optionally `usb` with a `
 hexadecimal digits each. A `match` needs a `driver`. `d435` gives only its `pid` (`0B07`, from the
 cameras' notes): the Intel vendor id is in none of the repository's documents, so it is left out.
 
+## A private catalog
+
+This folder is the **shared** catalog: the repository is public, so everything here is shared. Pages
+you want to keep to yourself go in a **private catalog**, a folder with the same layout
+(`<folder>/sensors/<id>/sensor.json`) that the Workshop reads beside this one and marks `private`
+([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor.md) amendment A2 and A3).
+
+- **Where.** By default `~/Documents/Outpost/catalog` on macOS, `<your documents folder>/Outpost/catalog`
+  on Linux (`xdg-user-dir DOCUMENTS`, else `$XDG_DOCUMENTS_DIR`, else `~/Documents`) and
+  `%USERPROFILE%\Documents\Outpost\catalog` on Windows. The Workshop makes that folder, with an
+  empty `sensors/` and a README, when it starts; the Sensors page shows the path in use. To keep it
+  elsewhere, set `catalog` in the Workshop's installation file or start it with `--catalog DIR`; a
+  folder you set that is not there is reported, never made.
+- **As a private git repository.** Make the repository private on your host, clone it where you want
+  the catalog (`git clone git@host:you/my-sensors.git ~/Documents/Outpost/catalog`, or any folder you
+  then name as `catalog`), keep the pages under `sensors/` in it, and commit and push them as you
+  would any repository. The Workshop only reads the folder; it never runs git. Do not clone it
+  inside this repository.
+- **Other people's catalogs.** Add a folder (a clone of their published catalog) to the installation's
+  `catalogs` list; it is read-only and its models are marked `other:<folder>`.
+- **One id, one model.** The same `id` in two catalogs is refused with both files named; neither is
+  listed until one is renamed or removed. To publish a private page, move its folder here in one
+  reviewed commit.
+
+`catalog` and `catalogs` are the Workshop's own installation file's keys; `runfile`'s installation
+file does not hold them yet (they join it at integration, with the robotics lab).
+
 ## Status: draft, verified, retired
 
 Every page has a `status` ([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor.md), amendment A4):

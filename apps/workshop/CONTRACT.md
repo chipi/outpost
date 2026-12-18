@@ -18,7 +18,7 @@ agent), the confirmation of a unit by serial beyond the matching `live` and `dis
 ## The process
 
 ```sh
-outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--installation PATH] [--host 127.0.0.1]
+outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--catalog DIR] [--installation PATH] [--host 127.0.0.1]
 ```
 
 - Standard library only; it imports nothing of the repository's. It runs from a checkout: it finds
@@ -27,8 +27,28 @@ outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--inst
   readers it is told about are loopback too. **No default port:** `--port` is required, `0` asks the
   system for a free one, and the chosen one is printed as `workshop: http://127.0.0.1:<port>/`.
 - `--units` is the units file (RFC-0043 section 3.3). The installation file's `units` key replaces
-  the flag at integration, when `runfile` holds the schema. `--sensors` is the sensor pages' folder
-  (default: the repository's `sensors/`).
+  the flag at integration, when `runfile` holds the schema. `--sensors` is the **shared** catalog's
+  sensor pages folder (default: the repository's `sensors/`); it keeps that name and meaning, and the
+  other catalogs are named by the installation (below).
+- **Catalogs** (RFC-0046 amendment A2 and A3, CAT-3). The Workshop reads the shared catalog
+  (`--sensors`), the private catalog (one folder) and other catalogs (a list of folders). The two
+  last are the **Workshop's own installation file's** keys (`--installation`): `catalog`, the private
+  folder, and `catalogs`, a list of other folders (`~` is the home, a relative path is relative to
+  the file's folder). `runfile`'s installation file does not know these keys yet: they join it at
+  integration, with the robotics lab (RFC-0046 A8). `--catalog DIR` overrides `catalog` for one run.
+  A private or other catalog keeps its models at `<folder>/sensors/<id>/sensor.json`, as the
+  repository does.
+  - **The default private folder** (no `--catalog`, no `catalog`): macOS `~/Documents/Outpost/catalog`;
+    Linux the documents folder plus `Outpost/catalog`, the folder being what `xdg-user-dir DOCUMENTS`
+    prints if that tool is installed (and does not answer the home folder), else the
+    `XDG_DOCUMENTS_DIR` environment variable, else `~/Documents`; Windows
+    `%USERPROFILE%\Documents\Outpost\catalog`.
+  - **The Workshop creates the default folder, and only the default,** when it starts, with an empty
+    `sensors/` and a `README.md` saying what it is (a private catalog, possibly a git checkout of a
+    private repository, nothing in it shared), and prints `catalog: made the private catalog PATH`.
+    A folder that was **set** (`--catalog`, `catalog`, an entry of `catalogs`) and is missing, or is
+    there with no `sensors/` folder, is never created: it is a visible error (`problems` of
+    `/sensors`, `/kinds` and `/catalogs`, and the Sensors page).
 - `--state` is the Workshop's state folder: required, no default, created on the first write. It
   holds `presets/<sha256>.json`. The units file stays where `--units` says.
 - `--installation PATH`: the file that names the readers (ADR-0042 decision 3: addresses come from the
@@ -60,8 +80,9 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 
 | Route | Answer |
 | --- | --- |
-| `/sensors` | `{sensors: [{id, name, maker, kinds, driver, match, stage, revision, facts, status, badge}], problems: [{folder, reason}]}`. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
-| `/sensors/{id}` | `{sensor, stage, kinds, status, badge, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
+| `/catalogs` | `{catalogs: [{catalog, path, sensors, default, error, models}], problems}`: each catalog read (`shared`, `private`, `other:<folder>`), its folder, its sensors folder, whether it is the default private folder, why it cannot be read (`error`, else `null`) and how many models it gives. This is where the private catalog's path in use is shown, on the Sensors page too |
+| `/sensors` | `{sensors: [{catalog, id, name, maker, kinds, driver, match, stage, revision, facts, status, badge}], problems: [{folder, reason, catalog}]}`. `catalog` is the catalog the page was read from. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
+| `/sensors/{id}` | `{catalog, sensor, stage, kinds, status, badge, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
 | `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, sensor_status, sensor_badge, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
@@ -164,7 +185,7 @@ without regard to case):
 | --- | --- | --- |
 | `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader` |
 | `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name, status, badge}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved until the unit is accepted, and `notes` with the maker, SDK, link and port and **the modes** each stream offers, from the reader's `streams.list` `available`: the unit schema has no field for the link or the modes, so they are notes), `needs: ["label", "where"]` |
-| `new_model` | no page fits | `steps` (adding the page by hand), `links` (`[{label, url}]`: `sensors/README.md` and a page to copy, `sensors/oak/sensor.json`, on GitHub, and RFC-0043 section 3.2 on the docs site), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
+| `new_model` | no page fits | `catalog` (the private catalog's folder), `steps` (adding the page by hand, in the private catalog: the first names its `sensors/` folder), `links` (`[{label, url}]`: `sensors/README.md` and a page to copy, `sensors/oak/sensor.json`, on GitHub, and RFC-0043 section 3.2 on the docs site), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
 | `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers`, `drivers` (for each reader, `{reader, drivers, why}`: the drivers it has installed and the kinds they read, from its `drivers.list`, or why it gave none) and `how` to bring one: the Workshop does not look at USB itself |
 
 Discovery never writes a profile or a page, and writes the units file only when the operator accepts
@@ -234,8 +255,8 @@ Every error is `{"error": {"code", "message"}}`:
 | Path | Page |
 | --- | --- |
 | `/` | Inventory: the units, searched and faceted by `/units` |
-| `/sensors` | Sensors: the catalog by kind, from `/kinds`. A card for each kind that has a model page (with its one-line `meaning`) and one line naming those that have none; what holds for every kind (recorded, simulated: the same answer and reason) is said once at the top, not under each card; "Show every kind" draws the empty ones in full; "Kinds I own" asks `?owned=1` |
-| `/sensors/{id}` | a sensor page: driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
+| `/sensors` | Sensors: a Catalogs card (each catalog's folder and why it cannot be read, from `/catalogs`) and the catalog by kind, from `/kinds`, each model with its catalog label beside its status badge. A card for each kind that has a model page (with its one-line `meaning`) and one line naming those that have none; what holds for every kind (recorded, simulated: the same answer and reason) is said once at the top, not under each card; "Show every kind" draws the empty ones in full; "Kinds I own" asks `?owned=1` |
+| `/sensors/{id}` | a sensor page (its catalog label beside the status badge): driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
 | `/drivers` | Drivers: the readers, what they say, and each reader's own drivers |
 | `/discover` | Discover: the four offers; a new unit is given a label and a place and added to the inventory |
 | `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, in this order: the viewer (`libs/web/viewer`, which opens the reader's browser face itself), **Controls** (the streams as switches and the settings as controls) directly under it, **Learning the camera**, **Record** with **Recordings** and **Replay**, the **Presets**, then the unit's own record (**Unit record**), **History** and **Calibration**. **Record** (V5a) (a rate: 5 a second by default, 10, 2, 1 or every frame; a note; Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Snapshot**, the reader's **Recordings** list (`record.list`: name, kind, created, length, streams, size, note) and **Replay**, a second viewer beside the live one reading the file source |
@@ -308,6 +329,14 @@ address, `tests/test_page_bases.py` the bases, and the page test opens every pag
 a replay behind a prefix-stripping proxy and asserts no request leaves `/workshop/`. A path with a
 trailing slash (`/sensors/`) is not a page. They draw what the API returns and compute nothing (ADR-0005).
 
+**Several catalogs** (RFC-0046 A2, built 2026-12-18, CAT-3). Every model the Workshop lists carries
+`catalog`: `shared`, `private` or `other:<folder>`: in `/sensors`, `/sensors/{id}`, each `models`
+entry of `/kinds` and the `sensor` of a `new_unit` offer. The same page `id` in two catalogs is
+**refused with both files named**, in `problems` (the sensors, kinds and catalogs answers and the
+Sensors page); neither page is listed and a unit naming the id has no page until one is renamed or
+removed: no catalog overrides another. Without `catalogs` passed to `api.Workshop` only the shared
+one is read, so a test or a caller that names none touches no one's documents folder.
+
 ## Not covered
 
 The Detection section on a real camera: the oak driver's model, its pin and its pipeline have not
@@ -329,3 +358,10 @@ tests use the fake's 64 x 48 frames, so the disk and the time a 848 x 480 stream
 measured); a recording opened in Lichtblick (the files open with the `mcap` package, which is not
 Lichtblick); a full disk (the minimum is tested with an injected free-space function); a recorded
 session in the run store (V5b).
+
+Several catalogs: the installation keys `catalog` and `catalogs` are the Workshop's own file's, not
+`runfile`'s (they join it at integration, with the robotics lab); publishing a page (moving it from
+the private catalog to the shared one) and taking one from another catalog with an `origin` (A2) are
+not built; a robot in a catalog (A2, CAT-5) is not read; the default folder is built from the
+platform and environment by tests with the platform named, and was run only on this Linux machine
+(not macOS or Windows).

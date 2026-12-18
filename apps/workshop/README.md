@@ -24,9 +24,10 @@ The sample units file is `tests/fixtures/units.json` (the D435f and the OAK-D Li
 real one is the Workshop's, per machine, in the installation's state folder (RFC-0043 section 3.3).
 Open <http://127.0.0.1:8765/>. `--port 0` picks a free port and prints it. It listens on loopback
 only and has no default port. `--state DIR` is required and has no default: presets are kept there
-as `presets/<sha256>.json`. `--sensors DIR` names another folder of pages (default: the
-repository's `sensors/`). Accepting a unit in Discover rewrites the `--units` file, so give a copy
-of the fixture, not the checked-in one, if you try that.
+as `presets/<sha256>.json`. `--sensors DIR` names the **shared** catalog's folder of pages (default:
+the repository's `sensors/`); your own pages live in the private catalog (below). Accepting a unit
+in Discover rewrites the `--units` file, so give a copy of the fixture, not the checked-in one, if
+you try that.
 
 **With a camera, on the Mac: two commands.** The reader owns the camera; the Workshop talks to it.
 
@@ -63,6 +64,33 @@ files open in Lichtblick from the recordings folder (not run here).
 
 Without a reader, the Sensors page says "unknown" for the live column and why, a unit's
 page says no reader has it, and Drivers says no reader is configured. Not run on a real camera.
+
+## Catalogs: shared, private, other
+
+Where a page lives decides who sees it ([RFC-0046](../../docs/rfc/RFC-0046-bring-your-own-sensor.md)
+amendment A2). The Workshop reads three kinds of catalog and marks every model with its catalog
+(`shared`, `private`, `other:<folder>`) on the Sensors and sensor pages:
+
+- **shared:** the repository's `sensors/` (`--sensors`). Public.
+- **private:** one folder, yours. Set it with `catalog` in the installation file (`--installation`)
+  or `--catalog DIR` for one run. Unset, it is `~/Documents/Outpost/catalog` on macOS, the XDG documents
+  folder plus `Outpost/catalog` on Linux (`xdg-user-dir DOCUMENTS`, else `XDG_DOCUMENTS_DIR`, else
+  `~/Documents`) and `%USERPROFILE%\Documents\Outpost\catalog` on Windows. The Sensors page shows the
+  path in use (`GET /api/v1/catalogs`). The Workshop makes the **default** folder when it starts (an
+  empty `sensors/` and a README); a folder you **set** that is missing is shown as an error and never
+  made. Discover's "new model" steps name this folder: a page you write there is read at once.
+- **other:** the installation's `catalogs`, a list of folders (a clone of someone's published
+  catalog), read-only.
+
+```json
+{"catalog": "~/work/my-sensor-pages", "catalogs": ["~/clones/their-catalog"], "readers": {}}
+```
+
+A private or other catalog keeps its pages at `<folder>/sensors/<id>/sensor.json`. The same `id` in
+two catalogs is refused with both files named; neither is listed. `catalog` and `catalogs` are this
+Workshop's installation file's keys; `runfile`'s installation does not hold them yet (they join it at
+integration, with the robotics lab). Keeping the private catalog as a private git repository:
+[`sensors/README.md`](../../sensors/README.md).
 
 ## What is in it
 
