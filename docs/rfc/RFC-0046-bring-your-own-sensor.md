@@ -314,9 +314,9 @@ file to check a page against, and the docs site has no walk-through of adding a 
 contracts. Both are tracked as C7 and D14 of
 [the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md).
 
-## Proposed amendment (2026-12-18): catalogs, drafts and sharing
+## Amendment of 2026-12-18: catalogs, drafts and sharing
 
-**Status: Proposed, for the operator. Nothing above is changed by it, and nothing in it is built.**
+**Status: Accepted by the operator, 2026-12-18. Not built yet: its steps are A8's.**
 Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
 draft and promote it when the hardware is checked; let a new user start from what we have, or add
 their own; share some robots and sensors with a small community and keep others private.

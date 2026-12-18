@@ -9,7 +9,7 @@ you changed.
 - Summary: <https://creativecommons.org/licenses/by/4.0/>
 - Full legal code: <https://creativecommons.org/licenses/by/4.0/legalcode>
 
-Decided by the operator on 2026-12-18 (RFC-0046, proposed amendment, A7).
+Decided by the operator on 2026-12-18 (RFC-0046, amendment of 2026-12-18, A7).
 
 ## What is the catalog's data
 
