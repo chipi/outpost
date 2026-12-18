@@ -9,7 +9,7 @@ import threading
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
-from outpost_sensor import CONTRACT, conformance, registry
+from outpost_sensor import CONTRACT, conformance, registry, report
 from outpost_sensor.control import ControlServer
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
@@ -76,6 +76,10 @@ def cmd_check(args) -> int:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
     only = [s for s in args.streams.split(",") if s] if args.streams else None
+    report_file = getattr(args, "report", None)
+    if report_file is not None and not report_file.parent.is_dir():
+        print(f"outpost-sensor: --report's folder {report_file.parent} does not exist", file=sys.stderr)
+        return 2
     try:
         driver = registry.load(args.device)
     except registry.DriverUnavailable:
@@ -84,15 +88,31 @@ def cmd_check(args) -> int:
     def on_result(r) -> None:
         print(f"{'PASS' if r.ok else 'FAIL'} {r.name}  seen: {r.seen}" + ("" if r.ok else f"  because: {r.why}"), flush=True)
 
-    run = conformance.Run(on_fact=lambda label, value: print(f"READ {label}: {_show(value)}", flush=True), on_result=on_result)
+    heard = report.Collector()
+
+    def on_fact(label, value) -> None:
+        heard.hear(label, value)
+        print(f"READ {label}: {_show(value)}", flush=True)
+
+    run = conformance.Run(on_fact=on_fact, on_result=on_result)
     print(f"checking {args.device} {device.serial}" + (f", streams {','.join(only)}" if only else ""), flush=True)
+    crashed = False
     try:
         conformance.run_device_checks(device, driver, frames=args.frames, timeout=args.timeout, streams=only, run=run)
     except Exception as exc:  # the kit records what it can; a failure outside a check is still one
         print(f"FAIL the checks ran to completion  seen: {type(exc).__name__}: {exc}", flush=True)
-        return 1
+        run.results.append(conformance.Result("the checks ran to completion", False, f"{type(exc).__name__}: {exc}", "the kit raised outside a check"))
+        crashed = True
     failed = run.failed
-    print(f"CHECK {args.device}: {len(run.results) - len(failed)} passed, {len(failed)} failed", flush=True)
+    if not crashed:
+        print(f"CHECK {args.device}: {len(run.results) - len(failed)} passed, {len(failed)} failed", flush=True)
+    if report_file is not None:
+        try:
+            report.write(report_file, report.build(heard, run.results, args.device, driver, device.serial))
+        except (ValueError, OSError) as exc:
+            print(f"outpost-sensor: the report was not written: {exc}", file=sys.stderr)
+            return 1
+        print(f"report: {report_file} (serial removed)", flush=True)
     return 1 if failed else 0
 
 
@@ -216,6 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--streams", help="only these streams' frames are checked, comma separated (default: every stream the device offers)")
     check.add_argument("--frames", type=int, default=5, help="frames to read from each stream (default %(default)s)")
     check.add_argument("--timeout", type=float, default=10.0, help="seconds to wait for those frames (default %(default)g)")
+    check.add_argument("--report", type=Path, help="also write the check as a JSON report to this file, the unit's serial removed (the evidence a sensor page's `verified` names; the Workshop's Promote step reads it). Its folder must exist (exit 2 if not)")
     check.set_defaults(run=cmd_check)
 
     serve = sub.add_parser("serve", help="own a device: the browser face and the control seam, on loopback")

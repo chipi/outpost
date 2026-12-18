@@ -2,11 +2,14 @@
 
 import argparse
 import io
+import json
 import re
+import tempfile
 import threading
 import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest import mock
 
 from outpost_sensor import cli
@@ -165,6 +168,62 @@ class TestCheck(unittest.TestCase):
         with redirect_stdout(out), mock.patch.object(cli.registry, "find", return_value=FakeDevice()):
             self.assertEqual(cli.main(["check", "--device", "fake", "--frames", "2"]), 0)
         self.assertIn("CHECK fake:", out.getvalue())
+
+
+class TestCheckReport(unittest.TestCase):
+    """`outpost-sensor check --report`: the check as a file a shared sensor page can keep, with the unit's serial removed (RFC-0046 A4, A5 step 3)."""
+
+    def run_check(self, device, name="check.json", **over):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))  # TMPDIR decides where
+        args = argparse.Namespace(device="fake", serial=None, streams=None, frames=3, timeout=5.0, report=folder / name)
+        for k, v in over.items():
+            setattr(args, k, v)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(cli.registry, "find", return_value=device), redirect_stdout(out), redirect_stderr(err):
+            code = cli.cmd_check(args)
+        return code, out.getvalue(), err.getvalue(), args.report
+
+    def test_the_report_says_what_the_device_reported_and_the_serial_is_nowhere_in_it(self):
+        code, out, _, path = self.run_check(FakeDevice())
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"report: {path} (serial removed)", out)
+        text = path.read_text()
+        self.assertIn("FAKE0001", out)  # the printed check still names the unit: it is the person's own terminal
+        self.assertNotIn("FAKE0001", text)
+        self.assertNotIn("fake0001", text.lower())
+        doc = json.loads(text)
+        self.assertIs(doc["pass"], True)
+        self.assertEqual(doc["serial"], "serial removed")
+        self.assertRegex(doc["date"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual((doc["device"]["maker"], doc["device"]["model"], doc["device"]["firmware"]), ("Fake", "FakeCam", "1.0.0"))
+        self.assertEqual(doc["driver"]["name"], "fake")
+        self.assertNotIn("identity.serial", doc["capabilities"])
+        self.assertEqual(doc["capabilities"]["depth.baseline_m"], {"value": 0.05, "origin": "device"})
+        self.assertEqual(doc["link"]["usb_speed"], "3.2")
+        self.assertEqual(set(doc["first_frames"]), {"depth", "color", "detections"})
+        self.assertTrue(doc["settings"] and doc["streams"])
+        self.assertEqual(set(doc["calibration"]), {"sha256", "keys"})
+        self.assertTrue(any(c["name"] == "serial before open" and c["ok"] for c in doc["checks"]))
+
+    def test_a_check_that_fails_is_a_report_that_did_not_pass(self):
+        code, out, _, path = self.run_check(WrongDtype())
+        self.assertEqual(code, 1)
+        doc = json.loads(path.read_text())
+        self.assertIs(doc["pass"], False)
+        self.assertTrue([c for c in doc["checks"] if not c["ok"]])
+        self.assertNotIn("FAKE0001", path.read_text())
+
+    def test_a_report_in_a_folder_that_is_not_there_is_refused_before_the_device_is_opened(self):
+        err = io.StringIO()
+        args = argparse.Namespace(device="fake", serial=None, streams=None, frames=3, timeout=5.0, report=Path("/nonexistent-folder-for-test/r.json"))
+        with mock.patch.object(cli.registry, "find", return_value=FakeDevice()), redirect_stderr(err):
+            self.assertEqual(cli.cmd_check(args), 2)
+        self.assertIn("--report's folder", err.getvalue())
+
+    def test_without_report_nothing_is_written(self):
+        code, out, _ = TestCheck.check(self, FakeDevice())
+        self.assertEqual(code, 0)
+        self.assertNotIn("report:", out)
 
 
 if __name__ == "__main__":
