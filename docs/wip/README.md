@@ -35,7 +35,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   [the inventory](CONSOLIDATION-INVENTORY.md) and [the naming note](NAMING.md); 2026-12-11, for the
   advisor and the operator.
 - [RFC-0044: the build plan and its test plan](RFC-0044-PLAN.md) — the seven steps, the tests
-  written first for each, the before and after runs; awaiting the advisor's review, 2026-12-11.
+  written first for each, the before and after passes; the advisor's review applied 2026-12-18,
+  awaiting the operator's acceptance.
 - [Onboarding a sensor](SENSOR-ONBOARDING.md) — the eight stages a sensor goes through (simulator,
   live, fit, confirm, settings, in use), walked through with four sensors; fourteen gaps resolved.
 - [The learning arc: the plan and its gates](LEARNING-ARC-PLAN.md) — the plan of record: where we
