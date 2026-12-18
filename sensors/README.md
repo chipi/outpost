@@ -19,17 +19,68 @@ the driver reports (an exact string or a pattern), and optionally `usb` with a `
 hexadecimal digits each. A `match` needs a `driver`. `d435` gives only its `pid` (`0B07`, from the
 cameras' notes): the Intel vendor id is in none of the repository's documents, so it is left out.
 
+## Status: draft, verified, retired
+
+Every page has a `status` ([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor.md), amendment A4):
+
+- **draft:** written from the maker's documents, every fact with its source and quote. No unit of the
+  model has been run through `outpost-sensor check`, so nothing on the page is known to work. The
+  Workshop shows it as a draft (the "unknown" badge, never "ok") beside the model, everywhere.
+- **verified:** a unit passed `outpost-sensor check` and a first session, and the page's facts were
+  compared with what the device reports. The page then carries `"verified": {"at", "by", "check"}`,
+  where `check` is a file in the page's own folder holding the check's output **with the unit's
+  serial removed** (a shared page names no one's unit). The Workshop refuses a verified page whose
+  `check` file is missing; it cannot tell whether the serial is really gone, so the reviewer of the
+  promoting commit reads the file.
+- **retired:** no longer made or used; kept so old runs still resolve.
+
+`verified` belongs to a verified page and to no other. A kind's maturity (the Workshop's Sensors
+page) is the kind table's own and reads no page, so a draft never raises it.
+
 ## The pages now
 
-| id | Sensor |
-| --- | --- |
-| `oak` | Luxonis OAK-D Lite (OAK-D-LITE-AF) |
-| `d435` | RealSense D435f |
-| `iphone15pro` | Apple iPhone 15 Pro: LiDAR depth, cameras, IMU (no driver yet) |
+Every page below is a **draft**: none has been checked on hardware through `outpost-sensor check`.
 
-## History
+| id | Sensor | Provides | Facts' sources |
+| --- | --- | --- | --- |
+| `oak` | Luxonis OAK-D Lite (OAK-D-LITE-AF) | depth_image, image, detections | Luxonis |
+| `d435` | RealSense D435f | depth_image, image | RealSense (realsenseai.com) |
+| `iphone15pro` | Apple iPhone 15 Pro: LiDAR depth, cameras, IMU (no driver yet); the research's `iphone` | depth_image, image, imu | Apple |
+| `nxt-us` | LEGO MINDSTORMS NXT Ultrasonic Sensor | range | LEGO's archived product page (9846) |
+| `nxt-light` | LEGO MINDSTORMS NXT Light Sensor | colour | LEGO's archived product page (9844) |
+| `nxt-touch` | LEGO MINDSTORMS NXT Touch Sensor | touch | LEGO's archived product page (9843) |
+| `nxt-col` | LEGO MINDSTORMS NXT Color Sensor | colour | LEGO's archived product page (10286) |
+| `ev3-us` | LEGO MINDSTORMS EV3 Ultrasonic Sensor | range | LEGO's EV3 Hardware Developer Kit and EV3 help |
+| `ev3-gyro` | LEGO MINDSTORMS EV3 Gyro Sensor | gyro | the same |
+| `ev3-col` | LEGO MINDSTORMS EV3 Color Sensor | colour | the same |
+| `ev3-touch` | LEGO MINDSTORMS EV3 Touch Sensor | touch | the same |
+| `ev3-ir` | LEGO MINDSTORMS EV3 Infrared Sensor | range (proximity) | the same |
+| `tof` | STMicroelectronics VL53L8CX 8x8 time-of-flight sensor (the chip, not the breakout board) | tof8x8 | ST's datasheet |
+| `imu` | CEVA BNO085 inertial measurement unit (the chip, not a board) | imu | CEVA's datasheet |
+| `lidar` | SLAMTEC RPLIDAR C1 | scan2d | SLAMTEC's product page |
 
 The 2026-12-09 research (RFC-0042) listed sixteen sensors, on hand or ordered: nxt-us, nxt-light,
 nxt-sound, nxt-touch, nxt-col, ev3-us, ev3-gyro, ev3-col, ev3-touch, ev3-ir, oak, d435, iphone, tof,
-imu, lidar. That list is history, not a catalog: nothing reads it, and only the two cameras have
-pages. A sensor gets a page when it is on the bench.
+imu, lidar. Fifteen have a page. **`nxt-sound` has none:** the kind table has no sound kind, and a
+page must provide a kind in it (RFC-0046 section 3.4a leaves sound's vocabulary until a first
+device is in hand); adding a kind is a decision for the kind table, not for a page.
+
+## Adding a draft
+
+1. Make `sensors/<id>/sensor.json` (the id is the folder's name) with `"status": "draft"`, no
+   `verified`, and a `driver` only if one exists.
+2. Put in `documents` the maker's page you read (an archived copy of the maker's page counts as the
+   maker's own words, with `archive` true and the archive's URL).
+3. Put in `facts` only what you read: the value, its unit, the page's URL as `source`, the **quote
+   copied from the page** (search the fetched text for the exact string before writing it) and
+   `read_at` the day you read it; `official` is true only for the maker's own site (a retailer's or
+   a forum's page is not). A fact the maker does not give is left out, and a page may have none.
+4. The Workshop lists the page as soon as the folder is there; `make test-workshop` validates every
+   page in this folder.
+
+## Promoting a draft
+
+After `outpost-sensor check` on a unit and a first session, with the facts compared with the
+device's report: set `"status": "verified"`, add `verified` with the date, who ran it and the name
+of the check file, and add that file (the check's output, the unit's serial removed) beside the page,
+in one reviewed commit.

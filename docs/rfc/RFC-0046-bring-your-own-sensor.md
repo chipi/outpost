@@ -316,7 +316,8 @@ contracts. Both are tracked as C7 and D14 of
 
 ## Amendment of 2026-12-18: catalogs, drafts and sharing
 
-**Status: Accepted by the operator, 2026-12-18. Not built yet: its steps are A8's.**
+**Status: Accepted by the operator, 2026-12-18. CAT-2 built 2026-12-18 (end of A8);
+the other steps are not built: they are A8's.**
 Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
 draft and promote it when the hardware is checked; let a new user start from what we have, or add
 their own; share some robots and sensors with a small community and keep others private.
@@ -438,3 +439,13 @@ values (a step below).
 | CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop; `runfile`'s installation keys at integration, with the robotics lab |
 | CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit | the Workshop, the reader |
 | CAT-5 | The statuses for robots | with the robotics lab |
+
+**CAT-2, built (2026-12-18):** `status` is required on every page, and `verified` is required on a
+verified page and refused on any other (`sensorpage.validate_sensor`; `load_sensor` also wants the
+`check` file in the page's folder). The three pages that existed are drafts, and twelve more were
+written as drafts: fifteen of the sixteen ids have a page (`iphone` is `iphone15pro`).
+**`nxt-sound` has none:** the kind table has no sound kind and a page must provide a kind in it
+(section 3.4a leaves sound's vocabulary until a first device is in hand), so the page waits for a
+decision on the table. The Workshop shows the status beside every model (a draft as the `unknown`
+badge, never `ok`). Kind maturity is the kind table's own and reads no page, so a draft raises
+none; a column that ever counts pages counts the verified ones.

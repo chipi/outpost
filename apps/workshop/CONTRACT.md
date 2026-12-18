@@ -60,9 +60,9 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 
 | Route | Answer |
 | --- | --- |
-| `/sensors` | `{sensors: [{id, name, maker, kinds, driver, match, stage, revision, facts}], problems: [{folder, reason}]}`. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
-| `/sensors/{id}` | `{sensor, stage, kinds, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
-| `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
+| `/sensors` | `{sensors: [{id, name, maker, kinds, driver, match, stage, revision, facts, status, badge}], problems: [{folder, reason}]}`. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
+| `/sensors/{id}` | `{sensor, stage, kinds, status, badge, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
+| `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, sensor_status, sensor_badge, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
@@ -78,6 +78,17 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 **A unit is never dropped.** A unit that names a sensor with no page, or that fails the units
 schema, is listed with `problems` (the reasons, each naming the unit) and `badge: "alert"`; the
 others are unaffected. A units file that cannot be read at all is `500 units_unreadable`.
+
+**A page's status** (RFC-0046 amendment A4, built 2026-12-18) is `draft`, `verified` or `retired`,
+required on every page. `status` and `badge` name it in every answer that names a model: `/sensors`,
+`/sensors/{id}`, each `models` entry of `/kinds`, a unit's `sensor_status` and `sensor_badge` in
+`/units` (`null` for a unit whose page is gone) and the `sensor` of a `new_unit` offer. `badge` is
+the shared status vocabulary's word (`libs/web/status.js`): `verified` is `ok`, `retired` is
+`neutral`, and **`draft` is `unknown`, never `ok`**: a model nobody has run through `outpost-sensor
+check` is never shown as known to work. A `verified` page carries `verified: {at, by, check}`, and
+`check` is a file in the page's folder (the check's output with the unit's serial removed); a page
+whose `check` file is missing is refused and listed in `problems`, not shown as verified. The page
+draws the status beside the model on Sensors by kind, the sensor page, Inventory and Discover.
 
 **The kinds and their maturity** (`/kinds`) come from **the kind table**: `outpost_workshop/kinds.json`,
 a copy of `libs/sensor/src/outpost_sensor/kinds.json` (RFC-0046 section 3.2) that
@@ -96,6 +107,10 @@ panel both built), so a kind cannot claim what is not there. The Workshop comput
 a folder of bench files in a `--sensors` folder does not change it. What a running reader offers
 at this moment is a line of its own, `offered_now` (`value` `true` with the reader, or `null`:
 unknown, not false, and `why` says which reader or that none is configured or answered).
+**A page's status does not move a kind's maturity:** the four columns are the kind table's, set by
+what the repository carries for the kind (a message, a viewer panel, an adapter, bench files), and
+no column reads a page, so a draft raises none; a column that ever counts pages counts the
+`verified` ones (RFC-0046 amendment A4).
 
 | Column | The table says |
 | --- | --- |
@@ -148,7 +163,7 @@ without regard to case):
 | `offer` | When | Carries |
 | --- | --- | --- |
 | `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader` |
-| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved until the unit is accepted, and `notes` with the maker, SDK, link and port and **the modes** each stream offers, from the reader's `streams.list` `available`: the unit schema has no field for the link or the modes, so they are notes), `needs: ["label", "where"]` |
+| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name, status, badge}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved until the unit is accepted, and `notes` with the maker, SDK, link and port and **the modes** each stream offers, from the reader's `streams.list` `available`: the unit schema has no field for the link or the modes, so they are notes), `needs: ["label", "where"]` |
 | `new_model` | no page fits | `steps` (adding the page by hand), `links` (`[{label, url}]`: `sensors/README.md` and a page to copy, `sensors/oak/sensor.json`, on GitHub, and RFC-0043 section 3.2 on the docs site), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
 | `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers`, `drivers` (for each reader, `{reader, drivers, why}`: the drivers it has installed and the kinds they read, from its `drivers.list`, or why it gave none) and `how` to bring one: the Workshop does not look at USB itself |
 
