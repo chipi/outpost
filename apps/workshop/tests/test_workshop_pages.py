@@ -663,11 +663,21 @@ def stale_redraw_checks(page, base):
         else:
             route.continue_()
 
+    # one switch in flight, the held one: the detections switch the step before turned off answers first (its checkbox changes before the reader does)
+    page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth, color.'", timeout=15000)
     page.route("**/readers/fake/rpc", hold)
     page.uncheck("#stream-color")
     noise = page.input_value("[data-setting='fake.noise_mm'] input")
     page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", noise)
-    page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Applied')", timeout=15000)
+    try:
+        page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Applied')", timeout=15000)
+    except Exception:
+        status = page.evaluate("document.querySelector('#control-status').textContent")
+        for r in held:
+            r.continue_()
+        page.unroute("**/readers/fake/rpc", hold)
+        check("Controls: a setting applied while a stream switch is held says Applied", False, [status, len(held), rpc(base, "streams.list")["active"]])
+        raise
     page.wait_for_timeout(500)  # the setting's redraw is answered at once: only the switch's request is held
     came_back = page.is_checked("#stream-color")
     for r in held:
