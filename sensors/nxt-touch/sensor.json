@@ -1,0 +1,40 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "nxt-touch",
+  "name": "LEGO MINDSTORMS NXT Touch Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "touch",
+      "id": "touch"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO.com MINDSTORMS, Products: 9843 Touch Sensor (LEGO's page, archived by the Wayback Machine 2013-09-13)",
+      "kind": "product-page",
+      "url": "https://web.archive.org/web/20130913202448/http://mindstorms.lego.com:80/en-us/products/9843.aspx",
+      "read_at": "2026-12-18",
+      "archive": true
+    }
+  ],
+  "facts": {
+    "detects_multiple_presses": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20130913202448/http://mindstorms.lego.com:80/en-us/products/9843.aspx",
+      "quote": "It can detect single or multiple button presses",
+      "locator": "the product text under the item's name",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

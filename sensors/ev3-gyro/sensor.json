@@ -1,0 +1,74 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "ev3-gyro",
+  "name": "LEGO MINDSTORMS EV3 Gyro Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "gyro",
+      "id": "gyro"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO MINDSTORMS EV3 Hardware Developer Kit",
+      "kind": "developer-kit",
+      "url": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "read_at": "2026-12-18",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Gyro Sensor Block",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/Gyro.html",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "rate_max_dps": {
+      "value": 440,
+      "unit": "deg/s",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The gyro sensor support up to 440 degrees/sec with a accuracy at plus/minus 3 degrees within 90 degrees.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "angle_accuracy_deg": {
+      "value": 3,
+      "unit": "deg",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "with a accuracy at plus/minus 3 degrees within 90 degrees",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor: plus or minus 3 degrees, within 90 degrees",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "sample_rate_hz": {
+      "value": 1000,
+      "unit": "Hz",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The gyro sensor is able to return new sensor values 1000 times a second if the sensor reading changes fast enough.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "angle_drifts": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/Gyro.html",
+      "quote": "Small inaccuracies in the rotation rate will add up over time and cause the rotation angle to “drift”.",
+      "locator": "Tips and Tricks of the Gyro Sensor block",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

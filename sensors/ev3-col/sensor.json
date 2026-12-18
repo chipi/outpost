@@ -1,0 +1,106 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "ev3-col",
+  "name": "LEGO MINDSTORMS EV3 Color Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "colour",
+      "id": "colour"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO MINDSTORMS EV3 Hardware Developer Kit",
+      "kind": "developer-kit",
+      "url": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "read_at": "2026-12-18",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Color Sensor Block",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/ColorSensor.html",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "sample_rate_hz": {
+      "value": 1000,
+      "unit": "Hz",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The color sensor is able to return new sensor values 1000 times a second if read surface changes fast enough.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 12 Color sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "reflected_light_range": {
+      "value": [
+        0,
+        100
+      ],
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The output from the sensor within light sensor mode is a value between 0 – 100 where 0 equal no reflected light measured and 100 equals full light reflection.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 12 Color sensor, light sensor mode",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "ambient_light_range": {
+      "value": [
+        0,
+        100
+      ],
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The output from the sensor within ambient sensor mode is a value between 0 – 100 where 0 equal darkness while 100 equals directly pointing towards sun-light.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 12 Color sensor, ambient sensor mode",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "colours_named": {
+      "value": [
+        "black",
+        "blue",
+        "green",
+        "yellow",
+        "red",
+        "white",
+        "brown"
+      ],
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The 7 different colors are: black, blue, green, yellow, red, white and brown.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 12 Color sensor, color sensor mode",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "block_color_numbers": {
+      "value": [
+        "No Color",
+        "Black",
+        "Blue",
+        "Green",
+        "Yellow",
+        "Red",
+        "White",
+        "Brown"
+      ],
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/ColorSensor.html",
+      "quote": "Detected color number: 0 = No Color 1 = Black 2 = Blue 3 = Green 4 = Yellow 5 = Red 6 = White 7 = Brown",
+      "locator": "Outputs table of the Color Sensor block; the list is in the order of the numbers 0 to 7",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

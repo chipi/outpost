@@ -104,8 +104,8 @@ def main():
     try:
         sensors = scratch / "sensors"
         shutil.copytree(REPO / "sensors", sensors, ignore=shutil.ignore_patterns("README.md"))
-        (sensors / "tof").mkdir()
-        (sensors / "tof" / "sensor.json").write_text(json.dumps(third_page("tof")))
+        (sensors / "third-range").mkdir()
+        (sensors / "third-range" / "sensor.json").write_text(json.dumps(third_page("third-range")))
         units = json.loads((WORKSHOP / "tests" / "fixtures" / "units.json").read_text())
         units["GHOST-1"] = {**units["OAK-1"], "sensor": "removed-model", "serial": "G1"}
         (scratch / "units.json").write_text(json.dumps(units))
@@ -148,7 +148,7 @@ def checks(browser, base):
     sensors = get_json(base, "/sensors")
     # the repository's pages (copied into the scratch folder) and the test's own third page: a page added to sensors/ is no edit here
     repo_pages = {p.name for p in (REPO / "sensors").iterdir() if (p / "sensor.json").is_file()}
-    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == repo_pages | {"tof"}
+    check("the API has the third page, the removed sensor's unit and the live reader", {s["id"] for s in sensors["sensors"]} == repo_pages | {"third-range"}
           and {u["label"] for u in units["units"]} == {"D435F-1", "OAK-1", "GHOST-1"}
           and next(k for k in kinds["kinds"] if k["kind"] == "depth_image")["maturity"]["live"]["value"] is True)
 
@@ -162,6 +162,8 @@ def checks(browser, base):
         check(f"{scheme}: the unit naming a removed sensor says problem and gives the API's reason", "problem" in ghost and units["units"][2]["problems"][0] in ghost, ghost)
         check(f"{scheme}: a unit's label links to /units/{{label}} and its sensor to the sensor page",
               page.get_attribute("table.list a:has-text('OAK-1')", "href") == "units/OAK-1" and page.get_attribute("table.list a:has-text('Luxonis')", "href") == "sensors/oak")
+        oak_status = page.evaluate("[...document.querySelectorAll('[data-sensor-status=oak]')].map(e => [e.innerText, e.querySelector('.ui-badge').dataset.status])")
+        check(f"{scheme}: Inventory shows the status of a unit's model page beside the model: a draft, in the unknown badge", len(oak_status) == 1 and "draft" in oak_status[0][0] and oak_status[0][1] == "unknown", oak_status)
         check(f"{scheme}: a status is a badge with a glyph and a word",
               page.evaluate("!!document.querySelector('table.list .ui-badge[data-status=ok] .ui-glyph') && document.querySelector('table.list .ui-badge[data-status=ok]').innerText.includes('ok')"))
         page.fill("#q", "luxonis")
@@ -222,14 +224,20 @@ def checks(browser, base):
           and page.locator("#all-kinds [data-column]").count() == 2, top[:300])
     check("Sensors: each card keeps its own live and benched lines, with the API's reasons", all(page.locator(f"section[data-kind={c}] [data-column=live]").count() == 1
           and page.locator(f"section[data-kind={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "not yet" in page.inner_text("section[data-kind=range] [data-column=benched]"))
+    shown = page.evaluate("[...document.querySelectorAll('[data-model-status]')].map(e => [e.dataset.modelStatus, e.innerText, e.querySelector('.ui-badge').dataset.status])")
+    listed = {m["id"]: m["status"] for k in kinds["kinds"] for m in k["models"]}
+    check("Sensors: every model shows the status of its page beside it, a draft as 'draft' in the unknown badge and none as ok",
+          shown and all(sid in listed and "draft" in text and badge == "unknown" for sid, text, badge in shown) and {sid for sid, _, _ in shown} == set(listed)
+          and set(listed.values()) == {"draft"}, shown[:5])
+    check("Sensors: a kind's header counts only its verified models (none yet)", "(0 verified)" in page.inner_text("section[data-kind=imu] header"), page.inner_text("section[data-kind=imu] header"))
     page.check("#every-kind")
     page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(kinds['kinds'])}")
     check("Sensors: 'Show every kind' draws the kinds with no model page too, and the one-line list goes", page.locator("#empty-kinds").count() == 0
-          and "No model page for this kind yet." in page.inner_text("section[data-kind=gyro]"))
-    gyro = next(k for k in kinds["kinds"] if k["kind"] == "gyro")
+          and "No model page for this kind yet." in page.inner_text("section[data-kind=odometry]"))
+    gyro = next(k for k in kinds["kinds"] if k["kind"] == "odometry")  # a kind no page of the repository provides
     check("Sensors: live for a kind with no channel is 'not yet', with the kind table's reason, and what a running reader offers now is its own line",
-          "not yet" in page.inner_text("section[data-kind=gyro] [data-column=live]") and gyro["maturity"]["live"]["why"] in page.inner_text("section[data-kind=gyro] [data-column=live]")
-          and gyro["offered_now"]["why"] in page.inner_text("section[data-kind=gyro] [data-offered-now]"), page.inner_text("section[data-kind=gyro] [data-column=live]"))
+          "not yet" in page.inner_text("section[data-kind=odometry] [data-column=live]") and gyro["maturity"]["live"]["why"] in page.inner_text("section[data-kind=odometry] [data-column=live]")
+          and gyro["offered_now"]["why"] in page.inner_text("section[data-kind=odometry] [data-offered-now]"), page.inner_text("section[data-kind=odometry] [data-column=live]"))
     page.uncheck("#every-kind")
     page.check("#owned")
     owned = [k["kind"] for k in get_json(base, "/kinds?owned=1")["kinds"] if k["models"]]
@@ -250,6 +258,9 @@ def checks(browser, base):
     drv = page.inner_text("#driver")
     check("the driver and the match are the page's own", d435["driver"] in drv and d435["match"]["model"] in drv and d435["match"]["usb"]["pid"] in drv, drv)
     check("the sensor page lists its unit", page.inner_text("#units") .find("D435F-1") >= 0)
+    check("the sensor page says 'draft' in the unknown badge and says in words that nothing is known to work yet",
+          page.inner_text("#status") .strip().endswith("draft") and page.get_attribute("#status .ui-badge", "data-status") == "unknown" and "known to work" in page.inner_text("#status-note"),
+          [page.inner_text("#status"), page.inner_text("#status-note")])
     check("a sensor page has no console error or failed request", not problems, problems)
     ctx.close()
 
@@ -793,6 +804,8 @@ def desk_checks(browser, base, scratch, recordings_url):
             t = page.inner_text("[data-offer=new_unit]")
             check("Discover offers the reader's device as a new unit of the known model, from the device's own record", offer["offer"] == "new_unit" and offer["sensor"]["id"] == "fakecam"
                   and "FAKE0001" in t and "Fake camera" in t and offer["draft"]["factory_calibration"]["sha256"] in t, t[:300])
+            check("Discover shows the status of the offered model's page, and a draft is said not to be known to work",
+                  offer["sensor"]["status"] == "draft" and "draft" in page.inner_text("[data-sensor-status=fakecam]") and "not known to work" in page.inner_text("#status-note"), t[:300])
             check("the offer wrote nothing: FAKE-1 is not in the inventory yet", "FAKE-1" not in {u["label"] for u in get_json(base, "/units")["units"]})
             page.click("#accept")
             page.wait_for_function("document.querySelector('#accept-status').textContent.length > 0")

@@ -1,0 +1,91 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "tof",
+  "name": "STMicroelectronics VL53L8CX 8x8 time-of-flight sensor",
+  "maker": "STMicroelectronics",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "tof8x8",
+      "id": "grid"
+    }
+  ],
+  "documents": [
+    {
+      "title": "VL53L8CX Datasheet: Low-power high-performance 8x8 multizone Time-of-Flight (ToF) sensor",
+      "kind": "datasheet",
+      "url": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "range_max_cm": {
+      "value": 400,
+      "unit": "cm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Ranging up to 400 cm, with enhanced performance under ambient light",
+      "locator": "Features",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "fov_diagonal_deg": {
+      "value": 65,
+      "unit": "deg",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "65° diagonal square FoV using DOEs (diffractive optical elements) on both transmitter and receiver",
+      "locator": "Features",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "zones": {
+      "value": [
+        "4x4",
+        "8x8"
+      ],
+      "unit": null,
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Multizone distance measurement capability with either 4x4 or 8x8 separate zones",
+      "locator": "Features",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "frame_rate_capability_hz": {
+      "value": 60,
+      "unit": "Hz",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Frame rate capability of 60 Hz",
+      "locator": "Features",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "emitter_nm": {
+      "value": 940,
+      "unit": "nm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "940 nm invisible light VCSEL (vertical-cavity surface-emitting laser)",
+      "locator": "Features",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "supplies_v": {
+      "value": {
+        "core": 1.8,
+        "avdd": 3.3
+      },
+      "unit": "V",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Requires 1.8 V core supply and 3.3 V AVDD supply",
+      "locator": "Features",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

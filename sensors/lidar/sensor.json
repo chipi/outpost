@@ -1,0 +1,85 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "lidar",
+  "name": "SLAMTEC RPLIDAR C1",
+  "maker": "SLAMTEC",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "scan2d",
+      "id": "scan"
+    }
+  ],
+  "documents": [
+    {
+      "title": "RPLIDAR C1 Fusion Lidar (SLAMTEC product page)",
+      "kind": "product-page",
+      "url": "https://www.slamtec.com/en/C1",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "range_max_m": {
+      "value": 12,
+      "unit": "m",
+      "source": "https://www.slamtec.com/en/C1",
+      "quote": "RPLIDAR C1 has a measuring distance of up to a radius of 12 meters",
+      "locator": "Overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "blind_range_m": {
+      "value": 0.05,
+      "unit": "m",
+      "source": "https://www.slamtec.com/en/C1",
+      "quote": "a low blind range of only 0.05 meters",
+      "locator": "Overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "sample_rate_hz": {
+      "value": 5000,
+      "unit": "Hz",
+      "source": "https://www.slamtec.com/en/C1",
+      "quote": "a sampling frequency of 5000 times per second",
+      "locator": "Overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "scan_coverage_deg": {
+      "value": 360,
+      "unit": "deg",
+      "source": "https://www.slamtec.com/en/C1",
+      "quote": "360-degree full-range laser scanning",
+      "locator": "Overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "ranging_method": {
+      "value": "DTOF",
+      "unit": null,
+      "source": "https://www.slamtec.com/en/C1",
+      "quote": "fusion-type DTOF (Direct Time of Flight) laser scanner",
+      "locator": "Overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "laser_class": {
+      "value": 1,
+      "unit": null,
+      "source": "https://www.slamtec.com/en/C1",
+      "quote": "It reaches Class 1 Laser Safety Standard",
+      "locator": "Overview",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

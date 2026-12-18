@@ -1,0 +1,63 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "ev3-touch",
+  "name": "LEGO MINDSTORMS EV3 Touch Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "touch",
+      "id": "touch"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO MINDSTORMS EV3 Hardware Developer Kit",
+      "kind": "developer-kit",
+      "url": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "read_at": "2026-12-18",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Touch Sensor Block",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/TouchSensor.html",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "switch_states": {
+      "value": [
+        "pressed",
+        "released"
+      ],
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The sensor consists of a basic mechanical switch which can either be pressed or released.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 11 Touch sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "block_states": {
+      "value": [
+        "Released",
+        "Pressed",
+        "Bumped"
+      ],
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/TouchSensor.html",
+      "quote": "0 = Released 1 = Pressed 2 = Bumped",
+      "locator": "Inputs table of the Touch Sensor block; the list is in the order of the numbers 0 to 2",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

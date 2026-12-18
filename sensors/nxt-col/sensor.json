@@ -1,0 +1,40 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "nxt-col",
+  "name": "LEGO MINDSTORMS NXT Color Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "colour",
+      "id": "colour"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO.com MINDSTORMS, Products: 10286 Color Sensor (LEGO's page, archived by the Wayback Machine 2013-08-19)",
+      "kind": "product-page",
+      "url": "https://web.archive.org/web/20130819021021/http://mindstorms.lego.com:80/en-us/Products/10286.aspx",
+      "read_at": "2026-12-18",
+      "archive": true
+    }
+  ],
+  "facts": {
+    "distinguishes_more_than_black_and_white": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20130819021021/http://mindstorms.lego.com:80/en-us/Products/10286.aspx",
+      "quote": "the Color Sensor enables your robot to distinguish not only between black and white, and also a range of bright and pastel colors",
+      "locator": "the product text under the item's name",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

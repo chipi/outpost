@@ -1,0 +1,95 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "ev3-us",
+  "name": "LEGO MINDSTORMS EV3 Ultrasonic Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "range",
+      "id": "range"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO MINDSTORMS EV3 Hardware Developer Kit",
+      "kind": "developer-kit",
+      "url": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "read_at": "2026-12-18",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Ultrasonic Sensor Block",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UltrasonicSensor.html",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "range_max_cm": {
+      "value": 250,
+      "unit": "cm",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "It enables making distance measurement up to 250 cm (100 Inches) with an accuracy of 1 cm (0.393 Inches) in either centimeters or inches.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "accuracy_cm": {
+      "value": 1,
+      "unit": "cm",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "with an accuracy of 1 cm (0.393 Inches)",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "receive_beam_angle_deg": {
+      "value": 90,
+      "unit": "deg",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The receive transducer is most sensitive at 40 KHz and has a beam angle of approximately 90 degree.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "carrier_khz": {
+      "value": 40,
+      "unit": "kHz",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "by sending out an ultrasonic sound signal, 12 sound burst at 40 KHz",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "update_interval_ms_at_max_range": {
+      "value": 15,
+      "unit": "ms",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "If the distance is 250 cm (100 Inches) the duration between new sensor values will approximately be every 15 mS.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "block_output_cm": {
+      "value": [
+        0,
+        255
+      ],
+      "unit": "cm",
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UltrasonicSensor.html",
+      "quote": "Distance in centimeters (0-255 cm).",
+      "locator": "Outputs table of the Ultrasonic Sensor block: the range of the programming block's output, not the sensor's own specification",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

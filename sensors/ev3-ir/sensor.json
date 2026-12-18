@@ -1,0 +1,80 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "ev3-ir",
+  "name": "LEGO MINDSTORMS EV3 Infrared Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "range",
+      "id": "proximity"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO MINDSTORMS EV3 Hardware Developer Kit",
+      "kind": "developer-kit",
+      "url": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "read_at": "2026-12-18",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Infrared Sensor Block",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "proximity_update_interval_ms": {
+      "value": 50,
+      "unit": "ms",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "In the proximity mode a new measurement are conducted every 50 mS.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 13 Infrared seeker sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "emitter_angle_deg": {
+      "value": 30,
+      "unit": "deg",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "for the two individual IR components place each with a 30 degree outwards turn angle",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 13 Infrared seeker sensor",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "block_proximity_scale": {
+      "value": [
+        0,
+        100
+      ],
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html",
+      "quote": "Proximity Numeric 0 to 100 The beacon or object proximity. 0 means very close, and 100 means far away.",
+      "locator": "Outputs table of the Infrared Sensor block: a relative scale, in no unit",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "block_beacon_heading": {
+      "value": [
+        -25,
+        25
+      ],
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html",
+      "quote": "Heading Numeric -25 to 25 The beacon heading. 0 means the beacon is directly in front of the sensor",
+      "locator": "Outputs table of the Infrared Sensor block",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

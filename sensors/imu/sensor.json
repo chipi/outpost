@@ -1,0 +1,70 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "imu",
+  "name": "CEVA BNO085 inertial measurement unit",
+  "maker": "CEVA",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "imu",
+      "id": "imu"
+    }
+  ],
+  "documents": [
+    {
+      "title": "BNO08X Data Sheet",
+      "kind": "datasheet",
+      "url": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "read_at": "2026-12-18",
+      "archive": false
+    }
+  ],
+  "facts": {
+    "accelerometer_range_g": {
+      "value": 8,
+      "unit": "g",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "triaxial 12-bit accelerometer with a range of ±8g",
+      "locator": "section 1, overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "gyroscope_range_dps": {
+      "value": 2000,
+      "unit": "deg/s",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "triaxial 16-bit gyroscope with a range of ±2000 degrees per second",
+      "locator": "section 1, overview",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "fusion_on_device": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "provides sophisticated signal processing algorithms to process sensor data and provide precise real-time 3D orientation, heading, calibrated acceleration and calibrated angular velocity",
+      "locator": "first paragraph: the SH-2 firmware's MotionEngine runs on the chip",
+      "read_at": "2026-12-18",
+      "official": true
+    },
+    "sensor_supply_v": {
+      "value": [
+        2.4,
+        3.6
+      ],
+      "unit": "V",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Supply voltage (sensors) (2.4V to 3.6V)",
+      "locator": "pin descriptions, VDD",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}

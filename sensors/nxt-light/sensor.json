@@ -1,0 +1,40 @@
+{
+  "sensor_version": 1,
+  "revision": 1,
+  "id": "nxt-light",
+  "name": "LEGO MINDSTORMS NXT Light Sensor",
+  "maker": "LEGO",
+  "status": "draft",
+  "provides": [
+    {
+      "kind": "colour",
+      "id": "colour"
+    }
+  ],
+  "documents": [
+    {
+      "title": "LEGO.com MINDSTORMS, Products: 9844 Light Sensor (LEGO's page, archived by the Wayback Machine 2013-05-07)",
+      "kind": "product-page",
+      "url": "https://web.archive.org/web/20130507080906/http://mindstorms.lego.com:80/en-us/products/9844.aspx",
+      "read_at": "2026-12-18",
+      "archive": true
+    }
+  ],
+  "facts": {
+    "distinguishes_light_and_dark": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20130507080906/http://mindstorms.lego.com:80/en-us/products/9844.aspx",
+      "quote": "it enables your robot to distinguish between light and dark, as well as determine the light intensity in a room or the light intensity of different colors",
+      "locator": "the product text under the item's name",
+      "read_at": "2026-12-18",
+      "official": true
+    }
+  },
+  "pictures": [],
+  "sim": {},
+  "settings": {
+    "navigator": {},
+    "driver": {}
+  }
+}
