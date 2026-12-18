@@ -31,7 +31,7 @@ function draw(r) {
   if (!r.units.length) return put(list, h('p', { class: 'muted' }, r.total ? 'No unit matches.' : 'The units file holds no unit.'));
   put(list, table(['Label', 'Sensor', 'Maker', 'Kind', 'Where', 'Since', 'Status'], r.units.map((u) => [
     link(u.label, unitHref(u.label)),
-    u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : h('span', null, u.sensor ?? 'none named', ' ', h('span', { class: 'why' }, '(no page)')),
+    u.sensor_name ? h('span', null, link(u.sensor_name, sensorHref(u.sensor)), ' ', h('span', { 'data-sensor-status': u.sensor }, badge(u.sensor_badge, u.sensor_status))) : h('span', null, u.sensor ?? 'none named', ' ', h('span', { class: 'why' }, '(no page)')),
     u.maker ?? '',
     u.kinds.join(', '),
     u.where,

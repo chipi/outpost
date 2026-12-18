@@ -31,7 +31,9 @@ function newUnit(o) {
   const d = o.draft;
   const card = h('section', { class: 'card', 'data-offer': 'new_unit' },
     h('header', null, h('h2', null, 'A new unit'), badge('info', 'not in the inventory')),
-    h('p', null, `${who(o.device)}: a ${o.sensor.name} (reader ${o.reader}).`),
+    h('p', null, `${who(o.device)}: a ${o.sensor.name} (reader ${o.reader}). `, h('span', { 'data-sensor-status': o.sensor.id }, badge(o.sensor.badge, o.sensor.status))),
+    o.sensor.status === 'verified' ? null : h('p', { class: 'why', id: 'status-note' }, o.sensor.status === 'draft'
+      ? 'The page of this model is a draft: no unit of it has been checked, so it is not known to work. Adding the unit is how it gets checked.' : 'The page of this model is retired.'),
     h('dl', { class: 'facts' }, [['Serial', d.serial], ['Firmware', d.firmware], ['Hardware revision', d.hardware_revision], ['Calibration sha256', d.factory_calibration && d.factory_calibration.sha256],
       ['Notes', d.notes]].flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Notes' ? '' : 'mono' }, v || 'not read')])),
     h('div', { class: 'toolbar' },

@@ -152,7 +152,54 @@ class Sensors(Base):
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.shutdown)
         with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/api/v1/sensors") as r:
-            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {"d435", "iphone15pro", "oak"})
+            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {p.name for p in REPO_SENSORS.iterdir() if p.is_dir()})
+
+
+class Status(Base):
+    """RFC-0046 amendment A4: the status of a model's page is in every answer that names the model, and a draft is never `ok`."""
+
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("drf"))
+        self.put_page(page("ver", status="verified", verified={"at": "2026-12-18", "by": "operator", "check": "check.txt"}))
+        (self.sensors / "ver" / "check.txt").write_text("range: ok\n")
+        self.put_page(page("ret", status="retired"))
+
+    def test_the_sensor_list_and_the_page_carry_the_status_and_a_draft_is_not_ok(self):
+        by = {s["id"]: s for s in self.j("/api/v1/sensors")[1]["sensors"]}
+        self.assertEqual({k: (v["status"], v["badge"]) for k, v in by.items()},
+                         {"tst": ("draft", "unknown"), "drf": ("draft", "unknown"), "ver": ("verified", "ok"), "ret": ("retired", "neutral")})
+        body = self.j("/api/v1/sensors/drf")[1]
+        self.assertEqual((body["status"], body["badge"], body["sensor"]["status"]), ("draft", "unknown", "draft"))
+        self.assertEqual(self.j("/api/v1/sensors/ver")[1]["sensor"]["verified"]["check"], "check.txt")
+
+    def test_a_verified_page_whose_check_file_is_missing_is_refused_not_shown_as_verified(self):
+        (self.sensors / "ver" / "check.txt").unlink()
+        body = self.j("/api/v1/sensors")[1]
+        self.assertNotIn("ver", {s["id"] for s in body["sensors"]})
+        self.assertIn("check.txt", body["problems"][0]["reason"])
+
+    def test_the_kinds_name_each_model_with_its_status_and_the_maturity_does_not_move_with_it(self):
+        before = {k["kind"]: k["maturity"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        by = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertEqual({m["id"]: (m["status"], m["badge"]) for m in by["range"]["models"]},
+                         {"tst": ("draft", "unknown"), "drf": ("draft", "unknown"), "ver": ("verified", "ok"), "ret": ("retired", "neutral")})
+        self.assertEqual(before["range"], api.sensorpage.KIND_TABLE["range"]["maturity"])
+        for sid in ("drf", "ver", "ret", "tst"):  # drafts and a verified page come and go: not one column of one kind changes
+            (self.sensors / sid / "sensor.json").unlink()
+            (self.sensors / sid / "check.txt").unlink(missing_ok=True)
+            (self.sensors / sid).rmdir()
+        after = {k["kind"]: k["maturity"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertEqual(before, after)
+
+    def test_a_unit_row_names_its_models_status(self):
+        self.put_units({"T-1": unit("tst"), "V-1": unit("ver", serial="2")})
+        by = {u["label"]: u for u in self.j("/api/v1/units")[1]["units"]}
+        self.assertEqual((by["T-1"]["sensor_status"], by["T-1"]["sensor_badge"]), ("draft", "unknown"))
+        self.assertEqual((by["V-1"]["sensor_status"], by["V-1"]["sensor_badge"]), ("verified", "ok"))
+        self.put_units({"G-1": unit("gone")})
+        row = self.j("/api/v1/units")[1]["units"][0]
+        self.assertEqual((row["sensor_status"], row["sensor_badge"]), (None, None))
 
 
 class Units(Base):

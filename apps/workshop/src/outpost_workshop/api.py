@@ -14,6 +14,9 @@ CONTRACT = 1
 # RFC-0042 section 3.4: the eight onboarding stages. Only the first can be reached today: the rest need sessions, adapters and benches.
 STAGES = ("listed", "modelled", "sensitivity", "live baseline", "fitted", "confirmed", "settings", "in use")
 STATUS_BADGE = {"ok": "ok", "unsure": "warn", "broken": "error"}  # a unit's status as the shared status vocabulary (libs/web/status.js)
+# a model page's status as the shared status vocabulary (RFC-0046 amendment A4): only a verified page is `ok`; a draft is `unknown`, never `ok`, so no page of the
+# Workshop shows a model nobody has run as known to work
+PAGE_BADGE = {"draft": "unknown", "verified": "ok", "retired": "neutral"}
 # where a person making a sensor page looks (the Workshop serves none of these): the repository's own files on GitHub and the docs site, whose anchor is the one
 # mkdocs makes for "3.2 The sensor page: `sensor.json`" (checked in the built site, 2026-12-16)
 REPO_URL = "https://github.com/chipi/robotics-lab/blob/main"
@@ -85,7 +88,8 @@ class Workshop:
     # ---- the catalog ----
     def _summary(self, page: dict) -> dict:
         return {"id": page["id"], "name": page["name"], "maker": page["maker"], "kinds": kinds_of(page), "driver": page.get("driver"),
-                "match": page.get("match"), "stage": stage_of(page), "revision": page["revision"], "facts": len(page["facts"])}
+                "match": page.get("match"), "stage": stage_of(page), "revision": page["revision"], "facts": len(page["facts"]),
+                "status": page["status"], "badge": PAGE_BADGE[page["status"]]}
 
     def sensors_list(self) -> dict:
         pages, problems = load_pages(self.sensors)
@@ -97,7 +101,7 @@ class Workshop:
             why = next((p["reason"] for p in problems if p["folder"] == sid), None)
             raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if why else f" (the pages are {sorted(pages)})"))
         rows = [u["label"] for u in self._unit_rows(pages) if u["sensor"] == sid]
-        return {"sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "units": rows}
+        return {"sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows}
 
     # ---- the units ----
     def _read_units(self) -> dict:
@@ -127,6 +131,7 @@ class Workshop:
             status = d.get("status")
             rows.append({
                 "label": label, "sensor": sid, "sensor_name": page and page["name"], "maker": page and page["maker"],
+                "sensor_status": page and page["status"], "sensor_badge": page and PAGE_BADGE[page["status"]],
                 "kinds": kinds_of(page) if page else [], "where_kind": kind, "where": text, "since": d.get("since"), "status": status,
                 "badge": "alert" if problems else STATUS_BADGE.get(status, "unknown"), "serial": d.get("serial"), "firmware": d.get("firmware"),
                 "problems": problems, "_record": u})
@@ -270,7 +275,7 @@ class Workshop:
                 page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
                 if page is not None:
                     sha = self._calibration_hash(p["name"])
-                    offers.append({**base, "offer": "new_unit", "sensor": {"id": page["id"], "name": page["name"]},
+                    offers.append({**base, "offer": "new_unit", "sensor": {"id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]]},
                                    "draft": draft_unit(page, p["name"], d, sha, self._available_modes(p["name"])),
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
                     continue
@@ -540,10 +545,13 @@ class Workshop:
             table = sensorpage.KIND_TABLE[kind]
             out.append({
                 "kind": kind, "meaning": table["meaning"], "in_runfile": table["in_runfile"],
+                # the maturity is the kind table's own, set by what the repository carries for the kind: no column reads a page, so a draft raises none
+                # (RFC-0046 amendment A4; a column that ever counts pages counts the verified ones)
                 "maturity": table["maturity"], "offered_now": self._offered_now(kind, probes),
                 "parts": {part: table[part] for part in ("message", "viewer_panel", "simulator_adapter", "benches", "conformance_test")},
                 **self._kind_drivers(kind, pages, listings),
-                "models": [{"id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p)} for p in pages.values() if kind in kinds_of(p)],
+                "models": [{"id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p), "status": p["status"], "badge": PAGE_BADGE[p["status"]]}
+                           for p in pages.values() if kind in kinds_of(p)],
                 "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine]})
         return {"kinds": out, "owned_only": owned, "problems": problems}
 

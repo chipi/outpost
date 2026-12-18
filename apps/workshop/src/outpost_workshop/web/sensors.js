@@ -45,10 +45,10 @@ function parts(k) {
 
 function kindCard(k, columns) {
   const models = k.models.length
-    ? table(['Model', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
+    ? table(['Model', 'Status', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), h('span', { 'data-model-status': m.id }, badge(m.badge, m.status)), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
     : h('p', { class: 'muted' }, 'No model page for this kind yet.');
   return h('section', { class: 'card', 'data-kind': k.kind },
-    h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models, ${k.units.length} units`)),
+    h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models (${k.models.filter((m) => m.status === 'verified').length} verified), ${k.units.length} units`)),
     k.meaning ? h('p', { class: 'muted kind-meaning' }, k.meaning) : null,
     h('ul', { class: 'maturity', 'aria-label': `Maturity of ${k.kind}` }, columns.map((c) => line(c, k.maturity[c]))),
     h('p', { class: 'muted', 'data-offered-now': k.kind }, `Right now: ${k.offered_now.why}.`),

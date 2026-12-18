@@ -391,6 +391,7 @@ class Discover(Desk):
         (o,) = self.offers()
         d = o["draft"]
         self.assertEqual((o["offer"], o["sensor"]["id"], o["needs"]), ("new_unit", "tst", ["label", "where"]))
+        self.assertEqual((o["sensor"]["status"], o["sensor"]["badge"]), ("draft", "unknown"))  # a draft's offer is never `ok`: the model has not been checked
         self.assertEqual((d["sensor"], d["serial"], d["firmware"], d["hardware_revision"]), ("tst", "NEW", "1.2.3", "A"))
         self.assertEqual(d["factory_calibration"]["sha256"], SHA_A)
         self.assertIn("USB 3.2 at 1-2, direct", d["notes"])

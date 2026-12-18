@@ -17,6 +17,16 @@ function drawFacts(facts) {
   ]));
 }
 
+// RFC-0046 amendment A4: what the status says, in words; a draft is never offered as known to work
+function drawStatus(p) {
+  if (p.status === 'verified') {
+    const v = p.verified;
+    return h('p', { class: 'muted', id: 'status-note' }, `Verified on ${v.at} by ${v.by}: a unit passed outpost-sensor check and a first session. The check's output, serial removed: `, h('span', { class: 'mono' }, v.check), '.');
+  }
+  if (p.status === 'retired') return h('p', { class: 'muted', id: 'status-note' }, 'Retired: no longer made or used; kept so that old runs still resolve.');
+  return h('p', { class: 'muted', id: 'status-note' }, 'Draft: written from the maker\'s documents. No unit of this model has been run through outpost-sensor check, so nothing here is known to work yet.');
+}
+
 function drawDriver(page) {
   if (!page.driver) return h('p', { class: 'muted' }, 'No driver is named: this model is data only until one reads it.');
   const m = page.match;
@@ -38,7 +48,8 @@ async function load() {
     put(main, 
       h('header', { class: 'card' }, h('h1', null, p.name),
         h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),
-          r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`))),
+          r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status))),
+        drawStatus(p)),
       h('section', { class: 'card', id: 'driver' }, h('h2', null, 'Driver and match'), drawDriver(p)),
       h('section', { class: 'card', id: 'facts' }, h('h2', null, 'Facts'), drawFacts(p.facts)),
       h('section', { class: 'card' }, h('h2', null, 'Documents'), p.documents.length
