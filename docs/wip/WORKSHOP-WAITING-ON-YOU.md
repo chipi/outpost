@@ -38,8 +38,12 @@ no pull request (the operator, 2026-12-16).
    cd libs/sensor && uv sync --frozen --extra oak
    uv run outpost-sensor drivers
    uv run outpost-sensor list
-   uv run outpost-sensor check --device oak
+   mkdir -p ~/workshop-state
+   uv run outpost-sensor check --device oak --report ~/workshop-state/oak-check.json
    ```
+
+   (`--report` also writes the check as JSON with the serial removed: the evidence Promote reads,
+   below.)
 
    **`check` comes before `serve`.** It opens the camera with no reader running, prints every value
    it reads (identity, link, calibration, each capability and setting, each stream's first frame and
@@ -120,6 +124,16 @@ no pull request (the operator, 2026-12-16).
    series over that minute, and each tolerance is set from how much its number varies on its own.
    Reading those series out of the file needs a small script that is not written yet (the project
    encodes the stats and has no decoder): it is written when the file arrives.
+
+   **Then Promote** (CAT-4), only if `check` printed no FAIL: in the Workshop open the OAK's
+   sensor page (Sensors, then the OAK), give `~/workshop-state/oak-check.json` in the Promote panel
+   and your name, read the comparison, and confirm. It writes `status: verified` and
+   `check-<date>.json` into `sensors/oak/` of the checkout; commit and push that from the Mac
+   (`git add sensors/oak && git commit -m "OAK verified" && git push`).
+
+   **Once, before the Workshop's first start on the Mac:** clone the private catalog to its default
+   folder, or the Workshop makes an empty one there that is not the repository:
+   `git clone git@github.com:chipi/outpost-catalog-private ~/Documents/Outpost/catalog`.
 
    A Foxglove-compatible viewer also works on `ws://localhost:8765`, but our server speaks only
    the subprotocol `foxglove.sdk.v1`, so a client offering only `foxglove.websocket.v1` is refused
