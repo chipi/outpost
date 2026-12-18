@@ -1,5 +1,5 @@
 // A sensor page (PRD-007 FR2): the page as the API validated it, `GET /sensors/{id}`. Every fact shows its value, unit, quote, source and locator.
-import { api, badge, catalogTag, fail, h, link, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, fail, h, link, post, shell, table, unitHref, put } from './common.js';
 
 const main = shell('Sensors');
 const id = decodeURIComponent(location.pathname.split('/').pop());
@@ -21,10 +21,50 @@ function drawFacts(facts) {
 function drawStatus(p) {
   if (p.status === 'verified') {
     const v = p.verified;
-    return h('p', { class: 'muted', id: 'status-note' }, `Verified on ${v.at} by ${v.by}: a unit passed outpost-sensor check and a first session. The check's output, serial removed: `, h('span', { class: 'mono' }, v.check), '.');
+    return h('p', { class: 'muted', id: 'status-note' }, `Verified on ${v.at} by ${v.by}: a unit passed outpost-sensor check and a first session. The check's output, serial removed: `, h('span', { class: 'mono' }, v.check), '.',
+      (v.differences || []).length ? h('span', { id: 'verified-differences' }, ` The device reported ${v.differences.map((d) => `${d.fact} as ${text(d.device)} (the page says ${text(d.page)})`).join('; ')}.`) : null);
   }
   if (p.status === 'retired') return h('p', { class: 'muted', id: 'status-note' }, 'Retired: no longer made or used; kept so that old runs still resolve.');
   return h('p', { class: 'muted', id: 'status-note' }, 'Draft: written from the maker\'s documents. No unit of this model has been run through outpost-sensor check, so nothing here is known to work yet.');
+}
+
+const STATE = { agree: ['ok', 'agrees'], differ: ['error', 'differs'], not_reported: ['warn', 'not reported by the device'], not_checkable: ['neutral', 'not checkable by the device'] };
+
+// RFC-0046 A5 step 3: the person names the report `outpost-sensor check --report` wrote, sees each fact compared with it, and confirms; the API does the comparing and the
+// writing (ADR-0005), this only asks and shows
+function drawPromote(p, catalog, reload) {
+  const report = h('input', { class: 'ui-input', id: 'promote-report', placeholder: '/absolute/path/to/report.json', 'aria-label': 'Path of the check report, on this machine', size: '48' });
+  const by = h('input', { class: 'ui-input', id: 'promote-by', placeholder: 'your name', 'aria-label': 'Your name, written into the page' });
+  const compare = h('button', { class: 'ui-btn', type: 'button', id: 'promote-compare' }, 'Compare');
+  const out = h('div', { id: 'promote-out', 'aria-live': 'polite' });
+  const body = (extra) => ({ report: report.value.trim(), ...extra });
+  compare.addEventListener('click', async () => {
+    put(out, h('p', { class: 'muted' }, 'Comparing...'));
+    try {
+      const r = await post('sensors/' + encodeURIComponent(p.id) + '/compare', body({}));
+      const accept = h('input', { type: 'checkbox', id: 'promote-accept' });
+      const go = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'promote-go' }, 'Promote to verified');
+      go.addEventListener('click', async () => {
+        try {
+          const done = await post('sensors/' + encodeURIComponent(p.id) + '/promote', body({ by: by.value.trim(), accept_differences: accept.checked }));
+          reload(h('p', { class: 'card', id: 'promote-done', role: 'status' }, badge('ok', 'verified'), ' ', done.next, '. Written: ', done.written.map((f) => h('span', { class: 'mono' }, f + ' ')), '(the Workshop runs no git).'));
+        } catch (e) { put(out, h('p', { class: 'error', role: 'alert', id: 'promote-error' }, badge('error', 'not promoted'), ' ', e.message)); }
+      });
+      put(out,
+        h('p', { class: 'muted', id: 'promote-summary' }, `Report of ${r.report.date}: ${r.report.device.maker} ${r.report.device.model}, firmware ${r.report.device.firmware}, driver ${r.report.driver.name}; it passed. `,
+          Object.entries(r.counts).map(([k, n]) => `${n} ${STATE[k][1]}`).join(', '), '.'),
+        table(['Fact', 'Term', 'Page says', 'Device says', 'Result'], r.rows.map((x) => [
+          h('span', { class: 'mono' }, x.fact), x.term ? h('span', { class: 'mono' }, x.term) : '', h('span', { class: 'num' }, text(x.page), x.unit ? ' ' + x.unit : ''),
+          x.device === null ? '' : h('span', { class: 'num' }, text(x.device)), h('span', { 'data-fact': x.fact, 'data-result': x.status }, badge(...STATE[x.status]))])),
+        r.differences.length ? h('p', { class: 'why' }, 'A fact that differs is not changed here: correct it with evidence in the page, or promote and record it in the page\'s verified block. ',
+          h('label', null, accept, ' Record the differences and promote anyway')) : null,
+        h('p', null, h('label', null, 'Promoted by ', by), ' ', go, h('span', { class: 'why' }, ` Writes ${r.would_write.check} and sensor.json in ${r.would_write.folder}; you commit it.`)));
+    } catch (e) { put(out, h('p', { class: 'error', role: 'alert', id: 'promote-error' }, badge('error', 'cannot compare'), ' ', e.message)); }
+  });
+  return h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'),
+    h('p', { class: 'muted' }, 'After a unit passes ', h('span', { class: 'mono' }, 'outpost-sensor check --device ' + (p.driver || 'DRIVER') + ' --report FILE'),
+      ' and a first session, give the report: the Workshop compares each fact that names a term with what the device reported, and on your confirmation marks this page verified in ', h('span', { class: 'mono' }, catalog), '.'),
+    h('p', null, h('label', null, 'Report ', report), ' ', compare), out);
 }
 
 function drawDriver(page) {
@@ -40,7 +80,7 @@ function drawSettings(settings) {
   return rows.length ? table(['Kind', 'Setting', 'Value', 'Evidence', 'Why'], rows) : h('p', { class: 'muted' }, 'The page holds no setting yet.');
 }
 
-async function load() {
+async function load(notice) {
   try {
     const r = await api('sensors/' + encodeURIComponent(id));
     const p = r.sensor;
@@ -50,6 +90,9 @@ async function load() {
         h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),
           r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
         drawStatus(p)),
+      notice,
+      p.status === 'draft' && !r.catalog.startsWith('other:') ? drawPromote(p, r.catalog, (n) => load(n))
+        : p.status === 'draft' ? h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'), h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`)) : null,
       h('section', { class: 'card', id: 'driver' }, h('h2', null, 'Driver and match'), drawDriver(p)),
       h('section', { class: 'card', id: 'facts' }, h('h2', null, 'Facts'), drawFacts(p.facts)),
       h('section', { class: 'card' }, h('h2', null, 'Documents'), p.documents.length
@@ -59,4 +102,4 @@ async function load() {
         ? h('div', { class: 'chips' }, r.units.map((u) => link(u, unitHref(u)))) : h('p', { class: 'muted' }, 'No unit of this model in the units file.')));
   } catch (e) { fail(main, e); }
 }
-load();
+load(null);

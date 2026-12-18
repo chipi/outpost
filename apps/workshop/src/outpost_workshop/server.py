@@ -1,7 +1,7 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages, standard library only.
 
     GET /api/v1/sensors  /sensors/{id}  /catalogs  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
-    POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc                          JSON, see api.py
+    POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
     GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
@@ -133,6 +133,10 @@ class Handler(BaseHTTPRequestHandler):
             return (201 if created else 200), preset
         if len(rest) == 3 and rest[0] == "readers" and rest[2] == "rpc":
             return 200, w.rpc(rest[1], body)
+        if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "compare":
+            return 200, w.promote_compare(rest[1], body)
+        if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "promote":
+            return 200, w.promote(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "record":
             return 200, w.record_from_device(rest[1], body)
         if rest and rest[0] in ("sensors", "catalogs", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET

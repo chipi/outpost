@@ -7,7 +7,7 @@ import json
 import threading
 from pathlib import Path
 
-from . import catalogs as catalogs_mod, desk, seam, sensorpage, units
+from . import catalogs as catalogs_mod, desk, promote as promote_mod, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -120,6 +120,61 @@ class Workshop:
             raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if why else f" (the pages are {sorted(pages)})"))
         rows = [u["label"] for u in self._unit_rows(pages) if u["sensor"] == sid]
         return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows}
+
+    # ---- promote: a draft page compared with a unit's report, then made verified (RFC-0046 A4, A5 step 3) ----
+    def _promotion(self, sid: str, body, keys: set):
+        """(page, catalog, report, rows) for a draft page and the report file named in the body; ApiError when the page or the report is not fit."""
+        if not (isinstance(body, dict) and set(body) <= keys and isinstance(body.get("report"), str)):
+            raise ApiError(400, "bad_request", "the body is {report, by?, accept_differences?}: report is the path of the file `outpost-sensor check --report` wrote, on the Workshop's machine")
+        pages, problems, labels = self._read()
+        if sid not in pages:
+            raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if (why := next((p["reason"] for p in problems if p["folder"] == sid), None)) else ""))
+        try:
+            report = promote_mod.read_report(body["report"])
+            rows = promote_mod.refuse_unless_promotable(pages[sid], labels[sid], report)
+        except promote_mod.PromoteError as e:
+            raise ApiError({"read_only_catalog": 403, "not_a_draft": 409}.get(e.code, 422), e.code, str(e)) from None
+        catalog = next(c for c in self.catalogs.catalogs if c.label == labels[sid])
+        return pages[sid], catalog, report, rows
+
+    def promote_compare(self, sid: str, body) -> dict:
+        """The comparison table of a draft page's facts with a report, and what promoting would write; writes nothing."""
+        page, catalog, report, rows = self._promotion(sid, body, {"report"})
+        diffs = promote_mod.differences(rows)
+        doc = report["doc"]
+        return {"sensor": sid, "catalog": catalog.label, "report": {"path": report["path"], "date": doc["date"], "device": doc["device"], "driver": doc["driver"], "pass": doc["pass"]},
+                "rows": rows, "counts": {k: sum(r["status"] == k for r in rows) for k in (promote_mod.AGREE, promote_mod.DIFFER, promote_mod.NOT_REPORTED, promote_mod.NOT_CHECKABLE)},
+                "differences": diffs, "would_write": {"folder": str(catalog.sensors / sid), "check": promote_mod.check_file_name(report), "page": "sensor.json"}}
+
+    def promote(self, sid: str, body) -> dict:
+        """Make a draft page verified: the report is copied into the page's own folder as `check-<date>.json` and `sensor.json` gets `status: verified` and `verified`
+        {at, by, check} (and `differences` when the person accepted facts the device reported differently), nothing else changed. The Workshop runs no git: it says where
+        to commit. A page that is not a draft, in a catalog that is not the person's, or with a report that did not pass, is refused and nothing is written."""
+        page, catalog, report, rows = self._promotion(sid, body, {"report", "by", "accept_differences"})
+        by = body.get("by")
+        if not (isinstance(by, str) and by.strip()):
+            raise ApiError(400, "bad_request", "by is the name of the person promoting the page: it is written into the page")
+        diffs = promote_mod.differences(rows)
+        if diffs and body.get("accept_differences") is not True:
+            raise ApiError(409, "differences", f"{len(diffs)} fact(s) differ from what the device reported ({', '.join(d['fact'] for d in diffs)}): correct them with evidence, or promote with accept_differences "
+                           "to record them in the page's verified block; the Workshop never edits a fact")
+        folder = catalog.sensors / sid
+        page_file, check_name = folder / "sensor.json", promote_mod.check_file_name(report)
+        verified = {"at": report["doc"]["date"], "by": by.strip(), "check": check_name, **({"differences": diffs} if diffs else {})}
+        with self._write_lock:
+            try:
+                new_text = promote_mod.promoted_text(page_file.read_text(), verified)
+                sensorpage.validate_sensor(json.loads(new_text), str(page_file))
+            except (promote_mod.PromoteError, ValueError, OSError) as e:
+                raise ApiError(422, getattr(e, "code", "invalid_page"), str(e)) from None
+            kept = folder / check_name
+            if kept.exists() and kept.read_bytes() != report["bytes"]:
+                raise ApiError(409, "check_exists", f"{kept} is already there and is another report: move it away or give the report another date")
+            if not kept.exists():
+                desk.atomic_write(kept, report["bytes"])  # before the page that names it: a verified page never points at a file that is not there
+            desk.atomic_write(page_file, new_text.encode())
+        return {"promoted": True, "sensor": sid, "catalog": catalog.label, "verified": verified, "written": [str(kept), str(page_file)],
+                "next": f"commit this change in {catalog.folder}", "page": self.sensor(sid)}
 
     # ---- the units ----
     def _read_units(self) -> dict:
