@@ -108,9 +108,23 @@ def check_environment_status(raw: dict, where: str) -> None:
     _check_file(v["check"], f"{w}.check", "the registration's folder")
 
 
+# what a profile says about its values, not a value the robot runs on: the notes (`runfile.profile.META`), where each number came from (`provenance`) and
+# the format's version; a change to them alone must not make a verified robot read stale
+NOT_VALUES = frozenset(("measured", "why", "provenance", "profile_version"))
+
+
+def _values(v):
+    if isinstance(v, dict):
+        return {k: _values(x) for k, x in v.items() if k not in NOT_VALUES}
+    if isinstance(v, list):
+        return [_values(x) for x in v]
+    return v
+
+
 def profile_sha256(merged: dict) -> str:
-    """The checksum of a merged profile: of its canonical JSON (keys sorted, no spaces), so the same values give the same checksum whatever the file's layout."""
-    return hashlib.sha256(json.dumps(merged, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+    """The checksum of a merged profile's values: `NOT_VALUES` dropped at every level, then its canonical JSON (keys sorted, no spaces) hashed, so the
+    same values give the same checksum whatever the file's layout and notes."""
+    return hashlib.sha256(json.dumps(_values(merged), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def environment_state(raw: dict, merged_profile: dict) -> str:

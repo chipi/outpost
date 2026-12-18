@@ -61,6 +61,15 @@ class TestStale(unittest.TestCase):
         self.assertEqual(cs.profile_sha256({"a": 1, "b": {"c": 2}}), cs.profile_sha256({"b": {"c": 2}, "a": 1}))
         self.assertNotEqual(cs.profile_sha256({"a": 1}), cs.profile_sha256({"a": 2}))
 
+    def test_notes_provenance_and_version_do_not_count(self):
+        base = {"profile_version": 4, "drive": {"speed_m_s": 0.2, "measured": "2026-12-01", "why": "datasheet", "provenance": {"speed_m_s": "assumed"}},
+                "sensors": [{"range_m": 0.7, "why": "guess"}]}
+        notes = {"profile_version": 5, "drive": {"speed_m_s": 0.2, "measured": "2026-12-18", "why": "sim run", "provenance": {"speed_m_s": "sim-measured"}},
+                 "sensors": [{"range_m": 0.7, "why": "measured in MuJoCo"}]}
+        self.assertEqual(cs.profile_sha256(base), cs.profile_sha256(notes))
+        moved = {**base, "sensors": [{"range_m": 0.8, "why": "guess"}]}
+        self.assertNotEqual(cs.profile_sha256(base), cs.profile_sha256(moved))
+
     def test_draft_verified_and_stale(self):
         profile = {"drive": {"speed_m_s": 0.2}}
         env = {"status": "verified", "verified": {**VERIFIED, "profile_sha256": cs.profile_sha256(profile)}}
