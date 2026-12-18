@@ -77,7 +77,8 @@ operator's file, all six failed "which robot?".
   machine~~ Done 2026-12-18 (6309ac75 the per-seed load check; evaluation ids in MACRO-PLAN's D row
   and RFC-0044 "Step 0, the reference pass: as built"). Open (MACRO-PLAN's D row): the MCP server,
   `--json` and the Observatory's tag filter; the duck and the EV3 on `make test-evaluation` not run.
-  - Open: the reference passes' data lives outside the repo, at `/work/robotics-lab/passes`, not
+  - ~~The reference passes' data lives outside the repo at `/work/robotics-lab/passes`~~ Moved into
+    the data folder 2026-12-18 (`data/evaluations/<id>`, their runs in `data/runs/`). Still not
     backed up by git; only the ids and the result are in RFC-0044.
   - Open: `evaluation compare` exits 0 with seeds set aside when the rest are within band; read its
     "Seeds set aside for load" section before trusting the exit code.
@@ -92,7 +93,13 @@ operator's file, all six failed "which robot?".
   - there are two state folders: the installation's `state` (`~/.local/state/outpost`: `host/`,
     `profiles/`) and `/work/robotics-lab/state` (`control/`, `deploy/`, `miniview/`), which the
     installation does not name;
-  - the names `data`, `state` and `index` themselves may change too.
+  - the names `data`, `state` and `index` themselves may change too;
+  - code and scripts hard-code this machine's paths (`/work/robotics-lab/...`): the Makefile's
+    defaults (`MISSION_CONTROL_STATE`, `OBSERVATORY_DATA`, `OBSERVATORY_STATE`), the compose file,
+    `scripts/deploy.py`, the nightly's `.service` files and `nightly-sim.sh`, `scripts/viewers.sh`,
+    `apps/mission-control/tests/sim_deployed.py`'s `--meshes` default, docstring examples, about 10
+    `scripts/stabilize/*.py` with `sys.path.insert`, and about 20 `robots/duck/sim/probes/*.py`.
+    They should come from the installation (the operator's rule).
 
 **This machine and production:**
 

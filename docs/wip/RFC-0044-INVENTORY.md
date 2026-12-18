@@ -5,7 +5,7 @@ step 2. Read-only: no profile, value or consumer changed.
 **From:** `scripts/check_profile_sources.py` (report mode, exit 0), regenerated with
 `python3 scripts/check_profile_sources.py > report.txt` and diffed against the report at the end of
 this note. Each line below is sorted into [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md)
-section 2's P1 to P9, a new P-number, or "not a robot value" with the reason. The plan:
+section 2's P1 to P10, a new P-number, or "not a robot value" with the reason. The plan:
 [RFC-0044-PLAN.md](RFC-0044-PLAN.md), step 1.
 
 ## What the checker looks for, and what it does not
@@ -118,7 +118,7 @@ P7 shows 0 because the checker cannot see it, not because it is closed.
 | `apps/ev3-gate/ev3_gate.py:51` | `LEASE_S = 20.0` | P9 | equals every profile's `control.lease_s`; RFC-0017 section 3.3 |
 | `libs/gate/src/robotgate/__init__.py:23` | `LEASE_SECONDS = 20.0` | P9 | same, the protocol's default |
 | `libs/gateserver/src/outpost_gate/core.py:26` | `LEASE_S = 20.0` | P9 | same |
-| `robots/nxt-shooterbot/src/outpost_brick/deadman.py:9` | `DEADMAN_S = 0.5` | P9 | **not equal**: the NXT profile's `control.deadman_s` is 0.6, the brick program's `DEADMAN_MS` is 500 (`robotd.nxc:19`) and the page says 0.5 s. Not tested in step 1; an operator question (below) |
+| `robots/nxt-shooterbot/src/outpost_brick/deadman.py:9` | `DEADMAN_S = 0.5` | P9 | the brick program's own deadman, equal to the NXT profile's `control.deadman_s` (0.5) since `0821bb4a` (it was 0.6, nxt-web's watchdog's number); `DEADMAN_MS` is 500 (`robotd.nxc:19`); held equal for sim and real by `robots/nxt-shooterbot/tests/test_deadman.py` |
 | `apps/mission-control/src/mission_control/sites.py:25` | `ASSOC_M = 0.5` | P10 | equals the duck's `error_budget.assoc_m`; a second copy beside `worldmodel.DUCK_LIMITS` |
 | `apps/mission-control/src/mission_control/sites.py:26` | `UNIQUE_M = 1.5` | P10 | equals `error_budget.unique_m` |
 | `apps/observatory/src/observatory/cli.py:452` | `VALID_STATUS = (5, 9)` | P10 | equals `sensors.tof8x8.valid_status` |
@@ -126,7 +126,7 @@ P7 shows 0 because the checker cannot see it, not because it is closed.
 | `robots/duck/src/duck/nav/recovery.py:19` | `ARC_CLEAR_MM = 300` | P10 | equals `locomotion.arc.clear_mm`; the comment says `run.ARC_CLEAR_MM` has the same number |
 | `robots/duck/sim/probes/glance_floor.py:22` | `FLOOR_Z_M = -0.116` | P10 | equals `looking.floor_z_m`; a probe |
 | `robots/duck/sim/probes/refusals.py:23` | `TIGHT_M = 0.15` | P10 | equals `locomotion.pivot.tight_m`; a probe |
-| `apps/mission-control/src/mission_control/duck.py:33` | `STATE_STALE_S = 2.0` | P10 | the duck's `anomalies.state_stale_s` is 3.0. Whether it is the same check (Mission Control's poll, not the navigator's watchdog) I have not verified |
+| `apps/mission-control/src/mission_control/duck.py:33` | `STATE_STALE_S = 2.0` | P10 | the duck's `anomalies.state_stale_s` is 3.0. Not the same check (read 2026-12-18): this is the age of the last state on Mission Control's own gate stream, past which the adapter closes and reopens that stream (`duck.py:304`); `anomalies.state_stale_s` is the navigator's watchdog on its own stream, raising `stale_stream` (`navcore/navigator.py:343`, `:606`). Left open and unchanged |
 | `libs/runfile/src/runfile/profile.py:39` | `DEFAULT_DEADMAN_S = 0.5` | P10 | the format's default for an omitted `control.deadman_s`; only the duck's profile is 0.5 |
 | `libs/runfile/src/runfile/profile.py:40` | `DEFAULT_LEASE_S = 20.0` | P10 | the format's default for `control.lease_s` |
 | `apps/ev3-gate/ev3_sim_mujoco.py:30` | `MAX_STEP_S` | not a robot value | the simulator's step bound; matched `max_s` |
@@ -172,12 +172,15 @@ profile); the lease constants are equal everywhere.
 
 ## Questions for the operator
 
-1. **The NXT's deadman.** The brick stops the tracks after 0.5 s (`robotd.nxc` `DEADMAN_MS 500`,
-   `deadman.py` `DEADMAN_S 0.5`, the page's hover text); the NXT's profile says `control.deadman_s`
-   0.6, as the EV3's does. Which is right, and does the profile's number describe the brick?
-2. **P10**: take it into steps 4 to 6 as proposed, or leave it?
+1. **The NXT's deadman.** Decided by the operator (2026-12-18): the profile's `control.deadman_s`
+   is 0.5, the brick program's own (`robotd.nxc` `DEADMAN_MS 500`, `deadman.py` `DEADMAN_S 0.5`),
+   in the base, with no sim or real override. The 0.6 was nxt-web's host watchdog
+   (`WATCHDOG_SECONDS`, `web.py:48`), a different quantity that stays the gate's backstop
+   (RFC-0044 decision 18); no NXT code read the profile's value. Done in `0821bb4a`, with a test.
+2. **P10**: accepted by the operator (2026-12-18): each moves to read the profile in step 4 or 5.
 3. **`STATE_STALE_S`** in Mission Control's `duck.py` (2.0) against `anomalies.state_stale_s` (3.0):
-   the same check or two?
+   open. The code answers the first half: they are two checks (the C table's note above). Whether
+   the 2.0 should be the profile's is still the operator's.
 
 ## The report (`scripts/check_profile_sources.py`, main `bce4ef17`)
 

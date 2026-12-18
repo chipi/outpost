@@ -50,7 +50,8 @@ span are read from the profile only (f8225dca, 0daa7c81). What is left:
 | P6 | the navigator's and runner's `--local-controller learned --model PATH`, `--model-rate`, `--lateral`, `--floor`, `--pivot` | `robots/duck/src/duck/nav/controller_args.py`, `libs/runner/src/outpost_runner/remote.py` | any model, on a profile naming `rules@1` |
 | P7 | the learned controller's training constants in code | `robots/duck/src/duck/plugins/learned.py` (its module constants) | limits, slew, frame age, lateral ratio, floor validity depth, default pose, rate table |
 | P8 | `--depth-impairment SEED` on the runner and the navigator, and on `outpost-runner scenarios export` | `libs/runner/src/outpost_runner/remote.py`, `navapi.py`, `scenarios.py`; `libs/navcore/src/navcore/generic.py`, `generic_payload.py` | turns on the profile's impairment block whatever its `enabled` says; the export freezes the choice into each item's `sensor.impairment` |
-| P9 | the gates' stop constants, equal to the profile's `emergency_mm` 150 | `MIN_RANGE_CM` 15.0 in `apps/ev3-gate/ev3_gate.py`; `MIN_CM` 15 in `robots/nxt-shooterbot/src/outpost_brick/deadman.py` and in the brick's NXC program `apps/nxt-web/programs/robotd.nxc` | equal today; these programs run on the brick without the profile, and the profiles' `measured` texts cite them |
+| P9 | the gates' stop, deadman and lease constants, the brick programs' own (decision 18): the stop equals the profile's `emergency_mm` 150, the deadman and the lease equal `control.deadman_s` and `control.lease_s` | `MIN_RANGE_CM` 15.0, `DEADMAN_S` 0.6 and `LEASE_S` 20.0 in `apps/ev3-gate/ev3_gate.py`; `MIN_CM` 15 and `DEADMAN_S` 0.5 in `robots/nxt-shooterbot/src/outpost_brick/deadman.py`, `MIN_CM` and `DEADMAN_MS` 500 in the brick's NXC program `apps/nxt-web/programs/robotd.nxc`; `LEASE_SECONDS` in `libs/gate/src/robotgate/__init__.py`, `LEASE_S` in `libs/gateserver/src/outpost_gate/core.py` | equal today (the NXT's deadman since `0821bb4a`); these programs run on the brick without the profile, and the profiles' `measured` texts cite them. nxt-web's host watchdog (`WATCHDOG_SECONDS` 0.6, `web.py`) is the gate's own backstop, not the profile's deadman |
+| P10 | a robot's number copied as a constant beside its profile key; each moves to read the profile in step 4 or 5 | Mission Control's `sites.py` (`ASSOC_M`, `UNIQUE_M`) and `duck.py` (`STATE_STALE_S`); the Observatory's `VALID_STATUS`; the runner's `TOF_RANGE_M`; the duck's `recovery.py` `ARC_CLEAR_MM` and two probes; the format's `DEFAULT_DEADMAN_S` and `DEFAULT_LEASE_S` (`profile.py`) | all equal to the profile but `STATE_STALE_S` (2.0 against the duck's `anomalies.state_stale_s` 3.0, two different checks); the list is in `docs/wip/RFC-0044-INVENTORY.md`; accepted by the operator 2026-12-18 |
 
 P1 was the largest: a real NXT driven from Mission Control turned on 1.5, not the one value 1.85
 the operator set, because 501f9889 did not reach the robot file. It is closed.
@@ -383,9 +384,11 @@ passes, as built"):
 - A's `duck-ch1` was set aside for load (peak 14.22), so no seed had a verdict. It was rerun as
   `20261218-074742-rfc-0044-reference-1-duck-ch1-again-main-6309ac75-2026-12-18` (peak 6.17) and
   compared with B.
-- Where: `/work/robotics-lab/passes/` (`compare-reference.md`, `compare-duck-ch1.md`, the data in
-  `data/`, each run tagged `pass:<pass id>/<item>/<seed>`). It is outside the repo and not backed
-  up by git (OPEN-ITEMS).
+- Where: the installation's data folder, `data/evaluations/<id>` for each id above (moved there
+  2026-12-18; `compare-reference.md` and `ref.log` in B's folder, `compare-duck-ch1.md` in the
+  rerun's), their runs in `data/runs/`, each tagged `pass:<id>/<item>/<seed>` (the old tag). The
+  data folder is outside the repo and not backed up by git (OPEN-ITEMS);
+  `outpost-runner evaluation compare <id A> <id B>` finds the records by id.
 - Not counted: two earlier attempts on 2026-12-17 (on `d0d154a1`; pass B there ran at load up to
   27, with only a check at the start of the pass) and one stopped by the coordinator after 15
   minutes.
