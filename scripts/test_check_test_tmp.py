@@ -22,7 +22,7 @@ for good in ("tmp = Path(tempfile.mkdtemp(prefix='a-'))", 'Path(tempfile.gettemp
     check("leaves " + good, c.scan(good) == [], good)
 check("a hit keeps its line number", [n for n, _ in c.scan('a = 1\nb = 2\nc = "/tmp/z"\n')] == [3])
 check("the test files are the tests' folders, test_*.py and the stack's own", all(c.is_test_file(Path(p)) for p in
-      ("apps/x/tests/helpers.py", "libs/y/tests/sub/a.py", "scripts/test_deploy.py", "apps/mission-control/tests/corepath.py", "libs/runner/tests/sim_pass.py")))
+      ("apps/x/tests/helpers.py", "libs/y/tests/sub/a.py", "scripts/test_deploy.py", "apps/mission-control/tests/corepath.py", "libs/runner/tests/sim_evaluation.py")))
 check("the sources are not", not any(c.is_test_file(Path(p)) for p in ("libs/runfile/src/runfile/scratch.py", "scripts/deploy.py")))
 good_makefile = "TEST_TMP       ?= $(HOME)/.cache/robotics-lab-tests\nexport TMPDIR  := $(TEST_TMP)\n"
 check("a Makefile that exports TMPDIR to a disk folder is clean", c.scan_makefile(good_makefile) == [])

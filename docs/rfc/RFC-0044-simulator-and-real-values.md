@@ -223,7 +223,7 @@ Today the runner reads the store's `current` version only (`profile_file` in
 else on the machine. The host service already starts the LEGO connector on a stored version
 (`profile_version` in `up`), but the referee, the evaluator and the navigator take none
 (RFC-0045 Amendment 1 deferred it). Step 6b adds `--profile-version N` to `outpost-runner referee`,
-`challenge` and `pass run`, reading `<store>/<robot>/N.json` without touching `current`, and a
+`challenge` and `evaluation run`, reading `<store>/<robot>/N.json` without touching `current`, and a
 command that writes a candidate version into the store. robotics-evals' pre-registered runs and
 microduck-nav use today's flags, so removing them is a change in other repositories: step 6b waits
 for it (section 11).
@@ -335,8 +335,8 @@ Each step is validated three ways:
    already agree, and each step adds the consumers it moves. The same dump, taken before and after
    a step, must be equal.
 3. **Before and after passes** ([RFC-0045](RFC-0045-datasets-arms-and-passes.md)):
-   `outpost-runner pass run profile-check` from the step's checkout, then
-   `outpost-runner pass compare` against the reference passes of step 0 (A with the `duck-ch1`
+   `outpost-runner evaluation run profile-check` from the step's checkout, then
+   `outpost-runner evaluation compare` against the reference passes of step 0 (A with the `duck-ch1`
    rerun, and B). Each item is read within its band, and against the seeds step 0 lists to read,
    not against exact equality. Step 4 plays the LEGO items, steps 5 and 6 the duck's. If main's
    behaviour has moved since `6309ac75` for a reason outside this RFC, the step's "before" is a
@@ -357,7 +357,7 @@ writes first, and how each is undone, are in [the build plan](../wip/RFC-0044-PL
 | 4. LEGO paths (P1 to P4, P9) | One commit each: odometry keys (4.5), their record, and the readers of the flags and configs; lego-connect reads the variant-merged profile, `--odom-*` gone; the adapters without the factsheet fallback; the simulated worlds read the profile, `--sim-params` gone; the gates' constants held equal | the Make targets named in the plan; resolved values equal; a pass of the LEGO items |
 | 5. Duck `calibration/sim.json` (P5) | `floor_fit.py`, `test_cliff.py`, `test_profile.py` and `test_forget_replay.py` read the merged sim profile; the file removed | `make test-robot ROBOT=duck`; resolved values equal; a pass of the duck's items |
 | 6a. Learned policies, additive | Installation key `models`; model folder and `outpost-runner model import`; the record (4.3) and its loader, existing models' records written from today's constants; `--models DIR`; `models.<interface>.options` (4.4) | `make test-robot ROBOT=duck test-libs`; `test_local_controller.py`'s parity fixtures pass unchanged |
-| 6b. Learned policies, the flags go | `--profile-version` on the referee, the course and `pass run`; the command that writes a candidate version; the six flags and `learned.py`'s constants removed; `--depth-impairment` seed only; frozen items against `enabled` | the same targets; one candidate run before (flags) and after (profile version), same seeds, same per-tick commands on a recorded run's replay; a pass of the duck's items on the candidate |
+| 6b. Learned policies, the flags go | `--profile-version` on the referee, the course and `evaluation run`; the command that writes a candidate version; the six flags and `learned.py`'s constants removed; `--depth-impairment` seed only; frozen items against `enabled` | the same targets; one candidate run before (flags) and after (profile version), same seeds, same per-tick commands on a recorded run's replay; a pass of the duck's items on the candidate |
 | 7. The guard lands | `check_profile_sources.py` in `make lint`, failing on any new path | `make ci-fast`; the script reports nothing |
 
 Steps 2 and 3 touch no running code path. Steps 4 to 6 each land with their before and after
@@ -439,7 +439,7 @@ against main `e130ca31`. Applied 29, moot 2, not applied 1.
 - A2, the numbers a map names: applied; the rule and the variant merge are in 4.1.
 - A3, the navigator never reads the installation: applied; the runner hands `--models DIR` (4.3).
 - A4, a candidate has no runner path: applied, with today's facts (4.4). The host service takes
-  `profile_version` for the connector only; the referee, the course and `pass run` get
+  `profile_version` for the connector only; the referee, the course and `evaluation run` get
   `--profile-version` in step 6b, and the candidate shape is shown.
 - A5, the robot files and the Track3r: moot. Both robot files are gone (f8225dca), the real NXT
   turns on 1.85, and `robots/ev3-track3r/registration.json` exists. The review's "overrule the

@@ -1,9 +1,9 @@
-"""A pass's goal items (RFC-0045 Amendment 2): the LEGO robots given one goal through the door gap, from a placed start, on the arm's private host service.
+"""An evaluation's goal items (RFC-0045 Amendment 2): the LEGO robots given one goal through the door gap, from a placed start, on the arm's private host service.
 
-For each item the robot is brought up in its environment (with its referee, as Mission Control brings it up); for each repeat the pass does what Mission Control does and nothing it
+For each item the robot is brought up in its environment (with its referee, as Mission Control brings it up); for each repeat the evaluation does what Mission Control does and nothing it
 does not: `runner.place` the start pose and read `runner.status` until the robot is placed, `goal.start` with the body `runfile.goalspec.start_spec` builds (the one Mission Control's
-goal runs send) tagged `pass:<pass id>/<item>/<n>` in its `goal_run`, `goal.status` to its end, then the simulator's truth (`runner.truth`) for the final error. The referee writes the
-run (the Observatory's, with the tag in its record); this module judges nothing more than the verdict a row of pass.json carries:
+goal runs send) tagged `evaluation:<evaluation id>/<item>/<n>` in its `goal_run`, `goal.status` to its end, then the simulator's truth (`runner.truth`) for the final error. The referee writes the
+run (the Observatory's, with the tag in its record); this module judges nothing more than the verdict a row of evaluation.json carries:
 
   pass        the goal ended `reached` (or `done`) and the truth is within the profile's `evaluator.reached_m` of the goal: reached by the simulator's truth, not the navigator's belief
   fail        any other end, a belief of reached with the robot farther than that, or a goal that outran its time limit and the harness's margin (cancelled; state `unfinished`)
@@ -23,7 +23,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from outpost_runner import hostsession, pass_load, privatehost, scenemode
+from outpost_runner import hostsession, evaluation_load, privatehost, scenemode
 from outpost_runner import challenge as course
 from outpost_runner.placement import TOKEN_ENV, HostService, Refused
 from runfile import goalspec, scenefile
@@ -56,7 +56,7 @@ def rpc_call(address: str, method: str, params: dict | None = None, timeout: flo
 
 def goal_spec(item, tag: str, n: int, prior: dict | None) -> tuple:
     """`(goal.start's body, the start pose {x, y, yaw})` for repeat `n` of a goal item: the same builder Mission Control's goal runs use, with no site (a seed of no objects or areas) and
-    no guardrails of a robot file or a site (a pass has none)."""
+    no guardrails of a robot file or a site (an evaluation has none)."""
     start = dict(zip(("x", "y", "yaw"), item.start))
     goal = {"name": f"{tag}/{n}", "kind": "point", "params": {"x": item.goal["x"], "y": item.goal["y"]}, "budget": None,
             "done_when": {**goalspec.POINT_DONE_WHEN, "within_s": item.goal["within_s"]}}
@@ -87,7 +87,7 @@ def _end(fields: dict, **more) -> dict:
 
 
 def play_repeat(item, tag: str, n: int, referee: str, call, prior: dict | None, reached_m: float, clock, sleep) -> dict:
-    """One repeat: place, give the goal, follow it to its end, read the truth. A row of pass.json."""
+    """One repeat: place, give the goal, follow it to its end, read the truth. A row of evaluation.json."""
     row = {"seed": n, "tag": f"{tag}/{n}", "run": None, "state": None, "reason": None, "verdict": "missing", "final_error_m": None, "reached_m": reached_m, "no_verdict": None}
     try:
         try:
@@ -125,7 +125,7 @@ def play_repeat(item, tag: str, n: int, referee: str, call, prior: dict | None, 
                 break
             sleep(POLL_S)
         else:
-            call(referee, "goal.cancel", {"reason": "the pass's goal outran its time limit and the harness's margin"})
+            call(referee, "goal.cancel", {"reason": "the evaluation's goal outran its time limit and the harness's margin"})
             status = {"state": "unfinished", "reason": f"still running {DEADLINE_MARGIN_S:g} s after its {spec['conditions']['done_when']['within_s']:g} s limit: cancelled"}
         row.update(state=status.get("state"), reason=status.get("reason"))
         last = (call(referee, "runner.status") or {}).get("last_goal") or {}
@@ -144,10 +144,10 @@ def play_repeat(item, tag: str, n: int, referee: str, call, prior: dict | None, 
 
 def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=None, call=rpc_call, reached_m: float | None = None, prior_map=None, load=None, clock=time.time,
                    sleep=time.sleep, guard=None) -> dict:
-    """The item's record for pass.json: the item's fields, its `runs` (a row per repeat), `counts`, the load and the time at the start and end. The robot is brought up first and taken down
+    """The item's record for evaluation.json: the item's fields, its `runs` (a row per repeat), `counts`, the load and the time at the start and end. The robot is brought up first and taken down
     at the end, whatever happens."""
-    guard = guard or pass_load.LoadGuard(load)
-    tag = f"pass:{pid}/{item.id}"
+    guard = guard or evaluation_load.LoadGuard(load)
+    tag = f"evaluation:{pid}/{item.id}"
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     rec = {"id": item.id, "kind": "goal", "robot": item.robot, "env": item.env, "challenge": None, "start": list(item.start), "goal": dict(item.goal), "map": item.map, "seeds": list(seeds),
@@ -175,11 +175,11 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
             for n in seeds:
                 waited = guard.wait(f"{item.id} repeat {n}")
                 if not waited["ok"]:
-                    rows.append(pass_load.skipped(n, tag, waited, guard.limit))
+                    rows.append(evaluation_load.skipped(n, tag, waited, guard.limit))
                     continue
                 with guard.watch() as peak:
                     row = play_repeat(item, tag, n, referee, call, prior, reached_m, clock, sleep)
-                rows.append(pass_load.judged_under(row, peak.value, guard.limit, waited["waited_s"]))
+                rows.append(evaluation_load.judged_under(row, peak.value, guard.limit, waited["waited_s"]))
         else:
             rows = [{"seed": n, "tag": f"{tag}/{n}", "run": None, "verdict": "missing", "reason": why, "final_error_m": None} for n in seeds]
     finally:
@@ -190,14 +190,14 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
             print(f"pass: taking {item.robot} down: {exc}", flush=True)
     rec["runs"] = rows
     rec["load_end"] = load()
-    rec["load_peak"] = pass_load.item_peak(rec)
+    rec["load_peak"] = evaluation_load.item_peak(rec)
     rec["ended"] = datetime.fromtimestamp(clock()).isoformat(timespec="seconds")
     rec["counts"] = {v: sum(r["verdict"] == v for r in rows) for v in ("pass", "fail", "no_verdict", "missing", "refused")}
     return rec
 
 
 def _from_installation(item, host, reached_m, prior_map, folder: Path) -> tuple:
-    """The profile's `evaluator.reached_m` and the prior map's maker, from the pass's installation: the profile file and the variant come from the registry, never a number here."""
+    """The profile's `evaluator.reached_m` and the prior map's maker, from the evaluation's installation: the profile file and the variant come from the registry, never a number here."""
     from outpost_runner import robots
     from runfile import installation, registry
     inst = installation.load(host.installation)

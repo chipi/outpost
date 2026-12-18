@@ -1,7 +1,7 @@
-"""A pass's goal items (outpost_runner.pass_goal, RFC-0045 Amendment 2): the goal.start body is runfile.goalspec's (the one Mission Control sends), tagged `pass:<id>/<item>/<n>` in its goal_run;
+"""An evaluation's goal items (outpost_runner.evaluation_goal, RFC-0045 Amendment 2): the goal.start body is runfile.goalspec's (the one Mission Control sends), tagged `evaluation:<id>/<item>/<n>` in its goal_run;
 the order of calls to the referee (hello, runner.place, runner.status until placed, goal.start, goal.status to its end, runner.truth); the verdict (reached by the truth within the profile's
 reached_m, a belief of reached with the truth far away is a failure, refused, rtf_low is no verdict); the robot up first and down after, also when a repeat raises; the prior map made from
-the scene for the robot (a file of source floor_plan). A stand-in referee and host service, no simulator. Run: cd libs/runner && uv run python tests/test_pass_goal.py"""
+the scene for the robot (a file of source floor_plan). A stand-in referee and host service, no simulator. Run: cd libs/runner && uv run python tests/test_evaluation_goal.py"""
 
 import json
 import shutil
@@ -9,7 +9,7 @@ import tempfile
 import types
 from pathlib import Path
 
-from outpost_runner import dataset, pass_goal
+from outpost_runner import dataset, evaluation_goal
 from outpost_runner.placement import Refused
 
 failures = []
@@ -22,7 +22,7 @@ def check(name, cond, detail=""):
 
 
 REPO = Path(__file__).resolve().parents[3]
-tmp = Path(tempfile.mkdtemp(prefix="pass-goal-"))
+tmp = Path(tempfile.mkdtemp(prefix="evaluation-goal-"))
 GATE = {"id": "nxt-gap", "robot": "nxt-shooterbot", "env": "mujoco", "start": [-0.4, 2.3, 1.5708], "goal": {"x": 1.0, "y": 2.0, "within_s": 150}, "map": "prior", "repeats": 3, "band": 1}
 (tmp / "ds.json").write_text(json.dumps({"dataset": "t", "rev": 1, "items": [GATE, {**GATE, "id": "nxt-scene", "map": "scene"}]}))
 ds = dataset.load(tmp / "ds.json")
@@ -102,23 +102,23 @@ def play(it, referee, svc=None, tick=None, reached_m=0.35, seeds=None):
     clock = tick or Clock()
     svc = svc or Service()
     host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {})
-    rec = pass_goal.play_goal_item(it, "p1", host, tmp / "data", tmp / "item", seeds or it.seeds, svc=svc, call=referee, reached_m=reached_m, prior_map=lambda: PRIOR, load=lambda: 1.0,
+    rec = evaluation_goal.play_goal_item(it, "p1", host, tmp / "data", tmp / "item", seeds or it.seeds, svc=svc, call=referee, reached_m=reached_m, prior_map=lambda: PRIOR, load=lambda: 1.0,
                                    clock=clock, sleep=clock.sleep)
     return rec, svc
 
 
 # ---- the body: goalspec's, tagged ---------------------------------------------------------------------------------------------------------------
-spec, pose = pass_goal.goal_spec(item, "pass:p1/nxt-gap", 2, PRIOR)
+spec, pose = evaluation_goal.goal_spec(item, "evaluation:p1/nxt-gap", 2, PRIOR)
 check("the start pose is {x, y, yaw}, as Mission Control hands the referee", pose == {"x": -0.4, "y": 2.3, "yaw": 1.5708}, pose)
 check("the body is runfile.goalspec's: a point goal, done_when from the goals' defaults with the item's within_s, no guardrails, a prior map, the tag in goal_run",
       spec["kind"] == "point" and spec["params"] == {"x": 1.0, "y": 2.0} and spec["conditions"] == {"done_when": {"within_m": 0.25, "within_s": 150.0}, "guardrails": []}
-      and spec["map"] == PRIOR and "map_mode" not in spec and spec["start_pose"] == pose and spec["goal_run"]["name"] == "pass:p1/nxt-gap/2" and isinstance(spec["goal_run"]["id"], int)
+      and spec["map"] == PRIOR and "map_mode" not in spec and spec["start_pose"] == pose and spec["goal_run"]["name"] == "evaluation:p1/nxt-gap/2" and isinstance(spec["goal_run"]["id"], int)
       and spec["budget"] is None and spec["seed"] == {"objects": [], "areas": []}, spec)
 from runfile import goalspec    # noqa: E402
 check("it is exactly what goalspec.start_spec builds from those parts", spec == goalspec.start_spec(
-    {"name": "pass:p1/nxt-gap/2", "kind": "point", "done_when": {"within_m": 0.25, "within_s": 150.0}, "budget": None}, {"x": 1.0, "y": 2.0}, [], {"objects": [], "areas": []},
+    {"name": "evaluation:p1/nxt-gap/2", "kind": "point", "done_when": {"within_m": 0.25, "within_s": 150.0}, "budget": None}, {"x": 1.0, "y": 2.0}, [], {"objects": [], "areas": []},
     spec["goal_run"], start_pose=pose, map=PRIOR), spec)
-sc, _ = pass_goal.goal_spec(scene_item, "pass:p1/nxt-scene", 1, None)
+sc, _ = evaluation_goal.goal_spec(scene_item, "evaluation:p1/nxt-scene", 1, None)
 check("the scene map is the runner's mode: `map_mode: scene` and no map", sc["map_mode"] == "scene" and "map" not in sc, sc)
 
 # ---- the order of the calls, a run to its end ----------------------------------------------------------------------------------------------------
@@ -132,17 +132,17 @@ check("per repeat: hello, runner.place, runner.status until placed, goal.start, 
       and methods.index("goal.start") > methods.index("runner.status") and methods.count("goal.start") == 3 and methods.count("runner.place") == 3 and methods.count("runner.truth") == 3
       and methods.index("runner.truth") > methods.index("goal.status"), methods[:14])
 starts = [p for _, m, p in ref.calls if m == "goal.start"]
-check("each goal.start carries the tag with its repeat's number and a start pose", [s["goal_run"]["name"] for s in starts] == [f"pass:p1/nxt-gap/{n}" for n in (1, 2, 3)]
+check("each goal.start carries the tag with its repeat's number and a start pose", [s["goal_run"]["name"] for s in starts] == [f"evaluation:p1/nxt-gap/{n}" for n in (1, 2, 3)]
       and all(s["start_pose"] == pose and s["map"] == PRIOR for s in starts), [s["goal_run"] for s in starts])
-check("the place call is the start pose, never a scene (the pass's scene is the service entry's)", [p for _, m, p in ref.calls if m == "runner.place"][0] == {"start_pose": pose})
+check("the place call is the start pose, never a scene (the evaluation's scene is the service entry's)", [p for _, m, p in ref.calls if m == "runner.place"][0] == {"start_pose": pose})
 runs = rec["runs"]
 check("repeat 1 reached by the truth: verdict pass, the truth's distance to the goal, the run key, the end state",
       runs[0]["verdict"] == "pass" and abs(runs[0]["final_error_m"] - 0.0224) < 0.001 and runs[0]["run"] == "nxt-shooterbot/apartment/run-1" and runs[0]["state"] == "reached"
-      and runs[0]["tag"] == "pass:p1/nxt-gap/1" and runs[0]["seed"] == 1, runs[0])
+      and runs[0]["tag"] == "evaluation:p1/nxt-gap/1" and runs[0]["seed"] == 1, runs[0])
 check("repeat 2 said reached but the truth is 0.40 m from the goal, over reached_m 0.35: a fail", runs[1]["verdict"] == "fail" and abs(runs[1]["final_error_m"] - 0.4) < 0.001, runs[1])
 check("repeat 3 ended `timeout`: a fail, with its error", runs[2]["verdict"] == "fail" and runs[2]["state"] == "timeout" and runs[2]["final_error_m"] > 0.8, runs[2])
 check("the item's counts say reached and refused apart from the failed; load is read at its start and end", rec["counts"] == {"pass": 1, "fail": 2, "no_verdict": 0, "missing": 0, "refused": 0}
-      and rec["load_start"] == 1.0 and rec["load_end"] == 1.0 and rec["kind"] == "goal" and rec["tag"] == "pass:p1/nxt-gap" and rec["map"] == "prior" and rec["goal"]["x"] == 1.0
+      and rec["load_start"] == 1.0 and rec["load_end"] == 1.0 and rec["kind"] == "goal" and rec["tag"] == "evaluation:p1/nxt-gap" and rec["map"] == "prior" and rec["goal"]["x"] == 1.0
       and rec["start"] == [-0.4, 2.3, 1.5708] and rec["challenge"] is None, rec)
 
 # ---- the refusals are an outcome, not a crash -------------------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ except KeyboardInterrupt:
 check("an interrupted item still takes the robot down", svc.log[-1] == ("down", "nxt-shooterbot"), svc.log)
 
 # ---- the load guard, per repeat -----------------------------------------------------------------------------------------------------------------
-from outpost_runner.pass_load import LoadGuard    # noqa: E402
+from outpost_runner.evaluation_load import LoadGuard    # noqa: E402
 
 gref = Referee(["reached", "reached", "reached"], [[1.0, 2.0, 0.0]] * 3)
 gclock, said = Clock(), []
@@ -201,7 +201,7 @@ guard = LoadGuard(lambda: 15.0 if gref.n >= 2 else 1.0, limit=8.0, wait_s=20.0, 
 clock = Clock()
 svc = Service()
 host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {})
-rec = pass_goal.play_goal_item(item, "p1", host, tmp / "data", tmp / "item", item.seeds, svc=svc, call=gref, reached_m=0.35, prior_map=lambda: PRIOR, load=lambda: 1.0, guard=guard,
+rec = evaluation_goal.play_goal_item(item, "p1", host, tmp / "data", tmp / "item", item.seeds, svc=svc, call=gref, reached_m=0.35, prior_map=lambda: PRIOR, load=lambda: 1.0, guard=guard,
                                clock=clock, sleep=clock.sleep)
 r1, r2, r3 = rec["runs"]
 check("a repeat run in a quiet machine keeps its verdict and records its load peak", r1["verdict"] == "pass" and r1["load_peak"] == 1.0 and "verdict_under_load" not in r1, r1)
@@ -221,12 +221,12 @@ def profile_of(robot):
     return robots.read_profile(REPO / "robots" / robot / "profile.json", "sim")
 
 
-made = pass_goal.make_prior_map(SCENE_FILE, profile_of("nxt-shooterbot"), tmp / "maps")
+made = evaluation_goal.make_prior_map(SCENE_FILE, profile_of("nxt-shooterbot"), tmp / "maps")
 check("the prior map is a floor plan: a pgm and yaml pair for the robot's cell and height, source floor_plan, the identity anchor, its sha256 the pair's",
       made["source"] == "floor_plan" and made["anchor"] == {"x": 0.0, "y": 0.0, "yaw": 0.0} and Path(made["path"]).is_file() and len(made["sha256"]) >= 16 and str(tmp) in made["path"], made)
-check("the same scene and robot make the same file", pass_goal.make_prior_map(SCENE_FILE, profile_of("nxt-shooterbot"), tmp / "maps") == made)
-check("the EV3's is made the same way, from its own profile", pass_goal.make_prior_map(SCENE_FILE, profile_of("ev3-base"), tmp / "maps")["source"] == "floor_plan")
+check("the same scene and robot make the same file", evaluation_goal.make_prior_map(SCENE_FILE, profile_of("nxt-shooterbot"), tmp / "maps") == made)
+check("the EV3's is made the same way, from its own profile", evaluation_goal.make_prior_map(SCENE_FILE, profile_of("ev3-base"), tmp / "maps")["source"] == "floor_plan")
 
 shutil.rmtree(tmp, True)
-print("test_pass_goal FAIL" if failures else "test_pass_goal PASS")
+print("test_evaluation_goal FAIL" if failures else "test_evaluation_goal PASS")
 raise SystemExit(1 if failures else 0)

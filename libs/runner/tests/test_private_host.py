@@ -1,5 +1,5 @@
-"""A pass's private host service (outpost_runner.privatehost, RFC-0045 Amendment 1 decision 2): `outpost-host serve` is started from the arm's checkout on a free port with an
-installation of its own; every URL the pass uses is that one, never the operator's 127.0.0.1:8050; leaving it takes every robot down through the service before the service is
+"""An evaluation's private host service (outpost_runner.privatehost, RFC-0045 Amendment 1 decision 2): `outpost-host serve` is started from the arm's checkout on a free port with an
+installation of its own; every URL the evaluation uses is that one, never the operator's 127.0.0.1:8050; leaving it takes every robot down through the service before the service is
 stopped (the test stack of 2026-12-16 left its robot's programs running), and a robot that does not go down, or a process left, is said and the folder kept. The service is
 stood in for by tests/fake_host_service.py: no simulator. Run: cd libs/runner && uv run python tests/test_private_host.py"""
 
@@ -39,7 +39,7 @@ check("the installation has one entry for each robot and environment, every host
       and {e["host"] for e in inst["environments"]} == {url}, inst["environments"])
 check("it names no 8050: not the operator's host service", OPERATORS not in text and "8060" not in text and "8070" not in text, text)
 check("the registrations are the arm's own folders", {r: v["registration"] for r, v in inst["robots"].items()} == {r: str(REPO / "robots" / r / "registration.json") for r, _ in PAIRS})
-check("its state, index and data are under the pass's folders", inst["state"] == str(tmp / "w" / "state") and inst["data"] == str(tmp / "data") and inst["index"].startswith(inst["state"]))
+check("its state, index and data are under the evaluation's folders", inst["state"] == str(tmp / "w" / "state") and inst["data"] == str(tmp / "data") and inst["index"].startswith(inst["state"]))
 (tmp / "i.json").write_text(text)
 parsed = installation.load(tmp / "i.json")
 check("the installation file is one the library accepts, its entries the private service's", [(e.robot, e.environment, e.host) for e in parsed.environments] == [(r, e, url) for r, e in PAIRS], parsed.environments)
@@ -51,7 +51,7 @@ check("the service is started from the arm's own libs/simhost project", privateh
 os.environ["OUTPOST_HOST_TOKEN"] = "operators-token"
 env = privatehost.program_env()
 del os.environ["OUTPOST_HOST_TOKEN"]
-check("the operator's host token is not handed to a program of the pass", "OUTPOST_HOST_TOKEN" not in env)
+check("the operator's host token is not handed to a program of the evaluation", "OUTPOST_HOST_TOKEN" not in env)
 
 
 def fake(record: Path):
@@ -64,11 +64,11 @@ os.environ["OUTPOST_HOST_TOKEN"] = "operators-token"
 with privatehost.PrivateHost(REPO, PAIRS, tmp / "data", prefix="ph-", argv=fake(record)) as host:
     folder, pid, installed, served = host.tmp, host.proc.pid, host.installation, host.url
     handed = host.env()
-    check("the service answers on a free loopback port that is not 8050, and its URL is the only one the pass uses", host.url.startswith("http://127.0.0.1:") and OPERATORS not in host.url
+    check("the service answers on a free loopback port that is not 8050, and its URL is the only one the evaluation uses", host.url.startswith("http://127.0.0.1:") and OPERATORS not in host.url
           and host.urls() == {host.url}, host.url)
-    check("the installation is written in the pass's own folder, on the tmpfs when the machine has one", installed.parent == folder and installed.is_file()
+    check("the installation is written in the evaluation's own folder, on the tmpfs when the machine has one", installed.parent == folder and installed.is_file()
           and (scratch.scratch_root() is None or folder.parent == scratch.scratch_root()), (installed, scratch.scratch_root()))
-    check("what the pass starts is given OUTPOST_INSTALLATION: that file", handed["OUTPOST_INSTALLATION"] == str(installed) and "OUTPOST_HOST_TOKEN" not in handed)
+    check("what the evaluation starts is given OUTPOST_INSTALLATION: that file", handed["OUTPOST_INSTALLATION"] == str(installed) and "OUTPOST_HOST_TOKEN" not in handed)
     started = record.read_text()
     check("the service was started with that installation and without the operator's token", f"installation={installed}" in started and "token=None" in started, started)
 del os.environ["OUTPOST_HOST_TOKEN"]
@@ -84,7 +84,7 @@ try:
     alive = True
 except OSError:
     alive = False
-check("the service is gone, and the pass's folder removed", not alive and not folder.exists() and host.leaked == [], (alive, folder.exists(), host.leaked))
+check("the service is gone, and the evaluation's folder removed", not alive and not folder.exists() and host.leaked == [], (alive, folder.exists(), host.leaked))
 
 # ---- a robot that does not go down: said, the folder kept ---------------------------------------------------------------------------------------
 privatehost.DOWN_S = 1.0
@@ -103,7 +103,7 @@ needle = str(tmp / "robot-state-folder")
 sleeper = subprocess.Popen(["sh", "-c", "sleep 30; :", needle], start_new_session=True)
 try:
     found = privatehost.processes_with(needle)
-    check("a process holding the pass's folder in its command line is found (the leak check)", [p for p, _ in found] == [sleeper.pid], found)
+    check("a process holding the evaluation's folder in its command line is found (the leak check)", [p for p, _ in found] == [sleeper.pid], found)
     check("... and one outside it is not", privatehost.processes_with(needle + "-other") == [])
 finally:
     os.killpg(sleeper.pid, signal.SIGTERM)
@@ -116,7 +116,7 @@ try:
         refused = None
 except privatehost.HostError as e:
     refused = str(e)
-check("a service whose entries are not this pass's is refused, not used", refused is not None and "not the service this pass started" in refused, refused)
+check("a service whose entries are not this evaluation's is refused, not used", refused is not None and "not the service this evaluation started" in refused, refused)
 
 shutil.rmtree(tmp, True)
 print("test_private_host FAIL" if failures else "test_private_host PASS")

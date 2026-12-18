@@ -1,11 +1,11 @@
-"""A host service of a pass's own, for one arm (RFC-0045 Amendment 1, decision 2): `outpost-host serve` started from the arm's checkout, on a free loopback port, over an
-installation written for the pass (an entry for each robot and environment of the dataset, `host` the private URL, the registrations the arm's own), its working folder
+"""A host service of an evaluation's own, for one arm (RFC-0045 Amendment 1, decision 2): `outpost-host serve` started from the arm's checkout, on a free loopback port, over an
+installation written for the evaluation (an entry for each robot and environment of the dataset, `host` the private URL, the registrations the arm's own), its working folder
 on a tmpfs (runfile.scratch). The operator's service on 127.0.0.1:8050 is never used: the host service runs its own checkout's code (`REPO` in outpost_host.drivers), so an
 arm in another checkout needs a service of its own.
 
     with PrivateHost(arm, [("nxt-shooterbot", "mujoco")], data) as host:
-        host.url, host.installation       # the one URL and the one installation file the pass hands to everything it starts
-        host.env()                        # the environment of a program the pass starts: OUTPOST_INSTALLATION is this installation
+        host.url, host.installation       # the one URL and the one installation file the evaluation hands to everything it starts
+        host.env()                        # the environment of a program the evaluation starts: OUTPOST_INSTALLATION is this installation
     # leaving the block takes every robot down through the service, then stops the service (by the pid captured at its start), then checks nothing of it is left
 
 A robot that does not go down is said, loudly, and its scratch folder is kept: stopping the service under a robot leaves the robot's programs running (OPEN-ITEMS, the
@@ -50,7 +50,7 @@ def pollen_settings() -> dict:
 
 
 def installation_for(arm: Path, pairs: list, url: str, tmp: Path, data: Path, pollen: dict | None = None) -> dict:
-    """The pass's installation: one entry per (robot, environment), every `host` the private `url`, each robot registered from the arm's own folder; the state and the
+    """The evaluation's installation: one entry per (robot, environment), every `host` the private `url`, each robot registered from the arm's own folder; the state and the
     index under `tmp`, the runs under `data`. Nothing of the operator's installation is in it."""
     state = tmp / "state"
     return {"installation": 1, "data": str(data), "index": str(state / "index.sqlite"), "state": str(state),
@@ -69,7 +69,7 @@ def program_env() -> dict:
 
 
 def processes_with(needle: str, ignore: tuple = ()) -> list:
-    """(pid, command line) of every process whose command line holds `needle` (a folder only the pass's programs were given), outside `ignore`: what a stopped stack left."""
+    """(pid, command line) of every process whose command line holds `needle` (a folder only the evaluation's programs were given), outside `ignore`: what a stopped stack left."""
     found = []
     for p in Path("/proc").iterdir():
         if not p.name.isdigit() or int(p.name) in ignore or int(p.name) == os.getpid():
@@ -93,7 +93,7 @@ class PrivateHost:
         self.leaked: list = []
 
     def urls(self) -> set:
-        """Every URL the pass uses to reach a host service: the one."""
+        """Every URL the evaluation uses to reach a host service: the one."""
         return {self.url}
 
     def env(self) -> dict:
@@ -134,7 +134,7 @@ class PrivateHost:
                     rows = json.loads(r.read()).get("environments", [])
                 if sorted((x.get("robot"), x.get("environment")) for x in rows) == sorted(self.pairs):
                     return
-                raise HostError(f"the service at {self.url} lists {[(x.get('robot'), x.get('environment')) for x in rows]}, not this pass's {self.pairs}: it is not the service this pass started")
+                raise HostError(f"the service at {self.url} lists {[(x.get('robot'), x.get('environment')) for x in rows]}, not this evaluation's {self.pairs}: it is not the service this evaluation started")
             except HostError:
                 raise
             except (OSError, ValueError):
@@ -146,7 +146,7 @@ class PrivateHost:
         return f.read_text()[-n:].strip().replace("\n", " | ") if f and f.is_file() else ""
 
     def take_down(self) -> list:
-        """Every robot of the pass down, through the service; the robots still not down (their names), after a forced attempt."""
+        """Every robot of the evaluation down, through the service; the robots still not down (their names), after a forced attempt."""
         svc = HostService(self.url, "")
         left = []
         for robot in sorted({r for r, _ in self.pairs}):

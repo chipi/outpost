@@ -25,9 +25,9 @@ The first plan was written before the core path was built. Read these before any
 | `make control-sync libs-sync nxt-sync duck-sync` | `make sync-mission-control sync-libs sync-gate sync-robots` |
 | `make test-lego-connector test-simhost-nxt test-lego test-control test-unit test-nxt-page test-ev3 test-duck` | see the table below |
 | `nav2/bridge.py` read the duck's `calibration/sim.json` | gone; `robots/duck/sim/probes/floor_fit.py`, `robots/duck/tests/test_cliff.py` and `test_profile.py` read it |
-| a candidate model needs a runner path | the host service takes `profile_version` in `up` for the connector only (`libs/simhost/src/outpost_host/drivers.py`); the referee, the course and `pass run` take none (RFC-0045 Amendment 1) |
+| a candidate model needs a runner path | the host service takes `profile_version` in `up` for the connector only (`libs/simhost/src/outpost_host/drivers.py`); the referee, the course and `evaluation run` take none (RFC-0045 Amendment 1) |
 | the profile store | copied before each deploy (8a70e6a4); this machine's store, `~/.local/state/outpost/profiles`, holds no version file (checked 2026-12-18); the Mac mini's is not checked |
-| ad-hoc before and after runs | `outpost-runner pass run profile-check` and `pass compare`, against the reference passes (below) |
+| ad-hoc before and after runs | `outpost-runner evaluation run profile-check` and `evaluation compare`, against the reference passes (below) |
 
 The Make targets a step names, and what each runs:
 
@@ -41,7 +41,7 @@ The Make targets a step names, and what each runs:
 | `make test-mission-control` | `CONTROL_TESTS` of `apps/mission-control/tests` |
 | `make test-runner-sim` | `libs/runner/tests/test_nxt_navigator_sim.py` and `test_ev3_navigator_sim.py` on MuJoCo |
 | `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco`, `ROBOT=ev3-base ENV=mujoco`, `ROBOT=duck ENV=pollen` | not in CI: the core path over HTTP; the simulator is the operator's |
-| `make test-pass`, `make test-pass-goals` | not in CI: a smoke pass |
+| `make test-evaluation`, `make test-evaluation-goals` | not in CI: a smoke pass |
 
 A new test file joins its Make list (`LIBS_TESTS`, `CONTROL_TESTS` or `ROBOT_TESTS`) in the commit
 that creates it; one that is not listed does not run in `ci-fast`.
@@ -273,7 +273,7 @@ items (below).
 
 ### Step 6b: the flags go
 
-- `--profile-version N` on `outpost-runner referee`, `challenge` and `pass run`
+- `--profile-version N` on `outpost-runner referee`, `challenge` and `evaluation run`
   (`--profile-version R=N` as in RFC-0045 section 4.8): the file is `<store>/<robot>/N.json`
   (`runfile.profilestore.Store.path`), `current` untouched, the evaluator and the navigator reading
   one file. A command that writes a candidate version into the store, `outpost-runner profile
@@ -335,11 +335,11 @@ outside the repo and not backed up, OPEN-ITEMS). The "after" is a pass of the sa
 # the arm: a git worktree at the step's head, synced, the ignored mesh folders copied in
 make sync-libs sync-gate sync-robots
 # the pass, under the simulator lock, as the reference passes were run
-OUTPOST_POLLEN_DIR=/work/pollen outpost-host lock -- outpost-runner pass run profile-check \
+OUTPOST_POLLEN_DIR=/work/pollen outpost-host lock -- outpost-runner evaluation run profile-check \
   --arm ARM --out /work/robotics-lab/passes --data /work/robotics-lab/passes/data \
   --label "RFC-0044 step N after" --only ITEM,ITEM
 # the comparison, against reference pass B and against reference pass A
-outpost-runner pass compare /work/robotics-lab/passes/B_ID /work/robotics-lab/passes/AFTER_ID
+outpost-runner evaluation compare /work/robotics-lab/passes/B_ID /work/robotics-lab/passes/AFTER_ID
 ```
 
 | Step | Items (`--only`) | Against |
@@ -353,8 +353,9 @@ outpost-runner pass compare /work/robotics-lab/passes/B_ID /work/robotics-lab/pa
   cause is found.
 - Read the seeds step 0 names, not only the counts: `duck-ch5` seeds 7 and 10 and `nxt-ch5` seed 2
   differ between A and B; `nxt-ch2` seed 4 fails in both, so it is in the "before"; `nxt-ch4` seeds
-  4 and 5 are thin. A seed that moves among them is the spread, not the step; a seed that moves
-  and is not among them is opened in the Observatory (`pass:<pass id>/<item>/<seed>` is its tag).
+  4 and 5 are thin. A seed that moves among them is the spread, not the step; a seed that moves and
+  is not among them is opened in the Observatory (`evaluation:<evaluation id>/<item>/<seed>` is its
+  tag).
 - A pass is refused above a 1-minute load of 8, and a seed that runs above it is set aside; it
   needs a quiet machine and, for the duck, Pollen's simulator with the operator's duck down. About
   an hour per pass. No GPU, DGX or paid API.

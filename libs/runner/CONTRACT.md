@@ -120,11 +120,11 @@ writes, and the contract test validates both duck navigators' requests and repli
 result's object is open (a minor version adds fields); a field this file does not name is typed only
 where both navigators agree, and never required.
 
-## Datasets and passes (RFC-0045, Amendments 1 and 2)
+## Datasets and evaluations (RFC-0045, Amendments 1 and 2)
 
-The runner's test runs: a **dataset** is a file of challenge and goal items, a **pass** is one arm played
-over one dataset, and `pass compare` sets two passes side by side. None of it is a navigator
-method; it is the runner's own, over the course in `challenge.py`.
+The runner's test runs: a **dataset** is a file of challenge and goal items, an **evaluation** is
+one arm played over one dataset, and `evaluation compare` sets two evaluations side by side. None of
+it is a navigator method; it is the runner's own, over the course in `challenge.py`.
 
 **The dataset file** (`datasets/<name>.json`, read by `outpost_runner.dataset.load`):
 
@@ -134,7 +134,7 @@ method; it is the runner's own, over the course in `challenge.py`.
    "seeds": [1, 2, 3, 4, 5, 6], "band": 1, "thin": [4, 5]}]}
 ```
 
-`band` is required: the difference in the passed count between two passes of the item that still
+`band` is required: the difference in the passed count between two evaluations of the item that still
 counts as the same outcome, stated beforehand. `thin` names seeds that pass by a small margin. A
 file with an unknown key, robot, environment (`real` included) or challenge is refused, all
 problems at once, each naming its item. Refused on the LEGO robots: challenges 22 and 23 (a live
@@ -155,19 +155,19 @@ as `{path, sha256, source: "floor_plan", anchor}`, the shape of a stored map of 
 with `start`, `goal`, `map` or `repeats` and also a `challenge` or `seeds` is refused, as is any
 other `map`, a `start` that is not `[x, y, yaw]` and a `goal` that is not `{x, y, within_s}`.
 
-**`outpost-runner pass run`** starts a host service of its own from the arm's checkout, on a free
-loopback port, over an installation written for the pass (`outpost_runner.privatehost`; the
-operator's service on 127.0.0.1:8050 is never used), and plays each item as
-`outpost-runner challenge N --runs R --seed S --tag pass:<pass id>/<item>` in a child process with
-`OUTPOST_INSTALLATION` set to that installation. The course and the evaluator are this checkout's;
-the arm is the host service, the registrations (navigator, profile, models) and the simulators.
-Leaving the pass takes every robot down through the service, then stops it by the pid captured at
-its start. It refuses (75) when the 1-minute load is at or over the limit, and (2) without the
-simulator lock held.
+**`outpost-runner evaluation run`** starts a host service of its own from the arm's checkout, on a
+ free loopback port, over an installation written for the evaluation (`outpost_runner.privatehost`;
+ the operator's service on 127.0.0.1:8050 is never used), and plays each item as `outpost-runner
+ challenge N --runs R --seed S --tag evaluation:<evaluation id>/<item>` in a child process with
+ `OUTPOST_INSTALLATION` set to that installation. The course and the evaluator are this checkout's;
+ the arm is the host service, the registrations (navigator, profile, models) and the simulators.
+ Leaving the evaluation takes every robot down through the service, then stops it by the pid
+ captured at its start. It refuses (75) when the 1-minute load is at or over the limit, and (2)
+ without the simulator lock held.
 
-**The load, per seed** (`outpost_runner.pass_load`; RFC-0045 Amendment 1 item 4). The limit is
+**The load, per seed** (`outpost_runner.evaluation_load`; RFC-0045 Amendment 1 item 4). The limit is
 checked again before every seed (a goal item's repeat) or, for a course item, before every run of
-consecutive seeds the course plays in one bring-up. At or over the limit, the pass waits for the
+consecutive seeds the course plays in one bring-up. At or over the limit, the evaluation waits for the
 1-minute load to drop under it, up to `--load-wait-s` (default 600), logging the wait; if it does
 not drop the seed is not run and is recorded `no_verdict` with `no_verdict: "load"`. While a seed
 runs the load is read from `/proc/loadavg` every second and its highest value kept as the seed's
@@ -176,39 +176,45 @@ the verdict its run had kept beside it as `verdict_under_load`, for reading, nev
 course item's seeds that share a bring-up share a peak.
 
 **The tag.** `challenge --tag T` gives each run's record `goal_run {id, name: "T/<seed>"}`, the
-field a goal of Mission Control has. A pass's runs are `pass:<pass id>/<item>/<seed>`.
+field a goal of Mission Control has. An evaluation's runs are `evaluation:<evaluation id>/<item>/<seed>`.
 
-**`pass.json`** (`<out>/<pass id>/pass.json`, rewritten after each item; `pass` is 1):
+**`evaluation.json`** (`<data>/evaluations/<evaluation id>/evaluation.json`, rewritten after each
+ item; `evaluation` is 1; the data folder is `--data`, else `$OBSERVATORY_DATA`, else the
+ installation's `data`, and refused when none: the record lies beside the runs it names, and no key
+ or flag says otherwise). Before 2026-12-18 the record was `pass.json` (`pass` is 1, tags
+ `pass:<id>/...`) in a folder the operator named; `evaluation compare` still reads one:
 
 | Key | Holds |
 | --- | --- |
-| `id`, `label`, `state` | the pass id (`YYYYMMDD-HHMMSS[-label]`), `running`, `complete` or `interrupted` |
+| `id`, `label`, `state` | the evaluation id (`YYYYMMDD-HHMMSS[-label]`), `running`, `complete` or `interrupted` |
 | `dataset` | `name`, `rev`, `sha256` of the file, `path` |
-| `selection` | `only` (item ids) and `seeds` (first N), when the pass was cut |
+| `selection` | `only` (item ids) and `seeds` (first N), when the evaluation was cut |
 | `load` | `limit`, the 1-minute load at `start`, and `wait_s` (`--load-wait-s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
 | `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
 | `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]` |
 | `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `load` when set aside for load), `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
 
-**`outpost-runner pass compare A B`** prints Markdown: per robot a table with each item's counts,
-median and largest final error, band and whether the difference in the passed counts is within it,
-and each item's load peak in A and B; then the seeds set aside for load (named, with their peak
-and tag), the seeds whose verdict differs, with the tags, and the thin seeds in both passes. A
-seed set aside for load in either pass cannot be compared: the band is checked over the seeds both
-passes have a verdict for, and the row says which were left out (an item with none left is "cannot
-be compared", outside). Exit 0 when every item is within its band, 1 when one is outside it (or
-the seeds differ), 2 when refused (not a pass, or two datasets).
+**`outpost-runner evaluation compare A B`** (each an evaluation id, found under
+ `<data>/evaluations/`, or a folder or file as a path) prints Markdown: per robot a table with each
+ item's counts, median and largest final error, band and whether the difference in the passed counts
+ is within it, and each item's load peak in A and B; then the seeds set aside for load (named, with
+ their peak and tag), the seeds whose verdict differs, with the tags, and the thin seeds in both
+ evaluations. A seed set aside for load in either evaluation cannot be compared: the band is checked
+ over the seeds both evaluations have a verdict for, and the row says which were left out (an item
+ with none left is "cannot be compared", outside). Exit 0 when every item is within its band, 1 when
+ one is outside it (or the seeds differ), 2 when refused (not an evaluation, or two datasets).
 
-**A goal item is played through the referee**, not a child course (`outpost_runner.pass_goal`).
-The robot is brought up on the private service with its referee, as Mission Control brings it up;
-for each repeat the pass calls `hello`, `runner.place {start_pose}`, `runner.status` until the
-placement is `placed`, `goal.start`, `goal.status` until an end, `runner.status` (the run's
-`no_verdict`) and `runner.truth` (the simulator's pose, which only the referee reads); then the
-robot is taken down. The `goal.start` body is `runfile.goalspec.start_spec`, the builder Mission
-Control's goal runs call, with `goal_run {id, name: "pass:<pass id>/<item>/<n>"}`, no site seed
-and no guardrails (a pass has no robot file or site). A row of `runs[]` has `seed` (the repeat),
-`tag`, `run` (the referee's run key), `state` (the end), `reason`, `final_error_m` (the truth's
-distance to the goal), `reached_m` (the profile's `evaluator.reached_m`), and a `verdict`:
+**A goal item is played through the referee**, not a child course
+ (`outpost_runner.evaluation_goal`). The robot is brought up on the private service with its
+ referee, as Mission Control brings it up; for each repeat the evaluation calls `hello`,
+ `runner.place {start_pose}`, `runner.status` until the placement is `placed`, `goal.start`,
+ `goal.status` until an end, `runner.status` (the run's `no_verdict`) and `runner.truth` (the
+ simulator's pose, which only the referee reads); then the robot is taken down. The `goal.start`
+ body is `runfile.goalspec.start_spec`, the builder Mission Control's goal runs call, with `goal_run
+ {id, name: "evaluation:<evaluation id>/<item>/<n>"}`, no site seed and no guardrails (an evaluation
+ has no robot file or site). A row of `runs[]` has `seed` (the repeat), `tag`, `run` (the referee's
+ run key), `state` (the end), `reason`, `final_error_m` (the truth's distance to the goal),
+ `reached_m` (the profile's `evaluator.reached_m`), and a `verdict`:
 
 | Verdict | When |
 | --- | --- |
@@ -219,9 +225,9 @@ distance to the goal), `reached_m` (the profile's `evaluator.reached_m`), and a 
 | `missing` | the robot did not come up, or the repeat did not run |
 
 A goal item's record in `items[]` adds `kind: "goal"`, `start`, `goal` and `map`, and its `counts`
-adds `refused`. `pass compare` shows the refused counts of both passes and, under the robot's
-table, what the goal is; a repeat that was refused in one pass and reached in the other is in the
-list of seeds that differ, with both tags.
+adds `refused`. `evaluation compare` shows the refused counts of both evaluations and, under the
+robot's table, what the goal is; a repeat that was refused in one evaluation and reached in the
+other is in the list of seeds that differ, with both tags.
 
 Not built yet: `--profile-version`, MCP, `--json`, `--resume`, a tag column in the Observatory.
 

@@ -47,6 +47,11 @@ def default_data() -> Path | None:
     return inst.data if inst is not None else None
 
 
+def evaluations_folder(data: Path) -> Path:
+    """Where the records of the runner's evaluations are kept: under the data folder, beside the runs they name (RFC-0045, the operator 2026-12-18)."""
+    return Path(data) / "evaluations"
+
+
 def _file_of(d: Path) -> Path:
     return d / mcapio.FINAL if (d / mcapio.FINAL).exists() else d / mcapio.LIVE
 

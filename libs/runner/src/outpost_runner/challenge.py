@@ -3,7 +3,7 @@
     uv run outpost-runner challenge 1 --runs 10                       # into $OBSERVATORY_DATA (the lab data folder)
     uv run outpost-runner challenge 8 --runs 3 --seed 5 --data /work/robotics-lab/data
     uv run outpost-runner challenge 22 --runs 3 --data /work/robotics-lab/data
-    uv run outpost-runner challenge 1 --runs 2 --tag pass:p1/duck-ch1        # each run carries goal_run.name pass:p1/duck-ch1/<seed> (RFC-0045)
+    uv run outpost-runner challenge 1 --runs 2 --tag evaluation:p1/duck-ch1        # each run carries goal_run.name evaluation:p1/duck-ch1/<seed> (RFC-0045)
 
 Each run: the seed's scene written (Observatory's scene in the data folder) and sent by content to the host service, which writes the simulator's
 world file and restarts the simulator on it (~40 s: `place {robot, scene}`; the first run brings the robot up with `up {robot, environment, scene,
@@ -77,7 +77,7 @@ def run_fields(tag: str | None, seed: int) -> dict:
 
 
 def add_tag_arg(ap) -> None:
-    ap.add_argument("--tag", help="a pass's tag (RFC-0045 section 4.5, `pass:<pass id>/<item>`): each run's record carries goal_run.name TAG/<seed>, so the runs of a pass are found together")
+    ap.add_argument("--tag", help="an evaluation's tag (RFC-0045 section 4.5, `evaluation:<evaluation id>/<item>`): each run's record carries goal_run.name TAG/<seed>, so the runs of an evaluation are found together")
 
 def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out: Path, payload: list | None = None,
         start: tuple | None = None, goal: tuple | None = None, depth_impairment: int | None = None,

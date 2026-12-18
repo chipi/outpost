@@ -192,7 +192,7 @@ goal), in its own frame with the duck at the origin facing +x. The same number a
 the same scene, so a result can be repeated and two navigators can be compared on identical
 ground. Numbers are never reused or changed: datasets and runs name them.
 
-**When you use it.** To ask "does this navigator get through narrow doors?" with a pass rate
+**When you use it.** To ask "does this navigator get through narrow doors?" with an evaluation rate
 rather than one anecdote. Run a challenge N times with `--runs`; run `i` uses seed `--seed + i`.
 
 Challenges are in `libs/runner/src/outpost_runner/challenges.py`. "Right" is what the duck must do:
@@ -255,7 +255,7 @@ wrote 30 rows to rules.jsonl
 BATCH-SCORES PASS
 ```
 
-(From the earlier R5 rules-controller batch on disk.) A pass rate over fewer than about ten scenarios
+(From the earlier R5 rules-controller batch on disk.) An evaluation rate over fewer than about ten scenarios
 is a rate, not a comparison; the skill's "Never" list is the rule for what you may claim.
 
 ## 4. Scenario sets
@@ -302,13 +302,13 @@ The datasets, the run ledger and the comparisons live in a private evaluation re
 this page does not link. What you can do without it is export a scenario set of your own and score a
 batch as in section 3.
 
-## Test runs: datasets and passes
+## Test runs: datasets and evaluations
 
 **Purpose.** A change to a robot's values or code is compared by playing the same fixed runs
 before and after. A dataset (`datasets/<name>.json`, reviewed like code) lists challenge items:
-a robot, an environment, a challenge and its seeds, with a band stated beforehand. A pass plays
+a robot, an environment, a challenge and its seeds, with a band stated beforehand. An evaluation plays
 one checkout (the arm) over a dataset on a host service of its own, so the operator's service is
-never used; two passes are compared.
+never used; two evaluations are compared.
 
 **When you use it.** Before and after a change that can move a robot's behaviour (RFC-0044's
 values, a model retune). Make the arm's sync targets first (`make sync-libs sync-gate`, and
@@ -316,17 +316,19 @@ values, a model retune). Make the arm's sync targets first (`make sync-libs sync
 
 | Command | What it does |
 | --- | --- |
-| `outpost-host lock -- outpost-runner pass run profile-check --arm PATH --out DIR` | plays every item on a private host service started from `PATH`; writes `DIR/<pass id>/pass.json` |
-| `... pass run NAME --arm PATH --out DIR --only nxt-ch1 --seeds 2` | only these items, the first two seeds of each |
-| `... pass run NAME --arm PATH --out DIR --load-max 6` | refuses to start when the 1-minute load is at or over 6 (default 8, or `$LOAD_MAX`) |
-| `outpost-runner pass compare A B` | a Markdown table per robot, the seeds that differ, the thin seeds; exit 0 within every band, 1 outside one, 2 refused |
-| `make test-pass ROBOT=nxt-shooterbot` | a smoke pass of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator |
-| `make test-pass-goals` | one repeat of the NXT's and one of the EV3's door-gap goal item (a goal given to the robot's referee, tagged, judged by the simulator's truth), each compared with itself; MuJoCo only |
+| `outpost-host lock -- outpost-runner evaluation run profile-check --arm PATH` | plays every item on a private host service started from `PATH`; writes `<data>/evaluations/<evaluation id>/evaluation.json` |
+| `... evaluation run NAME --arm PATH --only nxt-ch1 --seeds 2` | only these items, the first two seeds of each |
+| `... evaluation run NAME --arm PATH --load-max 6` | refuses to start when the 1-minute load is at or over 6 (default 8, or `$LOAD_MAX`) |
+| `outpost-runner evaluation compare A B` | A and B are evaluation ids (under `<data>/evaluations/`), folders or files; a Markdown table per robot, the seeds that differ, the thin seeds; exit 0 within every band, 1 outside one, 2 refused |
+| `make test-evaluation ROBOT=nxt-shooterbot` | a smoke evaluation of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator |
+| `make test-evaluation-goals` | one repeat of the NXT's and one of the EV3's door-gap goal item (a goal given to the robot's referee, tagged, judged by the simulator's truth), each compared with itself; MuJoCo only |
 
-`--data` names the data folder the runs go to (default `$OBSERVATORY_DATA`): every run is an
-Observatory run whose goal is named `pass:<pass id>/<item>/<seed>`. A pass records; it does not
-judge. It is refused above the load limit, without the simulator lock, and for an arm that is
-not a checkout of the dataset's robots. Whatever the comparison shows is opened run by run in the
+`--data` names the data folder (default `$OBSERVATORY_DATA`, else the installation's `data`; refused
+when neither): the evaluation's record is `<data>/evaluations/<evaluation id>/`, beside the runs it
+names, and there is no flag or installation key for another place. Every run is an Observatory run
+whose goal is named `evaluation:<evaluation id>/<item>/<seed>`. An evaluation records; it does not
+judge. It is refused above the load limit, without the simulator lock, and for an arm that is not a
+checkout of the dataset's robots. Whatever the comparison shows is opened run by run in the
 Observatory; the shapes are in `libs/runner/CONTRACT.md`.
 
 ## 5. Training

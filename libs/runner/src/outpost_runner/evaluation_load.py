@@ -1,7 +1,7 @@
-"""The load guard of a pass (RFC-0045 Amendment 1 item 4): a seed is judged only if the machine was quiet before it and stayed quiet during it.
+"""The load guard of an evaluation (RFC-0045 Amendment 1 item 4): a seed is judged only if the machine was quiet before it and stayed quiet during it.
 
 `LoadGuard.wait` holds a seed back until the 1-minute load is under the limit (up to `wait_s`); `LoadGuard.watch` samples the load every `interval` s while a seed runs and keeps the peak.
-A seed that could not start, or whose peak was at or over the limit, is `no_verdict` with the reason `load`: not a pass, not a fail, never counted. What its run would have said under
+A seed that could not start, or whose peak was at or over the limit, is `no_verdict` with the reason `load`: not an evaluation, not a fail, never counted. What its run would have said under
 that load is kept beside it as `verdict_under_load`, for reading."""
 
 from __future__ import annotations

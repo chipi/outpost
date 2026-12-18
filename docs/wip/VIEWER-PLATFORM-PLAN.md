@@ -77,7 +77,7 @@ two reference passes are phase E's "before", so 3 and 4 come after them:
 **The first interface:** the reader's start contract, written in
 [`libs/sensor/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/sensor/CONTRACT.md),
 "Started by a host service", before step 3 is built. Each session runs the other's gates that its
-change touches (the robotics lab runs `test-pass` on steps 1 and 2).
+change touches (the robotics lab runs `test-evaluation` on steps 1 and 2).
 
 **Stale since this plan was written** (the robotics lab, 2026-12-17): section 2's name table (now
 `outpost-runner referee`, `outpost-gate`, `outpost-connect`; the `sim-*` targets are

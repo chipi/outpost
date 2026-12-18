@@ -5,7 +5,7 @@
 
 A challenge item is one robot in one environment on one of the challenge course's challenges over a list of seeds. A goal item is one robot in MuJoCo given one goal from a start
 pose, on a map (`prior`: a floor plan made from the scene for this robot, or `scene`: the runner's own scene mode), `repeats` times; its seeds are 1 to `repeats`. `band` is the
-difference in the passed count between two passes of the item that still counts as the same outcome (Amendment 1, decision 4), stated in the file beforehand; `thin` names seeds that
+difference in the passed count between two evaluations of the item that still counts as the same outcome (Amendment 1, decision 4), stated in the file beforehand; `thin` names seeds that
 pass by a small margin. The duck's goal item is refused `cannot_place` as the host service refuses it. Every problem of a file is said in one Refusal, each naming its item."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[4]
 # the simulators a robot is brought up in on the core path (ADR-0039, ADR-0040): the host service's `environments` entries are written from this and the registration
 ENVIRONMENTS = {"pollen": ("duck",), "mujoco": ("nxt-shooterbot", "ev3-base")}
 
-# the LEGO robots on the challenge course (OPEN-ITEMS W6 and W7, CORE-PATH-PLAN "W7 as built"): what the course refuses and what fails for a stated reason, so a pass
+# the LEGO robots on the challenge course (OPEN-ITEMS W6 and W7, CORE-PATH-PLAN "W7 as built"): what the course refuses and what fails for a stated reason, so an evaluation
 # does not list rows that say nothing about a change
 LEGO_CANNOT = {"22": "it explores and needs a live map, which the LEGO navigator does not have (the course refuses it)",
                "23": "it explores and needs a live map, which the LEGO navigator does not have (the course refuses it)",
@@ -125,7 +125,7 @@ def _item(raw, n: int, repo: Path, seen: set, bad: list) -> Item | None:
         bad.append(f"{name}: unknown robot {robot!r}: it has no robots/<robot>/registration.json (registered here: "
                    f"{sorted(p.parent.name for p in (repo / 'robots').glob('*/registration.json'))})")
     if env == "real":
-        bad.append(f"{name}: environment 'real' is refused: a pass never moves a real robot (the operator's go, AGENTS.md rule 6)")
+        bad.append(f"{name}: environment 'real' is refused: an evaluation never moves a real robot (the operator's go, AGENTS.md rule 6)")
     elif env not in ENVIRONMENTS:
         bad.append(f"{name}: unknown environment {env!r} (known: {sorted(ENVIRONMENTS)})")
     elif robot in {r for rs in ENVIRONMENTS.values() for r in rs} and robot not in ENVIRONMENTS[env]:

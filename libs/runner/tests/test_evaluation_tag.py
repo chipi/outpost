@@ -1,7 +1,7 @@
 """The tag hook on the challenge course (RFC-0045 section 4.5, Amendment 1): `outpost-runner challenge --tag T` makes each run's record carry `goal_run {id, name: T/<seed>}`,
 the field Mission Control's goals carry and the Observatory shows as the run's goal. `one()` hands it to the runner's Remote as the run's own fields, and a run with no tag has
 none. No simulator, no navigator: `one()` is run up to the point it starts the payload.
-Run: cd libs/runner && uv run python tests/test_pass_tag.py"""
+Run: cd libs/runner && uv run python tests/test_evaluation_tag.py"""
 
 import argparse
 import atexit
@@ -24,7 +24,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-tmp = Path(tempfile.mkdtemp(prefix="pass-tag-"))
+tmp = Path(tempfile.mkdtemp(prefix="evaluation-tag-"))
 atexit.register(shutil.rmtree, tmp, True)
 
 
@@ -74,10 +74,10 @@ def play(**kw):
     return seen
 
 
-a = challenge.run_fields("pass:p1/duck-ch1", 3)
-b = challenge.run_fields("pass:p1/duck-ch1", 3)
+a = challenge.run_fields("evaluation:p1/duck-ch1", 3)
+b = challenge.run_fields("evaluation:p1/duck-ch1", 3)
 g = a["goal_run"]
-check("run_fields: the name is the tag, a slash and the seed", g["name"] == "pass:p1/duck-ch1/3", g)
+check("run_fields: the name is the tag, a slash and the seed", g["name"] == "evaluation:p1/duck-ch1/3", g)
 check("run_fields: the id is a whole number, different at every call (the record needs one unique on the machine)", isinstance(g["id"], int) and g["id"] != b["goal_run"]["id"], (g, b))
 check("run_fields: a run with no tag has no goal_run", challenge.run_fields(None, 3) == {})
 RECORD = {"format": 2, "key": "rover/apartment/run-1", "uuid": "u", "scene": "apartment", "kind": "challenge", "started_at_source": "wall", "robot": {"name": "rover"},
@@ -85,14 +85,14 @@ RECORD = {"format": 2, "key": "rover/apartment/run-1", "uuid": "u", "scene": "ap
 check("the record accepts it: validate's run check says nothing against a record with this goal_run", validate._run({**RECORD, "goal_run": g}) is None, validate._run({**RECORD, "goal_run": g}))
 check("... and refuses a goal_run with no integer id (so the check above is the one that matters)", "goal_run" in str(validate._run({**RECORD, "goal_run": {"id": "x", "name": "n"}})))
 
-tagged = play(tag="pass:p1/duck-ch1")
-check("one() with a tag hands Remote run= with the goal_run, named by the seed", (tagged.get("run") or {}).get("goal_run", {}).get("name") == "pass:p1/duck-ch1/3", tagged.get("run"))
+tagged = play(tag="evaluation:p1/duck-ch1")
+check("one() with a tag hands Remote run= with the goal_run, named by the seed", (tagged.get("run") or {}).get("goal_run", {}).get("name") == "evaluation:p1/duck-ch1/3", tagged.get("run"))
 untagged = play()
 check("one() with no tag gives Remote no goal_run", "goal_run" not in (untagged.get("run") or {}), untagged.get("run"))
 
 ap = argparse.ArgumentParser()
 challenge.add_tag_arg(ap)
-check("challenge --tag TEXT is an option of the course; default none", ap.parse_args(["--tag", "pass:x/y"]).tag == "pass:x/y" and ap.parse_args([]).tag is None)
+check("challenge --tag TEXT is an option of the course; default none", ap.parse_args(["--tag", "evaluation:x/y"]).tag == "evaluation:x/y" and ap.parse_args([]).tag is None)
 
 # ---- the command's own wiring: `main()` hands each run its tag (found by the first live pass: the record had no goal_run while one() alone passed this test) ----------------------------
 def command(*argv):
@@ -123,9 +123,9 @@ def command(*argv):
     return calls
 
 
-calls = command("1", "--runs", "2", "--seed", "3", "--tag", "pass:p/x")
-check("the command hands every run its tag: one() is called with tag= for seeds 3 and 4", [(c["seed"], c.get("tag")) for c in calls] == [(3, "pass:p/x"), (4, "pass:p/x")], calls)
+calls = command("1", "--runs", "2", "--seed", "3", "--tag", "evaluation:p/x")
+check("the command hands every run its tag: one() is called with tag= for seeds 3 and 4", [(c["seed"], c.get("tag")) for c in calls] == [(3, "evaluation:p/x"), (4, "evaluation:p/x")], calls)
 check("a command with no --tag hands none", [c.get("tag") for c in command("1", "--runs", "1")] == [None])
 
-print("test_pass_tag FAIL" if failures else "test_pass_tag PASS")
+print("test_evaluation_tag FAIL" if failures else "test_evaluation_tag PASS")
 raise SystemExit(1 if failures else 0)

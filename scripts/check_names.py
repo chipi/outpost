@@ -10,7 +10,9 @@ No new name of the old kind enters the tree. A failure is, in a source, Makefile
   `[project] name`, an entry-point group;
 - a robot's name or `lab` in a command (a `[project.scripts]` key), a Make target or a Make variable (`sim-duck`, `NXT_PORT`, `lab-go`),
   or a robot-named package outside `robots/` (a robot's own package lives in its folder);
-- the image tag `nxt-lab-*`.
+- the image tag `nxt-lab-*`;
+- a retired name of the runner's test runs (the operator, 2026-12-18: a "pass" is an "evaluation"): `outpost-runner pass`, `pass_run` and the other `pass_*` modules, `test-pass`,
+  `sim_pass`, the record `pass.json` and the tag `pass:<id>`. `evaluation compare` still reads the old record, which is the one use ALLOW holds.
 
 Not read: `docs/history`, `docs/wip` (dated working notes), dated ADR and RFC text, `site/`, anything that is not text source
 (recorded runs, JSON, MCAP). Not seen: a name built from pieces, a metric called `robotics_lab.*`, a package named in a string.
@@ -28,6 +30,7 @@ from pathlib import Path
 ENV = re.compile(r"\b(?:ROBOTICS_LAB|NXT_LAB|MINIVIEW)_[A-Z0-9_]+")
 TAG = re.compile(r"\bnxt-lab[a-z0-9-]*")
 LAB = re.compile(r"(?<![A-Za-z])lab(?:runner)?(?![A-Za-z])")
+RETIRED = re.compile(r"outpost-runner pass\b|\bpass_(?:run|compare|goal|load|id)\b|\b(?:test|sim)[-_]pass\b|\bpass\.json\b|\bpass:(?=[<{])")
 ROBOTS = {"duck", "microduck", "nxt", "ev3", "spike3r", "track3r", "shooterbot"}
 TARGET = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)[ \t]*:(?!=)")
 VARIABLE = re.compile(r"^([A-Z][A-Z0-9_]*)[ \t]*[:?+]?=")
@@ -39,6 +42,10 @@ NAMES = {"Makefile", "Dockerfile", "compose.yml"}
 
 # (kind, name, path or None for anywhere, why)
 ALLOW = (
+    ("retired", "pass.json", "libs/runner/src/outpost_runner/evaluation_compare.py", "the reader of a record written before the rename"),
+    ("retired", "pass.json", "libs/runner/tests/test_evaluation_compare.py", "the test that an old record is still read"),
+    ("retired", "pass.json", "libs/runner/CONTRACT.md", "the note that says what the record was called"),
+    ("retired", "pass:", "libs/runner/CONTRACT.md", "the note that says what the tag was"),
     ("env", "ROBOTICS_LAB_HOST", "libs/simhost/README.md", "the retirement note for the host file (W3), not a use"),
     ("env", "MINIVIEW_DATA", "apps/observatory/tests/test_env.py", "the test that the retired variable is not read (ADR-0041 decision 12)"),
     ("env", "MINIVIEW_ROBOTS", "apps/observatory/tests/test_env.py", "the test that the retired variable is not read (ADR-0041 decision 12)"),
@@ -78,6 +85,8 @@ def findings(rel: str, text: str) -> list:
             out.append((n, "env", m.group(0), "an old environment variable prefix (ADR-0041 decision 6: OUTPOST_*)"))
         for m in TAG.finditer(line):
             out.append((n, "tag", m.group(0), "an image tag with lab in it"))
+        for m in RETIRED.finditer(line):
+            out.append((n, "retired", m.group(0), "a retired name of the runner's test runs: an evaluation (`outpost-runner evaluation`, evaluation.json, evaluation:<id>)"))
     if p.suffix == ".py":
         if bad_name(p.stem, False):
             out.append((1, "package", p.stem, "a module named with lab"))

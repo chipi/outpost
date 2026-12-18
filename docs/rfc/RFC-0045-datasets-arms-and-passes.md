@@ -160,7 +160,7 @@ EV3-NOPATH.md).
 
 ### 4.3 Running a pass
 
-`outpost-runner pass run <dataset> --label <words>`.
+`outpost-runner evaluation run <dataset> --label <words>`.
 
 - **The robots are brought up through the host service.** For each item's robot and environment,
   the pass asks the host service for `up {robot, environment, scene, profile_version}` and waits
@@ -211,7 +211,7 @@ EV3-NOPATH.md).
 - **Simulator-health rows** (real-time factor too low, no verdict) are kept apart and listed. For
   goal items they come from the `rtf_low` anomaly in `goal.status` (`navapi.py:22-25`); for
   challenge items, from the course's clock check (`challenge.py:181-184`).
-  `outpost-runner pass run --resume <pass id>` replays only the items with no verdict.
+  `outpost-runner evaluation run --resume <evaluation id>` replays only the items with no verdict.
 - **A host service that refuses** (it does not offer the environment, or its lock is held) refuses
   the pass with the reason, before any run starts.
 
@@ -231,25 +231,32 @@ No change to the run format or the index for now.
 
 - Goal items carry the tag in the `goal_run.name` the pass sends with `goal.start`.
 - Challenge items carry it in the challenge course's run fields.
-- The tag is `pass:<pass id>/<item id>/<seed or repeat>`.
+- The tag is `evaluation:<evaluation id>/<item id>/<seed or repeat>`.
 - The pass record lists every run key.
 
 The Observatory's pass column, filter and pass page come later (section 6).
 
 ### 4.6 The pass record
 
-The pass record is `<data>/passes/<pass id>/`, holding:
+**Renamed (the operator, 2026-12-18):** a pass is an **evaluation**: `outpost-runner evaluation
+ run|compare`, `evaluation.json`, the tag `evaluation:<evaluation id>/<item>/<seed>`, `make
+ test-evaluation`; the record lives under the installation's `data`, at
+ `<data>/evaluations/<evaluation id>/`, with no key of its own and no `--out`. Records written
+ before it (`pass.json`, tags `pass:`) are read by `evaluation compare` as they are. The text below
+ keeps the old words.
 
-- `pass.json`: the dataset, rev, label, arm, start and end, and each item's run keys, verdicts and
-  measures;
+The pass record is `<data>/evaluations/<evaluation id>/`, holding:
+
+- `evaluation.json`: the dataset, rev, label, arm, start and end, and each item's run keys, verdicts
+  and measures;
 - `arm.json` (4.2);
 - `scenes/` (4.4).
 
-The pass id is a timestamp followed by the commit's first 8 characters.
+The evaluation id is a timestamp followed by the commit's first 8 characters.
 
 ### 4.7 Comparing by hand
 
-`outpost-runner pass compare <pass A> <pass B>` writes one Markdown table per robot. It shows:
+`outpost-runner evaluation compare <pass A> <pass B>` writes one Markdown table per robot. It shows:
 
 - per item, each pass's outcomes and measures side by side;
 - the rates per item and per robot;
@@ -274,19 +281,19 @@ reason, 2 usage, 3 the host service's lock is held.
 | `datasets` | lists the datasets with rev and item counts |
 | `check <dataset>` | validates a dataset (4.1) without running it |
 | `run <dataset> --label L [--profile-version R=N ...]` | runs a pass (4.3) |
-| `run --resume <pass id>` | replays items with no verdict |
-| `status [<pass id>]` | a running pass's progress, or the last pass |
+| `run --resume <evaluation id>` | replays items with no verdict |
+| `status [<evaluation id>]` | a running pass's progress, or the last pass |
 | `passes [--dataset D]` | lists passes with label, arm commit and verdict counts |
-| `show <pass id>` | a pass record |
+| `show <evaluation id>` | a pass record |
 | `compare <pass A> <pass B>` | the comparison (4.7) |
 
 It is documented in `docs/guides/command-line.md`, in a section "Test runs: datasets and passes",
 with the `profile-check` dataset as the worked example. The JSON shapes are in
-`libs/runner/PASSES.md`.
+`libs/runner/EVALUATIONS.md`.
 
 ### 4.9 MCP
 
-`outpost-runner pass mcp` serves the same subcommands as MCP tools over stdio, as Mission Control
+`outpost-runner evaluation mcp` serves the same subcommands as MCP tools over stdio, as Mission Control
 and the Observatory do: `list_datasets`, `check_dataset`, `start_pass`, `pass_status`,
 `list_passes`, `show_pass`, `compare_passes`.
 
@@ -316,9 +323,9 @@ All of these are built after phase C (the core path) and phase B2 (the commands)
 | --- | --- | --- |
 | 1 | The dataset format, its loader and validator (`outpost_runner`, which knows the challenges); `datasets/profile-check.json` | Unit tests: a valid file loads. Refused: an unknown key, robot, environment, challenge or scene; `real`; an environment the robot does not support; a start or goal outside its scene; a duck goal off its dock |
 | 2 | The referee's and the challenge course's `--profile-version N`, passed through the host service's `up` (needs ADR-0040 amendment 1, built in phase C3) | A test: a run given version N records N's checksum as both profiles; the store's `current` is unchanged after it; a missing version is refused |
-| 3 | `pass run`, `status`, `show`, `passes`, `compare`; the arm, the pass record, the frozen scenes, the tags | A two-item dataset (one duck seed, one NXT goal) end to end through the host service and the referee, with Mission Control not running. Both runs are tagged and the record is complete, and a pass compared with itself shows no difference. Refused: a dirty tree, a held lock, `real`. `--resume` replays only the missing item |
+| 3 | `evaluation run`, `status`, `show`, `passes`, `compare`; the arm, the pass record, the frozen scenes, the tags | A two-item dataset (one duck seed, one NXT goal) end to end through the host service and the referee, with Mission Control not running. Both runs are tagged and the record is complete, and a pass compared with itself shows no difference. Refused: a dirty tree, a held lock, `real`. `--resume` replays only the missing item |
 | 4 | The reference pass: `profile-check` on main, labelled as RFC-0044's reference | Every item recorded or listed as a simulator-health row; the scenes check passes against itself |
-| 5 | `--json` on every subcommand, the guide section and `PASSES.md`; `pass mcp` | Each subcommand's JSON checked against `PASSES.md`'s shapes; the MCP tools tested in-process as the Observatory's are; `start_pass` refuses a held lock; `make docs-validate` |
+| 5 | `--json` on every subcommand, the guide section and `EVALUATIONS.md`; `evaluation mcp` | Each subcommand's JSON checked against `EVALUATIONS.md`'s shapes; the MCP tools tested in-process as the Observatory's are; `start_pass` refuses a held lock; `make docs-validate` |
 
 Steps 4 and 5 are independent: the reference pass can run before the interface is documented. Each
 step passes `make ci-fast` and `make check-boundaries`. The pass calls the host service and the
@@ -394,8 +401,8 @@ the amendment is the plan for this build.
   (`remote.py`).
 
 **Missing** (the minimum phase D builds these): the dataset file and its loader; a tag hook on
-the course (`one()` passed no `run=` to `Remote`, so no run carried a `goal_run`); `pass run`;
-`pass compare`.
+the course (`one()` passed no `run=` to `Remote`, so no run carried a `goal_run`); `evaluation run`;
+`evaluation compare`.
 
 **Found while reassessing:** the host service runs its own checkout's code (`REPO` in
 `libs/simhost/src/outpost_host/drivers.py` is taken from the module's own path), so an arm in a
@@ -405,11 +412,11 @@ worktree needs its own host service. Decision 2 follows from that.
 
 1. The first dataset's LEGO items are challenge items (challenges 1 and 4, then 2, 3 and 5)
    through the existing course. Door-gap goal items come second.
-2. A pass runs on a private host service per arm, started by `pass run` from the arm's checkout
+2. A pass runs on a private host service per arm, started by `evaluation run` from the arm's checkout
    on a free port, with its own installation file and scratch folder. The operator's service on
-   127.0.0.1:8050 is never used, and `pass run` takes the arm's robots down before it stops the
+   127.0.0.1:8050 is never used, and `evaluation run` takes the arm's robots down before it stops the
    service.
-3. "Shown together" is, for now, `pass.json` listing its runs, each with its tag. An additive
+3. "Shown together" is, for now, `evaluation.json` listing its runs, each with its tag. An additive
    Observatory tag column and a `?tag=` filter come after the first reference pass.
 4. "The same outcomes twice" means within a band stated beforehand for each item (the difference
    in the passed count of its seeds), not exact equality. Seeds with a thin margin are named in
@@ -418,16 +425,16 @@ worktree needs its own host service. Decision 2 follows from that.
 
 **What the minimum builds, in order:** the dataset file, loader and validator, with
 `datasets/profile-check.json` (1); the tag hook (2); the private host service (3);
-`outpost-runner pass run` (4); `outpost-runner pass compare` (5).
+`outpost-runner evaluation run` (4); `outpost-runner evaluation compare` (5).
 
 **What stays with the course:** a pass runs each challenge item as `outpost-runner challenge` in
 a child process of the runner that runs the pass, with `OUTPOST_INSTALLATION` set to the private
 installation. The course and the evaluator are therefore the same code on both arms; the arm is
 the host service, the registrations (the navigator's command, the profile, the models) and the
-simulators it names. `pass.json` records both checkouts.
+simulators it names. `evaluation.json` records both checkouts.
 
-**Deferred, not built:** `--profile-version` through the referee and the course; `pass mcp`;
-`--json` and `PASSES.md`; `--resume`; an Observatory pass page; frozen-scene copies; `pass check`,
+**Deferred, not built:** `--profile-version` through the referee and the course; `evaluation mcp`;
+`--json` and `EVALUATIONS.md`; `--resume`; an Observatory pass page; frozen-scene copies; `pass check`,
 `status` and `list`; goal items (the LEGO door-gap items, step 3 of section 5); and the two
 reference passes (a quiet machine is needed for them).
 
@@ -435,36 +442,36 @@ reference passes (a quiet machine is needed for them).
 `datasets/profile-check.json` (the duck's challenges 1 to 5 over seeds 1 to 10; the NXT and the
 EV3 on challenges 1 and 4 over seeds 1 to 6; the bands are provisional, stated before the first
 reference pass); `challenge --tag`; `outpost_runner.privatehost` (with the scratch folder logic
-moved from the Mission Control tests to `runfile.scratch`); `pass run`; `pass compare`;
-`make test-pass`. The shapes are in `libs/runner/CONTRACT.md` and the commands in
+moved from the Mission Control tests to `runfile.scratch`); `evaluation run`; `evaluation compare`;
+`make test-evaluation`. The shapes are in `libs/runner/CONTRACT.md` and the commands in
 `docs/guides/command-line.md`. Differences from the plan above:
 
-- `pass run` must run under `outpost-host lock`, and refuses above a 1-minute load of 8
+- `evaluation run` must run under `outpost-host lock`, and refuses above a 1-minute load of 8
   (`$LOAD_MAX`, `--load-max`).
 - The first live pass found that `challenge --tag` was not handed to each run (a test of `one()`
   alone did not see it); `main()` is now tested too.
 - Not run: the duck's items on Pollen's simulator (the operator's duck was up; nothing of Pollen
-  was started), so `pass run` for a duck item, `outpost-host check` as the pass records it, and
-  `make test-pass ROBOT=duck` are tested only on fixtures. The EV3 was not run either.
+  was started), so `evaluation run` for a duck item, `outpost-host check` as the pass records it, and
+  `make test-evaluation ROBOT=duck` are tested only on fixtures. The EV3 was not run either.
 - What remained of phase D's minimum: the LEGO door-gap goal items (Amendment 2), and the two
   reference passes on a quiet machine (done 2026-12-18, below).
 
 **Reference passes, as built (2026-12-18, `6309ac75`):** decision 4's load rule was first a check
 at the start of a pass. The 2026-12-17 attempt showed that was not enough: its pass B passed that
-check and then ran at a load up to 27. `pass run` now checks the load per seed
-(`libs/runner/src/outpost_runner/pass_load.py`):
+check and then ran at a load up to 27. `evaluation run` now checks the load per seed
+(`libs/runner/src/outpost_runner/evaluation_load.py`):
 
 - Before each seed it waits up to `--load-wait-s` (600) for the 1-minute load to fall under the
   limit, else the seed is `no_verdict` with reason `load`.
 - It samples `/proc/loadavg` every second while the seed runs and records `load_peak` per seed and
   per item. A seed whose peak reached the limit (8) is `no_verdict` `load`; the verdict it had is
   kept as `verdict_under_load`, for reading.
-- `pass compare` shows each item's load peak, names the seeds set aside, and checks the band over
+- `evaluation compare` shows each item's load peak, names the seeds set aside, and checks the band over
   the seeds both passes have a verdict for.
 - The grouping is coarse: a course item's seeds share one bring-up, so one peak sets aside the
   whole item (a goal item's repeats are each their own seed). A's `duck-ch1` was set aside this
   way, all ten seeds, and rerun alone.
-- `pass compare` exits 0 when the seeds it could compare are within band, even with seeds set
+- `evaluation compare` exits 0 when the seeds it could compare are within band, even with seeds set
   aside; the set-aside section has to be read.
 
 The reference passes are done: two passes and the `duck-ch1` rerun, all 17 items within band. The
@@ -484,17 +491,17 @@ map: the NXT and the EV3 through the apartment's door gap, the prior-map goal of
 `libs/runner/CONTRACT.md`.
 
 **How the goal is given.** Through the robot's referee over the API Mission Control uses, never
-Mission Control's code: `runner.place`, `runner.status` until `placed`, `goal.start`,
-`goal.status` to an end, `runner.truth`. The `goal.start` body was composed inline in Mission
-Control's `core.py`; it is now `runfile.goalspec.start_spec`, called by Mission Control and by the
-pass (`runfile` is imported by both; the boundary table needs no change). The two are one
-function, so a field Mission Control adds reaches the pass with it. What a pass leaves out of the
-body is what it does not have: a site's seed (no objects or areas) and a robot file's or a
-site's guardrails. The goal's `done_when` is the point goal's default (`POINT_DONE_WHEN`, pinned
-to `missions.goals.DEFAULT_DONE_WHEN` by `apps/mission-control/tests/test_goals.py`) with the
-item's `within_s`. A placed start, `goal_run.name` `pass:<pass id>/<item>/<n>` and a prior map
-(the scene converted for the robot's cell and height by the runner's own converter, handed as a
-`floor_plan`) complete it.
+ Mission Control's code: `runner.place`, `runner.status` until `placed`, `goal.start`, `goal.status`
+ to an end, `runner.truth`. The `goal.start` body was composed inline in Mission Control's
+ `core.py`; it is now `runfile.goalspec.start_spec`, called by Mission Control and by the pass
+ (`runfile` is imported by both; the boundary table needs no change). The two are one function, so a
+ field Mission Control adds reaches the pass with it. What a pass leaves out of the body is what it
+ does not have: a site's seed (no objects or areas) and a robot file's or a site's guardrails. The
+ goal's `done_when` is the point goal's default (`POINT_DONE_WHEN`, pinned to
+ `missions.goals.DEFAULT_DONE_WHEN` by `apps/mission-control/tests/test_goals.py`) with the item's
+ `within_s`. A placed start, `goal_run.name` `evaluation:<evaluation id>/<item>/<n>` and a prior map
+ (the scene converted for the robot's cell and height by the runner's own converter, handed as a
+ `floor_plan`) complete it.
 
 **What the verdict is.** `pass` is reached by the simulator's truth within the profile's
 `evaluator.reached_m`, not the navigator's belief; a `refused` repeat (the placement, the referee
