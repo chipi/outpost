@@ -25,16 +25,19 @@ the meshes are the robots.
 then the robot's scenarios. Never `real`. It ends 0 only when every target did and no
 registration was refused.
 
-- **What VERIFY=1 leaves.** A passing target rewrites `robots/<robot>/verified-<env>.json` and
-  the environment's `verified` block **in the checkout the unit runs from**
-  (`/work/robotics-lab/main`), so a night can leave that checkout with modified files. The night
-  never commits, adds, stashes or resets. It prints `NIGHTLY CHANGED (not committed)` for each file
-  it left, `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for every environment as the
-  registry reads it afterwards, and `NIGHTLY STALE <robot> <env>` for each stale one. A simulator
-  that failed tonight keeps its old record and reads against today's profile, so a changed profile
-  shows as stale beside the target's `FAIL`; `real` can only be stale, and only the operator
-  can verify it again. Stale alone does not fail the unit: the last line is `NIGHTLY SIM PASS (n
-  stale)`.
+- **What VERIFY=1 leaves.** The night runs `VERIFY=1 VERIFY_OUT=$NIGHTLY_DIR/<date>/verified`, so
+  a passing target puts its summary and a copy of its registration (the `verified` block set,
+  its profile an absolute path) under `$NIGHTLY_DIR/<date>/verified/<robot>/`, and **never writes
+  into the checkout**: the unit's `/work/robotics-lab/main` stays as it was
+  (`scripts/test_nightly.py` asserts its `git status --porcelain` is unchanged after a run). The
+  night never commits, adds, stashes or resets either. It prints `NIGHTLY CHANGED (not committed;
+  in <folder>)` for each record it left, `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for
+  every environment as the registry reads it (tonight's record where there is one, else the
+  checkout's registration), and `NIGHTLY STALE <robot> <env>` for each stale one. To adopt a
+  record, copy it over `robots/<robot>/` and commit it. A simulator that failed tonight has no
+  record and reads from the checkout against today's profile, so a changed profile shows as stale
+  beside the target's `FAIL`; `real` can only be stale, and only the operator can verify it
+  again. Stale alone does not fail the unit: the last line is `NIGHTLY SIM PASS (n stale)`.
 - **How the result reaches the operator.** There is no notification beyond this machine: the
   line above in `$NIGHTLY_DIR/<date>/nightly.log`, the same lines in the unit's journal
   (`journalctl --user -u outpost-nightly.service -e`), and a failed unit (`systemctl --user

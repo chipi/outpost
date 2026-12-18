@@ -520,8 +520,9 @@ sensor pages now use.
 - **Mission Control** shows each environment's status in its environments API and on the robot's
   card, a draft or stale one as a warning, and still drives it (`apps/mission-control/CONTRACT.md`).
 - **The nightly** (`scripts/nightly/nightly-sim.sh`) runs `VERIFY=1` for each simulated robot and
-  reports `NIGHTLY STALE` and a failed target in its output; it commits nothing and leaves what
-  `VERIFY=1` wrote in its checkout ([the guide](../guides/nightly-duck.md)).
+  reports `NIGHTLY STALE` and a failed target in its output; it runs with `VERIFY_OUT`, so what
+  `VERIFY=1` writes goes to `$NIGHTLY_DIR/<date>/verified/`, never into its checkout, and it
+  commits nothing ([the guide](../guides/nightly-duck.md)).
 - **Where it stands** (see the registrations): `make test-core-path VERIFY=1` passed
   on 2026-12-18 at commit `833ab5f7` for `nxt-shooterbot` and `ev3-base` on MuJoCo: those two
   `mujoco` environments are **verified**. Every other environment is **draft**: all four `real`

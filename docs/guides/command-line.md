@@ -448,7 +448,9 @@ libs/runfile/.venv/bin/python -m runfile.registry states robots/*/registration.j
 `VERIFY=1` leaves `robots/<robot>/verified-<env>.json` beside the registration: the five stage
 names with PASS, the commit, the merged profile's checksum, the date and the Observatory run
 keys, and nothing of the machine (the full log stays in the data folder). It also sets that
-environment's `verified` block. Nothing is committed: review the two files and commit them. A
+environment's `verified` block. Nothing is committed: review the two files and commit them.
+`VERIFY_OUT=/some/folder` (an absolute path) puts them in `<folder>/<robot>/` instead (the summary
+and a copy of the registration), leaving the checkout untouched; the nightly uses it. A
 failed stage writes nothing. It refuses `ENV=real` (the operator verifies `real`, after a goal
 driven on the real robot), `ARGS` and `SUITE` (a subset verifies nothing), and a checkout with
 uncommitted changes besides the verify files (the commit would not be what ran).

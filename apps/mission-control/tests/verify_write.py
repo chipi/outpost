@@ -20,13 +20,15 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--robot", required=True)
 ap.add_argument("--env", required=True)
 ap.add_argument("--stages", required=True, help="the file test_core_path.py wrote with --stages-out")
+ap.add_argument("--out", help="a folder for the records instead of beside the registration (VERIFY_OUT=): the checkout is left as it is")
 args = ap.parse_args()
 
 try:
     given = json.loads(Path(args.stages).read_text())
     block = verifyrun.write(REPO / "robots" / args.robot / "registration.json", args.env, given["stages"], given["run_keys"],
-                            commit=verifyrun.head_commit(REPO), date=datetime.date.today().isoformat())
+                            commit=verifyrun.head_commit(REPO), date=datetime.date.today().isoformat(), out=args.out)
 except (ValueError, OSError, KeyError) as exc:
     print(f"FAIL verify {args.robot} in {args.env}: nothing written: {exc}")
     sys.exit(1)
-print(f"PASS verify {args.robot} in {args.env}: robots/{args.robot}/{block['check']} written, environments.{args.env}.verified = {json.dumps(block)}")
+where = f"{args.out}/{args.robot}" if args.out else f"robots/{args.robot}"
+print(f"PASS verify {args.robot} in {args.env}: {where}/{block['check']} written, environments.{args.env}.verified = {json.dumps(block)}")

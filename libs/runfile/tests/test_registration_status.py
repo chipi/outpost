@@ -195,6 +195,20 @@ class TestVerifyRun(Rover):
                 verifyrun.check_summary(s)
         verifyrun.check_summary(good)
 
+    def test_an_output_folder_takes_the_records_and_the_checkout_is_untouched(self):
+        before = (self.reg.read_text(), sorted(p.name for p in self.tmp.iterdir()))
+        out = self.tmp / "out"
+        block = verifyrun.write(self.reg, "mujoco", STAGES, ["k-1"], commit=COMMIT, date="2026-12-18", out=out)
+        self.assertEqual((self.reg.read_text(), sorted(p.name for p in self.tmp.iterdir() if p.name != "out")), before, "nothing beside the registration changed")
+        self.assertTrue((out / "rover" / "verified-mujoco.json").is_file())
+        copy = registry.load_registration(out / "rover" / "registration.json", "rover")
+        self.assertEqual(copy.ENVIRONMENTS["mujoco"], {"status": "verified", "verified": block})
+        self.assertEqual(copy.PROFILE, self.tmp / "profile.json", "the copy runs the registration's own profile")
+        verifyrun.write(self.reg, "mujoco", STAGES, ["k-2"], commit=COMMIT, date="2026-12-18", out=out)
+        self.assertEqual(json.loads((out / "rover" / "verified-mujoco.json").read_text())["run_keys"], ["k-2"], "a second run replaces the first in the folder")
+        with self.assertRaisesRegex(ValueError, r"real.*only by the operator"):
+            verifyrun.write(self.reg, "real", STAGES, ["k"], commit=COMMIT, date="2026-12-18", out=out)
+
     def test_real_is_refused_and_nothing_is_written(self):
         before = self.reg.read_text()
         with self.assertRaisesRegex(ValueError, r"real.*only by the operator"):

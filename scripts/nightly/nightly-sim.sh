@@ -3,8 +3,9 @@
 # simulator (OPEN-ITEMS W7 for the duck's; RFC-0046 CAT-5 for VERIFY=1), the core path and then the robot's scenarios. GitHub's runners cannot run Pollen's simulator;
 # CI runs the LEGO targets without VERIFY (ci.yml, job sim-lego). Never `real`: the operator verifies that after a goal driven on the real robot.
 #
-# VERIFY=1 writes each passing robot's summary and `verified` block into this checkout (robots/<robot>/verified-<env>.json, registration.json). The night never commits,
-# adds, stashes or resets: it reports `NIGHTLY CHANGED` for what it left in the tree, and `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for every environment as the
+# VERIFY=1 VERIFY_OUT=$OUT/verified: each passing robot's summary and a copy of its registration with the `verified` block go to $NIGHTLY_DIR/<date>/verified/<robot>/, never into
+# this checkout (a dirty tree in the operator's main blocks pulls). The night never commits, adds, stashes or resets: it reports `NIGHTLY CHANGED` for each record it left there
+# (to adopt one, copy it over robots/<robot>/ and commit it), and `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for every environment as the
 # registry reads it afterwards, `NIGHTLY STALE` for each stale one (a simulator that failed tonight stays as it was and is read against today's profile; `real` is the operator's).
 # The result reaches the operator as this log, the unit's journal and a failed unit (exit 1 when a target failed or a registration was refused; a stale reading alone does not
 # fail the unit, it is named in the final line).
@@ -33,10 +34,18 @@ DRY=0
 load() { cut -d' ' -f1 "$LOADAVG"; }
 below() { awk -v l="$1" -v m="$LOAD_MAX" 'BEGIN { exit !(l < m) }'; }
 
-TARGETS=("test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1" "test-core-path ROBOT=ev3-base ENV=mujoco VERIFY=1" "test-core-path ROBOT=duck ENV=pollen VERIFY=1")
+RECORDS=$OUT/verified
+TARGETS=("test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1 VERIFY_OUT=$RECORDS" "test-core-path ROBOT=ev3-base ENV=mujoco VERIFY=1 VERIFY_OUT=$RECORDS" "test-core-path ROBOT=duck ENV=pollen VERIFY=1 VERIFY_OUT=$RECORDS")
 
+# the registry's reading of each robot: tonight's record where there is one, else the checkout's registration
 states() {
-  if [ -n "${STATES_COMMAND:-}" ]; then "$STATES_COMMAND"; else "$REPO/libs/runfile/.venv/bin/python" -m runfile.registry states "$REPO"/robots/*/registration.json; fi
+  if [ -n "${STATES_COMMAND:-}" ]; then "$STATES_COMMAND"; return; fi
+  files=()
+  for f in "$REPO"/robots/*/registration.json; do
+    r=$(basename "$(dirname "$f")")
+    if [ -f "$RECORDS/$r/registration.json" ]; then files+=("$RECORDS/$r/registration.json"); else files+=("$f"); fi
+  done
+  "$REPO/libs/runfile/.venv/bin/python" -m runfile.registry states "${files[@]}"
 }
 
 if [ "$DRY" = 1 ]; then
@@ -85,7 +94,7 @@ while read -r line; do
     *" refused "*) echo "NIGHTLY REFUSED $line"; rc=1 ;;
   esac
 done < <(states 2>&1)
-changed=$(git -C "$REPO" status --short -- robots 2>/dev/null | grep -E 'registration\.json$|verified-[a-z0-9_-]+\.json$')
-[ -z "$changed" ] || echo "$changed" | sed 's/^/NIGHTLY CHANGED (not committed) /'
+changed=$(cd "$OUT" 2>/dev/null && find verified -type f 2>/dev/null | sort)
+[ -z "$changed" ] || echo "$changed" | sed "s|^|NIGHTLY CHANGED (not committed; in $OUT) |"
 echo "NIGHTLY SIM $([ $rc -eq 0 ] && echo PASS || echo FAIL)$([ "$stale" -eq 0 ] || echo " ($stale stale)")"
 exit $rc

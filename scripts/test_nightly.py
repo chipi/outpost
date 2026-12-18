@@ -3,6 +3,7 @@ a quiet one reaches the targets (a stub `make` on PATH records what it was asked
 
     python3 scripts/test_nightly.py"""
 
+import datetime
 import os
 import stat
 import subprocess
@@ -29,7 +30,9 @@ calls = tmp / "calls"
 
 def make_stub(code: int) -> None:
     f = stub / "make"
-    f.write_text(f'#!/bin/sh\necho "make $*" >> {calls}\necho "PASS stub"\nexit {code}\n')
+    # like VERIFY_OUT=<dir>: a passing target leaves its record in that folder, and nowhere else
+    f.write_text(f'#!/bin/sh\necho "make $*" >> {calls}\nfor a in "$@"; do case $a in ROBOT=*) r=${{a#ROBOT=}};; VERIFY_OUT=*) o=${{a#VERIFY_OUT=}};; esac; done\n'
+                 f'[ {code} -eq 0 ] && [ -n "$o" ] && mkdir -p "$o/$r" && echo "{{}}" > "$o/$r/verified-x.json"\necho "PASS stub"\nexit {code}\n')
     f.chmod(f.stat().st_mode | stat.S_IXUSR)
 
 
@@ -54,10 +57,16 @@ make_stub(0)
 say_states("nxt-shooterbot mujoco verified", "ev3-base mujoco verified", "duck pollen draft", "duck real draft")
 p, asked = run("12.50")
 check("load 12.5, no wait left: ends 75, says it skipped, and runs no target", p.returncode == 75 and "NIGHTLY SKIPPED" in p.stdout and asked == [], (p.returncode, asked))
+tree_before = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
 p, asked = run("7.99")
-VERIFY = ["make test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1", "make test-core-path ROBOT=ev3-base ENV=mujoco VERIFY=1", "make test-core-path ROBOT=duck ENV=pollen VERIFY=1"]
+OUTDIR = f"{tmp}/n/{datetime.date.today().isoformat()}/verified"
+VERIFY = [f"make test-core-path ROBOT={r} ENV={e} VERIFY=1 VERIFY_OUT={OUTDIR}" for r, e in (("nxt-shooterbot", "mujoco"), ("ev3-base", "mujoco"), ("duck", "pollen"))]
 check("load 7.99: each simulated robot's core path runs with VERIFY=1 (never real) and the night passes",
       p.returncode == 0 and asked == VERIFY and "NIGHTLY SIM PASS" in p.stdout, (p.returncode, asked))
+tree_after = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
+check("the night leaves the checkout's `git status --porcelain` as it was: its records go to $NIGHTLY_DIR/<date>/verified", tree_before == tree_after
+      and (tmp / "n" / datetime.date.today().isoformat() / "verified" / "duck" / "verified-x.json").is_file(), (tree_before, tree_after))
+check("... and says what it left there, as NIGHTLY CHANGED", "NIGHTLY CHANGED (not committed" in p.stdout and "verified/nxt-shooterbot/verified-x.json" in p.stdout, p.stdout[-500:])
 check("... each target has a log of its own, and the registry's reading of every environment is in the output",
       all(f"test-core-path-{r}.log" in p.stdout for r in ("nxt-shooterbot", "ev3-base", "duck")) and "NIGHTLY STATE nxt-shooterbot mujoco verified" in p.stdout
       and "NIGHTLY STALE" not in p.stdout, p.stdout[-600:])

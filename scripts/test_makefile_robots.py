@@ -41,6 +41,8 @@ check("VERIFY=1 has the core path write its stages, and writes the summary only 
 code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="real", VERIFY=1)
 check("VERIFY=1 with ENV=real is refused by the Makefile itself, planning nothing: real is the operator's (AGENTS.md rule 6)",
       code != 0 and "real" in err and "operator" in err and "test_core_path" not in out, (code, err[-300:]))
+code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco", VERIFY=1, VERIFY_OUT="/x/out")
+check("VERIFY_OUT=<dir> sends verify_write.py's records there", code == 0 and 'verify_write.py --robot nxt-shooterbot --env mujoco --stages' in out and '--out "/x/out"' in out, out[-300:])
 code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco", VERIFY=1, ARGS="--only wall")
 check("VERIFY=1 with ARGS (a subset of the suite) is refused: a subset verifies nothing", code != 0 and "whole default suite" in err and "test_core_path" not in out, (code, err[-200:]))
 

@@ -61,8 +61,10 @@ def check_summary(s: dict) -> None:
             raise ValueError(f"the summary's run key {k!r} must be an Observatory run key, a relative name: no path from the root, address or port")
 
 
-def write(registration, environment: str, stages: dict, run_keys: list, *, commit: str, date: str) -> dict:
-    """Write `verified-<environment>.json` beside `registration` and its environment's `verified` block; the block. ValueError, and nothing written, for `real`, for an
+def write(registration, environment: str, stages: dict, run_keys: list, *, commit: str, date: str, out=None) -> dict:
+    """Write `verified-<environment>.json` beside `registration` and its environment's `verified` block; the block. With `out` (a folder), the checkout is not touched:
+    the summary and a copy of the registration (its profile made an absolute path, the copy accumulating each environment verified into the same folder) go to
+    `out/<robot>/`, which is where the nightly keeps what it would have written. ValueError, and nothing written, for `real`, for an
     environment the registration does not have, for a stage not PASS (or missing), or for a summary `check_summary` refuses."""
     registration = Path(registration)
     if environment == "real":
@@ -82,9 +84,22 @@ def write(registration, environment: str, stages: dict, run_keys: list, *, commi
     check_summary(summary)
     block = {"at": date, "by": BY, "commit": commit, "profile_sha256": sha, "check": file_name(environment)}
     catalogstatus.check_environment_status({"status": "verified", "verified": block}, f"environments.{environment}")
-    text = _with_environment(registration.read_text(), environment, {"status": "verified", "verified": block})
-    (registration.parent / block["check"]).write_text(json.dumps(summary, indent=2) + "\n")
-    registration.write_text(text)
+    entry = {"status": "verified", "verified": block}
+    if out is None:
+        text = _with_environment(registration.read_text(), environment, entry)
+        (registration.parent / block["check"]).write_text(json.dumps(summary, indent=2) + "\n")
+        registration.write_text(text)
+        return block
+    folder = Path(out) / reg.NAME
+    copy = folder / "registration.json"
+    if copy.is_file():
+        base = copy.read_text()
+    else:
+        base = re.sub(r'^(\s*"profile": )"[^"]*"', lambda m: f'{m.group(1)}{json.dumps(str(reg.PROFILE))}', registration.read_text(), count=1, flags=re.M)
+    text = _with_environment(base, environment, entry)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / block["check"]).write_text(json.dumps(summary, indent=2) + "\n")
+    copy.write_text(text)
     return block
 
 
