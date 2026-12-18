@@ -71,8 +71,7 @@ operator's file, all six failed "which robot?".
   down to its 3 non-B2 entries (a retirement note and two retired-variable tests).
 - In parallel with C, not started: `docs/architecture.md` rewritten and dated; the docs hygiene
   (index and handover links, the decision inventory, ADR-0027's kinds, the missing RFC numbers).
-- A5: RFC-0044 with its review applied (done 2026-12-18); awaiting the operator's acceptance,
-  before phase E.
+- ~~A5: RFC-0044 with its review applied, before phase E.~~ Accepted by the operator 2026-12-18.
 - D (RFC-0045's test runs): the minimum is built (D5 b212b038: `pass compare`; D6 27aa776b: the
   LEGO door-gap goal items, live on the NXT and the EV3). ~~The two reference passes on a quiet
   machine~~ Done 2026-12-18 (6309ac75 the per-seed load check; pass ids in MACRO-PLAN's D row and

@@ -1,8 +1,8 @@
 # RFC-0044: the build plan and its test plan
 
-**Status:** Draft, 2026-12-11; updated 2026-12-18 with [the advisor's review](RFC-0044-REVIEW-2026-12-11.md)
-applied and every path checked against main `e130ca31`. For the operator's acceptance together with
-the RFC. Step 0 (the reference passes) is built; steps 1 to 7 are not started.
+**Status:** Accepted, 2026-12-18, by the operator. Drafted 2026-12-11; updated 2026-12-18 with
+[the advisor's review](RFC-0044-REVIEW-2026-12-11.md) applied and every path checked against main
+`e130ca31`. Step 0 (the reference passes) is built; step 1 is next.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
 (what the build must show) and 9 (the steps). This note holds the detail the steps need: what
 changes, which tests are written first, how each step is compared before and after, and how it is
@@ -184,7 +184,7 @@ touched.
 
 | Commit | Change | Tests written first (fail on the base) |
 | --- | --- | --- |
-| 4a odometry keys | `localisation.odometry.sprocket_diameter_m` and `track_width_m` in `robots/nxt-shooterbot/profile.json` and `robots/ev3-base/profile.json`, at the numbers the simulator measures (RFC section 11, item 3), with `provenance` and a record in `calibration/sim/`; the recorder (`libs/runfile/src/runfile/adapters/nxt.py`) and the Observatory import (`apps/observatory/src/observatory/cli.py`) read them; the host service passes none (`libs/simhost/src/outpost_host/host.py` loses the `connector` geometry); the gate config's `odom_*` keys (`robots/nxt-shooterbot/src/outpost_brick/config.py`) are refused | `libs/simhost/tests/test_nxt_connector.py` (exists; `make test-host`): perturb the profile's `track_width_m`, the connector's odometry follows; a host `connector` block naming the geometry is refused. `apps/observatory/tests/test_nxt.py` (exists): the geometry comes from the profile, a config naming `odom_*` is refused. `libs/mujoco/tests/test_mj_odometry.py` (exists; `make test-mujoco`): `MjWorld.track_geometry` equals the record, and the profile's key, within the record's tolerance |
+| 4a odometry keys | `localisation.odometry.sprocket_diameter_m` and `track_width_m` in `robots/nxt-shooterbot/profile.json` and `robots/ev3-base/profile.json`, at the numbers the simulator measures (RFC section 11, decision 3), with `provenance` and a record in `calibration/sim/`; the recorder (`libs/runfile/src/runfile/adapters/nxt.py`) and the Observatory import (`apps/observatory/src/observatory/cli.py`) read them; the host service passes none (`libs/simhost/src/outpost_host/host.py` loses the `connector` geometry); the gate config's `odom_*` keys (`robots/nxt-shooterbot/src/outpost_brick/config.py`) are refused | `libs/simhost/tests/test_nxt_connector.py` (exists; `make test-host`): perturb the profile's `track_width_m`, the connector's odometry follows; a host `connector` block naming the geometry is refused. `apps/observatory/tests/test_nxt.py` (exists): the geometry comes from the profile, a config naming `odom_*` is refused. `libs/mujoco/tests/test_mj_odometry.py` (exists; `make test-mujoco`): `MjWorld.track_geometry` equals the record, and the profile's key, within the record's tolerance |
 | 4b lego-connect | `libs/legoconnect/src/outpost_connect/settings.py` reads the profile in the robot's variant (`runfile.registry.variant`), not the base raw; `--odom-sprocket-diameter-m` and `--odom-track-width-m` removed from `cli.py` | `libs/legoconnect/tests/test_settings_profile.py` (to be created by step 4; in `LIBS_TESTS`): a copy of the profile whose `variants.sim` changes `cruise_mps` to 0.21 gives the connector 0.21 in `sim` and the base's in `real` (fails: it reads the base); each removed flag is a usage error (the weak check, beside the perturbation) |
 | 4c adapters | `LegoAdapter` (`apps/mission-control/src/mission_control/lego.py`) loses the factsheet fallback: a LEGO robot whose profile lacks `cruise_mps` or `yaw_max_rad_s` is refused, naming what is missing (the Track3r already is, with its profile's reason). The LEGO robot files in `apps/mission-control/tests/test_adapter_contract.py` and `test_robotfile.py` stop carrying `physicalParameters` for the LEGO adapter | `apps/mission-control/tests/test_nxt_adapter.py`, `test_ev3_adapter.py`, `test_nxt_registered.py` (exist): a profile without `cruise_mps` and a factsheet with `maximumSpeed` is refused (fails: the factsheet is used); the Track3r is refused; the perturbation of `yaw_max_rad_s` (exists in `test_nxt_registered.py`) stays green. The real NXT's 1.85 is already held there |
 | 4d simulated worlds | `WorldParams.from_profile(profile)` (to be created by step 4d, in `libs/mujoco/src/outpost_mujoco/world.py`): the cone, the range, the body radius and, for the NXT, the speed and the mount come from the merged profile; the NXT's gate (`robots/nxt-shooterbot/src/outpost_brick/web.py`) and the EV3 gate (`apps/ev3-gate/ev3_sim_mujoco.py`) build it from their profile; `--sim-params`, its `REMOVED` note in `world.py` and the sentence in `apps/nxt-web/README.md` go; `us_rays`, `step_s` and `tacho_deg_s_per_power` stay | `libs/mujoco/tests/test_mj_world.py` (exists; `make test-mujoco`): a copy of the NXT's profile with `sensors.ultrasonic.fov_deg` 25, the world built the way the gate builds it, has a ray fan spanning 25 (fails: `from_profile` is missing; a test that builds `WorldParams(us_cone_deg=25)` directly passes today and proves nothing). `robots/nxt-shooterbot/tests/test_sim_mujoco.py` and `apps/ev3-gate/tests/test_sim_mujoco.py` (exist; `make test-gate`): the gate started on the copy follows it; `--sim-params` is refused. The EV3 base's `robot.xml` speed (`no_load_rad_s` and the wheel) and its `ultrasonic` site equal the profile's `cruise_mps` and mount |
@@ -196,7 +196,8 @@ test-robot ROBOT=ev3-base`, `make check-boundaries`; the resolved-values dump eq
 after for the simulated robots; `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` and `ROBOT=ev3-base
 ENV=mujoco` (not in CI); the pass of the LEGO items (below). 4a is the one place a real robot's
 number could move (the gate config's geometry against the profile's): its commit says whether a
-real brick's number differs, and a difference waits for the operator's go (RFC section 11, item 3).
+real brick's number differs; per RFC section 11, decision 3, it then keeps its own number in a
+per-machine version, and the repo's value does not change.
 
 **Undo:** revert per commit; 4a and 4b go together if 4b is reverted (the connector needs the
 geometry from somewhere).
@@ -227,7 +228,7 @@ items (below).
 - `libs/runfile/src/runfile/installation.py`: `models` in `KEYS`; the model folder holds
   `<sha256>.onnx` and `<sha256>.onnx.json`.
 - `outpost-runner model import PATH` (to be created by step 6a; the draft's `duck-model` is
-  forbidden by ADR-0041 decision 2; RFC section 11, item 7): checks the checksum, writes the record
+  forbidden by ADR-0041 decision 2; RFC section 11, decision 7): checks the checksum, writes the record
   (RFC 4.3), copies both in. For the models trained so far, the record's numbers are today's
   constants in `robots/duck/src/duck/plugins/learned.py` (they were trained with them),
   `trained_on` empty.
@@ -245,11 +246,11 @@ items (below).
   (`--profile-version R=N` as in RFC-0045 section 4.8): the file is `<store>/<robot>/N.json`
   (`runfile.profilestore.Store.path`), `current` untouched, the evaluator and the navigator reading
   one file. A command that writes a candidate version into the store, `outpost-runner profile
-  candidate` (to be created by step 6b; RFC section 11, item 7), with the shape of RFC 4.4's
+  candidate` (to be created by step 6b; RFC section 11, decision 7), with the shape of RFC 4.4's
   `variants.sim`.
 - `--local-controller`, `--model`, `--model-rate`, `--lateral`, `--floor` and `--pivot` removed
   from the navigator and the runner; `learned.py`'s constants and `RATES` go. This step waits for
-  robotics-evals and microduck-nav to name stored versions (RFC section 11, item 6).
+  robotics-evals and microduck-nav to name stored versions (RFC section 11, decision 6).
 - `--depth-impairment SEED`: the seed only; a usage error when the profile's impairment is not
   `enabled`. `outpost-runner scenarios export` takes the seed only, and a frozen item whose
   `sensor.impairment` disagrees with the profile's `enabled` is refused when played.

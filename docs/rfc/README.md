@@ -137,7 +137,7 @@ the work was in use.
   profile refers to both](RFC-0043-sensor-profiles-and-units.md) (Proposed, 2026-12-09)
 - [RFC-0044 — The simulator and the real robot: one value until a measurement separates
   them](RFC-0044-simulator-and-real-values.md)
-  (Draft, 2026-12-11; review applied 2026-12-18, awaiting acceptance)
+  (Accepted, 2026-12-18)
 - [RFC-0045 — Datasets, arms and passes: the same test runs before and after a
   change](RFC-0045-datasets-arms-and-passes.md) (Accepted, 2026-12-11)
 - [RFC-0046 — Bring your own sensor: kinds in the core, drivers as plug-ins, models as

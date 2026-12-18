@@ -1,9 +1,9 @@
 # RFC-0044: The simulator and the real robot: one value until a measurement separates them
 
-**Status:** Draft, 2026-12-11. The advisor's review is applied (2026-12-18, section 10); ready for
-the operator's acceptance (section 11). Step 0 (the reference passes) is built, see its section at
-the end of section 9; steps 1 to 7 are not. Section 9 is the build plan; it changes no number a
-run uses (section 8).
+**Status:** Accepted, 2026-12-18, by the operator, with the eight decisions of section 11 as
+recommended. Drafted 2026-12-11; the advisor's review is applied (section 10). Step 0 (the
+reference passes) is built, see its section at the end of section 9; steps 1 to 7 are not. Section 9
+is the build plan; it changes no number a run uses (section 8).
 **Date:** 2026-12-11, revised 2026-12-18
 **Builds on:** [RFC-0020](RFC-0020-robot-profiles-and-plugins.md) (profiles and `variants`),
 [RFC-0034](RFC-0034-onboarding-a-robot.md) (a measured term: value, stat, n, procedure),
@@ -237,10 +237,10 @@ for it (section 11).
   becomes the protocol whose record in `calibration/sim/` names the value, and a test runs it and
   checks the profile within the protocol's tolerance. `sprocket_diameter_m` is `datasheet`. The
   values are those the simulator measures today, read at step 4a, so no simulated run changes
-  (section 11, item 3).
+  (section 11, decision 3).
 - The Track3r's `locomotion` keeps declaring no speed (ADR-0040 amendment 3, built in f8225dca):
   its adapter is refused until a speed is measured, which is a phase E measurement. The earlier
-  draft's 0.3 and 1.5, `assumed`, are dropped (section 11, item 2).
+  draft's 0.3 and 1.5, `assumed`, are dropped (section 11, decision 2).
 
 ## 5. The process for a real value (when sessions start)
 
@@ -293,7 +293,7 @@ review):
 16. `--depth-impairment` keeps only the seed; whether the impairment is on is the profile's
     `enabled` (P8), so an impaired run is a profile version. `scenarios export` takes the seed
     only, and a frozen item whose `sensor.impairment` disagrees with the profile's `enabled` is
-    refused when it is played (section 11, item 5).
+    refused when it is played (section 11, decision 5).
 17. The runner's `--clearance` stays: it is a goal's condition in the navigator contract (1.9),
     recorded with the goal, not a robot value.
 18. The gates' stop constants (P9) are the brick programs' own and are never read as a robot
@@ -322,7 +322,7 @@ review):
 The build moves where values come from; it changes no number any simulated run uses. On a real
 robot nothing changes either: the real NXT's turn rate became the profile's 1.85 before this build
 (P1), and the odometry geometry (4.5) is the one place a real robot's number could move, which the
-operator decides first (section 11, item 3).
+operator decides first (section 11, decision 3).
 
 Each step is validated three ways:
 
@@ -459,14 +459,14 @@ against main `e130ca31`. Applied 29, moot 2, not applied 1.
 - B5, the battery span with a robot-file override: moot. The span is in the three LEGO profiles
   (0daa7c81) and no constant is left in `lego.py`.
 - B6, gate stop constants equal to `emergency_mm`: applied; P9 and decision 18.
-- B7, `scenarios export --depth-impairment`: applied, in P8 and decision 16 (item 5 of section 11).
+- B7, `scenarios export --depth-impairment`: applied, in P8 and decision 16 (decision 5 of section 11).
 - B8, `test_forget_replay.py`'s copied constants: applied, in P5; a grep catches them.
 
 ### C. The plan's five open items
 
 - C1, stored version 3: applied; converted once with the repo's files (4.1, decision 19). This
   machine's store (`~/.local/state/outpost/profiles`) has no version file, checked 2026-12-18;
-  the Mac mini's is not checked (item 8 of section 11).
+  the Mac mini's is not checked (decision 8 of section 11).
 - C2, the guard's rules: applied; an alias table and a denylist, no match by constant name
   (decision 20).
 - C3, the runs: applied, reshaped by RFC-0045. The dump and the replay are the primary evidence;
@@ -492,38 +492,31 @@ against main `e130ca31`. Applied 29, moot 2, not applied 1.
 - Decision 12, pointer files, the Track3r's registration: not applied for the Track3r's speeds. The
   pointer files are moot (the robot files are gone) and the registration exists, but ADR-0040
   amendment 3 left the Track3r with no speed until one is measured, so 4.5 no longer gives it 0.3
-  and 1.5. The operator's call (item 2 of section 11).
+  and 1.5. The operator's call (decision 2 of section 11).
 - Decision 13, the EV3 gate's world, speed, mount, range: applied.
 - Decision 15, the folder handed by the runner, a candidate by version file, no `options` kind: applied.
-- Decision 16, against `scenarios export`: applied (item 5 of section 11).
+- Decision 16, against `scenarios export`: applied (decision 5 of section 11).
 
 No change to decisions 1 to 5, 7, 8, 10, 14 and 17, as the review said.
 
-## 11. For the operator
+## 11. Decisions taken (2026-12-18)
 
-Each is a yes or no, or a choice, with my recommendation. Nothing here is decided.
+The operator accepted the RFC on 2026-12-18 and decided each of these as recommended.
 
-1. **The per-number map's name.** `source` is taken. `provenance` or `sources`? Recommend
-   `provenance`: `sources` differs from `source` by one letter.
-2. **The Track3r's speed.** Leave it undeclared until measured (as built, ADR-0040 amendment 3), or
-   declare 0.3 and 1.5 `assumed` as the 2026-12-11 draft did? Recommend leave it: an assumed number
-   would be read as the robot's own.
-3. **The odometry geometry's values (4.5, step 4a).** The profile's base holds the numbers the
-   simulator measures today (`sim-measured`), so no simulated run changes; a real brick whose
-   `config.json` differs keeps its own number in a per-machine version (RFC-0043), not the repo.
-   Yes or no? Recommend yes. I did not read a real brick's `config.json`.
-4. **Calibration keep (4.2).** The `measured` line of the stored version counts as the record, and
-   the kind follows the robot's environment. Yes or no? Recommend yes.
-5. **Frozen items against `enabled` (decision 16).** A frozen item whose impairment disagrees with
-   the profile's `enabled` is refused when played, and `scenarios export` takes the seed only. Yes
-   or no? Recommend yes.
-6. **Step 6b waits for the other repositories.** The six flags go only after robotics-evals'
-   pre-registered runs and microduck-nav name stored versions; until then only 6a lands. Yes or
-   no? Recommend yes. I did not read either repository.
-7. **Where the new commands live.** `outpost-runner model import` and `outpost-runner profile
-   candidate`, since ADR-0041 decision 2 forbids a robot's name in a command (the draft's
-   `duck-model`), or another component? Recommend the runner: it already holds the model flags and
-   hands the folder to the navigator.
-8. **Stored versions (4.1).** Convert every machine's store once in step 2, and check the Mac
-   mini's store before it lands. Yes or no? Recommend yes; it is the operator's machine, so the
-   check is the operator's.
+1. **The per-number map's name:** `provenance` (`source` is taken). Decided, as recommended.
+2. **The Track3r's speed:** left undeclared until measured (ADR-0040 amendment 3, as built); the
+   draft's 0.3 and 1.5 are dropped. Decided, as recommended.
+3. **The odometry geometry's values (4.5, step 4a):** the profile's base holds the numbers the
+   simulator measures today (`sim-measured`); a real brick whose `config.json` differs keeps its
+   own number in a per-machine version (RFC-0043), not the repo. Decided, as recommended. A real
+   brick's `config.json` was not read.
+4. **Calibration keep (4.2):** the stored version's `measured` line counts as the record, and the
+   kind follows the robot's environment. Decided, as recommended.
+5. **Frozen items against `enabled` (decision 16):** refused when played if they disagree;
+   `scenarios export` takes the seed only. Decided, as recommended.
+6. **Step 6b waits for the other repositories:** the six flags go only after robotics-evals and
+   microduck-nav name stored versions; until then only 6a lands. Decided, as recommended.
+7. **Where the new commands live:** `outpost-runner model import` and `outpost-runner profile
+   candidate`, not a robot-named command (ADR-0041 decision 2). Decided, as recommended.
+8. **Stored versions (4.1):** converted once in step 2, every machine's store; the operator checks
+   the Mac mini's store before it lands. Decided, as recommended.
