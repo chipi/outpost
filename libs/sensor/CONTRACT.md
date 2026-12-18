@@ -458,6 +458,20 @@ mycam = "my_package.driver:MyCamDriver"
   group, not a traceback), so one paste from the operator settles the driver's `CHECK` lines. Exit
   code 0 when all pass, 1 on any `FAIL`, 2 when the driver or device is not there. `check_device`
   is the same checks, raising at the first failure (`conformance.run_device_checks` makes them all).
+  `--report FILE` (RFC-0046 amendment A4, A5 step 3; built 2026-12-18, CAT-4) also writes the check
+  as a JSON report (`outpost_sensor/report.py`), atomically, its folder having to exist (exit 2
+  otherwise): `report_version`, the `date`, the `driver` (name, api, kinds), the `device` (maker,
+  model, firmware, hardware revision, sdk, usb ids), the `link`, the `calibration` (its sha256 and
+  the names of what the file holds, not its values), the `streams`, every `capabilities` entry with
+  its value and `origin`, every `settings` entry, each stream's `first_frames` facts, every check as
+  `{name, ok, seen, why}`, and `pass` (every check passed). **The unit's serial is removed:** the
+  report says `"serial": "serial removed"`, leaves out the identity's serial and the capability
+  `identity.serial`, and replaces the serial's text, in any case, wherever a check's `seen` repeats
+  it; the finished text is searched for it once more, and a report that still holds it is not
+  written (exit 1). What the printed output shows is untouched: the terminal is the person's own.
+  The report is the file a sensor page's `verified.check` names and the Workshop's Promote step
+  reads (`apps/workshop/CONTRACT.md`). Built: the fake's report is tested (`tests/test_cli.py`);
+  **not run** against a real camera.
 
 **Modes, by driver.** The `fake` has two for depth and for colour (its size and rate, and half of
 both), one for detections. The `realsense` driver lists the SDK's video profiles of each stream's type

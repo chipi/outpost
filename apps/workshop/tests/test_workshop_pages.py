@@ -62,7 +62,20 @@ def third_page(sid):
     page.update(id=sid, name="Third test range finder", maker="Test Maker", provides=[{"kind": "range", "id": "range"}])
     page.pop("driver", None)
     page.pop("match", None)
+    for f in page["facts"].values():
+        f.pop("term", None)  # the d435's terms are depth_image's: this page provides a range
     return page
+
+
+def promotable_page():
+    """A draft page of the fake camera whose facts name terms, three the fake's report agrees with or differs from and two it cannot settle."""
+    fact = lambda value, unit=None, **over: {"value": value, "unit": unit, "source": "https://example.org/fake", "quote": "made up", "read_at": "2026-12-18", "official": True, **over}  # noqa: E731
+    return {"sensor_version": 1, "revision": 1, "id": "private-cam", "name": "Private fake camera", "maker": "Fake", "status": "draft", "driver": "fake", "match": {"model": "FakeCam"},
+            "provides": [{"kind": "depth_image", "id": "depth"}, {"kind": "image", "id": "colour"}],
+            "documents": [{"title": "Made up", "kind": "datasheet", "url": "https://example.org/fake", "read_at": "2026-12-18", "archive": False}],
+            "facts": {"baseline_m": fact(0.05, "m", term="depth.baseline_m"), "has_projector": fact(False, term="emitter.present"),
+                      "colour_focus": fact("auto", term="color.focus"), "colour_hfov_deg": fact(69, "deg", term="lens.hfov_deg"), "weight_g": fact(70, "g")},
+            "pictures": [], "sim": {}, "settings": {"navigator": {}, "driver": {}}}
 
 
 def get_json(base, path):
@@ -130,6 +143,7 @@ def main():
                 checks(browser, base)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
+                promote_checks(browser, base, scratch, private)
             finally:
                 browser.close()
     finally:
@@ -317,6 +331,65 @@ def checks(browser, base):
         check(f"phone width: {path} has no console error", not problems, problems)
         ctx.close()
 
+
+
+def promote_checks(browser, base, scratch, private):
+    """RFC-0046 A5 step 3 (CAT-4): a draft page of the private catalog, a report the real `outpost-sensor check --report` wrote over the fake, the comparison drawn from the
+    API, and Promote (a person's name, the differing fact accepted) writing the check file and the verified page into the private catalog, which is a temporary folder."""
+    folder = private / "sensors" / "private-cam"
+    folder.mkdir()
+    (folder / "sensor.json").write_text(json.dumps(promotable_page(), indent=2) + "\n")
+    report = scratch / "fake-report.json"
+    done = subprocess.run([str(SENSOR / ".venv" / "bin" / "outpost-sensor"), "check", "--device", "fake", "--frames", "2", "--report", str(report)], capture_output=True, text=True)
+    check("outpost-sensor check --report over the fake passes and writes the report with the serial removed",
+          done.returncode == 0 and "FAKE0001" in done.stdout and "FAKE0001" not in report.read_text() and json.loads(report.read_text())["pass"] is True, done.stdout[-300:] + done.stderr[-300:])
+    date = json.loads(report.read_text())["date"]
+    ctx, page, problems = open_page(browser, base + "/sensors/private-cam", "dark")
+    page.wait_for_selector("#promote")
+    check("a draft page in the private catalog has a Promote panel", page.locator("#promote-compare").count() == 1 and page.locator("[data-catalog=private]").count() == 1)
+    page.fill("#promote-report", str(scratch / "none.json"))
+    page.click("#promote-compare")
+    page.wait_for_selector("#promote-error")
+    check("a report that is not there is the API's refusal, shown", "bad_report" in page.inner_text("#promote-error"), page.inner_text("#promote-error"))
+    page.fill("#promote-report", str(report))
+    page.click("#promote-compare")
+    page.wait_for_selector("#promote-summary")
+    results = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-fact]')].map(e => [e.dataset.fact, [e.dataset.result, e.innerText]]))")
+    check("the comparison table says agree, differ, not reported and not checkable for each fact, with a word beside each glyph",
+          {k: v[0] for k, v in results.items()} == {"baseline_m": "agree", "has_projector": "agree", "colour_focus": "differ", "colour_hfov_deg": "not_reported", "weight_g": "not_checkable"}
+          and "differs" in results["colour_focus"][1] and "not checkable" in results["weight_g"][1], results)
+    check("a differing fact shows both values", "auto" in page.inner_text("tr:has([data-fact=colour_focus])") and "fixed" in page.inner_text("tr:has([data-fact=colour_focus])"), page.inner_text("tr:has([data-fact=colour_focus])"))
+    w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    check("the comparison has no sideways scroll at desktop width", w[0] <= w[1], w)
+    page.click("#promote-go")
+    page.wait_for_selector("#promote-error")
+    check("Promote without a name is refused and writes nothing", "by is the name" in page.inner_text("#promote-error") and not list(folder.glob("check-*")), page.inner_text("#promote-error"))
+    page.fill("#promote-by", "Test Person")
+    page.click("#promote-go")
+    page.wait_for_function("document.querySelector('#promote-error') && document.querySelector('#promote-error').textContent.includes('differences')")
+    check("with a differing fact and no tick, Promote is refused naming the fact, and writes nothing",
+          "colour_focus" in page.inner_text("#promote-error") and not list(folder.glob("check-*")) and json.loads((folder / "sensor.json").read_text())["status"] == "draft", page.inner_text("#promote-error"))
+    page.check("#promote-accept")
+    page.click("#promote-go")
+    page.wait_for_selector("#promote-done")
+    check("Promote says where to commit and that it ran no git", f"commit this change in {private}" in page.inner_text("#promote-done") and "runs no git" in page.inner_text("#promote-done"), page.inner_text("#promote-done"))
+    page.wait_for_function("document.querySelector('#status .ui-badge').dataset.status === 'ok'")
+    check("the page now shows verified in the ok badge, who and when, the check file and the difference",
+          page.inner_text("#status").strip().endswith("verified") and f"Verified on {date} by Test Person" in page.inner_text("#status-note") and f"check-{date}.json" in page.inner_text("#status-note")
+          and "colour_focus as fixed" in page.inner_text("#verified-differences") and page.locator("#promote-compare").count() == 0, page.inner_text("#status-note"))
+    on_disk = json.loads((folder / "sensor.json").read_text())
+    check("on disk: status verified, verified {at, by, check, differences}, the fact left as written, and the check file beside it with no serial",
+          on_disk["status"] == "verified" and {k: on_disk["verified"][k] for k in ("at", "by", "check")} == {"at": date, "by": "Test Person", "check": f"check-{date}.json"}
+          and on_disk["facts"]["colour_focus"]["value"] == "auto" and (folder / f"check-{date}.json").read_bytes() == report.read_bytes() and "FAKE0001" not in (folder / f"check-{date}.json").read_text(),
+          sorted(p.name for p in folder.iterdir()))
+    check("Promote raised no script error", not [p for p in problems if p.startswith("pageerror")], problems)
+    ctx.close()
+    ctx, page, problems = open_page(browser, base + "/sensors/private-cam", "light", width=390)
+    page.wait_for_selector("#status-note")
+    settle(page)
+    w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    check("phone width: a verified page does not scroll sideways", w[0] <= w[1] and not problems, [w, problems])
+    ctx.close()
 
 
 def post_json(base, path, body):

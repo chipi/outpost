@@ -6,8 +6,10 @@ plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md)): the schemas, and an app with an A
 ([`CONTRACT.md`](CONTRACT.md)) and pages: Inventory, Sensors (by kind), a sensor page, Drivers,
 Discover ("plug it in"), and a unit's page with the live viewer, controls drawn from the reader's
 declaration, presets and the stale check; and Record, Snapshot, a list of the reader's recordings and
-a replay beside the live view (V5a). Its only writes are the units file (a unit the operator accepts)
-and presets in its state folder: a recording is the reader's file, in the reader's recordings folder.
+a replay beside the live view (V5a). Its only writes are the units file (a unit the operator accepts),
+presets in its state folder, and a draft page made verified (Promote: the page's `status` and
+`verified` and the check file beside it, in the page's own catalog folder; you commit it): a
+recording is the reader's file, in the reader's recordings folder.
 
 Standard library only; `outpost_workshop` imports nothing of the repository's.
 

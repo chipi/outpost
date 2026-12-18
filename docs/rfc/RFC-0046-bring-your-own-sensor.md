@@ -437,7 +437,7 @@ values (a step below).
 | CAT-1 | The fixtures' real serials and calibration replaced by made-up values | `apps/workshop`, `libs/sensor` tests |
 | CAT-2 | `status` and `verified` on a sensor page; the sixteen drafts; the Workshop shows the status; kind maturity counts verified pages | `sensors/`, the Workshop |
 | CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop (built 2026-12-18); `runfile`'s installation keys at integration, with the robotics lab (not built) |
-| CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit | the Workshop, the reader |
+| CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit (built 2026-12-18: `outpost-sensor check --report`, `term` on a fact, the Workshop's compare and promote; see `apps/workshop/CONTRACT.md`, "Promote"; not run on a real device) | the Workshop, the reader |
 | CAT-5 | The statuses for robots | with the robotics lab |
 
 **CAT-2, built (2026-12-18):** `status` is required on every page, and `verified` is required on a

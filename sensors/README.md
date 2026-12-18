@@ -61,6 +61,10 @@ Every page has a `status` ([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor
   promoting commit reads the file.
 - **retired:** no longer made or used; kept so old runs still resolve.
 
+A fact may carry `"term"` (a name from `libs/sensor`'s vocabulary, in the common block or a kind the
+page provides) and `"tolerance"`: they let Promote compare the fact with what the device reports (below).
+The term's type and unit must fit the fact; a fact with no term is one the device cannot confirm.
+
 `verified` belongs to a verified page and to no other. A kind's maturity (the Workshop's Sensors
 page) is the kind table's own and reads no page, so a draft never raises it.
 
@@ -107,7 +111,12 @@ device is in hand); adding a kind is a decision for the kind table, not for a pa
 
 ## Promoting a draft
 
-After `outpost-sensor check` on a unit and a first session, with the facts compared with the
-device's report: set `"status": "verified"`, add `verified` with the date, who ran it and the name
-of the check file, and add that file (the check's output, the unit's serial removed) beside the page,
-in one reviewed commit.
+After a first session, run `outpost-sensor check --device DRIVER --report FILE` on the unit: the
+report is the check's output with the unit's serial removed. In the Workshop, open the sensor page
+(a draft in the shared or your private catalog), give the report's path, read the comparison (each fact
+that names a `term` agrees, differs or is not reported by the device; the others cannot be checked by
+it) and press Promote with your name. The Workshop writes `check-<date>.json` and the page's
+`status: "verified"` and `verified: {at, by, check}` into the page's folder and tells you to commit;
+it runs no git. A fact the device contradicts is never edited for you: correct it with evidence, or
+promote with the difference accepted and it is listed in `verified.differences`. A page of someone
+else's catalog is read-only. By hand the same two edits are the way to promote, in one reviewed commit.

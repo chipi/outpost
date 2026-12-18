@@ -5,9 +5,11 @@ V4a, V4b, V5a and V6 of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-
 seam 21 of [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b
 added, and the number stays 1 because every change is additive:** the routes `/units/{label}/live`,
 `/discover`, `/presets` and the three POSTs below, the `--state` flag and the readers' `ws` and
-`recordings` ports in `--installation`. The Workshop writes two things and nothing else: the units
-file (a unit the operator accepts) and presets in its state folder; it never writes a robot profile
-or a sensor page. **V5a adds no write of its own:** Record and Snapshot are the reader's (it writes
+`recordings` ports in `--installation`. The Workshop writes three things and nothing else: the units
+file (a unit the operator accepts), presets in its state folder, and, when a person promotes a draft
+page (CAT-4, "Promote" below), that page's `status` and `verified` and the check file beside it, in
+the page's own catalog folder; it never writes a robot profile or any other part of a sensor
+page. **V5a adds no write of its own:** Record and Snapshot are the reader's (it writes
 the file, in its own recordings folder), the Workshop passes the calls; the reader serves the files
 itself (ADR-0042 decision 5), and the Workshop only gives the page the address. **Not built:** the
 Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
@@ -93,6 +95,8 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `POST /units` (V4b) | body `{label, unit, reader?}`; `201` with the `/units/{label}` answer; with `reader`, the factory calibration is saved beside the units file (below). The Workshop's write to the units file, below |
 | `POST /units/{label}/record` | body `{}`. "Re-record from the device": the live reader's firmware and calibration hash replace the record's `firmware` and `factory_calibration.sha256`, and a history entry `{at: today, where, by}` keeps the old values (`by` says "operator: re-recorded from the device (firmware a -> b; calibration x -> y ...)"). `200` with the `/units/{label}` answer and `recorded: [{name, was, now}]`; `409 no_reader` (no reader has the unit: the reason), `409 nothing_differs`, `404`, `400` for a body that is not `{}`. The units file only, atomically; never a profile or a sensor page |
 | `POST /presets` (V4b) | body `{sensor, settings: {name: value}, note?, reader?}`; with `reader` the Workshop asks that reader for the maker's own dump of the settings in force (`device.dump`, a read) and keeps it beside the preset (below); `502 reader_unreachable` or `reader_error` when it cannot, or the bytes do not hash to the sha256 the reader named, and nothing is kept; `201` and the preset (`maker_dump` is `{sha256, format, name, media_type}` or `null`), or `200` when the same bytes are already saved. `422 invalid_preset` (no settings, a value that is not a bool, number or word, a sensor with no page, a note over 200 characters), `400` for any other field |
+| `POST /sensors/{id}/compare` (CAT-4) | body `{report}`, `report` the absolute path, on the Workshop's machine, of a file `outpost-sensor check --report` wrote. Reads the page and the report and writes nothing: `{sensor, catalog, report: {path, date, device, driver, pass}, rows, counts, differences, would_write: {folder, check, page}}`. A row is `{fact, term, unit, page, device, status}` (and `tolerance` for a number), `status` being `agree`, `differ`, `not_reported` or `not_checkable` (below). Refusals are those of promote |
+| `POST /sensors/{id}/promote` (CAT-4) | body `{report, by, accept_differences?}`: the person's act of making a draft page verified (below). `200 {promoted, sensor, catalog, verified, written, next, page}` where `next` is `commit this change in <catalog folder>`; `400 bad_request` (no `by`), `403 read_only_catalog`, `409 not_a_draft`, `409 differences` (a fact differs and `accept_differences` was not `true`), `409 check_exists`, `422` `bad_report`, `report_failed`, `wrong_device`, `layout`, `invalid_page`, `404` |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
@@ -110,6 +114,58 @@ check` is never shown as known to work. A `verified` page carries `verified: {at
 `check` is a file in the page's folder (the check's output with the unit's serial removed); a page
 whose `check` file is missing is refused and listed in `problems`, not shown as verified. The page
 draws the status beside the model on Sensors by kind, the sensor page, Inventory and Discover.
+
+**Promote** (RFC-0046 amendments A4 and A5 step 3, CAT-4, built 2026-12-18). A draft page's facts
+are compared with what a unit reported, and on the person's confirmation the page is marked
+verified. The device is read by `outpost-sensor check --device D --report FILE` (the reader's side:
+`libs/sensor/CONTRACT.md`), never by the Workshop; the Workshop reads the report file.
+
+- **A fact names its term:** an optional `term` on a fact is a term of the vocabulary's common block
+  or of a kind the page provides (`outpost_workshop/vocabulary.json`, a copy of `libs/sensor`'s that
+  `libs/sensor/tests/test_kinds.py` keeps byte-equal); the fact's value must be of the term's type and
+  a number in the term's unit (the comparison never converts a unit). An optional `tolerance` (above
+  0, in the fact's unit, a number fact with a term) is how far the device's value may be and still
+  agree. `term` was added to the facts of the repository's pages only where a term clearly is the
+  fact (a baseline, an emitter, an IMU part, a gyro range, on-device fusion); no fact's value or quote
+  changed. A fact with no term is `not_checkable`: the device cannot say.
+- **The comparison:** `agree`; `differ` (both values shown); `not_reported` (its term is not among
+  the report's capabilities); `not_checkable`. Booleans, strings and lists compare exactly; **numbers
+  agree within a relative tolerance of 2 % of the fact's value unless the fact gives `tolerance`**
+  (an absolute value in its unit). The 2 % is a chosen default, not measured on any device.
+- **What may be promoted:** a page whose `status` is `draft`, in the shared or the private
+  catalog; a page of `other:<folder>` is `403 read_only_catalog` (take a copy into your catalog
+  and promote that).
+  The report must have `pass: true` (a report with any FAIL cannot promote, `422 report_failed`),
+  must not keep a serial (`serial` is "serial removed"), and its device must be the page's: when the
+  page names a `driver` the report's driver is that one, and when it has a `match` the report's device
+  matches it (`422 wrong_device`); a page with neither (a LEGO sensor has no driver yet) is not checked
+  that way.
+- **What it writes,** in the page's own catalog folder (`<catalog>/sensors/<id>/`), under the
+  Workshop's write lock and atomically each: first the report, byte for byte, as `check-<date>.json`
+  (`<date>` the report's; an existing file of that name with other bytes is `409 check_exists` and is
+  never overwritten), then `sensor.json` with its one `"status": "draft"` line replaced by
+  `"status": "verified"` and a `"verified": {at, by, check}` line (`at` the report's date, `by`
+  the name the person typed, `check` the file's name); every other byte of the page is the
+  file's own. A page
+  whose text has no single top-level `"status": "draft",` line is `422 layout`, never rewritten whole.
+  The result is validated with the page rules before it is written. **The Workshop runs no git:** it
+  says `commit this change in <catalog folder>`.
+- **Differences (the current choice):** a fact is never changed by promoting. When a fact `differ`s,
+  promote is `409 differences` until the person sends `accept_differences: true`; the promoted page
+  then lists them in `verified.differences` (`[{fact, term, page, device}]`) and the sensor page shows
+  them beside the verified mark. The choice is the simplest that keeps the person in control: the
+  comparison is shown first, the person decides whether a datasheet figure that the device contradicts
+  is a reason to wait or a known, recorded difference, and either way the evidence stays on the page.
+  The alternative (refuse while any differ) would make a page unpromotable on a rounded datasheet
+  figure and push people to edit the maker's quote.
+- **Which report (the current choice):** the person gives the report's path, on the Workshop's
+  machine. The Workshop does not look for the newest report of a unit's model in its state folder:
+  a report holds no serial, so it cannot be tied to one unit, and "the newest" is a guess.
+- **The page** (`/sensors/{id}`) shows a Promote panel on a draft page of the shared or private
+  catalog (a sentence saying why not on one of `other:`): the report path, Compare, the table (fact,
+  term, what the page says, what the device says, the result with its glyph and word), a "promoted by"
+  name, a tick for recording differences, and Promote to verified; then where to commit.
+  Not run on a real device: the tests promote a temporary catalog's page with the fake's report.
 
 **The kinds and their maturity** (`/kinds`) come from **the kind table**: `outpost_workshop/kinds.json`,
 a copy of `libs/sensor/src/outpost_sensor/kinds.json` (RFC-0046 section 3.2) that
@@ -241,6 +297,9 @@ Every error is `{"error": {"code", "message"}}`:
 | 404 | `not_found` | no such API route, sensor, unit, reader or file |
 | 405 | `method_not_allowed` | a method the route does not take |
 | 409 | `duplicate_label`, `duplicate_serial`, `calibration_changed` | `POST /units` for a label or a serial the file has, or whose calibration is no longer the device's |
+| 403 | `read_only_catalog` | promote or compare for a page of someone else's catalog (`other:`) |
+| 409 | `not_a_draft`, `differences`, `check_exists` | promote: the page is not a draft; a fact differs and `accept_differences` is not `true`; the check file is there with other bytes |
+| 422 | `bad_report`, `report_failed`, `wrong_device`, `layout`, `invalid_page` | promote or compare: the report is not a report (or keeps a serial), did not pass, is of another device; the page's text cannot be edited in place |
 | 409 | `no_reader`, `nothing_differs` | `POST /units/{label}/record`: no reader has the unit; the device says what the record does |
 | 413 | `too_large` | a POST body over 1 MiB |
 | 415 | `unsupported_media_type` | a POST that is not `application/json` |
@@ -256,7 +315,7 @@ Every error is `{"error": {"code", "message"}}`:
 | --- | --- |
 | `/` | Inventory: the units, searched and faceted by `/units` |
 | `/sensors` | Sensors: a Catalogs card (each catalog's folder and why it cannot be read, from `/catalogs`) and the catalog by kind, from `/kinds`, each model with its catalog label beside its status badge. A card for each kind that has a model page (with its one-line `meaning`) and one line naming those that have none; what holds for every kind (recorded, simulated: the same answer and reason) is said once at the top, not under each card; "Show every kind" draws the empty ones in full; "Kinds I own" asks `?owned=1` |
-| `/sensors/{id}` | a sensor page (its catalog label beside the status badge): driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
+| `/sensors/{id}` | a sensor page (its catalog label beside the status badge): the Promote panel on a draft (above), driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
 | `/drivers` | Drivers: the readers, what they say, and each reader's own drivers |
 | `/discover` | Discover: the four offers; a new unit is given a label and a place and added to the inventory |
 | `/units/{label}` | a unit's record, its stale chip and reasons, and, when a reader has it, in this order: the viewer (`libs/web/viewer`, which opens the reader's browser face itself), **Controls** (the streams as switches and the settings as controls) directly under it, **Learning the camera**, **Record** with **Recordings** and **Replay**, the **Presets**, then the unit's own record (**Unit record**), **History** and **Calibration**. **Record** (V5a) (a rate: 5 a second by default, 10, 2, 1 or every frame; a note; Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Snapshot**, the reader's **Recordings** list (`record.list`: name, kind, created, length, streams, size, note) and **Replay**, a second viewer beside the live one reading the file source |
@@ -362,6 +421,9 @@ session in the run store (V5b).
 Several catalogs: the installation keys `catalog` and `catalogs` are the Workshop's own file's, not
 `runfile`'s (they join it at integration, with the robotics lab); publishing a page (moving it from
 the private catalog to the shared one) and taking one from another catalog with an `origin` (A2) are
-not built; a robot in a catalog (A2, CAT-5) is not read; the default folder is built from the
+not built; Promote has not been run against a real device's report or on a page of the shared catalog
+in a real checkout (the tests use temporary catalogs and the fake's report), and a page with no driver
+cannot be checked against the report's device; a robot in a catalog (A2, CAT-5) is not read; the
+default folder is built from the
 platform and environment by tests with the platform named, and was run only on this Linux machine
 (not macOS or Windows).
