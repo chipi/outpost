@@ -743,7 +743,8 @@ class FakeNavigator:
 
 class FakeAdapter:
     """The fake robot as an adapter: the surface is robots.RobotAdapter (RFC-0014 §3.3.1), with `call` the robot's own interface and
-    the gate Mission Control's own. The robot file's adapter options: {"type": "fake", "world": {...}}; the limits are the factsheet's maximumSpeed and maximumAngularSpeed and the
+    the gate Mission Control's own. The fake is a test double with no profile: its robot file is its definition, so its two speeds
+    (the 0.5 and 1.5 fallbacks below too) are no robot's value (RFC-0044, scripts/profile_sources.allow.json). The robot file's adapter options: {"type": "fake", "world": {...}}; the limits are the factsheet's maximumSpeed and maximumAngularSpeed and the
     control block's deadman_s."""
 
     def __init__(self, cfg, clock=time.monotonic):

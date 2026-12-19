@@ -14,6 +14,7 @@
     "protocolFeatures": {"mobileRobotActions": []}
   },
   "control": {"deadman_s": 0.5, "lease_s": 20.0, "takeover": ["operator-laptop"]},
+  "error_budget": {"assoc_m": 0.5, "unique_m": 1.5},
   "capabilities": {
     "sensors": [],
     "recognisers": [{"name": "fake-camera", "kinds": ["fridge", "sofa", "desk", "plant"], "frame": "site"}],
@@ -25,7 +26,7 @@
     },
     "guardrails": ["contact", "fall", "drop_clearance", "stuck", "time_limit", "no_go_area", "max_speed"],
     "skills": [],
-    "description": "fake"
+    "description": "fake: a test double with no profile, so this file is its definition and its speeds (factsheet.physicalParameters), deadman, lease and rates are no robot's values"
   },
   "guardrails": [{"name": "max_speed", "mps": 0.5}],
   "rates": {"state_hz": 2.0, "map_hz": 1.0, "max_state_hz": 10.0}

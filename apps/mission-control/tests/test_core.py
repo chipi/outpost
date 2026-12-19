@@ -465,6 +465,18 @@ check("the objects the run saw are in the site's map with stable ids, the fridge
 check("the run created no area: the robot never does", mc.sites.areas("home") == [])
 check("objects arrive as events", kinds(mc, "objects") and kinds(mc, "objects")[0]["site"] == "home")
 
+# a robot with no error_budget cannot report to a site (RFC-0044): its objects are not merged, once said in the run's decisions, the run goes on
+no_budget = robot_file()
+del no_budget["error_budget"]
+mcb, clockb = boot(no_budget)
+mcb.sites.create("Home", "apartment")
+mcb.assign_site("fake-1", "home")
+runb = start(mcb, {"kind": "go_to_object", "params": {"kind": "fridge"}})
+rb = finish_run(mcb, clockb, runb["id"], 200)
+said = [d["text"] for d in rb["decisions"] if "not merged into the site" in d["text"]]
+check("a robot with no error_budget: the site gets none of its objects, and the run says why once (no_error_budget's reason)",
+      mcb.sites.objects("home") == [] and len(said) == 1 and "error_budget" in said[0], (said, mcb.sites.objects("home")))
+
 fridge_id = r["result"]["object"]["id"]
 run = start(mc, {"kind": "go_to_object", "params": {"kind": "fridge"}})
 r2 = finish_run(mc, clock, run["id"], 200)

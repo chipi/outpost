@@ -465,7 +465,18 @@ def cmd_film(args) -> None:
     print(out)
 
 
-VALID_STATUS = (5, 9)      # the depth sensor's "range valid" statuses (ST VL53L5CX)
+def _valid_status(run_key: str) -> tuple | None:
+    """The depth sensor's "range valid" statuses from the run's own robot (the key's first part): its profile's `sensors.tof8x8.valid_status`
+    (RFC-0044). None when this machine has no profile for that robot or it has no such sensor: the grid then marks nothing."""
+    from runfile import profile, registry
+
+    robot = run_key.split("/")[0]
+    try:
+        merged = profile.load_profile(registry.profile_file(robot), registry.variant(robot, "real"))
+    except (LookupError, registry.ProfileSourceError, profile.FormatError, OSError):
+        return None
+    valid = merged.get("sensors.tof8x8.valid_status")
+    return tuple(valid) if valid else None
 
 
 def cmd_sensor(args) -> None:
@@ -483,9 +494,11 @@ def cmd_sensor(args) -> None:
           f"(sensor clock {fr['frame_t_ns']} ns, seq {fr.get('seq', '?')})")
     pair = fr.get("pair_dt_ms")
     print("  paired with the state at " + (f"{fr['state_t_ns']} ns ({pair:+.1f} ms from the frame)" if pair is not None else "none"))
-    print(f"  distance_mm, row 0 (top) first; '*' = status not valid ({', '.join(map(str, VALID_STATUS))} are):")
+    valid = _valid_status(run["key"])
+    print("  distance_mm, row 0 (top) first; " + (f"'*' = status not valid ({', '.join(map(str, valid))} are):" if valid else
+          f"no valid_status in {run['key'].split('/')[0]}'s profile (sensors.tof8x8): no zone is marked:"))
     for r in range(rows):
-        print("   " + " ".join(f"{fr['distance_mm'][r * cols + c]:5d}" + ("*" if st[r * cols + c] not in VALID_STATUS else " ")
+        print("   " + " ".join(f"{fr['distance_mm'][r * cols + c]:5d}" + ("*" if valid and st[r * cols + c] not in valid else " ")
                                 for c in range(cols)))
     print("  status:")
     for r in range(rows):

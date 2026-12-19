@@ -16,7 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from common import check, finish, robot_file
+from common import check, finish, robot_file, ERROR_BUDGET
 from pageboot import boot
 
 from observatory.shots import launch
@@ -70,7 +70,7 @@ SITE = call("POST", "/sites", {"name": "lab", "kind": "room"})["site"]["id"]
 call("POST", f"/sites/{SITE}/areas", {"name": "Kitchen", "outline": [[0, 0], [2, 0], [2, 2], [0, 2]]})
 call("PUT", "/robots/fake-1/site", {"site": SITE})
 mc.sites.merge_run_objects(SITE, [{"id": "n1", "kind": "mug", "x": 0.5, "y": 0.5, "confidence": 0.9, "n": 3, "confirmed": True},
-                                  {"id": "n2", "kind": "chair", "x": 5.0, "y": 5.0, "confidence": 0.6, "n": 1}], "fake-1", {})
+                                  {"id": "n2", "kind": "chair", "x": 5.0, "y": 5.0, "confidence": 0.6, "n": 1}], "fake-1", {}, ERROR_BUDGET)
 OBJS = {o["kind"]: o["id"] for o in call("GET", f"/sites/{SITE}/objects")["objects"]}
 MUG, CHAIR = OBJS["mug"], OBJS["chair"]
 row = lambda oid: f"#object-list [data-object='{oid}']"   # noqa: E731

@@ -1,49 +1,7 @@
 {
  "_about": "RFC-0044 step 7: every finding of scripts/check_profile_sources.py is listed here with a reason, by path and name (no line numbers). tracked = an open bypass (`closes` says what closes it); held_equal = a constant a brick cannot read from a profile, held equal by `test` (a file that must contain the name); not_a_value = a name that matched and is not a robot value. A fix deletes its entry and lowers tracked_max; RFC-0044 closes when no entry is tracked. Raising tracked_max needs the operator.",
- "tracked_max": 19,
+ "tracked_max": 10,
  "entries": [
-  {
-   "path": "apps/mission-control/robots.example/fake-1.json",
-   "name": "factsheet.physicalParameters.maximumAngularSpeed",
-   "class": "tracked",
-   "reason": "P1 (open part): same, the angular limit",
-   "closes": "the operator's open question: does the fake take a profile, or is it declared a double"
-  },
-  {
-   "path": "apps/mission-control/robots.example/fake-1.json",
-   "name": "factsheet.physicalParameters.maximumSpeed",
-   "class": "tracked",
-   "reason": "P1 (open part): the fake robot has no profile, so its adapter takes the factsheet's limits (fake.py reads them)",
-   "closes": "the operator's open question: does the fake take a profile, or is it declared a double"
-  },
-  {
-   "path": "apps/mission-control/src/mission_control/duck.py",
-   "name": "STATE_STALE_S",
-   "class": "tracked",
-   "reason": "P10: 2.0 against `anomalies.state_stale_s` 3.0, two different checks; whether it is the profile's is open",
-   "closes": "the operator's open item 3 (is STATE_STALE_S the profile's)"
-  },
-  {
-   "path": "apps/mission-control/src/mission_control/sites.py",
-   "name": "ASSOC_M",
-   "class": "tracked",
-   "reason": "P10: a second copy of the duck's `error_budget.assoc_m`",
-   "closes": "the operator's P10 decision: which robot's profile a site reads"
-  },
-  {
-   "path": "apps/mission-control/src/mission_control/sites.py",
-   "name": "UNIQUE_M",
-   "class": "tracked",
-   "reason": "P10: a second copy of `error_budget.unique_m`",
-   "closes": "the operator's P10 decision: which robot's profile a site reads"
-  },
-  {
-   "path": "apps/observatory/src/observatory/cli.py",
-   "name": "VALID_STATUS",
-   "class": "tracked",
-   "reason": "P10: equals `sensors.tof8x8.valid_status`",
-   "closes": "the operator's P10 decision: which robot's profile the Observatory reads"
-  },
   {
    "path": "libs/navcore/src/navcore/generic.py",
    "name": "--depth-impairment",
@@ -66,20 +24,6 @@
    "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
   },
   {
-   "path": "libs/runfile/src/runfile/profile.py",
-   "name": "DEFAULT_DEADMAN_S",
-   "class": "tracked",
-   "reason": "P10: the format's default for an omitted `control.deadman_s`",
-   "closes": "the format question: a profile that omits `control` takes it; not assigned to a step"
-  },
-  {
-   "path": "libs/runfile/src/runfile/profile.py",
-   "name": "DEFAULT_LEASE_S",
-   "class": "tracked",
-   "reason": "P10: the format's default for an omitted `control.lease_s`",
-   "closes": "the format question: a profile that omits `control` takes it; not assigned to a step"
-  },
-  {
    "path": "libs/runner/src/outpost_runner/remote.py",
    "name": "--depth-impairment",
    "class": "tracked",
@@ -99,13 +43,6 @@
    "class": "tracked",
    "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
    "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
-  },
-  {
-   "path": "libs/runner/src/outpost_runner/scene.py",
-   "name": "TOF_RANGE_M",
-   "class": "tracked",
-   "reason": "P10: equals `sensors.tof8x8.range_m`, the simulated depth sensor's range in the scene",
-   "closes": "the operator's P10 decision: which robot's profile the scene reads"
   },
   {
    "path": "robots/duck/src/duck/nav/controller_args.py",
@@ -200,6 +137,30 @@
    "name": "control.lease_s",
    "class": "not_a_value",
    "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "error_budget.assoc_m",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition; its error_budget is what a site merge reads for it (sites.match_limits), the stand-in for a profile's"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "error_budget.unique_m",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition; its error_budget is what a site merge reads for it (sites.match_limits), the stand-in for a profile's"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "factsheet.physicalParameters.maximumAngularSpeed",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition; its adapter takes its speeds from that file (fake.py), so they are no robot's value (RFC-0044, the operator 2026-12-19)"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "factsheet.physicalParameters.maximumSpeed",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition; its adapter takes its speeds from that file (fake.py), so they are no robot's value (RFC-0044, the operator 2026-12-19)"
   },
   {
    "path": "apps/mission-control/robots.example/fake-1.json",

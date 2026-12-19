@@ -12,7 +12,8 @@ section 2's P1 to P10, a new P-number, or "not a robot value" with the reason. T
 stays true is `scripts/profile_sources.allow.json`: one
 entry per finding with its class (`tracked`, `held_equal`, `not_a_value`) and a reason, checked by
 `make lint` (RFC-0044 decision 20, amended 2026-12-19). When a line closes, its entry goes and
-`tracked_max` drops; RFC-0044 closes when no entry is `tracked`.
+`tracked_max` drops; RFC-0044 closes when no entry is `tracked`. On 2026-12-19 the P10 and fake
+lines closed ("The last P10 and fake lines" below); ten `tracked` remain, all step 6b's.
 
 ## What the checker looks for, and what it does not
 
@@ -246,6 +247,25 @@ each reads is a choice the code does not hold, so they are the operator's, not m
 lines of `fake-1.json` are unchanged. The alias table gained `hfov` (a name, not a constant: the
 checker does not walk `tests/`, so `test_forget_replay.py`'s `HFOV` is held by the test reading the
 profile, not by the guard); `RANGE` is not aliased, a bare "range" matches every range key.
+
+## The last P10 and fake lines, decided and built (2026-12-19)
+
+The operator decided the seven open entries on 2026-12-19; the allow-list went from 19 `tracked` (6
+`held_equal`, 38 `not_a_value`) to 10 `tracked` (6, 42). The ten left are step 6b's flags
+(`--depth-impairment` 6, `--local-controller` 3, `--model-rate`). Each row below is closed, in
+place of its row above.
+
+| Line | Decision | What it became |
+| --- | --- | --- |
+| `fake-1.json` `maximumSpeed`, `maximumAngularSpeed` | the fake is a test double | `not_a_value`: its file is its definition; said in `fake.py` and the file's `description` |
+| `sites.py` `ASSOC_M`, `UNIQUE_M` | the reporting robot's profile | gone: `sites.match_limits` reads the reporting robot's `error_budget.assoc_m` and `unique_m`; none, no report to a site |
+| `cli.py` `VALID_STATUS` | the run's own robot's profile | gone: `_valid_status` reads `sensors.tof8x8.valid_status` of the run key's robot; none, no stars |
+| `scene.py` `TOF_RANGE_M` | the robot under test | gone: `challenges.tof_drop_m` reads `sensors.tof8x8.range_m` through `geometry.profile()`; a robot with none gets the scene's `NO_SENSOR_DROP_M` (4.5 m) |
+| `duck.py` `STATE_STALE_S` | not a robot value | renamed `GATE_STREAM_RECONNECT_S`, with its why; the new name matches no profile key, so the guard has no finding and no entry |
+| `profile.py` `DEFAULT_DEADMAN_S`, `DEFAULT_LEASE_S` | require both keys | gone: a profile or robot file without `control.deadman_s` or `control.lease_s` is refused |
+
+New `not_a_value` lines: `fake-1.json` `error_budget.assoc_m` and `unique_m` (a robot file that
+holds the robot itself may carry an `error_budget`, which the fake needs to report to a site).
 
 ## Not covered by the guard (step 7)
 

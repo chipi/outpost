@@ -7,8 +7,9 @@ import json
 import tempfile
 from pathlib import Path
 
-from common import Clock, check, finish
+from common import Clock, check, finish, ERROR_BUDGET
 
+from mission_control import sites as sites_module
 from mission_control.errors import ApiError
 from mission_control.sites import Sites
 from mission_control.store import Store
@@ -25,7 +26,8 @@ def refusal(fn, *args, **kw):
 
 
 store = Store(None)
-sites = Sites(store, clock)
+BUDGETS = {"fake-1": ERROR_BUDGET, "second-robot": {"assoc_m": 0.9, "unique_m": 2.0}}
+sites = Sites(store, clock, budget_of=BUDGETS.get)
 
 # --- the site library -----------------------------------------------------------------------------
 home = sites.create("Home", "apartment")
@@ -93,47 +95,78 @@ def rep(nid, kind, x, y, n=1, confirmed=False, **extra):
 
 
 assoc: dict = {}
-ch = sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, unique=True), rep("nav-1", "sofa", -2.5, -1.5)], "fake-1", assoc)
+ch = sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, unique=True), rep("nav-1", "sofa", -2.5, -1.5)], "fake-1", assoc, ERROR_BUDGET)
 check("new objects get the site's own ids", [c for c, _ in ch] == ["new", "new"] and sorted(i for _, i in ch) == ["obj-1", "obj-2"], ch)
 objs = {o["kind"]: o for o in sites.objects("home")}
 check("an object carries kind, position, parts, confidence, sightings, who saw it, evidence",
       objs["fridge"]["n"] == 1 and objs["fridge"]["seen_by"] == ["fake-1"] and objs["fridge"]["parts"] and objs["fridge"]["frame"] == "site")
 check("not confirmed yet", not objs["fridge"]["confirmed"])
 ch = sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, n=2, confirmed=True, unique=True),
-                                      rep("nav-1", "sofa", -2.5, -1.5, n=1)], "fake-1", assoc)
+                                      rep("nav-1", "sofa", -2.5, -1.5, n=1)], "fake-1", assoc, ERROR_BUDGET)
 check("the same navigator object again is the same site object: counted by what is new, confirmed on the second sighting",
       ch == [("confirmed", "obj-1")] and sites.object("home", "obj-1")["n"] == 2 and sites.object("home", "obj-1")["confirmed"], ch)
-check("resending the same map changes nothing", sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, n=2, confirmed=True)], "fake-1", assoc) == [])
+check("resending the same map changes nothing", sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, n=2, confirmed=True)], "fake-1", assoc, ERROR_BUDGET) == [])
 
 # a later run has its own ids: the same kind nearby is the same object
 assoc2: dict = {}
-ch = sites.merge_run_objects("home", [rep("nav-7", "sofa", -2.3, -1.4, n=2, confirmed=True)], "fake-1", assoc2)
+ch = sites.merge_run_objects("home", [rep("nav-7", "sofa", -2.3, -1.4, n=2, confirmed=True)], "fake-1", assoc2, ERROR_BUDGET)
 check("a later run's sofa 0.22 m away is the same sofa (the 0.5 m association gate)", ch[0][1] == "obj-2" and len(sites.objects("home")) == 2, ch)
-ch = sites.merge_run_objects("home", [rep("nav-8", "sofa", -1.5, -1.5)], "fake-1", assoc2)
+ch = sites.merge_run_objects("home", [rep("nav-8", "sofa", -1.5, -1.5)], "fake-1", assoc2, ERROR_BUDGET)
 check("a sofa 1 m from the known one is a new object", ch == [("new", "obj-3")], ch)
-ch = sites.merge_run_objects("home", [rep("nav-9", "fridge", 4.0, 2.2, unique=True)], "fake-1", {})
+ch = sites.merge_run_objects("home", [rep("nav-9", "fridge", 4.0, 2.2, unique=True)], "fake-1", {}, ERROR_BUDGET)
 check("a fridge 1.2 m from the known one is the same fridge: a kind a site has one of has a 1.5 m gate (drift)",
       ch[0][1] == "obj-1" and len(sites.objects("home")) == 3, ch)
-ch = sites.merge_run_objects("home", [rep("nav-9", "fridge", 3.0, 3.5, unique=True)], "fake-1", {})
+ch = sites.merge_run_objects("home", [rep("nav-9", "fridge", 3.0, 3.5, unique=True)], "fake-1", {}, ERROR_BUDGET)
 check("but not 2 m away", ch == [("new", "obj-4")], ch)
-ch = sites.merge_run_objects("home", [rep("nav-2", "desk", 0, 0)], "second-robot", {})
+ch = sites.merge_run_objects("home", [rep("nav-2", "desk", 0, 0)], "second-robot", {}, ERROR_BUDGET)
 check("another robot's sighting adds it to seen_by", sites.object("home", ch[0][1])["seen_by"] == ["second-robot"])
-sites.merge_run_objects("home", [rep("nav-2", "desk", 0, 0, n=2)], "fake-1", {"ids": {"nav-2": ch[0][1]}, "n": {"nav-2": 1}})
+sites.merge_run_objects("home", [rep("nav-2", "desk", 0, 0, n=2)], "fake-1", {"ids": {"nav-2": ch[0][1]}, "n": {"nav-2": 1}}, ERROR_BUDGET)
 check("and so does a second robot's later sighting", sites.object("home", ch[0][1])["seen_by"] == ["second-robot", "fake-1"])
+
+# the widths are the reporting robot's (RFC-0044): a robot with narrower ones takes the same sighting for a new object, and one with none cannot report
+lab = Sites(Store(None), clock, budget_of=BUDGETS.get)
+lab.create("Lab", "lab")
+lab.merge_run_objects("lab", [rep("a", "sofa", 0.0, 0.0)], "fake-1", {}, ERROR_BUDGET)
+tight = {"assoc_m": 0.1, "unique_m": 0.2}
+ch = lab.merge_run_objects("lab", [rep("t", "sofa", 0.3, 0.0)], "tight-robot", {}, tight)
+wide = Sites(Store(None), clock)
+wide.create("Lab", "lab")
+wide.merge_run_objects("lab", [rep("a", "sofa", 0.0, 0.0)], "fake-1", {}, ERROR_BUDGET)
+check("a robot whose assoc_m is 0.1 takes a sofa 0.3 m from the known one for a new object, one whose assoc_m is 0.5 for the same one (the robot's budget, not a site constant)",
+      [c for c, _ in ch] == ["new"] and len(lab.objects("lab")) == 2
+      and wide.merge_run_objects("lab", [rep("w", "sofa", 0.3, 0.0)], "fake-1", {}, ERROR_BUDGET) is not None and len(wide.objects("lab")) == 1, ch)
+n_before = len(lab.objects("lab"))
+for why, budget in (("no error_budget", None), ("an error_budget with neither width", {"cliff_stop_m": 0.1}), ("one width only", {"assoc_m": 0.5}),
+                    ("a zero width", {"assoc_m": 0.0, "unique_m": 1.5})):
+    err = refusal(lab.merge_run_objects, "lab", [rep("nav-x", "sofa", 9, 9)], "no-budget", {}, budget)
+    check(f"must fail: a robot with {why} cannot report to a site, saying so", err is not None and err.code == "no_error_budget" and "no-budget" in str(err), str(err))
+check("and nothing was merged by the refused ones", len(lab.objects("lab")) == n_before)
+check("a robot with no objects to report is not refused for having no budget", lab.merge_run_objects("lab", [], "no-budget", {}, None) == [])
+check("the module has no ASSOC_M or UNIQUE_M: no default width", not hasattr(sites_module, "ASSOC_M") and not hasattr(sites_module, "UNIQUE_M"))
+
+# a file's import takes an unnamed object's gate from the robots that saw it: the widest, and none without a budget
+imp = {"format": "mission-control-site", "version": 1, "areas": [], "guardrails": []}
+lab.merge_run_objects("lab", [rep("d", "desk", 5.0, 5.0)], "second-robot", {}, BUDGETS["second-robot"])
+lab.merge_run_objects("lab", [rep("p", "plant", 8.0, 8.0)], "ghost", {}, ERROR_BUDGET)       # a robot this installation no longer has
+got = lab.import_site("lab", {**imp, "objects": [{"kind": "desk", "x": 5.8, "y": 5.0, "label": "Desk"}, {"kind": "plant", "x": 8.0, "y": 8.0, "label": "Fern"}]})
+check("a desk 0.8 m from one seen by a robot with assoc_m 0.9 is that desk (0.5 would have made a second)", got["objects"]["labelled"] == ["obj-3"], got)
+check("a plant only a robot with no error_budget here saw is skipped and says so, not duplicated",
+      len(got["objects"]["skipped"]) == 1 and "ghost" in got["objects"]["skipped"][0]["why"] and got["objects"]["created"] == []
+      and not any(o["label"] == "Fern" for o in lab.objects("lab")), got)
 
 # a merge that fails midway changes nothing: neither the site's objects nor the run's memory, so the same map sent again is merged whole
 snapshot = sorted((o["id"], o["n"], o["x"], o["y"]) for o in sites.objects("home"))
 assoc3 = {"ids": {"nav-0": "obj-1"}, "n": {"nav-0": 2}}
 whole = [rep("nav-0", "fridge", 3.0, 1.5, n=5, confirmed=True, unique=True), rep("nav-p", "plant", 9.0, 9.0), {"id": "nav-bad", "kind": "plant"}]
 try:
-    sites.merge_run_objects("home", whole, "fake-1", assoc3)
+    sites.merge_run_objects("home", whole, "fake-1", assoc3, ERROR_BUDGET)
     broke = False
 except KeyError:
     broke = True
 check("a merge that fails on its third object leaves the site's objects as they were (no plant, the fridge's sightings not counted)",
       broke and sorted((o["id"], o["n"], o["x"], o["y"]) for o in sites.objects("home")) == snapshot, [(o["id"], o["n"]) for o in sites.objects("home")])
 check("... and the run's memory too: the fridge still counted at 2, the plant unknown", assoc3 == {"ids": {"nav-0": "obj-1"}, "n": {"nav-0": 2}}, assoc3)
-ch = sites.merge_run_objects("home", whole[:2], "fake-1", assoc3)
+ch = sites.merge_run_objects("home", whole[:2], "fake-1", assoc3, ERROR_BUDGET)
 check("the map sent again is merged whole: the fridge gains its 3 sightings, the plant is added once",
       sorted(ch) == [("new", "obj-6"), ("updated", "obj-1")] and sites.object("home", "obj-1")["n"] == snapshot[0][1] + 3
       and len([o for o in sites.objects("home") if o["kind"] == "plant"]) == 1, (ch, sites.object("home", "obj-1")["n"]))
@@ -142,7 +175,7 @@ check("the map sent again is merged whole: the fridge gains its 3 sightings, the
 named = sites.label("home", "obj-2", "My sofa")
 check("the operator names an object", named["label"] == "My sofa")
 check("a label is unique in the site, case-insensitively", refusal(sites.label, "home", "obj-3", "my SOFA").code == "label_taken")
-sites.merge_run_objects("home", [rep("nav-70", "sofa", -2.4, -1.45, n=3, confirmed=True)], "fake-1", {})
+sites.merge_run_objects("home", [rep("nav-70", "sofa", -2.4, -1.45, n=3, confirmed=True)], "fake-1", {}, ERROR_BUDGET)
 check("a named object is never merged away: it keeps its id and label when seen again", sites.object("home", "obj-2")["label"] == "My sofa")
 check("a label can be cleared", sites.label("home", "obj-2", None)["label"] is None)
 sites.label("home", "obj-2", "My sofa")
@@ -163,7 +196,7 @@ check("the seed for a navigator is the confirmed objects and the areas' outlines
 
 # no area is created by anything but the operator's calls
 before = len(sites.areas("home"))
-sites.merge_run_objects("home", [rep("nav-50", "bed", 9, 9, n=5, confirmed=True)], "fake-1", {})
+sites.merge_run_objects("home", [rep("nav-50", "bed", 9, 9, n=5, confirmed=True)], "fake-1", {}, ERROR_BUDGET)
 check("merging a run's objects creates no area", len(sites.areas("home")) == before)
 
 # --- export and import ------------------------------------------------------------------------------
@@ -200,7 +233,7 @@ sites.import_site("copy", moved)
 check("an area of the same name has its outline and type replaced", sites.area("copy", "kitchen")["type"] == "galley"
       and sites.area("copy", "kitchen")["outline"][2] == [1.0, 1.0])
 
-sites.merge_run_objects("copy", [rep("nav-1", "sofa", -1.5, -1.5, n=2, confirmed=True)], "fake-1", {})
+sites.merge_run_objects("copy", [rep("nav-1", "sofa", -1.5, -1.5, n=2, confirmed=True)], "fake-1", {}, ERROR_BUDGET)
 named = sites.import_site("copy", {**bundle, "objects": [{"kind": "sofa", "x": -1.5, "y": -1.4, "label": "Big sofa"}]})
 check("a named object joins an unnamed one of its kind within the association gate and names it",
       named["objects"]["labelled"] == ["obj-2"] and sites.object("copy", "obj-2")["label"] == "Big sofa", named)
@@ -564,7 +597,7 @@ with tempfile.TemporaryDirectory() as tmp:
     s1 = Sites(Store(path), clock)
     s1.create("Office", "office")
     s1.create_area("office", "Lab", "lab", KITCHEN)
-    s1.merge_run_objects("office", [rep("nav-0", "fridge", 1, 1, n=2, confirmed=True, unique=True)], "fake-1", {})
+    s1.merge_run_objects("office", [rep("nav-0", "fridge", 1, 1, n=2, confirmed=True, unique=True)], "fake-1", {}, ERROR_BUDGET)
     s1.label("office", "obj-1", "Break room fridge")
     s1.set_guardrails("office", [{"name": "no_go_area", "area": "lab"}])
     s1.store.close()

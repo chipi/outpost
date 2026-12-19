@@ -13,7 +13,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from common import Clock, check, finish, make_mc, robot_file, run_for
+from common import Clock, check, finish, make_mc, robot_file, run_for, ERROR_BUDGET
 
 from mission_control.api import serve
 from mission_control.robots import ConfigError, RobotConfig
@@ -142,7 +142,7 @@ def build() -> dict:
     mc.sites.create_area("home", "Kitchen", "kitchen", [[2.0, 0.5], [3.9, 0.5], [3.9, 2.9], [2.0, 2.9]])
     mc.sites.create_area("home", "Stairwell", None, [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
     mc.sites.merge_run_objects("home", [{"id": "n", "kind": "fridge", "x": 3.0, "y": 1.5, "n": 3, "confirmed": True, "unique": True,
-                                         "parts": [[3.0, 1.5, 0.4, 0.35, 0.0, 0.0, 1.8]]}], "x", {})
+                                         "parts": [[3.0, 1.5, 0.4, 0.35, 0.0, 0.0, 1.8]]}], "x", {}, ERROR_BUDGET)
     mc.sites.label("home", "obj-1", "my fridge")
     srv = serve(mc, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()

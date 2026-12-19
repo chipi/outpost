@@ -45,6 +45,7 @@ class ActiveRun:
         self.id, self.goal, self.site_id = run_id, goal, site_id
         self.assoc: dict = {}  # navigator object ids -> the site's (sites.merge_run_objects)
         self.decisions = 0
+        self.objects_refused = False        # said once in the run's decisions: its robot has no error_budget to match sightings with
         self.last_progress = None
         self.holder = None      # the lease holder once the navigator took the robot: the name the gate shows for this run
         self.pending: Pending | None = None     # while the run is `queued`: the placement it waits for, and the goal it then starts
@@ -83,7 +84,8 @@ class MissionControl:
         self.bus.listen(self.alarms.on_event)
         if telemetry is not None:
             self.bus.listen(make_telemetry_hook(telemetry, lambda rid: adapter_key(self.robots[rid].cfg.adapter, getattr(self.robots[rid].adapter, "program_name", None))).listener)
-        self.sites = Sites(self.store, wall, maps_dir=self.state_dir / "site-maps" if self.state_dir else None)
+        self.sites = Sites(self.store, wall, maps_dir=self.state_dir / "site-maps" if self.state_dir else None,
+                           budget_of=lambda rid: self.robots[rid].cfg.error_budget if rid in self.robots else None)
         self.tokens = Tokens(self.store, wall)
         self._cancel_requested: dict = {}      # run id -> wall time the navigator took its cancel, until the run ends (memory only: a restart ends the run)
         self.robots: dict = {}
@@ -1023,7 +1025,15 @@ class MissionControl:
                     act.assoc["ids"][o["id"]] = o["seed"]
                     # the sightings it already had are not new ones (the navigator counts from at least the confirm threshold)
                     act.assoc.setdefault("n", {})[o["id"]] = max(int(self.sites.object(act.site_id, o["seed"])["n"]), 3)
-        changes = self.sites.merge_run_objects(act.site_id, objs, rt.cfg.id, act.assoc)
+        try:
+            changes = self.sites.merge_run_objects(act.site_id, objs, rt.cfg.id, act.assoc, rt.cfg.error_budget)
+        except ApiError as exc:
+            if exc.code != "no_error_budget":
+                raise
+            if not act.objects_refused:     # the poll loop must not fail on it every time the navigator repeats its map
+                act.objects_refused = True
+                self._decision(rt, f"its objects are not merged into the site: {exc}", {})
+            return
         if changes:
             self.bus.emit("objects", robot=rt.cfg.id, goal_run=act.id, site=act.site_id,
                           changes=[{"change": c, "id": i} for c, i in changes])

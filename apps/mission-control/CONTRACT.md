@@ -108,7 +108,8 @@ busy with its own goal from one someone else holds. Mission Control keeps no sec
 | `DELETE /robots/{id}/lock` | `{session}`: release; the robot is stopped, then free |
 | `POST /robots/{id}/lock/takeover` | `{client}`: only for the client names in the robot file's `takeover`; the robot is stopped, the old holder's next call is `lease_ended` with `taken_over_by <name>` |
 
-The lease lasts `lease_s` (10 to 30 s, default 20) without a command or a renew. It also ends on
+The lease lasts `lease_s` (10 to 30 s, stated by the robot's profile or file, no default)
+without a command or a renew. It also ends on
 release, STOP and takeover. After any end the session is dead (`lease_ended`, with the reason) and
 the holder must acquire again, which works only if the robot is free. A goal run holds the robot
 through its navigator, in the name of that navigator (the fake's is `fake-navigator`).
@@ -393,7 +394,7 @@ when it does. **Only the operator's calls create, change or delete an area;** a 
 | `POST /sites/{s}/objects/{id}/label` | `{label}` (null clears); unique in the site, case-insensitively |
 | `GET /sites/{s}/inventory` | the confirmed objects by area, and `none_defined` |
 | `POST /sites/{s}/export` | the site, the operator's areas, its labelled objects and its guardrails as one JSON document: `{bundle}` with `format: "mission-control-site"`, `version: 1`, `site`, `areas`, `objects`, `guardrails` (no-go areas by name), and `maps` (additive: `[{name, sha256, source}]` of the site's maps, a list only: no file is in it, the pair downloads from `.../files`; an import ignores it). Objects nobody named are not in it |
-| `POST /sites/{s}/import` | `{bundle}` (or the bundle as the body), merged into this site, all or nothing. An area of the same name has its type and outline replaced; a labelled object joins an unnamed object of its kind within the association gate and names it, else becomes a new confirmed object; a label another object here has is skipped and reported; the guardrails are added. Returns `{imported: {areas: {created, updated}, objects: {created, labelled, skipped}, guardrails}}`; a file that is not a site file is `422 bad_bundle` |
+| `POST /sites/{s}/import` | `{bundle}` (or the bundle as the body), merged into this site, all or nothing. An area of the same name has its type and outline replaced; a name an object of the same kind here already has is that object; a labelled object joins an unnamed object of its kind within the association gate of the robots that saw it and names it (one that no robot with an `error_budget` saw is skipped and reported), else becomes a new confirmed object; a label another kind's object here has is skipped and reported; the guardrails are added. Returns `{imported: {areas: {created, updated}, objects: {created, labelled, skipped}, guardrails}}`; a file that is not a site file is `422 bad_bundle` |
 | `GET`, `PUT /sites/{s}/guardrails` | `{guardrails: [...]}`, including `no_go_area`; an area that a guardrail names is not deleted, merged away or split |
 
 An **outline** is a list of at least three `[x, y]` in the site frame, simple (no crossing), with an
@@ -404,8 +405,13 @@ or null.
 
 Objects get Mission Control's own stable ids (`obj-1`, ...). A run's objects are merged into the
 site's:
-the same kind within 0.5 m (1.5 m for a kind the navigator calls unique) is the same object, and a
-label is never touched by a merge.
+the same kind within the reporting robot's `error_budget.assoc_m` (its `unique_m` for a kind
+the navigator calls unique; the duck's are 0.5 m and 1.5 m) is the same object, and a
+label is never touched by a merge. A robot with no `error_budget` (its profile's, or its robot
+file's own when the file holds the robot, as the fake's) cannot report objects to a site: they
+are not merged, and the run's decisions say why once (`no_error_budget`). An import of a
+labelled object joins an unnamed one by the widest gate among the robots that saw it; a name
+already on an object of the same kind is that object.
 
 ### A site's maps
 
@@ -1133,10 +1139,11 @@ the field went.
 | `factsheet.typeSpecification` | VDA: `seriesName`, `seriesDescription`, `mobileRobotKinematics` (`DIFFERENTIAL`, `OMNIDIRECTIONAL`, `THREE_WHEEL`, and **`LEGGED`, which is ours** and not in VDA), `localizationTypes` (VDA's list), `navigationTypes` (open) |
 | `factsheet.physicalParameters` | VDA: `maximumSpeed` [m/s], `maximumAngularSpeed` [rad/s], `maximumAcceleration`, `maximumDeceleration`, `width`, `length`, each a number above 0. Left out when not measured |
 | `factsheet.protocolFeatures.mobileRobotActions[]` | VDA: `actionType`, `actionScopes` (`INSTANT`, `NODE`, `EDGE`), `blockingTypes` (`NONE`, `SOFT`, `HARD`), `pauseAllowed`, `cancelAllowed`; **`irreversible` is ours** (RFC-0003 §2.3) |
-| `control {deadman_s, lease_s, takeover, open_methods}` | ours: the deadman (default 0.5 s), the lease (10 to 30 s, default 20), the client names that may take a robot over (default none), and `open_methods`, the robot's own read methods its gate passes without a lease (default none; `gate.*`, `robot.move` and `robot.stop` are refused there). VDA has no control lock |
+| `control {deadman_s, lease_s, takeover, open_methods}` | ours: the deadman and the lease (10 to 30 s), both required: a profile or robot file without `deadman_s` or `lease_s` is refused (no format default, RFC-0044), the client names that may take a robot over (default none), and `open_methods`, the robot's own read methods its gate passes without a lease (default none; `gate.*`, `robot.move` and `robot.stop` are refused there). VDA has no control lock |
 | `capabilities {sensors, recognisers, localisation, map, navigator, guardrails, skills, description}` | ours: VDA has no field for them. For a robot file that points at a profile, `sensors` is the profile's `sensors` block as a list, `[{id, kind, ...}]`: the entries that carry a `kind` (the duck's two named blocks, `tof8x8` and `camera`, are the navigator's numbers and are not listed) |
 | `guardrails` | the robot's own, each of them in `capabilities.guardrails`. A `max_speed` of them may not be above `factsheet.physicalParameters.maximumSpeed`: the file does not load |
 | `rates {state_hz, map_hz, max_state_hz}`, `online_after_s`, `teams [names]` | ours |
+| `error_budget {assoc_m, unique_m}` | ours: a file that holds the robot itself (the fake's) states how close a sighting must be to a site object to be it; a pointer file takes the profile's `error_budget` and may not repeat it |
 
 `GET /robots/{id}` returns `factsheet`, `control` and `capabilities`. The first format's
 `capabilities.drive {max_vx, max_vyaw, deadman_s}` is now

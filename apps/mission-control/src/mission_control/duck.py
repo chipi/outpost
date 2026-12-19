@@ -30,7 +30,7 @@ from .wire import NavigatorClient, Wire
 
 GATE_NAME = "mission-control"
 GATE_UPSTREAM_NAME = "robotics-lab-gate"     # what the gate calls itself to robotd (outpost_runner.gate CLIENT_NAME): robotd shows it as `move.source` when the gate moves the robot
-STATE_STALE_S = 2.0
+GATE_STREAM_RECONNECT_S = 2.0     # Mission Control's own timer: a gate stream whose last state is older closes and reopens. Not the profile's `anomalies.state_stale_s` (the navigator's watchdog on its own stream, 3 s): the two stay apart, or Mission Control would reconnect as the navigator stops a run
 HEALTH_EVERY_S = 10.0
 SITE_POSE_TIMEOUT_S = 1.0     # the state poll asks the navigator for the pose each time: a navigator that hangs must not hold the state loop for wire.CALL_TIMEOUT_S
 OWN_RETRY_S = 2.0          # between two tries to make Mission Control's own connection to a gate that was not there or dropped
@@ -301,7 +301,7 @@ class DuckAdapter:
         self._stream_at = self.clock()
 
     def state(self) -> dict:
-        if self._stream is None or self.clock() - self._stream_at > STATE_STALE_S:
+        if self._stream is None or self.clock() - self._stream_at > GATE_STREAM_RECONNECT_S:
             if self._stream is not None:
                 self._stream.close()
                 self._stream = None

@@ -70,17 +70,43 @@ check("the NXT: speeds are not measured, so the factsheet has none; its fire act
 check("the control block is read: deadman, lease and takeover", nxt.control == {"deadman_s": 0.6, "lease_s": 20.0, "takeover": [], "open_methods": []} and nxt.lease_s == 20.0 and nxt.takeover == [])
 
 # --- defaults and the control block ----------------------------------------------------------------------------------------
-bare = RobotConfig({"id": "bare", "kind": "x", "adapter": {"type": "fake"}})
-check("a file with no factsheet and no control block loads with the defaults (deadman 0.5 s, lease 20 s, nobody may take over)",
-      bare.factsheet == {} and bare.control == {"deadman_s": 0.5, "lease_s": 20.0, "takeover": [], "open_methods": []})
+def bare_refusal(**control):
+    control = control or None
+    try:
+        RobotConfig({"id": "bare", "kind": "x", "adapter": {"type": "fake"}, **({"control": control} if control is not None else {})})
+    except ConfigError as exc:
+        return str(exc)
+    return None
+
+
+err_none, err_lease, err_deadman = bare_refusal(), bare_refusal(deadman_s=0.5), bare_refusal(lease_s=20.0)
+check("a file with no control block is refused: the format has no default deadman or lease (RFC-0044)",
+      err_none is not None and "control.deadman_s is required" in err_none, err_none)
+check("a control block with a deadman and no lease is refused, saying lease_s", err_lease is not None and "control.lease_s is required" in err_lease, err_lease)
+check("a control block with a lease and no deadman is refused, saying deadman_s", err_deadman is not None and "control.deadman_s is required" in err_deadman, err_deadman)
+check("a file that states both loads, with nobody allowed to take over", RobotConfig({"id": "bare", "kind": "x", "adapter": {"type": "fake"},
+      "control": {"deadman_s": 0.5, "lease_s": 20.0}}).control == {"deadman_s": 0.5, "lease_s": 20.0, "takeover": [], "open_methods": []})
 for name, over, want in (
-    ("a lease of 5 s", {"control": {"lease_s": 5}}, "control.lease_s is 10 to 30"),
-    ("a deadman of 0", {"control": {"deadman_s": 0}}, "control.deadman_s must be a number above 0"),
-    ("a takeover that is not names", {"control": {"takeover": [1]}}, "control.takeover is a list of client names"),
-    ("an unknown control field", {"control": {"lease": 20}}, "control: unknown fields ['lease']"),
+    ("a lease of 5 s", {"control": {"deadman_s": 0.5, "lease_s": 5}}, "control.lease_s is 10 to 30"),
+    ("a deadman of 0", {"control": {"deadman_s": 0, "lease_s": 20.0}}, "control.deadman_s must be a number above 0"),
+    ("a takeover that is not names", {"control": {"deadman_s": 0.5, "lease_s": 20.0, "takeover": [1]}}, "control.takeover is a list of client names"),
+    ("an unknown control field", {"control": {"deadman_s": 0.5, "lease_s": 20.0, "lease": 20}}, "control: unknown fields ['lease']"),
 ):
     err = refused(**over)
     check(f"{name} is refused, saying where", err is not None and want in err, err)
+
+# --- the error budget: a profile's, or the file's own for a file that holds the robot (the fake), read by a site's merge (RFC-0044) ----------------
+check("the shipped fake's file states its error_budget (its definition: it has no profile)", RobotConfig(robot_file()).error_budget == {"assoc_m": 0.5, "unique_m": 1.5})
+check("a robot file without one has none: it cannot report to a site", RobotConfig({**NXT_FILE}).error_budget is None)
+check("must fail: error_budget is an object", "error_budget is an object" in (refused(error_budget=[1]) or ""))
+duck_ptr = RobotConfig({"id": "d", "robot": "duck", "variant": "sim", "adapter": {"type": "duck-sim"}})
+check("a pointer file's error_budget is the profile's own", duck_ptr.error_budget["assoc_m"] == duck_ptr.profile.get("error_budget.assoc_m") == 0.5, duck_ptr.error_budget)
+try:
+    RobotConfig({"id": "d", "robot": "duck", "variant": "sim", "adapter": {"type": "duck-sim"}, "error_budget": {"assoc_m": 1.0, "unique_m": 2.0}})
+    said = "accepted"
+except ConfigError as exc:
+    said = str(exc)
+check("must fail: a pointer file that repeats the error_budget is refused: the profile's, one copy", "error_budget come from the profile" in said, said)
 
 # --- the first format says where each field went ----------------------------------------------------------------------------
 check("lease_s at the top is refused with its new place", "lease_s moved to control.lease_s" in (refused(lease_s=20.0) or ""))
@@ -116,7 +142,7 @@ check("a max_speed guardrail above maximumSpeed is refused at load, with both nu
       all(s in (refused(guardrails=[{"name": "max_speed", "mps": 0.6}]) or "") for s in ("0.6 m/s", "maximumSpeed 0.5 m/s")))
 check("at the ability is fine", refused(guardrails=[{"name": "max_speed", "mps": 0.5}]) is None)
 check("below it is fine", refused(guardrails=[{"name": "max_speed", "mps": 0.1}]) is None)
-no_ability = RobotConfig({"id": "x", "kind": "x", "adapter": {"type": "fake"}, "capabilities": {"guardrails": ["max_speed"]},
+no_ability = RobotConfig({"id": "x", "kind": "x", "adapter": {"type": "fake"}, "control": {"deadman_s": 0.5, "lease_s": 20.0}, "capabilities": {"guardrails": ["max_speed"]},
                           "guardrails": [{"name": "max_speed", "mps": 9.0}]})
 check("with no maximumSpeed in the factsheet there is nothing to check it against", no_ability.guardrails[0]["mps"] == 9.0)
 

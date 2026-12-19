@@ -36,8 +36,6 @@ PHYSICAL_FIELDS = {"maximumSpeed", "maximumAngularSpeed", "maximumAcceleration",
 ACTION_FIELDS = {"actionType", "actionScopes", "blockingTypes", "pauseAllowed", "cancelAllowed", "irreversible"}   # irreversible: ours
 CONTROL_FIELDS = {"deadman_s", "lease_s", "takeover", "open_methods"}
 GATE_READS = ("robot.state", "robot.health")   # the lab's own reads, open on every gate; a robot's own are its open_methods
-DEFAULT_DEADMAN_S = 0.5
-DEFAULT_LEASE_S = 20.0
 
 
 class FormatError(ValueError):
@@ -118,8 +116,11 @@ def parse_control(raw) -> dict:
     """{deadman_s, lease_s, takeover, open_methods}: the lock is ours (RFC-0017), VDA has no control lock. `open_methods`: the
     robot's own read methods its gate passes without a lease (RFC-0033 gap 5), besides the lab's GATE_READS and the STOP."""
     ctl = _block({} if raw is None else raw, "control", CONTROL_FIELDS)
-    deadman = _number(ctl.get("deadman_s", DEFAULT_DEADMAN_S), "control.deadman_s")
-    lease = ctl.get("lease_s", DEFAULT_LEASE_S)
+    for key in ("deadman_s", "lease_s"):            # safety numbers differ by robot (RFC-0044): no format default, each file states them
+        if key not in ctl:
+            raise FormatError(f"control.{key} is required: the format has no default, the robot's own file or profile states it")
+    deadman = _number(ctl["deadman_s"], "control.deadman_s")
+    lease = ctl["lease_s"]
     if isinstance(lease, bool) or not isinstance(lease, Real) or not 10.0 <= lease <= 30.0:
         raise FormatError("control.lease_s is 10 to 30 s (RFC-0017 §3.3)")
     takeover = ctl.get("takeover", [])

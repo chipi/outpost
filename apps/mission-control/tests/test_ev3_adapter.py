@@ -69,7 +69,7 @@ def refused_as(block, says, file=None):
 # --- the robot file ----------------------------------------------------------------------------------------------------------------
 check("a robot file with no gate is refused, saying the adapter has no default address", refused_as({"type": "lego"}, '"gate": "host:port"'))
 check("a gate that is not host:port is refused", refused_as({**FILE["adapter"], "gate": "http://brick"}, "host:port") and refused_as({**FILE["adapter"], "gate": "brick"}, "host:port"))
-check("with no speeds and none in the factsheet it is refused", refused_as({"type": "lego", "gate": "b:1"}, "cruise_mps and yaw_max_rad_s", file={"id": "x", "kind": "x", "adapter": {}})
+check("with no speeds and none in the factsheet it is refused", refused_as({"type": "lego", "gate": "b:1"}, "cruise_mps and yaw_max_rad_s", file={"id": "x", "kind": "x", "adapter": {}, "control": {"deadman_s": 0.6, "lease_s": 20.0}})
       and refused_as({**FILE["adapter"], "full_speed_mps": 0.3}, "override the profile"))
 a = LegoAdapter(RobotConfig(FILE))
 check("the adapter has the gate's address and turns speeds to tracks as the NXT's does", a.address_text == f"127.0.0.1:{PORT}" and a.tracks(0.497, 0.0) == (100, 100) and a.tracks(0.0, 4.2) == (-50, 50))

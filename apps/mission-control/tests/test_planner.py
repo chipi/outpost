@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import Clock, check, finish, make_mc, robot_file, run_for
+from common import Clock, check, finish, make_mc, robot_file, run_for, ERROR_BUDGET
 
 from mission_control.api import serve
 from mission_control.robots import load_robot_files
@@ -29,7 +29,7 @@ mc.sites.create("Home", "apartment")
 mc.assign_site("fake-1", "home")
 mc.sites.create_area("home", "Kitchen", "kitchen", [[2.0, 0.5], [3.9, 0.5], [3.9, 2.9], [2.0, 2.9]])
 mc.sites.merge_run_objects("home", [{"id": "n", "kind": "fridge", "x": 3.0, "y": 1.5, "n": 3, "confirmed": True, "unique": True,
-                                     "parts": [[3.0, 1.5, 0.4, 0.35, 0.0, 0.0, 1.8]]}], "x", {})
+                                     "parts": [[3.0, 1.5, 0.4, 0.35, 0.0, 0.0, 1.8]]}], "x", {}, ERROR_BUDGET)
 mc.sites.label("home", "obj-1", "my fridge")
 out = mc.plan("go to my fridge", robot="fake-1")
 check("Mission Control plans with its own site: the operator's label", out["site"] == "home" and out["goals"][0]["goal"]["params"] == {"label": "my fridge"}, out)

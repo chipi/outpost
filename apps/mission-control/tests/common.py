@@ -42,6 +42,10 @@ def pointer(robot: str, rid: str, label: str, **adapter) -> dict:
 NXT_POINTER = pointer("nxt-shooterbot", "nxt-1", "NXT Shooterbot")
 
 
+# the error budget a test robot reports its sightings with (a profile's error_budget.assoc_m and unique_m; sites.match_limits has no default)
+ERROR_BUDGET = {"assoc_m": 0.5, "unique_m": 1.5}
+
+
 def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:200]}]" if detail else ""))
     if not cond:
@@ -74,6 +78,7 @@ FAKE_FILE = {
     "factsheet": {"typeSpecification": {"seriesName": "Fake robot", "mobileRobotKinematics": "DIFFERENTIAL"},
                   "physicalParameters": {"maximumSpeed": 0.5, "maximumAngularSpeed": 1.5}},
     "control": {"deadman_s": 0.5, "lease_s": 20.0, "takeover": ["operator-laptop"]},
+    "error_budget": ERROR_BUDGET,
     "capabilities": {
         "sensors": [],
         "recognisers": [{"name": "fake-camera", "kinds": ["fridge", "sofa", "desk", "plant"], "frame": "site"}],

@@ -90,7 +90,7 @@ class RobotConfig:
             raise ConfigError("a robot file is a JSON object")
         self.file = raw                     # the robot file as written: reload() builds the robot from it again
         extra = set(raw) - {"id", "label", "kind", "adapter", "factsheet", "control", "capabilities", "guardrails", "rates",
-                            "online_after_s", "teams", "robot", "variant"}
+                            "online_after_s", "teams", "robot", "variant", "error_budget"}
         if extra:
             hint = "".join(f"; {k} moved to {MOVED[k]}" for k in sorted(extra) if k in MOVED)
             raise ConfigError(f"unknown fields {sorted(extra)}{hint}")
@@ -113,12 +113,13 @@ class RobotConfig:
                 raise ConfigError(f"{raw.get('id')}: the robot file names variant {named!r}, but this machine runs robot {self.robot!r} "
                                   f"in {self.variant!r} (the installation's robots.{self.robot}.variant, else the adapter's default): "
                                   f"name it there, and remove it from the robot file")
-            repeated = [k for k in FROM_PROFILE if k in raw]
+            repeated = [k for k in (*FROM_PROFILE, "error_budget") if k in raw]
             if repeated:
                 raise ConfigError(f"{raw.get('id')}: {', '.join(repeated)} come from the profile of robot {self.robot!r}: "
                                   f"remove them from the robot file (one copy of the robot)")
             self.profile = profile if profile is not None else read_profile(self.robot, self.variant)
             d = self.profile.data
+            raw = {**raw, "error_budget": d.get("error_budget")} if d.get("error_budget") is not None else raw
             raw = {**raw, "kind": d["kind"], "label": raw.get("label", d.get("label")),
                    **{k: d[k] for k in FROM_PROFILE[1:] if d.get(k) is not None}}
             # the sensors a profile declares (its `sensors` block, E4) are the robot's `capabilities.sensors` as clients read them: a list
@@ -126,6 +127,9 @@ class RobotConfig:
             declared = [{"id": i, **e} for i, e in (d.get("sensors") or {}).items() if isinstance(e, dict) and "kind" in e]
             if declared:
                 raw["capabilities"] = {**(raw.get("capabilities") or {}), "sensors": declared}
+        self.error_budget = raw.get("error_budget")     # a profile's (sites.match_limits reads assoc_m and unique_m), or a file's own, as the fake's
+        if self.error_budget is not None and not isinstance(self.error_budget, dict):
+            raise ConfigError(f"{raw.get('id')}: error_budget is an object")
         self.id = raw.get("id")
         if not isinstance(self.id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", self.id):
             raise ConfigError(f"id must be lower case letters, digits and dashes, got {self.id!r}")
@@ -690,7 +694,9 @@ class UnreadableAdapter:
 
 def unreadable_config(robot: str, reason: str) -> "RobotConfig":
     """The configuration of a robot that could not be read: its id, no profile, an `unreadable` adapter that carries the reason."""
-    return RobotConfig({"id": robot, "label": robot, "kind": "unreadable", "adapter": {"type": "unreadable", "reason": reason}})
+    # the format requires a control block; this robot is none (its adapter drives nothing and takes no lease), so the two numbers are placeholders no code reads
+    return RobotConfig({"id": robot, "label": robot, "kind": "unreadable", "adapter": {"type": "unreadable", "reason": reason},
+                        "control": {"deadman_s": 1.0, "lease_s": 20.0}})
 
 
 def make_adapter(cfg: RobotConfig, clock) -> RobotAdapter:

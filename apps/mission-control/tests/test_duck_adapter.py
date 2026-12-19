@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish, installation_file
+from common import check, finish, installation_file, ERROR_BUDGET
 from standin import GateProcess
 
 from mission_control.api import serve
@@ -535,7 +535,7 @@ check("the robot is free again", robot()["goal_run"] is None)
 
 # objects the server was seeded with come back as themselves
 mc.sites.merge_run_objects("home", [{"id": "n", "kind": "fridge", "x": 3.0, "y": 1.5, "n": 3, "confirmed": True, "unique": True,
-                                      "parts": [[3.0, 1.5, 0.4, 0.35, 0.0, 0.0, 1.8]]}], "seed", {})
+                                      "parts": [[3.0, 1.5, 0.4, 0.35, 0.0, 0.0, 1.8]]}], "seed", {}, ERROR_BUDGET)
 nav.state, nav.reason, nav.result = "running", None, None
 b = call("POST", "/goal-runs", {"goal": {"kind": "go_to_object", "params": {"kind": "fridge"}}, "robots": ["duck-sim"]})
 spec = nav.started[-1]
@@ -728,7 +728,7 @@ check("must fail: and than the adapter's default when the installation names non
 check("an installation naming a variant the profile does not have is refused", "no variant 'moon'" in variant_of("moon", "duck-sim"),
       variant_of("moon", "duck-sim"))
 try:
-    DuckAdapter(RobotConfig({"id": "d", "kind": "duck", "adapter": {"type": "duck-sim", "gate_socket": "/x/g.sock"}}))
+    DuckAdapter(RobotConfig({"id": "d", "kind": "duck", "control": {"deadman_s": 0.5, "lease_s": 20.0}, "adapter": {"type": "duck-sim", "gate_socket": "/x/g.sock"}}))
     said = "accepted"
 except ConfigError as exc:
     said = str(exc)
@@ -923,5 +923,10 @@ after = gone_call("POST", "/robots/duck-gone/drive", {"vx": 0.2, "vyaw": 0.0, "s
 check("must fail: the client's next command is refused no_lease (the lease died with the connection), not an internal ConnectionError",
       (after.get("error") or {}).get("code") == "no_lease", after)
 check("a fresh lock works", gone_call("POST", "/robots/duck-gone/lock", {"client": "script"}).get("ok") is True)
+
+# Mission Control's own reconnect timer on its gate stream is named for what it does, and is not the navigator's `anomalies.state_stale_s`
+from mission_control import duck as _duck  # noqa: E402
+check("the reconnect timer is GATE_STREAM_RECONNECT_S (2 s), no longer STATE_STALE_S, which read as the profile's anomalies.state_stale_s",
+      getattr(_duck, "GATE_STREAM_RECONNECT_S", None) == 2.0 and not hasattr(_duck, "STATE_STALE_S"))
 
 finish("test_duck_adapter")

@@ -211,8 +211,10 @@ RFC-0044 section 5, in order. The operator writes each change.
 | 3 | after 2 | the simulator follows: retune once against the whole session, accepted only if every value measured before still agrees in tolerance. The duck's retune is a recorded patch in `robots/duck/sim/patches/` |
 | 4 | the simulator cannot follow | the simulator's value goes in `variants.sim`, with a `why` |
 
-[The macro plan](MACRO-PLAN.md) says the measured values go "into its `real` variant". RFC-0044
-section 3, position 2, and section 5 put a differing real value in the base. They disagree: D4.
+[The macro plan](MACRO-PLAN.md) said the measured values go "into its `real` variant"; RFC-0044
+section 3, position 2, and section 5 put a differing real value in the base. They disagreed (D4).
+**D4 decided 2026-12-19 (the operator): RFC-0044 section 5 holds**, the base profile, as the table
+above says; the macro plan's timeline point 3 is corrected to match.
 Any change to a value makes the duck's `pollen` environment read "verified, profile changed
 since", so it is re-verified with `make test-core-path ROBOT=duck ENV=pollen VERIFY=1`, which
 needs the operator's duck simulator down.
@@ -262,7 +264,7 @@ None of these is decided here.
 | D1 | N1 and N2, the duck's `real` on the core path: **built** (2026-12-19, branch `real-core-path`), on stand-ins; the operator reviews them before step 7 | step 7 |
 | D2 | Review each protocol and its tolerance before the session (the drafts: 10 % for speeds and turn rates, 10 ms for latency, drift within 30 % across two runs) | step 6 |
 | D3 | If the duck's software differs from Pollen's pins: re-pin, update the simulator, or run on the difference | steps 1 and 6 |
-| D4 | A differing real value: the base (RFC-0044 section 5) or `variants.real` (the macro plan)? One of the two documents is wrong | step 6 |
+| D4 | A differing real value: the base (RFC-0044 section 5) or `variants.real` (the macro plan)? **Decided 2026-12-19: the base**; the macro plan is corrected | step 6 |
 | D5 | The odometry correction: robotd's own `[odometry]` table on the duck, or the profile's `odometry.scale`? The profile's text says a scale there would apply twice if robotd already scales | step 6, row 2 |
 | D6 | When to set `allow_real_runs`: before the motion items of the safety review, or after | step 5 |
 | D7 | What a real `verified-real.json` holds: the stage names for a real robot (placement is by hand, there is no bring-up by code) | step 8 |

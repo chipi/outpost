@@ -182,8 +182,12 @@ simulators' values; the duck's `real` variant stays as it is until the duck exis
    Both are drafts for the operator (2026-12-19): [the bring-up checklist](DUCK-BRINGUP.md) (it
    finds the duck's `real` environment and a navigator for it not built: its decision D1) and
    [the learned controllers' safety review](LEARNED-REAL-SAFETY-REVIEW.md).
-3. **When it arrives:** the operator runs the checklist; the measured values go into its `real`
-   variant, written by the operator (AGENTS.md rule 6).
+3. **When it arrives:** the operator runs the checklist; each measured value is written by the
+   operator (AGENTS.md rule 6) as RFC-0044 section 5 step 3 says: within tolerance, only its
+   `provenance` changes; outside it, the real value goes into the **base** profile, the derived
+   values are recomputed in the same change, and the simulator is retuned to follow; only a value
+   the simulator cannot follow goes into `variants.sim`, with a `why` (D4, decided 2026-12-19:
+   [DUCK-BRINGUP](DUCK-BRINGUP.md)).
 4. **Then** phase F.
 
 ### Phase F. Afterwards (not scheduled)

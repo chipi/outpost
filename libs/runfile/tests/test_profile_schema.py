@@ -195,6 +195,31 @@ def with_control(**kw):
     return raw
 
 
+# no default for the safety numbers (RFC-0044, the operator 2026-12-19): a profile or robot file states both or is refused
+def without_control(*keys):
+    raw = copy.deepcopy(BASE)
+    for k in keys:
+        del raw["control"][k]
+    return raw
+
+
+check("must fail: control.deadman_s omitted is refused, not defaulted", *refused(without_control("deadman_s"), "control.deadman_s is required"))
+check("must fail: control.lease_s omitted is refused, not defaulted", *refused(without_control("lease_s"), "control.lease_s is required"))
+for _k in ("deadman_s", "lease_s"):
+    try:
+        P.parse_control(without_control(_k)["control"])
+        _ok = False
+    except FormatError as e:
+        _ok = f"control.{_k} is required" in str(e)
+    check(f"must fail: parse_control without {_k} (the robot file's path) names the key", _ok)
+try:
+    P.parse_control(None)
+    _ok = False
+except FormatError as e:
+    _ok = "control.deadman_s is required" in str(e)
+check("must fail: a robot file with no control block is refused", _ok)
+check("the format keeps no default deadman or lease", not hasattr(P, "DEFAULT_DEADMAN_S") and not hasattr(P, "DEFAULT_LEASE_S"))
+
 # the gate's open methods: the robot's own reads (RFC-0033 gap 5)
 check("control.open_methods absent: the robot has no reads of its own", P.parse_control(BASE["control"])["open_methods"] == [])
 check("control.open_methods lists the robot's own reads",

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from common import check, finish, robot_file
+from common import check, finish, robot_file, ERROR_BUDGET
 from pageboot import boot
 
 from observatory.shots import launch
@@ -90,8 +90,8 @@ def finished_run(x):
 OLDER, NEWER = finished_run(0.3), finished_run(-0.3)
 SITE_A = call("POST", "/sites", {"name": "alpha", "kind": "room"})["site"]["id"]
 SITE_B = call("POST", "/sites", {"name": "beta", "kind": "room"})["site"]["id"]
-mc.sites.merge_run_objects(SITE_A, [{"id": "n1", "kind": "alphamug", "x": 0.5, "y": 0.5, "confidence": 0.9, "n": 2, "confirmed": True}], "fake-1", {})
-mc.sites.merge_run_objects(SITE_B, [{"id": "n1", "kind": "betachair", "x": 0.5, "y": 0.5, "confidence": 0.9, "n": 2, "confirmed": True}], "fake-1", {})
+mc.sites.merge_run_objects(SITE_A, [{"id": "n1", "kind": "alphamug", "x": 0.5, "y": 0.5, "confidence": 0.9, "n": 2, "confirmed": True}], "fake-1", {}, ERROR_BUDGET)
+mc.sites.merge_run_objects(SITE_B, [{"id": "n1", "kind": "betachair", "x": 0.5, "y": 0.5, "confidence": 0.9, "n": 2, "confirmed": True}], "fake-1", {}, ERROR_BUDGET)
 G_NOSIM = call("POST", "/goals", {**POINT, "name": "no-rehearsal", "sim_first": False})["goal"]["id"]
 G_SIM = call("POST", "/goals", {**POINT, "name": "rehearsed", "sim_first": True})["goal"]["id"]
 

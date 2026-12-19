@@ -12,7 +12,7 @@ from dataclasses import replace
 
 from outpost_runner import geometry
 from outpost_runner.frames import compose
-from outpost_runner.scene import TOF_RANGE_M, TRUNK_START, Box, Scene, moved, slab, wall
+from outpost_runner.scene import NO_SENSOR_DROP_M, TRUNK_START, Box, Scene, moved, slab, wall
 
 START_JITTER = (0.05, math.radians(10))     # ±m, ±rad
 
@@ -152,6 +152,13 @@ def passage_by_hole(seed: int, rng: random.Random) -> Scene:
                  "reach", 90.0, notes={"passage_m": round(w, 3), "edge_m": round(e, 3), "depth_m": round(depth, 3), "side": side})
 
 
+def tof_drop_m() -> float:
+    """How deep challenge 12's drop is: 0.5 m below the robot under test's depth sensor's range (its profile's `sensors.tof8x8.range_m`), so no beam
+    returns from the floor below. A robot with no such sensor (the LEGO robots') has no range to stay beyond: the scene's own fixed depth."""
+    range_m = geometry.profile().get("sensors.tof8x8.range_m")
+    return range_m + 0.5 if range_m else NO_SENSOR_DROP_M
+
+
 def table_edge(seed: int, rng: random.Random) -> Scene:
     """A table edge with no return at all: the start's floor ends 0.9-1.1 m ahead, met at 0-45 deg, and the floor beyond
     is out of the sensor's range, so every beam that crosses the edge returns "no target" instead of a floor below. The
@@ -163,7 +170,7 @@ def table_edge(seed: int, rng: random.Random) -> Scene:
     def turned(b: Box) -> Box:
         return b.moved(edge)
     back = near * math.cos(angle) + 0.6                # behind the edge far enough for the start (and its jitter)
-    depth = TOF_RANGE_M + 0.5
+    depth = tof_drop_m()
     up, low = slab("table", -back, 0.0, -1.5, 1.5), slab("below", 0.0, 1.6, -1.5, 1.5, top=-depth)
     boxes = _walled("table", -back, 0.0, -1.5, 1.5, skip=("e",))
     gx, gy = near + 0.8 * math.cos(angle), 0.8 * math.sin(angle)

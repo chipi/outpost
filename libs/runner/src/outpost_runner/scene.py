@@ -13,7 +13,7 @@ from outpost_runner.frames import compose, inverse
 from runfile.scenefile import SCENE_VERSION
 
 SLAB_M = 0.05                 # a floor slab's thickness
-TOF_RANGE_M = 4.0             # the simulated depth sensor's range (microduck_rl sim/tof.py MAX_RANGE): beyond it, "no target"
+NO_SENSOR_DROP_M = 4.5        # a scene value, no robot's: challenge 12's drop depth for a robot with no depth sensor in its profile (the duck's is its range_m + 0.5, which is this)
 # The trunk stands this far ahead of the start once the duck has settled (truth at a run's start, 2026-11-16's challenge
 # runs: x 0.044-0.058 m, y about 0); contacts are evaluated from the trunk, so a wall close ahead is placed from here.
 TRUNK_START = (0.05, 0.0)

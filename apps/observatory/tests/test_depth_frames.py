@@ -163,7 +163,11 @@ with tempfile.TemporaryDirectory() as tmp:
         httpd.shutdown()
 
     # ---- the commands --------------------------------------------------------------------------------------------
-    env = {"PATH": "/usr/bin:/bin"}
+    robots_dir = Path(__file__).resolve().parents[3] / "robots"
+    installation = Path(tmp) / "installation.json"      # this checkout's own duck and NXT: the profiles the stars are read from
+    installation.write_text(json.dumps({"installation": 1, "data": str(data2), "robots": {
+        r: {"registration": str(robots_dir / r / "registration.json")} for r in ("duck", "nxt-shooterbot")}}))
+    env = {"PATH": "/usr/bin:/bin", "OUTPOST_INSTALLATION": str(installation)}
     cli = [sys.executable, "-m", "observatory.cli", "--data", str(data2)]
     env["OBSERVATORY_INDEX"] = str(Path(tmp) / "cli.sqlite")
     out = subprocess.run(cli + ["sensor", "duck/empty-floor/r1", "--at", "1.2"], capture_output=True, text=True, env=env)
@@ -172,6 +176,16 @@ with tempfile.TemporaryDirectory() as tmp:
           and sum(line.count("*") for line in out.stdout.split("status:")[0].splitlines()[3:]) == 4, out.stdout + out.stderr)
     js = subprocess.run(cli + ["sensor", "duck/empty-floor/r1", "--at", "1.2", "--json"], capture_output=True, text=True, env=env)
     check("--json is the frame as the API gives it", js.returncode == 0 and json.loads(js.stdout)["distance_mm"] == DISTANCES, js.stderr)
+    # the stars are the run's own robot's `sensors.tof8x8.valid_status` (RFC-0044): a robot whose profile has none prints no stars
+    make_run(data2, "nxt-shooterbot/empty-floor/r1", RECORDS, signals=None)
+    make_run(data2, "nobody/empty-floor/r1", RECORDS, signals=None)
+    for who, why in (("nxt-shooterbot", "a robot whose profile has no tof8x8"), ("nobody", "a robot this machine has no profile for")):
+        bare = subprocess.run(cli + ["sensor", f"{who}/empty-floor/r1", "--at", "1.2"], capture_output=True, text=True, env=env)
+        grid = bare.stdout.split("status:")[0].splitlines()[3:]
+        check(f"{why}: the grid is printed with no stars, and the header says why", bare.returncode == 0 and sum(l.count("*") for l in grid) == 0
+              and "no valid_status" in bare.stdout and "depth frame 1 of 2" in bare.stdout, bare.stdout + bare.stderr)
+    check("the duck's grid still marks its 4 invalid zones, its valid statuses read from its profile (5, 9)",
+          "(5, 9 are)" in out.stdout, out.stdout)
     none_ = subprocess.run(cli + ["sensor", "duck/empty-floor/r3", "--at", "1"], capture_output=True, text=True, env=env)
     check("a run with no frames says so and fails", none_.returncode != 0 and "no raw depth frames" in none_.stderr, none_.stderr)
 
