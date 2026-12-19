@@ -473,7 +473,9 @@ see [the nightly](nightly-duck.md).
 The NXT and the LEGO robots; the real duck and any hardware (the cameras in section 8 included:
 their flags are read from the programs' argument parsers, not from a run on a camera);
 Mission Control's and the Observatory's
-own use; `outpost-gate`, `outpost-runner referee`, the `outpost-runner measure` tools and the duck's
+own use; `outpost-gate`, `outpost-runner referee`, `outpost-runner face` (the simulated camera's
+face, started by the host service for a robot with a reader), the `outpost-runner measure` tools
+and the duck's
 own tools (`observatory record|rerun|replay|picture|world --robot duck`); the
 `evh` import and comparison flow (it needs the private evaluation repository); and
 the fault-injection test flags of `outpost-runner explore`. The simulator-dependent output blocks

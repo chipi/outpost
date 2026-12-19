@@ -80,7 +80,9 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
      handed to the payload as one of the robot's sockets (ADR-0022 decision 1). **In a simulator
      the face is not `outpost_sensor`'s**: it is `outpost_runner.camera`, which reads the simulator
      and so may not live in `outpost_sensor` (decision 11). Today it runs in the referee's process;
-     it becomes a program the host service starts (the platform plan's step 4). The duck's body
+     it becomes a program the host service starts (the platform plan's step 4). (Built 2026-12-19,
+     behind the reader's temporary registration switch: a robot with no reader still has it in the
+     referee's process; [the plan's step 4](../wip/VIEWER-PLATFORM-PLAN.md).) The duck's body
      server takes no token (ADR-0040 amendment 3) and the LEGO kinds have no camera socket yet, so
      no truth token applies to it today. A simulated sensor never runs in the payload. One reader
      program per real device; one simulated face per simulated robot; no second path to the

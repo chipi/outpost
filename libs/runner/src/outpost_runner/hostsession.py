@@ -47,6 +47,26 @@ def host_of(row: dict, url: str = DEFAULT_URL):
     return outpost_host.parse(row["host_json"], Path(url))
 
 
+def face_of(row: dict) -> Path | None:
+    """The camera socket the host service itself serves (VIEWER-PLATFORM-PLAN step 4: its `outpost-runner face` program, started for a robot whose registration has a reader),
+    from the robot's row; None for a robot with no reader, whose camera the referee or the course serves from a thread, as it always did."""
+    face = row.get("face")
+    return Path(face["socket"]) if isinstance(face, dict) and face.get("socket") else None
+
+
+def reader_routes(row: dict) -> tuple:
+    """The addresses of the robot's sensor reader (its stream, control seam and recordings, loopback `host:port`s) as `(host, port)`, from the row's `sensors`; none for a
+    robot with no reader. The navigator reaches a reader through no path (ADR-0022): its connections to these are counted like those to the truth, expected 0."""
+    out = []
+    for readers in (row.get("sensors") or {}).values():
+        for reader in readers.values():
+            for key in ("ws", "control", "recordings"):
+                address = str(reader.get(key) or "").rpartition("//")[2].rpartition(":")
+                if address[1] and address[2].isdigit():
+                    out.append((address[0] or "127.0.0.1", int(address[2])))
+    return tuple(out)
+
+
 def service_url(robot: str, environment: str | None = None, given: str | None = None) -> str:
     """The service to ask: the one given, else the host of the installation's entry for the robot, else the default."""
     if given:

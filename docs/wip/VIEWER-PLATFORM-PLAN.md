@@ -708,6 +708,88 @@ Waits and risk:
 Step 3; B2 (the flag and program names). Medium: the camera's `period_s` timing is what the
 navigator's relocalisation reads; a slower hop changes when it looks.
 
+**As built, step 4 (2026-12-19, branch `viewer-step4`): the face as the host service's program, behind
+the reader's temporary switch. Built and unit-tested; the duck's before and after is PENDING.**
+
+- **The switch is the one the operator decided (step 3's, `reader` in the registration, off for
+  every robot of the repository); step 4 adds none.** A robot with no reader has no face of the
+  service's: the referee (`NavRunner`) and `outpost-runner explore` serve the camera from a thread
+  as they always did, byte for byte (the tests below pin the navigator's command line, the counted
+  addresses and the service's rows and files). A robot with the switch on whose host has a camera
+  socket and a truth (the duck's; the LEGO kinds have no camera socket, so no face) has it served by
+  `outpost-runner face --robot R --host-service URL`, a new subcommand (`outpost_runner/face.py`)
+  that builds the same `CameraServer` on the same socket from the same host description and profile
+  numbers. Item 1 above is built as written, with this difference: the face reads its host from the
+  service's row, as the referee does, and takes no `addresses["sensors"]` socket, the host's own
+  camera socket being the face's.
+- **Where.** `libs/simhost/src/outpost_host/face.py` (`Face`: start before the referee and after the
+  reader, wait for seam 7's `hello`, stop, adopt; a face that fails fails the `up` with its line),
+  `service.py` (`Slot.face`, the row's `face: {socket}`, `up.json`'s `face` only when one runs,
+  adoption, cleanup, `Service(face=)`), `cli.py`; in the runner `face.py`, `main.py`,
+  `hostsession.face_of` and `reader_routes`, `NavRunner(face=, reader_routes=)`, `explore_run.py`.
+  Not started for a `real` entry, for an entry whose referee reads no truth
+  (`referee: {truth: false}`: a camera made from the truth would give the navigator what a real robot
+  could not), or for a host with no truth.
+- **Counting (item 4).** With a reader the referee counts the navigator's connections to the
+  reader's three addresses beside the truth's and its own port, into the same
+  `truth_connections` (expected 0). With none the addresses are the ones counted before. **Not
+  built:** `NOT_INHERITED` gains no token variable (the fake reader has none, and loopback needs
+  none: item 4's last sentence waits for the real reader's token) and item 3 (a truth token for the
+  face): no face needs one.
+- **Not built, and what it needs from the Computer vision session.** Item 2, the real face: the
+  mapping from `outpost_sensor`'s `DetectionSet` to `camera.detect` (a box and its distance to a
+  robot-relative position and radius, from the camera's field of view and mount in the profile; a
+  class to a `kind`; the device's clock to `wall_ns`; `model.sha256`; `camera.info` from the profile),
+  and the one contract test over both faces, which needs the second face. Nothing in `libs/sensor`,
+  `libs/web/viewer` or `apps/workshop` was changed or is needed for the simulated face. Item 5
+  (a place must not strand the face) is tested: the service keeps the face across a `place`
+  (`test_face.py`), and the program reads the truth again after the body server restarts on its
+  port (`test_face_program.py`; the duck's `place` keeps the port). The face does not read a new
+  host description after a place (the referee's thread did not either); a driver that changed the
+  truth port on a place would strand it, the duck's does not.
+- **Tests, written first.** `libs/simhost/tests/test_face.py` (`make test-host`),
+  `libs/runner/tests/test_navapi_face.py` (`LIBS_TESTS`), `robots/duck/tests/test_face_program.py`
+  (`make test-robot ROBOT=duck`). Red on the base `412768fc`: `test_face.py` stops at
+  `ModuleNotFoundError: outpost_host.face`; `test_navapi_face.py`: 5 FAIL and an
+  `AttributeError` (`NavRunner(face=)` and `hostsession.face_of` do not exist); the program test
+  has no subcommand to run (`outpost-runner face` is not in the base's `COMMANDS`). Their
+  no-reader cases pass on the base (the navigator's command line with no face, the counted addresses,
+  the rows, files and `up.json` of every robot with no switch compared with a service that has no
+  face) and keep passing: those are the equality, with no simulator.
+- **The evidence that a robot with no reader is unchanged is the tests above, not a run.** No
+  simulator ran for this step, and the reader switch is on for no robot of the repository.
+- **PENDING, the duck's evaluation (rule 5), not run:** the operator's duck simulator is theirs and
+  the machine was loaded. It needs Pollen's simulator, the operator's duck down, the 1-minute load
+  under 8, about an hour a pass, and `OUTPOST_POLLEN_DIR`. Three arms, each a clean checkout
+  (`evaluation run` refuses a dirty tree), after `make sync-libs sync-gate sync-robots` and the
+  ignored mesh folders copied in:
+
+  ```sh
+  # A, the before: the base this step was written on
+  git worktree add /work/robotics-lab/step4-before 412768fc
+  # B, the after with the switch off: this branch's head, the registration untouched
+  git worktree add /work/robotics-lab/step4-off viewer-step4
+  # C, the after with the switch on: B plus one commit that adds to robots/duck/registration.json
+  #   "reader": {"device": "fake", "temporary": true}
+  git worktree add -b step4-on /work/robotics-lab/step4-on viewer-step4   # then edit, commit
+  # each arm, one after another (the machine's simulator lock makes them wait):
+  for arm in step4-before step4-off step4-on; do
+    OUTPOST_POLLEN_DIR=/work/pollen outpost-host lock -- outpost-runner evaluation run profile-check \
+      --arm /work/robotics-lab/$arm --label "viewer step 4 $arm" --only duck-ch1,duck-ch4
+  done
+  outpost-runner evaluation compare A_ID B_ID     # off against the base: expected identical outcomes
+  outpost-runner evaluation compare A_ID C_ID     # on against the base: the face as a program
+  make test-core-path ROBOT=duck ENV=pollen       # from the "on" checkout: the five stages, the duck's suite
+  ```
+
+  Items: `duck-ch1` and `duck-ch4`, seeds 1 to 10 (band 2). Read: outcomes within the band; the
+  `sighting` records per run (the navigator's own record of each `camera.detect` answer: their
+  count and times, since the face's hop is a process longer and `period_s` is what the navigator's
+  relocalisation reads); `truth_connections` `max` 0 on every run (`runner.json`); the face's
+  `face.log` in the entry's folder has no error. "On" also starts the fake reader (one switch): a
+  difference cannot be told from the reader's CPU, which step 3 measured on the NXT at 11 to 16 % of
+  a core. Not measured and not claimed: the real-time factor with the face on.
+
 ## 8. Step 5b and step 6: the Observatory and Mission Control
 
 ### Step 5b: the Observatory draws and inspects through the component

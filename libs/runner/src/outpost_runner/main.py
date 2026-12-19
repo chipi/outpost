@@ -2,6 +2,7 @@
 its own (`lab-challenge` and the others); its flags are its own, and `--robot R --env E` mean what they mean everywhere.
 
     referee        the navigator server in front of one robot's navigator (RFC-0022)
+    face           the simulated camera's seam 7 as a program the host service starts (VIEWER-PLATFORM-PLAN step 4)
     challenge, explore, go, eval, rooms, scenarios, score-sheet, link, model
     evaluation run | compare   a dataset played on a private host service, and two evaluations compared (RFC-0045)
     measure cpu | range | walk
@@ -13,6 +14,7 @@ import sys
 # subcommand -> (module, what the module's main() takes)
 COMMANDS = {
     ("referee",): "outpost_runner.navapi",
+    ("face",): "outpost_runner.face",
     ("challenge",): "outpost_runner.challenge",
     ("evaluation", "run"): "outpost_runner.evaluation_run",
     ("evaluation", "compare"): "outpost_runner.evaluation_compare",

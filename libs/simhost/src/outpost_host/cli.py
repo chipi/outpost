@@ -146,13 +146,13 @@ def serve(a) -> int:
     import signal
     import threading
 
-    from outpost_host import drivers, reader, service
+    from outpost_host import drivers, face, reader, service
     from runfile import installation
 
     try:
         inst = installation.load(a.installation)
         referee = drivers.Referee()
-        svc = service.Service(inst, drivers.default_drivers(), referee, a.bind, os.environ.get(service.TOKEN_ENV), reader=reader.Reader())
+        svc = service.Service(inst, drivers.default_drivers(), referee, a.bind, os.environ.get(service.TOKEN_ENV), reader=reader.Reader(), face=face.Face())
     except (installation.InstallationError, ValueError) as e:
         print(f"outpost-host: {e}", file=sys.stderr)
         return 2
@@ -163,6 +163,7 @@ def serve(a) -> int:
     threading.Thread(target=svc.serve, daemon=True).start()
     while svc.server is None and not stop.is_set():
         stop.wait(0.05)
+    svc.face.host_url = f"http://{'127.0.0.1' if svc.host in ('0.0.0.0', '::') else svc.host}:{svc.port}"      # where a face reads its host
     referee.host_url = f"http://{'127.0.0.1' if svc.host in ('0.0.0.0', '::') else svc.host}:{svc.port}"      # where a referee asks for its placement
     print(f"outpost-host: serving http://{svc.host}:{svc.port} for {len(svc.entries())} environment entries of {inst.source}"
           f"{'' if svc.token else ' (no token)'}", flush=True)

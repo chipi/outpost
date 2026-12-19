@@ -115,6 +115,21 @@ Routes, JSON over HTTP:
   `sensors.<id>` names a sensor page with a `driver` (RFC-0043). Not built: the reader's recording
   handed to the runner (`TruthCopy.add_part`), a reader on `real` entries, a reader that fails
   without failing the robot (plan step 3, item 5).
+- **The simulated camera's face (TEMPORARY, with the reader's switch).** For the same robots (a
+  registration with the `reader` switch on) and only for a host kind that has a camera socket and
+  a truth (the duck's), `up` also starts `outpost-runner face --robot <robot> --host-service <this
+  service>` (the runner's venv; a program, never an import; pid and log `face.pid` and `face.log` in
+  the entry's folder; `OUTPOST_INSTALLATION` like the referee's; no truth token, none is needed) after
+  the reader and before the referee, and waits up to 30 s for the host's camera socket to answer
+  seam 7's `hello`; it fails the `up` at once, with the face's own `outpost-runner face:` line, when
+  the process exits first. The row then has `face: {socket}`; the referee and a batch course read
+  it and serve no camera of their own (`runner.hostsession.face_of`), the navigator being handed the
+  face's socket. Not started for a `real` entry, for an entry whose `referee` says `truth: false`,
+  or for a robot with no switch: its row has no `face`, no file is written, and the referee serves
+  the camera from a thread as it always did. `up.json` gains `face` only when one runs; a
+  restarted service adopts the entry only if that face is still the pid file's process and its
+  socket answers `hello`. A `place` leaves the face running (it reads the truth again after the
+  simulator restarts). The LEGO kinds have no camera socket, so no face (step 4 as built).
 
 ## The command line
 

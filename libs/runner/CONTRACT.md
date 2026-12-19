@@ -326,6 +326,33 @@ and the runner's count of connections to the truth is not touched.
 - **Test.** `libs/runner/tests/test_part_fake_reader.py` runs the reader's fake device as a
   program (its own venv, its control seam over a socket) and merges what it records.
 
+## The simulated camera's face (VIEWER-PLATFORM-PLAN step 4)
+
+**Built, 2026-12-19. Behind the registration's temporary `reader` switch, off for every robot of
+the repository: with no reader nothing here changes.** Seam 7 (`hello`, `camera.info`,
+`camera.detect`, `CAMERA_CONTRACT` 1) is served by `outpost_runner.camera.CameraServer`. For a robot
+with no reader it is a thread of the referee's process (or of a batch course), as it always
+was. For a
+robot whose registration has the switch and whose host has a camera socket and a truth (the duck's),
+the host service starts it as `outpost-runner face --robot R --host-service URL` (a program of the
+service's, before the referee) on the same socket, with the same class and the same profile numbers;
+the row's `face: {socket}` tells the referee (`--camera` is then the face's socket and the referee
+serves and stops nothing) and `outpost-runner explore` (which then starts no thread). The navigator
+is handed `--camera <socket>` either way and sees seam 7 only; it is handed no address of the
+service or the reader. The truth is read by the face as by the thread (the host's truth reader,
+connected again after a restart of the simulator); the face holds no truth token (the duck's body
+server takes none, and the LEGO kinds have no camera socket, so no face).
+**Counting (ADR-0022):** with a reader, the referee counts the navigator's connections to the
+reader's three addresses (the row's `sensors`: stream, control seam, recordings) beside those to the
+truth and to its own port, in `truth_connections`; expected 0. With no reader the addresses counted
+are the ones counted before.
+**Not built:** the real camera's face (`outpost_sensor` answers no seam 7: the mapping from a
+`DetectionSet` to `camera.detect` is the Computer vision session's, see the plan), the one contract
+test over both faces (there is one face), a face for the LEGO robots, the truth token for a face that
+needs one.
+**Tests:** `libs/simhost/tests/test_face.py` (the service), `libs/runner/tests/test_navapi_face.py`
+(the referee), `robots/duck/tests/test_face_program.py` (the program, against a fake body server).
+
 ## 1.12: `progress.plan` (acceptance D1)
 
 Additive: a navigator below 1.12 sends no `plan`, and a reader treats its absence as "not reported".

@@ -331,6 +331,9 @@ try:
 
         def up(self, scene=None):
             return host
+
+        def row(self):
+            return {}       # the service's row of a robot with no reader: no `face`, the course serves any camera itself
     hostsession.Session = StandInSession
     RecordingSampler.seen.clear()
     calls["payload_closed"] = 0

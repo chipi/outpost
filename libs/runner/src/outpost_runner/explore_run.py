@@ -75,7 +75,9 @@ def main() -> None:
     from runfile.truthcopy import TruthLog
     from outpost_host.truth import Sampler
 
-    host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up()     # brought up through the host service with no referee of its own: this course is it
+    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
+    host = session.up()     # brought up through the host service with no referee of its own: this course is it
+    face = hostsession.face_of(session.row())       # the camera socket the host service serves itself (a robot with a reader, VIEWER-PLATFORM-PLAN step 4), else this course's thread
     if not outpost_host.has_truth(host):
         sys.exit(f"outpost-runner explore: {host.source} has no truth: the runner needs it for the guard and the run")
     if args.depth_impairment is not None and robots.variant(host) != "sim":
@@ -92,15 +94,16 @@ def main() -> None:
         (["--no-frames"] if args.no_frames else []) + (["--fix-fault", args.fix_fault] if args.fix_fault else []) + \
         (["--frame-fault", args.frame_fault] if args.frame_fault else [])
     truth_log = TruthLog(args.out / "truth.jsonl")
-    camera = sampler = nav = None
+    camera = sampler = nav = served = None
     route = {"checks": 0, "max": None}
     try:
         if not args.no_objects:
             path = outpost_host.socket(host, "camera")
-            camera = CameraServer(host, path).start() if path is not None else None
+            camera = CameraServer(host, path).start() if path is not None and face is None else None
+            served = face if path is not None else None
         sampler = Sampler(host)      # started below, once the watcher is attached: the first sample is the guard's and the log's
         nav = Remote(host, args.out, args.scene, name, Path(data), key, truth_log, run={"kind": "exploration"}, scene_file=scene.path,
-                     payload=shlex.split(args.payload) if args.payload else None, camera=camera.path if camera else None,
+                     payload=shlex.split(args.payload) if args.payload else None, camera=camera.path if camera else served,
                      extra=extra, depth_impairment=args.depth_impairment, local_controller=local_controller)
         print(f"Observatory run {key} -> {keys.run_dir(Path(data), key)}", file=sys.stderr)
         guarded = threading.Event()

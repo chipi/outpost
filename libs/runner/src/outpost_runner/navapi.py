@@ -148,6 +148,7 @@ class GoalWatch:
         navigator that reaches it is still seen."""
         address = outpost_host.truth_address(self.runner.host) or getattr(self.runner, "truth_known", None)
         routes = [a for a in (address, ("127.0.0.1", self.runner.listen_port) if self.runner.listen_port else None) if a]     # `runner.truth` is open on loopback: the referee's own port too
+        routes += getattr(self.runner, "reader_routes", ())         # a reader's stream, control seam and recordings: the navigator reaches a sensor through its camera socket only
         counts = [n for n in (truth_connections(self.runner.proc.pid, a) for a in routes) if n is not None]
         n = sum(counts) if counts else None
         if n is not None:
@@ -275,7 +276,7 @@ class NavRunner:
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "outpost-runner referee",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
                  local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False,
-                 scene_root: Path | None = None):
+                 scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = ()):
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
@@ -303,7 +304,12 @@ class NavRunner:
         self.goals = 0
         self.route = {"checks": 0, "max": None}
         camera = outpost_host.socket(host, "camera")                 # a kind with no camera socket: no camera, as with no truth
-        self.camera = CameraServer(host, camera).start() if self.has_truth and camera is not None else None
+        # `face`: the camera socket the host service serves itself (its `outpost-runner face`, for a robot with a reader, VIEWER-PLATFORM-PLAN step 4): nothing is served here,
+        # and nothing of it is stopped here. With none (every robot with no reader) the camera is this process's thread, as it always was.
+        self.face = face if self.has_truth and camera is not None else None
+        self.camera = CameraServer(host, camera).start() if self.has_truth and camera is not None and self.face is None else None
+        self.camera_path = self.face or (self.camera.path if self.camera else None)       # what the navigator is handed as --camera
+        self.reader_routes = tuple(reader_routes)               # a reader's addresses (ADR-0022): the navigator's connections to them are counted with the truth's, expected 0
         robot = self.robot_socket = robot_socket or robots.gate_socket(host)     # the installation's gate, where Mission Control's is
         # the map socket is the robot's localisation's: asked of the host (and refused, naming it, when the host has none) only when the
         # profile names a map source; a robot that knows its pose and no map is given none, and the depth socket stays required
@@ -328,7 +334,7 @@ class NavRunner:
         return self._api_cmd + self._cmd_tail + \
             ["--bind", str(self.sock), "--client", self.client, "--data", str(self.payload_data), "--out", str(self.out), "--scene", self.scene_id,
              "--variant", self.variant] + \
-            (["--camera", str(self.camera.path)] if self.camera else []) + \
+            (["--camera", str(self.camera_path)] if self.camera_path else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
             models_options(self.models_folder) + controller_options(self.local_controller)
 
@@ -786,6 +792,19 @@ def referee_host(service_url: str | None, wait_s: float = 60.0):
         time.sleep(0.5)
 
 
+def served_by_service(service_url: str | None) -> tuple:
+    """What the host service itself serves for this robot (VIEWER-PLATFORM-PLAN step 4), from its /environments row: the camera's face socket (None for every robot with no
+    reader: the referee then serves the camera) and the addresses of its sensor reader (none). A service that cannot be asked gives neither, as the host above would have failed."""
+    from outpost_runner import hostsession
+    from outpost_runner.placement import HostService, Refused
+    try:
+        url = service_url or hostsession.service_url(robots.get().NAME)
+        row = hostsession.pick(robots.get().NAME, None, HostService(url).environments())
+    except (Refused, OSError):
+        return None, ()
+    return hostsession.face_of(row), hostsession.reader_routes(row)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--bind", default="127.0.0.1:8061", help="host:port (loopback by default, open; beyond loopback it needs $OUTPOST_HOST_TOKEN and each request carries it)")
@@ -817,13 +836,14 @@ def main() -> None:
     except ValueError as exc:
         sys.exit(str(exc))
     host = referee_host(args.host_service)
+    face, readers = served_by_service(args.host_service)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
-                       controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root)
+                       controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root, face, readers)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)
     say(f"{args.bind}, the navigator API pid {runner.proc.pid}, robot "
-        f"{runner.robot_socket}, camera {runner.camera.path if runner.camera else 'none (no truth)'}, runs in {args.data}")
+        f"{runner.robot_socket}, camera {runner.camera_path if runner.camera_path else 'none (no truth)'}{' (the host service serves it)' if runner.face else ''}, runs in {args.data}")
     lag.watch("outpost-runner referee", say=lambda line: print(line, flush=True))
     try:
         srv.serve_forever()
