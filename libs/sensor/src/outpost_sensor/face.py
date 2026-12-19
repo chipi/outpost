@@ -95,8 +95,8 @@ def _elevation(v: float, vfov_deg: float) -> float:
 
 def detections_for(dset, cfg: FaceConfig) -> list[dict]:
     """camera.detect's detections for one DetectionSet, relative to the robot. A box is dropped when its class has no kind, its distance is None or
-    beyond the range; a set that does not name its model by a checksum gives none (rule 7). The distance is taken along the bearing, as the
-    contract's examples do: the camera-frame position is (d cos b, d sin b)."""
+    beyond the range; a set that does not name its model by a checksum gives none (rule 7). `distance_m` is the box's depth along the camera's
+    axis (`Box`), so the camera-frame position is (d, d tan b) and the box's width at that depth is d times the difference of its edges' tangents."""
     if not (isinstance(dset.model_sha256, str) and dset.model_sha256):
         return []
     c, s = math.cos(math.radians(cfg.mount_yaw_deg)), math.sin(math.radians(cfg.mount_yaw_deg))
@@ -106,12 +106,12 @@ def detections_for(dset, cfg: FaceConfig) -> list[dict]:
         if b.label not in cfg.kinds or d is None or d > cfg.range_m:
             continue
         bearing = _bearing(b.x + b.w / 2, cfg.hfov_deg)
-        cx, cy = d * math.cos(bearing), d * math.sin(bearing)
+        cx, cy = d, d * math.tan(bearing)
         x, y = c * cx - s * cy + cfg.mount_x_m, s * cx + c * cy + cfg.mount_y_m
-        spread = abs(_bearing(b.x, cfg.hfov_deg) - _bearing(b.x + b.w, cfg.hfov_deg))
+        width = d * abs(math.tan(_bearing(b.x, cfg.hfov_deg)) - math.tan(_bearing(b.x + b.w, cfg.hfov_deg)))
         out.append({
             "kind": cfg.kinds[b.label], "x": x, "y": y,
-            "radius": d * math.tan(spread / 2),
+            "radius": width / 2,
             "z0": cfg.mount_z_m + d * math.tan(_elevation(b.y + b.h, cfg.vfov_deg)),
             "z1": cfg.mount_z_m + d * math.tan(_elevation(b.y, cfg.vfov_deg)),
             "range_m": math.hypot(x, y), "confidence": b.confidence,

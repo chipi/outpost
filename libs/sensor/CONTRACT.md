@@ -760,14 +760,13 @@ Unix socket, removed on exit.
   `kinds`, its `distance_m` is null, or it is beyond `range_m`. A pinhole camera: the bearing of an
   image column `u` (a fraction of the width from the left) is `atan((0.5 - u) * 2 * tan(hfov / 2))`,
   positive to the left; the elevation of a row `v` is `atan((0.5 - v) * 2 * tan(vfov / 2))`. With
-  `d` the box's distance and `b` its centre column's bearing, the position in the camera frame is
-  `(d cos b, d sin b)`, then rotated by the mount's yaw and offset by its x and y into the robot's
-  frame (x forward, y left); `range_m` is its length; `radius` is `d * tan(half the angle between
-  the box's edge columns' bearings)`; `z0` and `z1` are `mount.z_m + d * tan(elevation)` of the
-  box's bottom and top edges. Nothing is rounded. `distance_m` is "along the camera's axis" (`Box`),
-  and the position takes it along the bearing: a choice the first field test of a real robot should
-  confirm, since it makes a far-off-axis object a little nearer than a depth-along-the-axis reading
-  would.
+  `d` the box's `distance_m`, its depth along the camera's axis (`Box`), and `b` its centre column's
+  bearing, the position in the camera frame is `(d, d * tan b)`, then rotated by the mount's yaw and
+  offset by its x and y into the robot's frame (x forward, y left); `range_m` is its length;
+  `radius` is half the box's width at that depth, `d * |tan(left edge's bearing) - tan(right
+  edge's bearing)| / 2`; `z0` and `z1` are `mount.z_m + d * tan(elevation)` of the box's bottom
+  and top edges. A box is beyond the range when its depth is. Nothing is rounded; no lens
+  distortion is modelled.
 - **The model is named by its checksum**: each detection's `source` is `camera model
   sha256:<model_sha256>` (AGENTS.md rule 7); a set with no checksum gives no detections.
 - **`wall_ns` is the host's `time.time_ns()` when the reader received the set** (the current choice,

@@ -51,6 +51,14 @@ class TestMapping(unittest.TestCase):
         [r] = detections_for(dset(box(x=1.0 - 1e-9, w=1e-9)), cfg())
         self.assertAlmostEqual(math.degrees(math.atan2(r["y"], r["x"])), -30.0, places=4)
 
+    def test_the_distance_is_depth_along_the_axis_off_axis_too(self):
+        # Box.distance_m is the depth along the camera's axis: an off-axis box at depth 2 is 2 ahead, not 2 away along its bearing
+        [d] = detections_for(dset(box(x=0.0, w=0.2, d=2.0)), cfg())
+        b = math.atan((0.5 - 0.1) * 2 * math.tan(math.radians(30)))
+        self.assertAlmostEqual(d["x"], 2.0)
+        self.assertAlmostEqual(d["y"], 2.0 * math.tan(b))
+        self.assertAlmostEqual(d["range_m"], math.hypot(2.0, 2.0 * math.tan(b)))
+
     def test_mount_yaw_and_offset(self):
         [d] = detections_for(dset(box()), cfg(mount={"x_m": 0.5, "y_m": -0.2, "z_m": 0, "yaw_deg": 90}))
         self.assertAlmostEqual(d["x"], 0.5, places=9)
