@@ -91,6 +91,8 @@ inst = tmp / "installation.json"
 inst.write_text(json.dumps({"installation": 1, "data": str(tmp / "labdata")}))
 la = tmp / "loadavg"
 base = {k: v for k, v in os.environ.items() if k not in ("NIGHTLY_DIR", "NIGHTLY_TMP", "OUTPOST_INSTALLATION")}
+# this interpreter answers the script's `python3`: a version manager's shim (mise) reads its trust from the HOME the case below replaces, and refuses
+base["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{base.get('PATH', '')}"
 p = subprocess.run(["bash", str(SCRIPT), "--dry-run"], env={**base, "OUTPOST_INSTALLATION": str(inst), "LOADAVG_FILE": str(la), "HOME": str(tmp / "home")},
                    capture_output=True, text=True, timeout=60)
 check("no NIGHTLY_DIR: the output is <data>/nightly (the installation's layout), the scratch is under ~/.cache, not under data",
