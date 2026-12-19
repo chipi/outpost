@@ -1,6 +1,8 @@
 """The navigator contract's names (libs/runner/CONTRACT.md): its version, its methods, a goal's states. The duck's payload and
 its navigator API answer by them; the runner and Mission Control check what a navigator answers against them."""
 
+from runfile.cameracontract import CAMERA_CONTRACT  # noqa: F401  the camera socket's version, defined once in cameracontract (the real face's checker holds it too)
+
 CONTRACT = "1.12"    # 1.1 (2026-11-23): the navigator API's goal.status adds `anomalies` (phase 5 item 3 step 3);
 #                      1.2 (2026-11-23): goal.start takes `not_enforced`, the guardrails its runner could not check;
 #                      1.3 (2026-11-23): the navigator API's calibration.* methods (phase 5 item 4a unit A3);
@@ -26,7 +28,6 @@ STOPS = ("stopped_by_guardrail", "cancelled")
 # runner, the navigators and Mission Control (missions keeps its own copies, standard library only; a test holds them equal).
 GOAL_KINDS = ("point", "go_to_object", "go_to_area", "explore", "inventory")
 # the versions of the navigator's other seams (RFC-0033 §3.4, gap 3): a reader takes its major and refuses another
-CAMERA_CONTRACT = 1       # the camera socket's methods: hello, camera.info, camera.detect
 TICKS_VERSION = 1         # ticks.jsonl: its first line, the calibration event, carries it
 # what a goal's `map` may say it is (RFC-0040 section 3.1): a floor plan or a scan converted, an exported grid, a saved live map, and (1.11) the
 # simulator's scene as its runner converted it (`map_mode: scene`, RFC-0040 3.5): the navigator records such a map as mode `scene`
