@@ -106,7 +106,7 @@ P7 shows 0 because the checker cannot see it, not because it is closed.
 
 | Where | Key | P | Reason |
 | --- | --- | --- | --- |
-| `robots/duck/calibration/sim.json` (10 keys) | `at_speed_mps`, `camera.*` (6), `pivot.vx_mps`, `straight_rad_s`, `tof.pitch_offset_deg` | P5 | a copy of the duck's sim variant, held equal by `test_profile.py`; step 5 removes the file |
+| `robots/duck/calibration/sim.json` (10 keys) | `at_speed_mps`, `camera.*` (6), `pivot.vx_mps`, `straight_rad_s`, `tof.pitch_offset_deg` | P5 | a copy of the duck's sim variant, held equal by `test_profile.py`; removed in step 5 (below) |
 | `apps/mission-control/robots.example/fake-1.json` `factsheet.physicalParameters.maximumSpeed`, `maximumAngularSpeed` | | P1 (open part) | the fake robot has no profile, so its adapter takes the factsheet's limits |
 | `fake-1.json` `capabilities.map.resolution_m`, `control.deadman_s`, `control.lease_s`, `rates.map_hz`, `rates.max_state_hz`, `rates.state_hz` | | not a robot value | the fake is a test double with no profile: its file is its definition; the names collide with the duck's profile keys |
 
@@ -215,7 +215,33 @@ here. P10 has no LEGO line: all ten are Mission Control's duck and site constant
 Observatory's and the runner's duck sensor constants, the duck's probes and the format's two
 defaults, so step 4 closed none of them.
 
-## The report (`scripts/check_profile_sources.py`, rfc0044-step4 head, after step 4)
+## Step 5 (2026-12-19, branch `rfc0044-step5`): the lines it closed
+
+After step 4 the checker said A=16 B=18 C=42; after step 5 it says A=16 B=8 C=39 over the same 190
+keys. Thirteen lines closed, none A:
+
+- **P5, ten B lines**: `robots/duck/calibration/sim.json` is removed (5a `4d837de5`). Its readers,
+  `robots/duck/sim/probes/floor_fit.py` and the tests `test_cliff.py`, `test_profile.py` and
+  `test_forget_replay.py`, read `duck.profile.load("sim")`. `test_profile.py` holds the numbers
+  the file held as literals (`-0.06`, `2.5`, the camera's six) and its `measured` and `why` as the
+  profile's only copy. `test_calibration_records.py`'s reader list loses `floor_fit.py` and keeps the
+  inventory script.
+- **P10, three C lines of the duck**: `ARC_CLEAR_MM` in `robots/duck/src/duck/nav/recovery.py` (5b
+  `23be3341`: the navigator already held `locomotion.arc.clear_mm` as `arc_clear_mm`; the kit's copy
+  is gone and `recovery.choose` takes it as a keyword), and `FLOOR_Z_M` and `TIGHT_M` of the two probes
+  (5c `797bec1d`).
+
+Not closed, and why: the other P10 lines the table above lists as "read the profile", Mission
+Control's `sites.py` `ASSOC_M` and `UNIQUE_M`, the Observatory's `VALID_STATUS` and the runner's
+`TOF_RANGE_M`, are robot-neutral consumers (a site's objects come from several robots; the
+Observatory prints any run's depth frame; the runner's scene is the course's). Which robot's profile
+each reads is a choice the code does not hold, so they are the operator's, not made here.
+`STATE_STALE_S` stays open (above) and `profile.py`'s two defaults are the format question. The B
+lines of `fake-1.json` are unchanged. The alias table gained `hfov` (a name, not a constant: the
+checker does not walk `tests/`, so `test_forget_replay.py`'s `HFOV` is held by the test reading the
+profile, not by the guard); `RANGE` is not aliased, a bare "range" matches every range key.
+
+## The report (`scripts/check_profile_sources.py`, rfc0044-step5 head, after step 5)
 
 ```text
 A apps/observatory/src/observatory/cli.py:623 --n -> error_budget.terms.cross_track_m.n, error_budget.terms.normal_error_m.n, error_budget.terms.plan_loss_m.n
@@ -242,16 +268,6 @@ B apps/mission-control/robots.example/fake-1.json:factsheet.physicalParameters.m
 B apps/mission-control/robots.example/fake-1.json:rates.map_hz map_hz -> rates.map_hz
 B apps/mission-control/robots.example/fake-1.json:rates.max_state_hz max_state_hz -> rates.max_state_hz
 B apps/mission-control/robots.example/fake-1.json:rates.state_hz state_hz -> rates.state_hz
-B robots/duck/calibration/sim.json:at_speed_mps at_speed_mps -> localisation.odometry.at_speed_mps
-B robots/duck/calibration/sim.json:camera.bearing_noise_deg bearing_noise_deg -> sensors.camera.bearing_noise_deg
-B robots/duck/calibration/sim.json:camera.hfov_deg hfov_deg -> sensors.camera.hfov_deg
-B robots/duck/calibration/sim.json:camera.p_detect p_detect -> sensors.camera.p_detect
-B robots/duck/calibration/sim.json:camera.period_s period_s -> sensors.camera.period_s
-B robots/duck/calibration/sim.json:camera.range_m range_m -> localisation.landmarks.range_m, sensors.camera.range_m, sensors.infrared.range_m, sensors.range.range_m, sensors.tof8x8.range_m, sensors.ultrasonic.range_m
-B robots/duck/calibration/sim.json:camera.range_noise range_noise -> sensors.camera.range_noise
-B robots/duck/calibration/sim.json:pivot.vx_mps vx_mps -> locomotion.pivot.vx_mps
-B robots/duck/calibration/sim.json:straight_rad_s straight_rad_s -> localisation.odometry.straight_rad_s
-B robots/duck/calibration/sim.json:tof.pitch_offset_deg pitch_offset_deg -> sensors.tof8x8.mount.pitch_offset_deg
 C apps/ev3-gate/ev3_gate.py:355 DEADMAN_S -> control.deadman_s
 C apps/ev3-gate/ev3_gate.py:51 LEASE_S -> control.lease_s
 C apps/ev3-gate/ev3_sim_mujoco.py:31 MAX_STEP_S -> locomotion.rest.max_s, looking.max_s
@@ -284,16 +300,13 @@ C libs/sensor/src/outpost_sensor/stats.py:11 RATE_WINDOW_S -> localisation.landm
 C libs/worldmodel/src/worldmodel/semantic_map.py:19 ROOM_RADIUS_M -> footprint.radius_m
 C robots/duck/sim/contacts.py:34 REACH_M -> footprint.reach_m, locomotion.arc.reach_m
 C robots/duck/sim/probes/gate_scenarios.py:34 LEASE_S -> control.lease_s
-C robots/duck/sim/probes/glance_floor.py:22 FLOOR_Z_M -> looking.floor_z_m
 C robots/duck/sim/probes/head_after_glance.py:13 WINDOW_S -> localisation.landmarks.window_s, locomotion.rest.window_s, locomotion.stuck.window_s
-C robots/duck/sim/probes/refusals.py:23 TIGHT_M -> locomotion.pivot.tight_m
 C robots/duck/sim/probes/scale_by_speed.py:16 WINDOW_S -> localisation.landmarks.window_s, locomotion.rest.window_s, locomotion.stuck.window_s
-C robots/duck/src/duck/nav/recovery.py:19 ARC_CLEAR_MM -> locomotion.arc.clear_mm
-C robots/duck/src/duck/nav/recovery.py:20 ARC_MOVE_M -> localisation.fix.move_m
-C robots/duck/src/duck/nav/recovery.py:24 DROP_AHEAD_M -> locomotion.arc.ahead_m
+C robots/duck/src/duck/nav/recovery.py:19 ARC_MOVE_M -> localisation.fix.move_m
+C robots/duck/src/duck/nav/recovery.py:23 DROP_AHEAD_M -> locomotion.arc.ahead_m
 C robots/nxt-shooterbot/src/outpost_brick/deadman.py:9 DEADMAN_S -> control.deadman_s
 C scripts/stabilize/drift.py:15 WINDOW_S -> localisation.landmarks.window_s, locomotion.rest.window_s, locomotion.stuck.window_s
 C scripts/stabilize/map_agree.py:13 SCALES -> localisation.odometry.scale, sensors.tof8x8.impairment.scale
 SKIP nav2 (not in this checkout)
-SUMMARY A=16 B=18 C=42 profile_keys=190 skipped=1 unreadable=0
+SUMMARY A=16 B=8 C=39 profile_keys=190 skipped=1 unreadable=0
 ```
