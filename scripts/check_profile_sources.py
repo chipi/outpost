@@ -1,7 +1,14 @@
 """The profile-source inventory (RFC-0044 step 1; docs/wip/RFC-0044-PLAN.md). Rule 1 of AGENTS.md: a robot value reaches the code only through
-the profile. This lists where something else names one. Report mode only: it prints findings and exits 0 (step 7 makes a finding exit 1).
+the profile. This finds where something else names one, and (step 7) fails when a finding is not in the reviewed allow-list,
+scripts/profile_sources.allow.json (RFC-0044 decision 20, amended 2026-12-19).
 
-    python3 scripts/check_profile_sources.py [ROOT] [--extra FILE ...]
+    python3 scripts/check_profile_sources.py [ROOT] [--allow FILE] [--extra FILE ...]     the guard: exit 1 on a problem below
+    python3 scripts/check_profile_sources.py --report [ROOT] [--extra FILE ...]           every finding, exit 0
+
+The guard fails on: a finding with no entry; an entry with no finding (stale); an entry with an empty reason or an unknown class; a `held_equal`
+entry whose `test` file lacks the name; a `tracked` entry with no `closes`, or more `tracked` entries than the file's `tracked_max`. An entry is
+`path`, `name` (a B finding's name is its JSON path), `class` (`tracked`: an open bypass, `closes` says what closes it; `held_equal`: a constant
+the brick cannot read from a profile, held equal by `test`; `not_a_value`), `reason`. No line numbers: an unrelated edit does not stale one.
 
 A profile's keys are the numeric (or boolean, or list-of-numbers) leaves of every robots/*/profile.json, with the variants folded in; a text
 (`measured`, `why`, `kind`) is not a value. Three kinds of finding, each printed as `KIND path:where name -> what`:
@@ -132,7 +139,9 @@ def _skipped(rel: Path) -> bool:
     return bool(SKIP_PARTS & set(rel.parts)) or rel.name.startswith("test_") or rel.name == "conftest.py"
 
 
-def report(root: Path, extra=()) -> list:
+def scan(root: Path, extra=()) -> tuple:
+    """([(kind, path, name, where, what)], [notes], number of profile keys). An A or C finding's `where` is its line; a B finding's `name`
+    is its JSON path and its `where` the key."""
     root = Path(root)
     keys: dict = {}
     for p in sorted(root.glob("robots/*/profile.json")):
@@ -151,9 +160,9 @@ def report(root: Path, extra=()) -> list:
                 try:
                     text = p.read_text()
                     for line, name, what in scan_parser(text, keys):
-                        found.append(f"A {rel.as_posix()}:{line} {name} -> {what}")
+                        found.append(("A", rel.as_posix(), name, str(line), what))
                     for line, name, key in scan_constants(text, keys):
-                        found.append(f"C {rel.as_posix()}:{line} {name} -> {', '.join(keys[key])}")
+                        found.append(("C", rel.as_posix(), name, str(line), ", ".join(keys[key])))
                 except (SyntaxError, UnicodeDecodeError) as exc:
                     notes.append(f"UNREADABLE {rel.as_posix()}: {type(exc).__name__}")
     files = sorted({p for pattern in JSON_WALK for p in root.glob(pattern)}) + [Path(f) for f in extra]
@@ -161,25 +170,88 @@ def report(root: Path, extra=()) -> list:
         label = p.relative_to(root).as_posix() if p.is_relative_to(root) else str(p)
         try:
             for where, name, what in scan_json(json.loads(p.read_text()), keys):
-                found.append(f"B {label}:{where} {name} -> {what}")
+                found.append(("B", label, where, name, what))
         except (ValueError, OSError) as exc:
             notes.append(f"UNREADABLE {label}: {type(exc).__name__}")
+    return sorted(set(found)), sorted(notes), len(keys)
+
+
+def _line(f: tuple) -> str:
+    kind, path, name, where, what = f
+    return f"B {path}:{name} {where} -> {what}" if kind == "B" else f"{kind} {path}:{where} {name} -> {what}"
+
+
+def report(root: Path, extra=()) -> list:
+    found, notes, n_keys = scan(root, extra)
     counts = {k: sum(1 for f in found if f[0] == k) for k in "ABC"}
-    return sorted(set(found)) + sorted(notes) + [f"SUMMARY A={counts['A']} B={counts['B']} C={counts['C']} profile_keys={len(keys)} "
+    return sorted({_line(f) for f in found}) + notes + [f"SUMMARY A={counts['A']} B={counts['B']} C={counts['C']} profile_keys={n_keys} "
                                                  f"skipped={sum(n.startswith('SKIP') for n in notes)} unreadable={sum(n.startswith('UNREADABLE') for n in notes)}"]
 
 
+CLASSES = ("tracked", "held_equal", "not_a_value")
+ALLOW = "scripts/profile_sources.allow.json"
+
+
+def guard(root: Path, allow: Path, extra=()) -> list:
+    """The problems (text lines) of the repo against its allow-list; empty is a pass."""
+    root = Path(root)
+    found, _, _ = scan(root, extra)
+    try:
+        data = json.loads(Path(allow).read_text())
+        entries, tracked_max = data["entries"], data["tracked_max"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"allow-list {allow} unreadable or without `tracked_max` and `entries`: {type(exc).__name__}: {exc}"]
+    problems, listed = [], {}
+    for e in entries:
+        key = (e.get("path"), e.get("name"))
+        label = f"{key[0]} {key[1]}"
+        if key in listed:
+            problems.append(f"duplicate entry: {label}")
+        listed[key] = e
+        if e.get("class") not in CLASSES:
+            problems.append(f"unknown class {e.get('class')!r}: {label} (one of {', '.join(CLASSES)})")
+        if not str(e.get("reason", "")).strip():
+            problems.append(f"empty reason: {label}")
+        if e.get("class") == "tracked" and not str(e.get("closes", "")).strip():
+            problems.append(f"tracked entry without `closes`: {label}")
+        if e.get("class") == "held_equal":
+            test = root / str(e.get("test", ""))
+            if not e.get("test") or not test.is_file() or str(key[1]) not in test.read_text():
+                problems.append(f"held_equal entry whose test {e.get('test')!r} does not contain {key[1]!r}: {label}")
+    seen = set()
+    for f in found:
+        key = (f[1], f[2])
+        seen.add(key)
+        if key not in listed:
+            problems.append(f"unlisted finding: {_line(f)} (fix it, or add an entry with a reason)")
+    problems += [f"stale entry (no finding; delete it): {p} {n}" for p, n in listed if (p, n) not in seen]
+    n_tracked = sum(1 for e in entries if e.get("class") == "tracked")
+    if n_tracked > tracked_max:
+        problems.append(f"{n_tracked} tracked entries, tracked_max is {tracked_max} (a fix lowers it; nothing raises it without the operator)")
+    return problems
+
+
 def main(argv: list) -> int:
-    args, extra, root = argv[1:], [], Path(__file__).resolve().parents[1]
+    args, extra, root, allow, as_report = argv[1:], [], Path(__file__).resolve().parents[1], None, False
     while args:
         a = args.pop(0)
         if a == "--extra":
             extra.append(args.pop(0))
+        elif a == "--allow":
+            allow = Path(args.pop(0))
+        elif a == "--report":
+            as_report = True
         else:
             root = Path(a)
-    for line in report(root, extra):
-        print(line)
-    return 0
+    if as_report:
+        for line in report(root, extra):
+            print(line)
+        return 0
+    problems = guard(root, allow or root / ALLOW, extra)
+    for p in problems:
+        print(p)
+    print(f"check_profile_sources {'FAIL' if problems else 'PASS'} ({len(problems)} problems)")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
-"""Self-test of scripts/check_profile_sources.py (RFC-0044 step 1): what it reports and what it leaves alone, on fixture files in a temporary tree.
-Run by `make lint`."""
+"""Self-test of scripts/check_profile_sources.py (RFC-0044 steps 1 and 7): what it reports and what it leaves alone, and what the guard fails on
+(an unlisted finding, a stale entry, an empty reason, an unknown class, a held_equal entry whose test lacks the name, a tracked entry without
+`closes`, more tracked entries than tracked_max), on fixture files in a temporary tree. Run by `make lint`."""
 
 import json
 import shutil
@@ -73,7 +74,59 @@ try:
     check("the report is sorted and stable: a second run is the same lines", out == c.report(root))
     check("a path the walk names that is not there is said, not an error (nav2 here)", any(l.startswith("SKIP ") and "nav2" in l for l in out), out)
     check("a file that does not parse is said, not an error", any(l.startswith("UNREADABLE ") and "cfg.py" in l for l in out), out)
-    check("it never writes and exits 0 on findings", c.main(["check_profile_sources.py", str(root)]) == 0)
+    check("--report never writes and exits 0 on findings", c.main(["check_profile_sources.py", "--report", str(root)]) == 0)
+
+    # step 7: the guard. The fixture's findings, then an allow-list that names each one.
+    put("tests_for_held/test_held.py", "FOV_DEG = 30\n")
+    base = [
+        {"path": "apps/a/src/a/cli.py", "name": "--cruise-mps", "class": "tracked", "reason": "r", "closes": "step 6b"},
+        {"path": "apps/a/src/a/cli.py", "name": "--odom-track-width-m", "class": "not_a_value", "reason": "r"},
+        {"path": "apps/mission-control/robots.example/fake-1.json", "name": "adapter.full_speed_mps", "class": "not_a_value", "reason": "r"},
+        {"path": "libs/l/src/l/const.py", "name": "FOV_DEG", "class": "held_equal", "reason": "r", "test": "tests_for_held/test_held.py"},
+        {"path": "robots/bot/calibration/sim.json", "name": "fov_deg", "class": "not_a_value", "reason": "r"},
+    ]
+
+    def guard(entries, tracked_max=1):
+        allow = root / "allow.json"
+        allow.write_text(json.dumps({"tracked_max": tracked_max, "entries": entries}))
+        return c.guard(root, allow)
+
+    def with_(i, **kw):
+        out = [dict(e) for e in base]
+        out[i].update(kw)
+        return out
+
+    def has(problems, text):
+        return any(text in p for p in problems)
+
+    check("a listed finding passes: every finding has an entry, a reason, a held_equal test with the name, a tracked entry's closes", guard(base) == [], guard(base))
+    check("a B finding is listed by its path and its JSON path", guard(base) == [] and any(e["name"] == "adapter.full_speed_mps" for e in base))
+    check("an unlisted finding fails", has(guard(base[1:]), "unlisted finding: A apps/a/src/a/cli.py:3 --cruise-mps"), guard(base[1:]))
+    check("an unlisted B finding fails", has(guard(base[:2] + base[3:]), "unlisted finding: B apps/mission-control"), guard(base[:2] + base[3:]))
+    check("a B entry named by the key alone (not its JSON path) is stale and its finding unlisted", has(guard(with_(2, name="full_speed_mps")), "stale entry")
+          and has(guard(with_(2, name="full_speed_mps")), "unlisted finding: B"))
+    check("a stale entry (no finding) fails", has(guard(base + [{"path": "libs/l/src/l/gone.py", "name": "GONE_S", "class": "not_a_value", "reason": "r"}]), "stale entry"))
+    check("an entry whose name moved to another file is stale and the finding unlisted", has(guard(with_(3, path="libs/l/src/l/other.py")), "stale entry"))
+    check("an empty reason fails", has(guard(with_(1, reason="  ")), "empty reason"), guard(with_(1, reason="  ")))
+    check("a missing reason fails", has(guard([{k: v for k, v in e.items() if k != "reason"} if i == 1 else e for i, e in enumerate(base)]), "empty reason"))
+    check("an unknown class fails", has(guard(with_(1, **{"class": "fixed_later"})), "unknown class"), guard(with_(1, **{"class": "fixed_later"})))
+    check("a held_equal entry whose test lacks the name fails", has(guard(with_(3, name="FOV_DEG", test="libs/l/src/l/clean.py")), "does not contain"))
+    check("a held_equal entry whose test file is missing fails", has(guard(with_(3, test="tests_for_held/nope.py")), "does not contain"))
+    check("a held_equal entry with no test field fails", has(guard([{k: v for k, v in e.items() if k != "test"} if i == 3 else e for i, e in enumerate(base)]), "does not contain"))
+    check("a tracked entry without closes fails", has(guard(with_(0, closes="")), "without `closes`"), guard(with_(0, closes="")))
+    check("more tracked entries than tracked_max fails", has(guard(base, tracked_max=0), "tracked_max is 0"), guard(base, tracked_max=0))
+    check("a tracked count at or under tracked_max passes", guard(base, tracked_max=2) == [])
+    check("a duplicate entry fails", has(guard(base + [base[1]]), "duplicate entry"))
+    (root / "bad.json").write_text("[]")
+    check("an allow-list that is not there, or not the shape, fails and does not raise", has(c.guard(root, root / "none.json"), "unreadable")
+          and has(c.guard(root, root / "bad.json"), "unreadable"))
+    # the exit codes, through main: the repo's own allow-list is looked for at ROOT/scripts/profile_sources.allow.json
+    put("scripts/profile_sources.allow.json", {"tracked_max": 1, "entries": base})
+    check("main exits 0 when every finding is listed", c.main(["check_profile_sources.py", str(root)]) == 0)
+    put("scripts/profile_sources.allow.json", {"tracked_max": 1, "entries": base[1:]})
+    check("main exits 1 on an unlisted finding", c.main(["check_profile_sources.py", str(root)]) == 1)
+    put("other.json", {"tracked_max": 1, "entries": base})
+    check("main --allow names another list", c.main(["check_profile_sources.py", str(root), "--allow", str(root / "other.json")]) == 0)
 finally:
     shutil.rmtree(root, True)
 

@@ -1,0 +1,409 @@
+{
+ "_about": "RFC-0044 step 7: every finding of scripts/check_profile_sources.py is listed here with a reason, by path and name (no line numbers). tracked = an open bypass (`closes` says what closes it); held_equal = a constant a brick cannot read from a profile, held equal by `test` (a file that must contain the name); not_a_value = a name that matched and is not a robot value. A fix deletes its entry and lowers tracked_max; RFC-0044 closes when no entry is tracked. Raising tracked_max needs the operator.",
+ "tracked_max": 19,
+ "entries": [
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "factsheet.physicalParameters.maximumAngularSpeed",
+   "class": "tracked",
+   "reason": "P1 (open part): same, the angular limit",
+   "closes": "the operator's open question: does the fake take a profile, or is it declared a double"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "factsheet.physicalParameters.maximumSpeed",
+   "class": "tracked",
+   "reason": "P1 (open part): the fake robot has no profile, so its adapter takes the factsheet's limits (fake.py reads them)",
+   "closes": "the operator's open question: does the fake take a profile, or is it declared a double"
+  },
+  {
+   "path": "apps/mission-control/src/mission_control/duck.py",
+   "name": "STATE_STALE_S",
+   "class": "tracked",
+   "reason": "P10: 2.0 against `anomalies.state_stale_s` 3.0, two different checks; whether it is the profile's is open",
+   "closes": "the operator's open item 3 (is STATE_STALE_S the profile's)"
+  },
+  {
+   "path": "apps/mission-control/src/mission_control/sites.py",
+   "name": "ASSOC_M",
+   "class": "tracked",
+   "reason": "P10: a second copy of the duck's `error_budget.assoc_m`",
+   "closes": "the operator's P10 decision: which robot's profile a site reads"
+  },
+  {
+   "path": "apps/mission-control/src/mission_control/sites.py",
+   "name": "UNIQUE_M",
+   "class": "tracked",
+   "reason": "P10: a second copy of `error_budget.unique_m`",
+   "closes": "the operator's P10 decision: which robot's profile a site reads"
+  },
+  {
+   "path": "apps/observatory/src/observatory/cli.py",
+   "name": "VALID_STATUS",
+   "class": "tracked",
+   "reason": "P10: equals `sensors.tof8x8.valid_status`",
+   "closes": "the operator's P10 decision: which robot's profile the Observatory reads"
+  },
+  {
+   "path": "libs/navcore/src/navcore/generic.py",
+   "name": "--depth-impairment",
+   "class": "tracked",
+   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
+   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+  },
+  {
+   "path": "libs/navcore/src/navcore/generic_payload.py",
+   "name": "--depth-impairment",
+   "class": "tracked",
+   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
+   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+  },
+  {
+   "path": "libs/navcore/src/navcore/generic_payload.py",
+   "name": "--local-controller",
+   "class": "tracked",
+   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (plugins.local_controller (P6))",
+   "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
+  },
+  {
+   "path": "libs/runfile/src/runfile/profile.py",
+   "name": "DEFAULT_DEADMAN_S",
+   "class": "tracked",
+   "reason": "P10: the format's default for an omitted `control.deadman_s`",
+   "closes": "the format question: a profile that omits `control` takes it; not assigned to a step"
+  },
+  {
+   "path": "libs/runfile/src/runfile/profile.py",
+   "name": "DEFAULT_LEASE_S",
+   "class": "tracked",
+   "reason": "P10: the format's default for an omitted `control.lease_s`",
+   "closes": "the format question: a profile that omits `control` takes it; not assigned to a step"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/remote.py",
+   "name": "--depth-impairment",
+   "class": "tracked",
+   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
+   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/remote.py",
+   "name": "--local-controller",
+   "class": "tracked",
+   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (plugins.local_controller (P6))",
+   "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/scenarios.py",
+   "name": "--depth-impairment",
+   "class": "tracked",
+   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
+   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/scene.py",
+   "name": "TOF_RANGE_M",
+   "class": "tracked",
+   "reason": "P10: equals `sensors.tof8x8.range_m`, the simulated depth sensor's range in the scene",
+   "closes": "the operator's P10 decision: which robot's profile the scene reads"
+  },
+  {
+   "path": "robots/duck/src/duck/nav/controller_args.py",
+   "name": "--local-controller",
+   "class": "tracked",
+   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (plugins.local_controller (P6))",
+   "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
+  },
+  {
+   "path": "robots/duck/src/duck/nav/controller_args.py",
+   "name": "--model-rate",
+   "class": "tracked",
+   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (models.local_controller (P6))",
+   "closes": "step 6b: the flag is removed, with --local-controller"
+  },
+  {
+   "path": "robots/duck/src/duck/nav/server.py",
+   "name": "--depth-impairment",
+   "class": "tracked",
+   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
+   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+  },
+  {
+   "path": "robots/duck/src/duck/payload.py",
+   "name": "--depth-impairment",
+   "class": "tracked",
+   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
+   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+  },
+  {
+   "path": "apps/ev3-gate/ev3_gate.py",
+   "name": "DEADMAN_S",
+   "class": "held_equal",
+   "reason": "the gate runs on the brick; equals `control.deadman_s` of the EV3 profiles (0.6)",
+   "test": "apps/ev3-gate/tests/test_constants.py"
+  },
+  {
+   "path": "apps/ev3-gate/ev3_gate.py",
+   "name": "LEASE_S",
+   "class": "held_equal",
+   "reason": "the gate runs on the brick and cannot read a profile; equals every profile's `control.lease_s` (20.0); held by apps/ev3-gate/tests/test_constants.py",
+   "test": "apps/ev3-gate/tests/test_constants.py"
+  },
+  {
+   "path": "libs/gate/src/robotgate/__init__.py",
+   "name": "LEASE_SECONDS",
+   "class": "held_equal",
+   "reason": "the protocol's default lease; equals every profile's `control.lease_s` (20.0); held by apps/ev3-gate/tests/test_constants.py",
+   "test": "apps/ev3-gate/tests/test_constants.py"
+  },
+  {
+   "path": "libs/gateserver/src/outpost_gate/core.py",
+   "name": "LEASE_S",
+   "class": "held_equal",
+   "reason": "the gate server's lease, carried to the bricks; equals every profile's `control.lease_s` (20.0); held by apps/ev3-gate/tests/test_constants.py",
+   "test": "apps/ev3-gate/tests/test_constants.py"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/gate.py",
+   "name": "--lease-s",
+   "class": "held_equal",
+   "reason": "the option's default is LEASE_SECONDS; equals every profile's `control.lease_s` (20.0); held by apps/ev3-gate/tests/test_constants.py",
+   "test": "apps/ev3-gate/tests/test_constants.py"
+  },
+  {
+   "path": "robots/nxt-shooterbot/src/outpost_brick/deadman.py",
+   "name": "DEADMAN_S",
+   "class": "held_equal",
+   "reason": "the brick program's own deadman (robotd.nxc DEADMAN_MS 500), equal to the NXT profile's `control.deadman_s`",
+   "test": "robots/nxt-shooterbot/tests/test_deadman.py"
+  },
+  {
+   "path": "apps/ev3-gate/ev3_sim_mujoco.py",
+   "name": "MAX_STEP_S",
+   "class": "not_a_value",
+   "reason": "the simulator's step bound; matched `max_s`"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "capabilities.map.resolution_m",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "control.deadman_s",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "control.lease_s",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "rates.map_hz",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "rates.max_state_hz",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/robots.example/fake-1.json",
+   "name": "rates.state_hz",
+   "class": "not_a_value",
+   "reason": "the fake is a test double with no profile: its file is its definition"
+  },
+  {
+   "path": "apps/mission-control/src/mission_control/alarms.py",
+   "name": "WINDOW_S",
+   "class": "not_a_value",
+   "reason": "an alarm rule's window"
+  },
+  {
+   "path": "apps/mission-control/src/mission_control/robots.py",
+   "name": "MAX_SESSIONS",
+   "class": "not_a_value",
+   "reason": "a session cap; matched `max_s`"
+  },
+  {
+   "path": "apps/observatory/src/observatory/cli.py",
+   "name": "--n",
+   "class": "not_a_value",
+   "reason": "a sample count; the profile's keys named `n` are error-budget counts"
+  },
+  {
+   "path": "apps/observatory/src/observatory/video/engines/mujoco_engine.py",
+   "name": "EYE_AHEAD_M",
+   "class": "not_a_value",
+   "reason": "a viewer camera's inset; matched `ahead_m`"
+  },
+  {
+   "path": "libs/navcore/src/navcore/explore.py",
+   "name": "STANDOFF_M",
+   "class": "not_a_value",
+   "reason": "the explorer's stand-back from a frontier; the profile's `standoff_m` is for objects"
+  },
+  {
+   "path": "libs/navcore/src/navcore/explorer.py",
+   "name": "CLEAR_M",
+   "class": "not_a_value",
+   "reason": "a forgetting radius; matched `clear_m` of side drops"
+  },
+  {
+   "path": "libs/runfile/src/runfile/floorplan.py",
+   "name": "MAX_SAMPLE",
+   "class": "not_a_value",
+   "reason": "image sample bound; matched `max_s`"
+  },
+  {
+   "path": "libs/runfile/src/runfile/floorplan.py",
+   "name": "MAX_SIDE_CELLS",
+   "class": "not_a_value",
+   "reason": "image size bound; matched `max_s`"
+  },
+  {
+   "path": "libs/runfile/src/runfile/lag.py",
+   "name": "PERIOD_S",
+   "class": "not_a_value",
+   "reason": "a lag measurement's tick"
+  },
+  {
+   "path": "libs/runfile/src/runfile/profile.py",
+   "name": "PROFILE_VERSION",
+   "class": "not_a_value",
+   "reason": "the format's version; matched the key `profile_version`"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/challenge.py",
+   "name": "--seed",
+   "class": "not_a_value",
+   "reason": "the first seed of a batch; the profile's `seed` is the impairment's"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/evaluate.py",
+   "name": "--seed",
+   "class": "not_a_value",
+   "reason": "the first seed of a batch; the profile's `seed` is the impairment's"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/explore_score.py",
+   "name": "MATCH_M",
+   "class": "not_a_value",
+   "reason": "the scorer's object match, not the landmark gate"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/measure_range.py",
+   "name": "--cols",
+   "class": "not_a_value",
+   "reason": "which zone columns see the wall in one measurement"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/measure_range.py",
+   "name": "--rows",
+   "class": "not_a_value",
+   "reason": "which zone rows see the wall in one measurement"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/measure_range.py",
+   "name": "MIN_ZONES",
+   "class": "not_a_value",
+   "reason": "a fit's minimum, not the sensor's `min_zones`"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/measure_score.py",
+   "name": "GAP_MAX_S",
+   "class": "not_a_value",
+   "reason": "a scorer's gap; matched `max_s`"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/measure_score.py",
+   "name": "STRAIGHT_RAD_S",
+   "class": "not_a_value",
+   "reason": "the measure tool's selection threshold"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/measure_walk.py",
+   "name": "MAX_SPEED_MPS",
+   "class": "not_a_value",
+   "reason": "a measuring walk's cap; matched `max_s`"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/scenarios.py",
+   "name": "REFLEX_WINDOW_S",
+   "class": "not_a_value",
+   "reason": "a classifier's window, a guess not read from runs"
+  },
+  {
+   "path": "libs/sensor/src/outpost_sensor/recorder.py",
+   "name": "MAX_S",
+   "class": "not_a_value",
+   "reason": "a recording's length cap"
+  },
+  {
+   "path": "libs/sensor/src/outpost_sensor/stats.py",
+   "name": "RATE_WINDOW_S",
+   "class": "not_a_value",
+   "reason": "a statistics window"
+  },
+  {
+   "path": "libs/worldmodel/src/worldmodel/semantic_map.py",
+   "name": "ROOM_RADIUS_M",
+   "class": "not_a_value",
+   "reason": "the room vote's radius; matched `radius_m`"
+  },
+  {
+   "path": "robots/duck/sim/contacts.py",
+   "name": "REACH_M",
+   "class": "not_a_value",
+   "reason": "a contact sampler's cut; the profile's `reach_m` is the body's"
+  },
+  {
+   "path": "robots/duck/sim/probes/gate_scenarios.py",
+   "name": "LEASE_S",
+   "class": "not_a_value",
+   "reason": "a probe's own lease for a scenario"
+  },
+  {
+   "path": "robots/duck/sim/probes/head_after_glance.py",
+   "name": "WINDOW_S",
+   "class": "not_a_value",
+   "reason": "a probe's window"
+  },
+  {
+   "path": "robots/duck/sim/probes/scale_by_speed.py",
+   "name": "WINDOW_S",
+   "class": "not_a_value",
+   "reason": "a probe's window"
+  },
+  {
+   "path": "robots/duck/src/duck/nav/recovery.py",
+   "name": "ARC_MOVE_M",
+   "class": "not_a_value",
+   "reason": "what an arc may spend of the room, measured in runs; the key `move_m` is the localiser's"
+  },
+  {
+   "path": "robots/duck/src/duck/nav/recovery.py",
+   "name": "DROP_AHEAD_M",
+   "class": "not_a_value",
+   "reason": "the cliff stop distance; matched `ahead_m` of the arc"
+  },
+  {
+   "path": "scripts/stabilize/drift.py",
+   "name": "WINDOW_S",
+   "class": "not_a_value",
+   "reason": "a script's window"
+  },
+  {
+   "path": "scripts/stabilize/map_agree.py",
+   "name": "SCALES",
+   "class": "not_a_value",
+   "reason": "a sweep of candidate scales"
+  }
+ ]
+}

@@ -8,6 +8,12 @@ this note. Each line below is sorted into [RFC-0044](../rfc/RFC-0044-simulator-a
 section 2's P1 to P10, a new P-number, or "not a robot value" with the reason. The plan:
 [RFC-0044-PLAN.md](RFC-0044-PLAN.md), step 1.
 
+**Live record (2026-12-19, step 7):** the report below is step 5's, kept as history. The record that
+stays true is `scripts/profile_sources.allow.json`: one
+entry per finding with its class (`tracked`, `held_equal`, `not_a_value`) and a reason, checked by
+`make lint` (RFC-0044 decision 20, amended 2026-12-19). When a line closes, its entry goes and
+`tracked_max` drops; RFC-0044 closes when no entry is `tracked`.
+
 ## What the checker looks for, and what it does not
 
 A profile's keys are the numeric, boolean or list-of-number leaves of the five `profile.json`
@@ -240,6 +246,26 @@ each reads is a choice the code does not hold, so they are the operator's, not m
 lines of `fake-1.json` are unchanged. The alias table gained `hfov` (a name, not a constant: the
 checker does not walk `tests/`, so `test_forget_replay.py`'s `HFOV` is held by the test reading the
 profile, not by the guard); `RANGE` is not aliased, a bare "range" matches every range key.
+
+## Not covered by the guard (step 7)
+
+The guard is a name guard over an allow-list. It does not see:
+
+- Class fields and function locals: `WorldParams.us_cone_deg`, `us_forward_m`, `us_max_cm`,
+  `speed_m_s`, `body_radius_m` (P4).
+- Names that are not a key's: `MIN_RANGE_CM` (`ev3_gate.py`), `MIN_CM` (`deadman.py`), `learned.py`'s
+  constants (P7), `HFOV` and `RANGE` in tests. The held-equal tests cover them.
+- A copy written as a literal inside an expression, or under a name no alias covers.
+- Everything outside the walk: `robot.json`, `kinematics.json`, `robot.xml`, the NXC programs,
+  `tests/`.
+- A wrong `not_a_value` reason: the file records a judgment a reviewer must read; an entry added in
+  the same change as the code it excuses gets the same review as the code.
+- A `held_equal` test that names the constant but does not compare it: the guard checks the name is
+  in the file (a substring, so `LEASE_S` is also found inside `LEASE_SECONDS`), not that the test
+  holds the value.
+- A key under five letters; a profile key only counts once a `profile.json` holds it.
+- The `tracked_max` ceiling can be raised in a diff; only review stops that.
+- A file that does not parse is printed as `UNREADABLE` by `--report` and does not fail the guard.
 
 ## The report (`scripts/check_profile_sources.py`, rfc0044-step5 head, after step 5)
 

@@ -4,6 +4,7 @@ program and in the library, to robotgate and runfile, so they cannot drift.
 Needs robotgate and runfile: runs in robots/nxt-shooterbot's venv (make sync-gate).
 Run: make test-gate ROBOT=ev3-base"""
 
+import re
 from pathlib import Path
 
 import outpost_gate
@@ -44,4 +45,11 @@ for robot, sensor in (("ev3-base", "range"), ("ev3-track3r", "infrared")):
               (ev3_gate.MIN_RANGE_CM, stop_mm))
 check("DEADMAN_S is the three EV3 profiles' control.deadman_s", all(
     ev3_gate.DEADMAN_S == load_profile(REPO / "robots" / r / "profile.json", "real").get("control.deadman_s") for r in ("ev3-base", "ev3-track3r")))
+# RFC-0044 step 7, held equal (the gates run on the bricks, or beside them, without a profile): the lease constants are every profile's
+# `control.lease_s`, and the runner's `--lease-s` takes robotgate's constant as its default (scripts/profile_sources.allow.json names this test).
+profile_leases = {r.parent.name: load_profile(r, "real").get("control.lease_s") for r in sorted((REPO / "robots").glob("*/profile.json"))}
+for const, value in (("ev3_gate.LEASE_S", ev3_gate.LEASE_S), ("outpost_gate.LEASE_S", outpost_gate.LEASE_S), ("robotgate.LEASE_SECONDS", robotgate.LEASE_SECONDS)):
+    check(f"{const} is every profile's control.lease_s", bool(profile_leases) and all(value == v for v in profile_leases.values()), (value, profile_leases))
+gate_py = (REPO / "libs" / "runner" / "src" / "outpost_runner" / "gate.py").read_text()
+check("the runner's --lease-s defaults to robotgate's LEASE_SECONDS", re.search(r'"--lease-s",[^\n]*default=LEASE_SECONDS\b', gate_py) is not None)
 finish("test_constants")

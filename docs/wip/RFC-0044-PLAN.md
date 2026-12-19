@@ -4,7 +4,8 @@
 [the advisor's review](RFC-0044-REVIEW-2026-12-11.md) applied and every path checked against main
 `e130ca31`. Step 0 (the reference passes) is built; step 1 is built (2026-12-18, read-only); step 2
 is built on its branch (below, "Step 2: as built"), the stores' conversion waiting for the operator;
-step 6a is built on its branch (below, "Step 6a: as built"), 6b waiting for robotics-evals and microduck-nav.
+step 6a is built on its branch (below, "Step 6a: as built"), 6b waiting for robotics-evals and microduck-nav;
+step 7 is built on its branch (below, "Step 7: as built"), with 19 `tracked` entries still open.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
 (what the build must show) and 9 (the steps). This note holds the detail the steps need: what
 changes, which tests are written first, how each step is compared before and after, and how it is
@@ -615,11 +616,46 @@ no value moved, and with no record the controller runs on the constants it ran o
 ## Step 7: the guard lands
 
 **Changes:** `scripts/check_profile_sources.py` in `make lint` (so in `ci-fast`), exit 1 on a
-finding, with its self-test run beside it as `scripts/test_check_test_tmp.py` is.
+finding that the reviewed allow-list `scripts/profile_sources.allow.json` does not name (amended
+2026-12-19 by the operator, RFC-0044 decision 20), with its self-test run beside it as
+`scripts/test_check_test_tmp.py` is.
 
-**Tests:** its self-test; run on the repo, it reports nothing.
+**Tests:** its self-test; run on the repo, it reports nothing unlisted. RFC-0044 closes when no
+entry of the allow-list is `tracked`, not when step 7 lands (amended 2026-12-19 by the operator).
 
 **Validation:** `make ci-fast`; CI green on the pushed commit.
+
+### Step 7: as built (2026-12-19)
+
+Built on origin/main `ae2a837a`, branch `rfc0044-step7`. The checker now fails (exit 1) on an
+unlisted finding, a stale entry, an empty reason or an unknown class, a duplicate entry, a
+`held_equal` entry whose `test` file lacks the name, a `tracked` entry with no `closes`, and more
+`tracked` entries than the file's `tracked_max`; `--report` keeps the old output. `make lint` runs it
+on the repo beside its self-test. The self-test's guard cases were written first and failed on the
+base (`AttributeError: module 'check_profile_sources' has no attribute 'guard'`).
+
+The allow-list has one entry per finding, measured by the checker on `ae2a837a`
+(A=16, B=8, C=39: 63 findings):
+
+| Class | A | B | C | Total |
+| --- | --- | --- | --- | --- |
+| `tracked` (an open bypass, with its `closes`) | 10 | 2 | 7 | 19 |
+| `held_equal` (P9, each with a `test`) | 1 | 0 | 5 | 6 |
+| `not_a_value` | 5 | 6 | 27 | 38 |
+| Total | 16 | 8 | 39 | 63 |
+
+`tracked_max` is 19. The 19: `--depth-impairment` (6), `--local-controller` (3) and `--model-rate`
+(step 6b); the fake's two factsheet speeds (the operator's question whether the fake takes a
+profile); `ASSOC_M`, `UNIQUE_M`, `VALID_STATUS` and `TOF_RANGE_M` (the operator's P10 decision),
+`STATE_STALE_S` (open item 3) and the format's two defaults. A fix deletes its entry and lowers
+`tracked_max`. The six `held_equal`: the lease constants (`ev3_gate.py`, `robotgate`,
+`outpost_gate`, and the runner's `--lease-s`) are held by `apps/ev3-gate/tests/test_constants.py`,
+which gained the check that each equals every profile's `control.lease_s` and that `--lease-s`
+defaults to `LEASE_SECONDS` (written for this step: no test held the lease against the profile
+before; it passes on the base because the values are equal, and fails when the default is changed);
+the two deadman constants by it and by `robots/nxt-shooterbot/tests/test_deadman.py`.
+
+What the guard does not see is in the inventory, "Not covered by the guard".
 
 ## Before and after passes
 

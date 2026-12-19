@@ -303,8 +303,15 @@ review):
 19. A stored profile version at version 3 is converted once with the repo's files, never read in
     two shapes (4.1, ADR-0034).
 20. The guard (step 1) matches an explicit alias table (a flag or file key to the profile key it
-    names) and a denylist of removed options and keys. It does not match constants by name: those
-    are guarded by perturbation tests (the plan).
+    names) and a denylist of removed options and keys, and (step 1, class C) the module-level
+    constants whose name holds a profile key's name. *Amended 2026-12-19 by the operator*: the guard
+    matches by name, and a finding passes only if the reviewed allow-list,
+    `scripts/profile_sources.allow.json`, names it (path, name, a class and a reason; no line
+    number). A finding with no entry, an entry with no finding, an empty reason, a `held_equal`
+    entry whose test lacks the name, and more `tracked` entries than the file's `tracked_max` fail
+    `make lint`. What the name rule cannot see (class fields, locals, literals in expressions) is
+    guarded by perturbation tests (the plan); the list is in the inventory, "Not covered by the
+    guard".
 
 ## 7. Out of scope
 
@@ -359,7 +366,7 @@ writes first, and how each is undone, are in [the build plan](../wip/RFC-0044-PL
 | 5. Duck `calibration/sim.json` (P5) | `floor_fit.py`, `test_cliff.py`, `test_profile.py` and `test_forget_replay.py` read the merged sim profile; the file removed | `make test-robot ROBOT=duck`; resolved values equal; a pass of the duck's items |
 | 6a. Learned policies, additive | Installation key `models`; model folder and `outpost-runner model import`; the record (4.3) and its loader, existing models' records written from today's constants; `--models DIR`; `models.<interface>.options` (4.4) | `make test-robot ROBOT=duck test-libs`; `test_local_controller.py`'s parity fixtures pass unchanged |
 | 6b. Learned policies, the flags go | `--profile-version` on the referee, the course and `evaluation run`; the command that writes a candidate version; the six flags and `learned.py`'s constants removed; `--depth-impairment` seed only; frozen items against `enabled` | the same targets; one candidate run before (flags) and after (profile version), same seeds, same per-tick commands on a recorded run's replay; a pass of the duck's items on the candidate |
-| 7. The guard lands | `check_profile_sources.py` in `make lint`, failing on any new path | `make ci-fast`; the script reports nothing |
+| 7. The guard lands | `check_profile_sources.py` in `make lint`, failing on any new path | `make ci-fast`; the script reports nothing unlisted (decision 20, amended 2026-12-19); RFC-0044 closes when no allow-list entry is `tracked` |
 
 Steps 2 and 3 touch no running code path. Steps 4 to 6 each land with their before and after
 comparison in the commit message and a line in EV3-NOPATH.md's list. Step 1's inventory may add
