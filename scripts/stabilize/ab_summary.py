@@ -4,6 +4,7 @@ OUT is an A/B's output (OUT/rep<k>/<side>/<scene>/run-*/result.json, as ab_regre
 Usage: python3 scripts/stabilize/ab_summary.py OUT"""
 import collections
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -44,3 +45,24 @@ for scene in sorted({r["scene"] for s in sides for r in runs[s]}, key=lambda x: 
         differ.append(scene)
     print(f"{scene}: " + "  ".join(f"{p}/{n}" for p, n in cells))
 print(f"\nscenes where the sides' passes differ: {len(differ)} {differ}")
+
+if {"off", "detour"} <= set(sides):
+    # the night A/B's keep rule (HANDOVER-2026-12-07, fixed before the data): runs under the real-time floor have no verdict and are left out of both sides
+    def side_counts(side):
+        rs = [r for r in runs[side] if r.get("pass") is not None and (r.get("rtf") or 0) >= RTF_LOW]
+        return {"n": len(rs), "failed": sum(r["pass"] is False for r in rs), "touched": sum(((r.get("contact") or {}).get("contact_samples") or 0) > 0 for r in rs),
+                "refused": sum(r.get("status") == "refused" for r in rs), "timeout": sum(r.get("status") == "timeout" for r in rs)}
+
+    def fisher_one_sided(fa, na, fb, nb):
+        """P(the detour side has this few failures or fewer) when failures fall on either side at random: the hypergeometric tail."""
+        total, fails = na + nb, fa + fb
+        return sum(math.comb(fails, i) * math.comb(total - fails, nb - i) for i in range(0, fb + 1)) / math.comb(total, nb)
+
+    off, det = side_counts("off"), side_counts("detour")
+    p = fisher_one_sided(off["failed"], off["n"], det["failed"], det["n"])
+    print(f"\nkeep rule, off {off} | detour {det}")
+    rules = {"fewer failures": det["failed"] < off["failed"], f"Fisher one-sided p {p:.4f} under 0.05": p < 0.05, "no contact": det["touched"] == 0,
+             "no more refusals": det["refused"] <= off["refused"], "no more timeouts": det["timeout"] <= off["timeout"]}
+    for name, ok in rules.items():
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}")
+    print("KEEP detour" if all(rules.values()) else "DO NOT KEEP detour")
