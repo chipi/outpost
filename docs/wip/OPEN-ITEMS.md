@@ -108,6 +108,14 @@ operator's file, all six failed "which robot?".
   (`scripts/convert_profiles_v4.py --store <state>/profiles`, the dry run first, then `--apply`,
   which keeps `<state>/profiles.before-v4`). Until it is converted, main is not deployed to the
   Mac mini. This machine's store was empty, so nothing to convert here.
+- Open: the simulated duck fails under the machine's load while the simulator keeps real time
+  (2026-12-19, RFC-0044-PLAN step 5's as-built note): on main's own code, `duck-ch1` passed 4 of 10
+  at a load peak of 15.1 against 10 of 10 at 3.9, each failure `stopped_by_guardrail` at a
+  real-time factor of 1.0. So the real-time check does not show that the navigator kept up, and the
+  evaluation's load limit of 8 stays (the runs at `--load-max 16` are not a reading to repeat).
+  Not known: which part falls behind (the navigator, the gate, the payload's sensor stream). A
+  guard that measures it directly (the navigator's own tick lag in the run) would replace the
+  load limit.
 
 - ~~The old folders `~/.config/robotics-lab` and `~/.local/state/robotics-lab` are still links to
   the new ones.~~ Removed 2026-12-15 (W10).

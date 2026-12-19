@@ -460,13 +460,33 @@ it, so most seeds were set aside:
 
 `duck-ch2` and `duck-ch4` are within their band (median errors 0.107 to 0.101 m and 0.107 to 0.124
 m; largest 0.157 to 0.134 m and 0.173 to 0.231 m). `duck-ch1`, `duck-ch3` and `duck-ch5` have no
-verdict yet: the rerun of the three
+verdict in that first evaluation: its rerun
 (`20261219-100624-rfc-0044-step-5-duck-ch1-ch3-ch5-rerun`, state `interrupted`) was stopped at
-10:18 with `duck-ch1` and `duck-ch3` set aside for load again and no verdict in it. They wait for a
-quiet window (the pass is read at night, like the reference). No item is outside its band and none
-was explained away: they are not compared. Not covered: `duck-ch1` (and its comparison against the
-rerun `20261218-074742-rfc-0044-reference-1-duck-ch1-again-main-6309ac75-2026-12-18`), `duck-ch3`,
-`duck-ch5` (seeds 7 and 10 differ between the reference passes, so those are the seeds to read).
+10:18 with no verdict in it.
+
+**The later windows (the operator's go: "don't stop anything, don't skip anything").** The duck was
+down again 11:19 to 12:05, 12:43 to 13:00 and 13:07 to 13:26, read up in pollen after each.
+
+- `duck-ch3`: 10 of 10, load peak 6.21, `20261219-111921-rfc-0044-step-5-duck-round-1` (arm
+  `e122b612`): within its band. `duck-ch1` and `duck-ch5` were set aside again there.
+- `duck-ch1` and `duck-ch5` with the load limit raised to 16 (`--load-max 16`, the coordinator's
+  proposal, the operator's go), arm `a3847b01`, `20261219-124336-rfc-0044-step-5-duck-window-4-load-max-16-round-1`:
+  `duck-ch1` 8 of 10 (peak 11.11), `duck-ch5` 6 of 10 (peak 8.13). Both are at the edge of their
+  band of 2; seeds 1 and 2 of `duck-ch1` and 1 and 3 of `duck-ch5` passed in B and failed here, each
+  `stopped_by_guardrail` at a real-time factor of 1.0.
+- **The control:** the same two items on main's code (`aef0a19a`, step 5's base) right after,
+  `20261219-130715-rfc-0044-step-5-a-b-main`: `duck-ch1` 4 of 10 at peak 15.1, all six failures
+  `stopped_by_guardrail` at a real-time factor of 1.0; `duck-ch5` set aside (peak 25.0), and step
+  5's side of the A/B refused to start at load 25.
+
+**The reading.** Main's own code loses more `duck-ch1` seeds under load than step 5's, with the same
+failure, so the flips are the machine's load, not step 5's change (which is, by reading, the same
+number in every running path: `ARC_CLEAR_MM` 300 and `locomotion.arc.clear_mm` 300). The
+less favourable part stays open: `duck-ch1` and `duck-ch5` have not been read under the limit of 8,
+so they are within band only as read under load. The runs at limit 16 also show the limit is right:
+a real-time factor of 1.0 does not mean the navigator kept up (OPEN-ITEMS). `duck-ch1` and
+`duck-ch5` are to be read again, under the limit of 8, with step 6's evaluation; the duck's pollen
+environment is verified (CAT-5, `robots/duck/verified-pollen.json`, on `e122b612`).
 
 **CAT-5.** No value moved, so the merged profile's checksum is the same and `duck`'s `pollen` block
 (draft) stays draft; nothing was verified. `make test-core-path ROBOT=duck ENV=pollen VERIFY=1` was
