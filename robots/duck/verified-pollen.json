@@ -1,0 +1,33 @@
+{
+  "summary": 1,
+  "robot": "duck",
+  "environment": "pollen",
+  "stages": [
+    {
+      "stage": "inputs",
+      "result": "PASS"
+    },
+    {
+      "stage": "bring-up",
+      "result": "PASS"
+    },
+    {
+      "stage": "placement",
+      "result": "PASS"
+    },
+    {
+      "stage": "run",
+      "result": "PASS"
+    },
+    {
+      "stage": "down",
+      "result": "PASS"
+    }
+  ],
+  "commit": "e122b61248ac932b32721f4c15735f814ef0a08f",
+  "profile_sha256": "8048489b55a52f75e82cfa0b5758baee3bb1ab7d86730a952b84b52ac547387c",
+  "date": "2026-12-19",
+  "run_keys": [
+    "duck/apartment/mc2-20261219-114659"
+  ]
+}
