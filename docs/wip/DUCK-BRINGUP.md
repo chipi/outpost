@@ -23,16 +23,16 @@ path do not exist for a real duck. The hand drive and STOP, and the measuring sc
 | Mission Control's `duck-real` adapter (hand drive, STOP, offline reasons, `allow_real_runs`) | built; tested on stand-in sockets only | `apps/mission-control/src/mission_control/duck_real.py`, `test_duck_real.py` |
 | The measuring scripts (`outpost-runner measure walk`, `range`, `cpu`; `score-sheet`) | built; proven on the simulator and stand-ins | `docs/wip/REAL-DUCK-MEASURE.md` |
 | The calibration record format and its repo test | built; no real record exists | RFC-0044 4.2, `libs/runfile/tests/test_calibration_records.py` |
-| **The host service's `real` driver for the duck** | **not built** | below, N1 |
-| **A navigator (`outpost-runner referee`) for a real duck** | **not built** | below, N2 |
+| The host service's `real` driver for the duck | built (2026-12-19): the duck's gate is `connections.duck-gate`, a Unix socket's path; tested on stand-in sockets only, nothing run on the duck | below, N1; `libs/simhost/tests/test_real.py` |
+| A navigator (`outpost-runner referee`) for a real duck | built (2026-12-19): the host service starts the referee for a `real` entry; no placement, no truth; tested on a fake NXT brick and stand-in hosts, never on the duck | below, N2; `libs/runner/tests/test_navapi_real.py`, `apps/mission-control/tests/test_real_core_path.py` |
 | `verified` for `real` | not built, by design: the operator writes it | RFC-0046, CAT-5 point 4 |
 
-### Not built, with what is missing
+### Not built, with what is missing (N1 and N2 are built: their rows say what was missing and what now stands)
 
 | # | Not built | What is missing |
 | --- | --- | --- |
-| N1 | The duck's `real` environment through the host service | `Real.up` knows only `nxt-web` and `ev3-gate` (`libs/simhost/src/outpost_host/drivers.py`). The duck's `robot.json` backend is `robotd`, which `GATE_PROGRAMS` (`host.py`) does not list, so `up` is refused `no_gate_program`. The installation's `connections` hold a `host:port` or a URL; the duck's gate is a Unix socket (`runfile/installation.py`, `SOCKET_CONNECTIONS`) |
-| N2 | A navigator on a real duck | The referee reads its robot from a running simulator's row in the host service (`navapi.referee_host`), and has no host-file option now. The host service starts no referee for `real` (`service.py`, `env != "real"`). `--no-truth` is for a `pollen-duck-sim` host only (`navapi.blind`). Without a navigator no goal runs: Mission Control gives its goals to it |
+| N1 | **Built (2026-12-19).** The duck's `real` environment through the host service | Was: `Real.up` knew only `nxt-web` and `ev3-gate`, `robotd` was no gate program, and `connections` could not name a Unix socket. Now: `up` reads the robot.json backend (`robotd` allowed on `real` only, `host.REAL_GATE_PROGRAMS`) and gives `robots.duck.connections.duck-gate`, the path of a Unix socket (`runfile.installation.PATH_CONNECTIONS`); `up` is refused `no_connection` when it is not named. Nothing is started and nothing is asked of the socket. Tested on listening stand-in sockets (`libs/simhost/tests/test_real.py`) |
+| N2 | **Built (2026-12-19).** A navigator on a real duck | Was: the referee read a simulator's row and the service started none for `real`. Now: with `duck-robot`, `duck-depth` and `duck-map` also named (the link's forwards: `~/.cache/duck-real/duck.sock`, `duck-tof.sock`, `duck-map.sock`), the row has a host of the kind `real` (`outpost_host.host.RealHost`: those sockets and the gate, no truth, no simulator) and the service starts `outpost-runner referee` beside it with `--gate` the duck's gate. It places nothing (`by_hand`), samples no truth, `truth_connections` is 0, and the run's record says `real` (no simulator, `evaluator_truth.available` false, build `sim@real`); an installation that names the variant `sim` for the duck refuses the start. How a real run is judged: ADR-0022 (no truth-based verdict): the navigator's own end and the operator's tape and film (step 7.6). With only `duck-gate` named the duck is up with no navigator, as before |
 | N3 | A `verified-real.json` and a way to write it | `verifyrun.write` refuses `real`; its summary shape (`check_summary`) names five simulator stages. What a real check holds is not defined (D7) |
 | N4 | A command that prints the real profile's checksum | `python -m runfile.registry states` prints draft, verified or stale, not the checksum |
 | N5 | Scripts for pivot creep, the turn floor, the stop distance, step height, stuck detection, ToF latency, battery sag | `outpost-runner measure` has `walk`, `range`, `cpu` only. The simulator's probes (`robots/duck/sim/probes`) assume the simulator |
@@ -40,7 +40,7 @@ path do not exist for a real duck. The hand drive and STOP, and the measuring sc
 | N7 | How the lab stands the real duck up | I found no code that stands the real robot (a search for stand-up in `robots/duck/src`, the runner and Mission Control). In the simulator the duck is stood by the simulator's bring-up. The real way is Pollen's (robotd's `robot.policies` and `robot.skills` are open methods in the profile) |
 | N8 | A shadow check of the robot-side guards on a real duck | `fall`, `contact`, `drop_clearance` for a run with no truth are proven against stubs only (`REAL-DUCK-SAFETY-REVIEW.md`) |
 
-N1 and N2 are a gap in the core path. AGENTS.md says to raise it, not work around it (D1). Steps
+N1 and N2 were a gap in the core path; they are built (2026-12-19) and tested on stand-ins. Steps
 1 to 6 below do not need them. Step 7, the first goal, does.
 
 ### Older documents that use names the code no longer has
@@ -54,7 +54,7 @@ duck-real section of `apps/mission-control/CONTRACT.md` say `lab-link`, `lab-gat
 | --- | --- |
 | `lab-link up`, `lab-link check` | `outpost-runner link up`, `outpost-runner link check` |
 | `lab-gate` | `outpost-gate` |
-| `lab-nav-server --host FILE` | `outpost-runner referee` (no host file: N2) |
+| `lab-nav-server --host FILE` | `outpost-runner referee` (no host file: the host service starts it, N2) |
 | `lab-measure-walk`, `-range`, `-cpu` | `outpost-runner measure walk`, `range`, `cpu` |
 | `lab-score-sheet` | `outpost-runner score-sheet` |
 | the `duck-sim` twin for `sim_first` | `duck-sim.json` is gone (f779733c); the simulator is the duck's `pollen` environment. What `sim_first` looks for now: not checked (D10) |
@@ -120,7 +120,7 @@ Nothing moves in this step. The link asks read-only questions.
 | # | Action | Who | File |
 | --- | --- | --- | --- |
 | 3.1 | The installation entry for the duck's `real` environment: a host service entry with `host`, no `scene`, no `spawn`, and `allow_real_runs` false (the default) | O, A | the real-session installation (0.3) |
-| 3.2 | **Not built (N1, N2):** the entry cannot bring the duck up, give its gate, or start a navigator. Until built, the by-hand route is the only one: `robots.duck` with `gate` `~/.cache/duck-real/duck-gate.sock`, `navigator` `127.0.0.1:8062`, `variant` `real`, and Mission Control's `robots.real/duck-real.json` copied into its robots folder | O, A | `duck_real.py`, `apps/mission-control/robots.real/duck-real.json` |
+| 3.2 | The entry brings the duck up (N1, N2 built, 2026-12-19): in the real-session installation, `robots.duck.connections` names `duck-gate` (`~/.cache/duck-real/duck-gate.sock`, the link's `--gate`), `duck-robot` (`~/.cache/duck-real/duck.sock`), `duck-depth` (`duck-tof.sock`) and `duck-map` (`duck-map.sock`), and the `environments` entry for `duck` in `real` has no scene and no spawn. The service starts nothing of the link or the gate (the operator's `outpost-runner link up --restart-gate`, step 2); `up` gives the gate and starts the referee. The by-hand route (a `duck-real` robot file) stays for the older documents | O, A | the real-session installation, `libs/simhost/README.md` |
 | 3.3 | Whether the by-hand route and the duck's `pollen` entry can live in one installation: not verified. `duck_real.py` refuses a `duck-real` file on a machine whose installation runs the duck as `sim`. This is why 0.3 proposes a file of its own | O | |
 | 3.4 | Keep `"allow_real_runs": false` until step 5 says otherwise. With it false, Mission Control refuses every goal run, drive and calibration on the real duck; STOP is never refused | O | `duck-real.json` |
 | 3.5 | Start Mission Control. The robot reads offline, with the reason, until each part is up | O | `apps/mission-control/CONTRACT.md` |
@@ -219,11 +219,12 @@ needs the operator's duck simulator down.
 
 ## Step 7. The first goal from Mission Control
 
-Needs N1 and N2 built (D1), the values of step 6 in, and the operator's go.
+Needs N1 and N2 (built, 2026-12-19: on stand-ins, never on the duck), the values of step 6 in,
+and the operator's go.
 
 | # | Action | Who | Where |
 | --- | --- | --- | --- |
-| 7.1 | The real environment up through Mission Control: the environment chosen, `up`. Today this is refused (N1) | O | Mission Control |
+| 7.1 | The real environment up through Mission Control: the environment chosen, `up` (N1 and N2 built: the gate and the referee come from the entry) | O | Mission Control |
 | 7.2 | `"allow_real_runs": true` for this entry, and Mission Control restarted. To undo: false, restart | O | the installation or `duck-real.json` |
 | 7.3 | Rehearse the same goal in the duck's simulator with `sim_first`. What the rehearsal looks for now: D10 | O | Mission Control |
 | 7.4 | The goal: a point 0.5 m ahead on the cleared floor, the site's dock where the robot stands. Guardrails named (proposed): `max_speed` 0.2 (below the simulator's cruise until the walking is seen on this floor), `time_limit`, `stuck`, `contact`, `fall`, `drop_clearance` | O | the goal |
@@ -258,7 +259,7 @@ None of these is decided here.
 
 | # | Decision | What it blocks |
 | --- | --- | --- |
-| D1 | N1 and N2, the duck's `real` on the core path: build them before the duck is driven by goal, or accept the by-hand route for steps 1 to 6 and wait for the build? The by-hand route has no navigator today either, so it gives hand drive and measurements, not goals | step 7 |
+| D1 | N1 and N2, the duck's `real` on the core path: **built** (2026-12-19, branch `real-core-path`), on stand-ins; the operator reviews them before step 7 | step 7 |
 | D2 | Review each protocol and its tolerance before the session (the drafts: 10 % for speeds and turn rates, 10 ms for latency, drift within 30 % across two runs) | step 6 |
 | D3 | If the duck's software differs from Pollen's pins: re-pin, update the simulator, or run on the difference | steps 1 and 6 |
 | D4 | A differing real value: the base (RFC-0044 section 5) or `variants.real` (the macro plan)? One of the two documents is wrong | step 6 |

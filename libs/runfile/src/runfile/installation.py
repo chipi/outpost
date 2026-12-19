@@ -16,7 +16,8 @@ its sockets and the profile store, so a deep `data` may need it named short.
 A robot whose software runs beside a connector over its own link (the NXT behind nxt-web) also names `placement` (where this machine
 runs it: one of its registration's `placements`) and `connections`, the address of each connector ("nxt-web": its HTTP URL, for its
 own page; "nxt-gate": host:port of its gate socket, where Mission Control reaches it, RFC-0033 gap 4; the EV3's gate is "ev3-gate", the same), so Mission Control never
-assumes a localhost; a sensor in the robot's profile names the connection it comes from.
+assumes a localhost; the duck's gate is "duck-gate", the path of a Unix socket (and "duck-robot", "duck-depth", "duck-map" the sockets of its navigator, `real` only: the host
+service's `real` driver gives them to the referee); a sensor in the robot's profile names the connection it comes from.
 
 `environments` (ADR-0040 amendment 2, ADR-0041 decision 9) is one entry per robot and environment, the host file's successor: where the robot
 runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and, for a simulator, the
@@ -69,6 +70,9 @@ ARCHIVE_AFTER_DAYS = 30
 METRICS_INTERVAL_S = 15
 ROBOT_KEYS = {"navigator", "gate", "profile", "registration", "variant", "placement", "connections"}
 SOCKET_CONNECTIONS = {"nxt-gate", "ev3-gate"}     # connections whose address is host:port (a JSON-RPC socket), not an http(s) URL
+# connections whose address is the path of a Unix socket: the duck's gate and, for a robot a host service reaches on `real`, the sockets its navigator is given (robot, depth, map):
+# the duck's are the link's forwards (`outpost-runner link`), the LEGO robots' an operator-run `outpost-connect` in front of the brick's gate
+PATH_CONNECTIONS = {"duck-gate", "duck-robot", "duck-depth", "duck-map", "nxt-robot", "nxt-depth", "ev3-robot", "ev3-depth"}
 
 
 class InstallationError(ValueError):
@@ -93,7 +97,7 @@ class Robot:
     registration: Path | None = None      # the robot's registration file (runfile.registry); None: its package's entry point
     variant: str | None = None            # the profile variant this machine runs it in (sim, real); None: sim with a truth, else real
     placement: str | None = None          # where this machine runs the robot's software (one of its registration's placements)
-    connections: dict = field(default_factory=dict)   # connection name -> address of the robot's connector here (nxt-web: a URL; nxt-gate and ev3-gate: host:port)
+    connections: dict = field(default_factory=dict)   # connection name -> address of the robot's connector here (nxt-web: a URL; nxt-gate and ev3-gate: host:port; PATH_CONNECTIONS: a socket's path)
 
 
 @dataclass(frozen=True)
@@ -200,6 +204,9 @@ def parse(d, source: Path) -> Installation:
                 host, _, port = url.rpartition(":") if isinstance(url, str) else ("", "", "")
                 if not (host and "/" not in host and port.isdigit()):
                     raise bad(f"robots.{name}.connections.{cname} must be host:port, not {url!r}")
+            elif cname in PATH_CONNECTIONS:
+                if not (isinstance(url, str) and url.startswith(("/", "~"))):
+                    raise bad(f"robots.{name}.connections.{cname} must be the absolute path of a Unix socket, not {url!r}")
             elif not (isinstance(url, str) and url.startswith(("http://", "https://"))):
                 raise bad(f"robots.{name}.connections.{cname} must be an http(s) URL, not {url!r}")
         robots[name] = Robot(name, nav, _path(gate) if gate else None, _path(prof) if prof else None,

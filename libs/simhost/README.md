@@ -83,6 +83,22 @@ Routes, JSON over HTTP:
   `OUTPOST_SIM_LOCK_HELD`: it does not wait for itself. The file is `$OUTPOST_SIM_LOCK`, else
   `${XDG_RUNTIME_DIR:-/tmp}/robotics-lab-sim.lock`. A `real` entry starts none (its driver says
   `starts_simulator = False`), so it takes no lock and comes up while another job holds it.
+- **`real` entries (DUCK-BRINGUP.md N1 and N2, built).** The `real` driver starts nothing and
+  talks to nothing; it gives the addresses the installation's `robots.<robot>.connections` name,
+  by the `backend` of the robot's `robot.json` (`nxt-web`: `nxt-gate`, `ev3-gate`: `ev3-gate`,
+  both host:port; `robotd`, the duck's: `duck-gate`, the path of a Unix socket). `up` is refused
+  `no_connection` when the gate is not named. The row's `gate` is that address and has no `truth`.
+  When the installation also names the sockets a navigator is given (`<nxt|ev3|duck>-robot` and
+  `-depth`, and the duck's `duck-map`: the link's forwards, or an operator-run `outpost-connect`
+  in front of the brick; paths), the row has a `host_json` of the kind `real` (`{host, kind:
+  "real", robot, sockets: {gate, robot, depth, map?}}`: no truth, no simulator, no state to
+  restart) and the service starts the referee beside it, as for a simulator, with `--gate` the
+  duck's gate or the LEGO connector's robot socket (which relays `gate.*`), no truth token and no
+  placement (`cannot_place`: the operator's hand). With only the gate named the robot is up with
+  its gate and no referee, as before. `down` stops the referee; a restarted service adopts the
+  entry (the driver is stateless: the installation says where the robot is). The LEGO robots'
+  connector is the operator's: the driver does not start `outpost-connect` for a real brick (an
+  open decision).
 - **Shutdown.** On SIGTERM or Ctrl-C the service takes down what it brought up.
 - **Adoption.** A service that died hard (SIGKILL, a crash) leaves its entries' programs running.
   The next `serve` looks at each entry's folder before it answers: `host.json` (the driver's, with

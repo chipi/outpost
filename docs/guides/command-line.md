@@ -57,7 +57,7 @@ themselves, through the service (about 45 s per run).
 | --- | --- |
 | `outpost-host setup [--dry-run] [--pollen-dir DIR] [--installation FILE]` | Make this machine a host: Pollen's two checkouts at the pinned commits, `mapd`, our patch to `duck-sim`, our environments, and a check of the installation's `simulators.pollen` (printed as the JSON to add when missing: the script never writes the installation). Run once; safe to repeat. `--dry-run` prints each step and changes nothing. |
 | `outpost-host check [--installation FILE]` | Read-only. One PASS/FAIL line per requirement, then `HOST-CHECK PASS` or `FAIL`. |
-| `outpost-host serve` | The host service, on `127.0.0.1:8050` (`--bind` another). |
+| `outpost-host serve` | The host service, on `127.0.0.1:8050` (`--bind` another). For a `real` entry it starts nothing and gives the gate the installation's `robots.<robot>.connections` name (`nxt-gate`, `ev3-gate`: host:port; the duck's `duck-gate`: a Unix socket's path) and, when `<nxt\|ev3\|duck>-robot` and `-depth` (and the duck's `duck-map`) name the navigator's sockets too, starts the referee beside it: no placement, no truth |
 | `outpost-host up duck pollen` | Bring the duck up in Pollen's simulator and wait (`--no-wait`: answer at once). |
 | `outpost-host environments`, `status` | The machine's robots and environments and whether each is up; the state per robot and who holds the lock. |
 | `outpost-host place duck [--start x,y,yaw]` | Restart the simulator (the duck only at its dock). |

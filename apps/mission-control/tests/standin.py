@@ -76,6 +76,29 @@ def nxt_web_fake(tmp: Path, port: int, gate_port: int, takeover_names: Path | No
     return subprocess.Popen(argv, env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
+CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
+
+
+def nxt_beside_real_brick(folder: Path, gate_port: int, page_port: int) -> dict:
+    """What an operator runs beside a real NXT, on a fake brick (`nxt-web --fake`, never a real one): the brick's gate on 127.0.0.1:`gate_port`, and `outpost-connect` in front of it, which
+    serves the robot and depth sockets the installation's `connections` name (`nxt-robot`, `nxt-depth`) to the navigator the host service's referee starts. Returns {gate, robot, depth, procs}:
+    the addresses, and the processes to stop with `stop_process`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    gate = nxt_web_fake(folder, page_port, gate_port)
+    robot, depth = folder / "nxt.sock", folder / "nxt-tof.sock"
+    connector = subprocess.Popen([str(CONNECT), "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{gate_port}", "--bind", str(robot), "--depth-socket", str(depth),
+                                  "--profile", str(REPO / "robots" / "nxt-shooterbot" / "profile.json")],
+                                 stdout=open(folder / "connect.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    end = time.monotonic() + 60
+    while not (robot.exists() and depth.exists()):
+        if connector.poll() is not None or gate.poll() is not None or time.monotonic() > end:
+            stop_process(connector)
+            stop_process(gate)
+            raise RuntimeError(f"the stand-in NXT did not come up: {(folder / 'connect.log').read_text()[-400:]}")
+        time.sleep(0.1)
+    return {"gate": f"127.0.0.1:{gate_port}", "robot": str(robot), "depth": str(depth), "procs": [connector, gate]}
+
+
 def ev3_gate_fake(takeover: str = "operator-laptop") -> tuple:
     """(the process, its gate port): the EV3's gate program on fake hardware (`--fake`), on a port it chooses and prints."""
     proc = subprocess.Popen([sys.executable, str(EV3_GATE), "--fake", "--port", "0", "--takeover", takeover], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

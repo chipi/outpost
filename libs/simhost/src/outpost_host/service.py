@@ -308,7 +308,7 @@ class Service:
             job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
             slot.cancel, slot.progress, slot.truth_claimed, job.progress = False, None, False, self._reporter(slot)
-        self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None and env != "real")      # no navigator of ours on a real robot
+        self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None)
         return 202, {"state": "starting"}
 
     def down(self, body: dict) -> tuple:
@@ -484,7 +484,8 @@ class Service:
                     cancelled = slot.cancel
                 if cancelled:
                     raise _Cancelled()
-                address = self.referee.start(job, running) if with_referee else None
+                # a real robot's referee needs the host its driver describes (the sockets the installation names); a driver that gave none has a robot with no navigator of ours
+                address = self.referee.start(job, running) if with_referee and (job.environment != "real" or running.host_json is not None) else None
                 with self._mutex:
                     cancelled = slot.cancel
                 if cancelled:

@@ -135,7 +135,7 @@ def _takeover_file(job: Job) -> Path | None:
 class Mujoco:
     """The LEGO robots on MuJoCo: the robot's gate program (`backend` of its robot.json) with the simulator inside, and outpost-connect in front."""
 
-    def _gate_program(self, job: Job) -> str:
+    def _gate_program(self, job: Job, allowed: tuple = H.GATE_PROGRAMS) -> str:
         from runfile import registry
         try:
             reg = registry.module(job.robot, job.installation)
@@ -149,8 +149,8 @@ class Mujoco:
             program = json.loads(robot_json.read_text()).get("backend")
         except (OSError, ValueError) as exc:
             raise Refused(422, "no_robot_json", f"{robot_json}: {exc}") from None
-        if program not in H.GATE_PROGRAMS:
-            raise Refused(422, "no_gate_program", f"{robot_json}: 'backend' is {program!r}; a gate program on MuJoCo is one of {list(H.GATE_PROGRAMS)}")
+        if program not in allowed:
+            raise Refused(422, "no_gate_program", f"{robot_json}: 'backend' is {program!r}; a gate program {'on MuJoCo ' if allowed is H.GATE_PROGRAMS else ''}is one of {list(allowed)}")
         return program
 
     def _host(self, job: Job, scene, start, running: Running | None = None):
@@ -418,19 +418,36 @@ class Referee:
 
 
 class Real:
-    """A real robot (`real`): nothing is started and nothing is moved. The host service gives the gate address the installation names for the robot's connector
-    (`robots.<robot>.connections`: `nxt-gate` or `ev3-gate`, by the gate program of its robot.json); there is no referee and no truth, and it is not placed."""
+    """A real robot (`real`): nothing is started and nothing is moved, and nothing here talks to the robot. The host service gives the gate address the installation names for the
+    robot (`robots.<robot>.connections`: `nxt-gate` or `ev3-gate`, host:port, or the duck's `duck-gate`, a Unix socket's path; by the `backend` of its robot.json) and, when the
+    installation also names the sockets its navigator is given (`<nxt|ev3|duck>-robot`, `-depth`, and for the duck `-map`: the link's forwards, or an operator-run connector), a host
+    of the kind `real` for the referee the service starts beside it (DUCK-BRINGUP.md N1 and N2). The referee takes the lease at the gate (the duck's) or at the connector's robot
+    socket (the LEGO robots', which relays `gate.*`), reads no truth and places nothing: the operator placed the robot (ADR-0040 decision 3)."""
 
-    CONNECTION = {"nxt-web": "nxt-gate", "ev3-gate": "ev3-gate"}
+    PREFIX = {"nxt-web": "nxt", "ev3-gate": "ev3", "robotd": "duck"}        # the connection names of a robot, by the backend of its robot.json
     starts_simulator = False        # nothing is started: the service does not take the simulator lock for it
 
     def up(self, job: Job) -> Running:
-        program = Mujoco()._gate_program(job)
+        program = Mujoco()._gate_program(job, H.REAL_GATE_PROGRAMS)
+        prefix = self.PREFIX[program]
         robot = job.installation.robots.get(job.robot)
-        gate = (robot.connections if robot is not None else {}).get(self.CONNECTION[program])
+        named = robot.connections if robot is not None else {}
+        gate = named.get(f"{prefix}-gate")
         if not gate:
-            raise Refused(409, "no_connection", f"the installation names no robots.{job.robot}.connections.{self.CONNECTION[program]}: where the real robot's gate is")
-        return Running({"gate": gate})
+            raise Refused(409, "no_connection", f"the installation names no robots.{job.robot}.connections.{prefix}-gate: where the real robot's gate is")
+        gate = os.path.expanduser(gate) if program == "robotd" else gate
+        socks = {k: os.path.expanduser(named[f"{prefix}-{k}"]) for k in ("robot", "depth", "map") if named.get(f"{prefix}-{k}")}
+        if not {"robot", "depth"} <= set(socks):
+            return Running({"gate": gate})       # no sockets for a navigator: the robot is up with its gate, and no navigator of ours
+        lease = Path(gate) if program == "robotd" else Path(socks["robot"])
+        return Running({"gate": gate}, {"host": H.VERSION, "kind": "real", "robot": job.robot, "sockets": {**socks, "gate": str(lease)}}, lease)
+
+    def restore(self, job: Job) -> Running:
+        """The entry's Running as an earlier service left it: the installation says where the robot is, there is nothing else to read."""
+        return self.up(job)
+
+    def programs(self, job: Job, running: Running) -> list:
+        return []       # the driver started none (the referee is the service's)
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         raise RuntimeError("a real robot is placed by hand")

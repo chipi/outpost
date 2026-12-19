@@ -63,6 +63,14 @@ check("the NXT's gate socket is a connection beside its page: host:port, not a U
       gc.robot("nxt-shooterbot").connections == {"nxt-web": "http://127.0.0.1:8000", "nxt-gate": "127.0.0.1:8001"}, gc.robot("nxt-shooterbot"))
 eg = I.load(write({"installation": 1, "robots": {"ev3-base": {"connections": {"ev3-gate": "127.0.0.1:8101"}}}}, "ev3-connection.json"))
 check("the EV3's gate socket is the same kind of connection: host:port", eg.robot("ev3-base").connections == {"ev3-gate": "127.0.0.1:8101"}, eg.robot("ev3-base"))
+dg = I.load(write({"installation": 1, "robots": {"duck": {"connections": {"duck-gate": "~/.cache/duck-real/duck-gate.sock", "duck-robot": "/run/d/duck.sock",
+                                                                             "duck-depth": "/run/d/duck-tof.sock", "duck-map": "/run/d/duck-map.sock"}}}}, "duck-connection.json"))
+check("the duck's gate is a connection too, a Unix socket's path (and so the sockets of its navigator: robot, depth, map), kept as written",
+      dg.robot("duck").connections == {"duck-gate": "~/.cache/duck-real/duck-gate.sock", "duck-robot": "/run/d/duck.sock", "duck-depth": "/run/d/duck-tof.sock",
+                                       "duck-map": "/run/d/duck-map.sock"}, dg.robot("duck"))
+lg = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {"connections": {"nxt-gate": "192.0.2.5:8001", "nxt-robot": "/run/n/nxt.sock", "nxt-depth": "/run/n/nxt-tof.sock"}}}},
+                  "nxt-sockets.json"))
+check("the LEGO robots' connector sockets (an operator-run outpost-connect) are paths beside the brick's host:port gate", lg.robot("nxt-shooterbot").connections["nxt-robot"] == "/run/n/nxt.sock")
 check("the source is the file read", inst.source == tmp / "installation.json")
 minimal = I.load(write({"installation": 1}, "minimal.json"))
 check("only the version is required: a machine running nothing", minimal.robots == {} and minimal.data is None and minimal.state is None)
@@ -133,6 +141,12 @@ CASES = [
      "robots.duck.connections.nxt-gate must be host:port"),
     ("the gate socket with no port", {**GOOD, "robots": {"duck": {"connections": {"nxt-gate": "127.0.0.1"}}}},
      "robots.duck.connections.nxt-gate must be host:port"),
+    ("the duck's gate as host:port", {**GOOD, "robots": {"duck": {"connections": {"duck-gate": "127.0.0.1:8001"}}}},
+     "robots.duck.connections.duck-gate must be the absolute path of a Unix socket"),
+    ("the duck's gate as a relative path", {**GOOD, "robots": {"duck": {"connections": {"duck-gate": "duck-gate.sock"}}}},
+     "robots.duck.connections.duck-gate must be the absolute path of a Unix socket"),
+    ("the duck's depth socket as a URL", {**GOOD, "robots": {"duck": {"connections": {"duck-depth": "http://127.0.0.1:8001"}}}},
+     "robots.duck.connections.duck-depth must be the absolute path of a Unix socket"),
     ("an empty variant", {**GOOD, "robots": {"duck": {"variant": ""}}}, "robots.duck.variant must be the name of a profile variant"),
     ("a registration that is not a path", {**GOOD, "robots": {"duck": {"registration": 7}}},
      "robots.duck.registration must be the path of the robot's registration file"),

@@ -35,12 +35,21 @@ def _duck_address(host):
     return None if host.truth_port is None else ("127.0.0.1", host.truth_port)
 
 
+def _real_has_none(what: str):
+    def refuse(host, *a):
+        raise H.HostError(f"{host.source}: a real robot's host has no {what}: nothing is simulated, restarted or read from a simulator (the operator places it)")
+    return refuse
+
+
 KINDS = {
     "pollen-duck-sim": Kind(H.parse_duck, duckworld.world, simulator.reset, simulator.down, lambda host: host.truth_port is not None,
                             _duck_address, lambda host: Body(_duck_address(host)), contactsource.duck, lambda host: host.microduck_rl,
                             lambda host, name: host.sockets.get(name), lambda host: ("tof8x8", "camera")),
     "mujoco": Kind(mujoco.parse, mujoco.world, mujoco.reset, mujoco.down, lambda host: True, mujoco.address, mujoco.Truth, mujoco.contacts,
                    lambda host: None, mujoco.socket_of, mujoco.simulates, gate_is_robot=True),
+    "real": Kind(H.parse_real, _real_has_none("world"), _real_has_none("simulator to reset"), _real_has_none("simulator to take down"), lambda host: False,
+                 lambda host: None, _real_has_none("truth"), lambda host, sampler, obstacles, floors, checker: None, lambda host: None,
+                 lambda host, name: host.sockets.get(name), lambda host: ()),
 }
 
 

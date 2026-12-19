@@ -72,10 +72,15 @@ the robot up and place it through the host service, with no host file.
   MuJoCo and the duck in Pollen up together since 2026-12-16, all three online in the deployed
   Mission Control; no goal has yet run on two of them at the same time.
 - The real NXT and EV3 are `real` entries on their registered profiles (`nxt-shooterbot`,
-  `ev3-track3r`): the host service's `real` driver gives the gate the installation names and
-  starts nothing; nothing has been run. The Track3r's profile declares no speed, so Mission
-  Control lists its adapter offline until one is measured. Battery limits are in the LEGO profiles
-  (0daa7c81); phase E's other values are open.
+  `ev3-track3r`), and the real duck one too (`duck`): the host service's `real` driver gives the
+  gate the installation's `connections` name (the duck's a Unix socket) and starts nothing, and,
+  when the connections also name the navigator's sockets, the service starts the referee beside
+  it (no placement, no truth: `truth_connections` 0, a run that says `real`; DUCK-BRINGUP.md N1
+  and N2). Tested on stand-ins only (`apps/mission-control/tests/test_real_core_path.py`, a fake
+  brick); nothing has been run on a real robot, and the real LEGO connector is the operator's to
+  run. The Track3r's profile declares no speed, so Mission Control lists its adapter offline until
+  one is measured. Battery limits are in the LEGO profiles (0daa7c81); phase E's other values are
+  open.
 - A duck goal placed away from its dock is refused `cannot_place` (Pollen's simulator cannot place
   the trunk); `sim_duck.py` has the two cases.
 - Open tests: the EV3 navigator's "no room to turn" refusal in scene mode on CI, and the load

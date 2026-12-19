@@ -403,8 +403,8 @@ check("takeover_names is read as a path, kept through its json, and absent means
 check("an nxt host has no Pollen fields: a duck field is an AttributeError at once",
       not any(hasattr(nh, a) for a in ("microduck", "sockets", "cargo_bin", "scenarios", "scene_dir")))
 check("the duck's host is the same class and fields as before", isinstance(h, outpost_host.Host) and h.kind == "pollen-duck-sim")
-check("the table has the two kinds, each with the sensor kinds it simulates",
-      list(outpost_host.KINDS) == ["pollen-duck-sim", "mujoco"] and outpost_host.simulates(nh) == ("range",)
+check("the table has the two simulators' kinds, each with the sensor kinds it simulates, and `real` (a real robot's host: nothing simulated)",
+      list(outpost_host.KINDS) == ["pollen-duck-sim", "mujoco", "real"] and outpost_host.simulates(nh) == ("range",)
       and "tof8x8" in outpost_host.simulates(h))
 check("each gate program keeps its own wait and tolerance: the NXT's 15 s and 1 mm, the EV3's 60 s and 3 mm (before this test shortens the waits)",
       mujoco.SETTLE_S == {"nxt-web": 15.0, "ev3-gate": 60.0} and mujoco.POSE_TOL["nxt-web"] == (1e-3, 1e-3, 1e-3) and mujoco.POSE_TOL["ev3-gate"] == (3e-3, 3e-3, 1e-3),

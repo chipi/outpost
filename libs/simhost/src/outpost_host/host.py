@@ -43,7 +43,14 @@ it (ADR-0022).
 
     "connector": {"profile": "robots/nxt-shooterbot/profile.json"}
 
-The kinds `nxt-mujoco-sim` and `ev3-mujoco-sim` this replaced are refused, naming `mujoco`; recorded runs keep the kind they were made with."""
+The kinds `nxt-mujoco-sim` and `ev3-mujoco-sim` this replaced are refused, naming `mujoco`; recorded runs keep the kind they were made with.
+
+The kind `real` is a real robot's host (DUCK-BRINGUP.md N2): the host service's `real` driver describes it from the installation's connections, and the referee reads it as it reads a
+simulator's. Nothing is simulated or started: it names the sockets a navigator is given, `gate` (where the lease is taken), `robot`, `depth` and, for the duck, `map`, and has no truth
+(`has_truth` is false), no checkout and no camera socket:
+
+    {"host": 1, "kind": "real", "robot": "duck", "sockets": {"gate": "~/.cache/duck-real/duck-gate.sock", "robot": "~/.cache/duck-real/duck.sock",
+                                                              "depth": "~/.cache/duck-real/duck-tof.sock", "map": "~/.cache/duck-real/duck-map.sock"}}"""
 
 from __future__ import annotations
 
@@ -61,6 +68,9 @@ KEYS = {"host", "kind", "robot", "pollen", "state", "truth_port", "cargo_bin", "
 MUJOCO_KEYS = {"host", "kind", "robot", "state", "gate_program", "gate", "truth_port", "project", "program", "model", "scene", "start", "params",
                "takeover_names", "page_port", "connector"}
 GATE_PROGRAMS = ("nxt-web", "ev3-gate")
+REAL_GATE_PROGRAMS = GATE_PROGRAMS + ("robotd",)      # a real robot's `backend` (robot.json): the duck's robotd is no gate program on MuJoCo, and is the real duck's
+REAL_KEYS = {"host", "kind", "robot", "sockets"}
+REAL_SOCKETS = ("gate", "robot", "depth", "map")    # a real host names these: the gate the navigator takes the lease at, and the sockets it is given; no camera (the runner serves one from the truth)
 CONNECTOR_KEYS = {"program", "profile"}
 GEOMETRY_KEYS = ("sprocket_diameter_m", "track_width_m")        # a connector block names none: the profile's localisation.odometry does
 CONNECTOR_SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock"}      # the duck's names (SOCKETS), for the two the connector serves
@@ -156,6 +166,37 @@ class MujocoHost:
             c = self.connector
             d["connector"] = {"program": str(c.program), "profile": str(c.profile)}
         return d
+
+
+@dataclass(frozen=True)
+class RealHost:
+    """The host of `real`: a real robot, where a host service reaches it (ADR-0040 decision 11, amendment 3 and DUCK-BRINGUP.md N2). Nothing is simulated and nothing here is started:
+    the host is the sockets the referee gives its navigator, named by the installation's connections. It has no truth (`has_truth` is false), so the runner has no sampler,
+    no truth guardrails and no camera for it, and a run on it is `real`."""
+    source: Path
+    kind: str
+    robot: str
+    sockets: dict       # gate, robot, depth, map (as named) -> Path
+
+    def as_json(self) -> dict:
+        return {"host": VERSION, "kind": self.kind, "robot": self.robot, "sockets": {k: str(v) for k, v in self.sockets.items()}}
+
+
+def parse_real(d: dict, source: Path) -> RealHost:
+    def bad(why: str) -> HostError:
+        return HostError(f"{source}: {why}")
+
+    extra = set(d) - REAL_KEYS
+    if extra:
+        raise bad(f"unknown keys {sorted(extra)} for kind {d['kind']!r} (known: {sorted(REAL_KEYS)})")
+    robot = _robot(d, bad)
+    named = d.get("sockets")
+    if not isinstance(named, dict) or not set(named) <= set(REAL_SOCKETS) or not all(isinstance(v, str) and v for v in named.values()):
+        raise bad(f"'sockets' must name sockets from {list(REAL_SOCKETS)}, each a path")
+    missing = [k for k in ("gate", "robot", "depth") if k not in named]
+    if missing:
+        raise bad(f"'sockets' must name the gate, robot and depth sockets a navigator is given (missing {missing})")
+    return RealHost(source, d["kind"], robot, {k: _path(v) for k, v in named.items()})
 
 
 def parse(d: dict, source: Path):

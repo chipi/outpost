@@ -97,6 +97,18 @@ id. A referee started by the host service with a scene by content reads it from 
 `truth_connections` counts only the navigator's process (its new pid after a placement); the
 referee's one read of the truth is not counted.
 
+**A real robot's referee (DUCK-BRINGUP.md N2).** The host service starts the referee for a `real`
+entry too, when the installation names the sockets the navigator is given
+(`libs/simhost/README.md`, "`real` entries"). Its host is of the kind `real`: the gate, `robot`,
+`depth` and, when the profile names a map source, `map` sockets and nothing else; no truth port,
+no camera, no simulator checkout. The referee runs the navigator on them with the profile's `real`
+variant (an installation that names another variant for the robot refuses the start), places
+nothing (`by_hand`), samples no truth and runs no truth guardrail (`not_enforced` lists them),
+answers `runner.truth` `no_truth`, and counts the navigator's connections to its own port only:
+`truth_connections` is `{checks, max: 0}`. The run's record says what it is:
+`evaluator_truth.available` false, no simulator, and a build `sim@real`. A goal's end on `real` is
+the navigator's own (`reached`, `failed`, `timeout`...), with no truth to judge it by (ADR-0022: a
+real robot has no truth-based verdict).
 The referee reads its simulator host from the host service too, not from a host file: started with
 `--host-service URL` and no `--host`, it asks `GET /environments` for its robot's row and parses the
 row's `host_json` (`outpost_runner.navapi.referee_host`), and asks again after a placement, which may

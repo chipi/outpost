@@ -288,6 +288,9 @@ class NavRunner:
         self.evaluator_scene = scenefile.describe(self.scene.path)
         self.has_truth = outpost_host.has_truth(host)                  # the host kind's one signal: none, no sampler, no camera, no truth guardrails
         self.variant = robots.variant(host, self.robot_name)    # the navigator's and the evaluator's: one
+        if host.kind == "real" and self.variant != "real":
+            raise ValueError(f"a real robot's host with the profile variant {self.variant!r} (the installation's robots.{self.robot_name}.variant): a real robot's run is "
+                             f"the real variant's, never recorded as a simulator's; remove the key or set it to real")
         if depth_impairment is not None and self.variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {self.variant!r} robot's depth frames are not impaired")
         self.depth_impairment = depth_impairment                # every goal's navigator runs with it (its seed), and every run records it
@@ -765,6 +768,8 @@ def listen_token(host: str, token: str | None) -> str | None:
 def blind(host):
     """The same simulator host with no truth port: a runner on it has no sampler, no truth guardrails and no camera, as on a real robot."""
     import dataclasses
+    if not outpost_host.has_truth(host):
+        return host         # a real robot's host (and one already blind) has none to leave out
     if host.kind != "pollen-duck-sim":
         raise ValueError(f"--no-truth is for a host whose truth is optional (pollen-duck-sim), not {host.kind!r}")
     return dataclasses.replace(host, truth_port=None)
