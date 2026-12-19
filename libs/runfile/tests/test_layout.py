@@ -87,6 +87,37 @@ try:
 except I.NotNamed as e:
     check("no installation at all: refused, naming the default file", str(I.where()) in str(e), str(e))
 
+
+# a default that would start a folder empty beside the old one that holds the machine's files is refused (the old defaults of origin/main:
+# <parent of data>/state/{miniview,control,deploy}, <parent of data>/nightly); the folder named, or the new one present, or no old one: no refusal
+mig = tmp / "mig"
+inst_mig = load({"data": str(mig / "data")}, "mig.json")
+old = {"index": mig / "state/miniview/index.sqlite", "index_dir": mig / "state/miniview/index.sqlite", "observatory": mig / "state/miniview",
+       "control": mig / "state/control", "deploy": mig / "state/deploy", "nightly": mig / "nightly"}
+new = {"index": mig / "data/index/index.sqlite", "index_dir": mig / "data/index/index.sqlite", "observatory": mig / "data/state/observatory",
+       "control": mig / "data/state/control", "deploy": mig / "data/state/deploy", "nightly": mig / "data/state/nightly"}
+for fn in old:
+    getattr(layout, fn)(inst_mig)                      # both absent: the new default, as today
+check("both absent: the defaults resolve (the new folders are made by the programs that write them)", True)
+for fn in old:
+    old[fn].parent.mkdir(parents=True, exist_ok=True)
+    old[fn].touch() if old[fn].suffix else old[fn].mkdir(exist_ok=True)
+for fn in old:
+    try:
+        getattr(layout, fn)(inst_mig)
+        check(f"{fn}: the old folder present, the new absent: refused", False)
+    except layout.Unmigrated as e:
+        one = str(e)
+        check(f"{fn}: the old folder present, the new absent: refused in one line naming both and the guide",
+              "\n" not in one and str(old[fn]) in one and str(new[fn]) in one and "docs/guides/migrate-the-layout.md" in one, one)
+check("... Unmigrated is a NotNamed, so every command that turns that into its exit message does", issubclass(layout.Unmigrated, I.NotNamed))
+named_mig = load({"data": str(mig / "data"), "index": str(mig / "state/miniview/index.sqlite")}, "mig-named.json")
+check("a named `index` is used as it is, old folder or not", layout.index(named_mig) == old["index"] and layout.index_dir(named_mig) == mig / "state/miniview")
+for fn in old:
+    new[fn].parent.mkdir(parents=True, exist_ok=True)
+    new[fn].touch() if new[fn].suffix else new[fn].mkdir(exist_ok=True)
+check("the new folder present: used, whatever the old one holds", all(getattr(layout, fn)(inst_mig) == (new[fn].parent if fn == "index_dir" else new[fn]) for fn in old))
+
 from runfile import catalog, index  # noqa: E402
 
 check("catalog.evaluations_folder is the layout's", catalog.evaluations_folder(d) == layout.evaluations(root))

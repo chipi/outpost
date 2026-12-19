@@ -19,23 +19,24 @@ OLD=/work/robotics-lab/state; DATA=/work/robotics-lab/data
 INST=~/.config/outpost/installation.json
 ```
 
-1. **Before: what the layout resolves for the installation as it is now.**
+1. **Before: the guard.** The old folders exist and the new ones do not, so the layout refuses
+   rather than start the stack on empty folders:
 
    ```sh
-   python3 scripts/folders.py
+   python3 scripts/folders.py MISSION_CONTROL_STATE; echo "exit $?"
+   python3 scripts/folders.py OBSERVATORY_DATA; python3 scripts/folders.py OBSERVATORY_INDEX
    ```
 
-   Expect: `OBSERVATORY_DATA=/work/robotics-lab/data`,
-   `OBSERVATORY_INDEX=/work/robotics-lab/state/miniview/index.sqlite`,
-   `OBSERVATORY_INDEX_DIR=/work/robotics-lab/state/miniview`,
-   `MISSION_CONTROL_STATE=/work/robotics-lab/data/state/control`,
-   `DEPLOY_STATE=/work/robotics-lab/data/state/deploy`,
-   `OUTPOST_STATE=/home/marko/.local/state/outpost`.
+   Expect, for the first, exit 2 and one line naming `/work/robotics-lab/state/control` and
+   `/work/robotics-lab/data/state/control`; for the others
+   `/work/robotics-lab/data` and `/work/robotics-lab/state/miniview/index.sqlite` (the installation
+   names the index). Until the migration, name a folder explicitly (`MISSION_CONTROL_STATE=...`,
+   `OBSERVATORY_INDEX_DIR=...`, `--deploy-state ...`) to run anything that needs it.
 
 2. **Record what runs and what the index holds.**
 
    ```sh
-   python3 scripts/deploy.py status --context prod
+   python3 scripts/deploy.py status --context prod --deploy-state $OLD/deploy
    python3 -c "import sqlite3; print(sqlite3.connect('$OLD/miniview/index.sqlite').execute('select count(*) from runs').fetchone())"
    ```
 

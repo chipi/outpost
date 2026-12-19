@@ -20,6 +20,19 @@ from runfile import installation
 from runfile.installation import NotNamed
 
 INDEX_FILE = "index.sqlite"
+GUIDE = "docs/guides/migrate-the-layout.md"
+
+
+class Unmigrated(NotNamed):
+    """A default folder that is not there, beside the old default of before the layout that is: the program would start empty and look as if the files were lost."""
+
+
+def _fresh(inst, new: Path, old_rel: str) -> Path:
+    """`new`, the default; refused when the old default (origin/main's: beside the data folder, <parent of data>/<old_rel>) exists and `new` does not."""
+    old = data(inst).parent / old_rel
+    if old.exists() and not new.exists():
+        raise Unmigrated(f"{new} is the default and is not there, but {old} is: migrate first ({GUIDE}), or name the folder you mean")
+    return new
 
 
 def _need_data(inst, what: str) -> Path:
@@ -52,7 +65,9 @@ def models(inst) -> Path:
 
 def index(inst) -> Path:
     """The installation's `index` (the file), else <data>/index/index.sqlite."""
-    return inst.index if inst is not None and inst.index is not None else _need_data(inst, "index") / "index" / INDEX_FILE
+    if inst is not None and inst.index is not None:
+        return inst.index
+    return _fresh(inst, _need_data(inst, "index") / "index" / INDEX_FILE, f"state/miniview/{INDEX_FILE}")
 
 
 def index_dir(inst) -> Path:
@@ -72,19 +87,19 @@ def state(inst) -> Path:
 
 def observatory(inst) -> Path:
     """The Observatory's own files: the render service's videos, the backups."""
-    return lab_state(inst) / "observatory"
+    return _fresh(inst, lab_state(inst) / "observatory", "state/miniview")
 
 
 def control(inst) -> Path:
-    return lab_state(inst) / "control"
+    return _fresh(inst, lab_state(inst) / "control", "state/control")
 
 
 def deploy(inst) -> Path:
-    return lab_state(inst) / "deploy"
+    return _fresh(inst, lab_state(inst) / "deploy", "state/deploy")
 
 
 def nightly(inst) -> Path:
-    return lab_state(inst) / "nightly"
+    return _fresh(inst, lab_state(inst) / "nightly", "nightly")
 
 
 def profiles(inst) -> Path:

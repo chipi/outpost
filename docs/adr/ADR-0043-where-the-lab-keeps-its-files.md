@@ -77,10 +77,13 @@ named:
   `deploy.py` and `nightly-sim.sh` take theirs from the layout;
 - **the paths the Makefile, `deploy.py` and compose files wrote for the Observatory's state, Mission
   Control's state and the deploy folder** (`/work/robotics-lab/state/{miniview,control,deploy}`) are
-  no longer defaults: until the migration, a command on this machine needs them named
-  (`OBSERVATORY_INDEX_DIR`, `MISSION_CONTROL_STATE`, `--deploy-state`) or it uses the new ones. The
-  guide says which commands, and the deployed stack keeps running as it is until it is deployed
-  again.
+  no longer defaults. A default folder that is not there, while the old default beside the data
+  folder (`<parent of data>/state/{miniview,control,deploy}`, `<parent of data>/nightly`, the old
+  index path) is, is refused in one line naming both paths and the migration guide
+  (`layout.Unmigrated`): a stack never starts on empty folders that look like lost ones. Until the
+  migration a command on this machine names the folder it means (`OBSERVATORY_INDEX_DIR`,
+  `MISSION_CONTROL_STATE`, `--deploy-state`). The deployed stack keeps running as it is until it
+  is deployed again.
 
 ## The hard-coded paths
 

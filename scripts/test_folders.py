@@ -28,6 +28,13 @@ def ask(installation, *args):
     return p.returncode, p.stdout, p.stderr
 
 
+def plan(installation, *targets, **var):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("OBSERVATORY_", "MISSION_CONTROL_"))}
+    p = subprocess.run(["make", "-n", "-C", str(ROOT), *targets, *[f"{k}={v}" for k, v in var.items()]], capture_output=True, text=True,
+                       env={**env, "OUTPOST_INSTALLATION": str(installation)})
+    return p.returncode, p.stdout, p.stderr
+
+
 with tempfile.TemporaryDirectory(prefix="lab-paths-", dir=os.environ.get("TMPDIR")) as t:
     tmp = Path(t)
     # the shape of the operator's installation, with scratch paths: it names data, index and state itself
@@ -52,17 +59,22 @@ with tempfile.TemporaryDirectory(prefix="lab-paths-", dir=os.environ.get("TMPDIR
     check("nothing named: exit 2, stderr names the key, stdout empty", code == 2 and out == "" and "`data`" in err, (code, out, err))
     code, out, err = ask(tmp / "absent.json", "OBSERVATORY_DATA")
     check("no installation file: exit 2, stderr names the file", code == 2 and out == "" and "absent.json" in err, (code, out, err))
+    # the old defaults beside the data folder, the new ones absent: refused in one line, and a variable given still works
+    (tmp / "state/control").mkdir(parents=True)
+    code, out, err = ask(full, "MISSION_CONTROL_STATE")
+    check("an old default folder present, the new absent: exit 2, one line naming both and the guide, nothing on stdout",
+          code == 2 and out == "" and str(tmp / "state/control") in err and str(tmp / "data/state/control") in err and "migrate-the-layout.md" in err
+          and len(err.strip().splitlines()) == 1, (code, out, err))
+    code, out, err = ask(full, "OBSERVATORY_DATA")
+    check("... a folder that has no old default beside it is not refused", code == 0, (code, err))
+    code, out, err = plan(full, "up-mission-control", MISSION_CONTROL_STATE=str(tmp / "state/control"))
+    check("... and `make` given the folder explicitly goes on", code == 0 and f"MISSION_CONTROL_STATE_DIR={tmp / 'state/control'} " in out, (code, err[-300:]))
+    code, out, err = plan(full, "up-mission-control")
+    check("... and `make` without it stops", code != 0 and "migrate-the-layout.md" in err, (code, err[-300:]))
     code, out, err = ask(full, "NOT_A_NAME")
     check("an unknown name: exit 2 with the known names", code == 2 and out == "" and "OBSERVATORY_DATA" in err, (code, out, err))
     code, out, err = ask(none, "--help")
     check("--help runs", code == 0 and "folders" in out, (code, err))
-
-def plan(installation, *targets, **var):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("OBSERVATORY_", "MISSION_CONTROL_"))}
-    p = subprocess.run(["make", "-n", "-C", str(ROOT), *targets, *[f"{k}={v}" for k, v in var.items()]], capture_output=True, text=True,
-                       env={**env, "OUTPOST_INSTALLATION": str(installation)})
-    return p.returncode, p.stdout, p.stderr
-
 
 with tempfile.TemporaryDirectory(prefix="lab-paths-make-", dir=os.environ.get("TMPDIR")) as t:
     tmp = Path(t)

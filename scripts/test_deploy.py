@@ -480,6 +480,15 @@ with tempfile.TemporaryDirectory() as tmp:
         check("... and the folder it needs is refused, naming the flag", False)
     except d.DeployError as exc:
         check("... and the folder it needs is refused, naming the flag and the key", "--deploy-state" in str(exc) and "`data`" in str(exc), str(exc))
+    (tmp / "state" / "deploy").mkdir(parents=True)
+    M = d.settings_of(d.parser().parse_args(["status", "--installation", str(tmp / "lay.json")]))
+    try:
+        M["deploy_state"]
+        check("an old default beside the data folder, the new absent: refused", False)
+    except d.DeployError as exc:
+        check("an old default beside the data folder, the new absent: refused naming both and the guide, and a flag still wins",
+              str(tmp / "state/deploy") in str(exc) and "migrate-the-layout.md" in str(exc)
+              and d.settings_of(d.parser().parse_args(["status", "--installation", str(tmp / "lay.json"), "--deploy-state", "/x"]))["deploy_state"] == "/x", str(exc))
     check("no machine's path is written in the script or the compose files", "/work/robotics-lab" not in (Path(d.__file__)).read_text()
           and all("/work/robotics-lab" not in (d.REPO / f).read_text() for f in ("apps/observatory/compose.yml", "apps/mission-control/compose.yml")))
 
