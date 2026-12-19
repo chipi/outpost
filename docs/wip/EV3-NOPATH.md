@@ -759,3 +759,9 @@ What was awkward to get from a run record:
 - **Which profile file a gate read.** An NXT recording's `odometry.source` says `profile sim` or
   `profile real`, the variant, not the file or its checksum; a run made on a stored version of a
   profile and one made on the repo's cannot be told apart from the record.
+- **A pass on a shared machine.** (RFC-0044 step 5, 2026-12-19.) The duck's items need the machine
+  quiet for about an hour; the evaluation sets a seed aside above a 1-minute load of 8, and other
+  projects held it at 7 to 18, so three of five items had no verdict in a window the operator's duck
+  was down for. The record says `no_verdict` `load` per seed and the peak, but nothing in the
+  tooling picks a quiet hour or reruns the set-aside items by itself: the rerun was a hand-written
+  second and third `evaluation run --only`, each its own evaluation id to compare.

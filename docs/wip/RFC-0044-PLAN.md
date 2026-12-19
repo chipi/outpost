@@ -418,6 +418,61 @@ items (below).
 
 **Undo:** revert.
 
+### Step 5: as built (2026-12-19)
+
+Built on origin/main `aef0a19a`, branch `rfc0044-step5`; commits 5a `4d837de5` (`calibration/sim.json`
+removed, its readers on the merged sim profile), 5b `23be3341` (the duck's recovery reads the
+profile's arc clearance, P10), 5c `797bec1d` (the two probes, P10), the inventory's closed lines
+`bc17f3b3` and this note. Each of 5a to 5c had its tests written first and seen failing on the
+commit before it (the commit messages quote the failures). Two things the plan did not name:
+`libs/runfile/tests/test_profile_texts.py` counted the flat calibration files and needed a profile
+count instead (5a), and the recovery change touched `navcore` (the `Recovery` protocol's
+`ARC_CLEAR_MM` is gone and `choose` takes `arc_clear_mm`, which the navigator already held).
+
+- **The values.** The resolved-values dump (every leaf of every robot, sim and real, minus
+  `runfile.catalogstatus.NOT_VALUES`, 976 leaves) before the first commit and after 5a and after 5c:
+  identical. No value moved, the duck's included.
+- **The inventory:** thirteen lines closed (the ten P5 lines and three P10 lines of the duck); the
+  checker reads A=16 B=8 C=39. Not done, and why, in the inventory's step 5 section: Mission
+  Control's `sites.py`, the Observatory's `VALID_STATUS` and the runner's `TOF_RANGE_M` (P10), which
+  have no robot of their own to read a profile from.
+- **Gates.** `make ci-fast` was run in its parts: lint (with `check-boundaries`), test-deploy,
+  test-makefile, test-libs, test-sensor, test-workshop, test-connect, test-host, test-web,
+  test-mujoco, test-gate, test-observatory, test-runner-sim, `test-robot` for the NXT and the duck
+  and `test-gate ROBOT=ev3-base`: every one EXIT=0. `test-mission-control` had one failure,
+  `test_sim_first.py`, a 15-second request timeout with the machine's load at 17; it passes alone
+  (EXIT=0). The first runs of `test-connect` failed for a worktree with no LEGO meshes (the
+  ignored folders were copied in), not for a change.
+
+**The pass of the duck's items: incomplete.** The arm was `bc17f3b3`, against reference B
+`20261217-233413-rfc-0044-reference-2-main-6309ac75-2026-12-17`. The operator's duck was down from
+09:05 to 10:19 (`outpost-host down duck`, then `up duck pollen`; it read up in pollen on
+127.0.0.1:8050 before and after). The machine's load was 7 to 18 from other projects for most of
+it, so most seeds were set aside:
+
+| item | band | passed B | passed after | difference | load peak | evaluation |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| duck-ch1 | 2 | 10 of 10 (the rerun) | no verdict, 10 set aside for load | - | 10.18 | `20261219-090539-rfc-0044-step-5-duck` |
+| duck-ch2 | 2 | 10 of 10 | 10 of 10 | 0 | 6.8 | same |
+| duck-ch3 | 2 | 10 of 10 | no verdict, 10 set aside for load | - | 18.29 | same |
+| duck-ch4 | 2 | 10 of 10 | 10 of 10 (the rerun) | 0 | 7.33 | `20261219-095629-rfc-0044-step-5-duck-ch4-rerun` |
+| duck-ch5 | 2 | 8 of 10 | no verdict, 10 set aside for load | - | 10.96 | same as the first |
+
+`duck-ch2` and `duck-ch4` are within their band (median errors 0.107 to 0.101 m and 0.107 to 0.124
+m; largest 0.157 to 0.134 m and 0.173 to 0.231 m). `duck-ch1`, `duck-ch3` and `duck-ch5` have no
+verdict yet: the rerun of the three
+(`20261219-100624-rfc-0044-step-5-duck-ch1-ch3-ch5-rerun`, state `interrupted`) was stopped at
+10:18 with `duck-ch1` and `duck-ch3` set aside for load again and no verdict in it. They wait for a
+quiet window (the pass is read at night, like the reference). No item is outside its band and none
+was explained away: they are not compared. Not covered: `duck-ch1` (and its comparison against the
+rerun `20261218-074742-rfc-0044-reference-1-duck-ch1-again-main-6309ac75-2026-12-18`), `duck-ch3`,
+`duck-ch5` (seeds 7 and 10 differ between the reference passes, so those are the seeds to read).
+
+**CAT-5.** No value moved, so the merged profile's checksum is the same and `duck`'s `pollen` block
+(draft) stays draft; nothing was verified. `make test-core-path ROBOT=duck ENV=pollen VERIFY=1` was
+tried at the end of the window and stopped at its first stage (`OUTPOST_POLLEN_DIR` was not set in
+the window's script); it is not run. Undone: the duck's `pollen` verification waits for a window.
+
 ## Step 6: learned policies (P6 to P8), in two parts
 
 ### Step 6a: additive, nothing removed
