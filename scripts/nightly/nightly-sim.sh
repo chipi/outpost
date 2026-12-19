@@ -22,7 +22,7 @@
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-# the output folder: NIGHTLY_DIR, else the installation's layout (<data>/state/nightly, scripts/folders.py, ADR-0043). The scratch folder (the tests' TMPDIR) is
+# the output folder: NIGHTLY_DIR, else the installation's layout (<data>/nightly, scripts/folders.py, ADR-0043). The scratch folder (the tests' TMPDIR) is
 # $NIGHTLY_TMP; else $NIGHTLY_DIR/tmp when NIGHTLY_DIR was given; else under ~/.cache: never under `data`, where a nightly's scratch would fill the records' disk and its inodes.
 if [ -n "${NIGHTLY_DIR:-}" ]; then
   NIGHTLY_TMP=${NIGHTLY_TMP:-$NIGHTLY_DIR/tmp}

@@ -3,8 +3,9 @@ other folder has a fixed name under it unless the installation names that folder
 
     <data>/runs/  scenes/  evaluations/  models/       the records and artifacts (the unit to back up)
     <data>/index/index.sqlite                          the Observatory's index (a local disk: sqlite with WAL)
-    <data>/state/observatory/  control/  deploy/  nightly/   the state of this checkout's programs: videos and backups, Mission Control's store,
-                                                        the deployed stack's trees and copies, the nightly's output
+    <data>/state/observatory/  control/  deploy/       the state of this checkout's programs: videos and backups, Mission Control's store,
+                                                        the deployed stack's trees and copies
+    <data>/nightly/                                    the nightly's output (its scratch is not here)
     <state>/profiles/  <state>/host/<robot>-<env>/     the profile store and the host service's files; <state> is the installation's `state`,
                                                         else <data>/state (the host service's Unix sockets live here: keep the path short)
 
@@ -99,7 +100,7 @@ def deploy(inst) -> Path:
 
 
 def nightly(inst) -> Path:
-    return _fresh(inst, lab_state(inst) / "nightly", "nightly")
+    return _fresh(inst, data(inst) / "nightly", "nightly")
 
 
 def profiles(inst) -> Path:

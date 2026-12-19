@@ -43,8 +43,8 @@ operator = load({"data": str(tmp / "work/data"), "index": str(tmp / "work/state/
 got, old = layout.resolve(operator), before(operator)
 check("an installation that names every folder resolves each exactly as before", all(got[k] == v for k, v in old.items()),
       {k: (got[k], v) for k, v in old.items() if got[k] != v})
-check("   the folders it does not name sit under the root: observatory, control, deploy, nightly under <data>/state",
-      [got[k] for k in ("observatory", "control", "deploy", "nightly")] == [operator.data / "state" / n for n in ("observatory", "control", "deploy", "nightly")])
+check("   the folders it does not name sit under the root: observatory, control, deploy under <data>/state, nightly under <data>",
+      [got[k] for k in ("observatory", "control", "deploy", "nightly")] == [operator.data / "state" / n for n in ("observatory", "control", "deploy")] + [operator.data / "nightly"])
 check("   the key `state` is the host service's and the profile store's, not the checkout's programs'", got["lab_state"] == operator.data / "state"
       and got["state"] == operator.state != got["lab_state"])
 
@@ -53,7 +53,7 @@ root = load({"data": str(tmp / "lab")}, "root.json")
 d = tmp / "lab"
 want = {"data": d, "runs": d / "runs", "scenes": d / "scenes", "evaluations": d / "evaluations", "models": d / "models", "index": d / "index/index.sqlite",
         "index_dir": d / "index", "lab_state": d / "state", "state": d / "state", "observatory": d / "state/observatory", "control": d / "state/control",
-        "deploy": d / "state/deploy", "nightly": d / "state/nightly", "profiles": d / "state/profiles", "host": d / "state/host"}
+        "deploy": d / "state/deploy", "nightly": d / "nightly", "profiles": d / "state/profiles", "host": d / "state/host"}
 check("`data` alone: every folder at its fixed name under it", layout.resolve(root) == want, layout.resolve(root))
 check("   the index and the Observatory's videos are in separate folders", layout.index_dir(root) != layout.observatory(root)
       and not layout.index(root).is_relative_to(layout.observatory(root)))
@@ -95,7 +95,7 @@ inst_mig = load({"data": str(mig / "data")}, "mig.json")
 old = {"index": mig / "state/miniview/index.sqlite", "index_dir": mig / "state/miniview/index.sqlite", "observatory": mig / "state/miniview",
        "control": mig / "state/control", "deploy": mig / "state/deploy", "nightly": mig / "nightly"}
 new = {"index": mig / "data/index/index.sqlite", "index_dir": mig / "data/index/index.sqlite", "observatory": mig / "data/state/observatory",
-       "control": mig / "data/state/control", "deploy": mig / "data/state/deploy", "nightly": mig / "data/state/nightly"}
+       "control": mig / "data/state/control", "deploy": mig / "data/state/deploy", "nightly": mig / "data/nightly"}
 for fn in old:
     getattr(layout, fn)(inst_mig)                      # both absent: the new default, as today
 check("both absent: the defaults resolve (the new folders are made by the programs that write them)", True)

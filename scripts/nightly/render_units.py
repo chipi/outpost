@@ -7,7 +7,7 @@ systemctl, never enables or restarts anything. The operator installs what it wro
     systemctl --user daemon-reload     # then restart the unit, when the operator says
 
 --nightly-dir names the nightly's output folder in the unit; left out, the unit names none and nightly-sim.sh asks the installation's layout
-(<data>/state/nightly). The timer has no path and is written as it is."""
+(<data>/nightly). The timer has no path and is written as it is."""
 
 import argparse
 import shutil

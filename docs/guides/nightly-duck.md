@@ -70,7 +70,7 @@ named, the night never commits) with a stub `make` and a stub for the registry's
 
 The units are templates (`scripts/nightly/*.service.in`): `render_units.py` writes them with this
 checkout's path and Pollen's folder, and touches nothing else (ADR-0043). The nightly's output goes
-to `NIGHTLY_DIR`, else the installation's `<data>/state/nightly`; `--nightly-dir` writes it into the
+to `NIGHTLY_DIR`, else the installation's `<data>/nightly`; `--nightly-dir` writes it into the
 unit.
 
 ```sh

@@ -84,7 +84,7 @@ check("a failing target fails the night, and every target still runs and is name
 p, asked = run("12.50", args=("--dry-run",))
 check("--dry-run names the plan, says it would wait, and starts nothing", p.returncode == 0 and "would wait" in p.stdout and asked == [], p.stdout[-200:])
 
-# the nightly's output folder: NIGHTLY_DIR, else <data>/state/nightly from the installation; its scratch is never under `data`
+# the nightly's output folder: NIGHTLY_DIR, else <data>/nightly from the installation; its scratch is never under `data`
 import json
 
 inst = tmp / "installation.json"
@@ -93,8 +93,8 @@ la = tmp / "loadavg"
 base = {k: v for k, v in os.environ.items() if k not in ("NIGHTLY_DIR", "NIGHTLY_TMP", "OUTPOST_INSTALLATION")}
 p = subprocess.run(["bash", str(SCRIPT), "--dry-run"], env={**base, "OUTPOST_INSTALLATION": str(inst), "LOADAVG_FILE": str(la), "HOME": str(tmp / "home")},
                    capture_output=True, text=True, timeout=60)
-check("no NIGHTLY_DIR: the output is <data>/state/nightly (the installation's layout), the scratch is under ~/.cache, not under data",
-      p.returncode == 0 and f"output {tmp / 'labdata/state/nightly'}/" in p.stdout and f"scratch {tmp / 'home/.cache/robotics-lab-nightly'}," in p.stdout, (p.returncode, p.stdout, p.stderr))
+check("no NIGHTLY_DIR: the output is <data>/nightly (the installation's layout), the scratch is under ~/.cache, not under data",
+      p.returncode == 0 and f"output {tmp / 'labdata/nightly'}/" in p.stdout and f"scratch {tmp / 'home/.cache/robotics-lab-nightly'}," in p.stdout, (p.returncode, p.stdout, p.stderr))
 p = subprocess.run(["bash", str(SCRIPT), "--dry-run"], env={**base, "OUTPOST_INSTALLATION": str(tmp / "absent.json"), "LOADAVG_FILE": str(la)}, capture_output=True, text=True, timeout=60)
 check("no NIGHTLY_DIR and no installation: exit 2 saying what to set", p.returncode == 2 and "NIGHTLY_DIR" in p.stderr, (p.returncode, p.stderr))
 

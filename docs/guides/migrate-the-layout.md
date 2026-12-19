@@ -80,7 +80,7 @@ INST=~/.config/outpost/installation.json
    stays out of `data`):
 
    ```sh
-   mkdir -p $DATA/state/nightly && mv /work/robotics-lab/nightly/20* $DATA/state/nightly/
+   mkdir -p $DATA/nightly && mv /work/robotics-lab/nightly/20* $DATA/nightly/
    rmdir /work/robotics-lab/nightly/tmp /work/robotics-lab/nightly      # refuses, harmlessly, if either is not empty
    ```
 
@@ -96,7 +96,7 @@ INST=~/.config/outpost/installation.json
    Expect `OBSERVATORY_INDEX=/work/robotics-lab/data/index/index.sqlite`,
    `OBSERVATORY_INDEX_DIR=.../data/index`, `OBSERVATORY_STATE=.../data/state/observatory`,
    `MISSION_CONTROL_STATE=.../data/state/control`, `DEPLOY_STATE=.../data/state/deploy`,
-   `NIGHTLY_DIR=.../data/state/nightly`.
+   `NIGHTLY_DIR=.../data/nightly`.
 
 7. **Check before restarting:**
 

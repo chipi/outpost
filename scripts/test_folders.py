@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix="lab-paths-", dir=os.environ.get("TMPDIR
     none.write_text(json.dumps({"installation": 1}))
     want_full = {"OBSERVATORY_DATA": tmp / "data", "OBSERVATORY_STATE": tmp / "data/state/observatory", "OBSERVATORY_INDEX": tmp / "old/miniview/index.sqlite",
                  "OBSERVATORY_INDEX_DIR": tmp / "old/miniview", "MISSION_CONTROL_STATE": tmp / "data/state/control", "DEPLOY_STATE": tmp / "data/state/deploy",
-                 "NIGHTLY_DIR": tmp / "data/state/nightly", "OUTPOST_STATE": tmp / "home/state"}
+                 "NIGHTLY_DIR": tmp / "data/nightly", "OUTPOST_STATE": tmp / "home/state"}
     for name, value in want_full.items():
         code, out, err = ask(full, name)
         check(f"{name}: its folder alone on stdout, newline-ended", (code, out) == (0, f"{value}\n"), (code, out, err))

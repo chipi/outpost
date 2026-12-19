@@ -33,7 +33,7 @@ The operator accepted all eight recommendations of the proposal (2026-12-19):
    Observatory mounts only the index folder.
 4. **`miniview` is renamed in folder names only.** The run format's topics (`/miniview/run`) and the
    page contract (`window.miniview`) keep it.
-5. **The nightly's output goes to `<data>/state/nightly`** (its scratch stays out of `data`).
+5. **The nightly's output goes to `<data>/nightly`** (its scratch stays out of `data`).
 6. **A small script, `scripts/folders.py`, gives the Makefile, `nightly-sim.sh` and `viewers.sh`
    their paths** from the installation. The Makefile names no path of a machine; a target that needs
    a folder stops with what to name, and every other target (CI has no installation) is untouched.
@@ -53,7 +53,8 @@ wins.
 | learned models | `models` | the installation's `models`, else `<data>/models` |
 | the index | `index`, `index_dir` | the installation's `index`, else `<data>/index/index.sqlite` |
 | host service, profile store | `host`, `profiles` | `<state>/host`, `<state>/profiles`; `state` is the installation's, else `<data>/state` |
-| the checkout's programs | `observatory`, `control`, `deploy`, `nightly` | `<data>/state/observatory`, `control`, `deploy`, `nightly` |
+| the checkout's programs | `observatory`, `control`, `deploy` | `<data>/state/observatory`, `control`, `deploy` |
+| the nightly's output | `nightly` | `<data>/nightly` |
 
 The checkout's programs' folders follow `<data>/state` always, not the installation's `state`: that
 key stays the host service's (decision 2). Scratch (`OUTPOST_SCRATCH`, `TMPDIR`, `TEST_TMP`, the
