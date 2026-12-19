@@ -119,10 +119,9 @@ WALK = ("apps/*/src", "libs/*/src", "robots/*/src", "robots/*/sim", "scripts")
 SKIP_PARTS = {".venv", "vendor", "node_modules", "__pycache__", "tests", ".git"}
 TEXT_SUFFIX = {".py", ".sh", ".toml", ".cfg", ".yml", ".yaml", ".rs", ".mk"}
 FOLDER = re.compile(r"calibration/")
-# A reader of a record today, each until the step that moves what it reads into a record (RFC-0044 step 5 for the duck's tof) or a
+# A reader of a record today (none: the duck's sim.json, the last, went in RFC-0044 step 5) or a
 # scanner of the repo's files that never runs with a robot (the profile-source inventory, step 1): named here with its reason.
 READERS = {
-    "robots/duck/sim/probes/floor_fit.py": "P5's reader of calibration/sim.json, until step 5",
     "scripts/check_profile_sources.py": "the profile-source inventory: scans calibration/*.json for constants that shadow a profile value; a repo check, never run with a robot",
 }
 

@@ -1,9 +1,11 @@
 """The cliff check on frames built from geometry, and on recorded frames from the simulator.
 Run: cd robots/duck && uv run python tests/test_cliff.py"""
 
+import copy
 import json
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 from duck.plugins.tof8x8 import Tof8x8, extend_edge, rotate
@@ -238,17 +240,22 @@ for name in ("tof-flat-0.json", "tof-flat-180.json"):
             for f in frames)
         check(f"{name}: depth_points' obstacles are obstacle_points' points", agree)
 
-# The sensor as mounted (calibration "tof"). The simulator's looks 2.5 deg further down than its servo angles say and reads
+# The sensor as mounted (the sim profile's sensors.tof8x8.mount). The simulator's looks 2.5 deg further down than its servo angles say and reads
 # along each ray; read with the real duck's values (3 deg, axial) its flat floor looked further away when the head looked near
 # level, and the duck stopped for drops that were not there (the challenge course, 2026-11-16).
 
-SIM_TOF = json.loads((Path(__file__).resolve().parents[1] / "calibration" / "sim.json").read_text())["tof"]
-SIM_MOUNT = (SIM_TOF["pitch_offset_deg"], SIM_TOF["range"])
+def sim_mount(profile) -> tuple:
+    """(pitch offset, range kind) of the depth sensor as a profile mounts it."""
+    m = profile.sensors.tof8x8.mount
+    return (m.pitch_offset_deg, m.range_kind)
 
 
-def sim_frame(st, floor_until_m=None, drop_m=0.3):
-    """What the simulator's sensor reports: mounted as calibration/sim.json says, the distance along each zone's ray."""
-    use(*SIM_MOUNT)
+SIM_MOUNT = sim_mount(load("sim"))
+
+
+def sim_frame(st, floor_until_m=None, drop_m=0.3, mount=None):
+    """What the simulator's sensor reports: mounted as the sim profile says, the distance along each zone's ray."""
+    use(*(mount or SIM_MOUNT))
     height, q = sensor_pose(st)
     dist = []
     for beam in BEAMS:
@@ -338,6 +345,20 @@ check("a 2 cm top (a bar the duck walks over): floor", low_points(two, st) == []
 tall = frame_with_top(st, 0.35, 0.6, 0.15)
 check("a 15 cm top: an obstacle, not in the low band", obstacle_points(tall, st) and low_points(tall, st) == [],
       (len(obstacle_points(tall, st)), len(low_points(tall, st))))
+
+# RFC-0044 step 5: the simulated sensor's mount is the merged sim profile's; a copy of the profile with another pitch moves it.
+raw = json.loads((Path(__file__).resolve().parents[1] / "profile.json").read_text())
+tilted = copy.deepcopy(raw)
+tilted["variants"]["sim"]["sensors"]["tof8x8"]["mount"]["pitch_offset_deg"] = 4.0
+with tempfile.TemporaryDirectory() as d:
+    (Path(d) / "profile.json").write_text(json.dumps(tilted))
+    tilted_mount = sim_mount(load("sim", Path(d) / "profile.json"))
+check("the simulated sensor's mount is read from the sim profile: a copy with pitch 4.0 mounts at 4.0, radial",
+      tilted_mount == (4.0, "radial") and SIM_MOUNT == sim_mount(load("sim")) == (2.5, "radial"), (tilted_mount, SIM_MOUNT))
+tilted_frame = sim_frame(state(), floor_until_m=0.45, mount=tilted_mount)
+use(*SIM_MOUNT)
+check("... and a frame built on it differs from the profile's own", tilted_frame != sim_frame(state(), floor_until_m=0.45))
+use()
 
 print("CLIFF", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

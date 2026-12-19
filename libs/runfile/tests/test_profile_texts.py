@@ -29,7 +29,8 @@ def texts(node, where=""):
         yield where, node
 
 
-check("there are profiles and calibrations to read", len(FILES) >= 6, [f.name for f in FILES])
+check("there are profiles to read (five; the duck's calibration/sim.json, the last flat calibration file, went in RFC-0044 step 5)",
+      len([f for f in FILES if f.name == "profile.json"]) >= 5, [f.name for f in FILES])
 stale, missing = [], []
 for f in FILES:
     for where, text in texts(json.loads(f.read_text())):

@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+from duck.profile import load
 from worldmodel import semantic_map as SM
 from worldmodel.objects import load_kinds
 
@@ -30,7 +31,8 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "k45_inventory.json.gz"
 with gzip.open(FIXTURE, "rt") as f:
     GOALS = json.load(f)["goals"]
 KINDS = load_kinds()
-HFOV, RANGE = 60.0, 3.0                       # the simulated camera's (calibration/sim.json, profile sensors.camera)
+CAMERA = load("sim").sensors.camera              # the simulated camera's field of view and range
+HFOV, RANGE = CAMERA.hfov_deg, CAMERA.range_m
 
 
 def replay(goal: dict) -> list:

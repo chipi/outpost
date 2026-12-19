@@ -31,6 +31,7 @@ ALIASES = {
     "local_controller": "plugins.local_controller (P6)",
     "model_rate": "models.local_controller (P6)",
     "depth_impairment": "sensors.*.impairment (P8)",
+    "hfov": "sensors.camera.hfov_deg (P5: the simulated camera's field of view, read by test_forget_replay.py from the sim profile)",
 }
 # a name RFC-0044 removed: it must not come back
 DENIED = {"full_speed_mps", "full_turn_rps", "battery_empty_mv", "battery_full_mv", "odom_sprocket_diameter_m", "odom_track_width_m", "sim_params"}

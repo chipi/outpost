@@ -2,8 +2,8 @@
 
 Two halves. The profile loaded in the simulator's variant is compared number by number with the value of the constant it replaced
 (RFC-0020 step 1 compared it with the constants themselves; steps 2 and 3 took them out of the navigator and the plugins, so the
-table below holds each constant's value as it was, with where it was), and, for the measured ones, with robots/duck/calibration/
-sim.json, `measured` and `why` verbatim. The simulated camera's fidelity is also compared with sim_camera.DEFAULTS. Every number of
+table below holds each constant's value as it was, with where it was), and, for the measured ones, with what robots/duck/calibration/
+sim.json held (removed in RFC-0044 step 5), their `measured` and `why` kept. The simulated camera's fidelity is also compared with sim_camera.DEFAULTS. Every number of
 the profile must have an expected value here, and every expected value must be in the profile, so a number added to either side
 fails. Then the validator's rules, each with the profile broken in one place and the error read for its path.
 """
@@ -31,7 +31,6 @@ def check(name, cond, detail=""):
 
 DUCK = Path(__file__).resolve().parents[1]
 RAW = json.loads((DUCK / "profile.json").read_text())
-SIM_JSON = json.loads((DUCK / "calibration" / "sim.json").read_text())
 # what Mission Control's robot file held before it became a pointer to this profile (phase 5 step 1), verbatim
 WAS_ROBOT_FILE = {
     "factsheet": {"typeSpecification": {"seriesName": "Microduck", "mobileRobotKinematics": "LEGGED", "localizationTypes": ["NATURAL"],
@@ -108,7 +107,7 @@ OLD = {
         "lookahead_m": 0.30, "lookahead_near_m": 0.15,          # follow.LOOKAHEAD_M, LOOKAHEAD_NEAR_M
         "goal_tol_m": 0.15,                                     # follow.GOAL_TOL_M
         "step_over_m": 0.01,                                    # worldmodel.objects.WALK_OVER_M
-        "pivot": {"vx_mps": SIM_JSON["pivot"]["vx_mps"],        # calibration/sim.json "pivot"
+        "pivot": {"vx_mps": -0.06,                                # the simulator's pivot creep (was calibration/sim.json "pivot")
                   "drop_clear_m": 0.30,                         # run.PIVOT_DROP_M
                   "edge_clear_m": 0.26,                         # run.PIVOT_EDGE_M
                   "obstacle_margin_m": 0.05,                    # run.PIVOT_OBSTACLE_M = LETHAL_M + 0.05 (a literal there)
@@ -132,7 +131,7 @@ OLD = {
             "emergency_mm": 150,                                       # run.EMERGENCY_MM
             "reflex_ahead_m": 0.30, "reflex_margin_m": 0.04,           # run.REFLEX_AHEAD_M; run.REFLEX_HALF_W_M = 0.083 + 0.04
             "drop_frames": 3, "layer_m": 0.6,                         # run.DROP_FRAMES, LAYER_M (step 5d)
-            "mount": {"pitch_offset_deg": SIM_JSON["tof"]["pitch_offset_deg"]},
+            "mount": {"pitch_offset_deg": 2.5},                       # was calibration/sim.json "tof"
             "floor_view": {"from_m": 0.20, "to_m": 0.40, "half_width_m": 0.10},                # step_check.FROM_M, TO_M, HALF_WIDTH_M
             "side_drops": {"below_slope": 0.035, "suspect_frames": 5,                          # side_drops.BELOW_SLOPE, SUSPECT_FRAMES
                            "suspect_ratio": 3.0, "clear_m": 0.10},                                 # SUSPECT_RATIO, CLEAR_M
@@ -151,8 +150,8 @@ OLD = {
                 "survey_step_deg": 90},                           # explore_run.SURVEY_STEP_RAD = math.pi / 2
     "localisation": {
         "grid_res_m": WAS_ROBOT_FILE["capabilities"]["map"]["resolution_m"],      # run.mapd_grid asks mapd for 0.05 (a literal there)
-        "odometry": {"scale": SIM_JSON["odom_scale"], "at_speed_mps": SIM_JSON["at_speed_mps"],     # by_speed: robotd's now (RFC-0035)
-                     "straight_rad_s": SIM_JSON["straight_rad_s"]},
+        "odometry": {"scale": 1.0, "at_speed_mps": 0.3,     # by_speed: robotd's now (RFC-0035); was calibration/sim.json
+                     "straight_rad_s": 0.4},
         "fix": {"jump_m": 0.3, "jump_rad": 0.35,                                       # run.FIX_JUMP_M; the literal in frames.on_fix
                 "record_m": 0.1, "loop_credit_s": 3.0,                                 # run.FIX_RECORD_M, LOOP_CREDIT_S
                 "hold_n": 5, "hold_agree_m": 0.15, "hold_agree_rad": 0.1,              # frames.HOLD_N, HOLD_AGREE_M, HOLD_AGREE_RAD
@@ -225,19 +224,23 @@ check("the navigator reads the same numbers: its calibration loaders return the 
       run.load_scale("sim") == 1.0 and run.load_tof("sim") == {"pitch_offset_deg": 2.5, "range_kind": "radial"}
       and run.load_pivot_vx("sim") == -0.06 and run.load_scale(None) == 1.0 and run.load_pivot_vx(None) == 0.0)
 check("the sensor's mount in the simulator: radial ranges", tof.mount.range_kind == run.load_tof("sim")["range_kind"] == "radial")
-check("the simulated camera is calibration/sim.json's", {k: v for k, v in SIM.sensors.camera.data.items() if k not in ("measured", "why", "provenance")}
-      == {k: v for k, v in SIM_JSON["camera"].items() if k != "about"} and SIM.sensors.camera.why == SIM_JSON["camera"]["about"])
+check("the simulated camera is what calibration/sim.json held (fidelity: guesses, not measured)",
+      {k: v for k, v in SIM.sensors.camera.data.items() if k not in ("measured", "why", "provenance")}
+      == {"hfov_deg": 60.0, "range_m": 3.0, "p_detect": 0.8, "range_noise": 0.05, "bearing_noise_deg": 2.0, "period_s": 0.5}
+      and SIM.sensors.camera.why.startswith("The simulated camera's fidelity"))
 check("the robot file's capabilities and factsheet were the profile's (its adapter is the machine's, not the robot's)",
       SIM.capabilities.data == WAS_ROBOT_FILE["capabilities"]
       and SIM.factsheet.data == WAS_ROBOT_FILE["factsheet"])
 
-# measured and why, kept verbatim from the calibration file
-check("odometry: measured and why are sim.json's own words",
-      (SIM.localisation.odometry.measured, SIM.localisation.odometry.why) == (SIM_JSON["measured"], SIM_JSON["why"]))
-check("pivot: measured and why are sim.json's own words",
-      (SIM.locomotion.pivot.measured, SIM.locomotion.pivot.why) == (SIM_JSON["pivot"]["measured"], SIM_JSON["pivot"]["why"]))
-check("the depth sensor's mount: measured and why are sim.json's own words",
-      (tof.mount.measured, tof.mount.why) == (SIM_JSON["tof"]["measured"], SIM_JSON["tof"]["why"]))
+check("RFC-0044 step 5: robots/duck/calibration/sim.json is gone (the merged sim profile is the one home of its ten values)",
+      not (DUCK / "calibration" / "sim.json").exists())
+
+# measured and why: the words of sim.json's three measured blocks live in the profile only now
+check("odometry, pivot and the depth sensor's mount keep their measured and why (once sim.json's own words)",
+      all(b.measured and b.why for b in (SIM.localisation.odometry, SIM.locomotion.pivot, tof.mount))
+      and SIM.localisation.odometry.measured.startswith("2026-12-04 (RFC-0035)")
+      and SIM.locomotion.pivot.measured.startswith("2026-11-16. A turn on the spot")
+      and tof.mount.measured.startswith("2026-11-16. Range: the simulator's tof.py"))
 
 # ---- the two environments --------------------------------------------------------------------------------------------------
 check("real: the pivot is not sent a creep, the depth sensor is mapd's 3 deg axial, the odometry is taken as it is",

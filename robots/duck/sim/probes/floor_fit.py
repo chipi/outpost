@@ -8,7 +8,7 @@ range kind scales it.
 
     uv run python sim/probes/floor_fit.py /work/robotics-lab/data
 
-Exit 1 unless the simulator's calibration (calibration/sim.json "tof") has the smallest misfit.
+Exit 1 unless the simulator's mount (the sim profile's sensors.tof8x8.mount) has the smallest misfit.
 """
 
 import json
@@ -19,12 +19,13 @@ from pathlib import Path
 from runfile.mcapio import Follower
 
 from cliff_shim import cliff
+from duck.profile import load
 from duck.replay import state_of
 
 DOWN_DEG, BAND, MIN_BIN = 12.0, 0.15, 200
 BINS = [round(0.3 + 0.1 * i, 1) for i in range(7)]
 MOUNTINGS = [(o / 2, "radial") for o in range(0, 9)] + [(3.0, "axial")]
-SIM_TOF = json.loads((Path(__file__).resolve().parents[2] / "calibration" / "sim.json").read_text())["tof"]
+SIM_TOF = load("sim").sensors.tof8x8.mount
 
 
 def main() -> None:
@@ -70,7 +71,7 @@ def main() -> None:
         misfit[m] = sum(abs(z) for z in med.values()) / len(med) if med else math.inf
         print(f"  {m[0]:3.1f} deg {m[1]:6s}   " + "".join(f"{med[b] * 1000:+9.1f}" if b in med else "        -" for b in BINS)
               + f"   {misfit[m] * 1000:5.1f}")
-    sim = (float(SIM_TOF["pitch_offset_deg"]), SIM_TOF["range"])
+    sim = (float(SIM_TOF.pitch_offset_deg), SIM_TOF.range_kind)
     best = min(misfit, key=misfit.get)
     ok = runs > 0 and sim in misfit and misfit[sim] == misfit[best]
     print(f"best fit: {best[0]} deg {best[1]}; the simulator's calibration: {sim[0]} deg {sim[1]}")
