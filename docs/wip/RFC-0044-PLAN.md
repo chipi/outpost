@@ -3,7 +3,8 @@
 **Status:** Accepted, 2026-12-18, by the operator. Drafted 2026-12-11; updated 2026-12-18 with
 [the advisor's review](RFC-0044-REVIEW-2026-12-11.md) applied and every path checked against main
 `e130ca31`. Step 0 (the reference passes) is built; step 1 is built (2026-12-18, read-only); step 2
-is built on its branch (below, "Step 2: as built"), the stores' conversion waiting for the operator.
+is built on its branch (below, "Step 2: as built"), the stores' conversion waiting for the operator;
+step 6a is built on its branch (below, "Step 6a: as built"), 6b waiting for robotics-evals and microduck-nav.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
 (what the build must show) and 9 (the steps). This note holds the detail the steps need: what
 changes, which tests are written first, how each step is compared before and after, and how it is
@@ -555,6 +556,61 @@ the flags); the pass of the duck's items on the unchanged profile (below).
 
 **Undo:** revert; the model folder and imported files are left in place (nothing else reads them).
 Step 6b's flags are restored by the revert; the stored candidate versions stay.
+
+### Step 6a: as built (2026-12-19)
+
+Built on origin/main `04aa31ac`, branch `rfc0044-step6a`; three commits, each with its tests written
+first and seen failing on the commit before it (the messages quote the failures): 1 of 3 `0b3af543`
+(the installation's `models` key, `runfile.modelrecord`), 2 of 3 `dbaca0bd` (the duck's controller),
+3 of 3 `fdfd3d1a` (`outpost-runner model import`, `--models`). Step 6b is not touched: the six flags,
+`learned.py`'s constants and `RATES` are all still there. No simulator was run and none was needed:
+no value moved, and with no record the controller runs on the constants it ran on.
+
+- **The installation.** `models` is a key (`installation.py`): a folder, a file there is refused, a
+  missing folder is not (the navigator names it when it looks for a model). To use a models folder
+  the operator adds one line to their installation, for example
+  `"models": "~/.local/state/outpost/models"`. Nothing under `~/.config/outpost` was edited; the
+  tests write their own installations.
+- **The record** (`libs/runfile/src/runfile/modelrecord.py`, stdlib only): RFC 4.3's fields exactly;
+  a missing or unknown field, a lateral limit that `residual.limits[1]` does not repeat, or a pose
+  that lacks a joint is refused. A sidecar is a *record* when it holds any of `residual`,
+  `floor_validity_m`, `default_pose`, `trained_on`; the bare sidecar of `outpost-runner model declare`
+  is not one, so a model loaded by `--model` with such a sidecar behaves as before. The models
+  trained so far get a record from today's constants (`modelrecord.for_model`), `trained_on` empty;
+  `robots/duck/tests/test_model_check.py` holds those numbers equal to `learned.py`'s.
+- **The folder** is `<sha256>.onnx` and `<sha256>.onnx.json`. `outpost-runner model import
+  <sha256>.onnx [--installation FILE]` refuses a file whose checksum is not its name, a sidecar
+  naming another sha256, a sidecar without `robot`, `layer`, `policy_step_s` or `lateral_limit`, and
+  an installation with no `models`; nothing is written then. It cannot read the rates from ONNX
+  metadata (the runner has no onnx reader and no new dependency was added): a model whose rates are
+  only in its metadata needs them added to its sidecar first.
+- **The runner and the navigator.** The referee's `NavRunner` and a course's `Remote` (for the
+  robot's own navigator, as `--profile`) read the installation's `models` and pass `--models DIR`;
+  the navigator's environment still lacks `OUTPOST_INSTALLATION` (`test_models_folder.py` checks
+  both). `controller_args` (the duck's navigator and payload), `navcore.generic` and
+  `navcore.generic_payload` take it; the last two ignore it. A folder alone (`{"models": DIR}`) is
+  the navigator's setting for the profile's own controller, not an override, so the real duck is not
+  refused for being handed one. A profile naming `learned@<sha8>` with a folder loads
+  `<sha256>.onnx` from it, record required, the checksum checked against the file as before.
+- **The controller** (`learned.py`): the limits, slew, age, lateral ratio, floor depth and pose come
+  from the record when there is one; the ONNX metadata, when it names a rate, must agree with it. The
+  profile's `models.local_controller.options` turn `lateral`, `floor` and `pivot` on (the flag of the
+  same name too). A record whose `trained_on.values` differ from the profile is reported in the run's
+  `local_controller.model.trained_on_other_values` (`modelrecord.trained_on_report`); validation of
+  the profile itself is 6b's (RFC section 4.3 and the plan's 6b list).
+- **The values.** The resolved-values dump (every leaf of every robot, sim and real, minus
+  `runfile.catalogstatus.NOT_VALUES`, 974 leaves; the Track3r and the Spike3r have no `sim`
+  variant) before the first commit and after the last: byte-identical (`cmp`). The controller's
+  numbers with no record are held equal to today's constants by `test_local_controller.py` (literals).
+- **The inventory:** no line closed (A=16 B=8 C=39 before and after); two lines of
+  `controller_args.py` moved (10 and 13 to 12 and 17) and the inventory's two rows follow.
+- **What the comparison needed:** no pass, because nothing a run does changed; the first pass that
+  needs the new path is 6b's candidate run. No model is named in the repo or the data folder; none
+  was imported.
+- **Not done:** a recorded learned run replayed through the old and the new controller (the plan's
+  6a validation names it for 6b's flags; with no record the code path is the old one, and with a
+  record of today's numbers the tests compare the controller's numbers, not a replay); the
+  Mac mini's installation; any real model's import.
 
 ## Step 7: the guard lands
 

@@ -87,8 +87,8 @@ P7 shows 0 because the checker cannot see it, not because it is closed.
 | `robots/nxt-shooterbot/src/outpost_brick/web.py:612` | `--sim-params` | P4 | the NXT gate's world parameters |
 | `libs/navcore/src/navcore/generic_payload.py:97` | `--local-controller` | P6 | |
 | `libs/runner/src/outpost_runner/remote.py:56` | `--local-controller` | P6 | |
-| `robots/duck/src/duck/nav/controller_args.py:10` | `--local-controller` | P6 | |
-| `robots/duck/src/duck/nav/controller_args.py:13` | `--model-rate` | P6 | |
+| `robots/duck/src/duck/nav/controller_args.py:12` | `--local-controller` | P6 | |
+| `robots/duck/src/duck/nav/controller_args.py:17` | `--model-rate` | P6 | |
 | `libs/navcore/src/navcore/generic.py:110` | `--depth-impairment` | P8 | |
 | `libs/navcore/src/navcore/generic_payload.py:89` | `--depth-impairment` | P8 | |
 | `libs/runner/src/outpost_runner/remote.py:50` | `--depth-impairment` | P8 | |
@@ -256,8 +256,8 @@ A libs/runner/src/outpost_runner/measure_range.py:218 --cols -> sensors.tof8x8.c
 A libs/runner/src/outpost_runner/remote.py:50 --depth-impairment -> sensors.*.impairment (P8)
 A libs/runner/src/outpost_runner/remote.py:56 --local-controller -> plugins.local_controller (P6)
 A libs/runner/src/outpost_runner/scenarios.py:385 --depth-impairment -> sensors.*.impairment (P8)
-A robots/duck/src/duck/nav/controller_args.py:10 --local-controller -> plugins.local_controller (P6)
-A robots/duck/src/duck/nav/controller_args.py:13 --model-rate -> models.local_controller (P6)
+A robots/duck/src/duck/nav/controller_args.py:12 --local-controller -> plugins.local_controller (P6)
+A robots/duck/src/duck/nav/controller_args.py:17 --model-rate -> models.local_controller (P6)
 A robots/duck/src/duck/nav/server.py:99 --depth-impairment -> sensors.*.impairment (P8)
 A robots/duck/src/duck/payload.py:61 --depth-impairment -> sensors.*.impairment (P8)
 B apps/mission-control/robots.example/fake-1.json:capabilities.map.resolution_m resolution_m -> capabilities.map.resolution_m
