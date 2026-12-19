@@ -1,7 +1,7 @@
 """Observatory — runs into the lab's data folder, the service for the pages, answers for the agent
 (RFC-0009, ADR-0004, ADR-0005). The data folder is --data, else OBSERVATORY_DATA, else the installation file's `data`
-(runfile.installation; the compose file and the Makefile default to /work/robotics-lab/data). The index is
-OBSERVATORY_INDEX, else the installation file's `index`; no machine's path is built in (K44). While a service holds the
+(runfile.installation; the compose files and the Makefile read it from the installation, scripts/lab_paths.py). The index is
+OBSERVATORY_INDEX, else the installation file's `index`, else <data>/index/index.sqlite (runfile.layout, ADR-0043); no machine's path is built in (K44). While a service holds the
 index, the commands read it and write nothing.
 Every setting is an OBSERVATORY_* variable.
 
@@ -39,7 +39,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from runfile import env, installation, keys, mcapio, retention, scenefile
+from runfile import env, installation, keys, layout, mcapio, retention, scenefile
 from observatory import query, tools
 from runfile.catalog import Catalog, default_data
 from runfile.validate import BrokenRun
@@ -530,11 +530,9 @@ def cmd_video(args) -> None:
 def cmd_render_serve(args) -> None:
     from observatory.video import service
 
-    state = args.out or env.get("STATE")
     if not args.data:
         raise SystemExit("no data folder: OBSERVATORY_DATA or --data")
-    if not state:
-        raise SystemExit("no state folder for the videos: OBSERVATORY_STATE or --out")
+    state = args.out or env.get("STATE") or layout.observatory(installation.load(required=False))      # else <data>/state/observatory (ADR-0043)
     host, port = _bind(args.bind)
     service.serve(Path(args.data), Path(state), host, port)
 
@@ -657,7 +655,7 @@ def main() -> None:
     p.set_defaults(fn=cmd_video)
     p = sub.add_parser("render-serve", help="the render service: runs to videos for the pages, one job at a time (ADR-0017)")
     p.add_argument("--bind", default="127.0.0.1:8071", metavar="HOST:PORT", help="where the render service listens")
-    p.add_argument("--out", help="where the videos go, in videos/ (OBSERVATORY_STATE)")
+    p.add_argument("--out", help="where the videos go, in videos/ (OBSERVATORY_STATE, else <data>/state/observatory from the installation)")
     p.set_defaults(fn=cmd_render_serve)
     args, rest = ap.parse_known_args()
     if rest and not hasattr(args, "verb"):

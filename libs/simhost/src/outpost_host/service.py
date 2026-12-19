@@ -223,10 +223,12 @@ class Service:
                       f"(its entries: {[f'{e.robot}/{e.environment}' for e in self.entries()] or 'none'})")
 
     def _state_dir(self, entry) -> Path:
-        state = self.inst.state
-        if state is None:
-            raise Refused(409, "no_state_folder", f"{self.inst.source}: the installation names no `state` folder, where an environment's processes keep their files")
-        return Path(state) / "host" / f"{entry.robot}-{entry.environment}"
+        from runfile import installation, layout
+        try:
+            host = layout.host(self.inst)
+        except installation.NotNamed:
+            raise Refused(409, "no_state_folder", f"{self.inst.source}: the installation names no `state` folder (nor a `data` whose state/ folder is the default), where an environment's processes keep their files") from None
+        return host / f"{entry.robot}-{entry.environment}"
 
     # -- the API ------------------------------------------------------------------------------------------------------------------------------
 

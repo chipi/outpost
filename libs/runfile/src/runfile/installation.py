@@ -3,11 +3,15 @@ simulator's. The robot's profile holds only the robot; the host file (libs/simho
 machine keeps its runs, its state and its services, and, per robot it runs, where that robot's navigator and profile are.
 
     {"installation": 1,
-     "data": "/work/robotics-lab/data", "index": "/work/robotics-lab/state/observatory/index.sqlite",
+     "data": "<data>", "index": "<data>/index/index.sqlite",
      "observatory": "http://127.0.0.1:8070", "state": "~/.local/state/outpost",
      "robots": {"duck": {"navigator": "127.0.0.1:8061", "gate": "~/.cache/duck-sim/duck-a-gate.sock",
                          "profile": "~/.local/state/outpost/profiles/duck",
-                         "registration": "/work/robotics-lab/main/robots/duck/registration.json", "variant": "sim"}}}
+                         "registration": "<checkout>/robots/duck/registration.json", "variant": "sim"}}}
+
+`data` is the root of the lab's folders (runfile.layout, ADR-0043): runs, scenes, evaluations, models, index and state sit under it at fixed names. `index`, `state` and
+`models` name those folders where they are not under it, and a key named wins over the default; `state` (default `<data>/state`) is where the host service keeps
+its sockets and the profile store, so a deep `data` may need it named short.
 
 A robot whose software runs beside a connector over its own link (the NXT behind nxt-web) also names `placement` (where this machine
 runs it: one of its registration's `placements`) and `connections`, the address of each connector ("nxt-web": its HTTP URL, for its
@@ -31,7 +35,7 @@ Those keys stay for a robot with no entries (the real duck and bricks, a stack a
 "cargo_bin": path}} names Pollen's checkouts. This reader checks the shape only (names to objects of paths); the host library's adapter for the
 simulator checks the keys it needs when it brings an entry up.
 
-`models` (absent: no learned model) is the folder of learned models, each `<sha256>.onnx` with its record `<sha256>.onnx.json` (RFC-0044 section 4.3;
+`models` (absent: `<data>/models`) is the folder of learned models, each `<sha256>.onnx` with its record `<sha256>.onnx.json` (RFC-0044 section 4.3;
 `outpost-runner model import` fills it): the runner hands it to the navigator as `--models DIR`, because the navigator never reads the installation.
 
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is

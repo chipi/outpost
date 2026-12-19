@@ -11,7 +11,7 @@ import signal
 import sys
 from pathlib import Path
 
-from runfile import installation, lag
+from runfile import installation, lag, layout
 
 from .api import serve
 from .core import MissionControl
@@ -39,11 +39,25 @@ def token_scope(value) -> bool | str:
     raise ValueError(f"MISSION_CONTROL_REQUIRE_TOKENS / --require-tokens {value!r} is not understood: use 1, all, actions, or 0 (a typo must not turn tokens off)")
 
 
+def state_folder(args) -> Path | None:
+    """--state, else $MISSION_CONTROL_STATE, else the installation's layout (runfile.layout: <data>/state/control); a relative `state` in the working folder is no default."""
+    if args.state is not None:
+        return args.state
+    try:
+        return layout.control(installation.load(required=False))
+    except (installation.NotNamed, installation.InstallationError) as exc:
+        print(f"mission-control: no state folder: give --state, set MISSION_CONTROL_STATE, or name `data` in the installation file ({exc})", file=sys.stderr)
+        return None
+
+
 def token_command(args) -> int:
     from .auth import Tokens
     from .errors import ApiError
     from .store import Store
 
+    args.state = state_folder(args)
+    if args.state is None:
+        return 2
     store = Store(args.state / "mission-control.sqlite")
     tokens = Tokens(store)
     try:
@@ -77,8 +91,8 @@ def main(argv=None) -> int:
     s = sub.add_parser("serve", help="run the API")
     s.add_argument("--robots", type=Path, default=os.environ.get("MISSION_CONTROL_ROBOTS", "robots"),
                    help="folder of robot files, one <id>.json each (env MISSION_CONTROL_ROBOTS)")
-    s.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE", "state"),
-                   help="folder for the SQLite store and the gates' logs (env MISSION_CONTROL_STATE)")
+    s.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE"),
+                   help="folder for the SQLite store and the gates' logs (env MISSION_CONTROL_STATE; default <data>/state/control from the installation)")
     s.add_argument("--bind", default=os.environ.get("MISSION_CONTROL_BIND", "127.0.0.1:8060"), metavar="HOST:PORT",
                    help="where the API and its page listen (env MISSION_CONTROL_BIND); beyond loopback only on a network you trust (RFC-0014 3.9)")
     s.add_argument("--planner", type=Path, default=os.environ.get("MISSION_CONTROL_PLANNER"),
@@ -90,7 +104,7 @@ def main(argv=None) -> int:
     t.add_argument("action", choices=("create", "list", "revoke"))
     t.add_argument("id", nargs="?", help="the token's id, for revoke")
     t.add_argument("--client", help="the client the token names, for create (page, phone, an agent)")
-    t.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE", "state"), help="the state folder of the server (env MISSION_CONTROL_STATE)")
+    t.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE"), help="the state folder of the server (env MISSION_CONTROL_STATE; default <data>/state/control from the installation)")
     m = sub.add_parser("mcp", help="the MCP server for an agent, over stdio, a client of a running API")
     m.add_argument("--token", default=os.environ.get("MISSION_CONTROL_TOKEN"), help="the token this agent's calls carry (env MISSION_CONTROL_TOKEN)")
     m.add_argument("--url", default=os.environ.get("MISSION_CONTROL_URL", "http://127.0.0.1:8060"), help="Mission Control's address (env MISSION_CONTROL_URL)")
@@ -133,6 +147,9 @@ def main(argv=None) -> int:
             configs += robot_configs(inst, environments, {c.robot for c in configs if c.robot})
     except ConfigError as exc:
         print(f"mission-control: {exc}", file=sys.stderr)
+        return 2
+    args.state = state_folder(args)
+    if args.state is None:
         return 2
     lag.watch("mission-control")       # a stall of this process is said, with its time (the load stalls: the logs of one run are compared by it)
     llm = load_planner(args.planner or args.robots / "planner.json")     # none: the LLM is off; the phrase matcher is always there

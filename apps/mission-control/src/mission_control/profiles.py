@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from runfile import installation, registry
+from runfile import installation, layout, registry
 from runfile.profile import FormatError, checksum, validate_profile
 from runfile.profilestore import Store, StoreError, diff, version_of
 
@@ -38,11 +38,13 @@ def _where():
 def _store(robot: str):
     """The store and why it may not be written (None when it may)."""
     inst = _where()
-    if inst is None or inst.state is None:
+    try:
+        folder = layout.profiles(inst)
+    except installation.NotNamed:
         where = inst.source if inst is not None else installation.where()
         return None, (f'no state folder: add "state" to {where}, for example "state": "~/.local/state/outpost" '
                       f"(the versions are kept in its profiles/ folder)")
-    store = Store(inst.state / "profiles")
+    store = Store(folder)
     folder = store.folder(robot)
     named = inst.robot(robot).profile if inst.robot(robot) is not None else None
     if named is None:

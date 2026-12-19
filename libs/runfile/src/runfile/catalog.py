@@ -49,7 +49,7 @@ def default_data() -> Path | None:
 
 def evaluations_folder(data: Path) -> Path:
     """Where the records of the runner's evaluations are kept: under the data folder, beside the runs they name (RFC-0045, the operator 2026-12-18)."""
-    return Path(data) / "evaluations"
+    return Path(data) / "evaluations"       # runfile.layout.evaluations, for a data folder that came from a flag or the environment
 
 
 def _file_of(d: Path) -> Path:

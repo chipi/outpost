@@ -109,7 +109,10 @@ def pollen_host(installation: Path):
     if not isinstance(cfg, dict) or not {"microduck", "microduck_rl"} <= set(cfg):
         raise ValueError(f"{path}: no `simulators.pollen` with `microduck` and `microduck_rl` (Pollen's checkouts); outpost-host setup adds none: write it "
                          f"(docs/wip/W3-MACHINE-STEPS.md)")
-    state = Path(os.path.expanduser(str(inst.get("state") or "~/.local/state/outpost"))) / "host" / "duck-pollen" / "sim"
+    base = inst.get("state") or (str(Path(str(inst["data"])) / "state") if inst.get("data") else None)       # runfile.layout.state: `state`, else <data>/state
+    if base is None:
+        raise ValueError(f"{path}: names neither `state` nor `data` (whose state/ folder is the default), where the host service keeps duck-sim's files")
+    state = Path(os.path.expanduser(str(base))) / "host" / "duck-pollen" / "sim"
     return outpost_host.parse({"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": str(cfg["microduck"]), "microduck_rl": str(cfg["microduck_rl"])},
                                "state": str(state), "truth_port": None, "cargo_bin": str(cfg.get("cargo_bin", "~/.cargo/bin"))}, path)
 

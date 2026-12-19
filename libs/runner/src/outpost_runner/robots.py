@@ -131,10 +131,18 @@ def given_profile(name: str | None = None) -> Path:
 
 def models_folder() -> Path | None:
     """The installation's `models` folder (RFC-0044 section 4.3), which the runner hands its navigator as `--models DIR`: the navigator never reads the
-    installation. None when this machine names none."""
-    from runfile import installation
+    installation. The `models` it names, else <data>/models (runfile.layout) when that folder is there; None when there is none: no learned model."""
+    from runfile import installation, layout
     inst = installation.load(required=False)
-    return inst.models if inst is not None else None
+    if inst is None:
+        return None
+    if inst.models is not None:
+        return inst.models
+    try:
+        default = layout.models(inst)
+    except installation.NotNamed:
+        return None
+    return default if default.is_dir() else None
 
 
 def read_profile(path, variant: str | None = "sim"):

@@ -108,12 +108,14 @@ def _scene_start(scene) -> tuple | None:
 
 
 def _profile(job: Job) -> Path:
-    from runfile import registry
+    from runfile import installation, layout, registry
     from runfile.profilestore import Store
     if job.profile_version is not None:
-        if job.installation.state is None:
-            raise Refused(409, "no_state_folder", "profile_version needs the installation's `state`, where the profile versions are kept")
-        p = Store(Path(job.installation.state) / "profiles").path(job.robot, job.profile_version)
+        try:
+            folder = layout.profiles(job.installation)
+        except installation.NotNamed:
+            raise Refused(409, "no_state_folder", "profile_version needs the installation's `state` (or `data`, whose state/ folder is the default), where the profile versions are kept") from None
+        p = Store(folder).path(job.robot, job.profile_version)
         if not p.is_file():
             raise Refused(404, "no_such_profile_version", f"{job.robot} has no stored profile version {job.profile_version} ({p})")
         return p

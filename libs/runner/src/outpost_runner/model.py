@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from runfile import installation, modelrecord
+from runfile import installation, layout, modelrecord
 
 LAYER = "local_controller"      # the learned layer a model is declared for (the robots' learned plugin checks the same string)
 
@@ -88,9 +88,11 @@ def main(argv=None) -> int:
             inst = installation.load(a.installation)
         except installation.InstallationError as exc:
             raise SystemExit(f"outpost-runner model import: {exc}") from None
-        if inst.models is None:
-            raise SystemExit(f"outpost-runner model import: {inst.source} names no models folder: add \"models\": \"<a folder>\" to it")
-        print(import_model(a.model, inst.models))
+        try:
+            folder = layout.models(inst)
+        except installation.NotNamed:
+            raise SystemExit(f"outpost-runner model import: {inst.source} names no models folder: add \"models\": \"<a folder>\" to it, or name `data`, whose models/ folder is the default") from None
+        print(import_model(a.model, folder))
         return 0
     if a.cmd == "declare":
         print(json.dumps(declare(a.model, a.robot, a.layer), indent=2))

@@ -65,12 +65,15 @@ def pollen_settings(installation: Path) -> dict | None:
 
 
 def sim_state(installation: Path) -> Path:
-    """duck-sim's own state folder as the host service gives it: `<installation.state>/host/duck-pollen/sim` (outpost_host.drivers.Pollen)."""
+    """duck-sim's own state folder as the host service gives it: `<state>/host/duck-pollen/sim`, the installation's `state`, else <data>/state (runfile.layout)."""
     try:
-        state = json.loads(installation.read_text()).get("state")
+        d = json.loads(installation.read_text())
     except (OSError, ValueError):
-        state = None
-    return Path(os.path.expanduser(str(state or "~/.local/state/outpost"))) / "host" / "duck-pollen" / "sim"
+        d = {}
+    base = d.get("state") or (str(Path(str(d["data"])) / "state") if d.get("data") else None)
+    if base is None:
+        stop("4 ours", f"{installation} names neither `state` nor `data` (whose state/ folder is the default): the host service keeps duck-sim's files there")
+    return Path(os.path.expanduser(str(base))) / "host" / "duck-pollen" / "sim"
 
 
 def say(step: str, what: str) -> None:
