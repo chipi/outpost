@@ -1,6 +1,6 @@
 # Mission Control's service (RFC-0014 §3.13). Published on loopback only; to reach it from the tailnet put the tailnet address
 # in MISSION_CONTROL_PUBLISH. The robot files are mounted read only, the state (the SQLite store and the gates' logs) is a folder on the host.
-# MISSION_CONTROL_ROBOTS_DIR and MISSION_CONTROL_STATE_DIR are the host's folders; the workstation's paths are the defaults here only.
+# MISSION_CONTROL_ROBOTS_DIR and MISSION_CONTROL_STATE_DIR are the host's folders; no default here: `make` and scripts/deploy.py give the state folder from the installation file (ADR-0043).
 # Memory is capped (MISSION_CONTROL_MEM, default 512m); the image is built from apps/mission-control/Dockerfile with the versions of apps/mission-control/uv.lock.
 name: mission-control
 services:
@@ -23,7 +23,7 @@ services:
         target: /config/robots
         read_only: true
       - type: bind
-        source: "${MISSION_CONTROL_STATE_DIR:-/work/robotics-lab/state/control}"
+        source: "${MISSION_CONTROL_STATE_DIR:?set by make or scripts/deploy.py}"
         target: /state
     mem_limit: "${MISSION_CONTROL_MEM:-512m}"
     restart: unless-stopped

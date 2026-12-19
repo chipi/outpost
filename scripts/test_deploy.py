@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
     two = d.resolve_commit("HEAD", repo)
     (repo / "libs/web/tokens.css").write_text("three, not committed\n")
     S = {**d.DEFAULTS, "deploy_state": str(tmp / "deploy-state"), "robots_dir": str(tmp / "robots"), "control_robots": None, "tokens": "off",
-         "installation": str(tmp / "installation.json"), "data": str(tmp / "data"), "viewer_state": str(tmp / "vs"), "control_state": str(tmp / "cs"),
+         "installation": str(tmp / "installation.json"), "data": str(tmp / "data"), "index_dir": str(tmp / "vs"), "control_state": str(tmp / "cs"),
          "project": "robotics-lab-test"}
 
     check("a commit is named by a ref or a sha, and resolved to the whole sha", one != two and len(one) == 40 and d.resolve_commit(one[:10], repo) == one
@@ -372,15 +372,15 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:
             con.close()
 
-    S3 = {**S, "deploy_state": str(tmp / "mig-deploy"), "control_state": str(tmp / "mig-cs"), "viewer_state": str(tmp / "mig-vs"), "data": str(tmp / "mig-data"), "project": "mig"}
-    cs_db, ix_db = Path(S3["control_state"]) / "mission-control.sqlite", Path(S3["viewer_state"]) / "index.sqlite"
+    S3 = {**S, "deploy_state": str(tmp / "mig-deploy"), "control_state": str(tmp / "mig-cs"), "index_dir": str(tmp / "mig-vs"), "data": str(tmp / "mig-data"), "project": "mig"}
+    cs_db, ix_db = Path(S3["control_state"]) / "mission-control.sqlite", Path(S3["index_dir"]) / "index.sqlite"
     live_cs, live_ix = make_db(cs_db, 6, ["goal-a", "token-a"]), make_db(ix_db, 1, ["run-a"])
     snap = d.snapshot_state(S3, one)
     check("a snapshot copies Mission Control's sqlite and the Observatory's index, under the commit that wrote them", sorted(snap["files"]) == ["index.sqlite", "mission-control.sqlite"]
           and read_db(d.backup_dir(S3, one) / "mission-control.sqlite") == (6, ["goal-a", "token-a"]) and read_db(d.backup_dir(S3, one) / "index.sqlite") == (1, ["run-a"]), snap)
     check("... consistent while the old container still has the file open: what sits in its -wal file is in the copy, and the copy has no -wal of its own",
           (Path(S3["control_state"]) / "mission-control.sqlite-wal").stat().st_size > 0 and not list(d.backup_dir(S3, one).glob("*-wal")), list(d.backup_dir(S3, one).iterdir()))
-    check("a state folder with no sqlite yet is nothing to copy, and no error", d.snapshot_state({**S3, "control_state": str(tmp / "no-cs"), "viewer_state": str(tmp / "no-vs")}, one)["files"] == [])
+    check("a state folder with no sqlite yet is nothing to copy, and no error", d.snapshot_state({**S3, "control_state": str(tmp / "no-cs"), "index_dir": str(tmp / "no-vs")}, one)["files"] == [])
     # the profile store (<installation state>/profiles) is copied beside the sqlite, and never put back by a rollback (the operator, 2026-12-16: copy, no restore)
     store = tmp / "state" / "profiles"
     (store / "duck").mkdir(parents=True, exist_ok=True)
@@ -463,9 +463,25 @@ with tempfile.TemporaryDirectory() as tmp:
     # --- the stack's defaults are the deployed one's ---------------------------------------------------------------------------------------
     check("the defaults are the deployed stack's: project robotics-lab, the Observatory on 8070, Mission Control on 8060, loopback",
           d.DEFAULTS["project"] == "robotics-lab" and d.DEFAULTS["viewer_port"] == 8070 and d.DEFAULTS["control_port"] == 8060)
-    mk = (Path(__file__).resolve().parents[1] / "Makefile").read_text()
-    check("... and the Makefile's folders agree (data, the Observatory's state, Mission Control's state)",
-          all(v in mk for v in (d.DEFAULTS["data"], d.DEFAULTS["viewer_state"], d.DEFAULTS["control_state"])))
+    # --- the folders are the installation's layout (ADR-0043): given, named, defaulted under `data`, or refused -----------------------------------------------
+    ns = d.parser().parse_args(["status", "--installation", str(tmp / "lay.json")])
+    (tmp / "lay.json").write_text(json.dumps({"installation": 1, "data": str(tmp / "lay-data"), "index": str(tmp / "lay-old/miniview/index.sqlite")}))
+    L = d.settings_of(ns)
+    check("a folder not given is the installation's layout: data, the index's own folder, and Mission Control's and the deploy's under <data>/state",
+          (L["data"], L["index_dir"], L["control_state"], L["deploy_state"]) == (str(tmp / "lay-data"), str(tmp / "lay-old/miniview"), str(tmp / "lay-data/state/control"),
+                                                                                 str(tmp / "lay-data/state/deploy")), dict(L))
+    L = d.settings_of(d.parser().parse_args(["status", "--installation", str(tmp / "lay.json"), "--viewer-state", "/v", "--data", "/dd"]))
+    check("a folder given wins; --viewer-state is the old name of --index-dir", (L["index_dir"], L["data"]) == ("/v", "/dd"), dict(L))
+    (tmp / "bare.json").write_text(json.dumps({"installation": 1}))
+    B = d.settings_of(d.parser().parse_args(["status", "--installation", str(tmp / "bare.json")]))
+    check("an installation naming no `data`: a command that uses no folder is untouched", B["project"] == "robotics-lab" and B.get("context") is None)
+    try:
+        B["deploy_state"]
+        check("... and the folder it needs is refused, naming the flag", False)
+    except d.DeployError as exc:
+        check("... and the folder it needs is refused, naming the flag and the key", "--deploy-state" in str(exc) and "`data`" in str(exc), str(exc))
+    check("no machine's path is written in the script or the compose files", "/work/robotics-lab" not in (Path(d.__file__)).read_text()
+          and all("/work/robotics-lab" not in (d.REPO / f).read_text() for f in ("apps/observatory/compose.yml", "apps/mission-control/compose.yml")))
 
 print("test_deploy", "FAIL: " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

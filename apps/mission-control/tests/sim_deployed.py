@@ -38,7 +38,7 @@ ap.add_argument("--root", type=Path, required=True, help="this test's own folder
 ap.add_argument("--project", required=True)
 ap.add_argument("--viewer-port", type=int, required=True)
 ap.add_argument("--control-port", type=int, required=True)
-ap.add_argument("--meshes", type=Path, default=Path("/work/robotics-lab/main/robots/duck/meshes"),
+ap.add_argument("--meshes", type=Path, default=REPO / "robots" / "duck" / "meshes",
                 help="the duck's meshes (`make robots` makes them; the repository does not hold them): copied into the duck's folder this test gives the container")
 ap.add_argument("--robots-dir", type=Path, help="the descriptions and meshes the Observatory mounts (default: the meshes' robots/ folder)")
 args = ap.parse_args()
@@ -48,7 +48,7 @@ ROOT = args.root.resolve()
 VIEWER, CONTROL = f"http://127.0.0.1:{args.viewer_port}", f"http://127.0.0.1:{args.control_port}"
 DEPLOY = [sys.executable, str(REPO / "scripts" / "deploy.py")]
 DEPLOY_ARGS = ["--project", args.project, "--viewer-port", str(args.viewer_port), "--control-port", str(args.control_port),
-               "--deploy-state", str(ROOT / "deploy-state"), "--data", str(ROOT / "data"), "--viewer-state", str(ROOT / "viewer-state"),
+               "--deploy-state", str(ROOT / "deploy-state"), "--data", str(ROOT / "data"), "--index-dir", str(ROOT / "viewer-state"),
                "--control-state", str(ROOT / "control-state"), "--installation", str(ROOT / "installation.json"),
                "--control-robots", str(ROOT / "robot-files"), "--robots-dir", str(args.robots_dir or args.meshes.parent.parent)]
 

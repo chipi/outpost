@@ -44,13 +44,36 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "libs" / "runfile" / "src"))
 from runfile import installation as inst_mod  # noqa: E402
+from runfile import layout  # noqa: E402
 
-# the deployed stack's settings: the Makefile's defaults (STACK_*, OBSERVATORY_*, CONTROL_*) and the projects' names
+# the deployed stack's settings: the projects' names and ports, and the installation file
 DEFAULTS = {
     "project": "robotics-lab", "solo_project": "observatory", "viewer_port": 8070, "control_port": 8060,
-    "data": "/work/robotics-lab/data", "viewer_state": "/work/robotics-lab/state/miniview", "control_state": "/work/robotics-lab/state/control",
-    "deploy_state": "/work/robotics-lab/state/deploy", "installation": "~/.config/outpost/installation.json",
+    "installation": "~/.config/outpost/installation.json",
 }
+# the settings that are folders: not given, each is the installation's layout (runfile.layout, ADR-0043), asked when first used
+FOLDERS = {"data": layout.data, "index_dir": layout.index_dir, "control_state": layout.control, "deploy_state": layout.deploy}
+
+
+class Settings(dict):
+    """The settings; a folder that was not given is worked out from the installation file on first use, so a command that needs none (smoke, status
+    of a machine with no state) names none."""
+
+    def __missing__(self, key):
+        if key not in FOLDERS:
+            raise KeyError(key)
+        inst = None
+        if self["installation"] != "none":
+            try:
+                inst = inst_mod.load(Path(self["installation"]), required=False)
+            except inst_mod.InstallationError as exc:
+                raise DeployError(f"{key}: {exc}") from None
+        try:
+            self[key] = str(FOLDERS[key](inst))
+        except inst_mod.NotNamed as exc:
+            raise DeployError(f"{key} is not given (--{key.replace('_', '-')}) and the installation does not name it: {exc}") from None
+        return self[key]
+
 ARCHIVE = ["compose.yml", "apps/observatory", "apps/mission-control", "libs"]       # what the two Dockerfiles and compose files read
 WAIT_S = 900        # the Observatory indexes every run on its first start (its image allows 600 s before it must answer)
 
@@ -299,7 +322,8 @@ def pick_scope(requested: str, control_state: Path) -> tuple:
 # --- settings, state ----------------------------------------------------------------------------------------------------
 
 def settings_of(a) -> dict:
-    s = {k: getattr(a, k) if getattr(a, k, None) is not None else v for k, v in DEFAULTS.items()}
+    s = Settings({k: getattr(a, k) if getattr(a, k, None) is not None else v for k, v in DEFAULTS.items()})
+    s.update({k: getattr(a, k) for k in FOLDERS if getattr(a, k, None) is not None})
     s["robots_dir"] = str(Path(a.robots_dir).resolve()) if a.robots_dir else str(REPO / "robots")
     s["control_robots"], s["context"] = a.control_robots, a.context
     s["tokens"], s["installation"] = a.tokens, str(Path(s["installation"]).expanduser())
@@ -397,7 +421,7 @@ def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: 
 
 # (the settings key of the folder, the sqlite file in it): Mission Control's store migrates its schema at start (store.py), the Observatory's index
 # adds a column (runfile.index). A newer one refuses to open under the older code, so a rollback needs the file as the older commit left it.
-STATE_FILES = (("control_state", "mission-control.sqlite"), ("viewer_state", "index.sqlite"))
+STATE_FILES = (("control_state", "mission-control.sqlite"), ("index_dir", "index.sqlite"))
 
 
 def backup_dir(s: dict, sha: str) -> Path:
@@ -493,7 +517,8 @@ class Compose:
         self.s, self.tree, self.overlay_file = s, tree, overlay_file
         robots = s["control_robots"] or (str(tree / "apps" / "mission-control" / "robots.example") if tree else "<tree>/apps/mission-control/robots.example")
         self.env = {
-            "OBSERVATORY_DATA": s["data"], "OBSERVATORY_STATE": s["viewer_state"], "OBSERVATORY_IMAGE_TAG": tag,
+            "OBSERVATORY_DATA": s["data"], "OBSERVATORY_INDEX_DIR": s["index_dir"], "OBSERVATORY_IMAGE_TAG": tag,
+            "OBSERVATORY_STATE": s["index_dir"],      # the name an older commit's compose file reads for the same folder (a rollback builds that commit's own files)
             "OBSERVATORY_UID": str(os.getuid()), "OBSERVATORY_GID": str(os.getgid()),
             "OBSERVATORY_PORT": str(s["viewer_port"]), "MISSION_CONTROL_PORT": str(s["control_port"]),
             "MISSION_CONTROL_STATE_DIR": s["control_state"], "MISSION_CONTROL_ROBOTS_DIR": robots, "MISSION_CONTROL_IMAGE_TAG": tag, "MISSION_CONTROL_UID": str(os.getuid()), "MISSION_CONTROL_GID": str(os.getgid()),
@@ -549,7 +574,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
     c, tag, tree, ov_file = pl["compose"], pl["tag"], pl["tree"], pl["ov_file"]
     say(f"{verb}: commit {sha}  tag {tag}  tree {tree}" + ("" if one_origin else "   (the smoke leaves out the one origin: the commit may predate it)"))
     say(f"  the Observatory 127.0.0.1:{s['viewer_port']}  Mission Control 127.0.0.1:{s['control_port']} (also at /control/ of the Observatory's)")
-    say(f"  data {s['data']} (read only)  viewer state {s['viewer_state']}  control state {s['control_state']}  robots (the Observatory's) {s['robots_dir']}")
+    say(f"  data {s['data']} (read only)  index folder {s['index_dir']}  control state {s['control_state']}  robots (the Observatory's) {s['robots_dir']}")
     say(f"  installation {pl['ipath'] if pl['inst'] else 'none'}  robot files {c.env['MISSION_CONTROL_ROBOTS_DIR']}")
     say(f"  {pl['snote']}")
     for n in pl["notes"]:
@@ -581,7 +606,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
             fcntl.flock(lf, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise DeployError(f"another deploy is running ({lock})") from None
-        for d in (s["data"] + "/runs", s["data"] + "/scenes", s["viewer_state"], s["control_state"]):
+        for d in (s["data"] + "/runs", s["data"] + "/scenes", s["index_dir"], s["control_state"]):
             Path(d).mkdir(parents=True, exist_ok=True)
         pl = plan(s, sha, create=True)
         c = pl["compose"]
@@ -657,10 +682,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--solo-project", help=f"the solo Observatory project to take down when it runs (default {DEFAULTS['solo_project']})")
     p.add_argument("--viewer-port", type=int, help=f"the Observatory's port (default {DEFAULTS['viewer_port']})")
     p.add_argument("--control-port", type=int, help=f"Mission Control's port (default {DEFAULTS['control_port']})")
-    p.add_argument("--data", help=f"the lab's data folder, mounted read only (default {DEFAULTS['data']})")
-    p.add_argument("--viewer-state", help=f"the Observatory's state folder, the one index (default {DEFAULTS['viewer_state']})")
-    p.add_argument("--control-state", help=f"Mission Control's state folder (default {DEFAULTS['control_state']})")
-    p.add_argument("--deploy-state", help=f"where the trees and the record of what is deployed live (default {DEFAULTS['deploy_state']})")
+    p.add_argument("--data", help="the lab's data folder, mounted read only (default: the installation's `data`)")
+    p.add_argument("--index-dir", "--viewer-state", dest="index_dir", help="the folder of the Observatory's index, the one index (default: the installation's `index`'s folder, else <data>/index)")
+    p.add_argument("--control-state", help="Mission Control's state folder (default: <data>/state/control)")
+    p.add_argument("--deploy-state", help="where the trees and the record of what is deployed live (default: <data>/state/deploy)")
     p.add_argument("--installation", help=f"this machine's installation file, or none (default {DEFAULTS['installation']})")
     p.add_argument("--robots-dir", help="the robots' descriptions and meshes the Observatory mounts (default: robots/ of the checkout this script is in)")
     p.add_argument("--control-robots", help="Mission Control's robot files (default: apps/mission-control/robots.example of the commit: the fake robot)")

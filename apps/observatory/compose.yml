@@ -1,9 +1,10 @@
 # The Observatory's service: `make up-observatory` / `make down-observatory` (RFC-0009 "Running in Docker", ADR-0012).
 # Published on loopback only. The lab's runs and scenes are mounted READ ONLY: the Observatory cannot change a
-# record. The index is ONE: the host's state folder (OBSERVATORY_STATE, the folder of the commands' OBSERVATORY_INDEX) is
+# record. The index is ONE: the host's index folder (OBSERVATORY_INDEX_DIR, the folder of the commands' OBSERVATORY_INDEX) is
 # mounted writable at /index, so the service and the commands share it; while the service holds it, the commands
-# only read it. Imports and writers run on the host, never in this container.
-# OBSERVATORY_DATA and OBSERVATORY_STATE are the host's folders; the workstation's paths are the defaults here and in the Makefile only.
+# only read it. Imports and writers run on the host, never in this container. The rendered videos are the render service's, on the host: not mounted.
+# OBSERVATORY_DATA and OBSERVATORY_INDEX_DIR are the host's folders, no default here: `make` and scripts/deploy.py give them from the installation
+# file (scripts/folders.py, ADR-0043).
 name: observatory
 services:
   observatory:
@@ -28,15 +29,15 @@ services:
         target: /robots
         read_only: true
       - type: bind
-        source: "${OBSERVATORY_DATA:-/work/robotics-lab/data}/runs"
+        source: "${OBSERVATORY_DATA:?set by make or scripts/deploy.py}/runs"
         target: /data/runs
         read_only: true
       - type: bind
-        source: "${OBSERVATORY_DATA:-/work/robotics-lab/data}/scenes"
+        source: "${OBSERVATORY_DATA:?set by make or scripts/deploy.py}/scenes"
         target: /data/scenes
         read_only: true
       - type: bind
-        source: "${OBSERVATORY_STATE:-/work/robotics-lab/state/miniview}"
+        source: "${OBSERVATORY_INDEX_DIR:?set by make or scripts/deploy.py}"
         target: /index
     mem_limit: "${OBSERVATORY_MEM:-768m}"
     restart: unless-stopped

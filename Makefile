@@ -26,6 +26,9 @@ export TMPDIR  := $(TEST_TMP)
 $(shell mkdir -p $(TEST_TMP))
 
 PYTHON         ?= python3
+# The lab's folders come from the installation file (scripts/folders.py, ADR-0043), never from a path of this machine. A variable that names one is read
+# only where a target uses it: a machine with no installation (CI) runs every other target, and a target that needs one stops here, saying what to name.
+folder_of = $(or $(strip $(shell $(PYTHON) scripts/folders.py $(1))),$(error $(1): not set; name `data` in the installation file, or pass $(1)=<folder>))
 VENV_DIR       ?= .venv
 VENV_BIN       := $(VENV_DIR)/bin
 PIP            := $(VENV_BIN)/pip
@@ -56,7 +59,7 @@ MISSION_CONTROL_DIR    := apps/mission-control
 # every simulator target runs under this (docs/wip/DUCK-SIM-FOR-AGENTS.md): one simulator job at a time, a human's or an agent's
 SIM_LOCK       := $(abspath libs/simhost)/.venv/bin/outpost-host lock
 MISSION_CONTROL_PORT   ?= 8060
-MISSION_CONTROL_STATE  ?= /work/robotics-lab/state/control
+MISSION_CONTROL_STATE  ?= $(call folder_of,MISSION_CONTROL_STATE)
 
 # ---- Meta --------------------------------------------------------------------
 
@@ -94,7 +97,7 @@ sync-robots: ## Create/refresh the duck project's venv from its lock (uv, with i
 # The libraries' own tests (phase 5 step 1, the architecture review of 2026-11-22): each library in its own environment, no robot's
 # package installed, so a library is proven without the duck (test_import: the runner imports with none). Tests of the runner that
 # need a robot (its simulator files, its profile) stay in the duck's.
-LIBS_TESTS := simhost:tests/test_check.py gateserver:tests/test_args.py runfile:tests/test_profile_schema.py runfile:tests/test_lag.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_truthcopy.py runfile:tests/test_viewer_messages.py runfile:tests/test_old_runs_identical.py runfile:tests/test_part_merge.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_lock_command.py simhost:tests/test_service.py simhost:tests/test_adopt.py simhost:tests/test_reap.py \
+LIBS_TESTS := simhost:tests/test_check.py gateserver:tests/test_args.py runfile:tests/test_profile_schema.py runfile:tests/test_lag.py runfile:tests/test_before_evaluator.py runfile:tests/test_installation.py runfile:tests/test_layout.py runfile:tests/test_truthcopy.py runfile:tests/test_viewer_messages.py runfile:tests/test_old_runs_identical.py runfile:tests/test_part_merge.py simhost:tests/test_simhost.py simhost:tests/test_lock.py simhost:tests/test_lock_command.py simhost:tests/test_service.py simhost:tests/test_adopt.py simhost:tests/test_reap.py \
               runfile:tests/test_profilestore.py runfile:tests/test_observatory_paths.py gate:tests/test_gate.py gateserver:tests/test_lease.py gateserver:tests/test_token.py runner:tests/test_gate_proxy.py \
               runfile:tests/test_profile_terms.py runfile:tests/test_catalogstatus.py runfile:tests/test_cameracontract.py runfile:tests/test_convert_profiles_v4.py runfile:tests/test_calibration_records.py runfile:tests/test_trained_on.py runner:tests/test_models_folder.py runner:tests/test_model_import.py runfile:tests/test_profile_texts.py runner:tests/test_profile_source.py runner:tests/test_navapi_notruth.py runner:tests/test_navapi_face.py runner:tests/test_navapi_place.py runner:tests/test_navapi_token.py runner:tests/test_placement_wait.py runfile:tests/test_registration.py runfile:tests/test_registration_status.py runner:tests/test_remote_contract.py runner:tests/test_hostsession_token.py runner:tests/test_course_scene_map.py navcore:tests/test_generic_payload.py runfile:tests/test_stops_before.py runfile:tests/test_store_anomaly.py runfile:tests/test_store_evaluated.py runfile:tests/test_scenefile.py runfile:tests/test_gridfile.py runfile:tests/test_goalspec.py runfile:tests/test_scenemap.py runner:tests/test_import.py runner:tests/test_scenemode.py runner:tests/test_navapi_scene_map.py runner:tests/test_guard_scene_layout.py runner:tests/test_evaluator_layout.py runner:tests/test_contact.py runner:tests/test_proximity_events.py runner:tests/test_run_records.py runner:tests/test_challenge_summary.py runner:tests/test_navapi_calibration.py runner:tests/test_link.py runner:tests/test_navapi_clock.py runner:tests/test_navapi_end.py runner:tests/test_no_navigator.py runner:tests/test_third_kind.py runner:tests/test_measure.py runfile:tests/test_linkcheck.py runfile:tests/test_retention.py runfile:tests/test_dashboard.py runfile:tests/test_build.py runner:tests/test_build_record.py runner:tests/test_scenarios.py runner:tests/test_mine.py runner:tests/test_pool.py runner:tests/test_dataset.py runner:tests/test_evaluation_tag.py runner:tests/test_private_host.py runner:tests/test_evaluation_run.py runner:tests/test_evaluation_goal.py runner:tests/test_evaluation_compare.py runner:tests/test_lego_commands.py missions:tests/test_goals.py missions:tests/test_planner.py navcore:tests/test_import.py navcore:tests/test_guards.py navcore:tests/test_memory.py navcore:tests/test_side_drops.py navcore:tests/test_pivot.py navcore:tests/test_rest.py navcore:tests/test_map_optional.py navcore:tests/test_mapsource.py navcore:tests/test_prior_map.py navcore:tests/test_capability_keys.py navcore:tests/test_universal_keys.py legoconnect:tests/test_import.py legoconnect:tests/test_convert.py legoconnect:tests/test_profile_only.py legoconnect:tests/test_settings_profile.py legoconnect:tests/test_state.py runfile:tests/test_ev3_profiles.py runfile:tests/test_jsonrpc.py runfile:tests/test_jsonrpc_client.py runfile:tests/test_versions.py runner:tests/test_rpc_replies.py runfile:tests/test_navschema.py runfile:tests/test_range_frame.py navcore:tests/test_runlog.py navcore:tests/test_leg_plan.py navcore:tests/test_ticks_rows.py
 sync-libs: ## Create/refresh each library's own venv from its lock (libs/runfile, simhost, gate, gateserver, missions, navcore, legoconnect, runner)
@@ -201,7 +204,7 @@ OBSERVATORY_TESTS       := tests/test_tools.py tests/test_env.py tests/test_duck
 OBSERVATORY_PAGE_TESTS   := tests/test_live_page.py tests/test_store_page.py tests/test_ui.py tests/test_nxt_pages.py tests/test_replay_pages.py tests/test_export_pages.py tests/test_explore_pages.py tests/test_eye_pages.py tests/test_clearance_pages.py tests/test_found_pages.py tests/test_evaluated_pages.py tests/test_problems_pages.py tests/test_event_lanes_pages.py \
                        tests/test_semantic_pages.py tests/test_realrun_pages.py tests/test_render_work_pages.py tests/test_palette_verbs_pages.py tests/test_anomaly_pages.py tests/test_body_pages.py tests/test_body_truth_pages.py tests/test_look_ui_pages.py tests/test_look_time_pages.py tests/test_look_shell_pages.py tests/test_look_confirm_pages.py tests/test_look_3d_pages.py tests/test_look_palette_pages.py tests/test_look_signals_pages.py tests/test_look_layout_pages.py tests/test_look_evidence_pages.py tests/test_look_verbs_pages.py tests/test_look_lanes_pages.py tests/test_boot_helper.py tests/test_decision_values_pages.py tests/test_label_declutter_pages.py tests/test_footprint_marker_pages.py tests/test_phone_top_pages.py tests/test_prefix_pages.py
 
-CONTROL_TESTS       := tests/test_site_cli.py tests/test_geometry.py tests/test_lego_record_takeover.py tests/test_scratch_root.py tests/test_goals.py tests/test_vocabulary.py tests/test_sites.py tests/test_floor_plan.py tests/test_api_floor_plan.py tests/test_site_maps_migration.py tests/test_fake.py tests/test_core.py tests/test_api.py tests/test_api_site_maps.py tests/test_run_map.py tests/test_placement.py tests/test_mcp.py tests/test_duck_adapter.py tests/test_teams.py tests/test_planner.py tests/test_planning.py tests/test_characterise_missions.py tests/test_tokens.py tests/test_nxt_adapter.py tests/test_ev3_adapter.py tests/test_adapter_contract.py tests/test_nxt_registered.py tests/test_environments.py tests/test_environment_status.py tests/test_environments_down.py tests/test_readers_api.py tests/test_offline_routes.py tests/test_nxt_facts_sim.py tests/test_robotfile.py tests/test_profile_api.py tests/test_calibration_api.py tests/test_sim_first.py tests/test_duck_real.py tests/test_telemetry.py tests/test_telemetry_hook.py tests/test_cancel_unsent.py tests/test_cancel_bounded.py tests/test_tick_stall.py tests/test_ev3_facts_sim.py tests/test_unreadable_robot.py tests/test_wait_still.py tests/test_profile_resolved.py
+CONTROL_TESTS       := tests/test_site_cli.py tests/test_geometry.py tests/test_lego_record_takeover.py tests/test_scratch_root.py tests/test_goals.py tests/test_vocabulary.py tests/test_sites.py tests/test_floor_plan.py tests/test_api_floor_plan.py tests/test_site_maps_migration.py tests/test_fake.py tests/test_core.py tests/test_api.py tests/test_api_site_maps.py tests/test_run_map.py tests/test_placement.py tests/test_mcp.py tests/test_duck_adapter.py tests/test_teams.py tests/test_planner.py tests/test_planning.py tests/test_characterise_missions.py tests/test_tokens.py tests/test_nxt_adapter.py tests/test_ev3_adapter.py tests/test_adapter_contract.py tests/test_nxt_registered.py tests/test_environments.py tests/test_environment_status.py tests/test_environments_down.py tests/test_readers_api.py tests/test_offline_routes.py tests/test_nxt_facts_sim.py tests/test_robotfile.py tests/test_profile_api.py tests/test_calibration_api.py tests/test_sim_first.py tests/test_duck_real.py tests/test_telemetry.py tests/test_telemetry_hook.py tests/test_cancel_unsent.py tests/test_cancel_bounded.py tests/test_tick_stall.py tests/test_ev3_facts_sim.py tests/test_unreadable_robot.py tests/test_wait_still.py tests/test_profile_resolved.py tests/test_state_folder.py
 
 .PHONY: test-mission-control test-observatory test-observatory-pages
 test-mission-control: sync-mission-control sync-gate sync-libs ## Mission Control against the fake robot: rules, store, core, the HTTP API and its event stream
@@ -484,12 +487,12 @@ down-mission-control: ## Stop and remove Mission Control's container (the state 
 	@$(MISSION_CONTROL_ENV) docker compose -f $(MISSION_CONTROL_DIR)/compose.yml down
 
 # The Observatory and Mission Control from the root compose file. Ports, state folders and image tags are variables so a second stack can
-# run beside one already holding :8070 (make stack-up STACK_VIEWER_PORT=8170 STACK_CONTROL_PORT=8160 STACK_TAG=test STACK_VIEWER_STATE=... ).
+# run beside one already holding :8070 (make stack-up STACK_VIEWER_PORT=8170 STACK_CONTROL_PORT=8160 STACK_TAG=test STACK_VIEWER_STATE=<the index folder> ).
 STACK_VIEWER_PORT  ?= $(OBSERVATORY_PORT)
 STACK_CONTROL_PORT ?= $(MISSION_CONTROL_PORT)
-STACK_VIEWER_STATE ?= $(OBSERVATORY_STATE)
+STACK_VIEWER_STATE ?= $(OBSERVATORY_INDEX_DIR)
 STACK_TAG          ?= local
-STACK_ENV           = OBSERVATORY_PORT=$(STACK_VIEWER_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(STACK_VIEWER_STATE) OBSERVATORY_IMAGE_TAG=$(STACK_TAG) \
+STACK_ENV           = OBSERVATORY_PORT=$(STACK_VIEWER_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_INDEX_DIR=$(STACK_VIEWER_STATE) OBSERVATORY_IMAGE_TAG=$(STACK_TAG) \
 	MISSION_CONTROL_PORT=$(STACK_CONTROL_PORT) MISSION_CONTROL_STATE_DIR=$(MISSION_CONTROL_STATE) MISSION_CONTROL_ROBOTS_DIR=$(MISSION_CONTROL_ROBOTS) MISSION_CONTROL_IMAGE_TAG=$(STACK_TAG) OBSERVATORY_CONTROL=http://mission-control:8060 \
 	OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g) MISSION_CONTROL_UID=$$(id -u) MISSION_CONTROL_GID=$$(id -g)
 
@@ -522,11 +525,13 @@ deploy-smoke: sync-observatory ## The smoke alone: health of both, /lib/, the pa
 	@$(PYTHON) scripts/deploy.py smoke $(DEPLOY_ARGS)
 
 .PHONY: test-makefile
-test-makefile: ## The Makefile's own plans: `make robots` falls back to build-robot ROBOT=duck when there is no MuJoCo python (dry run, builds nothing)
+test-makefile: ## The Makefile's own plans: `make robots` falls back to build-robot ROBOT=duck when there is no MuJoCo python (dry run, builds nothing); the nightly's and folders.py's self-tests (ADR-0043)
 	@$(PYTHON) scripts/test_makefile_robots.py >$(TEST_TMP)/test_makefile_robots.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_makefile_robots.log; echo "test-makefile FAIL"; exit 1; }
 	@$(PYTHON) scripts/test_nightly.py >$(TEST_TMP)/test_nightly.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_nightly.log; echo "test-makefile FAIL: the nightly run's self-test"; exit 1; }
+	@$(PYTHON) scripts/test_folders.py >$(TEST_TMP)/test_folders.log 2>&1 \
+	  || { cat $(TEST_TMP)/test_folders.log; echo "test-makefile FAIL: folders.py's self-test (the lab's folders from the installation, ADR-0043)"; exit 1; }
 	@echo "test-makefile PASS"
 
 test-deploy: ## scripts/deploy.py's self-test: a named commit's files, the overlay and its mounts, the record and the rollback, a dry run changing nothing (no Docker)
@@ -636,18 +641,19 @@ rerun-export: sync-robots ## A run in Rerun with the robot drawn as itself (RFC-
 
 # The OBSERVATORY_* names (the MINIVIEW_* names of before the rename are no longer read, ADR-0041).
 OBSERVATORY_PORT ?= 8070
-OBSERVATORY_DATA ?= /work/robotics-lab/data
-OBSERVATORY_STATE ?= /work/robotics-lab/state/miniview
+OBSERVATORY_DATA ?= $(call folder_of,OBSERVATORY_DATA)
+OBSERVATORY_STATE ?= $(call folder_of,OBSERVATORY_STATE)
+OBSERVATORY_INDEX_DIR ?= $(call folder_of,OBSERVATORY_INDEX_DIR)
 RENDER_PORT ?= 8071
 .PHONY: run-render
 run-render: sync-observatory ## The render service on 127.0.0.1:$(RENDER_PORT), in the foreground (ADR-0017): reads $(OBSERVATORY_DATA), writes videos to $(OBSERVATORY_STATE)/videos; the Observatory offers Export video when started with OBSERVATORY_RENDER=http://127.0.0.1:$(RENDER_PORT)
 	cd $(OBSERVATORY_DIR) && OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(OBSERVATORY_STATE) exec uv run --frozen observatory render-serve --bind 127.0.0.1:$(RENDER_PORT)
 
-OBSERVATORY_ENV   = OBSERVATORY_PORT=$(OBSERVATORY_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_STATE=$(OBSERVATORY_STATE) OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g)
+OBSERVATORY_ENV   = OBSERVATORY_PORT=$(OBSERVATORY_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_INDEX_DIR=$(OBSERVATORY_INDEX_DIR) OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g)
 
 .PHONY: up-observatory down-observatory
 up-observatory: ## The Observatory's service in Docker on 127.0.0.1:$(OBSERVATORY_PORT), data from $(OBSERVATORY_DATA) (RFC-0009)
-	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(OBSERVATORY_STATE)
+	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(OBSERVATORY_INDEX_DIR)
 	@$(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml up -d --build --wait \
 	  && echo "observatory at http://127.0.0.1:$(OBSERVATORY_PORT)/" \
 	  || { echo "up-observatory FAIL"; $(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml logs --tail 40; exit 1; }
