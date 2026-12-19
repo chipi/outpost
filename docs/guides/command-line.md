@@ -355,7 +355,7 @@ skill is the checklist for asking for a training run.
 body in 3D, what the robot believed against what was true, and the timeline of every stream.
 
 ```bash
-make up-observatory OBSERVATORY_DATA=~/scratch/lab/data OBSERVATORY_STATE=~/scratch/lab/state
+make up-observatory OBSERVATORY_DATA=~/scratch/lab/data OBSERVATORY_INDEX_DIR=~/scratch/lab/index
 # http://127.0.0.1:8070/
 ```
 

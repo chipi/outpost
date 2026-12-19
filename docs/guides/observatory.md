@@ -74,8 +74,8 @@ to loopback and has no login; reach it from elsewhere through a tunnel.
 
 Add `OBSERVATORY_CONTROL=http://127.0.0.1:18160` to serve [Mission Control](mission-control.md)
 at `/control/` of the same address. On the workstation, `make up-observatory` runs the service in
-Docker over `/work/robotics-lab/data` (override `OBSERVATORY_DATA`, `OBSERVATORY_STATE`,
-`OBSERVATORY_PORT`).
+Docker over the installation's `data` (override `OBSERVATORY_DATA`, `OBSERVATORY_INDEX_DIR`,
+`OBSERVATORY_PORT`; the folders are in [ADR-0043](../adr/ADR-0043-where-the-lab-keeps-its-files.md)).
 
 ## 5. Walkthrough (fixture run)
 

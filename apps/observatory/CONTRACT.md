@@ -12,10 +12,11 @@ ledger of what is in hand and what is still needed is `docs/wip/PLATFORM-ROADMAP
 
 `observatory serve` (or `make up-observatory`, in Docker) serves the pages and the API over the
 lab's data folder (`--data`, else `OBSERVATORY_DATA`, else the installation file's `data`,
-`runfile.installation`; no machine's path in the code, the workstation's `/work/robotics-lab/data`
-is the default of the compose file and the Makefile only). The service's own index is at
-`OBSERVATORY_INDEX`, else the installation file's `index` (no built-in default: naming neither is an
-error saying where to name it), outside the data. The loaded-run cache is bounded by
+`runfile.installation`; no machine's path in the code: the compose files and the Makefile take the
+folders from the installation file, `scripts/folders.py`, ADR-0043). The service's own index is at
+`OBSERVATORY_INDEX`, else the installation file's `index`, else `<data>/index/index.sqlite`
+(ADR-0043; naming none of the three is an error saying where to name it), outside the data. The
+loaded-run cache is bounded by
 `OBSERVATORY_CACHE_MB` (default 1024). Units SI (metres,
 radians, seconds). Frames: **world** (the scene's, where truth is) and **map** (the robot's own). A
 pose

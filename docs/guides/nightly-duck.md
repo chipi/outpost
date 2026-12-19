@@ -28,7 +28,7 @@ registration was refused.
 - **What VERIFY=1 leaves.** The night runs `VERIFY=1 VERIFY_OUT=$NIGHTLY_DIR/<date>/verified`, so
   a passing target puts its summary and a copy of its registration (the `verified` block set,
   its profile an absolute path) under `$NIGHTLY_DIR/<date>/verified/<robot>/`, and **never writes
-  into the checkout**: the unit's `/work/robotics-lab/main` stays as it was
+  into the checkout**: the unit's checkout stays as it was
   (`scripts/test_nightly.py` asserts its `git status --porcelain` is unchanged after a run). The
   night never commits, adds, stashes or resets either. It prints `NIGHTLY CHANGED (not committed;
   in <folder>)` for each record it left, `NIGHTLY STATE <robot> <env> <draft|verified|stale>` for
@@ -45,7 +45,8 @@ registration was refused.
 
 - **Its own installation, state and ports.** Each target builds a temporary installation, state
   folder and free ports in its own scratch folder (`corepath.Stack`); the script points
-  `TMPDIR` at `$NIGHTLY_DIR/tmp` (default `/work/robotics-lab/nightly/tmp`). It never reads or
+  `TMPDIR` at `$NIGHTLY_TMP` (default `$NIGHTLY_DIR/tmp` when `NIGHTLY_DIR` is set, else
+  `~/.cache/robotics-lab-nightly`: never under `data`). It never reads or
   writes `~/.config/outpost` or `~/.local/state/outpost`, and unsets `OUTPOST_INSTALLATION`.
 - **Its scratch folder is on a tmpfs when the machine has one with room** (`/dev/shm`, else
   `/run/user/<uid>`, at least 2 GiB and 20000 inodes free): a full run needs under 100 MB, and
@@ -67,13 +68,13 @@ named, the night never commits) with a stub `make` and a stub for the registry's
 
 ## Installing the timer (the operator)
 
-The unit files hold absolute paths for this machine (`/work/robotics-lab/main`, Pollen's checkouts
-in `/work/pollen`); edit them first if either moved.
+The units are templates (`scripts/nightly/*.service.in`): `render_units.py` writes them with this
+checkout's path and Pollen's folder, and touches nothing else (ADR-0043). The nightly's output goes
+to `NIGHTLY_DIR`, else the installation's `<data>/state/nightly`; `--nightly-dir` writes it into the
+unit.
 
 ```sh
-mkdir -p ~/.config/systemd/user
-cp scripts/nightly/outpost-nightly.service scripts/nightly/outpost-nightly.timer \
-   ~/.config/systemd/user/
+python3 scripts/nightly/render_units.py --out ~/.config/systemd/user --pollen-dir /work/pollen
 systemctl --user daemon-reload
 systemctl --user enable --now outpost-nightly.timer
 systemctl --user list-timers outpost-nightly.timer
@@ -94,13 +95,13 @@ The user manager must keep running when nobody is logged in for a night run
 
 ## The host service as a unit
 
-`scripts/nightly/outpost-host.service` runs `outpost-host serve` on 127.0.0.1:8050 with the
-machine's installation, so the deployed Mission Control can bring this machine's entries up. On
-stop it takes down what it brought up; on a restart it adopts what still runs (ADR-0040
-amendment 4).
+`outpost-host.service` (from `scripts/nightly/outpost-host.service.in`) runs `outpost-host serve` on
+127.0.0.1:8050 with the machine's installation, so the deployed Mission Control can bring this
+machine's entries up. On stop it takes down what it brought up; on a restart it adopts what still
+runs (ADR-0040 amendment 4).
 
 ```sh
-cp scripts/nightly/outpost-host.service ~/.config/systemd/user/
+python3 scripts/nightly/render_units.py --out ~/.config/systemd/user --pollen-dir /work/pollen
 systemctl --user daemon-reload
 systemctl --user enable --now outpost-host.service
 curl -s http://127.0.0.1:8050/status

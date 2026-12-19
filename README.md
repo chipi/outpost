@@ -39,8 +39,9 @@ robot were running.
 ## Quick start
 
 You need [uv](https://docs.astral.sh/uv/) and `make`. Docker is needed only for the `*-up` targets.
-Several defaults in the Makefile are the author's workstation paths (`/work/robotics-lab/...`), so
-name your own folders as below.
+The Makefile's folders come from your installation file (`~/.config/outpost/installation.json`,
+key `data`: every folder sits under it, [ADR-0043](docs/adr/ADR-0043-where-the-lab-keeps-its-files.md)),
+or name your own as below.
 
 ```bash
 make help                 # every target, one line each
@@ -48,11 +49,11 @@ make ci-fast              # lint and every project's unit tests: no simulator, n
 make docs-serve           # this documentation at http://127.0.0.1:8765
 
 # Mission Control with the fake robot, no Docker: http://127.0.0.1:8060/
-make run-mission-control CONTROL_STATE=$HOME/.local/state/outpost/control
+make run-mission-control MISSION_CONTROL_STATE=$HOME/.local/state/outpost/control
 
 # The Observatory on a folder of runs (in Docker): http://127.0.0.1:8070/
 make up-observatory OBSERVATORY_DATA=$HOME/robotics-lab/data \
-  OBSERVATORY_STATE=$HOME/.local/state/outpost/observatory
+  OBSERVATORY_INDEX_DIR=$HOME/robotics-lab/index
 
 # The NXT web UI with a simulated brick (no robot): http://127.0.0.1:8000/
 make run-gate FAKE=1

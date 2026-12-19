@@ -140,5 +140,7 @@ hold ADR-0022's and ADR-0038's boundaries in code; they have no ADR of their own
   four places to view](ADR-0042-one-sensor-viewer.md) (Accepted, 2026-12-16; amends ADR-0002
   decision 5, ADR-0005's alternative and ADR-0038 rule 5; ADR-0022 decision 3's amendment after
   Gate C)
+- [ADR-0043 — Where the lab keeps its files: one root, `data`, with fixed names under it](ADR-0043-where-the-lab-keeps-its-files.md)
+  (Accepted, 2026-12-19; amends the folder defaults of ADR-0009 and ADR-0012)
 
 Accepted RFCs ([Proposals](../rfc/README.md)) become ADRs here, or rows of the inventory.

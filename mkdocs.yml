@@ -80,6 +80,7 @@ nav:
     - The lab from the command line: guides/command-line.md
     - Bring your own sensor: guides/bring-your-own-sensor.md
     - The simulator targets in CI and at night: guides/nightly-duck.md
+    - Migrating a machine to the layout: guides/migrate-the-layout.md
   - Training the controller:
     - Overview and the product view: training/index.md
     - 1. Reinforcement learning from zero: training/reinforcement-learning.md
@@ -190,6 +191,7 @@ nav:
     - ADR-0040 — The core path: adr/ADR-0040-the-core-path.md
     - ADR-0041 — One ecosystem, one naming: adr/ADR-0041-one-ecosystem-one-naming.md
     - ADR-0042 — One sensor viewer: adr/ADR-0042-one-sensor-viewer.md
+    - ADR-0043 — Where the lab keeps its files: adr/ADR-0043-where-the-lab-keeps-its-files.md
   - In progress:
     - Overview: wip/README.md
     - "Handover: the MVP 1 wrap-up, for the next session": wip/HANDOVER.md
