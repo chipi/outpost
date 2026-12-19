@@ -10,27 +10,68 @@
 # with its referee, the duck is taken down with `outpost-host down duck` first and brought back with `outpost-host up duck pollen` at the end (the one simulator the duck needs
 # is then this job's: RFC-0044-PLAN step 5, "the operator's duck was down from 09:05 to 10:19"). Nothing else reaches 8050, 8060 or 8070.
 #
+# The lock (libs/simhost/src/outpost_host/lock.py, service.py `_sim_lock`): the operator's service takes the machine's simulator flock itself for each `up`, `place` and `down`,
+# in its own process, so a `down` asked under a lock this job holds waits for the job and the job waits for the `down` (the night of 2026-12-19: `op: down` for 15 minutes).
+# So this script holds no lock for the whole: it takes the duck down, then runs its loop under `outpost-host lock` (a second phase, NIGHT_AB_INNER), then brings the duck up.
+# Run it plainly, never under `outpost-host lock`: it refuses that.
+#
 # MAXLOAD (default 8): each run waits for the 1-minute load to fall under it; every run's start and end load is in the log and in OUT/loads.tsv.
 #
-#   outpost-host lock -- scripts/stabilize/night_ab.sh OUT [first-rep] [last-rep]        OUT/rep<k>/{off,detour}/ch<c>-s<s>/run-*/result.json, as ab_summary.py reads
+#   scripts/stabilize/night_ab.sh OUT [first-rep] [last-rep]        OUT/rep<k>/{off,detour}/ch<c>-s<s>/run-*/result.json, as ab_summary.py reads
 #   SCENES="30:305" ...  limits the scenes (chapter:seed, space separated; default all 24): the smoke is one scene, one repeat, both sides.
+#   RESTORE_DUCK=1       bring the duck up at the end although it is down now (an earlier try took it down).
 #   Resumable: a side's scene that has a result.json already is skipped.
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+SELF=$REPO/scripts/stabilize/$(basename "${BASH_SOURCE[0]}")
 OUT=$(realpath -m "${1:?usage: night_ab.sh OUT [first-rep] [last-rep]}"); K0=${2:-1}; K1=${3:-6}
 MAXLOAD=${MAXLOAD:-8}
 SCENES=${SCENES:-$(for c in 29 30 31; do for s in 301 302 303 304 305 306 307 308; do printf '%s:%s ' $c $s; done; done)}
-HOST=$REPO/libs/simhost/.venv/bin/outpost-host
+HOST=${NIGHT_AB_HOST:-$REPO/libs/simhost/.venv/bin/outpost-host}      # NIGHT_AB_HOST and NIGHT_AB_OPERATORS: the stand-ins of scripts/test_night_ab.py
 RUNNER=$REPO/libs/runner/.venv/bin/outpost-runner
 POLLEN=${OUTPOST_POLLEN_DIR:-/work/pollen}
-OPERATORS=http://127.0.0.1:8050
-
-[ -n "${OUTPOST_SIM_LOCK_HELD:-}" ] || { echo "night_ab: run it under the simulator lock: $HOST lock -- $0 ..." >&2; exit 2; }
-for f in "$HOST" "$RUNNER" "$REPO/robots/duck/.venv/bin/python"; do [ -x "$f" ] || { echo "night_ab: $f is missing (make sync-libs sync-robots)" >&2; exit 2; }; done
-for d in microduck microduck_rl; do [ -d "$POLLEN/$d" ] || { echo "night_ab: no $POLLEN/$d (OUTPOST_POLLEN_DIR)" >&2; exit 2; }; done
+OPERATORS=${NIGHT_AB_OPERATORS:-http://127.0.0.1:8050}
 
 load() { cut -d' ' -f1-3 /proc/loadavg; }
+settled() {      # /status reads until the operator's service has no operation running on the duck (a `down` can outlast its 300 s)
+  for _ in $(seq "${NIGHT_AB_SETTLE_TRIES:-120}"); do curl -fsS "$OPERATORS/status" | grep -q '"duck": {[^}]*"op"' || return 0; sleep "${NIGHT_AB_SETTLE_S:-5}"; done
+}
+
+if [ -z "${NIGHT_AB_INNER:-}" ]; then
+  # phase 1, outside the lock: the operator's duck down, the loop under the lock, the duck up
+  [ -z "${OUTPOST_SIM_LOCK_HELD:-}" ] || { echo "night_ab: run it plainly, not under the simulator lock: the operator's service takes that lock for its own down and up, and would wait on this job" >&2; exit 2; }
+  [ -x "$HOST" ] || { echo "night_ab: $HOST is missing (make sync-libs)" >&2; exit 2; }
+  WAS_UP=${RESTORE_DUCK:-0}
+  if curl -fsS "$OPERATORS/status" | grep -q '"duck": {"state": "up"'; then WAS_UP=1; fi
+  restore_duck() {
+    rc=$?
+    if [ "$WAS_UP" = 1 ]; then
+      echo "night_ab: the operator's duck was up: bringing it back ($(date +%T))"
+      settled
+      env -u OUTPOST_INSTALLATION "$HOST" up duck pollen --timeout 900; echo "night_ab: up duck pollen EXIT=$?"
+      settled      # an `up` can outlast its 900 s (the smoke's: its restart loop took a second try); the service goes on
+      echo "night_ab: the operator's duck: $(curl -fsS "$OPERATORS/status" | grep -o '"duck": {[^}]*}')"
+    fi
+    echo "night_ab: ended $(date -Is) exit $rc"
+  }
+  trap restore_duck EXIT
+  if curl -fsS "$OPERATORS/status" | grep -q '"duck": {"state": "up"'; then
+    echo "night_ab: the operator's duck is up on pollen: taking it down ($(date +%T))"
+    env -u OUTPOST_INSTALLATION "$HOST" down duck --timeout 300 || echo "night_ab: down duck outlasted its timeout; reading /status"
+  fi
+  settled
+  curl -fsS "$OPERATORS/status" | grep -q '"duck": {"state": "down"' || { echo "night_ab: the operator's duck is not down: nothing started" >&2; exit 2; }
+  NIGHT_AB_INNER=1 "$HOST" lock -- "$SELF" "$@"
+  exit $?
+fi
+
+# phase 2, under the lock: the private service and the runs
+[ -n "${OUTPOST_SIM_LOCK_HELD:-}" ] || { echo "night_ab: the loop runs under the simulator lock" >&2; exit 2; }
+[ -z "${NIGHT_AB_DRY:-}" ] || { echo "night_ab: phase 2 holds the lock ($OUTPOST_SIM_LOCK_HELD); dry, nothing started"; exit 0; }
+for f in "$RUNNER" "$REPO/robots/duck/.venv/bin/python"; do [ -x "$f" ] || { echo "night_ab: $f is missing (make sync-libs sync-robots)" >&2; exit 2; }; done
+for d in microduck microduck_rl; do [ -d "$POLLEN/$d" ] || { echo "night_ab: no $POLLEN/$d (OUTPOST_POLLEN_DIR)" >&2; exit 2; }; done
+
 mkdir -p "$OUT"
 SCR=$(mktemp -d -p "$([ -w /dev/shm ] && echo /dev/shm || echo "$OUT")" nsab-XXXXXX)      # short: a unix socket path is limited to ~100 bytes
 export TMPDIR=$SCR
@@ -48,36 +89,15 @@ export OUTPOST_INSTALLATION=$SCR/installation.json
 echo "night_ab $(date -Is): commit $(git -C "$REPO" rev-parse HEAD) dirty=$(git -C "$REPO" status --porcelain --untracked-files=no | wc -l) maxload $MAXLOAD reps $K0-$K1 scenes: $SCENES"
 echo "night_ab: private host service $URL, scratch $SCR, out $OUT, load $(load)"
 
-# the operator's duck: read its state (a /status read), take it down only when it is up
-WAS_UP=${RESTORE_DUCK:-0}      # RESTORE_DUCK=1: bring the duck up at the end although it is down now (a first try took it down and timed out)
-if curl -fsS "$OPERATORS/status" | grep -q '"duck": {"state": "up"'; then WAS_UP=1; fi
 SVC=
-settled() {      # /status reads until the operator's service has no operation running on the duck (a `down` can outlast its 300 s)
-  for _ in $(seq 120); do curl -fsS "$OPERATORS/status" | grep -q '"duck": {[^}]*"op"' || return 0; sleep 5; done
-}
-restore() {
-  rc=$?
+stop_service() {
   if [ -n "$SVC" ]; then
     "$HOST" down duck --service "$URL" --timeout 120 || "$HOST" down duck --service "$URL" --force --timeout 120
     kill -TERM -- "-$SVC" 2>/dev/null; sleep 3; kill -KILL -- "-$SVC" 2>/dev/null
   fi
-  if [ "$WAS_UP" = 1 ]; then
-    echo "night_ab: the operator's duck was up: bringing it back ($(date +%T))"
-    settled
-    env -u OUTPOST_INSTALLATION "$HOST" up duck pollen --timeout 900; echo "night_ab: up duck pollen EXIT=$?"
-    settled      # an `up` can outlast its 900 s (the smoke's: its restart loop took a second try); the service goes on
-    echo "night_ab: the operator's duck: $(curl -fsS "$OPERATORS/status" | grep -o '"duck": {[^}]*}')"
-  fi
   [ -n "${KEEP_SCRATCH:-}" ] || rm -rf "$SCR"
-  echo "night_ab: ended $(date -Is) exit $rc"
 }
-trap restore EXIT
-if [ "$WAS_UP" = 1 ]; then
-  echo "night_ab: the operator's duck is up on pollen: taking it down ($(date +%T))"
-  env -u OUTPOST_INSTALLATION "$HOST" down duck --timeout 300 || echo "night_ab: down duck outlasted its timeout; reading /status"
-fi
-settled
-curl -fsS "$OPERATORS/status" | grep -q '"duck": {"state": "down"' || { echo "night_ab: the operator's duck is not down: nothing started" >&2; exit 2; }
+trap stop_service EXIT
 
 (cd "$REPO" && OBSERVATORY_DATA=$SCR/service-data OUTPOST_GATE_DATA=$SCR/gate-data exec setsid "$HOST" serve --bind "${URL#http://}" --installation "$SCR/installation.json") \
   > "$SCR/host.log" 2>&1 &

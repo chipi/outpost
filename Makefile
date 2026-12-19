@@ -530,6 +530,8 @@ test-makefile: ## The Makefile's own plans: `make robots` falls back to build-ro
 	  || { cat $(TEST_TMP)/test_makefile_robots.log; echo "test-makefile FAIL"; exit 1; }
 	@$(PYTHON) scripts/test_nightly.py >$(TEST_TMP)/test_nightly.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_nightly.log; echo "test-makefile FAIL: the nightly run's self-test"; exit 1; }
+	@$(PYTHON) scripts/test_night_ab.py >$(TEST_TMP)/test_night_ab.log 2>&1 \
+	  || { cat $(TEST_TMP)/test_night_ab.log; echo "test-makefile FAIL: the night A/B script's order around the simulator lock"; exit 1; }
 	@$(PYTHON) scripts/test_folders.py >$(TEST_TMP)/test_folders.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_folders.log; echo "test-makefile FAIL: folders.py's self-test (the lab's folders from the installation, ADR-0043)"; exit 1; }
 	@echo "test-makefile PASS"
