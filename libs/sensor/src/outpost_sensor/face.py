@@ -3,7 +3,8 @@ latest DetectionSet the reader received, so the navigator reads a real camera's 
 
 Every number the mapping needs is a ROBOT VALUE and comes from the robot's profile (AGENTS.md rule 1) through whoever launches the reader: the field of
 view, the range, the period, where the camera sits on the robot, and which model class is which navigator kind. This module holds none of them, and
-`FaceConfig` has no default for any. No profile has them yet (CONTRACT.md, "The navigator's face").
+`FaceConfig` has no default for any. The config file is generated from the profile by the launcher, never written by hand; a hand-written one that
+sets a robot value is a bug. No profile has them yet (CONTRACT.md, "The navigator's face").
 
 The model is named by its checksum in each detection's `source` (rule 7). Newline JSON-RPC 2.0, the framing of the runner's CameraServer, written here
 because this package imports nothing of the repository's."""

@@ -273,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_BYTES / 1_000_000_000, help="a recording is refused, or stops cleanly, when the recordings disk has less than this many GB (10^9 bytes) free (default %(default)g)")
     serve.add_argument("--address-file", type=Path, help="written atomically as JSON once the three servers listen, the device is open and the --start streams run (contract, name, pid, the three addresses, the device's identity), for a host service that started this reader on port 0; removed on a clean stop. Its folder must exist (exit 2 if not)")
     serve.add_argument("--camera-socket", type=Path, help="serve the navigator's camera face (seam 7) on this Unix socket, removed on exit; goes with --camera-config. Its folder must exist (exit 2 if not)")
-    serve.add_argument("--camera-config", type=Path, help="the face's values as JSON (hfov_deg, vfov_deg, range_m, period_s, mount, kinds), every key required; they are the robot's profile's, which the caller reads (CONTRACT.md, \"The navigator's face\"). A bad file is exit 2")
+    serve.add_argument("--camera-config", type=Path, help="the face's values as JSON (hfov_deg, vfov_deg, range_m, period_s, mount, kinds), every key required; generated from the robot's profile by the launcher, never written by hand (CONTRACT.md, \"The navigator's face\"). A bad file is exit 2")
     serve.set_defaults(run=cmd_serve)
 
     view = sub.add_parser("view", help="the standalone viewer page on loopback: it reads a reader's browser face, and its control seam when given; it records nothing")

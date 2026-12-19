@@ -781,7 +781,12 @@ Unix socket, removed on exit.
   read: `hfov_deg`, `vfov_deg` (degrees, above 0 and below 180), `range_m`, `period_s` (above 0),
   `mount {x_m, y_m, z_m, yaw_deg}` (the camera on the robot, yaw positive to the left) and `kinds
   {<model class>: <navigator kind>}`. **These are robot values: they belong to the robot's profile
-  (AGENTS.md rule 1) and reach this reader through whoever launches it. This reader holds none.**
+  (AGENTS.md rule 1) and reach this reader through whoever launches it. This reader holds none.
+  The file is generated from the robot's profile (`runfile.profile.load_profile(path, variant)`) by
+  the launcher, never written by hand: a hand-written file that sets one is a bug.** The only
+  hand-written one is the tests' fixture, whose numbers are test values, not a robot's. Whether
+  `kinds` joins the profile too (a `camera.kinds` key) is the operator's decision, put to them with
+  the launcher.
 
 **Not built.**
 
