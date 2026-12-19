@@ -11,6 +11,12 @@ MVP 2." The order is **A to F, then the learning arc, then LEGO v1**; MVP 1's le
 their dependencies allow (section 5). [MACRO-PLAN](MACRO-PLAN.md) holds phases A to F and points
 here for what comes after phase F.
 
+**Update, 2026-12-19:** the operator answered a decision survey. The rows it decided say "decided
+2026-12-19" and what it decided; sections 1, 3 and 4 and their left and blocked counts are recounted
+(a row's count is by what it waits on: the operator, another repository or the real duck is
+"blocked"; an earlier row, "by order"; nothing, "ready"). Section 2's rows (the A to F decisions) are
+not recounted here.
+
 Sizes: S under a day, M a few days, L a week or more (guesses). "Blocked": waiting on the operator,
 another repository or the real duck, not on the agent.
 
@@ -31,22 +37,25 @@ the NXT with the operator, and the cut-over's smoke passes on the engine the ope
 | README front page, provisional guides with screenshots | `e6efed51`, `961f2386`, `efb703f0` |
 | The name decided (outpost) and applied to code, commands, folders | ADR-0041; B2 `921c4c43` |
 
-**Left (5; blocked 4).**
+**Left (5; blocked 4, ready 1).** The name and the cut-over are decided; each still waits on the
+operator's own step.
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
 | `docs/architecture.md` rewritten and dated; docs hygiene (links, decision inventory, ADR-0027's kinds, RFC numbers); a true HANDOVER.md | docs | M | none |
-| The repo's and the site's name (code says outpost, the repo says robotics-lab) | operator | S | decision |
+| The repo's and the site's name (code says outpost, the repo says robotics-lab): **decided 2026-12-19: rename the repo and the site to outpost**; the rename is planned in another step | operator (GitHub rename), then the agent | S | the operator's rename |
 | D1: the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop | operator | M | at the brick |
 | D9, D10: a real and a simulated run; Bluetooth and the link-drop stop | operator | M | D1 |
-| The cut-over on the X3 ([STAGING-CUTOVER](STAGING-CUTOVER.md)) | operator | M | window; engine |
+| The cut-over on the X3 ([STAGING-CUTOVER](STAGING-CUTOVER.md)): **decided 2026-12-19: to the `staging` engine as the runbook says** (`deploy.py`'s docstring and PROD-ON-X3.md now say staging) | operator | M | the X3's maintenance window |
 
 **Stale claims.**
 
 - HANDOVER.md: pick-up point 2026-11-24; "X3 = staging"; "the real duck in one to two months" (now
   one to two weeks); `ROBOTICS_LAB_SIM_LOCK`; the worktree `mission-control`.
-- STAGING-CUTOVER.md names a `staging` engine; `scripts/deploy.py` takes `--context prod` and
-  PROD-ON-X3.md plans a prod engine. One is wrong; the operator knows which.
+- STAGING-CUTOVER.md names a `staging` engine; `scripts/deploy.py` took `--context prod` and
+  PROD-ON-X3.md planned a prod engine. **Settled 2026-12-19: staging**; `deploy.py`'s docstring,
+  PROD-ON-X3.md, DEPLOY.md, PARKED-FOR-OPERATOR.md and the layout guide's commands now say so. (The
+  code takes any context name; `--context prod` in `test_deploy.py` is a name, not the engine.)
 
 ## 2. A to F (first)
 
@@ -114,7 +123,7 @@ challenges 29 to 31 with counts "set after a baseline". B to D have a one-line p
 **Proposed:** closed for MVP 2 when A's criteria are met, step 5 gives an adopt or reject verdict,
 and G6 (the real-robot gate) is written; R7 itself needs the real duck.
 
-**Built (6).**
+**Built (7).**
 
 | Item | Evidence |
 | --- | --- |
@@ -123,18 +132,19 @@ and G6 (the real-robot gate) is written; R7 itself needs the real duck.
 | Milestone A: exact evaluator, baseline A (171 of 210, 3 contacts), ADR-0029, ADR-0030 | findings |
 | A1: robotd scales odometry by speed; 23 of 24 on challenges 29 to 31 | RFC-0035 sections 9, 13 |
 | A model is its checksum: `models` key, record, `model import` | `0b3af543`, `fdfd3d1a` |
+| Milestone A's sealed set (challenges 29 to 31, seeds 401 to 408) and criterion 1's 17 scenes, decided 2026-12-19 | `datasets/milestone-a-sealed.json`; LEARNING-ARC-PLAN "Milestone A: done when" |
 | A `real` profile naming a learned controller is refused | ADR-0028 decision 6 |
 
-**Left (12; blocked 8, the other 4 only by order).**
+**Left (12; blocked 6, by order 5, ready 1).**
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
-| The night A/B of `--nav-fix detour` on challenges 29 to 31 (288 runs, about 6 h) | a run, the lock | M | the operator starts it |
+| The night A/B of `--nav-fix detour` on challenges 29 to 31 (288 runs, about 6 h): **decided 2026-12-19: start it tonight** (the operator's go; the script's port is another session's) | a run, the lock | M | none: ready |
 | ch30-s305 drift and the memory's points 4 to 10 cm into a gap | a run, code | M | the A/B |
-| Milestone A's targets reviewed; a sealed set; criterion 1's scenes | operator | S | decision; the baseline |
+| Milestone A's targets' counts, set once from the night A/B's `off` side and fixed before any fix is read (**decided 2026-12-19**; the sealed set and criterion 1's 17 scenes are decided and written, see Built) | the agent, reading `ab_summary.py` | S | the night A/B |
 | A's fixes (A2, C', door memory, margins), then the final round (about 280 runs an arm) | code, runs | L | the targets |
 | A's criteria 5 to 7 read (paired sign test, rtf 0.95, alert placement) | runs | M | the final round |
-| RFC-0035 step 7 (odometry patch upstream); the Pollen message | operator | S | approval |
+| RFC-0035 step 7 (odometry patch upstream); the Pollen message: **decided 2026-12-19: wait, and send with the other Pollen items after the real duck has run, with real data** | operator | S | the real duck |
 | B: step 2d (walker's floor, then the training change); G1 smoke gate built | code in microduck-nav; the DGX | L | repo; the homelab session |
 | G3 to G6 designed and built | docs, code | L | the DGX; G6 needs the duck |
 | C: step 5 adoption gate (v2 and v1, three repeats), G2, G5 | runs | L | B |
@@ -159,10 +169,11 @@ and G6 (the real-robot gate) is written; R7 itself needs the real duck.
 with sim runs") and steps, but no definition of done. **Proposed** (the operator: "consolidate all
 the LEGO robots and make everything fully compatible"): every LEGO robot in the library has a
 registration with a MuJoCo entry verified by `make test-core-path VERIFY=1`, a goal run through
-Mission Control, the course and a dataset pass; one set of sensor kinds (RFC-0039 decided); the
+Mission Control, the course and a dataset pass; one set of sensor kinds (RFC-0039, accepted
+2026-12-19 after a trim); the
 real entries measured by the operator; LEGO-V1.md says what is built, in today's names.
 
-**Built (6).**
+**Built (7).**
 
 | Item | Evidence |
 | --- | --- |
@@ -172,18 +183,18 @@ real entries measured by the operator; LEGO-V1.md says what is built, in today's
 | Profiles: battery, geometry, stops held equal | `0daa7c81`, `1783430d`, `475a64da` |
 | Door-gap goal items and a pass on both | `0ede33df`; phase `d2` |
 | The real NXT and EV3 as `real` entries; the Track3r registered, its adapter refused for want of a speed | AGENTS.md known gaps |
+| Decided 2026-12-19 and written: RFC-0039 accepted after a trim; `footprint.overhead_clear_m` set equal to `height_m` in both profiles (748 course scenes hash the same before and after); the course for LEGO is 1 to 20 and 24 to 31; the Spike3r parked; the arm deferred; the "at the robot" checklist | LEGO-V1.md "Decisions of 2026-12-19"; RFC-0039; both `profile.json` |
 
-**Left (10; blocked 7).**
+**Left (7; blocked 3, by order 2, ready 2).** Three of the earlier ten left the list on 2026-12-19:
+the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challenges 21 to 23
+(decided, written).
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
 | The Track3r has only a `real` entry: a MuJoCo environment (its model exists) | code, a run | M | none |
-| The Spike3r has no registration | decision, then code | M | decision |
-| The NXT arm: not started (build, model, nxt-web joints, an arm profile) | code; parts | L | operator |
-| RFC-0039 sensor kits: Proposed, nothing built (8x8, OAK, lidar, IMU, iPhone as truth) | decision, code | L | acceptance; the Workshop track |
-| Four parked sensor questions (sound kind, colour part, ultrasonic range, IR 0.7 m) | operator | S | at the sensors |
+| RFC-0039 sensor kits: **Accepted 2026-12-19** after a trim (steps 3 and 4 and the Workshop's overlaps cut), nothing built (the lidar first, then the 8x8, IMU, iPhone as truth) | code | L | the Workshop track (`libs/sensorsim`) |
+| Four parked sensor questions, decided 2026-12-19: the sound kind waits until the sensor is in hand; the colour part, ultrasonic range and IR range are the operator's measurements at the robots (checklist in LEGO-V1.md and WORKSHOP-WAITING-ON-YOU.md) | operator | S | at the sensors |
 | RFC-0037 step 6, level 2: masses, motor model, brake, measured on the built robots | operator | L | weighing |
-| `footprint.overhead_clear_m`; challenges 21 to 23 not run | decision; a run | S | decision |
 | Real work: calibration, a goal per robot, the brick's deadman, EV3 gyro sign, D1, the Track3r's speed | operator | L | not before 2026-12-21 |
 | The LEGO half of F1 and F2 (one gate rules implementation, one scene model) | section 2 | L | after E |
 | LEGO-V1.md rewritten in today's names, with a "done" section | docs | S | none |
@@ -231,11 +242,11 @@ real entries measured by the operator; LEGO-V1.md says what is built, in today's
 | 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); being built. Open: the operator runs the migration on this machine, then the Mac mini | 2 |
 | 6 | Release step 6b and the other repos' work | 2, 3 |
 | 7 | The duck simulator down for about an hour (viewer step 4's before and after) | 2 |
-| 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B | 3 |
-| 9 | Send the odometry patch upstream; the Pollen message | 3 |
-| 10 | The repo's and the site's name; the cut-over's engine and window | 1 |
-| 11 | Accept RFC-0039; keep or retire the Spike3r; the NXT arm's build and parts | 4 |
-| 12 | The four parked sensor questions; `overhead_clear_m` | 4 |
+| 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B. **Decided 2026-12-19:** targets reviewed once from the night A/B's `off` side; the sealed set is challenges 29 to 31 at seeds 401 to 408; criterion 1 runs on the 17 v2 scenes above the floor (46 of 51); the A/B starts tonight | 3 |
+| 9 | Send the odometry patch upstream; the Pollen message. **Decided 2026-12-19:** wait, and send with the other Pollen items after the real duck has run | 3 |
+| 10 | The repo's and the site's name; the cut-over's engine and window. **Decided 2026-12-19:** rename the repo and the site to outpost; cut over to `staging` (the window is still the operator's) | 1 |
+| 11 | Accept RFC-0039; keep or retire the Spike3r; the NXT arm's build and parts. **Decided 2026-12-19:** RFC-0039 accepted after a trim; the Spike3r parked, outside LEGO v1; the arm deferred until the two robots are calibrated | 4 |
+| 12 | The four parked sensor questions; `overhead_clear_m`. **Decided 2026-12-19:** sound waits for the sensor; colour part, ultrasonic range and IR range are measured at the robots; `overhead_clear_m` equals `height_m`, assumed; challenges 21 to 23 are out of the LEGO course until the lidar map | 4 |
 | 13 | The days at the robots (from 2026-12-21); the duck's checklist and safety review | 1 to 4 |
 
 ## Not covered
