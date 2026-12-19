@@ -142,10 +142,12 @@ for robot, variants in SETS.items():
         check(f"{tag} pinned: the localisation names no map service (the navigator binds no map socket for it)", loc.source is None, loc.source)
         check(f"{tag} pinned: the localisation has no landmark numbers, closure tolerance or association numbers (no camera: no objects)",
               (loc.landmarks, loc.closure_agree_m, loc.assoc_m, loc.unique_m) == (None, None, None, None))
-        check(f"{tag} pinned: it turns on the spot at its profile's yaw_max_rad_s from the first moment, has no objects' step limit, looks along nothing, "
-              f"surveys no turns and has no head footprint keys",
+        # overhead_clear_m is the profile's (the robot's own height, assumed: the operator, 2026-12-19); the objects stay refused because no step limit or standoff is named
+        check(f"{tag} pinned: it turns on the spot at its profile's yaw_max_rad_s from the first moment, has no objects' step limit or standoff, looks along nothing, "
+              f"surveys no turns and its overhead clear is the profile's",
               [lw.stand_turn_rate(t) for t in (0.0, 5.0)] == [STAND_TURN[(robot, variant)]] * 2 and lw.step_over_m is None
-              and (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m) == (0.0, 0.0, 0, 0.0, None, None),
+              and (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m) == (0.0, 0.0, 0, 0.0, prof.footprint.overhead_clear_m, None)
+              and prof.footprint.overhead_clear_m == prof.footprint.height_m,
               ([lw.stand_turn_rate(t) for t in (0.0, 5.0)], lw.step_over_m))
         check(f"{tag} pinned: the ultrasonic reports no drop (NO_DROPS) and its obstacle memory reaches its own 0.8 m", rs.drops is NO_DROPS and rs.layer_m == 0.8,
               (rs.drops, rs.layer_m))
