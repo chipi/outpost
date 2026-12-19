@@ -5,13 +5,58 @@ MuJoCo, integrate, define profiles in control tower, and we try to do some sim r
 ground so that later I can be more engaged on physically playing with these robots and using our
 tooling while we are building MVP v2." Design: [RFC-0037](../rfc/RFC-0037-lego-in-mujoco.md).
 
+## Decisions of 2026-12-19 (the operator)
+
+What LEGO v1 is, and is not, after the survey of 2026-12-19. The steps below are the history of the
+first pass (2026-12-08) and use names since replaced; [BEFORE-MVP2](BEFORE-MVP2.md) section 4 says
+what is built today.
+
+- **Done list: the two mobile robots, the NXT Shooterbot and the EV3 base** (and the Track3r's
+  MuJoCo environment, still to build). **Outside the done list: the NXT arm** (deferred, below),
+  **the Spike3r** (a parked model, below) and **the sensor kits** (RFC-0039, accepted, built after).
+- **The Spike3r stays as a parked model, outside LEGO v1's done list.** `robots/ev3-spike3r/` holds
+  the model (LDraw, URDF, kinematics) and a profile; it has no registration, no gate, no MuJoCo
+  model and no navigator for legs, and none is planned in LEGO v1. A line in
+  its README (`robots/ev3-spike3r/README.md`) says so.
+- **The NXT arm is deferred** until the two mobile robots are calibrated at the robots (the days
+  from 2026-12-21). It is not started and not in the done list; the build check and the parts list
+  ([NXT-PARTS](NXT-PARTS.md)) wait with it.
+- **The `sound` sensor kind waits** until the sensor is in hand: its output is measured first, then
+  the kind is defined (no `sound` kind in the catalogue until then).
+- **The LEGO course is challenges 1 to 20 and 24 to 31.** Challenges 21 to 23 (ten goals in a row;
+  exploring one room and two) wait for the lidar map of
+  [RFC-0039](../rfc/RFC-0039-lego-sensor-kits.md). Today the course also refuses 29 to 31 for the
+  LEGO robots, because their profiles name no `error_budget.terms.min_passage_width_m`
+  (`dataset.LEGO_CANNOT`): that is a gap to close with the calibration, not a decision to leave
+  them out.
+- **[RFC-0039](../rfc/RFC-0039-lego-sensor-kits.md) is accepted (2026-12-19) after a trim**: its steps
+  3 and 4 and every overlap with the Workshop ([RFC-0042](../rfc/RFC-0042-the-workshop.md),
+  [RFC-0043](../rfc/RFC-0043-sensor-profiles-and-units.md)) are cut; the lidar-first order stands.
+- **`footprint.overhead_clear_m` is set equal to `footprint.height_m`** in the NXT's and the EV3
+  base's profiles (0.12 m and 0.115 m), provenance `assumed`. It changes nothing: the course and the
+  evaluator already used the height for a profile that named none. The scene files the course builds
+  for both robots (challenges 1 to 31, seeds 1 to 10, and 301 to 308 from 24) hash the same before
+  and after (748 scenes, `f85d836eafd391d4`; 29 to 31 raise the same refusal on both sides).
+
+### At the robot: what to measure, and where it goes
+
+These are the operator's measurements (AGENTS.md rule 6: no agent moves a real robot or writes a
+real profile value). Nothing below is measured; no profile value was changed for any of them. A
+profile change needs its before and after (rule 5).
+
+| # | At the robot | What to measure | Where the value goes |
+| --- | --- | --- | --- |
+| 1 | The NXT colour sensor | Read the part number printed on the sensor and on the set's box: the notes say 9694, LEGO's archived NXT 2.0 parts list says "10286 Color Sensor" | `sensors/nxt-col/sensor.json` (it cites 10286), [NXT-PARTS](NXT-PARTS.md) row "Second colour sensor" (9694, "checked"), and the line in [the Workshop's waiting list](WORKSHOP-WAITING-ON-YOU.md) |
+| 2 | The NXT ultrasonic | Face a wall at known distances (a tape, as the bench does): where the reading stops giving an echo, and its error at each distance; not the register's 255 cm | `robots/nxt-shooterbot/profile.json` `sensors.ultrasonic.range_m` (2.55 today, the register's ceiling), provenance `measured`; the sensor page's range and the RFC-0043 "0 to 255 cm, plus or minus 3 cm" line; [ROBOT-DEFAULTS](ROBOT-DEFAULTS.md) N18 |
+| 3 | The EV3 infrared sensor | Read the 0 to 100 percent value of `IR-PROX` against known distances: what distance 100 percent is | `robots/ev3-track3r/profile.json` `sensors.infrared.range_m` (0.7 today), provenance `measured`, and `apps/ev3-gate/ev3_gate.py:495` (the gate's own "about 70 cm" factor, a constant the profile cannot reach); [ROBOT-DEFAULTS](ROBOT-DEFAULTS.md) T5 |
+
 ## The three robots
 
 | Robot | Built from | Runs behind | State |
 | --- | --- | --- | --- |
 | NXT Shooterbot (tracked) | NXT 2.0 set, owned and modelled | nxt-web | in MuJoCo (1997f0e), in Mission Control, a run recorded |
 | EV3 two-wheel base | Rebrickable MOC-155950 (jbeisser) on 31313; ultrasonic forward, gyro on the back instead of the line follower (operator, 2026-12-08) | the EV3 gate | in MuJoCo, behind the EV3 gate, in Mission Control, a run recorded |
-| NXT arm | a 3-motor arm (turntable, lift, claw); candidate: [nxtprograms.com Robot Arm](https://nxtprograms.com/robot_arm/index.html), parts against 9797 + 9648 not checked | nxt-web, the second NXT brick | not started |
+| NXT arm | a 3-motor arm (turntable, lift, claw); candidate: [nxtprograms.com Robot Arm](https://nxtprograms.com/robot_arm/index.html), parts against 9797 + 9648 not checked | nxt-web, the second NXT brick | not started; deferred (2026-12-19), outside the done list |
 
 All physical numbers are assumptions until the operator weighs and measures the built robots
 (RFC-0037 step 6): assumptions first, then fine-tuning in parallel with MVP v2.

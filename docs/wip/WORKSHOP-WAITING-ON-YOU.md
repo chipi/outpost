@@ -165,12 +165,26 @@ no pull request (the operator, 2026-12-16).
    panel (capabilities and settings from the declaration) in place of OAK-flavoured settings.
 5. **The review's open decisions:** C1, C3 and C6 to C8 are decided (2026-12-17); C2 stays open
    until integration (step 5b) in [the findings](WORKSHOP-REVIEW-FINDINGS.md).
-6. **Four LEGO sensor questions, parked by you (2026-12-18)** until you can look at the sensors:
-   (a) a `sound` kind, so the NXT sound sensor gets a page (LEGO's archived 9845 page says it
-   measures dB and dBA); (b) the NXT colour sensor's part number: 9694 in the notes, "10286 Color
-   Sensor" on LEGO's archived NXT 2.0 list; (c) the NXT ultrasonic's "0 to 255 cm, ±3 cm" that
-   RFC-0043 cites, not found on any LEGO page read; (d) the robot profiles' EV3 infrared `range_m`
-   0.7, which no LEGO source gives (the robotics lab's; a profile change needs its before and after).
+6. **Four LEGO sensor questions, parked by you (2026-12-18), answered 2026-12-19:** (a) a `sound`
+   kind for the NXT sound sensor (LEGO's archived 9845 page says dB and dBA): **waits until the
+   sensor is in hand**, then its output is measured and the kind defined; (b) the NXT colour
+   sensor's part number, (c) the NXT ultrasonic's range, (d) the EV3 infrared `range_m` 0.7:
+   **measure at the robots**, the checklist below (also in [LEGO-V1](LEGO-V1.md)). No profile value
+   changed for them.
+
+   **At the robot (yours, AGENTS.md rule 6; nothing measured yet):**
+
+   - [ ] **Colour sensor part number.** Read the number printed on the sensor and the set's box
+     (notes: 9694; LEGO's archived list: "10286 Color Sensor"). The value goes to
+     `sensors/nxt-col/sensor.json` (it cites 10286) and [NXT-PARTS](NXT-PARTS.md) (9694).
+   - [ ] **NXT ultrasonic range.** Face a wall at known distances; write down where the reading
+     stops giving an echo, and its error at each distance. The value goes to
+     `robots/nxt-shooterbot/profile.json` `sensors.ultrasonic.range_m` (2.55 today, the register's
+     ceiling), provenance `measured`, and to the sensor page.
+   - [ ] **EV3 infrared range.** Read `IR-PROX` (0 to 100 percent) against known distances; what
+     distance is 100 percent. The value goes to `robots/ev3-track3r/profile.json`
+     `sensors.infrared.range_m` (0.7 today), provenance `measured`, and the gate's factor in
+     `apps/ev3-gate/ev3_gate.py` (line 495).
 7. **Your private catalog repository:** created 2026-12-18 at your go, private,
    `chipi/outpost-catalog-private`, cloned on the X3 to the default folder
    (`~/Documents/Outpost/catalog`), with the Workshop's README and an empty `sensors/`; on the Mac

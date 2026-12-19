@@ -640,16 +640,16 @@ status: Accepted
 ## RFC-0039
 
 [The RFC](../rfc/RFC-0039-lego-sensor-kits.md) · [its rows in full](inventory/RFC-0039.md)
-status: Proposed
+status: Accepted
 
 | Row | Decision | Architecture ADR | Other ADRs | Built | Changed |
 | --- | --- | --- | --- | --- | --- |
 | 1 | A robot is a body plus a mount kit, a small file per sensor set placing sensors on the body | - | - | No | - |
 | 2 | Each sensor has its MuJoCo form and its navigator plugin: the 8x8 with `tof8x8@1` and mapd, the cameras as a virtual 8x8 or a scan, the RPLIDAR C1 as a 2D scan with SLAM Toolbox | - | - | No | - |
-| 3 | One camera adapter, one settings file per camera; a simulated camera produces exactly the messages its real driver does | - | [ADR-0020](ADR-0020-robots-behind-our-own-interfaces.md) | No | - |
+| 3 | One camera adapter, one settings file per camera; a simulated camera produces exactly the messages its real driver does | - | [ADR-0020](ADR-0020-robots-behind-our-own-interfaces.md) | No | yes |
 | 4 | The IMU is a BNO085 in UART-RVC mode on the Pi; the quaternion is computed from heading, pitch and roll | - | - | No | - |
 | 5 | The iPhone 15 Pro is truth for real runs (ARKit pose) and a scanner for the apartment as a MuJoCo scene | - | - | No | - |
-| 6 | A characterisation session records both cameras beside the lidar before any noise model is fitted | - | - | No | - |
+| 6 | A characterisation session records both cameras beside the lidar before any noise model is fitted | - | - | No | yes |
 | 7 | A LEGO sensor deck carries the Pi, bank and sensors, modelled in MuJoCo before it is built | - | - | No | - |
 | 8 | The first map source on the LEGO and Pi robots is the RPLIDAR C1 with SLAM Toolbox, the 8x8 with mapd second (the operator, 2026-12-08) | - | - | No | - |
 | 9 | The RFC is built after RFC-0038 step 10 (the operator, 2026-12-08) | - | - | n/a | - |

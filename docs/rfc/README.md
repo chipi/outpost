@@ -123,7 +123,8 @@ the work was in use.
   a library of locations; D12 and D13: a location is a site, the navigator writes a LEGO goal run;
   RFC-0025 step 3)
 - [RFC-0039 — Sensor kits for the LEGO robots: one body, many sensor sets, the same in sim and on
-  the floor](RFC-0039-lego-sensor-kits.md) (Proposed, 2026-12-08; built after RFC-0038
+  the floor](RFC-0039-lego-sensor-kits.md) (Accepted, 2026-12-19, after a trim: the camera
+  adapter and the characterisation are the Workshop's, RFC-0042 and RFC-0043; built after RFC-0038
   step 10; the lidar with SLAM Toolbox is the first map source, the 8x8 with mapd second)
 - [RFC-0040 — Locations and prior maps: a site that holds its maps, and a navigator that plans on
   one before it has been there](RFC-0040-locations-and-prior-maps.md) (Accepted, 2026-12-08: the

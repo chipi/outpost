@@ -15,10 +15,11 @@
     "shape": "circle",
     "radius_m": 0.10,
     "height_m": 0.12,
+    "overhead_clear_m": 0.12,
     "lethal_m": 0.14,
     "inflate_m": 0.30,
-    "provenance": {"radius_m": "assumed", "height_m": "assumed", "lethal_m": "assumed", "inflate_m": "assumed"},
-    "measured": "not measured: the footprint the run format draws for the NXT (libs/runfile adapters/nxt.py FOOTPRINT), nominal. lethal_m and inflate_m are assumed, not measured: the duck's margins over its radius (robots/duck/profile.json footprint: lethal_m is radius_m + 0.037, inflate_m is lethal_m + 0.16) on this radius 0.10, rounded to the cm: 0.137 is 0.14, 0.297 is 0.30",
+    "provenance": {"radius_m": "assumed", "height_m": "assumed", "overhead_clear_m": "assumed", "lethal_m": "assumed", "inflate_m": "assumed"},
+    "measured": "not measured: the footprint the run format draws for the NXT (libs/runfile adapters/nxt.py FOOTPRINT), nominal. lethal_m and inflate_m are assumed, not measured: the duck's margins over its radius (robots/duck/profile.json footprint: lethal_m is radius_m + 0.037, inflate_m is lethal_m + 0.16) on this radius 0.10, rounded to the cm: 0.137 is 0.14, 0.297 is 0.30. overhead_clear_m is assumed equal to height_m (the operator, 2026-12-19): an obstacle whose underside is above the robot's own height passes over it, the rule challenges.overhead_m() and the evaluator applied before when a profile named none, so no scene or verdict moves",
     "why": "a nominal footprint, and the two rings the planner plans with for any robot (navcore.universal, RFC-0038 D14): the lethal ring a path may not enter and the inflated one it pays to enter; the rule is navcore's, nothing LEGO-specific is known of the margins"
   },
   "locomotion": {

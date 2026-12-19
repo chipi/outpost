@@ -1,12 +1,14 @@
 # RFC-0039: Sensor kits for the LEGO robots: one body, many sensor sets, the same in sim and on the floor
 
-**Status:** Proposed, 2026-12-08. Written now so the decisions of the day are kept; the operator
-decided it is built after [RFC-0038](RFC-0038-navigator-for-any-robot.md) step 10 (the NXT to a
-goal in MuJoCo with its ultrasonic). Nothing is built. **Decided 2026-12-08 (the operator, the
-recommended option):** the first map source on the LEGO and Pi robots is the RPLIDAR C1 with SLAM
-Toolbox, the Burger's path in MVP 2, built once for both; the 8x8 with mapd comes second (section 3,
-the note after the steps). The RFC itself stays Proposed until the operator accepts it.
-**Date:** 2026-12-08
+**Status:** Accepted by the operator, 2026-12-19, after the trim in the revision note below
+(proposed 2026-12-08). The operator decided it is built after
+[RFC-0038](RFC-0038-navigator-for-any-robot.md) step 10 (the NXT to a goal in MuJoCo with its
+ultrasonic; built). The mount kits, the 8x8, the lidar, the iPhone, the deck and the hybrids on the
+floor (steps 1, 2 and 5 to 8) are not built. **Decided 2026-12-08 (the operator, the recommended
+option):** the first map source on the LEGO and Pi robots is the RPLIDAR C1 with SLAM Toolbox, the
+Burger's path in MVP 2, built once for both; the 8x8 with mapd comes second (section 3, the note
+after the steps).
+**Date:** 2026-12-08, accepted 2026-12-19
 **Builds on:** [RFC-0037](RFC-0037-lego-in-mujoco.md) (the LEGO robots in MuJoCo),
 [RFC-0038](RFC-0038-navigator-for-any-robot.md) (the range interface, D2 and D5: the 8x8 and mapd
 for the LEGO robots belong to the Pi module), [the Pi module plan](../wip/PI-MODULE-PLAN.md),
@@ -18,6 +20,27 @@ the characterisation (steps 3 and 4, sections 2.3 and 2.6) are now the Workshop'
 (live baseline, fitted); a camera's settings file (2.3) is the sensor page's `sim.<simulator>`
 block. Steps 2 and 5 build their MuJoCo sensors (the 8x8 grid, the lidar fan) in `libs/sensorsim`.
 The rest of this RFC stands.
+
+**Revision note, 2026-12-19 (the trim before acceptance; the operator chose "accept after a trim"):**
+what the Workshop already owns is cut and pointed to, so the two documents do not say one thing
+twice. Cut:
+
+- **Steps 3 and 4** (the characterisation session; the camera adapter with its two settings files).
+  They are the Workshop's: stages 4 (live baseline) and 5 (fitted) of RFC-0042 section 3.4, and its
+  adapters, section 3.6. The step numbers stay, so references hold.
+- **Section 2.3** (the camera adapter, its settings file per camera and the OAK-D Lite and D435f
+  noise descriptions): the messages a simulated sensor publishes are RFC-0042 section 3.6's, and the
+  noise and dropouts are the sensor page's `sim.<simulator>` block (RFC-0043 section 3). Kept: the
+  cameras' place in the sensor table and the virtual 8x8.
+- **Section 2.6** (the characterisation session): RFC-0042's stages 4 and 5 and its live compare.
+- **Section 2.1's "and the sensor's settings"**: a sensor's settings are the sensor page's; the kit
+  places sensors.
+- **Two open questions:** which messages the adapters publish (RFC-0042 section 3.6 fixes them: ROS
+  `sensor_msgs` shapes per kind) and whether CI can render (the Workshop's `lab-bench` host check
+  probes the renderer).
+
+Kept: the decided lidar-first order (section 3, the note after the steps), the IMU, the iPhone, the
+deck and the Jetson question.
 
 ## 1. Why
 
@@ -37,7 +60,8 @@ the duck's 8x8 alone. This RFC is the second and third sensor shapes on that int
 
 The body is what `robots/ldraw/from_ldraw.py` writes today (`robots/<robot>/robot.xml`). A mount
 kit is a small file per sensor set that places sensors on the body: a site and its pose for each
-sensor (an 8x8 here, a depth camera there, a lidar on top), and the sensor's settings. A body with
+sensor (an 8x8 here, a depth camera there, a lidar on top); a sensor's own settings are its page's
+([RFC-0043](RFC-0043-sensor-profiles-and-units.md)). A body with
 a kit is a robot file and a profile variant in Mission Control ("NXT + 8x8", "EV3 + OAK-D"). The
 same challenge on each combination says what each sensor buys.
 
@@ -47,25 +71,16 @@ same challenge on each combination says what each sensor buys.
 | --- | --- | --- | --- |
 | Ultrasonic (built) | one rangefinder fan | `range1d@1` (RFC-0038 step 9) | dead reckoning and remembered points |
 | VL53L8CX 8x8 (bought) | 64 rangefinders in the sensor's grid at its pose | `tof8x8@1`, the duck's, unchanged | mapd, the duck's path |
-| OAK-D Lite, D435f | MuJoCo's depth and colour rendering from a camera at the mount, then a noise model | a virtual 8x8 (the depth image reduced to the 8x8 grid: `tof8x8@1` and mapd reused), or a scan from the image | mapd, or SLAM Toolbox |
+| OAK-D Lite, D435f | MuJoCo's depth and colour rendering from a camera at the mount (the noise is the Workshop's: [RFC-0042](RFC-0042-the-workshop.md) section 3.6) | a virtual 8x8 (the depth image reduced to the 8x8 grid: `tof8x8@1` and mapd reused), or a scan from the image | mapd, or SLAM Toolbox |
 | RPLIDAR C1 | a fan of rangefinders over 360 degrees | the 2D scan plugin (the Burger's, RFC-0025) | SLAM Toolbox |
 
-### 2.3 The camera adapter: one adapter, one settings file per camera
+### 2.3 The camera adapter (cut 2026-12-19: the Workshop's)
 
-A simulated camera produces exactly the messages its real driver does (ROS 2 `Image` and
-`CameraInfo`, or our socket format), so the navigator cannot tell the two apart, the rule the
-LEGO gates already follow. Both cameras are stereo depth with colour, so it is one adapter with a
-file per camera: field of view, resolution, baseline, frame rate, and the noise:
-
-- **OAK-D Lite (passive stereo):** holes on surfaces without texture (the apartment's plain walls
-  and doors), error growing with the square of the distance.
-- **D435f (active stereo, an infrared projector):** fewer holes on plain walls, weaker in sunlight,
-  noise at edges.
-
-MuJoCo's depth is exact; the noise parameters are not guessed but fitted from a recording of both
-cameras in the apartment with the lidar running (section 2.6). MuJoCo's rendering needs OpenGL:
-headless rendering on the workstation is expected to work; whether CI can render is not checked.
-Rendering is slower than rangefinder rays, so camera runs are slower.
+A simulated camera, its messages, its noise and its settings per camera are
+[RFC-0042](RFC-0042-the-workshop.md) section 3.6 (writing a simulator adapter) and the sensor
+page's `sim.<simulator>` block ([RFC-0043](RFC-0043-sensor-profiles-and-units.md)). What stays here:
+MuJoCo's rendering needs OpenGL, and rendering is slower than rangefinder rays, so camera runs are
+slower.
 
 ### 2.4 The IMU
 
@@ -87,15 +102,16 @@ near the centre between the wheels.
   chassis, not the tracked NXT. Getting the data off the phone needs a streaming or recording app
   (Record3D streams colour and depth to Python over USB or Wi-Fi; its current features and price
   are not checked).
+- **Scope against the Workshop.** The iPhone as a bench's truth (`truth: iphone`) is RFC-0042's
+  (section 3.5); the two bullets here are its use on a robot's run and the apartment scene.
 - **The apartment as a MuJoCo scene.** A LiDAR scan of the rooms (a scanning app's OBJ or USDZ
   export) turned into a scene replaces the hand-made boxes, so sim runs happen in the real
   apartment. A first, free check: scan one room and look at the mesh's quality.
 
-### 2.6 The characterisation session
+### 2.6 The characterisation session (cut 2026-12-19: the Workshop's)
 
-Before the noise models: the OAK-D Lite and the D435f recorded side by side in the apartment with
-the RPLIDAR C1 (and the iPhone's pose) as the reference, over the cases that matter: plain walls,
-edges, glossy floor, dark corners, sunlight. The recording is kept and the models are fitted to it.
+Recording the cameras beside the lidar and fitting the noise are RFC-0042's stages 4 and 5
+(section 3.4) and its live compare (section 3.5).
 
 ### 2.7 The mechanical side: a deck on top, and the phone
 
@@ -140,8 +156,8 @@ camera's view. The phone is not carried by the tracked NXT (narrow, top-heavy).
 1. Mount kits: the file, its loader, one kit per robot with today's ultrasonic (no behaviour
    change).
 2. The 8x8 on the NXT in MuJoCo: the grid of rangefinders, `tof8x8@1` and an IMU site, mapd.
-3. The characterisation session (2.6), when both cameras are here.
-4. The camera adapter with the two settings files, fitted to step 3.
+3. Cut 2026-12-19: the Workshop's stages 4 and 5 (RFC-0042 section 3.4).
+4. Cut 2026-12-19: the Workshop's adapters (RFC-0042 section 3.6) and the sensor pages' `sim` blocks.
 5. The lidar in MuJoCo and the scan plugin.
 6. The iPhone: the truth recording on a real run, and an apartment scene from a scan.
 7. The deck in MuJoCo (2.7): the payload's masses at their poses; the brake, tipping and
@@ -164,11 +180,8 @@ recordings the operator mentioned (a separate idea).
 
 ## 5. Open questions
 
-- Which messages the sim adapters publish: ROS 2 topics only, or our sockets as well (decided with
-  the ROS 2 container on the Pi).
 - Whether the virtual 8x8 from a depth image is good enough for mapd, or the cameras need their
   own grid step.
-- Whether CI can render (2.3); if not, camera tests run on the workstation only.
 - The Pi's adapter plate (2.7): printed, cut, or improvised, depending on whether the operator has
   a 3D printer or access to one.
 - **The Jetson (added 2026-12-08):** the operator has a Jetson Orin Nano Super developer kit
