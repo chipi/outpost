@@ -36,7 +36,7 @@ INST=~/.config/outpost/installation.json
 2. **Record what runs and what the index holds.**
 
    ```sh
-   python3 scripts/deploy.py status --context prod --deploy-state $OLD/deploy
+   python3 scripts/deploy.py status --context staging --deploy-state $OLD/deploy
    python3 -c "import sqlite3; print(sqlite3.connect('$OLD/miniview/index.sqlite').execute('select count(*) from runs').fetchone())"
    ```
 
@@ -47,8 +47,8 @@ INST=~/.config/outpost/installation.json
    render service or a command that has the index open.
 
    ```sh
-   docker --context prod compose -p robotics-lab stop
-   docker --context prod ps --filter label=com.docker.compose.project=robotics-lab --format '{{.Names}}'
+   docker --context staging compose -p robotics-lab stop
+   docker --context staging ps --filter label=com.docker.compose.project=robotics-lab --format '{{.Names}}'
    ```
 
    Expect the second to print nothing. Then `ls $OLD/miniview` must show `index.sqlite-wal` not
@@ -111,7 +111,7 @@ INST=~/.config/outpost/installation.json
    the state and its smoke are the check:
 
    ```sh
-   make deploy COMMIT=$(git rev-parse HEAD) DEPLOY_ARGS="--context prod"
+   make deploy COMMIT=$(git rev-parse HEAD) DEPLOY_ARGS="--context staging"
    ```
 
    The line `DEPLOY PASS` ends it; its line `data ... index folder /work/robotics-lab/data/index ...

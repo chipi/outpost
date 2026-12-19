@@ -290,7 +290,7 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = main_out("record", "--commit", here, "--dry-run", "--deploy-state", str(dr))
     check("record --dry-run changes nothing either", code == 0 and not dr.exists() and "would record" in out, out)
 
-    # --- --context: every docker call runs against the named engine (the X3's prod engine), by the flag and not by the environment ----------
+    # --- --context: every docker call runs against the named engine (the X3's staging engine), by the flag and not by the environment ----------
     seen_ctx = []
     d.solo_running = lambda project, context=None: seen_ctx.append(context) or ["abc"]
     base_args = ["--dry-run", "--no-browser", "--project", "robotics-lab-dry", "--deploy-state", str(dr), "--installation", str(inst_file),

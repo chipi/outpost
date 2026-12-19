@@ -10,8 +10,8 @@ pulled (`git pull --ff-only`), never edited: the X3's rule is that deploys never
 It holds the duck's generated meshes (`robots/duck/meshes`, ignored by git) and its own
 Observatory venv (`make observatory-sync`) for the smoke. Until the X3's maintenance window, a
 deploy must not build new image layers on the X3 (the homelab's NEXT_STEPS): deploy a commit
-whose images exist, and check the build output says `CACHED`. A prod engine of its own is
-planned ([PROD-ON-X3.md](PROD-ON-X3.md)).
+whose images exist, and check the build output says `CACHED`. A staging engine of its own is
+planned ([PROD-ON-X3.md](PROD-ON-X3.md), [STAGING-CUTOVER.md](STAGING-CUTOVER.md)).
 
 ## The one-line commands
 

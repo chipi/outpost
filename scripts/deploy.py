@@ -21,7 +21,7 @@ from the installation file, at the same paths and under the same UID: the file i
 (description and meshes, read only) and the profile store (read write). It gets no data folder, no index: it reads runs only through the Observatory's
 API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added, a gate moved) needs `up` again: a container restart reads the new file against the old mounts. A robot already in the installation needs no `up` to be brought up or down.
 
-`--context NAME` (the X3's prod engine: `--context prod`) puts `--context NAME` on every docker call; a DOCKER_CONTEXT in the environment that differs from it is refused. `--robots-dir` may be a folder outside
+`--context NAME` (the X3's staging engine: `--context staging`) puts `--context NAME` on every docker call; a DOCKER_CONTEXT in the environment that differs from it is refused. `--robots-dir` may be a folder outside
 the checkout (the generated meshes are not in git).
 
 Standard library only. Needs Docker Compose 2.24 or newer (`!reset`) and git; the browser smoke alone also needs `uv` and the Observatory's environment (`make sync-observatory`): `--no-browser` needs neither."""
@@ -84,7 +84,7 @@ class DeployError(Exception):
 
 def docker_cli(context: str | None) -> list:
     """The docker command every call starts from: with a context, `--context NAME` on the command line (not the environment alone, which a caller can
-    lose), so the X3's prod engine is never confused with the shared one."""
+    lose), so the X3's staging engine is never confused with the shared one."""
     return ["docker", "--context", context] if context else ["docker"]
 
 
