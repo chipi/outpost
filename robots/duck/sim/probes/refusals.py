@@ -15,12 +15,13 @@ import math
 import sys
 from pathlib import Path
 
+from duck.profile import load
 from outpost_runner import robots
 from outpost_runner.challenges import build
 from outpost_runner.evaluator import Evaluator
 
 robots.select("duck")
-TIGHT_M = 0.15
+TIGHT_M = load("sim").locomotion.pivot.tight_m
 
 
 def closest(p, g):

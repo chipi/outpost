@@ -242,6 +242,30 @@ check("odometry, pivot and the depth sensor's mount keep their measured and why 
       and SIM.locomotion.pivot.measured.startswith("2026-11-16. A turn on the spot")
       and tof.mount.measured.startswith("2026-11-16. Range: the simulator's tof.py"))
 
+# RFC-0044 step 5, P10: the two probes read the profile's number, not a copy of it (a module-level literal under the profile key's name is the copy)
+import ast  # noqa: E402
+
+
+def literal_constants(path) -> dict:
+    """{name: value} of each module-level `NAME = number` in a file."""
+    out = {}
+    for n in ast.parse(Path(path).read_text()).body:
+        if isinstance(n, ast.Assign) and isinstance(n.value, (ast.Constant, ast.UnaryOp)):
+            try:
+                v = ast.literal_eval(n.value)
+            except ValueError:
+                continue
+            if isinstance(v, (int, float)):
+                out.update({t.id: v for t in n.targets if isinstance(t, ast.Name)})
+    return out
+
+
+PROBES = DUCK / "sim" / "probes"
+check("the glance probe's floor height and the refusals probe's tight pivot are read from the sim profile, not held as constants",
+      "FLOOR_Z_M" not in literal_constants(PROBES / "glance_floor.py") and "TIGHT_M" not in literal_constants(PROBES / "refusals.py"),
+      (literal_constants(PROBES / "glance_floor.py"), literal_constants(PROBES / "refusals.py")))
+check("... and the numbers they read are the ones they held (-0.116 and 0.15)", (SIM.looking.floor_z_m, SIM.locomotion.pivot.tight_m) == (-0.116, 0.15))
+
 # ---- the two environments --------------------------------------------------------------------------------------------------
 check("real: the pivot is not sent a creep, the depth sensor is mapd's 3 deg axial, the odometry is taken as it is",
       REAL.locomotion.pivot.vx_mps == 0.0 and REAL.sensors.tof8x8.mount.pitch_offset_deg == 3.0
