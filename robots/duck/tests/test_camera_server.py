@@ -17,6 +17,7 @@ import outpost_host
 from outpost_runner.camera import CameraServer
 from navcore.camera import CameraClient
 from outpost_runner.sim_camera import SimCamera
+from runfile.cameracontract import check_face
 from runfile.navcontract import CAMERA_CONTRACT
 from worldmodel.semantic_map import Detection
 
@@ -107,6 +108,10 @@ body2 = serve(FakeBody(OFFICE_WEST, port))
 check("after the body server came back (a reset), the next look connects again and sees",
       [d.kind for d in client.detect() if d.kind == "green_capsule"] == ["green_capsule"] and server.looks == before + 1
       and body2.connections == 1, (server.looks, body2.connections))
+check("the thread's face passes runfile.cameracontract.check_face", check_face(server.call) == [], check_face(server.call))
+real = server.call
+broken = check_face(lambda m, p: {k: v for k, v in real(m, p).items() if k != "period_s"} if m == "camera.info" else real(m, p))
+check("a stand-in whose camera.info lacks period_s is caught by check_face, naming the key", len(broken) == 1 and "period_s" in broken[0], broken)
 kill(body2)
 try:
     client.detect()

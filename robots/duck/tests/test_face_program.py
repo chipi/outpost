@@ -22,6 +22,7 @@ import outpost_host
 from navcore.camera import CameraClient
 from outpost_runner.camera import CameraServer
 from runfile import installation
+from runfile.cameracontract import check_face
 from runfile.scratch import scratch_root
 
 failures = []
@@ -158,6 +159,18 @@ try:
         s.sendall(b'{"jsonrpc": "2.0", "id": 1, "method": "camera.detect"}\n')
         raw = json.loads(s.makefile().readline())["result"]
     check("what goes over the face's socket is the detections and a wall clock: no pose, no truth", set(raw) == {"wall_ns", "detections"}, raw)
+
+    def socket_call(path):
+        def call(method, params):
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(3)
+                s.connect(str(path))
+                s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode())
+                return json.loads(s.makefile().readline())["result"]
+        return call
+
+    check("the program's face passes runfile.cameracontract.check_face", check_face(socket_call(face_sock)) == [], check_face(socket_call(face_sock)))
+    check("the referee's thread passes it too: one contract for both faces", check_face(socket_call(outpost_host.socket(thread_host, "camera"))) == [])
     body.pose = (2.5, -0.6, 0.0)
     check("the duck turned east (the truth moved): the face follows it, the capsule is out of view", not [d for d in a.detect() if d.kind == "green_capsule"])
     body.pose = OFFICE_WEST

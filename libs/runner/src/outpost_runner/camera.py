@@ -49,7 +49,7 @@ class CameraServer:
                 pose = self._truth()
                 found = self.camera.detect(pose)
                 self.looks += 1
-            return {"wall_ns": time.time_ns(), "detections": [asdict(d) for d in found]}
+            return {"wall_ns": time.time_ns(), "detections": [{k: v for k, v in asdict(d).items() if k != "evidence" or v is not None} for d in found]}
         raise jsonrpc.UnknownMethod(method)
 
     def _truth(self) -> tuple:
