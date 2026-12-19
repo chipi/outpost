@@ -20,7 +20,7 @@ from standin import nxt_beside_real_brick, stop_process
 
 ROBOT = "nxt-shooterbot"
 RUN_WITHIN_S = 120
-GOAL = (0.5, 0.0)
+GOAL = (0.5, 0.0)       # inside the fake brick's wall, 1 m away all round (standin.py fixes its range: the clock's 20 to 100 cm walled the robot in)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--keep", action="store_true")
@@ -44,7 +44,7 @@ def main() -> None:
             check("2. the referee answers, with no goal yet and no truth connection counted", (status or {}).get("goals") == 0 and (status or {}).get("truth_connections") == {"checks": 0, "max": None}, status)
 
             # RFC-0014's simulator-first rule (a real run needs a passing simulator run of the goal within 24 h) is Mission Control's own and untouched here: this goal opts out of it, as an operator's may
-            request = {"goal": {"kind": "point", "params": {"x": GOAL[0], "y": GOAL[1]}, "done_when": {"within_s": 20}, "sim_first": False}, "robots": [ROBOT],
+            request = {"goal": {"kind": "point", "params": {"x": GOAL[0], "y": GOAL[1]}, "done_when": {"within_s": 60}, "sim_first": False}, "robots": [ROBOT],
                        "start_pose": {"x": 0.0, "y": 0.0, "yaw": 0.0}}
             st, body = s.api("POST", "/goal-runs", request)
             run = (body or {}).get("run") or {}
@@ -52,9 +52,9 @@ def main() -> None:
             if st != 201 or "id" not in run:
                 raise Stop(f"the goal was not accepted: {body}")
             finished = s.finished(run["id"], RUN_WITHIN_S, 1.0)
-            check("3. the run is given to the referee and ends with the navigator's own end (Mission Control did not refuse it: the entry allows a real run), under the referee's key",
-                  bool(finished) and finished.get("state") in ENDED and bool(finished.get("run_key")), finished or s.run(run["id"]))
-            if not finished or not finished.get("run_key"):
+            check("3. the run is given to the referee and the goal is reached (on the stand-in brick, a wall 1 m away all round, the goal 0.5 m ahead), under the referee's key",
+                  bool(finished) and finished.get("state") == "reached" and bool(finished.get("run_key")), finished or s.run(run["id"]))
+            if not finished or finished.get("state") != "reached":
                 print("the run:", json.dumps({k: finished.get(k) for k in ("state", "reason", "run_key", "placement", "decisions")} if finished else s.run(run["id"]))[:1200], flush=True)
                 print("the referee's log:", s.log_tail("host", 600), "|", (s.entry_folder / "referee.log").read_text()[-900:] if (s.entry_folder / "referee.log").is_file() else "", flush=True)
             if not finished:

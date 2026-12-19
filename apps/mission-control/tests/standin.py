@@ -6,8 +6,10 @@ live here and nowhere else; `scripts/check_test_stacks.py` fails when any other 
 simulator, and a robot that is simulated for real (MuJoCo, Pollen's duck) is reached only through corepath.Stack. The runner's own gate and referee tests are
 `libs/runner/tests`; the host service's, `libs/simhost/tests`."""
 
+import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -68,12 +70,12 @@ def require_nxt_web(test: str) -> None:
         sys.exit(1)
 
 
-def nxt_web_fake(tmp: Path, port: int, gate_port: int, takeover_names: Path | None = None) -> subprocess.Popen:
+def nxt_web_fake(tmp: Path, port: int, gate_port: int, takeover_names: Path | None = None, fake_env: dict | None = None) -> subprocess.Popen:
     """nxt-web on a fake brick (`--fake`), its HTTP API on `port` and its gate socket on `gate_port`, its config and recordings in `tmp`: never a real brick."""
     argv = [str(GATE), "--robot", "nxt-shooterbot", "--fake", "--page", f"127.0.0.1:{port}", "--bind", f"127.0.0.1:{gate_port}", "--config", str(tmp / "config.json")]
     if takeover_names is not None:
         argv += ["--takeover-names", str(takeover_names)]
-    return subprocess.Popen(argv, env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview")), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    return subprocess.Popen(argv, env=dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"), **(fake_env or {})), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
 CONNECT = REPO / "libs" / "legoconnect" / ".venv" / "bin" / "outpost-connect"
@@ -84,7 +86,7 @@ def nxt_beside_real_brick(folder: Path, gate_port: int, page_port: int) -> dict:
     serves the robot and depth sockets the installation's `connections` name (`nxt-robot`, `nxt-depth`) to the navigator the host service's referee starts. Returns {gate, robot, depth, procs}:
     the addresses, and the processes to stop with `stop_process`."""
     folder.mkdir(parents=True, exist_ok=True)
-    gate = nxt_web_fake(folder, page_port, gate_port)
+    gate = nxt_web_fake(folder, page_port, gate_port, fake_env={"OUTPOST_FAKE_RANGE_CM": "100"})      # a fixed wall 1 m ahead, not the clock's 20 to 100 cm
     robot, depth = folder / "nxt.sock", folder / "nxt-tof.sock"
     connector = subprocess.Popen([str(CONNECT), "--robot", "nxt-shooterbot", "--gate", f"127.0.0.1:{gate_port}", "--bind", str(robot), "--depth-socket", str(depth),
                                   "--profile", str(REPO / "robots" / "nxt-shooterbot" / "profile.json")],
@@ -95,6 +97,25 @@ def nxt_beside_real_brick(folder: Path, gate_port: int, page_port: int) -> dict:
             stop_process(connector)
             stop_process(gate)
             raise RuntimeError(f"the stand-in NXT did not come up: {(folder / 'connect.log').read_text()[-400:]}")
+        time.sleep(0.1)
+    # the sockets answering is not the robot seen: `robot.state` has no `odom` until the connector has the brick's first state, and a navigator started before has no pose ("no pose on the map
+    # yet", 1 run in 10 before this wait); the host service's own connector waits for the same (outpost_host.mujoco._connector_ready)
+    seen = time.monotonic()
+    while True:
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(1.0)
+                s.connect(str(robot))
+                s.sendall(b'{"jsonrpc": "2.0", "id": 1, "method": "robot.state"}\n')
+                if "odom" in (json.loads(s.makefile().readline()).get("result") or {}):
+                    print(f"stand-in NXT: the connector's sockets answered, its robot.state had odom {time.monotonic() - seen:.2f} s after they existed", flush=True)
+                    break
+        except (OSError, ValueError):
+            pass
+        if time.monotonic() > end or connector.poll() is not None:
+            stop_process(connector)
+            stop_process(gate)
+            raise RuntimeError(f"the stand-in NXT's connector never had the brick's state: {(folder / 'connect.log').read_text()[-400:]}")
         time.sleep(0.1)
     return {"gate": f"127.0.0.1:{gate_port}", "robot": str(robot), "depth": str(depth), "procs": [connector, gate]}
 

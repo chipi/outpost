@@ -1,6 +1,7 @@
 """Robot backends: the real NXT over USB, a fake that needs no hardware, and a simulated one that drives in a world."""
 
 import math
+import os
 import random
 import re
 import threading
@@ -398,7 +399,10 @@ class FakeRobot(DeadmanMixin):
 
     @staticmethod
     def _fake_distance() -> int:
-        return int(60 + 40 * math.sin(time.monotonic() / 4))
+        fixed = os.environ.get("OUTPOST_FAKE_RANGE_CM")      # a test that needs the same reading every time (a wall at this range, whenever it runs)
+        if fixed:
+            return int(fixed)
+        return int(60 + 40 * math.sin(time.monotonic() / 4))     # 20 to 100 cm, by the clock: the phase a run starts in decides what it sees
 
     def list_files(self) -> list:
         return [{"name": n, "size": len(d)} for n, d in self._files.items()]
