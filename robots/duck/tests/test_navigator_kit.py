@@ -67,7 +67,7 @@ calls = []
 
 class Rec:
     """A recovery whose every number and call is its own and says it was asked."""
-    CREEP_M, CREEP_FLOOR_MM, ARC_CLEAR_MM, MAX_ATTEMPTS = 0.07, 500, 400, 1
+    CREEP_M, CREEP_FLOOR_MM, MAX_ATTEMPTS = 0.07, 500, 1
 
     @staticmethod
     def hazard(pose, drops, obstacles):
@@ -95,8 +95,8 @@ class Rec:
         return True
 
     @staticmethod
-    def choose(attempt, clear_mm, drop_in_front, haz, creep_ok=True, arc_ok=True):
-        calls.append(("choose", attempt))
+    def choose(attempt, clear_mm, drop_in_front, haz, creep_ok=True, arc_ok=True, *, arc_clear_mm):
+        calls.append(("choose", attempt, arc_clear_mm))
         return "stand"
 
     @staticmethod
@@ -113,19 +113,19 @@ Mine = other(recovery=Rec)
 fake = types.SimpleNamespace(
     kit=Mine.kit, localisation=types.SimpleNamespace(pose=lambda: (0.0, 0.0, 0.0)), hazards=lambda: [], blocked=[], pivot_obstacle_m=0.1,
     costs_here=lambda pose: (_ for _ in ()).throw(EmptyMap("none")), range=types.SimpleNamespace(nearest_mm=lambda: 900), fp=REAL.footprint,
-    survey=lambda: True, record=lambda **row: calls.append(row.get("event")), loco=REAL.locomotion)
+    survey=lambda: True, record=lambda **row: calls.append(row.get("event")), loco=REAL.locomotion, arc_clear_mm=400)
 Navigator.recover(fake, 2)
 check("recover asks the kit's recovery: the hazard, the drop ahead, the room a creep of ITS length leaves (EmptyMap: projected), the two room "
       "tests and then its choice for this attempt",
-      calls == ["hazard", "drop_ahead", ("projected_room", 0.07), "creep_gains_room", "arc_room_ok", ("choose", 2), "recovery"], calls)
+      calls == ["hazard", "drop_ahead", ("projected_room", 0.07), "creep_gains_room", "arc_room_ok", ("choose", 2, 400), "recovery"], calls)
 
 walked = types.SimpleNamespace(kit=Mine.kit, localisation=types.SimpleNamespace(pose=lambda: (0.0, 0.0, 0.0)), blocked=[], abort=None,
-                               range=types.SimpleNamespace(nearest_mm=lambda: 450), _fv=None, cliff_stop_m=0.6, move=lambda tw, **k: None)
+                               range=types.SimpleNamespace(nearest_mm=lambda: 450), _fv=None, cliff_stop_m=0.6, move=lambda tw, **k: None, arc_clear_mm=400)
 check("a creep needs the kit's CREEP_FLOOR_MM and what is left to go (500 + 70): a sensor at 450 mm stops it ('no room ahead'), though the "
       "duck's own 150 + 100 would let it go",
       Navigator._walk(walked, 0.0, 0.07, 0.1, 0.0) == "no room ahead")
 walked.range = types.SimpleNamespace(nearest_mm=lambda: 350)
-check("an arc needs the kit's ARC_CLEAR_MM (400): 350 mm stops it, though the duck's 300 would let it go",
+check("an arc needs the navigator's arc_clear_mm (the profile's, here 400): 350 mm stops it, though the duck's 300 would let it go",
       Navigator._walk(walked, 0.7, 0.0, 0.1, 1.0) == "no room ahead")
 walked.range = types.SimpleNamespace(nearest_mm=lambda: 450)
 check("... and 450 mm is room for it (the walk then ends by its time)",

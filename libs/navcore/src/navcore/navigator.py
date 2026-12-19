@@ -718,7 +718,7 @@ class Navigator:
             room_now, room_ahead = self.kit.recovery.projected_room(pose, self.blocked, self.kit.recovery.CREEP_M)
         nearest_mm = self.range.nearest_mm()
         kind = self.kit.recovery.choose(attempt, nearest_mm, front, haz, self.kit.recovery.creep_gains_room(room_now, room_ahead, self.pivot_obstacle_m),
-                               self.kit.recovery.arc_room_ok(room_now, self.fp.radius_m))
+                               self.kit.recovery.arc_room_ok(room_now, self.fp.radius_m), arc_clear_mm=self.arc_clear_mm)
         why = None
         if kind == "creep":
             why = self._walk(0.0, self.kit.recovery.CREEP_M, self.loco.slowest_mps, 0.0)
@@ -741,7 +741,7 @@ class Navigator:
     def _walk(self, turned_rad: float, dist_m: float, vx: float, vyaw: float, timeout_s: float = 3.0) -> str | None:
         """Walk at (vx, vyaw) until it has gone dist_m (a creep) or turned turned_rad (an arc), or something stops it: the depth
         sensor shows too little ahead (a creep: the footprint and the margin, recovery.CREEP_FLOOR_MM, and what is left to go; an
-        arc: recovery.ARC_CLEAR_MM), the same for an obstacle in the corridor, a drop in the frame within the cliff-stop
+        arc: the profile's locomotion.arc.clear_mm), the same for an obstacle in the corridor, a drop in the frame within the cliff-stop
         distance, the remembered obstacles nearer than at the start (by 1 cm), the abort, the time. Returns why it stopped early,
         None when it got where it was asked. Ends with a stop."""
         start = self.localisation.pose()
@@ -757,7 +757,7 @@ class Navigator:
             if (dist_m and gone >= dist_m) or (turned_rad and abs(wrap(pose[2] - start[2])) >= turned_rad):
                 why = None
                 break
-            need_mm = self.kit.recovery.CREEP_FLOOR_MM + max(0.0, dist_m - gone) * 1000 if dist_m else self.kit.recovery.ARC_CLEAR_MM
+            need_mm = self.kit.recovery.CREEP_FLOOR_MM + max(0.0, dist_m - gone) * 1000 if dist_m else self.arc_clear_mm
             near, fv = self.range.nearest_mm(), self._fv
             if near is None or near < need_mm:
                 why = "no room ahead"

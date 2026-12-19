@@ -315,7 +315,6 @@ class Recovery(Protocol):
 
     CREEP_M: float             # how far a creep goes
     CREEP_FLOOR_MM: float      # the range sensor's reading at the end of a creep
-    ARC_CLEAR_MM: float        # what the range sensor must show for an arc
     MAX_ATTEMPTS: int          # recoveries in a row before a refusal counts
     START_MARGIN_M: float      # a run that starts with a remembered drop this near leaves it first (the explorer's first leg)
 
@@ -324,7 +323,7 @@ class Recovery(Protocol):
     def drop_ahead(self, pose: tuple, drops: list) -> bool: ...
 
     def choose(self, attempt: int, clear_mm: float | None, drop_in_front: bool, haz: tuple | None, creep_ok: bool = True,
-               arc_ok: bool = True) -> str: ...
+               arc_ok: bool = True, *, arc_clear_mm: float) -> str: ...
 
     def arc_room_ok(self, room_now: float, footprint_m: float) -> bool: ...
 

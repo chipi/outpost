@@ -16,7 +16,6 @@ from navcore.recovery import creep_gains_room, pose_refusal, projected_room, tur
 CREEP_FLOOR_MM = 150      # the sensor's reading at the end of a creep: the footprint 83 mm + the following's error and the evaluator's margin 70 mm
 CREEP_M = 0.10            # a creep of 0.1-0.2 m; the advisor's derivation (2026-11-19): short, to where a pivot is allowed, not a nudge
 CREEP_CLEAR_MM = CREEP_FLOOR_MM + round(CREEP_M * 1000)    # what the sensor must show to begin one: 250 mm
-ARC_CLEAR_MM = 300        # an arc needs more: it reaches 0.2 m ahead plus the footprint (run.ARC_CLEAR_MM, the same number)
 ARC_MOVE_M = 0.06         # the most an arc moved the duck in the 10 recoveries of b12 and b13 (0.057 m): what it may spend of the room
 MAX_ATTEMPTS = 3         # recoveries in a row (no leg reached between) before a refusal counts
 HAZARD_DROP_M = 1.0       # a remembered drop this near is what an arc turns away from; else the nearest obstacle point ...
@@ -47,10 +46,10 @@ def arc_room_ok(room_now: float, footprint_m: float) -> bool:
 
 
 def choose(attempt: int, clear_mm: float | None, drop_in_front: bool, haz: tuple | None, creep_ok: bool = True,
-           arc_ok: bool = True) -> str:
+           arc_ok: bool = True, *, arc_clear_mm: float) -> str:
     """The motion of recovery attempt number `attempt`: "creep", "arc" or "stand" (navcore.recovery.choose), with CREEP_CLEAR_MM
-    and ARC_CLEAR_MM."""
-    return core.choose(attempt, clear_mm, drop_in_front, haz, creep_ok, arc_ok, creep_clear_mm=CREEP_CLEAR_MM, arc_clear_mm=ARC_CLEAR_MM)
+    and the arc clearance the navigator passes (the profile's locomotion.arc.clear_mm)."""
+    return core.choose(attempt, clear_mm, drop_in_front, haz, creep_ok, arc_ok, creep_clear_mm=CREEP_CLEAR_MM, arc_clear_mm=arc_clear_mm)
 
 
 def away_target(pose: tuple, drops: list, ok) -> tuple | None:

@@ -13,6 +13,9 @@ from pathlib import Path
 import legacy_rows
 
 from duck.nav import recovery
+from duck.profile import load
+
+ARC_CLEAR_MM = load("sim").locomotion.arc.clear_mm
 
 for run in map(Path, sys.argv[1:]):
     print(f"== {run.name}")
@@ -30,4 +33,4 @@ for run in map(Path, sys.argv[1:]):
         gains = recovery.creep_gains_room(now, ahead, 0.17)
         print(f"t {r['t']:6.1f} room {r.get('room_m')} nearest_mm {mm} nearest drop {r.get('nearest_drop_m')}: "
               f"drop in front {front}, hazard {haz[1] if haz else None}, points: room {now:.3f} -> {ahead:.3f} m ahead -> "
-              f"{recovery.choose(0, mm, front, haz, gains)}")
+              f"{recovery.choose(0, mm, front, haz, gains, arc_clear_mm=ARC_CLEAR_MM)}")

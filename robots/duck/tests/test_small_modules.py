@@ -5,6 +5,7 @@ was split from it, and kept unchanged after: every threshold at, under and over,
 Everything is reached through `duck.nav.<module>`, the path the navigator and the other tests use. No simulator.
 Run: cd robots/duck && uv run python tests/test_small_modules.py"""
 
+import functools
 import math
 import sys
 import threading
@@ -12,6 +13,7 @@ import time
 
 from duck.joints import JOINTS
 from duck.nav import body, guardrails, recovery
+from duck.profile import load
 from navcore import anomaly as anom
 from duck.nav.guardrails import Guard, RobotSide, keepout_points
 from runfile.navcontract import GUARDRAILS
@@ -474,10 +476,12 @@ st.seen(21.0)
 check("Staleness: the stream speaking again clears it, and it can be said again", st.last == 21.0 and st.check(23.0) is None and st.check(25.0) == 4.0)
 
 # ======================================================================================================== recovery
-check("recovery: the numbers as they stand", (recovery.CREEP_FLOOR_MM, recovery.CREEP_M, recovery.CREEP_CLEAR_MM, recovery.ARC_CLEAR_MM, recovery.ARC_MOVE_M,
+check("recovery: the numbers as they stand", (recovery.CREEP_FLOOR_MM, recovery.CREEP_M, recovery.CREEP_CLEAR_MM, recovery.ARC_MOVE_M,
                                               recovery.MAX_ATTEMPTS, recovery.HAZARD_DROP_M, recovery.HAZARD_OBSTACLE_M, recovery.DROP_AHEAD_M,
                                               recovery.DROP_AHEAD_DEG, recovery.START_MARGIN_M, recovery.AWAY_M, recovery.AWAY_SPREAD_DEG)
-      == (150, 0.10, 250, 300, 0.06, 3, 1.0, 0.4, 0.6, 35.0, 0.45, (0.5, 0.4, 0.6), (0, 30, -30, 60, -60)))
+      == (150, 0.10, 250, 0.06, 3, 1.0, 0.4, 0.6, 35.0, 0.45, (0.5, 0.4, 0.6), (0, 30, -30, 60, -60)))
+check("recovery: no arc clearance of its own (RFC-0044 step 5, P10): the navigator passes the profile's locomotion.arc.clear_mm", not hasattr(recovery, "ARC_CLEAR_MM"))
+choose = functools.partial(recovery.choose, arc_clear_mm=load("sim").locomotion.arc.clear_mm)
 
 pose = (0.0, 0.0, 0.0)
 check("drop_ahead: within 0.6 m and 35 deg: at both limits yes, over either no",
@@ -511,15 +515,15 @@ check("pose_refusal: no room to turn (a prefix), a start boxed in (exactly), a l
       and not recovery.pose_refusal({"status": "refused", "why": "no path on the map"}) and not recovery.pose_refusal({"status": "done", "why": "no room to turn"})
       and not recovery.pose_refusal({"status": "refused", "why": None}) and not recovery.pose_refusal({}) and not recovery.pose_refusal({"status": "refused", "why": "x room to turn"}))
 haz = ((0.0, 0.3), "obstacle")
-check("choose: 250 mm is a creep's room, 249 is not; 300 an arc's, 299 is not", recovery.choose(0, 250, False, None) == "creep"
-      and recovery.choose(0, 249, False, None) == "stand" and recovery.choose(0, 300, False, haz) == "creep"
-      and recovery.choose(1, 300, False, haz) == "arc" and recovery.choose(1, 299, False, haz) == "creep" and recovery.choose(1, 299, False, None) == "creep"
-      and recovery.choose(1, 249, False, haz) == "stand")
-check("choose: even attempts try the creep first, odd the arc; each falls to the other", [recovery.choose(a, 400, False, haz) for a in range(5)]
-      == ["creep", "arc", "creep", "arc", "creep"] and recovery.choose(0, 400, True, haz) == "arc" and recovery.choose(1, 400, True, haz) == "arc"
-      and recovery.choose(0, 400, False, haz, creep_ok=False) == "arc" and recovery.choose(1, 400, False, haz, arc_ok=False) == "creep"
-      and recovery.choose(0, 400, False, haz, creep_ok=False, arc_ok=False) == "stand" and recovery.choose(0, 400, True, None) == "stand")
-check("choose: no sensor reading is the survey alone; a zero reading too", recovery.choose(0, None, False, haz) == "stand" and recovery.choose(0, 0, False, haz) == "stand")
+check("choose: 250 mm is a creep's room, 249 is not; 300 an arc's, 299 is not", choose(0, 250, False, None) == "creep"
+      and choose(0, 249, False, None) == "stand" and choose(0, 300, False, haz) == "creep"
+      and choose(1, 300, False, haz) == "arc" and choose(1, 299, False, haz) == "creep" and choose(1, 299, False, None) == "creep"
+      and choose(1, 249, False, haz) == "stand")
+check("choose: even attempts try the creep first, odd the arc; each falls to the other", [choose(a, 400, False, haz) for a in range(5)]
+      == ["creep", "arc", "creep", "arc", "creep"] and choose(0, 400, True, haz) == "arc" and choose(1, 400, True, haz) == "arc"
+      and choose(0, 400, False, haz, creep_ok=False) == "arc" and choose(1, 400, False, haz, arc_ok=False) == "creep"
+      and choose(0, 400, False, haz, creep_ok=False, arc_ok=False) == "stand" and choose(0, 400, True, None) == "stand")
+check("choose: no sensor reading is the survey alone; a zero reading too", choose(0, None, False, haz) == "stand" and choose(0, 0, False, haz) == "stand")
 check("turn_away: a point to the left is turned from to the right (-1), to the right: +1, straight ahead or behind: +1",
       recovery.turn_away(pose, (0.0, 0.3)) == -1.0 and recovery.turn_away(pose, (0.0, -0.3)) == 1.0 and recovery.turn_away(pose, (0.3, 0.0)) == 1.0
       and recovery.turn_away(pose, (-0.3, 0.0)) == 1.0 and recovery.turn_away(pose, (-0.3, 1e-9)) == 1.0 and recovery.turn_away(pose, (-0.3, 1e-4)) == -1.0

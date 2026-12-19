@@ -29,7 +29,7 @@ from runfile.profilestore import describe, resolve
 
 NAME, VERSION = "navcore-nav-server", "0.1.0"
 
-NO_RECOVERY = types.SimpleNamespace(MAX_ATTEMPTS=0, CREEP_M=0.0, CREEP_FLOOR_MM=0.0, ARC_CLEAR_MM=0.0, START_MARGIN_M=0.0, pose_refusal=recovery.pose_refusal)
+NO_RECOVERY = types.SimpleNamespace(MAX_ATTEMPTS=0, CREEP_M=0.0, CREEP_FLOOR_MM=0.0, START_MARGIN_M=0.0, pose_refusal=recovery.pose_refusal)
 
 KIT = RobotKit(load_plugins=lambda profile: plugins.load(profile),
                local_controller=lambda profile, setting, tick_s: plugins.local_controller(profile, setting, tick_s),

@@ -1,5 +1,6 @@
 """Before "trapped" (nav/recovery.py, Explorer.recovered; no simulator). Run: cd robots/duck && uv run python tests/test_recovery.py"""
 
+import functools
 import math
 import sys
 
@@ -9,6 +10,7 @@ from duck.nav.kit import DUCK_KIT
 from duck.profile import load
 
 P = load("sim")
+choose = functools.partial(recovery.choose, arc_clear_mm=P.locomotion.arc.clear_mm)
 
 failures = []
 
@@ -22,26 +24,26 @@ def check(name, cond, detail=""):
 # --- which motion ---------------------------------------------------------------------------------------------------------
 pose = (0.0, 0.0, 0.0)                    # facing +x
 drop_left = ((0.0, 0.3), "drop")           # a drop 0.3 m to the left
-check("room ahead, nothing in front: a creep", recovery.choose(0, 376, False, None) == "creep")
+check("room ahead, nothing in front: a creep", choose(0, 376, False, None) == "creep")
 check("room ahead and a hazard: a creep first (attempt 0), an arc next (attempt 1), a creep again (2)",
-      [recovery.choose(a, 376, False, drop_left) for a in (0, 1, 2)] == ["creep", "arc", "creep"])
-check("a remembered drop in front forbids a creep: the arc away", recovery.choose(0, 376, True, drop_left) == "arc")
+      [choose(a, 376, False, drop_left) for a in (0, 1, 2)] == ["creep", "arc", "creep"])
+check("a remembered drop in front forbids a creep: the arc away", choose(0, 376, True, drop_left) == "arc")
 check("less than 250 mm ahead: neither (a creep needs 150 mm at its end and 100 mm to go): the survey alone",
-      recovery.choose(0, 249, False, drop_left) == "stand" and recovery.choose(1, 113, False, drop_left) == "stand")
+      choose(0, 249, False, drop_left) == "stand" and choose(1, 113, False, drop_left) == "stand")
 check("250-299 mm ahead (b11 r3 and r5): a creep, no arc (an arc reaches 0.2 m and the footprint)",
-      recovery.choose(0, 283, False, drop_left) == "creep" and recovery.choose(1, 283, False, drop_left) == "creep"
-      and recovery.choose(1, 283, False, None) == "creep")
-check("... and not a creep that does not gain room: the survey alone", recovery.choose(0, 283, False, drop_left, creep_ok=False) == "stand")
-check("a creep that does not gain room, with room for an arc: the arc", recovery.choose(0, 320, False, drop_left, creep_ok=False) == "arc")
+      choose(0, 283, False, drop_left) == "creep" and choose(1, 283, False, drop_left) == "creep"
+      and choose(1, 283, False, None) == "creep")
+check("... and not a creep that does not gain room: the survey alone", choose(0, 283, False, drop_left, creep_ok=False) == "stand")
+check("a creep that does not gain room, with room for an arc: the arc", choose(0, 320, False, drop_left, creep_ok=False) == "arc")
 check("it gains room when the room ahead is a turn's room and more than here (b11 r5: 0.136 -> 0.178; r3: 0.114 -> 0.088)",
       recovery.creep_gains_room(0.136, 0.178, 0.17) and not recovery.creep_gains_room(0.114, 0.088, 0.17)
       and not recovery.creep_gains_room(0.30, 0.25, 0.17) and not recovery.creep_gains_room(0.10, 0.16, 0.17))
 check("the room now and ahead from remembered points: 0.138 m from a point behind-left, 0.178 m after 0.10 m ahead",
       abs(recovery.projected_room((0.0, 0.0, 0.0), [(-0.04, 0.132)], 0.10)[0] - 0.138) < 0.01
       and recovery.projected_room((0.0, 0.0, 0.0), [(-0.04, 0.132)], 0.10)[1] > 0.17 and recovery.projected_room((0.0, 0.0, 0.0), [], 0.1)[0] == math.inf)
-check("no sensor reading: the survey alone", recovery.choose(0, None, False, drop_left) == "stand")
-check("room, a drop in front and no hazard to turn from: the survey alone", recovery.choose(0, 400, True, None) == "stand")
-check("250 mm is room for a creep, 249 is not", recovery.choose(0, 250, False, None) == "creep" and recovery.choose(0, 249, False, None) == "stand")
+check("no sensor reading: the survey alone", choose(0, None, False, drop_left) == "stand")
+check("room, a drop in front and no hazard to turn from: the survey alone", choose(0, 400, True, None) == "stand")
+check("250 mm is room for a creep, 249 is not", choose(0, 250, False, None) == "creep" and choose(0, 249, False, None) == "stand")
 
 check("a drop within 0.6 m and 35 deg of the heading is in front",
       recovery.drop_ahead(pose, [(0.5, 0.1)]) and not recovery.drop_ahead(pose, [(0.5, 0.5)]) and not recovery.drop_ahead(pose, [(0.7, 0.0)])
@@ -134,6 +136,7 @@ class _Walker:
         self.pose, self.range, self._fv, self.sent, self.blocked = (0.0, 0.0, 0.0), _Tof(), None, [], []
         self.cliff_stop_m, self.loco, self.fp = P.error_budget.cliff_stop_m, P.locomotion, P.footprint
         self.pivot_obstacle_m = P.footprint.lethal_m + P.locomotion.pivot.obstacle_margin_m
+        self.arc_clear_mm = P.locomotion.arc.clear_mm      # the navigator's own (navcore.navigator: lw.arc.clear_mm)
         self.drop_lethal_m, self.drop_inflate_m = P.error_budget.drop_lethal_m, P.error_budget.drop_inflate_m
         self.edge_lethal_m, self.edge_inflate_m = P.error_budget.edge_lethal_m, P.error_budget.edge_inflate_m
 
@@ -263,11 +266,17 @@ rc = _Recoverer([(0.0, -0.16)])
 rc.range.mm = 420
 out = rc.recover(1)
 check("... and with the room (0.16 m, above 0.083 + 0.06): the arc away, as before", out["action"] == "arc" and rc.pose[2] > 0.0, (out, rc.pose))
+rc = _Recoverer([(0.0, -0.16)])
+rc.range.mm = 420
+rc.arc_clear_mm = 500                       # RFC-0044 step 5: the arc's clearance is the navigator's (the profile's), not the kit's 300
+out = rc.recover(1)
+check("... and with the profile's arc.clear_mm at 500 (a copy of the profile): 420 mm is not room for the arc, which the kit's own constant let go",
+      out["action"] != "arc", out)
 check("the arc's room: the footprint and the largest travel an arc made in b12 and b13 (0.057 m): 0.143 m is enough, 0.142 is not",
       recovery.arc_room_ok(0.143, 0.083) and not recovery.arc_room_ok(0.142, 0.083) and recovery.arc_room_ok(math.inf, 0.083))
 check("choose: an arc the room forbids is the survey alone; the rest of the choice is as it was",
-      recovery.choose(1, 420, False, drop_left, arc_ok=False) == "creep" and recovery.choose(1, 240, False, drop_left, arc_ok=False) == "stand"
-      and recovery.choose(1, 420, False, drop_left) == "arc")
+      choose(1, 420, False, drop_left, arc_ok=False) == "creep" and choose(1, 240, False, drop_left, arc_ok=False) == "stand"
+      and choose(1, 420, False, drop_left) == "arc")
 
 # --- a goal leg's recovery (Navigator.recover_refusals; docs/wip/LEARNING-ARC-FINDINGS.md, "No room to turn, read") ------------
 check("a refusal about the pose: no room to turn (with its numbers), a start boxed in, a start in a lethal cell",

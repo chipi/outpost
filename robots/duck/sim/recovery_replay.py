@@ -66,7 +66,7 @@ def main() -> None:
             if was != ev["action"]:
                 unfaithful += 1
                 print(f"UNFAITHFUL {run.name} t {ev['t']}: recorded {ev['action']}, the old choice gives {was}")
-            now = new.choose(a, mm, front, haz, creep_ok, new.arc_room_ok(ev["room_m"], footprint))
+            now = new.choose(a, mm, front, haz, creep_ok, new.arc_room_ok(ev["room_m"], footprint), arc_clear_mm=prof.locomotion.arc.clear_mm)
             if now != was:
                 changed += 1
                 t = ev["t"]
