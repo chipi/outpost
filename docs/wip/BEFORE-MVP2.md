@@ -88,9 +88,10 @@ and the file-location question is decided.
 | Viewer: step 4's duck before and after; 5b's rest; step 7's rows | a run; code | M | the operator's duck simulator down for an hour |
 | Gate C's goal per robot by hand | operator | S | skipped, "waiting for the viewer integration" |
 | F1, F2, F3: nxt-web's gate on `robotgate`; one scene model; one run writer | code, before and after | L each | after E |
-| F4: where the lab keeps its files (one `data`, `miniview` path, two state folders, `/work/...`) | decision, then code | M | decision |
+| F4: where the lab keeps its files (one `data`, `miniview` path, two state folders, `/work/...`) | code, then the operator's migration | M | decided 2026-12-19; steps 1 to 7 being built; the migration is the operator's |
+| The real duck on the core path: the host service's `real` driver takes the duck's gate (`robotd` is not in `GATE_PROGRAMS`; `connections` cannot name its Unix socket), and the referee drives a real robot with no simulator row | code | M | after F4 lands; before the duck arrives (DUCK-BRINGUP.md N1, N2) |
 | F5: sensor and real-robot calibration | operator's hardware | L | not before 2026-12-21; the real duck |
-| The duck's bring-up checklist; the learned controllers' safety review (ADR-0028 decision 6) | docs; operator | M | the real duck |
+| The duck's bring-up checklist; the learned controllers' safety review (ADR-0028 decision 6) | drafts on main (DUCK-BRINGUP.md, LEARNED-REAL-SAFETY-REVIEW.md); the operator's decisions D1 to D10 and L1 to L12 | M | the operator |
 
 **Stale claims.**
 
@@ -227,7 +228,7 @@ real entries measured by the operator; LEGO-V1.md says what is built, in today's
 | 2 | P10: which robot's profile sites, the Observatory and the scene read (4 entries) | 2 |
 | 3 | Is `STATE_STALE_S` the profile's | 2 |
 | 4 | The format's two defaults when `control` is omitted | 2 |
-| 5 | F4: where the lab keeps its files and what the folders are called | 2 |
+| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); being built. Open: the operator runs the migration on this machine, then the Mac mini | 2 |
 | 6 | Release step 6b and the other repos' work | 2, 3 |
 | 7 | The duck simulator down for about an hour (viewer step 4's before and after) | 2 |
 | 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B | 3 |
