@@ -108,6 +108,7 @@ def main() -> None:
     ap.add_argument("--variant", default="sim", help="the robot profile's variant (sim, or real)")
     ap.add_argument("--profile", type=Path, required=True, help="the profile version to run (its runner's choice): a file, or a store folder")
     ap.add_argument("--depth-impairment", type=int, metavar="SEED", help="the simulated range sensor's impairments on, with this seed (the simulator only)")
+    ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
     args = ap.parse_args()
     nav = NavServer({"robot": args.robot, "depth": args.depth}, args.data, args.out, args.scene, args.client, args.variant, args.profile,
                     args.depth_impairment)

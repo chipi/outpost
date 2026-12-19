@@ -165,6 +165,14 @@ swaps in a trained network, for the simulator only; `--model` without `learned`,
 without a model, is a usage error. Change that one setting and keep the seeds and sensor the same
 if you want to compare the two.
 
+**A models folder (built, RFC-0044 step 6a).** Add `"models": "<a folder>"` to the installation,
+for example `"models": "~/.local/state/outpost/models"`, then
+`outpost-runner model import <sha256>.onnx` copies a model into it with its record
+`<sha256>.onnx.json`. The file must be named by its checksum, and its sidecar (from
+`outpost-runner model declare`) must hold `policy_step_s` and `lateral_limit`. The runner hands the
+folder to the navigator as `--models DIR`. Nothing reads it yet unless a profile names a model by
+its sha256, and the flags above still work.
+
 **Where the run lands.** In `<data>/runs/<robot>/<scene>/<run>/` for the data folder you gave
 (for a challenge: `duck/ch14-s1/run-20261126-171049`), and in your `--out` folder as `ticks.jsonl`,
 `truth.jsonl` and `result.json`. A challenge ends with a line such as

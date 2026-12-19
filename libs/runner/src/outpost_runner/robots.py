@@ -129,6 +129,14 @@ def given_profile(name: str | None = None) -> Path:
     return _resolve(name)[1]
 
 
+def models_folder() -> Path | None:
+    """The installation's `models` folder (RFC-0044 section 4.3), which the runner hands its navigator as `--models DIR`: the navigator never reads the
+    installation. None when this machine names none."""
+    from runfile import installation
+    inst = installation.load(required=False)
+    return inst.models if inst is not None else None
+
+
 def read_profile(path, variant: str | None = "sim"):
     """A profile file in one environment, with `meta` {path, checksum, version}: what a run records the evaluator evaluated by."""
     p = load_profile(path, variant or "real")

@@ -118,6 +118,11 @@ def controller_options(setting: dict | None) -> list:
             *(["--pivot"] if setting.get("pivot") else [])] if setting else []
 
 
+def models_options(folder: Path | None) -> list:
+    """`--models DIR`, the installation's folder of learned models, for the robot's own navigator; none when the machine names none."""
+    return ["--models", str(folder)] if folder else []
+
+
 def refuse_controller_unless_sim(setting: dict | None, variant: str) -> None:
     if setting and variant != "sim":
         raise ValueError(f"--local-controller learned is the simulator's for now: the {variant!r} robot refuses it (RFC-0025 R8)")
@@ -266,6 +271,7 @@ class Remote:
         # refuses the run here): the file the evaluator evaluates by (outpost_runner.geometry) is the file handed to the navigator, so both
         # read one version, and the official run records it as evaluator_profile; only the robot's own navigator takes --profile
         profile = robots.given_profile() if payload is None else None
+        models = robots.models_folder() if payload is None else None       # likewise: another payload may not take it
         self.build = runbuild.of(REPO, host, variant, impairment_in_force(variant, depth_impairment), ctrl=runbuild.controller(local_controller) + ("-recover" if recover_refusals else "") +
                                 "".join(f"-fix-{f}" for f in sorted(nav_fixes)) + ("" if clearance_m is None else f"-clearance-{clearance_m:g}"),
                                 sim_checkout=outpost_host.checkout(host) if variant == "sim" else None)
@@ -303,7 +309,7 @@ class Remote:
                "--bind", str(self.sock), "--out", str(self.run_out), "--data", str(self.payload_data),
                "--scene", scene, "--name", name, "--variant", variant] + (["--camera", str(camera)] if camera else []) + \
             (["--client", client] if client else []) + (["--profile", str(profile)] if profile else []) + \
-            (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + \
+            (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + models_options(models) + \
             controller_options(local_controller) + (["--recover-refusals"] if recover_refusals else []) + \
             (["--nav-fix", ",".join(sorted(nav_fixes))] if nav_fixes else []) + list(extra or [])
         env = navigator_env()                                     # nothing of the host but its sockets, nothing of the installation

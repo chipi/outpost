@@ -52,7 +52,7 @@ from outpost_host.service import is_loopback
 from outpost_runner import robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_controller_args, add_impairment_arg, controller_options, controller_setting, evaluator_layout, impairment_in_force,
-                              evaluator_truth, navigator_env, refuse_controller_unless_sim, truth_connections)
+                              evaluator_truth, models_options, navigator_env, refuse_controller_unless_sim, truth_connections)
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
@@ -309,6 +309,7 @@ class NavRunner:
         # profile names a map source; a robot that knows its pose and no map is given none, and the depth socket stays required
         mapped = ["--map", str(outpost_host.require_socket(host, "map"))] if robots.declares_map(self.variant) else []
         self.scene_id, self.client, self.profile_file = scene, client, profile
+        self.models_folder = robots.models_folder()              # the installation's, handed on as --models: the navigator never reads the installation
         self.host_service = HostService(host_service) if host_service else None
         self._cmd_tail = ["--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth"))] + mapped
         self._place_lock = threading.Lock()
@@ -329,7 +330,7 @@ class NavRunner:
              "--variant", self.variant] + \
             (["--camera", str(self.camera.path)] if self.camera else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
-            controller_options(self.local_controller)
+            models_options(self.models_folder) + controller_options(self.local_controller)
 
     def _start_navigator(self) -> None:
         """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of

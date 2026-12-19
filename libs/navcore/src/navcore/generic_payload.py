@@ -96,6 +96,7 @@ def main() -> None:
     ap.add_argument("--camera", type=Path, help="refused: this robot has no camera")
     ap.add_argument("--local-controller", choices=("rules", "learned"))
     ap.add_argument("--model", type=Path)
+    ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
     a = ap.parse_args()
     if a.camera:
         ap.error("this robot has no camera: --camera is the duck's")
