@@ -412,6 +412,28 @@ amendment 4. Each is built and tested; the operator decides whether it stands.
   (`challenges.PATH_R_M`, `OVERHEAD_M`); a seed's draw is frozen (datasets name it), so the
   LEGO robots run challenges 1 to 23 as built, and 24 to 31 wait for that decision.
 
+### Amendment 6 (accepted by the operator, 2026-12-19)
+
+What closing the real duck's two core-path gaps (DUCK-BRINGUP N1, N2) built, and the operator's
+answer to the contradiction it found between amendment 3 ("nothing is started") and decision 11
+(the service brings up the gate and the referee).
+
+- **The service starts the referee on `real`** (changes amendment 3's "there is no referee"). A
+  `real` entry's `up` gives a host of kind `real`, which holds the gate and the navigator's
+  sockets the installation names and no truth; the referee runs the navigator against it with no
+  placement (`by_hand`), `runner.truth` refused (`no_truth`) and no evaluator truth. A run's
+  record says `real`. The referee refuses a `real` host when the installation names the `sim`
+  variant for the robot.
+- **The operator starts the robot's own programs, for now.** On `real` the service starts
+  nothing in front of the robot: the real LEGO robots' connector (`outpost-connect`) and the
+  duck's gate run by hand before `up`, and `robots.<robot>.connections` names their sockets (the
+  duck's Unix-socket gate, `duck-gate`, and each robot's `-robot`, `-depth` and the duck's `-map`
+  sockets). The duck's `robotd` is a gate program on `real` only. Whether the service starts the
+  connector is decided after a real robot has run (operator, 2026-12-19).
+- **Built and tested on stand-ins only** (`libs/simhost/tests/test_real.py`,
+  `libs/runner/tests/test_navapi_real.py`, `apps/mission-control/tests/test_real_core_path.py`);
+  no real robot has run on it.
+
 ## Consequences
 
 ### Positive
