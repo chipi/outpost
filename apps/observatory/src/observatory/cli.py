@@ -1,6 +1,6 @@
 """Observatory — runs into the lab's data folder, the service for the pages, answers for the agent
 (RFC-0009, ADR-0004, ADR-0005). The data folder is --data, else OBSERVATORY_DATA, else the installation file's `data`
-(runfile.installation; the compose files and the Makefile read it from the installation, scripts/lab_paths.py). The index is
+(runfile.installation; the compose files and the Makefile read it from the installation, scripts/folders.py). The index is
 OBSERVATORY_INDEX, else the installation file's `index`, else <data>/index/index.sqlite (runfile.layout, ADR-0043); no machine's path is built in (K44). While a service holds the
 index, the commands read it and write nothing.
 Every setting is an OBSERVATORY_* variable.

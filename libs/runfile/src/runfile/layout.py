@@ -100,5 +100,5 @@ FOLDERS = ("data", "runs", "scenes", "evaluations", "models", "index", "index_di
 
 
 def resolve(inst) -> dict:
-    """Every folder, by name: what the tests and scripts/lab_paths.py print."""
+    """Every folder, by name: what the tests and scripts/folders.py print."""
     return {name: globals()[name](inst) for name in FOLDERS}

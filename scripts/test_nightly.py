@@ -84,10 +84,37 @@ check("a failing target fails the night, and every target still runs and is name
 p, asked = run("12.50", args=("--dry-run",))
 check("--dry-run names the plan, says it would wait, and starts nothing", p.returncode == 0 and "would wait" in p.stdout and asked == [], p.stdout[-200:])
 
-service = (ROOT / "scripts" / "nightly" / "outpost-nightly.service").read_text()
-timer = (ROOT / "scripts" / "nightly" / "outpost-nightly.timer").read_text()
+# the nightly's output folder: NIGHTLY_DIR, else <data>/state/nightly from the installation; its scratch is never under `data`
+import json
+
+inst = tmp / "installation.json"
+inst.write_text(json.dumps({"installation": 1, "data": str(tmp / "labdata")}))
+la = tmp / "loadavg"
+base = {k: v for k, v in os.environ.items() if k not in ("NIGHTLY_DIR", "NIGHTLY_TMP", "OUTPOST_INSTALLATION")}
+p = subprocess.run(["bash", str(SCRIPT), "--dry-run"], env={**base, "OUTPOST_INSTALLATION": str(inst), "LOADAVG_FILE": str(la), "HOME": str(tmp / "home")},
+                   capture_output=True, text=True, timeout=60)
+check("no NIGHTLY_DIR: the output is <data>/state/nightly (the installation's layout), the scratch is under ~/.cache, not under data",
+      p.returncode == 0 and f"output {tmp / 'labdata/state/nightly'}/" in p.stdout and f"scratch {tmp / 'home/.cache/robotics-lab-nightly'}," in p.stdout, (p.returncode, p.stdout, p.stderr))
+p = subprocess.run(["bash", str(SCRIPT), "--dry-run"], env={**base, "OUTPOST_INSTALLATION": str(tmp / "absent.json"), "LOADAVG_FILE": str(la)}, capture_output=True, text=True, timeout=60)
+check("no NIGHTLY_DIR and no installation: exit 2 saying what to set", p.returncode == 2 and "NIGHTLY_DIR" in p.stderr, (p.returncode, p.stderr))
+
+# the units are rendered from templates: the operator's values give the bytes of the units that run today; no path of a machine in a template
+units = tmp / "units"
+r = subprocess.run([sys.executable, str(ROOT / "scripts" / "nightly" / "render_units.py"), "--out", str(units), "--repo", str(ROOT), "--pollen-dir", "/p", "--nightly-dir", "/n"],
+                   capture_output=True, text=True)
+service = (units / "outpost-nightly.service").read_text()
+host_unit = (units / "outpost-host.service").read_text()
+timer = (units / "outpost-nightly.timer").read_text()
+check("the units render with this checkout's path, Pollen's folder and the nightly's, no @ left", r.returncode == 0 and f"WorkingDirectory={ROOT}\n" in service
+      and "Environment=NIGHTLY_DIR=/n\n" in service and "OUTPOST_POLLEN_DIR=/p" in host_unit and "@" not in service + host_unit, r.stderr)
+r2 = subprocess.run([sys.executable, str(ROOT / "scripts" / "nightly" / "render_units.py"), "--out", str(tmp / "units2"), "--pollen-dir", "/p"], capture_output=True, text=True)
+check("without --nightly-dir the unit names none, and no @ is left", r2.returncode == 0 and "NIGHTLY_DIR" not in (tmp / "units2/outpost-nightly.service").read_text()
+      and "@" not in (tmp / "units2/outpost-nightly.service").read_text(), r2.stderr)
+r3 = subprocess.run([sys.executable, str(ROOT / "scripts" / "nightly" / "render_units.py"), "--out", str(tmp / "units3")], capture_output=True, text=True)
+check("a unit that names Pollen's folder is refused without --pollen-dir, writing nothing", r3.returncode == 2 and not (tmp / "units3").exists(), r3.stderr)
+check("no template names a path of this machine", all("/work/" not in (ROOT / "scripts/nightly" / f).read_text() and "/home/" not in (ROOT / "scripts/nightly" / f).read_text()
+                                                       for f in ("outpost-nightly.service.in", "outpost-host.service.in", "outpost-nightly.timer")))
 exec_start = next((line.split("=", 1)[1] for line in service.splitlines() if line.startswith("ExecStart=")), "")
-# the unit names this machine's checkout; any checkout (a CI runner's) checks the path inside the repository
 check("the service runs this script, as a oneshot",
       exec_start.endswith("/" + str(SCRIPT.relative_to(ROOT))) and "Type=oneshot" in service, exec_start)
 check("the timer fires that service, nightly", "Unit=outpost-nightly.service" in timer and "OnCalendar=" in timer)

@@ -10,7 +10,7 @@
 # The result reaches the operator as this log, the unit's journal and a failed unit (exit 1 when a target failed or a registration was refused; a stale reading alone does not
 # fail the unit, it is named in the final line).
 #
-# Its own everything: each target builds its own installation, state folder and ports in a scratch folder under $NIGHTLY_DIR (the tests'
+# Its own everything: each target builds its own installation, state folder and ports in a scratch folder under $NIGHTLY_TMP (the tests'
 # corepath.Stack: a temporary installation, free ports), never ~/.config/outpost or ~/.local/state/outpost, so the operator's simulator and
 # stack are untouched. Each target runs under the simulator lock (outpost-host lock, which the make targets take themselves).
 #
@@ -22,7 +22,14 @@
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-NIGHTLY_DIR=${NIGHTLY_DIR:-/work/robotics-lab/nightly}
+# the output folder: NIGHTLY_DIR, else the installation's layout (<data>/state/nightly, scripts/folders.py, ADR-0043). The scratch folder (the tests' TMPDIR) is
+# $NIGHTLY_TMP; else $NIGHTLY_DIR/tmp when NIGHTLY_DIR was given; else under ~/.cache: never under `data`, where a nightly's scratch would fill the records' disk and its inodes.
+if [ -n "${NIGHTLY_DIR:-}" ]; then
+  NIGHTLY_TMP=${NIGHTLY_TMP:-$NIGHTLY_DIR/tmp}
+else
+  NIGHTLY_DIR=$(python3 "$REPO/scripts/folders.py" NIGHTLY_DIR) || { echo "nightly: no output folder: set NIGHTLY_DIR, or name \`data\` in the installation file" >&2; exit 2; }
+  NIGHTLY_TMP=${NIGHTLY_TMP:-$HOME/.cache/robotics-lab-nightly}
+fi
 LOAD_MAX=${LOAD_MAX:-8}
 LOAD_WAIT_S=${LOAD_WAIT_S:-1800}
 LOADAVG=${LOADAVG_FILE:-/proc/loadavg}
@@ -49,13 +56,13 @@ states() {
 }
 
 if [ "$DRY" = 1 ]; then
-  echo "nightly simulator run: repo $REPO, output $OUT, scratch $NIGHTLY_DIR/tmp, load $(load) (limit $LOAD_MAX, wait up to ${LOAD_WAIT_S}s)"
+  echo "nightly simulator run: repo $REPO, output $OUT, scratch $NIGHTLY_TMP, load $(load) (limit $LOAD_MAX, wait up to ${LOAD_WAIT_S}s)"
   for t in "${TARGETS[@]}"; do echo "would run: make $t"; done
   if below "$(load)"; then echo "load guard: would start now"; else echo "load guard: would wait"; fi
   exit 0
 fi
 
-mkdir -p "$OUT" "$NIGHTLY_DIR/tmp"
+mkdir -p "$OUT" "$NIGHTLY_TMP"
 exec > >(tee -a "$OUT/nightly.log") 2>&1
 echo "nightly simulator run $(date -Is): repo $REPO, load $(load)"
 
@@ -71,7 +78,7 @@ done
 echo "load guard: $(load) below $LOAD_MAX after ${waited}s"
 
 # the scratch folder is the tests' temporary directory: their installation, state and sockets are in it, and it is removed with them
-export TMPDIR=$NIGHTLY_DIR/tmp
+export TMPDIR=$NIGHTLY_TMP
 unset OUTPOST_INSTALLATION OUTPOST_SIM_LOCK_HELD
 cd "$REPO" || exit 1
 rc=0
