@@ -111,7 +111,7 @@ check("a step-down has exactly one lower floor, 0.1-0.3 m down", all(len(build(c
 # challenge 12: a table edge with no return. Past the edge the floor is out of the sensor's range (4 m), so every beam
 # that crosses it returns "no target" (the simulator's status 255): the drop the cliff check must stop for without one
 # below-floor return (RFC-0008 §3).
-from outpost_runner.scene import TOF_RANGE_M  # noqa: E402
+TOF_RANGE_M = geometry.profile().get("sensors.tof8x8.range_m")      # the duck's own depth sensor's range, from its profile
 
 t12 = [build("12", s) for s in range(10)]
 check("challenge 12: one lower floor, beyond the sensor's range, and the goal on it (a refusal)",
