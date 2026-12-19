@@ -250,6 +250,8 @@ nav:
     - "The real duck: bringing up the link": wip/REAL-DUCK-LINK.md
     - "The real duck: measuring, four scripts": wip/REAL-DUCK-MEASURE.md
     - "The real duck: the safety review before the first real run": wip/REAL-DUCK-SAFETY-REVIEW.md
+    - "The duck's bring-up checklist (draft)": wip/DUCK-BRINGUP.md
+    - "The learned controllers' real-robot safety review (draft)": wip/LEARNED-REAL-SAFETY-REVIEW.md
     - "Stabilize: what good means, checked from outside the code": wip/STABILIZE.md
     - "Stabilize: the A and B audit, findings and their resolutions": wip/STABILIZE-AB.md
     - "Stabilize: the C audit, the record against its logs": wip/STABILIZE-C.md

@@ -77,7 +77,9 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 - [MCP coverage](MCP-COVERAGE.md), [the execution plan](EXECUTION-PLAN.md) (the history up to
   phase 5; the current state is in the handover), [status (superseded)](STATUS.md).
 - The real duck: [backlog](REAL-DUCK-BACKLOG.md), [bringing up the link](REAL-DUCK-LINK.md),
-  [measurements](REAL-DUCK-MEASURE.md), [readiness](PHASE5-REAL-DUCK-READINESS.md).
+  [measurements](REAL-DUCK-MEASURE.md), [readiness](PHASE5-REAL-DUCK-READINESS.md); drafts for the
+  operator, 2026-12-19: [the bring-up checklist](DUCK-BRINGUP.md) and
+  [the learned controllers' real-robot safety review](LEARNED-REAL-SAFETY-REVIEW.md).
 - NXT: [D0](NXT-D0.md), [D1 checklist](NXT-D1-CHECKLIST.md), [MVP 1](NXT-MVP1.md),
   [the CH22 rim](CH22-RIM.md).
 - [MVP 2 spike](MVP2-SPIKE.md), [sensors against ROS](SENSORS-VS-ROS.md),

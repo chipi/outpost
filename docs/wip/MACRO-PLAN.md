@@ -172,6 +172,9 @@ simulators' values; the duck's `real` variant stays as it is until the duck exis
 2. **Prepared before it arrives:** a bring-up checklist (its `real` entry, what to measure for its
    real variant, the order of the first steps) and the learned controllers' real-robot safety
    review (ADR-0028 decision 6): until that review, learned controllers stay the simulator's.
+   Both are drafts for the operator (2026-12-19): [the bring-up checklist](DUCK-BRINGUP.md) (it
+   finds the duck's `real` environment and a navigator for it not built: its decision D1) and
+   [the learned controllers' safety review](LEARNED-REAL-SAFETY-REVIEW.md).
 3. **When it arrives:** the operator runs the checklist; the measured values go into its `real`
    variant, written by the operator (AGENTS.md rule 6).
 4. **Then** phase F.
