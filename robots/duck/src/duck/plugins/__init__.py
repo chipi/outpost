@@ -29,8 +29,9 @@ def load(profile) -> dict:
 
 
 def local_controller(profile, setting: dict | None = None, tick_s: float = 0.1):
-    """The run's local controller: the profile's (`rules@1` when it names none), or the override `{"name": "learned", "model": path[, "lateral": True][, "floor": True][, "pivot": True]}`
-    (the simulator only; `learned` is imported here, so a run with no model never loads onnxruntime)."""
+    """The run's local controller: the profile's (`rules@1` when it names none, else the model its sha256 names in the folder `setting["models"]` gives), or the override
+    `{"name": "learned", "model": path[, "lateral": True][, "floor": True][, "pivot": True]}` (the simulator only; `learned` is imported here, so a run with no model
+    never loads onnxruntime)."""
     if setting and setting.get("name", "rules") != "rules":
         if setting["name"] != "learned":
             raise LookupError(f"no local controller {setting['name']!r} (the overrides are rules and learned)")
@@ -39,8 +40,12 @@ def local_controller(profile, setting: dict | None = None, tick_s: float = 0.1):
                        bool(setting.get("pivot")))
     spec = profile.plugins.data.get("local_controller", "rules@1")
     if spec.startswith("learned@"):
-        raise LookupError(f"plugins.local_controller: the profile names {spec}, a model file this run must be given: "
-                          f"--local-controller learned --model <the file whose sha256 is models.local_controller.sha256>")
+        models = (setting or {}).get("models")
+        if models:       # the installation's models folder (--models DIR): the profile's sha256 finds the file and its record
+            from duck.plugins.learned import Learned, find
+            return Learned(profile, find(models, profile.get("models.local_controller.sha256")), tick_s, from_folder=True)
+        raise LookupError(f"plugins.local_controller: the profile names {spec}, a model file this run must be given: --models <the folder holding "
+                          f"models.local_controller.sha256>.onnx (the installation's `models`), or --local-controller learned --model <the file whose sha256 it is>")
     cls = REGISTRY.get(spec)
     if cls is None or not isinstance(cls(profile), LocalController):
         raise LookupError(f"plugins.local_controller: no plugin {spec!r} (this package has {sorted(REGISTRY)})")

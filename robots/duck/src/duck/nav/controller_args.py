@@ -1,7 +1,9 @@
 """The navigator's own command-line options for the local controller (RFC-0025 section 3.7): `--local-controller learned --model PATH`,
 which the runner hands on, and `--lateral` (the learned controller's own sideways command reaches the walker) and `--floor` (its forward
 command is never under the walker's slowest speed) and `--pivot` (a turn on the spot passes to the walker whole, its hold as well as its kick),
-all off by default. The runner has its own copy of these (outpost_runner.remote); the navigator never imports the runner."""
+all off by default. `--models DIR` (RFC-0044 section 4.3) is the installation's folder of learned models, which the runner hands on because the navigator never
+reads the installation: a profile that names a model finds it there by its sha256, with its record. The runner has its own copy of these (outpost_runner.remote);
+the navigator never imports the runner."""
 
 from pathlib import Path
 
@@ -10,6 +12,8 @@ def add_args(ap) -> None:
     ap.add_argument("--local-controller", choices=("rules", "learned"), default=None,
                     help="rules (the profile's rules@1, the default) or learned (an ONNX model, with --model); the simulator only")
     ap.add_argument("--model", type=Path, metavar="PATH", default=None, help="the ONNX model of --local-controller learned")
+    ap.add_argument("--models", type=Path, metavar="DIR", default=None,
+                    help="the folder of learned models (the installation's `models`, handed on by the runner): a profile that names a model finds <sha256>.onnx and its record there")
     ap.add_argument("--model-rate", type=int, choices=(50, 10), default=None, metavar="HZ",
                     help="the rate the model was trained at, 50 (Mjlab-Nav-MicroDuck) or 10 (Mjlab-Nav-Deploy-MicroDuck); read only when the model has no "
                          "ONNX metadata and no <model>.onnx.json beside it, and refused if it disagrees with them")
@@ -24,12 +28,13 @@ def add_args(ap) -> None:
 
 
 def setting(args, ap) -> dict | None:
-    """{"name": "learned", "model": path[, "model_rate": 50|10][, "lateral": True][, "floor": True][, "pivot": True]} for the options, None for the profile's own; a usage error (exit 2) for a model with no
+    """{"name": "learned", "model": path[, "model_rate": 50|10][, "lateral": True][, "floor": True][, "pivot": True]} for the options, {"models": DIR} for the profile's own with
+    a models folder, None for the profile's own; a usage error (exit 2) for a model with no
     learned controller, a learned one with no model or one that is not a file, or for the real duck's variant."""
     if args.local_controller != "learned":
         if args.model is not None or args.model_rate is not None or args.lateral or args.floor or args.pivot:
             ap.error("--model, --model-rate, --lateral, --floor and --pivot belong to --local-controller learned")
-        return None
+        return {"models": str(args.models)} if args.models is not None else None
     if args.model is None:
         ap.error("--local-controller learned needs --model PATH")
     if not args.model.is_file():

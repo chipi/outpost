@@ -18,6 +18,10 @@ drops the floor returns training's sensor impairment drops (`far_floor`; the nav
 and a pure pivot request (vx 0, yaw at or over the profile's stand_turn.min_rad_s) passes to the walker as rules@1 would send it, the
 model not asked, since the residual's yaw limit is under the walker's turn floor; with `pivot` on, the turn's hold (vx 0 or less, a turn
 asked: the simulator's -0.06 m/s at 0.8 rad/s after the kick) passes as well, as rules@1 sends it. A tick says which it did (`decision`).
+
+The model's numbers (the residual's limits, slew, age and lateral ratio, the floor depth, the default pose, the rate) come from its record
+`<sha256>.onnx.json` when it has one (RFC-0044 section 4.3, `runfile.modelrecord`; a model in the installation's models folder must), else from the constants
+below, which are what the models trained so far were trained with. A record missing a field is refused.
 """
 
 import hashlib
@@ -29,6 +33,7 @@ import numpy as np
 import onnxruntime as ort
 
 from navcore.follow import Twist
+from runfile import modelrecord
 from duck.joints import JOINTS
 from duck.plugins.tof8x8 import Tof8x8, rotate
 
@@ -65,7 +70,7 @@ def _number(raw: dict, key: str, where: str, minimum: float, strict: bool) -> fl
     return value
 
 
-def model_spec(path: Path, metadata: dict, model_rate: int | None = None) -> dict:
+def model_spec(path: Path, metadata: dict, model_rate: int | None = None, record: dict | None = None) -> dict:
     """What the model was trained at: its task, policy step (s, the history's spacing) and lateral limit (m/s), and where that came from.
     The order is the ONNX metadata (microduck-nav's export writes it), a sidecar `<model>.onnx.json` that names policy_step_s (one that
     only declares the robot and layer says nothing of the rate), then `--model-rate` (50 or 10):
@@ -73,6 +78,17 @@ def model_spec(path: Path, metadata: dict, model_rate: int | None = None) -> dic
     guessed: run at a rate it did not train at, it reads a history of the wrong length."""
     if model_rate is not None and model_rate not in RATES:
         raise ValueError(f"--model-rate {model_rate}: only {' and '.join(map(str, RATES))} Hz were trained")
+    if record is not None:
+        # the model's record (RFC-0044 section 4.3) says what it was trained at; the ONNX metadata, when it has the same keys, must agree with it
+        for key in ("policy_step_s", "lateral_limit"):
+            if key in metadata and _number(metadata, key, f"{path} ONNX metadata", 0.0, key == "policy_step_s") != record[key]:
+                raise ValueError(f"{path}: the ONNX metadata says {key} {metadata[key]!r}, its record says {record[key]!r}: one of them is another model's")
+        if record["obs_layout"] != OBS_LAYOUT:
+            raise ValueError(f"{path} record: obs_layout {record['obs_layout']!r}, this controller builds {OBS_LAYOUT!r}")
+        spec = {"task": record["task"], "policy_step_s": record["policy_step_s"], "lateral_limit": record["lateral_limit"], "obs_layout": record["obs_layout"],
+                "source": "record"}
+        _flag_agrees(path, model_rate, spec)
+        return spec
     sidecar = Path(str(path) + ".json")
     side = None
     if not metadata and sidecar.is_file():
@@ -97,10 +113,23 @@ def model_spec(path: Path, metadata: dict, model_rate: int | None = None) -> dic
         raise ValueError(f"{where}: obs_layout {layout!r}, this controller builds {OBS_LAYOUT!r}")
     spec = {"task": raw.get("task"), "policy_step_s": _number(raw, "policy_step_s", where, 0.0, True),
             "lateral_limit": _number(raw, "lateral_limit", where, 0.0, False), "obs_layout": layout, "source": source}
-    if model_rate is not None and abs(RATES[model_rate][0] - spec["policy_step_s"]) > 1e-9:
-        raise ValueError(f"{path}: --model-rate {model_rate} means a policy step of {RATES[model_rate][0]} s but the model's {source} says "
-                         f"{spec['policy_step_s']} s: drop the flag or fix the {source}")
+    _flag_agrees(path, model_rate, spec)
     return spec
+
+
+def _flag_agrees(path: Path, model_rate: int | None, spec: dict) -> None:
+    if model_rate is not None and abs(RATES[model_rate][0] - spec["policy_step_s"]) > 1e-9:
+        raise ValueError(f"{path}: --model-rate {model_rate} means a policy step of {RATES[model_rate][0]} s but the model's {spec['source']} says "
+                         f"{spec['policy_step_s']} s: drop the flag or fix the {spec['source']}")
+
+
+def find(folder, sha256: str) -> Path:
+    """The model file the profile names, in the installation's models folder: `<sha256>.onnx` (RFC-0044 section 4.3). Named by checksum, never by a path."""
+    path = modelrecord.model_path(folder, sha256)
+    if not path.is_file():
+        raise ValueError(f"{path}: the profile names model {sha256[:8]}... and the models folder {folder} has no {sha256}.onnx "
+                         f"(`outpost-runner model import` puts a model there)")
+    return path
 
 
 LAYER = "local_controller"
@@ -191,10 +220,10 @@ def axial_factors(tof) -> np.ndarray:
     return np.array([b[0] for b in tof.beams])
 
 
-def far_floor(depth: np.ndarray, floor: np.ndarray) -> np.ndarray:
-    """Which zones training's floor-validity impairment drops: a floor return (`floor`) at or past FLOOR_VALIDITY_M of optical-axis depth.
+def far_floor(depth: np.ndarray, floor: np.ndarray, validity_m: float = FLOOR_VALIDITY_M) -> np.ndarray:
+    """Which zones training's floor-validity impairment drops: a floor return (`floor`) at or past `validity_m` (FLOOR_VALIDITY_M, or the record's) of optical-axis depth.
     A return that is not the floor, however far, is never dropped by it (impairments.py:113, `torch.where(floor_hit, floor_dropout, p)`)."""
-    return np.asarray(floor, dtype=bool) & (np.asarray(depth, dtype=float) >= FLOOR_VALIDITY_M)
+    return np.asarray(floor, dtype=bool) & (np.asarray(depth, dtype=float) >= validity_m)
 
 
 def floor_zones(tof, frame: dict, body: dict) -> np.ndarray:
@@ -217,7 +246,7 @@ def floor_zones(tof, frame: dict, body: dict) -> np.ndarray:
     return out
 
 
-def _tick(frame: dict, valid: set, axial: np.ndarray, floor=None) -> np.ndarray:
+def _tick(frame: dict, valid: set, axial: np.ndarray, floor=None, validity_m: float = FLOOR_VALIDITY_M) -> np.ndarray:
     """One frame as the model reads it: 64 depths along the optical axis in metres, then 64 valid flags; an invalid return is 0 (a
     missing return is not free space, so its flag says so). `floor` (frame -> 64 bools, see floor_zones) turns on training's floor-validity
     impairment: the floor returns it drops are invalid, as in training."""
@@ -228,18 +257,19 @@ def _tick(frame: dict, valid: set, axial: np.ndarray, floor=None) -> np.ndarray:
     metres = (mm / 1000.0 * axial).astype(np.float32).astype(float)       # training evaluates its bounds in float32: 4.0 m must stay 4.0 m
     ok = np.isin(status, list(valid)) & (metres >= MIN_RANGE_M) & (metres <= MAX_RANGE_M)
     if floor is not None:
-        ok &= ~far_floor(metres, floor(frame))
+        ok &= ~far_floor(metres, floor(frame), validity_m)
     return np.concatenate((np.where(ok, metres, 0.0), ok.astype(float)))
 
 
 def observation(requested, ranges: list, body: dict, applied, valid: set, step_s: float, previous_action, joint_velocity,
-                axial=None, floor=None) -> np.ndarray:
+                axial=None, floor=None, default=None, floor_validity_m: float = FLOOR_VALIDITY_M) -> np.ndarray:
     """microduck-nav's 1343 inputs: gyro 3, projected gravity 3, joint positions less the default 14, joint velocities 14 (the caller's,
     one tick late), previous action 3, requested velocity 3, zeros 10 (head and body pose commands), applied command 3, ten steps of
     64 depths and 64 flags oldest first, ten frame ages. `step_s` spaces the ten steps: the model's control step, not the navigator's
-    tick. `axial` (64 factors, see axial_factors) turns a sensor's readings into optical-axis depths; None for one that reads so. `floor` (frame -> 64 bools) drops the floor returns past training's validity range (_tick); None keeps every return. Raises
+    tick. `default` (the 14 joints' pose, DEFAULT when None) and `floor_validity_m` are the model's (its record's, else the constants). `axial` (64 factors, see axial_factors) turns a sensor's readings into optical-axis depths; None for one that reads so. `floor` (frame -> 64 bools) drops the floor returns past training's validity range (_tick); None keeps every return. Raises
     ValueError for an input that is not finite or not as long as it must be."""
     axial = np.ones(ZONES) if axial is None else axial
+    default = DEFAULT if default is None else default
     imu = body["imu"]
     gyro, quat = _numbers(imu["gyro"], 3, "gyro"), _numbers(imu["quat"], 4, "quat")
     joints = _numbers(body["joints"], len(JOINTS), "joints")
@@ -252,7 +282,7 @@ def observation(requested, ranges: list, body: dict, applied, valid: set, step_s
         raise ValueError("frame age: not finite")
     obs = np.zeros(OBS_DIM, dtype=np.float32)
     obs[0:3], obs[3:6] = gyro, gravity
-    obs[6:20] = joints[keep] - DEFAULT
+    obs[6:20] = joints[keep] - default
     obs[20:34] = joint_velocity
     obs[34:37], obs[37:40], obs[50:53] = previous_action, req, app
     for k in range(HISTORY):
@@ -261,7 +291,7 @@ def observation(requested, ranges: list, body: dict, applied, valid: set, step_s
         fresh = [(a, f) for f, a in ranges if a >= offset - 1e-9]
         if fresh:
             age, frame = min(fresh, key=lambda c: c[0])
-            obs[53 + slot * 128:53 + (slot + 1) * 128] = _tick(frame, valid, axial, floor)
+            obs[53 + slot * 128:53 + (slot + 1) * 128] = _tick(frame, valid, axial, floor, floor_validity_m)
             obs[1333 + slot] = age - offset
         else:
             obs[1333 + slot] = EMPTY_AGE_S
@@ -273,13 +303,17 @@ class Learned:
     version = 1
 
     def __init__(self, profile, model, tick_s: float = 0.1, model_rate: int | None = None, lateral: bool = False, floor: bool = False,
-                 pivot: bool = False):
+                 pivot: bool = False, from_folder: bool = False):
+        """`from_folder`: the file is the profile's model in the installation's models folder (`find`): its record is required. Beside any other file a
+        record is read when there is one, and the constants of this module are used when there is none. The profile's `models.local_controller.options`
+        turn `lateral`, `floor` and `pivot` on; so does the flag of the same name."""
         if profile.variant != "sim":
             raise ValueError(f"the learned local controller is the simulator's for now: the {profile.variant!r} robot refuses it (RFC-0025 R8)")
         self.path = Path(model).expanduser()
         data = self.path.read_bytes()
         self.sha256 = hashlib.sha256(data).hexdigest()
-        self.lateral, self.floor, self.pivot = bool(lateral), bool(floor), bool(pivot)
+        options = profile.get("models.local_controller.options") or {}
+        self.lateral, self.floor, self.pivot = (bool(flag) or bool(options.get(name)) for name, flag in (("lateral", lateral), ("floor", floor), ("pivot", pivot)))
         self.ident = f"learned@{self.sha256[:8]}" + ("-lateral" if self.lateral else "") + ("-floor" if self.floor else "") + ("-pivot" if self.pivot else "")
         opts = ort.SessionOptions()
         opts.log_severity_level = 3
@@ -292,12 +326,24 @@ class Learned:
             raise ValueError(f"{self.path}: the model must give one output {ACTION_DIM} wide, it has {[(o.name, o.shape) for o in outs]}")
         self.input, self.output = ins[0], outs[0]
         metadata = self.session.get_modelmeta().custom_metadata_map
-        self.spec = model_spec(self.path, metadata, model_rate)
+        sidecar = Path(str(self.path) + ".json")
+        self.record = modelrecord.read(sidecar)
+        if self.record is None and from_folder:
+            raise ValueError(f"{self.path}: the models folder holds the model and not its record {sidecar.name} (`outpost-runner model import` writes both)")
+        self.spec = model_spec(self.path, metadata, model_rate, self.record)
         self.declared = declaration(self.path, metadata, self.sha256)
         check_model(profile, self.sha256, self.declared, self.path)
         self.bind(profile)
         self.tick_s = tick_s
-        self.residual = ResidualCommand(tick_s, limits=(LIMITS[0], self.spec["lateral_limit"], LIMITS[2]))
+        if self.record is None:
+            self.residual = ResidualCommand(tick_s, limits=(LIMITS[0], self.spec["lateral_limit"], LIMITS[2]))
+            self.floor_validity_m, self.default, self.max_age = FLOOR_VALIDITY_M, DEFAULT, MAX_AGE_S
+        else:
+            res = self.record["residual"]
+            self.residual = ResidualCommand(tick_s, limits=res["limits"], slew=res["slew"], max_age=res["max_age_s"], max_lateral_ratio=res["lateral_ratio"])
+            self.floor_validity_m, self.max_age = self.record["floor_validity_m"], res["max_age_s"]
+            self.default = np.array([self.record["default_pose"][n] for n in NAV_JOINTS])
+        self.trained_on_other = modelrecord.trained_on_report(self.record, profile) if self.record else []
         self.last_error = None
         self.reset()
 
@@ -321,7 +367,8 @@ class Learned:
                           "declared_by": self.declared["source"], "task": self.spec["task"], "policy_step_s": self.spec["policy_step_s"],
                           "lateral_limit": self.spec["lateral_limit"], "obs_layout": self.spec["obs_layout"], "spec_source": self.spec["source"],
                           "input": {"name": self.input.name, "shape": list(self.input.shape)},
-                          "output": {"name": self.output.name, "shape": list(self.output.shape)}},
+                          "output": {"name": self.output.name, "shape": list(self.output.shape)},
+                          **({"trained_on_other_values": self.trained_on_other} if self.trained_on_other else {})},
                 **({"lateral": True} if self.lateral else {}), **({"floor": True} if self.floor else {}), **({"pivot": True} if self.pivot else {})}
 
     def _twist(self, cmd, floored: bool = False) -> Twist:
@@ -392,14 +439,14 @@ class Learned:
             raise ValueError("frame age: not finite")
         have = bool(ranges) and body is not None
         age = min(ages, default=0.0)
-        if not have or age > MAX_AGE_S or not req.any():
+        if not have or age > self.max_age or not req.any():
             self.decision = "idle"
             self.previous_action = np.zeros(ACTION_DIM)
             self._remember_velocity(body, strict=False)
             cmd = self.residual.process(req, np.zeros(ACTION_DIM), have, age)
             return self._twist(cmd)
         obs = observation(requested, ranges, body, applied, self.valid, self.spec["policy_step_s"], self.previous_action, self.joint_velocity, self.axial,
-                          floor=lambda frame: floor_zones(self.tof, frame, body))
+                          floor=lambda frame: floor_zones(self.tof, frame, body), default=self.default, floor_validity_m=self.floor_validity_m)
         self._remember_velocity(body)
         out = self.session.run(None, {self.input.name: obs[None, :]})[0].reshape(-1)
         if out.shape != (ACTION_DIM,) or not np.isfinite(out).all():

@@ -525,6 +525,53 @@ for argv in (["--lateral"], ["--local-controller", "rules", "--lateral"], ["--fl
         refused = e.code == 2
     check(f"must fail: {' '.join(argv)} is a usage error (exit 2)", refused, argv)
 
+# ---- RFC-0044 step 6a: the profile's options, the models folder, and the numbers with no record --------------------------------------------
+from runfile.profile import Profile, merge_variant  # noqa: E402
+
+check("with no record the controller's numbers are today's constants: limits (0.35, 0.12, 0.75), slew (1, 1, 3), 0.25 s, lateral 0.35 of forward, "
+      "floor depth 0.556 m, the pose of the training env",
+      (lambda m: list(m.residual.limits) == [0.35, 0.12, 0.75] and list(m.residual.slew) == [1.0, 1.0, 3.0] and m.residual.max_age == 0.25
+       and m.residual.max_lateral_ratio == 0.35 and m.floor_validity_m == 0.556 and m.max_age == 0.25
+       and np.allclose(m.default, [0.0, -0.0873, -0.4579, -0.0049, 0.4530, 0.3491, 0.3491, 0.0, 0.0, 0.0, 0.0873, 0.4579, 0.0049, -0.4530]))(
+          Learned(SIM, RANDOM, model_rate=50)))
+check("... and the 10 Hz model's lateral limit (0) is the residual's second limit, as before",
+      list(Learned(SIM, RANDOM, model_rate=10).residual.limits) == [0.35, 0.0, 0.75])
+check("... and the record-less run says so: its spec comes from the flag, not a record", Learned(SIM, RANDOM, model_rate=50).spec["source"] == "flag")
+
+RAWP = json.loads(Path(SIM.meta["path"]).read_text())
+PUSH_SHA = hashlib.sha256(PUSH.read_bytes()).hexdigest()
+
+
+def profile_with(options):
+    """The duck's sim profile naming PUSH, with `models.local_controller.options` as given (None: the key left out)."""
+    raw = json.loads(json.dumps(RAWP))
+    entry = {"sha256": PUSH_SHA, **({} if options is None else {"options": options})}
+    raw["variants"]["sim"].update({"plugins": {**raw["plugins"], "local_controller": f"learned@{PUSH_SHA[:8]}"}, "models": {"local_controller": entry}})
+    return Profile(merge_variant(validate_profile(raw), "sim"), "sim")
+
+
+args_opt = (Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist(0.3, 0.0))
+off = Learned(profile_with(None), PUSH, model_rate=50)
+lat = Learned(profile_with({"lateral": True}), PUSH, model_rate=50)
+check("options.lateral true in the profile turns the lateral command on: the flag's own result (vy inside 0.12 and 0.35 of vx), the ident and the record say so",
+      lat.lateral is True and off.lateral is False and 0.0 < lat.command(*args_opt).vy <= 0.12 and off.command(*args_opt).vy == 0.0
+      and lat.command(*args_opt).vy == Learned(SIM, PUSH, model_rate=50, lateral=True).command(*args_opt).vy
+      and lat.ident == f"learned@{PUSH_SHA[:8]}-lateral" and lat.describe()["lateral"] is True, (lat.ident, lat.lateral))
+check("options.floor and options.pivot likewise; an option the profile leaves false or out stays off",
+      Learned(profile_with({"floor": True}), PUSH, model_rate=50).floor is True and Learned(profile_with({"pivot": True}), PUSH, model_rate=50).pivot is True
+      and (lambda m: (m.lateral, m.floor, m.pivot))(Learned(profile_with({"lateral": False, "floor": False, "pivot": False}), PUSH, model_rate=50)) == (False, False, False)
+      and Learned(profile_with({"lateral": True, "floor": True, "pivot": True}), PUSH, model_rate=50).ident == f"learned@{PUSH_SHA[:8]}-lateral-floor-pivot")
+check("the flags still work beside a profile that has options (additive: nothing removed)", Learned(profile_with({"floor": True}), PUSH, model_rate=50, lateral=True).lateral is True)
+
+FOLDER = tmp / "models"
+mod = controller_args.setting(ap.parse_args(["--models", str(FOLDER)]), ap)
+check("--models DIR goes into the setting as {\"models\": DIR} (the profile's own controller, no override), and no --models leaves it None as before",
+      mod == {"models": str(FOLDER)} and controller_args.setting(ap.parse_args([]), ap) is None, mod)
+check("the setting that only holds a folder is no override: the profile's rules@1 runs, as with none",
+      plugins.local_controller(SIM, mod).ident == "rules@1" and plugins.local_controller(SIM, None).ident == "rules@1")
+check("--models with --local-controller learned --model still gives the override, as before",
+      controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM), "--models", str(FOLDER)]), ap)["model"] == str(RANDOM))
+
 # ---- a non-finite input gives the brake ----------------------------------------------------------------------------------------------
 INF, NAN = float("inf"), float("nan")
 push = Learned(SIM, PUSH, model_rate=50)
@@ -611,6 +658,8 @@ try:
     except ValueError as e:
         refused = "simulator" in str(e)
     check("must fail: the navigator API's server for the real duck refuses it", refused)
+    only_folder = server.NavServer(STUB, tmp / "data4", tmp / "out4", variant=None, local_controller={"models": str(FOLDER)})
+    check("the models folder is not an override: the real duck's navigator API server is not refused for being handed one", only_folder.local_controller == {"models": str(FOLDER)})
     srv = server.NavServer(STUB, tmp / "data3", tmp / "out3", local_controller=SETTING)
     check("... and in the simulator keeps it for every goal's navigator", srv.local_controller == SETTING, srv.local_controller)
 finally:

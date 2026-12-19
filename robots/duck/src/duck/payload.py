@@ -29,7 +29,7 @@ class Payload(core.Payload):
         """`faults`: the navigator's test switches, set before it localises (duck-explore's --no-fix-gate, --no-frames,
         --fix-fault, --frame-fault). `depth_impairment`: a seed that turns the simulated depth sensor's impairments on for this run.
         `local_controller`: {"name": "learned", "model": path} (RFC-0025 section 3.7), the simulator only."""
-        if local_controller and variant != "sim":
+        if local_controller and local_controller.get("name") and variant != "sim":      # a models folder alone is no override
             raise ValueError(f"--local-controller learned is the simulator's for now: the {variant or 'real'!r} duck refuses it (RFC-0025 R8)")
         self.variant, self.client, self.profile = variant, client, profile
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None

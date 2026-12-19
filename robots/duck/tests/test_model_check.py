@@ -121,6 +121,92 @@ check("must fail: a profile that names a learned model and a run that gives none
 via = plugins.local_controller(named, {"name": "learned", "model": str(good), "model_rate": 10})
 check("... and with its file the run loads it through the plugin seam", via.sha256 == G and via.ident.startswith(f"learned@{G[:8]}"), via.ident)
 
+# ---- the model record (RFC-0044 section 4.3, step 6a): the folder, the checksum, the limits and the pose it holds ---------------------------------------
+import copy  # noqa: E402
+
+from duck.plugins import learned as learned_module  # noqa: E402
+from runfile import modelrecord  # noqa: E402
+
+folder = tmp / "models"
+folder.mkdir()
+
+
+def stocked(src, record="today", where=folder):
+    """The model in a models folder as `outpost-runner model import` leaves it: <sha256>.onnx and, unless `record` is None, <sha256>.onnx.json."""
+    digest = sha(src)
+    (where / f"{digest}.onnx").write_bytes(Path(src).read_bytes())
+    if record is not None:
+        rec = modelrecord.for_model(digest, "duck", "local_controller", "Mjlab-Nav-MicroDuck", 0.02, 0.12) if record == "today" else record
+        (where / f"{digest}.onnx.json").write_text(json.dumps(rec))
+    return digest
+
+
+def from_folder(profile, where=folder):
+    return plugins.local_controller(profile, {"models": str(where)})
+
+
+rec_today = modelrecord.for_model(G, "duck", "local_controller", "Mjlab-Nav-MicroDuck", 0.02, 0.12)
+check("the record written for a model trained so far holds learned.py's constants, number for number",
+      rec_today["residual"] == {"limits": list(learned_module.LIMITS), "slew": list(learned_module.SLEW), "max_age_s": learned_module.MAX_AGE_S,
+                                "lateral_ratio": learned_module.LATERAL_RATIO} and rec_today["floor_validity_m"] == learned_module.FLOOR_VALIDITY_M
+      and rec_today["default_pose"] == learned_module.DEFAULT_POSE and rec_today["obs_layout"] == learned_module.OBS_LAYOUT, rec_today["residual"])
+check("... and with a lateral limit of 0 (the 10 Hz task) the residual's second limit is 0, as Learned made it",
+      modelrecord.for_model(G, "duck", "local_controller", None, 0.1, 0.0)["residual"]["limits"] == [learned_module.LIMITS[0], 0.0, learned_module.LIMITS[2]])
+
+stocked(good)
+named = sim_profile(naming(G))
+via_folder = from_folder(named)
+check("by checksum: the profile's sha256 finds <sha256>.onnx in the folder and the controller is that model, from its record",
+      via_folder.sha256 == G and via_folder.spec["source"] == "record" and via_folder.ident == f"learned@{G[:8]}", via_folder.describe()["model"])
+check("... and a record of today's numbers gives the controller today's numbers: limits, slew, age, ratio, floor depth, pose",
+      list(via_folder.residual.limits) == [0.35, 0.12, 0.75] and list(via_folder.residual.slew) == [1.0, 1.0, 3.0] and via_folder.residual.max_age == 0.25
+      and via_folder.residual.max_lateral_ratio == 0.35 and via_folder.floor_validity_m == 0.556 and (via_folder.default == learned_module.DEFAULT).all())
+empty = tmp / "empty-models"
+empty.mkdir()
+check("must fail: a profile whose model is not in the folder is refused, naming the folder and the checksum",
+      *refused(lambda: from_folder(sim_profile(naming(O)), empty), str(empty), O))
+check("must fail: a model in the folder with no record is refused, naming the record's file",
+      *refused(lambda: (stocked(other, record=None), from_folder(sim_profile(naming(O))))[1], f"{O}.onnx.json"))
+check("a folder is only read when the profile names a model: a profile that names rules@1 and a folder gets rules@1",
+      plugins.local_controller(SIM, {"models": str(folder)}).ident == "rules@1")
+
+PERTURBED = {"limits": [0.30, 0.12, 0.60], "slew": [0.5, 1.0, 3.0], "max_age_s": 0.4, "lateral_ratio": 0.2}
+perturbed = copy.deepcopy(rec_today)
+perturbed["residual"] = PERTURBED
+perturbed["floor_validity_m"] = 0.6
+perturbed["default_pose"]["left_knee"] = 0.1
+stocked(good, perturbed)
+loaded = from_folder(named)
+check("record loads: the controller built from a record has the record's limits, slew, ages, floor depth and pose",
+      list(loaded.residual.limits) == PERTURBED["limits"] and list(loaded.residual.slew) == PERTURBED["slew"] and loaded.residual.max_age == 0.4
+      and loaded.max_age == 0.4 and loaded.residual.max_lateral_ratio == 0.2 and loaded.floor_validity_m == 0.6
+      and loaded.default[learned_module.NAV_JOINTS.index("left_knee")] == 0.1, loaded.residual.limits)
+for field, value, seen in (("limits", [0.31, 0.12, 0.75], lambda c: list(c.residual.limits)), ("slew", [1.0, 1.0, 2.5], lambda c: list(c.residual.slew)),
+                           ("max_age_s", 0.3, lambda c: c.residual.max_age), ("lateral_ratio", 0.3, lambda c: c.residual.max_lateral_ratio)):
+    one = copy.deepcopy(rec_today)
+    one["residual"][field] = value
+    stocked(good, one)
+    check(f"perturb one: residual.{field} in the record is the controller's", seen(from_folder(named)) == value, seen(from_folder(named)))
+one = copy.deepcopy(rec_today)
+one["floor_validity_m"] = 0.7
+stocked(good, one)
+check("perturb one: floor_validity_m in the record is the controller's, and far_floor takes it", from_folder(named).floor_validity_m == 0.7
+      and bool(learned_module.far_floor([0.6], [True], 0.7)[0]) is False and bool(learned_module.far_floor([0.6], [True])[0]) is True)
+
+for field in ("floor_validity_m", "residual", "default_pose", "trained_on"):
+    short = {k: v for k, v in rec_today.items() if k != field}
+    stocked(good, short)
+    check(f"record refused: a record missing {field} is refused, naming it and the file", *refused(lambda: from_folder(named), field, f"{G}.onnx.json"))
+stocked(good, {**rec_today, "sha256": O})
+check("must fail: a record that names another model's sha256 is refused: the model was replaced under it", *refused(lambda: from_folder(named), "replaced"))
+stocked(good, {**rec_today, "policy_step_s": 0.1})
+check("must fail: a record whose rate disagrees with the flag is refused, not ignored", *refused(lambda: plugins.local_controller(named, {"name": "learned", "model": str(folder / f"{G}.onnx"), "model_rate": 50}), "--model-rate", "record"))
+stocked(good, {**rec_today, "trained_on": {"profile_checksum": None, "values": {"locomotion.slowest_mps": 0.0123}}})
+check("a record trained on a value the profile does not have is reported in the run's record, not refused",
+      from_folder(named).describe()["model"]["trained_on_other_values"][0].startswith("locomotion.slowest_mps"), from_folder(named).describe()["model"])
+stocked(good)
+check("a record of today's numbers reports nothing: no key in the run's record", "trained_on_other_values" not in from_folder(named).describe()["model"])
+
 # ---- outpost-runner model: the declaration and the profile's entries, from the file ------------------------------------------------------
 import contextlib  # noqa: E402
 import io  # noqa: E402

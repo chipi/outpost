@@ -117,7 +117,7 @@ def read(path: Path) -> dict | None:
     try:
         raw = json.loads(path.read_text())
     except ValueError as exc:
-        raise ValueError(f"{path}: not JSON ({exc})") from None
+        raise ValueError(f"sidecar {path}: not JSON ({exc})") from None
     return check(raw, str(path)) if is_record(raw) else None
 
 

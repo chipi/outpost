@@ -54,7 +54,7 @@ class NavServer(core.NavServer):
         if depth_impairment is not None and variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {variant or 'real'!r} duck's depth frames are not impaired")
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None      # every goal's navigator's setting
-        if local_controller and variant != "sim":
+        if local_controller and local_controller.get("name") and variant != "sim":      # a models folder alone is no override
             raise ValueError(f"--local-controller learned is the simulator's for now: the {variant or 'real'!r} duck refuses it (RFC-0025 R8)")
         self.local_controller = local_controller      # every goal's navigator's local controller override (RFC-0025 section 3.7)
 
