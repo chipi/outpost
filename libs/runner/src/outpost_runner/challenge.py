@@ -1,8 +1,8 @@
 """Run a challenge N times on its generated scenes, evaluated by truth, and report its pass rate (RFC-0008 step 1, ADR-0015).
 
     uv run outpost-runner challenge 1 --runs 10                       # into $OBSERVATORY_DATA (the lab data folder)
-    uv run outpost-runner challenge 8 --runs 3 --seed 5 --data /work/robotics-lab/data
-    uv run outpost-runner challenge 22 --runs 3 --data /work/robotics-lab/data
+    uv run outpost-runner challenge 8 --runs 3 --seed 5 --data <data>
+    uv run outpost-runner challenge 22 --runs 3 --data <data>
     uv run outpost-runner challenge 1 --runs 2 --tag evaluation:p1/duck-ch1        # each run carries goal_run.name evaluation:p1/duck-ch1/<seed> (RFC-0045)
 
 Each run: the seed's scene written (Observatory's scene in the data folder) and sent by content to the host service, which writes the simulator's

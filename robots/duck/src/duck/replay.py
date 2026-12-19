@@ -1,6 +1,6 @@
 """Replay a recorded run's perception offline, and say whether the log is complete for it (ADR-0014).
 
-    uv run python -m duck.replay duck/apartment/explore13 --data /work/robotics-lab/data
+    uv run python -m duck.replay duck/apartment/explore13 --data <data>
     uv run python -m duck.replay /path/to/data/runs/duck/apartment/explore13
 
 For every depth frame in the run, the navigator's own code (`FrameView`: the sensor plugin's `depth_points`, `drop_points`,

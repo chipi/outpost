@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import mujoco
 
 ASSETS = "/work/pollen/microduck_rl/src/mjlab_microduck/robot/microduck/assets"
-PROFILE = Path("/work/robotics-lab/main/robots/duck/profile.json")
+PROFILE = Path(__file__).resolve().parents[2] / "robots" / "duck" / "profile.json"      # this checkout's: the venv of the run need not have runfile
 NEAR_M = 0.45
 
 

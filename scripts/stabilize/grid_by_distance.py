@@ -10,8 +10,9 @@ import json
 import math
 import statistics
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/work/robotics-lab/main/scripts/stabilize")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DEFAULT_DATA, DEFAULT_RAW, discover, nearest_obstacle, obstacles  # noqa: E402
 from runfile import mcapio  # noqa: E402
 

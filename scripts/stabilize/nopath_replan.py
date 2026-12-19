@@ -9,9 +9,10 @@ import math
 import sys
 from pathlib import Path
 
+from runfile import registry
 from navcore.grid import LETHAL_COST, CostGrid, plan
 
-FP = json.loads(Path("/work/robotics-lab/main/robots/duck/profile.json").read_text())["footprint"]
+FP = json.loads(Path(registry.profile_file("duck")).read_text())["footprint"]
 R6 = Path("/work/microduck-nav-runs/r6")
 
 

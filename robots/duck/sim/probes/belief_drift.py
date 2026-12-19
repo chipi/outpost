@@ -7,7 +7,7 @@ the run's newest epoch, against the truth. Two numbers per challenge:
   moment it was seen and passed later with the belief of then: the change between the two is what the ring must cover,
   not the absolute error (both are in the same drifting map).
 
-    uv run python sim/probes/belief_drift.py /work/robotics-lab/data ch10 ch11 [--since run-20261117]
+    uv run python sim/probes/belief_drift.py <data> ch10 ch11 [--since run-20261117]
 """
 
 import math

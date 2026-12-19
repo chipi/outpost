@@ -3,7 +3,7 @@
 before it, and whether a glance or a cliff stop came within LEAD_S before). A stalled state stream is a stalled gait:
 a duck fell during one (challenge 9 seed 10, 2026-11-17).
 
-    uv run python sim/probes/state_stalls.py /work/robotics-lab/data ch9 ch10 [--since run-20261117-07]
+    uv run python sim/probes/state_stalls.py <data> ch9 ch10 [--since run-20261117-07]
 """
 
 import sys

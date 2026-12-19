@@ -15,10 +15,11 @@ from collections import Counter
 from pathlib import Path
 
 from runfile import mcapio
+import probe_data
 
 from map_range import distance
 
-DATA = Path("/work/robotics-lab/data/runs/duck/apartment")
+DATA = probe_data.data() / "runs" / "duck" / "apartment"
 WINDOW_S, LOOK_DEG, NEAR_M, SEE_M = 4.0, 20.0, 0.6, 1.5
 rows = []
 names = sys.argv[1:] or sorted(p.name for p in DATA.iterdir() if p.is_dir())

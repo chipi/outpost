@@ -9,10 +9,11 @@ import math
 import sys
 from pathlib import Path
 
+from runfile import registry
 from navcore.grid import LETHAL_COST, CostGrid
 
 R6 = Path("/work/microduck-nav-runs/r6")
-FP = json.loads(Path("/work/robotics-lab/main/robots/duck/profile.json").read_text())["footprint"]
+FP = json.loads(Path(registry.profile_file("duck")).read_text())["footprint"]
 DOOR_R = 0.06       # the centre of a 0.27 to 0.32 m gap: a centre that may pass lies within a few cm of it
 
 

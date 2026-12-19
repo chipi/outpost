@@ -18,7 +18,7 @@ MuJoCo does not import in nxt-web's venv). `gate_program` names which program is
 --sim) or `ev3-gate` (the EV3's: its gate program on a simulated brick, apps/ev3-gate/ev3_sim.py):
 
     {"host": 1, "kind": "mujoco", "robot": "nxt-1", "state": "~/.cache/nxt-sim", "gate_program": "nxt-web",
-     "gate": "127.0.0.1:8001", "truth_port": 8000, "project": "/work/robotics-lab/robots/nxt-shooterbot",
+     "gate": "127.0.0.1:8001", "truth_port": 8000, "project": "<checkout>/robots/nxt-shooterbot",
      "scene": "scenes/apartment/scene.json", "start": [0, 0, 0]}
 
 `gate` is the host:port the gate listens on, where Mission Control reaches the robot (RFC-0033 gap 4). `truth_port` is the HTTP port of the

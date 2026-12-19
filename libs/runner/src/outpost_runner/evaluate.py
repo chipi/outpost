@@ -1,6 +1,6 @@
 """Phase 1's test (RFC-0002 §3.4): go-to goals, each reached or refused, no contacts, all logged.
 
-    uv run outpost-runner eval --goals 20 --out runs/phase1 --data /work/robotics-lab/data   # the run is the record
+    uv run outpost-runner eval --goals 20 --out runs/phase1 --data <data>   # the run is the record
 
 The format 2 run (Observatory, ADR-0014) is the record; ticks.jsonl is kept during the transition.
 

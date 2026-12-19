@@ -2,7 +2,7 @@
 which the cliff check, with the real duck's mounting, stopped for a drop that was not there: each run's depth frames (raw
 readings and the state they were paired with) from LEAD_S before that stop to TAIL_S after. test_cliff.py replays them.
 
-    uv run python sim/probes/false_drop_fixture.py /work/robotics-lab/data
+    uv run python sim/probes/false_drop_fixture.py <data>
 """
 
 import json

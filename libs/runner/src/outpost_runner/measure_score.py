@@ -2,7 +2,7 @@
 RFC-0002 phase 5: "the same score sheet, simulator vs real, with the commanded/measured speed gain as the first comparison"). Read-only:
 it opens finished format 2 runs and changes nothing.
 
-    outpost-runner score-sheet --sim /work/robotics-lab/data/runs/duck/ch10-s1 --real ~/real-runs/duck/room-a      # a folder: every run in it
+    outpost-runner score-sheet --sim <data>/runs/duck/ch10-s1 --real ~/real-runs/duck/room-a      # a folder: every run in it
     outpost-runner score-sheet --sim DIR ... --real DIR ... --json                                                 # JSON for the profile's `measured` notes
 
 An arm is the runs under the paths given (a run folder holds run.mcap; a run still being written is skipped and said). What it scores, per arm:

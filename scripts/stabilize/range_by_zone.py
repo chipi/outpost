@@ -9,8 +9,9 @@ import collections
 import math
 import statistics
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/work/robotics-lab/main/scripts/stabilize")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DEFAULT_DATA, DEFAULT_RAW, discover, nearest_obstacle, obstacles  # noqa: E402
 from duck.plugins.tof8x8 import Tof8x8, rotate  # noqa: E402
 from duck.profile import load  # noqa: E402

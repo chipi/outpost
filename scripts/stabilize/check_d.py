@@ -40,7 +40,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, "/work/robotics-lab/main/apps/observatory/tests")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "observatory" / "tests"))
 from common import DEFAULT_DATA, DEFAULT_RAW, Result, Run, nearest_obstacle, obstacles, point_to_box, print_results
 
 SELECTED = [                                                  # select_d.py, 2026-12-06: the runs holding D's cases

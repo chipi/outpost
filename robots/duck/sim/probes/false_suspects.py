@@ -4,7 +4,7 @@ and evaluated against the scene: inside a drop (true) or not (false). For the fa
 or box, the height of the below-floor returns that made them, how far they were from the sensor, and the belief's error
 at the time (the truth is in each frame's paired tick).
 
-    uv run python sim/probes/false_suspects.py /work/robotics-lab/data ch10 ch1 [--since run-20261117-07]
+    uv run python sim/probes/false_suspects.py <data> ch10 ch1 [--since run-20261117-07]
 """
 
 import collections

@@ -11,11 +11,12 @@ import sys
 from pathlib import Path
 
 from runfile.mcapio import Follower
+import probe_data
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from room_vs_truth import box_distance  # noqa: E402
 
-data = Path("/work/robotics-lab/data")
+data = probe_data.data()
 run = sys.argv[1]
 boxes = json.loads((data / "scenes" / run.split("/")[0] / "scene.json").read_text())["boxes"]
 epoch, seen = None, 0

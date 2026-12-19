@@ -3,7 +3,7 @@ challenge's runs: every stretch of ticks commanded as a pivot (no forward speed,
 with how far the trunk moved, how much it turned, and how its distance to the nearest wall changed; and the last seconds
 before each refusal, tick by tick.
 
-    uv run python sim/probes/turn_drift.py /work/robotics-lab/data ch5 [run-20261117]
+    uv run python sim/probes/turn_drift.py <data> ch5 [run-20261117]
 
 The optional third argument keeps only runs named from it on (runs recorded with the pivot's creep compensation).
 """

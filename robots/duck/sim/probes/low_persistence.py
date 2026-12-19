@@ -2,7 +2,7 @@
 different frames? From recorded runs (depth frames' derived points, the truth's scene): per margin and K, phantom cells
 on flat floor (per minute of run) against the low boxes caught (a box with at least one such cell on it).
 
-    uv run python sim/probes/low_persistence.py /work/robotics-lab/data ch13 ch14 ch15 --since run-20261118-0054
+    uv run python sim/probes/low_persistence.py <data> ch13 ch14 ch15 --since run-20261118-0054
 Flat floor and boxes as floor_heights.py; returns within MAX_RANGE_M only (what the memory keeps).
 """
 

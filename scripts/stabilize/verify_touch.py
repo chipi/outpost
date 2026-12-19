@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "/work/robotics-lab/main/libs/runfile/src")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "runfile" / "src"))
 from runfile import mcapio  # noqa: E402
 
 GAP = 0.5

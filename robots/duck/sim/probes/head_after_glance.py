@@ -1,7 +1,7 @@
 """Does a glance leave the head where it was? From a recorded run: the head joints and the odometry's
 truth/belief ratio over walking windows, with the glances in each window.
 
-    uv run python sim/probes/head_after_glance.py /work/robotics-lab/data/runs/duck/ch11-s7/run-20261118-003418
+    uv run python sim/probes/head_after_glance.py <data>/runs/duck/ch11-s7/run-20261118-003418
 """
 
 import math

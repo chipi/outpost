@@ -14,12 +14,13 @@ import sys
 from pathlib import Path
 
 from runfile.mcapio import Follower
+import probe_data
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from room_vs_truth import box_distance  # noqa: E402
 from below_seen import rects  # noqa: E402
 
-DATA, CELL = Path("/work/robotics-lab/data"), 0.05
+DATA, CELL = probe_data.data(), 0.05
 K, RATIO = int(sys.argv[1]), float(sys.argv[2])
 for prefix in sys.argv[3:]:
     false_runs, false_cells, caught, n_drop, n_flat, leads = 0, [], 0, 0, 0, []

@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from runfile.mcapio import Follower
+import probe_data
 
 from duck import replay
 from cliff_shim import cliff
@@ -26,7 +27,7 @@ LOOK_COLLECT_S, LOOK_MAX_S, LOOK_SETTLE_FRAMES, LOOK_YAW_TOL_DEG = _LOOK.collect
 from navcore.side_drops import edge_from_glance
 from duck.plugins.duck_head import head_settled
 
-DATA = Path("/work/robotics-lab/data")
+DATA = probe_data.data()
 
 
 def sensor_dir(rec: dict) -> tuple:

@@ -2,7 +2,7 @@
 RFC-0022). The navigator gets the robot's sockets and the camera's; this process has the host file and the truth, serves
 the camera, keeps the drop guard (the scene's drops, runfile.scenefile) and writes the official run with the truth put in.
 
-    uv run outpost-runner explore --minutes 20 --out runs/explore13 --data /work/robotics-lab/data   # the run is the record
+    uv run outpost-runner explore --minutes 20 --out runs/explore13 --data <data>   # the run is the record
     uv run outpost-runner explore --find fridge --site home --minutes 6 ...                                     # objects, a site
 
 Reset the simulator first (it starts where the robot stands). The format 2 run (Observatory, ADR-0014) is the record."""

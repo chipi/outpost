@@ -1,6 +1,6 @@
 """outpost-runner go: one goal, the robot's navigator as a payload behind this runner (RFC-0021 step 6, RFC-0022).
 
-    uv run outpost-runner go 1.5 0.5 --out runs/go1 --data /work/robotics-lab/data     # a goal in the navigator's map
+    uv run outpost-runner go 1.5 0.5 --out runs/go1 --data <data>     # a goal in the navigator's map
     uv run outpost-runner go 1.5 0.5 ... --gate GATE.sock --client me                    # through a gate (outpost-gate)
 
 The format 2 run (Observatory, ADR-0014) is the record, with the truth put in by this runner."""

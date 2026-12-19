@@ -181,7 +181,7 @@ class TestVerifyRun(Rover):
         self.verify()
         good = json.loads((self.tmp / "verified-mujoco.json").read_text())
         for what, mut, why in (
-            ("an extra field (a log path)", lambda s: s.update(log="/home/marko/x.log"), r"unknown fields"),
+            ("an extra field (a log path)", lambda s: s.update(log="/home/someone/x.log"), r"unknown fields"),
             ("a run key that is a path", lambda s: s.update(run_keys=["/work/data/run-1"]), r"run key"),
             ("a run key with a host and port", lambda s: s.update(run_keys=["127.0.0.1:8070"]), r"run key"),
             ("a stage that is not PASS", lambda s: s["stages"][2].update(result="FAIL"), r"PASS"),

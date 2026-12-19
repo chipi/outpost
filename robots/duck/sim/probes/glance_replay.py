@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from runfile.mcapio import Follower
+import probe_data
 
 from duck import replay
 from cliff_shim import cliff
@@ -20,7 +21,7 @@ from duck.nav.run import load_tof
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from room_vs_truth import box_distance  # noqa: E402
 
-data = Path("/work/robotics-lab/data")
+data = probe_data.data()
 run, t0, t1 = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
 walls = [b for b in json.loads((data / "scenes" / run.split("/")[0] / "scene.json").read_text())["boxes"]
          if b["name"] in ("corr_n", "corr_s")]

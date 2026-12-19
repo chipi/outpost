@@ -6,11 +6,13 @@
 set -u
 batch=$1 k=$2 minutes=${3:-20}
 cd "$(dirname "$0")/.."
+# the navigator never reads the installation, so the data folder is handed to it: OBSERVATORY_DATA, else the installation's `data` (scripts/folders.py, ADR-0043)
+data=${OBSERVATORY_DATA:-$(python3 ../../scripts/folders.py OBSERVATORY_DATA)} || exit 1
 for i in $(seq 1 "$k"); do
   name="${PREFIX:-explore}-$batch-r$((i + ${FIRST:-1} - 1))"
   .venv/bin/python sim/reset_sim.py || { echo "RUN $name RESET FAILED"; exit 1; }
   # shellcheck disable=SC2086 # ARGS is a list of options, split on purpose
-  .venv/bin/duck-explore --minutes "$minutes" --out "runs/$name" --data /work/robotics-lab/data ${ARGS:-}
+  .venv/bin/duck-explore --minutes "$minutes" --out "runs/$name" --data "$data" ${ARGS:-}
   echo "RUN $name EXIT=$?"
 done
 echo "BATCH $batch DONE"

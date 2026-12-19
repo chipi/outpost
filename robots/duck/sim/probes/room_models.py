@@ -2,7 +2,7 @@
 (grid.clearance: cell centre to an obstacle cell's edge), to the obstacle cells' squares from the belief itself, and to the
 remembered obstacle points (3 cm apart, exact hits). The truth is the trunk's footprint distance to the scene's boxes.
 
-    uv run python sim/probes/room_models.py /work/robotics-lab/data ch7
+    uv run python sim/probes/room_models.py <data> ch7
 """
 
 import json

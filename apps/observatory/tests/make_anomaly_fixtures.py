@@ -2,11 +2,10 @@
 trimmed to the fields a detector reads (`events=False`: ticks only). Run once, by hand, where the recordings are; the slices are committed, this script is
 how they were made. Read-only on the sources.
 
-    cd apps/observatory && uv run python tests/make_anomaly_fixtures.py [RUNS_ROOT]
+    cd apps/observatory && uv run python tests/make_anomaly_fixtures.py RUNS_ROOT
     ROBOT_TAGGED_SRC=<folder of a duck-explore run with anomalies> uv run python tests/make_anomaly_fixtures.py   # adds robot_tagged_fault
 
-RUNS_ROOT holds the navigator's own logs (default /work/robotics-lab/explore/duck/runs; the gate12 runs and b11 are under
-/work/robotics-lab/mission-control/robots/duck/runs). What each slice is for is in tests/fixtures/anomalies/README.md.
+RUNS_ROOT holds the navigator's own logs (required; the gate12 runs and b11 are under GATE12_ROOT, default RUNS_ROOT). What each slice is for is in tests/fixtures/anomalies/README.md.
 """
 
 import json
@@ -15,8 +14,10 @@ import sys
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent / "fixtures" / "anomalies"
-ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/work/robotics-lab/explore/duck/runs")
-GATE12 = Path("/work/robotics-lab/mission-control/robots/duck/runs")
+if len(sys.argv) < 2:
+    raise SystemExit("usage: make_anomaly_fixtures.py RUNS_ROOT   (the navigator's own logs; GATE12_ROOT names where the gate12 runs are, default RUNS_ROOT)")
+ROOT = Path(sys.argv[1])
+GATE12 = Path(os.environ.get("GATE12_ROOT", ROOT))
 TICK_KEEP = ("pose", "vx", "vyaw", "tilt", "t", "truth")
 EVENTS = {"glance", "refused", "leg", "trapped", "no_frontier_left", "tight_pivot", "stalled", "anomaly"}
 

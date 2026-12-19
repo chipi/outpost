@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, "/work/robotics-lab/main/libs/simhost/src")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "simhost" / "src"))
 from outpost_host.truth import Body  # noqa: E402
 
 MODE = sys.argv[1]

@@ -3,7 +3,7 @@ depth frames recorded for every return (derived points, any kind), split by what
 returns more than CLEAR_M from every box and drop of the scene; a box: returns within ON_M of a box no taller than
 LOW_M (the small things a margin can hide). Per range band: floor p99, p99.9 and max; boxes p10 and p50.
 
-    uv run python sim/probes/floor_heights.py /work/robotics-lab/data ch1 ch2 ch15 [--since run-20261117-07]
+    uv run python sim/probes/floor_heights.py <data> ch1 ch2 ch15 [--since run-20261117-07]
 """
 
 import collections

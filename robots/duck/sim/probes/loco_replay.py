@@ -6,7 +6,7 @@ run; the three flags the log does not keep (near, pivot_ok, close) are tried in 
 command is committed (none: the tick is unexplained, and the follower carries on with near=False, pivot_ok=True, close from the
 logged room). Old and new are run side by side on the same flags and must give the same Twist on every combination of every tick.
 
-    python loco_replay.py RUN_DIR... --base /work/robotics-lab/p3-base --pivot-vx -0.06
+    python loco_replay.py RUN_DIR... --base <base> --pivot-vx -0.06
 """
 
 import argparse

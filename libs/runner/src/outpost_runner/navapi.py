@@ -1,6 +1,6 @@
 """outpost-runner referee: the runner in front of Mission Control's navigator API (RFC-0021 step 6, RFC-0022).
 
-    outpost-runner referee --data /work/robotics-lab/data --out state/nav --host-service http://127.0.0.1:8050      # the sockets the host service gives for the robot
+    outpost-runner referee --data <data> --out state/nav --host-service http://127.0.0.1:8050      # the sockets the host service gives for the robot
 
 Mission Control talks to this as it talked to the navigator API (the same methods, on the same TCP address), and every
 call passes through unchanged to the navigator API (the robot's registered NAVIGATOR_API: duck.nav.server for the

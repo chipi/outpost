@@ -42,7 +42,7 @@ class ControlCase(unittest.TestCase):
 class TestControlSeam(ControlCase):
     def test_a_method_that_raises_answers_a_generic_message_with_a_reference_and_the_reader_logs_the_detail(self):
         def boom():
-            raise RuntimeError("secret /home/marko/state/path")
+            raise RuntimeError("secret /srv/someone/state/path")
 
         self.reader.current_capabilities = boom
         with self.assertLogs("outpost_sensor", level="ERROR") as logs:
@@ -56,7 +56,7 @@ class TestControlSeam(ControlCase):
         self.assertIn("internal error", err["message"])
         logged = "\n".join(logs.output)
         self.assertIn(ref, logged)
-        self.assertIn("secret /home/marko/state/path", logged)
+        self.assertIn("secret /srv/someone/state/path", logged)
 
     def test_drivers_list_is_a_read_that_gives_the_readers_own_drivers_with_their_kinds_api_and_sdk_status(self):
         c = self.client()

@@ -11,12 +11,13 @@ from collections import Counter
 from pathlib import Path
 
 from runfile import mcapio
+import probe_data
 
 from navcore import anomaly as anom
 from duck.profile import load
 from map_range import distance
 
-DATA = Path("/work/robotics-lab/data/runs/duck/apartment")
+DATA = probe_data.data() / "runs" / "duck" / "apartment"
 AN = load("sim").anomalies
 rows = []
 names = sys.argv[1:] or sorted(p.name for p in DATA.iterdir() if p.is_dir())

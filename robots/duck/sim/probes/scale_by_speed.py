@@ -3,7 +3,7 @@ forward speed asked, turning slowly, WINDOW_S long), truth distance / believed d
 odom_scale (calibration/<robot>.json, measured at 0.3 m/s) is right at that speed; below 1: the belief walks too far,
 above: too short. The belief carries mapd's corrections, so this is what is left after them.
 
-    uv run python sim/probes/scale_by_speed.py /work/robotics-lab/data ch10 ch11 [--since run-20261117-07]
+    uv run python sim/probes/scale_by_speed.py <data> ch10 ch11 [--since run-20261117-07]
 """
 
 import collections

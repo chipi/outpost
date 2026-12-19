@@ -4,7 +4,7 @@ the stops and guards that fired, and the belief against the truth where the run 
 
     run_summary.py robots/duck/runs/c22-ten/ch22-s6/run-20261119-113229
     run_summary.py robots/duck/runs/explore-b13-r1
-    run_summary.py --data /work/robotics-lab/data DIR     # where run.mcap is looked up by the key in result.json
+    run_summary.py --data <data> DIR     # where run.mcap is looked up by the key in result.json
     run_summary.py --json DIR
 
 A directory is a runner's folder (ticks.jsonl, with result.json / results.json / start.json beside it), or a data-folder run

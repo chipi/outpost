@@ -14,11 +14,12 @@ import sys
 from pathlib import Path
 
 from runfile.mcapio import Follower
+import probe_data
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from room_vs_truth import box_distance  # noqa: E402
 
-DATA = Path("/work/robotics-lab/data")
+DATA = probe_data.data()
 CELL = 0.05                                  # run.FLOOR_CELL_M
 BAND_M = (0.15, 0.45)                        # aside of the path: from just outside the sensor's cone to the drop margin
 AHEAD_M, FRAC, COVER_M = 0.6, 0.5, 0.9

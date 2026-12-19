@@ -1,7 +1,7 @@
 # The NXT web UI (outpost-gate) as an image, to run on any Linux machine near the robot.
 #
 #   docker build -f apps/nxt-web/Dockerfile -t outpost/gate .     # from the repository root: it installs libs/runfile, libs/gate, libs/gateserver and libs/mujoco too
-#   docker run --rm -p 127.0.0.1:8000:8000 -v nxt-data:/data -v /work/robotics-lab/data:/observatory -e OBSERVATORY_DATA=/observatory \
+#   docker run --rm -p 127.0.0.1:8000:8000 -v nxt-data:/data -v <data>:/observatory -e OBSERVATORY_DATA=/observatory \
 #     --device /dev/bus/usb outpost/gate                 # NXT over USB
 #   docker run ... --device /dev/rfcomm0 outpost/gate     # NXT over Bluetooth (bound on the host)
 #   docker run ... outpost/gate outpost-gate --robot nxt-shooterbot --fake --bind 127.0.0.1:8001 --page 0.0.0.0:8000   # no robot

@@ -6,7 +6,7 @@ heights are binned by range (0.1 m); a mounting's misfit is the mean |median hei
 right mounting places the floor at 0 at every range: a wrong pitch offset tilts it (the error grows with range), a wrong
 range kind scales it.
 
-    uv run python sim/probes/floor_fit.py /work/robotics-lab/data
+    uv run python sim/probes/floor_fit.py <data>
 
 Exit 1 unless the simulator's mount (the sim profile's sensors.tof8x8.mount) has the smallest misfit.
 """

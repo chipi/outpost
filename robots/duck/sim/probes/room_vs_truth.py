@@ -3,7 +3,7 @@ the truth (the trunk's centre to the nearest real wall, from the scene's boxes),
 the belief's position error beside it, one candidate cause. RFC-0008 step 3, the clearance model: challenge 5's refusals
 ("no room to turn", room 0.07 m) came where the truth had the trunk ~0.2 m from the wall.
 
-    uv run python sim/probes/room_vs_truth.py /work/robotics-lab/data ch5
+    uv run python sim/probes/room_vs_truth.py <data> ch5
 """
 
 import bisect

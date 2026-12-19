@@ -1,7 +1,7 @@
 """Stuck detection (nav/stuck.py) replayed on recorded runs (format 2: depth frames, ticks with the belief and the command,
 the truth): each verdict, and whether the truth agrees (the trunk moved under STUCK_TRUTH_M in the window: really stuck).
 
-    uv run python sim/probes/stuck_replay.py /work/robotics-lab/data ch16 [ch1 ...] [--since run-20261118]
+    uv run python sim/probes/stuck_replay.py <data> ch16 [ch1 ...] [--since run-20261118]
 Exit 0 when every verdict is true stuck (no false alarm) — the false-alarm check for normal runs.
 """
 

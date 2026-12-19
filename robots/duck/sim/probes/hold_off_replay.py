@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from runfile.mcapio import Follower
+import probe_data
 
 from navcore.grid import CostGrid, nearest_free, path_length, plan
 from duck.profile import load as load_profile
@@ -20,7 +21,7 @@ HOLD_DETOUR, HOLD_OFF_M = PROFILE.error_budget.hold_detour, PROFILE.error_budget
 
 for run in sys.argv[1:]:
     world = ref = None
-    for t, k, p in Follower(Path("/work/robotics-lab/data/runs/duck") / run, keep_raw=True).poll():
+    for t, k, p in Follower(probe_data.data() / "runs" / "duck" / run, keep_raw=True).poll():
         if k == "world":
             world = p
         elif k == "event" and p.get("kind") == "refused" and (p.get("raw") or {}).get("goal"):
