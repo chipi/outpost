@@ -75,6 +75,7 @@ class Reader:
             self._stats: dict[str, StreamStats] = {}
             self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
             self._latest: dict[str, Frame | DetectionSet] = {}  # the latest frame of each running stream: what a snapshot writes
+            self._latest_ns: dict[str, int] = {}  # the host's wall clock when each of those arrived: the navigator's face stamps a detection set with it (CONTRACT.md, seam 7)
             self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
             self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
             self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
@@ -161,7 +162,7 @@ class Reader:
             self._active = names
             self._stats = {n: StreamStats() for n in names}
             self._depth = {}
-            self._latest = {}
+            self._latest, self._latest_ns = {}, {}
         return names
 
     def stop_streams(self, names: list[str] | None = None) -> list[str]:
@@ -178,12 +179,19 @@ class Reader:
                 s.restart()  # `device.start(keep)` restarted these, and a device's counter need not continue where it was
             self._depth = {n: d for n, d in self._depth.items() if n in keep}
             self._latest = {n: f for n, f in self._latest.items() if n in keep}
+            self._latest_ns = {n: t for n, t in self._latest_ns.items() if n in keep}
             self.refused = {n: why for n, why in self.refused.items() if n in keep}
         return keep
 
     def latest_frame(self, stream: str) -> Frame | DetectionSet | None:
         with self._lock:
             return self._latest.get(stream)
+
+    def latest_with_time(self, stream: str) -> tuple[Frame | DetectionSet, int] | None:
+        """The latest frame of a stream and the host's time_ns when the reader received it, or None."""
+        with self._lock:
+            frame = self._latest.get(stream)
+            return None if frame is None else (frame, self._latest_ns[stream])
 
     def calibration_for(self, streams: list[str]) -> list[tuple[str, object]]:
         """(stream, intrinsics) of each image stream (depth or colour) among these that has them: what the browser face publishes as the calibration,
@@ -333,6 +341,7 @@ class Reader:
             if depth is not None:
                 self._depth[frame.stream] = depth
             self._latest[frame.stream] = frame
+            self._latest_ns[frame.stream] = time.time_ns()
         self.face.publish_frame(frame)
         self.recorder.on_frame(frame)
 
@@ -373,7 +382,7 @@ class Reader:
         with self._lock:
             self.fault = {"reason": f"{type(error).__name__}: {error}", "time_ns": time.time_ns()}
             self._active = []
-            self._stats, self._depth, self._latest = {}, {}, {}
+            self._stats, self._depth, self._latest, self._latest_ns = {}, {}, {}, {}
         time.sleep(POLL_S)  # a device that fails at once is not retried in a spin
 
     def close(self) -> None:

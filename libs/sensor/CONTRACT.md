@@ -743,6 +743,57 @@ The Workshop treats it like a reader. Its conformance kit is wire-level (a progr
 the two ports and checks them); it is to come (RFC-0046 BYO-5) and is not built. Until then the
 in-process kit above checks only repository drivers.
 
+## The navigator's face (seam 7)
+
+**Written 2026-12-19 (VIEWER-PLATFORM-PLAN step 4, item 2). Built: the face, the mapping and the
+contract check; not run on a device.** A reader started with
+`--camera-socket PATH --camera-config FILE` (both or neither; a bad config is exit 2, one line on
+stderr, before anything is bound) also serves the
+navigator's camera socket (`runfile.cameracontract.CAMERA_CONTRACT`, the one the simulated face
+answers: `outpost_runner.camera`): newline JSON-RPC 2.0 on a
+Unix socket, removed on exit.
+
+- `hello` answers `{name: "outpost-sensor", version: <the package's>, contract: 1}`; `camera.info`
+  the config's `hfov_deg`, `range_m` and `period_s`; `camera.detect` `{wall_ns, detections}` from
+  the latest `DetectionSet` of the `detections` stream.
+- **The mapping** (`outpost_sensor.face.detections_for`): a box is dropped when its class is not in
+  `kinds`, its `distance_m` is null, or it is beyond `range_m`. A pinhole camera: the bearing of an
+  image column `u` (a fraction of the width from the left) is `atan((0.5 - u) * 2 * tan(hfov / 2))`,
+  positive to the left; the elevation of a row `v` is `atan((0.5 - v) * 2 * tan(vfov / 2))`. With
+  `d` the box's distance and `b` its centre column's bearing, the position in the camera frame is
+  `(d cos b, d sin b)`, then rotated by the mount's yaw and offset by its x and y into the robot's
+  frame (x forward, y left); `range_m` is its length; `radius` is `d * tan(half the angle between
+  the box's edge columns' bearings)`; `z0` and `z1` are `mount.z_m + d * tan(elevation)` of the
+  box's bottom and top edges. Nothing is rounded. `distance_m` is "along the camera's axis" (`Box`),
+  and the position takes it along the bearing: a choice the first field test of a real robot should
+  confirm, since it makes a far-off-axis object a little nearer than a depth-along-the-axis reading
+  would.
+- **The model is named by its checksum**: each detection's `source` is `camera model
+  sha256:<model_sha256>` (AGENTS.md rule 7); a set with no checksum gives no detections.
+- **`wall_ns` is the host's `time.time_ns()` when the reader received the set** (the current choice,
+  2026-12-19), not the image's capture time. The reader keeps no device-clock to wall-clock
+  conversion (it publishes `device_ns` as it is), and the navigator does not read `wall_ns` (it
+  stamps its own rows), as the simulated face answers the time of the call. A consumer that needs
+  capture time needs the OAK's host-synced timestamp in the driver: not built.
+- **A set older than `2 * period_s`** by the host's clock at receipt answers an empty list with that
+  set's `wall_ns`: the current choice, so a camera that stopped does not keep reporting its last
+  objects. Before any set has arrived the answer is an empty list with the time of the call.
+- **The config** is a JSON file, every key required, no default anywhere in code, no key it does not
+  read: `hfov_deg`, `vfov_deg` (degrees, above 0 and below 180), `range_m`, `period_s` (above 0),
+  `mount {x_m, y_m, z_m, yaw_deg}` (the camera on the robot, yaw positive to the left) and `kinds
+  {<model class>: <navigator kind>}`. **These are robot values: they belong to the robot's profile
+  (AGENTS.md rule 1) and reach this reader through whoever launches it. This reader holds none.**
+
+**Not built.**
+
+- No launcher: whoever starts a reader for a robot with a camera (the robotics lab's host service)
+  reads the values from the robot's profile and writes the config. No profile has a camera mount, a
+  vertical field of view or a class-to-kind map today.
+- The class-to-kind map is the operator's decision per robot.
+- The face has been run only over the fake device, with test values
+  (`tests/fixtures/face-config-test.json`), never over a real camera, and the simulated face has not
+  been run through `check_face`.
+
 ## The standalone page: `outpost-sensor view`
 
 ```sh

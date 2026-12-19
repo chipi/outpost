@@ -11,6 +11,7 @@ from pathlib import Path
 
 from outpost_sensor import CONTRACT, conformance, registry, report
 from outpost_sensor.control import ControlServer
+from outpost_sensor.face import Face, FaceConfig
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
 from outpost_sensor.recordings import RecordingsServer
@@ -131,6 +132,20 @@ def _write_address_file(path: Path, doc: dict) -> None:
 
 
 def cmd_serve(args) -> int:
+    camera_socket, camera_config = getattr(args, "camera_socket", None), getattr(args, "camera_config", None)
+    if (camera_socket is None) != (camera_config is None):
+        print("outpost-sensor: --camera-socket and --camera-config go together", file=sys.stderr)
+        return 2
+    face_config = None
+    if camera_config is not None:
+        try:
+            face_config = FaceConfig.load(camera_config)
+        except ValueError as exc:
+            print(f"outpost-sensor: {' '.join(str(exc).split())}", file=sys.stderr)
+            return 2
+        if not camera_socket.parent.is_dir():
+            print(f"outpost-sensor: --camera-socket's folder {camera_socket.parent} does not exist", file=sys.stderr)
+            return 2
     address_file = args.address_file
     if address_file is not None and not address_file.parent.is_dir():
         print(f"outpost-sensor: --address-file's folder {address_file.parent} does not exist", file=sys.stderr)
@@ -164,9 +179,13 @@ def cmd_serve(args) -> int:
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     written = False
+    face = None
     try:
         if args.start:
             reader.start_streams(args.start.split(","))
+        if face_config is not None:
+            face = Face(reader, face_config, camera_socket).start()
+            print(f"camera face: {camera_socket}", flush=True)
         ident = reader.identity
         print(f"{ident.maker} {ident.model} {ident.serial} as {args.name!r}")
         print(f"browser face: ws://{LOOPBACK}:{reader.ws_port}")
@@ -191,6 +210,8 @@ def cmd_serve(args) -> int:
             written = True
         stop.wait()
     finally:
+        if face is not None:
+            face.stop()
         served.close()
         control.close()
         reader.revert_settings()  # a closed connection's handler does this too, but on a daemon thread that nothing joins: the process can exit before it is done
@@ -251,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--state", type=Path, help="the reader's state folder (default: the platform's per-user one, outpost/ under XDG_STATE_HOME or ~/.local/state, ~/Library/Application Support on macOS); recordings go to its recordings/ folder when --recordings is unset, and that folder is created")
     serve.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_BYTES / 1_000_000_000, help="a recording is refused, or stops cleanly, when the recordings disk has less than this many GB (10^9 bytes) free (default %(default)g)")
     serve.add_argument("--address-file", type=Path, help="written atomically as JSON once the three servers listen, the device is open and the --start streams run (contract, name, pid, the three addresses, the device's identity), for a host service that started this reader on port 0; removed on a clean stop. Its folder must exist (exit 2 if not)")
+    serve.add_argument("--camera-socket", type=Path, help="serve the navigator's camera face (seam 7) on this Unix socket, removed on exit; goes with --camera-config. Its folder must exist (exit 2 if not)")
+    serve.add_argument("--camera-config", type=Path, help="the face's values as JSON (hfov_deg, vfov_deg, range_m, period_s, mount, kinds), every key required; they are the robot's profile's, which the caller reads (CONTRACT.md, \"The navigator's face\"). A bad file is exit 2")
     serve.set_defaults(run=cmd_serve)
 
     view = sub.add_parser("view", help="the standalone viewer page on loopback: it reads a reader's browser face, and its control seam when given; it records nothing")

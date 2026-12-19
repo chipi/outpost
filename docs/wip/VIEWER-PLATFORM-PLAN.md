@@ -790,6 +790,23 @@ the reader's temporary switch. Built and unit-tested; the duck's before and afte
   difference cannot be told from the reader's CPU, which step 3 measured on the NXT at 11 to 16 % of
   a core. Not measured and not claimed: the real-time factor with the face on.
 
+**As built, item 2 (2026-12-19, branch `fix-adr0042`).** The real face and the contract check are
+built; the check has run over the real face only.
+
+- `runfile.cameracontract` (standard library only) holds `CAMERA_CONTRACT`, `INFO_KEYS`,
+  `DETECTION_KEYS` and `check_face(call)`, which lists what a face's `hello`, `camera.info` and
+  `camera.detect` get wrong (empty: it conforms); `navcontract.CAMERA_CONTRACT` is imported from it.
+  `libs/sensor` keeps a byte-equal copy, held by `test_cameracontract_copy.py`.
+- `outpost_sensor/face.py` is the real face, started by `outpost-sensor serve --camera-socket
+  --camera-config`. Its values (field of view, range, period, mount, class to kind) are in a config
+  file with every key required and no default; they are the profile's (rule 1), and no profile has
+  them yet. `wall_ns` is the host's time when the reader received the set, and a set older than
+  twice the period answers nothing (`libs/sensor/CONTRACT.md`, "The navigator's face").
+- The tests use test values (`libs/sensor/tests/fixtures/face-config-test.json`), not a robot's. The
+  end-to-end test runs `serve --device fake` with detections and `check_face` over its socket.
+- **Not done:** the simulated face is not yet run through `check_face` (the robotics lab's, in their
+  tests); no launcher passes a profile's values to a reader; nothing ran on a real camera.
+
 ## 8. Step 5b and step 6: the Observatory and Mission Control
 
 ### Step 5b: the Observatory draws and inspects through the component
