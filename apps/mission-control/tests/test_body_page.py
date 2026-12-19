@@ -23,7 +23,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from common import DUCK_REGISTRATION, FAKE_FILE, check, finish, installation_file
+from common import DUCK_REGISTRATION, FAKE_FILE, check, copy_checks, finish, installation_file
 from pageboot import boot, slow_boot
 
 from observatory import kinematics
@@ -61,6 +61,7 @@ URDF = """<robot name="standin">
 reg = tmp / "duck-folder"
 (reg / "meshes").mkdir(parents=True)
 shutil.copy(DUCK_REGISTRATION, reg / "registration.json")
+copy_checks(DUCK_REGISTRATION, reg)
 shutil.copy(DUCK_REGISTRATION.parent / "profile.json", reg / "profile.json")
 (reg / "robot.urdf").write_text(URDF)
 (reg / "robot.json").write_text('{"label": "Stand-in", "stand_z": 0.05, "display_meshes": "meshes_light"}')

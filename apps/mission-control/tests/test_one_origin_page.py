@@ -22,7 +22,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from common import DUCK_REGISTRATION, FAKE_FILE, check, finish, installation_file
+from common import DUCK_REGISTRATION, FAKE_FILE, check, copy_checks, finish, installation_file
 from pageboot import boot
 from prefix_proxy import PrefixProxy
 
@@ -52,6 +52,7 @@ def box_stl(sx, sy, sz) -> bytes:
 reg = tmp / "duck-folder"
 (reg / "meshes").mkdir(parents=True)
 shutil.copy(DUCK_REGISTRATION, reg / "registration.json")
+copy_checks(DUCK_REGISTRATION, reg)
 shutil.copy(DUCK_REGISTRATION.parent / "profile.json", reg / "profile.json")
 (reg / "robot.urdf").write_text("""<robot name="standin">
   <link name="trunk"><visual><geometry><mesh filename="meshes/trunk.stl"/></geometry></visual></link>

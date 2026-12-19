@@ -20,7 +20,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from common import DUCK_REGISTRATION, FAKE_FILE, check, finish, installation_file
+from common import DUCK_REGISTRATION, FAKE_FILE, check, copy_checks, finish, installation_file
 from pageboot import boot
 
 from observatory.shots import launch
@@ -51,6 +51,7 @@ _reg["profile"] = str(REPO_FILE)
 _reg["sim"] = str(DUCK_REGISTRATION.parent / _reg["sim"]) if _reg.get("sim") else None
 REGISTRATION = tmp / "registration.json"
 REGISTRATION.write_text(json.dumps({k: v for k, v in _reg.items() if v is not None}))
+copy_checks(DUCK_REGISTRATION, tmp)
 STATE = tmp / "inst-state"
 FOLDER = STATE / "profiles" / "duck"
 inst = tmp / "installation.json"

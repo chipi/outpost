@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import check, finish, installation_file
+from common import check, copy_checks, finish, installation_file
 from corepath import body_pose, call, free_port, pollen_settings, start_host_service, stop_service
 from runfile.profilestore import Store
 
@@ -87,6 +87,7 @@ for key in ("payload", "navigator_api"):
     reg[key] = [str(REPO / "robots" / "duck" / ".venv" / "bin" / "python"), *reg[key][1:]]
 reg["sim"] = str(REPO / "robots" / "duck" / "sim")
 (DUCK / "registration.json").write_text(json.dumps(reg, indent=2))
+copy_checks(REPO / "robots" / "duck" / "registration.json", DUCK)
 STORE = ROOT / "state" / "profiles"
 Store(STORE).seed("duck", DUCK / "profile.json")
 SERVICE = f"http://127.0.0.1:{free_port()}"

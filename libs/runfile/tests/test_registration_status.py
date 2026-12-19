@@ -138,8 +138,8 @@ class TestRepositoryRegistrations(unittest.TestCase):
             self.assertEqual(set(r.ENVIRONMENTS), self.EXPECTED[name], name)
 
     def test_what_the_operator_has_not_verified_is_draft(self):
-        # `real` only by the operator after a goal on the robot (AGENTS.md rule 6); the duck's simulator is the operator's, not run here; the Track3r has no measured speed
-        for name, env in (("nxt-shooterbot", "real"), ("ev3-base", "real"), ("ev3-track3r", "real"), ("duck", "real"), ("duck", "pollen")):
+        # `real` only by the operator after a goal on the robot (AGENTS.md rule 6); the Track3r has no measured speed
+        for name, env in (("nxt-shooterbot", "real"), ("ev3-base", "real"), ("ev3-track3r", "real"), ("duck", "real")):
             r = registry.load_registration(REPO / "robots" / name / "registration.json", name)
             self.assertEqual(r.ENVIRONMENTS[env]["status"], "draft", (name, env))
 

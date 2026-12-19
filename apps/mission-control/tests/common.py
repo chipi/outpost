@@ -15,6 +15,13 @@ failures: list = []
 DUCK_REGISTRATION = Path(__file__).resolve().parents[3] / "robots" / "duck" / "registration.json"
 
 
+def copy_checks(registration: Path, folder: Path) -> None:
+    """A verified environment's check file must sit beside its registration (CAT-5), so a copy of a registration takes them along."""
+    for env in json.loads(registration.read_text()).get("environments", {}).values():
+        if "verified" in env:
+            shutil.copy(registration.parent / env["verified"]["check"], folder / env["verified"]["check"])
+
+
 def installation_file(path: Path, robots: dict | None = None, **top) -> Path:
     """A test's own installation file at `path`: the duck registered by its file, each robot's other settings merged in, and the
     top-level keys given (state, observatory, ...). This machine's installation is never read by a test."""
