@@ -31,6 +31,9 @@ Those keys stay for a robot with no entries (the real duck and bricks, a stack a
 "cargo_bin": path}} names Pollen's checkouts. This reader checks the shape only (names to objects of paths); the host library's adapter for the
 simulator checks the keys it needs when it brings an entry up.
 
+`models` (absent: no learned model) is the folder of learned models, each `<sha256>.onnx` with its record `<sha256>.onnx.json` (RFC-0044 section 4.3;
+`outpost-runner model import` fills it): the runner hands it to the navigator as `--models DIR`, because the navigator never reads the installation.
+
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
@@ -52,7 +55,7 @@ from pathlib import Path
 VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
-KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs"}
+KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models"}
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn", "takeover", "referee", "allow_real_runs"}
 REFEREE_KEYS = {"rtf_low", "truth"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
@@ -123,6 +126,7 @@ class Installation:
     simulators: dict = field(default_factory=dict)      # simulator name -> {setting: Path}: this machine's own settings of each simulator
     telemetry: Telemetry | None = None                  # None: telemetry is off
     archive_after_days: int = ARCHIVE_AFTER_DAYS        # `observatory archive`: runs younger than this stay
+    models: Path | None = None                          # the folder of learned models, `<sha256>.onnx` and its record `<sha256>.onnx.json` (RFC-0044 section 4.3); None: none
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
@@ -210,8 +214,15 @@ def parse(d, source: Path) -> Installation:
         after = runs.get("archive_after_days", after)
         if not (isinstance(after, int) and not isinstance(after, bool) and after >= 1):
             raise bad(f"runs.archive_after_days must be an integer of 1 or more, not {after!r}")
+    models = d.get("models")
+    if "models" in d:
+        if not (isinstance(models, str) and models):
+            raise bad("'models' must be the path of the folder holding the learned models")
+        if _path(models).exists() and not _path(models).is_dir():
+            raise bad(f"'models' {models!r} is a file, not a folder")
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
-                        d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after)
+                        d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after,
+                        _path(models) if models else None)
 
 
 def _simulators(raw, bad) -> dict:

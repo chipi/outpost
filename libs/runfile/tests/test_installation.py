@@ -229,4 +229,22 @@ except I.InstallationError as e:
     said = str(e)
 check("not JSON: an error naming the file", "not JSON" in said and "broken.json" in said, said)
 
+# ---- `models` (RFC-0044 section 4.3): the folder of `<sha256>.onnx` and `<sha256>.onnx.json` -------------------------------------------
+folder = tmp / "models-folder"
+folder.mkdir()
+a_file = tmp / "not-a-folder.onnx"
+a_file.write_text("x")
+mod = I.load(write({"installation": 1, "models": str(folder)}, "models.json"))
+check("models is a key: the folder this machine keeps its learned models in", "models" in I.KEYS and mod.models == folder, mod.models)
+check("models: ~ expanded; none when absent", I.load(write({"installation": 1, "models": "~/lab/models"}, "models-home.json")).models == home / "lab/models"
+      and I.load(write(GOOD, "nomodels.json")).models is None)
+for name, value in [("an empty string", ""), ("not a string", 3), ("a file, not a folder", str(a_file))]:
+    p = write({"installation": 1, "models": value}, "badmodels.json")
+    try:
+        I.load(p)
+        said = "accepted"
+    except I.InstallationError as e:
+        said = str(e)
+    check(f"refused, saying why: models, {name}", "models" in said and str(p) in said, said)
+
 check.done()
