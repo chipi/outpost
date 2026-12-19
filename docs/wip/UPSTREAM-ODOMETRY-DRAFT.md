@@ -1,7 +1,9 @@
 # Draft for Pollen: duck-sim odometry reads 10 to 15 % long, because of the joints' play
 
 **Status:** draft for the operator to read (first written 2026-11-14, rewritten 2026-12-06 from
-[RFC-0035](../rfc/RFC-0035-odometry-play.md)). **Not sent.** It goes to `pollen-robotics/microduck`
+[RFC-0035](../rfc/RFC-0035-odometry-play.md)). **Not sent: it waits.** The operator (2026-12-19)
+decided it goes with the other Pollen items, all at
+once, after the real duck has run, with real data (its odometry may change the story). It goes to `pollen-robotics/microduck`
 only on the operator's explicit approval, together with the rest of what we have to tell Pollen.
 Whether as an issue, a pull request with the patch, or a message is the operator's choice too.
 

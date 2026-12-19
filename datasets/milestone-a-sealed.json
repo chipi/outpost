@@ -1,0 +1,6 @@
+{"dataset": "milestone-a-sealed", "rev": 1,
+ "about": "Milestone A's sealed set (LEARNING-ARC-PLAN, 'Milestone A: done when'; ADR-0030 decision 8; the operator, 2026-12-19): challenges 29 to 31 on seeds 401 to 408, 24 scenes, three repeats an arm in the final round. Seeds no run had used when this file was written (the data folders' run folders and the Observatory's index held seeds 1 to 10, 201 to 203 and 301 to 308 only). NOTHING RUNS ON IT UNTIL THE FINAL ROUND: no fix is tuned, checked or smoke-tested on these seeds, and nobody reads a result from them before then. Bands are provisional, stated before any run: restate them at the final round, before the first run.",
+ "items": [
+   {"id": "duck-ch29", "robot": "duck", "env": "pollen", "challenge": 29, "seeds": [401, 402, 403, 404, 405, 406, 407, 408], "band": 2},
+   {"id": "duck-ch30", "robot": "duck", "env": "pollen", "challenge": 30, "seeds": [401, 402, 403, 404, 405, 406, 407, 408], "band": 2},
+   {"id": "duck-ch31", "robot": "duck", "env": "pollen", "challenge": 31, "seeds": [401, 402, 403, 404, 405, 406, 407, 408], "band": 2}]}

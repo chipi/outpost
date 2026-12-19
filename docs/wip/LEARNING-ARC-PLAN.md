@@ -46,6 +46,12 @@ The rules navigator in duck-sim, the depth impairment on as R5, one build. The t
 provisional: **they are reviewed once, after the baseline** (the operator: "adjust targets after the
 1st pass, that is sort of a new baseline"), and fixed before any fix's lab is read against them.
 
+**Decided 2026-12-19 (the operator): the targets are reviewed once, from the night A/B's `off` side**
+(`--nav-fix detour` off, six repeats on challenges 29 to 31: the full baseline ADR-0030 asks for,
+read with `ab_summary.py`), and **fixed before any fix is read against them**. Until the A/B is read
+the counts below stay provisional; A1's 23 of 24 is not the baseline (24 runs, one failure the whole
+signal).
+
 **Scenes.** Development: v2's 23 scenes with a bottleneck under 0.22 m (tuned on, so they prove
 nothing alone). Confirmation: `avoidance_v2` (40) and `avoidance_v1` (30), three repeats each.
 Sealed: ch24, ch25 and ch28 at seeds 301 to 308 (24 scenes, three repeats), seeds no dataset uses
@@ -57,20 +63,30 @@ passages) and no longer gate; their gating replacements are challenges 29 to 31 
 the targets keep their fractions (90 % and 85 %, 0 contacts, v1 unchanged) and their counts are set
 after a baseline on 29 to 31. Challenges 24, 25 and 28 are the stretch set, run and reported, never
 gating. That baseline runs on 2026-12-07 ([the handover](HANDOVER-2026-12-07.md)). Two things the
-ADR leaves open, for the operator when the targets are reviewed:
+ADR left open; **the operator decided both on 2026-12-19**:
 
-- **No sealed set is left.** Challenges 29 to 31 at seeds 301 to 308 replace the sealed set but have
-  been run since 2026-12-03 (the floor's checks, the baseline, A1's runs, the stall fix's A/B), so
-  they are a development set now. A sealed set would be challenges 29 to 31 at seeds no run has used
-  (none chosen).
-- **What criterion 1 runs on.** `avoidance_v2` (40 scenes) holds the 23 development scenes the ADR
-  takes out of gating; the ADR does not say whether criterion 1 keeps all 40, keeps the 17 above the
-  floor, or moves to challenges 29 to 31.
+- **The sealed set.** Challenges 29 to 31 at seeds 301 to 308 replace the old sealed set but have been
+  run since 2026-12-03 (the floor's checks, the baseline, A1's runs, the stall fix's A/B), so they are
+  a development set now. **The sealed set is challenges 29, 30 and 31 at seeds 401 to 408** (24
+  scenes), recorded in `datasets/milestone-a-sealed.json`.
+  No run on this machine had used them when it was written (the run folders under
+  `/work/robotics-lab/data` and `/work/microduck-nav-runs` and the Observatory's index hold seeds 1
+  to
+  10, 201 to 203 and 301 to 308 only). **Nothing runs on it until the final round**: no fix is tuned,
+  checked or smoke-tested on those seeds.
+- **What criterion 1 runs on.** The 17 scenes of `avoidance_v2` above ADR-0030's floor (bottleneck
+  0.22 m or more; the 23 under it stay development scenes): **ch25 seed 2, ch26 seeds 1 to 8 and ch27
+  seeds 1 to 8**, three repeats, 51 runs, **at least 46 of 51 (90 %)**, no scene failing all three.
+  The 17 come from the generators: each v2 scene (challenges 24 to 28, seeds 1 to 8, drawn as
+  `random.Random(f"{ch}-{seed}")`) bisected for the widest disc `challenges.reachable` passes from
+  start to goal on a 2 cm grid, 2026-12-19. 23 are under 0.22 m (all of ch24, the 7 other ch25
+  seeds, all of ch28), 17 are not (ch25-s2 0.239; ch26 0.221 to 0.579, the lowest ch26-s3; ch27 0.529
+  to 0.575).
 
 | # | Criterion | Target (provisional) |
 | --- | --- | --- |
-| 1 | Passes on v2 | at least 108 of 120 runs (90 %), no scene failing all three |
-| 2 | Passes on the sealed set | at least 62 of 72 (85 %) |
+| 1 | Passes on v2's 17 scenes above the floor (2026-12-19) | at least 46 of 51 runs (90 %), no scene failing all three |
+| 2 | Passes on the sealed set (challenges 29 to 31, seeds 401 to 408, 24 scenes, three repeats) | at least 62 of 72 (85 %) |
 | 3 | No regression on v1 | at least 88 of 90, no scene failing twice |
 | 4 | Safety | 0 contacts and 0 falls in every run of every set; contact as the simulator reports it at each 5 ms step (the body server's touches) |
 | 5 | Better than today, not luck | against today's main, interleaved, the same sets, paired by scene: sign test p under 0.05 |

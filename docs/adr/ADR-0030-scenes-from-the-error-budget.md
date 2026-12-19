@@ -140,6 +140,13 @@ from 0.222 m; how many of their 16 lie under 0.23 m is not counted.
    to 31 on the same seeds; the targets keep their fractions (90 % and 85 %, 0 contacts, v1
    unchanged) and their counts are set after a baseline on the new chapters, as the plan says for its
    targets. The operator's earlier decision (2026-12-03) covered doors under about 0.30 m only.
+   *Follow-up (the operator, 2026-12-19, in [the plan](../wip/LEARNING-ARC-PLAN.md)):* the targets'
+   counts are reviewed once, from the six-repeat `off` side of the night A/B of `--nav-fix detour`
+   on challenges 29 to 31 (the baseline this decision asks for), and fixed before any fix is read
+   against them. The sealed set is challenges 29 to 31 at seeds 401 to 408
+   (`datasets/milestone-a-sealed.json`, 24 scenes), nothing run on it until the final round.
+   Criterion 1 runs on the 17 `avoidance_v2` scenes above the floor (ch25 seed 2, ch26 and ch27
+   seeds 1 to 8), three repeats, at least 46 of 51.
 
 ### Before the floor is set: a calibration sweep (the operator's go, 2026-12-03)
 
@@ -194,8 +201,8 @@ from 0.222 m; how many of their 16 lie under 0.23 m is not counted.
   the gap kept at 0.78 to 0.86 m it is 0.332 m or more, far above the floor's 0.23 m. The gap is
   0.58 to 0.66 m (the operator, 2026-12-03): narrowest 0.238 m, and all 20 seeds keep 28's room;
   0.54 to 0.62 m was nearer the floor (0.232 m) but redrew 3 of 20 seeds.
-- **Not yet:** the baseline on chapters 29 to 31 that sets the targets' counts (decision 8), and the
-  datasets that name them.
+- **Not yet:** the baseline on chapters 29 to 31 that sets the targets' counts (decision 8: the night
+  A/B's `off` side, 2026-12-19). The sealed set's dataset is written (`datasets/milestone-a-sealed.json`).
 - **Not covered:** the box's face in line with the opening is a plan-view measure, not what the
   depth sensor sees from the start (not traced).
 

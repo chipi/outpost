@@ -108,7 +108,8 @@ A2, tested before robotd is touched, with A1 as the fallback, and E in any case.
 6. **E**, as its own change in the navigator.
 7. **Upstream.** A draft for Pollen ([UPSTREAM-ODOMETRY-DRAFT.md](../wip/UPSTREAM-ODOMETRY-DRAFT.md)),
    rewritten from these measurements. Nothing is sent: the operator approves it, with the rest of
-   what we have to tell Pollen.
+   what we have to tell Pollen. **Decided 2026-12-19 (the operator): it waits and goes with the other
+   Pollen items, all at once, after the real duck has run, with real data.**
 
 ## 6. Questions for the operator
 
