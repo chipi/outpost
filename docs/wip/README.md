@@ -12,6 +12,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 
 ## Open notes
 
+- [Before MVP 2](BEFORE-MVP2.md) — what is left to close, in the operator's order (A to F, the
+  learning arc, LEGO v1; MVP 1's leftovers where they fit), 2026-12-19.
 - [The macro plan](MACRO-PLAN.md) — start here for the current work: every phase from the design
   settlement to RFC-0044's reference runs, their gates and a tracker; 2026-12-11.
 - [Handover](HANDOVER.md) — start here: the living status of the MVP 1 wrap-up.

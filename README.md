@@ -152,13 +152,17 @@ Beside this repository:
   on 2026-11-26. What is left of it: this close-out (docs, name and branding), the NXT at the
   brick, and the staging cut-over to a real robot, which wait on hardware and a maintenance
   window ([the handover](docs/wip/HANDOVER.md)).
-- **The learning arc, now, before MVP 2.** The duck's learned local controller: a first training
+- **The learning arc, paused, before MVP 2.** The duck's learned local controller: a first training
   run (M1) passed, two longer ones (M2a, M2b) are trained, and our rules are the baseline on the
   frozen sets (30 of 30 on `avoidance_v1`, 23 of 40 on the harder `avoidance_v2`, no collisions).
   The first learned controllers do not beat that baseline yet (20 and 9 of 40 on `avoidance_v2`).
-  Next: why later checkpoints stand still, then our own training variants
-  ([the learning arc's handover](docs/wip/HANDOVER-TRAINING-2026-11-26.md),
-  [RFC-0031](docs/rfc/RFC-0031-learning-in-the-lab.md)). The real duck arrives later.
+  Its training steps wait on milestone A, the navigator through the hard scenes without contact
+  ([the plan](docs/wip/LEARNING-ARC-PLAN.md),
+  [RFC-0031](docs/rfc/RFC-0031-learning-in-the-lab.md)), and by the operator's order of
+  2026-12-19 it resumes after phases A to F. The real duck arrives in one to two weeks.
+- **Before MVP 2, in the operator's order (2026-12-19):** phases A to F, then the learning arc,
+  then LEGO v1, with MVP 1's leftovers where their dependencies allow
+  ([the plan](docs/wip/BEFORE-MVP2.md)).
 - **MVP 2: next, not started.** A TurtleBot3 Burger on ROS 2 Jazzy and Gazebo Harmonic. A one-day
   spike ran the simulator headless and mapped a room with SLAM Toolbox
   ([the spike](docs/wip/MVP2-SPIKE.md)); the design is

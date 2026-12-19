@@ -19,9 +19,12 @@ true, and the timeline of every stream](assets/screenshots/observatory-3d-dark-1
   against our rules on frozen scenarios in a private eval repository. Since 2026-12-01 its training
   steps wait on milestone A, the navigator through the hard scenes without contact: every learned
   arm failed where the rules' navigator fails ([the plan](wip/LEARNING-ARC-PLAN.md)).
+- **Before MVP 2 (the operator, 2026-12-19):** phases A to F first, then the learning arc, then LEGO
+  v1, with MVP 1's leftovers where their dependencies allow: [the plan](wip/BEFORE-MVP2.md).
 - **MVP 2:** the TurtleBot3 Burger with ROS 2 and Gazebo ([RFC-0025](rfc/RFC-0025-mvp1-to-mvp2.md)).
 
-[The handover](wip/HANDOVER.md) is the living status.
+[The plan before MVP 2](wip/BEFORE-MVP2.md) is the living status; [the handover](wip/HANDOVER.md)
+is stale as one.
 
 ## Where to start
 
