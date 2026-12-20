@@ -221,6 +221,8 @@ with sync_playwright() as p:
     prim = lambda: page.evaluate("""() => { const probe = (v) => { const d = document.createElement('i'); d.style.color = v; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
         const s = getComputedStyle(document.getElementById('g-run'));
         return {bg: s.backgroundColor, fg: s.color, accent: probe('var(--accent)'), on: probe('var(--accent-on)'), hover: probe('var(--accent-hover)')}; }""")
+    page.mouse.move(0, 0)           # the click above left the pointer on Run now: its resting colour is read with the pointer away
+    page.wait_for_timeout(300)
     pr = prim()
     check("Run now is a solid primary button: --accent fill, --accent-on text", pr["bg"] == pr["accent"] and pr["fg"] == pr["on"], pr)
     page.hover("#g-run")
