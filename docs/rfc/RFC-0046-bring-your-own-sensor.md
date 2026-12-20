@@ -593,6 +593,13 @@ decision 8 already names. Three are new, accepted by the operator on 2026-12-20:
    tracking state in the channel's metadata (the `odometry` kind).
 3. `/<name>/depth_confidence`: the confidence as `foxglove.RawImage`, `mono8`.
 
+**The pose as a robot sensor, decided by the operator on 2026-12-20.** ARKit's pose is the phone's
+own visual-inertial estimate, so a robot carrying the phone may use it as a sensor, on four
+conditions: it is recorded with its tracking state; it is never the truth a run is scored against;
+in MuJoCo it is simulated from the robot's state with the phone's estimate errors, never passed
+through from the simulator's truth (ADR-0022); and it stays out of the navigator's decisions until
+it has been measured against an independent reference.
+
 ### I4. Steps
 
 | Step | What | Where |

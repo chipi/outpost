@@ -199,6 +199,22 @@ no pull request (the operator, 2026-12-16).
   of ours. The alternatives were a small converter of our own, wrapping the CommonJS file, or the
   protocol's JSON encoding (a third more bytes for images).
 
+## Decided by you, 2026-12-20 (recorded)
+
+- **The iPhone as a sensor** (RFC-0046's amendment of 2026-12-20, accepted): our own app in
+  `apps/iphone/`, signed with your developer account; ADR-0042 gains `/imu`, `/pose` and
+  `/depth_confidence`; only a pose with `normal` tracking is published.
+- **ARKit's pose as a robot sensor**, on four conditions (RFC-0046 amendment, section I3): recorded
+  with its tracking state, never the scoring truth, simulated with the phone's errors and never
+  from the simulator's truth, out of the navigator's decisions until measured against an
+  independent reference.
+- **New dependencies:** `websockets` 17.4 and `pyserial` 3.5, in `libs/sensor` only.
+- **The lidar** (RPLIDAR C1): its first run on the Mac, then the X3.
+- **JetPack 6.2** for the Jetson Orin Nano Super (the release the Jetson AI Lab index serves).
+  The rest of the Jetson questions wait until you take it up: boot medium, first robot's sensors,
+  ROS 2.
+- **Parked:** an Android app, until a phone is in hand (the phone wire is kept phone-neutral).
+
 ## Decided by you, 2026-12-17 (recorded)
 
 - **Integration released; Gate C closed as it stands.** The hand-driven goal per robot is no wait
