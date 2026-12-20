@@ -19,18 +19,16 @@ struct ServerSnapshot: Equatable, Sendable {
 /// reader at a time. All state is touched on `queue` only, which is also the queue Network.framework
 /// calls back on.
 final class WireServer: @unchecked Sendable {
-    /// One in-flight send per type; a sample that finds its type's send unfinished is dropped and counted,
-    /// and its `seq` is spent, so the reader sees a gap (RFC-0047 section 5, the P-3 form of the policy).
+    /// The drop policies are the `Outbox`'s (RFC-0047 section 5); a dropped sample's `seq` is spent, so the
+    /// reader sees a gap.
     private final class Session: @unchecked Sendable {
         let connection: NWConnection
         var started: Set<WireType> = []
         var seq: [WireType: Int] = [:]
-        var inFlight: Set<WireType> = []
-        var drops: [WireType: Int] = [:]
+        var outbox = Outbox()
         var window: [WireType: Int] = [:]
         var windowStart = PhoneClock.nowNs()
         var rates: [WireType: Double] = [:]
-        var droppedDepthT: Int?
         init(_ connection: NWConnection) { self.connection = connection }
     }
 
@@ -51,6 +49,10 @@ final class WireServer: @unchecked Sendable {
         source.attach { [weak self] message in
             guard let self else { return }
             self.queue.async { self.emit(message) }
+        }
+        source.attachDrops { [weak self] type in
+            guard let self else { return }
+            self.queue.async { self.sourceDropped(type) }
         }
     }
 
@@ -218,7 +220,7 @@ final class WireServer: @unchecked Sendable {
             let new = Set(types).subtracting(s.started)
             for t in new {
                 s.seq[t] = 0
-                s.drops[t] = 0
+                s.outbox.start(t)
                 s.window[t] = 0
                 s.rates[t] = 0
                 s.started.insert(t)
@@ -228,7 +230,7 @@ final class WireServer: @unchecked Sendable {
         case .stop(let types):
             let gone = Set(types).intersection(s.started)
             s.started.subtract(gone)
-            for t in gone { s.inFlight.remove(t) }
+            for t in gone { s.outbox.stop(t) }
             if !gone.isEmpty { source.stop(gone) }
         }
         publishStreams(s)
@@ -244,34 +246,33 @@ final class WireServer: @unchecked Sendable {
             status.streams = measured(s)
             message = .status(status)
         }
-        let tNs = Self.tNs(of: message)
-        let pairDropped = type == .depthConfidence && s.droppedDepthT == tNs
-        if s.inFlight.contains(type) || pairDropped {
-            s.drops[type, default: 0] += 1
-            if type == .depth { s.droppedDepthT = tNs }
-            return
-        }
-        guard let bytes = try? WireEncoder.encode(message) else { return }
-        s.inFlight.insert(type)
-        s.window[type, default: 0] += 1
-        send(bytes, opcode: .binary, on: s.connection) { [weak self] ok in
-            guard let self else { return }
-            self.queue.async {
-                s.inFlight.remove(type)
-                if !ok, self.session === s { self.endSession() }
-            }
-        }
+        s.outbox.offer(message)
+        pump(s)
     }
 
-    private static func tNs(of message: WireMessage) -> Int {
-        switch message {
-        case .hello(let m): return m.tNs
-        case .color(let m): return m.tNs
-        case .depth(let m): return m.tNs
-        case .depthConfidence(let m): return m.tNs
-        case .imu(let m): return m.tNs
-        case .pose(let m): return m.tNs
-        case .status(let m): return m.tNs
+    /// The source dropped a sample before handing it over: its `seq` is spent here so the gap shows.
+    private func sourceDropped(_ type: WireType) {
+        guard let s = session, s.started.contains(type) else { return }
+        s.seq[type, default: 0] += 1
+        s.outbox.noteDropped(type)
+    }
+
+    private func pump(_ s: Session) {
+        for message in s.outbox.ready() {
+            let type = message.type
+            guard let bytes = try? WireEncoder.encode(message) else {
+                s.outbox.completed(type)
+                continue
+            }
+            s.window[type, default: 0] += 1
+            send(bytes, opcode: .binary, on: s.connection) { [weak self] ok in
+                guard let self else { return }
+                self.queue.async {
+                    guard self.session === s else { return }
+                    s.outbox.completed(type)
+                    if ok { self.pump(s) } else { self.endSession() }
+                }
+            }
         }
     }
 
@@ -280,7 +281,7 @@ final class WireServer: @unchecked Sendable {
     private func measured(_ s: Session) -> [WireType: StreamStats] {
         var out: [WireType: StreamStats] = [:]
         for t in s.started where t != .status {
-            out[t] = StreamStats(rateHz: s.rates[t] ?? 0, drops: s.drops[t] ?? 0)
+            out[t] = StreamStats(rateHz: s.rates[t] ?? 0, drops: s.outbox.drops[t] ?? 0)
         }
         return out
     }
@@ -298,7 +299,7 @@ final class WireServer: @unchecked Sendable {
 
     private func publishStreams(_ s: Session) {
         var all = measured(s)
-        if s.started.contains(.status) { all[.status] = StreamStats(rateHz: s.rates[.status] ?? 0, drops: s.drops[.status] ?? 0) }
+        if s.started.contains(.status) { all[.status] = StreamStats(rateHz: s.rates[.status] ?? 0, drops: s.outbox.drops[.status] ?? 0) }
         update { $0.streams = all }
     }
 
