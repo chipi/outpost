@@ -27,5 +27,6 @@ packages = ["src/outpost_sensor"]
 
 [project.entry-points."outpost_sensor.drivers"]
 fake = "outpost_sensor.drivers.fake:FakeDriver"
+iphone = "outpost_sensor.drivers.iphone:IPhoneDriver"
 oak = "outpost_sensor.drivers.oak:OakDriver"
 realsense = "outpost_sensor.drivers.realsense:RealSenseDriver"

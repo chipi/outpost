@@ -97,9 +97,16 @@ def load(name: str, eps=None) -> Driver:
 
 def find(name: str, serial: str | None = None, eps=None) -> Device:
     """The first device of the driver, or the one with `serial`, not yet opened."""
-    found = load(name, eps).detect()
+    driver = load(name, eps)
+    found = driver.detect()
     if serial is not None:
         found = [d for d in found if d.serial == serial]
+        if not found:  # a device that is reached at an address cannot be found by looking: the serial is the address
+            try:
+                device = driver.device_at(serial)
+            except ValueError as exc:
+                raise DriverUnavailable(f"driver {name!r}: {exc}") from None
+            found = [device] if device is not None else []
     if not found:
-        raise DriverUnavailable(f"driver {name!r} found no device" + (f" with serial {serial}" if serial else ""))
+        raise DriverUnavailable(f"driver {name!r} found no device" + (f" with serial {serial}" if serial else "") + (f": {driver.address_help}" if driver.address_help else ""))
     return found[0]

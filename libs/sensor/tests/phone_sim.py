@@ -46,7 +46,9 @@ def jpeg(step: int) -> bytes:
 class PhoneSim:
     """`with PhoneSim() as sim:` then connect to `sim.port` on 127.0.0.1."""
 
-    def __init__(self):
+    def __init__(self, tracking: str = "normal", reason: str | None = None):
+        self.tracking, self.reason = tracking, reason  # the pose's tracking state, for a test of a phone that has lost it
+        self._open: list = []
         self._t0 = time.monotonic_ns() - 5_000_000_000  # an uptime that is not zero
         self._server = serve(self._handle, "127.0.0.1", 0)
         self.port = self._server.socket.getsockname()[1]
@@ -60,10 +62,16 @@ class PhoneSim:
         self._server.shutdown()
         self._thread.join(5)
 
+    def drop(self) -> None:
+        """Close every open connection, as a phone that went out of range or whose app was killed does."""
+        for ws in list(self._open):
+            ws.close()
+
     def _now(self) -> int:
         return time.monotonic_ns() - self._t0
 
     def _handle(self, ws) -> None:
+        self._open.append(ws)
         seq: dict[str, int] = {}
         started: set[str] = set()
 
@@ -87,6 +95,8 @@ class PhoneSim:
                 tick += 1
         except ConnectionClosed:
             return
+        finally:
+            self._open.remove(ws)
 
     @staticmethod
     def _control(ws, message, started: set, seq: dict) -> None:
@@ -124,4 +134,4 @@ class PhoneSim:
             a = tick * TICK * 2 * math.pi / 8  # a circle of 0.5 m, 8 s a lap
             x, z = 0.5 * math.cos(a), 0.5 * math.sin(a)
             send({"type": "pose", "t_ns": t_ns, "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0.0, z, 1],
-                  "tracking": "normal", "reason": None})
+                  "tracking": self.tracking, "reason": self.reason})

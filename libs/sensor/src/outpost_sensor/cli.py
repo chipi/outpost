@@ -42,10 +42,13 @@ def cmd_list(args) -> int:
     found = 0
     for name in names:
         try:
-            devices = registry.load(name).detect()
+            driver = registry.load(name)
+            devices = driver.detect()
         except registry.DriverUnavailable as exc:
             print(f"{name}: {exc}", file=sys.stderr)
             continue
+        if not devices and driver.address_help:
+            print(f"{name}: lists no device: {driver.address_help}", file=sys.stderr)
         for device in devices:
             device.open()
             try:
