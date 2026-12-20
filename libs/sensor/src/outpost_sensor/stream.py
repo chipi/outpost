@@ -5,6 +5,8 @@ amended 2026-12-20), `/<name>/calibration` as a
 CameraCalibration (one message for each image stream, its frame_id the image's), `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py). A detections stream is
 `/<name>/detections` as foxglove.ImageAnnotations (decision 8): a box is a LineLoop in the image's pixels and its label a text, "person 0.87 · 1.42 m".
 The model is named by its sha256 in the channel's metadata (`model.sha256`, `model.name`), in the advertisement and in a recording.
+A scan2d stream is `/<name>/scan` as foxglove.LaserScan (decision 8): one message a revolution, REP-103 angles and REP-117 special values in its ranges; the range
+limits, which the message has no field for, are in the channel's metadata (`scan.range_min_m`, `scan.range_max_m`).
 
 The server has its own foxglove Context, so two readers in one process (the tests) do not share
 channels. Message time is the device's clock (a field); the log time is the host's."""
@@ -16,11 +18,12 @@ import time
 import foxglove
 from foxglove import channels as fc
 from foxglove import messages as fm
+import numpy as np
 from PIL import Image
 
 from outpost_sensor import imuproto, statsproto
 from outpost_sensor.device import (
-    ENCODINGS, JPEG_ENCODING, KINDS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, StreamMode, check_detection_set,
+    ENCODINGS, JPEG_ENCODING, KINDS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, StreamMode, check_detection_set,
 )
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 
@@ -151,8 +154,14 @@ def image_annotations(image: StreamMode, d: DetectionSet) -> fm.ImageAnnotations
 
 
 def model_metadata(capabilities: dict) -> dict[str, str]:
-    """What names the model in a detections channel's metadata: the device's declared `model.sha256` and `model.name` (AGENTS.md rule 7)."""
-    return {k: capabilities[k] for k in ("model.sha256", "model.name") if isinstance(capabilities.get(k), str)}
+    """A channel's metadata from the device's declaration: what names the model of a detections channel (`model.sha256` and `model.name`, AGENTS.md rule 7),
+    and the range limits of a scan channel (`scan.range_min_m` and `scan.range_max_m`, the first mode's, as text). Each channel keeps the keys it owns."""
+    out = {k: capabilities[k] for k in ("model.sha256", "model.name") if isinstance(capabilities.get(k), str)}
+    for k in ("scan.range_min_m", "scan.range_max_m"):
+        v = capabilities.get(k)
+        if isinstance(v, (list, tuple)) and v:
+            out[k] = repr(float(v[0]))
+    return out
 
 
 class DetectionChannels:
@@ -160,7 +169,7 @@ class DetectionChannels:
 
     def __init__(self, name: str, mode: StreamMode, image: StreamMode, context, model: dict[str, str] | None = None):
         self.name, self.mode, self.image = name, mode, image
-        self._channel = fc.ImageAnnotationsChannel(f"/{name}/{mode.name}", context=context, metadata=dict(model or {}))
+        self._channel = fc.ImageAnnotationsChannel(f"/{name}/{mode.name}", context=context, metadata={k: v for k, v in (model or {}).items() if k.startswith("model.")})
 
     def log(self, d: DetectionSet, log_time: int | None = None) -> None:
         self._channel.log(image_annotations(self.image, d), **({} if log_time is None else {"log_time": log_time}))
@@ -180,10 +189,42 @@ class ImageChannel:
         self._channel.log(self._message(self.name, self.mode, frame), **({} if log_time is None else {"log_time": log_time}))
 
 
+IDENTITY_POSE = fm.Pose(position=fm.Vector3(x=0.0, y=0.0, z=0.0), orientation=fm.Quaternion(x=0.0, y=0.0, z=0.0, w=1.0))
+
+
+def laser_scan(name: str, mode: StreamMode, frame: Frame) -> fm.LaserScan:
+    """The message of a revolution: the driver's 2 x N float32 array (ranges in metres with REP-117's +inf, -inf and NaN, intensities) as one LaserScan whose beams
+    are N equally spaced bearings from -pi, counterclockwise about z (CONTRACT.md: the scan's frame and grid). The driver has already put each reading in its beam,
+    in REP-103; the message adds only the grid."""
+    if frame.encoding != SCAN_ENCODING or not (isinstance(frame.data, np.ndarray) and frame.data.shape == (SCAN_ROWS, mode.width)):
+        raise ValueError(f"stream {mode.name!r}: a scan frame is {SCAN_ROWS} x {mode.width} {SCAN_ENCODING!r}, got {getattr(frame.data, 'shape', None)} {frame.encoding!r}")
+    n = mode.width
+    return fm.LaserScan(
+        timestamp=_stamp(frame.device_ns),
+        frame_id=f"{name}_{mode.name}",
+        pose=IDENTITY_POSE,
+        start_angle=-math.pi,
+        end_angle=-math.pi + (n - 1) * 2 * math.pi / n,
+        ranges=frame.data[0].astype("<f8").tolist(),
+        intensities=frame.data[1].astype("<f8").tolist(),
+    )
+
+
+class ScanChannel:
+    """The `/<name>/<stream>` channel of a scan2d stream, foxglove.LaserScan, in a Context of the caller's; its metadata holds the range limits."""
+
+    def __init__(self, name: str, mode: StreamMode, context, metadata: dict[str, str] | None = None):
+        self.name, self.mode = name, mode
+        self._channel = fc.LaserScanChannel(f"/{name}/{mode.name}", context=context, metadata={k: v for k, v in (metadata or {}).items() if k.startswith("scan.")})
+
+    def log(self, frame: Frame, log_time: int | None = None) -> None:
+        self._channel.log(laser_scan(self.name, self.mode, frame), **({} if log_time is None else {"log_time": log_time}))
+
+
 def open_channels(name: str, modes: list[StreamMode], context, offered: list[StreamMode] | None = None, model: dict[str, str] | None = None) -> dict:
     """A channel object for each of `modes`, by stream name: `.log(frame_or_set, log_time=None)`. The image a detections stream is in must be
     among `offered` (default `modes`): a recording may keep the boxes and not the image. `model` is `model_metadata` of the device, the metadata of the
-    detections channel. Only one detections stream a sensor."""
+    detections channel and the scan channel. Only one detections stream a sensor."""
     by_name = {m.name: m for m in (offered or modes)}
     out = {}
     for m in modes:
@@ -197,6 +238,8 @@ def open_channels(name: str, modes: list[StreamMode], context, offered: list[Str
             out[m.name] = ImuChannel(name, m, context)
         elif m.kind == "odometry":
             out[m.name] = PoseChannel(name, m, context)
+        elif m.kind == "scan2d":
+            out[m.name] = ScanChannel(name, m, context, model)
         else:
             out[m.name] = ImageChannel(name, m, context)
     return out

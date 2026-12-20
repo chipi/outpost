@@ -5,6 +5,7 @@
   "name": "SLAMTEC RPLIDAR C1",
   "maker": "SLAMTEC",
   "status": "draft",
+  "driver": "rplidar",
   "provides": [
     {
       "kind": "scan2d",

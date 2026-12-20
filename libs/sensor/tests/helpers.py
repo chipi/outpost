@@ -232,6 +232,16 @@ def decode_compressed_image(buf: bytes) -> dict:
     return {"device_ns": ts.get(1, 0) * 10**9 + ts.get(2, 0), "frame_id": f[4].decode(), "data": f[2], "format": f[3].decode()}
 
 
+def decode_laser_scan(buf: bytes) -> dict:
+    """foxglove.LaserScan's protobuf: timestamp 1, frame_id 2, pose 3, start_angle 4, end_angle 5 (doubles), ranges 6 and intensities 7 (packed doubles)."""
+    f = dict(_fields(buf))
+    ts = dict(_fields(f.get(1, b"")))
+    dbl = lambda b: struct.unpack("<d", b)[0]
+    packed = lambda b: list(struct.unpack(f"<{len(b) // 8}d", b))
+    return {"device_ns": ts.get(1, 0) * 10**9 + ts.get(2, 0), "frame_id": f[2].decode(), "start_angle": dbl(f[4]), "end_angle": dbl(f[5]) if 5 in f else 0.0,
+            "ranges": packed(f.get(6, b"")), "intensities": packed(f.get(7, b"")), "has_pose": 3 in f}
+
+
 def decode_sensor_stats(buf: bytes) -> dict:
     """outpost.SensorStats' protobuf (src/outpost_sensor/SensorStats.proto), read with the wire reader above and not with the encoder's table, into the dict
     `Reader.stats_message()` makes: `streams` by name, an absent optional left out."""

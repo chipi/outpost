@@ -18,8 +18,8 @@ from outpost_sensor.vocabulary import terms_for
 DRIVER_API = 1
 
 # a stream's kind: a 16-bit depth image in mm, a colour image, the boxes a model found in one, a depth image's per-pixel confidence, an inertial unit's
-# samples, a visual-inertial pose's samples (ADR-0042 decision 8 and its amendment of 2026-12-20)
-KINDS = ("depth_image", "image", "detections", "depth_confidence", "imu", "odometry")
+# samples, a visual-inertial pose's samples, a 2D lidar's revolution (ADR-0042 decision 8 and its amendment of 2026-12-20)
+KINDS = ("depth_image", "image", "detections", "depth_confidence", "imu", "odometry", "scan2d")
 # a kind that is a companion of another's row in the kind table and vocabulary: a confidence image has its depth's terms and its depth's row
 KIND_OF = {"depth_confidence": "depth_image"}
 # encoding -> (numpy dtype, channels); the frame's array is height x width (1 channel) or x channels
@@ -27,6 +27,8 @@ ENCODINGS = {"16UC1": ("<u2", 1), "rgb8": ("u1", 3), "mono8": ("u1", 1)}
 JPEG_ENCODING = "jpeg"  # a colour frame's array is the JPEG's bytes (1-D uint8), passed through as the device made it: the reader does not re-encode it
 DETECTION_ENCODING = "foxglove.ImageAnnotations"  # a detections stream's messages are the boxes and their labels, not an image array
 SAMPLE_ENCODINGS = {"imu": "outpost.Imu", "odometry": "foxglove.PoseInFrame"}  # an imu or odometry stream's messages are samples (below), not an image array
+SCAN_ENCODING = "foxglove.LaserScan"  # a scan2d stream's frame is a float32 array of SCAN_ROWS rows by `width` beams: the ranges in metres (REP-117 special values), the intensities
+SCAN_ROWS = 2
 TRACKING = ("normal", "limited", "not_available")  # a pose sample's tracking state, as the phone wire has it
 
 
@@ -39,6 +41,8 @@ def mode_encoding_ok(m: "StreamMode") -> bool:
     """Whether a mode's encoding is one the reader publishes for its kind. A detections stream's is checked on its own (DETECTION_ENCODING)."""
     if m.kind in SAMPLE_ENCODINGS:
         return m.encoding == SAMPLE_ENCODINGS[m.kind]
+    if m.kind == "scan2d":
+        return m.encoding == SCAN_ENCODING
     return m.encoding in ENCODINGS or (m.kind == "image" and m.encoding == JPEG_ENCODING)
 
 
@@ -78,7 +82,7 @@ class StreamMode:
     width: int
     height: int
     fps: int
-    encoding: str  # "16UC1" (millimetres), "rgb8", "mono8", "jpeg" (a colour image the device already compressed), or the message's name for a stream that is not an image
+    encoding: str  # "16UC1" (millimetres), "rgb8", "mono8", "jpeg" (a colour image the device already compressed), "foxglove.LaserScan" for a scan2d stream (width beams, height 2 rows, fps revolutions a second), or the message's name for another stream that is not an image
     image: str | None = None  # a detections stream: the image stream its boxes are in (width and height are that image's)
 
     def to_dict(self) -> dict:
@@ -168,6 +172,8 @@ def validate_available_modes(offered: list[StreamMode], available) -> None:
                 raise ValueError(f"stream {m.name!r}: a mode must keep the stream's name, kind and image, not {x.to_dict()}")
             if m.kind != "detections" and not mode_encoding_ok(x):
                 raise ValueError(f"stream {m.name!r}: encoding {x.encoding!r} is not one the reader publishes for the kind {x.kind!r} ({[*ENCODINGS, JPEG_ENCODING, *SAMPLE_ENCODINGS.values()]})")
+            if m.kind == "scan2d" and x.height != SCAN_ROWS:
+                raise ValueError(f"stream {m.name!r}: a scan2d stream has {SCAN_ROWS} rows (ranges, intensities), not {x.to_dict()}")
             if m.kind in SAMPLE_ENCODINGS:
                 if not (x.width == 0 and x.height == 0 and x.fps > 0):
                     raise ValueError(f"stream {m.name!r}: an {m.kind} stream has no size (width and height 0) and a rate above 0, not {x.to_dict()}")

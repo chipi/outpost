@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from outpost_sensor.device import (
-    DETECTION_ENCODING, DRIVER_API, ENCODINGS, JPEG_ENCODING, KINDS, SAMPLE_ENCODINGS, TRACKING, DetectionSet, Device, Driver, Dump, Frame, Identity, ImuSample, Link,
+    DETECTION_ENCODING, DRIVER_API, ENCODINGS, JPEG_ENCODING, KINDS, SAMPLE_ENCODINGS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Device, Driver, Dump, Frame, Identity, ImuSample, Link,
     PoseSample, base_kind, canonical_hash, check_detection_set, mode_encoding_ok, validate_available_modes, validate_origins, validate_settings,
 )
 from outpost_sensor.vocabulary import validate_capabilities
@@ -172,6 +172,9 @@ def _modes(run: Run, device: Device, driver: Driver | None) -> list:
             if image is not None:
                 run.check(f"stream {m.name}: its size is its image's", (m.width, m.height) == (image.width, image.height), (m.width, m.height),
                           f"stream {m.name}: its size is its image's ({image.width} x {image.height})")
+        elif m.kind == "scan2d":
+            run.check(f"stream {m.name}: encoding", m.encoding == SCAN_ENCODING and m.height == SCAN_ROWS, (m.encoding, m.height),
+                      f"stream {m.name}: a scan2d stream's encoding is {SCAN_ENCODING!r} and its height {SCAN_ROWS} (ranges, intensities), not {m.encoding!r} and {m.height}")
         else:
             run.check(f"stream {m.name}: encoding", mode_encoding_ok(m), m.encoding,
                       f"stream {m.name}: encoding {m.encoding!r} is not one the reader publishes for the kind {m.kind!r} ({[*ENCODINGS, JPEG_ENCODING, *SAMPLE_ENCODINGS.values()]})")
@@ -289,6 +292,9 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
             run.check(f"stream {m.name}: a pose sample is 16 finite numbers and a tracking state", not bad, bad or f"{len(messages)} samples",
                       f"stream {m.name}: samples {bad} are not 16 finite numbers with a tracking state of {list(TRACKING)}")
             continue
+        if m.kind == "scan2d":
+            _scan_checks(run, m, messages, caps)
+            continue
         if m.encoding == JPEG_ENCODING:
             bad = [f.sequence for f in messages if not (isinstance(f.data, np.ndarray) and f.data.dtype == np.uint8 and f.data.ndim == 1 and bytes(f.data[:2]) == b"\xff\xd8")]
             run.check(f"stream {m.name}: a jpeg frame is bytes that begin as a JPEG", not bad, bad or f"{len(messages)} frames",
@@ -316,6 +322,37 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
 
 def _finite(*groups) -> bool:
     return all(isinstance(v, (int, float)) and np.isfinite(v) for g in groups for v in g)
+
+
+def _scan_checks(run: Run, m, messages: list, caps: dict) -> None:
+    """A scan2d stream's frames: float32, 2 x width; a range is a finite number inside the capabilities' range limits or one of REP-117's three special values
+    (+inf beyond the maximum, -inf nearer than the minimum, NaN invalid) and never negative; an intensity is finite."""
+    shape = (SCAN_ROWS, m.width)
+    bad = [getattr(f.data, "shape", None) for f in messages if not (isinstance(f.data, np.ndarray) and f.data.shape == shape)]
+    run.check(f"stream {m.name}: frame shape", not bad, bad[0] if bad else shape, f"stream {m.name}: shape {bad[0] if bad else None}, declared {shape}")
+    dtypes = [str(f.data.dtype) for f in messages if isinstance(f.data, np.ndarray) and f.data.dtype != np.dtype("<f4")]
+    run.check(f"stream {m.name}: frame dtype", not dtypes, dtypes[0] if dtypes else "float32", f"stream {m.name}: dtype {dtypes[0] if dtypes else None}, declared float32")
+    encodings = [f.encoding for f in messages if f.encoding != m.encoding]
+    run.check(f"stream {m.name}: frame encoding", not encodings, encodings[0] if encodings else m.encoding, f"stream {m.name}: encoding {encodings[0] if encodings else None!r}, declared {m.encoding!r}")
+    if bad or dtypes:
+        return
+    lo = caps["scan.range_min_m"][0] if isinstance(caps.get("scan.range_min_m"), (list, tuple)) and caps["scan.range_min_m"] else None
+    hi = caps["scan.range_max_m"][0] if isinstance(caps.get("scan.range_max_m"), (list, tuple)) and caps["scan.range_max_m"] else None
+    run.check(f"stream {m.name}: the capabilities give the range limits the special values stand on", lo is not None and hi is not None, (lo, hi),
+              "a scan2d stream's device declares scan.range_min_m and scan.range_max_m (REP-117: -inf is nearer than the minimum, +inf beyond the maximum)")
+    wrong = None
+    for f in messages:
+        r, i = f.data[0], f.data[1]
+        finite = r[np.isfinite(r)]
+        if (finite < 0).any() or (lo is not None and (finite < lo).any()) or (hi is not None and (finite > hi).any()):
+            wrong = f"revolution {f.sequence} has a finite range outside {lo} to {hi} m or below 0"
+        elif (r == np.inf).any() and hi is None:
+            wrong = f"revolution {f.sequence}: +inf with no declared maximum"
+        elif not np.isfinite(i).all():
+            wrong = f"revolution {f.sequence}: an intensity that is not finite"
+        if wrong:
+            break
+    run.check(f"stream {m.name}: ranges are inside the limits or REP-117's +inf, -inf, NaN; intensities are finite", wrong is None, wrong or f"{len(messages)} revolutions", wrong)
 
 
 def _dump(run: Run, device: Device) -> None:

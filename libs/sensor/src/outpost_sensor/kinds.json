@@ -351,14 +351,22 @@
       "meaning": "a 2D scan: a distance every angle step across an arc (follows ROS's LaserScan message)",
       "in_runfile": true,
       "message": {
-        "state": "not built",
-        "what": "foxglove.LaserScan on /<sensor>/scan (decided, not built)",
-        "why": "ADR-0042 decision 8 decides foxglove.LaserScan on /<sensor>/scan and no driver or reader publishes it"
+        "state": "built",
+        "what": "foxglove.LaserScan on /<sensor>/scan (ADR-0042 decision 8): a revolution a message, beams equally spaced from -pi, REP-103 angles and REP-117 special values in the ranges; the range limits are in the channel's metadata (the message has no field for them)",
+        "where": "libs/sensor/src/outpost_sensor/stream.py",
+        "needs": [
+          "LaserScan",
+          "scan.range_max_m"
+        ]
       },
       "viewer_panel": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no viewer panel draws this kind"
+        "state": "built",
+        "what": "the scan: the points around the sensor, top down, with a ring scale in metres and a view-range control",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "foxglove.LaserScan",
+          "paintScan"
+        ]
       },
       "simulator_adapter": {
         "state": "not built",
@@ -371,14 +379,18 @@
         "why": "no bench file in sensors/benches/<kind>/"
       },
       "conformance_test": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+        "state": "built",
+        "what": "the driver kit: float32 frames of 2 rows by the declared beams, every range inside the declared limits or REP-117's +inf, -inf or NaN, intensities finite",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "_scan_checks",
+          "scan.range_min_m"
+        ]
       },
       "maturity": {
         "live": {
-          "value": false,
-          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
         },
         "recorded": {
           "value": false,
