@@ -173,7 +173,7 @@ Mission Control, the course and a dataset pass; one set of sensor kinds (RFC-003
 2026-12-19 after a trim); the
 real entries measured by the operator; LEGO-V1.md says what is built, in today's names.
 
-**Built (8).**
+**Built (9).**
 
 | Item | Evidence |
 | --- | --- |
@@ -185,8 +185,9 @@ real entries measured by the operator; LEGO-V1.md says what is built, in today's
 | The real NXT and EV3 as `real` entries; the Track3r registered, its adapter refused for want of a speed | AGENTS.md known gaps |
 | Decided 2026-12-19 and written: RFC-0039 accepted after a trim; `footprint.overhead_clear_m` set equal to `height_m` in both profiles (748 course scenes hash the same before and after); the course for LEGO is 1 to 20 and 24 to 31; the Spike3r parked; the arm deferred; the "at the robot" checklist | LEGO-V1.md "Decisions of 2026-12-19"; RFC-0039; both `profile.json` |
 | The Track3r in MuJoCo: its model from the URDF, a `mujoco` entry verified 2026-12-20 by `make test-core-path VERIFY=1` on assumed sim values in `variants.sim` (the real variant has none) | AGENTS.md known gaps; `robots/ev3-track3r/verified-mujoco.json` |
+| LEGO-V1.md rewritten in today's names (2026-12-20), with a proposed "done when" and what is built per robot | `docs/wip/LEGO-V1.md` |
 
-**Left (6; blocked 3, by order 2, ready 1).** Three of the earlier ten left the list on 2026-12-19:
+**Left (5; blocked 3, by order 2, ready 0).** Three of the earlier ten left the list on 2026-12-19:
 the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challenges 21 to 23
 (decided, written).
 
@@ -197,7 +198,6 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 | RFC-0037 step 6, level 2: masses, motor model, brake, measured on the built robots | operator | L | weighing |
 | Real work: calibration, a goal per robot, the brick's deadman, EV3 gyro sign, D1, the Track3r's speed | operator | L | not before 2026-12-21 |
 | The LEGO half of F1 and F2 (one gate rules implementation, one scene model) | section 2 | L | after E |
-| LEGO-V1.md rewritten in today's names, with a "done" section | docs | S | none |
 
 **Stale claims.**
 
