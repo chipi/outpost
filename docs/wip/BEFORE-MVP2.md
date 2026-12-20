@@ -246,6 +246,14 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 | 12 | The four parked sensor questions; `overhead_clear_m`. **Decided 2026-12-19:** sound waits for the sensor; colour part, ultrasonic range and IR range are measured at the robots; `overhead_clear_m` equals `height_m`, assumed; challenges 21 to 23 are out of the LEGO course until the lidar map | 4 |
 | 13 | The days at the robots (from 2026-12-21); the duck's checklist and safety review | 1 to 4 |
 
+## 7. Planned for MVP 2, not before
+
+Items the operator has placed in MVP 2. None is started before MVP 2; each says when it starts.
+
+| Item | When | What it is | Before it starts |
+| --- | --- | --- | --- |
+| NVIDIA Newton beside MuJoCo, for training (the operator, 2026-12-20) | when MVP 2 starts on the physics engines | Newton (Warp-based GPU physics, which can run MuJoCo's solver as MuJoCo Warp) for faster batched RL on the DGX (ADR-0028's learning arc). **Not a MuJoCo replacement:** ADR-0039 stands for the LEGO robots, and the lab's own runs stay on MuJoCo and Pollen's simulator. A policy trained on Newton is a model like any other: named by its checksum, imported (`model import`) and evaluated here in MuJoCo through the same passes (RFC-0045) against the rules it would replace (ADR-0028). The design question is the gap between the training engine and the evaluating one, and how it is measured. | Whether Newton runs on the DGX's architecture, and which DGX it is (neither checked); the homelab's go for the DGX (ADR-0028 decision 8: the platform never touches it); NVIDIA's `newton-usage` skill installed only with the operator's go. `physical-ai-physics-selection` ("evaluate Newton first") is read as a comparison, not a default. |
+
 ## Not covered
 
 - I ran nothing but the docs build and lint. Built and left come from reading code, documents and
