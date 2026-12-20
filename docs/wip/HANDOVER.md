@@ -66,8 +66,8 @@ site `chipi.github.io/outpost`.
   and stacks must never reach it: a test stack's service takes a free port (84cb4feb).
 - **The deployed stack on the X3.** The Observatory (`127.0.0.1:8070`) and Mission Control
   (`127.0.0.1:8060`), compose project `robotics-lab`, deployed with `scripts/deploy.py`. OPEN-ITEMS
-  says the X3 runs `45230892` (2026-12-17). It is on the shared engine until the cut-over to the
-  `staging` engine ([STAGING-CUTOVER](STAGING-CUTOVER.md), the operator's runbook). Tokens are off
+  says the X3 runs `45230892` (2026-12-17). It stays on the shared engine: the staging cut-over was
+  withdrawn 2026-12-20; the stack moves to the operator's new hardware later. Tokens are off
   and `tailscale serve` is not set up (PARKED-FOR-OPERATOR, 2026-11-24; not rechecked).
 - **The nightly.** `outpost-nightly.timer` (02:30 and up to 10 minutes after), installed
   2026-12-15: `make test-core-path ... VERIFY=1` for `nxt-shooterbot` and `ev3-base` on MuJoCo and
@@ -110,7 +110,6 @@ of different sections, and step 6b with a retrained model.
 | --- | --- | --- |
 | The layout migration | Done on this machine 2026-12-20 (the guide's steps 1 to 9); left: the nightly's units (step 10, a separate go), and main deployed once the operator's checkout and host service run main (OPEN-ITEMS) | ADR-0043 step 8 |
 | The rename's later steps | The free names, then the gate's name in two releases (Mission Control takes both names first), the telemetry names and dashboard (how the history reads is the operator's choice), the compose project at the cut-over, the machines' folders, then the lock file | RENAME-OUTPOST steps 3 to 6 |
-| The cut-over to the `staging` engine | The X3's maintenance window, then the runbook | STAGING-CUTOVER |
 | Measurements at the robots, from 2026-12-21 | The NXT's D1 (the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop), D9, D10; the LEGO robots' calibration; the Track3r's speed; the colour part, ultrasonic range and IR range; the brick's deadman and the EV3 gyro sign. Real profile variants and `verified` are the operator's to write | BEFORE-MVP2 sections 1, 4; LEGO-V1 |
 | The real duck, in one to two weeks | Its bring-up checklist (D1 to D10) and the learned controllers' safety review (L1 to L12); the first goal, the calibration (F5) and R7 follow. The Pollen message and the odometry patch wait until the duck has run | DUCK-BRINGUP; LEARNED-REAL-SAFETY-REVIEW; BEFORE-MVP2 section 3 |
 | The load-limit decision | The evaluation's load limit of 8 stays until the operator drops it; the lag guard (on main since 2026-12-20) is the measure that would replace it, and no run of real load has met it | OPEN-ITEMS, "the simulated duck fails under the machine's load" |

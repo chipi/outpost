@@ -6,6 +6,11 @@ apart from the test and dev work that runs on the same box. A proposal, not buil
 setup is the homelab's infrastructure (agentic-ai-homelab `infra/x3/AGENTS.md`), so it goes there
 for review and lands there as its script and ADR.
 
+**Withdrawn 2026-12-20 (the operator):** no cut-over to the X3's `staging` engine. The operator
+has new hardware and will move CI and services there; the lab's stack moves there too, later, by a
+plan not yet written. Until then the stack stays on the X3's shared (`default`) engine. What
+follows is kept as a record and is not to be run.
+
 **Decided 2026-12-19 (the operator): the engine is the homelab's `staging` engine, as
 [STAGING-CUTOVER.md](STAGING-CUTOVER.md) says.** The draft below called it `prod`. Where it means
 the engine, it now says `staging`: the Docker context `staging`, the socket

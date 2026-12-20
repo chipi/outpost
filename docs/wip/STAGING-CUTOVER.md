@@ -1,5 +1,10 @@
 # Cut-over to the X3's staging engine: the operator's runbook
 
+**Withdrawn 2026-12-20 (the operator):** no cut-over to the X3's `staging` engine. The operator
+has new hardware and will move CI and services there; the lab's stack moves there too, later, by a
+plan not yet written. Until then the stack stays on the X3's shared (`default`) engine. What
+follows is kept as a record and is not to be run.
+
 For the operator, on the X3, after the homelab's staging engine is installed
 ([the recipe](https://github.com/chipi/agentic-ai-homelab/blob/main/docs/recipes/x3-staging-engine.md),
 [ADR-0013](https://github.com/chipi/agentic-ai-homelab/blob/main/docs/adr/ADR-0013-x3-staging-docker-engine.md))

@@ -24,8 +24,9 @@ another repository or the real duck, not on the agent.
 
 **Done when.** No definition is written beyond the wrap-up list in
 [PHASE5-NEXT-PLAN](PHASE5-NEXT-PLAN.md): "5 the close-out; 6 the NXT at the brick (D1, D9, D10);
-7 the staging cut-over". **Proposed:** the close-out list below is struck, D1, D9 and D10 pass at
-the NXT with the operator, and the cut-over's smoke passes on the engine the operator names.
+7 the staging cut-over". **Proposed:** the close-out list below is struck and D1, D9 and D10 pass
+at the NXT with the operator. The staging cut-over was withdrawn 2026-12-20: the stack moves to the
+operator's new hardware later, outside MVP 1.
 
 **Built (6; the last added 2026-12-20).**
 
@@ -38,15 +39,14 @@ the NXT with the operator, and the cut-over's smoke passes on the engine the ope
 | The name decided (outpost) and applied to code, commands, folders | ADR-0041; B2 `921c4c43` |
 | `docs/architecture.md` rewritten and dated; the decision inventory, ADR-0027's kinds, RFC numbers; a true HANDOVER.md | `docs/architecture.md` (2026-12-20), `docs/wip/HANDOVER.md` |
 
-**Left (4; blocked 4).** The name and the cut-over are decided; each still waits on the
-operator's own step.
+**Left (3; blocked 3).** The name is decided and waits on the operator's own steps; the
+cut-over is withdrawn (2026-12-20).
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
 | The rename's later steps ([RENAME-OUTPOST](RENAME-OUTPOST.md) 3 to 6; steps 1 and 2, the repository and the site, done 2026-12-20): the running names, the telemetry and dashboard, the compose project, the machines' folders | the agent, then the operator | S | the operator's order and go |
 | D1: the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop | operator | M | at the brick |
 | D9, D10: a real and a simulated run; Bluetooth and the link-drop stop | operator | M | D1 |
-| The cut-over on the X3 ([STAGING-CUTOVER](STAGING-CUTOVER.md)): **decided 2026-12-19: to the `staging` engine as the runbook says** (`deploy.py`'s docstring and PROD-ON-X3.md now say staging) | operator | M | the X3's maintenance window |
 
 **Stale claims.**
 
@@ -242,7 +242,7 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 | 7 | The duck simulator down for about an hour (viewer step 4's before and after). **Given 2026-12-20**, run that day | 2 |
 | 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B. **Decided 2026-12-19:** targets reviewed once from the night A/B's `off` side; the sealed set is challenges 29 to 31 at seeds 401 to 408; criterion 1 runs on the 17 v2 scenes above the floor (46 of 51); the A/B starts tonight | 3 |
 | 9 | Send the odometry patch upstream; the Pollen message. **Decided 2026-12-19:** wait, and send with the other Pollen items after the real duck has run | 3 |
-| 10 | The repo's and the site's name; the cut-over's engine and window. **Decided 2026-12-19:** rename the repo and the site to outpost; cut over to `staging` (the window is still the operator's) | 1 |
+| 10 | The repo's and the site's name; the cut-over's engine and window. **Decided 2026-12-19:** rename the repo and the site to outpost; cut over to `staging` (the window is still the operator's). **Withdrawn 2026-12-20:** no staging cut-over; the stack moves to the operator's new hardware later | 1 |
 | 11 | Accept RFC-0039; keep or retire the Spike3r; the NXT arm's build and parts. **Decided 2026-12-19:** RFC-0039 accepted after a trim; the Spike3r parked, outside LEGO v1; the arm deferred until the two robots are calibrated | 4 |
 | 12 | The four parked sensor questions; `overhead_clear_m`. **Decided 2026-12-19:** sound waits for the sensor; colour part, ultrasonic range and IR range are measured at the robots; `overhead_clear_m` equals `height_m`, assumed; challenges 21 to 23 are out of the LEGO course until the lidar map | 4 |
 | 13 | The days at the robots (from 2026-12-21); the duck's checklist and safety review | 1 to 4 |

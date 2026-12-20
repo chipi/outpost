@@ -78,7 +78,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   [research](LOOK-AND-FEEL-RESEARCH.md) and [unit brief](look-and-feel/UNIT-BRIEF.md).
 - [Telemetry](TELEMETRY.md) and [its retention design](TELEMETRY-RETENTION-DESIGN.md);
   [deploying the platform](DEPLOY.md), [deployment notes](DEPLOYMENT-NOTES.md),
-  [the staging cut-over](STAGING-CUTOVER.md), [prod on the X3](PROD-ON-X3.md).
+  [the staging cut-over](STAGING-CUTOVER.md) and [prod on the X3](PROD-ON-X3.md) (both withdrawn
+  2026-12-20).
 - [MCP coverage](MCP-COVERAGE.md), [the execution plan](EXECUTION-PLAN.md) (the history up to
   phase 5; the current state is in the handover), [status (superseded)](STATUS.md).
 - The real duck: [backlog](REAL-DUCK-BACKLOG.md), [bringing up the link](REAL-DUCK-LINK.md),

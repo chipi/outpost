@@ -47,7 +47,8 @@ service run older code, and a gate with a new name beside a Mission Control that
 one would read its own moves as another's. So Mission Control first takes both names as its own, and
 the gate's name changes once every running copy has that. The telemetry names and the
 dashboard together, the operator choosing between querying both and a split history. The compose
-project at the staging cut-over. The lock file last, after the operator's host service runs main.
+project when the stack moves to the operator's new hardware (the staging cut-over was withdrawn
+2026-12-20). The lock file last, after the operator's host service runs main.
 
 ## 3. The folders on the machines (the operator's)
 
@@ -67,5 +68,5 @@ ADR-0043 (the layout module derives them), except dated records and test fixture
    its own beside `robotics-lab-gate` (`duck.py` `GATE_UPSTREAM_NEXT`); the gate changes once the
    deployed Mission Control and the operator's host service run it.
 4. The telemetry names and the dashboard, when the operator has chosen how the history reads.
-5. The compose project, at the staging cut-over.
+5. The compose project, when the stack moves to the new hardware.
 6. The folders (section 3), the operator's migration; then the lock file.
