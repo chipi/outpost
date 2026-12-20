@@ -69,8 +69,8 @@ section 3.4a). A channel's schema (the `FileDescriptorSet` in its advertisement,
 protobufjs reflection, so no Foxglove message has a decoder written by hand) and an image's
 `encoding` decide the panel. A panel is made when its channel's first message arrives, but the
 layout is the same every time: depth panels, then colour panels, then the point cloud, then scan
-panels, panels of one kind in the order they came (`test_viewer_page.py` starts the colour stream
-before the depth to check it).
+panels, then IMU panels, then pose panels, panels of one kind in the order they came
+(`test_viewer_page.py` starts the colour stream before the depth to check it).
 
 | Channel | Panel |
 | --- | --- |
@@ -80,6 +80,8 @@ before the depth to check it).
 | JSON, schema `outpost.SensorStats` | **Stats**: per stream rate, frames, drops, fill; a region's validity, mean depth and spread |
 | `foxglove.ImageAnnotations` (V7) | not a panel: the **detections overlay** on the sensor's colour panel (below) |
 | `foxglove.LaserScan` | **Scan**: the points around the sensor, top down, with a ring scale in metres and a view-range control (below) |
+| `outpost.Imu` (protobuf) | **IMU**: turn rate and acceleration as rolling plots, the current values, the magnetic field and the orientation when given (below) |
+| `foxglove.PoseInFrame` | **Pose**: a top-down trail of the position in the device's own world frame, the heading, the tracking metadata (below) |
 | anything else (`CompressedVideo`, `PointCloud` ...) | listed under "not drawn", with the reason; not built yet |
 
 The **header** is drawn only with `controls`: identity (maker, model, serial, firmware, the SDK's
@@ -167,6 +169,79 @@ Nothing in it is named for a maker.
 - **A run** reads the scan through the seek API as any drawn stream (`foxglove.LaserScan` is in
   the schemas asked for); `test_viewer_page.py`'s every-stream check has a scan message and finds
   its canvas.
+
+## The IMU panel
+
+A channel whose schema is `outpost.Imu` (ADR-0042 decision 8, amended 2026-12-20: `/<sensor>/imu`,
+`libs/sensor/src/outpost_sensor/Imu.proto`; RFC-0046 step IP-2b) gets an **IMU** panel, rank 4
+(`RANK`: depth 0, colour 1, point cloud 2, scan 3, imu 4, pose 5), made when the channel's first
+message arrives. The message is decoded in the page as `outpost.SensorStats` is: the channel's
+schema, protobufjs reflection (`proto.js`), as a plain object with int64 as numbers and a zero as a
+zero (`defaults`); no library and no hand-written decoder.
+
+- **Two plots**, 640 x 150 canvas pixels each: **turn rate** (rad/s) and **acceleration** (m/s^2),
+  three axes each (x, y, z in the ramp's categorical tokens `--ramp-cat-1` to `-3`, labelled in the
+  corner), the last **5 seconds of the device's own clock** (the header's stamp) with the newest
+  sample at the right edge. The vertical scale is symmetric about zero, the largest value in the
+  window rounded up to 1, 2 or 5 times a power of ten, never below 0.1 rad/s or 1 m/s^2 (current
+  choice: so a still phone's noise shows and gravity does not crush the plot of the others), and
+  its two ends are labelled with the unit. A stamp that goes back (a seek) starts the plot again.
+- **Below the plots**, one line each, with units: turn rate (rad/s), acceleration (m/s^2), the
+  **magnetic field** in microtesla, or "not given" when the message has none (the field is off the
+  wire then), the **orientation** as roll, pitch and yaw in degrees (ROS's convention, REP-103,
+  the device's own frame; the reader does not rotate it), or **"not given"** when
+  `orientation_covariance[0]` is -1 (ROS's convention; the quaternion is then ignored), and the
+  frame id with the samples in the window.
+- **The draw rules**: two canvases, nothing else is drawn; for each IMU message drawn, each plot is
+  one stroke for the grid and **one path and one stroke for each of its three series**, never a
+  `fillRect` or a DOM node per sample. Latest wins as for images (a message the page is too slow
+  for is not drawn: the plot has fewer points, the time axis is the stamps'). A theme switch draws
+  the last message again. `counters.imus` counts messages handled and `counters.imuDraws` draws;
+  `debug.imu` is `{topic, samples, turn, accel, mag, orientation, scales, frame, window_s}` of the
+  last draw.
+
+## The pose panel
+
+A channel whose schema is `foxglove.PoseInFrame` (`/<sensor>/pose`, the `odometry` kind) gets a
+**Pose** panel, rank 5, **made when the channel is advertised** (the one panel that is: a pose
+channel may publish nothing for a long time, and the panel must say so). Nothing in it is named for
+a maker.
+
+- **The floor plan.** The device's world frame is its own (ARKit's is y up, `apps/phone/WIRE.md`),
+  so the top-down view is the **x and z axes** (current choice: the operator's brief said "x, y";
+  with y up that would be a side view): x to the right, z down the page, so a camera that looked
+  along -z at the session's start looks up the page. A square 640 x 640 canvas fitted to the trail
+  and the session's origin (a cross), with a grid of 0.1 to 50 m labelled in metres on its edges,
+  the **trail** (the last 2000 positions: one path, one stroke), the **current position** (a dot)
+  and the **heading** (an arrow): the camera's viewing direction (its -z axis) on that plane, in
+  degrees from -z, clockwise seen from above. The readout gives the position (x, y, z, metres,
+  as the message has it), the heading, the frame id and the number of positions. A stamp that goes
+  back (a seek) starts the trail again.
+- **The tracking state.** `PoseInFrame` has no field for it, and a channel's metadata is fixed
+  when it opens, so it cannot say each pose's state. The operator decided on 2026-12-20 (ADR-0042
+  amendment): only a pose whose tracking is `normal` is published. The panel shows the channel's
+  metadata: `tracking.states` (which states exist) and `tracking.published` (the only one a
+  message is published in), and "a pose in any other state is counted and withheld". When no pose
+  has arrived, or none for 2 seconds while a live source or a playing recording is running (a
+  paused recording has nothing arriving, which is not a loss), the status line says
+  **"no pose: tracking not normal or no data"** (coloured as a warning; the last trail stays, since
+  it is the last one) and says "pose: tracking normal" otherwise. The page cannot tell a lost track
+  from a silent device, so the text says both. The status is polled twice a second.
+- **The draw rules**: one canvas; for each pose drawn, one stroke for the grid, one for the trail,
+  one for the origin and one for the heading, one fill for the position; no DOM node per position.
+  A theme switch draws the last message again. `counters.poses` and `counters.poseDraws`;
+  `debug.pose` is `{topic, points, position, heading, frame, half, center, grid, stale, origin, at,
+  from, tracking}` of the last draw.
+
+`libs/sensor/tests/test_viewer_imu_pose_page.py` checks both in headless Chromium against a stub
+that publishes the reader's own `ImuChannel` and `PoseChannel` (`serve_imu_pose_stub.py`): a turn
+rate of (0.5, -0.25, 1.0) rad/s is read from the pixels at the heights it belongs, the values and
+units, the orientation and the field given and "not given", the trail moving and the heading
+along the direction of travel, "no pose" for a channel that never publishes and one that stops,
+both themes, the layout's order, and the draw rules counted. A **run** reads them through the seek
+API as any drawn stream (`outpost.Imu` and `foxglove.PoseInFrame` are in the schemas asked for),
+and the file source decodes them with the same code; the run format does not name the streams yet
+(`runfile.sensors.STREAMS`), so a run holds none today.
 
 ## The draw rules
 
@@ -293,7 +368,8 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
   as the Schema record describes them.
 - **Which streams are asked for:** those the page draws (schemas `foxglove.RawImage`,
   `foxglove.CompressedImage`, `foxglove.CameraCalibration`, `foxglove.ImageAnnotations`,
-  `foxglove.LaserScan`, `outpost.SensorStats`). A stream of any other schema (`CompressedVideo`,
+  `foxglove.LaserScan`, `outpost.Imu`, `foxglove.PoseInFrame`, `outpost.SensorStats`). A stream of
+  any other schema (`CompressedVideo`,
   `PointCloud` ...) is **never asked for**: it is listed under "Channels not drawn" at once, from
   the advertisement, with its schema (`/cam/video: foxglove.CompressedVideo is not drawn yet`). A
   `RawImage` of another encoding than `16UC1` is asked for one message and listed with the
@@ -357,7 +433,8 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
 `/<name>/stats`, for a camera that runs a model `/<name>/detections`, and for a 2D lidar
-`/<name>/scan`. The client is Foxglove's own (`@foxglove/ws-protocol` 0.8.0, vendored in
+`/<name>/scan`, and for a phone `/<name>/imu` and `/<name>/pose`. The client is Foxglove's own
+(`@foxglove/ws-protocol` 0.8.0, vendored in
 `libs/web/vendor/npm`); `foxglove.js` opens its socket with the subprotocols `foxglove.sdk.v1` and
 `foxglove.websocket.v1` (the SDK's server accepts the first only, see `libs/sensor/CONTRACT.md`;
 the client checks none) and adds the reconnect, which the client does not have.
@@ -370,6 +447,17 @@ checked); a scan read from a recording by the file source (the run source's ever
 reads one through the seek API; the file source's chunks are decoded by the same code but no test
 replays a scan file); a scan whose beams are not equally spaced or whose angles are not REP-103's
 (drawn as the message says, not checked); two scan channels of one sensor.
+
+The IMU and pose panels on a real phone's data (the page test runs on a stub's constant turn rate
+and a circle at 1 m radius, 50 IMU samples and 10 poses a second: the look at 100 Hz, at a real
+phone's noise and over a walk of tens of metres is not checked); a pose whose orientation is
+straight down or up (the heading is then "-" and no arrow is drawn: built, not run); a
+recording or a run holding the two channels (the file source's and the run source's decode path
+is the live one's, and the run format does not name the streams yet: no test replays an IMU or a
+pose file); the `depth_confidence` channel, which has no panel (a `mono8` image is listed under
+"not drawn", IP-2b's third channel is open); the IMU's covariances (all zeros from the phone, not
+shown); two IMU or two pose channels of one sensor; a pose's stale limit (2 s) against a phone's
+real pose rate.
 
 The detections overlay on a real camera's boxes (the page test runs on the fake's three boxes at
 64 x 48: the labels' look at 512 x 384 and with 20 boxes is not checked, nor overlapping labels); a

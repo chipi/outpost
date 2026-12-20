@@ -1019,7 +1019,8 @@ phone simulator: a WebSocket server speaking the wire with synthetic data, and
 `websockets` 17.4 (BSD-3-Clause), pinned, added to this library only, approved by the operator on
 2026-12-20; the reader's own faces still use the Foxglove SDK's server. **Built:** the document, the
 codec, the simulator and its test (IP-1), and the `iphone` driver with the three channels (IP-2a,
-below). **Not built:** the viewer's panels for the new channels (IP-2b) and the app (IP-3).
+below). **Built (IP-2b):** the viewer's IMU and pose panels. **Not built:** a viewer panel for
+`depth_confidence` and the app (IP-3).
 
 ### The driver
 
@@ -1092,8 +1093,8 @@ other streams (a recording is decimated per stream, and `decimate_hz` 0 keeps ev
   `depth_confidence`: a reader's recording holds them, a run the runner merges does not know them
   (the `outpost.Imu` schema is not mirrored in `runfile`, as `SensorStats` is, because nothing there
   reads it yet).
-- **The kind table** (`kinds.json`): `imu` and `odometry` have their message and their conformance
-  checks built, no viewer panel, so they are not `live`; the `depth_image` row names the confidence
+- **The kind table** (`kinds.json`): `imu` and `odometry` have their message, their conformance
+  checks and (IP-2b) their viewer panel built, so they are `live`; the `depth_image` row names the confidence
   channel.
 - **Not verified.** Everything here is against the simulator: the app does not exist, and no phone
   has been read. The wire's frames and units on iOS are WIRE.md's "not verified on a device",

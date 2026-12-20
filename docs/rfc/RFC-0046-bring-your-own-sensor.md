@@ -542,7 +542,8 @@ retired).
 ## Amendment of 2026-12-20: the iPhone as a sensor
 
 **Status: Accepted by the operator, 2026-12-20, with I3's three channels (ADR-0042's amendment of
-that day). Of it IP-1 and IP-2a are built (I4).** Asked by the operator on 2026-12-20:
+that day). Of it IP-1, IP-2a and the IMU and pose panels of IP-2b are built (I4).** Asked by
+the operator on 2026-12-20:
 the iPhone 15 Pro as a first-class sensor, its cameras, IMU and LiDAR read live like the OAK, so a
 phone on a robot is a full sensor package. Decided by the operator the same day: our own iOS app
 (the researched apps fall short, below), signed with the operator's Apple developer account, in
@@ -606,7 +607,7 @@ it has been measured against an independent reference.
 | --- | --- | --- |
 | IP-1 | The wire format and a phone simulator in Python | `apps/phone/WIRE.md`, `libs/sensor` tests. **Built (2026-12-20):** WIRE.md, the codec `outpost_sensor/phonewire.py`, the simulator `tests/phone_sim.py` and its connection test, with `websockets` 17.4 added to `libs/sensor` (approved by the operator the same day) |
 | IP-2a | The `iphone` driver and the three channels (`/<name>/imu`, `/<name>/pose`, `/<name>/depth_confidence`), the kinds' maturity, against the simulator | `libs/sensor`. **Built (2026-12-20):** `outpost_sensor/drivers/iphone.py`, `imuproto.py`, the channels in `stream.py` and the recorder, the kit's checks for `imu` and `odometry`, `outpost-sensor check --device iphone --serial HOST:PORT` against the simulator; `kinds.json` has `imu` and `odometry` with their message built and no viewer panel. The choices the amendment did not make are in `libs/sensor/CONTRACT.md` (a pose is published only while its tracking state is `normal`; no reconnect; no discovery). Not run on a phone |
-| IP-2b | The viewer's panels for the three channels | `libs/web/viewer`. **Not built** |
+| IP-2b | The viewer's panels for the three channels | `libs/web/viewer`. **Built for two of the three (2026-12-20):** the IMU panel and the pose panel (`viewer.js`, `libs/web/viewer/CONTRACT.md`, `libs/sensor/tests/test_viewer_imu_pose_page.py` against a stub), and `imu` and `odometry` are live in the kind table. **Not built:** a panel for `/<name>/depth_confidence` (a `mono8` image the viewer lists as not drawn) |
 | IP-3 | The app | `apps/iphone/` |
 | IP-4 | The first run on the phone: `outpost-sensor check --device iphone`, then Promote of `sensors/iphone15pro` | the operator |
 | IP-5 | On a robot: the phone clamped on the EV3 base (RFC-0039 section 2.5), its mount measured into the profile | the operator, the robotics lab |
