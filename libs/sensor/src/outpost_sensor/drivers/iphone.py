@@ -56,6 +56,9 @@ class IPhoneDevice(Device):
         self._fresh: set[str] = set()  # started and not yet seen at seq 0: what arrives before is of the run before
         self._pending: deque = deque()
         self._k: dict[str, Intrinsics] = {}
+        self._has_status = False  # the hello lists `status`: a phone that does not is not asked for it
+        self._status_on = False
+        self._status: dict | None = None  # the latest status message's header, for `telemetry`
 
     # ---- the connection
     def open(self) -> None:
@@ -80,7 +83,9 @@ class IPhoneDevice(Device):
             self.close()
             raise
         self._hello = header
-        self._modes = {n: self._mode(n, info) for n, info in header["streams"].items()}
+        # `status` is the phone's state, not a stream: it has no mode, no channel and no stats, and is asked for with the first stream (`telemetry` gives it)
+        self._modes = {n: self._mode(n, info) for n, info in header["streams"].items() if n in phonewire.SAMPLES}
+        self._has_status = "status" in header["streams"]
 
     @staticmethod
     def _mode(name: str, info: dict) -> StreamMode:
@@ -149,6 +154,11 @@ class IPhoneDevice(Device):
     def settings(self) -> list:
         return []
 
+    def telemetry(self) -> dict | None:
+        """The phone's own state as its latest `status` message gave it (WIRE.md), or None before one arrives or while no stream runs. Not a stream: the reader shows
+        it in `streams.list`, since a status is a state, not a sample (ADR-0042 has no channel for it)."""
+        return None if self._status is None else {"phone_status": {k: v for k, v in self._status.items() if k not in ("type", "seq")}}
+
     # ---- the streams
     def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
         self._need()
@@ -156,13 +166,17 @@ class IPhoneDevice(Device):
             self.mode(n)
         want = set(names)
         drop, add = sorted(self._active - want), sorted(want - self._active)
+        ask_status = self._has_status and bool(want)  # on while any stream is
+        if self._status_on and not ask_status:
+            drop, self._status = [*drop, "status"], None
         if drop:
             self._send("stop", drop)
         self._active = want
         self._pending = deque(m for m in self._pending if m.stream in want)
-        if add:
+        if add or (ask_status and not self._status_on):
             self._fresh |= set(add)
-            self._send("start", add)
+            self._send("start", add + (["status"] if ask_status and not self._status_on else []))
+        self._status_on = ask_status
         needed = {n for n in add if n in ("color", "depth")}  # the intrinsics are in an image's first message: they are known when start returns
         deadline = time.monotonic() + FIRST_S
         while not needed <= self._k.keys() | {n for n in needed if any(m.stream == n for m in self._pending)}:
@@ -173,6 +187,8 @@ class IPhoneDevice(Device):
 
     def stop(self) -> None:
         active, self._active, self._pending, self._fresh = sorted(self._active), set(), deque(), set()
+        if self._status_on:
+            active, self._status_on, self._status = [*active, "status"], False, None
         if active and self._ws is not None:
             try:
                 self._ws.send(json.dumps({"stop": active}))
@@ -217,6 +233,10 @@ class IPhoneDevice(Device):
         except ValueError as exc:
             raise DeviceError(f"the phone sent a message that breaks the wire: {exc}") from None
         name = header["type"]
+        if name == "status":
+            if self._status_on:
+                self._status = header
+            return None
         if name not in self._active:
             return None
         if name in self._fresh:

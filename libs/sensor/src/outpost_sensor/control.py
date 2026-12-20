@@ -199,7 +199,7 @@ class ControlServer:
                     "data": base64.b64encode(data).decode()}
         if method == "streams.list":
             return {"offered": [m.to_dict() for m in r.modes.values()], "available": {n: [m.to_dict() for m in ms] for n, ms in r.available.items()},
-                    "active": r.active(), "refused": dict(r.refused), "fault": r.fault}
+                    "active": r.active(), "refused": dict(r.refused), "fault": r.fault, "telemetry": r.device.telemetry()}
         if method == "drivers.list":
             # the drivers this reader's own environment registers, usable or not: what a page shows instead of guessing at the reader's installation
             entries = sorted(registry.discover().values(), key=lambda e: e.name)

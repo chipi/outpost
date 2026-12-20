@@ -36,6 +36,13 @@ def address(sim: PhoneSim) -> str:
     return f"127.0.0.1:{sim.port}"
 
 
+def wait_for(test, condition, what, seconds=5):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and not condition():
+        time.sleep(0.02)
+    test.assertTrue(condition(), what)
+
+
 class Base(unittest.TestCase):
     def sim(self, **kw) -> PhoneSim:
         sim = PhoneSim(**kw).__enter__()
@@ -282,6 +289,40 @@ class TestPublished(Base):
         self.assertIn("tracking is limited (excessive_motion)", refused["pose"])
         self.assertNotIn("/ph/pose", topics)
         self.assertGreater(reader.stats_message()["streams"]["pose"]["frames"], 0)  # received and counted, withheld from the channel
+
+    def test_the_phones_status_is_asked_for_with_the_first_stream_and_surfaces_in_streams_list_not_as_a_channel(self):
+        sim = self.sim()
+        reader, rpc = self.reader(sim)
+        self.assertEqual(rpc.call("streams.list")["result"]["telemetry"], None)  # nothing started, nothing received
+        ws = FoxgloveClient(reader.ws_port)
+        self.addCleanup(ws.close)
+        rpc.call("controller.acquire")
+        rpc.call("streams.start", names=["imu"])
+        wait_for(self, lambda: sim.started == {"imu", "status"}, f"the phone was asked for {sim.started}")
+        deadline = time.monotonic() + 5
+        telemetry = None
+        while time.monotonic() < deadline and telemetry is None:
+            time.sleep(0.1)
+            telemetry = rpc.call("streams.list")["result"]["telemetry"]
+        self.assertIsNotNone(telemetry, "no status within 5 s")
+        status = telemetry["phone_status"]
+        self.assertEqual(sorted(status), ["battery", "charging", "cpu_pct", "reason", "streams", "t_ns", "thermal", "tracking"])
+        self.assertEqual(list(status["streams"]), ["imu"])
+        self.assertNotIn("status", rpc.call("streams.list")["result"]["active"])
+        self.assertNotIn("status", [m["name"] for m in rpc.call("streams.list")["result"]["offered"]])
+        self.assertNotIn("status", reader.stats_message()["streams"])
+        rpc.call("streams.stop")
+        time.sleep(0.3)
+        wait_for(self, lambda: sim.started == set(), f"still started: {sim.started}")  # the status stopped with the last stream
+
+    def test_a_phone_that_does_not_list_status_is_not_asked_for_it(self):
+        sim = self.sim(status=False)
+        device = self.device(sim)
+        device.start(["imu"])
+        for _ in range(5):
+            self.assertEqual(device.read(1).stream, "imu")
+        self.assertEqual(sim.started, {"imu"})  # the five reads came after the start was handled
+        self.assertIsNone(device.telemetry())
 
     def test_a_dropped_phone_is_the_readers_fault_with_a_reason(self):
         sim = self.sim()

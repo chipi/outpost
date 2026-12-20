@@ -444,6 +444,10 @@ class Device:
     intrinsics_on_start = False  # True for a device that learns its intrinsics from its frames: the reader asks again after each start, once `start` has seen them
     found_by: str | None = None  # how the driver found it, when that is not the device's own word (a USB id filter): `devices.list` passes it on so a page can say it
 
+    def telemetry(self) -> dict | None:
+        """What the device says about itself that is not a stream (the phone's heat and battery), as `streams.list` shows it; None for a device with none."""
+        return None
+
     def open(self) -> None:
         raise NotImplementedError
 
