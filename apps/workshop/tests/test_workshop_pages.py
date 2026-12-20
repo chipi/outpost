@@ -144,6 +144,7 @@ def main():
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
                 promote_checks(browser, base, scratch, private)
+                lidar_checks(browser, scratch)
             finally:
                 browser.close()
     finally:
@@ -390,6 +391,156 @@ def promote_checks(browser, base, scratch, private):
     w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     check("phone width: a verified page does not scroll sideways", w[0] <= w[1] and not problems, [w, problems])
     ctx.close()
+
+
+def lidar_checks(browser, scratch):
+    """The RPLIDAR C1 at the same level as the cameras: a fake C1 on a pseudo-terminal (libs/sensor/tests/fake_c1.py), a real `outpost-sensor serve --device rplidar` over it,
+    and a Workshop over a copy of the repository's `lidar` page. Discover offers the C1 and says how it was found, the unit is accepted with no calibration file, its page draws the
+    scan, says it has no settings, no preset and nothing to hold, records a few seconds and keeps the stale check to the firmware; Promote compares the lidar page with the
+    report `outpost-sensor check --report` wrote over a second fake C1 and makes it verified, in a temporary catalog."""
+    from mcap.reader import make_reader
+
+    folder = scratch / "lidar"
+    sensors, recordings = folder / "sensors", folder / "recordings"
+    (sensors / "lidar").mkdir(parents=True)
+    recordings.mkdir()
+    (folder / "private" / "sensors").mkdir(parents=True)
+    shutil.copy(REPO / "sensors" / "lidar" / "sensor.json", sensors / "lidar" / "sensor.json")
+    units_path = folder / "units.json"
+    units_path.write_text("{}")
+    procs = []
+    try:
+        fake, f = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "fake_c1.py"), "10"], ["pty: "])
+        procs.append(fake)
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "outpost-sensor"), "serve", "--device", "rplidar", "--serial", f["pty: "], "--name", "lidar", "--ws-port", "0", "--control-port", "0",
+                              "--recordings-port", "0", "--recordings", str(recordings), "--state", str(folder / "reader-state")], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(reader)
+        ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
+                           "--state", str(folder / "state"), "--installation", installation("lidar", folder / "installation.json", seen, recordings)], ["workshop: "])
+        procs.append(ws)
+        base = wport["workshop: "].rstrip("/")
+
+        # ---- Discover: a new unit of the C series page, with how it was found
+        ctx, page, problems = open_page(browser, base + "/discover")
+        page.wait_for_selector("[data-offer]")
+        offer = get_json(base, "/discover")["offers"][0]
+        check("C1 Discover: the fake C1 behind a real reader is offered as a new unit of the lidar page", offer["offer"] == "new_unit" and offer["sensor"]["id"] == "lidar"
+              and offer["device"]["identity"]["model"].startswith("RPLIDAR model 0x") and offer["device"]["identity"]["serial"] == "A0A1A2A3A4A5A6A7A8A9AAABACADAEAF", offer)
+        check("C1 Discover: the offer says how the device was found (here a named port, not a USB-id candidate) and the page draws it",
+              "named, not found by USB ids" in offer["found_by"] and "named, not found by USB ids" in page.inner_text("#found-by") and "how it was found" in offer["draft"]["notes"], page.inner_text("#found-by"))
+        check("C1 Discover: the draft has no factory calibration (the device has none) and the page shows no hash", "factory_calibration" not in offer["draft"] and "not read" in page.inner_text("[data-offer=new_unit] dl"))
+        page.fill("#new-label", "LIDAR-1")
+        page.fill("#new-where", "the test desk")
+        page.click("#accept")
+        page.wait_for_selector("#accepted")
+        saved = json.loads(units_path.read_text())["LIDAR-1"]
+        check("C1 Discover: accepting writes the unit with its serial and firmware, no calibration, and no calibration file beside the units file",
+              saved["serial"] == offer["draft"]["serial"] and saved["firmware"] == offer["draft"]["firmware"] and "factory_calibration" not in saved
+              and sorted(p.name for p in folder.glob("*.json")) == ["installation.json", "units.json"], sorted(p.name for p in folder.glob("*.json")))
+        check("C1 Discover: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # ---- the unit's page
+        ctx, page, problems = open_page(browser, base + "/units/LIDAR-1")
+        page.wait_for_selector("#controls [data-stream=scan]", timeout=20000)
+        page.wait_for_selector("#no-settings")
+        check("C1 unit page: the scan stream is a switch and the settings say there are none, not an empty box", page.locator("#stream-scan").count() == 1 and page.locator("[data-setting]").count() == 0
+              and "declares no settings" in page.inner_text("#no-settings"), page.inner_text("#controls")[:300])
+        check("C1 unit page: no preset can be saved (no Save as preset, no note field for it) and the Presets section says there are none to have",
+              page.locator("#save-preset").count() == 0 and page.locator("#preset-note").count() == 0 and "no settings, so it has no presets" in page.inner_text("#no-presets"), page.inner_text("#presets"))
+        check("C1 unit page: the maker's dump says none, and the capabilities carry the maker's range with its quote",
+              "gives no maker's dump" in page.inner_text("#maker-dump") and page.locator("[data-cap='scan.range_max_m'] [data-origin=maker]").count() == 1)
+        check("C1 unit page: Learning says there is no depth stream to hold, keeps the note field, and has no Hold or table",
+              "no depth stream" in page.inner_text("#no-learning") and page.locator("#hold").count() == 0 and page.locator("#numbers").count() == 0 and page.locator("#note").count() == 1)
+        check("C1 unit page: it matches its record, and the stale table compares the firmware and says the device has no calibration",
+              "matches its record" in page.inner_text("#unit-chips"), page.inner_text("#unit-chips"))
+        page.click("#stale-checks summary")
+        stale = page.inner_text("#stale-checks")
+        check("C1 unit page: the checks are firmware same and calibration none, in words", "same" in stale and "none: this device has no calibration" in stale, stale)
+        page.click("#stream-scan")
+        page.wait_for_function("window.viewer && window.viewer.counters.scanDraws >= 3", timeout=30000)
+        d = page.evaluate("window.viewer.debug.scan")
+        check("C1 unit page: the scan panel draws the revolutions the reader publishes, 360 beams, with the range limits from the reader", page.locator('.vw-panel[data-topic="/lidar/scan"] canvas.vw-scan').count() == 1
+              and (d["min"], d["max"]) == (0.05, 12) and "360 beams" in page.inner_text('.vw-panel[data-topic="/lidar/scan"] output.vw-readout'), d)
+        check("C1 unit page: no console error or failed request while it draws", not problems, problems)
+
+        # ---- record a few seconds, read the file
+        page.select_option("#rec-rate", "5")
+        page.fill("#note", "the C1 page test")
+        page.click("#rec-start")
+        page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
+        running = page.inner_text("#rec-status")
+        check("C1 record: the status shows the elapsed time and the scan's frames while it runs", "scan" in running and "5 a second" in running, running)
+        page.click("#rec-stop")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+        page.wait_for_selector("#recordings [data-recording]", timeout=15000)
+        files = sorted(recordings.glob("*.mcap"))
+        with open(files[0], "rb") as fh:
+            r = make_reader(fh)
+            summary = r.get_summary()
+            counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
+            schemas = {c.topic: summary.schemas[c.schema_id].name for c in summary.channels.values()}
+            head = {m.name: m.metadata for m in r.iter_metadata()}["outpost.recording"]
+        check("C1 record: the reader wrote one file with the scan channel as foxglove.LaserScan, a few messages, and the note from the page",
+              len(files) == 1 and schemas.get("/lidar/scan") == "foxglove.LaserScan" and counts.get("/lidar/scan", 0) >= 3 and head["note"] == "the C1 page test" and head["decimate_hz"] == "5.0", (counts, schemas, head))
+        row = page.inner_text(f"#recordings tr:has([data-recording='{files[0].name}'])")
+        check("C1 record: the list names the file, its scan stream and the note", files[0].name in row and "scan" in row and "the C1 page test" in row, row)
+        page.click("#snapshot")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Snapshot lidar-')", timeout=15000)
+        check("C1 snapshot: a scan is kept as a second file", len(list(recordings.glob("*.mcap"))) == 2 and "scan" in page.inner_text("#rec-status"), page.inner_text("#rec-status"))
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+
+        # ---- a firmware that changed is stale, and Re-record puts the device's into the record
+        record = json.loads(units_path.read_text())
+        firmware = record["LIDAR-1"]["firmware"]
+        record["LIDAR-1"]["firmware"] = "0.9"
+        units_path.write_text(json.dumps(record))
+        ctx, page, problems = open_page(browser, base + "/units/LIDAR-1")
+        page.wait_for_selector("#rerecord")
+        check("C1 stale: a firmware that differs is stale with the reason, and the calibration is not named as a difference", "stale" in page.inner_text("#unit-chips") and len(page.locator("[data-stale-reason]").all()) == 1
+              and "firmware" in page.inner_text("[data-stale-reason]"), page.inner_text("#unit-chips"))
+        page.click("#rerecord")
+        page.wait_for_selector("#rerecord-done")
+        check("C1 stale: Re-record writes the device's firmware and says only the firmware changed", json.loads(units_path.read_text())["LIDAR-1"]["firmware"] == firmware
+              and "firmware 0.9 to" in page.inner_text("#rerecord-done") and "calibration" not in page.inner_text("#rerecord-done"), page.inner_text("#rerecord-done"))
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+
+        # ---- Promote: the report of `outpost-sensor check --report` over a second fake C1, the lidar page compared and made verified, in this temporary catalog
+        fake2, f2 = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "fake_c1.py"), "20"], ["pty: "])
+        procs.append(fake2)
+        report = folder / "c1-report.json"
+        done = subprocess.run([str(SENSOR / ".venv" / "bin" / "outpost-sensor"), "check", "--device", "rplidar", "--serial", f2["pty: "], "--frames", "3", "--report", str(report)], capture_output=True, text=True)
+        check("C1 Promote: outpost-sensor check --device rplidar --serial PTY --report passes against the fake C1 and the report keeps no serial",
+              done.returncode == 0 and "CHECK rplidar" in done.stdout and "A0A1A2A3" not in report.read_text() and json.loads(report.read_text())["pass"] is True, done.stdout[-300:] + done.stderr[-300:])
+        before = json.loads((sensors / "lidar" / "sensor.json").read_text())
+        date = json.loads(report.read_text())["date"]
+        ctx, page, problems = open_page(browser, base + "/sensors/lidar", "dark")
+        page.wait_for_selector("#promote")
+        page.fill("#promote-report", str(report))
+        page.click("#promote-compare")
+        page.wait_for_selector("#promote-summary")
+        results = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-fact]')].map(e => [e.dataset.fact, e.dataset.result]))")
+        check("C1 Promote: the range and the blind range agree with the device, the other facts name no term and cannot be checked",
+              results == {"range_max_m": "agree", "blind_range_m": "agree", "sample_rate_hz": "not_checkable", "scan_coverage_deg": "not_checkable", "ranging_method": "not_checkable", "laser_class": "not_checkable"}, results)
+        page.fill("#promote-by", "Test Person")
+        page.click("#promote-go")
+        page.wait_for_selector("#promote-done")
+        after = json.loads((sensors / "lidar" / "sensor.json").read_text())
+        check("C1 Promote: the lidar page is verified in the temporary catalog, with the check file beside it, and no fact, quote or value changed",
+              after["status"] == "verified" and after["verified"]["check"] == f"check-{date}.json" and (sensors / "lidar" / f"check-{date}.json").read_bytes() == report.read_bytes()
+              and after["facts"] == before["facts"] and {k: v for k, v in after.items() if k not in ("status", "verified")} == {k: v for k, v in before.items() if k != "status"}, sorted(p.name for p in (sensors / "lidar").iterdir()))
+        check("C1 Promote: no console error or failed request", not problems, problems)
+        ctx.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
 
 
 def post_json(base, path, body):
