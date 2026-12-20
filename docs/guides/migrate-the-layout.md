@@ -6,8 +6,7 @@ state, Mission Control's state, the deploy folder and the nightly's output under
 repository runs it. Each step has a check before and after; stop at the first check that does not
 print what is said.
 
-Order: this machine first; the Mac mini only after its profile store is converted to version 4 and
-main is deployed there.
+This machine only: the lab does not run on the Mac mini (the operator, 2026-12-20).
 
 ## This machine
 
@@ -146,28 +145,3 @@ INST=~/.config/outpost/installation.json
 on, the three index files together), `cp -a $INST.bak-20261219 $INST`, deploy the commit recorded in
 step 2 with `--index-dir $OLD/miniview --control-state $OLD/control --deploy-state $OLD/deploy`. The
 copies of step 4 are the last resort.
-
-## The Mac mini
-
-Not verified: its installation, its paths, its Docker context. Do it after its profile store is
-converted to version 4 (OPEN-ITEMS) and main is deployed there. Set the variables to its own; the
-steps are the same ones:
-
-```sh
-cd <its checkout> && git pull --ff-only
-INST=~/.config/outpost/installation.json
-python3 scripts/folders.py                 # 1: what the layout says now (read the `index` and `state` lines)
-DATA=<its `data`>; OLDINDEX=<the folder of its `index`>; OLDCONTROL=<its Mission Control state>; OLDDEPLOY=<its deploy state>
-```
-
-1. Stop its stack (step 3), copy the index and the store (step 4), keep `$INST.bak-<date>`.
-2. `mkdir -p $DATA/index $DATA/state/observatory`; move the three `index.sqlite*` files to
-   `$DATA/index/`; the backup folders to `$DATA/state/observatory/`; `$OLDCONTROL` to
-   `$DATA/state/control`; `$OLDDEPLOY` to `$DATA/state/deploy`. If any of these is on another
-   filesystem, `mv` copies: check the size before and after (`du -s`).
-3. Edit the installation's `index` to `$DATA/index/index.sqlite`; keep its `state` if its sockets
-   need the short path (`outpost-host check` says when a socket path is too long).
-4. Check (step 7), deploy (step 8), after (step 9), with the Mac mini's Docker context named by the
-   operator in every command: its production engine is not the development one.
-5. Its profile store follows `state`: if it moves `state`, move `<state>/profiles` with it, and
-   update `robots.<name>.profile` in the installation to the store's new folder.

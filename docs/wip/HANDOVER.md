@@ -88,9 +88,7 @@ section 6, items 1 to 4).
 
 1. **A to F.** Phase E: step 6b (10 entries: `--profile-version`, a candidate command, the six
    flags removed, one pass before and after), which needs robotics-evals and microduck-nav to
-   name stored versions; the Mac mini's store to version 4
-   (`scripts/convert_profiles_v4.py`, the operator's go given 2026-12-18; the agent runs it, the
-   dry run first); Gate E. Phase D's rest (`evaluation mcp`, `--json`, the Observatory's tag
+   name stored versions; Gate E. Phase D's rest (`evaluation mcp`, `--json`, the Observatory's tag
    filter, `make test-evaluation` on the duck and the EV3). The viewer's remaining steps (5b, 7,
    step 4's duck before and after). Then F: F4 (the layout, built; the migration is the
    operator's), F1 to F3 (nxt-web's gate on `robotgate`, one scene model, one run writer), each
@@ -110,7 +108,7 @@ of different sections, and step 6b with a retrained model.
 
 | Item | What | Where it is written |
 | --- | --- | --- |
-| The layout migration | Run [the guide](../guides/migrate-the-layout.md) on this machine, then the Mac mini (after its store is at version 4 and main is deployed there). Until then this machine's `data/index` does not exist and a command that needs a folder names it | ADR-0043 steps 8 and 9 |
+| The layout migration | Run [the guide](../guides/migrate-the-layout.md) on this machine (the lab does not run on the Mac mini (the operator, 2026-12-20)). Until then this machine's `data/index` does not exist and a command that needs a folder names it | ADR-0043 steps 8 and 9 |
 | The rename's later steps | The free names, then the gate's name in two releases (Mission Control takes both names first), the telemetry names and dashboard (how the history reads is the operator's choice), the compose project at the cut-over, the machines' folders, then the lock file | RENAME-OUTPOST steps 3 to 6 |
 | The cut-over to the `staging` engine | The X3's maintenance window, then the runbook | STAGING-CUTOVER |
 | Measurements at the robots, from 2026-12-21 | The NXT's D1 (the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop), D9, D10; the LEGO robots' calibration; the Track3r's speed; the colour part, ultrasonic range and IR range; the brick's deadman and the EV3 gyro sign. Real profile variants and `verified` are the operator's to write | BEFORE-MVP2 sections 1, 4; LEGO-V1 |
@@ -134,7 +132,6 @@ of different sections, and step 6b with a retrained model.
 - **`sim_deployed.py`** (the deployed container drives the duck) is written, its mounts are
   tested, and it has not run: Docker is the operator's.
 - **Two simulators up at once** is built (a slot per robot) and no run has had two up.
-- **The Mac mini's profile store is at version 3**; main reads 4 only, so main is not deployed there.
 - **The repository's remaining old names** (RENAME-OUTPOST section 2): `robotics-lab-sim.lock`,
   `robotics-lab-gate`, the telemetry names, the compose project.
 - **Documents that still say otherwise** (BEFORE-MVP2 lists them, "Stale claims"): the MACRO-PLAN

@@ -90,7 +90,6 @@ and the file-location question is decided.
 | P10: `ASSOC_M`, `UNIQUE_M`, `VALID_STATUS`, `TOF_RANGE_M` | operator: which robot's profile each reads | S | decision |
 | `STATE_STALE_S` 2.0 against `anomalies.state_stale_s` 3.0 (two checks) | operator | S | decision |
 | `DEFAULT_DEADMAN_S`, `DEFAULT_LEASE_S`: the format's defaults | operator: format question, no step | S | decision |
-| The Mac mini's store to version 4 (`scripts/convert_profiles_v4.py`), then main deployed there | the agent (go given 2026-12-18) | S | none |
 | `duck-ch1`, `ch5` read again under load 8 with step 6's evaluation | a run, quiet machine | M | the duck fails under load (OPEN-ITEMS) |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
 | D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
@@ -211,7 +210,7 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 ## 5. The order across all four
 
 1. **A to F:** the five E decisions (section 6: 1 to 4, 6), then the entries they close; phase D's
-   rest; step 6b (its repo work is also the learning arc's); the Mac mini; Gate E (the guard with
+   rest; step 6b (its repo work is also the learning arc's); Gate E (the guard with
    no `tracked`, a pass before and after); then F4, F1 to F3, each compared.
 2. **The learning arc:** the night A/B, the targets, the fixes, the final round, then B and C.
 3. **LEGO v1:** the doc rewrite first (free; the Track3r is in MuJoCo, verified); the rest after F1
@@ -240,7 +239,7 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 | 2 | P10: which robot's profile sites, the Observatory and the scene read (4 entries) | 2 |
 | 3 | Is `STATE_STALE_S` the profile's | 2 |
 | 4 | The format's two defaults when `control` is omitted | 2 |
-| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); being built. Open: the operator runs the migration on this machine, then the Mac mini | 2 |
+| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); being built. Open: the operator runs the migration on this machine (the lab does not run on the Mac mini (the operator, 2026-12-20)) | 2 |
 | 6 | Release step 6b and the other repos' work | 2, 3 |
 | 7 | The duck simulator down for about an hour (viewer step 4's before and after) | 2 |
 | 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B. **Decided 2026-12-19:** targets reviewed once from the night A/B's `off` side; the sealed set is challenges 29 to 31 at seeds 401 to 408; criterion 1 runs on the 17 v2 scenes above the floor (46 of 51); the A/B starts tonight | 3 |

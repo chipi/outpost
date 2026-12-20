@@ -103,11 +103,10 @@ operator's file, all six failed "which robot?".
 
 **This machine and production:**
 
-- Open: the Mac mini's profile store is still at profile_version 3; main reads version 4 only
-  since RFC-0044 step 2 (db04b3b0). The operator's go (2026-12-18): the agent converts it later
-  (`scripts/convert_profiles_v4.py --store <state>/profiles`, the dry run first, then `--apply`,
-  which keeps `<state>/profiles.before-v4`). Until it is converted, main is not deployed to the
-  Mac mini. This machine's store was empty, so nothing to convert here.
+- ~~Open: the Mac mini's profile store is still at profile_version 3.~~ Closed 2026-12-20: the lab
+  does not run on the Mac mini (the operator); over ssh, read-only, no outpost installation, store
+  or checkout was found there. Nothing to convert; `scripts/convert_profiles_v4.py` stays for a
+  store that is at version 3. This machine's store was empty.
 - Open (the guard decides, the cause is not found): the simulated duck fails under the machine's
   load while the simulator keeps real time (2026-12-19, RFC-0044-PLAN step 5's as-built note): on
   main's own code, `duck-ch1` passed 4 of 10 at a load peak of 15.1 against 10 of 10 at 3.9, each

@@ -31,7 +31,7 @@ The first plan was written before the core path was built. Read these before any
 | `make test-lego-connector test-simhost-nxt test-lego test-control test-unit test-nxt-page test-ev3 test-duck` | see the table below |
 | `nav2/bridge.py` read the duck's `calibration/sim.json` | gone; `robots/duck/sim/probes/floor_fit.py`, `robots/duck/tests/test_cliff.py` and `test_profile.py` read it |
 | a candidate model needs a runner path | the host service takes `profile_version` in `up` for the connector only (`libs/simhost/src/outpost_host/drivers.py`); the referee, the course and `evaluation run` took none (RFC-0045 Amendment 1) until step 6b's additive half (2026-12-20), which gives all three `--profile-version` |
-| the profile store | copied before each deploy (8a70e6a4); this machine's store, `~/.local/state/outpost/profiles`, holds no version file (checked 2026-12-18); the Mac mini's is not checked |
+| the profile store | copied before each deploy (8a70e6a4); this machine's store, `~/.local/state/outpost/profiles`, holds no version file (checked 2026-12-18); the lab does not run on the Mac mini (the operator, 2026-12-20) |
 | ad-hoc before and after runs | `outpost-runner evaluation run profile-check` and `evaluation compare`, against the reference passes (below) |
 
 The Make targets a step names, and what each runs:

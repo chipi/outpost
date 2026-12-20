@@ -161,9 +161,8 @@ guard's 19 `tracked` entries; **10 remain** (`tracked_max` 10), all step 6b: the
 robotics-evals and microduck-nav name stored versions. RFC-0044 is not closed. Its own status line
 said steps 1 to 7 were not built; that was the document's error and is corrected.
 
-**Not converted:** the Mac mini's profile store is still at format 3 and main reads 4 only
-(`scripts/convert_profiles_v4.py`, the operator's go given 2026-12-18); main is not deployed there
-until it is.
+The lab runs on this machine and the X3, not on the Mac mini (the operator, 2026-12-20): no store
+is at format 3.
 
 ## The layers
 
@@ -332,10 +331,11 @@ the simulator lock and Pollen's caches never default into `data`. `scripts/folde
 Makefile, the nightly and `viewers.sh` their paths. A default folder that is not there, beside the
 old one that is, is refused in one line (`layout.Unmigrated`).
 
-**Decided, not done: the migration of this machine and of the Mac mini** (ADR-0043 steps 8 and 9;
-the operator runs it, with [the guide](guides/migrate-the-layout.md)). On this machine the old
-folders (`/work/robotics-lab/state/miniview`) are still the live ones and `data/index` does not
-exist, as of 2026-12-20. The deployed stack keeps running as it was until it is deployed again.
+**Decided, not done: the migration of this machine** (ADR-0043 step 8; the lab does not run on
+the Mac mini, the operator said on 2026-12-20; the operator runs it, with
+[the guide](guides/migrate-the-layout.md)). On this machine the old folders
+(`/work/robotics-lab/state/miniview`) are still the live ones and `data/index` does not exist, as
+of 2026-12-20. The deployed stack keeps running as it was until it is deployed again.
 
 ## How a goal flows
 
