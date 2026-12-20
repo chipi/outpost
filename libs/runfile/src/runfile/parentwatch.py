@@ -19,7 +19,8 @@ GRACE_S = 5.0
 
 def start_from_env(env=None, poll_s: float = POLL_S, grace_s: float = GRACE_S, getppid=os.getppid, kill=os.kill, die=os._exit, sleep=time.sleep):
     """Start the watch when `env` (default this process's) names a parent; the thread, or None when it does not. `getppid`, `kill`, `die` and `sleep` are for a test."""
-    raw = (os.environ if env is None else env).get(ENV)
+    # popped from this process's own environment: a process it starts has another parent, and would end at once
+    raw = os.environ.pop(ENV, None) if env is None else env.get(ENV)
     if not raw:
         return None
     parent = int(raw)
