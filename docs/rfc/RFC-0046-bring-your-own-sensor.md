@@ -542,7 +542,7 @@ retired).
 ## Amendment of 2026-12-20: the iPhone as a sensor
 
 **Status: Accepted by the operator, 2026-12-20, with I3's three channels (ADR-0042's amendment of
-that day). Of it only IP-1's wire document and codec are built (I4).** Asked by the operator on 2026-12-20:
+that day). Of it only IP-1 is built (I4).** Asked by the operator on 2026-12-20:
 the iPhone 15 Pro as a first-class sensor, its cameras, IMU and LiDAR read live like the OAK, so a
 phone on a robot is a full sensor package. Decided by the operator the same day: our own iOS app
 (the researched apps fall short, below), signed with the operator's Apple developer account, in
@@ -597,7 +597,7 @@ decision 8 already names. Three are new, accepted by the operator on 2026-12-20:
 
 | Step | What | Where |
 | --- | --- | --- |
-| IP-1 | The wire format and a phone simulator in Python | `apps/phone/WIRE.md`, `libs/sensor` tests. **Built in part (2026-12-20):** WIRE.md and the codec `outpost_sensor/phonewire.py` with its tests. **Not built:** the phone simulator and its connection test, waiting on the operator's choice of a WebSocket library (the reader has none, only the Foxglove SDK's server) |
+| IP-1 | The wire format and a phone simulator in Python | `apps/phone/WIRE.md`, `libs/sensor` tests. **Built (2026-12-20):** WIRE.md, the codec `outpost_sensor/phonewire.py`, the simulator `tests/phone_sim.py` and its connection test, with `websockets` 17.4 added to `libs/sensor` (approved by the operator the same day) |
 | IP-2 | The `iphone` driver and the three channels (after I3 is accepted); the kinds' maturity | `libs/sensor`, the viewer |
 | IP-3 | The app | `apps/iphone/` |
 | IP-4 | The first run on the phone: `outpost-sensor check --device iphone`, then Promote of `sensors/iphone15pro` | the operator |

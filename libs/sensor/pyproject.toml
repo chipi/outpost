@@ -8,6 +8,7 @@ dependencies = [
     "numpy==2.5.5",
     "mcap==1.6.0",
     "pillow==13.0.0",
+    "websockets==17.4",
 ]
 
 [project.optional-dependencies]

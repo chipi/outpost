@@ -82,7 +82,7 @@ Text messages, JSON objects:
 - `{"start": [types]}` starts those types; `{"stop": [types]}` stops them.
 - The phone sends only started types. After connect nothing but `hello` is sent until a start.
 - `hello` is not startable. A type the phone cannot send, or an unknown one, is answered with the
-  text message `{"error": "<what>"}`; the other types in that message are still applied.
+  text message `{"error": "<what>"}`, and **nothing** in that message is applied.
 - A malformed control message is answered `{"error": ...}` too.
 
 ## Current choices (not fixed by the amendment)

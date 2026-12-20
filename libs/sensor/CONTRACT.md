@@ -846,6 +846,9 @@ Lichtblick or Foxglove version offers `foxglove.sdk.v1` was not checked against 
 
 The wire a phone sends its sensors over, version 1, is written in `apps/phone/WIRE.md` (phone-neutral:
 iOS now, Android later). `outpost_sensor/phonewire.py` packs and unpacks a message and validates a
-header per type, raising `ValueError` naming the field; `tests/test_phonewire.py` holds it. **Built:**
-the document and the codec. **Not built:** the phone simulator and its connection test (waiting on a
-WebSocket library, which the reader does not have), the `iphone` driver, and the app.
+header per type, raising `ValueError` naming the field. `tests/phone_sim.py` is a phone simulator: a
+WebSocket server speaking the wire with synthetic data, and `tests/test_phone_sim.py` reads it through
+the codec over a real socket. The WebSocket library is `websockets` 17.4 (BSD-3-Clause), pinned, added
+to this library only, approved by the operator on 2026-12-20; the reader's own faces still use the
+Foxglove SDK's server. **Built:** the document, the codec, the simulator and its test. **Not built:**
+the `iphone` driver and the app.
