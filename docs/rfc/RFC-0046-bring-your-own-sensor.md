@@ -538,3 +538,68 @@ machine runs (a profile store's current version), not the registration's own, so
 store differs from the verified profile shows stale though the repository's is verified; the
 Workshop does not show robots; a retired robot has no behaviour yet beyond the field (nothing is
 retired).
+
+## Amendment of 2026-12-20: the iPhone as a sensor
+
+**Status: Proposed, not accepted. Nothing of it is built.** Asked by the operator on 2026-12-20:
+the iPhone 15 Pro as a first-class sensor, its cameras, IMU and LiDAR read live like the OAK, so a
+phone on a robot is a full sensor package. Decided by the operator the same day: our own iOS app
+(the researched apps fall short, below), signed with the operator's Apple developer account, in
+this repository under `apps/iphone/`.
+
+### I1. Why our own app
+
+Researched 2026-12-20 (nothing installed or run): Record3D's library streams colour, depth,
+confidence, intrinsics and ARKit's pose, but over a USB cable only and with no IMU; Sensor Logger
+streams the IMU over Wi-Fi with no live depth and no pose; Arvos and SensorStream stream all three
+but are closed-source apps of small authors (Arvos's depth is a 5 Hz point cloud); NeRFCapture has
+no IMU and was last changed in 2023. On a robot the phone has no cable, and the streams must share
+one clock: only an app of ours gives colour, LiDAR depth and its confidence, the IMU, the pose and
+the intrinsics live over Wi-Fi, stamped by one clock, in a format we own.
+
+This adds a role to the one RFC-0039 section 2.5 gives the phone (truth on real runs, the
+apartment's scan): those stay, and are read through the same app.
+
+### I2. The parts
+
+- **The app** (`apps/iphone/`, Swift, built in Xcode on the operator's Mac, not in CI): an ARKit
+  session with scene depth, and Core Motion; a WebSocket server on the phone (Apple's Network
+  framework, no third-party code). It sends: colour as JPEG with the frame's intrinsics; LiDAR
+  depth as 16-bit millimetres and its confidence (0 to 2) as 8-bit, at the size ARKit gives
+  (256 x 192 by a third-party document; Apple's pages read give none); the IMU (acceleration, turn
+  rate, magnetic field, attitude); ARKit's pose (a 4 x 4 transform and its tracking state). Every
+  message carries the phone's uptime clock in nanoseconds: ARKit's frames and Core Motion's samples
+  share it, so the streams line up on the phone.
+- **The wire** (app to reader, version 1): one binary WebSocket message per sample, a 4-byte header
+  length, a JSON header (`type`, `seq`, `t_ns`, and the type's fields) and the payload; `hello`
+  first (model, iOS, app version, wire version). The reader sends JSON to start and stop each
+  stream. Written down in `apps/iphone/WIRE.md` with the first code.
+- **The driver** (`outpost_sensor`, `iphone`): connects to the app's address (given; discovery on the
+  network is not in this amendment, it would need a new dependency) and hands the reader frames like
+  any driver's, `device_ns` being the phone's clock. Built and tested against a phone simulator in
+  Python before the app exists.
+
+### I3. The channels: ADR-0042 decision 8, amended only if the operator accepts
+
+Colour (`/<name>/color`) and depth (`/<name>/depth`, with `/<name>/calibration`) are the channels
+decision 8 already names. Three are new and are the operator's to accept or change:
+
+1. `/<name>/imu`: the IMU as a protobuf `outpost.Imu` following ROS's Imu (orientation, turn rate,
+   acceleration) with the magnetic field beside it, as the stats are `outpost.SensorStats`.
+2. `/<name>/pose`: ARKit's pose as `foxglove.PoseInFrame` in the phone's ARKit world frame, with the
+   tracking state in the channel's metadata (the `odometry` kind).
+3. `/<name>/depth_confidence`: the confidence as `foxglove.RawImage`, `mono8`.
+
+### I4. Steps
+
+| Step | What | Where |
+| --- | --- | --- |
+| IP-1 | The wire format and a phone simulator in Python | `apps/iphone/WIRE.md`, `libs/sensor` tests |
+| IP-2 | The `iphone` driver and the three channels (after I3 is accepted); the kinds' maturity | `libs/sensor`, the viewer |
+| IP-3 | The app | `apps/iphone/` |
+| IP-4 | The first run on the phone: `outpost-sensor check --device iphone`, then Promote of `sensors/iphone15pro` | the operator |
+| IP-5 | On a robot: the phone clamped on the EV3 base (RFC-0039 section 2.5), its mount measured into the profile | the operator, the robotics lab |
+
+**Not verified.** No rate for the depth or the IMU from Apple's pages; the app's Wi-Fi throughput
+with colour, depth and IMU together; the phone's weight on the EV3 base (about 187 g, not
+weighed); the battery's life with ARKit running.
