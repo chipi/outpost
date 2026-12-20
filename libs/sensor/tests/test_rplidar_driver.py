@@ -300,6 +300,13 @@ class TestFindingIt(FakeCase):
             found = RplidarDriver().detect()
         self.assertEqual([(d.path, d.serial) for d in found], [("/dev/ttyUSB0", "/dev/ttyUSB0")])
         self.assertEqual(found[0]._usb, ("10C4", "EA60"))
+        self.assertIn("10C4:EA60", found[0].found_by)
+        self.assertIn("a filter, not an identity", found[0].found_by)
+
+    def test_a_named_port_says_it_was_named_and_not_found_by_ids(self):
+        d = rd.RplidarDevice("/dev/ttyUSB9")
+        self.assertEqual(d.found_by, rd.NAMED_NOTE)
+        self.assertIn("named, not found by USB ids", d.found_by)
 
     def test_the_driver_is_registered_and_declares_scan2d_only(self):
         entry = registry.discover()["rplidar"]
@@ -315,6 +322,21 @@ class TestTheKit(DriverConformance, FakeCase):
 
     def make_device(self):
         return rd.RplidarDevice(self.fake(hz=20.0).path)
+
+    def test_the_check_report_names_the_c1s_range_limits_and_keeps_no_serial(self):
+        fake = self.fake(hz=20.0)
+        report = Path(tempfile.mkdtemp(prefix="rplidar-report-", dir=os.environ.get("TMPDIR")))
+        self.addCleanup(lambda: __import__("shutil").rmtree(report, ignore_errors=True))
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = cli.main(["check", "--device", "rplidar", "--serial", fake.path, "--frames", "3", "--report", str(report / "r.json")])
+        self.assertEqual(rc, 0)
+        doc = json.loads((report / "r.json").read_text())
+        caps = doc["capabilities"]
+        value = lambda t: caps[t]["value"] if isinstance(caps[t], dict) else caps[t]  # noqa: E731
+        self.assertEqual((doc["pass"], doc["serial"], doc["driver"]["name"]), (True, "serial removed", "rplidar"))
+        self.assertEqual((value("scan.range_max_m"), value("scan.range_min_m")), ([12], [0.05]))
+        self.assertEqual(doc["device"]["model"], f"RPLIDAR model {MODEL:#04x}")
+        self.assertNotIn(SERIAL.hex().upper(), json.dumps(doc))
 
     def test_the_check_command_passes_and_prints_its_summary(self):
         fake = self.fake(hz=20.0)
@@ -371,6 +393,20 @@ class TestTheReaderPublishesAndRecordsIt(FakeCase):
         self.assertEqual(m["ranges"][beam(-90)], math.inf)
         self.assertTrue(math.isnan(m["ranges"][beam(180)]))
         self.assertTrue(m["has_pose"])
+
+    def test_the_control_seam_lists_the_lidar_with_how_it_was_found_and_a_calibration_that_is_empty(self):
+        from outpost_sensor.control import ControlServer
+        from helpers import Rpc
+
+        server = ControlServer(self.reader, 0)
+        self.addCleanup(server.close)
+        c = Rpc(server.port)
+        self.addCleanup(c.sock.close)
+        listed = c.call("devices.list")["result"][0]
+        self.assertEqual(listed["found_by"], rd.NAMED_NOTE)
+        self.assertEqual(listed["identity"]["model"], f"RPLIDAR model {MODEL:#04x}")
+        cal = c.call("calibration.read")["result"]
+        self.assertEqual(cal["calibration"], {})  # the protocol read has no calibration: the Workshop's stale check says so, and does not compare a hash of nothing
 
     def test_a_recording_keeps_the_scans_and_their_limits(self):
         self.reader.start_streams(["scan"])

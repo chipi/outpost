@@ -10,7 +10,7 @@ class RplidarDriver(Driver):
     def detect(self):
         from outpost_sensor.drivers import rplidar_device
 
-        return [rplidar_device.RplidarDevice(path, usb=(vid, pid)) for path, vid, pid in rplidar_device.candidate_ports()]
+        return [rplidar_device.RplidarDevice(path, usb=(vid, pid), candidate=True) for path, vid, pid in rplidar_device.candidate_ports()]
 
     address_help = "name the port with --serial: a path such as /dev/ttyUSB0 or /dev/cu.usbserial-0001"
 

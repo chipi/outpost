@@ -171,7 +171,8 @@ class ControlServer:
         if method == "hello":
             return {"protocol": PROTOCOL, "contract": CONTRACT, "version": version("outpost-sensor")}
         if method == "devices.list":
-            return [{"identity": r.identity.to_dict(), "link": r.link.to_dict(), "name": r.name, "ws_port": r.ws_port}]
+            found_by = r.device.found_by
+            return [{"identity": r.identity.to_dict(), "link": r.link.to_dict(), "name": r.name, "ws_port": r.ws_port, **({"found_by": found_by} if found_by else {})}]
         if method == "device.identity":
             return r.identity.to_dict()
         if method == "device.link":

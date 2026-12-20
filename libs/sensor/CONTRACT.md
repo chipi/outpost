@@ -105,7 +105,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | Method | Params | Result | Controller |
 | --- | --- | --- | --- |
 | `hello` | none | `{protocol: "outpost-sensor", contract: 1, version}` | no |
-| `devices.list` | none | `[{identity, link, name, ws_port}]`: the device this reader owns | no |
+| `devices.list` | none | `[{identity, link, name, ws_port, found_by?}]`: the device this reader owns; `found_by` (additive, only when the driver has something to say) is how the driver found it when that is not the device's own word: the `rplidar` driver says its port was named, or that a USB-id filter chose it as a candidate | no |
 | `device.identity` | none | `{maker, model, serial, firmware, hardware_revision, sdk, usb_vid, usb_pid}`; the last two may be `null` | no |
 | `device.capabilities` | none | `{term: value}`: what the device is and can do, in the fixed vocabulary (below) | no |
 | `device.dump` | `{data?: true}` | `{available: false}`, or `{available: true, format, name, media_type, sha256, size}` and, with `data: true`, `data` (the bytes, base64): the maker's own dump of the settings in force ("The maker's own dump" below). A device that makes none, or whose dump fails (logged), is `{available: false}` | no |

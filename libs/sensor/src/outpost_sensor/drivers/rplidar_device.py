@@ -89,6 +89,15 @@ C1_FACTS = (
 BRIDGE_VID, BRIDGE_PID = 0x10C4, 0xEA60
 
 
+# What a page may say about how the port was found: the ids select a candidate, and only `get info` makes it a lidar
+NAMED_NOTE = "its port was named, not found by USB ids: what it is, is what it answered to `get info`"
+
+
+def candidate_note(usb: tuple[str, str]) -> str:
+    return (f"found as a candidate because its USB-serial bridge has the ids {usb[0]}:{usb[1]}, the ids Slamtec's udev rule names for its RPLIDAR adapter: the ids are a filter, "
+            "not an identity (another adapter may carry other ids, and these ids may sit on another device); what it is, is what it answered to `get info`")
+
+
 def _serial():
     import serial
 
@@ -172,8 +181,9 @@ class RplidarDevice(Device):
     """One C1 on a serial port. Its `serial` is the port's path until the device is opened and then its own serial number (the 16 bytes of `get info`, in hex): the path is how
     a person names it and the number is what it is; `identity().serial` and `serial` agree once it is open."""
 
-    def __init__(self, path: str, baud: int = BAUD, beams: int = BEAMS, maker_facts: tuple[MakerFact, ...] = C1_FACTS, usb: tuple[str, str] | None = None):
+    def __init__(self, path: str, baud: int = BAUD, beams: int = BEAMS, maker_facts: tuple[MakerFact, ...] = C1_FACTS, usb: tuple[str, str] | None = None, candidate: bool = False):
         self.path, self.baud, self.beams, self.maker_facts = path, baud, beams, tuple(maker_facts)
+        self.found_by = candidate_note(usb) if candidate and usb else NAMED_NOTE
         self.serial = path
         self._usb = usb
         self._ser = None
