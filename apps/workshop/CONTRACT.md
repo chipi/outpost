@@ -127,7 +127,13 @@ verified. The device is read by `outpost-sensor check --device D --report FILE` 
   0, in the fact's unit, a number fact with a term) is how far the device's value may be and still
   agree. `term` was added to the facts of the repository's pages only where a term clearly is the
   fact (a baseline, an emitter, an IMU part, a gyro range, on-device fusion); no fact's value or quote
-  changed. A fact with no term is `not_checkable`: the device cannot say.
+  changed. A fact with no term is `not_checkable`: the device cannot say. **A number may name a
+  term that is a list with a value for each mode** (`scan.range_max_m`, `scan.range_min_m`): the
+  fact then stands for every mode (the current choice, made for the lidar, whose page says 12 m and
+  whose driver says `[12]`), and the comparison is `agree` only when each of the device's modes
+  agrees within the tolerance, so a device whose modes differ is a `differ`. The lidar page names
+  these two terms on `range_max_m` and `blind_range_m`; `ranging_method` (`DTOF`) names none,
+  because the vocabulary's `scan.method` says `time_of_flight` and the words differ.
 - **The comparison:** `agree`; `differ` (both values shown); `not_reported` (its term is not among
   the report's capabilities); `not_checkable`. Booleans, strings and lists compare exactly; **numbers
   agree within a relative tolerance of 2 % of the fact's value unless the fact gives `tolerance`**
@@ -191,7 +197,7 @@ no column reads a page, so a draft raises none; a column that ever counts pages 
 
 | Column | The table says |
 | --- | --- |
-| `live` | `true` for a kind whose message the reader publishes and a viewer panel draws: `depth_image`, `image`, `detections`; `false` for the others |
+| `live` | `true` for a kind whose message the reader publishes and a viewer panel draws: `depth_image`, `image`, `detections`, `scan2d`; `false` for the others |
 | `recorded` | `false` for every kind: a reader records a unit's streams (V5a) to its own recordings folder, listed on the unit's page, but a recording is not yet a session (V5b) |
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `false`: no `sensors/benches/<kind>/` holds a bench file |
@@ -239,13 +245,31 @@ without regard to case):
 
 | `offer` | When | Carries |
 | --- | --- | --- |
-| `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader` |
-| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name, status, badge}`, `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved until the unit is accepted, and `notes` with the maker, SDK, link and port and **the modes** each stream offers, from the reader's `streams.list` `available`: the unit schema has no field for the link or the modes, so they are notes), `needs: ["label", "where"]` |
+| `known_unit` | a unit has this serial | `unit` (the label), `stale`, `device`, `reader`, and `found_by` when the reader's `devices.list` gives it |
+| `new_unit` | no unit, and a page's `match` fits | `sensor: {id, name, status, badge}`, `found_by` (when the reader says how the driver found the device), `draft` (the unit record filled from the device: `sensor`, `serial`, `hardware_revision`, `firmware`, `since`, `status: "ok"`, `factory_calibration` with the hash `calibration.read` gave and a `file` that says no file was saved until the unit is accepted (**absent for a device with no calibration**, below), and `notes` with the maker, SDK, `found_by`, link and port and **the modes** each stream offers, from the reader's `streams.list` `available`: the unit schema has no field for the link or the modes, so they are notes), `needs: ["label", "where"]` |
 | `new_model` | no page fits | `catalog` (the private catalog's folder), `steps` (adding the page by hand, in the private catalog: the first names its `sensors/` folder), `links` (`[{label, url}]`: `sensors/README.md` and a page to copy, `sensors/oak/sensor.json`, on GitHub, and RFC-0043 section 3.2 on the docs site), `agent: false`: **in V4b nothing drafts the page and no agent is called** |
 | `nothing` | no reader lists a device (none configured, none answers, or none owns one) | `readers`, `drivers` (for each reader, `{reader, drivers, why}`: the drivers it has installed and the kinds they read, from its `drivers.list`, or why it gave none) and `how` to bring one: the Workshop does not look at USB itself |
 
 Discovery never writes a profile or a page, and writes the units file only when the operator accepts
 a `new_unit` with `POST /units`.
+
+**A device with no calibration** (the RPLIDAR C1: its protocol read has none, so the reader's
+`calibration.read` answers an empty `calibration`, whose sha256 is that of `{}`). The Workshop does
+not take that hash for a calibration: `new_unit`'s draft has no `factory_calibration`, accepting it
+saves no calibration file (a `reader` posted with a record that has none is not asked for one), and
+**the stale check's calibration is `none`** (the record holds no hash and the device has no
+calibration), which never makes a unit stale. What is compared is the **firmware**, as for every
+unit. A record that holds a hash against a device that now has none stays `not_read`, as before.
+The unit page says it in words ("none: this device has no calibration"). Re-record writes the
+firmware only.
+
+**How it was found** (`found_by`, additive in `devices.list`, `libs/sensor/CONTRACT.md`): a driver may
+say how it found the device when that is not the device's own word. The `rplidar` driver says its
+port was named, or that its USB-serial bridge's ids (`10C4:EA60`, Slamtec's udev rule for its
+RPLIDAR adapter) made it a candidate and that **the ids are a filter, not an identity**: what it is
+is what it answered to `get info`. Discover shows it on the offer (`#found-by`) and in the draft's
+notes. The Workshop does not look at USB: the reader's driver does, so a C1 is offered when a
+reader that has it is configured (`outpost-sensor serve --device rplidar [--serial PORT]`).
 
 **Accepting a unit** (`POST /units`, `{label, unit, reader?}`): the `draft` with `where`
 (`"on_order"`, `{desk}`, `{shelf}` or `{robot, port}`) added by the operator. **With `reader` (the
@@ -396,6 +420,36 @@ Sensors page); neither page is listed and a unit naming the id has no page until
 removed: no catalog overrides another. Without `catalogs` passed to `api.Workshop` only the shared
 one is read, so a test or a caller that names none touches no one's documents folder.
 
+## The RPLIDAR C1 at the desk (built 2026-12-20, not run on a C1)
+
+The C1 (`sensors/lidar`, the `rplidar` driver, a `scan2d` stream) is offered, accepted, drawn,
+recorded and promoted at the level of the depth cameras, by the same code: nothing in the pages or
+the API names it. What differs from a depth camera, and why:
+
+| What the Workshop does | A depth camera | The C1 |
+| --- | --- | --- |
+| Discover offers a plugged-in device (`new_unit`, `known_unit`) | by the page's `match` | the same; the page's `match` is `RPLIDAR model 0x4?` (Slamtec's SDK names a model's high nibble 4 the C series; no line read gives the C1's own byte, so the pattern waits for a unit). The offer says how the device was found (`found_by`): the USB ids `10C4:EA60` are a candidate filter, not an identity |
+| The units file, Inventory | the unit's serial, firmware and factory calibration (a hash and a file) | the serial is the lidar's own (the 16 bytes of `get info`, in hex), the firmware as `major.minor`; **no calibration is recorded**: the protocol read has none |
+| The unit page's live viewer | depth and colour panels | the scan panel (`libs/web/viewer`, "The scan panel") |
+| Controls: streams, settings generated from the device | switches, a mode select, a control for each setting | the one switch (`scan`); **the settings say there are none** ("This device declares no settings...") because the driver declares none: the protocol read documents no setting of the C1's that it applies |
+| Presets | saved from the settings in force, applied again | **hidden, and refused by the API**: a preset of no settings is `422 invalid_preset` ("settings must be a non-empty object"), the page shows no Save button and says the device has no presets |
+| The stale check | firmware and the factory calibration's hash | the firmware; the calibration is `none` (no calibration to compare: a hash of nothing is not a check), said in words on the page |
+| Learning the camera (Hold, the numbers, a region) | the reader's numbers beside a held depth frame | **not applicable**: Hold and the numbers work on a depth frame and a region of it, and a scan has neither; the page says so and keeps the note field (a note is attached to the next recording). The reader still counts the scan's rate and drops in its stats message |
+| Record, Snapshot, Recordings, Replay | the reader's own | the same: the scan is recorded as `foxglove.LaserScan` with the range limits in the channel's metadata |
+| The maker's dump | the OAK's pipeline, the D435's advanced-mode JSON | none: the C1 gives no dump, the page says so |
+| The sensor page and Promote | `outpost-sensor check --report` then Compare and Promote | the same: `check --device rplidar --serial PORT --report FILE`; `range_max_m` and `blind_range_m` name `scan.range_max_m` and `scan.range_min_m` and agree with the device, the other facts name no term |
+| The kinds table | `live` true | `scan2d`'s `live` is true (the message and the panel); the other columns are false |
+
+**Current choices** (the documents do not make them): the `match` pattern above; the page keeps no
+`usb` match (the ids are the adapter's); the empty calibration is "none" and not a hash; a preset
+of no settings is refused, not made; Learning is "not applicable", not a scan's own statistics; a
+number fact may name a per-mode list term (Promote, above).
+
+The page test (`test_workshop_pages.py`, `lidar_checks`) runs the fake C1 on a pseudo-terminal
+behind a real `outpost-sensor serve --device rplidar` and a Workshop, and drives Discover, the unit
+page (the scan panel, the no-settings message, recording and a snapshot, the stale check and
+Re-record) and Promote in a temporary catalog.
+
 ## Not covered
 
 The Detection section on a real camera: the oak driver's model, its pin and its pipeline have not
@@ -427,3 +481,12 @@ cannot be checked against the report's device; a robot in a catalog (A2, CAT-5) 
 default folder is built from the
 platform and environment by tests with the platform named, and was run only on this Linux machine
 (not macOS or Windows).
+
+The RPLIDAR C1 at the desk: no C1 has been run, so Discover's candidate path (USB ids found by
+`detect()` on a real port) is tested only with the ports listing stubbed
+(`libs/sensor/tests/test_rplidar_driver.py`), and the page tests drive the fake C1's named-port
+path; the `match` pattern `RPLIDAR model 0x4?` has not met a real model byte; the C1's firmware
+string and serial are the fake's made-up data; a scan's own statistics under Learning, a region on a
+scan and a scan in Replay beside the live one are not built or not driven (the replay is the
+viewer's, and the page test records and lists a scan but does not replay it); Promote has not been
+run against a real C1's report.

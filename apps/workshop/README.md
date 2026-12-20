@@ -121,6 +121,17 @@ integration they move there and the kind table (`kinds.json`, a copy of `libs/se
 - `make test-workshop-pages`: the pages in headless Chromium, both themes and 390 px, against a
   reader over the fake device (the Observatory's Playwright; in `ci`, run by the CI pages job,
   and not in `ci-fast`), including a recording of 3 s, its listing, its replay and the files read
-  with the `mcap` package.
+  with the `mcap` package, and the RPLIDAR C1 (below) behind a real reader over the fake C1.
+
+## The RPLIDAR C1
+
+The C1 is at the same level as the depth cameras, by the same code: Discover offers it (and says
+how the driver found it: the USB ids are a candidate filter, not an identity), its unit page draws
+the scan, says it declares no settings (so no preset), says a scan has nothing to hold, records and
+snapshots it, and keeps the stale check to the firmware (the C1 has no calibration); its sensor
+page is compared and promoted from `outpost-sensor check --device rplidar --serial PORT --report
+FILE`. What differs from a camera and why is the table in
+[`CONTRACT.md`](CONTRACT.md) ("The RPLIDAR C1 at the desk"). Built against the fake C1; the first
+real run, on the Mac and then the X3, is the operator's.
 
 Not run or covered: a real camera, the Mac, a reader on another machine.

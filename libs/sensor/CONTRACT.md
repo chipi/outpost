@@ -729,8 +729,8 @@ the driver.
 `device.KINDS`, the channel `/<name>/scan`, its recording, the conformance checks, and the
 viewer's scan panel (`libs/web/viewer/CONTRACT.md`, "The scan panel"). Every test runs against a
 fake C1 on a pseudo-terminal (`tests/fake_c1.py`), which is only as right as the reading of
-Slamtec's source that wrote both it and the driver. **Not built:** the Workshop's side (the unit
-page lists a `rplidar` driver and its scan, nothing is drawn for it there), a first run on a real
+Slamtec's source that wrote both it and the driver. The Workshop's side is built (`apps/workshop/CONTRACT.md`,
+"The RPLIDAR C1 at the desk"). **Not built:** a first run on a real
 C1 (the Mac, then the X3, the operator's), the lidar in MuJoCo (the robotics lab's
 `libs/sensorsim`), and any use of the scan by a navigator.
 
