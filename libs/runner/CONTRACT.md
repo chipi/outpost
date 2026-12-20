@@ -174,18 +174,19 @@ other `map`, a `start` that is not `[x, y, yaw]` and a `goal` that is not `{x, y
  `OUTPOST_INSTALLATION` set to that installation. The course and the evaluator are this checkout's;
  the arm is the host service, the registrations (navigator, profile, models) and the simulators.
  Leaving the evaluation takes every robot down through the service, then stops it by the pid
- captured at its start. It refuses (75) when the 1-minute load is at or over the limit, and (2)
- without the simulator lock held.
+ captured at its start. It refuses (2) without the simulator lock held, and `--load-max` and
+ `--load-wait-s`, which are gone (below). It never refuses for load.
 
-**The load, per seed** (`outpost_runner.evaluation_load`; RFC-0045 Amendment 1 item 4). The limit is
-checked again before every seed (a goal item's repeat) or, for a course item, before every run of
-consecutive seeds the course plays in one bring-up. At or over the limit, the evaluation waits for the
-1-minute load to drop under it, up to `--load-wait-s` (default 600), logging the wait; if it does
-not drop the seed is not run and is recorded `no_verdict` with `no_verdict: "load"`. While a seed
-runs the load is read from `/proc/loadavg` every second and its highest value kept as the seed's
-`load_peak`; a seed whose peak was at or over the limit is recorded `no_verdict` `load` too, with
-the verdict its run had kept beside it as `verdict_under_load`, for reading, never counted. A
-course item's seeds that share a bring-up share a peak.
+**The load is recorded, not limited** (`outpost_runner.evaluation_load`; the operator's decision of
+2026-12-20, which replaced RFC-0045 Amendment 1 item 4's limit). An evaluation starts at any load,
+waits for none and sets no seed aside for it: the lag guard below decides whether a run has a
+verdict. The load stays in the record: `load.start`, each item's `load_start`, `load_end` and
+`load_peak`, and each run's `load_peak` (read from `/proc/loadavg` every second while the seed runs;
+a course item's seeds that share a bring-up share a peak). `--load-max` and `--load-wait-s` are refused
+(exit 2) with a message naming the decision. The summary lists each failed or no-verdict run with its
+`lag_s` against `lag_limit_s` and its load peak: a failure whose lag is high but under the limit is
+the signal that the limit is too loose. Records before the decision still have `load.limit`,
+`no_verdict` `load` and `verdict_under_load`; `evaluation compare` reads both.
 
 **The lag guard** (`outpost_runner.challenge.lagged`; OPEN-ITEMS, the simulated duck under load). The
 real-time factor does not show that the navigator kept up: under load the simulator keeps its time
@@ -202,7 +203,7 @@ said an age; `lag` is null for a navigator that writes none). A run whose `state
 an evaluation reads it so (`verdict` `no_verdict`, `runs[].lag_s`). `limit_s` is the robot's own `anomalies.state_stale_s`
 (the duck's 3 s), the age at which its navigator treats the stream as dead and stops the goal: it is
 a number of the robot's own rates, so it is the profile's, not the evaluation's; a profile with no
-`anomalies` block has no limit and its runs keep their verdicts. The load limit is unchanged. Not
+`anomalies` block has no limit and its runs keep their verdicts. There is no load limit. Not
 covered: a goal given to the referee (`navapi`) has no lag verdict, and a lag under the limit is
 recorded and not judged.
 
@@ -220,10 +221,10 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
 | `id`, `label`, `state` | the evaluation id (`YYYYMMDD-HHMMSS[-label]`), `running`, `complete` or `interrupted` |
 | `dataset` | `name`, `rev`, `sha256` of the file, `path` |
 | `selection` | `only` (item ids) and `seeds` (first N), when the evaluation was cut |
-| `load` | `limit`, the 1-minute load at `start`, and `wait_s` (`--load-wait-s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
+| `load` | the 1-minute load at `start` (older records also `limit` and `wait_s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
 | `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
 | `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]` |
-| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `load` when set aside for load, `lag: ...` for the lag guard), `lag_s`, `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
+| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `lag: ...` for the lag guard, `load` in older records), `lag_s`, `lag_limit_s`, `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
 
 **`outpost-runner evaluation compare A B`** (each an evaluation id, found under
  `<data>/evaluations/`, or a folder or file as a path) prints Markdown: per robot a table with each

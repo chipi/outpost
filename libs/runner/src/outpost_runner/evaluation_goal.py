@@ -173,13 +173,9 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
                 reached_m, prior_map = _from_installation(item, host, reached_m, prior_map, folder)
             prior = prior_map() if item.map == "prior" else None
             for n in seeds:
-                waited = guard.wait(f"{item.id} repeat {n}")
-                if not waited["ok"]:
-                    rows.append(evaluation_load.skipped(n, tag, waited, guard.limit))
-                    continue
                 with guard.watch() as peak:
                     row = play_repeat(item, tag, n, referee, call, prior, reached_m, clock, sleep)
-                rows.append(evaluation_load.judged_under(row, peak.value, guard.limit, waited["waited_s"]))
+                rows.append(evaluation_load.with_peak(row, peak.value))
         else:
             rows = [{"seed": n, "tag": f"{tag}/{n}", "run": None, "verdict": "missing", "reason": why, "final_error_m": None} for n in seeds]
     finally:

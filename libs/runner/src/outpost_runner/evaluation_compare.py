@@ -86,7 +86,7 @@ def by_seed(item: dict) -> dict:
 def describe(doc: dict) -> str:
     a = doc["arm"]
     return (f"`{doc['id']}`: arm `{(a.get('commit') or '?')[:12]}`{' (tree not clean: ' + str(a.get('changed_count')) + ' changed)' if a.get('dirty') else ''}"
-            f", dataset {doc['dataset']['name']} rev {doc['dataset']['rev']}, load {doc['load']['start']:g} at the start (limit {doc['load']['limit']:g}), {doc['state']}")
+            f", dataset {doc['dataset']['name']} rev {doc['dataset']['rev']}, load {doc['load']['start']:g} at the start{' (limit ' + format(doc['load']['limit'], 'g') + ')' if doc['load'].get('limit') is not None else ''}, {doc['state']}")
 
 
 def compare(a: dict, b: dict) -> tuple:

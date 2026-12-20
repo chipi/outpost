@@ -83,7 +83,7 @@ def course(argv, env, log, timeout):
 
 loads = iter([1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0])
 seen_check = []
-doc = evaluation_run.run_evaluation(ds, arm, tmp / "evaluations", host, tmp / "data", 8.0, "a test", only={"nxt-ch1", "duck-ch2"}, seed_limit=4, child=course, load=lambda: next(loads),
+doc = evaluation_run.run_evaluation(ds, arm, tmp / "evaluations", host, tmp / "data", "a test", only={"nxt-ch1", "duck-ch2"}, seed_limit=4, child=course, load=lambda: next(loads),
                         guard_load=lambda: 1.0,
                         check=lambda a, i: seen_check.append((a, i)) or {"rc": 0, "text": "HOST-CHECK PASS"}, now=lambda: datetime(2026, 12, 16, 11, 30, 5))
 saved = json.loads((tmp / "evaluations" / doc["id"] / "evaluation.json").read_text())
@@ -96,7 +96,7 @@ profile = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_
 check("it records each robot's profile by its checksum and file, from the arm's registration", set(doc["arm"]["profiles"]) == {"duck", "nxt-shooterbot"}
       and len(doc["arm"]["profiles"]["nxt-shooterbot"]["checksum"]) >= 16 and doc["arm"]["profiles"]["nxt-shooterbot"]["path"].endswith("robots/nxt-shooterbot/profile.json"), doc["arm"]["profiles"])
 check("the simulator check runs once, for the duck's item, over the evaluation's installation", seen_check == [(arm, installed)] and doc["arm"]["check"]["rc"] == 0, seen_check)
-check("the load is recorded at the start and at each item", doc["load"] == {"limit": 8.0, "start": 1.0, "wait_s": 600.0} and [(i["load_start"], i["load_end"]) for i in doc["items"]] == [(1.5, 2.0), (2.5, 3.0)],
+check("the load is recorded at the start and at each item", doc["load"] == {"start": 1.0} and [(i["load_start"], i["load_end"]) for i in doc["items"]] == [(1.5, 2.0), (2.5, 3.0)],
       (doc["load"], [(i["load_start"], i["load_end"]) for i in doc["items"]]))
 duck = next(i for i in doc["items"] if i["id"] == "duck-ch2")
 check("an item's runs are tagged evaluation:<evaluation id>/<item>/<seed>", [r["tag"] for r in duck["runs"]] == [f"evaluation:{doc['id']}/duck-ch2/{s}" for s in (1, 2, 3, 4)], [r["tag"] for r in duck["runs"]])
@@ -134,14 +134,14 @@ def goal_player(it, pid, host_, data, folder, seeds, load=None, **kw):
             "load_start": load(), "load_end": load(), "runs": runs, "counts": {"pass": 1, "fail": 1, "no_verdict": 0, "missing": 0, "refused": 1}}
 
 
-gdoc = evaluation_run.run_evaluation(gds, arm, tmp / "passes4", host, tmp / "data", 8.0, "goals", child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
+gdoc = evaluation_run.run_evaluation(gds, arm, tmp / "passes4", host, tmp / "data", "goals", child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
                          now=lambda: datetime(2026, 12, 16, 13, 0, 0))
 check("a goal item is played by the goal player with the evaluation id, the private service, the data folder, its own folder and its repeats as seeds",
       played == [("nxt-gap", "20261216-130000-goals", URL, tmp / "data", tmp / "passes4" / "20261216-130000-goals" / "nxt-gap", [1, 2, 3])], played)
 check("a challenge item of the same evaluation still goes to the course", len(calls) > 0 and calls[-1][0][3:5] == ["challenge", "1"] and [i["id"] for i in gdoc["items"]] == ["nxt-gap", "nxt-ch1"])
 check("evaluation.json keeps the goal item's record with its kind and the refused count", json.loads((tmp / "passes4" / gdoc["id"] / "evaluation.json").read_text())["items"][0]["counts"]["refused"] == 1)
 check("the summary says reached, refused and failed of a goal item", "nxt-gap: 1 reached, 1 refused, 1 failed" in evaluation_run.summary(gdoc), evaluation_run.summary(gdoc))
-sel = evaluation_run.run_evaluation(gds, arm, tmp / "passes5", host, tmp / "data", 8.0, "cut", only={"nxt-gap"}, seed_limit=1, child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
+sel = evaluation_run.run_evaluation(gds, arm, tmp / "passes5", host, tmp / "data", "cut", only={"nxt-gap"}, seed_limit=1, child=course, load=lambda: 1.0, check=lambda a, i: None, goal=goal_player,
                         now=lambda: datetime(2026, 12, 16, 13, 5, 0))
 check("--seeds cuts a goal item's repeats too", played[-1][-1] == [1] and sel["items"][0]["seeds"] == [1], played[-1])
 # ---- the load guard: a seed is judged only if the machine was quiet before it and during it (RFC-0045 Amendment 1 item 4) -------------------------------------------------
@@ -161,29 +161,14 @@ class FakeClock:
         self.slept += 1
 
 
-def guarded(reader, label, child=course, wait_s=20.0, hour=14):
+def guarded(reader, label, child=course, hour=14):
     clock = FakeClock()
-    d = evaluation_run.run_evaluation(ds, arm, tmp / "passesL", host, tmp / "data", 8.0, label, only={"nxt-ch1"}, seed_limit=2, child=child, load=lambda: 1.0, check=lambda a, i: None,
-                          now=lambda: datetime(2026, 12, 17, hour, 0, 0), load_wait_s=wait_s, guard_load=reader, wait_sleep=clock.sleep, wait_clock=clock, sample_s=0.001)
+    d = evaluation_run.run_evaluation(ds, arm, tmp / "passesL", host, tmp / "data", label, only={"nxt-ch1"}, seed_limit=2, child=child, load=lambda: 1.0, check=lambda a, i: None,
+                          now=lambda: datetime(2026, 12, 17, hour, 0, 0), guard_load=reader, sample_s=0.001)
     return d, d["items"][0], clock
 
 
-# 1. the load is over the limit before the seed: it waits, then runs
-script = iter([9.0, 9.0, 3.0])
-n_before = len(calls)
-d, it, clk = guarded(lambda: next(script, 1.0), "waits")
-check("before a seed at a load over the limit, the evaluation waits for it to drop, then runs the seed", len(calls) == n_before + 1 and clk.slept == 2 and it["runs"][0]["load_wait_s"] == 10.0
-      and [r["verdict"] for r in it["runs"]] == ["pass", "fail"], (len(calls) - n_before, clk.slept, it["runs"]))
-check("the evaluation records the wait it will make", d["load"]["wait_s"] == 20.0, d["load"])
-
-# 2. it never drops: the seeds are set aside as no_verdict `load`, the course is not run, the evaluation goes on
-n_before = len(calls)
-d, it, clk = guarded(lambda: 12.0, "never", hour=15)
-check("a load that does not drop within the wait: the seeds are no_verdict `load`, neither pass nor fail, the course was not started",
-      len(calls) == n_before and [(r["verdict"], r["no_verdict"]) for r in it["runs"]] == [("no_verdict", "load")] * 2 and it["counts"] == {"pass": 0, "fail": 0, "no_verdict": 2, "missing": 0}
-      and d["state"] == "complete" and "12" in it["runs"][0]["reason"], (it["counts"], it["runs"][0]))
-
-# 3. the load rises during the seed: its peak is recorded and the seed is set aside, its verdict kept beside it
+# 3. the load rises during the seed: its peak is recorded and the verdicts stand
 state = {"v": 1.0}
 rose = threading.Event()
 
@@ -204,14 +189,22 @@ def spikes(argv, env, log, timeout):
 
 
 d, it, clk = guarded(reader, "peak", child=spikes, hour=16)
-check("a seed whose peak reached the limit is no_verdict `load`, its verdict kept as `verdict_under_load`, its `load_peak` recorded",
-      [(r["verdict"], r["no_verdict"], r["verdict_under_load"], r["load_peak"]) for r in it["runs"]] == [("no_verdict", "load", "pass", 15.0), ("no_verdict", "load", "fail", 15.0)], it["runs"])
-check("the item's load_peak is the highest of its seeds', and the set-aside seeds are not counted as passes or fails", it["load_peak"] == 15.0 and it["counts"]["pass"] == 0 and it["counts"]["fail"] == 0
-      and it["counts"]["no_verdict"] == 2, (it["load_peak"], it["counts"]))
+check("a seed whose load rose to 15 keeps its verdict, with `load_peak` 15 recorded and nothing set aside",
+      [(r["verdict"], r["no_verdict"], r["load_peak"]) for r in it["runs"]] == [("pass", None, 15.0), ("fail", None, 15.0)] and not any("verdict_under_load" in r for r in it["runs"]), it["runs"])
+check("the item's load_peak is the highest of its seeds'", it["load_peak"] == 15.0 and it["counts"]["pass"] == 1 and it["counts"]["fail"] == 1, (it["load_peak"], it["counts"]))
 state["v"] = 1.0
 d, it, clk = guarded(lambda: 2.5, "calm", hour=17)
 check("a quiet seed keeps its verdict and records the peak", [(r["verdict"], r["load_peak"]) for r in it["runs"]] == [("pass", 2.5), ("fail", 2.5)] and it["load_peak"] == 2.5
       and "verdict_under_load" not in it["runs"][0], it["runs"])
+
+# 4. the operator's decision (2026-12-20): no load limit. At a load of 12 every seed runs and keeps its verdict; the load is only recorded
+n_before = len(calls)
+d, it, clk = guarded(lambda: 12.0, "high", hour=18)
+check("at a load of 12 the evaluation starts, runs every seed and keeps each verdict, none set aside for load",
+      len(calls) == n_before + 1 and [r["verdict"] for r in it["runs"]] == ["pass", "fail"] and not any(r.get("no_verdict") == "load" for r in it["runs"])
+      and it["counts"] == {"pass": 1, "fail": 1, "no_verdict": 0, "missing": 0}, (it["counts"], it["runs"]))
+check("... and the load is in the record: the start, each run's peak, the item's", d["load"]["start"] == 1.0 and [r["load_peak"] for r in it["runs"]] == [12.0, 12.0] and it["load_peak"] == 12.0
+      and "load_start" in it and "load_end" in it, (d["load"], it["runs"]))
 
 # ---- interrupted: what had run stays -----------------------------------------------------------------------------------------------------------
 n = [0]
@@ -225,35 +218,20 @@ def breaks(argv, env, log, timeout):
 
 
 try:
-    evaluation_run.run_evaluation(ds, arm, tmp / "passes2", host, tmp / "data", 8.0, "cut", only={"nxt-ch1", "duck-ch2"}, seed_limit=2, child=breaks, load=lambda: 1.0, check=lambda a, i: None,
+    evaluation_run.run_evaluation(ds, arm, tmp / "passes2", host, tmp / "data", "cut", only={"nxt-ch1", "duck-ch2"}, seed_limit=2, child=breaks, load=lambda: 1.0, check=lambda a, i: None,
                       now=lambda: datetime(2026, 12, 16, 12, 0, 0))
 except KeyboardInterrupt:
     pass
 cut = json.loads((tmp / "passes2" / "20261216-120000-cut" / "evaluation.json").read_text())
 check("an evaluation interrupted is saved as `interrupted` with the items it had finished", cut["state"] == "interrupted" and [i["id"] for i in cut["items"]] == ["duck-ch2"] and "ended" in cut, cut["state"])
 try:
-    evaluation_run.run_evaluation(ds, arm, tmp / "passes3", host, tmp / "data", 8.0, only={"nope"}, child=course, load=lambda: 1.0, check=lambda a, i: None)
+    evaluation_run.run_evaluation(ds, arm, tmp / "passes3", host, tmp / "data", only={"nope"}, child=course, load=lambda: 1.0, check=lambda a, i: None)
     named = None
 except evaluation_run.Refused as e:
     named = str(e)
 check("--only that names no item is refused", named is not None and "nope" in named, named)
 
-# ---- the load guard and the lock: refused before anything is started ------------------------------------------------------------------------
-try:
-    evaluation_run.refuse_if_loaded(8.0, load=lambda: 9.5)
-    refused = None
-except evaluation_run.Refused as e:
-    refused = e
-check("above the limit it is refused 75 (EX_TEMPFAIL), saying the load and the limit", refused is not None and refused.code == 75 and "9.5" in str(refused) and "limit 8" in str(refused), refused)
-check("under the limit it answers the load", evaluation_run.refuse_if_loaded(8.0, load=lambda: 3.0) == 3.0)
-try:
-    evaluation_run.refuse_if_loaded(8.0, load=lambda: 8.0)
-    at = None
-except evaluation_run.Refused as e:
-    at = e
-check("at the limit it is refused too (the nightly's `below`)", at is not None and at.code == 75)
-
-
+# ---- the lock: refused before anything is started ------------------------------------------------------------------------
 def main_with(argv, env, started, host_cls=None):
     real = (evaluation_run.PrivateHost, os.environ.copy())
 
@@ -281,8 +259,6 @@ loadfile = tmp / "loadavg"
 loadfile.write_text("12.50 10.00 9.00 1/100 1\n")
 common = ["profile-check", "--arm", str(REPO), "--data", str(tmp / "data"), "--only", "nxt-ch1"]
 started: list = []
-code = main_with(common, {lock.HELD: lock.path(), "LOADAVG_FILE": str(loadfile)}, started)
-check("main under the lock at load 12.5: exit 75, no private service started, no evaluation folder", code == 75 and not started and not (tmp / "data" / "evaluations").exists(), (code, started))
 code = main_with(common, {"LOADAVG_FILE": str(loadfile), lock.HELD: ""}, started)
 check("main without the simulator lock held: exit 2, nothing started", code == 2 and not started, code)
 code = main_with(["profile-check", "--arm", str(tmp / "nowhere"), "--data", str(tmp / "data")], {lock.HELD: lock.path(), "LOADAVG_FILE": str(loadfile)}, started)
@@ -346,6 +322,29 @@ try:
 finally:
     evaluation_run.run_evaluation = real_run
 check("main hands the evaluation <data>/evaluations as the place of the record, and the data as the runs'", seen.get("out") == tmp / "data2" / "evaluations" and seen.get("data") == tmp / "data2", (code, seen))
+
+loadfile.write_text("12.50 10.00 9.00 1/100 1\n")
+evaluation_run.run_evaluation = fake_run
+seen.clear()
+try:
+    code = main_with(["profile-check", "--arm", str(REPO), "--data", str(tmp / "data3")], {lock.HELD: lock.path(), "LOADAVG_FILE": str(loadfile)}, started, FakeHost)
+finally:
+    evaluation_run.run_evaluation = real_run
+check("main at a 1-minute load of 12.5 starts the evaluation (it was refused 75 above 8)", code == 0 and seen.get("data") == tmp / "data3", (code, seen))
+for flag in (["--load-max", "16"], ["--load-wait-s", "60"]):
+    seen.clear()
+    code = main_with(["profile-check", "--arm", str(REPO), "--data", str(tmp / "data3"), *flag], {lock.HELD: lock.path()}, started, FakeHost)
+    check(f"{flag[0]} is refused, exit 2, nothing started", code == 2 and not seen, (code, seen))
+
+# the summary lists each failed run with its lag beside the load: a high lag under the limit is how the threshold is found too loose
+sumdoc = {"id": "e9", "dataset": {"name": "d", "rev": 1}, "arm": {"commit": "a" * 40, "dirty": False}, "load": {"start": 2.0},
+          "items": [{"id": "duck-ch1", "seeds": [1, 2, 3], "counts": {"pass": 1, "fail": 1, "no_verdict": 1, "missing": 0}, "load_start": 2.0, "load_end": 9.0, "load_peak": 14.5,
+                     "runs": [{"seed": 1, "verdict": "pass", "load_peak": 3.0, "lag_s": 0.06, "lag_limit_s": 3.0},
+                              {"seed": 2, "verdict": "fail", "failed": ["contact: jaw on box"], "load_peak": 14.5, "lag_s": 2.4, "lag_limit_s": 3.0},
+                              {"seed": 3, "verdict": "no_verdict", "no_verdict": "lag: the state was 5.046 s old at a decision, past 3 s", "load_peak": 14.5, "lag_s": 5.046, "lag_limit_s": 3.0}]}]}
+text = evaluation_run.summary(sumdoc)
+check("the summary names a failed run with its lag against the limit and its load peak", "seed 2 fail: lag 2.4 s of 3, load peak 14.5: contact: jaw on box" in text, text)
+check("... and a run the lag guard set aside, and no passing run", "seed 3 no verdict: lag 5.046 s of 3, load peak 14.5: lag:" in text and "seed 1" not in text and "for load" not in text, text)
 
 shutil.rmtree(tmp, True)
 print("test_evaluation_run FAIL" if failures else "test_evaluation_run PASS")

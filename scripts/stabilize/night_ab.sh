@@ -15,7 +15,8 @@
 # So this script holds no lock for the whole: it takes the duck down, then runs its loop under `outpost-host lock` (a second phase, NIGHT_AB_INNER), then brings the duck up.
 # Run it plainly, never under `outpost-host lock`: it refuses that.
 #
-# MAXLOAD (default 8): each run waits for the 1-minute load to fall under it; every run's start and end load is in the log and in OUT/loads.tsv.
+# There is no load wait (the operator's decision, 2026-12-20): every run starts at once, its start and end load is in the log and in OUT/loads.tsv, and a run whose navigator's state
+# stream fell behind has no verdict (`no_verdict: lag` in its result.json), which ab_summary.py leaves out of the keep rule (`pass` null).
 #
 #   scripts/stabilize/night_ab.sh OUT [first-rep] [last-rep]        OUT/rep<k>/{off,detour}/ch<c>-s<s>/run-*/result.json, as ab_summary.py reads
 #   SCENES="30:305" ...  limits the scenes (chapter:seed, space separated; default all 24): the smoke is one scene, one repeat, both sides.
@@ -26,7 +27,6 @@ set -u
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SELF=$REPO/scripts/stabilize/$(basename "${BASH_SOURCE[0]}")
 OUT=$(realpath -m "${1:?usage: night_ab.sh OUT [first-rep] [last-rep]}"); K0=${2:-1}; K1=${3:-6}
-MAXLOAD=${MAXLOAD:-8}
 SCENES=${SCENES:-$(for c in 29 30 31; do for s in 301 302 303 304 305 306 307 308; do printf '%s:%s ' $c $s; done; done)}
 HOST=${NIGHT_AB_HOST:-$REPO/libs/simhost/.venv/bin/outpost-host}      # NIGHT_AB_HOST and NIGHT_AB_OPERATORS: the stand-ins of scripts/test_night_ab.py
 RUNNER=$REPO/libs/runner/.venv/bin/outpost-runner
@@ -86,7 +86,7 @@ cat > "$SCR/installation.json" <<EOF
 EOF
 export OUTPOST_INSTALLATION=$SCR/installation.json
 
-echo "night_ab $(date -Is): commit $(git -C "$REPO" rev-parse HEAD) dirty=$(git -C "$REPO" status --porcelain --untracked-files=no | wc -l) maxload $MAXLOAD reps $K0-$K1 scenes: $SCENES"
+echo "night_ab $(date -Is): commit $(git -C "$REPO" rev-parse HEAD) dirty=$(git -C "$REPO" status --porcelain --untracked-files=no | wc -l) reps $K0-$K1 scenes: $SCENES"
 echo "night_ab: private host service $URL, scratch $SCR, out $OUT, load $(load)"
 
 SVC=
@@ -109,7 +109,6 @@ run() {
   local k=$1 c=$2 s=$3 side=$4
   local fix=(); [ "$side" = detour ] && fix=(--nav-fix detour)
   ls "$OUT/rep$k/$side/ch$c-s$s"/run-*/result.json > /dev/null 2>&1 && { echo "=== rep $k $side ch$c-s$s already done"; return; }
-  while awk -v m="$MAXLOAD" '{exit !($1 >= m)}' /proc/loadavg; do sleep 30; done
   local l0; l0=$(load)
   echo "=== rep $k $side ch$c-s$s $(date +%T) load $l0"
   "$RUNNER" challenge "$c" --runs 1 --seed "$s" --depth-impairment "$s" "${fix[@]}" --keep-up \

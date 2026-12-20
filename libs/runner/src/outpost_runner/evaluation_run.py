@@ -9,9 +9,9 @@ registrations (navigator, profile, models) and simulators the runs use. Run it a
 
 It writes `<data>/evaluations/<evaluation id>/evaluation.json` (the data folder of --data, $OBSERVATORY_DATA or the installation's `data`; the runs are in the same folder), rewritten after each item: the dataset (name, rev, sha256), the arm (commit, whether its tree is clean, untracked files included, the profiles'
 checksums, the simulator check), the load at the start and at each item, and each item's runs with their tags, verdicts and final errors. An evaluation records; it does not judge: the
-comparison is `outpost-runner evaluation compare`. It refuses to start above the load limit ($LOAD_MAX, default 8, as the nightly), waits before each seed for the load to drop under it (--load-wait-s) and keeps each seed's load
-peak: a seed that could not start, or peaked at or over the limit, is no_verdict `load` (evaluation_load). It refuses without the machine's simulator lock held, and for a
-dataset or an arm it cannot play. It ends 75 (EX_TEMPFAIL) when the load is over the limit, 2 when refused, 1 when an item has runs missing, else 0.
+comparison is `outpost-runner evaluation compare`. It has no load limit (the operator's decision, 2026-12-20): the load is recorded at the start, at each item and as each seed's peak, and the lag guard (challenge.lagged) decides whether a
+run says anything of the navigator. `--load-max` and `--load-wait-s` are refused. It refuses without the machine's simulator lock held, and for a dataset or an arm it cannot play.
+It ends 2 when refused, 1 when an item has runs missing, else 0.
 """
 
 from __future__ import annotations
@@ -35,9 +35,6 @@ from runfile.catalog import default_data, evaluations_folder
 from runfile.profilestore import describe
 
 REPO = datasets.REPO
-LOAD_MAX = 8.0                 # the 1-minute load under which the machine is quiet enough for the simulators' timing (the nightly's guard, scripts/nightly/nightly-sim.sh)
-EX_TEMPFAIL = 75
-LOAD_WAIT_S = 600.0            # how long a seed waits for the load to drop under the limit before it is set aside (evaluation_load)
 SEED_TIMEOUT_S = 1500.0        # one seed of the course, bring-up included, the longest (the duck's restart is about 45 s); a child over it is killed by its pid
 LOADAVG = "LOADAVG_FILE"       # the same override the nightly has: a file in place of /proc/loadavg
 
@@ -52,14 +49,6 @@ class Refused(Exception):
 
 def load_now(path: str | None = None) -> float:
     return float(Path(path or os.environ.get(LOADAVG) or "/proc/loadavg").read_text().split()[0])
-
-
-def refuse_if_loaded(limit: float, load=load_now) -> float:
-    """The 1-minute load, or Refused (75) when it is at or over `limit`: an evaluation is timing-bound, and one run at load says nothing of the change under test."""
-    now = load()
-    if now >= limit:
-        raise Refused(f"evaluation run: the machine's 1-minute load is {now:g}, not under the limit {limit:g} ($LOAD_MAX or --load-max): nothing was started", EX_TEMPFAIL)
-    return now
 
 
 def git(path: Path, *args) -> str | None:
@@ -139,12 +128,12 @@ def run_record(seed: int, tag: str, row: dict | None) -> dict:
     build = row.get("build")
     return {"seed": seed, "tag": f"{tag}/{seed}", "run": row.get("run"), "scene": row.get("scene"), "verdict": verdict_of(row), "final_error_m": row.get("error_m"),
             "failed": row.get("failed") or [], "no_verdict": row.get("no_verdict"), "status": row.get("status"), "rtf": row.get("rtf"),
-            "lag_s": (row.get("lag") or {}).get("state_age_max_s"), "build": build.get("id") if isinstance(build, dict) else build}
+            "lag_s": (row.get("lag") or {}).get("state_age_max_s"), "lag_limit_s": (row.get("lag") or {}).get("limit_s"), "build": build.get("id") if isinstance(build, dict) else build}
 
 
 def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_child, load=load_now, clock=time.time, guard=None) -> dict:
-    """The course's item, one bring-up per run of consecutive seeds. The load is waited on before each group and its peak kept while the group runs: a group that could not start
-    under the limit, or peaked at or over it, is `no_verdict` `load` (a group's seeds share one peak: the course runs them in one bring-up)."""
+    """The course's item, one bring-up per run of consecutive seeds. The load's peak is kept while each group runs (a group's seeds share one peak: the course runs them in one
+    bring-up); there is no limit, a run's own lag decides whether it has a verdict."""
     guard = guard or evaluation_load.LoadGuard(load)
     tag = f"evaluation:{pid}/{item.id}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -153,17 +142,12 @@ def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_c
     seen: dict = {}
     for first, count in seed_groups(seeds):
         group = range(first, first + count)
-        waited = guard.wait(f"{item.id} seeds {first}-{first + count - 1}")
-        if not waited["ok"]:
-            seen.update({s: (None, waited) for s in group})
-            continue
         argv = challenge_argv(item, first, count, host.url, data, folder, tag)
         with guard.watch() as peak:
             rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
-        seen.update({s: (peak.value, waited) for s in group})
+        seen.update({s: peak.value for s in group})
     rows = read_rows(folder, item.challenge)
-    rec["runs"] = [evaluation_load.skipped(s, tag, seen[s][1], guard.limit) if seen[s][0] is None
-                   else evaluation_load.judged_under(run_record(s, tag, rows.get(s)), seen[s][0], guard.limit, seen[s][1]["waited_s"]) for s in seeds]
+    rec["runs"] = [evaluation_load.with_peak(run_record(s, tag, rows.get(s)), seen[s]) for s in seeds]
     rec["load_end"] = load()
     rec["load_peak"] = evaluation_load.item_peak(rec)
     rec["ended"] = datetime.fromtimestamp(clock()).isoformat(timespec="seconds")
@@ -191,11 +175,10 @@ def write_json(path: Path, doc: dict) -> None:
     tmp.replace(path)
 
 
-def run_evaluation(ds, arm: Path, out: Path, host, data: Path, load_max: float, label: str | None = None, only=None, seed_limit: int | None = None, child=run_child, load=load_now,
-             check=simulator_check, now=datetime.now, goal=evaluation_goal.play_goal_item, load_wait_s: float = LOAD_WAIT_S, guard_load=None, wait_sleep=time.sleep, wait_clock=time.monotonic,
-             sample_s: float = evaluation_load.SAMPLE_S) -> dict:
+def run_evaluation(ds, arm: Path, out: Path, host, data: Path, label: str | None = None, only=None, seed_limit: int | None = None, child=run_child, load=load_now,
+             check=simulator_check, now=datetime.now, goal=evaluation_goal.play_goal_item, guard_load=None, sample_s: float = evaluation_load.SAMPLE_S) -> dict:
     """Play the dataset's items on `host` (a started PrivateHost: .url, .env(), .installation) and write `<out>/<evaluation id>/evaluation.json`; returns it.
-    `guard_load` reads the load for the per-seed wait and the sampling (default `load`); `wait_sleep`, `wait_clock` and `sample_s` are the guard's, for a test."""
+    `guard_load` reads the load for the sampling (default `load`); `sample_s` is its period, for a test."""
     items = [i for i in ds.items if not only or i.id in only]
     if not items:
         raise Refused(f"evaluation run: no item of {ds.name} is named by --only {sorted(only or [])}")
@@ -204,13 +187,13 @@ def run_evaluation(ds, arm: Path, out: Path, host, data: Path, load_max: float, 
     folder.mkdir(parents=True)
     doc = {"evaluation": 1, "id": pid, "label": label, "state": "running", "dataset": {"name": ds.name, "rev": ds.rev, "sha256": ds.sha256, "path": str(ds.path)},
            "selection": {"only": sorted(only or []), "seeds": seed_limit}, "started": now().isoformat(timespec="seconds"),
-           "load": {"limit": load_max, "start": load(), "wait_s": load_wait_s},
+           "load": {"start": load()},
            "arm": {**checkout_state(Path(arm)), "runner": checkout_state(REPO), "host_service": host.url, "installation": str(host.installation),
                    "profiles": profiles_of(host.installation, {i.robot for i in items}),
                    "check": check(Path(arm), host.installation) if any(i.env == "pollen" for i in items) else None},
            "items": []}
     write_json(folder / "evaluation.json", doc)
-    guard = evaluation_load.LoadGuard(guard_load or load, limit=load_max, wait_s=load_wait_s, interval=sample_s, sleep=wait_sleep, clock=wait_clock)
+    guard = evaluation_load.LoadGuard(guard_load or load, interval=sample_s)
     try:
         for item in items:
             seeds = item.seeds[:seed_limit] if seed_limit else item.seeds
@@ -247,9 +230,14 @@ def summary(doc: dict) -> str:
     for i in doc["items"]:
         c = i["counts"]
         said = (f"{c['pass']} reached, {c['refused']} refused, {c['fail']} failed" if i.get("kind") == "goal" else f"{c['pass']} passed, {c['fail']} failed")
-        aside = sum(r.get("no_verdict") == evaluation_load.REASON for r in i["runs"])
-        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict{f' ({aside} for load)' if aside else ''}, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}"
+        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}"
                      + (f", peak {i['load_peak']:g}" if i.get("load_peak") is not None else ""))
+        for r in i["runs"]:
+            if r["verdict"] in ("fail", "no_verdict"):
+                lag = f"{r['lag_s']:g} s of {r['lag_limit_s']:g}" if r.get("lag_s") is not None and r.get("lag_limit_s") is not None else "none recorded"
+                peak = f"{r['load_peak']:g}" if r.get("load_peak") is not None else "?"
+                why = (r.get("no_verdict") or "; ".join(r.get("failed") or []) or r.get("reason") or "")[:100]
+                lines.append(f"    seed {r['seed']} {r['verdict'].replace('_', ' ')}: lag {lag}, load peak {peak}" + (f": {why}" if why else ""))
     return "\n".join(lines)
 
 
@@ -259,9 +247,8 @@ def main() -> int:
     ap.add_argument("--arm", type=Path, required=True, help="the checkout under test: its host service, registrations and simulators are used")
     ap.add_argument("--label", help="words for the evaluation's id and record")
     ap.add_argument("--data", type=Path, default=None, help="the data folder the runs are written to, the Observatory's; the record goes to <data>/evaluations/<evaluation id>/ (default $OBSERVATORY_DATA, else the installation's `data`)")
-    ap.add_argument("--load-max", type=float, default=float(os.environ.get("LOAD_MAX", LOAD_MAX)), help="refuse to start when the 1-minute load is at or over this (default $LOAD_MAX or 8)")
-    ap.add_argument("--load-wait-s", type=float, default=LOAD_WAIT_S, help="before each seed, wait up to this many seconds for the 1-minute load to drop under --load-max; a seed that "
-                    "cannot start is recorded no_verdict `load` (default 600)")
+    ap.add_argument("--load-max", help=argparse.SUPPRESS)
+    ap.add_argument("--load-wait-s", help=argparse.SUPPRESS)
     ap.add_argument("--only", help="comma-separated item ids: play only these")
     ap.add_argument("--seeds", type=int, help="play only the first N seeds of each item")
     ap.add_argument("--keep", action="store_true", help="keep the private host service's scratch folder")
@@ -278,7 +265,10 @@ def main() -> int:
         if missing or not (arm / "libs" / "simhost" / "pyproject.toml").is_file():
             raise Refused(f"evaluation run: {arm} is not an arm of this dataset: no libs/simhost, or no robots/<robot>/registration.json for {missing}")
         only = set(args.only.split(",")) if args.only else None
-        refuse_if_loaded(args.load_max)
+        for flag, given in (("--load-max", args.load_max), ("--load-wait-s", args.load_wait_s)):
+            if given is not None:
+                raise Refused(f"evaluation run: {flag} is gone: the operator dropped the load limit (2026-12-20); the lag guard decides whether a run has a verdict, and the load is recorded in "
+                              "every run (OPEN-ITEMS, libs/runner/CONTRACT.md)")
     except (datasets.Refusal, Refused) as e:
         print(e, file=sys.stderr)
         return e.code if isinstance(e, Refused) else 2
@@ -287,7 +277,7 @@ def main() -> int:
     try:
         with PrivateHost(arm, pairs, args.data, keep=args.keep) as host:
             print(f"evaluation run: {ds.name} on {arm}, private host service {host.url}, scratch {host.tmp}", flush=True)
-            doc = run_evaluation(ds, arm, args.out, host, args.data, args.load_max, args.label, only, args.seeds, load_wait_s=args.load_wait_s)
+            doc = run_evaluation(ds, arm, args.out, host, args.data, args.label, only, args.seeds)
     except (Refused, HostError) as e:
         print(e, file=sys.stderr)
         return e.code if isinstance(e, Refused) else 2

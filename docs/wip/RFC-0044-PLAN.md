@@ -484,11 +484,12 @@ down again 11:19 to 12:05, 12:43 to 13:00 and 13:07 to 13:26, read up in pollen 
 **The reading.** Main's own code loses more `duck-ch1` seeds under load than step 5's, with the same
 failure, so the flips are the machine's load, not step 5's change (which is, by reading, the same
 number in every running path: `ARC_CLEAR_MM` 300 and `locomotion.arc.clear_mm` 300). The
-less favourable part stays open: `duck-ch1` and `duck-ch5` have not been read under the limit of 8,
-so they are within band only as read under load. The runs at limit 16 also show the limit is right:
-a real-time factor of 1.0 does not mean the navigator kept up (OPEN-ITEMS). `duck-ch1` and
-`duck-ch5` are to be read again, under the limit of 8, with step 6's evaluation; the duck's pollen
-environment is verified (CAT-5, `robots/duck/verified-pollen.json`, on `e122b612`).
+less favourable part stays open: `duck-ch1` and `duck-ch5` have not been read under the limit of 8
+(a limit dropped 2026-12-20), so they are within band only as read under load. The runs at
+limit 16 also show a real-time factor of 1.0 does not mean the navigator kept up (OPEN-ITEMS); the
+load limit is gone since 2026-12-20 and the lag guard decides. `duck-ch1` and `duck-ch5` are to be
+read again, with the lag guard, with step 6's evaluation; the duck's pollen environment is
+verified (CAT-5, `robots/duck/verified-pollen.json`, on `e122b612`).
 
 **CAT-5.** No value moved, so the merged profile's checksum is the same and `duck`'s `pollen` block
 (draft) stays draft; nothing was verified. `make test-core-path ROBOT=duck ENV=pollen VERIFY=1` was

@@ -108,7 +108,7 @@ operator's file, all six failed "which robot?".
   (`scripts/convert_profiles_v4.py --store <state>/profiles`, the dry run first, then `--apply`,
   which keeps `<state>/profiles.before-v4`). Until it is converted, main is not deployed to the
   Mac mini. This machine's store was empty, so nothing to convert here.
-- Open (the guard is built, the cause is not found): the simulated duck fails under the machine's
+- Open (the guard decides, the cause is not found): the simulated duck fails under the machine's
   load while the simulator keeps real time (2026-12-19, RFC-0044-PLAN step 5's as-built note): on
   main's own code, `duck-ch1` passed 4 of 10 at a load peak of 15.1 against 10 of 10 at 3.9, each
   failure `stopped_by_guardrail` at a real-time factor of 1.0. **The reading (2026-12-20, from the
@@ -140,7 +140,13 @@ operator's file, all six failed "which robot?".
   silent since the last row; a challenge run's `result.json` has `lag {state_age_max_s, at_t, ticks,
   limit_s}`, and over the profile's `anomalies.state_stale_s` (the duck's 3 s) the run has `pass`
   null and `no_verdict: lag: ...`, read by the evaluation like `rtf_low` (`libs/runner/CONTRACT.md`).
-  The evaluation's load limit of 8 stays until the operator drops it. Not covered: a goal given to the
+  **The load limit is gone (the operator, 2026-12-20, drop-load-limit):** an evaluation starts at any
+  load, waits for none and sets no seed aside for it; the load stays in every run's record and the
+  summary lists a failed run's `lag` beside its load, so a failure with a high lag under the 3 s
+  limit is the signal to tighten it. `--load-max` and `--load-wait-s` are refused, `night_ab.sh`'s
+  per-run load wait is removed (its loads stay in `loads.tsv`), and the nightly's own load guard
+  (`scripts/nightly/nightly-sim.sh`, the hardening pass) is not the evaluation and stays. Not
+  covered: a goal given to the
   referee (Mission Control's runs, the goal items) has no lag verdict; a lag under 3 s is recorded and
   not judged; the A/B control's own failures were not replayed through the guard (their rows predate
   `state_age_s`), and no run of real load has met it yet.

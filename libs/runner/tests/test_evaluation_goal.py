@@ -192,24 +192,22 @@ except KeyboardInterrupt:
     pass
 check("an interrupted item still takes the robot down", svc.log[-1] == ("down", "nxt-shooterbot"), svc.log)
 
-# ---- the load guard, per repeat -----------------------------------------------------------------------------------------------------------------
+# ---- the load, per repeat: recorded, never a limit (the operator's decision, 2026-12-20) ---------------------------------------------------------
 from outpost_runner.evaluation_load import LoadGuard    # noqa: E402
 
 gref = Referee(["reached", "reached", "reached"], [[1.0, 2.0, 0.0]] * 3)
-gclock, said = Clock(), []
-guard = LoadGuard(lambda: 15.0 if gref.n >= 2 else 1.0, limit=8.0, wait_s=20.0, interval=0.001, poll_s=5.0, sleep=gclock.sleep, clock=gclock, say=lambda *a, **k: said.append(a))
+guard = LoadGuard(lambda: 15.0 if gref.n >= 2 else 1.0, interval=0.001)
 clock = Clock()
 svc = Service()
 host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {})
 rec = evaluation_goal.play_goal_item(item, "p1", host, tmp / "data", tmp / "item", item.seeds, svc=svc, call=gref, reached_m=0.35, prior_map=lambda: PRIOR, load=lambda: 1.0, guard=guard,
                                clock=clock, sleep=clock.sleep)
 r1, r2, r3 = rec["runs"]
-check("a repeat run in a quiet machine keeps its verdict and records its load peak", r1["verdict"] == "pass" and r1["load_peak"] == 1.0 and "verdict_under_load" not in r1, r1)
-check("a repeat whose peak reached the limit is no_verdict `load`, its verdict kept as verdict_under_load", r2["verdict"] == "no_verdict" and r2["no_verdict"] == "load"
-      and r2["verdict_under_load"] == "pass" and r2["load_peak"] == 15.0, r2)
-check("a repeat that finds the load still over the limit after the wait is not run: no_verdict `load`, no goal.start for it, the wait logged",
-      r3["verdict"] == "no_verdict" and r3["no_verdict"] == "load" and r3["run"] is None and [m for _, m, _ in gref.calls].count("goal.start") == 2 and gclock.t >= 20.0 and any("waiting" in a[0] for a in said), (r3, said))
-check("the item's counts keep the set-aside repeats as no_verdict, and its load_peak is the highest", rec["counts"]["no_verdict"] == 2 and rec["counts"]["pass"] == 1 and rec["load_peak"] == 15.0, rec["counts"])
+check("a repeat in a quiet machine keeps its verdict and records its load peak", r1["verdict"] == "pass" and r1["load_peak"] == 1.0, r1)
+check("a repeat at a load of 15 keeps its verdict too, with the peak recorded: nothing is set aside, every repeat's goal started",
+      [r["verdict"] for r in (r2, r3)] == ["pass", "pass"] and r2["load_peak"] == 15.0 and r3["load_peak"] == 15.0 and "verdict_under_load" not in r2
+      and [m for _, m, _ in gref.calls].count("goal.start") == 3, (r2, r3))
+check("the item's counts keep every repeat, and its load_peak is the highest", rec["counts"]["no_verdict"] == 0 and rec["counts"]["pass"] == 3 and rec["load_peak"] == 15.0, rec["counts"])
 
 # ---- the prior map is a file made from the scene for the robot ---------------------------------------------------------------------------------
 from outpost_runner import robots    # noqa: E402

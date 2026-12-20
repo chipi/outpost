@@ -326,7 +326,6 @@ values, a model retune). Make the arm's sync targets first (`make sync-libs sync
 | --- | --- |
 | `outpost-host lock -- outpost-runner evaluation run profile-check --arm PATH` | plays every item on a private host service started from `PATH`; writes `<data>/evaluations/<evaluation id>/evaluation.json` |
 | `... evaluation run NAME --arm PATH --only nxt-ch1 --seeds 2` | only these items, the first two seeds of each |
-| `... evaluation run NAME --arm PATH --load-max 6` | refuses to start when the 1-minute load is at or over 6 (default 8, or `$LOAD_MAX`) |
 | `outpost-runner evaluation compare A B` | A and B are evaluation ids (under `<data>/evaluations/`), folders or files; a Markdown table per robot, the seeds that differ, the thin seeds; exit 0 within every band, 1 outside one, 2 refused |
 | `make test-evaluation ROBOT=nxt-shooterbot` | a smoke evaluation of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator |
 | `make test-evaluation-goals` | one repeat of the NXT's and one of the EV3's door-gap goal item (a goal given to the robot's referee, tagged, judged by the simulator's truth), each compared with itself; MuJoCo only |
@@ -335,11 +334,12 @@ values, a model retune). Make the arm's sync targets first (`make sync-libs sync
 when neither): the evaluation's record is `<data>/evaluations/<evaluation id>/`, beside the runs it
 names, and there is no flag or installation key for another place. Every run is an Observatory run
 whose goal is named `evaluation:<evaluation id>/<item>/<seed>`. An evaluation records; it does not
-judge. It is refused above the load limit, without the simulator lock, and for an arm that is not a
+judge. It is refused without the simulator lock, and for an arm that is not a
 checkout of the dataset's robots. A challenge run whose navigator decided on a state older than
 the profile's `anomalies.state_stale_s` has `no_verdict` `lag` (the lag guard,
-`libs/runner/CONTRACT.md`), as a run under the real-time factor has `rtf_low`; the load limit is
-unchanged. Whatever the comparison shows is opened run by run in the
+`libs/runner/CONTRACT.md`), as a run under the real-time factor has `rtf_low`. There is no load limit
+(the operator, 2026-12-20): the load is recorded with every run, and the summary lists a failed run
+with its lag beside its load. Whatever the comparison shows is opened run by run in the
 Observatory; the shapes are in `libs/runner/CONTRACT.md`.
 
 ## 5. Training

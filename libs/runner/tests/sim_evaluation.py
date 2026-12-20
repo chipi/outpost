@@ -1,13 +1,13 @@
 """`make test-evaluation`: an evaluation on a simulator, end to end (RFC-0045 Amendment 1 and 2): one seed of one robot's challenge 1 (`--kind challenge`), or one repeat of its door-gap goal item
 (`--kind goal`, the LEGO robots), through `outpost-runner evaluation run` on a private host service started from this checkout, then `evaluation compare` of the evaluation with itself.
 
-    cd libs/runner && outpost-host lock -- uv run --frozen python tests/sim_evaluation.py [--robot nxt-shooterbot|ev3-base|duck] [--kind challenge|goal] [--load-max L]
+    cd libs/runner && outpost-host lock -- uv run --frozen python tests/sim_evaluation.py [--robot nxt-shooterbot|ev3-base|duck] [--kind challenge|goal]
 
 It checks what an evaluation promises: the private service is not 127.0.0.1:8050 and is gone at the end, its robots taken down first and nothing of its folder left running; the run is an Observatory
 run whose record carries `goal_run.name evaluation:<evaluation id>/<item>/<seed>`; evaluation.json holds the run with its tag and verdict (an evaluation or a fail: an evaluation records, it does not judge), the arm's
 commit and tree state, the profile's checksum and the load; and the comparison of the evaluation with itself is within its band. The default robot is the NXT on MuJoCo; the duck needs Pollen's
-checkouts and runs its simulator (`ROBOT=duck`). The operator's own services are not read or touched: it needs none. A load over the limit refuses the evaluation (exit 75), which fails this test:
-raise `--load-max` only for a smoke run, and say so."""
+checkouts and runs its simulator (`ROBOT=duck`). The operator's own services are not read or touched: it needs none. There is no load limit (the operator's decision, 2026-12-20): the load is
+recorded, and the lag guard decides whether a run has a verdict."""
 
 import argparse
 import atexit
@@ -42,7 +42,6 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--robot", default="nxt-shooterbot", choices=sorted(ITEMS["challenge"]))
     ap.add_argument("--kind", default="challenge", choices=sorted(ITEMS))
-    ap.add_argument("--load-max", type=float, default=8.0)
     args = ap.parse_args()
     if os.environ.get(lock.HELD) != lock.path():
         print("sim_evaluation: run it under the simulator lock: outpost-host lock -- ...", file=sys.stderr)
@@ -58,11 +57,10 @@ def main() -> int:
     data.mkdir()
     env = {k: v for k, v in os.environ.items() if k not in ("OUTPOST_INSTALLATION", "OUTPOST_HOST_TOKEN")}      # the evaluation makes its own installation; nothing of the operator's
     env["OBSERVATORY_DATA"] = str(data)
-    r = runner("evaluation", "run", "profile-check", "--arm", str(REPO), "--data", str(data), "--only", item, "--seeds", "1", "--label", "sim-evaluation",
-               "--load-max", str(args.load_max), env=env)
+    r = runner("evaluation", "run", "profile-check", "--arm", str(REPO), "--data", str(data), "--only", item, "--seeds", "1", "--label", "sim-evaluation", env=env)
     print(r.stdout, end="")
     print(r.stderr, end="", file=sys.stderr)
-    check("evaluation run ended 0 (a refusal for load is 75)", r.returncode == 0, (r.returncode, r.stderr[-400:]))
+    check("evaluation run ended 0", r.returncode == 0, (r.returncode, r.stderr[-400:]))
     if r.returncode != 0:
         return 1
     doc = json.loads(next(out.glob("*/evaluation.json")).read_text())

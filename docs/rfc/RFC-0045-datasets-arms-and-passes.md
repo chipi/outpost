@@ -446,8 +446,8 @@ moved from the Mission Control tests to `runfile.scratch`); `evaluation run`; `e
 `make test-evaluation`. The shapes are in `libs/runner/CONTRACT.md` and the commands in
 `docs/guides/command-line.md`. Differences from the plan above:
 
-- `evaluation run` must run under `outpost-host lock`, and refuses above a 1-minute load of 8
-  (`$LOAD_MAX`, `--load-max`).
+- `evaluation run` must run under `outpost-host lock`. (It refused above a 1-minute load of 8
+  until 2026-12-20; the operator dropped the limit, see the passes' paragraph below.)
 - The first live pass found that `challenge --tag` was not handed to each run (a test of `one()`
   alone did not see it); `main()` is now tested too.
 - Not run: the duck's items on Pollen's simulator (the operator's duck was up; nothing of Pollen
@@ -455,6 +455,12 @@ moved from the Mission Control tests to `runfile.scratch`); `evaluation run`; `e
   `make test-evaluation ROBOT=duck` are tested only on fixtures. The EV3 was not run either.
 - What remained of phase D's minimum: the LEGO door-gap goal items (Amendment 2), and the two
   reference passes on a quiet machine (done 2026-12-18, below).
+
+**Superseded 2026-12-20 (the operator): the load limit is gone.** `evaluation run` starts at any
+load, waits for none and sets no seed aside for it; the load is still recorded (start, each item,
+each run's peak) and the lag guard (`no_verdict` `lag`, `libs/runner/CONTRACT.md`) decides whether a
+run has a verdict. `--load-max` and `--load-wait-s` are refused. What follows is how it was built
+before.
 
 **Reference passes, as built (2026-12-18, `6309ac75`):** decision 4's load rule was first a check
 at the start of a pass. The 2026-12-17 attempt showed that was not enough: its pass B passed that
