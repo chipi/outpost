@@ -5,6 +5,7 @@
   "name": "Apple iPhone 15 Pro",
   "maker": "Apple",
   "status": "draft",
+  "driver": "iphone",
   "provides": [
     {
       "kind": "depth_image",

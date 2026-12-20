@@ -210,6 +210,9 @@ is refused with exit code 2):
 | `/<name>/depth` (a `depth_image` stream) | `foxglove.RawImage` | encoding `16UC1`, millimetres, 0 is no reading (decision 8: raw first). `timestamp` is the **device's clock**; the log time is the host's. `frame_id` is `<name>_<stream>` |
 | `/<name>/color` (an `image` stream) | `foxglove.CompressedImage` | `format` `jpeg`, encoded on the host by the reader from the driver's `rgb8` frame (below). `timestamp` and `frame_id` as for depth |
 | `/<name>/calibration` | `foxglove.CameraCalibration` | **one message for each image stream** (a `depth_image` or `image` stream) among those running, on the one channel, its `frame_id` the stream's (`<name>_<stream>`, as the image's): the pinhole `K` and `P`, `distortion_model` and `D` as the device reports them (below), and `R`. Published about every 0.5 s while any stream runs (a late subscriber gets them soon) |
+| `/<name>/depth_confidence` (a `depth_confidence` stream) | `foxglove.RawImage` | encoding `mono8`: the device's per-pixel confidence for the depth image beside it (the phone's: 0 low, 1 medium, 2 high), the same size and the same device time. `frame_id` is `<name>_depth_confidence`. No calibration message: the lens is the depth's |
+| `/<name>/imu` (an `imu` stream) | protobuf, `outpost.Imu` (`Imu.proto`, built from the table in `imuproto.py`; its descriptor is the channel's schema) | ROS's Imu with the magnetic field beside it, "The phone's channels" below |
+| `/<name>/pose` (an `odometry` stream) | `foxglove.PoseInFrame` | the device's camera in its own world frame, `frame_id` `<name>_world`; the tracking state is in the channel's metadata, "The phone's channels" below |
 | `/<name>/stats` | protobuf, `outpost.SensorStats` (`SensorStats.proto`, built from the table in `statsproto.py`; its descriptor is the channel's schema) | below |
 | `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | `foxglove.ImageAnnotations` | the boxes in the colour image's pixels, an outline and a label each; the model's sha256 is in the channel's metadata. "Detections" below |
 
@@ -238,7 +241,8 @@ with Pillow 13.0.0 (a dependency of `libs/sensor` only, approved by the operator
 recorded in `docs/wip/WORKSHOP-WAITING-ON-YOU.md` under "Decided by you") as JPEG at **Pillow's
 default quality (75)**. That is the reader's current choice, not a decision of the
 ADR, and it can change without one. A driver still hands the reader an `rgb8` array (the
-`StreamMode`'s encoding stays `rgb8`); the OAK's on-device encoder is not used. The stats message
+`StreamMode`'s encoding stays `rgb8`), except the `iphone` driver, which hands over the
+phone's own JPEG (below); the OAK's on-device encoder is not used. The stats message
 carries no byte rates, so none follow.
 
 `outpost.SensorStats` is a **protobuf** message (ADR-0042 decision 4), its schema `SensorStats.proto`
@@ -486,8 +490,10 @@ frame's shape), that the D435f lists `rgb8` for colour, and that the OAK's depth
 in a mode other than the default. Every one is a `CHECK` in the driver.
 
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
-3.13.0) and `realsense` (pyrealsense2 2.59.2). **The last two have not been run against a camera**;
-they are not covered by the kit in CI.
+3.13.0), `realsense` (pyrealsense2 2.59.2) and `iphone` (the phone wire, below; its kit run is
+against the phone simulator in `tests/test_iphone_driver.py`). **`oak` and `realsense` have not been
+run against a camera, and `iphone` has not been run against a phone**; they are not covered by the
+kit in CI.
 
 ## Capabilities and settings
 
@@ -842,13 +848,93 @@ files.
 expected sec-websocket-protocol header"). The viewer offers both, the SDK's first. Whether a given
 Lichtblick or Foxglove version offers `foxglove.sdk.v1` was not checked against any of them.
 
-## The phone wire (RFC-0046 amendment of 2026-12-20)
+## The phone wire and the `iphone` driver (RFC-0046 amendment of 2026-12-20)
 
-The wire a phone sends its sensors over, version 1, is written in `apps/phone/WIRE.md` (phone-neutral:
-iOS now, Android later). `outpost_sensor/phonewire.py` packs and unpacks a message and validates a
-header per type, raising `ValueError` naming the field. `tests/phone_sim.py` is a phone simulator: a
-WebSocket server speaking the wire with synthetic data, and `tests/test_phone_sim.py` reads it through
-the codec over a real socket. The WebSocket library is `websockets` 17.4 (BSD-3-Clause), pinned, added
-to this library only, approved by the operator on 2026-12-20; the reader's own faces still use the
-Foxglove SDK's server. **Built:** the document, the codec, the simulator and its test. **Not built:**
-the `iphone` driver and the app.
+The wire a phone sends its sensors over, version 1, is written in `apps/phone/WIRE.md`
+(phone-neutral: iOS now, Android later). `outpost_sensor/phonewire.py` packs and unpacks a message
+and validates a header per type, raising `ValueError` naming the field. `tests/phone_sim.py` is a
+phone simulator: a WebSocket server speaking the wire with synthetic data, and
+`tests/test_phone_sim.py` reads it through the codec over a real socket. The WebSocket library is
+`websockets` 17.4 (BSD-3-Clause), pinned, added to this library only, approved by the operator on
+2026-12-20; the reader's own faces still use the Foxglove SDK's server. **Built:** the document, the
+codec, the simulator and its test (IP-1), and the `iphone` driver with the three channels (IP-2a,
+below). **Not built:** the viewer's panels for the new channels (IP-2b) and the app (IP-3).
+
+### The driver
+
+`outpost-sensor serve|check --device iphone --serial HOST:PORT` reads a phone (or
+`tests/phone_sim.py`) at an address: a WebSocket on the local network, plain `ws://`, opened with
+`websockets`' sync client. **`list` shows no phone, and says so** (`iphone: lists no device: ...` on
+stderr, exit 1): the driver does not look for phones on the network, which RFC-0046's amendment
+leaves out (it would need a new dependency). A device's `serial` is its address. It is
+`Driver.device_at(serial)` that makes the device from it, additive to driver api 1: a driver whose
+`detect` cannot find a device can build the one a `--serial` names, and `registry.find` asks it when
+`detect` has none with that serial.
+
+- **The hello is the device's word.** Wire other than 1 is refused naming it (`wire: expected 1, got
+  2`). Maker (`Apple` for `ios`), model, OS (the `firmware`, there being no other), the streams
+  offered and their sizes and rates come from it; `identity.serial` is the address, the app having
+  no serial. A stream the hello does not list is not offered. Every capability is `device` origin:
+  `identity.*`, `firmware.version`, `depth.confidence`, `imu.rate_hz`, `odometry.source` (`visual`)
+  and `odometry.rate_hz`; nothing else is declared (no `link.kind`, the vocabulary has no wireless
+  value; no `time.domain`, the hello does not say). No settings, no dump.
+- **Streams.** `color`, `depth`, `depth_confidence`, `imu` and `pose`, of kinds `image`,
+  `depth_image`, `depth_confidence`, `imu` and `odometry`. `start(names)` sends `{"start": [...]}`
+  for the new ones and `{"stop": [...]}` for those no longer named, and waits up to 5 s for the
+  first colour and depth message, which carry the intrinsics; `read` hands out what the phone sent,
+  with `device_ns` the header's `t_ns` and `sequence` its `seq`. A message of a stream not started
+  is dropped, and so is what arrives before the first `seq` 0 of a stream started again (it is the
+  run before's, the wire counts from 0 at a start).
+- **Colour is the phone's JPEG, passed through.** `Frame.data` is the JPEG's bytes as a 1-D `uint8`
+  array, `encoding` `jpeg` (a `StreamMode` encoding for `image` streams only); `/<name>/color`
+  carries them as they came, with no re-encode (the quality above is for `rgb8` frames). Depth is
+  `<u2` and confidence `u1`, each height x width.
+- **Calibration.** `calibration()` is the wire version and the hello's streams (fixed at the hello);
+  the lens is each image message's `fx fy cx cy`, kept as the stream's `intrinsics()`
+  (`Device.intrinsics_on_start`: the reader asks again after each start, and `start` has seen them
+  by then) and published on `/<name>/calibration` with no distortion model (the wire carries none).
+- **A lost connection is a fault, not a crash.** `read` raises `DeviceError: the phone closed the
+  connection: ...`; the reader's pump stops the streams and keeps the reason in `streams.list`'s
+  `fault` and the stats' `fault`. The driver does not reconnect: a `start` on a closed connection
+  says so, and the reader is started again (current choice). A phone's `{"error": ...}` text
+  message, or a message that breaks the wire, is a `DeviceError` the same way.
+
+### The phone's channels
+
+`foxglove.RawImage` `mono8` for `/<name>/depth_confidence` and the two below are ADR-0042 decision 8
+as amended on 2026-12-20 (the operator accepted them). The recorder writes all of them with the
+other streams (a recording is decimated per stream, and `decimate_hz` 0 keeps every sample).
+
+- **`/<name>/imu` is `outpost.Imu`** (`Imu.proto`, generated from `imuproto.py`'s table with
+  `statsproto`'s functions, a test holding the two equal; a protobuf package is still not a
+  dependency): `header` (`stamp` the device's clock as sec and nsec, `frame_id` `<name>_imu`),
+  `orientation` (x y z w), `orientation_covariance`, `angular_velocity` (rad/s),
+  `angular_velocity_covariance`, `linear_acceleration` (m/s^2) and `linear_acceleration_covariance`
+  (each covariance 9 packed doubles), and `magnetic_field_ut` (microtesla, ROS keeps tesla in
+  another message; the unit is in the name). **Absent values.** An orientation the device does not
+  give is the zero quaternion with `orientation_covariance[0]` -1, ROS's convention. The phone gives
+  no covariances, so they are all zeros ("unknown" in ROS), the orientation's too when it is given.
+  A magnetic field the device does not give is off the wire (a message field has presence). Frame:
+  the device's own (WIRE.md); the reader does not rotate it into REP-103.
+- **`/<name>/pose` is `foxglove.PoseInFrame`** in `<name>_world`, the device's own world frame; the
+  position is the transform's translation and the orientation its rotation as a quaternion
+  (`stream.rotation_quaternion`). **PoseInFrame has no field for the tracking state, and a channel's
+  metadata is fixed when the channel opens,** so the state cannot ride on each message. Current
+  choice (the amendment says "in the channel's metadata", and that cannot hold a state that
+  changes): the metadata says what the channel holds (`tracking.published` `normal`,
+  `tracking.states`, `frame_id`), and **only a pose whose state is `normal` is published or
+  recorded**. A `limited` or `not_available` pose is received, counted in the stream's stats, and
+  withheld; the reason is `streams.list`'s `refused` for `pose` (`tracking is limited
+  (excessive_motion): poses are published only while it is normal`) until a normal one arrives. Open
+  for the operator: a state per message needs a field in a message of ours.
+- **Not in the run format yet.** `libs/runfile`'s `sensors.STREAMS` does not name `imu`, `pose` or
+  `depth_confidence`: a reader's recording holds them, a run the runner merges does not know them
+  (the `outpost.Imu` schema is not mirrored in `runfile`, as `SensorStats` is, because nothing there
+  reads it yet).
+- **The kind table** (`kinds.json`): `imu` and `odometry` have their message and their conformance
+  checks built, no viewer panel, so they are not `live`; the `depth_image` row names the confidence
+  channel.
+- **Not verified.** Everything here is against the simulator: the app does not exist, and no phone
+  has been read. The wire's frames and units on iOS are WIRE.md's "not verified on a device",
+  ARKit's real rates and sizes, the app's Wi-Fi throughput, and whether a real phone's JPEG, depth
+  and confidence sizes agree with its hello.

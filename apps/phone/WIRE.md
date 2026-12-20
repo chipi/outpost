@@ -1,8 +1,10 @@
 # The phone wire, version 1
 
-RFC-0046, amendment of 2026-12-20 (I2). **Status: written, not built.** The codec is
-`libs/sensor/src/outpost_sensor/phonewire.py`; no app and no driver exists yet. The wire is
-phone-neutral: an iPhone app now (`apps/iphone/` when built), maybe an Android app later.
+RFC-0046, amendment of 2026-12-20 (I2). **Status: written; the codec, a simulator and the
+reader's `iphone` driver are built, no app exists yet.** The codec is
+`libs/sensor/src/outpost_sensor/phonewire.py`, the driver
+`outpost_sensor/drivers/iphone.py`. The wire is phone-neutral: an iPhone app now (`apps/iphone/` when
+built), maybe an Android app later.
 
 ## Transport
 

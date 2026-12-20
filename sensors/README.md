@@ -76,7 +76,7 @@ Every page below is a **draft**: none has been checked on hardware through `outp
 | --- | --- | --- | --- |
 | `oak` | Luxonis OAK-D Lite (OAK-D-LITE-AF) | depth_image, image, detections | Luxonis |
 | `d435` | RealSense D435f | depth_image, image | RealSense (realsenseai.com) |
-| `iphone15pro` | Apple iPhone 15 Pro: LiDAR depth, cameras, IMU (no driver yet); the research's `iphone` | depth_image, image, imu | Apple |
+| `iphone15pro` | Apple iPhone 15 Pro: LiDAR depth, cameras, IMU (driver `iphone`, read at an address, not run on a phone); the research's `iphone` | depth_image, image, imu | Apple |
 | `nxt-us` | LEGO MINDSTORMS NXT Ultrasonic Sensor | range | LEGO's archived product page (9846) |
 | `nxt-light` | LEGO MINDSTORMS NXT Light Sensor | colour | LEGO's archived product page (9844) |
 | `nxt-touch` | LEGO MINDSTORMS NXT Touch Sensor | touch | LEGO's archived product page (9843) |

@@ -387,4 +387,6 @@ sensor, section I3). Decision 8 gains three channels; its own text is unchanged:
 3. `/<name>/depth_confidence`: a depth image's per-pixel confidence as `foxglove.RawImage`,
    `mono8`.
 
-Not built: no reader publishes them yet (RFC-0046, step IP-2).
+Built 2026-12-20 (RFC-0046, step IP-2a): the reader publishes and records them for the `iphone`
+driver, against the phone simulator. Not built: the viewer's panels for them (IP-2b), and the run
+format does not name them yet (`runfile.sensors.STREAMS`).
