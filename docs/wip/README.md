@@ -16,6 +16,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   learning arc, LEGO v1; MVP 1's leftovers where they fit), 2026-12-19.
 - [The macro plan](MACRO-PLAN.md) — start here for the current work: every phase from the design
   settlement to RFC-0044's reference runs, their gates and a tracker; 2026-12-11.
+- [Renaming to outpost](RENAME-OUTPOST.md) — the plan for the repository, the site, the running
+  names and the machines' folders; nothing done, 2026-12-20.
 - [Handover](HANDOVER.md) — start here: the living status of the MVP 1 wrap-up.
 - [The acceptance pass after RFC-0038 step 10](ACCEPTANCE-PASS.md) — the NXT and the duck driven
   through both apps, 2026-12-09; the gaps N1 to N13 and D1 to D7, each marked when fixed.
