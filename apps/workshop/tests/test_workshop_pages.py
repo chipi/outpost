@@ -145,6 +145,7 @@ def main():
                 prefix_checks(browser, base)
                 promote_checks(browser, base, scratch, private)
                 lidar_checks(browser, scratch)
+                iphone_checks(browser, scratch)
             finally:
                 browser.close()
     finally:
@@ -533,6 +534,210 @@ def lidar_checks(browser, scratch):
               after["status"] == "verified" and after["verified"]["check"] == f"check-{date}.json" and (sensors / "lidar" / f"check-{date}.json").read_bytes() == report.read_bytes()
               and after["facts"] == before["facts"] and {k: v for k, v in after.items() if k not in ("status", "verified")} == {k: v for k, v in before.items() if k != "status"}, sorted(p.name for p in (sensors / "lidar").iterdir()))
         check("C1 Promote: no console error or failed request", not problems, problems)
+        ctx.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def iphone_checks(browser, scratch):
+    """The iPhone 15 Pro at the same level as the cameras and the C1: the phone simulator (libs/sensor/tests/phone_sim.py, as a program) behind a real `outpost-sensor serve --device iphone
+    --serial HOST:PORT` and a Workshop over a copy of the repository's `iphone15pro` page. Discover offers the phone by that reader (a phone has no USB to look at) and says how it was
+    found, the unit is accepted with its address as serial and no calibration file, its page draws colour, depth, the IMU and the pose with the pose's rule, says it has no settings and no
+    presets and holds a depth frame, records all five channels, notes the OS version as the stale check's firmware; Promote compares the page with the report `outpost-sensor check
+    --report` wrote against a second simulator and makes it verified, in a temporary catalog. A second phone whose tracking is never normal shows the pose panel's message."""
+    from mcap.reader import make_reader
+
+    folder = scratch / "iphone"
+    sensors, recordings = folder / "sensors", folder / "recordings"
+    (sensors / "iphone15pro").mkdir(parents=True)
+    recordings.mkdir()
+    (folder / "private" / "sensors").mkdir(parents=True)
+    shutil.copy(REPO / "sensors" / "iphone15pro" / "sensor.json", sensors / "iphone15pro" / "sensor.json")
+    units_path = folder / "units.json"
+    units_path.write_text("{}")
+    sensor = str(SENSOR / ".venv" / "bin" / "outpost-sensor")
+    procs = []
+    try:
+        sim, s = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_phone_sim.py")], ["phone: "])
+        procs.append(sim)
+        address = s["phone: "]
+        reader, seen = start([sensor, "serve", "--device", "iphone", "--serial", address, "--name", "phone", "--ws-port", "0", "--control-port", "0", "--recordings-port", "0",
+                              "--recordings", str(recordings), "--state", str(folder / "reader-state")], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(reader)
+        ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
+                           "--state", str(folder / "state"), "--installation", installation("phone", folder / "installation.json", seen, recordings)], ["workshop: "])
+        procs.append(ws)
+        base = wport["workshop: "].rstrip("/")
+
+        # ---- Discover: the phone the reader names, a new unit of the iphone15pro page, its address as its serial
+        ctx, page, problems = open_page(browser, base + "/discover")
+        page.wait_for_selector("[data-offer]")
+        offer = get_json(base, "/discover")["offers"][0]
+        ident = offer["device"]["identity"]
+        check("iPhone Discover: the phone behind a real reader is offered as a new unit of the iphone15pro page, its address as serial and its OS version as firmware",
+              offer["offer"] == "new_unit" and offer["sensor"]["id"] == "iphone15pro" and ident["model"].startswith("iPhone16,1") and ident["serial"] == address and ident["firmware"] == "18.2"
+              and ident["maker"] == "Apple", offer)
+        check("iPhone Discover: the offer says the address was named, not found, and the page draws it", "named by the address" in offer["found_by"] and "named by the address" in page.inner_text("#found-by"),
+              page.inner_text("#found-by"))
+        check("iPhone Discover: the app and wire version are in the draft's notes, the draft has no factory calibration and the page shows no hash",
+              "phone wire 1" in offer["draft"]["notes"] and "factory_calibration" not in offer["draft"] and "not read" in page.inner_text("[data-offer=new_unit] dl"), offer["draft"]["notes"])
+        page.fill("#new-label", "PHONE-1")
+        page.fill("#new-where", "the test desk")
+        page.click("#accept")
+        page.wait_for_selector("#accepted")
+        saved = json.loads(units_path.read_text())["PHONE-1"]
+        check("iPhone Discover: accepting writes the unit with its address and OS version, no calibration, and no calibration file beside the units file",
+              saved["serial"] == address and saved["firmware"] == "18.2" and "factory_calibration" not in saved and sorted(p.name for p in folder.glob("*.json")) == ["installation.json", "units.json"],
+              sorted(p.name for p in folder.glob("*.json")))
+        check("iPhone Discover: no console error or failed request", not problems, problems)
+        ctx.close()
+        ctx, page, problems = open_page(browser, base + "/discover")
+        page.wait_for_selector("[data-offer]")
+        check("iPhone Discover: with the unit in the inventory the phone is a known unit, nothing to add", get_json(base, "/discover")["offers"][0]["offer"] == "known_unit"
+              and "nothing to add" in page.inner_text("[data-offer]"), page.inner_text("[data-offer]"))
+        ctx.close()
+        ctx, page, problems = open_page(browser, base + "/")
+        page.wait_for_selector("table.list tbody tr:has-text('PHONE-1')")
+        row = page.inner_text("table.list tbody tr:has-text('PHONE-1')")
+        check("iPhone Inventory: the unit is listed with its model page, its maker and the kinds the page provides, a draft", all(w in row for w in ("Apple iPhone 15 Pro", "Apple", "depth_image", "imu", "draft")), row)
+        ctx.close()
+
+        # ---- the unit's page
+        ctx, page, problems = open_page(browser, base + "/units/PHONE-1")
+        page.wait_for_selector("#controls [data-stream=pose]", timeout=20000)
+        page.wait_for_selector("#no-settings")
+        names = page.evaluate("[...document.querySelectorAll('#controls [data-stream]')].map(e => e.dataset.stream)")
+        check("iPhone unit page: the five streams are switches and the settings say there are none, not an empty box", names == ["color", "depth", "depth_confidence", "imu", "pose"]
+              and page.locator("[data-setting]").count() == 0 and "declares no settings" in page.inner_text("#no-settings"), names)
+        check("iPhone unit page: no preset can be saved and the Presets section says there are none to have", page.locator("#save-preset").count() == 0 and page.locator("#preset-note").count() == 0
+              and "no settings, so it has no presets" in page.inner_text("#no-presets"), page.inner_text("#presets"))
+        check("iPhone unit page: the maker's dump says none and the capabilities carry the phone's own, with the device as their origin",
+              "gives no maker's dump" in page.inner_text("#maker-dump") and page.locator("[data-cap='imu.rate_hz'] [data-origin=device]").count() == 1
+              and page.locator("[data-cap='depth.confidence']").count() == 1, page.inner_text("#capabilities"))
+        check("iPhone unit page: it has a depth stream, so Learning keeps Hold and the numbers (and says nothing of 'no depth stream')",
+              page.locator("#hold").count() == 1 and page.locator("#numbers").count() == 1 and page.locator("#no-learning").count() == 0)
+        check("iPhone unit page: it matches its record, and the stale table compares the OS version as firmware and says the device has no calibration",
+              "matches its record" in page.inner_text("#unit-chips"), page.inner_text("#unit-chips"))
+        page.click("#stale-checks summary")
+        stale = page.inner_text("#stale-checks")
+        check("iPhone unit page: the checks are firmware same (18.2) and calibration none, in words", "18.2" in stale and "same" in stale and "none: this device has no calibration" in stale, stale)
+        for n in ("color", "depth", "depth_confidence", "imu", "pose"):
+            page.click(f"#stream-{n}")
+            page.wait_for_function(f"document.getElementById('stream-{n}').checked", timeout=20000)
+        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads >= 3 && window.viewer.counters.colorUploads >= 3 && window.viewer.counters.imuDraws >= 3 && window.viewer.counters.poseDraws >= 3",
+                               timeout=40000)
+        c = page.evaluate("window.viewer.counters")
+        check("iPhone unit page: the viewer draws colour, depth, the IMU and the pose that the reader publishes", c["depthUploads"] >= 3 and c["colorUploads"] >= 3 and c["imuDraws"] >= 3 and c["poseDraws"] >= 3
+              and c["decodeErrors"] == 0, c)
+        panels = page.evaluate("[...document.querySelectorAll('.vw-panel')].map(e => e.dataset.topic)")
+        check("iPhone unit page: a panel for each of colour, depth, IMU and pose", all(f"/phone/{n}" in panels for n in ("color", "depth", "imu", "pose")), panels)
+        tracking = page.inner_text('.vw-panel[data-topic="/phone/pose"] [data-k=tracking]')
+        check("iPhone unit page: the pose panel says only normal poses are published and that any other is counted and withheld, from the channel's own metadata",
+              "only normal poses are published" in tracking and "counted and withheld" in tracking and "pose: tracking normal" in page.inner_text('.vw-panel[data-topic="/phone/pose"]'), tracking)
+        notes = page.inner_text(".vw-notes")
+        check("iPhone unit page: the depth confidence is listed as a channel not drawn, there being no panel for it (IP-2b)", "/phone/depth_confidence" in notes and "not drawn" in notes, notes)
+        check("iPhone unit page: the IMU panel reads out the turn rate and the acceleration with their units", "rad/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]')
+              and "m/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]'), page.inner_text('.vw-panel[data-topic="/phone/imu"]')[:300])
+        page.click("#hold")
+        page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=15000)
+        page.wait_for_function("document.querySelector('#numbers [data-key=fill] [data-k=held]').textContent.includes('%')", timeout=15000)
+        check("iPhone Learning: Hold keeps a depth frame of the phone and the table has a held fill beside the live one",
+              page.locator(".vw-held-stage canvas").count() == 1 and "%" in page.inner_text("#numbers [data-key=fill] [data-k=live]"), page.inner_text("#numbers"))
+        page.click("#hold")
+        page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
+        check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
+
+        # ---- record a few seconds, read the file: five channels
+        page.select_option("#rec-rate", "5")
+        page.fill("#note", "the phone page test")
+        page.click("#rec-start")
+        page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
+        page.click("#rec-stop")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+        page.wait_for_selector("#recordings [data-recording]", timeout=15000)
+        files = sorted(recordings.glob("*.mcap"))
+        with open(files[0], "rb") as fh:
+            r = make_reader(fh)
+            summary = r.get_summary()
+            counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
+            schemas = {c.topic: summary.schemas[c.schema_id].name for c in summary.channels.values()}
+            meta = {m.name: m.metadata for m in r.iter_metadata()}
+        head = meta["outpost.recording"]
+        want = {"/phone/color": "foxglove.CompressedImage", "/phone/depth": "foxglove.RawImage", "/phone/depth_confidence": "foxglove.RawImage", "/phone/imu": "outpost.Imu", "/phone/pose": "foxglove.PoseInFrame"}
+        check("iPhone record: one file with the five channels (colour, depth, depth confidence, IMU, pose), a few messages each, the note from the page",
+              len(files) == 1 and all(schemas.get(k) == v and counts.get(k, 0) >= 2 for k, v in want.items()) and head["note"] == "the phone page test", (counts, schemas, head))
+        check("iPhone record: the file's header names the unit by its address and the OS version", head["unit.serial"] == address and head["unit.firmware"] == "18.2", head)
+        row = page.inner_text(f"#recordings tr:has([data-recording='{files[0].name}'])")
+        check("iPhone record: the list names the file, its streams and the note", files[0].name in row and "pose" in row and "the phone page test" in row, row)
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+
+        # ---- an OS version that changed is stale, and Re-record puts the device's into the record
+        record = json.loads(units_path.read_text())
+        record["PHONE-1"]["firmware"] = "17.6"
+        units_path.write_text(json.dumps(record))
+        ctx, page, problems = open_page(browser, base + "/units/PHONE-1")
+        page.wait_for_selector("#rerecord")
+        check("iPhone stale: an OS version that differs is stale with the reason, and the calibration is not named", "stale" in page.inner_text("#unit-chips") and len(page.locator("[data-stale-reason]").all()) == 1
+              and "firmware" in page.inner_text("[data-stale-reason]"), page.inner_text("#unit-chips"))
+        page.click("#rerecord")
+        page.wait_for_selector("#rerecord-done")
+        check("iPhone stale: Re-record writes the phone's OS version and says only the firmware changed", json.loads(units_path.read_text())["PHONE-1"]["firmware"] == "18.2"
+              and "firmware 17.6 to 18.2" in page.inner_text("#rerecord-done") and "calibration" not in page.inner_text("#rerecord-done"), page.inner_text("#rerecord-done"))
+        ctx.close()
+
+        # ---- Promote: the report of `outpost-sensor check --report` against a second simulator, the page compared and made verified, in this temporary catalog
+        sim2, s2 = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_phone_sim.py")], ["phone: "])
+        procs.append(sim2)
+        report = folder / "phone-report.json"
+        done = subprocess.run([sensor, "check", "--device", "iphone", "--serial", s2["phone: "], "--frames", "3", "--report", str(report)], capture_output=True, text=True)
+        check("iPhone Promote: outpost-sensor check --device iphone --serial HOST:PORT --report passes against the simulator and the report keeps no address",
+              done.returncode == 0 and "CHECK iphone" in done.stdout and s2["phone: "] not in report.read_text() and json.loads(report.read_text())["pass"] is True, done.stdout[-300:] + done.stderr[-300:])
+        before = json.loads((sensors / "iphone15pro" / "sensor.json").read_text())
+        date = json.loads(report.read_text())["date"]
+        ctx, page, problems = open_page(browser, base + "/sensors/iphone15pro", "dark")
+        page.wait_for_selector("#promote")
+        page.fill("#promote-report", str(report))
+        page.click("#promote-compare")
+        page.wait_for_selector("#promote-summary")
+        results = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-fact]')].map(e => [e.dataset.fact, e.dataset.result]))")
+        check("iPhone Promote: no fact of the page names a vocabulary term the phone reports, so every one is not checkable", set(results) == set(before["facts"]) and set(results.values()) == {"not_checkable"}, results)
+        page.fill("#promote-by", "Test Person")
+        page.click("#promote-go")
+        page.wait_for_selector("#promote-done")
+        after = json.loads((sensors / "iphone15pro" / "sensor.json").read_text())
+        check("iPhone Promote: the page is verified in the temporary catalog, with the check file beside it, and no fact, quote or value changed",
+              after["status"] == "verified" and after["verified"]["check"] == f"check-{date}.json" and (sensors / "iphone15pro" / f"check-{date}.json").read_bytes() == report.read_bytes()
+              and after["facts"] == before["facts"] and {k: v for k, v in after.items() if k not in ("status", "verified")} == {k: v for k, v in before.items() if k != "status"},
+              sorted(p.name for p in (sensors / "iphone15pro").iterdir()))
+        check("iPhone Promote: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # ---- a phone whose tracking is never normal: the pose panel says so (a second reader and Workshop over a second simulator)
+        sim3, s3 = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_phone_sim.py"), "limited"], ["phone: "])
+        procs.append(sim3)
+        reader3, seen3 = start([sensor, "serve", "--device", "iphone", "--serial", s3["phone: "], "--name", "phone", "--ws-port", "0", "--control-port", "0", "--recordings-port", "0",
+                                "--recordings", str(folder / "rec3"), "--state", str(folder / "reader-state3")], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(reader3)
+        units3 = folder / "units3.json"
+        units3.write_text(json.dumps({"PHONE-3": {**json.loads(units_path.read_text())["PHONE-1"], "serial": s3["phone: "]}}))
+        ws3, wport3 = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units3), "--sensors", str(folder / "sensors"), "--catalog", str(folder / "private"),
+                             "--state", str(folder / "state3"), "--installation", installation("phone", folder / "installation3.json", seen3, folder / "rec3")], ["workshop: "])
+        procs.append(ws3)
+        ctx, page, problems = open_page(browser, wport3["workshop: "].rstrip("/") + "/units/PHONE-3")
+        page.wait_for_selector("#controls [data-stream=pose]", timeout=20000)
+        page.click("#stream-pose")
+        page.wait_for_function("document.getElementById('stream-pose').checked", timeout=20000)
+        page.wait_for_function("document.querySelector('.vw-panel[data-topic=\"/phone/pose\"]') && document.querySelector('.vw-panel[data-topic=\"/phone/pose\"]').textContent.includes('no pose')", timeout=30000)
+        panel = page.inner_text('.vw-panel[data-topic="/phone/pose"]')
+        check("iPhone pose: a phone that never has normal tracking draws no pose and the panel says 'no pose: tracking not normal or no data' beside the rule", "no pose: tracking not normal or no data" in panel
+              and "only normal poses are published" in panel, panel)
         ctx.close()
     finally:
         for proc in procs:
