@@ -25,14 +25,14 @@ OPEN_SPANS = 1000
 CLOSE_TIMEOUT_S = 4.0
 ROBOT_LABELS = ("robot_id", "robot_kind", "host_kind")
 INSTRUMENTS = {         # name -> (kind, unit, extra labels)
-    "robotics_lab.robot.online": ("gauge", "1", ()),
-    "robotics_lab.robot.lock_held": ("gauge", "1", ()),
-    "robotics_lab.goals.active": ("gauge", "{goal}", ()),
-    "robotics_lab.goals": ("counter", "{goal}", ("state",)),
-    "robotics_lab.goal.duration": ("histogram", "s", ("state",)),
-    "robotics_lab.anomalies": ("counter", "{anomaly}", ("anomaly", "severity", "source")),
-    "robotics_lab.stops": ("counter", "{stop}", ()),
-    "robotics_lab.errors": ("counter", "{error}", ()),
+    "outpost.robot.online": ("gauge", "1", ()),
+    "outpost.robot.lock_held": ("gauge", "1", ()),
+    "outpost.goals.active": ("gauge", "{goal}", ()),
+    "outpost.goals": ("counter", "{goal}", ("state",)),
+    "outpost.goal.duration": ("histogram", "s", ("state",)),
+    "outpost.anomalies": ("counter", "{anomaly}", ("anomaly", "severity", "source")),
+    "outpost.stops": ("counter", "{stop}", ()),
+    "outpost.errors": ("counter", "{error}", ()),
 }
 SEVERITIES = {"debug": "DEBUG", "info": "INFO", "warn": "WARN", "minor": "WARN", "error": "ERROR", "major": "ERROR",
               "critical": "FATAL", "fatal": "FATAL"}
@@ -129,8 +129,8 @@ class _Live(Sink):
         self._tracer = self._logger = self._handler_cls = None
         self._instruments: dict = {}
         self._providers: list = []
-        name = service if service.startswith("robotics-lab-") else f"robotics-lab-{service}"
-        resource = Resource.create({"service.name": name, "service.namespace": "robotics-lab", "service.version": version,
+        name = service if service.startswith("outpost-") else f"outpost-{service}"
+        resource = Resource.create({"service.name": name, "service.namespace": "outpost", "service.version": version,
                                     "deployment.environment.name": cfg.environment})
         kw = {"timeout": EXPORT_TIMEOUT_S}
         ms = EXPORT_TIMEOUT_S * 1000
@@ -139,12 +139,12 @@ class _Live(Sink):
                 tp = TracerProvider(resource=resource, shutdown_on_exit=False)
                 tp.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=cfg.traces, **kw), max_queue_size=QUEUE,
                                                          schedule_delay_millis=2000, export_timeout_millis=ms))
-                self._tracer, self._providers = tp.get_tracer("robotics_lab"), self._providers + [tp]
+                self._tracer, self._providers = tp.get_tracer("outpost"), self._providers + [tp]
             if cfg.metrics:
                 reader = PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=cfg.metrics, **kw),
                                                        export_interval_millis=cfg.metrics_interval_s * 1000, export_timeout_millis=ms)
                 mp = MeterProvider(metric_readers=[reader], resource=resource, shutdown_on_exit=False)
-                meter = mp.get_meter("robotics_lab")
+                meter = mp.get_meter("outpost")
                 for n, (kind, unit, _) in INSTRUMENTS.items():
                     make = {"gauge": meter.create_gauge, "counter": meter.create_counter, "histogram": meter.create_histogram}[kind]
                     self._instruments[n] = make(n, unit=unit)
@@ -153,7 +153,7 @@ class _Live(Sink):
                 lp = LoggerProvider(resource=resource, shutdown_on_exit=False)
                 lp.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=cfg.logs, **kw), max_queue_size=QUEUE,
                                                                     schedule_delay_millis=2000, export_timeout_millis=ms))
-                self._logger, self._lp = lp.get_logger("robotics_lab"), lp
+                self._logger, self._lp = lp.get_logger("outpost"), lp
                 self._providers.append(lp)
 
                 class Handler(LoggingHandler):

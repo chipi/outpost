@@ -1,10 +1,10 @@
-"""Import dashboards/robotics-lab-live.json into the operator's Grafana (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
+"""Import dashboards/outpost-live.json into the operator's Grafana (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
     make grafana-dry      what would be posted; no network, no token needed
     make grafana-import   POST $GRAFANA_HTTP_URL/api/dashboards/db
 
 The URL and the token come from the environment only (GRAFANA_HTTP_URL, GRAFANA_API_TOKEN): never an argument, never a file here, never
-printed. The folder `robotics-lab` (uid robotics-lab) must exist; the dashboard's uid is fixed, so an import again replaces it
+printed. The folder `outpost` (uid outpost) must exist; the dashboard's uid is fixed, so an import again replaces it
 (overwrite). Standard library only."""
 
 import argparse
@@ -15,8 +15,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-FILE = Path(__file__).resolve().parents[1] / "dashboards" / "robotics-lab-live.json"
-FOLDER = "robotics-lab"
+FILE = Path(__file__).resolve().parents[1] / "dashboards" / "outpost-live.json"
+FOLDER = "outpost"
 
 
 def main() -> int:

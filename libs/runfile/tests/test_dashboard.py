@@ -1,4 +1,4 @@
-"""The Grafana dashboard (dashboards/robotics-lab-live.json) and its importer (scripts/grafana_import.py), docs/wip/TELEMETRY-RETENTION-DESIGN.md:
+"""The Grafana dashboard (dashboards/outpost-live.json) and its importer (scripts/grafana_import.py), docs/wip/TELEMETRY-RETENTION-DESIGN.md:
 the file is valid JSON with the uid and no id, its panels name their datasources literally and its variables are filters, no token-like string is in it, every metric its
 queries name is one runfile.telemetry emits (histograms by their _bucket, _sum and _count); the importer's dry run prints what it would post
 and touches no network, the import posts the dashboard, the folder and overwrite with the token as a bearer header and never prints the
@@ -19,13 +19,13 @@ from runfile import telemetry as T
 
 check = Checks("DASHBOARD")
 ROOT = Path(__file__).resolve().parents[3]
-FILE = ROOT / "dashboards" / "robotics-lab-live.json"
+FILE = ROOT / "dashboards" / "outpost-live.json"
 IMPORTER = ROOT / "scripts" / "grafana_import.py"
 TOKEN = "gl" + "sa_" + "Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56_1a2b3c4d"      # a made-up one, split so no scanner reads it as a real token
 text = FILE.read_text() if FILE.exists() else ""
 check("the dashboard file exists", bool(text), str(FILE))
 d = json.loads(text or "{}")
-check("uid robotics-lab-live, id null, a title", d.get("uid") == "robotics-lab-live" and d.get("id") is None and "id" in d and d.get("title"), list(d)[:8])
+check("uid outpost-live, id null, a title", d.get("uid") == "outpost-live" and d.get("id") is None and "id" in d and d.get("title"), list(d)[:8])
 
 variables = {v["name"]: v for v in d.get("templating", {}).get("list", [])}
 check("the template variables are filters only: environment, robot_id, search; no datasource variable",
@@ -37,8 +37,8 @@ env, rid = variables.get("environment", {}), variables.get("robot_id", {})
 check("environment: a VictoriaMetrics label-values query of deployment.environment.name, default dev, 'check' excluded",
       env.get("datasource") == VM and "deployment.environment.name" in str(env.get("query")) and env.get("current", {}).get("value") == ["dev"]
       and "check" in env.get("regex", "") and "?!" in env.get("regex", ""), env)
-check("robot_id: label values of robot_id on robotics_lab.robot.online, multi and All",
-      rid.get("datasource") == VM and "label_values" in str(rid.get("query")) and "robotics_lab.robot.online" in str(rid.get("query"))
+check("robot_id: label values of robot_id on outpost.robot.online, multi and All",
+      rid.get("datasource") == VM and "label_values" in str(rid.get("query")) and "outpost.robot.online" in str(rid.get("query"))
       and rid.get("multi") is True and rid.get("includeAll") is True, rid)
 check("a log search textbox", variables.get("search", {}).get("type") == "textbox")
 
@@ -67,13 +67,13 @@ check("panel ids are unique", len({p["id"] for p in ps}) == len(ps))
 
 queries = [t.get("expr") or t.get("query") or "" for p in ps for t in p.get("targets", [])]
 check("every panel has a query", all(p.get("targets") for p in body))
-names = set(re.findall(r'robotics_lab\.[a-z_.]+', " ".join(q for q in queries if "event.kind" not in q)))
+names = set(re.findall(r'outpost\.[a-z_.]+', " ".join(q for q in queries if "event.kind" not in q)))
 known = set(T.INSTRUMENTS)
 allowed = known | {f"{n}{s}" for n, (k, _, _) in T.INSTRUMENTS.items() if k == "histogram" for s in ("_bucket", "_sum", "_count")}
 check("every metric in the queries is one the module emits (a histogram by its _bucket, _sum or _count)", names and names <= allowed, sorted(names - allowed))
-check("every instrument the design's panels need is queried", {"robotics_lab.robot.online", "robotics_lab.robot.lock_held", "robotics_lab.goals.active",
-      "robotics_lab.goals", "robotics_lab.goal.duration_bucket", "robotics_lab.anomalies", "robotics_lab.stops", "robotics_lab.errors"} <= names, sorted(names))
-grouped = {w.strip() for q in queries if "robotics_lab." in q for g in re.findall(r"\bby \(([^)]*)\)", q) for w in g.split(",") if w.strip()}
+check("every instrument the design's panels need is queried", {"outpost.robot.online", "outpost.robot.lock_held", "outpost.goals.active",
+      "outpost.goals", "outpost.goal.duration_bucket", "outpost.anomalies", "outpost.stops", "outpost.errors"} <= names, sorted(names))
+grouped = {w.strip() for q in queries if "outpost." in q for g in re.findall(r"\bby \(([^)]*)\)", q) for w in g.split(",") if w.strip()}
 labels = set(T.ROBOT_LABELS) | {x for _, _, extra in T.INSTRUMENTS.values() for x in extra} | {"le"}
 check("the labels the queries group by are the module's (robot_id, robot_kind, host_kind: RFC-0025), never RFC-0023's robot or host",
       grouped <= labels, sorted(grouped - labels))
@@ -90,7 +90,7 @@ def run(args, env=None):
 
 code, out, err = run(["--dry-run"], {"GRAFANA_HTTP_URL": "http://127.0.0.1:9", "GRAFANA_API_TOKEN": TOKEN})
 check("the dry run exits 0, names the url, folder, overwrite and the dashboard, and the panels", code == 0 and "http://127.0.0.1:9/api/dashboards/db" in out
-      and "robotics-lab" in out and "overwrite" in out and "robotics-lab-live" in out and "Goal duration p95" in out, out + err)
+      and "outpost" in out and "overwrite" in out and "outpost-live" in out and "Goal duration p95" in out, out + err)
 check("the dry run says it sent nothing and never prints the token", "dry run" in out and TOKEN not in out + err and "glsa_" not in out + err, out)
 code, out, err = run(["--dry-run"])
 check("the dry run needs neither the URL nor a token", code == 0 and "GRAFANA_HTTP_URL" in out, out + err)
@@ -103,7 +103,7 @@ class Stub(BaseHTTPRequestHandler):
         seen["path"], seen["auth"] = self.path, self.headers.get("Authorization")
         seen["ctype"] = self.headers.get("Content-Type")
         seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        body = b'{"status":"success","uid":"robotics-lab-live","url":"/d/robotics-lab-live","version":3}'
+        body = b'{"status":"success","uid":"outpost-live","url":"/d/outpost-live","version":3}'
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -120,9 +120,9 @@ code, out, err = run([], {"GRAFANA_HTTP_URL": url + "/", "GRAFANA_API_TOKEN": TO
 b = seen.get("body", {})
 check("the import posts to /api/dashboards/db with the bearer token", code == 0 and seen.get("path") == "/api/dashboards/db"
       and seen.get("auth") == f"Bearer {TOKEN}" and seen.get("ctype") == "application/json", (code, out, err, seen.get("path")))
-check("the body: the dashboard, folderUid robotics-lab, overwrite true", b.get("dashboard", {}).get("uid") == "robotics-lab-live"
-      and b.get("folderUid") == "robotics-lab" and b.get("overwrite") is True and set(b) == {"dashboard", "folderUid", "overwrite"}, list(b))
-check("the import prints the result and never the token", "robotics-lab-live" in out and TOKEN not in out + err, out + err)
+check("the body: the dashboard, folderUid outpost, overwrite true", b.get("dashboard", {}).get("uid") == "outpost-live"
+      and b.get("folderUid") == "outpost" and b.get("overwrite") is True and set(b) == {"dashboard", "folderUid", "overwrite"}, list(b))
+check("the import prints the result and never the token", "outpost-live" in out and TOKEN not in out + err, out + err)
 code, out, err = run([], {"GRAFANA_HTTP_URL": url})
 check("no token: refused, nothing posted, exit 2", code == 2 and "GRAFANA_API_TOKEN" in err, (code, err))
 code, out, err = run([], {"GRAFANA_API_TOKEN": TOKEN})

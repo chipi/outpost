@@ -67,6 +67,9 @@ ADR-0043 (the layout module derives them), except dated records and test fixture
    gate changes). The first release is built (2026-12-20): Mission Control reads `outpost-gate` as
    its own beside `robotics-lab-gate` (`duck.py` `GATE_UPSTREAM_NEXT`); the gate changes once the
    deployed Mission Control and the operator's host service run it.
-4. The telemetry names and the dashboard, when the operator has chosen how the history reads.
+4. The telemetry names and the dashboard. **Built 2026-12-20:** `outpost-<service>`, namespace
+   `outpost`, metrics `outpost.*`, dashboard `outpost-live` in folder `outpost`; the operator chose
+   no bridge for the history. Not yet: the dashboard imported, the old one deleted, the deployed
+   stack sending the new names (it sends them once main is deployed).
 5. The compose project, when the stack moves to the new hardware.
 6. The folders (section 3), the operator's migration; then the lock file.

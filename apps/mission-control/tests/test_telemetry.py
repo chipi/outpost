@@ -29,8 +29,8 @@ DUCK = {"robot_id": "duck-a", "robot_kind": "legged", "host_kind": "pollen-duck-
 NXT = {"robot_id": "nxt-1", "robot_kind": "tracked", "host_kind": "nxt-brick"}
 TURTLE = {"robot_id": "tb3-1", "robot_kind": "wheeled", "host_kind": "turtlebot3-burger"}   # a new row in Mission Control's table, no rename
 ROBOT = set(T.ROBOT_LABELS)
-EXTRA = {"robotics_lab.goals": {"state": "succeeded"}, "robotics_lab.goal.duration": {"state": "failed"},
-         "robotics_lab.anomalies": {"anomaly": "rtf_low", "severity": "minor", "source": "navigator"}}
+EXTRA = {"outpost.goals": {"state": "succeeded"}, "outpost.goal.duration": {"state": "failed"},
+         "outpost.anomalies": {"anomaly": "rtf_low", "severity": "minor", "source": "navigator"}}
 
 
 def cfg_for(stub, metrics=True, traces=True, logs=True, env="check"):
@@ -48,8 +48,8 @@ def emit_all(sink, robot):
 # 1. the block absent
 threads0 = threading.active_count()
 null = T.start(None, "mission-control", version="9.9")
-for call in (lambda: null.count("robotics_lab.stops", **DUCK), lambda: null.gauge("robotics_lab.robot.online", 1, **DUCK),
-             lambda: null.observe("robotics_lab.goal.duration", 1.0, state="x", **DUCK), lambda: null.span_start("k", "goal.run"),
+for call in (lambda: null.count("outpost.stops", **DUCK), lambda: null.gauge("outpost.robot.online", 1, **DUCK),
+             lambda: null.observe("outpost.goal.duration", 1.0, state="x", **DUCK), lambda: null.span_start("k", "goal.run"),
              lambda: null.span_event("k", "e"), lambda: null.span_end("k", error="x"), lambda: null.log("major", "x", kind="k"), null.close):
     call()
 check("no block: a Sink that does nothing, every call works", type(null) is T.Sink and null.dropped == 0)
@@ -63,7 +63,7 @@ sink = T.start(cfg_for(stub), "mission-control", version="0.1.0")
 check("a block: the live Sink", type(sink) is not T.Sink)
 emit_all(sink, DUCK)
 emit_all(sink, NXT)
-sink.count("robotics_lab.goals", 1, **DUCK, state="succeeded", run_key="duck/scene/1")
+sink.count("outpost.goals", 1, **DUCK, state="succeeded", run_key="duck/scene/1")
 sink.span_start("g1", "goal.run", goal="g1", run_key="duck/scene/1", **DUCK)
 sink.span_event("g1", "anomaly", anomaly="rtf_low", severity="minor")
 sink.span_end("g1")
@@ -97,17 +97,17 @@ check("the label sets: the robot's three plus the instrument's own, nothing else
       {n: sorted(by[n][0]["attrs"]) for n in by})
 check("robot labels as given for both robots", {m["attrs"]["robot_id"] for m in metrics} == {"duck-a", "nxt-1"}
       and any(m["attrs"].get("robot_kind") == "tracked" and m["attrs"].get("host_kind") == "nxt-brick" for m in metrics))
-goals = [m for m in by["robotics_lab.goals"] if m["attrs"]["robot_id"] == "duck-a"]
+goals = [m for m in by["outpost.goals"] if m["attrs"]["robot_id"] == "duck-a"]
 check("a counter adds up (2 and 1)", goals and goals[0]["value"] == 3, goals)
-check("the histogram carries its count and sum", by["robotics_lab.goal.duration"][0]["count"] == 1
-      and by["robotics_lab.goal.duration"][0]["value"] == 1.5, by["robotics_lab.goal.duration"][0])
+check("the histogram carries its count and sum", by["outpost.goal.duration"][0]["count"] == 1
+      and by["outpost.goal.duration"][0]["value"] == 1.5, by["outpost.goal.duration"][0])
 res = metrics[0]["resource"]
 check("resource: service.name, namespace, version, environment",
-      res.get("service.name") == "robotics-lab-mission-control" and res.get("service.namespace") == "robotics-lab"
+      res.get("service.name") == "outpost-mission-control" and res.get("service.namespace") == "outpost"
       and res.get("service.version") == "0.1.0" and res.get("deployment.environment.name") == "check", res)
-check("the same resource on spans and logs", all(s["resource"].get("service.name") == "robotics-lab-mission-control"
+check("the same resource on spans and logs", all(s["resource"].get("service.name") == "outpost-mission-control"
                                                   and s["resource"].get("deployment.environment.name") == "check" for s in spans)
-      and all(r["resource"].get("service.name") == "robotics-lab-mission-control" for r in logs))
+      and all(r["resource"].get("service.name") == "outpost-mission-control" for r in logs))
 sp = {s["name"] + ":" + str(s["attrs"].get("goal", s["attrs"].get("reason", ""))): s for s in spans}
 ok_run, bad_run = sp.get("goal.run:g1"), sp.get("goal.run:g2")
 check("goal.run ok: unset status, the run_key as a span attribute, the anomaly an event on it",
@@ -131,7 +131,7 @@ check("no Authorization header, no header carrying a credential", stub.requests 
     k in ("authorization", "proxy-authorization") or "token" in k or "key" in k for h in stub.headers for k in h), stub.headers[:1])
 check("the paths are used as given", {r for r in stub.requests} == {"/v1/traces", "/v1/metrics", "/v1/logs"}, set(stub.requests))
 stub.stop()
-sink.count("robotics_lab.stops", **DUCK)
+sink.count("outpost.stops", **DUCK)
 sink.log("info", "after close")
 sink.span_start("z", "late")
 
@@ -141,7 +141,7 @@ only = T.start(cfg_for(stub, traces=False, logs=False), "mission-control")
 only.span_start("k", "goal.run")
 only.span_end("k")
 only.log("info", "x")
-only.count("robotics_lab.stops", **DUCK)
+only.count("outpost.stops", **DUCK)
 only.close()
 metrics, spans, logs = stub.snapshot()
 check("only the metrics URL given: metrics sent, no spans or logs, and the other calls do not raise",
@@ -164,7 +164,7 @@ stub.stop()
 def storm(sink, n=1000):
     t = time.monotonic()
     for i in range(n):
-        sink.count("robotics_lab.stops", **DUCK)
+        sink.count("outpost.stops", **DUCK)
         sink.span_start(i, "goal.run", goal=str(i), **DUCK)
         sink.span_end(i, error="x" if i % 2 else None)
         sink.log("minor", f"event {i}", kind="anomaly", **DUCK)
@@ -196,7 +196,7 @@ stub.stop()
 stub = OtlpStub("hang")
 s = T.start(cfg_for(stub), "mission-control")
 took = storm(s, 200)
-s.count("robotics_lab.stops", **DUCK)
+s.count("outpost.stops", **DUCK)
 t0 = time.monotonic()
 s.close(timeout=2.0)
 closed = time.monotonic() - t0
@@ -204,7 +204,7 @@ check("a hang: the caller is not blocked", took < 5, took)
 check("a hang: close returns within its own timeout (2 s) and a little", closed < 3.0, closed)
 check("a hang: the receiver was reached", len(stub.requests) > 0, stub.requests)
 s2 = T.start(cfg_for(stub), "mission-control")
-s2.count("robotics_lab.stops", **DUCK)
+s2.count("outpost.stops", **DUCK)
 t0 = time.monotonic()
 s2.close()
 check("a hang: the default close is under 5 s", time.monotonic() - t0 < 5, time.monotonic() - t0)
@@ -213,19 +213,19 @@ stub.stop()
 # 7. must-fail: bad label values and bad calls
 stub = OtlpStub("ok")
 s = T.start(cfg_for(stub), "mission-control")
-bad = [lambda: s.count("robotics_lab.stops", **{**DUCK, "robot_id": None}), lambda: s.count("robotics_lab.stops", **{**DUCK, "robot_id": {"a": 1}}),
-       lambda: s.count("robotics_lab.stops", **{**DUCK, "robot_id": ""}), lambda: s.count("robotics_lab.stops", **{**DUCK, "robot_id": "x" * 500}),
-       lambda: s.count("robotics_lab.stops", **{k: v for k, v in DUCK.items() if k != "host_kind"}),
-       lambda: s.count("robotics_lab.goals", **DUCK), lambda: s.count("robotics_lab.stops", float("nan"), **DUCK),
-       lambda: s.count("robotics_lab.stops", "many", **DUCK), lambda: s.count("robotics_lab.no_such", **DUCK),
-       lambda: s.gauge("robotics_lab.stops", 1, **DUCK), lambda: s.log("loud", "x"), lambda: s.span_end("never-started", error="x")]
+bad = [lambda: s.count("outpost.stops", **{**DUCK, "robot_id": None}), lambda: s.count("outpost.stops", **{**DUCK, "robot_id": {"a": 1}}),
+       lambda: s.count("outpost.stops", **{**DUCK, "robot_id": ""}), lambda: s.count("outpost.stops", **{**DUCK, "robot_id": "x" * 500}),
+       lambda: s.count("outpost.stops", **{k: v for k, v in DUCK.items() if k != "host_kind"}),
+       lambda: s.count("outpost.goals", **DUCK), lambda: s.count("outpost.stops", float("nan"), **DUCK),
+       lambda: s.count("outpost.stops", "many", **DUCK), lambda: s.count("outpost.no_such", **DUCK),
+       lambda: s.gauge("outpost.stops", 1, **DUCK), lambda: s.log("loud", "x"), lambda: s.span_end("never-started", error="x")]
 raised = []
 for i, f in enumerate(bad):
     try:
         f()
     except BaseException as e:
         raised.append((i, e))
-s.count("robotics_lab.stops", 1, **{**DUCK, "robot_id": "good"})
+s.count("outpost.stops", 1, **{**DUCK, "robot_id": "good"})
 s.close()
 metrics, _, logs = stub.snapshot()
 check("bad label values and bad calls: nothing raises", not raised, raised)
@@ -244,7 +244,7 @@ try:
 finally:
     sys.modules.pop("opentelemetry.sdk.trace", None)
     sys.modules.update(real)
-s.count("robotics_lab.stops", **DUCK)
+s.count("outpost.stops", **DUCK)
 s.log("critical", "x")
 s.close()
 check("the SDK does not import: the Sink that does nothing, one line said", type(s) is T.Sink and err.getvalue().count("\n") == 1

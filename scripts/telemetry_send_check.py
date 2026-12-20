@@ -6,7 +6,7 @@ Not in CI: it needs the tailnet. Needs the OpenTelemetry packages, so it runs in
     make telemetry-send-check
     cd apps/mission-control && uv run --frozen python ../../scripts/telemetry_send_check.py [--timeout 60]
 
-The send is marked: robot_id telemetry-check-<8 hex>, environment "check", service robotics-lab-telemetry-check. No token: the stack is
+The send is marked: robot_id telemetry-check-<8 hex>, environment "check", service outpost-telemetry-check. No token: the stack is
 reached over the tailnet. Ends with EXIT=0 when all three signals arrived."""
 
 import argparse
@@ -24,7 +24,7 @@ TRACES = "https://vtraces.tail6d0ed4.ts.net/insert/opentelemetry/v1/traces"
 METRICS = "https://vm.tail6d0ed4.ts.net/opentelemetry/v1/metrics"
 LOGS = "https://vlogs.tail6d0ed4.ts.net/insert/opentelemetry/v1/logs"
 VM, VL, VT = "https://vm.tail6d0ed4.ts.net", "https://vlogs.tail6d0ed4.ts.net", "https://vtraces.tail6d0ed4.ts.net"
-SERVICE = "robotics-lab-telemetry-check"
+SERVICE = "outpost-telemetry-check"
 
 
 def get(url: str, **params) -> str:
@@ -67,7 +67,7 @@ def main() -> int:
         print("EXIT=1")
         return 1
     print(f"sending robot_id={rid} environment=check service={SERVICE}")
-    sink.count("robotics_lab.stops", 1, **labels)
+    sink.count("outpost.stops", 1, **labels)
     sink.span_start("check", "telemetry.check", **labels)
     sink.span_end("check")
     sink.log("info", f"telemetry send check {rid}", kind="telemetry-check", **labels)

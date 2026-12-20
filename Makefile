@@ -233,7 +233,7 @@ telemetry-send-check: sync-mission-control ## Send one metric, span and log to t
 .PHONY: grafana-dry grafana-import
 grafana-dry: ## What grafana-import would post (the dashboard, folder robotics-lab, overwrite): no network, no token
 	@$(PYTHON) scripts/grafana_import.py --dry-run
-grafana-import: ## POST dashboards/robotics-lab-live.json to $$GRAFANA_HTTP_URL with $$GRAFANA_API_TOKEN (both from the environment only)
+grafana-import: ## POST dashboards/outpost-live.json to $$GRAFANA_HTTP_URL with $$GRAFANA_API_TOKEN (both from the environment only)
 	@$(PYTHON) scripts/grafana_import.py
 
 test-observatory: sync-observatory ## the Observatory: adapter, queries, MCAP, the API and live service

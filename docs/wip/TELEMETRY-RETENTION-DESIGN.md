@@ -63,7 +63,7 @@ The version stays 1, because the change is additive.
 - No `Authorization` header anywhere.
 - A failed SDK import or provider build prints one line and returns the sink that does nothing.
 
-**Resource attributes:** `service.name` (`robotics-lab-mission-control`), `service.namespace`
+**Resource attributes:** `service.name` (`outpost-mission-control`), `service.namespace`
 `robotics-lab`, `service.version`, `deployment.environment.name`.
 
 **Labels:** `robot_id`, `robot_kind` and `host_kind` (RFC-0025). This supersedes RFC-0023 D7's
@@ -71,14 +71,14 @@ The version stays 1, because the change is additive.
 
 | Instrument | Type | Unit | Extra labels |
 | --- | --- | --- | --- |
-| `robotics_lab.robot.online` | gauge 0/1 | `1` | |
-| `robotics_lab.robot.lock_held` | gauge 0/1 | `1` | |
-| `robotics_lab.goals.active` | gauge | `{goal}` | |
-| `robotics_lab.goals` | counter | `{goal}` | `state` |
-| `robotics_lab.goal.duration` | histogram | `s` | `state` |
-| `robotics_lab.anomalies` | counter | `{anomaly}` | `anomaly`, `severity`, `source` |
-| `robotics_lab.stops` | counter | `{stop}` | |
-| `robotics_lab.errors` | counter | `{error}` | |
+| `outpost.robot.online` | gauge 0/1 | `1` | |
+| `outpost.robot.lock_held` | gauge 0/1 | `1` | |
+| `outpost.goals.active` | gauge | `{goal}` | |
+| `outpost.goals` | counter | `{goal}` | `state` |
+| `outpost.goal.duration` | histogram | `s` | `state` |
+| `outpost.anomalies` | counter | `{anomaly}` | `anomaly`, `severity`, `source` |
+| `outpost.stops` | counter | `{stop}` | |
+| `outpost.errors` | counter | `{error}` | |
 
 **Spans:**
 
@@ -121,7 +121,7 @@ in `apps/mission-control/pyproject.toml` only, with its lock. The tests decode w
 
 ## The dashboard
 
-- **The file:** `dashboards/robotics-lab-live.json`, uid `robotics-lab-live`, with the datasources as
+- **The file:** `dashboards/outpost-live.json`, uid `outpost-live`, with the datasources as
   template variables.
 - **The panels:** robots online, lock held, goals active, goals finished by state, goal duration p95,
   anomalies by severity, stops and errors, the anomaly log, recent goal traces.

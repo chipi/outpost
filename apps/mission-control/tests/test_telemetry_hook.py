@@ -107,34 +107,34 @@ def value(name, **attrs):
 
 check("every metric carries robot_id, robot_kind and host_kind, and only its own extra labels",
       all(set(m["attrs"]) == set(T.ROBOT_LABELS) | set(T.INSTRUMENTS[m["name"]][2]) for m in metrics), sorted({m["name"] for m in metrics}))
-check("the resource: the service and the environment", metrics[0]["resource"].get("service.name") == "robotics-lab-mission-control"
+check("the resource: the service and the environment", metrics[0]["resource"].get("service.name") == "outpost-mission-control"
       and metrics[0]["resource"].get("deployment.environment.name") == "check")
 check("robot-online: the gauge is 1 for the duck (legged, pollen-duck-sim), 0 for the NXT (tracked, nxt-brick)",
-      value("robotics_lab.robot.online", **labels("duck-a", "legged", "pollen-duck-sim")) == 1
-      and value("robotics_lab.robot.online", **labels("nxt-1", "tracked", "nxt-brick")) == 0, point("robotics_lab.robot.online"))
-check("lock: acquired is 1, lease_ended is 0", value("robotics_lab.robot.lock_held", robot_id="duck-a") == 1
-      and value("robotics_lab.robot.lock_held", robot_id="nxt-1") == 0, point("robotics_lab.robot.lock_held"))
+      value("outpost.robot.online", **labels("duck-a", "legged", "pollen-duck-sim")) == 1
+      and value("outpost.robot.online", **labels("nxt-1", "tracked", "nxt-brick")) == 0, point("outpost.robot.online"))
+check("lock: acquired is 1, lease_ended is 0", value("outpost.robot.lock_held", robot_id="duck-a") == 1
+      and value("outpost.robot.lock_held", robot_id="nxt-1") == 0, point("outpost.robot.lock_held"))
 check("goals counted by their end state, a refusal included",
-      value("robotics_lab.goals", robot_id="duck-a", state="reached") == 1 and value("robotics_lab.goals", robot_id="nxt-1", state="failed") == 1
-      and value("robotics_lab.goals", robot_id="fk", state="refused") == 1 and value("robotics_lab.goals", robot_id="duck-a", state="cancelled") == 1,
-      [(m["attrs"]["robot_id"], m["attrs"]["state"], m["value"]) for m in point("robotics_lab.goals")])
-check("a robot on an adapter not in the table is labelled unknown", value("robotics_lab.goals", robot_id="odd", state="timeout") == 1
-      and point("robotics_lab.goals", robot_id="odd")[0]["attrs"]["robot_kind"] == "unknown"
-      and point("robotics_lab.goals", robot_id="odd")[0]["attrs"]["host_kind"] == "unknown")
-check("goals.active is back to 0 once every goal ended", all(m["value"] == 0 for m in point("robotics_lab.goals.active")) and point("robotics_lab.goals.active"),
-      [(m["attrs"]["robot_id"], m["value"]) for m in point("robotics_lab.goals.active")])
-dur = point("robotics_lab.goal.duration", robot_id="duck-a", state="reached")
+      value("outpost.goals", robot_id="duck-a", state="reached") == 1 and value("outpost.goals", robot_id="nxt-1", state="failed") == 1
+      and value("outpost.goals", robot_id="fk", state="refused") == 1 and value("outpost.goals", robot_id="duck-a", state="cancelled") == 1,
+      [(m["attrs"]["robot_id"], m["attrs"]["state"], m["value"]) for m in point("outpost.goals")])
+check("a robot on an adapter not in the table is labelled unknown", value("outpost.goals", robot_id="odd", state="timeout") == 1
+      and point("outpost.goals", robot_id="odd")[0]["attrs"]["robot_kind"] == "unknown"
+      and point("outpost.goals", robot_id="odd")[0]["attrs"]["host_kind"] == "unknown")
+check("goals.active is back to 0 once every goal ended", all(m["value"] == 0 for m in point("outpost.goals.active")) and point("outpost.goals.active"),
+      [(m["attrs"]["robot_id"], m["value"]) for m in point("outpost.goals.active")])
+dur = point("outpost.goal.duration", robot_id="duck-a", state="reached")
 check("the duration histogram: 12.5 s from the first running to the end (progress events do not restart it)",
       len(dur) == 1 and dur[0]["count"] == 1 and abs(dur[0]["value"] - 12.5) < 1e-6, dur)
-check("a goal that ended with no running seen has no duration", not point("robotics_lab.goal.duration", robot_id="fk"))
-an = point("robotics_lab.anomalies")
+check("a goal that ended with no running seen has no duration", not point("outpost.goal.duration", robot_id="fk"))
+an = point("outpost.anomalies")
 check("anomalies counted by anomaly, severity and source (the duck's, and the gate's one with no goal)",
-      value("robotics_lab.anomalies", robot_id="duck-a", anomaly="rtf_low", severity="minor", source="navigator") == 1
-      and value("robotics_lab.anomalies", robot_id="real-1", anomaly="someone_else_drives", severity="critical", source="gate") == 1
-      and point("robotics_lab.anomalies", robot_id="real-1")[0]["attrs"]["host_kind"] == "microduck", [m["attrs"] for m in an])
-check("stops: one per stop event, stop-all is not counted again", value("robotics_lab.stops", robot_id="duck-a") == 1
-      and value("robotics_lab.stops", robot_id="nxt-1") == 1, point("robotics_lab.stops"))
-check("errors counted", value("robotics_lab.errors", robot_id="nxt-1") == 1)
+      value("outpost.anomalies", robot_id="duck-a", anomaly="rtf_low", severity="minor", source="navigator") == 1
+      and value("outpost.anomalies", robot_id="real-1", anomaly="someone_else_drives", severity="critical", source="gate") == 1
+      and point("outpost.anomalies", robot_id="real-1")[0]["attrs"]["host_kind"] == "microduck", [m["attrs"] for m in an])
+check("stops: one per stop event, stop-all is not counted again", value("outpost.stops", robot_id="duck-a") == 1
+      and value("outpost.stops", robot_id="nxt-1") == 1, point("outpost.stops"))
+check("errors counted", value("outpost.errors", robot_id="nxt-1") == 1)
 check("a group goal (no robot) and state and decision events send no metric",
       not [m for m in metrics if m["attrs"].get("robot_id") in (None, "None")] and not any(m["attrs"]["robot_id"] == "unknown" for m in metrics))
 
@@ -259,9 +259,9 @@ with tempfile.TemporaryDirectory() as tmp:
     block = {"environment": "check", "metrics": stub.url("metrics"), "logs": stub.url("logs"), "traces": stub.url("traces")}
     live = H.sink_from_installation(installation_file(tmp / "on.json", telemetry=block))
     check("an installation with the block: a live Sink", type(live) is not T.Sink)
-    live.count("robotics_lab.stops", **labels("a", "b", "c"))
+    live.count("outpost.stops", **labels("a", "b", "c"))
     live.close()
-    check("... that reached the receiver", {m["name"] for m in stub.snapshot()[0]} == {"robotics_lab.stops"}, stub.snapshot()[0])
+    check("... that reached the receiver", {m["name"] for m in stub.snapshot()[0]} == {"outpost.stops"}, stub.snapshot()[0])
     stub.stop()
     (tmp / "bad.json").write_text(json.dumps({"installation": 1, "telemetry": {}}))
     err = io.StringIO()
@@ -282,7 +282,7 @@ class Rec:
         self.series, self.logs = [], []
 
     def gauge(self, name, value, **lab):
-        if name == "robotics_lab.robot.lock_held":
+        if name == "outpost.robot.lock_held":
             self.series.append(value)
 
     def log(self, level, msg, **attrs):
@@ -367,7 +367,7 @@ check("core: a goal on the fake robot is a goal.run span labelled fake/fake", an
     s["name"] == "goal.run" and s["attrs"].get("robot_id") == "fake-1" and s["attrs"].get("robot_kind") == "fake"
     and s["attrs"].get("host_kind") == "fake" for s in spans), [(s["name"], s["attrs"]) for s in spans])
 check("core: the goal, the stop and the robot's presence are metrics",
-      {"robotics_lab.goals", "robotics_lab.stops", "robotics_lab.robot.online"} <= {m["name"] for m in metrics}, sorted({m["name"] for m in metrics}))
+      {"outpost.goals", "outpost.stops", "outpost.robot.online"} <= {m["name"] for m in metrics}, sorted({m["name"] for m in metrics}))
 check("core: the alarms listener still works beside it", mc.alarms is not None and end["state"] in ("reached", "done"), end["state"])
 stub.stop()
 mc2 = MissionControl([RobotConfig(robot_file())], clock=Clock(), wall=Clock())

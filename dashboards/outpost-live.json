@@ -1,10 +1,10 @@
 {
   "id": null,
-  "uid": "robotics-lab-live",
-  "title": "Robotics Lab — Live",
+  "uid": "outpost-live",
+  "title": "Outpost — Live",
   "description": "Mission Control's telemetry (docs/wip/TELEMETRY-RETENTION-DESIGN.md): robots, goals, anomalies and stops, logs, traces. Labels robot_id, robot_kind, host_kind (RFC-0025).",
   "tags": [
-    "robotics-lab",
+    "outpost",
     "telemetry"
   ],
   "timezone": "browser",
@@ -27,10 +27,10 @@
           "uid": "victoriametrics"
         },
         "query": {
-          "query": "label_values({__name__=\"robotics_lab.robot.online\"}, deployment.environment.name)",
+          "query": "label_values({__name__=\"outpost.robot.online\"}, deployment.environment.name)",
           "refId": "VariableQuery"
         },
-        "definition": "label_values({__name__=\"robotics_lab.robot.online\"}, deployment.environment.name)",
+        "definition": "label_values({__name__=\"outpost.robot.online\"}, deployment.environment.name)",
         "regex": "/^(?!check$).*/",
         "refresh": 2,
         "multi": true,
@@ -55,10 +55,10 @@
           "uid": "victoriametrics"
         },
         "query": {
-          "query": "label_values({__name__=\"robotics_lab.robot.online\", deployment.environment.name=~\"$environment\"}, robot_id)",
+          "query": "label_values({__name__=\"outpost.robot.online\", deployment.environment.name=~\"$environment\"}, robot_id)",
           "refId": "VariableQuery"
         },
-        "definition": "label_values({__name__=\"robotics_lab.robot.online\", deployment.environment.name=~\"$environment\"}, robot_id)",
+        "definition": "label_values({__name__=\"outpost.robot.online\", deployment.environment.name=~\"$environment\"}, robot_id)",
         "refresh": 2,
         "multi": true,
         "includeAll": true,
@@ -100,7 +100,7 @@
       "id": 2,
       "type": "stat",
       "title": "Robots online",
-      "description": "Robots whose robotics_lab.robot.online gauge was 1 in the last 5 minutes.",
+      "description": "Robots whose outpost.robot.online gauge was 1 in the last 5 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -118,7 +118,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(max by (robot_id) (last_over_time({__name__=\"robotics_lab.robot.online\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[5m])))",
+          "expr": "sum(max by (robot_id) (last_over_time({__name__=\"outpost.robot.online\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[5m])))",
           "instant": true,
           "legendFormat": "Robots online"
         }
@@ -155,7 +155,7 @@
       "id": 3,
       "type": "stat",
       "title": "Lock held",
-      "description": "Robots holding the robot lock (robotics_lab.robot.lock_held) in the last 5 minutes.",
+      "description": "Robots holding the robot lock (outpost.robot.lock_held) in the last 5 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -173,7 +173,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(max by (robot_id) (last_over_time({__name__=\"robotics_lab.robot.lock_held\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[5m])))",
+          "expr": "sum(max by (robot_id) (last_over_time({__name__=\"outpost.robot.lock_held\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[5m])))",
           "instant": true,
           "legendFormat": "Lock held"
         }
@@ -223,7 +223,7 @@
       "id": 5,
       "type": "stat",
       "title": "Goals active",
-      "description": "Goals running now (robotics_lab.goals.active).",
+      "description": "Goals running now (outpost.goals.active).",
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -241,7 +241,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(max by (robot_id) (last_over_time({__name__=\"robotics_lab.goals.active\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[5m])))",
+          "expr": "sum(max by (robot_id) (last_over_time({__name__=\"outpost.goals.active\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[5m])))",
           "instant": true,
           "legendFormat": "Goals active"
         }
@@ -274,7 +274,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "Goals finished by state",
-      "description": "Goals that ended in each state per interval (robotics_lab.goals).",
+      "description": "Goals that ended in each state per interval (outpost.goals).",
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -292,7 +292,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum by (state) (increase({__name__=\"robotics_lab.goals\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
+          "expr": "sum by (state) (increase({__name__=\"outpost.goals\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
           "legendFormat": "{{state}}"
         }
       ],
@@ -342,7 +342,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=\"robotics_lab.goal.duration_bucket\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=\"outpost.goal.duration_bucket\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval])))",
           "legendFormat": "p95"
         }
       ],
@@ -402,7 +402,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum by (severity) (increase({__name__=\"robotics_lab.anomalies\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
+          "expr": "sum by (severity) (increase({__name__=\"outpost.anomalies\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
           "legendFormat": "{{severity}}"
         }
       ],
@@ -452,7 +452,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum by (anomaly) (increase({__name__=\"robotics_lab.anomalies\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
+          "expr": "sum by (anomaly) (increase({__name__=\"outpost.anomalies\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
           "legendFormat": "{{anomaly}}"
         }
       ],
@@ -502,7 +502,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(increase({__name__=\"robotics_lab.stops\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
+          "expr": "sum(increase({__name__=\"outpost.stops\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
           "legendFormat": "stops"
         },
         {
@@ -511,7 +511,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(increase({__name__=\"robotics_lab.errors\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
+          "expr": "sum(increase({__name__=\"outpost.errors\", robot_id=~\"$robot_id\", deployment.environment.name=~\"$environment\"}[$__rate_interval]))",
           "legendFormat": "errors"
         }
       ],
@@ -574,7 +574,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "\"service.name\":\"robotics-lab-mission-control\" robot_id:~\"${robot_id:regex}\" \"deployment.environment.name\":~\"${environment:regex}\" ${search}",
+          "expr": "\"service.name\":\"outpost-mission-control\" robot_id:~\"${robot_id:regex}\" \"deployment.environment.name\":~\"${environment:regex}\" ${search}",
           "queryType": "instant",
           "maxLines": 200
         }
@@ -609,7 +609,7 @@
       "id": 15,
       "type": "table",
       "title": "Recent goal.run traces",
-      "description": "The latest goal.run traces of robotics-lab-mission-control.",
+      "description": "The latest goal.run traces of outpost-mission-control.",
       "datasource": {
         "type": "jaeger",
         "uid": "victoriatraces-jaeger"
@@ -628,7 +628,7 @@
             "uid": "victoriatraces-jaeger"
           },
           "queryType": "search",
-          "service": "robotics-lab-mission-control",
+          "service": "outpost-mission-control",
           "operation": "goal.run",
           "limit": 20
         }

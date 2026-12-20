@@ -623,15 +623,15 @@ Python's `mission_control` logger goes to the logs signal too.
 
 | Event | Metrics | Spans | Log record (`kind`) |
 | --- | --- | --- | --- |
-| `robot-online`, `robot-offline` | gauge `robotics_lab.robot.online` 1 or 0 | | `robot-online` (info), `robot-offline` (warn, with the error) |
-| `lock` | gauge `robotics_lab.robot.lock_held` 1 or 0: `acquired` and a gate's `holder` poll with someone set it, `released`, `expired`, `taken_over`, `lease_ended`, a gate's `disconnected` and a poll with nobody clear it | | `lock` (info, with `event`); `refused`, `not_watched`, `stop` and `stop_failed` leave none |
-| `goal-run`, first `running` of a run | gauge `robotics_lab.goals.active` per robot | `goal.run` opens (`goal_run`, `run_key`, `client`) | `goal-run`, `state` running |
-| `goal-run`, an end | counter `robotics_lab.goals` (`state`); histogram `robotics_lab.goal.duration` in seconds (`state`) from the run's `running` to its end; the active gauge | the span closes: error status for `failed`, `stalled`, `timeout`, `not_found`, `stopped_by_guardrail`, `interrupted`, or any end with a `broken` must-not; `reached`, `done`, `cancelled` and `refused` are not errors | `goal-run` (warn for an error end, else info; `reason`) |
+| `robot-online`, `robot-offline` | gauge `outpost.robot.online` 1 or 0 | | `robot-online` (info), `robot-offline` (warn, with the error) |
+| `lock` | gauge `outpost.robot.lock_held` 1 or 0: `acquired` and a gate's `holder` poll with someone set it, `released`, `expired`, `taken_over`, `lease_ended`, a gate's `disconnected` and a poll with nobody clear it | | `lock` (info, with `event`); `refused`, `not_watched`, `stop` and `stop_failed` leave none |
+| `goal-run`, first `running` of a run | gauge `outpost.goals.active` per robot | `goal.run` opens (`goal_run`, `run_key`, `client`) | `goal-run`, `state` running |
+| `goal-run`, an end | counter `outpost.goals` (`state`); histogram `outpost.goal.duration` in seconds (`state`) from the run's `running` to its end; the active gauge | the span closes: error status for `failed`, `stalled`, `timeout`, `not_found`, `stopped_by_guardrail`, `interrupted`, or any end with a `broken` must-not; `reached`, `done`, `cancelled` and `refused` are not errors | `goal-run` (warn for an error end, else info; `reason`) |
 | `goal-run` `refused` (it never ran) | the counter | a `goal.refused` span of no length (`reason`, `client`) | as above |
-| `anomaly` | counter `robotics_lab.anomalies` (`anomaly`, `severity`, `source`) | an `anomaly` event on the goal run's span | `anomaly`, at the anomaly's severity |
-| `stop` | counter `robotics_lab.stops` | | `stop` (info if `confirmed`, else warn) |
+| `anomaly` | counter `outpost.anomalies` (`anomaly`, `severity`, `source`) | an `anomaly` event on the goal run's span | `anomaly`, at the anomaly's severity |
+| `stop` | counter `outpost.stops` | | `stop` (info if `confirmed`, else warn) |
 | `stop-all` | none: each robot's own `stop` is counted | | one `stop-all` (warn if a robot was not confirmed) |
-| `error` | counter `robotics_lab.errors` | | `error` (error) |
+| `error` | counter `outpost.errors` | | `error` (error) |
 
 A goal on several robots (`share`) has no signal of its own: its children, one per robot, do.
 A severity the stack does not know is sent as `info`.

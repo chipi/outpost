@@ -92,12 +92,12 @@ class Hook:
 
     def _on_robot_online(self, robot, d) -> None:
         lab = self._robot(robot)
-        self.sink.gauge("robotics_lab.robot.online", 1, **lab)
+        self.sink.gauge("outpost.robot.online", 1, **lab)
         self.sink.log("info", f"{robot} is online", kind="robot-online", **lab)
 
     def _on_robot_offline(self, robot, d) -> None:
         lab = self._robot(robot)
-        self.sink.gauge("robotics_lab.robot.online", 0, **lab)
+        self.sink.gauge("outpost.robot.online", 0, **lab)
         self.sink.log("warn", f"{robot} is offline" + (f": {d['error']}" if d.get("error") else ""), kind="robot-offline", **lab)
 
     def _on_lock(self, robot, d) -> None:
@@ -115,7 +115,7 @@ class Hook:
             return
         lab = self._robot(robot)
         if held is not None:
-            self.sink.gauge("robotics_lab.robot.lock_held", int(held), **lab)
+            self.sink.gauge("outpost.robot.lock_held", int(held), **lab)
         self.sink.log("info", f"{robot} lock {event}" + (f" ({d['client']})" if d.get("client") else ""), kind="lock", event=event, **lab)
 
     # --- goals ----------------------------------------------------------------------------------------
@@ -142,7 +142,7 @@ class Hook:
                 n = self._active(robot)
             if fresh:
                 self.sink.span_start(key, "goal.run", goal_run=run, run_key=d.get("run_key"), client=d.get("client"), **lab)
-                self.sink.gauge("robotics_lab.goals.active", n, **lab)
+                self.sink.gauge("outpost.goals.active", n, **lab)
                 self.sink.log("info", f"goal run {run} running on {robot}", kind="goal-run", goal_run=run, state="running",
                               run_key=d.get("run_key"), **lab)
             return
@@ -158,11 +158,11 @@ class Hook:
         if started is not None:
             self.sink.span_end(key, error=why if error else None, state=state, reason=reason)
             if started[1] is not None and d.get("t") is not None:
-                self.sink.observe("robotics_lab.goal.duration", max(0.0, float(d["t"]) - float(started[1])), state=state, **lab)
-            self.sink.gauge("robotics_lab.goals.active", n, **lab)
+                self.sink.observe("outpost.goal.duration", max(0.0, float(d["t"]) - float(started[1])), state=state, **lab)
+            self.sink.gauge("outpost.goals.active", n, **lab)
         elif state == "refused":
             self.sink.span_event(None, "goal.refused", goal_run=run, reason=reason, client=d.get("client"), **lab)
-        self.sink.count("robotics_lab.goals", 1, state=state, **lab)
+        self.sink.count("outpost.goals", 1, state=state, **lab)
         self.sink.log("warn" if error else "info", f"goal run {run} {state} on {robot}" + (f": {reason}" if reason else ""), kind="goal-run",
                       goal_run=run, state=state, reason=reason, **lab)
 
@@ -172,7 +172,7 @@ class Hook:
         name, source = _text(a.get("anomaly")), _text(a.get("source"))
         severity = str(a.get("severity")).lower() if str(a.get("severity")).lower() in T.SEVERITIES else "info"
         lab = self._robot(robot)
-        self.sink.count("robotics_lab.anomalies", 1, anomaly=name, severity=severity, source=source, **lab)
+        self.sink.count("outpost.anomalies", 1, anomaly=name, severity=severity, source=source, **lab)
         run = d.get("goal_run")
         key = self._key(run) if run is not None else None
         self.sink.span_event(key, "anomaly", anomaly=name, severity=severity, source=source, summary=a.get("summary"), goal_run=run, **lab)
@@ -182,7 +182,7 @@ class Hook:
 
     def _on_stop(self, robot, d) -> None:
         lab = self._robot(robot)
-        self.sink.count("robotics_lab.stops", 1, **lab)
+        self.sink.count("outpost.stops", 1, **lab)
         self.sink.log("info" if d.get("confirmed") else "warn", f"stop {robot}: " + ("confirmed" if d.get("confirmed") else "not confirmed"),
                       kind="stop", client=d.get("client"), confirmed=d.get("confirmed"), **lab)
 
@@ -194,7 +194,7 @@ class Hook:
 
     def _on_error(self, robot, d) -> None:
         lab = self._robot(robot)
-        self.sink.count("robotics_lab.errors", 1, **lab)
+        self.sink.count("outpost.errors", 1, **lab)
         self.sink.log("error", d.get("message") or "error", kind="error", **lab)
 
 
