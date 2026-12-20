@@ -232,6 +232,7 @@ with sync_playwright() as p:
     page.mouse.move(0, 0)
 
     # a goal in the library, so there is a library Run to disable
+    page.evaluate("document.getElementById('g-savefold').open = true")
     page.fill("#g-name", "stale-check")
     page.click("#g-save")
     page.locator("#goal-list [data-action=run]").first.wait_for()

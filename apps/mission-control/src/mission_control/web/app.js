@@ -341,6 +341,7 @@ async function selectRobot(id, quiet) {
   if (changed) resetForm();
   S.runs = []; S.run = null;
   const r = robot();
+  for (const n of document.querySelectorAll(".goal-robot")) n.textContent = r ? r.label : "the robot";
   S.site = r ? r.site : null;
   S.map = null;
   let map = null;
@@ -526,10 +527,12 @@ function robotStateLine(r) {
   return [r.environment || (r.real ? "real" : null), r.goal_run ? "goal #" + r.goal_run : st.mode,
           st.battery_pct != null ? Math.round(st.battery_pct) + " %" : null].filter(Boolean).join(" · ") || "no state yet";
 }
+// one labelled line of the chosen robot's details: the label in its column, the value beside it
+const kvRow = (k, ...v) => h("span", { class: "kvr" }, h("span", { class: "k" }, k), h("span", { class: "v" }, ...v));
 function robotCard(r) {
   const st = r.status || {}, p = poseOf(r), fr = freshOf(r), dim = dimOf(r), sel = r.id === S.robot, [light, word] = robotLight(r);
   r.fresh_seen = fr;
-  return h("div", { class: "robotcard" + (sel ? " sel" : ""), "data-card": r.id }, h("button", { class: "robot", type: "button", id: "robot-" + r.id, "data-online": String(r.online), "aria-pressed": String(sel),
+  return h("div", { class: "robotcard" + (sel ? " chosen" : ""), "data-card": r.id }, h("button", { class: "robot", type: "button", id: "robot-" + r.id, "data-online": String(r.online), "aria-pressed": String(sel),
     onclick: guard(() => selectRobot(r.id)) },
     robotThumb(r),
     h("span", { class: "rmain" },
@@ -537,21 +540,20 @@ function robotCard(r) {
       h("span", { class: "rstate" }, robotStateLine(r))),
     h("span", { class: "rlight", "data-light": light }, word),
     h("div", { class: "kv rmore" + (fr === "fresh" ? "" : " ui-stale"), "data-fresh": fr },
-      h("span", {}, "", h("b", { class: "online" }, r.online ? "online" : "offline")),
-      h("span", {}, "lock ", h("b", { class: "lock" }, lockText(r))),
-      drivenEl(r),
-      h("span", {}, "mode ", h("b", { class: dim }, st.mode || "-")),
-      h("span", {}, "battery ", h("b", { class: dim }, st.battery_pct != null ? Math.round(st.battery_pct) + "%" : "-")),
-      h("span", {}, "pose ", h("b", { class: "mono " + dim, ...(p ? {} : { title: "The robot reports no pose" }) }, p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : noPoseWhy(r)),
+      kvRow("state", h("b", { class: "online" }, r.online ? "online" : "offline"), st.mode ? h("span", { class: dim }, " · mode " + st.mode) : null),
+      kvRow("lock", h("b", { class: "lock" }, lockText(r))),
+      kvRow("battery", h("b", { class: dim }, st.battery_pct != null ? Math.round(st.battery_pct) + "%" : "-")),
+      kvRow("pose", h("b", { class: "mono " + dim, ...(p ? {} : { title: "The robot reports no pose" }) }, p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : noPoseWhy(r)),
         !(st.pose) && p ? h("span", { class: "faint", title: "The navigator's belief while its goal runs: the robot reports no pose" }, " (belief)") : null),
-      h("span", {}, "site ", h("b", {}, r.site || "none")),
-      r.goal_run ? h("span", {}, "run ", h("b", {}, "#" + r.goal_run)) : null,
-      ageEl(r)),
-    h("div", { class: "holder faint rmore" }, holderText(r))),
+      kvRow("site", h("b", {}, r.site || "none")),
+      r.goal_run ? kvRow("run", h("b", {}, "#" + r.goal_run)) : null,
+      drivenEl(r) ? h("span", { class: "kvwide" }, drivenEl(r)) : null,
+      ageEl(r) ? h("span", { class: "kvwide" }, ageEl(r)) : null),
+    h("div", { class: "holder faint rmore", "data-free": String(holderText(r) === "free") }, holderText(r))),
     h("div", { class: "rdetail" },
       environmentRow(r),
       r.online ? null : (r.offline_reason ? h("div", { class: "offline-why faint", "data-robot": r.id }, r.offline_reason) : null),
-      h("a", { class: "open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page")));
+      h("a", { class: "open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page \u2192")));
 }
 
 // A card is built once per robot and then updated in place: the repaint a state event causes (several a second) must not take the focus, a selection or a
@@ -1372,6 +1374,19 @@ pressTwiceIf($("g-run"), () => needsSecondPress({ sim_first: $("g-simfirst").che
 
 // A goal in words (§3.4.5): the planner proposes, the operator reads it back and presses Run. Nothing runs before. The proposal is for the robot and the site it
 // was planned for: a switch clears it (resetForm), and Run reads the robot when it is pressed.
+$("say").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("say-go").click(); } });
+// the folds say what they hold while closed: the limits as set, the name the goal will be saved under
+function paintGoalFolds() {
+  const must = [...document.querySelectorAll(".g-must:checked")].map((e) => e.value);
+  $("g-limits-sum").textContent = [$("g-expect").value === "refuse" ? "expect a refusal" : "expect it to reach", must.length ? "must not " + must.join(", ") : "",
+    $("g-maxspeed").value ? `${$("g-maxspeed").value} m/s` : "", $("g-timelimit").value ? `${$("g-timelimit").value} s` : ""].filter(Boolean).join(" · ");
+  $("g-save-sum").textContent = $("g-name").value ? `"${$("g-name").value}"` + ($("g-folder").value ? ` in ${$("g-folder").value}` : "") : "to save it to the library";
+}
+for (const id of ["g-expect", "g-maxspeed", "g-timelimit", "g-name", "g-folder"]) $(id).addEventListener("input", paintGoalFolds);
+for (const e of document.querySelectorAll(".g-must")) e.addEventListener("change", paintGoalFolds);
+$("g-expect").addEventListener("change", paintGoalFolds);
+paintGoalFolds();
+
 $("say-go").addEventListener("click", guard(async () => {
   const r = robot(), asked = r ? r.id : null;
   const p = (await api("POST", "/plan", { text: $("say").value, ...(r ? { robot: r.id } : {}), ...(S.site ? { site: S.site } : {}) })).plan;
@@ -1392,8 +1407,8 @@ $("say-go").addEventListener("click", guard(async () => {
 }));
 
 $("g-save").addEventListener("click", guard(async () => {
+  if (!$("g-name").value.trim()) { $("g-savefold").open = true; $("g-name").focus(); throw new Error("Give the goal a name to save it."); }
   const goal = formGoal();
-  if (!goal.name) throw new Error("Give the goal a name to save it.");
   await api("POST", "/goals", goal);
   await loadGoals();
   toast("Saved to the library.");

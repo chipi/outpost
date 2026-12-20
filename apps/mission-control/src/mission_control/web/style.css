@@ -100,7 +100,7 @@ a.open { display: inline-block; padding: 6px var(--sp-1); font-size: var(--fs-2)
   border: 0; border-radius: 0; background: transparent; }
 #robot-list .robot:hover { background: var(--surface-hover); }
 #robot-list .robot[aria-pressed="true"] { border: 0; border-radius: 0; padding: 10px var(--sp-3); color: var(--text-1); }
-#robot-list .robotcard.sel, #robot-list .robotcard.sel .robot { background: var(--surface-selected); }
+#robot-list .robotcard.chosen, #robot-list .robotcard.chosen .robot { background: var(--surface-selected); }
 #robot-list .name .dot { display: none; }                          /* the light says it, with a word */
 .thumb { width: 48px; height: 48px; border-radius: var(--radius-3); overflow: hidden; background: var(--scene-bg); border: 1px solid var(--line); display: grid; place-items: center; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -112,8 +112,8 @@ a.open { display: inline-block; padding: 6px var(--sp-1); font-size: var(--fs-2)
 .rlight::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--tone, var(--status-offline)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone, var(--status-offline)) 22%, transparent); }
 .rlight[data-light="ok"] { --tone: var(--status-ok); } .rlight[data-light="run"] { --tone: var(--status-info); } .rlight[data-light="held"] { --tone: var(--status-warn); }
 #robot-list .rmore { grid-column: 2 / -1; }
-#robot-list .rdetail { padding: 0 var(--sp-3) var(--sp-3) calc(48px + 2 * var(--sp-3)); background: var(--surface-selected); }
-#robot-list .robotcard:not(.sel) .rmore, #robot-list .robotcard:not(.sel) .rdetail { display: none; }
+#robot-list .rdetail { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) calc(48px + 2 * var(--sp-3)); background: var(--surface-selected); border-top: 1px solid var(--line-subtle); }
+#robot-list .robotcard:not(.chosen) .rmore, #robot-list .robotcard:not(.chosen) .rdetail { display: none; }
 
 /* the chosen robot's runs, from the Observatory: each a link to the run there */
 #robot-runs { padding-bottom: var(--sp-2); }
@@ -554,3 +554,33 @@ li[data-status="error"] .val { color: var(--status-error-on); }
   .sidepane { flex: 1; min-height: 0; overflow: auto; }
 }
 .stab .sum { margin-left: var(--sp-1); color: var(--text-3); font-weight: 400; }
+
+/* the goal pane: words first in a large box, then the kinds, the folds for limits and saving, Run now last */
+.goalform .words { display: grid; gap: var(--sp-2); }
+.goalform label.big { font-weight: 600; font-size: var(--fs-3); color: var(--text-1); }
+.goalform textarea#say { width: 100%; min-height: 96px; resize: vertical; padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--fs-3); line-height: 1.5;
+  color: var(--text-1); background: var(--surface-field, var(--surface-0)); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-2, 6px); }
+.goalform textarea#say:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
+.goalform .small { font-size: var(--fs-2); }
+.goalform .orset { display: flex; align-items: center; gap: var(--sp-3); color: var(--text-3); font-size: var(--fs-2); }
+.goalform .orset::before, .goalform .orset::after { content: ""; flex: 1; border-top: 1px solid var(--line-subtle, var(--line)); }
+.goalform details.fold { border: 1px solid var(--line-subtle, var(--line)); border-radius: var(--radius-2, 6px); }
+.goalform details.fold > summary { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; min-height: 36px; }
+.goalform details.fold > summary .sum { color: var(--text-2); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.goalform details.fold .foldbody { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
+.goalform .act { padding-top: var(--sp-1); }
+
+/* the chosen robot: its row stays the selected colour, its details sit below on the panel's surface as a labelled list, the environment and the page link
+   apart under them; an accent edge holds the three together */
+#robot-list .robotcard.chosen { box-shadow: inset 3px 0 0 var(--accent); }
+#robot-list .robotcard.chosen .robot { padding-bottom: var(--sp-3); }
+#robot-list .robotcard.chosen .kv.rmore { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px var(--sp-4); margin-top: var(--sp-2); padding-top: var(--sp-2);
+  border-top: 1px solid var(--line-subtle); font-size: var(--fs-2); }
+#robot-list .kv.rmore .kvr { display: contents; }
+#robot-list .kv.rmore .k { color: var(--text-3); font-size: var(--fs-2); align-self: baseline; }
+#robot-list .kv.rmore .v { color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
+#robot-list .kv.rmore .v b { font-weight: 600; }
+#robot-list .kv.rmore .kvwide { grid-column: 1 / -1; color: var(--text-2); }
+#robot-list .robotcard.chosen .holder:empty, #robot-list .holder[data-free="true"] { display: none; }
+#robot-list .rdetail .envrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+#robot-list .rdetail a.open { justify-self: start; font-weight: 500; }

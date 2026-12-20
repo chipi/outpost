@@ -252,6 +252,7 @@ with sync_playwright() as p:
     # --- goals by form, and the objects layer --------------------------------------------------------
     page.select_option("#g-kind", "go_to_object")
     page.fill("#g-obj", "fridge")
+    page.click("#g-limits > summary")           # the limits are folded until asked for
     page.check(".g-must[value=contact]")
     page.click("#g-run")
     wait_state(page, ["reached", "not_found", "failed", "timeout", "refused"], 60000)
@@ -302,6 +303,7 @@ with sync_playwright() as p:
     # --- the library --------------------------------------------------------------------------------
     page.select_option("#g-kind", "point")
     tap(page, -2.0, 1.0)
+    page.click("#g-savefold > summary")          # the name and folder are folded until asked for
     page.fill("#g-name", "to the desk")
     page.fill("#g-folder", "tests/course")
     page.click("#g-save")

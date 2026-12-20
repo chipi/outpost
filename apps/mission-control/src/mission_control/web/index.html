@@ -152,13 +152,19 @@
   <div class="col col-right">
   <section id="goal-panel" class="panel" aria-label="Goal">
     <h2>Goal</h2>
-    <div class="stack">
-      <div class="row">
-        <input id="say" class="grow" placeholder="Say it in words: go to the kitchen" aria-label="A goal in words">
-        <button id="say-go" class="btn" type="button">Plan</button>
+    <div class="stack goalform">
+      <div class="words">
+        <label class="big" for="say">What should <span class="goal-robot">the robot</span> do?</label>
+        <textarea id="say" rows="3" placeholder="Go to the kitchen and stop by the fridge. Stay clear of the stairs." aria-describedby="say-hint"></textarea>
+        <div class="row">
+          <button id="say-go" class="btn" type="button">Plan</button>
+          <span id="say-hint" class="dim small">Nothing runs until you read the plan back and press its Run. Ctrl+Enter plans.</span>
+        </div>
+        <div id="plan-out" aria-live="polite"></div>
       </div>
-      <div id="plan-out" aria-live="polite"></div>
+      <div class="orset"><span>or set it yourself</span></div>
       <div class="row">
+        <label class="inline" for="g-kind">Kind</label>
         <select id="g-kind" aria-label="Goal kind">
           <option value="point">Point</option>
           <option value="go_to_object">Go to an object</option>
@@ -166,8 +172,6 @@
           <option value="explore">Explore</option>
           <option value="inventory">Inventory</option>
         </select>
-        <select id="g-expect" aria-label="Expect"><option value="reach">expect reach</option><option value="refuse">expect refuse</option></select>
-        <label class="inline" title="On: the goal runs on the real robot only after a passing run in the simulator. Off: it runs unrehearsed"><input type="checkbox" id="g-simfirst" checked>Simulator first</label>
       </div>
       <div id="g-fields"></div>
       <div>
@@ -179,7 +183,7 @@
             <label class="inline">facing deg <input id="g-pyaw" type="number" step="5" value="0" style="width:80px"></label>
             <button id="g-place-tap" class="btn sm" type="button" aria-pressed="false">Tap the map</button>
           </div>
-          <div class="dim" style="font-size:12px">The robot cannot read where it stands: say where it is on the map (site frame, metres; 0 deg faces +x).</div>
+          <div class="dim small">The robot cannot read where it stands: say where it is on the map (site frame, metres; 0 deg faces +x).</div>
         </div>
       </div>
       <div>
@@ -187,25 +191,36 @@
           <label class="inline" for="g-map">Map</label>
           <select id="g-map" aria-label="The map this run plans on"></select>
         </div>
-        <div id="g-map-why" class="dim" style="font-size:12px" hidden></div>
+        <div id="g-map-why" class="dim small" hidden></div>
       </div>
-      <div>
-        <div class="dim" style="font-size:12px">Must not</div>
-        <label class="inline"><input type="checkbox" class="g-must" value="contact">contact</label>
-        <label class="inline"><input type="checkbox" class="g-must" value="fall">fall</label>
-        <label class="inline"><input type="checkbox" class="g-must" value="stuck">stuck</label>
-        <div class="row">
-          <label class="inline">max speed m/s <input id="g-maxspeed" type="number" min="0" step="0.05" style="width:90px"></label>
-          <label class="inline">time limit s <input id="g-timelimit" type="number" min="0" step="1" style="width:90px"></label>
+      <details id="g-limits" class="fold">
+        <summary><b>Expect and limits</b><span id="g-limits-sum" class="sum"></span></summary>
+        <div class="foldbody">
+          <label class="inline">Expect <select id="g-expect" aria-label="Expect"><option value="reach">it to reach</option><option value="refuse">a refusal</option></select></label>
+          <div><span class="dim small">Must not</span>
+            <label class="inline"><input type="checkbox" class="g-must" value="contact">contact</label>
+            <label class="inline"><input type="checkbox" class="g-must" value="fall">fall</label>
+            <label class="inline"><input type="checkbox" class="g-must" value="stuck">stuck</label>
+          </div>
+          <div class="row">
+            <label class="inline">max speed m/s <input id="g-maxspeed" type="number" min="0" step="0.05" style="width:90px"></label>
+            <label class="inline">time limit s <input id="g-timelimit" type="number" min="0" step="1" style="width:90px"></label>
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <input id="g-name" class="grow" placeholder="Name (to save)" aria-label="Goal name">
-        <input id="g-folder" class="grow" placeholder="Folder (tests/course)" aria-label="Goal folder">
-      </div>
-      <div class="row">
+      </details>
+      <details id="g-savefold" class="fold">
+        <summary><b>Name and folder</b><span id="g-save-sum" class="sum">to save it to the library</span></summary>
+        <div class="foldbody">
+          <div class="row">
+            <input id="g-name" class="grow" placeholder="Name: kitchen, avoiding the stairs" aria-label="Goal name">
+            <input id="g-folder" class="grow" placeholder="Folder: tests/course" aria-label="Goal folder">
+          </div>
+        </div>
+      </details>
+      <div class="row act">
         <button id="g-run" class="btn primary" type="button" data-needs-fresh="1">Run now</button>
         <button id="g-save" class="btn" type="button">Save to library</button>
+        <label class="inline" title="On: the goal runs on the real robot only after a passing run in the simulator. Off: it runs unrehearsed"><input type="checkbox" id="g-simfirst" checked>Simulator first</label>
       </div>
       <div id="goal-fresh" class="needs-fresh" role="status" hidden></div>
     </div>

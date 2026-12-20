@@ -112,7 +112,7 @@ with sync_playwright() as p:
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
     wait(f"!!document.getElementById('env-{NXT}')")
     page.click(f"#robot-{NXT}")         # a row shows its environment, its state and its buttons once its robot is chosen (the redesign's robot list)
-    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].sel')")
+    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen')")
     card = page.locator(f'[data-card="{NXT}"]')
     check("the robot is chosen first, from the list of robots, and its environment second: the card has a chooser with the installation's two", page.locator(f"#env-{NXT} option").all_inner_texts() == ["mujoco", "real"]
           and page.locator(f"#env-{NXT}").input_value() == "mujoco", page.locator(f"#env-{NXT} option").all_inner_texts())

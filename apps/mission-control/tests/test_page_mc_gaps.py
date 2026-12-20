@@ -157,7 +157,7 @@ with sync_playwright() as p:
     rid = call("POST", "/goal-runs", {"goal": {**POINT, "params": {"x": 3.0, "y": 0.0}, "sim_first": True}, "robots": ["nxt-sim"]})["run"]["id"]
     wait(pg, f"window.__mc.S.runs.some((r) => r.id === {rid} && r.state === 'running' && r.progress && r.progress.pose)", 15000)
     check("N6: while a goal runs the card shows the navigator's belief of the pose",
-          holds(pg, "/pose -?\\d+\\.\\d\\d, -?\\d+\\.\\d\\d/.test(document.getElementById('robot-nxt-sim').innerText)", 6000), card())
+          holds(pg, "/pose\\s+-?\\d+\\.\\d\\d, -?\\d+\\.\\d\\d/.test(document.getElementById('robot-nxt-sim').innerText)", 6000), card())
     call("POST", f"/goal-runs/{rid}/cancel")
     close(pg)
 

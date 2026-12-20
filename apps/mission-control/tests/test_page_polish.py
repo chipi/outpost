@@ -122,7 +122,7 @@ with sync_playwright() as p:
     go(pg)
     wait(pg, "document.querySelector('#robot-duck-1')?.getAttribute('data-online') === 'true'")
     pg.locator("#robot-duck-1").click()          # a row opens on its details when the robot is chosen
-    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('sel')")
+    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen')")
     card = pg.locator("#robot-duck-1 .kv").inner_text()
     check("3: the overview card prints the battery as a whole percent", "battery 99%" in card.replace("\n", " ") and "98.7" not in card, card)
     # the robot list's rows: a picture from the registration, else initials; only the chosen robot's row shows its details
@@ -150,7 +150,23 @@ with sync_playwright() as p:
     wait(pg, "document.querySelectorAll('#rr-list li').length === 0 && /No runs/.test(document.getElementById('rr-why').textContent)")
     check("runs: a robot with no runs says so, and has no link to a list", pg.locator("#rr-all").is_hidden())
     pg.click("#robot-duck-1")
-    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('sel') && document.querySelectorAll('#rr-list a.rrun').length === 2")
+    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen') && document.querySelectorAll('#rr-list a.rrun').length === 2")
+    # the goal pane (item 6): a large box for a goal in words that names the robot, the limits and the name folded with what they hold said
+    box = pg.locator("#say").bounding_box()
+    asks, label = pg.locator("label[for=say]").inner_text(), pg.evaluate("window.__mc.S.robots.find((r) => r.id === 'duck-1').label")
+    check("goal: the words box is a textarea at least 90 px tall, asking what the chosen robot should do", pg.evaluate("document.getElementById('say').tagName") == "TEXTAREA"
+          and box["height"] >= 90 and asks == f"What should {label} do?", (box, asks, label))
+    check("goal: the limits and the name are folded, and say what they hold", not pg.locator("#g-maxspeed").is_visible() and not pg.locator("#g-name").is_visible()
+          and pg.locator("#g-limits-sum").inner_text() == "expect it to reach", pg.locator("#g-limits-sum").inner_text())
+    pg.click("#g-limits > summary")
+    pg.fill("#g-maxspeed", "0.2")
+    pg.check(".g-must[value=fall]")
+    check("goal: the limits' summary follows what is set", pg.locator("#g-limits-sum").inner_text() == "expect it to reach · must not fall · 0.2 m/s", pg.locator("#g-limits-sum").inner_text())
+    pg.click("#g-save")
+    wait(pg, "document.getElementById('g-savefold').open && document.activeElement === document.getElementById('g-name')")
+    check("goal: Save with no name opens the name's fold and puts the cursor there", True)
+    pg.uncheck(".g-must[value=fall]")
+    pg.fill("#g-maxspeed", "")
     pg.goto(BASE + "/#robot/duck-1")
     wait(pg, "!document.getElementById('robot-page').hidden && /battery/.test((document.querySelector('#rp-facts') || {}).textContent || '')")      # filled, not only present: CI read it empty
     facts = pg.locator("#rp-facts").inner_text()
