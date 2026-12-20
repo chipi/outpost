@@ -87,9 +87,12 @@ function takeNotice() {
   try { const n = sessionStorage.getItem('rl.recorded'); sessionStorage.removeItem('rl.recorded'); return n; } catch (e) { return null; }
 }
 
+// what a check's state says in words; `none` is a device with no calibration to compare (the reader's calibration is empty)
+const STATE = { none: 'none: this device has no calibration' };
+
 function staleTable(stale) {
   return h('details', { id: 'stale-checks' }, h('summary', null, 'What was checked against the unit record'),
-    table(['Check', 'Record', 'Device', 'State'], stale.checks.map((c) => [c.name, h('span', { class: 'mono' }, text(c.recorded)), h('span', { class: 'mono' }, text(c.device)), c.state])));
+    table(['Check', 'Record', 'Device', 'State'], stale.checks.map((c) => [c.name, h('span', { class: 'mono' }, text(c.recorded)), h('span', { class: 'mono' }, text(c.device)), STATE[c.state] || c.state])));
 }
 
 async function liveView(card, reader, unit) {
@@ -113,6 +116,8 @@ async function liveView(card, reader, unit) {
   const viewer = window.viewer || null;
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
+  let hasSettings = true;   // false for a device that declares none (the lidar): no preset can be saved, and the Presets section says so
+  let depthless = false;   // true for a device that offers no depth stream: Hold and the numbers compare a depth frame and a region of it
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
   const guarded = (fn) => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); try { await refresh(); } catch (e2) { /* the reader is gone: the message above says so */ } } };
@@ -194,6 +199,14 @@ async function liveView(card, reader, unit) {
 
   function drawControls(settings, streams, caps, origins = {}, dump = null) {
     paintFault(streams.fault);
+    hasSettings = settings.length > 0;
+    depthless = !streams.offered.some((o) => o.kind === 'depth_image');
+    if (depthless) {
+      put(learnBox,
+        h('p', { class: 'muted', id: 'no-learning' }, 'This device offers no depth stream, so there is nothing to hold or to compare here: Hold and the numbers table work on a depth frame and a region of it, and a scan has neither. The reader still counts the stream\'s rate and drops in its stats message; nothing is written.'),
+        h('div', { class: 'toolbar' }, h('label', { for: 'note', class: 'grow' }, 'Note', note)),
+        h('p', { class: 'muted', id: 'note-help' }, 'A note is attached to the next recording you start.'), heldNote);
+    }
     const focused = document.activeElement && document.activeElement.id;
     const running = new Set(streams.active);
     const modeKey = (m) => `${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`;
@@ -255,12 +268,12 @@ async function liveView(card, reader, unit) {
     refreshNumbers();   // a setting that changed is named against the held ones by the reader
     const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', { 'data-cap': k }, Array.isArray(v) ? v.join(', ') || 'none' : String(v), ' ', originOf(origins[k]))]);
     put(controls, h('h4', null, 'Streams'), streamControls, h('h4', null, 'Settings'),
-      others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings.'),
+      others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings, so there is nothing to change here and no preset to save.'),
       h('p', { class: 'muted', id: 'maker-dump' }, dump && dump.available
         ? ['The maker\'s own dump of these settings: ', h('span', { class: 'mono', 'data-k': 'dump-sha256', title: dump.sha256 }, dump.sha256.slice(0, 12)), ` (${dump.format}, ${dump.size} bytes). A recording and a saved preset keep the file.`]
         : 'This device gives no maker\'s dump of its settings, so a recording and a preset hold our name and value list only.'),
       inference ? detection(caps, threshold) : null,
-      h('div', { class: 'toolbar' }, presetNote, save, release),
+      h('div', { class: 'toolbar' }, settings.length ? [presetNote, save] : null, release),
       h('details', { id: 'capabilities' }, h('summary', null, `What the device says it is and can do (${capList.length} terms)`), h('dl', { class: 'facts' }, capList)));
     if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }  // a redraw keeps the keyboard where it was
   }
@@ -299,7 +312,7 @@ async function liveView(card, reader, unit) {
       return h('div', { class: 'control', 'data-preset': p.sha256 }, h('span', { class: 'mono' }, p.sha256.slice(0, 12)), go,
         h('span', { class: 'why' }, Object.entries(p.settings).map(([k, v]) => `${k} = ${v}`).join(', '), p.note ? ` (${p.note})` : ''),
         p.maker_dump ? h('span', { class: 'why', 'data-k': 'preset-dump', title: p.maker_dump.sha256 }, `maker's dump ${p.maker_dump.sha256.slice(0, 12)} (${p.maker_dump.format})`) : null);
-    }) : h('p', { class: 'muted', id: 'no-presets' }, 'No presets saved for this model yet.'),
+    }) : h('p', { class: 'muted', id: 'no-presets' }, hasSettings ? 'No presets saved for this model yet.' : 'This device declares no settings, so it has no presets.'),
     r.problems.length ? h('p', { class: 'error' }, r.problems.map((x) => `${x.file}: ${x.reason}`).join('; ')) : null);
   }
 
@@ -356,7 +369,7 @@ async function liveView(card, reader, unit) {
 
   // one question at a time: a stats message arrives twice a second and the reader answers each, so a slow answer is not queued behind
   async function refreshNumbers() {
-    if (busy) return;
+    if (busy || depthless) return;
     busy = true;
     try { paintNumbers(await rpc('stats.compare')); } catch (e) { learnStatus.textContent = e.message; } finally { busy = false; }
   }

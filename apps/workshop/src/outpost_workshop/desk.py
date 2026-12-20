@@ -19,16 +19,19 @@ def today() -> str:
     return datetime.date.today().isoformat()
 
 
-def stale_check(record: dict, identity: dict, calibration_sha256: str | None) -> dict:
+def stale_check(record: dict, identity: dict, calibration_sha256: str | None, no_calibration: bool = False) -> dict:
     """A unit record against what its device says now (RFC-0042 section 3.4: a firmware or a calibration that differs makes the unit's live
     stages stale, with the reason; a live session is never refused). `state` of each check: `same`, `differs`, `not_recorded` (the record has no
-    value to compare) or `not_read` (the device gave none); only `differs` makes the unit stale."""
+    value to compare) or `not_read` (the device gave none); only `differs` makes the unit stale. A device with no calibration at all (`no_calibration`: the reader's
+    calibration is empty, as the RPLIDAR's protocol read is) has `none` for its calibration when the record holds no hash: there is nothing to compare, and a hash of
+    nothing is not a check, so the firmware is the one thing compared."""
     rec_factory = record.get("factory_calibration") if isinstance(record.get("factory_calibration"), dict) else {}
     pairs = (("firmware", record.get("firmware"), identity.get("firmware") or None),
              ("calibration", rec_factory.get("sha256"), calibration_sha256 or None))
     checks, reasons = [], []
     for name, recorded, device in pairs:
-        state = "not_recorded" if recorded is None else "not_read" if device is None else "same" if recorded == device else "differs"
+        state = ("none" if no_calibration and name == "calibration" and recorded is None else
+                 "not_recorded" if recorded is None else "not_read" if device is None else "same" if recorded == device else "differs")
         checks.append({"name": name, "recorded": recorded, "device": device, "state": state})
         if state == "differs":
             reasons.append(f"the device's firmware is {device}, the unit record says {recorded}" if name == "firmware"
@@ -77,6 +80,8 @@ def draft_unit(page: dict, reader: str, device: dict, calibration_sha256: str | 
     notes = [f"Found by reader {reader}: {ident.get('maker')} {ident.get('model')}"]
     if ident.get("sdk"):
         notes.append(f"SDK {ident['sdk']}")
+    if device.get("found_by"):
+        notes.append(f"how it was found: {device['found_by']}")
     speed = link.get("usb_speed")
     if speed or link.get("port_path"):
         notes.append(f"link USB {speed or '?'} at {link.get('port_path') or 'an unknown port'}"

@@ -41,6 +41,7 @@ class ControlFake(socketserver.ThreadingTCPServer):
         self.serial, self.model, self.firmware, self.sha, self.ws_port = serial, model, firmware, sha, ws_port
         self.log, self.connections, self.open, self.controller, self.applied = [], 0, 0, None, {}
         self.no_device = False  # a reader that sees no device
+        self.calibration = {"fake": 1}  # what calibration.read gives; a device with none (the RPLIDAR) gives {}
         self.file_bytes, self.file_sha, self.file_wrong = b'{"calibration":1}', None, None  # the calibration file this fake gives, a hash it names, bytes it sends that do not hash to it
         self.dump, self.dump_wrong = b'{"fake":true}', None  # the maker's own dump this fake gives, and bytes it sends that do not hash to it
         self.lock = threading.Lock()
@@ -87,7 +88,7 @@ class ControlFake(socketserver.ThreadingTCPServer):
                 result = [{"name": "fake", "status": "ok", "detail": "", "api": 1, "kinds": ["depth_image"], "hardware": False},
                           {"name": "oak", "status": "sdk missing", "detail": "No module named 'depthai'", "api": 1, "kinds": ["depth_image", "image", "detections"], "hardware": True}]
             elif method == "calibration.read":
-                result = {"calibration": {}, "sha256": self.sha}
+                result = {"calibration": self.calibration, "sha256": self.sha}
             elif method == "calibration.file":
                 data = self.file_bytes
                 result = {"name": "fake-calibration.json", "media_type": "application/json", "sha256": self.file_sha or hashlib.sha256(data).hexdigest(), "size": len(data),

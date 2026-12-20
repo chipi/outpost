@@ -266,11 +266,16 @@ class Workshop:
             raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
         return {"jsonrpc": "2.0", "id": request.get("id"), **{k: v for k, v in reply.items() if k in ("result", "error")}}
 
-    def _calibration_hash(self, name: str) -> str | None:
+    def _calibration(self, name: str) -> tuple[str | None, bool]:
+        """(sha256, none): the reader's calibration hash, and whether the device has no calibration at all (the reader's calibration is empty, so its hash is that of
+        nothing and says nothing); (None, False) when the reader could not say."""
         try:
-            return (seam.ask(self.readers[name], ("calibration.read",))["calibration.read"] or {}).get("sha256")
+            a = seam.ask(self.readers[name], ("calibration.read",))["calibration.read"] or {}
         except seam.SeamError:
-            return None
+            return None, False
+        if a.get("calibration") == {}:
+            return None, True
+        return a.get("sha256"), False
 
     def _ws_url(self, name: str, device: dict) -> str | None:
         port = self.ws_ports.get(name) or device.get("ws_port")
@@ -307,10 +312,10 @@ class Workshop:
             for d in p["devices"]:
                 ident = d.get("identity") or {}
                 if serial and ident.get("serial") == serial:
-                    sha = self._calibration_hash(p["name"])
+                    sha, none = self._calibration(p["name"])
                     return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"api/v1/readers/{p['name']}/rpc",
                                                        "recordings": self._recordings_url(p["name"]), "recordings_folder": self._recordings_check(p["name"]), "device": d},
-                            "why": None, "stale": stale_check(record, ident, sha)}
+                            "why": None, "stale": stale_check(record, ident, sha, none)}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
         if not serial:
             why = "the unit record has no serial, so no device can be matched to it"
@@ -338,16 +343,16 @@ class Workshop:
         for p in probes:
             for d in p["devices"] if p["reachable"] else []:
                 ident = d.get("identity") or {}
-                base = {"reader": p["name"], "device": d}
+                base = {"reader": p["name"], "device": d, **({"found_by": d["found_by"]} if d.get("found_by") else {})}
                 row = by_serial.get(ident.get("serial"))
                 if row is not None:
-                    sha = self._calibration_hash(p["name"])
-                    offers.append({**base, "offer": "known_unit", "unit": row["label"], "stale": stale_check(row["_record"], ident, sha),
+                    sha, none = self._calibration(p["name"])
+                    offers.append({**base, "offer": "known_unit", "unit": row["label"], "stale": stale_check(row["_record"], ident, sha, none),
                                    "summary": f"{row['label']} is in the inventory; nothing to add"})
                     continue
                 page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
                 if page is not None:
-                    sha = self._calibration_hash(p["name"])
+                    sha, _ = self._calibration(p["name"])
                     offers.append({**base, "offer": "new_unit", "sensor": {"catalog": labels[page["id"]], "id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]]},
                                    "draft": draft_unit(page, p["name"], d, sha, self._available_modes(p["name"])),
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
@@ -405,7 +410,7 @@ class Workshop:
             raise ApiError(400, "bad_request", "the body is {label, unit, reader?}: a label and the unit's record")
         label, record = body["label"].strip(), dict(body["unit"])
         saved = None
-        if body.get("reader") is not None:
+        if body.get("reader") is not None and isinstance(record.get("factory_calibration"), dict):  # a device with no calibration gives the offer none, so no file is saved
             sha, data = self._calibration_file(body["reader"])
             named = (record.get("factory_calibration") or {}).get("sha256") if isinstance(record.get("factory_calibration"), dict) else None
             if named != sha:

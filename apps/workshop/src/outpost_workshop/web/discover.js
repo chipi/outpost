@@ -34,6 +34,7 @@ function newUnit(o) {
     h('p', null, `${who(o.device)}: a ${o.sensor.name} (reader ${o.reader}). `, h('span', { 'data-sensor-status': o.sensor.id }, badge(o.sensor.badge, o.sensor.status))),
     o.sensor.status === 'verified' ? null : h('p', { class: 'why', id: 'status-note' }, o.sensor.status === 'draft'
       ? 'The page of this model is a draft: no unit of it has been checked, so it is not known to work. Adding the unit is how it gets checked.' : 'The page of this model is retired.'),
+    o.found_by ? h('p', { class: 'why', id: 'found-by' }, `How it was found: ${o.found_by}.`) : null,
     h('dl', { class: 'facts' }, [['Serial', d.serial], ['Firmware', d.firmware], ['Hardware revision', d.hardware_revision], ['Calibration sha256', d.factory_calibration && d.factory_calibration.sha256],
       ['Notes', d.notes]].flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Notes' ? '' : 'mono' }, v || 'not read')])),
     h('div', { class: 'toolbar' },
@@ -55,6 +56,7 @@ function offer(o) {
     return h('section', { class: 'card', 'data-offer': 'new_model' },
       h('header', null, h('h2', null, 'A model the catalog lacks'), badge('warn', 'no page')),
       h('p', null, `${who(o.device)} (reader ${o.reader}). ${o.summary}.`),
+      o.found_by ? h('p', { class: 'why', id: 'found-by' }, `How it was found: ${o.found_by}.`) : null,
       h('p', { class: 'why' }, 'The Workshop does not draft the page yet and calls no agent; these are the steps by hand.'),
       h('ol', null, o.steps.map((s) => h('li', null, s))),
       h('ul', { class: 'links', 'data-new-model-links': '' }, o.links.map((l) => h('li', null, link(l.label, l.url, true)))));
