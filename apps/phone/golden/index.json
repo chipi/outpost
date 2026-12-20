@@ -1,0 +1,234 @@
+{
+  "wire": 1,
+  "files": [
+    {
+      "file": "hello.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "hello",
+      "header": {
+        "type": "hello",
+        "seq": 0,
+        "t_ns": 1000000000,
+        "wire": 1,
+        "platform": "ios",
+        "model": "iPhone16,1",
+        "os": "18.2",
+        "app": "0.1.0",
+        "streams": {
+          "color": {
+            "width": 640,
+            "height": 480,
+            "hz": 15
+          },
+          "depth": {
+            "width": 256,
+            "height": 192,
+            "hz": 30
+          },
+          "depth_confidence": {
+            "width": 256,
+            "height": 192,
+            "hz": 30
+          },
+          "imu": {
+            "hz": 100
+          },
+          "pose": {
+            "hz": 60
+          },
+          "status": {
+            "hz": 1
+          }
+        }
+      },
+      "payload_bytes": 0
+    },
+    {
+      "file": "color.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "color",
+      "header": {
+        "type": "color",
+        "seq": 1,
+        "t_ns": 1033000000,
+        "width": 4,
+        "height": 3,
+        "fx": 5.0,
+        "fy": 5.0,
+        "cx": 2.0,
+        "cy": 1.5
+      },
+      "payload_bytes": 648
+    },
+    {
+      "file": "depth.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "depth",
+      "header": {
+        "type": "depth",
+        "seq": 1,
+        "t_ns": 1033000001,
+        "width": 4,
+        "height": 3,
+        "fx": 5.0,
+        "fy": 5.0,
+        "cx": 2.0,
+        "cy": 1.5
+      },
+      "payload_bytes": 24
+    },
+    {
+      "file": "depth_confidence.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "depth_confidence",
+      "header": {
+        "type": "depth_confidence",
+        "seq": 1,
+        "t_ns": 1033000001,
+        "width": 4,
+        "height": 3
+      },
+      "payload_bytes": 12
+    },
+    {
+      "file": "imu.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "imu",
+      "header": {
+        "type": "imu",
+        "seq": 1,
+        "t_ns": 1010000000,
+        "accel_mps2": [
+          0.5,
+          -9.75,
+          0.25
+        ],
+        "gyro_rps": [
+          0.0,
+          0.125,
+          -0.5
+        ],
+        "mag_ut": [
+          20.5,
+          5.0,
+          -40.25
+        ],
+        "attitude_q": [
+          0.0,
+          0.0,
+          0.5,
+          0.875
+        ]
+      },
+      "payload_bytes": 0
+    },
+    {
+      "file": "pose.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "pose",
+      "header": {
+        "type": "pose",
+        "seq": 1,
+        "t_ns": 1016000000,
+        "transform": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0.25,
+          -0.5,
+          1.5,
+          1
+        ],
+        "tracking": "limited",
+        "reason": "excessive_motion"
+      },
+      "payload_bytes": 0
+    },
+    {
+      "file": "status.bin",
+      "kind": "binary",
+      "direction": "phone_to_reader",
+      "type": "status",
+      "header": {
+        "type": "status",
+        "seq": 1,
+        "t_ns": 2000000000,
+        "thermal": "fair",
+        "battery": 0.75,
+        "charging": false,
+        "cpu_pct": 142.5,
+        "streams": {
+          "color": {
+            "rate_hz": 14.5,
+            "drops": 3
+          },
+          "depth": {
+            "rate_hz": 30.0,
+            "drops": 0
+          },
+          "imu": {
+            "rate_hz": 100.0,
+            "drops": 12
+          }
+        },
+        "tracking": "limited",
+        "reason": "excessive_motion"
+      },
+      "payload_bytes": 0
+    },
+    {
+      "file": "control_start.json",
+      "kind": "text",
+      "direction": "reader_to_phone",
+      "message": {
+        "start": [
+          "color",
+          "depth",
+          "depth_confidence",
+          "imu",
+          "pose",
+          "status"
+        ]
+      }
+    },
+    {
+      "file": "control_stop.json",
+      "kind": "text",
+      "direction": "reader_to_phone",
+      "message": {
+        "stop": [
+          "color",
+          "status"
+        ]
+      }
+    },
+    {
+      "file": "error.json",
+      "kind": "text",
+      "direction": "phone_to_reader",
+      "message": {
+        "error": "start: unknown type 'gps'"
+      },
+      "answers": {
+        "start": [
+          "gps"
+        ]
+      }
+    }
+  ]
+}
