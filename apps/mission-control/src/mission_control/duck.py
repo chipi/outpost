@@ -30,6 +30,8 @@ from .wire import NavigatorClient, Wire
 
 GATE_NAME = "mission-control"
 GATE_UPSTREAM_NAME = "robotics-lab-gate"     # what the gate calls itself to robotd (outpost_runner.gate CLIENT_NAME): robotd shows it as `move.source` when the gate moves the robot
+# the gate's name after the rename (docs/wip/RENAME-OUTPOST.md step 3): ours already, so the gate can change its name while a Mission Control of this version runs
+GATE_UPSTREAM_NEXT = "outpost-gate"
 GATE_STREAM_RECONNECT_S = 2.0     # Mission Control's own timer: a gate stream whose last state is older closes and reopens. Not the profile's `anomalies.state_stale_s` (the navigator's watchdog on its own stream, 3 s): the two stay apart, or Mission Control would reconnect as the navigator stops a run
 HEALTH_EVERY_S = 10.0
 SITE_POSE_TIMEOUT_S = 1.0     # the state poll asks the navigator for the pose each time: a navigator that hangs must not hold the state loop for wire.CALL_TIMEOUT_S
@@ -224,7 +226,7 @@ class DuckAdapter:
         self._health = (0.0, {})
         self._gate = None
         # the names robotd shows as `move.source` for what is ours: the gate's own, and the robot file's `own_sources` if it names more
-        self.own_sources = (GATE_UPSTREAM_NAME, *options.get("own_sources", ()))
+        self.own_sources = (GATE_UPSTREAM_NAME, GATE_UPSTREAM_NEXT, *options.get("own_sources", ()))
 
     # Where an adapter reads its addresses beyond the robot file's block: the installation's entry for the robot, and a default per address.
     # The real duck's adapter overrides both: the installation's entry is the simulator's unless it says it is the real one.

@@ -63,7 +63,9 @@ ADR-0043 (the layout module derives them), except dated records and test fixture
 1. ADR-0041 amended with the decision of 2026-12-19 (the repository and the site are renamed): done.
 2. Section 1, after the operator confirms the site's address may change: done 2026-12-20.
 3. Section 2's free names; the gate's name in two releases (Mission Control takes both, then the
-   gate changes).
+   gate changes). The first release is built (2026-12-20): Mission Control reads `outpost-gate` as
+   its own beside `robotics-lab-gate` (`duck.py` `GATE_UPSTREAM_NEXT`); the gate changes once the
+   deployed Mission Control and the operator's host service run it.
 4. The telemetry names and the dashboard, when the operator has chosen how the history reads.
 5. The compose project, at the staging cut-over.
 6. The folders (section 3), the operator's migration; then the lock file.

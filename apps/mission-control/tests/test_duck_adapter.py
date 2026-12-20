@@ -370,6 +370,11 @@ robotd.move_source = "robotics-lab-gate"
 check("control source: the gate's own name to robotd is ours", wait_for(lambda: (robot()["driven_by"] or {}).get("ours") is True), robot()["driven_by"])
 # (a source that is not ours, or autonomy on, makes the gate stop the robot and raise an anomaly: that path is tested on the fake robot and in the gate)
 robotd.move_source = None
+check("... cleared", wait_for(lambda: (robot()["driven_by"] or {}).get("source") is None), robot()["driven_by"])
+robotd.move_source = "outpost-gate"
+check("must fail: the gate's new name to robotd (RENAME-OUTPOST step 3) is ours too, so a gate that has changed its name is not read as another's",
+      wait_for(lambda: (robot()["driven_by"] or {}).get("ours") is True), robot()["driven_by"])
+robotd.move_source = None
 check("... and clear again when robotd names nobody", wait_for(lambda: (robot()["driven_by"] or {}).get("source") is None and robot()["driven_by"]["autonomous"] is False), robot()["driven_by"])
 m = call("GET", "/robots/duck-sim/map")["map"]
 check("the map is the navigator API's (mapd's grid), in the site frame: unknown -1, free 0, occupied 100", m["data"] == [-1, 0, 100, 0, -1, 100] and m["width"] == 3 and m["frame"] == "site", m)
