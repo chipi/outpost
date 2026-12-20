@@ -247,8 +247,7 @@ Mission Control and Observatory on free ports.
   layout and
   the light theme, and the Observatory links from a run (the fake records no run).
 - The local controller (`rules@1`) has no settings block of its own, and the Modules tab says so;
-  a run may pick another controller (`outpost-runner challenge --local-controller`), which this page
-  does not
-  show.
+  another controller is another stored profile version (`outpost-runner profile candidate`), run
+  with `--profile-version`.
 - The numbers (battery, poses, durations) are the fake's and are invented.
 - Screenshots are dark theme, 1440 wide.

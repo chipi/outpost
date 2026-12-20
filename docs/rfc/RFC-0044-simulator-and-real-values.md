@@ -3,9 +3,11 @@
 **Status:** Accepted, 2026-12-18, by the operator, with the eight decisions of section 11 as
 recommended. Drafted 2026-12-11; the advisor's review is applied (section 10). Step 0 (the
 reference passes) is built, see its section at the end of section 9. **As of 2026-12-20 (checked
-on main `94c5af55`):** steps 1 to 5, 6a and 7 are built on main; step 6b is not (it waits on
-robotics-evals and microduck-nav), and the guard's allow-list has 10 `tracked` entries, all step
-6b's, so the RFC is not closed ([the plan](../wip/RFC-0044-PLAN.md)). Section 9 is the build
+on main `94c5af55`):** steps 1 to 5, 6a and 7 are built on main. **Step 6b is built on branch
+`rfc0044-6b-flags` (2026-12-20)**: the six learned-controller flags are gone and the guard's
+allow-list has 0 `tracked` entries ([the plan](../wip/RFC-0044-PLAN.md), "Step 6b: as built"); its
+before-and-after pass on the duck is not yet run, and decision 16 is amended (section 11,
+"Amendment, 2026-12-20"). Section 9 is the build
 plan; it changes no number a run uses (section 8).
 **Date:** 2026-12-11, revised 2026-12-18
 **Builds on:** [RFC-0020](RFC-0020-robot-profiles-and-plugins.md) (profiles and `variants`),
@@ -294,7 +296,8 @@ review):
 15. Learned policies: 4.3 and 4.4; the model folder handed to the navigator by the runner
     (`--models DIR`); a candidate is a stored version read through `--profile-version`; the
     flags removed (P6, P7).
-16. `--depth-impairment` keeps only the seed; whether the impairment is on is the profile's
+16. *Amended 2026-12-20 (section 11, "Amendment, 2026-12-20"): the flag stays a per-run seed.*
+    `--depth-impairment` keeps only the seed; whether the impairment is on is the profile's
     `enabled` (P8), so an impaired run is a profile version. `scenarios export` takes the seed
     only, and a frozen item whose `sensor.impairment` disagrees with the profile's `enabled` is
     refused when it is played (section 11, decision 5).
@@ -533,3 +536,13 @@ The operator accepted the RFC on 2026-12-18 and decided each of these as recomme
    candidate`, not a robot-named command (ADR-0041 decision 2). Decided, as recommended.
 8. **Stored versions (4.1):** converted once in step 2, every machine's store; the operator checks
    the Mac mini's store before it lands. Decided, as recommended.
+
+### Amendment, 2026-12-20: the impairment's seed is per run
+
+The operator's decision (2026-12-20, "Seed per run"), replacing decision 16: `--depth-impairment
+SEED` stays a per-run setting that turns the simulated depth sensor's impairments on for that run,
+with that seed (run `i` of a batch uses `SEED + i`). The impairment's numbers stay the profile's
+(`sensors.tof8x8.impairment`), and a profile version may still have it on by itself. There is no
+usage error when the profile's `enabled` is false, and no refusal of a frozen item whose
+`sensor.impairment` differs from the profile's `enabled`: the item plays with its recorded seed.
+The guard lists the flag's six lines as `not_a_value` (a seed, not a robot value).

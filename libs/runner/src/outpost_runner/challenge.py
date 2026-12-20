@@ -40,8 +40,7 @@ from outpost_runner import challenges as challenges_mod
 from outpost_runner.challenges import CHALLENGES, build
 from outpost_runner.geometry import profile as geometry_profile
 from outpost_runner.evaluator import Evaluator
-from outpost_runner.remote import (Remote, add_clearance_arg, add_controller_args, add_impairment_arg, add_nav_fix_arg, add_recover_arg,
-                              controller_setting, impairment_seed)
+from outpost_runner.remote import (Remote, add_clearance_arg, add_impairment_arg, add_nav_fix_arg, add_recover_arg, impairment_seed)
 from outpost_runner.scene import START, miniview_scene, scene_content
 from outpost_runner.frames import compose, inverse
 from runfile import keys, scenefile
@@ -81,7 +80,7 @@ def add_tag_arg(ap) -> None:
 
 def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out: Path, payload: list | None = None,
         start: tuple | None = None, goal: tuple | None = None, depth_impairment: int | None = None,
-        local_controller: dict | None = None, recover_refusals: bool = False, nav_fixes: tuple = (),
+        recover_refusals: bool = False, nav_fixes: tuple = (),
         clearance_m: float | None = None, gap_m: float | None = None, tag: str | None = None) -> dict:
     """One challenge run, the navigator as a payload process (RFC-0021 §3): it gets the robot's sockets and nothing else;
     the runner reads the truth (its own sampler), evaluates, and writes the official run with the truth put in (runner.Remote,
@@ -108,7 +107,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         source = outpost_host.contacts(host, sampler, obstacles, floors, contact.checker_script())
         evaluator = Evaluator(scene, contact_by="circle" if source and source.by == "circle" else "mujoco")
         nav = Remote(host, run_out, scene.id, name, data, key, truth_log, payload=payload, scene_file=sc, depth_impairment=depth_impairment,
-                     local_controller=local_controller, recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m,
+                     recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m,
                      extra=scene_map_args(sc, run_out, robots.variant(host)) if payload is None else [],      # a navigator named by --payload is on its own options
                      run=run_fields(tag, seed))
         evaluator.on_alert = lambda a: nav.anomaly(a["values"]["truth_t"], a)
@@ -184,8 +183,6 @@ def guard(host) -> None:
     """The settings that are the simulator's: refused on a host that runs the real robot."""
     if CHECKS["depth_impairment"] is not None and robots.variant(host) != "sim":
         raise SystemExit(f"--depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
-    if CHECKS["local_controller"] and robots.variant(host) != "sim":
-        raise SystemExit(f"--local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
 
 
 def scene_map_args(scene_file: Path, run_out: Path, variant: str) -> list:
@@ -201,7 +198,7 @@ def scene_map_args(scene_file: Path, run_out: Path, variant: str) -> list:
     return ["--map-file", m["path"], "--map-sha256", m["sha256"], "--map-source", m["source"], "--start-pose", ",".join(repr(v) for v in START)]
 
 
-CHECKS: dict = {"depth_impairment": None, "local_controller": None}
+CHECKS: dict = {"depth_impairment": None}
 
 
 def breaker(nav):
@@ -318,7 +315,6 @@ def main() -> None:
     ap.add_argument("--gap-m", type=float, help="set the doorway's gap in metres, every run (a calibration sweep, ADR-0030; challenge 24 "
                     "only); the scene id gets -gap<mm>")
     add_impairment_arg(ap)
-    add_controller_args(ap)
     add_recover_arg(ap)
     add_nav_fix_arg(ap)
     add_clearance_arg(ap)
@@ -332,8 +328,7 @@ def main() -> None:
     if args.data is None:
         raise SystemExit("no miniview data folder (--data or OBSERVATORY_DATA): every challenge run is a miniview run")
     session = hostsession.Session(robots.get().NAME, args.environment, args.host_service, profile_version=version)
-    local_controller = controller_setting(args, ap)
-    CHECKS.update(depth_impairment=args.depth_impairment, local_controller=local_controller)
+    CHECKS.update(depth_impairment=args.depth_impairment)
     probe = args.start is not None or args.goal is not None
     rows = []
     started = time.monotonic()
@@ -341,7 +336,7 @@ def main() -> None:
         for i in range(args.runs):
             row = one(session, args.challenge, args.seed + (0 if probe else i), args.data, args.out,
                       shlex.split(args.payload) if args.payload else None, start=args.start, goal=args.goal,
-                      depth_impairment=impairment_seed(args.depth_impairment, i, probe), local_controller=local_controller,
+                      depth_impairment=impairment_seed(args.depth_impairment, i, probe),
                       recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m, tag=args.tag)
             rows.append(row)
             keys = ("scene", "run", "pass", "failed", "status", "error_m", "min_clearance_m", "min_drop_m")

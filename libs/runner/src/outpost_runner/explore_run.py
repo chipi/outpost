@@ -16,7 +16,7 @@ from pathlib import Path
 from outpost_runner import hostsession, robots
 from outpost_runner.cli import add_args
 from outpost_runner.guard import GUARD_M, drop_distance
-from outpost_runner.remote import add_controller_args, add_impairment_arg, controller_setting
+from outpost_runner.remote import add_impairment_arg
 from runfile import scenefile
 from runfile.catalog import default_data
 from worldmodel.objects import load_kinds
@@ -47,7 +47,6 @@ def main() -> None:
     ap.add_argument("--no-fix-gate", action="store_true", help="every mapd fix is taken (the run before the fix gate)")
     ap.add_argument("--payload", help="another navigator's command, keeping the payload contract (default: ours)")
     add_impairment_arg(ap)
-    add_controller_args(ap)
     add_args(ap)
     args = ap.parse_args()
     robots.select(args.robot)
@@ -82,9 +81,6 @@ def main() -> None:
         sys.exit(f"outpost-runner explore: {host.source} has no truth: the runner needs it for the guard and the run")
     if args.depth_impairment is not None and robots.variant(host) != "sim":
         sys.exit(f"outpost-runner explore: --depth-impairment is the simulator's: this host runs the {robots.variant(host)!r} robot, whose frames are not impaired")
-    local_controller = controller_setting(args, ap)
-    if local_controller and robots.variant(host) != "sim":
-        sys.exit(f"outpost-runner explore: --local-controller learned is the simulator's for now: this host runs the {robots.variant(host)!r} robot (RFC-0025 R8)")
     args.out.mkdir(parents=True, exist_ok=True)
     name = args.run or args.out.name
     key = keys.make_key(robots.get().NAME, args.scene, name)
@@ -104,7 +100,7 @@ def main() -> None:
         sampler = Sampler(host)      # started below, once the watcher is attached: the first sample is the guard's and the log's
         nav = Remote(host, args.out, args.scene, name, Path(data), key, truth_log, run={"kind": "exploration"}, scene_file=scene.path,
                      payload=shlex.split(args.payload) if args.payload else None, camera=camera.path if camera else served,
-                     extra=extra, depth_impairment=args.depth_impairment, local_controller=local_controller)
+                     extra=extra, depth_impairment=args.depth_impairment)
         print(f"Observatory run {key} -> {keys.run_dir(Path(data), key)}", file=sys.stderr)
         guarded = threading.Event()
 

@@ -52,19 +52,6 @@ def add_impairment_arg(ap) -> None:
                          "default off; a real robot refuses it")
 
 
-def add_controller_args(ap) -> None:
-    ap.add_argument("--local-controller", choices=("rules", "learned"), default=None,
-                    help="the navigator's local controller (RFC-0025 section 3.7): rules (the profile's rules@1, the default) or learned "
-                         "(an ONNX model, with --model); the simulator only, a real robot refuses it")
-    ap.add_argument("--model", type=Path, metavar="PATH", default=None, help="the ONNX model of --local-controller learned")
-    ap.add_argument("--lateral", action="store_true",
-                    help="with --local-controller learned: the model's own sideways command reaches the walker (off, it is dropped); the simulator only")
-    ap.add_argument("--floor", action="store_true",
-                    help="with --local-controller learned: a forward command the model leaves under the walker's slowest speed is sent as that speed; the simulator only")
-    ap.add_argument("--pivot", action="store_true",
-                    help="with --local-controller learned: a turn on the spot passes to the walker whole (its hold as well as its kick); the simulator only")
-
-
 def add_recover_arg(ap) -> None:
     """A challenge's goal legs only: an exploration keeps its own recovery (navcore.explorer)."""
     ap.add_argument("--recover-refusals", action="store_true",
@@ -97,35 +84,9 @@ def add_clearance_arg(ap) -> None:
                          "radius, at most its inflate_m; a navigator refuses the goal otherwise); none by default")
 
 
-def controller_setting(args, ap) -> dict | None:
-    """The run's local controller from the options: None for the profile's own, else {"name": "learned", "model": path[, "lateral": True][, "floor": True][, "pivot": True]}.
-    A usage error (exit 2) for a model, --lateral, --floor or --pivot with no learned controller, a learned one with no model, or a model that is not a file."""
-    if args.local_controller != "learned":
-        if args.model is not None or args.lateral or args.floor or args.pivot:
-            ap.error("--model, --lateral, --floor and --pivot belong to --local-controller learned")
-        return None
-    if args.model is None:
-        ap.error("--local-controller learned needs --model PATH")
-    if not args.model.is_file():
-        ap.error(f"--model {args.model}: not a file")
-    return {"name": "learned", "model": str(args.model), **({"lateral": True} if args.lateral else {}), **({"floor": True} if args.floor else {}),
-            **({"pivot": True} if args.pivot else {})}
-
-
-def controller_options(setting: dict | None) -> list:
-    return ["--local-controller", setting["name"], "--model", setting["model"],
-            *(["--lateral"] if setting.get("lateral") else []), *(["--floor"] if setting.get("floor") else []),
-            *(["--pivot"] if setting.get("pivot") else [])] if setting else []
-
-
 def models_options(folder: Path | None) -> list:
     """`--models DIR`, the installation's folder of learned models, for the robot's own navigator; none when the machine names none."""
     return ["--models", str(folder)] if folder else []
-
-
-def refuse_controller_unless_sim(setting: dict | None, variant: str) -> None:
-    if setting and variant != "sim":
-        raise ValueError(f"--local-controller learned is the simulator's for now: the {variant!r} robot refuses it (RFC-0025 R8)")
 
 
 def impairment_seed(seed: int | None, i: int, probe: bool = False) -> int | None:
@@ -250,7 +211,7 @@ class Remote:
     def __init__(self, host, run_out: Path, scene: str, name: str, data: Path, key: str, truth_log, variant: str = "sim",
                  copy: TruthCopy | None = None, run: dict | None = None, payload: list | None = None,
                  camera: Path | None = None, extra: list | None = None, robot: Path | None = None, client: str | None = None,
-                 scene_file: Path | None = None, depth_impairment: int | None = None, local_controller: dict | None = None,
+                 scene_file: Path | None = None, depth_impairment: int | None = None,
                  recover_refusals: bool = False, nav_fixes: tuple = (), clearance_m: float | None = None):
         """`copy`: an official run already being written (an evaluation's earlier goals), which this payload's run is copied
         on into (TruthCopy.next_source), else a new one; `run`: its run record's fields that are the runner's (`kind`);
@@ -259,20 +220,19 @@ class Remote:
         host's (a gate's), spoken to as `client`; `scene_file`: the scene description the run is evaluated in (a challenge's, written
         for it), else the repository's for `scene` when there is one (runfile.scenefile), recorded as evaluator_scene;
         `depth_impairment`: the simulated depth sensor's impairments on, with this seed (the payload's --depth-impairment), refused for
-        a variant that is not the simulator's; `local_controller`: {"name": "learned", "model": path}, handed on as --local-controller and
-        --model, the same refusal; `recover_refusals`: a goal leg refused at its pose recovers and tries again (the payload's
+        a variant that is not the simulator's (the local controller is the profile's, named in the build's ctrl part);
+        `recover_refusals`: a goal leg refused at its pose recovers and tries again (the payload's
         --recover-refusals; `-recover` after the controller in the build's ctrl part); `nav_fixes`: the navigator's fixes under test
         (the payload's --nav-fix; `-fix-<name>` each, after those); `clearance_m`: every goal's own lethal ring (conditions.clearance_m;
         `-clearance-<m>` last). The run records its build (runfile.build), read here, at the run's start."""
         if depth_impairment is not None and variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {variant!r} robot's depth frames are not impaired")
-        refuse_controller_unless_sim(local_controller, variant)
         # the profile version this machine runs the robot on, resolved once before anything starts (a named one that does not exist
         # refuses the run here): the file the evaluator evaluates by (outpost_runner.geometry) is the file handed to the navigator, so both
         # read one version, and the official run records it as evaluator_profile; only the robot's own navigator takes --profile
         profile = robots.given_profile() if payload is None else None
         models = robots.models_folder() if payload is None else None       # likewise: another payload may not take it
-        self.build = runbuild.of(REPO, host, variant, impairment_in_force(variant, depth_impairment), ctrl=runbuild.controller(local_controller) + ("-recover" if recover_refusals else "") +
+        self.build = runbuild.of(REPO, host, variant, impairment_in_force(variant, depth_impairment), ctrl=runbuild.controller(robots.profile(variant)) + ("-recover" if recover_refusals else "") +
                                 "".join(f"-fix-{f}" for f in sorted(nav_fixes)) + ("" if clearance_m is None else f"-clearance-{clearance_m:g}"),
                                 sim_checkout=outpost_host.checkout(host) if variant == "sim" else None)
         self.clearance_m = clearance_m
@@ -310,7 +270,7 @@ class Remote:
                "--scene", scene, "--name", name, "--variant", variant] + (["--camera", str(camera)] if camera else []) + \
             (["--client", client] if client else []) + (["--profile", str(profile)] if profile else []) + \
             (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + models_options(models) + \
-            controller_options(local_controller) + (["--recover-refusals"] if recover_refusals else []) + \
+            (["--recover-refusals"] if recover_refusals else []) + \
             (["--nav-fix", ",".join(sorted(nav_fixes))] if nav_fixes else []) + list(extra or [])
         env = navigator_env()                                     # nothing of the host but its sockets, nothing of the installation
         self.log = open(self.run_out / "payload.log", "a")       # an evaluation's payloads, one after another

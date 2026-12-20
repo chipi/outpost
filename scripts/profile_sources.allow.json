@@ -1,76 +1,42 @@
 {
  "_about": "RFC-0044 step 7: every finding of scripts/check_profile_sources.py is listed here with a reason, by path and name (no line numbers). tracked = an open bypass (`closes` says what closes it); held_equal = a constant a brick cannot read from a profile, held equal by `test` (a file that must contain the name); not_a_value = a name that matched and is not a robot value. A fix deletes its entry and lowers tracked_max; RFC-0044 closes when no entry is tracked. Raising tracked_max needs the operator.",
- "tracked_max": 10,
+ "tracked_max": 0,
  "entries": [
   {
    "path": "libs/navcore/src/navcore/generic.py",
    "name": "--depth-impairment",
-   "class": "tracked",
-   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
-   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+   "class": "not_a_value",
+   "reason": "a per-run seed for the simulated depth sensor's impairments, not a robot value: the impairment's numbers are the profile's (sensors.*.impairment); the operator's decision of 2026-12-20 (RFC-0044 step 6b, a seed per run)"
   },
   {
    "path": "libs/navcore/src/navcore/generic_payload.py",
    "name": "--depth-impairment",
-   "class": "tracked",
-   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
-   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
-  },
-  {
-   "path": "libs/navcore/src/navcore/generic_payload.py",
-   "name": "--local-controller",
-   "class": "tracked",
-   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (plugins.local_controller (P6))",
-   "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
+   "class": "not_a_value",
+   "reason": "a per-run seed for the simulated depth sensor's impairments, not a robot value: the impairment's numbers are the profile's (sensors.*.impairment); the operator's decision of 2026-12-20 (RFC-0044 step 6b, a seed per run)"
   },
   {
    "path": "libs/runner/src/outpost_runner/remote.py",
    "name": "--depth-impairment",
-   "class": "tracked",
-   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
-   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
-  },
-  {
-   "path": "libs/runner/src/outpost_runner/remote.py",
-   "name": "--local-controller",
-   "class": "tracked",
-   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (plugins.local_controller (P6))",
-   "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
+   "class": "not_a_value",
+   "reason": "a per-run seed for the simulated depth sensor's impairments, not a robot value: the impairment's numbers are the profile's (sensors.*.impairment); the operator's decision of 2026-12-20 (RFC-0044 step 6b, a seed per run)"
   },
   {
    "path": "libs/runner/src/outpost_runner/scenarios.py",
    "name": "--depth-impairment",
-   "class": "tracked",
-   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
-   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
-  },
-  {
-   "path": "robots/duck/src/duck/nav/controller_args.py",
-   "name": "--local-controller",
-   "class": "tracked",
-   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (plugins.local_controller (P6))",
-   "closes": "step 6b: the flag is removed, after robotics-evals and microduck-nav stop passing it (RFC-0044 section 11, decision 6)"
-  },
-  {
-   "path": "robots/duck/src/duck/nav/controller_args.py",
-   "name": "--model-rate",
-   "class": "tracked",
-   "reason": "P6: a flag that is a copy of, or an alias for, a profile value (models.local_controller (P6))",
-   "closes": "step 6b: the flag is removed, with --local-controller"
+   "class": "not_a_value",
+   "reason": "a per-run seed for the simulated depth sensor's impairments, not a robot value: the impairment's numbers are the profile's (sensors.*.impairment); the operator's decision of 2026-12-20 (RFC-0044 step 6b, a seed per run)"
   },
   {
    "path": "robots/duck/src/duck/nav/server.py",
    "name": "--depth-impairment",
-   "class": "tracked",
-   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
-   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+   "class": "not_a_value",
+   "reason": "a per-run seed for the simulated depth sensor's impairments, not a robot value: the impairment's numbers are the profile's (sensors.*.impairment); the operator's decision of 2026-12-20 (RFC-0044 step 6b, a seed per run)"
   },
   {
    "path": "robots/duck/src/duck/payload.py",
    "name": "--depth-impairment",
-   "class": "tracked",
-   "reason": "P8: a flag that is a copy of, or an alias for, a profile value (sensors.*.impairment (P8))",
-   "closes": "step 6b: the flag is the seed only, a usage error when the profile's impairment is not `enabled`; the flag stays, so the line moves to not_a_value (a seed) or the name changes"
+   "class": "not_a_value",
+   "reason": "a per-run seed for the simulated depth sensor's impairments, not a robot value: the impairment's numbers are the profile's (sensors.*.impairment); the operator's decision of 2026-12-20 (RFC-0044 step 6b, a seed per run)"
   },
   {
    "path": "apps/ev3-gate/ev3_gate.py",

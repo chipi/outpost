@@ -46,10 +46,8 @@ def load(profile, own: dict | None = None) -> dict:
 
 
 def local_controller(profile, setting: dict | None = None, tick_s: float = 0.1):
-    """The run's local controller for a robot with only the core's: the profile's (`rules@1` when it names none). A run's override
-    ({"name": "learned", ...}) is a robot's own kit's (the duck's), and is refused here."""
-    if setting and setting.get("name", "rules") != "rules":
-        raise LookupError(f"no local controller {setting['name']!r} here (the core has rules; a robot's kit may give more)")
+    """The run's local controller for a robot with only the core's: the profile's (`rules@1` when it names none). `setting` ({"models": DIR},
+    where a learned model is found) is a robot's own kit's to read (the duck's); a learned controller is refused here."""
     spec = profile.plugins.data.get("local_controller", RULES)
     if spec.startswith("learned@"):
         raise LookupError(f"plugins.local_controller: the profile names {spec}, a model file this robot's kit must be given")

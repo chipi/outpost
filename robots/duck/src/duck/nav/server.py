@@ -54,9 +54,7 @@ class NavServer(core.NavServer):
         if depth_impairment is not None and variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {variant or 'real'!r} duck's depth frames are not impaired")
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None      # every goal's navigator's setting
-        if local_controller and local_controller.get("name") and variant != "sim":      # a models folder alone is no override
-            raise ValueError(f"--local-controller learned is the simulator's for now: the {variant or 'real'!r} duck refuses it (RFC-0025 R8)")
-        self.local_controller = local_controller      # every goal's navigator's local controller override (RFC-0025 section 3.7)
+        self.local_controller = local_controller      # {"models": DIR}: where every goal's navigator finds the model its profile names
 
     def new_run(self, spec: dict) -> GoalRun:
         return GoalRun(self, spec)
@@ -85,7 +83,7 @@ class NavServer(core.NavServer):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], allow_abbrev=False)      # `--model` (gone, RFC-0044 step 6b) must not read as `--models`
     for k, what in (("robot", "the robot's socket: a gate's"), ("depth", "the depth sensor's socket"), ("map", "mapd's socket")):
         ap.add_argument(f"--{k}", type=Path, required=True, help=what)
     ap.add_argument("--camera", type=Path, help="the camera's socket (the host's, RFC-0021 step 6); none: no goal that looks for objects")

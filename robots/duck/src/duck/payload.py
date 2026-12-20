@@ -28,9 +28,7 @@ class Payload(core.Payload):
                  profile: Path | None = None, depth_impairment: int | None = None, local_controller: dict | None = None):
         """`faults`: the navigator's test switches, set before it localises (duck-explore's --no-fix-gate, --no-frames,
         --fix-fault, --frame-fault). `depth_impairment`: a seed that turns the simulated depth sensor's impairments on for this run.
-        `local_controller`: {"name": "learned", "model": path} (RFC-0025 section 3.7), the simulator only."""
-        if local_controller and local_controller.get("name") and variant != "sim":      # a models folder alone is no override
-            raise ValueError(f"--local-controller learned is the simulator's for now: the {variant or 'real'!r} duck refuses it (RFC-0025 R8)")
+        `local_controller`: {"models": DIR}, where the navigator finds the model its profile names (RFC-0044 section 4.3)."""
         self.variant, self.client, self.profile = variant, client, profile
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None
         self.local_controller = local_controller
@@ -45,7 +43,7 @@ class Payload(core.Payload):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)      # `--model` (gone, RFC-0044 step 6b) must not read as `--models`
     for k in ("robot", "depth", "map"):
         ap.add_argument(f"--{k}", type=Path, required=True, help=f"the robot's {k} socket")
     ap.add_argument("--bind", type=Path, required=True, help="the socket the runner calls")

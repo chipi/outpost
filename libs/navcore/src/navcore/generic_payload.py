@@ -75,7 +75,7 @@ class Payload(core.Payload):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)      # `--model` (gone, RFC-0044 step 6b) must not read as `--models`
     for k in ("robot", "depth"):
         ap.add_argument(f"--{k}", type=Path, required=True, help=f"the robot's {k} socket")
     ap.add_argument("--bind", type=Path, required=True, help="the socket the runner calls")
@@ -94,14 +94,12 @@ def main() -> None:
     ap.add_argument("--recover-refusals", action="store_true", help="refused: this robot has no recovery to attempt (navcore.generic.NO_RECOVERY)")
     ap.add_argument("--nav-fix", help="refused: the core has none of the duck's fixes under test")
     ap.add_argument("--camera", type=Path, help="refused: this robot has no camera")
-    ap.add_argument("--local-controller", choices=("rules", "learned"))
-    ap.add_argument("--model", type=Path)
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
     a = ap.parse_args()
     if a.camera:
         ap.error("this robot has no camera: --camera is the duck's")
-    if a.nav_fix or a.recover_refusals or a.local_controller == "learned":
-        ap.error("--nav-fix, --recover-refusals and --local-controller learned are the duck's for now: this robot's navigator has none of them")
+    if a.nav_fix or a.recover_refusals:
+        ap.error("--nav-fix and --recover-refusals are the duck's for now: this robot's navigator has none of them")
     given = [a.map_file, a.map_sha256, a.map_source, a.start_pose]
     if any(v is not None for v in given) and not all(v is not None for v in given):
         ap.error("--map-file, --map-sha256, --map-source and --start-pose go together")

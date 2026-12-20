@@ -87,45 +87,46 @@ check("must fail: a learned controller in the base profile reaches the real vari
       *refused(lambda: validate_profile(naming(G, "base")), "variants.real", "decision 6"))
 
 # ---- the loader ------------------------------------------------------------------------------------------------------------------
+from runfile import modelrecord  # noqa: E402
+
+
+def recorded(src, robot="duck", layer="local_controller", where=None):
+    """A copy of `src` in its own folder with a record beside it (as `outpost-runner model import` writes one), declaring `robot` and `layer`."""
+    dest = (where or tmp / f"rec-{robot}-{layer}-{Path(src).stem}") / Path(src).name
+    dest.parent.mkdir(exist_ok=True)
+    shutil.copyfile(src, dest)
+    Path(str(dest) + ".json").write_text(json.dumps(modelrecord.for_model(sha(src), robot, layer, None, 0.1, 0.0)))
+    return dest
+
+
 undeclared = write_onnx(tmp / "undeclared.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
-check("must fail: a model that declares no robot and layer is refused, saying how to declare it (decision 3)",
-      *refused(lambda: Learned(SIM, undeclared, model_rate=10), "robot and layer", "outpost-runner model declare"))
-nxt = write_onnx(tmp / "nxt.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
-Path(str(nxt) + ".json").write_text(json.dumps({"robot": "nxt", "layer": "local_controller"}))
-check("must fail: a model declared for another robot is refused", *refused(lambda: Learned(SIM, nxt, model_rate=10), "'nxt'", "'duck'"))
-layer = write_onnx(tmp / "layer.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
-Path(str(layer) + ".json").write_text(json.dumps({"robot": "duck", "layer": "locomotion"}))
-check("must fail: a model declared for another layer is refused", *refused(lambda: Learned(SIM, layer, model_rate=10), "'locomotion'"))
+U = sha(undeclared)
+check("must fail: a model with no record is refused, naming the command that writes it (RFC-0044 step 6b: no rate is guessed)",
+      *refused(lambda: Learned(sim_profile(naming(U)), undeclared), "record", "outpost-runner model import"))
+check("must fail: a model whose record declares another robot is refused (decision 3)",
+      *refused(lambda: Learned(sim_profile(naming(U)), recorded(undeclared, robot="nxt")), "'nxt'", "'duck'"))
+check("must fail: a model whose record declares another layer is refused",
+      *refused(lambda: Learned(sim_profile(naming(U)), recorded(undeclared, layer="locomotion")), "'locomotion'"))
 meta = write_onnx(tmp / "meta.onnx", ZEROS, [0.0, 0.0, 0.0], meta={"task": "t", "policy_step_s": "0.1", "lateral_limit": "0.0",
                                                                  "obs_layout": "nav-1343-v1"})
-m = Learned(SIM, meta)
-check("a declaration in the ONNX metadata is enough, and the run's record carries it",
+m = Learned(sim_profile(naming(sha(meta))), recorded(meta))
+check("a declaration in the ONNX metadata is read first, and the run's record carries it",
       m.describe()["model"]["robot"] == "duck" and m.describe()["model"]["layer"] == "local_controller"
       and m.describe()["model"]["declared_by"] == "metadata", m.describe()["model"])
-vouched = write_onnx(tmp / "vouched.onnx", ZEROS, [0.0, 0.0, 0.0], declare=False)
-side = Path(str(vouched) + ".json")
-side.write_text(json.dumps({"robot": "duck", "layer": "local_controller", "sha256": sha(vouched)}))
-check("a sidecar that names this file's sha256 loads", Learned(SIM, vouched, model_rate=10).sha256 == sha(vouched))
-side.write_text(json.dumps({"robot": "duck", "layer": "local_controller", "sha256": O}))
-check("must fail: a sidecar that names another sha256 is refused: the model was replaced under it",
-      *refused(lambda: Learned(SIM, vouched, model_rate=10), "replaced"))
 
 named = sim_profile(naming(G))
-check("the profile's model loads", Learned(named, good, model_rate=10).sha256 == G)
+check("the profile's model loads", Learned(named, recorded(good)).sha256 == G)
 check("must fail: a model other than the profile's is refused (decision 2)",
-      *refused(lambda: Learned(named, other, model_rate=10), O[:8], G[:8], "refuses another model"))
-check("a profile that names rules@1 still takes a candidate in the simulator (it is evaluated there, its sha256 recorded)",
-      Learned(SIM, other, model_rate=10).sha256 == O)
-check("must fail: a profile that names a learned model and a run that gives none is refused, naming --model",
-      *refused(lambda: plugins.local_controller(named), f"learned@{G[:8]}", "--model"))
-via = plugins.local_controller(named, {"name": "learned", "model": str(good), "model_rate": 10})
-check("... and with its file the run loads it through the plugin seam", via.sha256 == G and via.ident.startswith(f"learned@{G[:8]}"), via.ident)
+      *refused(lambda: Learned(named, recorded(other)), O[:8], G[:8], "refuses another model"))
+check("must fail: a profile that names rules@1 takes no model (RFC-0044 step 6b: a candidate is a stored version that names it)",
+      *refused(lambda: Learned(SIM, recorded(other)), "rules@1", "names by sha256"))
+check("must fail: a profile that names a learned model and a run that gives no models folder is refused, naming --models",
+      *refused(lambda: plugins.local_controller(named), f"learned@{G[:8]}", "--models"))
 
 # ---- the model record (RFC-0044 section 4.3, step 6a): the folder, the checksum, the limits and the pose it holds ---------------------------------------
 import copy  # noqa: E402
 
 from duck.plugins import learned as learned_module  # noqa: E402
-from runfile import modelrecord  # noqa: E402
 
 folder = tmp / "models"
 folder.mkdir()
@@ -146,12 +147,14 @@ def from_folder(profile, where=folder):
 
 
 rec_today = modelrecord.for_model(G, "duck", "local_controller", "Mjlab-Nav-MicroDuck", 0.02, 0.12)
-check("the record written for a model trained so far holds learned.py's constants, number for number",
-      rec_today["residual"] == {"limits": list(learned_module.LIMITS), "slew": list(learned_module.SLEW), "max_age_s": learned_module.MAX_AGE_S,
-                                "lateral_ratio": learned_module.LATERAL_RATIO} and rec_today["floor_validity_m"] == learned_module.FLOOR_VALIDITY_M
-      and rec_today["default_pose"] == learned_module.DEFAULT_POSE and rec_today["obs_layout"] == learned_module.OBS_LAYOUT, rec_today["residual"])
-check("... and with a lateral limit of 0 (the 10 Hz task) the residual's second limit is 0, as Learned made it",
-      modelrecord.for_model(G, "duck", "local_controller", None, 0.1, 0.0)["residual"]["limits"] == [learned_module.LIMITS[0], 0.0, learned_module.LIMITS[2]])
+check("the record written for a model trained so far holds the numbers those models trained with (learned.py's constants until RFC-0044 step 6b), number for number",
+      rec_today["residual"] == {"limits": [0.35, 0.12, 0.75], "slew": [1.0, 1.0, 3.0], "max_age_s": 0.25, "lateral_ratio": 0.35}
+      and rec_today["floor_validity_m"] == 0.556 and rec_today["obs_layout"] == learned_module.OBS_LAYOUT
+      and rec_today["default_pose"] == {"left_hip_yaw": 0.0, "left_hip_roll": -0.0873, "left_hip_pitch": -0.4579, "left_knee": -0.0049, "left_ankle": 0.4530,
+                                        "neck_pitch": 0.3491, "head_pitch": 0.3491, "head_yaw": 0.0, "head_roll": 0.0, "right_hip_yaw": 0.0,
+                                        "right_hip_roll": 0.0873, "right_hip_pitch": 0.4579, "right_knee": 0.0049, "right_ankle": -0.4530}, rec_today["residual"])
+check("... and with a lateral limit of 0 (the 10 Hz task) the residual's second limit is 0",
+      modelrecord.for_model(G, "duck", "local_controller", None, 0.1, 0.0)["residual"]["limits"] == [0.35, 0.0, 0.75])
 
 stocked(good)
 named = sim_profile(naming(G))
@@ -160,7 +163,7 @@ check("by checksum: the profile's sha256 finds <sha256>.onnx in the folder and t
       via_folder.sha256 == G and via_folder.spec["source"] == "record" and via_folder.ident == f"learned@{G[:8]}", via_folder.describe()["model"])
 check("... and a record of today's numbers gives the controller today's numbers: limits, slew, age, ratio, floor depth, pose",
       list(via_folder.residual.limits) == [0.35, 0.12, 0.75] and list(via_folder.residual.slew) == [1.0, 1.0, 3.0] and via_folder.residual.max_age == 0.25
-      and via_folder.residual.max_lateral_ratio == 0.35 and via_folder.floor_validity_m == 0.556 and (via_folder.default == learned_module.DEFAULT).all())
+      and via_folder.residual.max_lateral_ratio == 0.35 and via_folder.floor_validity_m == 0.556 and (via_folder.default == [modelrecord.DEFAULT_POSE[n] for n in learned_module.NAV_JOINTS]).all())
 empty = tmp / "empty-models"
 empty.mkdir()
 check("must fail: a profile whose model is not in the folder is refused, naming the folder and the checksum",
@@ -191,7 +194,7 @@ one = copy.deepcopy(rec_today)
 one["floor_validity_m"] = 0.7
 stocked(good, one)
 check("perturb one: floor_validity_m in the record is the controller's, and far_floor takes it", from_folder(named).floor_validity_m == 0.7
-      and bool(learned_module.far_floor([0.6], [True], 0.7)[0]) is False and bool(learned_module.far_floor([0.6], [True])[0]) is True)
+      and bool(learned_module.far_floor([0.6], [True], 0.7)[0]) is False and bool(learned_module.far_floor([0.6], [True], 0.556)[0]) is True)
 
 for field in ("floor_validity_m", "residual", "default_pose", "trained_on"):
     short = {k: v for k, v in rec_today.items() if k != field}
@@ -199,8 +202,9 @@ for field in ("floor_validity_m", "residual", "default_pose", "trained_on"):
     check(f"record refused: a record missing {field} is refused, naming it and the file", *refused(lambda: from_folder(named), field, f"{G}.onnx.json"))
 stocked(good, {**rec_today, "sha256": O})
 check("must fail: a record that names another model's sha256 is refused: the model was replaced under it", *refused(lambda: from_folder(named), "replaced"))
-stocked(good, {**rec_today, "policy_step_s": 0.1})
-check("must fail: a record whose rate disagrees with the flag is refused, not ignored", *refused(lambda: plugins.local_controller(named, {"name": "learned", "model": str(folder / f"{G}.onnx"), "model_rate": 50}), "--model-rate", "record"))
+stocked(meta, {**rec_today, "sha256": sha(meta)})
+check("must fail: a record whose rate disagrees with the model's ONNX metadata is refused, naming both, not ignored",
+      *refused(lambda: from_folder(sim_profile(naming(sha(meta)))), "ONNX metadata", "record"))
 stocked(good, {**rec_today, "trained_on": {"profile_checksum": None, "values": {"locomotion.slowest_mps": 0.0123}}})
 check("a record trained on a value the profile does not have is reported in the run's record, not refused",
       from_folder(named).describe()["model"]["trained_on_other_values"][0].startswith("locomotion.slowest_mps"), from_folder(named).describe()["model"])
@@ -219,7 +223,7 @@ model_cli.main(["declare", str(fresh), "--robot", "duck"])
 side = json.loads(Path(str(fresh) + ".json").read_text())
 check("outpost-runner model declare writes robot, layer and sha256, and keeps the rate keys",
       side == {"policy_step_s": 0.1, "lateral_limit": 0.0, "robot": "duck", "layer": "local_controller", "sha256": sha(fresh)}, side)
-check("... and the declared model loads", Learned(SIM, fresh).declared["source"] == "sidecar")
+check("must fail: declared and not imported, it does not load: the declaration is no record", *refused(lambda: Learned(sim_profile(naming(sha(fresh))), fresh), "record"))
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
     model_cli.main(["name", str(fresh)])
@@ -227,7 +231,7 @@ entries = json.loads(out.getvalue())
 raw = json.loads(json.dumps(RAW))
 raw["variants"]["sim"].update({"plugins": {**raw["plugins"], **entries["plugins"]}, "models": entries["models"]})
 check("outpost-runner model name prints entries a profile validates with, and that profile loads this file",
-      Learned(sim_profile(raw), fresh).sha256 == sha(fresh), entries)
+      Learned(sim_profile(raw), recorded(fresh)).sha256 == sha(fresh), entries)
 
 print()
 print("MODEL CHECK " + ("PASS" if not failures else f"FAIL ({len(failures)}): " + "; ".join(failures)))

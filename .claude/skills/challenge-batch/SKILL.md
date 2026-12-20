@@ -27,9 +27,9 @@ and reading are read only.
    `outpost-host lock -- uv run outpost-runner challenge N --runs 5 --seed 1 --depth-impairment 1
    --data <scratch data> --out <arm folder>`
    (run i uses seed + i, and sensor seed 1 + i). The second arm changes one thing only:
-   `--local-controller learned --model PATH`
-   (in the working tree of libs/runner, not yet committed when this was written; check
-   `outpost-runner challenge --help`). Commit first: a run from a
+   `--profile-version duck=M`, where M is a candidate version naming the model
+   (`outpost-runner model import`, then `outpost-runner profile candidate`; RFC-0044 step 6b
+   removed `--local-controller`). Commit first: a run from a
    dirty tree records `-dirty` in its build, and eval-harness refuses it later.
 3. **Score each arm.**
    `scripts/batch_scores.py <arm folder> --dataset <dataset json> --arm <name> --out <arm>.scores.jsonl`.

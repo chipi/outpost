@@ -51,8 +51,8 @@ import outpost_host
 from outpost_host.service import is_loopback
 from outpost_runner import robots, scenemode
 from outpost_runner.camera import CameraServer
-from outpost_runner.remote import (REPO, add_controller_args, add_impairment_arg, controller_options, controller_setting, evaluator_layout, impairment_in_force,
-                              evaluator_truth, models_options, navigator_env, refuse_controller_unless_sim, truth_connections)
+from outpost_runner.remote import (REPO, add_impairment_arg, evaluator_layout, impairment_in_force,
+                              evaluator_truth, models_options, navigator_env, truth_connections)
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
@@ -103,7 +103,7 @@ class GoalWatch:
         self.not_enforced = unchecked(runner.has_truth, guardrails)
         self.evaluator_truth = evaluator_truth(runner.host, self.not_enforced)
         self.build = runbuild.of(REPO, runner.host, runner.variant, impairment_in_force(runner.variant, getattr(runner, "depth_impairment", None), evaluator),
-                                ctrl=runbuild.controller(getattr(runner, "local_controller", None)),
+                                ctrl=runbuild.controller(evaluator),
                                 sim_checkout=outpost_host.checkout(runner.host) if runner.variant == "sim" else None)
         self.truth_log = TruthLog(self.dir / "truth.jsonl") if runner.has_truth else None
         self.copy = TruthCopy(keys.run_dir(runner.payload_data, key), keys.run_dir(runner.data, key), key,
@@ -275,7 +275,7 @@ class NavRunner:
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "outpost-runner referee",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
-                 local_controller: dict | None = None, host_service: str | None = None, no_truth: bool = False,
+                 host_service: str | None = None, no_truth: bool = False,
                  scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = ()):
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
@@ -294,8 +294,6 @@ class NavRunner:
         if depth_impairment is not None and self.variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {self.variant!r} robot's depth frames are not impaired")
         self.depth_impairment = depth_impairment                # every goal's navigator runs with it (its seed), and every run records it
-        refuse_controller_unless_sim(local_controller, self.variant)
-        self.local_controller = local_controller                # every goal's navigator runs with it, and every run's build names it
         self.host, self.data, self.out = host, Path(data), Path(out)
         scenefile.provide(self.scene, self.data)                # the Observatory draws the scene the run was evaluated in, with no manual step
         self.out.mkdir(parents=True, exist_ok=True)
@@ -339,7 +337,7 @@ class NavRunner:
              "--variant", self.variant] + \
             (["--camera", str(self.camera_path)] if self.camera_path else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
-            models_options(self.models_folder) + controller_options(self.local_controller)
+            models_options(self.models_folder)
 
     def _start_navigator(self) -> None:
         """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of
@@ -832,7 +830,6 @@ def main() -> None:
     ap.add_argument("--scene-root", type=Path, help="the folder whose <id>/scene.json is --scene (default: the repository's scenes): the host service writes a scene sent by "
                     "content there, named by its checksum")
     add_impairment_arg(ap)
-    add_controller_args(ap)
     ap.add_argument("--robot", help="the robot, by its registered name (default: the only one registered)")
     robots.add_profile_version_arg(ap)
     args = ap.parse_args()
@@ -848,7 +845,7 @@ def main() -> None:
     host = referee_host(args.host_service)
     face, readers = served_by_service(args.host_service, version)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
-                       controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root, face, readers)
+                       args.host_service, args.no_truth, args.scene_root, face, readers)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)

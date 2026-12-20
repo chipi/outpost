@@ -170,7 +170,7 @@ class Navigator:
     _stops = None            # what stops a goal on robotd's health, at the profile's joints.limits and health block (body.StopWatch, configure)
     stop_end = None
     on_self_stop = None      # told (name, detail) when the navigator stops the goal on its own health, before the stop: the goal's `broken`
-    controller = None        # the local controller (configure; a run may override it: __init__'s local_controller)
+    controller = None        # the local controller, the profile's (configure)
     _ranges = None           # (arrival time, depth frame), newest last: the controller's range history (a navigator built without __init__ has none)
     _applied = Twist()       # the command sent last tick, after the guards and the cap
     nav_fixes = frozenset()   # the fixes under test (NAV_FIXES), none by default
@@ -187,8 +187,8 @@ class Navigator:
         # read then closes the robot's connection, as it always did); the duck's reads its file in an environment (Navigator below)
         # `depth_impairment`: this run's own setting of the simulated depth sensor's impairments, over the profile's (depth_impair:
         # {"enabled": true, "seed": 7, ...}); refused for any environment but the simulator
-        # `local_controller`: this run's own local controller over the profile's ({"name": "learned", "model": path}); refused for any
-        # environment but the simulator (RFC-0025 section 3.7)
+        # `local_controller`: {"models": DIR}, the installation's folder where a profile that names a learned model finds it by its
+        # sha256 (RFC-0044 section 4.3); the controller itself is the profile's, never this run's choice (RFC-0044 step 6b)
         # `sockets`: the robot's ("robot", "depth", "map": paths), handed in by whoever starts the navigator, from the host
         # file (RFC-0021: host_links); the navigator knows no machine's paths, and never the simulator's truth: that is its
         # runner's (RFC-0021 step 6), which puts it into the official run.

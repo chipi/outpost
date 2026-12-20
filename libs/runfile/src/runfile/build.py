@@ -62,15 +62,15 @@ def walker(host) -> str:
         return UNKNOWN
 
 
-def controller(setting: dict | None) -> str:
-    """The local controller a run names (RFC-0025 section 3.7): `rules@1`, or `learned@<8 of the model file's sha256>` for the run's
-    override `{"name": "learned", "model": path}`; `-lateral` follows when its sideways command is passed on (`"lateral": True`), then `-floor`
-    when its forward command is lifted to the walker's slowest speed (`"floor": True`), then `-pivot` when a turn on the spot passes whole
-    (`"pivot": True`)."""
-    if not setting or setting.get("name", "rules") == "rules":
-        return CONTROLLER
-    return f"{setting['name']}@{sha8(Path(setting['model']).expanduser())}" + ("-lateral" if setting.get("lateral") else "") + ("-floor" if setting.get("floor") else "") + \
-        ("-pivot" if setting.get("pivot") else "")
+def controller(profile) -> str:
+    """The local controller a run names, from the profile it runs on (RFC-0044 step 6b: no command line chooses it): its
+    `plugins.local_controller` (`rules@1` when it names none), and for a learned one (`learned@<8 of the model's sha256>`) the options its
+    `models.local_controller.options` turn on, as `-lateral`, `-floor`, `-pivot` in that order, so the runs are told apart."""
+    spec = profile.plugins.data.get("local_controller", CONTROLLER) if profile is not None else CONTROLLER
+    if not spec.startswith("learned@"):
+        return spec
+    options = profile.get("models.local_controller.options") or {}
+    return spec + "".join(f"-{o}" for o in ("lateral", "floor", "pivot") if options.get(o))
 
 
 def tof(setting: dict | None) -> tuple:

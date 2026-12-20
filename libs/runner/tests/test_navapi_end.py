@@ -49,7 +49,8 @@ def navigator_run(name: str, last: str) -> str:
 def official(name: str, state: str | None, last: str) -> dict:
     """The goal's run as the runner closes it with `state`, and what the catalog says of it."""
     key = navigator_run(name, last)
-    evaluator = types.SimpleNamespace(meta={"path": "profile.json", "checksum": "sha256:0", "version": None, "profile_version": 3})
+    evaluator = types.SimpleNamespace(meta={"path": "profile.json", "checksum": "sha256:0", "version": None, "profile_version": 3},
+                                      plugins=types.SimpleNamespace(data={}))      # a profile naming no local controller: rules@1
     watch = navapi.GoalWatch(runner, key, [], evaluator)
     watch.state = state
     watch.finish()

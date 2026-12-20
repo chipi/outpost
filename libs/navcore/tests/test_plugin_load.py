@@ -75,12 +75,7 @@ try:
 except LookupError as exc:
     said = str(exc)
 check("... and the core's local_controller refuses it, saying a model is needed", said is not None and "learned@0123abcd" in said, said)
-try:
-    plugins.local_controller(prof, {"name": "learned", "model": "x.onnx"}, 0.1)
-    said = None
-except LookupError as exc:
-    said = str(exc)
-check("... as it refuses a run's learned override: that is the robot's kit's", said is not None and "learned" in said, said)
+check("a models folder alone chooses nothing: the profile's rules@1 (RFC-0044 step 6b)", plugins.local_controller(prof, {"models": "/x/models"}, 0.1).ident == RULES)
 bare = Profile({**prof.data, "plugins": {k: v for k, v in prof.plugins.data.items() if k != "local_controller"}}, "sim")
 check("a profile that names no local controller gets rules@1", plugins.local_controller(bare, None, 0.1).ident == RULES)
 

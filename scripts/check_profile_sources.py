@@ -35,13 +35,12 @@ ALIASES = {
     "sprocket_diameter": "localisation.odometry.sprocket_diameter_m (P3)",
     "track_width": "localisation.odometry.track_width_m (P3)",
     "sim_params": "the simulated world's parameters (P4; gone in step 4d: the world reads the profile)",
-    "local_controller": "plugins.local_controller (P6)",
-    "model_rate": "models.local_controller (P6)",
     "depth_impairment": "sensors.*.impairment (P8)",
     "hfov": "sensors.camera.hfov_deg (P5: the simulated camera's field of view, read by test_forget_replay.py from the sim profile)",
 }
 # a name RFC-0044 removed: it must not come back
-DENIED = {"full_speed_mps", "full_turn_rps", "battery_empty_mv", "battery_full_mv", "odom_sprocket_diameter_m", "odom_track_width_m", "sim_params"}
+DENIED = {"full_speed_mps", "full_turn_rps", "battery_empty_mv", "battery_full_mv", "odom_sprocket_diameter_m", "odom_track_width_m", "sim_params",
+          "local_controller", "model_rate"}      # RFC-0044 step 6b: the profile chooses the controller
 
 PY_WALK = ("apps/*/src", "libs/*/src", "robots/*/src", "robots/*/sim", "scripts", "apps/ev3-gate", "nav2")
 JSON_WALK = ("apps/mission-control/robots.example/*.json", "apps/mission-control/robots.real/*.json", "robots/*/registration.json",

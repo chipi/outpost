@@ -20,8 +20,9 @@ model not asked, since the residual's yaw limit is under the walker's turn floor
 asked: the simulator's -0.06 m/s at 0.8 rad/s after the kick) passes as well, as rules@1 sends it. A tick says which it did (`decision`).
 
 The model's numbers (the residual's limits, slew, age and lateral ratio, the floor depth, the default pose, the rate) come from its record
-`<sha256>.onnx.json` when it has one (RFC-0044 section 4.3, `runfile.modelrecord`; a model in the installation's models folder must), else from the constants
-below, which are what the models trained so far were trained with. A record missing a field is refused.
+`<sha256>.onnx.json` (RFC-0044 section 4.3, `runfile.modelrecord`, which `outpost-runner model import` writes beside it in the installation's models
+folder); a model with no record, or a record missing a field, is refused. The model runs only when the profile names it by its sha256, and its
+options (`lateral`, `floor`, `pivot`) are the profile's `models.local_controller.options` (RFC-0044 step 6b: no command line sets them).
 """
 
 import hashlib
@@ -41,21 +42,10 @@ OBS_DIM, ACTION_DIM = 1343, 3
 HISTORY, ZONES = 10, 64
 MIN_RANGE_M, MAX_RANGE_M = 0.12, 4.0       # a return outside it is invalid, evaluated on the optical-axis depth (microduck-nav observations.py)
 EMPTY_AGE_S = 1.0                          # a tick with no frame: empty, aged 1 s, as at a training reset
-MODEL_STEP_S = 0.02                        # the 50 Hz model's control step (decimation 4 of 5 ms) and policy step: the history's spacing
-RATES = {50: (0.02, 0.12), 10: (0.1, 0.0)}   # --model-rate: Hz -> (policy step s, lateral limit m/s): M2a Mjlab-Nav-MicroDuck, M2b Mjlab-Nav-Deploy-MicroDuck
 OBS_LAYOUT = "nav-1343-v1"                 # microduck-nav's nav_export.OBS_LAYOUT: the slot order observation() builds
-LIMITS, SLEW, MAX_AGE_S, LATERAL_RATIO = (0.35, 0.12, 0.75), (1.0, 1.0, 3.0), 0.25, 0.35
 BRAKE = (-1.0, 0.0, 0.0)
-# Training drops a floor return with probability sigmoid((depth - midpoint) / width) and never one at or under 0.55 m (microduck-nav
-# impairments.py:17,39,108-112); the midpoint is 0.556 m plus a per-episode offset of 0 to 0.13 m (impairments.py:54-59). The policy never saw a
-# floor return past the midpoint, so the deployed input drops them where the probability reaches one half (depth at or past 0.556 m, offset 0).
-FLOOR_VALIDITY_M = 0.556
-
 NAV_JOINTS = tuple(n for n in JOINTS if n != "mouth")
-DEFAULT_POSE = {"left_hip_yaw": 0.0, "left_hip_roll": -0.0873, "left_hip_pitch": -0.4579, "left_knee": -0.0049, "left_ankle": 0.4530,
-                "neck_pitch": 0.3491, "head_pitch": 0.3491, "head_yaw": 0.0, "head_roll": 0.0,
-                "right_hip_yaw": 0.0, "right_hip_roll": 0.0873, "right_hip_pitch": 0.4579, "right_knee": 0.0049, "right_ankle": -0.4530}
-DEFAULT = np.array([DEFAULT_POSE[n] for n in NAV_JOINTS])
+
 
 
 def _number(raw: dict, key: str, where: str, minimum: float, strict: bool) -> float:
@@ -70,57 +60,20 @@ def _number(raw: dict, key: str, where: str, minimum: float, strict: bool) -> fl
     return value
 
 
-def model_spec(path: Path, metadata: dict, model_rate: int | None = None, record: dict | None = None) -> dict:
-    """What the model was trained at: its task, policy step (s, the history's spacing) and lateral limit (m/s), and where that came from.
-    The order is the ONNX metadata (microduck-nav's export writes it), a sidecar `<model>.onnx.json` that names policy_step_s (one that
-    only declares the robot and layer says nothing of the rate), then `--model-rate` (50 or 10):
-    the first that exists decides, and a flag that disagrees with it is refused, not ignored. A model with none of them is refused, never
-    guessed: run at a rate it did not train at, it reads a history of the wrong length."""
-    if model_rate is not None and model_rate not in RATES:
-        raise ValueError(f"--model-rate {model_rate}: only {' and '.join(map(str, RATES))} Hz were trained")
-    if record is not None:
-        # the model's record (RFC-0044 section 4.3) says what it was trained at; the ONNX metadata, when it has the same keys, must agree with it
-        for key in ("policy_step_s", "lateral_limit"):
-            if key in metadata and _number(metadata, key, f"{path} ONNX metadata", 0.0, key == "policy_step_s") != record[key]:
-                raise ValueError(f"{path}: the ONNX metadata says {key} {metadata[key]!r}, its record says {record[key]!r}: one of them is another model's")
-        if record["obs_layout"] != OBS_LAYOUT:
-            raise ValueError(f"{path} record: obs_layout {record['obs_layout']!r}, this controller builds {OBS_LAYOUT!r}")
-        spec = {"task": record["task"], "policy_step_s": record["policy_step_s"], "lateral_limit": record["lateral_limit"], "obs_layout": record["obs_layout"],
-                "source": "record"}
-        _flag_agrees(path, model_rate, spec)
-        return spec
-    sidecar = Path(str(path) + ".json")
-    side = None
-    if not metadata and sidecar.is_file():
-        try:
-            side = json.loads(sidecar.read_text())
-        except ValueError as exc:
-            raise ValueError(f"sidecar {sidecar}: not JSON ({exc})") from None
-        if not isinstance(side, dict):
-            raise ValueError(f"sidecar {sidecar}: a JSON object expected")
-    if metadata:
-        where, raw, source = f"{path} ONNX metadata", dict(metadata), "metadata"
-    elif side is not None and "policy_step_s" in side:
-        where, raw, source = f"sidecar {sidecar}", side, "sidecar"
-    elif model_rate is not None:
-        step, lateral = RATES[model_rate]
-        return {"task": None, "policy_step_s": step, "lateral_limit": lateral, "obs_layout": OBS_LAYOUT, "source": "flag"}
-    else:
-        raise ValueError(f"{path}: the model does not say what rate it was trained at (no ONNX metadata, no sidecar {sidecar} with policy_step_s) and "
-                         f"--model-rate was not given: pass --model-rate 50 (Mjlab-Nav-MicroDuck) or 10 (Mjlab-Nav-Deploy-MicroDuck)")
-    layout = raw.get("obs_layout", OBS_LAYOUT)
-    if layout != OBS_LAYOUT:
-        raise ValueError(f"{where}: obs_layout {layout!r}, this controller builds {OBS_LAYOUT!r}")
-    spec = {"task": raw.get("task"), "policy_step_s": _number(raw, "policy_step_s", where, 0.0, True),
-            "lateral_limit": _number(raw, "lateral_limit", where, 0.0, False), "obs_layout": layout, "source": source}
-    _flag_agrees(path, model_rate, spec)
-    return spec
-
-
-def _flag_agrees(path: Path, model_rate: int | None, spec: dict) -> None:
-    if model_rate is not None and abs(RATES[model_rate][0] - spec["policy_step_s"]) > 1e-9:
-        raise ValueError(f"{path}: --model-rate {model_rate} means a policy step of {RATES[model_rate][0]} s but the model's {spec['source']} says "
-                         f"{spec['policy_step_s']} s: drop the flag or fix the {spec['source']}")
+def model_spec(path: Path, metadata: dict, record: dict | None) -> dict:
+    """What the model was trained at: its task, policy step (s, the history's spacing) and lateral limit (m/s), from its record. The ONNX
+    metadata, when it has the same keys, must agree with it. A model with no record is refused, never guessed: run at a rate it did not
+    train at, it reads a history of the wrong length."""
+    if record is None:
+        raise ValueError(f"{path}: the model has no record {path.name}.json (RFC-0044 section 4.3): `outpost-runner model import` writes it "
+                         f"into the installation's models folder, with the rate the model was trained at")
+    for key in ("policy_step_s", "lateral_limit"):
+        if key in metadata and _number(metadata, key, f"{path} ONNX metadata", 0.0, key == "policy_step_s") != record[key]:
+            raise ValueError(f"{path}: the ONNX metadata says {key} {metadata[key]!r}, its record says {record[key]!r}: one of them is another model's")
+    if record["obs_layout"] != OBS_LAYOUT:
+        raise ValueError(f"{path} record: obs_layout {record['obs_layout']!r}, this controller builds {OBS_LAYOUT!r}")
+    return {"task": record["task"], "policy_step_s": record["policy_step_s"], "lateral_limit": record["lateral_limit"], "obs_layout": record["obs_layout"],
+            "source": "record"}
 
 
 def find(folder, sha256: str) -> Path:
@@ -158,14 +111,17 @@ def declaration(path: Path, metadata: dict, sha256: str) -> dict:
 
 
 def check_model(profile, sha256: str, declared: dict, path: Path) -> None:
-    """The model is this robot's and this layer's, and the one the profile names when it names one (ADR-0028 decisions 2 and 3). A profile
-    that names `rules@1` takes a candidate: the simulator runs it to be evaluated, and its sha256 goes in the run's record."""
+    """The model is this robot's and this layer's, and the one the profile names (ADR-0028 decisions 2 and 3): a profile that names none
+    runs no model (a candidate is a stored profile version that names it, `outpost-runner profile candidate`)."""
     robot = profile.data.get("id")
     if declared["robot"] != robot or declared["layer"] != LAYER:
         raise ValueError(f"{path}: the model declares robot {declared['robot']!r} and layer {declared['layer']!r} ({declared['source']}); "
                          f"this is the {robot!r} robot's {LAYER} layer")
     expected = profile.get("models.local_controller.sha256")
-    if expected and sha256 != expected:
+    if not expected:
+        raise ValueError(f"{path}: the profile names {profile.plugins.data.get('local_controller', 'rules@1')}, no model: a learned controller runs "
+                         f"only the model its profile names by sha256")
+    if sha256 != expected:
         raise ValueError(f"{path}: sha256 {sha256[:8]}..., the profile names {profile.plugins.data.get('local_controller')} "
                          f"({expected[:8]}...): loading refuses another model")
 
@@ -178,7 +134,7 @@ class ResidualCommand:
     """Velocity command = request + residual, bounded, never faster than the request, slew-limited; a zero request, no frame or a frame
     older than `max_age` gives zero at once, past the slew. `previous` is the command sent last tick."""
 
-    def __init__(self, dt: float, limits=LIMITS, slew=SLEW, max_age: float = MAX_AGE_S, max_lateral_ratio: float = LATERAL_RATIO):
+    def __init__(self, dt: float, limits, slew, max_age: float, max_lateral_ratio: float):
         self.dt, self.max_age, self.max_lateral_ratio = dt, max_age, max_lateral_ratio
         self.limits, self.slew = np.array(limits, dtype=float), np.array(slew, dtype=float)
         self.previous = np.zeros(3)
@@ -220,8 +176,8 @@ def axial_factors(tof) -> np.ndarray:
     return np.array([b[0] for b in tof.beams])
 
 
-def far_floor(depth: np.ndarray, floor: np.ndarray, validity_m: float = FLOOR_VALIDITY_M) -> np.ndarray:
-    """Which zones training's floor-validity impairment drops: a floor return (`floor`) at or past `validity_m` (FLOOR_VALIDITY_M, or the record's) of optical-axis depth.
+def far_floor(depth: np.ndarray, floor: np.ndarray, validity_m: float) -> np.ndarray:
+    """Which zones training's floor-validity impairment drops: a floor return (`floor`) at or past `validity_m` (the record's `floor_validity_m`) of optical-axis depth.
     A return that is not the floor, however far, is never dropped by it (impairments.py:113, `torch.where(floor_hit, floor_dropout, p)`)."""
     return np.asarray(floor, dtype=bool) & (np.asarray(depth, dtype=float) >= validity_m)
 
@@ -246,7 +202,7 @@ def floor_zones(tof, frame: dict, body: dict) -> np.ndarray:
     return out
 
 
-def _tick(frame: dict, valid: set, axial: np.ndarray, floor=None, validity_m: float = FLOOR_VALIDITY_M) -> np.ndarray:
+def _tick(frame: dict, valid: set, axial: np.ndarray, floor, validity_m: float) -> np.ndarray:
     """One frame as the model reads it: 64 depths along the optical axis in metres, then 64 valid flags; an invalid return is 0 (a
     missing return is not free space, so its flag says so). `floor` (frame -> 64 bools, see floor_zones) turns on training's floor-validity
     impairment: the floor returns it drops are invalid, as in training."""
@@ -262,14 +218,13 @@ def _tick(frame: dict, valid: set, axial: np.ndarray, floor=None, validity_m: fl
 
 
 def observation(requested, ranges: list, body: dict, applied, valid: set, step_s: float, previous_action, joint_velocity,
-                axial=None, floor=None, default=None, floor_validity_m: float = FLOOR_VALIDITY_M) -> np.ndarray:
+                axial, floor, default, floor_validity_m: float) -> np.ndarray:
     """microduck-nav's 1343 inputs: gyro 3, projected gravity 3, joint positions less the default 14, joint velocities 14 (the caller's,
     one tick late), previous action 3, requested velocity 3, zeros 10 (head and body pose commands), applied command 3, ten steps of
     64 depths and 64 flags oldest first, ten frame ages. `step_s` spaces the ten steps: the model's control step, not the navigator's
-    tick. `default` (the 14 joints' pose, DEFAULT when None) and `floor_validity_m` are the model's (its record's, else the constants). `axial` (64 factors, see axial_factors) turns a sensor's readings into optical-axis depths; None for one that reads so. `floor` (frame -> 64 bools) drops the floor returns past training's validity range (_tick); None keeps every return. Raises
+    tick. `default` (the 14 joints' pose) and `floor_validity_m` are the model's record's. `axial` (64 factors, see axial_factors) turns a sensor's readings into optical-axis depths; None for one that reads so. `floor` (frame -> 64 bools) drops the floor returns past training's validity range (_tick); None keeps every return. Raises
     ValueError for an input that is not finite or not as long as it must be."""
     axial = np.ones(ZONES) if axial is None else axial
-    default = DEFAULT if default is None else default
     imu = body["imu"]
     gyro, quat = _numbers(imu["gyro"], 3, "gyro"), _numbers(imu["quat"], 4, "quat")
     joints = _numbers(body["joints"], len(JOINTS), "joints")
@@ -302,18 +257,16 @@ class Learned:
     name = "learned"
     version = 1
 
-    def __init__(self, profile, model, tick_s: float = 0.1, model_rate: int | None = None, lateral: bool = False, floor: bool = False,
-                 pivot: bool = False, from_folder: bool = False):
-        """`from_folder`: the file is the profile's model in the installation's models folder (`find`): its record is required. Beside any other file a
-        record is read when there is one, and the constants of this module are used when there is none. The profile's `models.local_controller.options`
-        turn `lateral`, `floor` and `pivot` on; so does the flag of the same name."""
+    def __init__(self, profile, model, tick_s: float = 0.1):
+        """`model`: the file the profile names by sha256 (`find` in the installation's models folder), its record beside it. The profile's
+        `models.local_controller.options` turn `lateral`, `floor` and `pivot` on."""
         if profile.variant != "sim":
             raise ValueError(f"the learned local controller is the simulator's for now: the {profile.variant!r} robot refuses it (RFC-0025 R8)")
         self.path = Path(model).expanduser()
         data = self.path.read_bytes()
         self.sha256 = hashlib.sha256(data).hexdigest()
         options = profile.get("models.local_controller.options") or {}
-        self.lateral, self.floor, self.pivot = (bool(flag) or bool(options.get(name)) for name, flag in (("lateral", lateral), ("floor", floor), ("pivot", pivot)))
+        self.lateral, self.floor, self.pivot = (bool(options.get(name)) for name in ("lateral", "floor", "pivot"))
         self.ident = f"learned@{self.sha256[:8]}" + ("-lateral" if self.lateral else "") + ("-floor" if self.floor else "") + ("-pivot" if self.pivot else "")
         opts = ort.SessionOptions()
         opts.log_severity_level = 3
@@ -328,22 +281,16 @@ class Learned:
         metadata = self.session.get_modelmeta().custom_metadata_map
         sidecar = Path(str(self.path) + ".json")
         self.record = modelrecord.read(sidecar)
-        if self.record is None and from_folder:
-            raise ValueError(f"{self.path}: the models folder holds the model and not its record {sidecar.name} (`outpost-runner model import` writes both)")
-        self.spec = model_spec(self.path, metadata, model_rate, self.record)
+        self.spec = model_spec(self.path, metadata, self.record)
         self.declared = declaration(self.path, metadata, self.sha256)
         check_model(profile, self.sha256, self.declared, self.path)
         self.bind(profile)
         self.tick_s = tick_s
-        if self.record is None:
-            self.residual = ResidualCommand(tick_s, limits=(LIMITS[0], self.spec["lateral_limit"], LIMITS[2]))
-            self.floor_validity_m, self.default, self.max_age = FLOOR_VALIDITY_M, DEFAULT, MAX_AGE_S
-        else:
-            res = self.record["residual"]
-            self.residual = ResidualCommand(tick_s, limits=res["limits"], slew=res["slew"], max_age=res["max_age_s"], max_lateral_ratio=res["lateral_ratio"])
-            self.floor_validity_m, self.max_age = self.record["floor_validity_m"], res["max_age_s"]
-            self.default = np.array([self.record["default_pose"][n] for n in NAV_JOINTS])
-        self.trained_on_other = modelrecord.trained_on_report(self.record, profile) if self.record else []
+        res = self.record["residual"]
+        self.residual = ResidualCommand(tick_s, limits=res["limits"], slew=res["slew"], max_age=res["max_age_s"], max_lateral_ratio=res["lateral_ratio"])
+        self.floor_validity_m, self.max_age = self.record["floor_validity_m"], res["max_age_s"]
+        self.default = np.array([self.record["default_pose"][n] for n in NAV_JOINTS])
+        self.trained_on_other = modelrecord.trained_on_report(self.record, profile)
         self.last_error = None
         self.reset()
 

@@ -6,7 +6,8 @@
 is built, the stores' conversion waiting for the operator (below, "Step 2: as built"); step 6a is
 built (below, "Step 6a: as built"); 6b is split: its additive half (`--profile-version` and
 `profile candidate`) is built (below, "Step 6b, additive half: as built"), and the flags' removal
-waits for robotics-evals and microduck-nav; step 7 is built (below, "Step 7: as built").
+is built on branch `rfc0044-6b-flags` (below, "Step 6b: as built", 2026-12-20, `tracked_max` 0);
+step 7 is built (below, "Step 7: as built").
 **As of 2026-12-20 all of steps 1 to 5, 6a and 7 are on main (`94c5af55`), and the allow-list
 has 10 `tracked` entries** (phase E's decisions of 2026-12-19 closed 9 of the 19), all step 6b's.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
@@ -529,9 +530,12 @@ the window's script); it is not run. Undone: the duck's `pollen` verification wa
 - `--local-controller`, `--model`, `--model-rate`, `--lateral`, `--floor` and `--pivot` removed
   from the navigator and the runner; `learned.py`'s constants and `RATES` go. This step waits for
   robotics-evals and microduck-nav to name stored versions (RFC section 11, decision 6).
-- `--depth-impairment SEED`: the seed only; a usage error when the profile's impairment is not
-  `enabled`. `outpost-runner scenarios export` takes the seed only, and a frozen item whose
-  `sensor.impairment` disagrees with the profile's `enabled` is refused when played.
+- `--depth-impairment SEED`: *replaced by the operator's decision of 2026-12-20 ("Seed per run",
+  RFC-0044 section 11, "Amendment, 2026-12-20"): the flag stays a per-run seed that turns the
+  impairment on, and neither rule below is built.* Before it: the seed only; a usage error when the
+  profile's impairment is not `enabled`. `outpost-runner scenarios export` takes the seed only, and
+  a frozen item whose `sensor.impairment` disagrees with the profile's `enabled` is refused when
+  played.
 - Validation of a profile naming a model: if the record's `trained_on.values` differ from the
   profile, it reports the model as trained on other values.
 
@@ -697,6 +701,46 @@ finding that the reviewed allow-list `scripts/profile_sources.allow.json` does n
 entry of the allow-list is `tracked`, not when step 7 lands (amended 2026-12-19 by the operator).
 
 **Validation:** `make ci-fast`; CI green on the pushed commit.
+
+### Step 6b: as built (2026-12-20)
+
+Branch `rfc0044-6b-flags`, from `a57a26ef`.
+
+- **The flags.** `--local-controller`, `--model`, `--model-rate`, `--lateral`, `--floor` and
+  `--pivot` are gone from the duck's navigator server and payload (`controller_args.py` keeps only
+  `--models`), the generic payload, and `outpost-runner challenge`, `explore` and `referee`
+  (`remote.py`'s `add_controller_args`, `controller_setting`, `controller_options` and
+  `refuse_controller_unless_sim` are gone). The three navigator parsers set `allow_abbrev=False`:
+  argparse otherwise reads a stale `--model PATH` as `--models PATH`, which the first run of the
+  new test caught.
+- **The controller.** `Learned(profile, model, tick_s)`: the model must have its record and the
+  profile must name it by sha256 (a profile naming `rules@1` takes none); the options are the
+  profile's `models.local_controller.options` only. `learned.py`'s `RATES`, `LIMITS`, `SLEW`,
+  `MAX_AGE_S`, `LATERAL_RATIO`, `FLOOR_VALIDITY_M`, `DEFAULT_POSE` and `MODEL_STEP_S` are gone; the
+  numbers live in `runfile.modelrecord` (what `model import` writes) and in each record.
+- **A bug the step fixed.** The run's build id named the controller from the flag
+  (`runfile.build.controller(setting)`), so a run on a version naming a model was recorded
+  `rules@1`. `build.controller(profile)` now reads the profile, options included
+  (`libs/runner/tests/test_build_record.py` failed on the old code: `ctrl` `rules@1`).
+- **The impairment** (the operator's "Seed per run"): `--depth-impairment` unchanged in behaviour;
+  its six guard entries are `not_a_value`. `tracked_max` is 0; `local_controller` and `model_rate`
+  are denied names in `scripts/check_profile_sources.py`.
+- **Tests:** `libs/runner/tests/test_flags_gone.py` (new, in `LIBS_TESTS`; failed on the old
+  code: each of the six programs listed the flags), `test_build_record.py`,
+  `robots/duck/tests/test_local_controller.py` and `test_model_check.py` (every model has a record;
+  the old CLI paths are usage errors, `duck-payload --model` exits 2),
+  `libs/runfile/tests/test_build.py`, `libs/navcore/tests/test_plugin_load.py`, `libs/runner/tests/test_navapi_end.py`.
+  `make test-robot ROBOT=duck` and `make test-libs`: PASS.
+- **The comparison (the controller).** No learned run is in the data folder, so the plan's replay of
+  a recorded run was not possible. In its place: M2a's `model_1499.onnx` (sha256 `ec17cd32...`), 300
+  constructed ticks (seeded frames, statuses, bodies, pivot, walk and idle requests) under five
+  option sets (none, lateral, floor, pivot, all three), through the base worktree's controller built
+  from the flags (`--model-rate 50`) and this branch's built from a record and a profile naming it:
+  the 1500 lines (command and decision per tick) are byte-identical (`cmp`). The ticks' decisions:
+  model 685, pivot 420, idle 395; no brake tick.
+- **Not done:** the duck's before-and-after pass of its items on the unchanged profile (rules@1);
+  a learned challenge batch through `--profile-version` (no model is imported in the operator's
+  installation, and the store is the operator's); the Mac mini.
 
 ### Step 7: as built (2026-12-19)
 

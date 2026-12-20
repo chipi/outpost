@@ -160,10 +160,12 @@ records it as `tof@nvidia-s1`. A real robot refuses the flag. There is no list o
 from on the command line.
 
 **The local controller.** The navigator's local controller (the part that steers around what the
-sensor sees) is the profile's rules by default. `--local-controller learned --model PATH.onnx`
-swaps in a trained network, for the simulator only; `--model` without `learned`, or `learned`
-without a model, is a usage error. Change that one setting and keep the seeds and sensor the same
-if you want to compare the two.
+sensor sees) is the profile's: `rules@1`, or a trained network the profile names by its sha256
+(`plugins.local_controller` `learned@<sha8>`, `models.local_controller`), the simulator only. No
+command line chooses it (RFC-0044 step 6b). To try a model: `outpost-runner model import` it, make
+a candidate version with `outpost-runner profile candidate --robot duck --from N --model SHA256
+[--option lateral|floor|pivot]`, and run the same seeds and sensor with `--profile-version duck=M`
+against the base version.
 
 **A models folder (built, RFC-0044 step 6a).** Add `"models": "<a folder>"` to the installation,
 for example `"models": "~/.local/state/outpost/models"`, then
@@ -366,7 +368,8 @@ teaches the task, the rewards and the DGX flow from zero; the code is in the pub
 [chipi/microduck-nav](https://github.com/chipi/microduck-nav). What this repository gives it is
 the scenario pool (`outpost-runner scenarios pool`), the failures to learn from (`mine`), and the
 way to try
-the result: `--local-controller learned --model PATH.onnx` on a challenge. The `dgx-training-run`
+the result: a candidate profile version naming it (`profile candidate`), run with
+`--profile-version` on a challenge. The `dgx-training-run`
 skill is the checklist for asking for a training run.
 
 ## 6. Reading a run

@@ -48,13 +48,13 @@ class Started(Exception):
     pass
 
 
-def start(variant="sim", **kw):
-    """Remote up to the payload's start: what its command and its official run's record were."""
+def start(variant="sim", profile=None, **kw):
+    """Remote up to the payload's start: what its command and its official run's record were; `profile`: the file the robot runs on (default the duck's)."""
     seen = {}
     real_get, real_popen, real_copy = robots.get, remote.subprocess.Popen, remote.TruthCopy
     robots.get = lambda name=None: fake
     robots._resolved.clear()
-    robots._resolved["rover"] = (None, own)
+    robots._resolved["rover"] = (None, profile or own)
 
     def popen(cmd, *a, **k):
         if cmd[0] == "git":          # the build reads the commit with git through the same subprocess module
@@ -112,50 +112,46 @@ seen = start(variant="real")
 check("a real robot with no impairment runs: sim is real, walker unknown", seen["run"]["build"]["sim"] == "real"
       and seen["run"]["build"]["walker"] == "unknown", seen.get("run"))
 
-# ---- the local controller, from the runner -----------------------------------------------------------------------------------------
+# ---- the local controller, from the profile (RFC-0044 step 6b: no command line chooses it) -------------------------------------------
+import json
 model = tmp / "policy.onnx"
 model.write_bytes(b"a navigation policy")
-setting = {"name": "learned", "model": str(model)}
-learned = f"learned@{build.sha8(model)}"
-seen = start(local_controller=setting)
+sha = __import__("hashlib").sha256(model.read_bytes()).hexdigest()
+learned = f"learned@{sha[:8]}"
+
+
+def learned_profile(**options):
+    """The duck's profile with its sim variant naming the model and these options, as `outpost-runner profile candidate` writes one."""
+    raw = json.loads(own.read_text())
+    sim = raw.setdefault("variants", {}).setdefault("sim", {})
+    sim["plugins"] = {**raw["plugins"], **sim.get("plugins", {}), "local_controller": learned}      # a variant's plugins name every interface
+    sim["models"] = {"local_controller": {"sha256": sha, "options": {o: bool(options.get(o)) for o in ("lateral", "floor", "pivot")}}}
+    f = tmp / f"learned-{'-'.join(sorted(o for o, v in options.items() if v)) or 'plain'}.json"
+    f.write_text(json.dumps(raw))
+    return f
+
+
+seen = start(profile=learned_profile())
 cmd = seen.get("cmd") or []
-check("--local-controller learned --model PATH reaches the payload as its own options",
-      "--local-controller" in cmd and cmd[cmd.index("--local-controller") + 1] == "learned" and cmd[cmd.index("--model") + 1] == str(model), cmd)
-check("and is the identity's ctrl part: learned@<8 of the model's sha256>", seen["run"]["build"]["ctrl"] == learned
-      and f"+ctrl@{learned}+" in seen["run"]["build"]["id"], seen["run"]["build"])
-check("with lateral off the options are exactly as before: no --lateral", "--lateral" not in cmd, cmd)
-seen = start(local_controller={**setting, "lateral": True})
-cmd = seen.get("cmd") or []
-check("lateral on reaches the payload as --lateral, and is in the identity's ctrl part, so the run is told apart",
-      "--lateral" in cmd and seen["run"]["build"]["ctrl"] == f"{learned}-lateral" and f"+ctrl@{learned}-lateral+" in seen["run"]["build"]["id"], (cmd, seen["run"]["build"]))
-check("with floor off the options are as before: no --floor", "--floor" not in (start(local_controller=setting).get("cmd") or []))
-seen = start(local_controller={**setting, "floor": True})
-cmd = seen.get("cmd") or []
-check("floor on reaches the payload as --floor, and is in the identity's ctrl part",
-      "--floor" in cmd and "--lateral" not in cmd and seen["run"]["build"]["ctrl"] == f"{learned}-floor", (cmd, seen["run"]["build"]))
-seen = start(local_controller={**setting, "pivot": True})
-cmd = seen.get("cmd") or []
-check("pivot on reaches the payload as --pivot, and is in the identity's ctrl part",
-      "--pivot" in cmd and "--floor" not in cmd and seen["run"]["build"]["ctrl"] == f"{learned}-pivot", (cmd, seen["run"]["build"]))
+check("must fail: a profile naming a learned model is the identity's ctrl part, learned@<8 of its sha256>, not rules@1",
+      seen.get("run") and seen["run"]["build"]["ctrl"] == learned and f"+ctrl@{learned}+" in seen["run"]["build"]["id"], seen.get("run", {}).get("build") if seen.get("run") else seen.get("error"))
+check("... and the payload is handed no controller option: it reads the profile it is given", not {"--local-controller", "--model"} & set(cmd), cmd)
+seen = start(profile=learned_profile(lateral=True, pivot=True))
+check("must fail: the profile's options follow in ctrl, in the order lateral, floor, pivot, so the runs are told apart",
+      seen.get("run") and seen["run"]["build"]["ctrl"] == f"{learned}-lateral-pivot", seen.get("run", {}).get("build") if seen.get("run") else seen.get("error"))
+check("... and none of them is a payload option", not {"--lateral", "--floor", "--pivot"} & set(seen.get("cmd") or []), seen.get("cmd"))
+seen = start(profile=learned_profile(floor=True), recover_refusals=True)
+check("must fail: -recover follows a learned controller's own suffixes", seen.get("run") and seen["run"]["build"]["ctrl"] == f"{learned}-floor-recover",
+      seen.get("run", {}).get("build") if seen.get("run") else seen.get("error"))
 seen = start(recover_refusals=True)
 cmd = seen.get("cmd") or []
 check("recover_refusals reaches the payload as --recover-refusals with the rules too, and -recover follows the controller in ctrl",
       "--recover-refusals" in cmd and seen["run"]["build"]["ctrl"] == "rules@1-recover", (cmd, seen["run"]["build"]))
-seen = start(local_controller={**setting, "pivot": True}, recover_refusals=True)
-check("... and after a learned controller's own suffixes", seen["run"]["build"]["ctrl"] == f"{learned}-pivot-recover", seen["run"]["build"])
 check("off (the default): no --recover-refusals, ctrl as before", "--recover-refusals" not in (start().get("cmd") or []))
 rap = argparse.ArgumentParser()
 remote.add_recover_arg(rap)
 check("--recover-refusals is its own option (a challenge's), off by default",
       rap.parse_args([]).recover_refusals is False and rap.parse_args(["--recover-refusals"]).recover_refusals is True)
-cap = argparse.ArgumentParser()
-remote.add_controller_args(cap)
-try:
-    cap.parse_args(["--recover-refusals"])
-    in_controller = True
-except SystemExit:
-    in_controller = False
-check("it is not a controller option: add_controller_args (explore, navapi) does not take it", not in_controller)
 seen = start(nav_fixes=("stuck-gap",), recover_refusals=True)
 cmd = seen.get("cmd") or []
 check("nav_fixes reach the payload as --nav-fix, and -fix-<name> follows -recover in ctrl",
@@ -187,35 +183,10 @@ check("the runner's fixes are the navigator's (navcore.goals.NAV_FIXES)",
       remote.NAV_FIXES == tuple(re.search(r'^NAV_FIXES = \(([^)]*)\)', (Path(__file__).resolve().parents[3] / "libs/navcore/src/navcore/goals.py").read_text(), re.M).group(1)
                                 .replace('"', "").replace(" ", "").strip(",").split(",")), remote.NAV_FIXES)
 seen = start()
-check("with none the payload is not handed it, and ctrl stays rules@1", "--local-controller" not in (seen.get("cmd") or []) and seen["run"]["build"]["ctrl"] == "rules@1")
-seen = start(variant="real", local_controller=setting)
-check("must fail: a real robot refuses it, before any process starts or any run is written",
-      isinstance(seen.get("error"), ValueError) and "cmd" not in seen and "run" not in seen, seen.get("error"))
+check("the duck's own profile (rules@1): ctrl rules@1, no controller option", "--local-controller" not in (seen.get("cmd") or []) and seen["run"]["build"]["ctrl"] == "rules@1")
 
-ap = argparse.ArgumentParser()
-remote.add_controller_args(ap)
-check("the options are --local-controller {rules,learned} and --model PATH; absent: no setting",
-      remote.controller_setting(ap.parse_args([]), ap) is None
-      and remote.controller_setting(ap.parse_args(["--local-controller", "rules"]), ap) is None
-      and remote.controller_setting(ap.parse_args(["--local-controller", "learned", "--model", str(model)]), ap) == setting)
-check("--lateral with the learned controller is {\"lateral\": True} in the setting, and --lateral is handed on",
-      remote.controller_setting(ap.parse_args(["--local-controller", "learned", "--model", str(model), "--lateral"]), ap) == {**setting, "lateral": True}
-      and remote.controller_options({**setting, "lateral": True})[-1] == "--lateral" and "--lateral" not in remote.controller_options(setting))
-check("--floor the same: {\"floor\": True} in the setting, --floor handed on, none when off",
-      remote.controller_setting(ap.parse_args(["--local-controller", "learned", "--model", str(model), "--floor"]), ap) == {**setting, "floor": True}
-      and remote.controller_options({**setting, "floor": True})[-1] == "--floor" and "--floor" not in remote.controller_options(setting))
-check("--pivot the same: {\"pivot\": True} in the setting, --pivot handed on, none when off",
-      remote.controller_setting(ap.parse_args(["--local-controller", "learned", "--model", str(model), "--pivot"]), ap) == {**setting, "pivot": True}
-      and remote.controller_options({**setting, "pivot": True})[-1] == "--pivot" and "--pivot" not in remote.controller_options(setting))
-for argv in (["--local-controller", "learned"], ["--model", str(model)], ["--local-controller", "learned", "--model", str(tmp / "no.onnx")],
-             ["--local-controller", "rules", "--model", str(model)], ["--lateral"], ["--local-controller", "rules", "--lateral"],
-             ["--floor"], ["--local-controller", "rules", "--floor"], ["--pivot"], ["--local-controller", "rules", "--pivot"]):
-    try:
-        remote.controller_setting(ap.parse_args(argv), ap)
-        refused = False
-    except SystemExit:
-        refused = True
-    check(f"must fail: {' '.join(argv[:2])} ... is refused at the command line", refused, argv)
+check("must fail: the runner has no controller options left (add_controller_args, controller_setting, controller_options are gone)",
+      not any(hasattr(remote, n) for n in ("add_controller_args", "controller_setting", "controller_options")))
 
 on_in_profile = types.SimpleNamespace(sensors=types.SimpleNamespace(tof8x8={"impairment": {"enabled": True, "seed": 3}}))
 check("a profile version with the impairment on (and no option) is recorded as on, with its seed",

@@ -33,13 +33,12 @@ from duck.nav.run import Navigator
 from duck.nav.runlog import JOINTS
 from navcore.side_drops import SuspectMemory
 from navcore import interfaces
-from duck.plugins.learned import (DEFAULT, FLOOR_VALIDITY_M, MODEL_STEP_S, NAV_JOINTS, Learned, ResidualCommand, axial_factors, brake_action,
-                                      far_floor, observation)
+from duck.plugins.learned import NAV_JOINTS, Learned, ResidualCommand, axial_factors, brake_action, far_floor, observation
 from navcore.plugins.rules import Rules
 from duck.plugins.tof8x8 import Tof8x8, rotate
 from duck.profile import load
-from runfile import build
-from runfile.profile import validate_profile
+from runfile import build, modelrecord
+from runfile.profile import Profile, merge_variant, validate_profile
 
 failures = []
 
@@ -64,6 +63,41 @@ rng = random.Random(0)
 RANDOM = write_onnx(tmp / "random.onnx", [rng.uniform(-0.05, 0.05) for _ in range(1343 * 3)], [0.0, 0.0, 0.0])
 PUSH = write_onnx(tmp / "push.onnx", [0.0] * (1343 * 3), [1.0, 1.0, 1.0], input_name="observations", output_name="residuals")
 SHORT = write_onnx(tmp / "short.onnx", [0.0] * (10 * 3), [0.0, 0.0, 0.0], width=10)
+
+# the numbers the models trained so far were trained with, as `outpost-runner model import` writes them into a record (runfile.modelrecord)
+DEFAULT = np.array([modelrecord.DEFAULT_POSE[n] for n in NAV_JOINTS])
+FLOOR_VALIDITY_M = modelrecord.FLOOR_VALIDITY_M
+RESIDUAL = {"limits": modelrecord.LIMITS, "slew": modelrecord.SLEW, "max_age": modelrecord.MAX_AGE_S, "max_lateral_ratio": modelrecord.LATERAL_RATIO}
+RATES = {50: ("Mjlab-Nav-MicroDuck", 0.02, 0.12), 10: ("Mjlab-Nav-Deploy-MicroDuck", 0.1, 0.0)}      # M2a and M2b: task, policy step s, lateral limit m/s
+RAWP = json.loads(Path(SIM.meta["path"]).read_text())
+
+
+def sha_of(model):
+    return hashlib.sha256(Path(model).read_bytes()).hexdigest()
+
+
+def with_record(model, rate=50):
+    """A copy of `model` in its own folder with the record `outpost-runner model import` writes for a model trained at `rate` (50 or 10 Hz) beside it."""
+    dest = tmp / f"r{rate}" / Path(model).name
+    if not dest.exists():
+        dest.parent.mkdir(exist_ok=True)
+        shutil.copyfile(model, dest)
+        Path(str(dest) + ".json").write_text(json.dumps(modelrecord.for_model(sha_of(model), "duck", "local_controller", *RATES[rate])))
+    return dest
+
+
+def naming(model, options=None, raw=None):
+    """The duck's sim profile naming `model` by its sha256, with `models.local_controller.options` as given (None: the key left out)."""
+    raw = json.loads(json.dumps(raw or RAWP))
+    sha = sha_of(model)
+    entry = {"sha256": sha, **({} if options is None else {"options": options})}
+    raw["variants"]["sim"].update({"plugins": {**raw["plugins"], "local_controller": f"learned@{sha[:8]}"}, "models": {"local_controller": entry}})
+    return Profile(merge_variant(validate_profile(raw), "sim"), "sim")
+
+
+def learned(model, rate=50, **options):
+    """The learned controller as a run builds it: the model the profile names, its record beside it, the options the profile's."""
+    return Learned(naming(model, options or None), with_record(model, rate))
 
 # ---- the interface, and rules@1 as the identity ---------------------------------------------------------------------------------
 check("a fifth interface: LocalController, in the plugins' INTERFACES", plugins.INTERFACES.get("local_controller") is interfaces.LocalController)
@@ -184,7 +218,7 @@ DT = 0.02
 
 
 def term(prev=None, dt=DT):
-    t = ResidualCommand(dt=dt)
+    t = ResidualCommand(dt, **RESIDUAL)
     t.previous = np.array(prev if prev is not None else [0.0, 0.0, 0.0], dtype=np.float64)
     return t
 
@@ -193,8 +227,8 @@ def run(t, requested, action, age=0.0, have=True):
     return t.process(np.array(requested, dtype=np.float64), np.array(action, dtype=np.float64), have, age)
 
 
-t = ResidualCommand(dt=DT)
-check("the defaults are the contract: limits (0.35, 0.12, 0.75), slew (1, 1, 3), 0.25 s, lateral 0.35 of forward",
+t = ResidualCommand(DT, **RESIDUAL)
+check("the record's numbers today are the contract: limits (0.35, 0.12, 0.75), slew (1, 1, 3), 0.25 s, lateral 0.35 of forward",
       list(t.limits) == [0.35, 0.12, 0.75] and list(t.slew) == [1.0, 1.0, 3.0] and t.max_age == 0.25 and t.max_lateral_ratio == 0.35)
 norm = math.hypot(0.35, 0.12)
 scale = 0.3 / norm
@@ -263,7 +297,7 @@ def body_state(gyro=(0.1, 0.2, 0.3), quat=(1.0, 0.0, 0.0, 0.0), vel=0.0):
 
 valid = set(SIM.sensors.tof8x8.valid_status)
 o = observation(Twist(0.25, 0.4), [(frame(1000), 0.0)], body_state(), Twist(0.1, 0.2), valid, step_s=0.1, previous_action=np.array([0.5, -0.5, 0.25]),
-                joint_velocity=np.zeros(14))
+                joint_velocity=np.zeros(14), axial=None, floor=None, default=DEFAULT, floor_validity_m=FLOOR_VALIDITY_M)
 check("the vector is 1343 floats, all finite", o.shape == (1343,) and np.isfinite(o).all(), o.shape)
 check("0-2 the gyro, 3-5 the gravity in the body frame (down, level)", o[0:3].tolist() == [np.float32(0.1), np.float32(0.2), np.float32(0.3)]
       and np.allclose(o[3:6], [0.0, 0.0, -1.0], atol=1e-6), o[:6])
@@ -277,12 +311,12 @@ check("the nine ticks before it have no frame: zeros, not valid, aged 1 s", not 
 bad = frame(5000, status=5)
 bad["distance_mm"][1] = 100
 bad["status"][2] = 255
-o = observation(Twist(0.25, 0), [(bad, 0.0)], body_state(), Twist(), valid, step_s=0.1, previous_action=np.zeros(3), joint_velocity=np.zeros(14))
+o = observation(Twist(0.25, 0), [(bad, 0.0)], body_state(), Twist(), valid, step_s=0.1, previous_action=np.zeros(3), joint_velocity=np.zeros(14), axial=None, floor=None, default=DEFAULT, floor_validity_m=FLOOR_VALIDITY_M)
 last = o[53 + 9 * 128:53 + 10 * 128]
 check("a return under 0.12 m, over 4 m or with a no-target status is written 0 and its flag 0 (a missing return is not free space)",
       last[0] == 0 and last[64] == 0 and last[1] == 0 and last[65] == 0 and last[2] == 0 and last[66] == 0, last[:3])
 hist = [(frame(1000 + 100 * k, seq=k), 0.05 + 0.1 * (4 - k)) for k in range(5)]
-o = observation(Twist(0.25, 0), hist, body_state(), Twist(), valid, step_s=0.1, previous_action=np.zeros(3), joint_velocity=np.zeros(14))
+o = observation(Twist(0.25, 0), hist, body_state(), Twist(), valid, step_s=0.1, previous_action=np.zeros(3), joint_velocity=np.zeros(14), axial=None, floor=None, default=DEFAULT, floor_validity_m=FLOOR_VALIDITY_M)
 ages = o[1333:1343]
 check("a history of frames 0.1 s apart fills the ticks oldest first, each with its own age (0.05 s for the newest)",
       abs(ages[9] - 0.05) < 1e-6 and abs(ages[8] - 0.05) < 1e-6 and ages[:5].min() >= 0 and abs(o[53 + 9 * 128] - 1.4) < 1e-5, (ages, o[53 + 9 * 128]))
@@ -314,40 +348,40 @@ for golden, label in ((GOLDEN, "50 Hz"), (DEPLOY, "10 Hz")):
             ranges = [(golden_frame(f["axial_m"], profile, golden), f["age_s"]) for f in st["frames"]]
             got = observation(Twist(st["requested"][0], st["requested"][2]), ranges, body, Twist(st["applied"][0], st["applied"][2]),
                               set(profile.sensors.tof8x8.valid_status), step_s=golden["step_s"], previous_action=np.array(st["previous_action"]),
-                              joint_velocity=np.array(st["joint_vel"]), axial=axial)
+                              joint_velocity=np.array(st["joint_vel"]), axial=axial, floor=None, default=DEFAULT, floor_validity_m=FLOOR_VALIDITY_M)
             want = np.array(st["observation"])
             worst = int(np.abs(got - want).argmax())
             check(f"parity with the training observation at {label}, {st['name']} state, {kind} ranges: all 1343 within 1e-6",
                   np.abs(got - want).max() <= golden["tolerance"], f"worst slot {worst}: {got[worst]} vs {want[worst]}")
 
 # ---- the learned controller ------------------------------------------------------------------------------------------------------------
-check("the model's control step is the training env's step_dt (50 Hz), the history's spacing", abs(MODEL_STEP_S - GOLDEN["step_s"]) < 1e-9, GOLDEN["step_s"])
+check("the model's control step is the training env's step_dt (50 Hz), the history's spacing", abs(RATES[50][1] - GOLDEN["step_s"]) < 1e-9, GOLDEN["step_s"])
 check("the 14 joints are the training env's, in its order, less the mouth", list(NAV_JOINTS) == GOLDEN["joints"], (NAV_JOINTS, GOLDEN["joints"]))
 check("their default pose is the training env's", np.allclose(DEFAULT, GOLDEN["default_pose"], atol=1e-6), (DEFAULT, GOLDEN["default_pose"]))
 check("the simulator's radial ranges become optical-axis depths by the training grid's own factors, the real duck's (axial) are left alone",
-      np.allclose(Learned(SIM, RANDOM, model_rate=50).axial, GOLDEN["zone_axial_factor"], atol=1e-6) and np.allclose(axial_factors(Tof8x8(REAL)), 1.0))
+      np.allclose(learned(RANDOM, 50).axial, GOLDEN["zone_axial_factor"], atol=1e-6) and np.allclose(axial_factors(Tof8x8(REAL)), 1.0))
 
 sha = hashlib.sha256(RANDOM.read_bytes()).hexdigest()
-ln = Learned(SIM, RANDOM, model_rate=50)
+ln = learned(RANDOM, 50)
 check("it names itself learned@<8 of the model's sha256>", ln.ident == f"learned@{sha[:8]}" and isinstance(ln, interfaces.LocalController), ln.ident)
 d = ln.describe()
 check("it records the model's full sha256 and its input and output", d["model"]["sha256"] == sha and d["model"]["input"] == {"name": "obs", "shape": [1, 1343]}
       and d["model"]["output"] == {"name": "action", "shape": [1, 3]} and d["ident"] == ln.ident, d)
-check("the input's name is read from the file, not assumed", Learned(SIM, PUSH, model_rate=50).describe()["model"]["input"]["name"] == "observations")
+check("the input's name is read from the file, not assumed", learned(PUSH, 50).describe()["model"]["input"]["name"] == "observations")
 try:
-    Learned(SIM, SHORT, model_rate=50)
+    learned(SHORT, 50)
     wrong = False
 except ValueError as e:
     wrong = "1343" in str(e)
 check("a model whose input is not 1343 wide is refused, naming it", wrong)
 try:
-    Learned(SIM, tmp / "missing.onnx", model_rate=50)
+    learned(tmp / "missing.onnx", 50)
     gone = False
 except (OSError, ValueError):
     gone = True
 check("a model file that is not there is refused", gone)
 
-ln = Learned(SIM, RANDOM, model_rate=50)
+ln = learned(RANDOM, 50)
 applied, outs = Twist(), []
 for i in range(6):
     body = body_state(vel=0.01 * i)
@@ -359,45 +393,45 @@ check("a random-weight model runs six ticks: finite, never faster than asked (0.
       all(isinstance(x, Twist) and math.isfinite(x.vx) and math.isfinite(x.vyaw) and 0.0 <= x.vx <= 0.3 + 1e-9 and abs(x.vyaw) <= 0.75 for x in outs), outs)
 check("... slewed from standing: no tick jumps more than 0.1 m/s (1 m/s^2 over a 0.1 s tick)",
       all(abs(b.vx - a.vx) <= 0.1 + 1e-9 for a, b in zip([Twist()] + outs, outs)), outs)
-push = Learned(SIM, PUSH, model_rate=50)
+push = learned(PUSH, 50)
 out = push.command(Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist(0.3, 0.0))
 check("a model that pushes every residual to +1 cannot go faster than the follower: vx stays at or under 0.3", 0.0 < out.vx <= 0.3 + 1e-9, out)
-side_on = Learned(SIM, PUSH, model_rate=50, lateral=True)
+side_on = learned(PUSH, 50, lateral=True)
 args_on = (Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist(0.3, 0.0))
 out_on = side_on.command(*args_on)
 check("lateral off (the default): vy is 0 and vx, vyaw are what they were; Twist(vx, vyaw) still reads as it did",
-      out.vy == 0.0 and Twist(0.1, 0.2) == Twist(0.1, 0.2, 0.0) and Twist(0.1, 0.2).vy == 0.0 and Learned(SIM, PUSH, model_rate=50).lateral is False, out)
+      out.vy == 0.0 and Twist(0.1, 0.2) == Twist(0.1, 0.2, 0.0) and Twist(0.1, 0.2).vy == 0.0 and learned(PUSH, 50).lateral is False, out)
 check("lateral on: the same vx and vyaw, and the residual's sideways reaches the command, inside 0.12 and 0.35 of vx",
       out_on.vx == out.vx and out_on.vyaw == out.vyaw and 0.0 < out_on.vy <= 0.12 and out_on.vy <= 0.35 * out_on.vx + 1e-9, (out, out_on))
-check("lateral on, the 10 Hz model (lateral limit 0): vy is 0", Learned(SIM, PUSH, model_rate=10, lateral=True).command(*args_on).vy == 0.0)
+check("lateral on, the 10 Hz model (lateral limit 0): vy is 0", learned(PUSH, 10, lateral=True).command(*args_on).vy == 0.0)
 check("the applied vy is in the observation (50-52: vx, vy, vyaw); the request's lateral stays 0",
       np.allclose(observation(Twist(0.25, 0.4), [(frame(1000), 0.0)], body_state(), Twist(0.1, 0.2, 0.03), valid, step_s=0.1, previous_action=np.zeros(3),
-                  joint_velocity=np.zeros(14))[[37, 38, 39, 50, 51, 52]], [0.25, 0.0, 0.4, 0.1, 0.03, 0.2]))
+                  joint_velocity=np.zeros(14), axial=None, floor=None, default=DEFAULT, floor_validity_m=FLOOR_VALIDITY_M)[[37, 38, 39, 50, 51, 52]], [0.25, 0.0, 0.4, 0.1, 0.03, 0.2]))
 check("lateral off and on name themselves differently: the ident and describe say lateral only when on",
       side_on.ident == f"learned@{side_on.sha256[:8]}-lateral" and side_on.describe()["lateral"] is True
       and "lateral" not in push.describe() and push.ident == f"learned@{push.sha256[:8]}")
 slow_args = (Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist())
-slow_off, slow_on = push.command(*slow_args), Learned(SIM, PUSH, model_rate=50, floor=True).command(*slow_args)
+slow_off, slow_on = push.command(*slow_args), learned(PUSH, 50, floor=True).command(*slow_args)
 check("floor on lifts a forward command under the walker's slowest speed (0.1 from standing) to it (0.2, the profile's); off leaves it",
       abs(slow_off.vx - 0.1) < 1e-9 and slow_on.vx == SIM.locomotion.slowest_mps == 0.2 and slow_on.vyaw == slow_off.vyaw and slow_on.vy == 0.0, (slow_off, slow_on))
-floored = Learned(SIM, PUSH, model_rate=50, floor=True)
+floored = learned(PUSH, 50, floor=True)
 check("floor on leaves a command at or over the floor as it is: 0.2838 stays (the same as off), and so does 0.25 and exactly 0.2",
       floored.command(*args_on).vx == out.vx and all(floored._twist([v, 0.0, 0.1], floored=True).vx == v for v in (0.25, 0.2)), floored.command(*args_on))
 check("... and a zero or a backward one: 0 stays 0, -0.05 stays -0.05; yaw and vy are untouched (lateral on: 0.03 stays)",
       [floored._twist([v, 0.0, 0.0], floored=True).vx for v in (0.0, -0.05)] == [0.0, -0.05]
-      and (lambda t: (t.vyaw, t.vy))(Learned(SIM, PUSH, model_rate=50, lateral=True, floor=True)._twist([0.1, 0.03, 0.4], floored=True)) == (0.4, 0.03))
+      and (lambda t: (t.vyaw, t.vy))(learned(PUSH, 50, lateral=True, floor=True)._twist([0.1, 0.03, 0.4], floored=True)) == (0.4, 0.03))
 check("floor does not touch the brake or a pivot or an idle tick: the brake from a crawl still reaches zero, a pivot passes, no request is zero",
       floored._twist([0.1, 0.0, 0.0]).vx == 0.1 and floored.command(Twist(0.0, 1.2), [(frame(), 0.0)], body_state(), Twist()) == Twist(0.0, 1.2)
       and floored.command(Twist(0.0, 0.0), [(frame(), 0.0)], body_state(), Twist()) == Twist(0.0, 0.0), floored.decision)
 check("floor off and on name themselves differently: the ident and describe say floor only when on, after lateral",
       floored.ident == f"learned@{floored.sha256[:8]}-floor" and floored.describe()["floor"] is True and "floor" not in push.describe()
-      and Learned(SIM, PUSH, model_rate=50, lateral=True, floor=True).ident == f"learned@{floored.sha256[:8]}-lateral-floor")
+      and learned(PUSH, 50, lateral=True, floor=True).ident == f"learned@{floored.sha256[:8]}-lateral-floor")
 hold = (Twist(-0.06, 0.8), [(frame(), 0.0)], body_state(), Twist(0.0, 1.2))
-held_off = Learned(SIM, PUSH, model_rate=50)
+held_off = learned(PUSH, 50)
 held_off.command(*hold)
 check("pivot off: the turn's hold (vx -0.06, 0.8 rad/s) goes to the model, as before (only the kick, vx 0 at 1.1 rad/s or more, passes)",
       held_off.decision == "model", held_off.decision)
-pv = Learned(SIM, PUSH, model_rate=50, pivot=True)
+pv = learned(PUSH, 50, pivot=True)
 check("pivot on: the hold passes to the walker exactly as the follower sent it, the model not asked; so does the hold the other way",
       pv.command(*hold) == Twist(-0.06, 0.8) and pv.decision == "pivot"
       and pv.command(Twist(-0.06, -0.8), [(frame(), 0.0)], body_state(), Twist(0.0, -1.2)) == Twist(-0.06, -0.8), (pv.decision,))
@@ -411,7 +445,7 @@ check("pivot on does not take a walking turn (vx 0.2, 0.8 rad/s: the model) or a
       (pv_turnwalk, pv.decision))
 check("pivot off and on name themselves differently: -pivot last in the ident, describe says pivot only when on",
       pv.ident == f"learned@{pv.sha256[:8]}-pivot" and pv.describe()["pivot"] is True and "pivot" not in push.describe()
-      and Learned(SIM, PUSH, model_rate=50, lateral=True, floor=True, pivot=True).ident == f"learned@{pv.sha256[:8]}-lateral-floor-pivot")
+      and learned(PUSH, 50, lateral=True, floor=True, pivot=True).ident == f"learned@{pv.sha256[:8]}-lateral-floor-pivot")
 check("no frame at all: zero (the model is not run on nothing)", ln.command(Twist(0.3, 0.2), [], body_state(), Twist(0.2, 0.0)) == Twist(0.0, 0.0))
 check("a frame older than 0.25 s: zero", ln.command(Twist(0.3, 0.2), [(frame(), 0.3)], body_state(), Twist(0.2, 0.0)) == Twist(0.0, 0.0))
 check("a stopped follower (zero request): zero", ln.command(Twist(0.0, 0.0), [(frame(), 0.0)], body_state(), Twist(0.2, 0.0)) == Twist(0.0, 0.0))
@@ -419,7 +453,7 @@ ln.command(Twist(0.0, 0.0), [(frame(), 0.0)], body_state(vel=0.7), Twist())
 check("the joint velocities are kept on a tick the model does not run on, so the first tick after a pause is not a stale one", np.allclose(ln.joint_velocity, 0.7), ln.joint_velocity)
 check("no robot state: zero", ln.command(Twist(0.3, 0.0), [(frame(), 0.0)], None, Twist(0.2, 0.0)) == Twist(0.0, 0.0))
 
-# ---- the model's rate and lateral limit travel with the model: metadata, then a sidecar, then --model-rate; none is refused -----------
+# ---- the model's rate and lateral limit travel with the model, in its record; none is refused (RFC-0044 step 6b) ------------------------
 import duck.plugins.learned as learned_mod
 from duck.nav import controller_args
 
@@ -428,49 +462,34 @@ META_50 = {"task": "Mjlab-Nav-MicroDuck", "policy_step_s": "0.02", "lateral_limi
 bare = write_onnx(tmp / "bare.onnx", [0.0] * (1343 * 3), [0.0, 0.0, 0.0])
 
 
-def refused_with(*words, **kw):
+def refused_with(*words, model=None, profile=None):
     try:
-        Learned(SIM, kw.pop("model", bare), **kw)
+        Learned(profile or naming(model or bare), model or bare)
     except ValueError as e:
-        return all(w in str(e) for w in words)
+        return all(w in str(e) for w in words) or str(e)
     return False
 
 
-check("a model with no metadata, no sidecar and no --model-rate is refused, saying what to give (never guessed)", refused_with("rate", "--model-rate", ".onnx.json"))
-for rate, step, lat in ((50, 0.02, 0.12), (10, 0.1, 0.0)):
-    sp = Learned(SIM, bare, model_rate=rate).spec
-    check(f"--model-rate {rate}: policy step {step} s, lateral limit {lat}, from the flag",
-          sp["policy_step_s"] == step and sp["lateral_limit"] == lat and sp["source"] == "flag" and sp["task"] is None, sp)
-check("--model-rate 25 is refused (only 50 and 10 were trained)", refused_with("50", "10", model_rate=25))
-side = write_onnx(tmp / "side.onnx", [0.0] * (1343 * 3), [0.0, 0.0, 0.0])
-sidecar = Path(str(side) + ".json")
-sidecar.write_text(json.dumps({"task": "Mjlab-Nav-Deploy-MicroDuck", "policy_step_s": 0.1, "lateral_limit": 0.0, "obs_layout": "nav-1343-v1",
-                               **DECLARED}))
-sp = Learned(SIM, side).spec
-check("a sidecar <model>.onnx.json is read: the task, 0.1 s, lateral 0", sp == {"task": "Mjlab-Nav-Deploy-MicroDuck", "policy_step_s": 0.1,
-      "lateral_limit": 0.0, "obs_layout": "nav-1343-v1", "source": "sidecar"}, sp)
-check("... and the same rate on the flag is fine; the sidecar comes before it", Learned(SIM, side, model_rate=10).spec["source"] == "sidecar")
-check("a flag that disagrees with the sidecar is refused, not silently dropped", refused_with("50", "0.1", model=side, model_rate=50))
-sidecar.write_text(json.dumps({"policy_step_s": 0.02}))
-check("a sidecar without lateral_limit is refused, naming the key", refused_with("lateral_limit", model=side))
-sidecar.write_text("{not json")
-check("a sidecar that is not JSON is refused", refused_with("sidecar", model=side))
-sidecar.write_text(json.dumps({"policy_step_s": -0.1, "lateral_limit": 0.0}))
-check("a sidecar with a step that is not positive is refused", refused_with("policy_step_s", model=side))
-sidecar.write_text(json.dumps({"policy_step_s": 0.1, "lateral_limit": 0.0, "obs_layout": "nav-9999-v9"}))
-check("a sidecar for another observation layout is refused", refused_with("obs_layout", model=side))
+check("must fail: a model with no record is refused, saying what writes one (never guessed from a flag or the constants)",
+      refused_with("record", "outpost-runner model import", model=write_onnx((tmp / "norec").mkdir() or tmp / "norec" / "bare.onnx", [0.0] * (1343 * 3), [0.0, 0.0, 0.0])) is True)
+check("must fail: learned.py keeps no rate table and no numbers of its own (RATES, LIMITS, SLEW, FLOOR_VALIDITY_M, DEFAULT_POSE are gone)",
+      not any(hasattr(learned_mod, n) for n in ("RATES", "LIMITS", "SLEW", "MAX_AGE_S", "LATERAL_RATIO", "FLOOR_VALIDITY_M", "DEFAULT_POSE", "DEFAULT", "MODEL_STEP_S")))
+for rate, (task, step, lat) in RATES.items():
+    sp = learned(bare, rate).spec
+    check(f"the record of a {rate} Hz model: policy step {step} s, lateral limit {lat}, its task, from the record",
+          sp == {"task": task, "policy_step_s": step, "lateral_limit": lat, "obs_layout": "nav-1343-v1", "source": "record"}, sp)
 meta = write_onnx(tmp / "meta.onnx", [0.0] * (1343 * 3), [0.0, 0.0, 0.0], meta=META_10)
-Path(str(meta) + ".json").write_text(json.dumps({"policy_step_s": 0.02, "lateral_limit": 0.12}))
-sp = Learned(SIM, meta, model_rate=10).spec
-check("ONNX metadata comes first: it wins over a sidecar that says 50 Hz", sp["policy_step_s"] == 0.1 and sp["lateral_limit"] == 0.0 and sp["source"] == "metadata"
-      and sp["task"] == "Mjlab-Nav-Deploy-MicroDuck", sp)
-check("a flag that disagrees with the metadata is refused", refused_with("50", model=meta, model_rate=50))
-half = write_onnx(tmp / "half.onnx", [0.0] * (1343 * 3), [0.0, 0.0, 0.0], meta={"policy_step_s": "0.1"})
-check("metadata with a step and no lateral limit is refused, not completed from a sidecar or a flag", refused_with("lateral_limit", model=half, model_rate=10))
+check("ONNX metadata that agrees with the record is fine", learned(meta, 10).spec["policy_step_s"] == 0.1)
+check("must fail: ONNX metadata that disagrees with the record is refused, naming both", refused_with("ONNX metadata", "record", model=with_record(meta, 50)) is True)
 m50 = write_onnx(tmp / "m50.onnx", [0.0] * (1343 * 3), [0.0, 0.0, 0.0], meta=META_50)
-check("metadata of the 50 Hz task: 0.02 s, lateral 0.12", Learned(SIM, m50).spec["policy_step_s"] == 0.02 and Learned(SIM, m50).spec["lateral_limit"] == 0.12)
+rec = json.loads(Path(str(with_record(m50)) + ".json").read_text())
+other = tmp / "layout" / "m50.onnx"
+other.parent.mkdir()
+shutil.copyfile(m50, other)
+Path(str(other) + ".json").write_text(json.dumps({**rec, "obs_layout": "nav-9999-v9"}))
+check("must fail: a record for another observation layout is refused", refused_with("obs_layout", model=other) is not False)
 
-ten, fifty = Learned(SIM, meta), Learned(SIM, m50)
+ten, fifty = learned(meta, 10), learned(m50, 50)
 check("the residual takes the lateral limit from the model: 0 for the 10 Hz one, 0.12 for the 50 Hz one", ten.residual.limits[1] == 0.0 and fifty.residual.limits[1] == 0.12
       and list(ten.residual.limits[[0, 2]]) == [0.35, 0.75], (ten.residual.limits, fifty.residual.limits))
 steps, real_observation = [], learned_mod.observation
@@ -483,62 +502,32 @@ finally:
 check("the history is spaced by the model's own step: 0.1 s for the 10 Hz model, 0.02 s for the 50 Hz one", steps == [0.1, 0.02], steps)
 d = ten.describe()["model"]
 check("describe records the task, the rate, the lateral limit, the layout and where they came from", d["task"] == "Mjlab-Nav-Deploy-MicroDuck" and d["policy_step_s"] == 0.1
-      and d["lateral_limit"] == 0.0 and d["obs_layout"] == "nav-1343-v1" and d["spec_source"] == "metadata", d)
+      and d["lateral_limit"] == 0.0 and d["obs_layout"] == "nav-1343-v1" and d["spec_source"] == "record", d)
 
-ap = argparse.ArgumentParser()
+ap = argparse.ArgumentParser(allow_abbrev=False)      # as the navigator's parsers (server, payload) build theirs
 controller_args.add_args(ap)
-a = ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM), "--model-rate", "10"])
-check("--model-rate 10 goes into the controller's setting", controller_args.setting(a, ap) == {"name": "learned", "model": str(RANDOM), "model_rate": 10}, controller_args.setting(a, ap))
-check("... and a setting with no rate has no model_rate key", "model_rate" not in controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM)]), ap))
-check("a setting's model_rate reaches Learned through plugins.local_controller", plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10}).spec["policy_step_s"] == 0.1)
-try:
-    ap.parse_args(["--model-rate", "25"])
-    odd = False
-except SystemExit:
-    odd = True
-check("--model-rate takes 50 or 10 only", odd)
-on = controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM), "--lateral"]), ap)
-check("--lateral goes into the setting as {\"lateral\": True}, and a setting with none has no such key", on == {"name": "learned", "model": str(RANDOM), "lateral": True}
-      and "lateral" not in controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM)]), ap), on)
-check("a setting's lateral reaches Learned through plugins.local_controller, off when absent",
-      plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10, "lateral": True}).lateral is True
-      and plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10}).lateral is False)
-check("learned and rules are LocalControllers, `lateral` declared (RFC-0038 step 4)",
-      isinstance(Learned(SIM, bare, model_rate=10), interfaces.LocalController) and "lateral" in interfaces.LocalController.__protocol_attrs__
-      and Rules().lateral is False)
-fl = controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM), "--floor"]), ap)
-check("--floor goes into the setting as {\"floor\": True}, none has no such key, and it reaches Learned through plugins.local_controller",
-      fl == {"name": "learned", "model": str(RANDOM), "floor": True} and "floor" not in on
-      and plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10, "floor": True}).floor is True
-      and plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10}).floor is False, fl)
-pvs = controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM), "--pivot"]), ap)
-check("--pivot goes into the setting as {\"pivot\": True}, none has no such key, and it reaches Learned through plugins.local_controller",
-      pvs == {"name": "learned", "model": str(RANDOM), "pivot": True} and "pivot" not in on
-      and plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10, "pivot": True}).pivot is True
-      and plugins.local_controller(SIM, {"name": "learned", "model": str(bare), "model_rate": 10}).pivot is False, pvs)
-for argv in (["--lateral"], ["--local-controller", "rules", "--lateral"], ["--floor"], ["--local-controller", "rules", "--floor"],
-             ["--pivot"], ["--local-controller", "rules", "--pivot"]):
+for argv in (["--local-controller", "learned"], ["--model", "m.onnx"], ["--model-rate", "50"], ["--lateral"], ["--floor"], ["--pivot"]):
     try:
-        controller_args.setting(ap.parse_args(argv), ap)
+        ap.parse_args(argv)
         refused = False
     except SystemExit as e:
         refused = e.code == 2
-    check(f"must fail: {' '.join(argv)} is a usage error (exit 2)", refused, argv)
+    check(f"must fail: {' '.join(argv)} is a usage error (exit 2): the profile chooses the controller and its options (RFC-0044 step 6b)", refused, argv)
+check("learned and rules are LocalControllers, `lateral` declared (RFC-0038 step 4)",
+      isinstance(learned(bare, 10), interfaces.LocalController) and "lateral" in interfaces.LocalController.__protocol_attrs__
+      and Rules().lateral is False)
 
 # ---- RFC-0044 step 6a: the profile's options, the models folder, and the numbers with no record --------------------------------------------
 from runfile.profile import Profile, merge_variant  # noqa: E402
 
-check("with no record the controller's numbers are today's constants: limits (0.35, 0.12, 0.75), slew (1, 1, 3), 0.25 s, lateral 0.35 of forward, "
+check("a record of today's numbers gives the controller today's: limits (0.35, 0.12, 0.75), slew (1, 1, 3), 0.25 s, lateral 0.35 of forward, "
       "floor depth 0.556 m, the pose of the training env",
       (lambda m: list(m.residual.limits) == [0.35, 0.12, 0.75] and list(m.residual.slew) == [1.0, 1.0, 3.0] and m.residual.max_age == 0.25
        and m.residual.max_lateral_ratio == 0.35 and m.floor_validity_m == 0.556 and m.max_age == 0.25
        and np.allclose(m.default, [0.0, -0.0873, -0.4579, -0.0049, 0.4530, 0.3491, 0.3491, 0.0, 0.0, 0.0, 0.0873, 0.4579, 0.0049, -0.4530]))(
-          Learned(SIM, RANDOM, model_rate=50)))
-check("... and the 10 Hz model's lateral limit (0) is the residual's second limit, as before",
-      list(Learned(SIM, RANDOM, model_rate=10).residual.limits) == [0.35, 0.0, 0.75])
-check("... and the record-less run says so: its spec comes from the flag, not a record", Learned(SIM, RANDOM, model_rate=50).spec["source"] == "flag")
+          learned(RANDOM, 50)))
+check("... and the 10 Hz model's lateral limit (0) is the residual's second limit", list(learned(RANDOM, 10).residual.limits) == [0.35, 0.0, 0.75])
 
-RAWP = json.loads(Path(SIM.meta["path"]).read_text())
 PUSH_SHA = hashlib.sha256(PUSH.read_bytes()).hexdigest()
 
 
@@ -551,17 +540,16 @@ def profile_with(options):
 
 
 args_opt = (Twist(0.3, 0.0), [(frame(), 0.0)], body_state(), Twist(0.3, 0.0))
-off = Learned(profile_with(None), PUSH, model_rate=50)
-lat = Learned(profile_with({"lateral": True}), PUSH, model_rate=50)
+off = Learned(profile_with(None), with_record(PUSH))
+lat = Learned(profile_with({"lateral": True}), with_record(PUSH))
 check("options.lateral true in the profile turns the lateral command on: the flag's own result (vy inside 0.12 and 0.35 of vx), the ident and the record say so",
       lat.lateral is True and off.lateral is False and 0.0 < lat.command(*args_opt).vy <= 0.12 and off.command(*args_opt).vy == 0.0
-      and lat.command(*args_opt).vy == Learned(SIM, PUSH, model_rate=50, lateral=True).command(*args_opt).vy
+      and lat.command(*args_opt).vy == learned(PUSH, 50, lateral=True).command(*args_opt).vy
       and lat.ident == f"learned@{PUSH_SHA[:8]}-lateral" and lat.describe()["lateral"] is True, (lat.ident, lat.lateral))
 check("options.floor and options.pivot likewise; an option the profile leaves false or out stays off",
-      Learned(profile_with({"floor": True}), PUSH, model_rate=50).floor is True and Learned(profile_with({"pivot": True}), PUSH, model_rate=50).pivot is True
-      and (lambda m: (m.lateral, m.floor, m.pivot))(Learned(profile_with({"lateral": False, "floor": False, "pivot": False}), PUSH, model_rate=50)) == (False, False, False)
-      and Learned(profile_with({"lateral": True, "floor": True, "pivot": True}), PUSH, model_rate=50).ident == f"learned@{PUSH_SHA[:8]}-lateral-floor-pivot")
-check("the flags still work beside a profile that has options (additive: nothing removed)", Learned(profile_with({"floor": True}), PUSH, model_rate=50, lateral=True).lateral is True)
+      Learned(profile_with({"floor": True}), with_record(PUSH)).floor is True and Learned(profile_with({"pivot": True}), with_record(PUSH)).pivot is True
+      and (lambda m: (m.lateral, m.floor, m.pivot))(Learned(profile_with({"lateral": False, "floor": False, "pivot": False}), with_record(PUSH))) == (False, False, False)
+      and Learned(profile_with({"lateral": True, "floor": True, "pivot": True}), with_record(PUSH)).ident == f"learned@{PUSH_SHA[:8]}-lateral-floor-pivot")
 
 FOLDER = tmp / "models"
 mod = controller_args.setting(ap.parse_args(["--models", str(FOLDER)]), ap)
@@ -569,12 +557,13 @@ check("--models DIR goes into the setting as {\"models\": DIR} (the profile's ow
       mod == {"models": str(FOLDER)} and controller_args.setting(ap.parse_args([]), ap) is None, mod)
 check("the setting that only holds a folder is no override: the profile's rules@1 runs, as with none",
       plugins.local_controller(SIM, mod).ident == "rules@1" and plugins.local_controller(SIM, None).ident == "rules@1")
-check("--models with --local-controller learned --model still gives the override, as before",
-      controller_args.setting(ap.parse_args(["--local-controller", "learned", "--model", str(RANDOM), "--models", str(FOLDER)]), ap)["model"] == str(RANDOM))
+check("must fail: a profile that names no model runs none, even handed one: the controller refuses it",
+      refused_with("names rules@1", model=with_record(RANDOM), profile=SIM) is True)
+check("must fail: a profile naming another model refuses this one", refused_with("sha256", model=with_record(RANDOM), profile=naming(PUSH)) is True)
 
 # ---- a non-finite input gives the brake ----------------------------------------------------------------------------------------------
 INF, NAN = float("inf"), float("nan")
-push = Learned(SIM, PUSH, model_rate=50)
+push = learned(PUSH, 50)
 fresh = [(frame(), 0.0)]
 cases = {
     "a NaN gyro": (Twist(0.3, 0.0), fresh, body_state(gyro=(NAN, 0, 0)), Twist(0.2, 0.0)),
@@ -591,11 +580,11 @@ check("... and a brake from a crawl reaches zero, never reverses", out.vx == 0.0
 check("a NaN request or applied command: a plain stop", push.command(Twist(NAN, 0.0), fresh, body_state(), Twist()) == Twist(0.0, 0.0)
       and push.command(Twist(0.3, 0.0), fresh, body_state(), Twist(NAN, 0.0)) == Twist(0.0, 0.0))
 nan_model = write_onnx(tmp / "nan.onnx", [0.0] * (1343 * 3), [NAN, 0.0, 0.0])
-out = Learned(SIM, nan_model, model_rate=50).command(Twist(0.3, 0.0), fresh, body_state(), Twist(0.2, 0.0))
+out = learned(nan_model, 50).command(Twist(0.3, 0.0), fresh, body_state(), Twist(0.2, 0.0))
 check("a model whose output is not finite: the brake too", abs(out.vx - 0.1) < 1e-9, out)
 
 # ---- the navigator uses it: the order, the history, the identity -----------------------------------------------------------------------
-lnav = navigator(Learned(SIM, RANDOM, model_rate=50))
+lnav = navigator(learned(RANDOM, 50))
 check("a navigator told to use it reports learned@<sha8>", lnav.controller.ident == f"learned@{sha[:8]}")
 lnav.range._nearest_mm = 600
 lnav.go_to((4.0, 2.5), 1.0)
@@ -609,57 +598,57 @@ real_open = Tof8x8.open
 Tof8x8.open = lambda self, path: None
 for k in real:
     setattr(HOME, k, lambda *a, **kw: type("Stub", (), {"close": lambda self: None, "latest": None})())
-SETTING = {"name": "learned", "model": str(RANDOM), "model_rate": 50}
+MODELS = tmp / "installed"          # the installation's models folder, as `outpost-runner model import` fills it
+MODELS.mkdir()
+shutil.copyfile(RANDOM, MODELS / f"{sha}.onnx")
+Path(str(MODELS / f"{sha}.onnx") + ".json").write_text(json.dumps(modelrecord.for_model(sha, "duck", "local_controller", *RATES[50])))
+named_raw = json.loads(json.dumps(RAWP))
+named_raw["variants"]["sim"].update({"plugins": {**RAWP["plugins"], "local_controller": f"learned@{sha[:8]}"}, "models": {"local_controller": {"sha256": sha}}})
+NAMED = tmp / "named-profile.json"       # a stored version naming the model, as `outpost-runner profile candidate` writes one
+NAMED.write_text(json.dumps(named_raw))
+SETTING = {"models": str(MODELS)}
 try:
-    nav = Navigator(STUB, log=tmp / "ticks.jsonl", calibration="sim", local_controller=SETTING)
-    check("Navigator(local_controller=...) in the simulator builds the learned controller", nav.controller.ident == f"learned@{sha[:8]}", nav.controller.ident)
+    nav = Navigator(STUB, log=tmp / "ticks.jsonl", calibration="sim", profile_path=NAMED, local_controller=SETTING)
+    check("a profile version naming the model, and the models folder: the navigator builds the learned controller", nav.controller.ident == f"learned@{sha[:8]}", nav.controller.ident)
     nav._log.flush()
     cal = [json.loads(x) for x in (tmp / "ticks.jsonl").read_text().splitlines() if '"calibration"' in x]
     check("... and the run's calibration event names it and the model's checksum and input",
           cal and cal[0]["local_controller"]["model"]["sha256"] == sha and cal[0]["local_controller"]["ident"] == f"learned@{sha[:8]}", cal)
-    check("... and the calibration event carries the model's rate and lateral limit (here from the flag: 50 Hz, 0.12)",
+    check("... and the calibration event carries the model's rate and lateral limit, from its record (50 Hz, 0.12)",
           cal and cal[0]["local_controller"]["model"]["policy_step_s"] == 0.02 and cal[0]["local_controller"]["model"]["lateral_limit"] == 0.12
-          and cal[0]["local_controller"]["model"]["spec_source"] == "flag", cal and cal[0].get("local_controller"))
-    plain_nav = Navigator(STUB, log=tmp / "plain.jsonl", calibration="sim")
+          and cal[0]["local_controller"]["model"]["spec_source"] == "record", cal and cal[0].get("local_controller"))
+    plain_nav = Navigator(STUB, log=tmp / "plain.jsonl", calibration="sim", local_controller=SETTING)
     plain_nav._log.flush()
     cal = [json.loads(x) for x in (tmp / "plain.jsonl").read_text().splitlines() if '"calibration"' in x]
-    check("with no override the calibration event has no controller entry and the controller is rules@1",
+    check("the duck's own profile (rules@1), even with the folder: no controller entry in the calibration event, the controller is rules@1",
           plain_nav.controller.ident == "rules@1" and cal and "local_controller" not in cal[0], cal and sorted(cal[0]))
     try:
-        Navigator(STUB, calibration=None, local_controller=SETTING)
+        Navigator(STUB, calibration="sim", profile_path=NAMED)
         refused = False
-    except ValueError as e:
-        refused = "simulator" in str(e)
-    check("must fail: a real robot refuses it in the navigator (and closes what it opened)", refused)
+    except LookupError as e:
+        refused = "--models" in str(e)
+    check("must fail: a profile naming a model with no models folder is refused, naming --models", refused)
+    real_nav = Navigator(STUB, calibration=None, profile_path=NAMED, local_controller=SETTING)
+    check("the real duck on that version runs rules@1: the model is the sim variant's only (a real variant naming one is refused by validation)",
+          real_nav.controller.ident == "rules@1", real_nav.controller.ident)
     try:
-        Learned(REAL, RANDOM, model_rate=50)
+        Learned(REAL, with_record(RANDOM))
         refused = False
     except ValueError as e:
         refused = "simulator" in str(e)
     check("must fail: the plugin itself refuses a real profile", refused)
-    try:
-        payload.Payload(STUB, tmp / "real", tmp / "data", "apartment", "real", None, local_controller=SETTING)
-        refused = False
-    except ValueError as e:
-        refused = "simulator" in str(e)
-    check("must fail: the payload for the real duck refuses it", refused and not (tmp / "real").exists())
-    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--bind", str(tmp / "p.sock"),
-                          "--out", str(tmp / "cli"), "--data", str(tmp / "cli-data"), "--scene", "apartment", "--name", "n", "--variant", "real",
-                          "--local-controller", "learned", "--model", str(RANDOM)], capture_output=True, text=True, timeout=120)
-    check("must fail: duck-payload --variant real --local-controller learned is refused at the command line, naming the simulator",
-          cli.returncode == 2 and "simulator" in cli.stderr and not (tmp / "cli").exists(), (cli.returncode, cli.stderr[-200:]))
-    cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--bind", str(tmp / "p.sock"),
-                          "--out", str(tmp / "cli2"), "--data", str(tmp / "cli-data"), "--scene", "apartment", "--name", "n", "--variant", "sim",
-                          "--local-controller", "learned"], capture_output=True, text=True, timeout=120)
-    check("must fail: --local-controller learned with no --model is refused", cli.returncode == 2 and "--model" in cli.stderr, cli.stderr[-200:])
-    try:
-        server.NavServer(STUB, tmp / "data2", tmp / "out2", variant=None, local_controller=SETTING)
-        refused = False
-    except ValueError as e:
-        refused = "simulator" in str(e)
-    check("must fail: the navigator API's server for the real duck refuses it", refused)
-    only_folder = server.NavServer(STUB, tmp / "data4", tmp / "out4", variant=None, local_controller={"models": str(FOLDER)})
-    check("the models folder is not an override: the real duck's navigator API server is not refused for being handed one", only_folder.local_controller == {"models": str(FOLDER)})
+    for gone in (["--model", str(RANDOM)], ["--local-controller", "learned"], ["--model-rate", "50"], ["--lateral"]):
+        cli = subprocess.run([sys.executable, "-m", "duck.payload", "--robot", "r", "--depth", "d", "--map", "m", "--bind", str(tmp / "p.sock"),
+                              "--out", str(tmp / "cli"), "--data", str(tmp / "cli-data"), "--scene", "apartment", "--name", "n", "--variant", "sim", *gone],
+                             capture_output=True, text=True, timeout=120)
+        check(f"must fail: duck-payload {gone[0]} is refused at the command line (not read as --models), nothing written",
+              cli.returncode == 2 and f"unrecognized arguments: {gone[0]}" in cli.stderr and not (tmp / "cli").exists(), (cli.returncode, cli.stderr[-200:]))
+    helped = subprocess.run([sys.executable, "-m", "duck.nav.server", "--help"], capture_output=True, text=True, timeout=120)
+    check("must fail: the navigator API's server takes none of the controller flags, and keeps --models and --depth-impairment",
+          helped.returncode == 0 and not any(f in helped.stdout.split() or f + " " in helped.stdout for f in ("--local-controller", "--model", "--model-rate", "--lateral", "--floor", "--pivot"))
+          and "--models" in helped.stdout and "--depth-impairment" in helped.stdout, helped.stdout[-300:])
+    only_folder = server.NavServer(STUB, tmp / "data4", tmp / "out4", variant=None, local_controller=SETTING)
+    check("the models folder is handed to the real duck's navigator API server as to any (it chooses nothing)", only_folder.local_controller == SETTING)
     srv = server.NavServer(STUB, tmp / "data3", tmp / "out3", local_controller=SETTING)
     check("... and in the simulator keeps it for every goal's navigator", srv.local_controller == SETTING, srv.local_controller)
 finally:
@@ -707,14 +696,14 @@ def floor_scene(tof, body, obstacle_zones=()):
 
 FLOOR_GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "floor_dropout_parity.json").read_text())
 wrong = [(k, z) for k, fr in enumerate(FLOOR_GOLDEN["frames"])
-         for z, dropped in enumerate(far_floor(np.array(fr["depth_m"]), np.array(fr["floor"])))
+         for z, dropped in enumerate(far_floor(np.array(fr["depth_m"]), np.array(fr["floor"]), FLOOR_VALIDITY_M))
          if bool(dropped) != (fr["floor"][z] and fr["drop_probability"][z] >= 0.5)]
 check(f"parity with microduck-nav's own floor-validity impairment: {len(FLOOR_GOLDEN['frames'])} random frames of 64 zones (golden values from its zone_dropout_probability, "
       "the zone dropped where its probability is at least one half), none differs", not wrong and FLOOR_GOLDEN["midpoint_m"] == FLOOR_VALIDITY_M, wrong[:3])
 check("... and the golden frames include zones just either side of the midpoint, so the boundary is tested",
       any(abs(d - 0.556) < 0.002 for fr in FLOOR_GOLDEN["frames"] for d, f in zip(fr["depth_m"], fr["floor"]) if f))
 check("a constructed frame: floor beyond 0.556 m is dropped, floor nearer, an obstacle at the same range and a wall are not",
-      far_floor(np.array([0.3, 0.55, 0.557, 1.2, 1.2, 3.0]), np.array([True, True, True, True, False, False])).tolist() == [False, False, True, True, False, False])
+      far_floor(np.array([0.3, 0.55, 0.557, 1.2, 1.2, 3.0]), np.array([True, True, True, True, False, False]), FLOOR_VALIDITY_M).tolist() == [False, False, True, True, False, False])
 
 TOF_SIM = Tof8x8(SIM)
 BODY = level_body()
@@ -723,7 +712,7 @@ FAR_FLOOR = ISFLOOR & (DEPTH >= 0.556 + 1e-3)
 NEAR_FLOOR = ISFLOOR & (DEPTH <= 0.556 - 1e-3)
 check("the constructed scene has floor returns near and far, obstacles (one of them past 0.556 m) and a wall", (DEPTH[[27, 28, 36, 44]] > 0.6).any() and FAR_FLOOR.sum() >= 8 and NEAR_FLOOR.sum() >= 8 and (~ISFLOOR & (DEPTH > 0)).sum() >= 8,
       (int(FAR_FLOOR.sum()), int(NEAR_FLOOR.sum()), int((~ISFLOOR).sum())))
-ln = Learned(SIM, RANDOM, model_rate=50)
+ln = learned(RANDOM, 50)
 ln.session = spy = Spy()
 ln.command(Twist(0.3, 0.0), [(FRAME, 0.0)], BODY, Twist())
 seen = spy.inputs[-1] if spy.inputs else np.zeros(1343)
@@ -738,21 +727,21 @@ check("... a floor return nearer than it, an obstacle at any range and a wall ar
 PIVOT_MIN = float(SIM.locomotion.get("stand_turn.min_rad_s"))
 check("the profile's stand-turn floor is read (1.1 rad/s) and is above the residual's yaw limit", PIVOT_MIN == 1.1 > 0.75, PIVOT_MIN)
 for yaw in (1.2, -1.2, PIVOT_MIN, -PIVOT_MIN, 2.0):
-    ln = Learned(SIM, PUSH, model_rate=50)
+    ln = learned(PUSH, 50)
     ln.session = spy = Spy()
     out = ln.command(Twist(0.0, yaw), [(FRAME, 0.0)], BODY, Twist())
     check(f"a pivot request (vx 0, yaw {yaw}) reaches the walker unchanged and the model is not asked", out == Twist(0.0, yaw) and not spy.inputs, (out, len(spy.inputs)))
-ln = Learned(SIM, PUSH, model_rate=50)
+ln = learned(PUSH, 50)
 ln.session = spy = Spy()
 ln.command(Twist(0.0, 1.2), [(FRAME, 0.0)], BODY, Twist())
 out = ln.command(Twist(0.0, 1.2), [(FRAME, 0.0)], BODY, Twist(0.0, 1.2))
 check("... on the next tick too (no slew from standing holds it back)", out == Twist(0.0, 1.2), out)
 for req in (Twist(0.0, 1.0), Twist(0.0, 0.8), Twist(0.1, 1.2), Twist(0.3, 0.0), Twist(0.3, 1.5)):
-    ln = Learned(SIM, PUSH, model_rate=50)
+    ln = learned(PUSH, 50)
     ln.session = spy = Spy()
     out = ln.command(req, [(FRAME, 0.0)], BODY, Twist())
     check(f"not a pivot ({req.vx}, {req.vyaw}): the model is asked and its limits apply (yaw within 0.75)", len(spy.inputs) == 1 and abs(out.vyaw) <= 0.75 + 1e-9, (out, len(spy.inputs)))
-ln = Learned(SIM, PUSH, model_rate=50)
+ln = learned(PUSH, 50)
 ln.session = Spy()
 ln.command(Twist(0.0, 1.2), [(FRAME, 0.0)], BODY, Twist())
 check("the decision is recorded: a pass-through pivot says so", getattr(ln, "decision", None) == "pivot", getattr(ln, "decision", None))
@@ -762,19 +751,21 @@ ln.command(Twist(0.0, 0.0), [(FRAME, 0.0)], BODY, Twist())
 check("... and no request says it did nothing", getattr(ln, "decision", None) == "idle", getattr(ln, "decision", None))
 ln.command(Twist(float("nan"), 0.0), [(FRAME, 0.0)], BODY, Twist())
 check("... and a brake says so", getattr(ln, "decision", None) == "brake", getattr(ln, "decision", None))
-pnav = navigator(Learned(SIM, PUSH, model_rate=50))
+pnav = navigator(learned(PUSH, 50))
 pnav.controller.session = Spy()
 lc = pnav.controller.command(Twist(0.0, 1.2), [(FRAME, 0.0)], BODY, Twist())
 check("the tick's record carries the decision beside requested and local", pnav._local_record(Twist(0.0, 1.2), lc) ==
       {"requested": Twist(0.0, 1.2), "local": lc, "decision": "pivot"}, pnav._local_record(Twist(0.0, 1.2), lc))
 
 # ---- the build identity ---------------------------------------------------------------------------------------------------------------
-check("the build's ctrl part: rules@1 with no override, learned@<sha8> with one",
-      build.controller(None) == "rules@1" and build.controller(SETTING) == f"learned@{sha[:8]}" and build.controller({"name": "rules"}) == "rules@1",
-      (build.controller(None), build.controller(SETTING)))
-b = build.identity("0123456789ab", build.controller(SETTING), "ce894d30", "0daab160", "off", 0)
+check("the build's ctrl part is the profile's: rules@1 for the duck's own, learned@<sha8> for a version naming a model, its options after",
+      build.controller(SIM) == "rules@1" and build.controller(None) == "rules@1" and build.controller(naming(RANDOM)) == f"learned@{sha[:8]}"
+      and build.controller(naming(RANDOM, {"lateral": True, "floor": False, "pivot": True})) == f"learned@{sha[:8]}-lateral-pivot",
+      (build.controller(SIM), build.controller(naming(RANDOM))))
+b = build.identity("0123456789ab", build.controller(naming(RANDOM)), "ce894d30", "0daab160", "off", 0)
 check("... and the string carries it", f"+ctrl@learned@{sha[:8]}+walker@" in b["id"] and b["ctrl"] == f"learned@{sha[:8]}", b["id"])
-check("a model file that cannot be read is unknown, not a guess", build.controller({"name": "learned", "model": str(tmp / "no.onnx")}) == "learned@unknown")
+check("... the same ident the controller gives itself", build.controller(naming(PUSH, {"lateral": True, "floor": True, "pivot": True}))
+      == learned(PUSH, 50, lateral=True, floor=True, pivot=True).ident)
 
 print()
 print("LOCAL CONTROLLER", "FAIL " + ", ".join(failures) if failures else "PASS")

@@ -156,10 +156,10 @@ none yet.
 provenance, LEGO paths, the duck's `sim.json` gone), 6a (the `models` key, the model record,
 `outpost-runner model import`) and 7 (the guard in `make lint`, `scripts/check_profile_sources.py`
 against `scripts/profile_sources.allow.json`). Phase E's decisions of 2026-12-19 closed 9 of the
-guard's 19 `tracked` entries; **10 remain** (`tracked_max` 10), all step 6b: the
-`--depth-impairment`, `--local-controller` and `--model-rate` flags, which close when
-robotics-evals and microduck-nav name stored versions. RFC-0044 is not closed. Its own status line
-said steps 1 to 7 were not built; that was the document's error and is corrected.
+guard's 19 `tracked` entries; step 6b (branch `rfc0044-6b-flags`, 2026-12-20) removes the
+learned-controller flags and lists `--depth-impairment` as a per-run seed, leaving **0**
+(`tracked_max` 0). RFC-0044 is not closed: 6b's before-and-after pass on the duck is not run.
+Its own status line said steps 1 to 7 were not built; that was the document's error and is corrected.
 
 The lab runs on this machine and the X3, not on the Mac mini (the operator, 2026-12-20): no store
 is at format 3.

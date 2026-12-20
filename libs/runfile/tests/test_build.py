@@ -4,6 +4,7 @@ the impairment's preset and seed. No robot's package. Run: cd libs/runfile && uv
 
 import atexit
 import hashlib
+import json
 import shutil
 import subprocess
 import tempfile
@@ -87,24 +88,31 @@ check("on: the preset's name and the seed", build.tof({"enabled": True, "seed": 
 on = build.of(r, host, "sim", {"enabled": True, "seed": 5})
 check("the build says tof@nvidia-s5 for it", on["id"].endswith("+tof@nvidia-s5") and on["tof"] == "nvidia" and on["seed"] == 5, on["id"])
 
-# ---- the local controller (RFC-0025 section 3.7) ------------------------------------------------------------------------------
-model = tmp / "policy.onnx"
-model.write_bytes(b"a navigation policy")
-want = hashlib.sha256(b"a navigation policy").hexdigest()[:8]
-check("no setting: rules@1, the default", build.controller(None) == "rules@1" and build.controller({}) == "rules@1" and build.controller({"name": "rules"}) == "rules@1")
-check("learned: learned@ and 8 of the model file's sha256", build.controller({"name": "learned", "model": str(model)}) == f"learned@{want}")
-check("a model file that cannot be read: learned@unknown, not a guess", build.controller({"name": "learned", "model": str(tmp / "no.onnx")}) == "learned@unknown")
-learned = build.of(r, host, "sim", None, sim_checkout=r, ctrl=build.controller({"name": "learned", "model": str(model)}))
+# ---- the local controller: the profile's (RFC-0044 step 6b) ---------------------------------------------------------------------
+from runfile.profile import Profile, merge_variant, validate_profile  # noqa: E402
+
+DUCK = json.loads((Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json").read_text())
+SHA = hashlib.sha256(b"a navigation policy").hexdigest()
+want = SHA[:8]
+
+
+def duck(options=None, named=True):
+    """The duck's sim profile, naming the model (and `models.local_controller.options` when given) or, `named` False, its own rules@1."""
+    raw = json.loads(json.dumps(DUCK))
+    if named:
+        raw["variants"]["sim"].update({"plugins": {**raw["plugins"], "local_controller": f"learned@{want}"},
+                                       "models": {"local_controller": {"sha256": SHA, **({} if options is None else {"options": options})}}})
+    return Profile(merge_variant(validate_profile(raw), "sim"), "sim")
+
+
+check("no profile, or one naming rules@1: rules@1, the default", build.controller(None) == "rules@1" and build.controller(duck(named=False)) == "rules@1")
+check("a profile naming a model: learned@ and 8 of its sha256", build.controller(duck()) == f"learned@{want}")
+learned = build.of(r, host, "sim", None, sim_checkout=r, ctrl=build.controller(duck()))
 check("the build's ctrl part and its string carry it", learned["ctrl"] == f"learned@{want}" and f"+ctrl@learned@{want}+walker@" in learned["id"], learned["id"])
 check("the default build still says rules@1", build.of(r, host, "sim", None)["ctrl"] == "rules@1")
-check("lateral off (or absent) leaves the ref as it was; on, it says so after the sha", build.controller({"name": "learned", "model": str(model), "lateral": False}) == f"learned@{want}"
-      and build.controller({"name": "learned", "model": str(model), "lateral": True}) == f"learned@{want}-lateral")
-check("floor the same: off leaves the ref, on says -floor, after -lateral when both",
-      build.controller({"name": "learned", "model": str(model), "floor": False}) == f"learned@{want}"
-      and build.controller({"name": "learned", "model": str(model), "floor": True}) == f"learned@{want}-floor"
-      and build.controller({"name": "learned", "model": str(model), "lateral": True, "floor": True}) == f"learned@{want}-lateral-floor")
-check("pivot the same: off leaves the ref, on says -pivot, last",
-      build.controller({"name": "learned", "model": str(model), "pivot": False}) == f"learned@{want}"
-      and build.controller({"name": "learned", "model": str(model), "pivot": True}) == f"learned@{want}-pivot"
-      and build.controller({"name": "learned", "model": str(model), "lateral": True, "floor": True, "pivot": True}) == f"learned@{want}-lateral-floor-pivot")
+check("the profile's options follow: off (or absent) leaves the ref, on says -lateral, -floor, -pivot in that order",
+      build.controller(duck({"lateral": False, "floor": False, "pivot": False})) == f"learned@{want}"
+      and build.controller(duck({"lateral": True})) == f"learned@{want}-lateral" and build.controller(duck({"floor": True})) == f"learned@{want}-floor"
+      and build.controller(duck({"pivot": True})) == f"learned@{want}-pivot"
+      and build.controller(duck({"lateral": True, "floor": True, "pivot": True})) == f"learned@{want}-lateral-floor-pivot")
 check.done()

@@ -42,6 +42,6 @@ evh comparison-show --runs rules,learned,guarded --baseline rules --metric succe
   README line "None records the commit it ran from" is true of the existing 85 runs.
 - The task text and RESEARCH-S1-S4 name "the Observatory's `import-run`". The Observatory's command
   is `observatory import`; `import-run` is `evh`'s.
-- `--local-controller` is no longer "coming": `outpost-runner challenge --help` lists it
-  (uncommitted in libs/runner when checked).
+- `--local-controller` is gone (RFC-0044 step 6b, 2026-12-20): a learned controller is a stored
+  profile version naming it, run with `--profile-version`.
 - `robots/duck/runs/c23-ten` holds 3 runs, not ten (`ten-progress.log` ends `CH23 EXIT=143`).
