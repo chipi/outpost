@@ -12,6 +12,7 @@ its simulator's files: the apartment's layout, objects and phase 1's goals for t
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import outpost_host
@@ -155,6 +156,37 @@ def read_profile(path, variant: str | None = "sim"):
 def profile(variant: str | None = "sim", name: str | None = None):
     """A robot's profile in one environment ("sim", or "real" / None for the robot itself), from profile_file."""
     return read_profile(profile_file(name), variant)
+
+
+def add_profile_version_arg(ap) -> None:
+    ap.add_argument("--profile-version", metavar="N", help="run the robot on stored version N of its profile (`<state>/profiles/<robot>/N.json`, N or ROBOT=N) in place of the "
+                    "installation's source; the store's `current` is not touched, and the run's record names the version and its sha256")
+
+
+def profile_version_arg(spec: str | None, robot: str) -> int | None:
+    """`--profile-version`'s N, from `N` or `ROBOT=N` for this robot; ValueError for anything else (a number under 1, another robot's name)."""
+    if spec is None:
+        return None
+    who, sep, n = str(spec).rpartition("=")
+    if sep and who != robot:
+        raise ValueError(f"--profile-version {spec}: this process runs {robot!r}, not {who!r}")
+    if not n.isdigit() or int(n) < 1:
+        raise ValueError(f"--profile-version {spec}: a stored version's number (1 or more), or ROBOT=N")
+    return int(n)
+
+
+def pin_profile_version(spec: str | None, name: str | None = None) -> int | None:
+    """Take `--profile-version` for this process, before anything resolves the profile: the version's number, or None when none is asked (nothing changes then). Exits with the
+    reason, as `get` does, when the version cannot be used: no start is made on a profile the operator did not choose."""
+    robot = get(name).NAME
+    try:
+        n = profile_version_arg(spec, robot)
+        if n is not None:
+            registry.pin_profile_version(robot, n)
+            _resolved.pop(robot, None)
+    except (ValueError, ProfileSourceError) as e:
+        raise SystemExit(f"{sys.argv[0]}: {e}") from None
+    return n
 
 
 def add_robot_arg(ap) -> None:

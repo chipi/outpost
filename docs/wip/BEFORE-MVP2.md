@@ -85,7 +85,7 @@ and the file-location question is decided.
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
-| Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | code: `--profile-version`, `profile candidate`, flags removed; a pass | L | repos: robotics-evals, microduck-nav must name stored versions |
+| Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | code: `profile candidate` (its choices are open: RFC-0044-PLAN, 6b as built), flags removed; a pass (`--profile-version` is built) | L | repos: robotics-evals, microduck-nav must name stored versions |
 | The fake's two factsheet speeds (P1) | operator: a profile, or a declared double | S | decision |
 | P10: `ASSOC_M`, `UNIQUE_M`, `VALID_STATUS`, `TOF_RANGE_M` | operator: which robot's profile each reads | S | decision |
 | `STATE_STALE_S` 2.0 against `anomalies.state_stale_s` 3.0 (two checks) | operator | S | decision |
@@ -93,7 +93,7 @@ and the file-location question is decided.
 | The Mac mini's store to version 4 (`scripts/convert_profiles_v4.py`), then main deployed there | the agent (go given 2026-12-18) | S | none |
 | `duck-ch1`, `ch5` read again under load 8 with step 6's evaluation | a run, quiet machine | M | the duck fails under load (OPEN-ITEMS) |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
-| D: `make test-evaluation` on the duck and EV3; `--profile-version` through referee and course | a run; code | M | none (feeds 6b) |
+| D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
 | Viewer: step 4's duck before and after; 5b's rest; step 7's rows | a run; code | M | the operator's duck simulator down for an hour |
 | Gate C's goal per robot by hand | operator | S | skipped, "waiting for the viewer integration" |
 | F1, F2, F3: nxt-web's gate on `robotgate`; one scene model; one run writer | code, before and after | L each | after E |

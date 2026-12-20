@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -30,9 +31,9 @@ from pathlib import Path
 from outpost_runner import dataset as datasets
 from outpost_runner import evaluation_goal, evaluation_load
 from outpost_runner.privatehost import HostError, PrivateHost, program_env
-from runfile import installation, registry
+from runfile import installation, layout, registry
 from runfile.catalog import default_data, evaluations_folder
-from runfile.profilestore import describe
+from runfile.profilestore import Store, describe
 
 REPO = datasets.REPO
 SEED_TIMEOUT_S = 1500.0        # one seed of the course, bring-up included, the longest (the duck's restart is about 45 s); a child over it is killed by its pid
@@ -81,9 +82,38 @@ def seed_groups(seeds) -> list:
     return out
 
 
-def challenge_argv(item, first: int, count: int, url: str, data: Path, out: Path, tag: str) -> list:
+def challenge_argv(item, first: int, count: int, url: str, data: Path, out: Path, tag: str, profile_version: int | None = None) -> list:
     return [sys.executable, "-m", "outpost_runner.main", "challenge", item.challenge, "--runs", str(count), "--seed", str(first), "--robot", item.robot, "--environment", item.env,
-            "--host-service", url, "--data", str(data), "--out", str(out), "--tag", tag]
+            "--host-service", url, "--data", str(data), "--out", str(out), "--tag", tag] + (["--profile-version", str(profile_version)] if profile_version is not None else [])
+
+
+def version_pairs(given, robots) -> dict:
+    """`--profile-version R=N` (repeatable; `N` alone when the dataset has one robot) as {robot: N}, each robot one version, each a robot of the dataset (RFC-0045 section 4.8)."""
+    out: dict = {}
+    for spec in given or []:
+        who, sep, n = spec.rpartition("=")
+        if not sep:
+            if len(robots) != 1:
+                raise Refused(f"evaluation run: --profile-version {spec}: the dataset has robots {sorted(robots)}: name one, R=N")
+            who = next(iter(robots))
+        if who not in robots:
+            raise Refused(f"evaluation run: --profile-version {spec}: {who!r} is not a robot of the dataset ({sorted(robots)})")
+        if not n.isdigit() or int(n) < 1:
+            raise Refused(f"evaluation run: --profile-version {spec}: a stored version's number (1 or more)")
+        if who in out:
+            raise Refused(f"evaluation run: --profile-version names {who} twice")
+        out[who] = int(n)
+    return out
+
+
+def stage_versions(versions: dict, source, private) -> None:
+    """Copy each named version's file from this machine's store (`source`, an Installation) into the arm's private store (`private`), as `profiles/<robot>/N.json` and nothing else: the
+    arm's host service and its courses read the version there, and no `current` is written, so the arm's own profile is what an unversioned robot of the pass runs on."""
+    for robot, n in versions.items():
+        src = registry.profile_version_file(robot, n, source)
+        dst = Store(layout.profiles(private)).path(robot, n)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
 
 
 def run_child(argv: list, env: dict, log: Path, timeout: float) -> int:
@@ -131,7 +161,7 @@ def run_record(seed: int, tag: str, row: dict | None) -> dict:
             "lag_s": (row.get("lag") or {}).get("state_age_max_s"), "lag_limit_s": (row.get("lag") or {}).get("limit_s"), "build": build.get("id") if isinstance(build, dict) else build}
 
 
-def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_child, load=load_now, clock=time.time, guard=None) -> dict:
+def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_child, load=load_now, clock=time.time, guard=None, profile_version: int | None = None) -> dict:
     """The course's item, one bring-up per run of consecutive seeds. The load's peak is kept while each group runs (a group's seeds share one peak: the course runs them in one
     bring-up); there is no limit, a run's own lag decides whether it has a verdict."""
     guard = guard or evaluation_load.LoadGuard(load)
@@ -142,7 +172,7 @@ def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_c
     seen: dict = {}
     for first, count in seed_groups(seeds):
         group = range(first, first + count)
-        argv = challenge_argv(item, first, count, host.url, data, folder, tag)
+        argv = challenge_argv(item, first, count, host.url, data, folder, tag, profile_version)
         with guard.watch() as peak:
             rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
         seen.update({s: peak.value for s in group})
@@ -164,9 +194,10 @@ def simulator_check(arm: Path, installed: Path, run=subprocess.run) -> dict:
     return {"rc": r.returncode, "text": (r.stdout + r.stderr).strip()}
 
 
-def profiles_of(installed: Path, robots) -> dict:
+def profiles_of(installed: Path, robots, versions: dict | None = None) -> dict:
+    """Each robot's profile as the arm runs it: its stored version when the pass names one (`versions`), else the arm's own."""
     inst = installation.load(installed)
-    return {r: describe(registry.profile_file(r, inst)) for r in sorted(robots)}
+    return {r: describe(registry.profile_version_file(r, versions[r], inst) if r in (versions or {}) else registry.profile_file(r, inst)) for r in sorted(robots)}
 
 
 def write_json(path: Path, doc: dict) -> None:
@@ -176,9 +207,12 @@ def write_json(path: Path, doc: dict) -> None:
 
 
 def run_evaluation(ds, arm: Path, out: Path, host, data: Path, label: str | None = None, only=None, seed_limit: int | None = None, child=run_child, load=load_now,
-             check=simulator_check, now=datetime.now, goal=evaluation_goal.play_goal_item, guard_load=None, sample_s: float = evaluation_load.SAMPLE_S) -> dict:
+             check=simulator_check, now=datetime.now, goal=evaluation_goal.play_goal_item, guard_load=None, sample_s: float = evaluation_load.SAMPLE_S,
+             profile_versions: dict | None = None) -> dict:
     """Play the dataset's items on `host` (a started PrivateHost: .url, .env(), .installation) and write `<out>/<evaluation id>/evaluation.json`; returns it.
-    `guard_load` reads the load for the sampling (default `load`); `sample_s` is its period, for a test."""
+    `guard_load` reads the load for the sampling (default `load`); `sample_s` is its period, for a test.
+    `profile_versions`: {robot: N}, the stored versions the pass runs those robots on (already staged in the arm's store, `stage_versions`); the others run on the arm's own profile."""
+    versions = profile_versions or {}
     items = [i for i in ds.items if not only or i.id in only]
     if not items:
         raise Refused(f"evaluation run: no item of {ds.name} is named by --only {sorted(only or [])}")
@@ -189,7 +223,7 @@ def run_evaluation(ds, arm: Path, out: Path, host, data: Path, label: str | None
            "selection": {"only": sorted(only or []), "seeds": seed_limit}, "started": now().isoformat(timespec="seconds"),
            "load": {"start": load()},
            "arm": {**checkout_state(Path(arm)), "runner": checkout_state(REPO), "host_service": host.url, "installation": str(host.installation),
-                   "profiles": profiles_of(host.installation, {i.robot for i in items}),
+                   "profiles": profiles_of(host.installation, {i.robot for i in items}, versions),
                    "check": check(Path(arm), host.installation) if any(i.env == "pollen" for i in items) else None},
            "items": []}
     write_json(folder / "evaluation.json", doc)
@@ -197,8 +231,9 @@ def run_evaluation(ds, arm: Path, out: Path, host, data: Path, label: str | None
     try:
         for item in items:
             seeds = item.seeds[:seed_limit] if seed_limit else item.seeds
-            doc["items"].append(goal(item, pid, host, data, folder / item.id, seeds, load=load, guard=guard) if item.kind == "goal"
-                              else play_item(item, pid, host, data, folder / item.id, seeds, child, load, guard=guard))
+            version = {"profile_version": versions[item.robot]} if item.robot in versions else {}
+            doc["items"].append(goal(item, pid, host, data, folder / item.id, seeds, load=load, guard=guard, **version) if item.kind == "goal"
+                              else play_item(item, pid, host, data, folder / item.id, seeds, child, load, guard=guard, **version))
             write_json(folder / "evaluation.json", doc)
         doc["state"] = "complete"
     except BaseException:
@@ -252,6 +287,8 @@ def main() -> int:
     ap.add_argument("--only", help="comma-separated item ids: play only these")
     ap.add_argument("--seeds", type=int, help="play only the first N seeds of each item")
     ap.add_argument("--keep", action="store_true", help="keep the private host service's scratch folder")
+    ap.add_argument("--profile-version", action="append", metavar="R=N", help="run robot R on stored version N of its profile (this machine's store, `<state>/profiles/R/N.json`; "
+                    "N alone for a one-robot dataset); repeatable. The arm's private store is given a copy, the store's `current` is not touched, and evaluation.json's profiles name the version and its sha256")
     args = ap.parse_args()
     from outpost_host import lock
     try:
@@ -265,6 +302,12 @@ def main() -> int:
         if missing or not (arm / "libs" / "simhost" / "pyproject.toml").is_file():
             raise Refused(f"evaluation run: {arm} is not an arm of this dataset: no libs/simhost, or no robots/<robot>/registration.json for {missing}")
         only = set(args.only.split(",")) if args.only else None
+        versions = version_pairs(args.profile_version, {i.robot for i in ds.items if not only or i.id in only})
+        for robot, n in versions.items():
+            try:
+                registry.profile_version_file(robot, n, installation.load(required=False))
+            except registry.ProfileSourceError as e:
+                raise Refused(f"evaluation run: --profile-version {robot}={n}: {e}") from None
         for flag, given in (("--load-max", args.load_max), ("--load-wait-s", args.load_wait_s)):
             if given is not None:
                 raise Refused(f"evaluation run: {flag} is gone: the operator dropped the load limit (2026-12-20); the lag guard decides whether a run has a verdict, and the load is recorded in "
@@ -277,7 +320,8 @@ def main() -> int:
     try:
         with PrivateHost(arm, pairs, args.data, keep=args.keep) as host:
             print(f"evaluation run: {ds.name} on {arm}, private host service {host.url}, scratch {host.tmp}", flush=True)
-            doc = run_evaluation(ds, arm, args.out, host, args.data, args.label, only, args.seeds)
+            stage_versions(versions, installation.load(required=False), installation.load(host.installation))
+            doc = run_evaluation(ds, arm, args.out, host, args.data, args.label, only, args.seeds, profile_versions=versions)
     except (Refused, HostError) as e:
         print(e, file=sys.stderr)
         return e.code if isinstance(e, Refused) else 2

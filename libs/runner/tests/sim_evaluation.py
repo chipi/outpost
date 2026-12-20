@@ -2,6 +2,11 @@
 (`--kind goal`, the LEGO robots), through `outpost-runner evaluation run` on a private host service started from this checkout, then `evaluation compare` of the evaluation with itself.
 
     cd libs/runner && outpost-host lock -- uv run --frozen python tests/sim_evaluation.py [--robot nxt-shooterbot|ev3-base|duck] [--kind challenge|goal]
+        [--library-profile-version]
+
+`--library-profile-version` runs the same evaluation on a stored version (RFC-0044 step 6b): a scratch installation whose store holds the robot's library profile, byte for byte, as
+version 1, and `--profile-version R=1`. It checks that the record names version 1 and the library profile's checksum, so the run's result is the unflagged one's. Either way the test ends with one
+`RESULT` line (verdict, final error, the profile's checksum and version, the build id) to compare two runs by.
 
 It checks what an evaluation promises: the private service is not 127.0.0.1:8050 and is gone at the end, its robots taken down first and nothing of its folder left running; the run is an Observatory
 run whose record carries `goal_run.name evaluation:<evaluation id>/<item>/<seed>`; evaluation.json holds the run with its tag and verdict (an evaluation or a fail: an evaluation records, it does not judge), the arm's
@@ -42,6 +47,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--robot", default="nxt-shooterbot", choices=sorted(ITEMS["challenge"]))
     ap.add_argument("--kind", default="challenge", choices=sorted(ITEMS))
+    ap.add_argument("--keep", action="store_true", help="keep the private host service's scratch folder (its logs), and say where it is")
+    ap.add_argument("--library-profile-version", action="store_true", help="run on the library profile copied into a scratch store as version 1, named by --profile-version")
     args = ap.parse_args()
     if os.environ.get(lock.HELD) != lock.path():
         print("sim_evaluation: run it under the simulator lock: outpost-host lock -- ...", file=sys.stderr)
@@ -57,11 +64,24 @@ def main() -> int:
     data.mkdir()
     env = {k: v for k, v in os.environ.items() if k not in ("OUTPOST_INSTALLATION", "OUTPOST_HOST_TOKEN")}      # the evaluation makes its own installation; nothing of the operator's
     env["OBSERVATORY_DATA"] = str(data)
-    r = runner("evaluation", "run", "profile-check", "--arm", str(REPO), "--data", str(data), "--only", item, "--seeds", "1", "--label", "sim-evaluation", env=env)
+    version = []
+    library = REPO / "robots" / args.robot / "profile.json"
+    if args.library_profile_version:
+        folder = tmp / "state" / "profiles" / args.robot
+        folder.mkdir(parents=True)
+        shutil.copyfile(library, folder / "1.json")
+        (folder / "current").write_text("1\n")
+        installed = tmp / "installation.json"
+        installed.write_text(json.dumps({"installation": 1, "data": str(data), "index": str(tmp / "index.sqlite"), "state": str(tmp / "state")}))
+        env["OUTPOST_INSTALLATION"] = str(installed)
+        version = ["--profile-version", f"{args.robot}=1"]
+    r = runner("evaluation", "run", "profile-check", "--arm", str(REPO), "--data", str(data), "--only", item, "--seeds", "1", "--label", "sim-evaluation", *version, *(["--keep"] if args.keep else []), env=env)
     print(r.stdout, end="")
     print(r.stderr, end="", file=sys.stderr)
     check("evaluation run ended 0", r.returncode == 0, (r.returncode, r.stderr[-400:]))
     if r.returncode != 0:
+        for log in sorted(out.glob("*/*/challenge.log")):
+            print(f"--- {log.relative_to(out)} (tail)\n{log.read_text()[-1500:]}", flush=True)
         return 1
     doc = json.loads(next(out.glob("*/evaluation.json")).read_text())
     private = doc["arm"]["host_service"]
@@ -81,6 +101,16 @@ def main() -> int:
     record = retention.read_record(keys.run_dir(data, run["run"])) if run.get("run") else {}
     check("the Observatory's run record carries goal_run.name = that tag", (record.get("goal_run") or {}).get("name") == run["tag"], record.get("goal_run"))
     check("the run records its build and the profile it was evaluated by", bool(record.get("build")) and bool(record.get("evaluator_profile")), sorted(record))
+    if args.library_profile_version:
+        from runfile.profile import checksum
+        whole = checksum(json.loads(library.read_text()))
+        check("on the stored version: evaluation.json and the run name version 1 and the library profile's checksum, and the store's `current` is still 1",
+              doc["arm"]["profiles"][args.robot]["version"] == 1 and doc["arm"]["profiles"][args.robot]["checksum"] == whole
+              and record["evaluator_profile"]["version"] == 1 and record["evaluator_profile"]["checksum"] == whole and (tmp / "state" / "profiles" / args.robot / "current").read_text() == "1\n",
+              (doc["arm"]["profiles"][args.robot], record["evaluator_profile"]))
+    build = record.get("build")
+    print("RESULT " + json.dumps({"item": item, "verdict": run["verdict"], "final_error_m": run.get("final_error_m"), "checksum": record["evaluator_profile"]["checksum"],
+                                 "version": record["evaluator_profile"]["version"], "build": build.get("id") if isinstance(build, dict) else build}), flush=True)
     check("the private service stopped cleanly: it said no robot left up and no process left holding its folder", "PRIVATE HOST:" not in r.stdout, r.stdout[-300:])
     left = subprocess.run(["pgrep", "-f", private.rpartition(":")[2]], capture_output=True, text=True)
     check("no process of the machine names the private port any more", left.stdout.strip() == "", left.stdout)

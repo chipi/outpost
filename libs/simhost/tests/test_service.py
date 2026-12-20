@@ -137,6 +137,7 @@ check("the driver was given the entry's spawn, the profile version and an entry 
       drv.calls[0][3] == (0.0, 2.3, 1.57) and drv.calls[0][5] == 2 and drv.calls[0][6] == tmp / "state" / "host" / "r1-mujoco", drv.calls[0])
 check("the referee was started after the driver, and the lock is free again", ref.calls == [("start", "r1")] and call(url + "/status")[1]["lock"]["held"] is False, ref.calls)
 row = call(url + "/environments")[1]["environments"][0]
+check("/environments names the stored profile version the robot was brought up on (None for the library profile), so a course can refuse another", row["profile_version"] == 2, row)
 check("/environments says up, with the gate, truth and referee addresses", row["up"] is True and row["gate"] == "127.0.0.1:1111" and row["truth"] == "127.0.0.1:2222"
       and row["referee"] == "127.0.0.1:3333", row)
 check("up again is 200 up and starts nothing", call(url + "/up", {"robot": "r1", "environment": "mujoco"}) == (200, {"ok": True, "state": "up"}) and len(drv.calls) == 1)
@@ -344,7 +345,7 @@ seen = {}
 real_daemon, real_path = drivers.start_daemon, drivers._repo_path
 drivers.start_daemon, drivers._repo_path = spy, lambda *parts: Path("/x").joinpath(*parts)
 job = types.SimpleNamespace(robot="r1", state=tmp / "s", scene=None, installation=types.SimpleNamespace(data=tmp / "data", source=tmp / "i.json"),
-                            entry=types.SimpleNamespace(scene=None), report=lambda *a: None)
+                            entry=types.SimpleNamespace(scene=None), report=lambda *a: None, profile_version=None)
 for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"), (drivers.Referee(), None)):
     seen.clear()
     os.environ.pop(service.TOKEN_ENV, None)
@@ -363,6 +364,20 @@ for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"
     else:
         check("a referee with no URL to give is not started: it reads its simulator host from the service's /environments", "--host-service" not in argv
               and "no URL" in seen.get("refused", ""), seen)
+seen.clear()
+try:
+    drivers.Referee(host_url="http://127.0.0.1:8050").start(job, Running({}, {"kind": "fake"}, None, None))
+except Seen:
+    pass
+check("an `up` with no profile version starts a referee with no --profile-version", "--profile-version" not in seen["argv"], seen["argv"])
+seen.clear()
+job.profile_version = 3
+try:
+    drivers.Referee(host_url="http://127.0.0.1:8050").start(job, Running({}, {"kind": "fake"}, None, None))
+except Seen:
+    pass
+job.profile_version = None
+check("an `up` with profile_version 3 starts the referee on it: --profile-version 3", seen["argv"][seen["argv"].index("--profile-version") + 1:][:1] == ["3"], seen["argv"])
 seen.clear()
 try:
     drivers.Referee(host_url="http://127.0.0.1:8050").start(job, Running({}, {"kind": "fake"}, None, None, truth_token="tok-truth"))

@@ -253,6 +253,12 @@
    "reason": "the first seed of a batch; the profile's `seed` is the impairment's"
   },
   {
+   "path": "libs/runner/src/outpost_runner/evaluation_run.py",
+   "name": "--profile-version",
+   "class": "not_a_value",
+   "reason": "a stored profile version's number (RFC-0044 section 4.4), not a robot value; matched `profile_version`, the profile's schema version"
+  },
+  {
    "path": "libs/runner/src/outpost_runner/explore_score.py",
    "name": "MATCH_M",
    "class": "not_a_value",
@@ -293,6 +299,12 @@
    "name": "MAX_SPEED_MPS",
    "class": "not_a_value",
    "reason": "a measuring walk's cap; matched `max_s`"
+  },
+  {
+   "path": "libs/runner/src/outpost_runner/robots.py",
+   "name": "--profile-version",
+   "class": "not_a_value",
+   "reason": "a stored profile version's number (RFC-0044 section 4.4), not a robot value; matched `profile_version`, the profile's schema version"
   },
   {
    "path": "libs/runner/src/outpost_runner/scenarios.py",

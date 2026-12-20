@@ -143,7 +143,7 @@ def play_repeat(item, tag: str, n: int, referee: str, call, prior: dict | None, 
 
 
 def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=None, call=rpc_call, reached_m: float | None = None, prior_map=None, load=None, clock=time.time,
-                   sleep=time.sleep, guard=None) -> dict:
+                   sleep=time.sleep, guard=None, profile_version: int | None = None) -> dict:
     """The item's record for evaluation.json: the item's fields, its `runs` (a row per repeat), `counts`, the load and the time at the start and end. The robot is brought up first and taken down
     at the end, whatever happens."""
     guard = guard or evaluation_load.LoadGuard(load)
@@ -157,7 +157,7 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
     try:
         why = None
         try:
-            svc.up(item.robot, item.env)
+            svc.up(item.robot, item.env, **({"profile_version": profile_version} if profile_version is not None else {}))
             state = svc.wait(item.robot, UP_S)
             if state.get("state") != "up":
                 why = f"the host service did not bring {item.robot} up in {item.env}: {state.get('state')} {state.get('reason') or ''}".strip()
@@ -170,7 +170,7 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
                 why = f"the host service gives no referee for {item.robot} in {item.env}"
         if why is None:
             if reached_m is None or (prior_map is None and item.map == "prior"):
-                reached_m, prior_map = _from_installation(item, host, reached_m, prior_map, folder)
+                reached_m, prior_map = _from_installation(item, host, reached_m, prior_map, folder, profile_version)
             prior = prior_map() if item.map == "prior" else None
             for n in seeds:
                 with guard.watch() as peak:
@@ -192,12 +192,13 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
     return rec
 
 
-def _from_installation(item, host, reached_m, prior_map, folder: Path) -> tuple:
+def _from_installation(item, host, reached_m, prior_map, folder: Path, profile_version: int | None = None) -> tuple:
     """The profile's `evaluator.reached_m` and the prior map's maker, from the evaluation's installation: the profile file and the variant come from the registry, never a number here."""
     from outpost_runner import robots
     from runfile import installation, registry
     inst = installation.load(host.installation)
-    profile = robots.read_profile(registry.profile_file(item.robot, inst), registry.variant(item.robot, "sim", inst))
+    path = registry.profile_version_file(item.robot, profile_version, inst) if profile_version is not None else registry.profile_file(item.robot, inst)
+    profile = robots.read_profile(path, registry.variant(item.robot, "sim", inst))
     scene_file = Path(host.arm) / privatehost.SCENE         # the scene the arm's own host service puts the robot in
     return (float(profile.evaluator.reached_m) if reached_m is None else reached_m,
             prior_map or (lambda: make_prior_map(scene_file, profile, folder / "maps")))

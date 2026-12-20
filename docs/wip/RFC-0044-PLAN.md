@@ -4,10 +4,11 @@
 [the advisor's review](RFC-0044-REVIEW-2026-12-11.md) applied and every path checked against main
 `e130ca31`. Step 0 (the reference passes) is built; step 1 is built (2026-12-18, read-only); step 2
 is built, the stores' conversion waiting for the operator (below, "Step 2: as built"); step 6a is
-built (below, "Step 6a: as built"), 6b waiting for robotics-evals and microduck-nav; step 7 is
-built (below, "Step 7: as built"). **As of 2026-12-20 all of steps 1 to 5, 6a and 7 are on main
-(`94c5af55`), and the allow-list has 10 `tracked` entries** (phase E's decisions of 2026-12-19
-closed 9 of the 19), all step 6b's.
+built (below, "Step 6a: as built"); 6b is split: its additive half (`--profile-version` and
+`profile candidate`) is built (below, "Step 6b, additive half: as built"), and the flags' removal
+waits for robotics-evals and microduck-nav; step 7 is built (below, "Step 7: as built").
+**As of 2026-12-20 all of steps 1 to 5, 6a and 7 are on main (`94c5af55`), and the allow-list
+has 10 `tracked` entries** (phase E's decisions of 2026-12-19 closed 9 of the 19), all step 6b's.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
 (what the build must show) and 9 (the steps). This note holds the detail the steps need: what
 changes, which tests are written first, how each step is compared before and after, and how it is
@@ -29,7 +30,7 @@ The first plan was written before the core path was built. Read these before any
 | `make control-sync libs-sync nxt-sync duck-sync` | `make sync-mission-control sync-libs sync-gate sync-robots` |
 | `make test-lego-connector test-simhost-nxt test-lego test-control test-unit test-nxt-page test-ev3 test-duck` | see the table below |
 | `nav2/bridge.py` read the duck's `calibration/sim.json` | gone; `robots/duck/sim/probes/floor_fit.py`, `robots/duck/tests/test_cliff.py` and `test_profile.py` read it |
-| a candidate model needs a runner path | the host service takes `profile_version` in `up` for the connector only (`libs/simhost/src/outpost_host/drivers.py`); the referee, the course and `evaluation run` take none (RFC-0045 Amendment 1) |
+| a candidate model needs a runner path | the host service takes `profile_version` in `up` for the connector only (`libs/simhost/src/outpost_host/drivers.py`); the referee, the course and `evaluation run` took none (RFC-0045 Amendment 1) until step 6b's additive half (2026-12-20), which gives all three `--profile-version` |
 | the profile store | copied before each deploy (8a70e6a4); this machine's store, `~/.local/state/outpost/profiles`, holds no version file (checked 2026-12-18); the Mac mini's is not checked |
 | ad-hoc before and after runs | `outpost-runner evaluation run profile-check` and `evaluation compare`, against the reference passes (below) |
 
@@ -615,6 +616,75 @@ no value moved, and with no record the controller runs on the constants it ran o
   6a validation names it for 6b's flags; with no record the code path is the old one, and with a
   record of today's numbers the tests compare the controller's numbers, not a replay); the
   Mac mini's installation; any real model's import.
+
+### Step 6b, additive half: as built (2026-12-20)
+
+Built on origin/main `94c5af55` (the runs below), rebased onto `20087c20` (no load limit), branch
+`rfc0044-6b-additive`. Nothing is removed: the six flags,
+`--model-rate` and `learned.py`'s constants are all still there. What is not built, and why:
+
+- **The ten flags' removal** waits, as decided (section 11, decision 6), for robotics-evals and
+  microduck-nav to name stored versions. `scripts/profile_sources.allow.json` still holds ten
+  `tracked` entries.
+- **`outpost-runner profile candidate`** was stopped on the choices RFC 4.4 leaves open, and the
+  operator decided them on 2026-12-20, taking all four recommendations: a candidate changes only a
+  model and its options; it is made from a named stored version (`--from N`); what changed, and
+  from what, is a sidecar `N.candidate.json` in the store folder; a changed value's provenance is
+  `chosen`. It is built (below).
+
+What is built:
+
+- **`runfile.registry`**: `profile_version_file(robot, N, inst)` (the file
+  `<state>/profiles/<robot>/N.json`, refused when the installation names no `state`, the version is
+  absent, or the file is not a valid profile; `current` is not read) and `pin_profile_version`,
+  after which `profile_source` and `profile_file` of this process give that file. Unpinned, both
+  are the code they were.
+- **`outpost-runner referee` and `challenge`** take `--profile-version N` or `R=N`
+  (`robots.add_profile_version_arg`, `robots.pin_profile_version`, before anything resolves the
+  profile; a version that cannot be used exits naming the file). The navigator is handed the file
+  (`--profile`), the evaluator reads the same one, and the run's `evaluator_profile` holds its
+  path, version number and sha256. A course brings the robot up with `profile_version`
+  (`hostsession.Session`), so the connector starts on the same file; the host service starts the
+  referee it brings up with `--profile-version` (`drivers._referee_version_args`).
+  `/environments` names the version an `up` runs (`profile_version`, null for the library
+  profile); a course (`Session.up`, `restart`) and the referee refuse a robot already up on
+  another one, naming both (`hostsession.version_mismatch`), so a record never names a version
+  the robot is not running.
+- **`outpost-runner evaluation run`** takes `--profile-version R=N` (repeatable; `N` alone for a
+  one-robot dataset): the version is checked in this machine's store, copied into the arm's private
+  store (`stage_versions`, no `current` there), passed to the course's children and to a goal
+  item's `up`, and `evaluation.json`'s `profiles` name it.
+- **`outpost-runner profile candidate --robot R --from N --model SHA256 [--option lateral|floor|pivot]`**
+  (`outpost_runner/profile_cmd.py`; `Store.save_candidate`, `candidate_path`, `candidate`): the next
+  version of R's store, made from version N, whose `variants.sim` lists every interface with
+  `learned@<sha8>` for the local controller and `models.local_controller` holding the sha256 and the
+  three options (those not given are off); the base blocks are the version it came from. The model must
+  be imported: its file (checksum equal to its name) and its record, for this robot's `local_controller`,
+  are in the installation's models folder. The sidecar `N.candidate.json` holds `from`, `from_checksum`,
+  the candidate's `checksum` and `changes` (`path`, `from`, `to`, `provenance: chosen`). `current` and
+  `robots/<robot>/profile.json` are not touched; a candidate that changes nothing is refused. The
+  sidecar is not a version (`Store.versions` reads digit names only).
+- **Not a robot value:** `--profile-version` is two `not_a_value` entries of the allow-list (the
+  checker matches the profile's `profile_version`).
+
+Tests written first and seen failing on the base: `libs/runner/tests/test_profile_version.py`
+(`AttributeError: module 'runfile.registry' has no attribute 'profile_version_file'`),
+`libs/simhost/tests/test_referee_version.py` (`no attribute '_referee_version_args'`);
+`test_service.py` gained the referee's command with and without a version.
+
+**Unchanged without the flag.** `make test-evaluation ROBOT=nxt-shooterbot LOAD_MAX=25` (MuJoCo;
+the machine's load was 13 to 18, so a smoke run, over the usual limit of 8), the base `94c5af55`
+against the branch: the profile checksum `sha256:fee556cb...470ee`, version `null`, the build id's
+parts (`ctrl@rules@1+walker@unknown+sim@unknown+tof@off-s0`) and the verdict (pass) are the same;
+the final error (0.098 and 0.116 on the base, 0.124 on the branch) varies between two runs of one
+commit. With `EVAL_ARGS=--library-profile-version` (the library profile copied into a scratch store
+as version 1, `--profile-version nxt-shooterbot=1`): the record names version 1 and the same
+checksum, verdict pass, `current` still 1. The NXT's door-gap goal item, which brings the referee
+up through the host service, did the same (4 runs with the flag, 2 without, pass each time); one of
+the four left a navigator process holding the private host's folder (`PRIVATE HOST: processes
+left`, killed by its pid), the next two did not, and its cause is not established. The duck's
+`duck-ch1` was not run: Pollen's simulator was not run beside the operator's, and the load was over
+13.
 
 ## Step 7: the guard lands
 

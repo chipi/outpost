@@ -253,6 +253,7 @@ class Service:
                         row["restarting"] = True        # the simulator is being restarted: the addresses are where they were (a place keeps them) and answer again when it is up; a reader waits
                     if slot.running.host_json is not None:
                         row["host_json"] = slot.running.host_json
+                    row["profile_version"] = slot.job.profile_version if slot.job is not None else None      # the stored version this `up` runs the robot on; None, the library profile
                     if slot.referee:
                         row["referee"] = slot.referee
                     if slot.sensors:

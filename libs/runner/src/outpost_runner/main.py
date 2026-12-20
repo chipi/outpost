@@ -4,6 +4,7 @@ its own (`lab-challenge` and the others); its flags are its own, and `--robot R 
     referee        the navigator server in front of one robot's navigator (RFC-0022)
     face           the simulated camera's seam 7 as a program the host service starts (VIEWER-PLATFORM-PLAN step 4)
     challenge, explore, go, eval, rooms, scenarios, score-sheet, link, model
+    profile candidate   a candidate version of a robot's profile in the store, naming a model and its options (RFC-0044 step 6b)
     evaluation run | compare   a dataset played on a private host service, and two evaluations compared (RFC-0045)
     measure cpu | range | walk
 """
@@ -26,6 +27,7 @@ COMMANDS = {
     ("score-sheet",): "outpost_runner.measure_score",
     ("link",): "outpost_runner.link",
     ("model",): "outpost_runner.model",
+    ("profile",): "outpost_runner.profile_cmd",
     ("measure", "cpu"): "outpost_runner.measure_cpu",
     ("measure", "range"): "outpost_runner.measure_range",
     ("measure", "walk"): "outpost_runner.measure_walk",

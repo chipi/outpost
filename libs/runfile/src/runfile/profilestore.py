@@ -4,6 +4,7 @@ reads it. Under the installation's state folder:
 
     profiles/<robot>/1.json, 2.json, …        each a whole profile, as saved (its schema version inside it)
     profiles/<robot>/current                  the current version's number, as text
+    profiles/<robot>/N.candidate.json         beside a candidate version (save_candidate): what changed, and from what; not a version
 
 Keyed by the robot's registered name (outpost_runner.robots), not the profile's id: two robots of one kind on one machine keep two chains.
 A version's number is this store's label; its checksum (runfile.profile.checksum) is its identity across machines, and import matches
@@ -97,6 +98,29 @@ class Store:
         n = max(self.versions(robot), default=0) + 1
         self._write(self.path(robot, n), json.dumps(raw, indent=1, ensure_ascii=False))
         self._write(self.folder(robot) / "current", f"{n}\n")
+        return n
+
+    def candidate_path(self, robot: str, n: int) -> Path:
+        return self.folder(robot) / f"{n}.candidate.json"
+
+    def candidate(self, robot: str, n: int) -> dict | None:
+        """The sidecar of a candidate version (what changed, and from what), None for a version that is not one."""
+        p = self.candidate_path(robot, n)
+        return json.loads(p.read_text()) if p.is_file() else None
+
+    def save_candidate(self, robot: str, raw: dict, sidecar: dict) -> int:
+        """A candidate profile as the next version, with its sidecar `N.candidate.json` (`sidecar` plus the version's checksum), and `current` left where it is: a
+        candidate is read through its number, never by what the machine's other runs use (RFC-0044 section 4.4). Validated first; the same content as any version is refused."""
+        try:
+            new_sum = checksum(raw)
+        except FormatError as e:
+            raise StoreError(f"not a valid profile: {e}") from None
+        for n in self.versions(robot):
+            if checksum(self.read(robot, n)) == new_sum:
+                raise StoreError(f"nothing changed: the same as version {n} (checksum {new_sum})")
+        n = max(self.versions(robot), default=0) + 1
+        self._write(self.path(robot, n), json.dumps(raw, indent=1, ensure_ascii=False))
+        self._write(self.candidate_path(robot, n), json.dumps({**sidecar, "checksum": new_sum}, indent=1, ensure_ascii=False))
         return n
 
     def use(self, robot: str, n: int) -> None:

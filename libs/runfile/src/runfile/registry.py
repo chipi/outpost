@@ -199,6 +199,8 @@ def profile_source(name: str, inst=False) -> Path:
     `inst`: an Installation, None for none, or False to read this machine's (runfile.installation, not required)."""
     from runfile.profilestore import Store, StoreError
     inst = _inst(inst)
+    if name in _pinned:
+        return _pinned[name]
     r = inst.robot(name) if inst is not None else None
     if r is None or r.profile is None:
         return Path(module(name, inst).PROFILE)
@@ -214,6 +216,40 @@ def profile_source(name: str, inst=False) -> Path:
         return p
     if not p.is_file():
         raise ProfileSourceError(f"{where} is {p}, which does not exist: refused (no fallback to the robot's own profile)")
+    return p
+
+
+_pinned: dict = {}      # robot -> the stored version's file this process runs it on (pin_profile_version)
+
+
+def profile_version_file(name: str, n: int, inst=False) -> Path:
+    """The stored version N of the robot's profile on this machine, `<state>/profiles/<robot>/N.json`, read through the version's own number and never through `current`
+    (RFC-0044 section 4.4). ProfileSourceError when the installation names no state folder, or the store has no such version, or the file is not a valid profile."""
+    from runfile import installation, layout, profile
+    from runfile.profilestore import Store, StoreError
+    inst = _inst(inst)
+    try:
+        folder = layout.profiles(inst)
+    except installation.NotNamed:
+        raise ProfileSourceError("a stored profile version needs the installation's `state` (or `data`, whose state/ folder is the default), where the profile versions are kept") from None
+    try:
+        p = Store(folder).path(name, n)
+    except StoreError as e:
+        raise ProfileSourceError(str(e)) from None
+    if not p.is_file():
+        raise ProfileSourceError(f"{name} has no stored profile version {n} ({p}): refused (no fallback to the robot's own profile)")
+    try:
+        profile.validate_profile(json.loads(p.read_text()))
+    except (OSError, ValueError, profile.FormatError) as e:
+        raise ProfileSourceError(f"{p}: not a valid profile ({e}): refused") from None
+    return p
+
+
+def pin_profile_version(name: str, n: int, inst=False) -> Path:
+    """This process runs the robot on stored version N from now on: `profile_source` and `profile_file` give that version's file, whatever the installation names and whatever
+    the store's `current` is (a candidate is evaluated with `current` left alone). The one place a runner process takes a version; nothing else reads a version of its own."""
+    p = profile_version_file(name, n, inst)
+    _pinned[name] = p
     return p
 
 

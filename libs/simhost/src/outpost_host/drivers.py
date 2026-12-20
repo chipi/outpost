@@ -362,6 +362,11 @@ def _referee_args(entry) -> list:
     return (["--rtf-low", str(ref["rtf_low"])] if "rtf_low" in ref else []) + (["--no-truth"] if ref.get("truth") is False else [])
 
 
+def _referee_version_args(job) -> list:
+    """The referee's `--profile-version N` for an `up` that named a stored version (the connector starts on the same file, `_profile`): none, and the referee reads the installation's source."""
+    return ["--profile-version", str(job.profile_version)] if job.profile_version is not None else []
+
+
 class Referee:
     """`outpost-runner referee` (outpost_runner.navapi) as a program, pointed at the robot's lease socket and the host service's own address."""
 
@@ -399,7 +404,7 @@ class Referee:
         proc = start_daemon([str(program), "referee", "--robot", job.robot, "--bind", address, "--data", str(inst.data),
                              "--out", str(job.state / "nav"), *self._scene_args(job)]
                             + (["--gate", str(running.lease_socket)] if running.lease_socket else [])
-                            + (["--host-service", self.host_url] if self.host_url else []) + _referee_args(job.entry),
+                            + (["--host-service", self.host_url] if self.host_url else []) + _referee_args(job.entry) + _referee_version_args(job),
                             job.state, "referee", program=REFEREE_PROGRAM, env={"OUTPOST_INSTALLATION": str(inst.source),
                                                           **({mujoco.TOKEN_ENV: running.truth_token} if running.truth_token else {}),      # the referee's alone: the navigator it starts is not given it
                                                           **({TOKEN_ENV: os.environ[TOKEN_ENV]} if os.environ.get(TOKEN_ENV) else {})})

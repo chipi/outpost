@@ -173,6 +173,22 @@ for example `"models": "~/.local/state/outpost/models"`, then
 folder to the navigator as `--models DIR`. Nothing reads it yet unless a profile names a model by
 its sha256, and the flags above still work.
 
+**A stored profile version (built, RFC-0044 step 6b, additive half).** `--profile-version N` on
+`outpost-runner referee` and `challenge` runs the robot on stored version `N` of its profile,
+`<state>/profiles/<robot>/N.json` in the installation's `state` (or `ROBOT=N`), in place of the
+installation's source. The store's `current` is not read or touched, so a candidate never changes
+what other runs on the machine use; the navigator and the evaluator read that one file, the
+simulator's connector is brought up on it, and the run's `evaluator_profile` names the version and
+its sha256. A version the store lacks is refused, naming the file; with no flag nothing changes.
+A robot already up on another version (or on the library profile) than the one asked for is
+refused, naming both, by the course and the referee alike: take it down first.
+`outpost-runner profile candidate --robot R --from N --model SHA256 [--option lateral]` makes a
+candidate version without making it current (RFC-0044 section 4.4): version `N`'s profile with
+`variants.sim` naming the learned local controller for that model (imported with
+`outpost-runner model import`) and the options given. It changes nothing else, writes the next
+version number to the store, and a sidecar `<N>.candidate.json` beside it saying what changed and
+from what (each `chosen`). It prints the new number; run it with `--profile-version <number>`.
+
 **Where the run lands.** In `<data>/runs/<robot>/<scene>/<run>/` for the data folder you gave
 (for a challenge: `duck/ch14-s1/run-20261126-171049`), and in your `--out` folder as `ticks.jsonl`,
 `truth.jsonl` and `result.json`. A challenge ends with a line such as
@@ -326,8 +342,9 @@ values, a model retune). Make the arm's sync targets first (`make sync-libs sync
 | --- | --- |
 | `outpost-host lock -- outpost-runner evaluation run profile-check --arm PATH` | plays every item on a private host service started from `PATH`; writes `<data>/evaluations/<evaluation id>/evaluation.json` |
 | `... evaluation run NAME --arm PATH --only nxt-ch1 --seeds 2` | only these items, the first two seeds of each |
+| `... evaluation run NAME --arm PATH --profile-version duck=3` | runs the duck on this machine's stored version 3 of its profile (`N` alone for a one-robot dataset; repeatable): the version is copied into the arm's private store, `current` is untouched, and `evaluation.json`'s `profiles` name the version and its sha256 |
 | `outpost-runner evaluation compare A B` | A and B are evaluation ids (under `<data>/evaluations/`), folders or files; a Markdown table per robot, the seeds that differ, the thin seeds; exit 0 within every band, 1 outside one, 2 refused |
-| `make test-evaluation ROBOT=nxt-shooterbot` | a smoke evaluation of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator |
+| `make test-evaluation ROBOT=nxt-shooterbot` | a smoke evaluation of one seed, tagged, on MuJoCo; `ROBOT=duck` runs Pollen's simulator; `EVAL_ARGS=--library-profile-version` runs it on the library profile as a stored version 1 (`--profile-version`) |
 | `make test-evaluation-goals` | one repeat of the NXT's and one of the EV3's door-gap goal item (a goal given to the robot's referee, tagged, judged by the simulator's truth), each compared with itself; MuJoCo only |
 
 `--data` names the data folder (default `$OBSERVATORY_DATA`, else the installation's `data`; refused

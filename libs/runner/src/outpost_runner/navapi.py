@@ -797,7 +797,7 @@ def referee_host(service_url: str | None, wait_s: float = 60.0):
         time.sleep(0.5)
 
 
-def served_by_service(service_url: str | None) -> tuple:
+def served_by_service(service_url: str | None, version: int | None = None) -> tuple:
     """What the host service itself serves for this robot (VIEWER-PLATFORM-PLAN step 4), from its /environments row: the camera's face socket (None for every robot with no
     reader: the referee then serves the camera) and the addresses of its sensor reader (none). A service that cannot be asked gives neither, as the host above would have failed."""
     from outpost_runner import hostsession
@@ -807,6 +807,9 @@ def served_by_service(service_url: str | None) -> tuple:
         row = hostsession.pick(robots.get().NAME, None, HostService(url).environments())
     except (Refused, OSError):
         return None, ()
+    why = hostsession.version_mismatch(row, version)
+    if why:
+        sys.exit(f"outpost-runner referee: {why}")
     return hostsession.face_of(row), hostsession.reader_routes(row)
 
 
@@ -831,8 +834,10 @@ def main() -> None:
     add_impairment_arg(ap)
     add_controller_args(ap)
     ap.add_argument("--robot", help="the robot, by its registered name (default: the only one registered)")
+    robots.add_profile_version_arg(ap)
     args = ap.parse_args()
     robots.select(args.robot)
+    version = robots.pin_profile_version(args.profile_version)      # before the navigator starts: it is handed the version's file, and each goal's evaluator reads the same one
     if args.data is None:
         sys.exit("outpost-runner referee: --data (or OBSERVATORY_DATA): where the runs are written")
     listen, _, port = args.bind.rpartition(":")
@@ -841,7 +846,7 @@ def main() -> None:
     except ValueError as exc:
         sys.exit(str(exc))
     host = referee_host(args.host_service)
-    face, readers = served_by_service(args.host_service)
+    face, readers = served_by_service(args.host_service, version)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
                        controller_setting(args, ap), args.host_service, args.no_truth, args.scene_root, face, readers)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)

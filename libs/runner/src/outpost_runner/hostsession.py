@@ -77,6 +77,16 @@ def service_url(robot: str, environment: str | None = None, given: str | None = 
     return entries[0].host if entries else DEFAULT_URL
 
 
+def version_mismatch(row: dict, asked: int | None) -> str | None:
+    """Why a run asking for stored profile version `asked` (None: the library profile) cannot use a robot that is up already, from its /environments row: the version it was brought up on
+    is another (a service that names none is read as the library profile). A record naming a version the robot does not run would be false, so this is a refusal."""
+    have = row.get("profile_version")
+    if have == asked:
+        return None
+    name = lambda n: "the library profile" if n is None else f"profile version {n}"
+    return f"{row.get('robot')} is up on {name(have)}, and this run asks for {name(asked)}: take it down (`outpost-host down {row.get('robot')}`) and run this again"
+
+
 def add_args(ap) -> None:
     ap.add_argument("--host-service", help=f"the host service's URL (default: the host of the installation's `environments` entry for the robot, else {DEFAULT_URL}); "
                     "the course brings the robot up there and reads the simulator's addresses from it: no host file")
@@ -84,8 +94,9 @@ def add_args(ap) -> None:
 
 
 class Session:
-    def __init__(self, robot: str, environment: str | None = None, url: str | None = None, token: str | None = None):
+    def __init__(self, robot: str, environment: str | None = None, url: str | None = None, token: str | None = None, profile_version: int | None = None):
         self.robot = robot
+        self.profile_version = profile_version     # a stored version of the robot's profile the service brings it up on (the connector's; RFC-0044 step 6b), None: the installation's
         self.url = service_url(robot, environment, url).rstrip("/")
         self.svc = HostService(self.url, token)
         self.environment = environment or pick(robot, None, self.svc.environments())["environment"]
@@ -103,6 +114,11 @@ class Session:
         st = self.svc.wait(self.robot, timeout)
         if st.get("state") not in ("up",):
             raise Refused("failed", f"the host service did not {what} {self.robot}: {st.get('state')} {st.get('reason') or ''}".strip())
+
+    def _same_version(self, row: dict) -> None:
+        why = version_mismatch(row, self.profile_version)
+        if why:
+            raise Refused("profile_version_mismatch", why)
 
     def _claim(self) -> bool:
         """Ask the service for the truth port's token, the one reader's (ADR-0040 amendment 5): this course is the robot's referee. True when this session holds it, or when the
@@ -129,13 +145,14 @@ class Session:
         operator's (`outpost-host down`)."""
         row = self.row()
         if row.get("up"):
+            self._same_version(row)
             if row.get("referee"):
                 raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator (a referee at {row['referee']}): a course is its own referee. "
                               f"Take it down (`POST {self.url}/down`) or bring it up with referee false")
             if self._claim():
                 return self.host()
             raise self._claimed()
-        self.svc.up(self.robot, self.environment, scene=scene, referee=False)
+        self.svc.up(self.robot, self.environment, scene=scene, referee=False, **({"profile_version": self.profile_version} if self.profile_version is not None else {}))
         self._wait(UP_S, "bring up")
         if not self._claim():
             raise self._claimed()
@@ -147,6 +164,7 @@ class Session:
         row = self.row()
         if not row.get("up"):
             return self.up(scene)
+        self._same_version(row)
         if row.get("referee"):
             raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator: take it down first, a course is its own referee")
         if not self._claim():

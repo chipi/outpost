@@ -324,12 +324,14 @@ def main() -> None:
     add_clearance_arg(ap)
     add_tag_arg(ap)
     robots.add_robot_arg(ap)
+    robots.add_profile_version_arg(ap)
     args = ap.parse_args()
     robots.select(args.robot)
+    version = robots.pin_profile_version(args.profile_version)       # before anything reads the profile: the evaluator and the navigator read this one file
     refuse_unsupported(args.challenge, args.depth_impairment, args.payload)
     if args.data is None:
         raise SystemExit("no miniview data folder (--data or OBSERVATORY_DATA): every challenge run is a miniview run")
-    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
+    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service, profile_version=version)
     local_controller = controller_setting(args, ap)
     CHECKS.update(depth_impairment=args.depth_impairment, local_controller=local_controller)
     probe = args.start is not None or args.goal is not None
