@@ -52,6 +52,21 @@ read with `ab_summary.py`), and **fixed before any fix is read against them**. U
 the counts below stay provisional; A1's 23 of 24 is not the baseline (24 runs, one failure the whole
 signal).
 
+**The night A/B, read 2026-12-20** (`scripts/stabilize/night_ab.sh` from 3d706cf6, 288 runs
+00:15 to 05:59, every run started at a 1-minute load under 8, every run rtf at least 0.95;
+`ab_summary.py` over `/work/microduck-nav-runs/r6/night-ab-main/full`):
+
+| side | passed | ch29 | ch30 | ch31 | stalled | refused | contact |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| off (the baseline) | 137 of 144 (95.1 %) | 47 of 48 | 42 of 48 | 48 of 48 | 4 | 3 | 0 |
+| `--nav-fix detour` | 141 of 144 (97.9 %) | 48 of 48 | 45 of 48 | 48 of 48 | 2 | 1 | 0 |
+
+The keep rule, fixed beforehand, says **do not keep** `detour`: Fisher one-sided p 0.1675, not
+under 0.05 (no contact, no more refusals or timeouts both pass). It stays off by default. The sides
+differ on two scenes only: ch30-s305 (6 of 6 with the fix, 3 of 6 without) and ch29-s308 (6 of 6, 5
+of 6). Every other failure (ch30-s301, s303, s306) fell on both sides alike. The baseline for the
+targets review is the `off` row; the review itself is the operator's.
+
 **Scenes.** Development: v2's 23 scenes with a bottleneck under 0.22 m (tuned on, so they prove
 nothing alone). Confirmation: `avoidance_v2` (40) and `avoidance_v1` (30), three repeats each.
 Sealed: ch24, ch25 and ch28 at seeds 301 to 308 (24 scenes, three repeats), seeds no dataset uses
