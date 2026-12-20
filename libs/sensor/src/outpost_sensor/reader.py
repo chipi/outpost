@@ -57,6 +57,8 @@ class Reader:
             self.identity = device.identity()
             self.link = device.link()
             self.calibration, self.calibration_sha256 = device.calibration()
+            if not self.calibration:
+                self.calibration_sha256 = ""  # the hash of `{}` looks like a calibration's and says nothing: a device with none has no hash
             self.modes = {m.name: m for m in device.streams()}  # the mode each stream has now: the device's default until a start chooses another
             self.available = device.available_modes()
             validate_available_modes(list(self.modes.values()), self.available)

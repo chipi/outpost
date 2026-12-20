@@ -300,7 +300,7 @@ class RplidarDevice(Device):
         return Identity(MAKER, f"RPLIDAR model {model:#04x}", number, f"{firmware >> 8}.{firmware & 0xFF:02d}", str(hardware), f"pyserial {_serial().__version__}", vid, pid)
 
     def link(self) -> Link:
-        return Link(None, self.path, None)  # a serial bridge does not say its USB speed, and pyserial does not ask
+        return Link(None, self.path, None, "usb-serial")  # a serial bridge does not say its USB speed, and pyserial does not ask
 
     def calibration(self) -> tuple[dict, str]:
         return {}, canonical_hash({})  # the protocol read has no calibration

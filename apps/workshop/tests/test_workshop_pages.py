@@ -11,6 +11,7 @@ import hashlib
 import http.client
 import http.server
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -464,6 +465,9 @@ def lidar_checks(browser, scratch):
         d = page.evaluate("window.viewer.debug.scan")
         check("C1 unit page: the scan panel draws the revolutions the reader publishes, 360 beams, with the range limits from the reader", page.locator('.vw-panel[data-topic="/lidar/scan"] canvas.vw-scan').count() == 1
               and (d["min"], d["max"]) == (0.05, 12) and "360 beams" in page.inner_text('.vw-panel[data-topic="/lidar/scan"] output.vw-readout'), d)
+        header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
+        check("C1 unit page: the header's link is the USB serial port as the reader gives it (no speed made up), and the calibration says there is none",
+              header["link"].startswith("link USB serial, port /") and "-," not in header["link"] and header["calibration"] == "no calibration", header)
         check("C1 unit page: no console error or failed request while it draws", not problems, problems)
 
         # ---- record a few seconds, read the file
@@ -651,6 +655,11 @@ def iphone_checks(browser, scratch):
               page.locator(".vw-held-stage canvas").count() == 1 and "%" in page.inner_text("#numbers [data-key=fill] [data-k=live]"), page.inner_text("#numbers"))
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
+        header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
+        check("iPhone unit page: the header's link is the network address the reader reached the phone at, not a USB link, and the calibration says there is none",
+              header["link"] == f"link network, {address}" and "USB" not in header["link"] and header["calibration"] == "no calibration", header)
+        plot_h = page.evaluate("document.querySelector('.vw-panel[data-topic=\"/phone/imu\"] canvas[data-plot=turn]').height")
+        check("iPhone unit page: the IMU plots are at least 160 canvas pixels high (a strip of 150 shrunk to the panel's width was unreadable)", plot_h >= 160, plot_h)
         check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
 
         # ---- record a few seconds, read the file: five channels
@@ -1325,6 +1334,9 @@ def desk_checks(browser, base, scratch, recordings_url):
         page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
         check(f"{scheme}: the unit page draws the viewer's depth from the reader and the device's header", page.locator("#viewer .vw-panel").count() >= 2
               and "FAKE0001" in page.inner_text("#viewer .vw-device"), page.inner_text("#viewer .vw-device"))
+        header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
+        check(f"{scheme}: the fake camera's header is unchanged: a USB link with its speed and port, and its calibration's hash", header["link"] == "link USB 3.2, port fake-1-2"
+              and re.fullmatch(r"calibration [0-9a-f]{12}", header["calibration"]), header)
         check(f"{scheme}: the unit is not stale and says so", "matches its record" in page.inner_text("#unit-chips") and page.locator("[data-stale-reason]").count() == 0, page.inner_text("#unit-chips"))
         shown = page.evaluate("[...document.querySelectorAll('[data-setting]')].map(e => e.dataset.setting)")
         check(f"{scheme}: one control for each setting the device declares, no more", shown == [s["name"] for s in declared], shown)

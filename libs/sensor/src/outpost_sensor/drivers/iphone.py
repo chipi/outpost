@@ -120,7 +120,7 @@ class IPhoneDevice(Device):
 
     def link(self) -> Link:
         self._need()
-        return Link(None, None, None)
+        return Link(None, None, None, "network", self.serial)
 
     def calibration(self) -> tuple[dict, str]:
         # a phone has no factory calibration to read: the lens is in each image message and is published as it arrives (`intrinsics`). Empty, as the RPLIDAR's is, so the

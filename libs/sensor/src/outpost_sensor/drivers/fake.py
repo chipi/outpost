@@ -95,7 +95,7 @@ class FakeDevice(Device):
         return Identity("Fake", "FakeCam", self.serial, "1.0.0", "A", "fake-1")
 
     def link(self) -> Link:
-        return Link("3.2", "fake-1-2", False)
+        return Link("3.2", "fake-1-2", False, "usb")
 
     def calibration(self) -> tuple[dict, str]:
         cal = {

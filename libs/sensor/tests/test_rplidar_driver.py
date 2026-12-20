@@ -133,6 +133,7 @@ class TestTheDeviceAgainstTheFake(FakeCase):
         self.assertEqual(ident.model, f"RPLIDAR model {MODEL:#04x}")
         self.assertEqual(d.serial, ident.serial)
         self.assertEqual(d.link().port_path, fake.path)
+        self.assertEqual((d.link().kind, d.link().address), ("usb-serial", None))
         self.assertEqual(d.calibration()[0], {})
 
     def test_the_declaration_takes_the_limits_from_the_pages_quotes_and_says_so(self):

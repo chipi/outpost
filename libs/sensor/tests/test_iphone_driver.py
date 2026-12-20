@@ -100,6 +100,7 @@ class TestDeclaration(Base):
         self.assertEqual(set(device.capability_origins().values()), {"device"})
         self.assertEqual(device.calibration(), ({}, canonical_hash({})))  # a phone has no calibration to read; the lens is in each image message
         self.assertIn("named by the address", device.found_by)
+        self.assertEqual(device.link().to_dict(), {"kind": "network", "usb_speed": None, "port_path": None, "through_hub": None, "address": device.serial})
 
     def test_a_hello_of_another_wire_is_refused_naming_it(self):
         def handler(ws):

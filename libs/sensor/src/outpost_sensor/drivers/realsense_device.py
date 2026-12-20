@@ -105,7 +105,7 @@ class RealSenseDevice(Device):
         # CHECK: on Linux the port is a sysfs path ending "/2-1.4/2-1.4:1.0": a dotted bus-port "2-1.4" is behind a hub
         found = re.search(r"(\d+)-([\d.]+)(?::[\d.]+)?$", port or "")
         hub = None if found is None else "." in found.group(2)
-        return Link(self._info(rs.camera_info.usb_type_descriptor) or None, port, hub)
+        return Link(self._info(rs.camera_info.usb_type_descriptor) or None, port, hub, "usb")
 
     def _intrinsics_of(self, stream: str) -> Intrinsics:
         mode = self._cur[stream]  # the profile the device lists, before any host filter changes the image

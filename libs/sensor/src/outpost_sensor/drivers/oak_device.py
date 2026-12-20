@@ -132,7 +132,7 @@ class OakDevice(Device):
         # The port path is DeviceInfo.name ("0.1.4"); its depth says whether a hub is between (1.1 is direct).
         path = self.info.name or None
         hub = None if path is None else path.count(".") >= 2  # CHECK: against a direct and a hub plug
-        return Link(speed.name, path, hub)
+        return Link(speed.name, path, hub, "usb")
 
     def calibration(self) -> tuple[dict, str]:
         self._need()

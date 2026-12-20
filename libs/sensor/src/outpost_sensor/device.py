@@ -70,6 +70,8 @@ class Link:
     usb_speed: str | None  # the maker's own word: "3.2", "SUPER", "HIGH"
     port_path: str | None
     through_hub: bool | None  # None when the port path cannot say
+    kind: str | None = None  # what the link is, said by the driver: "usb", "usb-serial" or "network"; None says nothing and a page must not guess USB
+    address: str | None = None  # a network link's HOST:PORT
 
     def to_dict(self) -> dict:
         return asdict(self)

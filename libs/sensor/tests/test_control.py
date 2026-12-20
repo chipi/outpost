@@ -82,7 +82,7 @@ class TestControlSeam(ControlCase):
         ident = c.call("device.identity")["result"]
         self.assertEqual(ident["serial"], "FAKE0001")
         self.assertEqual(set(ident), {"maker", "model", "serial", "firmware", "hardware_revision", "sdk", "usb_vid", "usb_pid"})
-        self.assertEqual(c.call("device.link")["result"], {"usb_speed": "3.2", "port_path": "fake-1-2", "through_hub": False})
+        self.assertEqual(c.call("device.link")["result"], {"kind": "usb", "usb_speed": "3.2", "port_path": "fake-1-2", "through_hub": False, "address": None})
         cal = c.call("calibration.read")["result"]
         self.assertEqual(len(cal["sha256"]), 64)
         self.assertEqual(c.call("devices.list")["result"][0]["identity"]["serial"], "FAKE0001")
@@ -255,6 +255,25 @@ class TestControlSeam(ControlCase):
         self.assertEqual(json.loads(data), read["calibration"])
         self.assertEqual((f["name"], f["media_type"]), ("FAKE0001-calibration.json", "application/json"))
         self.assertNotIn("controller", json.dumps(c.call("calibration.file")))  # a read: no controller was taken
+
+    def test_a_device_with_no_calibration_has_no_hash_for_it(self):
+        # a hash of `{}` is a real-looking 64 hex digits that says nothing: a page showed it as the calibration of a phone
+        from outpost_sensor.control import ControlServer
+        from outpost_sensor.device import canonical_hash
+        from outpost_sensor.drivers.fake import FakeDevice
+        from outpost_sensor.reader import Reader
+
+        class Bare(FakeDevice):
+            def calibration(self):
+                return {}, canonical_hash({})
+
+        reader = Reader(Bare(), "cam", 0)
+        server = ControlServer(reader, 0)
+        self.addCleanup(lambda: (server.close(), reader.close()))
+        c = Rpc(server.port)
+        self.addCleanup(c.close)
+        self.assertEqual(c.call("calibration.read")["result"], {"calibration": {}, "sha256": ""})
+        self.assertEqual(reader.calibration_sha256, "")
 
     def test_json_rpc_errors(self):
         c = self.client()
