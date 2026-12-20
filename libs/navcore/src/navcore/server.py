@@ -65,7 +65,7 @@ from navcore.guardrails import ROBOT_SIDE, Guard, RobotSide
 from navcore.mapsource import PriorMap, anchor_of
 from navcore.navigator import NO_MAP
 from navcore.universal import CELL
-from runfile import gridfile, jsonrpc
+from runfile import gridfile, jsonrpc, parentwatch
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES
 from worldmodel.objects import load_kinds
@@ -831,6 +831,7 @@ def serve(nav: NavServer, listen: str) -> None:
         host, _, port = listen.rpartition(":")
         srv = Server((host or "127.0.0.1", int(port)), nav)
     print(f"navigator API: {listen}, robot {nav.links['robot']}, runs in {nav.data}", flush=True)
+    parentwatch.start_from_env()        # ends with the referee that started it, however the referee dies
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

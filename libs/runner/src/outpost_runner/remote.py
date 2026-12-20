@@ -22,7 +22,7 @@ import outpost_host
 from outpost_runner import geometry, robots
 from outpost_runner.rpc import Rpc
 from runfile import build as runbuild
-from runfile import keys, scenefile
+from runfile import keys, parentwatch, scenefile
 from runfile.navcontract import ContractError, ENDS, check_hello, check_state
 from runfile.profilestore import describe
 from runfile.truthcopy import TruthCopy
@@ -155,8 +155,8 @@ NOT_INHERITED = ("OUTPOST_INSTALLATION", "OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TO
 
 
 def navigator_env() -> dict:
-    """The environment a navigator's process starts with: this one, less NOT_INHERITED."""
-    return {k: v for k, v in os.environ.items() if k not in NOT_INHERITED}
+    """The environment a navigator's process starts with: this one, less NOT_INHERITED, and this process's pid as the one its navigator ends with (runfile.parentwatch)."""
+    return {**{k: v for k, v in os.environ.items() if k not in NOT_INHERITED}, parentwatch.ENV: str(os.getpid())}
 
 
 def truth_connections(pid: int, address: tuple) -> int | None:

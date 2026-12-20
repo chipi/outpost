@@ -160,6 +160,25 @@ operator's file, all six failed "which robot?".
 
 ## 4. Accepted, but we are not happy with it
 
+- A navigator outlived its run (seen once in 12 goal-item runs through the host service, at a load
+  peak of 18; the coordinator's reading of the code, not proven on that run). Reproduced without a
+  simulator (`libs/runner/tests/test_referee_orphan.py`): the host stops a referee with SIGTERM, a
+  grace and SIGKILL (`terminate`), the referee's `close()` waits up to 15 s for a goal to cancel and
+  10 s for the navigator, and the navigator is in a session of its own, so a referee killed in
+  `close()` leaves it running (red on 20087c20, the navigator still there 15 s after). Fixed: the
+  starter tells the navigator its pid and the navigator ends when it is no longer its parent
+  (`runfile.parentwatch`, `libs/runner/CONTRACT.md`); `navcore/tests/test_exit_with_parent.py` holds
+  the two servers to it. Chosen over a pidfile the host reads because it holds however the referee
+  dies (SIGKILL, the OOM killer, a crash), needs no state in the slot's folder and covers the
+  runner's payload too; `PR_SET_PDEATHSIG` was left out because it fires when the *thread* that
+  started the child exits, and the referee starts navigators from request threads.
+  Other processes of a
+  slot: the gate, the connectors, the face and the reader start no process of their own, the
+  simulator's helpers (mapd, robotd, tofd, the body server, `mujoco`'s) are pid-file siblings the
+  host stops (and reaps at the next start), not children of a daemon it kills. Not reproduced: the
+  evaluation's private host service SIGKILLed after its SIGTERM grace would leave its daemons
+  (their pid files go with its scratch folder); not seen and not fixed.
+
 **Tests and flakes** (W7, 2026-12-14; CORE-PATH-PLAN "W7 as built" has the numbers):
 
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two

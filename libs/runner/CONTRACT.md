@@ -16,6 +16,14 @@ this machine's installation file: it is given the robot's sockets (the camera's 
 runner has a truth), a folder for its own run, its profile version (`--profile`, always) and its
 profile variant (`--variant`).
 
+**A navigator ends with its starter.** The referee and the runner start the navigator in a session
+of its own and put their pid in its environment as `OUTPOST_EXIT_WITH_PARENT`; the navigator's
+server (`navcore.server.serve`, `navcore.payload.serve`: `runfile.parentwatch`) looks once a second
+whether that pid is still its parent, and when it is not asks the process to end (SIGTERM) and
+ends it after 5 s if it is still there. So a referee the host service SIGKILLed after its
+SIGTERM grace, mid-`close()`, leaves no navigator. A navigator run by hand is not told and is not
+watched; a third-party navigator that keeps the contract should call the same hook.
+
 ## Methods
 
 Every navigator answers the goal methods:

@@ -22,7 +22,7 @@ from navcore.camera import CameraClient
 from navcore.client import LeaseLost
 from navcore.decision import decision
 from navcore.explorer import ENDS, Explorer
-from runfile import jsonrpc
+from runfile import jsonrpc, parentwatch
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import ENDS as GOAL_ENDS
 from worldmodel.objects import load_kinds
@@ -243,6 +243,7 @@ def serve(payload: Payload, listen: Path, label: str = "payload") -> None:
     srv = Server(str(listen), Handler)
     srv.payload = payload
     print(f"{label}: listening on {listen}", flush=True)
+    parentwatch.start_from_env()        # ends with the runner that started it, however the runner dies
     try:
         srv.serve_forever()
     finally:
