@@ -390,3 +390,9 @@ sensor, section I3). Decision 8 gains three channels; its own text is unchanged:
 Built 2026-12-20 (RFC-0046, step IP-2a): the reader publishes and records them for the `iphone`
 driver, against the phone simulator. Not built: the viewer's panels for them (IP-2b), and the run
 format does not name them yet (`runfile.sensors.STREAMS`).
+
+**Decided by the operator, 2026-12-20, on the pose's tracking state.** A channel's metadata is fixed
+when it opens, so it cannot carry a state that changes. The channel's metadata names the states, and
+only a pose whose tracking is `normal` is published and recorded: a `limited` or `not_available`
+pose is counted and withheld, and the reader's `streams.list` says why. Publishing every pose with
+its state would need a schema of ours instead of `foxglove.PoseInFrame`, and was not chosen.
