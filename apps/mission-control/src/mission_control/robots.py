@@ -147,7 +147,8 @@ class RobotConfig:
         self.capabilities = caps
         try:
             self.factsheet = robotfile.parse_factsheet(raw.get("factsheet"))
-            control = robotfile.parse_control(raw.get("control"))
+            unreadable = isinstance(raw.get("adapter"), dict) and raw["adapter"].get("type") == "unreadable"
+            control = {} if unreadable else robotfile.parse_control(raw.get("control"))      # a robot that could not be read has no lease to state
         except robotfile.FormatError as exc:
             raise ConfigError(f"{self.id}: {exc}") from None
         self.control = control
@@ -162,8 +163,8 @@ class RobotConfig:
         except robotfile.FormatError as exc:
             raise ConfigError(f"{self.id}: {exc}") from None
         self.rates = rates
-        self.lease_s = control["lease_s"]
-        self.takeover = list(control["takeover"]) + ([n for n in environments.takeover(self.robot) if n not in control["takeover"]]
+        self.lease_s = control.get("lease_s")
+        self.takeover = list(control.get("takeover", [])) + ([n for n in environments.takeover(self.robot) if n not in control.get("takeover", [])]
                                                     if environments is not None and self.robot is not None else [])
         self.online_after_s = float(raw.get("online_after_s", max(2.0, 3.0 / rates["state_hz"])))
         self.teams = list(raw.get("teams", []))
@@ -289,7 +290,7 @@ class Link:
 
 
 def gate_error(exc: GateError) -> ApiError:
-    status = {"not_allowed": 403, "unknown_method": 400}.get(exc.code, 409)
+    status = {"not_allowed": 403, "unknown_method": 400, "robot_unreadable": 503}.get(exc.code, 409)
     return ApiError(status, exc.code, str(exc), **exc.data)
 
 
@@ -398,7 +399,9 @@ class RobotRuntime:
         self.link = Link(adapter.call, clock, cfg.call_timeout_s)
         sink = JsonlLog(Path(log_dir) / f"gate-{cfg.id}.jsonl", wall) if log_dir else None
         self._sink = sink
-        if hasattr(adapter, "make_gate"):
+        if isinstance(adapter, UnreadableAdapter):
+            self.gate = NoGate(self.link, adapter.reason)      # nothing to lease: the robot's file could not be read
+        elif hasattr(adapter, "make_gate"):
             # a gate in its own process (duck-gate, RFC-0017 §3.2): its lease, takeover list and log are its own
             self.gate = adapter.make_gate(self.link)
         else:
@@ -692,11 +695,39 @@ class UnreadableAdapter:
         raise RobotUnreadable(self.reason)
 
 
+class NoGate:
+    """The gate of a robot that could not be read: there is no lease to take, so there is no lease number. It reads as the offline robot it is (the state
+    and health reads go to the adapter, which raises the reason), nobody holds it, and every other call is refused `robot_unreadable`."""
+    remote = False
+    own_sources = ()
+
+    def __init__(self, link, reason: str):
+        self.link, self.reason = link, reason
+
+    def open(self, client, notify=None) -> int:
+        return 0
+
+    def close(self, cid) -> None:
+        pass
+
+    def tick(self) -> None:
+        pass
+
+    def observe_state(self, state) -> None:
+        pass
+
+    def who(self) -> dict:
+        return {"holder": None}
+
+    def handle(self, cid, method, params=None):
+        if method in ("robot.state", "robot.health"):
+            return self.link(method, params)        # the adapter raises RobotUnreadable: the link says why it is offline
+        raise GateError("robot_unreadable", f"this robot's file could not be read, so it has no gate and no lease: {self.reason}")
+
+
 def unreadable_config(robot: str, reason: str) -> "RobotConfig":
     """The configuration of a robot that could not be read: its id, no profile, an `unreadable` adapter that carries the reason."""
-    # the format requires a control block; this robot is none (its adapter drives nothing and takes no lease), so the two numbers are placeholders no code reads
-    return RobotConfig({"id": robot, "label": robot, "kind": "unreadable", "adapter": {"type": "unreadable", "reason": reason},
-                        "control": {"deadman_s": 1.0, "lease_s": 20.0}})
+    return RobotConfig({"id": robot, "label": robot, "kind": "unreadable", "adapter": {"type": "unreadable", "reason": reason}})
 
 
 def make_adapter(cfg: RobotConfig, clock) -> RobotAdapter:
