@@ -45,6 +45,12 @@ INK = """([sel, token, x, y, w, h]) => {
 }"""
 TURN = '.vw-panel[data-topic="/phone/imu"] canvas[data-plot=turn]'
 ACCEL = '.vw-panel[data-topic="/phone/imu"] canvas[data-plot=accel]'
+# the pose's debug state and the pixels at its positions, read in ONE page turn: the canvas and `debug.pose` are of the same draw. Read apart, a pose arriving between the
+# two moved the trail and the box sampled held none of its ink (main went red on it)
+POSE_INK = f"""([sel, dot, trail]) => {{
+  const ink = {INK}, d = window.viewer.debug.pose;
+  return {{ d, here: ink([sel, dot, d.at[0] - 4, d.at[1] - 4, 9, 9]), start: trail ? ink([sel, trail, d.from[0] - 5, d.from[1] - 5, 11, 11]) : null }};
+}}"""
 POSE = '.vw-panel[data-topic="/phone/pose"] canvas.vw-pose'
 
 
@@ -129,8 +135,9 @@ def imu_checks(browser, url):
     page.wait_for_function("(n) => window.viewer.counters.imuDraws > n[0] && window.viewer.counters.poseDraws > n[1]", arg=before)
     check("light: the turn rate is drawn again in the other theme's axis colours", band(page, TURN, "--ramp-cat-3", 1.0, 1) > 100 and band(page, TURN, "--ramp-cat-1", 0.5, 1) > 100,
           (band(page, TURN, "--ramp-cat-3", 1.0, 1), band(page, TURN, "--ramp-cat-1", 0.5, 1)))
-    dd = page.evaluate("window.viewer.debug.pose")
-    check("light: the pose's position is drawn again in the other theme's colour", page.evaluate(INK, [POSE, "--data-plan", dd["at"][0] - 4, dd["at"][1] - 4, 9, 9]) > 5, dd["at"])
+    shot = page.evaluate(POSE_INK, [POSE, "--data-plan", None])
+    dd = shot["d"]
+    check("light: the pose's position is drawn again in the other theme's colour", shot["here"] > 5, dd["at"])
     check("no console error, page error or failed request", not problems, problems)
     ctx.close()
 
@@ -153,8 +160,8 @@ def pose_checks(browser, url):
     check("the position is on the stub's circle (x, z), height 0", abs(x * x + (z + 1) ** 2 - 1) < 1e-6 and d["position"][1] == 0, d["position"])
     check("the readout says the position in metres and the heading in degrees", "position x" in page.inner_text('.vw-panel[data-topic="/phone/pose"] [data-k=position]') and "deg" in page.inner_text('.vw-panel[data-topic="/phone/pose"] [data-k=position]'),
           page.inner_text('.vw-panel[data-topic="/phone/pose"] [data-k=position]'))
-    here = page.evaluate(INK, [POSE, "--data-plan", d["at"][0] - 4, d["at"][1] - 4, 9, 9])
-    start_ink = page.evaluate(INK, [POSE, "--accent", d["from"][0] - 5, d["from"][1] - 5, 11, 11])
+    shot = page.evaluate(POSE_INK, [POSE, "--data-plan", "--accent"])
+    here, start_ink, d = shot["here"], shot["start"], shot["d"]   # the position and the trail's start of the draw the pixels are of
     check("the current position is drawn where the page says (a dot) and the trail's first position carries the trail's ink", here > 20 and start_ink > 0, (here, start_ink, d["at"], d["from"]))
     time.sleep(1.5)
     e = page.evaluate("window.viewer.debug.pose")
