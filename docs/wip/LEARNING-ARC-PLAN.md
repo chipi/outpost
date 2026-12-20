@@ -49,7 +49,7 @@ provisional: **they are reviewed once, after the baseline** (the operator: "adju
 **Decided 2026-12-19 (the operator): the targets are reviewed once, from the night A/B's `off` side**
 (`--nav-fix detour` off, six repeats on challenges 29 to 31: the full baseline ADR-0030 asks for,
 read with `ab_summary.py`), and **fixed before any fix is read against them**. Until the A/B is read
-the counts below stay provisional; A1's 23 of 24 is not the baseline (24 runs, one failure the whole
+the counts below stayed provisional; A1's 23 of 24 is not the baseline (24 runs, one failure the whole
 signal).
 
 **The night A/B, read 2026-12-20** (`scripts/stabilize/night_ab.sh` from 3d706cf6, 288 runs
@@ -65,7 +65,11 @@ The keep rule, fixed beforehand, says **do not keep** `detour`: Fisher one-sided
 under 0.05 (no contact, no more refusals or timeouts both pass). It stays off by default. The sides
 differ on two scenes only: ch30-s305 (6 of 6 with the fix, 3 of 6 without) and ch29-s308 (6 of 6, 5
 of 6). Every other failure (ch30-s301, s303, s306) fell on both sides alike. The baseline for the
-targets review is the `off` row; the review itself is the operator's.
+targets review is the `off` row.
+
+**The targets are fixed (the operator, 2026-12-20):** the fractions stay, 90 % and 85 %, 0 contacts,
+v1 unchanged, so criterion 1 is at least 46 of 51 and criterion 2 at least 62 of 72. The baseline
+clears both; they are not reviewed again before the final round.
 
 **Scenes.** Development: v2's 23 scenes with a bottleneck under 0.22 m (tuned on, so they prove
 nothing alone). Confirmation: `avoidance_v2` (40) and `avoidance_v1` (30), three repeats each.
@@ -98,7 +102,7 @@ ADR left open; **the operator decided both on 2026-12-19**:
   seeds, all of ch28), 17 are not (ch25-s2 0.239; ch26 0.221 to 0.579, the lowest ch26-s3; ch27 0.529
   to 0.575).
 
-| # | Criterion | Target (provisional) |
+| # | Criterion | Target (fixed 2026-12-20) |
 | --- | --- | --- |
 | 1 | Passes on v2's 17 scenes above the floor (2026-12-19) | at least 46 of 51 runs (90 %), no scene failing all three |
 | 2 | Passes on the sealed set (challenges 29 to 31, seeds 401 to 408, 24 scenes, three repeats) | at least 62 of 72 (85 %) |
