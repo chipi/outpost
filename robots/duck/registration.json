@@ -3,6 +3,7 @@
   "name": "duck",
   "profile": "profile.json",
   "status": "active",
+  "image": "image.png",
   "environments": {
     "pollen": {"status": "verified", "verified": {"at": "2026-12-19", "by": "make test-core-path VERIFY=1", "commit": "e122b61248ac932b32721f4c15735f814ef0a08f", "profile_sha256": "8048489b55a52f75e82cfa0b5758baee3bb1ab7d86730a952b84b52ac547387c", "check": "verified-pollen.json"}},
     "real": {"status": "draft"}

@@ -27,7 +27,10 @@ the profile of the variant the environment runs, `sim` for a simulator and `real
 `reader` is TEMPORARY (VIEWER-PLATFORM-PLAN step 3, the operator's decision of 2026-12-18, option b): `{"device": "fake", "temporary": true[, "start": ["depth", "color"]]}` makes the
 host service start libs/sensor's FAKE reader beside the robot's gate when it brings the robot up. It is a switch for the temporary fake, off when omitted, and no robot of the repository
 sets it; it is not a robot value (AGENTS.md rule 1). It is replaced by option (a): a robot gets a reader when its profile's `sensors.<id>` names a sensor page with a `driver`
-(RFC-0043), and then this key is removed. Read as `READER`: None, or {"device": "fake", "start": [names]}."""
+(RFC-0043), and then this key is removed. Read as `READER`: None, or {"device": "fake", "start": [names]}.
+
+`image` is optional: a PNG beside the registration that pictures the robot (a still of its model, rendered once by scripts/robot_image.py), what Mission
+Control shows in its robot list and on the robot's page. It is what the robot looks like, not a robot value (rule 1). Read as `IMAGE`: the path, or None."""
 
 from __future__ import annotations
 
@@ -43,7 +46,7 @@ from runfile import catalogstatus
 
 GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "reader"}
+REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "reader", "image"}
 ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]+")
 
 
@@ -125,9 +128,16 @@ def load_registration(path: Path, name: str):
     placements = d.get("placements", [])
     if not (isinstance(placements, list) and all(isinstance(x, str) and x for x in placements)):
         raise bad("'placements' must be a list of non-empty names, like workstation")
+    image = None
+    if "image" in d:
+        if not (isinstance(d["image"], str) and d["image"].endswith(".png")):
+            raise bad("'image' must be the path of a PNG picture of the robot")
+        image = rel(d["image"])
+        if not image.is_file():
+            raise bad(f"its image {image} does not exist")
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
                                  SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path, READER=_reader(d.get("reader"), bad),
-                                 STATUS=status, ENVIRONMENTS=environments)
+                                 STATUS=status, ENVIRONMENTS=environments, IMAGE=image)
 
 
 def _status(d: dict, here: Path, bad) -> tuple:

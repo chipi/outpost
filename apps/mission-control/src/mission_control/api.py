@@ -284,6 +284,16 @@ def robot_description(c: Ctx):
     return {"ok": True, "description": description.describe(name, rid) if name else None}
 
 
+@route("GET", "/robots/{id}/image")
+def robot_image(c: Ctx):
+    """The robot's picture from its registration (`image`), for the robot list and the robot's page; 404 for a robot that has none."""
+    _, name = _registered_name(c)
+    p = description.image_file(name)
+    if p is None:
+        raise not_found("image", c.args["id"])
+    return ("file", p, "image/png")
+
+
 @route("GET", "/robots/{id}/meshes/{file}")
 def robot_mesh(c: Ctx):
     _, name = _registered_name(c)

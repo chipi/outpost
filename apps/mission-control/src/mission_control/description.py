@@ -4,6 +4,7 @@ libs/web/body draws either), and its meshes. The robot's folder is the one its r
 registered by entry point); `robot.urdf` and the meshes it names are beside the file. Standard library only; the pages do the
 forward kinematics."""
 
+import functools
 import json
 import math
 import xml.etree.ElementTree as ET
@@ -106,3 +107,16 @@ def mesh_file(robot: str, rel: str, detail: str = "display") -> Path | None:
             if (where / light).resolve() in q.parents and q.is_file():
                 return q
     return p
+
+
+@functools.lru_cache(maxsize=64)
+def image_file(robot: str | None) -> Path | None:
+    """The registered robot's picture (its registration's `image`, a PNG beside the file), or None: what the robot list and the robot's page show.
+    Kept per robot for the process: every robot brief asks, and a registration does not change under a running Mission Control."""
+    if not robot:
+        return None
+    try:
+        p = getattr(registry.module(robot), "IMAGE", None)
+    except (LookupError, registry.RegistrationError):
+        return None
+    return p if p is not None and Path(p).is_file() else None

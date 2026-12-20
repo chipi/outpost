@@ -13,7 +13,7 @@ from pathlib import Path
 from robotgate import GateError, ProtocolError
 from runfile import goalspec, gridfile
 
-from . import goals, planning
+from . import description, goals, planning
 from .errors import ApiError, conflict, invalid, not_found
 from .alarms import RecentAlarms
 from .auth import Tokens
@@ -226,6 +226,7 @@ class MissionControl:
         return {"id": rt.cfg.id, "label": rt.cfg.label, "kind": rt.cfg.kind, "real": rt.cfg.runs_real, "online": online,
                 "lock": lock, "last_seen_age_s": self._age(rt), "driven_by": rt.driven_by(lock.get("holder")),
                 **({} if online else {"offline_reason": rt.link.last_error}),      # a robot that never answered says why, not only that
+                **({"image": True} if description.image_file(rt.cfg.robot) else {}),
                 **self._environment_brief(rt)}
 
     def _environment_brief(self, rt: RobotRuntime) -> dict:

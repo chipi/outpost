@@ -16,6 +16,8 @@ import re
 import shutil
 import tempfile
 import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -94,8 +96,24 @@ with sync_playwright() as p:
     pg = newpage()
     go(pg)
     wait(pg, "document.querySelector('#robot-duck-1')?.getAttribute('data-online') === 'true'")
+    pg.locator("#robot-duck-1").click()          # a row opens on its details when the robot is chosen
+    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('sel')")
     card = pg.locator("#robot-duck-1 .kv").inner_text()
     check("3: the overview card prints the battery as a whole percent", "battery 99%" in card.replace("\n", " ") and "98.7" not in card, card)
+    # the robot list's rows: a picture from the registration, else initials; only the chosen robot's row shows its details
+    wait(pg, "(() => { const i = document.querySelector('#robot-duck-1 .thumb img'); return !!i && i.complete && i.naturalWidth > 0; })()")
+    check("rows: the duck's row shows its registration's picture", True)
+    with urllib.request.urlopen(BASE + "/api/v1/robots/duck-1/image", timeout=10) as r:
+        check("rows: GET /robots/duck-1/image is the duck's PNG", r.status == 200 and r.headers.get("Content-Type", "").startswith("image/png") and r.read(8) == b"\x89PNG\r\n\x1a\n")
+    try:
+        urllib.request.urlopen(BASE + "/api/v1/robots/fake-1/image", timeout=10)
+        check("rows: a robot with no picture is 404", False, "200")
+    except urllib.error.HTTPError as e:
+        check("rows: a robot with no picture is 404", e.code == 404, e.code)
+    check("rows: the fake robot, with no picture, shows its initials", pg.locator("#robot-fake-1 .thumb.glyph").inner_text() == "FR",
+          pg.locator("#robot-fake-1 .thumb").inner_text())
+    check("rows: the robot not chosen shows no details", not pg.locator('[data-card="fake-1"] .rdetail').is_visible() and not pg.locator("#robot-fake-1 .kv").is_visible())
+    check("rows: the chosen robot's row shows its environment, details and link", pg.locator('[data-card="duck-1"] a.open').is_visible())
     pg.goto(BASE + "/#robot/duck-1")
     wait(pg, "!document.getElementById('robot-page').hidden && /battery/.test((document.querySelector('#rp-facts') || {}).textContent || '')")      # filled, not only present: CI read it empty
     facts = pg.locator("#rp-facts").inner_text()

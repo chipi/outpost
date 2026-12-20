@@ -480,13 +480,35 @@ function environmentRow(r) {
     state === "up" || state === "failed" ? h("button", { class: "btn sm env-down", type: "button", title: "Ask its host service to take the environment down (refused while a goal runs)",
                                                           onclick: guard(() => takeDownEnvironment(r.id)) }, "Take down") : null);
 }
+// A row of the robot list: its picture, its name, a light with a word, and one line of state; the selected robot's row opens on the rest (its lock,
+// mode, battery, pose, site, holder, environment and the link to its page), which every row used to show at once.
+function robotLight(r) {
+  if (!r.online) return ["off", "offline"];
+  if (r.goal_run) return ["run", "running"];
+  const holder = (r.lock || {}).holder;
+  return holder ? ["held", "held"] : ["ok", "online"];
+}
+function robotThumb(r) {
+  if (!r.image) return h("span", { class: "thumb glyph", "aria-hidden": "true" }, (r.label || r.id).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase());
+  const q = S.token ? "?token=" + encodeURIComponent(S.token) : "";
+  return h("span", { class: "thumb", "aria-hidden": "true" }, h("img", { src: `${API}/robots/${encodeURIComponent(r.id)}/image${q}`, alt: "", width: "48", height: "48", loading: "lazy" }));
+}
+function robotStateLine(r) {
+  const st = r.status || {};
+  return [r.environment || (r.real ? "real" : null), r.goal_run ? "goal #" + r.goal_run : st.mode,
+          st.battery_pct != null ? Math.round(st.battery_pct) + " %" : null].filter(Boolean).join(" · ") || "no state yet";
+}
 function robotCard(r) {
-  const st = r.status || {}, p = poseOf(r), fr = freshOf(r), dim = dimOf(r);
+  const st = r.status || {}, p = poseOf(r), fr = freshOf(r), dim = dimOf(r), sel = r.id === S.robot, [light, word] = robotLight(r);
   r.fresh_seen = fr;
-  return h("div", { class: "robotcard", "data-card": r.id }, h("button", { class: "robot", type: "button", id: "robot-" + r.id, "data-online": String(r.online), "aria-pressed": String(r.id === S.robot),
+  return h("div", { class: "robotcard" + (sel ? " sel" : ""), "data-card": r.id }, h("button", { class: "robot", type: "button", id: "robot-" + r.id, "data-online": String(r.online), "aria-pressed": String(sel),
     onclick: guard(() => selectRobot(r.id)) },
-    h("div", { class: "name" }, h("span", { class: "dot" + (r.online ? " on" : "") }), r.label, " ", h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)),
-    h("div", { class: "kv" + (fr === "fresh" ? "" : " ui-stale"), "data-fresh": fr },
+    robotThumb(r),
+    h("span", { class: "rmain" },
+      h("span", { class: "name" }, h("span", { class: "dot" + (r.online ? " on" : "") }), r.label, " ", h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)),
+      h("span", { class: "rstate" }, robotStateLine(r))),
+    h("span", { class: "rlight", "data-light": light }, word),
+    h("div", { class: "kv rmore" + (fr === "fresh" ? "" : " ui-stale"), "data-fresh": fr },
       h("span", {}, "", h("b", { class: "online" }, r.online ? "online" : "offline")),
       h("span", {}, "lock ", h("b", { class: "lock" }, lockText(r))),
       drivenEl(r),
@@ -497,10 +519,11 @@ function robotCard(r) {
       h("span", {}, "site ", h("b", {}, r.site || "none")),
       r.goal_run ? h("span", {}, "run ", h("b", {}, "#" + r.goal_run)) : null,
       ageEl(r)),
-    h("div", { class: "holder faint" }, holderText(r))),
-    environmentRow(r),
-    r.online ? null : (r.offline_reason ? h("div", { class: "offline-why faint", "data-robot": r.id }, r.offline_reason) : null),
-    h("a", { class: "open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page"));
+    h("div", { class: "holder faint rmore" }, holderText(r))),
+    h("div", { class: "rdetail" },
+      environmentRow(r),
+      r.online ? null : (r.offline_reason ? h("div", { class: "offline-why faint", "data-robot": r.id }, r.offline_reason) : null),
+      h("a", { class: "open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page")));
 }
 
 // A card is built once per robot and then updated in place: the repaint a state event causes (several a second) must not take the focus, a selection or a

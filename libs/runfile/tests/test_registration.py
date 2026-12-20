@@ -70,6 +70,8 @@ for name, d, why in (
         ("no profile", {k: v for k, v in GOOD.items() if k != "profile"}, "'profile' must be"),
         ("a command that is not a list", {**GOOD, "payload": "python -m x"}, "'payload' must be a command"),
         ("an empty command", {**GOOD, "navigator_api": []}, "'navigator_api' must be a command"),
+        ("an image that is not a PNG", {**GOOD, "image": "robot.jpg"}, "'image' must be the path of a PNG"),
+        ("an image that does not exist", {**GOOD, "image": "nope.png"}, "does not exist"),
         ("not JSON", "{", "not JSON")):
     try:
         registry.module("rover", inst({"rover": {"registration": str(reg(d, "bad.json"))}}))
@@ -151,5 +153,10 @@ for why, bad in (("a device that is not the fake", {"device": "oak", "temporary"
     check(f"refused: {why}", "reader" in said and "accepted" not in said, said)
 names = {json.loads(p.read_text())["name"]: p for p in sorted(REPO.glob("robots/*/registration.json"))}
 check("no robot of the repository switches it on", all(registry.module(n, inst({n: {"registration": str(p)}})).READER is None for n, p in names.items()), sorted(names))
+
+(rover / "robot.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+pic = registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, "image": "robot.png"}, "pic.json"))}}))
+check("a registration's image is read as IMAGE, beside the file", pic.IMAGE == rover / "robot.png", pic.IMAGE)
+check("a registration with no image reads IMAGE None", registry.module("rover", inst({"rover": {"registration": str(reg(GOOD, "noimg.json"))}})).IMAGE is None)
 
 check.done()

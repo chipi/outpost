@@ -92,6 +92,29 @@ input.w { width: 100%; }
 .btn[data-armed] { background: var(--danger-solid); border-color: var(--danger-solid); color: var(--text-on-solid); }
 a.open { display: inline-block; padding: 6px var(--sp-1); font-size: var(--fs-2); color: var(--accent-text); }
 
+/* the robot list: a row each (picture, name, light, one line of state); the selected robot's row opens on the rest */
+#robots { padding: 0; }
+#robots > h2 { margin: 0 0 0; }
+#robot-list .robotcard { margin: 0; border-bottom: 1px solid var(--line-subtle); }
+#robot-list .robot { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 4px var(--sp-3); align-items: center; padding: 10px var(--sp-3);
+  border: 0; border-radius: 0; background: transparent; }
+#robot-list .robot:hover { background: var(--surface-hover); }
+#robot-list .robot[aria-pressed="true"] { border: 0; border-radius: 0; padding: 10px var(--sp-3); color: var(--text-1); }
+#robot-list .robotcard.sel, #robot-list .robotcard.sel .robot { background: var(--surface-selected); }
+#robot-list .name .dot { display: none; }                          /* the light says it, with a word */
+.thumb { width: 48px; height: 48px; border-radius: var(--radius-3); overflow: hidden; background: var(--scene-bg); border: 1px solid var(--line); display: grid; place-items: center; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb.glyph { color: var(--text-2); font-weight: 600; font-size: var(--fs-3); letter-spacing: .04em; }
+.rmain { display: flex; flex-direction: column; min-width: 0; }
+.rmain .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rstate { font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rlight { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; }
+.rlight::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--tone, var(--status-offline)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone, var(--status-offline)) 22%, transparent); }
+.rlight[data-light="ok"] { --tone: var(--status-ok); } .rlight[data-light="run"] { --tone: var(--status-info); } .rlight[data-light="held"] { --tone: var(--status-warn); }
+#robot-list .rmore { grid-column: 2 / -1; }
+#robot-list .rdetail { padding: 0 var(--sp-3) var(--sp-3) calc(48px + 2 * var(--sp-3)); background: var(--surface-selected); }
+#robot-list .robotcard:not(.sel) .rmore, #robot-list .robotcard:not(.sel) .rdetail { display: none; }
+
 /* the map */
 .mapbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: var(--sp-2); }
 .mapwrap { position: relative; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-2); height: min(62vh, 520px); min-height: 260px; }
