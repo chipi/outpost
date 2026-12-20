@@ -758,7 +758,19 @@ the reader's temporary switch. Built and unit-tested; the duck's before and afte
   face) and keep passing: those are the equality, with no simulator.
 - **The evidence that a robot with no reader is unchanged is the tests above, not a run.** No
   simulator ran for this step, and the reader switch is on for no robot of the repository.
-- **PENDING, the duck's evaluation (rule 5), not run:** the operator's duck simulator is theirs and
+- **The duck's evaluation, run 2026-12-20** (the operator's go; main `07e19616`'s evaluation, three
+  arms, `duck-ch1` and `duck-ch4`, seeds 1 to 10): before `412768fc`
+  (`20261220-172205-viewer-step-4-rfc0044-step7`) ch1 10 of 10, ch4 9 of 10; after with the switch
+  off `a2ef9ee0` (`20261220-174052-viewer-step-4-viewer-step4`) 10 of 10 and 10 of 10; after with the
+  switch on, `61510d47` on branch `step4-on` (`20261220-180424-viewer-step-4-step4-on-again`) 10 of
+  10 and 10 of 10. Both after arms within band of the before arm; the one differing seed is ch4
+  seed 1 (before: `stopped_by_guardrail`, the state stream silent 3.3 s). `payload_truth_connections`
+  `max` 0 in all 60 runs. **Not shown by the run:** the face's and the reader's own logs (the
+  private host's scratch was not kept, no `--keep`): that they ran rests on the service's contract
+  (an `up` fails when either does not start and answer), and every `up` of the "on" arm succeeded;
+  the `sighting` records were not found in `ticks.jsonl` and were not read; the "on" arm's first
+  try failed every `up` for a checkout with no `libs/sensor` venv. Load peaks 6.2, 13.6 and 9.2.
+- **Was PENDING, the evaluation (rule 5), not run:** the operator's duck simulator is theirs and
   the machine was loaded. It needs Pollen's simulator, the operator's duck down, the 1-minute load
   under 8, about an hour a pass, and `OUTPOST_POLLEN_DIR`. Three arms, each a clean checkout
   (`evaluation run` refuses a dirty tree), after `make sync-libs sync-gate sync-robots` and the

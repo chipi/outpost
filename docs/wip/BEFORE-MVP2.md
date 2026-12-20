@@ -77,7 +77,7 @@ and the file-location question is decided.
 | E steps 1 to 5 | inventory, provenance v4, calibration records, LEGO paths, duck `sim.json` | `5808ab9b`, `96cfe803`, `84600c57`, `1783430d`, `4d837de5` |
 | E step 6a | `models` key, model record, `model import`, `--models` | `0b3af543`, `dbaca0bd`, `fdfd3d1a` |
 | E step 7 | the guard in `make lint`; `tracked_max` 19, 19 entries counted | `412768fc` |
-| Viewer steps 1 to 4, 5a, 6 | step 3 temporary; step 4's duck before and after pending | `a2ef9ee0`; plan notes |
+| Viewer steps 1 to 4, 5a, 6 | step 3 temporary; step 4's duck before and after run 2026-12-20, both after arms within band | `a2ef9ee0`; plan notes |
 | CAT-5 | NXT, EV3 base (mujoco) and duck (pollen) verified | `941ef5da`, `a3847b01` |
 | `duck-ch1`, `ch5` read again with the lag guard (2026-12-20, main `43e90eb7`, load peak 6.2) | ch1 10 of 10, ch5 9 of 10, both within band of reference 2; no run past the lag limit (largest state age 0.062 s) | evaluation `20261220-165038-lag-guard-reread` |
 
@@ -91,7 +91,7 @@ and the file-location question is decided.
 | Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | code: `profile candidate` (its choices are open: RFC-0044-PLAN, 6b as built), flags removed; a pass (`--profile-version` is built) | L | repos: robotics-evals, microduck-nav must name stored versions |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
 | D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
-| Viewer: step 4's duck before and after; 5b's rest; step 7's rows | a run; code | M | the operator's duck simulator down for an hour |
+| Viewer: 5b's rest; step 7's rows | code | M | none |
 | Gate C's goal per robot by hand | operator | S | skipped, "waiting for the viewer integration" |
 | F1, F2, F3: nxt-web's gate on `robotgate`; one scene model; one run writer | code, before and after | L each | after E |
 | F4: where the lab keeps its files: built, this machine migrated 2026-12-20; left: the nightly's units (the guide's step 10) and main deployed after the operator's checkout and host service run main | operator | S | a go |
