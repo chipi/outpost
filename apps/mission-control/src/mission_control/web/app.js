@@ -348,6 +348,7 @@ async function selectRobot(id, quiet) {
   if (r && r.online && r.capabilities.map) { try { map = (await api("GET", `/robots/${id}/map`)).map; } catch (e) { map = null; } }
   if (S.robot !== id) return;       // the operator moved on: this robot's replies are not for the page now
   S.map = map;
+  loadRobotRuns().catch(() => {});
   await Promise.all([loadSite(), loadRuns(), loadMapChoices()]);
   if (S.robot !== id) return;
   if (!quiet) renderRobots();
@@ -370,6 +371,33 @@ async function loadSite() {
 }
 
 async function loadGoals() { const seq = ++goalsSeq, goals = (await api("GET", "/goals")).goals; if (seq !== goalsSeq) return; S.goals = goals; renderLibrary(); }
+
+// The chosen robot's newest runs, from the Observatory through Mission Control (GET /robots/{id}/runs): each opens in the Observatory, and the pane's
+// link opens the Observatory's run list filtered to this robot. Behind the Observatory (/control/) the links are the page's own origin's.
+let robotRunsSeq = 0;
+const obsHref = (base, path) => (behindObservatory() ? new URL("../" + path, location.href).href : base ? `${base}/${path}` : null);
+async function loadRobotRuns() {
+  const rid = S.robot, seq = ++robotRunsSeq;
+  if (!rid) return;
+  let j;
+  try { j = await api("GET", `/robots/${encodeURIComponent(rid)}/runs`); } catch (e) { j = { runs: [], why: e.message }; }
+  if (S.robot !== rid || seq !== robotRunsSeq) return;
+  const r = robot();
+  $("rr-of").textContent = r ? r.label : rid;
+  const all = obsHref(j.observatory, `web/three/?robot=${encodeURIComponent(j.robot || rid)}#scenes`);
+  $("rr-all").hidden = !all || !j.runs.length;
+  if (all) $("rr-all").href = all;
+  $("rr-why").textContent = j.why || (j.runs.length ? "" : "No runs of this robot in the Observatory yet.");
+  const when = (ns) => (ns ? new Date(ns / 1e6).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+  const tone = (x) => (x.outcome === "pass" || x.verdict === "reached" ? "ok" : x.outcome === "fail" || ["refused", "stalled", "aborted"].includes(x.verdict) ? "bad" : "other");
+  $("rr-list").replaceChildren(...j.runs.map((x) => {
+    const href = obsHref(j.observatory, "watch/" + x.key);
+    return h("li", {}, h(href ? "a" : "span", { class: "rrun", "data-tone": tone(x), "data-run": x.key, title: x.key, ...(href ? { href, target: "_blank", rel: "noopener" } : {}) },
+      h("span", { class: "rmark", "aria-hidden": "true" }),
+      h("span", { class: "rmain" }, h("span", { class: "rt" }, x.title || x.key.split("/").pop()), h("span", { class: "rs" }, when(x.started_at_ns))),
+      h("span", { class: "rv" }, h("b", {}, x.outcome || x.verdict || x.status || "-"), x.length_s != null ? `${Math.round(x.length_s)} s` : "")));
+  }));
+}
 
 async function loadRuns() {
   const rid = S.robot, seq = ++runsSeq;
@@ -1850,6 +1878,7 @@ function onEvent(e) {
     case "goal-run":
       if (e.state === "running" && e.progress && e.progress.pose) S.beliefs[e.robot] = e.progress.pose; else if (TERMINAL.includes(e.state)) delete S.beliefs[e.robot];
       if (r) later("robots-render", async () => renderRobots(), 150);
+      if (TERMINAL.includes(e.state) && e.robot === S.robot) later("robot-runs", async () => loadRobotRuns(), 1500);      // the Observatory has the run once it ends
       later("runs", async () => { await loadRuns(); if (TERMINAL.includes(e.state)) await loadRobots(); if (S.site && !((S.sites.find((s) => s.id === S.site) || {}).dock_pose)) await loadSites(); }, 120);
       break;
     case "decision":

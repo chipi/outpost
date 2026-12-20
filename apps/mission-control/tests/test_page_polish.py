@@ -11,6 +11,7 @@ test_page_gaps.py does it: the real server (a fake robot and a duck behind the f
 Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
+import json
 import os
 import re
 import shutil
@@ -18,7 +19,9 @@ import tempfile
 import threading
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright
 
@@ -34,7 +37,29 @@ from runfile import installation
 tmp = Path(tempfile.mkdtemp(prefix="mc-page-polish-"))
 atexit.register(shutil.rmtree, tmp, True)
 # the duck with no version store: its robot file runs, so History and compare has no versions
-os.environ[installation.ENV] = str(installation_file(tmp / "installation.json", {"duck": {"variant": "sim"}}, state=str(tmp / "inst-state")))
+
+
+class Obs(BaseHTTPRequestHandler):
+    """A stand-in Observatory for the runs pane: two runs of the duck, none of anything else (test_robot_runs.py has the route's cases)."""
+    def do_GET(self):
+        q = {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()}
+        rows = [{"key": f"duck/apartment/r{i}", "title": "Goal run in the apartment", "kind": "goal-run", "scene": "apartment", "status": "ended",
+                 "started_at_ns": i * 10**18, "length_s": 12.0, "verdict": "reached", "outcome": None} for i in (1, 2)] if q.get("robot") == "duck" else []
+        data = json.dumps(rows).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a):
+        pass
+
+
+obs = ThreadingHTTPServer(("127.0.0.1", 0), Obs)
+threading.Thread(target=obs.serve_forever, daemon=True).start()
+OBS_URL = f"http://127.0.0.1:{obs.server_address[1]}"
+os.environ[installation.ENV] = str(installation_file(tmp / "installation.json", {"duck": {"variant": "sim"}}, state=str(tmp / "inst-state"), observatory=OBS_URL))
 
 mc = MissionControl([RobotConfig(robot_file("fake-1")), RobotConfig({"id": "duck-1", "robot": "duck", "variant": "sim", "adapter": {"type": "fake"}})],
                     state_dir=tmp / "state")
@@ -114,6 +139,18 @@ with sync_playwright() as p:
           pg.locator("#robot-fake-1 .thumb").inner_text())
     check("rows: the robot not chosen shows no details", not pg.locator('[data-card="fake-1"] .rdetail').is_visible() and not pg.locator("#robot-fake-1 .kv").is_visible())
     check("rows: the chosen robot's row shows its environment, details and link", pg.locator('[data-card="duck-1"] a.open').is_visible())
+    # the chosen robot's runs, from the Observatory: each by its title, newest first, a link to the run there, and a link to all of them
+    wait(pg, "document.querySelectorAll('#rr-list a.rrun').length === 2")
+    links = pg.evaluate("[...document.querySelectorAll('#rr-list a.rrun')].map((a) => [a.querySelector('.rt').textContent, a.getAttribute('href'), a.dataset.tone])")
+    check("runs: the duck's runs, newest first, each by its title and a link to it in the Observatory", links == [
+        ["Goal run in the apartment", f"{OBS_URL}/watch/duck/apartment/r2", "ok"], ["Goal run in the apartment", f"{OBS_URL}/watch/duck/apartment/r1", "ok"]], links)
+    check("runs: the pane links all the robot's runs, the Observatory's list filtered to it", pg.get_attribute("#rr-all", "href") == f"{OBS_URL}/web/three/?robot=duck#scenes"
+          and pg.locator("#rr-all").is_visible(), pg.get_attribute("#rr-all", "href"))
+    pg.click("#robot-fake-1")
+    wait(pg, "document.querySelectorAll('#rr-list li').length === 0 && /No runs/.test(document.getElementById('rr-why').textContent)")
+    check("runs: a robot with no runs says so, and has no link to a list", pg.locator("#rr-all").is_hidden())
+    pg.click("#robot-duck-1")
+    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('sel') && document.querySelectorAll('#rr-list a.rrun').length === 2")
     pg.goto(BASE + "/#robot/duck-1")
     wait(pg, "!document.getElementById('robot-page').hidden && /battery/.test((document.querySelector('#rp-facts') || {}).textContent || '')")      # filled, not only present: CI read it empty
     facts = pg.locator("#rp-facts").inner_text()

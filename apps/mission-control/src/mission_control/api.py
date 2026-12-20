@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import calibration, description, mapsave, profiles
+from . import calibration, description, mapsave, profiles, robotruns
 from .auth import unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
@@ -282,6 +282,16 @@ def robot_description(c: Ctx):
     description is an answer, not a missing page."""
     rid, name = _registered_name(c)
     return {"ok": True, "description": description.describe(name, rid) if name else None}
+
+
+@route("GET", "/robots/{id}/runs")
+def robot_runs(c: Ctx):
+    """The robot's newest runs, through the Observatory's API (robotruns): `{observatory, robot, runs, why?}`; `?limit=` 1 to 20, default 5."""
+    try:
+        limit = max(1, min(20, int(c.q("limit", robotruns.LIMIT))))
+    except ValueError:
+        raise invalid("limit is a whole number from 1 to 20") from None
+    return {"ok": True, **robotruns.recent(c.mc, c.args["id"], limit)}
 
 
 @route("GET", "/robots/{id}/image")

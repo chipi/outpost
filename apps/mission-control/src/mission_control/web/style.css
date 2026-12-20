@@ -32,7 +32,7 @@ h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
 .page .col { display: contents; }
 .panel { background: var(--surface-1); border-bottom: 1px solid var(--line); padding: 0 var(--sp-3) var(--sp-3); min-width: 0; }
 .page .panel > h2 { margin: 0 calc(-1 * var(--sp-3)) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-section); border-bottom: 1px solid var(--line-subtle); }
-#alarms { order: 0; } #robots { order: 1; } #goal-panel { order: 2; } #mapcard { order: 3; } #runs { order: 4; } #maps { order: 5; } #library { order: 6; } #areas { order: 7; } #log { order: 8; }
+#alarms { order: 0; } #robots { order: 1; } #goal-panel { order: 2; } #mapcard { order: 3; } #robot-runs { order: 4; } #runs { order: 5; } #maps { order: 6; } #library { order: 7; } #areas { order: 8; } #log { order: 9; }
 #mapcard { background: var(--scene-bg); }
 @media (min-width: 900px) {
   .page { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
@@ -114,6 +114,22 @@ a.open { display: inline-block; padding: 6px var(--sp-1); font-size: var(--fs-2)
 #robot-list .rmore { grid-column: 2 / -1; }
 #robot-list .rdetail { padding: 0 var(--sp-3) var(--sp-3) calc(48px + 2 * var(--sp-3)); background: var(--surface-selected); }
 #robot-list .robotcard:not(.sel) .rmore, #robot-list .robotcard:not(.sel) .rdetail { display: none; }
+
+/* the chosen robot's runs, from the Observatory: each a link to the run there */
+#robot-runs { padding-bottom: var(--sp-2); }
+.rr-of { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-2); margin-left: var(--sp-1); }
+.rrlist { list-style: none; margin: 0 calc(-1 * var(--sp-3)); padding: 0; }
+.rrun { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: start; padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line-subtle); color: var(--text-1); text-decoration: none; }
+a.rrun:hover { background: var(--surface-hover); }
+.rrun .rmark { width: 10px; height: 10px; margin-top: 5px; border-radius: 2px; background: var(--tone, var(--status-unknown)); }
+.rrun[data-tone="ok"] { --tone: var(--status-ok); --tone-on: var(--status-ok-on); }
+.rrun[data-tone="bad"] { --tone: var(--status-error); --tone-on: var(--status-error-on); }
+.rrun[data-tone="other"] { --tone: var(--status-warn); --tone-on: var(--status-warn-on); }
+.rrun .rt { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rrun .rs { font-size: var(--fs-2); color: var(--text-2); }
+.rrun .rv { font-size: var(--fs-2); color: var(--text-2); text-align: right; white-space: nowrap; display: flex; flex-direction: column; }
+.rrun .rv b { font-weight: 600; color: var(--tone-on, var(--text-2)); }
 
 /* the map */
 .mapbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: var(--sp-2); }
