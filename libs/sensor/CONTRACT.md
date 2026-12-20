@@ -213,6 +213,7 @@ is refused with exit code 2):
 | `/<name>/depth_confidence` (a `depth_confidence` stream) | `foxglove.RawImage` | encoding `mono8`: the device's per-pixel confidence for the depth image beside it (the phone's: 0 low, 1 medium, 2 high), the same size and the same device time. `frame_id` is `<name>_depth_confidence`. No calibration message: the lens is the depth's |
 | `/<name>/imu` (an `imu` stream) | protobuf, `outpost.Imu` (`Imu.proto`, built from the table in `imuproto.py`; its descriptor is the channel's schema) | ROS's Imu with the magnetic field beside it, "The phone's channels" below |
 | `/<name>/pose` (an `odometry` stream) | `foxglove.PoseInFrame` | the device's camera in its own world frame, `frame_id` `<name>_world`; the tracking state is in the channel's metadata, "The phone's channels" below |
+| `/<name>/phone_status` (a device that offers `status`: the phone) | protobuf, `outpost.PhoneStatus` (`PhoneStatus.proto`, built from the table in `phonestatusproto.py`; its descriptor is the channel's schema) | the phone's own state, "The phone's status" below; not a stream, so not in `streams.list`'s `offered` |
 | `/<name>/stats` | protobuf, `outpost.SensorStats` (`SensorStats.proto`, built from the table in `statsproto.py`; its descriptor is the channel's schema) | below |
 | `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | `foxglove.ImageAnnotations` | the boxes in the colour image's pixels, an outline and a label each; the model's sha256 is in the channel's metadata. "Detections" below |
 | `/<name>/scan` (a `scan2d` stream) | `foxglove.LaserScan` | one message a revolution: 360 beams from `-pi`, REP-103 angles, REP-117 special values in the ranges, the range limits in the channel's metadata. "The RPLIDAR C1" below |
@@ -1067,28 +1068,47 @@ leaves out (it would need a new dependency). A device's `serial` is its address.
 
 ### The phone's status
 
-RFC-0047 step P-0 (2026-12-20). The wire's `status` type (`apps/phone/WIRE.md`: thermal state,
-battery, charging, the app's CPU %, per-stream rate and drops, the pose's tracking state and reason)
-is the phone's state, not a sensor, and **adds no channel** (ADR-0042's channels are the operator's
-to decide). Current choice, the least that keeps it visible:
+RFC-0047 step P-0 (2026-12-20), and ADR-0042's second amendment of that day (the fourth channel,
+accepted by the operator so the telemetry is recorded for the onboard-computer evaluation, RFC-0047
+section 9). The wire's `status` type (`apps/phone/WIRE.md`: thermal state, battery, charging, the
+app's CPU %, per-stream rate and drops, the pose's tracking state and reason) is the phone's state,
+not a sensor: it is **not a `StreamMode`** and has **no new kind** in `kinds.json` (it is device
+telemetry, so the table and its copies are unchanged), and it is a channel.
 
 - The driver reads `status` from the hello's `streams` when the phone lists it, asks for it with
   the first stream a start names and stops it with the last (`stop`, or a start of fewer streams
-  that leaves none), and keeps the latest message. A phone that does not list it is not asked.
-  `status` is not a `StreamMode`: not in `streams.list`'s `offered`, `active` or `available`, not
-  in the stats message, not recorded.
-- `streams.list`'s `telemetry` is `{"phone_status": <the header without type and seq>}`; its
-  `t_ns` is the phone's clock. It is `null` before the first message and after the streams stop.
-- **Not shown or kept:** the Workshop and the viewer do not display it, and a recording does not
-  hold it, so the hour-long record RFC-0047 section 9 wants is not made by this; that needs a
-  channel or a recorder change, which is an ADR-0042 decision for the operator. A controller can
-  poll `streams.list`.
+  that leaves none). A phone that does not list it is not asked, and has no channel.
+  `status` is not in `streams.list`'s `offered`, `active` or `available`, and not in the stats
+  message: **the operator has no switch for it, it follows the streams.**
+- **`/<name>/phone_status` is `outpost.PhoneStatus`** (`PhoneStatus.proto`, generated from
+  `phonestatusproto.py`'s table with `statsproto`'s functions, a test holding the two equal; a bool
+  is a varint there): `header` (`stamp` the message's `t_ns`, the phone's clock, as sec and nsec,
+  `frame_id` `<name>_phone`), `thermal` (`nominal`, `fair`, `serious` or `critical`), `battery`
+  (0 to 1) and `charging`, both `optional`, `cpu_pct`, `streams` (a repeated `StreamStatus` of
+  `name`, `rate_hz`, `drops`: the wire's object as a list, as the stats' streams are), `tracking`
+  and `reason` (`optional`). **Absent values** are off the wire (a message field has presence): a
+  phone that says `null` for the battery, the charging state or the reason leaves the field off,
+  which a zero would not (an empty battery and a phone not charging are readings).
+- The channel is advertised from the reader's start when the device offers `status`, and a message
+  goes out on it, and into a recording that is running, each time the driver has taken one off the
+  wire (about 1 Hz, while any stream runs, none otherwise). It is never decimated and never
+  withheld: the pose's `limited` state is in it (`tracking`, `reason`) although `/<name>/pose`
+  withholds the pose. A snapshot holds none (it is the current frame of the named streams). A
+  recording that starts between two statuses has none until the next, up to a second.
+  `Device.offers_status` and `Device.status_messages()` are the seam: a driver whose device sends
+  its own state sets the first and returns the messages it has taken since the last call.
+- `streams.list`'s `telemetry` is as before, `{"phone_status": <the header without type and seq>}`,
+  the latest message; it is `null` before the first message and after the streams stop.
+- **Not covered:** the status's own clock against the reader's (WIRE.md: `t_ns` is not comparable,
+  RFC-0047 E3's offset method is open); a snapshot's status; a phone on a real network; the numbers
+  of a real phone (the simulator's are constants).
 
 ### The phone's channels
 
 `foxglove.RawImage` `mono8` for `/<name>/depth_confidence` and the two below are ADR-0042 decision 8
-as amended on 2026-12-20 (the operator accepted them). The recorder writes all of them with the
-other streams (a recording is decimated per stream, and `decimate_hz` 0 keeps every sample).
+as amended on 2026-12-20 (the operator accepted them; the fourth channel, `/<name>/phone_status`,
+is "The phone's status" above). The recorder writes all of them with the other streams (a
+recording is decimated per stream, and `decimate_hz` 0 keeps every sample).
 
 - **`/<name>/imu` is `outpost.Imu`** (`Imu.proto`, generated from `imuproto.py`'s table with
   `statsproto`'s functions, a test holding the two equal; a protobuf package is still not a
@@ -1112,10 +1132,10 @@ other streams (a recording is decimated per stream, and `decimate_hz` 0 keeps ev
   withheld; the reason is `streams.list`'s `refused` for `pose` (`tracking is limited
   (excessive_motion): poses are published only while it is normal`) until a normal one arrives. Open
   for the operator: a state per message needs a field in a message of ours.
-- **Not in the run format yet.** `libs/runfile`'s `sensors.STREAMS` does not name `imu`, `pose` or
-  `depth_confidence`: a reader's recording holds them, a run the runner merges does not know them
-  (the `outpost.Imu` schema is not mirrored in `runfile`, as `SensorStats` is, because nothing there
-  reads it yet).
+- **Not in the run format yet.** `libs/runfile`'s `sensors.STREAMS` does not name `imu`, `pose`,
+  `depth_confidence` or `phone_status`: a reader's recording holds them, a run the runner merges
+  does not know them (the `outpost.Imu` and `outpost.PhoneStatus` schemas are not mirrored in
+  `runfile`, as `SensorStats` is, because nothing there reads them yet).
 - **The kind table** (`kinds.json`): `imu` and `odometry` have their message, their conformance
   checks and (IP-2b) their viewer panel built, so they are `live`; the `depth_image` row names the confidence
   channel.

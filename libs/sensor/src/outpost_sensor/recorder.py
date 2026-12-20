@@ -29,7 +29,7 @@ from mcap.exceptions import McapError
 from mcap.reader import make_reader
 
 from outpost_sensor import CONTRACT
-from outpost_sensor.stream import StatsChannel, camera_calibration, model_metadata, open_channels
+from outpost_sensor.stream import PhoneStatusChannel, StatsChannel, camera_calibration, model_metadata, open_channels
 
 log = logging.getLogger("outpost_sensor")
 
@@ -92,6 +92,7 @@ class _Session:
     channels: dict
     calibration: object
     stats: object
+    phone_status: object  # the phone's status channel, or None for a device that sends none
     max_s: float
     decimate_hz: float  # 0: every frame
     note: str
@@ -199,7 +200,7 @@ class Recorder:
             ns = time.time_ns()
             writer.attach(log_time=ns, create_time=ns, name=dump.name, media_type=dump.media_type, data=dump.data)
 
-    def _open(self, path: Path, streams: list):
+    def _open(self, path: Path, streams: list, phone_status: bool = False):
         name = self.reader.name
         ctx = foxglove.Context()
         writer = foxglove.open_mcap(str(path), context=ctx, writer_options=MCAPWriteOptions(compression=COMPRESSION))
@@ -207,10 +208,11 @@ class Recorder:
             channels = open_channels(name, [self.reader.modes[s] for s in streams], ctx, list(self.reader.modes.values()), model_metadata(self.reader.current_capabilities()))
             calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=ctx)
             stats = StatsChannel(name, ctx)
+            status = PhoneStatusChannel(name, ctx) if phone_status and self.reader.device.offers_status else None
         except BaseException:
             writer.close()
             raise
-        return ctx, writer, channels, calibration, stats  # the Context must live as long as its channels do
+        return ctx, writer, channels, calibration, stats, status  # the Context must live as long as its channels do
 
     def _streams(self, params_streams) -> list:
         if not isinstance(params_streams, list) or not params_streams or not all(isinstance(n, str) for n in params_streams):
@@ -247,7 +249,7 @@ class Recorder:
             dump = self.reader.current_dump()
             header = self._header("record", streams, decimate_hz, max_s, note or "", now, dump)
             try:
-                ctx, writer, channels, calibration, stats = self._open(path, streams)
+                ctx, writer, channels, calibration, stats, status = self._open(path, streams, phone_status=True)
             except Exception as e:
                 raise Refused("write_failed", f"{path} cannot be written: {e}") from None
             try:
@@ -257,7 +259,7 @@ class Recorder:
             except Exception as e:
                 writer.close()
                 raise Refused("write_failed", f"{path} cannot be written: {e}") from None
-            s = _Session(path, ctx, writer, streams, channels, calibration, stats, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
+            s = _Session(path, ctx, writer, streams, channels, calibration, stats, status, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
                          free=free)
             s.next_check = s.t0 + CHECK_S
             self._session, self._last = s, None
@@ -327,11 +329,24 @@ class Recorder:
         except queue.Full:
             pass
 
+    def on_phone_status(self, status: dict) -> None:
+        """The pump thread's call for every status message of a device that sends one. Never decimated: it is about 1 Hz, and the recording is of the phone's state while a run went."""
+        s = self._session
+        if s is None or not s.open or s.phone_status is None:
+            return
+        try:
+            s.q.put_nowait(("phone_status", status, time.time_ns()))
+        except queue.Full:
+            pass
+
     def _write(self, s: _Session, item) -> None:
         if len(item) == 2:
             frame, log_ns = item
             s.channels[frame.stream].log(frame, log_time=log_ns)
             s.frames[frame.stream] = s.frames.get(frame.stream, 0) + 1
+        elif item[0] == "phone_status":
+            _, status, log_ns = item
+            s.phone_status.log(status, log_time=log_ns)
         else:
             _, stats, calibration, log_ns = item
             for stream, k in calibration:
@@ -431,7 +446,7 @@ class Recorder:
             dump = self.reader.current_dump()
             header = self._header("snapshot", streams, 0, None, "", now, dump)
             try:
-                ctx, writer, channels, calibration, stats = self._open(path, streams)
+                ctx, writer, channels, calibration, stats, _ = self._open(path, streams)
             except Exception as e:
                 raise Refused("write_failed", f"{path} cannot be written: {e}") from None
         try:

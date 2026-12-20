@@ -1,0 +1,30 @@
+// Generated from outpost_sensor/phonestatusproto.py (`proto_text()`); a test holds the two equal.
+syntax = "proto3";
+package outpost;
+
+message PhoneStatus {
+  Header header = 1;
+  string thermal = 2;
+  optional double battery = 3;
+  optional bool charging = 4;
+  double cpu_pct = 5;
+  repeated StreamStatus streams = 6;
+  string tracking = 7;
+  optional string reason = 8;
+}
+
+message Header {
+  Timestamp stamp = 1;
+  string frame_id = 2;
+}
+
+message Timestamp {
+  int64 sec = 1;
+  int64 nsec = 2;
+}
+
+message StreamStatus {
+  string name = 1;
+  double rate_hz = 2;
+  int64 drops = 3;
+}

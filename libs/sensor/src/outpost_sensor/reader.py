@@ -72,7 +72,7 @@ class Reader:
             validate_settings(self.settings, kinds)
             if "detections" in kinds and self.capabilities.get("compute.inference") is not True:
                 raise ValueError("the device offers a detections stream and does not declare compute.inference")
-            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host, model_metadata(self.capabilities))
+            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host, model_metadata(self.capabilities), device.offers_status)
             self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
             self._defaults = {s.name: s.value for s in self.settings}  # what the device had at open: a controller's changes revert to it
             self._changed: set[str] = set()
@@ -373,6 +373,10 @@ class Reader:
             try:
                 with self._device_lock:
                     frame = self.device.read(POLL_S) if self._active else None
+                    statuses = self.device.status_messages() if self._active else []
+                for status in statuses:  # the device's own state: it follows the streams, so none is read while none runs
+                    self.face.publish_phone_status(status)
+                    self.recorder.on_phone_status(status)
                 if frame is not None:
                     self._on_frame(frame)
                 else:

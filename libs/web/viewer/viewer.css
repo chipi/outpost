@@ -43,3 +43,4 @@
 .vw-scan { image-rendering: auto; cursor: default; background: var(--surface-field); }
 .vw-plot { image-rendering: auto; cursor: default; }
 .vw-readout[data-stale="true"] { color: var(--status-warn-on); }
+.vw-stat[data-level="warn"] { color: var(--status-warn-on); }

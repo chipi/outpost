@@ -487,8 +487,9 @@ is shown by a second reader in the page test, not by a control on the page.
 The page test (`test_workshop_pages.py`, `iphone_checks`) runs the phone simulator
 (`libs/sensor/tests/serve_phone_sim.py`) behind a real `outpost-sensor serve --device iphone` and a
 Workshop, and drives Discover (the offer, how it was found, accepting, the known unit), the unit page
-(five switches, no settings, no presets, Hold, the four panels with the pose's rule and the depth
-confidence under "not drawn"), a recording read with the `mcap` package (the five channels), the stale
+(five switches, no settings, no presets, Hold, the four panels with the pose's rule, the Phone card
+after the pose (the status is no switch) and the depth confidence under "not drawn"), a recording
+read with the `mcap` package (the five channels and `/phone/phone_status`), the stale
 check and Re-record, Promote in a temporary catalog, and a second phone whose tracking is `limited`.
 
 ## Not covered

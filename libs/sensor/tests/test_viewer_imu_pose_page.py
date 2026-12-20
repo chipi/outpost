@@ -210,6 +210,48 @@ def nopose_checks(browser, url):
     ctx.close()
 
 
+PHONE = '.vw-panel[data-topic="/phone/phone_status"]'
+
+
+def phone_text(page, k):
+    return page.inner_text(f"{PHONE} [data-k={k}]")
+
+
+def phone_checks(browser, url):
+    """The phone's status card (ADR-0042's amendment of 2026-12-20, the fourth channel): drawn from outpost.PhoneStatus, no plot, every value with its unit."""
+    ctx, page, problems = new_page(browser, url)
+    page.wait_for_function("window.viewer && window.viewer.counters.phoneStatuses >= 2", timeout=30000)
+    d = page.evaluate("window.viewer.debug.phone")
+    check("the Phone card is made from the channel's schema (outpost.PhoneStatus): no canvas, no plot", page.locator(PHONE).count() == 1 and page.locator(f"{PHONE} canvas").count() == 0, d)
+    check("the card reads out the thermal state, the battery as a percentage, charging and the app's CPU", phone_text(page, "thermal") == "thermal state: fair" and phone_text(page, "battery") == "battery: 50 %"
+          and phone_text(page, "charging") == "charging: yes" and phone_text(page, "cpu") == "app CPU: 120.5 % of one core", [phone_text(page, k) for k in ("thermal", "battery", "charging", "cpu")])
+    check("each stream the phone sends has its measured rate and its drops", phone_text(page, "stream-imu") == "imu: 50.0 Hz, 0 dropped" and phone_text(page, "stream-pose") == "pose: 9.5 Hz, 3 dropped",
+          [phone_text(page, "stream-imu"), phone_text(page, "stream-pose")])
+    check("the pose's tracking state is read out, with no reason when there is none", phone_text(page, "tracking") == "tracking: normal", phone_text(page, "tracking"))
+    check("the debug state carries the values the card shows", d["thermal"] == "fair" and d["battery"] == 0.5 and d["charging"] is True and d["cpu"] == 120.5 and d["streams"] == ["imu", "pose"], d)
+    check("the frame is the message's", d["frame"] == "phone_phone", d["frame"])
+    before = page.evaluate("document.querySelectorAll('.vw-panel[data-topic=\"/phone/phone_status\"] *').length")
+    time.sleep(1.5)
+    after = page.evaluate("document.querySelectorAll('.vw-panel[data-topic=\"/phone/phone_status\"] *').length")
+    check("draw rules: more statuses come and the card has the same DOM nodes after them", after == before and page.evaluate("window.viewer.counters.phoneStatuses") >= 3, (before, after))
+    check("no console error, page error or failed request", not problems, problems)
+    ctx.close()
+
+
+def phone_bare_checks(browser, url):
+    """A phone that gives no battery and no charging state, whose thermal state is serious and whose pose is limited: 'not given', never a zero."""
+    ctx, page, problems = new_page(browser, url)
+    page.wait_for_function("window.viewer && window.viewer.counters.phoneStatuses >= 1", timeout=30000)
+    d = page.evaluate("window.viewer.debug.phone")
+    check("an absent battery and charging state read 'not given', not 0 % or 'no'", phone_text(page, "battery") == "battery: not given" and phone_text(page, "charging") == "charging: not given"
+          and d["battery"] is None and d["charging"] is None, (phone_text(page, "battery"), phone_text(page, "charging"), d))
+    check("a thermal state of serious is marked as one that throttles", phone_text(page, "thermal") == "thermal state: serious" and page.get_attribute(f"{PHONE} [data-k=thermal]", "data-level") == "warn",
+          (phone_text(page, "thermal"), page.get_attribute(f"{PHONE} [data-k=thermal]", "data-level")))
+    check("a limited pose shows its state and reason (the pose channel withholds it, the status keeps it)", phone_text(page, "tracking") == "tracking: limited (excessive_motion)", phone_text(page, "tracking"))
+    check("no console error", not problems, problems)
+    ctx.close()
+
+
 def order_checks(browser, url):
     """The layout is the same whichever channel came first: the stub's pose is advertised first, the IMU's first sample comes next, the images and the scan a second later."""
     ctx, page, problems = new_page(browser, url)
@@ -218,7 +260,9 @@ def order_checks(browser, url):
     page.wait_for_selector('.vw-panel[data-topic="/lidar/color"] canvas', timeout=30000)
     page.wait_for_selector('.vw-panel[data-topic="/lidar/scan"] canvas', timeout=30000)
     order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map((s) => s.dataset.topic)")
-    check("the panels are depth, colour, scan, imu, pose, though the pose and the IMU came first", order == ["/lidar/depth", "/lidar/color", "/lidar/scan", "/phone/imu", "/phone/pose"], order)
+    page.wait_for_selector('.vw-panel[data-topic="/phone/phone_status"]', timeout=30000)
+    order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map((s) => s.dataset.topic)")
+    check("the panels are depth, colour, scan, imu, pose, phone, though the pose and the IMU came first", order == ["/lidar/depth", "/lidar/color", "/lidar/scan", "/phone/imu", "/phone/pose", "/phone/phone_status"], order)
     check("no console error", not problems, problems)
     ctx.close()
 
@@ -229,7 +273,7 @@ def main():
     procs = []
     try:
         views, stubs = {}, {}
-        for label, flags in (("plain", []), ("notgiven", ["noorient", "nomag", "posestops"]), ("nopose", ["nopose"]), ("others", ["others"])):
+        for label, flags in (("plain", []), ("notgiven", ["noorient", "nomag", "posestops"]), ("nopose", ["nopose"]), ("others", ["others", "phone"]), ("phone", ["phone"]), ("phonebare", ["phonebare"])):
             stub, seen = start([str(VENV_BIN / "python"), STUB, *flags], ["browser face: "])
             procs.append(stub)
             stubs[label] = stub
@@ -244,6 +288,8 @@ def main():
                 not_given_checks(browser, views["notgiven"], stubs["notgiven"])
                 nopose_checks(browser, views["nopose"])
                 order_checks(browser, views["others"])
+                phone_checks(browser, views["phone"])
+                phone_bare_checks(browser, views["phonebare"])
             finally:
                 browser.close()
     finally:

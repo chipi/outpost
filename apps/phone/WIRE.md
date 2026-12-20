@@ -131,7 +131,9 @@ Text messages, JSON objects:
 - Floating-point header values are JSON numbers; non-finite values are not allowed.
 - `depth_confidence` is its own message, not part of `depth`'s payload.
 - `status` is not in the sample types: the reader's `iphone` driver asks for it with the first
-  stream it starts (when the hello lists it) and stops it with the last, and shows it in
-  `streams.list`'s `telemetry`, not as a channel (ADR-0042 has none for it).
+  stream it starts (when the hello lists it) and stops it with the last, shows it in
+  `streams.list`'s `telemetry`, and publishes and records each message as `/<name>/phone_status`
+  (`outpost.PhoneStatus`, ADR-0042's second amendment of 2026-12-20); it is no stream the
+  operator switches.
 - `status.streams` keeps `rate_hz` and `drops` per type; RFC-0047 4.2 says "the measured rate and
   the drop count" only.

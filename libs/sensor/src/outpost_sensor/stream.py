@@ -2,7 +2,8 @@
 `/<name>/depth` as a RawImage (16UC1, mm), `/<name>/color` as a CompressedImage (JPEG, encoded here from the driver's rgb8 frame, or the driver's own JPEG passed
 through), `/<name>/depth_confidence` as a RawImage (mono8), `/<name>/imu` as protobuf (outpost.Imu, imuproto.py), `/<name>/pose` as a PoseInFrame (decision 8,
 amended 2026-12-20), `/<name>/calibration` as a
-CameraCalibration (one message for each image stream, its frame_id the image's), `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py). A detections stream is
+CameraCalibration (one message for each image stream, its frame_id the image's), `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py), and for a device that sends its own state (the phone) `/<name>/phone_status` as protobuf
+(outpost.PhoneStatus, phonestatusproto.py; ADR-0042's amendment of 2026-12-20). A detections stream is
 `/<name>/detections` as foxglove.ImageAnnotations (decision 8): a box is a LineLoop in the image's pixels and its label a text, "person 0.87 · 1.42 m".
 The model is named by its sha256 in the channel's metadata (`model.sha256`, `model.name`), in the advertisement and in a recording.
 A scan2d stream is `/<name>/scan` as foxglove.LaserScan (decision 8): one message a revolution, REP-103 angles and REP-117 special values in its ranges; the range
@@ -21,7 +22,7 @@ from foxglove import messages as fm
 import numpy as np
 from PIL import Image
 
-from outpost_sensor import imuproto, statsproto
+from outpost_sensor import imuproto, phonestatusproto, statsproto
 from outpost_sensor.device import (
     ENCODINGS, JPEG_ENCODING, KINDS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, StreamMode, check_detection_set,
 )
@@ -52,6 +53,19 @@ class ImuChannel:
 
     def log(self, sample: ImuSample, log_time: int | None = None) -> None:
         self._channel.log(imuproto.encode(sample, f"{self.name}_{self.mode.name}"), **({} if log_time is None else {"log_time": log_time}))
+
+
+class PhoneStatusChannel:
+    """`/<name>/phone_status`: `outpost.PhoneStatus` as protobuf (phonestatusproto.py), advertised like the stats'. Not a stream the operator switches: a message goes out when the
+    phone sends its `status`, which it does while any stream runs. Its frame_id is `<name>_phone`."""
+
+    def __init__(self, name: str, context):
+        self.name = name
+        schema = foxglove.Schema(name=f"{phonestatusproto.PACKAGE}.{phonestatusproto.NAME}", encoding="protobuf", data=phonestatusproto.descriptor_set())
+        self._channel = foxglove.Channel(f"/{name}/phone_status", schema=schema, message_encoding="protobuf", context=context)
+
+    def log(self, status: dict, log_time: int | None = None) -> None:
+        self._channel.log(phonestatusproto.encode(status, f"{self.name}_phone"), **({} if log_time is None else {"log_time": log_time}))
 
 
 def rotation_quaternion(m: tuple[float, ...]) -> tuple[float, float, float, float]:
@@ -265,7 +279,7 @@ def camera_calibration(name: str, stream: str, k: Intrinsics) -> fm.CameraCalibr
 
 
 class BrowserFace:
-    def __init__(self, name: str, modes: list[StreamMode], port: int, host: str = LOOPBACK, model: dict[str, str] | None = None):
+    def __init__(self, name: str, modes: list[StreamMode], port: int, host: str = LOOPBACK, model: dict[str, str] | None = None, phone_status: bool = False):
         require_loopback(host)
         require_port(port)
         for mode in modes:
@@ -277,6 +291,7 @@ class BrowserFace:
         self._images = open_channels(name, modes, self._context, model=model)
         self._calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=self._context)
         self._stats = StatsChannel(name, self._context)
+        self._phone_status = PhoneStatusChannel(name, self._context) if phone_status else None
         self._server = foxglove.start_server(name=name, host=host, port=port, context=self._context)
 
     @property
@@ -300,6 +315,10 @@ class BrowserFace:
 
     def publish_stats(self, message: dict) -> None:
         self._stats.log(message)
+
+    def publish_phone_status(self, status: dict) -> None:
+        if self._phone_status is not None:
+            self._phone_status.log(status)
 
     def close(self) -> None:
         self._server.stop()

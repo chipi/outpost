@@ -26,7 +26,7 @@ from outpost_sensor.reader import Reader
 from outpost_sensor.stream import rotation_quaternion
 from outpost_sensor.vocabulary import validate_capabilities
 
-from helpers import FoxgloveClient, Rpc, decode_imu, decode_pose_in_frame, decode_raw_image, decode_compressed_image
+from helpers import FoxgloveClient, Rpc, decode_imu, decode_phone_status, decode_pose_in_frame, decode_raw_image, decode_compressed_image
 from phone_sim import COLOR, DEPTH, PhoneSim
 
 ALL = ["color", "depth", "depth_confidence", "imu", "pose"]
@@ -199,6 +199,7 @@ class TestPublished(Base):
         ws.subscribe(*topics)
         by_topic = {c["topic"]: c for c in ws.channels.values()}
         self.assertEqual({t: (c["encoding"], c["schemaName"]) for t, c in by_topic.items() if t != "/ph/stats"}, {
+            "/ph/phone_status": ("protobuf", "outpost.PhoneStatus"),
             "/ph/color": ("protobuf", "foxglove.CompressedImage"), "/ph/depth": ("protobuf", "foxglove.RawImage"), "/ph/depth_confidence": ("protobuf", "foxglove.RawImage"),
             "/ph/imu": ("protobuf", "outpost.Imu"), "/ph/pose": ("protobuf", "foxglove.PoseInFrame"), "/ph/calibration": ("protobuf", "foxglove.CameraCalibration")})
         self.assertEqual(by_topic["/ph/imu"]["schemaEncoding"], "protobuf")
@@ -290,7 +291,57 @@ class TestPublished(Base):
         self.assertNotIn("/ph/pose", topics)
         self.assertGreater(reader.stats_message()["streams"]["pose"]["frames"], 0)  # received and counted, withheld from the channel
 
-    def test_the_phones_status_is_asked_for_with_the_first_stream_and_surfaces_in_streams_list_not_as_a_channel(self):
+    def test_the_phones_status_is_published_as_the_fourth_channel_and_follows_the_streams(self):
+        sim = self.sim()
+        reader, rpc = self.reader(sim)
+        ws = FoxgloveClient(reader.ws_port)
+        self.addCleanup(ws.close)
+        ws.subscribe("/ph/phone_status")
+        (channel,) = [c for c in ws.channels.values() if c["topic"] == "/ph/phone_status"]
+        self.assertEqual((channel["encoding"], channel["schemaEncoding"], channel["schemaName"]), ("protobuf", "protobuf", "outpost.PhoneStatus"))  # advertised before any stream runs
+        rpc.call("controller.acquire")
+        rpc.call("streams.start", names=["imu", "pose"])  # no switch of its own: the status comes with the streams
+        message = None
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline and message is None:
+            kind, *rest = ws.next(3.0)
+            if kind == "data" and rest[0] == "/ph/phone_status":
+                message = decode_phone_status(rest[2])
+        self.assertIsNotNone(message, "no phone_status within 6 s")
+        self.assertEqual((message["frame_id"], message["thermal"], message["battery"], message["charging"], message["cpu_pct"]), ("ph_phone", "nominal", 0.8, False, 35.0))
+        self.assertEqual(sorted(message["streams"]), ["imu", "pose"])
+        self.assertGreater(message["streams"]["imu"]["rate_hz"], 0)
+        self.assertEqual((message["tracking"], message["reason"]), ("normal", None))
+        self.assertGreater(message["device_ns"], 4_000_000_000)  # the phone's clock, as the other channels'
+        self.assertIsNotNone(rpc.call("streams.list")["result"]["telemetry"])  # still in streams.list as before
+        self.assertNotIn("phone_status", [m["name"] for m in rpc.call("streams.list")["result"]["offered"]])  # a channel, not a stream the operator switches
+
+    def test_a_phone_that_does_not_list_status_has_no_phone_status_channel(self):
+        sim = self.sim(status=False)
+        reader, rpc = self.reader(sim)
+        ws = FoxgloveClient(reader.ws_port)
+        self.addCleanup(ws.close)
+        ws.subscribe("/ph/imu")
+        self.assertNotIn("/ph/phone_status", {c["topic"] for c in ws.channels.values()})
+
+    def test_a_status_while_the_pose_is_limited_carries_the_state_the_pose_channel_withholds(self):
+        sim = self.sim(tracking="limited", reason="excessive_motion")
+        reader, rpc = self.reader(sim)
+        ws = FoxgloveClient(reader.ws_port)
+        self.addCleanup(ws.close)
+        ws.subscribe("/ph/phone_status")
+        rpc.call("controller.acquire")
+        rpc.call("streams.start", names=["imu", "pose"])
+        message = None
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline and message is None:
+            kind, *rest = ws.next(3.0)
+            if kind == "data" and rest[0] == "/ph/phone_status":
+                message = decode_phone_status(rest[2])
+        self.assertIsNotNone(message, "no phone_status within 6 s")
+        self.assertEqual((message["tracking"], message["reason"]), ("limited", "excessive_motion"))
+
+    def test_the_phones_status_is_asked_for_with_the_first_stream_and_surfaces_in_streams_list_as_telemetry_and_as_its_channel(self):
         sim = self.sim()
         reader, rpc = self.reader(sim)
         self.assertEqual(rpc.call("streams.list")["result"]["telemetry"], None)  # nothing started, nothing received
@@ -341,26 +392,49 @@ class TestPublished(Base):
 
 
 class TestRecording(Base):
-    def test_a_recording_of_every_stream_has_the_five_channels(self):
+    def test_a_recording_of_every_stream_has_the_five_channels_and_the_phones_status(self):
         sim = self.sim()
         with tempfile.TemporaryDirectory() as folder:
             reader, rpc = self.reader(sim, recordings=Path(folder), min_free_bytes=0)
             reader.start_streams(ALL)
             time.sleep(0.8)
             reader.recorder.start(ALL, decimate_hz=0)
-            time.sleep(1.0)
-            reader.recorder.stop()
+            time.sleep(2.5)  # the phone's status is about 1 Hz
+            last = reader.recorder.stop()["last"]
+            self.assertEqual((last["reason"], last["error"]), ("stopped", None))  # a status written must not end the recording (it ended it with write_error once)
             (path,) = Path(folder).glob("ph-*.mcap")
             with open(path, "rb") as f:
                 summary = make_reader(f).get_summary()
-            channels = {c.topic: (summary.schemas[c.schema_id].name, dict(c.metadata)) for c in summary.channels.values()}
-            counts = {c.topic: summary.statistics.channel_message_counts[cid] for cid, c in summary.channels.items()}
+                channels = {c.topic: (summary.schemas[c.schema_id].name, dict(c.metadata)) for c in summary.channels.values()}
+                counts = {c.topic: summary.statistics.channel_message_counts[cid] for cid, c in summary.channels.items()}
+                f.seek(0)
+                status = [decode_phone_status(m.data) for _, _, m in make_reader(f).iter_messages(topics=["/ph/phone_status"])]
         for topic, schema in (("/ph/color", "foxglove.CompressedImage"), ("/ph/depth", "foxglove.RawImage"), ("/ph/depth_confidence", "foxglove.RawImage"),
                               ("/ph/imu", "outpost.Imu"), ("/ph/pose", "foxglove.PoseInFrame")):
             self.assertEqual(channels[topic][0], schema, topic)
             self.assertGreater(counts[topic], 0, topic)
+        self.assertEqual(channels["/ph/phone_status"][0], "outpost.PhoneStatus")  # the telemetry is recorded for the onboard-computer evaluation
+        self.assertGreaterEqual(counts["/ph/phone_status"], 1)
+        self.assertEqual((status[0]["thermal"], status[0]["battery"], status[0]["cpu_pct"], sorted(status[0]["streams"])), ("nominal", 0.8, 35.0, sorted(ALL)))
         self.assertEqual(channels["/ph/pose"][1]["tracking.published"], "normal")
         self.assertGreater(counts["/ph/imu"], 20)  # decimate 0 records every sample: the IMU is not cut to 5 Hz
+
+
+    def test_a_status_written_as_the_first_message_after_a_flush_is_written(self):
+        # `_write` stamps the flush clock from the message's log time, whichever kind of message it is: a status is the first message after a flush about once in a while
+        # (the Workshop's page test failed with write_error on it), which a recording's own stats ticks make rare enough that a timed test does not meet it
+        sim = self.sim()
+        with tempfile.TemporaryDirectory() as folder:
+            reader, rpc = self.reader(sim, recordings=Path(folder), min_free_bytes=0)
+            reader.start_streams(["pose"])
+            reader.recorder.start(["pose"], decimate_hz=0.2)
+            session = reader.recorder._session
+            session.unflushed_ns = None
+            status = {"type": "status", "seq": 0, "t_ns": 5_000_000_000, "thermal": "nominal", "battery": None, "charging": None, "cpu_pct": 1.0, "streams": {}, "tracking": "normal",
+                      "reason": None}
+            reader.recorder._write(session, ("phone_status", status, time.time_ns()))
+            self.assertIsNotNone(session.unflushed_ns)
+            reader.recorder.stop()
 
 
 class TestRotation(unittest.TestCase):

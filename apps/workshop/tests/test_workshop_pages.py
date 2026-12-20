@@ -552,8 +552,8 @@ def lidar_checks(browser, scratch):
 def iphone_checks(browser, scratch):
     """The iPhone 15 Pro at the same level as the cameras and the C1: the phone simulator (libs/sensor/tests/phone_sim.py, as a program) behind a real `outpost-sensor serve --device iphone
     --serial HOST:PORT` and a Workshop over a copy of the repository's `iphone15pro` page. Discover offers the phone by that reader (a phone has no USB to look at) and says how it was
-    found, the unit is accepted with its address as serial and no calibration file, its page draws colour, depth, the IMU and the pose with the pose's rule, says it has no settings and no
-    presets and holds a depth frame, records all five channels, notes the OS version as the stale check's firmware; Promote compares the page with the report `outpost-sensor check
+    found, the unit is accepted with its address as serial and no calibration file, its page draws colour, depth, the IMU and the pose with the pose's rule and the Phone card (the phone's status, ranked after the pose, no switch of its own), says it has no settings and no
+    presets and holds a depth frame, records all five channels and the phone's status, notes the OS version as the stale check's firmware; Promote compares the page with the report `outpost-sensor check
     --report` wrote against a second simulator and makes it verified, in a temporary catalog. A second phone whose tracking is never normal shows the pose panel's message."""
     from mcap.reader import make_reader
 
@@ -644,6 +644,14 @@ def iphone_checks(browser, scratch):
         tracking = page.inner_text('.vw-panel[data-topic="/phone/pose"] [data-k=tracking]')
         check("iPhone unit page: the pose panel says only normal poses are published and that any other is counted and withheld, from the channel's own metadata",
               "only normal poses are published" in tracking and "counted and withheld" in tracking and "pose: tracking normal" in page.inner_text('.vw-panel[data-topic="/phone/pose"]'), tracking)
+        page.wait_for_selector('.vw-panel[data-topic="/phone/phone_status"] [data-k=stream-imu]', timeout=20000)   # the phone's status is about 1 Hz and follows the streams
+        card = page.inner_text('.vw-panel[data-topic="/phone/phone_status"]')
+        order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map(e => e.dataset.topic)")
+        check("iPhone unit page: the Phone card, drawn by the viewer from /phone/phone_status, reads out the thermal state, the battery, charging, the CPU, each stream's rate and drops, and the tracking",
+              all(w in card for w in ("thermal state: nominal", "battery: 80 %", "charging: no", "app CPU: 35.0 % of one core", "imu: ", " Hz, 0 dropped", "pose: ", "tracking: normal")), card)
+        check("iPhone unit page: the Phone card is ranked after the pose, and the status is no switch of its own (the five streams are the switches)",
+              order[-1] == "/phone/phone_status" and order.index("/phone/pose") < order.index("/phone/phone_status")
+              and page.locator("#controls [data-stream=phone_status]").count() == 0, order)
         notes = page.inner_text(".vw-notes")
         check("iPhone unit page: the depth confidence is listed as a channel not drawn, there being no panel for it (IP-2b)", "/phone/depth_confidence" in notes and "not drawn" in notes, notes)
         check("iPhone unit page: the IMU panel reads out the turn rate and the acceleration with their units", "rad/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]')
@@ -681,6 +689,8 @@ def iphone_checks(browser, scratch):
         want = {"/phone/color": "foxglove.CompressedImage", "/phone/depth": "foxglove.RawImage", "/phone/depth_confidence": "foxglove.RawImage", "/phone/imu": "outpost.Imu", "/phone/pose": "foxglove.PoseInFrame"}
         check("iPhone record: one file with the five channels (colour, depth, depth confidence, IMU, pose), a few messages each, the note from the page",
               len(files) == 1 and all(schemas.get(k) == v and counts.get(k, 0) >= 2 for k, v in want.items()) and head["note"] == "the phone page test", (counts, schemas, head))
+        check("iPhone record: and the phone's status as the sixth channel, outpost.PhoneStatus, at least once (about 1 Hz), for the onboard-computer evaluation",
+              schemas.get("/phone/phone_status") == "outpost.PhoneStatus" and counts.get("/phone/phone_status", 0) >= 1, (counts, schemas))
         check("iPhone record: the file's header names the unit by its address and the OS version", head["unit.serial"] == address and head["unit.firmware"] == "18.2", head)
         row = page.inner_text(f"#recordings tr:has([data-recording='{files[0].name}'])")
         check("iPhone record: the list names the file, its streams and the note", files[0].name in row and "pose" in row and "the phone page test" in row, row)

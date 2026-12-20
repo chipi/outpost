@@ -1,7 +1,7 @@
 """`outpost.SensorStats` as a protobuf message (ADR-0042 decision 4: the browser face is protobuf, as the record is, ADR-0007). The schema is the table below;
 `SensorStats.proto` beside this file is generated from it (`proto_text()`, held equal by a test) and the descriptor a viewer decodes with is built from it
 (`descriptor_set()`), advertised like the Foxglove schemas'. Standard library only: no protobuf package is a dependency of the reader, so the wire format
-(varint, fixed64, length-delimited) is written here, which is small because the message has four kinds of field.
+(varint, fixed64, length-delimited) is written here, which is small because the messages have five kinds of field (a bool is a varint).
 
 `encode` takes the dict `Reader.stats_message()` makes: `streams` is a dict by stream name there and a repeated message here (a map field would need
 a generated entry type), and a value that is `None` or a key that is missing is a field left off the wire (an optional one)."""
@@ -13,8 +13,8 @@ NAME = "SensorStats"
 FILE = "outpost/SensorStats.proto"
 
 # type numbers, as in descriptor.proto's FieldDescriptorProto.Type
-DOUBLE, INT64, STRING, MESSAGE = 1, 3, 9, 11
-_PROTO = {DOUBLE: "double", INT64: "int64", STRING: "string"}
+DOUBLE, BOOL, INT64, STRING, MESSAGE = 1, 8, 3, 9, 11
+_PROTO = {DOUBLE: "double", BOOL: "bool", INT64: "int64", STRING: "string"}
 
 # message -> [(field name, number, type, message type or None, repeated, optional)]
 MESSAGES = {
@@ -128,7 +128,7 @@ def encode_message(table: dict, message: str, values: dict) -> bytes:
         for item in value if repeated else [value]:
             if kind == STRING:
                 out += _string_field(number, item)
-            elif kind == INT64:
+            elif kind in (INT64, BOOL):
                 out += _field(number, 0, _varint(int(item)))
             elif kind == DOUBLE:
                 out += _field(number, 1, struct.pack("<d", float(item)))

@@ -4,7 +4,8 @@ messages the reader makes. Run with the sensor's venv; it prints `browser face: 
 
 The IMU is 50 samples a second of a constant turn rate (0.5, -0.25, 1.0 rad/s), a constant acceleration (0.1, 0.2, 9.81 m/s^2), the field (20, -5, 40 uT) and the orientation
 (0.1, 0.2, 0.3 rad as roll, pitch, yaw); the pose circles the session's origin in x and z (ARKit's y is up) at 1 m radius, 10 a second, the camera looking along its direction
-of travel. Flags: `noorient` gives no orientation (the covariance's -1); `nomag` no magnetic field; `nopose` advertises the pose channel and publishes nothing (a phone whose
+of travel. Flags: `phone` also publishes /phone/phone_status (outpost.PhoneStatus, stream.PhoneStatusChannel) twice a second: thermal fair, battery 0.5, charging, 120.5 % CPU, the imu at 50 Hz and
+the pose at 9.5 Hz with 3 drops, tracking normal; `phonebare` the same from a phone that gives no battery and no charging state, with thermal serious and tracking limited (excessive_motion);  `noorient` gives no orientation (the covariance's -1); `nomag` no magnetic field; `nopose` advertises the pose channel and publishes nothing (a phone whose
 tracking is never normal); `posestops` stops the poses on SIGUSR1 (tracking lost); `others` also publishes a colour image, a depth image and a scan after the first second, so the layout's order can be checked."""
 
 import io
@@ -21,7 +22,7 @@ from foxglove import messages as fm
 from PIL import Image
 
 from outpost_sensor.device import ImuSample, PoseSample, StreamMode
-from outpost_sensor.stream import ImuChannel, PoseChannel
+from outpost_sensor.stream import ImuChannel, PhoneStatusChannel, PoseChannel
 
 flags = set(sys.argv[1:])
 TURN, ACCEL, FIELD = (0.5, -0.25, 1.0), (0.1, 0.2, 9.81), (20.0, -5.0, 40.0)
@@ -46,6 +47,8 @@ def main() -> int:
     ctx = foxglove.Context()
     imu = ImuChannel("phone", StreamMode("imu", "imu", 0, 0, 50, "outpost.Imu"), ctx)
     pose = PoseChannel("phone", StreamMode("pose", "odometry", 0, 0, 10, "foxglove.PoseInFrame"), ctx)
+    phone = PhoneStatusChannel("phone", ctx) if flags & {"phone", "phonebare"} else None
+    bare = "phonebare" in flags
     others = "others" in flags
     scan = fc.LaserScanChannel("/lidar/scan", context=ctx) if others else None
     color = fc.CompressedImageChannel("/lidar/color", context=ctx) if others else None
@@ -69,6 +72,10 @@ def main() -> int:
             color.log(fm.CompressedImage(timestamp=stamp, frame_id="lidar_color", data=jpeg.getvalue(), format="jpeg"))
             depth.log(fm.RawImage(timestamp=stamp, frame_id="lidar_depth", width=8, height=6, encoding="16UC1", step=16, data=struct.pack("<48H", *([1000] * 48))))
             scan.log(fm.LaserScan(timestamp=stamp, frame_id="lidar_scan", start_angle=-math.pi, end_angle=math.pi, ranges=[2.0] * 36))
+        if phone is not None and n % 25 == 0:
+            phone.log({"type": "status", "seq": n // 25, "t_ns": ns, "thermal": "serious" if bare else "fair", "battery": None if bare else 0.5, "charging": None if bare else True,
+                       "cpu_pct": 120.5, "streams": {"imu": {"rate_hz": 50.0, "drops": 0}, "pose": {"rate_hz": 9.5, "drops": 3}},
+                       "tracking": "limited" if bare else "normal", "reason": "excessive_motion" if bare else None})
         n += 1
         stop.wait(0.02)
     server.stop()

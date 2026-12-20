@@ -99,6 +99,14 @@ answered afterwards from a phone that did not record them, and the lab's reader 
 what it receives. `status` costs a few hundred bytes a second. This is the only hook the design
 space adds to the MVP.
 
+**The status is recorded (accepted by the operator, 2026-12-20; ADR-0042's second amendment).** The
+reader publishes each `status` message as the channel `/<name>/phone_status`
+(`outpost.PhoneStatus`) and its recorder writes it with the streams, so the hour-long record of
+section 9 is made by the reader and not by reading `streams.list`. It is no stream the operator
+switches: it follows the streams, as the first stream starts it and the last stops it. Built
+2026-12-20 against the phone simulator (`libs/sensor/CONTRACT.md`, "The phone's status"); the app
+that sends it is P-6.
+
 - `thermal`: `ProcessInfo.thermalState`
   (<https://developer.apple.com/documentation/foundation/processinfo/thermalstate>); `battery`,
   `charging`: `UIDevice` battery monitoring; `cpu_pct`: the process's CPU time over wall time from
@@ -247,7 +255,7 @@ Each is an experiment the MVP makes possible; the app only reports, and the read
 | # | Measurement | What the MVP provides |
 | --- | --- | --- |
 | E1 | CPU headroom while streaming all four streams | `cpu_pct` in `status`; Instruments on the Mac for GPU and Neural Engine |
-| E2 | Thermal state over an hour on a robot, screen on | `thermal` in `status`, with `t_ns`, recorded by the reader |
+| E2 | Thermal state over an hour on a robot, screen on | `thermal` in `status`, with `t_ns`, recorded by the reader (the `/<name>/phone_status` channel, built 2026-12-20) |
 | E3 | Latency phone to reader, and to a robot's gate | `t_ns` against the reader's clock (needs an offset method, below) |
 | E4 | Battery drain over an hour | `battery` and `charging` in `status` |
 | E5 | Rates held under a slow reader | per-stream rate and drops in `status` |
@@ -269,7 +277,7 @@ Steps, each small and with what proves it. The hardware ones are the operator's.
 
 | Step | What | Proof |
 | --- | --- | --- |
-| P-0 | Golden headers from the Python codec; the `status` type in WIRE.md, the codec and the simulator | `make test-sensor` passes with the golden test. **Built 2026-12-20:** `status` in WIRE.md, the codec, the simulator and the `iphone` driver (`streams.list`'s `telemetry`, no channel); the golden files are `apps/phone/golden/` |
+| P-0 | Golden headers from the Python codec; the `status` type in WIRE.md, the codec and the simulator | `make test-sensor` passes with the golden test. **Built 2026-12-20:** `status` in WIRE.md, the codec, the simulator and the `iphone` driver (`streams.list`'s `telemetry`); the golden files are `apps/phone/golden/`. **Then, 2026-12-20:** the status is the recorded channel `/<name>/phone_status` (ADR-0042's second amendment), published, recorded and drawn as the viewer's Phone card, against the simulator |
 | P-1 | The Xcode project, bundle ids, the one screen with the address | runs in the simulator. **Built 2026-12-20:** `apps/iphone/PhoneSensor.xcodeproj`; built and launched in the iOS 27.2 simulator (Xcode 27.3) and screenshotted; the screen's other items are placeholders |
 | P-2 | `WireEncoder` in Swift, with the golden test | Swift unit tests pass against the same files. **Built 2026-12-20:** encoder, decoder and control messages for every WIRE.md type; `xcodebuild test` on the simulator, 12 tests of the golden files pass (payloads byte for byte, headers by decoded value, and byte for byte too except the pose's integer-valued matrix) |
 | P-3 | `WireServer`: hello, start, stop, errors, one reader | `outpost-sensor check --device iphone` against the simulator build of the app reaches `hello` and an `error` reply. **Built 2026-12-20:** the server on Network.framework with a synthetic source compiled for the simulator only; 13 server tests over a real loopback WebSocket; `outpost-sensor check --device iphone --serial 100.107.61.94:8765` (the Mac's tailnet address, the app in its simulator) passed 63 checks, 0 failed, and a refused start got `{"error": ...}`. The drop policy is the simple form (one send in flight per type, the newer sample dropped and counted); the keep-newest policies are P-4 |

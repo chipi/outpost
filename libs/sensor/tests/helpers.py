@@ -308,3 +308,28 @@ def decode_pose_in_frame(buf: bytes) -> dict:
     pos, ori = d(pose.get(1, b"")), d(pose.get(2, b""))
     return {"device_ns": ts.get(1, 0) * 10**9 + ts.get(2, 0), "frame_id": f[2].decode(),
             "position": tuple(pos.get(i, 0.0) for i in (1, 2, 3)), "orientation": tuple(ori.get(i, 0.0) for i in (1, 2, 3, 4))}
+
+
+def decode_phone_status(buf: bytes) -> dict:
+    """outpost.PhoneStatus' protobuf (src/outpost_sensor/PhoneStatus.proto), read with the wire reader above and not with the encoder's table: header 1 (stamp 1 of sec 1
+    and nsec 2, frame_id 2), thermal 2, battery 3 (double), charging 4 (varint), cpu_pct 5 (double), streams 6 (name 1, rate_hz 2 double, drops 3), tracking 7, reason 8.
+    A field of the optional three (battery, charging, reason) left off the wire is None."""
+    f = {}
+    streams = []
+    for g, v in _fields(buf):
+        if g == 6:
+            streams.append(v)
+        else:
+            f[g] = v
+    header = dict(_fields(f[1]))
+    stamp = dict(_fields(header[1]))
+    dbl = lambda b: struct.unpack("<d", b)[0]
+    out = {}
+    for s in streams:
+        e = dict(_fields(s))
+        out[e[1].decode()] = {"rate_hz": dbl(e[2]) if 2 in e else 0.0, "drops": e.get(3, 0)}
+    return {
+        "device_ns": stamp.get(1, 0) * 10**9 + stamp.get(2, 0), "frame_id": header[2].decode(), "thermal": f[2].decode(),
+        "battery": dbl(f[3]) if 3 in f else None, "charging": bool(f[4]) if 4 in f else None, "cpu_pct": dbl(f[5]),
+        "streams": out, "tracking": f[7].decode(), "reason": f[8].decode() if 8 in f else None,
+    }

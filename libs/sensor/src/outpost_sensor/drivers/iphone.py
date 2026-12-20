@@ -26,6 +26,7 @@ MAX_MESSAGE = 16 * 1024 * 1024  # the library's default is 1 MiB, which a full-s
 ADDRESS = re.compile(r"(?P<host>[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\]):(?P<port>[0-9]{1,5})")
 IMAGES = ("color", "depth", "depth_confidence")  # the wire's image types: the streams that carry a size
 MAKERS = {"ios": "Apple"}
+STATUS_QUEUE = 16  # about 1 Hz, taken after every read: a reader that stalls this long has bigger trouble than a missing status line
 
 
 class IPhoneDriver(Driver):
@@ -59,6 +60,7 @@ class IPhoneDevice(Device):
         self._has_status = False  # the hello lists `status`: a phone that does not is not asked for it
         self._status_on = False
         self._status: dict | None = None  # the latest status message's header, for `telemetry`
+        self._status_queue: deque = deque(maxlen=STATUS_QUEUE)  # every status message's header not yet taken by `status_messages`
 
     # ---- the connection
     def open(self) -> None:
@@ -83,9 +85,9 @@ class IPhoneDevice(Device):
             self.close()
             raise
         self._hello = header
-        # `status` is the phone's state, not a stream: it has no mode, no channel and no stats, and is asked for with the first stream (`telemetry` gives it)
+        # `status` is the phone's state, not a stream: it has no mode and no stats, is asked for with the first stream, and the reader publishes it on its own channel (`status_messages`)
         self._modes = {n: self._mode(n, info) for n, info in header["streams"].items() if n in phonewire.SAMPLES}
-        self._has_status = "status" in header["streams"]
+        self._has_status = self.offers_status = "status" in header["streams"]
 
     @staticmethod
     def _mode(name: str, info: dict) -> StreamMode:
@@ -100,6 +102,7 @@ class IPhoneDevice(Device):
     def close(self) -> None:
         self._ws = None
         self._active, self._pending = set(), deque()
+        self._status_queue.clear()
         try:
             self._stack.close()
         except Exception:
@@ -155,9 +158,14 @@ class IPhoneDevice(Device):
         return []
 
     def telemetry(self) -> dict | None:
-        """The phone's own state as its latest `status` message gave it (WIRE.md), or None before one arrives or while no stream runs. Not a stream: the reader shows
-        it in `streams.list`, since a status is a state, not a sample (ADR-0042 has no channel for it)."""
+        """The phone's own state as its latest `status` message gave it (WIRE.md), or None before one arrives or while no stream runs. Not a stream: `streams.list` shows
+        it, and `status_messages` hands every message to the reader for the `/<name>/phone_status` channel (ADR-0042's amendment of 2026-12-20)."""
         return None if self._status is None else {"phone_status": {k: v for k, v in self._status.items() if k not in ("type", "seq")}}
+
+    def status_messages(self) -> list[dict]:
+        out = list(self._status_queue)
+        self._status_queue.clear()
+        return out
 
     # ---- the streams
     def start(self, names: list[str], modes: dict[str, StreamMode] | None = None) -> None:
@@ -169,6 +177,7 @@ class IPhoneDevice(Device):
         ask_status = self._has_status and bool(want)  # on while any stream is
         if self._status_on and not ask_status:
             drop, self._status = [*drop, "status"], None
+            self._status_queue.clear()
         if drop:
             self._send("stop", drop)
         self._active = want
@@ -189,6 +198,7 @@ class IPhoneDevice(Device):
         active, self._active, self._pending, self._fresh = sorted(self._active), set(), deque(), set()
         if self._status_on:
             active, self._status_on, self._status = [*active, "status"], False, None
+            self._status_queue.clear()
         if active and self._ws is not None:
             try:
                 self._ws.send(json.dumps({"stop": active}))
@@ -236,6 +246,7 @@ class IPhoneDevice(Device):
         if name == "status":
             if self._status_on:
                 self._status = header
+                self._status_queue.append(header)
             return None
         if name not in self._active:
             return None

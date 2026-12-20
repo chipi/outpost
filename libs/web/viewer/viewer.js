@@ -12,6 +12,7 @@
 //     DOM node per box, no draw per pixel;
 //   - the IMU panel's plots and the pose panel's trail are canvases: each series of a plot is one path and one stroke, the trail one path and one stroke, never a DOM node or a
 //     draw call per sample;
+//   - the phone's status card is text rows and no canvas: the rows are made once and their text set by each message, never a DOM node for a message;
 //   - a 2D scan is ONE canvas: the ring scale is one stroke and the points one path and one fill per LaserScan message, never a fillRect or a DOM node per point.
 import { connect } from './foxglove.js';
 import { openRecording } from './mcap.js';
@@ -28,7 +29,7 @@ export const recorded = (url) => ({ kind: 'recorded', url });
 export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
 
 // what the page does with a message of each schema; a stream outside this is listed under "Channels not drawn" and, in a run, never asked for
-const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.Imu', 'foxglove.PoseInFrame', 'outpost.SensorStats']);
+const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.Imu', 'foxglove.PoseInFrame', 'outpost.SensorStats', 'outpost.PhoneStatus']);
 
 const CLOUD_POINTS = 20000;
 const SCAN_PX = 640;           // a scan panel's canvas is square, this many pixels a side (CSS scales it)
@@ -90,8 +91,8 @@ export function mount(root, { source, controls } = {}) {
   }
 
   const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0,
-    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0 };
-  const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null, imu: null, pose: null };
+    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0, phoneStatuses: 0 };
+  const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null, imu: null, pose: null, phone: null };
   // detections: `advertised` once the source has a foxglove.ImageAnnotations channel; `prefix` is that channel's `/<name>/`; `model` its metadata (the model's sha256
   // and name); `last` its latest message; `min` the page's
   // own confidence floor, a view parameter (the device's threshold is the reader's setting and is not touched from here)
@@ -209,8 +210,8 @@ export function mount(root, { source, controls } = {}) {
 
   // ---- panels
   // panels are made when a channel's first message arrives, and which arrives first changes from one session to the next: the rank keeps the
-  // layout the same every time (depth, colour, the cloud, the scan, the imu, the pose), panels of one rank in the order they came
-  const RANK = { depth: 0, colour: 1, points: 2, scan: 3, imu: 4, pose: 5 };
+  // layout the same every time (depth, colour, the cloud, the scan, the imu, the pose, the phone's status), panels of one rank in the order they came
+  const RANK = { depth: 0, colour: 1, points: 2, scan: 3, imu: 4, pose: 5, phone: 6 };
   function panelShell(topic, title, kind) {
     const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, el('h3', { text: title }));
     const after = [...panelsEl.children].find((s) => +s.dataset.rank > RANK[kind]);
@@ -679,6 +680,45 @@ export function mount(root, { source, controls } = {}) {
     o.summary.title = sha ? `model sha256 ${sha}` : '';
   }
 
+  // ---- the phone's status (outpost.PhoneStatus, ADR-0042's amendment of 2026-12-20): a card of readouts, no plot. The phone sends it about once a second while any stream runs; a battery,
+  // a charging state or a reason it does not give is absent from the message and reads "not given", never a zero. A thermal state of serious or critical is the phone slowing itself down,
+  // which is what the card is for, so its row says so (data-level="warn").
+  const PHONE_NOT_GIVEN = 'not given';
+  const PHONE_WARM = new Set(['serious', 'critical']);
+  function phonePanelFor(topic) {
+    const sec = panelShell(topic, 'Phone', 'phone');
+    const rows = {};
+    const rowsEl = el('div', { class: 'vw-phone-rows' });
+    for (const k of ['thermal', 'battery', 'charging', 'cpu', 'streams', 'tracking', 'frame']) { rows[k] = el('div', { class: 'vw-stat', 'data-k': k, text: ' ' }); rowsEl.append(rows[k]); }
+    sec.append(rowsEl);
+    return { kind: 'phone', topic, sec, rows, streamRows: new Map(), last: null };
+  }
+
+  function onPhoneStatus(p, m) {
+    const s = (m.streams || []).map((x) => ({ name: x.name, rate: x.rateHz ?? x.rate_hz ?? 0, drops: x.drops ?? 0 }));
+    const battery = m.battery ?? null, charging = m.charging ?? null, reason = m.reason ?? null;
+    const stamp = stampS(m.header && m.header.stamp);
+    p.last = m;
+    p.rows.thermal.textContent = `thermal state: ${m.thermal}`;
+    p.rows.thermal.dataset.level = PHONE_WARM.has(m.thermal) ? 'warn' : 'ok';
+    p.rows.battery.textContent = `battery: ${battery === null ? PHONE_NOT_GIVEN : `${Math.round(battery * 100)} %`}`;
+    p.rows.charging.textContent = `charging: ${charging === null ? PHONE_NOT_GIVEN : charging ? 'yes' : 'no'}`;
+    p.rows.cpu.textContent = `app CPU: ${num(m.cpuPct ?? m.cpu_pct ?? 0)} % of one core`;
+    // one row for each stream the phone sends, made when its first status names it and removed when a status no longer does: the rows are the streams, not the messages
+    const names = new Set(s.map((x) => x.name));
+    for (const [name, row] of p.streamRows) if (!names.has(name)) { row.remove(); p.streamRows.delete(name); }
+    for (const x of s) {
+      let row = p.streamRows.get(x.name);
+      if (!row) { row = el('div', { class: 'vw-stat', 'data-k': `stream-${x.name}` }); p.rows.tracking.before(row); p.streamRows.set(x.name, row); }
+      row.textContent = `${x.name}: ${num(x.rate)} Hz, ${x.drops} dropped`;
+    }
+    p.rows.streams.textContent = s.length ? 'streams the phone sends:' : 'streams the phone sends: none';
+    p.rows.tracking.textContent = `tracking: ${m.tracking}${reason ? ` (${reason})` : ''}`;
+    p.rows.frame.textContent = `frame ${m.header && m.header.frameId !== undefined ? m.header.frameId : (m.header && m.header.frame_id) || '-'}`;
+    debug.phone = { topic: p.topic, thermal: m.thermal, battery, charging, cpu: m.cpuPct ?? m.cpu_pct ?? 0, streams: s.map((x) => x.name), tracking: m.tracking, reason,
+      frame: (m.header && (m.header.frameId ?? m.header.frame_id)) || null, time: Number.isFinite(stamp) ? stamp : null };
+  }
+
   // the first time a channel list holds a detections channel the colour panels of that sensor get their overlay and floor control; the channel's metadata names the model
   function noteChannels(list) {
     linkEl.dataset.n = String(list.length);
@@ -943,6 +983,13 @@ export function mount(root, { source, controls } = {}) {
         if (!p) { p = posePanelFor(topic, channel.metadata || {}); panels.set(topic, p); debug.panels.push(topic); }
         counters.poses++;
         onPose(p, m);
+        break;
+      }
+      case 'outpost.PhoneStatus': {
+        let p = panels.get(topic);
+        if (!p) { p = phonePanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
+        counters.phoneStatuses++;
+        onPhoneStatus(p, m);
         break;
       }
       case 'foxglove.ImageAnnotations':

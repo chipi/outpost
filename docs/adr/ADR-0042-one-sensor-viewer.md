@@ -398,3 +398,21 @@ when it opens, so it cannot carry a state that changes. The channel's metadata n
 only a pose whose tracking is `normal` is published and recorded: a `limited` or `not_available`
 pose is counted and withheld, and the reader's `streams.list` says why. Publishing every pose with
 its state would need a schema of ours instead of `foxglove.PoseInFrame`, and was not chosen.
+
+## Amendment of 2026-12-20 (second): a fourth channel, the phone's status
+
+Accepted by the operator on 2026-12-20, so that the phone's telemetry is recorded for the
+onboard-computer evaluation ([RFC-0047](../rfc/RFC-0047-the-phone-app-design.md), section 9).
+Decision 8 gains a fourth channel for the iPhone, beside the three above; its own text is unchanged:
+
+- The fourth: `/<name>/phone_status`, the phone's own state as a protobuf `outpost.PhoneStatus` (thermal
+   state; battery, from 0 to 1, or absent; whether it is charging, or absent; the app's CPU in
+   percent of one core; the rate and the drops of each stream it sends; the pose's tracking state
+   and its reason), its header stamped with the message's `t_ns`, the phone's clock. It is not a
+   sensor, so the kind table has no new kind. It is not a stream the operator switches: it follows
+   the streams, as the phone's `status` message does (RFC-0047 section 4.3: asked for with the first
+   stream, stopped with the last), and is recorded with them. A phone that does not offer `status`
+   has no such channel.
+
+Built 2026-12-20 (RFC-0046, step IP-2a, a follow-up): the reader publishes and records it for the
+`iphone` driver, against the phone simulator, and the viewer draws it as a card (`libs/web/viewer/CONTRACT.md`).

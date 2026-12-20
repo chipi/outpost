@@ -69,8 +69,8 @@ section 3.4a). A channel's schema (the `FileDescriptorSet` in its advertisement,
 protobufjs reflection, so no Foxglove message has a decoder written by hand) and an image's
 `encoding` decide the panel. A panel is made when its channel's first message arrives, but the
 layout is the same every time: depth panels, then colour panels, then the point cloud, then scan
-panels, then IMU panels, then pose panels, panels of one kind in the order they came
-(`test_viewer_page.py` starts the colour stream before the depth to check it).
+panels, then IMU panels, then pose panels, then the phone's status card, panels of one kind in
+the order they came (`test_viewer_page.py` starts the colour stream before the depth to check it).
 
 | Channel | Panel |
 | --- | --- |
@@ -82,6 +82,7 @@ panels, then IMU panels, then pose panels, panels of one kind in the order they 
 | `foxglove.LaserScan` | **Scan**: the points around the sensor, top down, with a ring scale in metres and a view-range control (below) |
 | `outpost.Imu` (protobuf) | **IMU**: turn rate and acceleration as rolling plots, the current values, the magnetic field and the orientation when given (below) |
 | `foxglove.PoseInFrame` | **Pose**: a top-down trail of the position in the device's own world frame, the heading, the tracking metadata (below) |
+| `outpost.PhoneStatus` (protobuf) | **Phone**: a card of readouts, no plot: the thermal state, battery, charging, the app's CPU, each stream's rate and drops, the pose's tracking (below) |
 | anything else (`CompressedVideo`, `PointCloud` ...) | listed under "not drawn", with the reason; not built yet |
 
 The **header** is drawn only with `controls`: identity (maker, model, serial, firmware, the SDK's
@@ -251,6 +252,38 @@ both themes, the layout's order, and the draw rules counted. A **run** reads the
 API as any drawn stream (`outpost.Imu` and `foxglove.PoseInFrame` are in the schemas asked for),
 and the file source decodes them with the same code; the run format does not name the streams yet
 (`runfile.sensors.STREAMS`), so a run holds none today.
+
+## The phone's status card
+
+A channel whose schema is `outpost.PhoneStatus` (`/<sensor>/phone_status`, the fourth channel of
+ADR-0042's second amendment of 2026-12-20; the reader's, `libs/sensor/CONTRACT.md` "The phone's
+status") gets a **Phone** card, rank 6, after the pose, **made when its first message arrives**. It
+is a card of text rows and no plot, the message about once a second:
+
+- `thermal state: <nominal|fair|serious|critical>`; the row's `data-level` is `warn` for `serious`
+  and `critical` (the phone is slowing itself down, which the evaluation is after), coloured as
+  the pose's stale status is, and `ok` otherwise.
+- `battery: <n> %` (the fraction as a whole percentage) and `charging: <yes|no>`; a phone that did
+  not give either leaves it off the wire, and the row says **"not given"**, never 0 % or "no" (the
+  decoder is the stats' one: no defaults, so an absent field stays absent).
+- `app CPU: <n> % of one core` (the app's process, summed over cores, so 200 is two cores busy; it
+  says nothing of the GPU or the Neural Engine).
+- `streams the phone sends:` and a row for each stream, `<name>: <rate> Hz, <n> dropped`, in the
+  order the message has them; a row is made when a status first names its stream and removed when
+  a status no longer does.
+- `tracking: <state>`, and the reason in parentheses when there is one: the pose's state as the
+  phone says it, also while `/<sensor>/pose` withholds the pose; and `frame <frame_id>`.
+- **The draw rules**: no canvas; the rows are made once and each message sets their text, so the
+  card has the same DOM nodes after any number of messages (a stream's row apart). `counters.phoneStatuses`;
+  `debug.phone` is `{topic, thermal, battery, charging, cpu, streams, tracking, reason, frame, time}`
+  of the last message, `null` fields where the phone gave none.
+
+`test_viewer_imu_pose_page.py` checks it against the stub's `PhoneStatusChannel` (the `phone` and
+`phonebare` flags): the values and units, a phone that gives no battery and no charging state, a
+`serious` thermal state marked, a `limited` pose's reason, the rank after the pose, and the DOM
+nodes not growing. A **run** reads it through the seek API as any drawn stream (`outpost.PhoneStatus`
+is in the schemas asked for), but the run format does not name the stream, so a run holds none.
+The Workshop's unit page shows it through the viewer and adds nothing.
 
 ## The draw rules
 
@@ -442,7 +475,8 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
 `/<name>/stats`, for a camera that runs a model `/<name>/detections`, and for a 2D lidar
-`/<name>/scan`, and for a phone `/<name>/imu` and `/<name>/pose`. The client is Foxglove's own
+`/<name>/scan`, and for a phone `/<name>/imu`, `/<name>/pose` and `/<name>/phone_status`. The
+client is Foxglove's own
 (`@foxglove/ws-protocol` 0.8.0, vendored in
 `libs/web/vendor/npm`); `foxglove.js` opens its socket with the subprotocols `foxglove.sdk.v1` and
 `foxglove.websocket.v1` (the SDK's server accepts the first only, see `libs/sensor/CONTRACT.md`;
@@ -467,6 +501,11 @@ pose file); the `depth_confidence` channel, which has no panel (a `mono8` image 
 "not drawn", IP-2b's third channel is open); the IMU's covariances (all zeros from the phone, not
 shown); two IMU or two pose channels of one sensor; a pose's stale limit (2 s) against a phone's
 real pose rate.
+
+The Phone card on a real phone's statuses (the page test runs on a stub's constant values, twice a
+second: the look of a status that stops, which the card does not call stale, and of a thermal
+state that changes over an hour is not checked); a recording holding `phone_status` played by the
+file source (the decode is the live one's, no test replays a file).
 
 The detections overlay on a real camera's boxes (the page test runs on the fake's three boxes at
 64 x 48: the labels' look at 512 x 384 and with 20 boxes is not checked, nor overlapping labels); a

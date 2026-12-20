@@ -601,12 +601,19 @@ in MuJoCo it is simulated from the robot's state with the phone's estimate error
 through from the simulator's truth (ADR-0022); and it stays out of the navigator's decisions until
 it has been measured against an independent reference.
 
+**A fourth channel, accepted by the operator on 2026-12-20 (ADR-0042's second amendment).**
+4. `/<name>/phone_status`: the phone's own state (thermal state, battery, charging, the app's CPU,
+   each stream's rate and drops, the pose's tracking state) as a protobuf `outpost.PhoneStatus`,
+   recorded for the onboard-computer evaluation (RFC-0047 section 9). It is device telemetry, not
+   a sensor: no new kind, and no switch of its own, since it follows the streams. Built the same
+   day (IP-2a's follow-up, IP-2b's card).
+
 ### I4. Steps
 
 | Step | What | Where |
 | --- | --- | --- |
 | IP-1 | The wire format and a phone simulator in Python | `apps/phone/WIRE.md`, `libs/sensor` tests. **Built (2026-12-20):** WIRE.md, the codec `outpost_sensor/phonewire.py`, the simulator `tests/phone_sim.py` and its connection test, with `websockets` 17.4 added to `libs/sensor` (approved by the operator the same day) |
-| IP-2a | The `iphone` driver and the three channels (`/<name>/imu`, `/<name>/pose`, `/<name>/depth_confidence`), the kinds' maturity, against the simulator | `libs/sensor`. **Built (2026-12-20):** `outpost_sensor/drivers/iphone.py`, `imuproto.py`, the channels in `stream.py` and the recorder, the kit's checks for `imu` and `odometry`, `outpost-sensor check --device iphone --serial HOST:PORT` against the simulator; `kinds.json` has `imu` and `odometry` with their message built and no viewer panel. The choices the amendment did not make are in `libs/sensor/CONTRACT.md` (a pose is published only while its tracking state is `normal`; no reconnect; no discovery). Not run on a phone |
+| IP-2a | The `iphone` driver and the three channels (and, from 2026-12-20, the fourth, `/<name>/phone_status`) (`/<name>/imu`, `/<name>/pose`, `/<name>/depth_confidence`), the kinds' maturity, against the simulator | `libs/sensor`. **Built (2026-12-20):** `outpost_sensor/drivers/iphone.py`, `imuproto.py`, the channels in `stream.py` and the recorder, the kit's checks for `imu` and `odometry`, `outpost-sensor check --device iphone --serial HOST:PORT` against the simulator; `kinds.json` has `imu` and `odometry` with their message built and no viewer panel. The choices the amendment did not make are in `libs/sensor/CONTRACT.md` (a pose is published only while its tracking state is `normal`; no reconnect; no discovery). Not run on a phone |
 | IP-2b | The viewer's panels for the three channels | `libs/web/viewer`. **Built for two of the three (2026-12-20):** the IMU panel and the pose panel (`viewer.js`, `libs/web/viewer/CONTRACT.md`, `libs/sensor/tests/test_viewer_imu_pose_page.py` against a stub), and `imu` and `odometry` are live in the kind table. **Not built:** a panel for `/<name>/depth_confidence` (a `mono8` image the viewer lists as not drawn) |
 | IP-2c | The Workshop's parity for the phone: Discover through a reader at an address, the unit page with the four panels and the pose's rule, the stale check on the OS version (no calibration), five channels recorded, Promote from `check --device iphone --report` | `apps/workshop`. **Built (2026-12-20):** page-tested (`iphone_checks`) against the phone simulator behind a real reader; `apps/workshop/CONTRACT.md`, "The iPhone at the desk". No form and no scan: the reader's address is the operator's word. No fact of the page has a vocabulary term, so Promote compares nothing. Not run on a phone |
 | IP-3 | The app | `apps/iphone/` |
