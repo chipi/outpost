@@ -74,6 +74,12 @@ class Compare(unittest.TestCase):
         rows = self.rows(ranger(facts={"a": fact(False, term="emitter.present"), "b": fact("BMI270", term="imu.part"), "c": fact([30, 60], "Hz", term="rate.modes_hz")}), report(capabilities=caps))
         self.assertEqual({k: v["status"] for k, v in rows.items()}, {"a": "differ", "b": "differ", "c": "differ"})
 
+    def test_a_number_against_a_per_mode_list_agrees_only_when_every_mode_agrees(self):
+        p = page("scn", kind="scan2d", facts={"range_max_m": fact(12, "m", term="scan.range_max_m")})
+        status = lambda device: promote.compare(p, report(capabilities={"scan.range_max_m": {"value": device, "origin": "device"}}))[0]["status"]  # noqa: E731
+        self.assertEqual((status([12]), status([12.1]), status([12, 12]), status([12, 8]), status([])), ("agree", "agree", "agree", "differ", "differ"))
+        self.assertEqual(status("12"), "differ")
+
     def test_a_boolean_is_never_a_number(self):
         rows = self.rows(ranger(facts={"a": fact(1, "m", term="depth.baseline_m")}), report(capabilities={"depth.baseline_m": {"value": True}}))
         self.assertEqual(rows["a"]["status"], "differ")
@@ -104,6 +110,11 @@ class Terms(unittest.TestCase):
             self.check(page(kind="depth_image", facts={"f": fact(1, term="emitter.present")}))
         with self.assertRaisesRegex(ValueError, r"unit is 'cm', the term depth.baseline_m is in 'm'"):
             self.check(page(kind="depth_image", facts={"f": fact(5, "cm", term="depth.baseline_m")}))
+
+    def test_a_number_may_name_a_per_mode_list_term_and_no_other_type(self):
+        self.check(page(kind="scan2d", facts={"f": fact(12, "m", term="scan.range_max_m")}))
+        with self.assertRaisesRegex(ValueError, r"is not a list, the type of the term scan.modes"):
+            self.check(page(kind="scan2d", facts={"f": fact("Standard", term="scan.modes")}))
 
     def test_a_tolerance_needs_a_term_a_number_value_and_is_above_zero(self):
         for bad, why in (({"value": 1, "unit": "m", "tolerance": 0.1}, r"names its term"),

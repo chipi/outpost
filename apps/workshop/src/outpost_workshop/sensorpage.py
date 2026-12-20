@@ -126,13 +126,14 @@ def term_of(name: str, kinds) -> dict | None:
 
 def _term(f: dict, w: str, kinds) -> None:
     """`term` names what the device calls this fact, so that a value it reports can be compared with it. The value must be of the term's type, and a number
-    must be in the term's unit: the comparison never converts."""
+    must be in the term's unit: the comparison never converts. A number may name a term that is a list (a value per mode, `scan.range_max_m`): it stands for
+    every mode's value, and Promote says it agrees only when each of the device's agrees (promote._agrees)."""
     c.text(f["term"], f"{w}.term")
     t = term_of(f["term"], kinds)
     if t is None:
         raise ValueError(f"{w}.term: {f['term']!r} is not a term of the vocabulary's common block or of the kinds this page provides ({sorted(kinds)})")
     v = f["value"]
-    ok = {"bool": isinstance(v, bool), "number": _is_number(v), "text": isinstance(v, str), "list": isinstance(v, list),
+    ok = {"bool": isinstance(v, bool), "number": _is_number(v), "text": isinstance(v, str), "list": isinstance(v, list) or _is_number(v),
           "enum": isinstance(v, str) and v in t.get("values", ())}[t["type"]]
     if not ok:
         raise ValueError(f"{w}.value {v!r} is not a {t['type']}, the type of the term {t['name']}")

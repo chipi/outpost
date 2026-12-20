@@ -57,6 +57,8 @@ def _agrees(fact: dict, device) -> bool:
     want = fact["value"]
     if isinstance(want, bool) or isinstance(device, bool):
         return isinstance(want, bool) and isinstance(device, bool) and want == device
+    if sensorpage._is_number(want) and isinstance(device, list) and device and all(sensorpage._is_number(d) for d in device):
+        return all(_agrees(fact, d) for d in device)  # a number against a per-mode list: every mode must agree, so a device whose modes differ is a difference
     if sensorpage._is_number(want) and sensorpage._is_number(device):
         allowed = fact.get("tolerance", abs(want) * RELATIVE_TOLERANCE)
         return abs(want - device) <= allowed * (1 + 1e-9)  # the edge itself agrees: 1.02 is 2 % of 1.0, though the subtraction gives 0.020000000000000018

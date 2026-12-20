@@ -6,6 +6,7 @@
   "maker": "SLAMTEC",
   "status": "draft",
   "driver": "rplidar",
+  "match": {"model": "RPLIDAR model 0x4?"},
   "provides": [
     {
       "kind": "scan2d",
@@ -29,7 +30,8 @@
       "quote": "RPLIDAR C1 has a measuring distance of up to a radius of 12 meters",
       "locator": "Overview",
       "read_at": "2026-12-18",
-      "official": true
+      "official": true,
+      "term": "scan.range_max_m"
     },
     "blind_range_m": {
       "value": 0.05,
@@ -38,7 +40,8 @@
       "quote": "a low blind range of only 0.05 meters",
       "locator": "Overview",
       "read_at": "2026-12-18",
-      "official": true
+      "official": true,
+      "term": "scan.range_min_m"
     },
     "sample_rate_hz": {
       "value": 5000,

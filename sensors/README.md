@@ -18,9 +18,12 @@ A page may also name its `driver` (a driver id: `realsense`, `oak`, `rplidar`) a
 the driver reports (an exact string or a pattern), and optionally `usb` with a `vid` and a `pid`, four
 hexadecimal digits each. A `match` needs a `driver`. `d435` gives only its `pid` (`0B07`, from the
 cameras' notes): the Intel vendor id is in none of the repository's documents, so it is left out.
-`lidar` names its driver and gives no `match`: the C1's model byte and its own USB ids are in no
-document read (Slamtec's protocol PDF answered 403; its udev rule for its RPLIDAR adapter names
-`10C4:EA60`, which is not a statement about the C1), so they wait for a unit.
+`lidar` names its driver and gives `model` as `RPLIDAR model 0x4?`: the driver reports the model
+byte as the device says it, and Slamtec's SDK names a high nibble of 4 the C series (`case 4: //C
+series`, `sl_lidar_driver.cpp`); no line read gives the C1's own byte (Slamtec's protocol PDF
+answered 403). The pattern is therefore the C series, a choice that a first C1 settles (the pattern
+then becomes its byte). It gives no `usb`: the ids `10C4:EA60` are Slamtec's udev rule for its
+RPLIDAR adapter, which the driver uses to find candidate ports, and not a statement about the C1.
 
 ## A private catalog
 
@@ -66,7 +69,10 @@ Every page has a `status` ([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor
 
 A fact may carry `"term"` (a name from `libs/sensor`'s vocabulary, in the common block or a kind the
 page provides) and `"tolerance"`: they let Promote compare the fact with what the device reports (below).
-The term's type and unit must fit the fact; a fact with no term is one the device cannot confirm.
+The term's type and unit must fit the fact, except that a number may name a term that is a list
+with a value for each mode (`scan.range_max_m`): it agrees when every mode's value does. A fact with
+no term is one the device cannot confirm (the lidar's `ranging_method` says `DTOF`, the
+vocabulary's `scan.method` says `time_of_flight`: the words differ, so it names no term).
 
 `verified` belongs to a verified page and to no other. A kind's maturity (the Workshop's Sensors
 page) is the kind table's own and reads no page, so a draft never raises it.
