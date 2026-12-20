@@ -94,8 +94,7 @@ says so.
 ## 2b. On the phone: first run (the operator's; RFC-0047 P-4 to P-6)
 
 Nothing here has run. Build and install per section 5, open the app in the foreground, accept the
-camera
-and local-network prompts, then from this repository (`ADDR` and `PORT` are on the phone's screen):
+camera and local-network prompts, then from this repository (`ADDR` and `PORT` are on the phone's screen):
 
 1. **Wire and streams (P-4).** The screen must show no "Needs attention" row (a LiDAR phone).
    `outpost-sensor check --device iphone --serial ADDR:PORT --report iphone-check.txt` passes for
@@ -105,19 +104,13 @@ and local-network prompts, then from this repository (`ADDR` and `PORT` are on t
    on the screen's Streams rows and compare with the reader's. Note the depth size `hello` says
    (an assumed 256 x 192) against the frames' real size.
 2. **Units and frames (P-5, section 7 item 4).** Start `imu` and `pose` from the reader. Phone flat,
-   face up:
-   `accel_mps2` z is about **-9.81** (Core Motion's sign, kept as is; ROS expects +9.81, a reader
-   question).
-   Turn it left about the vertical: `gyro_rps` z is positive. `mag_ut` is null until Core Motion
-   calls the
-   field calibrated. Pose: column-major, translation in the last four numbers, +y up; walk 1 m
-   forward and
-   check the translation. Check that colour, depth, IMU and pose `t_ns` share one clock (a flick of
-   the
-   phone seen in the IMU and in the pose within tens of milliseconds). Cover the camera: the pose
-   goes
-   `limited`, the reader withholds it (counted), and the Workshop shows the pose only while
-   `normal`.
+   face up: `accel_mps2` z is about **+9.81** (the specific force, WIRE.md); stand it upright: y is
+   about +9.81. Turn it left about the vertical: `gyro_rps` z is positive. `mag_ut` is null until
+   Core Motion calls the field calibrated. Pose: column-major, translation in the last four numbers,
+   +y up; walk 1 m forward and check the translation. Check that colour, depth, IMU and pose `t_ns`
+   share one clock (a flick of the phone seen in the IMU and in the pose within tens of
+   milliseconds). Cover the camera: the pose goes `limited`, the reader withholds it (counted), and
+   the Workshop shows the pose only while `normal`.
 3. **Interruption.** Start `pose`, press the side button to leave the app: the reader gets one pose
    `not_available`; on return the screen says when it came back and the stream resumes.
 4. **Status and the hour (P-6).** `outpost-sensor serve --device iphone --serial ADDR:PORT` with all

@@ -60,10 +60,19 @@ no measurement:
 
 `imu`, no payload:
 
-- `accel_mps2`: 3 numbers, metres per second squared, the device frame, gravity included.
-- `gyro_rps`: 3 numbers, radians per second, the device frame.
+- `accel_mps2`: 3 numbers, metres per second squared, the device frame: the **specific force**,
+  what an accelerometer measures, so a device at rest reads +9.81 along the axis that points up (ROS's
+  `Imu.linear_acceleration`; the reader passes it through). On iOS the device frame is x to the right,
+  y toward the top of the screen, z out of the screen, portrait: a phone lying face up reads z of +9.81,
+  held upright y of +9.81. Core Motion's `gravity` and `userAcceleration` point the other way (a phone
+  face up has gravity z of -1 g), so the app sends `-(userAcceleration + gravity) * 9.80665`.
+- `gyro_rps`: 3 numbers, radians per second, the device frame's axes, right-hand rule: a turn
+  counter-clockwise seen from +z (screen facing you, turning left) is positive about z. It is Core
+  Motion's `rotationRate`, sent as is.
 - `mag_ut`: 3 numbers, microtesla, or `null`.
-- `attitude_q`: `[x, y, z, w]`, or `null`.
+- `attitude_q`: `[x, y, z, w]`, or `null`: the rotation from Core Motion's reference frame (z up,
+  yaw arbitrary: `xArbitraryCorrectedZVertical`) to the device frame, as `CMDeviceMotion.attitude`
+  gives it, sent as is. Not verified on a device.
 
 `pose`, no payload:
 

@@ -225,7 +225,7 @@ class TestPublished(Base):
         imu = decode_imu(got["/ph/imu"][0])
         self.assertEqual(imu["frame_id"], "ph_imu")
         self.assertGreater(imu["device_ns"], 4_000_000_000)
-        self.assertAlmostEqual(imu["linear_acceleration"][2], -9.81)
+        self.assertAlmostEqual(imu["linear_acceleration"][2], 9.81)
         self.assertEqual(imu["angular_velocity"], (0.0, 0.0, 0.5))
         self.assertEqual(imu["magnetic_field_ut"], (20.0, 5.0, -40.0))
         self.assertEqual(imu["angular_velocity_covariance"], [0.0] * 9)

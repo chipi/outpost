@@ -58,7 +58,7 @@ final class SyntheticSource: SampleSource, @unchecked Sendable {
         let t = PhoneClock.nowNs()
         let phase = Double(tick) / Self.tickHz
         if active.contains(.imu) {
-            emit(.imu(ImuSample(seq: 0, tNs: t, accelMps2: [0.1 * sin(phase), 0.1 * cos(phase), -9.81], gyroRps: [0, 0, 0.5],
+            emit(.imu(ImuSample(seq: 0, tNs: t, accelMps2: [0.1 * sin(phase), 0.1 * cos(phase), 9.81], gyroRps: [0, 0, 0.5],
                                 magUt: [20, 5, -40], attitudeQ: [0, 0, sin(phase / 2), cos(phase / 2)])))
         }
         if tick % 2 == 0, active.contains(.pose) {

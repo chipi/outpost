@@ -62,11 +62,12 @@ enum Conversions {
 
     static let standardGravity = 9.80665
 
-    /// Core Motion's `userAcceleration` and `gravity` are in units of g, in the device frame; WIRE.md's
-    /// `accel_mps2` is metres per second squared with gravity included, so their sum times g. Core
-    /// Motion's sign is kept: a phone lying face up reads z of about -9.81.
+    /// Core Motion's `userAcceleration` and `gravity` are in units of g, in the device frame, and point
+    /// the opposite way from what an accelerometer measures (face up, gravity is z = -1). WIRE.md's
+    /// `accel_mps2` is the specific force, +9.81 along the axis pointing up at rest, so the sum is negated
+    /// and scaled to m/s^2.
     static func accelMps2(user: [Double], gravity: [Double]) -> [Double] {
-        zip(user, gravity).map { ($0 + $1) * standardGravity }
+        zip(user, gravity).map { -($0 + $1) * standardGravity }
     }
 }
 

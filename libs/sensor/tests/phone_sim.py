@@ -151,7 +151,7 @@ class PhoneSim:
         t_ns = self._now()
         if "imu" in started:
             a = tick * TICK * 2 * math.pi / 4
-            send({"type": "imu", "t_ns": t_ns, "accel_mps2": [0.1 * math.sin(a), 0.1 * math.cos(a), -9.81],
+            send({"type": "imu", "t_ns": t_ns, "accel_mps2": [0.1 * math.sin(a), 0.1 * math.cos(a), 9.81],
                   "gyro_rps": [0.0, 0.0, 0.5], "mag_ut": [20.0, 5.0, -40.0], "attitude_q": [0.0, 0.0, math.sin(a / 2), math.cos(a / 2)]})
         if tick % EVERY["color"] == 0 and "color" in started:
             send({"type": "color", "t_ns": t_ns, "width": COLOR[0], "height": COLOR[1], **intrinsics(COLOR)}, jpeg(tick))

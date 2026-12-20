@@ -52,9 +52,13 @@ final class ConversionTests: XCTestCase {
         XCTAssertTrue(Conversions.colorSize(for: (0, 0)) == (640, 480))
     }
 
-    func testAccelerationIsGravityIncludedInMetresPerSecondSquared() {
+    func testAccelerationIsTheSpecificForceInMetresPerSecondSquared() {
         let a = Conversions.accelMps2(user: [0.1, 0, 0], gravity: [0, 0, -1])
-        XCTAssertEqual(a, [0.980665, 0, -9.80665], accuracy: 1e-9)
+        XCTAssertEqual(a, [-0.980665, 0, 9.80665], accuracy: 1e-9)
+        let faceUp = Conversions.accelMps2(user: [0, 0, 0], gravity: [0, 0, -1])
+        XCTAssertEqual(faceUp[2], 9.81, accuracy: 0.01, "a phone at rest face up reads +9.81 on z, the specific force")
+        let upright = Conversions.accelMps2(user: [0, 0, 0], gravity: [0, -1, 0])
+        XCTAssertEqual(upright[1], 9.81, accuracy: 0.01)
     }
 
     func testTransformIsColumnMajor() {
