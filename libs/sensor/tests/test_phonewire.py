@@ -21,6 +21,9 @@ HEADERS = {
              "mag_ut": None, "attitude_q": [0, 0, 0, 1]}, b""),
     "pose": ({"type": "pose", "seq": 0, "t_ns": 5, "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
               "tracking": "limited", "reason": "excessive_motion"}, b""),
+    "status": ({"type": "status", "seq": 0, "t_ns": 6, "thermal": "fair", "battery": 0.8, "charging": False, "cpu_pct": 142.5,
+                "streams": {"color": {"rate_hz": 14.8, "drops": 2}, "imu": {"rate_hz": 100.0, "drops": 0}},
+                "tracking": "limited", "reason": "excessive_motion"}, b""),
 }
 
 
@@ -78,6 +81,23 @@ class Malformed(unittest.TestCase):
             ("pose", {"transform": [1] * 15}, "transform"),
             ("pose", {"tracking": "lost"}, "tracking"),
             ("pose", {"reason": 4}, "reason"),
+            ("status", {"thermal": "hot"}, "thermal"),
+            ("status", {"thermal": None}, "thermal"),
+            ("status", {"battery": 1.5}, "battery"),
+            ("status", {"battery": -0.1}, "battery"),
+            ("status", {"battery": "full"}, "battery"),
+            ("status", {"charging": 1}, "charging"),
+            ("status", {"cpu_pct": -1}, "cpu_pct"),
+            ("status", {"cpu_pct": None}, "cpu_pct"),
+            ("status", {"cpu_pct": float("nan")}, "cpu_pct"),
+            ("status", {"streams": []}, "streams"),
+            ("status", {"streams": {"gps": {"rate_hz": 1, "drops": 0}}}, "streams"),
+            ("status", {"streams": {"hello": {"rate_hz": 1, "drops": 0}}}, "streams"),
+            ("status", {"streams": {"imu": {"rate_hz": -1, "drops": 0}}}, "streams.imu.rate_hz"),
+            ("status", {"streams": {"imu": {"rate_hz": 1, "drops": -1}}}, "drops"),
+            ("status", {"streams": {"imu": {"rate_hz": 1}}}, "drops"),
+            ("status", {"tracking": "lost"}, "tracking"),
+            ("status", {"reason": 4}, "reason"),
         ]
         for name, change, field in cases:
             with self.subTest(name=name, change=change):
@@ -96,6 +116,18 @@ class Malformed(unittest.TestCase):
         self.assertIn("payload", refused(HEADERS["color"][0], b"notajpeg"))
         self.assertIn("payload", refused(HEADERS["imu"][0], b"x"))
         self.assertIn("payload", refused(HEADERS["hello"][0], b"x"))
+        self.assertIn("payload", refused(HEADERS["status"][0], b"x"))
+
+    def test_status_optional_nulls_and_empty_streams(self):
+        header = {**HEADERS["status"][0], "battery": None, "charging": None, "streams": {}, "tracking": "normal"}
+        del header["reason"]
+        self.assertEqual(phonewire.unpack(phonewire.pack(header))[0], header)
+        header["reason"] = None
+        self.assertEqual(phonewire.unpack(phonewire.pack(header))[0], header)
+
+    def test_status_is_startable_and_hello_is_not(self):
+        self.assertIn("status", phonewire.STARTABLE)
+        self.assertEqual(phonewire.control('{"start": ["status"]}'), ("start", ["status"]))
 
     def test_header_not_an_object(self):
         self.assertIn("header", refused([1]))

@@ -7,11 +7,13 @@ import math
 import struct
 
 WIRE = 1
-TYPES = ("hello", "color", "depth", "depth_confidence", "imu", "pose")
+TYPES = ("hello", "color", "depth", "depth_confidence", "imu", "pose", "status")
 STARTABLE = TYPES[1:]
+SAMPLES = TYPES[1:-1]  # the types that are a sensor's stream: `status` is the phone's state, not one
 TRACKING = ("normal", "limited", "not_available")
+THERMAL = ("nominal", "fair", "serious", "critical")  # ProcessInfo.ThermalState's four names
 PLATFORMS = ("ios", "android")
-_NO_PAYLOAD = ("hello", "imu", "pose")
+_NO_PAYLOAD = ("hello", "imu", "pose", "status")
 
 
 def _int(h: dict, key: str, minimum: int = 0) -> int:
@@ -41,6 +43,11 @@ def _nums(h: dict, key: str, n: int, nullable: bool = False) -> None:
 def _str(h: dict, key: str) -> None:
     if not isinstance(h.get(key), str):
         raise ValueError(f"{key}: expected a string, got {h.get(key)!r}")
+
+
+def _non_negative(v, key: str) -> None:
+    if _num(v, key) < 0:
+        raise ValueError(f"{key}: expected a number >= 0, got {v!r}")
 
 
 def _size_and_intrinsics(h: dict) -> tuple[int, int]:
@@ -102,6 +109,29 @@ def validate(header: dict, payload: bytes = b"") -> None:
         _nums(header, "attitude_q", 4, nullable=True)
     elif t == "pose":
         _nums(header, "transform", 16)
+        if header.get("tracking") not in TRACKING:
+            raise ValueError(f"tracking: expected one of {list(TRACKING)}, got {header.get('tracking')!r}")
+        if header.get("reason") is not None and not isinstance(header["reason"], str):
+            raise ValueError(f"reason: expected a string or null, got {header['reason']!r}")
+    elif t == "status":
+        if header.get("thermal") not in THERMAL:
+            raise ValueError(f"thermal: expected one of {list(THERMAL)}, got {header.get('thermal')!r}")
+        battery = header.get("battery")
+        if battery is not None and not 0 <= _num(battery, "battery") <= 1:
+            raise ValueError(f"battery: expected a number from 0 to 1 or null, got {battery!r}")
+        if header.get("charging") is not None and not isinstance(header["charging"], bool):
+            raise ValueError(f"charging: expected true, false or null, got {header['charging']!r}")
+        _non_negative(header.get("cpu_pct"), "cpu_pct")
+        streams = header.get("streams")
+        if not isinstance(streams, dict):
+            raise ValueError(f"streams: expected an object, got {streams!r}")
+        for name, info in streams.items():
+            if name not in SAMPLES:
+                raise ValueError(f"streams: unknown stream {name!r}")
+            if not isinstance(info, dict):
+                raise ValueError(f"streams.{name}: expected an object, got {info!r}")
+            _non_negative(info.get("rate_hz"), f"streams.{name}.rate_hz")
+            _int(info, "drops")
         if header.get("tracking") not in TRACKING:
             raise ValueError(f"tracking: expected one of {list(TRACKING)}, got {header.get('tracking')!r}")
         if header.get("reason") is not None and not isinstance(header["reason"], str):
