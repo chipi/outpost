@@ -2,8 +2,11 @@
 
 **Status:** Accepted, 2026-12-18, by the operator, with the eight decisions of section 11 as
 recommended. Drafted 2026-12-11; the advisor's review is applied (section 10). Step 0 (the
-reference passes) is built, see its section at the end of section 9; steps 1 to 7 are not. Section 9
-is the build plan; it changes no number a run uses (section 8).
+reference passes) is built, see its section at the end of section 9. **As of 2026-12-20 (checked
+on main `94c5af55`):** steps 1 to 5, 6a and 7 are built on main; step 6b is not (it waits on
+robotics-evals and microduck-nav), and the guard's allow-list has 10 `tracked` entries, all step
+6b's, so the RFC is not closed ([the plan](../wip/RFC-0044-PLAN.md)). Section 9 is the build
+plan; it changes no number a run uses (section 8).
 **Date:** 2026-12-11, revised 2026-12-18
 **Builds on:** [RFC-0020](RFC-0020-robot-profiles-and-plugins.md) (profiles and `variants`),
 [RFC-0034](RFC-0034-onboarding-a-robot.md) (a measured term: value, stat, n, procedure),

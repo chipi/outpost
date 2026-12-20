@@ -1,181 +1,160 @@
-# Handover: the MVP 1 wrap-up, for the next session
+# Handover: the pick-up point, 2026-12-20
 
-Started 2026-11-24. The operator moved the cut point: the session was cleared **on
-2026-11-24 evening, in the middle of step 4.5**, and a new agent continues the next day from
-here. A fresh session reads this first ("Last state" at the end is the pick-up point), then
-the documents it names. Keep this file the living status; finalize it at the end of step 5.
+**Written 2026-12-20 against `origin/main` at `94c5af55`**, from the documents and `git log`, not
+from memory. A fresh session reads this first, then [AGENTS.md](https://github.com/chipi/outpost/blob/main/AGENTS.md),
+then [the architecture](../architecture.md) and [BEFORE-MVP2](BEFORE-MVP2.md), the plan of record.
+It replaces the handover of 2026-11-24 to 2026-11-26 (the look-and-feel build's units and lessons,
+the X3 build hold, "step 5 waiting"); that text is in git (`git show 165a6fe5:docs/wip/HANDOVER.md`).
+Older pick-up points that still hold for their subject:
+[the learning arc, 2026-11-26](HANDOVER-TRAINING-2026-11-26.md),
+[the night A/B, 2026-12-07](HANDOVER-2026-12-07.md) (the night ran and is read, below) and
+[2026-12-11](HANDOVER-2026-12-11.md).
 
-**Stale since 2026-11-24 as a living status (noted 2026-12-08).** Its last real change was
-2026-11-26 (the state brought to 54defc1); the pick-up point below is 2026-11-24, and "step 5" was
-never finalised here. No single file replaced it. Where the current state is, by subject:
-the learning arc, [LEARNING-ARC-PLAN.md](LEARNING-ARC-PLAN.md) (the plan of record; paused since
-2026-12-01); the night A/B on challenges 29 to 31 and the odometry,
-[HANDOVER-2026-12-07.md](HANDOVER-2026-12-07.md) and
-[RFC-0035](../rfc/RFC-0035-odometry-play.md); the navigator split and the LEGO robots,
-[RFC-0038](../rfc/RFC-0038-navigator-for-any-robot.md) (its "Built" notes),
-[LEGO-V1.md](LEGO-V1.md) and [RFC-0039](../rfc/RFC-0039-lego-sensor-kits.md); open defects,
-[KNOWN-ISSUES.md](KNOWN-ISSUES.md); what waits for the operator,
-[PARKED-FOR-OPERATOR.md](PARKED-FOR-OPERATOR.md); the real duck,
-[REAL-DUCK-BACKLOG.md](REAL-DUCK-BACKLOG.md).
+**What I did not check:** the machines. The state of the operator's services, the X3, the Mac mini
+and the nightly below is what OPEN-ITEMS, PARKED-FOR-OPERATOR and the guides say, with their dates;
+I ran nothing but the docs gates.
 
-**The learning arc (R1-R7, M1, M2, R5), 2026-11-26:** its own pick-up point is
-[HANDOVER-TRAINING-2026-11-26.md](HANDOVER-TRAINING-2026-11-26.md); read it first when continuing
-the training or the evaluations.
+## What is on main
 
-## Where the work happens
+The repository is `chipi/outpost` (renamed on GitHub 2026-12-20; the old URL redirects) and the
+site `chipi.github.io/outpost`.
 
-- Worktree: `/work/robotics-lab/mission-control`, branch `mission-control`. Commits go to main
-  with `git push origin HEAD:main` after `git fetch origin && git rebase origin/main`.
-- `/work/robotics-lab/main` is the main worktree; the session's lean-ctx tools are rooted there
-  and refuse other paths, so read and edit the mission-control worktree with the native tools.
-- The staging stack (`robotics-lab` project) runs on the X3: Observatory 127.0.0.1:8070,
-  Mission Control 127.0.0.1:8060, deployed 4e13c2e from `~/deploy/robotics-lab`, fake robot
-  only. Telemetry arrives in the homelab (dashboard `robotics-lab-live`).
+- **The core path (ADR-0040, phases C1 to C6, W2 to W10).** `outpost-host serve` brings a robot up
+  in an environment, places it and takes it down; the referee (`outpost-runner referee`) gives the
+  navigator its goal; Mission Control lists a robot's environments and asks for `up`; every run
+  lands in the Observatory. `make test-core-path ROBOT=<robot> ENV=<env>` passes all five stages
+  for `nxt-shooterbot` and `ev3-base` on `mujoco` and `duck` on `pollen`; their registrations carry
+  a `verified` block of 2026-12-19 (CAT-5).
+- **`real` on the core path, on stand-ins (ADR-0040 amendment 6, 2026-12-19).** The host service's
+  `real` driver takes the duck's Unix-socket gate and starts a referee for a `real` entry. Nothing
+  has run on a real robot.
+- **The naming (ADR-0041, B2).** Packages, commands, variables and folders are outpost.
+  [RENAME-OUTPOST](RENAME-OUTPOST.md) steps 1 and 2 (repository, site, links) are done.
+- **RFC-0044 (one value until a measurement separates them).** Steps 0 to 5, 6a and 7 are built;
+  phase E's decisions of 2026-12-19 took the guard's `tracked` entries from 19 to 10, all step
+  6b's (`scripts/profile_sources.allow.json`, `tracked_max` 10). RFC-0044 is not closed.
+- **Phase D's minimum (RFC-0045).** The dataset, the tag, `outpost-runner evaluation run` and
+  `compare`, and two reference passes.
+- **The layout (ADR-0043).** Steps 1 to 7 are on main: `runfile.layout`, `scripts/folders.py`, the
+  Makefile, the compose files, `deploy.py` and the nightly's units read their folders from the
+  installation. The migration is not done (below).
+- **The viewer and the Workshop.** Viewer steps 1 to 4, 5a and 6 (step 3 temporary), the sensor
+  reader (`libs/sensor`), the Workshop app, RFC-0046 (accepted 2026-12-17).
+- **The learning arc.** The night A/B ran (288 runs, 2026-12-20 00:15 to 05:59): `--nav-fix
+  detour` 141 of 144 against 137 of 144, Fisher p 0.1675, **not kept**; the targets are fixed
+  by the operator (90 % and 85 %, 0 contacts: criterion 1 at least 46 of 51, criterion 2 at least
+  62 of 72) and are not reviewed again before the final round
+  ([LEARNING-ARC-PLAN](LEARNING-ARC-PLAN.md)).
+- **LEGO v1's decisions of 2026-12-19.** RFC-0039 accepted after a trim; the Spike3r parked; the
+  arm deferred; `overhead_clear_m` equals `height_m`; the LEGO course is challenges 1 to 20 and 24
+  to 31 ([LEGO-V1](LEGO-V1.md)).
+- **Drafts for the operator.** [DUCK-BRINGUP](DUCK-BRINGUP.md) (N1 and N2, the core path's two
+  real-duck gaps, are built) and [LEARNED-REAL-SAFETY-REVIEW](LEARNED-REAL-SAFETY-REVIEW.md).
+- **This docs row (MVP 1's last "ready" item).** `docs/architecture.md` rewritten and dated; this
+  file; the decision inventory's tail; ADR-0027's kinds; RFC numbers.
+- **The lag guard (`94c5af55`, 2026-12-20).** A challenge run whose navigator decided on a state
+  older than the profile's `anomalies.state_stale_s` has `no_verdict: lag`; every tick row says
+  `state_age_s`. A goal given to the referee has no lag verdict, and no run of real load has met
+  the guard.
 
-## The order (the operator, 2026-11-24)
+## What runs
 
-| Step | What | Status |
+- **The operator's host service**, `outpost-host serve` on `127.0.0.1:8050`, as a systemd user
+  unit (`outpost-host.service`, installed 2026-12-15, OPEN-ITEMS W10), with the operator's
+  installation. It runs from `/work/robotics-lab/main`, which is not necessarily at the head
+  of main; the running names it uses are in [RENAME-OUTPOST](RENAME-OUTPOST.md) section 2. Tests
+  and stacks must never reach it: a test stack's service takes a free port (84cb4feb).
+- **The deployed stack on the X3.** The Observatory (`127.0.0.1:8070`) and Mission Control
+  (`127.0.0.1:8060`), compose project `robotics-lab`, deployed with `scripts/deploy.py`. OPEN-ITEMS
+  says the X3 runs `45230892` (2026-12-17). It is on the shared engine until the cut-over to the
+  `staging` engine ([STAGING-CUTOVER](STAGING-CUTOVER.md), the operator's runbook). Tokens are off
+  and `tailscale serve` is not set up (PARKED-FOR-OPERATOR, 2026-11-24; not rechecked).
+- **The nightly.** `outpost-nightly.timer` (02:30 and up to 10 minutes after), installed
+  2026-12-15: `make test-core-path ... VERIFY=1` for `nxt-shooterbot` and `ev3-base` on MuJoCo and
+  `duck` on Pollen's simulator, with its output under `$NIGHTLY_DIR/<date>/verified`; it never
+  writes into the checkout ([the guide](../guides/nightly-duck.md)). The LEGO pair also run in
+  GitHub CI (job `sim-lego`).
+- **The simulator lock.** One simulator job at a time per machine: `outpost-host lock --
+  COMMAND`. The simulated duck fails under the machine's load while the simulator keeps real time
+  (below), so a duck run waits for a quiet machine.
+
+## The plan
+
+[BEFORE-MVP2](BEFORE-MVP2.md) (2026-12-19) holds it and the operator's order: **A to F, then the
+learning arc, then LEGO v1**, with MVP 1's leftovers where their dependencies allow; no MVP 2
+before all of it. Read its rows against this file: since it was written, the night A/B ran, the
+targets were fixed, the rename's steps 1 and 2 were done and phase E's decisions closed (its
+section 6, items 1 to 4).
+
+1. **A to F.** Phase E: step 6b (10 entries: `--profile-version`, a candidate command, the six
+   flags removed, one pass before and after), which needs robotics-evals and microduck-nav to
+   name stored versions; the Mac mini's store to version 4
+   (`scripts/convert_profiles_v4.py`, the operator's go given 2026-12-18; the agent runs it, the
+   dry run first); Gate E. Phase D's rest (`evaluation mcp`, `--json`, the Observatory's tag
+   filter, `make test-evaluation` on the duck and the EV3). The viewer's remaining steps (5b, 7,
+   step 4's duck before and after). Then F: F4 (the layout, built; the migration is the
+   operator's), F1 to F3 (nxt-web's gate on `robotgate`, one scene model, one run writer), each
+   compared before and after. The real duck on the core path is built on stand-ins; the real run
+   is the operator's.
+2. **The learning arc.** ch30-s305 drift and the door memory; A's fixes (A2, C', door memory,
+   margins) and the final round of about 280 runs an arm; criteria 5 to 7 read; then B (step 2d in
+   microduck-nav) and C (the adoption gate). R7 needs the real duck.
+3. **LEGO v1.** The Track3r's MuJoCo environment and the LEGO-V1.md rewrite first (both free); the
+   rest after F1 and F2.
+
+In parallel without breaking the order: the Workshop and the cameras (new code only); the learning
+arc's desk work; the operator's real-robot days from 2026-12-21. Not in parallel: simulator runs
+of different sections, and step 6b with a retrained model.
+
+## What waits on the operator
+
+| Item | What | Where it is written |
 | --- | --- | --- |
-| 3 | MCP for every surface ([MCP-COVERAGE](MCP-COVERAGE.md)) | done: 41ec285, CI green |
-| 4 | Look-and-feel research ([LOOK-AND-FEEL-RESEARCH](LOOK-AND-FEEL-RESEARCH.md)) | done: a0425fc, CI green |
-| 4.5 | The look-and-feel build ([LOOK-AND-FEEL-PLAN](LOOK-AND-FEEL-PLAN.md), ADR-0021) | done: every unit on main, review round 4 answered 2026-11-26 (all A), look-and-feel closed for MVP 1 |
-| 4.9 | Ready for MVP 2? Repo structure, how the apps combine, which app fronts the other | ready: the Observatory fronts both; `libs/missions` carved out (1cd9e8c) |
-| 5 | Close-out: docs, README, screenshots after 4.5, rename and branding, RFC-0024 advisor review | waiting |
-| 6 | NXT at the brick (D1, D9, D10); staging redeployed with the NXT robot file first | waiting |
-| 7 | Staging cut-over ([STAGING-CUTOVER](STAGING-CUTOVER.md)) after the X3 maintenance window | waiting |
+| The layout migration | Run [the guide](../guides/migrate-the-layout.md) on this machine, then the Mac mini (after its store is at version 4 and main is deployed there). Until then this machine's `data/index` does not exist and a command that needs a folder names it | ADR-0043 steps 8 and 9 |
+| The rename's later steps | The free names, then the gate's name in two releases (Mission Control takes both names first), the telemetry names and dashboard (how the history reads is the operator's choice), the compose project at the cut-over, the machines' folders, then the lock file | RENAME-OUTPOST steps 3 to 6 |
+| The cut-over to the `staging` engine | The X3's maintenance window, then the runbook | STAGING-CUTOVER |
+| Measurements at the robots, from 2026-12-21 | The NXT's D1 (the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop), D9, D10; the LEGO robots' calibration; the Track3r's speed; the colour part, ultrasonic range and IR range; the brick's deadman and the EV3 gyro sign. Real profile variants and `verified` are the operator's to write | BEFORE-MVP2 sections 1, 4; LEGO-V1 |
+| The real duck, in one to two weeks | Its bring-up checklist (D1 to D10) and the learned controllers' safety review (L1 to L12); the first goal, the calibration (F5) and R7 follow. The Pollen message and the odometry patch wait until the duck has run | DUCK-BRINGUP; LEARNED-REAL-SAFETY-REVIEW; BEFORE-MVP2 section 3 |
+| The load-limit decision | The evaluation's load limit of 8 stays until the operator drops it; the lag guard (on main since 2026-12-20) is the measure that would replace it, and no run of real load has met it | OPEN-ITEMS, "the simulated duck fails under the machine's load" |
+| Release step 6b | Say when robotics-evals and microduck-nav may name stored versions | RFC-0044-PLAN |
+| The duck simulator down for about an hour | Viewer step 4's before and after | BEFORE-MVP2 section 6, item 7 |
+| Standing items of November | Tokens on, `tailscale serve`, the first `observatory archive --apply`, backups | PARKED-FOR-OPERATOR |
 
-The full step descriptions are in [PHASE5-NEXT-PLAN](PHASE5-NEXT-PLAN.md), "The MVP 1 wrap-up,
-in order".
+## Known gaps
 
-## Step 4.5, where it stands
+- **Nothing has run on a real robot.** The real NXT and EV3 are `real` entries on `nxt-shooterbot`
+  and `ev3-track3r`; the duck's is built on stand-ins; the Track3r's profile declares no speed, so
+  Mission Control refuses its adapter. No profile holds a measured real value.
+- **The simulated duck fails under load** at a real-time factor of 1.0 (`duck-ch1` 4 of 10 at load
+  15.1 against 10 of 10 at 3.9). Cause not found; the lag guard gives such a run no verdict, and
+  the load limit stays.
+- **The duck cannot be placed** away from its dock (`cannot_place`; Pollen's simulator).
+- **The duck's body server takes no truth token** (Pollen's code): for the duck the connection
+  count is the whole truth rule.
+- **`sim_deployed.py`** (the deployed container drives the duck) is written, its mounts are
+  tested, and it has not run: Docker is the operator's.
+- **Two simulators up at once** is built (a slot per robot) and no run has had two up.
+- **The Mac mini's profile store is at version 3**; main reads 4 only, so main is not deployed there.
+- **The repository's remaining old names** (RENAME-OUTPOST section 2): `robotics-lab-sim.lock`,
+  `robotics-lab-gate`, the telemetry names, the compose project.
+- **Documents that still say otherwise** (BEFORE-MVP2 lists them, "Stale claims"): the MACRO-PLAN
+  header and tracker (19 open bypasses, now 10), VIEWER-PLATFORM-PLAN's header, LEARNING-ARC-PLAN's
+  "Where we are", LEGO-V1's names and NXT-MVP1's, RFC-0037 steps 3 and 4, OPEN-ITEMS' date line,
+  PARKED-FOR-OPERATOR ("one to two months"), and `lab-*` names in the REAL-DUCK documents
+  (DUCK-BRINGUP has the table). The strict docs build does not find them.
+- **The lab map** (`docs/assets/lab-map.svg`) still shows the Burger and Gazebo as plans and
+  predates the host service.
 
-| Unit | Status |
-| --- | --- |
-| U-STOP, U0 (ADR-0021), U-SHOTS | done: 9ef2d59, de549d2 |
-| U1 tokens, U2 fonts, U3 UI kit | done: 8869f21, c05f66f, 4121cd7 |
-| U4 stage, U5 body, U6 time, U7 layout store, U8 confirm | done: ef8bdad, 3705020 |
-| U9 the palette library (`libs/web/palette`, not wired yet) | done: fc46a9f |
-| U10 Observatory restyle, U19 Mission Control restyle | done: b71ab93, 2e51865 |
-| Review round 1 and its tuning, U11 Observatory on the stage | done: ea2dcf7 |
-| U12 Observatory camera | done: 6f7e7f7 |
-| U13 Observatory bodies (ghost, trail, x-ray, inspector on `i`) | done: 85de15f |
-| U20 Mission Control two-press confirm | done: d6fa1ca |
-| U21 Mission Control body view on the stage | done: 61aca43 |
-| Review round 2 (3D) and its fixes | done: 5b68eb6; the answers' settings: see "Last state" |
-| U22 Mission Control panels and layouts | done: c565d96 |
-| U23 readiness card, U14 time, U25 Mission Control palette verbs, U15 signals | done: 187f08a, e49660a, 18e3614, 354fe11 |
-| U16 Observatory panels and layouts, U17 evidence links | done: 2805f06, 5ae343f |
-| U18 Observatory palette verbs, U24 Mission Control evidence link (`libs/web/evidence.js`) | done: 5275bfa, fc7d78f |
-| Review round 3 | answered 2026-11-25 ([round 3](https://claude.ai/artifact/EqGutKa2fH14TcgbUuQzHM)); the decisions are in LOOK-AND-FEEL-PLAN; the fixes and the timeline redesign are in progress |
-| U26 the sweep | built: no literal colour outside `tokens.css`, the old token names gone and banned, the Layout menu and the palette's opening moved into `libs/web`, the round-4 screenshots in `look-and-feel/round4/after/`; review round 4 answered 2026-11-26 (all A; LOOK-AND-FEEL-PLAN) |
-
-The live plan to MVP 2 is the
-[Road to MVP 2](https://claude.ai/artifact/PJoaPL9G1CRVsQJo7vBqGh) tracker: one row per item
-in its database (collection `items`), updated with ArtifactData as each item changes status. It is
-a copy made 2026-11-29: the first (`PaDG8VzAWASixHKoRgdGW9`) is shared from another organization,
-and its rows cannot be read or written from Claude Code.
-
-Next: step 5 (the close-out), then 6 and 7. Round 3's answers, the timeline redesign, the audit's
-tests and CI fixes and U26 (the sweep) are all built; **review round 4** (final) is answered:
-look-and-feel and step 4.9 are closed.
-
-How a unit runs (it worked this session): an `implementer` subagent on sonnet per unit with
-the brief in [look-and-feel/UNIT-BRIEF](look-and-feel/UNIT-BRIEF.md) and the plan row; units
-on disjoint files run in parallel. The agent does not commit; the main session reads its
-report, runs the full page suite of the app it touched through long-job, looks at the shots
-itself (`scripts/look_shots.py --only <view>`), commits, pushes, and watches CI to `VERDICT`.
-
-Review rounds: `look_shots.py --out docs/wip/look-and-feel/roundN --slim`, then a before/after
-page as an Artifact ([round 1](https://claude.ai/artifact/V7JjkVFPdAmLxd6TCNdtpw),
-[round 2](https://claude.ai/artifact/KmLQUpUhykST6cYDHXbqDX); their sources are
-`look-and-feel/review1.html` and `review2.html`), numbered pairs, four or five questions, and
-"already on my list". The operator answers by number; record the answers in the plan's
-decisions list.
-
-## Decisions to keep
-
-- MVP 1: the official marker plus keep-by-kind; backups A + B1 after the cut-over; telemetry on
-  (`staging`); tokens and `tailscale serve` at the cut-over; X3 = staging, dev = worktrees, prod
-  later. Step 4.5: everything picked; verdicts neutral for a correct end; live is yellow with its
-  own glyph (back to the operator if the token test finds it too close to warn); the contact
-  shadow ships. One design system for both apps; density is the only deliberate difference.
-  Review rounds 1 and 2: the answers are in the plan's decisions list.
-- MVP 2: RFC-0025 section 9 (Q16 depth camera and mapd on the NXT's Pi; Q21 Recce models feed
-  Gazebo, the import designed in MVP 2) and section 5.1 "The gap list" (seven decisions);
-  [DEPLOYMENT-NOTES](DEPLOYMENT-NOTES.md) "Decided for MVP 2" (five decisions).
-- Still the operator's: the three MCP rules marked as open in MCP-COVERAGE (R6 tokens, R7
-  profiles, R8 no opt-out of the rehearsal).
-
-## Constraints that bind every session
-
-- The operator's rules (`~/.config/AGENTS.md`) and the repo's `AGENTS.md`. Push to main is
-  granted for this arc's checkpoints; rebase first, secrets scan
-  (`~/.claude/skills/secrets-scan/scripts/scan.sh --push`), then watch CI with
-  `~/.claude/skills/ci-watch/scripts/ci_watch.py <sha> --repo chipi/outpost` under Monitor
-  until `VERDICT`; fix red.
-- No new dependencies without approval (approved: OpenTelemetry, `mcp` in the Observatory).
-  Never open GitHub issues. Never pkill; stop only your own PIDs.
-- Subagents: sonnet or haiku; fable for the advisor; no Opus, no forks.
-- Tests: `export TMPDIR=$HOME/.cache/robotics-lab-tests
-  ROBOTICS_LAB_SIM_LOCK=/tmp/claude-1000/-work-robotics-lab-main/sim.lock`. Long gate runs go
-  through `~/.claude/skills/long-job/scripts/long-job.sh start <name> --cwd <worktree> -- ...`
-  and a Monitor on its log: a plain background shell loop died midway once.
-- Docs gates without pipes: `make -s docs-lint >/dev/null 2>&1; echo DOCSLINT=$?` and
-  `.venv/bin/mkdocs build --strict > $HOME/.cache/robotics-lab-tests/mk.out 2>&1; echo MK=$?`
-  then `grep -c '^WARNING'` on it. Lines at most 100 characters, fences with a language, links
-  out of `docs/` as full GitHub URLs. A pipe once hid a failing lint and a red push followed.
-- `python3 - <<EOF` heredocs are blocked: write scripts to a file.
-- **The X3 build hold:** no image build that writes new layers on the X3 until the homelab's
-  maintenance window; deploys must be fully cached. So no 4.5 change and not the STOP fix can
-  reach staging yet. The cut-over runbook forbids a real robot on a stack older than 9ef2d59.
-- The staging engine only through `sudo -n /usr/local/libexec/robotics-staging-deploy
-  up|rollback|smoke|status|stop`, up and rollback with the operator's go.
-- Never touch Rerun (pid 735512), the robotics-lichtblick container, the NXT or EV3 hardware,
-  or test folders in `~/.cache/robotics-lab-tests`; never run `uv sync --no-dev` in
-  `robots/duck`. Do not edit `~/.config/robotics-lab/installation.json` without reason.
-- The Grafana token is read only through the homelab's env file over ssh, never printed.
-- The real duck arrives in one to two months: its items are in
-  [REAL-DUCK-BACKLOG](REAL-DUCK-BACKLOG.md). Do not raise it; the operator will say.
+Everything open is in [OPEN-ITEMS](OPEN-ITEMS.md) and, for the operator, [PARKED-FOR-OPERATOR](PARKED-FOR-OPERATOR.md).
 
 ## Other sessions
 
-- Recce (the photogrammetry project, renamed 2026-11-24: github.com/chipi/recce, docs
-  chipi.github.io/recce, prefix RC-): the gap-list decisions are folded into its
-  `docs/wip/gap-list-interface.md`. Nothing is owed to it.
-- The homelab agent: planned the backups and built the staging engine; the maintenance window
-  is in its NEXT_STEPS.
+- **Recce** (the photogrammetry project, `github.com/chipi/recce`): nothing is owed to it.
+- **The homelab agent** built the staging engine; the maintenance window is in its NEXT_STEPS.
+- **The Computer vision session** works on the Workshop and the cameras: new code only, no edit to
+  `libs/runfile`, the runner, the host service, the Observatory or Mission Control.
+- **robotics-evals and microduck-nav** (the learning arc's repositories) are not visible from here.
 
-## Last state
-
-2026-11-26. Main is at 54defc1 (docs-only; its docs run is green, its ci run was still going
-when this was written). Step 4.5 is finished: every unit is on main, U26 (the sweep) included,
-and review rounds 3 and 4 are answered (all A in round 4: look-and-feel is closed for MVP 1).
-Step 4.9 is ready: the Observatory fronts both apps and `libs/missions` is carved out
-(1cd9e8c, RFC-0030). Also landed since 2026-11-25: the technical review's fixes (fb884b2,
-349f083), the local-controller seam (1edb397), runs that record their build (ebe0b8a) and the
-operator's decisions of 2026-11-26 (d2babc8). What is left of MVP 1 is steps 5 to 7.
-
-- **Round 3's questions** (answered 2026-11-25, in LOOK-AND-FEEL-PLAN): Q1 the two verdicts on
-  the robot page (the fit card against Readiness), Q2 the battery line, Q3 STOP selected when
-  the palette opens, Q4 signal limits only on a run without a pose, Q5 the Follow live
-  checkbox beside the Live/Replay badge, Q6 anything else.
-- **Gaps the units found, not built:** the robot view has no run key and no `allow_real_runs`;
-  a goal run's result has no time of its own (U24 uses `progress.elapsed_s`);
-  `createTimeModel` cannot leave live without a seek (U14 parks 1e-5 s before the edge); play,
-  speed and loop still live in the shell, not the time model.
-
-Lessons from this session (each cost a red CI or a debug round):
-
-- **A repaint that rebuilds a button drops its arm.** A list or drawer holding a two-press
-  (`dangerous()`) button must skip a repaint whose data is unchanged (settings.js `calPaint`,
-  `stVersions`; app.js `renderAreas`). Found as a CI timeout on "the tape", d6fa1ca.
-- **Back-date, tick and read in one synchronous `page.evaluate`** when the page receives
-  live events: a state event between the steps re-renders the element (ea2dcf7's red CI).
-- **An off-screen three.js sprite is not drawn, so `onBeforeRender` never sizes it.** A test
-  measuring on-screen size must put the object in view (`adapter.iso()`, test-only).
-- **A page test for `libs/web` runs with an app's page tests** (Playwright, Chromium), never in
-  `test-web` (standard library only), or it skips silently.
-- **A deliberate change to an old token's value** goes in `AMENDED` in `test_tokens.py` with
-  the round that decided it, not by editing the pre-v2 snapshot.
-- Two suites running at once on this machine slow each other enough to expose races. That
-  is useful: treat each such failure as real until its cause is found.
+The rules that bind every session are in the operator's `AGENTS.md` and this repository's; nothing
+here adds to them. Pushes follow the `ship` skill; the docs gates are `make docs-validate` and
+`make lint`.

@@ -4,7 +4,8 @@ Every decision the RFCs made, one row each: 352 rows from 37 RFCs, extracted on 
 (RFC-0033's and RFC-0028's added on 2026-12-02, RFC-0034 to RFC-0039's on 2026-12-08, RFC-0040's
 and RFC-0038's D14 to D21 on 2026-12-08 after the advisor's review). Built, by row: Yes 149,
 Partial 82, No 101, Unknown 10, n/a 10. (The header of 2026-12-02 said 255 rows from 29 RFCs; the
-file had 265 rows from 30 sections, counted on 2026-12-08.)
+file had 265 rows from 30 sections, counted on 2026-12-08.) The decisions of 2026-12-11 to
+2026-12-20 are [listed at the end](#after-the-extraction-2026-12-11-to-2026-12-20), not as rows.
 An RFC is a long read and carries several decisions; this is the list of them, with where each
 is recorded as an architecture decision, whether it is built, and whether a later RFC changed it.
 
@@ -680,3 +681,29 @@ status: Accepted
 | 17 | `goal.start`'s `map` carries `anchor`; `PriorMap(path, anchor)` (the advisor's answer 5, RFC-0038 D18) | - | - | No | - |
 | 18 | The free box is refused where the host's scene has hazards the robot cannot sense; step 10 is proved on the scene mode or a prior map (RFC-0038 D19) | - | - | No | - |
 | 19 | S0 is RFC-0038's 6e and goes before 6m and 7a (RFC-0038 D16) | - | - | No | - |
+
+## After the extraction: 2026-12-11 to 2026-12-20
+
+The 352 rows above stop at RFC-0040 and were read on 2026-12-08; their "Built" column was not
+redone: RFC-0040's rows read "No" while RFC-0038, whose step 6e is its S0, has been Built since
+2026-12-10, so some rows read lower than the code (not rechecked). RFC-0041 to RFC-0046 have no
+rows. The decisions below were taken after the extraction and are written in ADRs, RFCs and
+plans; each line names where, and "Built" is from the document named, read against `origin/main`
+at `94c5af55` on 2026-12-20. They are not rows and are not counted above.
+
+| Date | Decision | Where | Built |
+| --- | --- | --- | --- |
+| 2026-12-11 | The core path is the one way a robot runs; a host service per machine brings robots up, Mission Control asks it (ADR-0040, decisions 1 to 11) | [ADR-0040](ADR-0040-the-core-path.md) | Yes (C1 to C6) |
+| 2026-12-11 | One name, outpost; one command per component, `component verb`; no robot names in commands | [ADR-0041](ADR-0041-one-ecosystem-one-naming.md) | Yes (B2) |
+| 2026-12-11 | Datasets, arms and passes: the same test runs before and after a change | [RFC-0045](../rfc/RFC-0045-datasets-arms-and-passes.md) | Yes: two reference passes, `evaluation run` and `compare`; parts open (BEFORE-MVP2 section 2) |
+| 2026-12-16 | One sensor viewer: four layers, one reader with two faces | [ADR-0042](ADR-0042-one-sensor-viewer.md) | Partly: steps 1 to 4, 5a and 6 |
+| 2026-12-17 | Bring your own sensor: kinds in the core, drivers as plug-ins, models as data | [RFC-0046](../rfc/RFC-0046-bring-your-own-sensor.md) | Partly: the cameracontract and the environment states (CAT-5) |
+| 2026-12-18 | One value until a measurement separates the simulator's and the real robot's; the eight decisions of its section 11 | [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md) | Steps 0 to 5, 6a, 7; 6b open, 10 `tracked` entries |
+| 2026-12-19 | Phase E's seven decisions (`af-*`): the fake's two speeds are not values; a site's match widths are the reporting robot's; the format's two defaults are removed; the guard's `tracked` 19 to 10 | [RFC-0044-PLAN](../wip/RFC-0044-PLAN.md), commit `5085b562` | Yes |
+| 2026-12-19 | The lab's files under one root, `data`; eight decisions | [ADR-0043](ADR-0043-where-the-lab-keeps-its-files.md) | Steps 1 to 7 on main; the migration is the operator's |
+| 2026-12-19 | The referee runs on `real`; the operator starts the robot's own programs for now | [ADR-0040](ADR-0040-the-core-path.md) amendment 6 | On stand-ins only |
+| 2026-12-19 | The repository and the site are renamed outpost | [ADR-0041](ADR-0041-one-ecosystem-one-naming.md) amendment 1, [RENAME-OUTPOST](../wip/RENAME-OUTPOST.md) | Steps 1 and 2 (2026-12-20); 3 to 6 open |
+| 2026-12-19 | RFC-0039 accepted after a trim; the Spike3r parked; the arm deferred; `overhead_clear_m` equals `height_m`; the LEGO course is challenges 1 to 20 and 24 to 31; sound waits for the sensor, colour, ultrasonic and IR range are measured at the robots | [RFC-0039](../rfc/RFC-0039-lego-sensor-kits.md), [LEGO-V1](../wip/LEGO-V1.md) | The profile values yes; the sensor kits no |
+| 2026-12-19 | Milestone A: targets from the night A/B's `off` side, a sealed set (challenges 29 to 31, seeds 401 to 408), criterion 1 on the 17 v2 scenes above the floor; the odometry draft waits for the real duck | [BEFORE-MVP2](../wip/BEFORE-MVP2.md) section 6, [LEARNING-ARC-PLAN](../wip/LEARNING-ARC-PLAN.md) | The set and the scenes yes |
+| 2026-12-19 | Cut-over to the `staging` engine, as the runbook says | [BEFORE-MVP2](../wip/BEFORE-MVP2.md), [STAGING-CUTOVER](../wip/STAGING-CUTOVER.md) | Names in `deploy.py` and the guides; the cut-over is the operator's |
+| 2026-12-20 | The night A/B read: `--nav-fix detour` is not kept (141 of 144 against 137 of 144, Fisher p 0.1675); the targets are fixed at 90 % and 85 %, 46 of 51 and 62 of 72 | [LEARNING-ARC-PLAN](../wip/LEARNING-ARC-PLAN.md) | Yes (read) |

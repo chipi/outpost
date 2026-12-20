@@ -27,7 +27,7 @@ another repository or the real duck, not on the agent.
 7 the staging cut-over". **Proposed:** the close-out list below is struck, D1, D9 and D10 pass at
 the NXT with the operator, and the cut-over's smoke passes on the engine the operator names.
 
-**Built (5).**
+**Built (6; the last added 2026-12-20).**
 
 | Item | Evidence |
 | --- | --- |
@@ -36,22 +36,22 @@ the NXT with the operator, and the cut-over's smoke passes on the engine the ope
 | The stack deployed on the X3 from main | OPEN-ITEMS 4a; `scripts/deploy.py`; X3 at `45230892` |
 | README front page, provisional guides with screenshots | `e6efed51`, `961f2386`, `efb703f0` |
 | The name decided (outpost) and applied to code, commands, folders | ADR-0041; B2 `921c4c43` |
+| `docs/architecture.md` rewritten and dated; the decision inventory, ADR-0027's kinds, RFC numbers; a true HANDOVER.md | `docs/architecture.md` (2026-12-20), `docs/wip/HANDOVER.md` |
 
-**Left (5; blocked 4, ready 1).** The name and the cut-over are decided; each still waits on the
+**Left (4; blocked 4).** The name and the cut-over are decided; each still waits on the
 operator's own step.
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
-| `docs/architecture.md` rewritten and dated; docs hygiene (links, decision inventory, ADR-0027's kinds, RFC numbers); a true HANDOVER.md | docs | M | none |
-| The repo's and the site's name (code says outpost, the repo says robotics-lab): **decided 2026-12-19: rename the repo and the site to outpost**; the rename is planned in another step | operator (GitHub rename), then the agent | S | the operator's rename |
+| The rename's later steps ([RENAME-OUTPOST](RENAME-OUTPOST.md) 3 to 6; steps 1 and 2, the repository and the site, done 2026-12-20): the running names, the telemetry and dashboard, the compose project, the machines' folders | the agent, then the operator | S | the operator's order and go |
 | D1: the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop | operator | M | at the brick |
 | D9, D10: a real and a simulated run; Bluetooth and the link-drop stop | operator | M | D1 |
 | The cut-over on the X3 ([STAGING-CUTOVER](STAGING-CUTOVER.md)): **decided 2026-12-19: to the `staging` engine as the runbook says** (`deploy.py`'s docstring and PROD-ON-X3.md now say staging) | operator | M | the X3's maintenance window |
 
 **Stale claims.**
 
-- HANDOVER.md: pick-up point 2026-11-24; "X3 = staging"; "the real duck in one to two months" (now
-  one to two weeks); `ROBOTICS_LAB_SIM_LOCK`; the worktree `mission-control`.
+- ~~HANDOVER.md: pick-up point 2026-11-24; "X3 = staging"; "the real duck in one to two months" (now
+  one to two weeks); `ROBOTICS_LAB_SIM_LOCK`; the worktree `mission-control`.~~ Rewritten 2026-12-20.
 - STAGING-CUTOVER.md names a `staging` engine; `scripts/deploy.py` took `--context prod` and
   PROD-ON-X3.md planned a prod engine. **Settled 2026-12-19: staging**; `deploy.py`'s docstring,
   PROD-ON-X3.md, DEPLOY.md, PARKED-FOR-OPERATOR.md and the layout guide's commands now say so. (The

@@ -11,7 +11,10 @@ Distinct from `docs/adr/` (architecture decisions that have been *accepted*). An
 
 ## Format
 
-`RFC-NNNN-short-slug.md`, numbered sequentially, never renumbered.
+`RFC-NNNN-short-slug.md`, numbered sequentially, never renumbered. **RFC-0026, RFC-0027 and
+RFC-0029 do not exist:** RFC-0025 reserved them (the robot interface, profile v2 and the Nav2
+navigator contract) and they were never written; the numbers are not reused, and a reference to
+one is a reference to RFC-0025's plan.
 
 Required sections:
 

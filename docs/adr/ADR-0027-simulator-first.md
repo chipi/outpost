@@ -42,7 +42,14 @@ clocks, reset differently, and can run slower than real time.
   the brick ([RFC-0037](../rfc/RFC-0037-lego-in-mujoco.md), Accepted 2026-12-08). The host kind
   contract of decision 1 is built ([RFC-0028](../rfc/RFC-0028-host-kind-contract.md), Accepted
   2026-12-02, steps 1 to 6 merged), with a boundary check that nothing outside `simhost` reads a
-  kind's fields.
+  kind's fields. *Update 2026-12-20:* the kinds in
+  `libs/simhost/src/outpost_host/kinds.py` are now `pollen-duck-sim`, `mujoco` and `real`.
+  [ADR-0039](ADR-0039-lego-simulated-in-mujoco-only.md) dropped `nxt-kinematic-sim` and the
+  engine comparison, and [ADR-0040](ADR-0040-the-core-path.md) decision 10 made the two LEGO
+  kinds one (`mujoco`, the gate program a parameter). A robot's environment names the simulator
+  (`pollen`, `mujoco`) or `real`; `real` is a kind with no simulator and no truth (ADR-0040
+  amendment 6). The package is `outpost_host` since
+  [ADR-0041](ADR-0041-one-ecosystem-one-naming.md). `gazebo-turtlebot3` is planned, not built.
 - A reset is an ordered sequence the connector must prove; the clock epoch becomes first-class in
   the run (RFC-0025 §3.6, step 5a).
 - A learned controller stays simulator-only until a safety review lifts it

@@ -99,12 +99,12 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    `runfile.registry.profile_file(name)` and `registry.variant(name, default)`). A constant in code,
    a command-line flag, a robot file, a host file or a calibration file that sets one is a bug.
    The simulator and the real robot share one value until a real measurement separates them
-   ([RFC-0044](docs/rfc/RFC-0044-simulator-and-real-values.md), Draft).
+   ([RFC-0044](docs/rfc/RFC-0044-simulator-and-real-values.md), Accepted 2026-12-18).
 2. **The navigator sees only what a real robot gives it** (ADR-0022). No simulator truth, no host
    file, no installation file, no scene file reaches it. Kept by three checks: the import table
-   (`scripts/check_boundaries.py`: `navcore` may not import `simhost`), `FORBIDDEN_MODULES` (the
-   installation, the registry, the scene file), and `outpost-runner referee`'s count of connections
-   to the
+   (`scripts/check_boundaries.py`: `navcore` may not import `outpost_host`), `FORBIDDEN_MODULES`
+   (the installation, the registry, the scene file), and `outpost-runner referee`'s count of
+   connections to the
    truth (`truth_connections`, `libs/runner/src/outpost_runner/navapi.py`). A simulator-only
    method on a robot's gate port is a hole in the third: the EV3's `sim.truth` was one, moved to
    its own port (ADR-0040 decision 8).

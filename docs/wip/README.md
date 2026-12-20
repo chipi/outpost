@@ -17,8 +17,9 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 - [The macro plan](MACRO-PLAN.md) — start here for the current work: every phase from the design
   settlement to RFC-0044's reference runs, their gates and a tracker; 2026-12-11.
 - [Renaming to outpost](RENAME-OUTPOST.md) — the plan for the repository, the site, the running
-  names and the machines' folders; nothing done, 2026-12-20.
-- [Handover](HANDOVER.md) — start here: the living status of the MVP 1 wrap-up.
+  names and the machines' folders; steps 1 and 2 done 2026-12-20, 3 to 6 open.
+- [Handover](HANDOVER.md) — start here: the pick-up point of 2026-12-20, what is on main, what runs,
+  the plan, what waits on the operator, the known gaps.
 - [The acceptance pass after RFC-0038 step 10](ACCEPTANCE-PASS.md) — the NXT and the duck driven
   through both apps, 2026-12-09; the gaps N1 to N13 and D1 to D7, each marked when fixed.
 - [The Workshop: plan](WORKSHOP-PLAN.md) — the third app for sensors (benches in each simulator and

@@ -65,7 +65,7 @@
 
   <rect class="plan" x="604" y="30" width="416" height="100" rx="8"/>
   <text class="t" x="618" y="56">Plans: the docs site</text>
-  <text class="s" x="618" y="76">RFC-0001…0032 · ADR-0001…0029 · PRD · UXS</text>
+  <text class="s" x="618" y="76">RFC-0001…0046 · ADR-0001…0043 · PRD · UXS</text>
   <text class="s" x="618" y="92">the decision inventory · the learning-arc plan and findings</text>
   <text class="m" x="618" y="118">chipi.github.io/outpost · live</text>
 
@@ -124,10 +124,10 @@
   <text class="m" x="244" y="580">robots/duck</text>
 
   <rect class="robot" x="490" y="504" width="210" height="84" rx="8"/>
-  <text class="t" x="504" y="528">LEGO NXT</text>
-  <text class="s" x="504" y="546">nxt-web over HTTP; the brick</text>
-  <text class="s" x="504" y="562">by USB or Bluetooth</text>
-  <text class="m" x="504" y="580">apps/nxt-web · built</text>
+  <text class="t" x="504" y="528">LEGO NXT, EV3</text>
+  <text class="s" x="504" y="546">one gate program each,</text>
+  <text class="s" x="504" y="562">a brick by USB or Bluetooth</text>
+  <text class="m" x="504" y="580">robots/nxt-shooterbot · built</text>
 
   <rect class="robot dash" x="730" y="504" width="290" height="84" rx="8"/>
   <text class="t" x="744" y="528">TurtleBot3 Burger</text>
@@ -150,18 +150,18 @@
   <text class="m" x="38" y="732">the duck's is designed</text>
 
   <rect class="reuse" x="230" y="632" width="240" height="112" rx="8"/>
-  <text class="t" x="244" y="656">MuJoCo</text>
-  <text class="s" x="244" y="676">Pollen's duck-sim and body server,</text>
+  <text class="t" x="244" y="656">Pollen (the duck)</text>
+  <text class="s" x="244" y="676">Pollen's simulator and body server,</text>
   <text class="s" x="244" y="692">physics every 5 ms; truth: pose,</text>
   <text class="s" x="244" y="708">joints, touches (our patch)</text>
   <text class="m" x="244" y="734">pollen-duck-sim · built</text>
 
   <rect class="reuse" x="490" y="632" width="210" height="112" rx="8"/>
-  <text class="t" x="504" y="656">Kinematic sim (ours)</text>
-  <text class="s" x="504" y="676">no physics, the wall clock;</text>
-  <text class="s" x="504" y="692">truth: its own pose;</text>
-  <text class="s" x="504" y="708">contact is the circle</text>
-  <text class="m" x="504" y="734">nxt-kinematic-sim · built</text>
+  <text class="t" x="504" y="656">MuJoCo (the LEGO robots)</text>
+  <text class="s" x="504" y="676">our world on the robot model,</text>
+  <text class="s" x="504" y="692">truth: pose and height;</text>
+  <text class="s" x="504" y="708">on a port of its own</text>
+  <text class="m" x="504" y="734">host kind mujoco · built</text>
 
   <rect class="reuse dash" x="730" y="632" width="290" height="112" rx="8"/>
   <text class="t" x="744" y="656">Gazebo Harmonic 8</text>

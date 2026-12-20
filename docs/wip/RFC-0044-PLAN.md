@@ -3,9 +3,11 @@
 **Status:** Accepted, 2026-12-18, by the operator. Drafted 2026-12-11; updated 2026-12-18 with
 [the advisor's review](RFC-0044-REVIEW-2026-12-11.md) applied and every path checked against main
 `e130ca31`. Step 0 (the reference passes) is built; step 1 is built (2026-12-18, read-only); step 2
-is built on its branch (below, "Step 2: as built"), the stores' conversion waiting for the operator;
-step 6a is built on its branch (below, "Step 6a: as built"), 6b waiting for robotics-evals and microduck-nav;
-step 7 is built on its branch (below, "Step 7: as built"), with 19 `tracked` entries still open.
+is built, the stores' conversion waiting for the operator (below, "Step 2: as built"); step 6a is
+built (below, "Step 6a: as built"), 6b waiting for robotics-evals and microduck-nav; step 7 is
+built (below, "Step 7: as built"). **As of 2026-12-20 all of steps 1 to 5, 6a and 7 are on main
+(`94c5af55`), and the allow-list has 10 `tracked` entries** (phase E's decisions of 2026-12-19
+closed 9 of the 19), all step 6b's.
 **RFC:** [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md), sections 4 (the contracts), 8
 (what the build must show) and 9 (the steps). This note holds the detail the steps need: what
 changes, which tests are written first, how each step is compared before and after, and how it is
