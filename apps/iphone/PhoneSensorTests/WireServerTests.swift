@@ -193,8 +193,10 @@ final class WireServerTests: XCTestCase, @unchecked Sendable {
         try await waitFor("the start") { source.started == [.color] }
         for t in 0..<200 { source.emit(color(t)) }
         var seqs: [Int] = []
-        while case .color(let c)? = try? await reader.nextWire(timeout: 0.5) { seqs.append(c.seq) }
+        var last = -1
+        while case .color(let c)? = try? await reader.nextWire(timeout: 0.5) { seqs.append(c.seq); last = c.tNs }
         XCTAssertFalse(seqs.isEmpty)
+        XCTAssertEqual(last, 199, "the newest frame is the one kept, not the oldest")
         XCTAssertEqual(seqs, seqs.sorted(), "seq went backwards")
         XCTAssertEqual(seqs.first, 0)
         // the screen's numbers are published once a second
@@ -275,6 +277,28 @@ final class WireServerTests: XCTestCase, @unchecked Sendable {
     }
 
     #if targetEnvironment(simulator)
+    func testTheDeviceSourceInTheSimulatorOffersOnlyStatusAndSaysWhy() async throws {
+        let status = StatusModel(system: LiveSystem(batteryBox: BatteryBox()))
+        let source = DeviceSource(status: status)
+        XCTAssertEqual(Set(source.streams.keys), [.status], "the simulator has no ARKit and no motion hardware")
+        guard case .unavailable(let why) = status.fields().capture.phase else { return XCTFail("the screen is not told") }
+        XCTAssertTrue(why.contains("simulator"), why)
+        let server = RunningServer(source: source)
+        running.append(server)
+        let reader = Reader(port: try await server.port())
+        guard case .hello(let hello) = try await reader.nextWire() else { return XCTFail("no hello") }
+        XCTAssertEqual(Set(hello.streams.keys), [.status])
+        try await reader.send(Control.start([.color]).text)
+        let reply = await reader.nextText()
+        XCTAssertEqual(reply, #"{"error": "start: the phone cannot send 'color'"}"#)
+        try await reader.send(Control.start([.status]).text)
+        guard case .status(let s) = try await reader.nextWire(timeout: 5) else { return XCTFail("no status") }
+        XCTAssertEqual(s.seq, 0)
+        XCTAssertEqual(s.tracking, .notAvailable)
+        XCTAssertGreaterThanOrEqual(s.cpuPct, 0)
+        XCTAssertEqual(s.streams[.status], nil)
+    }
+
     func testTheSyntheticSourceSpeaksTheWholeWire() async throws {
         let source = SyntheticSource()
         let server = RunningServer(source: source)
