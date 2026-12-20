@@ -7,7 +7,7 @@ other tools do, the proposal), [LOOK-AND-FEEL-PLAN](../wip/LOOK-AND-FEEL-PLAN.md
 the frozen contracts), [RFC-0023](../rfc/RFC-0023-the-views.md) (the views),
 [RFC-0024](../rfc/RFC-0024-one-platform.md) (one platform).
 **Concepts and components:** the concepts and components are in
-[UXS-002](../uxs/UXS-002-design-concepts.md) (Draft).
+[UXS-002](../uxs/UXS-002-design-concepts.md) (Accepted 2026-12-20).
 
 ## Context
 

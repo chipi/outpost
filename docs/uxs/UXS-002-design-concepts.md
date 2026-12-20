@@ -1,9 +1,12 @@
 # UXS-002: the lab's design concepts — one set for Mission Control, the Observatory, the Workshop
 
-- **Status**: Draft (2026-12-20), by the computer vision session, from the operator's ask the
-  same day: "align with Mission Control and the Observatory; we want a central set of design
-  concepts and tokens; maybe the Workshop has things they could learn too." To be corrected by
-  the robotics lab against what shipped, then the operator's to accept.
+- **Status**: Accepted by the operator (2026-12-20). Written by the computer vision session from
+  the operator's ask the same day ("align with Mission Control and the Observatory; we want a
+  central set of design concepts and tokens; maybe the Workshop has things they could learn
+  too"), corrected by the robotics lab against what shipped.
+- **Decided with it (2026-12-20)**: the Workshop is compact (gap 11); the first components to
+  move into `libs/web` are `rl-section`, `rl-fold` and `rl-state-badge` (gaps 1, 3 and 5); the
+  Observatory's phone order is the robotics lab's to propose (section 7).
 - **Related ADR**: [ADR-0021](../adr/ADR-0021-one-design-system-and-3d-stage.md) (the tokens,
   the status ladder, density, STOP, the stage; this page adds the concepts and components)
 - **Built and decided are kept apart.** "Built" names a file that exists on `main`. "Shipped on
