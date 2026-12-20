@@ -135,6 +135,7 @@ nav:
     - "RFC-0044 — The simulator and the real robot": rfc/RFC-0044-simulator-and-real-values.md
     - "RFC-0045 — Datasets, arms and passes": rfc/RFC-0045-datasets-arms-and-passes.md
     - "RFC-0046 — Bring your own sensor": rfc/RFC-0046-bring-your-own-sensor.md
+    - "RFC-0047 — The phone app: design": rfc/RFC-0047-the-phone-app-design.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md
@@ -143,6 +144,7 @@ nav:
     - PRD-004 — Robot integration: prd/PRD-004-robot-integration.md
     - PRD-005 — Training and evaluation: prd/PRD-005-training-and-evaluation.md
     - PRD-007 — The Workshop: prd/PRD-007-workshop.md
+    - PRD-008 — The phone app: prd/PRD-008-the-phone-app.md
   - UX specs (UXS):
     - Overview: uxs/README.md
     - UXS-001 — The Observatory (was miniview): uxs/UXS-001-miniview.md

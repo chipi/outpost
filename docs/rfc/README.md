@@ -146,5 +146,6 @@ the work was in use.
   change](RFC-0045-datasets-arms-and-passes.md) (Accepted, 2026-12-11)
 - [RFC-0046 — Bring your own sensor: kinds in the core, drivers as plug-ins, models as
   data](RFC-0046-bring-your-own-sensor.md) (Accepted, 2026-12-17)
+- [RFC-0047 — The phone app: design](RFC-0047-the-phone-app-design.md) (Draft, 2026-12-20)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

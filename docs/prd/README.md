@@ -17,3 +17,5 @@ surface ([How we decide and document](../process.md), [the surface map](../surfa
   it](PRD-005-training-and-evaluation.md) (Accepted, 2026-12-08; drafted 2026-11-30)
 - [PRD-007 — The Workshop: every sensor we own, on a bench, in each simulator and
   live](PRD-007-workshop.md) (Proposed, 2026-12-09)
+- [PRD-008 — The phone app: an iPhone that is a sensor for the
+  lab](PRD-008-the-phone-app.md) (Draft, 2026-12-20)
