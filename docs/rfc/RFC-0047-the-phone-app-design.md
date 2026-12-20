@@ -1,8 +1,7 @@
 # RFC-0047: The phone app: design
 
-**Status:** Draft, 2026-12-20, for the operator to agree the scope with
-[PRD-008](../prd/PRD-008-the-phone-app.md). Nothing here is built: `apps/iphone/` holds a runbook
-only. The reader's side is built (RFC-0046, IP-1 to IP-2c).
+**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); nothing built.
+`apps/iphone/` holds a runbook only. The reader's side is built (RFC-0046, IP-1 to IP-2c).
 **Date:** 2026-12-20
 **Builds on:** [RFC-0046](RFC-0046-bring-your-own-sensor.md) (amendment of 2026-12-20, "The iPhone
 as a sensor": the decision to write our own app, its wire and its channels),
@@ -13,6 +12,8 @@ as a sensor": the decision to write our own app, its wire and its channels),
 The operator's words (2026-12-20): "Minimal, but cool and world class ... think of this as a
 possible future onboard computer as well, so create some design space for evaluation." The design
 is the MVP; section 9 is a design space, not a decision, and adds one hook: telemetry (4.3).
+The operator's six decisions of 2026-12-20 are in
+[PRD-008](../prd/PRD-008-the-phone-app.md), "Decided 2026-12-20".
 
 Facts cite their file; an Apple fact not tried on the phone is marked **not tried**.
 
@@ -61,9 +62,10 @@ Rules:
   clock on the 15 Pro is the first on-device check (RUNBOOK section 7, item 4).
 - **One reader at a time.** A second connection is refused: simple drop policy (section 5) and the
   MVP's only access control (section 7).
-- **Streams are demand-driven.** Nothing is captured or encoded for a stream that is off. ARKit
-  runs while colour, depth, confidence or pose is on; Core Motion while `imu` is. Sizes and rates
-  are what ARKit gives, reported in `hello`; the app does not resample.
+- **Streams are demand-driven.** Nothing is captured or encoded for a stream that is off, and none
+  is on at launch: only the reader starts or stops one, the screen has no switches. ARKit runs
+  while colour, depth, confidence or pose is on; Core Motion while `imu` is. Depth, IMU and pose
+  rates are what ARKit and Core Motion give, reported in `hello`; colour is the default of 5.1.
 
 ## 4. The wire
 
@@ -74,7 +76,7 @@ encodes them; the Python codec (`outpost_sensor/phonewire.py`) is the reference.
 
 ### 4.2 Changes needed, listed
 
-Only one is proposed, and only if the operator agrees to PRD-008's open question 6:
+One change, agreed by the operator (PRD-008 decision 6), made in step P-0:
 
 - **A new type `status`**, no payload, startable like the others, so a reader that never starts it
   never sees it. About 1 Hz. Fields: `thermal` (`nominal`, `fair`, `serious`, `critical`),
@@ -82,10 +84,11 @@ Only one is proposed, and only if the operator agrees to PRD-008's open question
   summed, a number), `streams` (per stream, the measured rate and the drop count), `tracking`
   (the pose's state, so it is known when no pose is sent). It is additive and `wire` stays 1, but
   the codec rejects an unknown type today (`phonewire.py`, "unknown type"), so the codec and the
-  simulator change in the same step (P-0). Without it the screen shows these and the evaluation
-  reads them by eye, losing the hour-long record section 9 wants.
+  simulator change in the same step (P-0). Without it the evaluation would read the screen by eye,
+  losing the hour-long record section 9 wants.
 
-Nothing else in the wire changes.
+Nothing else in the wire changes in the MVP. Colour's size and rate cannot be asked for: `start`
+takes types only (WIRE.md). Step P-8, after the MVP, adds an optional per-type request.
 
 ### 4.3 Telemetry, why it is in the MVP
 
@@ -124,10 +127,11 @@ tried) and returns.
 
 ### 5.1 JPEG on the device
 
-Colour is encoded on a background queue, one frame at a time, at a fixed quality and a size the
-operator chooses (PRD-008 open question 4). Candidates: Image I/O's `CGImageDestination` or
-`CIContext.jpegRepresentation`. **Which is faster and cooler on the 15 Pro is not known**; P-4
-measures both. A frame arriving while one is encoding is dropped, not queued.
+Colour is encoded on a background queue, one frame at a time, at a fixed quality
+and the chosen default size, about 640 x 480 at 15 Hz (PRD-008 decision 4; chosen, not measured).
+Candidates: Image I/O's `CGImageDestination` or `CIContext.jpegRepresentation`.
+**Which is faster and cooler on the 15 Pro is not known**; P-4 measures both.
+A frame arriving while one is encoding is dropped, not queued.
 
 ## 6. Power, thermal and lifecycle
 
@@ -157,8 +161,9 @@ Minimal mitigations, from smallest:
 | B | a pairing code on the screen, sent by the reader as the first control message; the wire and the driver change | one field, one reader flag, a code shown |
 | C | TLS with a pinned certificate | the reader and the app both change; certificates to manage |
 
-Recommendation: A for the MVP, B before the phone leaves the desk's network; the operator decides
-(PRD-008 open question 3). The iOS local-network prompt consents the app, it does not authenticate
+Decided (PRD-008 decision 3): A for the MVP, at the desk on home Wi-Fi. B is required before the
+phone goes on a robot; step P-6b is that gate.
+The iOS local-network prompt consents the app, it does not authenticate
 readers.
 
 ## 8. Testing
@@ -262,14 +267,16 @@ Steps, each small and with what proves it. The hardware ones are the operator's.
 
 | Step | What | Proof |
 | --- | --- | --- |
-| P-0 | Golden headers from the Python codec; the `status` type in the codec and simulator, if agreed | `make test-sensor` passes with the golden test |
+| P-0 | Golden headers from the Python codec; the `status` type in WIRE.md, the codec and the simulator | `make test-sensor` passes with the golden test |
 | P-1 | The Xcode project, bundle ids, the one screen with the address | runs in the simulator |
 | P-2 | `WireEncoder` in Swift, with the golden test | Swift unit tests pass against the same files |
 | P-3 | `WireServer`: hello, start, stop, errors, one reader | `outpost-sensor check --device iphone` against the simulator build of the app reaches `hello` and an `error` reply |
 | P-4 | `CaptureSession` and JPEG, the delegate rule and the drop policies | on the phone: the check passes for colour and depth; delegate time and drops printed |
 | P-5 | `MotionSource` and the pose with tracking states | on the phone: the units and frames check (RUNBOOK 7.4); the pose appears in the Workshop |
 | P-6 | `StatusModel`, interruption, keep-awake, errors, appearance, accessibility | an hour on the desk with `status` recorded; a VoiceOver walk |
-| P-7 | On a robot (RFC-0046 IP-5) | the operator's; E1 to E6 recorded; no robot moves without the operator's go |
+| P-6b | Pairing code (option B): shown on the screen, sent first by the reader; WIRE.md, codec, driver, simulator and app change. **Gate: no phone on a robot before it** | `make test-sensor` with a wrong and a right code; the code on the phone |
+| P-7 | On a robot (RFC-0046 IP-5) | the operator's; E1 to E6 recorded; needs P-6b; no robot moves without the operator's go |
+| P-8 | After the MVP: the reader asks for a colour size and rate (an optional per-type request in `start`; WIRE.md, codec, driver, simulator, app) | `make test-sensor`; the phone honours a request |
 
 ## 11. Alternatives considered
 
@@ -295,6 +302,6 @@ Steps, each small and with what proves it. The hardware ones are the operator's.
 
 ## Open questions
 
-The operator's are PRD-008's. Engineering: `status` in the wire now or later (4.2); security
-option A, B or C before the phone leaves the desk (7); whether thermal `serious` lowers rates, once
-E2 shows what happens (6).
+Decided by the operator, 2026-12-20: `status` in the wire now (4.2, PRD-008 decision 6); security
+option A for the MVP and B before a robot (7, decision 3). Still open: whether thermal `serious`
+lowers rates, once E2 shows what happens (6).

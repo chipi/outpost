@@ -1,7 +1,7 @@
 # PRD-008: the phone app, an iPhone that is a sensor for the lab
 
-**Status:** Draft, 2026-12-20, for the operator to agree the scope. Nothing here is built: the
-reader's side is (RFC-0046, amendment of 2026-12-20, steps IP-1 to IP-2c), the app is not
+**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); nothing built.
+The reader's side is built (RFC-0046, amendment of 2026-12-20, steps IP-1 to IP-2c); the app is not
 (`apps/iphone/` holds a runbook only).
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
@@ -45,21 +45,22 @@ There is no other user. An agent never touches the phone; it reads the reader.
 
 ## MVP scope
 
-The MVP is these twelve items and nothing else.
+The MVP is these eleven items and nothing else. The screen is read-only: the reader alone
+starts and stops streams.
 
 1. One screen, no navigation, no settings screen.
 2. The address and port the reader needs, large, copyable.
 3. A server that speaks the phone wire, version 1, and sends only what the reader starts.
-4. Four streams: colour, depth with its confidence, IMU, pose; the reader starts and stops each.
-5. A switch per stream on the screen, for the desk (the reader's start and stop override it).
-6. The tracking state of the pose and the reason, in words.
-7. Per stream: the rate now and the drops counted, and whether a reader is connected.
-8. The phone's thermal state, battery level and charging, and the app's CPU use, on the screen
+4. Four streams: colour, depth with its confidence, IMU, pose; the reader starts and stops each,
+   and none is on at launch. Colour defaults to about 640 x 480 at 15 Hz.
+5. The tracking state of the pose and the reason, in words.
+6. Per stream: the rate now and the drops counted, and whether a reader is connected.
+7. The phone's thermal state, battery level and charging, and the app's CPU use, on the screen
    and in the status message (RFC-0047 section 4.3).
-9. The screen stays on while streaming; the app says so when it is interrupted or backgrounded.
-10. Light and dark appearance, and Dynamic Type, from the system.
-11. Errors in plain words with what to do (no Wi-Fi, no LiDAR, camera refused, port busy).
-12. No data leaves the phone except to the connected reader; nothing is stored on the phone.
+8. The screen stays on while streaming; the app says so when it is interrupted or backgrounded.
+9. Light and dark appearance, and Dynamic Type, from the system.
+10. Errors in plain words with what to do (no Wi-Fi, no LiDAR, camera refused, port busy).
+11. No data leaves the phone except to the connected reader; nothing is stored on the phone.
 
 ## What "world class" means here
 
@@ -102,23 +103,27 @@ Measured on the operator's phone; each number is a **target, not a fact**. None 
 - Recording on the phone: the reader records (RFC-0046); the phone keeps nothing.
 - Navigation, mapping or detection on the phone. They are a design space to evaluate
   (RFC-0047 section 9), not scope.
-- Discovery on the network, authentication, and accounts (RFC-0047 section 7 names the risk).
+- Discovery on the network, and accounts. Authentication is a code before a robot, not in the
+  MVP (RFC-0047 section 7).
 - Controlling a robot from the phone, or any use of the phone's microphone, GPS or other cameras.
 
-## Open questions for the operator
+## Decided 2026-12-20
 
-1. **Stream switches on the screen (MVP 5).** Keep them for the desk, or leave all control to the
-   reader and keep the screen read-only? Read-only is smaller.
-2. **Which streams default on at launch.** None until the reader asks (least data), or all (nothing
-   to wait for)?
-3. **Pairing code.** The wire has no authentication. Accept the risk on a home network for the MVP
-   (RFC-0047 section 7, option A), or add a code shown on the screen (option B)?
-4. **Colour size and rate.** WIRE.md's example is 1920 x 1440 at 30 Hz (an example, not
-   verified on the phone). Stream it, or a smaller image by default to spare Wi-Fi and heat?
-5. **Name and bundle id.** "Phone Sensor" and `io.github.chipi.robotics-lab.iphone` are proposals
-   (RUNBOOK section 3).
-6. **Telemetry in the status message (MVP 8).** It adds a wire message (RFC-0047 section 4.3).
-   Agree to a wire change for it now, or wait for the evaluation to ask?
+The operator agreed all six recommendations.
+
+1. **Stream switches on the screen:** dropped. The screen is read-only; the reader alone starts and
+   stops streams.
+2. **Streams on at launch:** none until the reader asks.
+3. **Pairing code:** none for the MVP (at the desk, home Wi-Fi: RFC-0047 section 7, option A). A
+   code shown on the screen (option B) is required before the phone goes on a robot (RFC-0047
+   step P-6b).
+4. **Colour size and rate:** a small default, about 640 x 480 at 15 Hz, the chosen default and
+   not a measured value. The wire has no way for the reader to ask for more (`start` takes types
+   only); RFC-0047 step P-8 adds it.
+5. **Name and bundle id:** "Phone Sensor", `io.github.chipi.robotics-lab.iphone`, and `.dev` for
+   the dev build.
+6. **Telemetry:** yes, now. The `status` wire type (RFC-0047 section 4.3) is in the MVP, added in
+   step P-0 (WIRE.md, the Python codec and the simulator).
 
 ## Not covered
 
