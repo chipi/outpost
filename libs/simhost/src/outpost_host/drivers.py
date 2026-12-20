@@ -226,18 +226,51 @@ class Mujoco:
 
 def _duck_scene(path: Path):
     """A scene file as the duck's world needs it (outpost_host.duckworld reads a scene by shape: `id`, `boxes` and `floors`, each a name, cx, cy, hx, hy, z0, z1, yaw). The
-    challenge course sends its scene by content with the floors it built (the slabs, a lower one beyond a drop) beside the Observatory's boxes and hazards; a scene file
-    with none has no world for Pollen's simulator, which has no floor of its own once its plane is replaced."""
+    challenge course sends its scene by content with the floors it built (the slabs, a lower one beyond a drop) beside the Observatory's boxes and hazards. A scene file
+    with none (scenes/<id>/scene.json, an installation entry's `scene`) gets the floor its description says: the bounds less each drop (_floors_of), which for the
+    apartment is Pollen's own apartment floor. Pollen's simulator has no floor of its own once its plane is replaced, so a scene with neither is refused."""
     from types import SimpleNamespace
     try:
         raw = json.loads(path.read_text())
         piece = lambda d: SimpleNamespace(name=d["name"], cx=d["cx"], cy=d["cy"], hx=d["hx"], hy=d["hy"], z0=d["z0"], z1=d["z1"], yaw=d.get("yaw", 0.0))   # noqa: E731
-        if not raw.get("floors"):
-            raise Refused(422, "no_floors", f"{path}: Pollen's simulator needs the scene's `floors` (slabs: cx, cy, hx, hy, z0, z1, yaw) to build its world: a scene by "
-                          f"content for the duck carries them")
-        return SimpleNamespace(id=raw["id"], boxes=[piece(b) for b in raw["boxes"]], floors=[piece(f) for f in raw["floors"]])
+        floors = raw.get("floors") or _floors_of(path, raw)
+        return SimpleNamespace(id=raw["id"], boxes=[piece(b) for b in raw["boxes"]], floors=[piece(f) for f in floors])
     except (OSError, ValueError, KeyError) as exc:
         raise Refused(422, "bad_scene", f"{path}: {type(exc).__name__}: {exc}") from None
+
+
+FLOOR_Z = (-0.01, 0.0)      # m: a slab 1 cm thick whose top is the floor, as Pollen's apartment's floor_w and floor_e are (robots/duck/sim/apartment_layout.json)
+
+
+def _floors_of(path: Path, raw: dict) -> list:
+    """The floor of a scene that has bounds and drops but no slabs: the bounds cut by each drop's edges into columns, each column's cells outside every drop merged
+    along y. A drop's treads, if it has any, are the scene's boxes already. A drop turned by a yaw is refused: cutting it would be a guess at the scene."""
+    bounds = raw.get("bounds")
+    if not bounds:
+        raise Refused(422, "no_floors", f"{path}: Pollen's simulator needs the scene's `floors` (slabs: cx, cy, hx, hy, z0, z1, yaw), or its `bounds` to make them "
+                      f"from, to build its world")
+    x0, x1, y0, y1 = (float(v) for v in bounds)
+    drops = [h for h in raw.get("hazards") or [] if h.get("kind") == "drop"]
+    turned = [h.get("name", "?") for h in drops if abs(float(h.get("yaw", 0.0))) > 1e-9]
+    if turned:
+        raise Refused(422, "no_floors", f"{path}: the drop {', '.join(turned)} is turned by a yaw; give the scene its `floors` for Pollen's simulator")
+    clip = lambda v, lo, hi: min(max(float(v), lo), hi)   # noqa: E731
+    holes = [(clip(h["x0"], x0, x1), clip(h["x1"], x0, x1), clip(h["y0"], y0, y1), clip(h["y1"], y0, y1)) for h in drops]
+    xs = sorted({x0, x1, *(v for h in holes for v in h[:2])})
+    ys = sorted({y0, y1, *(v for h in holes for v in h[2:])})
+    floors = []
+    for i, (a, b) in enumerate(zip(xs, xs[1:])):
+        run = None
+        for c, d in [*zip(ys, ys[1:]), (None, None)]:
+            solid = c is not None and not any(h[0] <= a and b <= h[1] and h[2] <= c and d <= h[3] for h in holes)
+            if solid:
+                run = (run[0], d) if run else (c, d)
+                continue
+            if run:
+                floors.append({"name": f"floor_{i}_{len(floors)}", "cx": (a + b) / 2, "cy": (run[0] + run[1]) / 2, "hx": (b - a) / 2, "hy": (run[1] - run[0]) / 2,
+                               "z0": FLOOR_Z[0], "z1": FLOOR_Z[1], "yaw": 0.0})
+                run = None
+    return floors
 
 
 STAND_TOL = (0.10, 0.10, 0.05)      # m, m, rad: how far the truth may read from the dock. Measured on 30-odd restarts: x 0.05 m ahead and y within 0.01 m every time (the stand-up's
