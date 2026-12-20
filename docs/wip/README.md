@@ -47,6 +47,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   inventory](RFC-0044-INVENTORY.md) awaits review.
 - [Onboarding a sensor](SENSOR-ONBOARDING.md) — the eight stages a sensor goes through (simulator,
   live, fit, confirm, settings, in use), walked through with four sensors; fourteen gaps resolved.
+- [Simulated sensor models: the plan](SIM-SENSORS-PLAN.md) — approved 2026-12-20, not built: the
+  models in MuJoCo, the reader's `sim` driver, who builds what, the order (lidar, IMU, depth).
 - [The learning arc: the plan and its gates](LEARNING-ARC-PLAN.md) — the plan of record: where we
   are, the milestones and milestone A's definition of done, the steps, the gates.
 - [Inputs for the architecture document](ARCHITECTURE-INPUTS.md) — what we settle while labs run,
