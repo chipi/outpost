@@ -85,8 +85,14 @@ panels, then IMU panels, then pose panels, panels of one kind in the order they 
 | anything else (`CompressedVideo`, `PointCloud` ...) | listed under "not drawn", with the reason; not built yet |
 
 The **header** is drawn only with `controls`: identity (maker, model, serial, firmware, the SDK's
-version), the link (USB speed, port path, hub) and the first 12 characters of the calibration's
-sha256, the whole hash in its tooltip. Beside it, the link state: connecting, live, or lost with the
+version), the link as the device reports it and the first 12 characters of the calibration's
+sha256, the whole hash in its tooltip. The link is printed from `device.link`'s `kind`, never
+defaulted to USB: `usb` is "link USB" with the speed and the port path (and ", through a hub"),
+`usb-serial` is "link USB serial" with the port path, `network` is "link network" with the
+address; a device that names no kind is "link not stated", with whatever fields it did give. A
+device whose calibration is empty (an empty hash from the reader) says **"no calibration"** in
+place of the hash; a recording's header reads the same fields from `link.kind`, `link.address`
+and `calibration.sha256`. Beside it, the link state: connecting, live, or lost with the
 retry delay (the connection is retried with a growing delay, 250 ms to 4 s, and subscribes again).
 
 A **region** (with `controls` only): dragged on the depth image, or typed into four number fields
@@ -179,11 +185,14 @@ message arrives. The message is decoded in the page as `outpost.SensorStats` is:
 schema, protobufjs reflection (`proto.js`), as a plain object with int64 as numbers and a zero as a
 zero (`defaults`); no library and no hand-written decoder.
 
-- **Two plots**, 640 x 150 canvas pixels each: **turn rate** (rad/s) and **acceleration** (m/s^2),
-  three axes each (x, y, z in the ramp's categorical tokens `--ramp-cat-1` to `-3`, labelled in the
-  corner), the last **5 seconds of the device's own clock** (the header's stamp) with the newest
-  sample at the right edge. The vertical scale is symmetric about zero, the largest value in the
-  window rounded up to 1, 2 or 5 times a power of ten, never below 0.1 rad/s or 1 m/s^2 (current
+- **Two plots**, each **160 CSS pixels high** and as wide as the panel (the canvas is sized to its
+  displayed width times the device pixel ratio, so nothing is scaled and the text stays the page's
+  own size; a resize draws it again): **turn rate** (rad/s) and **acceleration** (m/s^2), three
+  axes each (x, y, z in the ramp's categorical tokens `--ramp-cat-1` to `-3`, the legend x, y, z in
+  those colours in the top right corner, the scale labels and the legend at the viewer's normal
+  text size), the last **5 seconds of the device's own clock** (the header's stamp) with the
+  newest sample at the right edge. The vertical scale is symmetric about zero, the largest value
+  in the window rounded up to 1, 2 or 5 times a power of ten, never below 0.1 rad/s or 1 m/s^2 (current
   choice: so a still phone's noise shows and gravity does not crush the plot of the others), and
   its two ends are labelled with the unit. A stamp that goes back (a seek) starts the plot again.
 - **Below the plots**, one line each, with units: turn rate (rad/s), acceleration (m/s^2), the
@@ -197,8 +206,8 @@ zero (`defaults`); no library and no hand-written decoder.
   `fillRect` or a DOM node per sample. Latest wins as for images (a message the page is too slow
   for is not drawn: the plot has fewer points, the time axis is the stamps'). A theme switch draws
   the last message again. `counters.imus` counts messages handled and `counters.imuDraws` draws;
-  `debug.imu` is `{topic, samples, turn, accel, mag, orientation, scales, frame, window_s}` of the
-  last draw.
+  `debug.imu` is `{topic, plot, samples, turn, accel, mag, orientation, scales, frame, window_s}`
+  of the last draw (`plot` is `{w, h, top}`: the canvas pixels and the legend's headroom).
 
 ## The pose panel
 

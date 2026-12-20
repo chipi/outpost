@@ -22,7 +22,7 @@ import test_viewer_page as base  # noqa: E402  (the page test's helpers: launch,
 from test_viewer_page import SENSOR, VENV_BIN, check, failures, launch, open_page, start  # noqa: E402
 
 STUB = str(SENSOR / "tests" / "serve_imu_pose_stub.py")
-IMU_H, MID = 150, 75   # the plots are 640 x 150 canvas pixels (viewer.js IMU_W, IMU_H); zero is the middle row
+MIN_PLOT_H = 160
 NO_POSE = "no pose: tracking not normal or no data"
 
 # the fill, stroke and fillText calls the panels make: the draw rules count them
@@ -56,8 +56,10 @@ POSE = '.vw-panel[data-topic="/phone/pose"] canvas.vw-pose'
 
 def band(page, sel, token, value, scale):
     """Pixels of the series' colour in a band of rows around the height `value` is plotted at, across the right part of the plot (the newest second or two of a window that has filled that far)."""
-    k = (MID - 22) / scale
-    return page.evaluate(INK, [sel, token, 400, MID - value * k - 3, 220, 7])
+    g = page.evaluate("window.viewer.debug.imu.plot")   # the plot is as wide as its panel: width, height and the legend's headroom come from the page
+    mid = g["h"] / 2
+    k = (mid - g["top"]) / scale
+    return page.evaluate(INK, [sel, token, g["w"] * 0.6, mid - value * k - 3, g["w"] * 0.3, 7])
 
 
 def row(page, name):
@@ -97,6 +99,8 @@ def imu_checks(browser, url):
     d = page.evaluate("window.viewer.debug.imu")
     check("the IMU panel is made from the channel's schema (outpost.Imu): two canvases, a turn rate plot and an acceleration plot",
           page.locator('.vw-panel[data-topic="/phone/imu"] canvas').count() == 2 and page.locator(TURN).count() == 1 and page.locator(ACCEL).count() == 1, d)
+    ch = page.evaluate("[...document.querySelectorAll('.vw-panel[data-topic=\"/phone/imu\"] canvas')].map(c => c.height)")
+    check(f"each IMU plot is at least {MIN_PLOT_H} canvas pixels high (the 150 it was, shrunk to a panel's width, was unreadable)", all(h >= MIN_PLOT_H for h in ch), ch)
     check("the channels are not listed under 'Channels not drawn'", page.locator(".vw-notes li").count() == 0, page.inner_text(".vw-notes"))
     check("the values are the stub's: turn rate, acceleration and field, read from the protobuf", d["turn"] == [0.5, -0.25, 1.0] and d["accel"] == [0.1, 0.2, 9.81] and d["mag"] == [20.0, -5.0, 40.0], d)
     check("the readout names each value with its unit", "turn rate x 0.500, y -0.250, z 1.000 rad/s" in row(page, "turn") and "acceleration x 0.100, y 0.200, z 9.810 m/s²" in row(page, "accel")

@@ -35,7 +35,8 @@ const SCAN_PX = 640;           // a scan panel's canvas is square, this many pix
 const SCAN_MARGIN_PX = 34;     // between the outermost ring and the canvas's edge: the ring labels
 const SCAN_STEPS_M = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];   // the ring spacings the scale picks from
 const DEPTH_MAX_MM = 10000;
-const IMU_W = 640, IMU_H = 150;   // each of the IMU panel's two plots, in canvas pixels (CSS scales them)
+const IMU_H = 160;                // each of the IMU panel's two plots, in canvas pixels at 1 device pixel to a CSS pixel; the width is the panel's own (a canvas scaled
+                                  // down to a narrow panel made its labels a few pixels high), so a plot is as high as this at any width
 const IMU_WINDOW_S = 5;           // the plots show this many seconds of the device's own clock, up to the newest sample
 const AXIS_TOKENS = ['--ramp-cat-1', '--ramp-cat-2', '--ramp-cat-3'];   // x, y, z
 const POSE_PX = 640;              // the pose panel's canvas is square, this many pixels a side
@@ -127,6 +128,17 @@ export function mount(root, { source, controls } = {}) {
     return j.result;
   }
 
+  // the link as the device says it, never a default: a driver names its kind (usb, usb-serial, network); a device that names none is shown as not saying, with what it did give
+  function linkText({ kind, usb_speed: speed, port_path: port, through_hub: hub, address }) {
+    const hubText = hub ? ', through a hub' : '';
+    if (kind === 'usb') return `link USB ${speed || '-'}, port ${port || '-'}${hubText}`;
+    if (kind === 'usb-serial') return `link USB serial, port ${port || '-'}`;
+    if (kind === 'network') return `link network, ${address || '-'}`;
+    return `link ${kind || 'not stated'}${[speed && `speed ${speed}`, port && `port ${port}`, address].filter(Boolean).map((x) => `, ${x}`).join('')}${hubText}`;
+  }
+  // an empty calibration has no hash worth showing (the reader gives none; a recording made before that holds the hash of `{}` beside the JSON `{}`)
+  const calibrationText = (sha, json) => (!sha || json === '{}' ? 'no calibration' : `calibration ${sha.slice(0, 12)}`);
+
   async function loadHeader() {
     if (!controlUrl) { headerEl.textContent = 'view only'; return; }
     try {
@@ -136,8 +148,8 @@ export function mount(root, { source, controls } = {}) {
         el('span', { class: 'vw-kv', 'data-k': 'serial', text: `serial ${id.serial}` }),
         el('span', { class: 'vw-kv', 'data-k': 'firmware', text: `firmware ${id.firmware}` }),
         el('span', { class: 'vw-kv', 'data-k': 'sdk', text: `sdk ${id.sdk ?? '-'}` }),
-        el('span', { class: 'vw-kv', 'data-k': 'link', text: `link USB ${link.usb_speed ?? '-'}, port ${link.port_path ?? '-'}${link.through_hub ? ', through a hub' : ''}` }),
-        el('span', { class: 'vw-kv', 'data-k': 'calibration', title: cal.sha256, text: `calibration ${cal.sha256.slice(0, 12)}` }),
+        el('span', { class: 'vw-kv', 'data-k': 'link', text: linkText(link) }),
+        el('span', { class: 'vw-kv', 'data-k': 'calibration', ...(cal.sha256 ? { title: cal.sha256 } : {}), text: calibrationText(cal.sha256, JSON.stringify(cal.calibration)) }),
       );
     } catch (e) {
       headerEl.replaceChildren(el('span', { class: 'vw-kv', 'data-k': 'error', text: `control seam: ${e.message}` }));
@@ -154,8 +166,8 @@ export function mount(root, { source, controls } = {}) {
     headerEl.replaceChildren(...[
       el('strong', { class: 'vw-ident', text: `${h['unit.maker']} ${h['unit.model']}` }),
       kv('serial', `serial ${h['unit.serial']}`), kv('firmware', `firmware ${h['unit.firmware']}`), kv('sdk', `sdk ${h['unit.sdk'] || '-'}`),
-      kv('link', `link USB ${h['link.usb_speed'] || '-'}, port ${h['link.port_path'] || '-'}${h['link.through_hub'] === 'True' ? ', through a hub' : ''}`),
-      kv('calibration', `calibration ${(h['calibration.sha256'] || '').slice(0, 12)}`, h['calibration.sha256']),
+      kv('link', linkText({ kind: h['link.kind'], usb_speed: h['link.usb_speed'], port_path: h['link.port_path'], through_hub: h['link.through_hub'] === 'True', address: h['link.address'] })),
+      kv('calibration', calibrationText(h['calibration.sha256'], h.calibration), h['calibration.sha256'] || undefined),
       h['host.os'] && kv('os', `host ${h['host.os']}`),
       kv('recorded', `${h.kind} ${h.created_utc}${h.decimate_hz ? `, ${h.decimate_hz === 'full' ? 'every frame' : h.decimate_hz + ' Hz'}` : ''}`),
       settings && kv('settings', `settings ${settings}`),
@@ -391,14 +403,18 @@ export function mount(root, { source, controls } = {}) {
   function imuPanelFor(topic) {
     const sec = panelShell(topic, `IMU ${topic}`, 'imu');
     const plots = IMU_PLOTS.map((d) => {
-      const canvas = el('canvas', { class: 'vw-canvas vw-plot', width: IMU_W, height: IMU_H, role: 'img', 'data-plot': d.key, 'aria-label': `${d.title} from ${topic}, the last ${IMU_WINDOW_S} seconds` });
+      const canvas = el('canvas', { class: 'vw-canvas vw-plot', width: 320, height: IMU_H, role: 'img', 'data-plot': d.key, 'aria-label': `${d.title} from ${topic}, the last ${IMU_WINDOW_S} seconds` });
+      canvas.style.height = `${IMU_H}px`;   // fixed, so drawing at another width (or device pixel ratio) never changes the layout
       return { ...d, canvas, ctx: canvas.getContext('2d') };
     });
     const rows = {};
     const rowsEl = el('div', { class: 'vw-imu-rows' });
     for (const k of ['turn', 'accel', 'mag', 'orientation', 'frame']) { rows[k] = el('div', { class: 'vw-stat', 'data-k': k, text: ' ' }); rowsEl.append(rows[k]); }
     sec.append(...plots.map((pl) => el('div', { class: 'vw-stage' }, pl.canvas)), rowsEl);
-    return { kind: 'imu', topic, sec, plots, rows, samples: [], last: null };
+    const p = { kind: 'imu', topic, sec, plots, rows, samples: [], last: null };
+    // a panel that changes width (the window, the grid's columns) is drawn again at its new size: a paused or recorded source sends no message to do it
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (p.last) paintImu(p); }).observe(sec);
+    return p;
   }
 
   // 1, 2 or 5 times a power of ten that is not below v (and not below the floor)
@@ -423,34 +439,41 @@ export function mount(root, { source, controls } = {}) {
   const triple = (v, d) => `x ${num(v.x, d)}, y ${num(v.y, d)}, z ${num(v.z, d)}`;
 
   function paintPlot(pl, samples, css) {
-    const { ctx } = pl, t1 = samples[samples.length - 1][0], t0 = t1 - IMU_WINDOW_S, mid = IMU_H / 2;
+    const { ctx, canvas } = pl, dpr = window.devicePixelRatio || 1;
+    const W = Math.max(240, Math.round((canvas.clientWidth || 320) * dpr)), H = Math.round(IMU_H * dpr);
+    if (canvas.width !== W) canvas.width = W;   // setting it clears the canvas; the draw below is the whole plot
+    if (canvas.height !== H) canvas.height = H;
+    const t1 = samples[samples.length - 1][0], t0 = t1 - IMU_WINDOW_S, mid = H / 2;
+    const fontPx = Math.round((parseFloat(getComputedStyle(canvas).fontSize) || 14) * dpr), top = Math.round(fontPx * 1.6);   // the legend's row is above the +scale line
     let peak = 0;
     for (const s of samples) for (const c of pl.cols) peak = Math.max(peak, Math.abs(s[c]));
-    const scale = niceCeil(peak, pl.floor), k = (mid - 22) / scale;   // 22 px of headroom: the legend (x, y, z) is in the top corner
+    const scale = niceCeil(peak, pl.floor), k = (mid - top) / scale;
     const line = css.getPropertyValue('--line-strong').trim() || 'GrayText', text = css.getPropertyValue('--text-2').trim() || 'CanvasText';
-    ctx.clearRect(0, 0, IMU_W, IMU_H);
-    ctx.lineWidth = 1;
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineWidth = dpr;
     ctx.strokeStyle = line;
     ctx.beginPath();
-    for (const v of [-scale, 0, scale]) { ctx.moveTo(0, mid - v * k); ctx.lineTo(IMU_W, mid - v * k); }
+    for (const v of [-scale, 0, scale]) { ctx.moveTo(0, mid - v * k); ctx.lineTo(W, mid - v * k); }
     ctx.stroke();
     ctx.fillStyle = text;
-    ctx.font = '16px ui-monospace, monospace';
+    ctx.font = `${fontPx}px ui-monospace, monospace`;
     ctx.textBaseline = 'top';
-    ctx.fillText(`+${scale} ${pl.unit}`, 4, mid - scale * k + 2);
+    ctx.fillText(`+${scale} ${pl.unit}`, 4 * dpr, mid - scale * k + 2 * dpr);
     ctx.textBaseline = 'bottom';
-    ctx.fillText(`-${scale} ${pl.unit}`, 4, mid + scale * k - 2);
-    ctx.lineWidth = 2;
+    ctx.fillText(`-${scale} ${pl.unit}`, 4 * dpr, mid + scale * k - 2 * dpr);
+    ctx.lineWidth = 2 * dpr;
+    ctx.textBaseline = 'top';
+    const step = fontPx * 1.6;   // the legend, x y z each in its axis colour, in the top right corner
     pl.cols.forEach((c, i) => {
       const colour = css.getPropertyValue(AXIS_TOKENS[i]).trim() || 'CanvasText';
       ctx.strokeStyle = colour;
       ctx.beginPath();
-      samples.forEach((s, j) => { const x = ((s[0] - t0) / IMU_WINDOW_S) * IMU_W, y = mid - s[c] * k; if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      samples.forEach((s, j) => { const x = ((s[0] - t0) / IMU_WINDOW_S) * W, y = mid - s[c] * k; if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
       ctx.stroke();
       ctx.fillStyle = colour;
-      ctx.textBaseline = 'top';
-      ctx.fillText('xyz'[i], IMU_W - 70 + i * 22, 2);
+      ctx.fillText('xyz'[i], W - step * (pl.cols.length - i) - 2 * dpr, 2 * dpr);
     });
+    pl.geometry = { w: W, h: H, top };
     return scale;
   }
 
@@ -459,6 +482,7 @@ export function mount(root, { source, controls } = {}) {
     if (!m || !s.length) return;
     const css = getComputedStyle(document.documentElement);
     const scales = p.plots.map((pl) => paintPlot(pl, s, css));
+    const plot = p.plots[0].geometry;
     const w = m.angular_velocity, a = m.linear_acceleration, mag = m.magnetic_field_ut, q = m.orientation, cov = m.orientation_covariance || [];
     const orientation = q && cov[0] !== -1 ? rollPitchYaw(q) : null;   // ROS: orientation_covariance[0] = -1 says the orientation is to be ignored
     p.rows.turn.textContent = `turn rate ${triple(w, 3)} rad/s`;
@@ -469,7 +493,7 @@ export function mount(root, { source, controls } = {}) {
       : `orientation: ${IMU_NOT_GIVEN}`;
     p.rows.frame.textContent = `frame ${(m.header && m.header.frame_id) || '-'}, ${s.length} samples in ${IMU_WINDOW_S} s`;
     counters.imuDraws++;
-    debug.imu = { topic: p.topic, samples: s.length, turn: [w.x, w.y, w.z], accel: [a.x, a.y, a.z], mag: mag ? [mag.x, mag.y, mag.z] : null, orientation, scales,
+    debug.imu = { topic: p.topic, plot, samples: s.length, turn: [w.x, w.y, w.z], accel: [a.x, a.y, a.z], mag: mag ? [mag.x, mag.y, mag.z] : null, orientation, scales,
       frame: m.header && m.header.frame_id, window_s: IMU_WINDOW_S };
   }
 
