@@ -162,9 +162,8 @@ and G6 (the real-robot gate) is written; R7 itself needs the real duck.
 
 ## 4. LEGO v1 (third)
 
-**Done when.** [LEGO-V1](LEGO-V1.md) has a title ("three robots in MuJoCo, in Mission Control,
-with sim runs") and steps, but no definition of done. **Proposed** (the operator: "consolidate all
-the LEGO robots and make everything fully compatible"): every LEGO robot in the library has a
+**Done when (confirmed by the operator 2026-12-20; the operator: "consolidate all the LEGO
+robots and make everything fully compatible"):** every LEGO robot in the library has a
 registration with a MuJoCo entry verified by `make test-core-path VERIFY=1`, a goal run through
 Mission Control, the course and a dataset pass; one set of sensor kinds (RFC-0039, accepted
 2026-12-19 after a trim); the

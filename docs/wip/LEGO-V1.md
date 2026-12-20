@@ -51,7 +51,7 @@ profile change needs its before and after (rule 5).
 | 2 | The NXT ultrasonic | Face a wall at known distances (a tape, as the bench does): where the reading stops giving an echo, and its error at each distance; not the register's 255 cm | `robots/nxt-shooterbot/profile.json` `sensors.ultrasonic.range_m` (2.55 today, the register's ceiling), provenance `measured`; the sensor page's range and the RFC-0043 "0 to 255 cm, plus or minus 3 cm" line; [ROBOT-DEFAULTS](ROBOT-DEFAULTS.md) N18 |
 | 3 | The EV3 infrared sensor | Read the 0 to 100 percent value of `IR-PROX` against known distances: what distance 100 percent is | `robots/ev3-track3r/profile.json` `sensors.infrared.range_m` (0.7 today), provenance `measured`, and `apps/ev3-gate/ev3_gate.py:495` (the gate's own "about 70 cm" factor, a constant the profile cannot reach); [ROBOT-DEFAULTS](ROBOT-DEFAULTS.md) T5 |
 
-## Done when (proposed in BEFORE-MVP2, not yet confirmed by the operator)
+## Done when (confirmed by the operator, 2026-12-20)
 
 Every LEGO robot in the done list has a registration with a `mujoco` entry verified by
 `make test-core-path VERIFY=1`, a goal run through Mission Control, the course (challenges 1 to 20
