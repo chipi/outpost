@@ -79,11 +79,13 @@ the robot up and place it through the host service, with no host file.
   and N2). Tested on stand-ins only (`apps/mission-control/tests/test_real_core_path.py`, a fake
   brick); nothing has been run on a real robot, and the real LEGO connector is the operator's to
   run. The Track3r's profile declares no speed, so Mission Control lists its adapter offline until
-  one is measured. The Track3r has a MuJoCo model (`robots/ev3-track3r/robot.xml`, from its URDF
-  by `from_ldraw.py`) and a `mujoco` entry in its registration, draft: the world, the EV3 gate and
-  the host service's model path are built and tested on a stand-in profile in a temporary folder
-  (`libs/mujoco/tests/test_mj_ev3_track3r.py`); it is not brought up, because its profile has no
-  `sim` variant, speed, infrared cone or mount (the operator's to give). Battery limits are in the
+  one is measured. The Track3r has a MuJoCo model
+  (`robots/ev3-track3r/robot.xml`, from its URDF by `from_ldraw.py`) and a `mujoco` entry in its
+  registration, verified 2026-12-20 by `make test-core-path ROBOT=ev3-track3r ENV=mujoco VERIFY=1`
+  (the five stages, then the EV3 suite, `sim_ev3.py --robot ev3-track3r`). Its speeds, infrared cone,
+  mount and navigator keys are in `variants.sim` only, all assumed (the operator's decision of
+  2026-12-20; cruise_mps 0.39 is the motor's no-load speed times the sprocket's radius): the real
+  variant has none, so the real adapter is still refused. Battery limits are in the
   LEGO profiles (0daa7c81); phase E's other values are open.
 - A duck goal placed away from its dock is refused `cannot_place` (Pollen's simulator cannot place
   the trunk); `sim_duck.py` has the two cases.

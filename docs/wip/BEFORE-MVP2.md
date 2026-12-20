@@ -123,7 +123,7 @@ challenges 29 to 31 with counts "set after a baseline". B to D have a one-line p
 **Proposed:** closed for MVP 2 when A's criteria are met, step 5 gives an adopt or reject verdict,
 and G6 (the real-robot gate) is written; R7 itself needs the real duck.
 
-**Built (7).**
+**Built (8).**
 
 | Item | Evidence |
 | --- | --- |
@@ -173,7 +173,7 @@ Mission Control, the course and a dataset pass; one set of sensor kinds (RFC-003
 2026-12-19 after a trim); the
 real entries measured by the operator; LEGO-V1.md says what is built, in today's names.
 
-**Built (7).**
+**Built (8).**
 
 | Item | Evidence |
 | --- | --- |
@@ -184,14 +184,14 @@ real entries measured by the operator; LEGO-V1.md says what is built, in today's
 | Door-gap goal items and a pass on both | `0ede33df`; phase `d2` |
 | The real NXT and EV3 as `real` entries; the Track3r registered, its adapter refused for want of a speed | AGENTS.md known gaps |
 | Decided 2026-12-19 and written: RFC-0039 accepted after a trim; `footprint.overhead_clear_m` set equal to `height_m` in both profiles (748 course scenes hash the same before and after); the course for LEGO is 1 to 20 and 24 to 31; the Spike3r parked; the arm deferred; the "at the robot" checklist | LEGO-V1.md "Decisions of 2026-12-19"; RFC-0039; both `profile.json` |
+| The Track3r in MuJoCo: its model from the URDF, a `mujoco` entry verified 2026-12-20 by `make test-core-path VERIFY=1` on assumed sim values in `variants.sim` (the real variant has none) | AGENTS.md known gaps; `robots/ev3-track3r/verified-mujoco.json` |
 
-**Left (7; blocked 4, by order 2, ready 1).** Three of the earlier ten left the list on 2026-12-19:
+**Left (6; blocked 3, by order 2, ready 1).** Three of the earlier ten left the list on 2026-12-19:
 the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challenges 21 to 23
 (decided, written).
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
-| The Track3r's `mujoco` entry is a draft: its model (`robots/ev3-track3r/robot.xml`), the world, the gate and the host service's model path are built and tested on a stand-in profile (2026-12-20); bringing it up and a verified record wait for the profile's values (speed, yaw rate, the infrared's cone and mount, a `sim` variant, the evaluator, the odometry), which are the operator's | the operator's values, then a run | S | the operator (rule 1 of AGENTS.md) |
 | RFC-0039 sensor kits: **Accepted 2026-12-19** after a trim (steps 3 and 4 and the Workshop's overlaps cut), nothing built (the lidar first, then the 8x8, IMU, iPhone as truth) | code | L | the Workshop track (`libs/sensorsim`) |
 | Four parked sensor questions, decided 2026-12-19: the sound kind waits until the sensor is in hand; the colour part, ultrasonic range and IR range are the operator's measurements at the robots (checklist in LEGO-V1.md and WORKSHOP-WAITING-ON-YOU.md) | operator | S | at the sensors |
 | RFC-0037 step 6, level 2: masses, motor model, brake, measured on the built robots | operator | L | weighing |
@@ -214,8 +214,8 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
    rest; step 6b (its repo work is also the learning arc's); the Mac mini; Gate E (the guard with
    no `tracked`, a pass before and after); then F4, F1 to F3, each compared.
 2. **The learning arc:** the night A/B, the targets, the fixes, the final round, then B and C.
-3. **LEGO v1:** the doc rewrite first (free; the Track3r's MuJoCo model is built, its entry waits
-   for the operator's values); the rest after F1 and F2.
+3. **LEGO v1:** the doc rewrite first (free; the Track3r is in MuJoCo, verified); the rest after F1
+   and F2.
 
 **In parallel without breaking the order:**
 

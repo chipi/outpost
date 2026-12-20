@@ -1,0 +1,33 @@
+{
+  "summary": 1,
+  "robot": "ev3-track3r",
+  "environment": "mujoco",
+  "stages": [
+    {
+      "stage": "inputs",
+      "result": "PASS"
+    },
+    {
+      "stage": "bring-up",
+      "result": "PASS"
+    },
+    {
+      "stage": "placement",
+      "result": "PASS"
+    },
+    {
+      "stage": "run",
+      "result": "PASS"
+    },
+    {
+      "stage": "down",
+      "result": "PASS"
+    }
+  ],
+  "commit": "cc4b5171e987dc187eec1a6445f0da9251398043",
+  "profile_sha256": "8dbcfc3fc90c38e300c60e429772cc8dfae0458a63b1403651cfe039d6b85585",
+  "date": "2026-12-20",
+  "run_keys": [
+    "ev3-track3r/apartment/mc1-20261220-142612"
+  ]
+}

@@ -32,6 +32,7 @@ bare = tmp / "robots" / "bare-ev3"
 bare.mkdir(parents=True)
 reg = json.loads((REPO / "robots" / "ev3-track3r" / "registration.json").read_text())
 reg["name"] = "bare-ev3"
+reg["environments"] = {"mujoco": {"status": "draft"}}          # the Track3r's own is verified, with a record this copy does not have
 (bare / "registration.json").write_text(json.dumps(reg))
 shutil.copy(REPO / "robots" / "ev3-track3r" / "profile.json", bare / "profile.json")
 shutil.copy(REPO / "robots" / "ev3-base" / "robot.json", bare / "robot.json")
