@@ -5,6 +5,24 @@
   "pitch_deg": -4.01,
   "pitch_why": "the OMR file poses the whole robot nose-down by 4.01 degrees (main.ldr's matrix); on the floor both track wheels are level",
   "drop": [{"submodel": "ev3cable*"}, {"part": "72156"}],
+  "mjcf": {
+    "mass_kg": 1.0,
+    "mass_basis": "ASSUMED, not weighed, and not from a datasheet we read: figures from memory (EV3 brick about 0.28 kg, its rechargeable pack and cover about 0.2, two large motors 0.08 each and the medium motor 0.04, the infrared sensor 0.03, the two tracks, wheels, frames and beams the rest); to be replaced by a kitchen-scale weighing of the built robot (RFC-0037 level 2)",
+    "visual_only_colours": [256],
+    "tracks": [
+      {"name": "left", "wheels": ["left_idler", "left_wheel"]},
+      {"name": "right", "wheels": ["right_idler", "right_wheel"]}
+    ],
+    "road_wheels": 2,
+    "wheel_width_m": 0.02,
+    "wheel_friction": 1.0,
+    "motor": {"torque_nm": 0.4, "kv": 0.05, "armature": 0.0001},
+    "passive": {"stiffness": 0.2, "damping": 0.005},
+    "sites": [
+      {"name": "ultrasonic", "link": "chassis", "part": {"submodel": "distsensor", "lines": [13, 13]}, "origin": [0, 0, 0], "dir": [0, 0, -1]}
+    ],
+    "drop_m": 0.004
+  },
   "root": "chassis",
   "links": {
     "chassis": {"rest": true},

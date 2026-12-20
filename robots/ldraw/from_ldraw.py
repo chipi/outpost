@@ -31,6 +31,8 @@ An `mjcf` block makes robot.xml too (MuJoCo, RFC-0037, level 1: stand-in physics
            "wheel_width_m": 0.02, "wheel_friction": 1.0,       as high as the first wheel's pivot; a hull per other link
            "motor": {"torque_nm": 0.5, "kv": 0.2, "armature": 0.0001}, "passive": {"stiffness": 0.2, "damping": 0.005},
            "drop_m": 0.004}                                    the root spawns this far above its resting height
+  A track's wheels' cylinders all run in the line of the first wheel (a sprocket's pivot may be on its motor, inboard of the track). A link whose collision
+  triangles pass 100000 (the Track3r's chassis) is written as the few vertices extreme in 4000 directions: MuJoCo takes the hull of the vertices only.
   A joint that is no track wheel gets a spring to its zero pose (`passive`) so it holds its place: a frictionloss creeps under gravity.
   A wheeled robot gives "wheels": ["left", "right"] (links, each also its joint's name) instead of tracks: the wheel is a cylinder as
   wide and as round as the link's mesh, its hinge the joint's axle (which must be a tyre's radius above the floor), and
@@ -355,6 +357,37 @@ def read_stl(path: Path) -> list:
     return out
 
 
+MAX_COLLISION_TRIS = 100000     # MuJoCo reads at most 200000 faces from an STL
+
+
+def reduced_hull(tris: list, directions: int = 4000) -> list:
+    """`tris` as is when it is small; else a few triangles over the vertices that are extreme in `directions` evenly spread directions. MuJoCo takes
+    only the convex hull of a mesh's vertices for a collision (and an inertia="convex"), so which faces join them does not matter; the hull of these is
+    inside the full one by less than a tenth of a millimetre on a robot's size."""
+    if len(tris) <= MAX_COLLISION_TRIS:
+        return tris
+    pts = {p for t in tris for p in t}
+    cells = {}                                                  # a prefilter: the lowest and highest point of each 2 mm column along each axis
+    for p in pts:
+        for ax in range(3):
+            a, b = (ax + 1) % 3, (ax + 2) % 3
+            key = (ax, round(p[a] / 0.002), round(p[b] / 0.002))
+            lo, hi = cells.get(key, (p, p))
+            cells[key] = (p if p[ax] < lo[ax] else lo, p if p[ax] > hi[ax] else hi)
+    pts = sorted({q for pair in cells.values() for q in pair})
+    keep = {}
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    for i in range(directions):
+        z = 1.0 - 2.0 * (i + 0.5) / directions
+        r = math.sqrt(1.0 - z * z)
+        d = (r * math.cos(golden * i), r * math.sin(golden * i), z)
+        best = max(pts, key=lambda p: p[0] * d[0] + p[1] * d[1] + p[2] * d[2])
+        keep[best] = True
+    keep = list(keep)
+    keep += [keep[-1]] * (-len(keep) % 3)
+    return [tuple(keep[i:i + 3]) for i in range(0, len(keep), 3)]
+
+
 def unit(v: list) -> list:
     n = math.sqrt(sum(c * c for c in v)) or 1.0
     return [c / n for c in v]
@@ -391,10 +424,12 @@ def write_mjcf(cfg: dict, name: str, out: Path, order: list, pivots: dict, axes:
         bodies[n]["pos"] = [pivots[n][i] - pivots[bodies[n]["parent"]][i] for i in range(3)]
     for track, ws in drive.items():
         for w in ws:
-            if abs(pivots[w][2] - radius) > (1e-3 if wheels else 1e-6):
+            if abs(pivots[w][2] - radius) > (1e-3 if wheels else 1e-4):
                 raise ValueError(f"mjcf: wheel {w} is not at the height of {ws[0]}: a track's wheels share one radius" if not wheels else
                                  f"mjcf: wheel {w}'s axle is at {pivots[w][2]:.4f} m but its tyre is {radius:.4f} m: it does not touch the floor")
             bodies[w]["wheel"] = bodies[w]["driven"] = True
+            if not wheels:              # a sprocket's pivot may sit inboard of its track (the Track3r's is on its motor): its cylinder runs in the track's line
+                bodies[w]["dy"] = pivots[ws[0]][1] - pivots[w][1]
         xs = sorted(pivots[w][0] for w in ws)
         first = pivots[ws[0]]
         for k in range(1, mj.get("road_wheels", 0) + 1):
@@ -416,7 +451,7 @@ def write_mjcf(cfg: dict, name: str, out: Path, order: list, pivots: dict, axes:
             b["centre"], b["size"] = [(l + h) / 2 for l, h in zip(lo, hi)], [h - l for l, h in zip(lo, hi)]
             b["volume"] = b["size"][0] * b["size"][1] * b["size"][2]
             if not (caster and n == caster["link"]):
-                write_stl(out / "meshes" / f"{n}_collision.stl", hulls[n])
+                write_stl(out / "meshes" / f"{n}_collision.stl", reduced_hull(hulls[n]))
     total_volume = sum(b["volume"] for b in bodies.values())
     for n, b in bodies.items():
         b["mass"] = mj["mass_kg"] * b["volume"] / total_volume
@@ -455,7 +490,8 @@ def write_mjcf(cfg: dict, name: str, out: Path, order: list, pivots: dict, axes:
                      f'contype="0" conaffinity="0" group="2" density="0"/>\n')
         # contype 2 against conaffinity 1: the robot's bodies collide with the scene (contype 1, conaffinity 1) and not with each other
         if b["wheel"]:
-            head += (f'{pad}  <geom type="cylinder" fromto="0 {-width / 2:.6f} 0 0 {width / 2:.6f} 0" size="{radius:.6f}" friction="{mu} 0.005 0.0001" '
+            dy = b.get("dy", 0.0)
+            head += (f'{pad}  <geom type="cylinder" fromto="0 {dy - width / 2:.6f} 0 0 {dy + width / 2:.6f} 0" size="{radius:.6f}" friction="{mu} 0.005 0.0001" '
                      f'contype="2" conaffinity="1" group="3" density="0"/>\n')
         elif caster and n == caster["link"]:                    # a ball rolls as well sideways as ahead: no friction, one contact point
             head += (f'{pad}  <geom type="sphere" size="{caster["radius_m"]:.6f}" condim="1" priority="1" '

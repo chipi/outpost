@@ -63,7 +63,7 @@ class MujocoHardware(object):
             self.world = MjWorld([], None, params, tuple(start), robot=robot_xml)
         self.has_gyro, self.has_range = True, True
         self.ports = ["B", "C"]
-        self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world._jid(side)]) for side in ("left", "right")]
+        self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world.drive_joint(side)]) for side in ("left", "right")]
         self.duty = [0, 0]
         self.braked = 0
         self.start = tuple(start)

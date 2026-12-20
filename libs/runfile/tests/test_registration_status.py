@@ -127,7 +127,7 @@ class TestStates(Rover):
 
 
 class TestRepositoryRegistrations(unittest.TestCase):
-    EXPECTED = {"nxt-shooterbot": {"mujoco", "real"}, "ev3-base": {"mujoco", "real"}, "ev3-track3r": {"real"}, "duck": {"pollen", "real"}}
+    EXPECTED = {"nxt-shooterbot": {"mujoco", "real"}, "ev3-base": {"mujoco", "real"}, "ev3-track3r": {"mujoco", "real"}, "duck": {"pollen", "real"}}
 
     def test_every_registration_has_its_status_and_environments(self):
         found = {p.parent.name: p for p in sorted((REPO / "robots").glob("*/registration.json"))}
@@ -138,8 +138,8 @@ class TestRepositoryRegistrations(unittest.TestCase):
             self.assertEqual(set(r.ENVIRONMENTS), self.EXPECTED[name], name)
 
     def test_what_the_operator_has_not_verified_is_draft(self):
-        # `real` only by the operator after a goal on the robot (AGENTS.md rule 6); the Track3r has no measured speed
-        for name, env in (("nxt-shooterbot", "real"), ("ev3-base", "real"), ("ev3-track3r", "real"), ("duck", "real")):
+        # `real` only by the operator after a goal on the robot (AGENTS.md rule 6); the Track3r's mujoco waits for its speed (the operator's) and a run
+        for name, env in (("nxt-shooterbot", "real"), ("ev3-base", "real"), ("ev3-track3r", "real"), ("ev3-track3r", "mujoco"), ("duck", "real")):
             r = registry.load_registration(REPO / "robots" / name / "registration.json", name)
             self.assertEqual(r.ENVIRONMENTS[env]["status"], "draft", (name, env))
 

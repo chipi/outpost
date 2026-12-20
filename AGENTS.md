@@ -79,8 +79,12 @@ the robot up and place it through the host service, with no host file.
   and N2). Tested on stand-ins only (`apps/mission-control/tests/test_real_core_path.py`, a fake
   brick); nothing has been run on a real robot, and the real LEGO connector is the operator's to
   run. The Track3r's profile declares no speed, so Mission Control lists its adapter offline until
-  one is measured. Battery limits are in the LEGO profiles (0daa7c81); phase E's other values are
-  open.
+  one is measured. The Track3r has a MuJoCo model (`robots/ev3-track3r/robot.xml`, from its URDF
+  by `from_ldraw.py`) and a `mujoco` entry in its registration, draft: the world, the EV3 gate and
+  the host service's model path are built and tested on a stand-in profile in a temporary folder
+  (`libs/mujoco/tests/test_mj_ev3_track3r.py`); it is not brought up, because its profile has no
+  `sim` variant, speed, infrared cone or mount (the operator's to give). Battery limits are in the
+  LEGO profiles (0daa7c81); phase E's other values are open.
 - A duck goal placed away from its dock is refused `cannot_place` (Pollen's simulator cannot place
   the trunk); `sim_duck.py` has the two cases.
 - Open tests: the EV3 navigator's "no room to turn" refusal in scene mode on CI, and the load

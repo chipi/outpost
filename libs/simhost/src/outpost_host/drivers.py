@@ -135,7 +135,7 @@ def _takeover_file(job: Job) -> Path | None:
 class Mujoco:
     """The LEGO robots on MuJoCo: the robot's gate program (`backend` of its robot.json) with the simulator inside, and outpost-connect in front."""
 
-    def _gate_program(self, job: Job, allowed: tuple = H.GATE_PROGRAMS) -> str:
+    def _robot_dir(self, job: Job) -> Path:
         from runfile import registry
         try:
             reg = registry.module(job.robot, job.installation)
@@ -144,7 +144,10 @@ class Mujoco:
         reg_file = getattr(reg, "REGISTRATION", None)
         if reg_file is None:
             raise Refused(422, "no_robot_json", f"{job.robot} is registered by entry point, with no folder to read its robot.json from")
-        robot_json = Path(reg_file).parent / "robot.json"
+        return Path(reg_file).parent
+
+    def _gate_program(self, job: Job, allowed: tuple = H.GATE_PROGRAMS) -> str:
+        robot_json = self._robot_dir(job) / "robot.json"
         try:
             program = json.loads(robot_json.read_text()).get("backend")
         except (OSError, ValueError) as exc:
@@ -170,6 +173,8 @@ class Mujoco:
              "start": list(start), "connector": {"profile": str(_profile(job))}}
         if d["gate_program"] == "nxt-web":
             d["page_port"] = page
+        elif (model := self._robot_dir(job) / "robot.xml").is_file():
+            d["model"] = str(model)         # the robot's own model, not the EV3 base's that the host's default is
         names = _takeover_file(job)
         if names is not None:
             d["takeover_names"] = str(names)

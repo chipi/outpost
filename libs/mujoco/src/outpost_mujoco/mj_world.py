@@ -54,7 +54,9 @@ class MjWorld:
         # a row's actuators: the joint that is the side's name and the ones named for it (left, left_idler, left_w1 ...)
         self._rows = {s: [a for a in range(self.model.nu)
                           if (n := mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, a)) == s or n.startswith(s + "_")] for s in SIDES}
-        self._sprocket = {s: self.model.jnt_qposadr[self._jid(s)] for s in SIDES}
+        # a side's drive joint: the one called the side (the Shooterbot, the EV3 base), or `<side>_wheel` (the Track3r's, from its URDF)
+        self._drive = {s: next(j for j in (self._jid(s), self._jid(s + "_wheel")) if j >= 0) for s in SIDES}
+        self._sprocket = {s: self.model.jnt_qposadr[self._drive[s]] for s in SIDES}
         no_load = [n for n in spec.numerics if n.name == "no_load_rad_s"]
         if no_load:
             # a wheeled base (robots/ev3-base): the wheel sits on the motor's shaft, so power 100 is the motor's no-load speed (the model's
@@ -79,6 +81,10 @@ class MjWorld:
     def from_scene(cls, path, params: WorldParams | None = None, start: tuple = (0.0, 0.0, 0.0), robot=None) -> "MjWorld":
         boxes, bounds, meta = load_scene(path)
         return cls(boxes, bounds, params, start, robot=robot, **meta)
+
+    def drive_joint(self, side: str) -> int:
+        """The id of the side's drive joint (the sprocket of a track, the wheel of a base)."""
+        return self._drive[side]
 
     def _root_name(self) -> str:
         return mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, 1)

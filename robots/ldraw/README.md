@@ -4,8 +4,9 @@
 (`robot.urdf` and STL meshes per link and colour, RFC-0011). Run `make build-robot ROBOT=lego`; it
 needs the
 LDraw parts library in `~/opt/ldraw/ldraw` (ldraw.org's `complete.zip`) or `LDRAW_DIR`. Meshes are
-generated, not committed. A robot whose `kinematics.json` has an `mjcf` block (the Shooterbot, and the
-wheeled `ev3-base` with `wheels`, `caster` and `sites`) also gets `robot.xml`, its MuJoCo model
+generated, not committed. A robot whose `kinematics.json` has an `mjcf` block (the Shooterbot and the
+`ev3-track3r`, tracked, with `tracks`; the wheeled `ev3-base` with `wheels`, `caster` and `sites`)
+also gets `robot.xml`, its MuJoCo model
 (RFC-0037, level 1: hulls for collision, a stated
 total mass, the tracks as driven wheel rows); it is committed like `robot.urdf`, and
 `apps/nxt-web/tests/test_mj_scene.py` checks it against the generator.

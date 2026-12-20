@@ -4,6 +4,7 @@
   "profile": "profile.json",
   "status": "active",
   "environments": {
+    "mujoco": {"status": "draft"},
     "real": {"status": "draft"}
   },
   "navigator_api": ["../../libs/navcore/.venv/bin/python", "-m", "navcore.generic"],
