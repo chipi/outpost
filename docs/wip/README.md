@@ -12,6 +12,9 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 
 ## Open notes
 
+- [The lidar track](LIDAR-TRACK.md) — the RPLIDAR C1 in the sensor reader: the driver, the `scan`
+  channel and the viewer's panel built, no C1 run; the steps left and what the first run must settle,
+  2026-12-20.
 - [Before MVP 2](BEFORE-MVP2.md) — what is left to close, in the operator's order (A to F, the
   learning arc, LEGO v1; MVP 1's leftovers where they fit), 2026-12-19.
 - [The macro plan](MACRO-PLAN.md) — start here for the current work: every phase from the design

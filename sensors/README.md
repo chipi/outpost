@@ -13,11 +13,14 @@ Every fact on a page carries a source URL, a verbatim quote, the date it was rea
 source is the maker's. A number measured on one of the operator's own units is unit data, not a fact
 of the page.
 
-A page may also name its `driver` (a driver id: `realsense`, `oak`) and a `match`
+A page may also name its `driver` (a driver id: `realsense`, `oak`, `rplidar`) and a `match`
 ([RFC-0046](../docs/rfc/RFC-0046-bring-your-own-sensor.md) section 3.4): `model`, the product string
 the driver reports (an exact string or a pattern), and optionally `usb` with a `vid` and a `pid`, four
 hexadecimal digits each. A `match` needs a `driver`. `d435` gives only its `pid` (`0B07`, from the
 cameras' notes): the Intel vendor id is in none of the repository's documents, so it is left out.
+`lidar` names its driver and gives no `match`: the C1's model byte and its own USB ids are in no
+document read (Slamtec's protocol PDF answered 403; its udev rule for its RPLIDAR adapter names
+`10C4:EA60`, which is not a statement about the C1), so they wait for a unit.
 
 ## A private catalog
 

@@ -215,6 +215,7 @@ is refused with exit code 2):
 | `/<name>/pose` (an `odometry` stream) | `foxglove.PoseInFrame` | the device's camera in its own world frame, `frame_id` `<name>_world`; the tracking state is in the channel's metadata, "The phone's channels" below |
 | `/<name>/stats` | protobuf, `outpost.SensorStats` (`SensorStats.proto`, built from the table in `statsproto.py`; its descriptor is the channel's schema) | below |
 | `/<name>/detections` (a device with a `detections` stream; its name is the stream's) | `foxglove.ImageAnnotations` | the boxes in the colour image's pixels, an outline and a label each; the model's sha256 is in the channel's metadata. "Detections" below |
+| `/<name>/scan` (a `scan2d` stream) | `foxglove.LaserScan` | one message a revolution: 360 beams from `-pi`, REP-103 angles, REP-117 special values in the ranges, the range limits in the channel's metadata. "The RPLIDAR C1" below |
 
 **The lens in `/<name>/calibration`** is what the driver reads from the device, in `Intrinsics`
 (`distortion_model`, `distortion`, `rotation`): `distortion_model` is ROS's name (`plumb_bob`,
@@ -387,8 +388,8 @@ a patched platform).
 
 In-process drivers are this repository's own only. A driver is a `Driver` class that the
 `outpost-sensor` distribution registers under the entry-point group `outpost_sensor.drivers` in
-`pyproject.toml` (`fake`, `oak` and `realsense` do). The registry loads an entry point only if its
-distribution is `outpost-sensor` (`registry.OWN_DISTRIBUTIONS`); any other is listed as `refused`
+`pyproject.toml` (`fake`, `oak`, `realsense` and `rplidar` do). The registry loads an entry point only
+if its distribution is `outpost-sensor` (`registry.OWN_DISTRIBUTIONS`); any other is listed as `refused`
 and is never imported or called, because an installed package would run inside the reader next to
 the device and its token, where `check_boundaries.py` cannot see it. `serve --device NAME` loads only
 NAME. A driver from outside the repository is an out-of-process driver (below).
@@ -490,10 +491,11 @@ frame's shape), that the D435f lists `rgb8` for colour, and that the OAK's depth
 in a mode other than the default. Every one is a `CHECK` in the driver.
 
 Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
-3.13.0), `realsense` (pyrealsense2 2.59.2) and `iphone` (the phone wire, below; its kit run is
-against the phone simulator in `tests/test_iphone_driver.py`). **`oak` and `realsense` have not been
-run against a camera, and `iphone` has not been run against a phone**; they are not covered by the
-kit in CI.
+3.13.0), `realsense` (pyrealsense2 2.59.2), `iphone` (the phone wire, below; its kit run is
+against the phone simulator in `tests/test_iphone_driver.py`) and `rplidar` (pyserial 3.5; "The
+RPLIDAR C1" above). **`oak` and `realsense` have not been run against a camera, `iphone` not against
+a phone and `rplidar` not against a C1**; `rplidar` passes the kit against a fake on a
+pseudo-terminal, the others are not covered by the kit in CI.
 
 ## Capabilities and settings
 
@@ -719,6 +721,165 @@ so `build(camera, stereo, archive)`, the queue, whether the boxes' sequence numb
 colour frame's, whether depth is aligned to the colour camera (the distances), the box fractions'
 frame, and the chip's rate with depth, colour and the network together are all marked `CHECK` in
 the driver.
+
+## The RPLIDAR C1 (`scan2d`, the `rplidar` driver)
+
+**Built 2026-12-20, not run on a C1 (there is none here).** The driver
+(`drivers/rplidar_device.py`, declared by `drivers/rplidar.py`), the `scan2d` kind in
+`device.KINDS`, the channel `/<name>/scan`, its recording, the conformance checks, and the
+viewer's scan panel (`libs/web/viewer/CONTRACT.md`, "The scan panel"). Every test runs against a
+fake C1 on a pseudo-terminal (`tests/fake_c1.py`), which is only as right as the reading of
+Slamtec's source that wrote both it and the driver. **Not built:** the Workshop's side (the unit
+page lists a `rplidar` driver and its scan, nothing is drawn for it there), a first run on a real
+C1 (the Mac, then the X3, the operator's), the lidar in MuJoCo (the robotics lab's
+`libs/sensorsim`), and any use of the scan by a navigator.
+
+### Where each protocol constant comes from
+
+Slamtec's "RPLIDAR Interface Protocol" PDF for the C1
+(`download-en.slamtec.com/api/download/rplidar-c1-protocol/1`), its datasheet and its user manual
+all answered **403 Forbidden** to every request made for this driver, so none was read. The
+constants are Slamtec's own published source, read verbatim on 2026-12-20: `SDK` is
+`github.com/Slamtec/rplidar_sdk` at `99478e5fb90de3b4a6db0080acacd373f8b36869` and `ROS` is
+`github.com/Slamtec/rplidar_ros`, branch `ros2`. The module's header comments quote the line
+beside each constant; this table is the same list.
+
+| What | Value | Slamtec's line |
+| --- | --- | --- |
+| Baud rate | 460800, 8N1, no flow control | ROS `launch/rplidar_c1_launch.py`: `serial_baudrate = LaunchConfiguration('serial_baudrate', default='460800')`; SDK `sl_lidar_driver.cpp` `_getNativeBaudRate`: `case 4: //C series` `return 460800;`; SDK `net_serial.cpp`: `options.c_cflag &= ~PARENB; //no checkbit`, `&= ~CSTOPB; //1bit stop bit`, `\|= CS8;` |
+| Command | `A5` then the command byte; a command with no payload is these two bytes | SDK `sl_lidar_protocol.h`: `#define SL_LIDAR_CMD_SYNC_BYTE 0xA5`; `sl_lidarprotocol_codec.cpp` `estimateLength`: `size_t actualSize = 2; //1-byte's sync byte, 1-byte's cmd byte`, the size and checksum bytes only `if (message->cmd & RPLIDAR_CMDFLAG_HAS_PAYLOAD)` |
+| Stop, scan, info, health | `25`, `20`, `50`, `52` | SDK `sl_lidar_cmd.h`: `SL_LIDAR_CMD_STOP 0x25`, `SL_LIDAR_CMD_SCAN 0x20`, `SL_LIDAR_CMD_GET_DEVICE_INFO 0x50`, `SL_LIDAR_CMD_GET_DEVICE_HEALTH 0x52` |
+| Response descriptor | 7 bytes: `A5 5A`, a little-endian u32 of the size (30 bits) and the send mode (2 bits), the type | SDK `sl_lidar_protocol.h`: `SL_LIDAR_ANS_SYNC_BYTE1 0xA5`, `SL_LIDAR_ANS_SYNC_BYTE2 0x5A`, `SL_LIDAR_ANS_HEADER_SIZE_MASK 0x3FFFFFFF`, `SL_LIDAR_ANS_HEADER_SUBTYPE_SHIFT (30)`, `SL_LIDAR_ANS_PKTFLAG_LOOP 0x1`, and `sl_lidar_ans_header_t` (`sl_u8 syncByte1; sl_u8 syncByte2; sl_u32 size_q30_subtype; sl_u8 type;`, packed) |
+| Answer types | info `04`, health `06`, scan nodes `81` | SDK `sl_lidar_cmd.h`: `SL_LIDAR_ANS_TYPE_DEVINFO 0x4`, `SL_LIDAR_ANS_TYPE_DEVHEALTH 0x6`, `SL_LIDAR_ANS_TYPE_MEASUREMENT 0x81` |
+| Device info | 20 bytes: model u8, firmware u16, hardware u8, serial 16 bytes; firmware printed `major.minor` as `>>8` and `&0xFF` (`%d.%02d`) | SDK `sl_lidar_response_device_info_t`; `app/ultra_simple/main.cpp`: `devinfo.firmware_version>>8`, `devinfo.firmware_version & 0xFF`, serial as `%02X` for each of 16 bytes |
+| Device health | 3 bytes: status u8 (0 ok, 1 warning, 2 error), error code u16 | SDK `sl_lidar_response_device_health_t`, `SL_LIDAR_STATUS_OK 0x0`, `SL_LIDAR_STATUS_WARNING 0x1`, `SL_LIDAR_STATUS_ERROR 0x2` |
+| Scan node | 5 bytes: quality and sync, angle and check bit, distance | SDK `sl_lidar_response_measurement_node_t` (`sl_u8 sync_quality; // syncbit:1;syncbit_inverse:1;quality:6;`, `sl_u16 angle_q6_checkbit; // check_bit:1;angle_q6:15;`, `sl_u16 distance_q2;`); `handler_normalnode.cpp`: byte 0 passes if `(tmp ^ current_data) & 0x1` with `tmp = current_data >> 1`, byte 1 if `current_data & RPLIDAR_RESP_MEASUREMENT_CHECKBIT`; `SL_LIDAR_RESP_MEASUREMENT_QUALITY_SHIFT 2`; `SL_LIDAR_RESP_MEASUREMENT_SYNCBIT (0x1<<0)` |
+| Angle, distance | angle = `angle_q6 / 64` degrees; distance = `distance_q2 / 4` mm; 0 is no distance | SDK `sl_lidar_driver.cpp`: `(node.angle_q6_checkbit >> SL_LIDAR_RESP_MEASUREMENT_ANGLE_SHIFT) / 64.f`; ROS `rplidar_node.cpp`: `float read_value = (float)nodes[i].dist_mm_q2 / 4.0f / 1000;` and `if (read_value == 0.0)` then `std::numeric_limits<float>::infinity()` |
+| Timeout, settle | 2 s for an answer; 100 ms after a stop | SDK `sl_lidar_driver.h`: `DEFAULT_TIMEOUT = 2000`; `sl_lidar_driver.cpp` `stop()`: `_sendCommandWithoutResponse(SL_LIDAR_CMD_STOP); ... delay(100);` |
+| Motor | DTR low is the motor on, for a device with no motor command | SDK `setMotorSpeed`, case `MotorCtrlSupportNone`: `if (!speed) { serialChanel->setDTR(true); } else { serialChanel->setDTR(false); }` |
+| USB bridge | vendor `10C4`, product `EA60` | ROS `scripts/rplidar.rules`: `KERNEL=="ttyUSB*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", MODE:="0777", SYMLINK+="rplidar"` |
+| Standard mode | the C1 has a mode named `Standard` | ROS `launch/rplidar_c1_launch.py`: `scan_mode = LaunchConfiguration('scan_mode', default='Standard')` |
+| Default rate | 10 revolutions a second | ROS `rplidar_node.cpp`: `this->declare_parameter<float>("scan_frequency",10);` and `//default frequent is 10 hz (by motor pwm value)` |
+
+**What those lines do not settle, and the driver therefore does not claim.** (1) That the C1's
+`Standard` scan mode answers the plain `scan` command (`20`) with type `81` nodes: the SDK sends
+`20` and unpacks `81` for a mode whose answer type is `81`, and the C1's answer type for
+`Standard` is read from the device by a configuration command (`84`) that this driver does not
+send. If a C1 answers another type, `start` refuses with the descriptor it got (`scan: the
+response descriptor says type 0x82 ...`), and the driver needs the capsule formats. (2) Which
+model byte is the C1: the SDK names a major id (the high nibble) of 4 "C series" and no line read
+gives the C1's byte, so `identity.model` is `RPLIDAR model 0x..` as the device says it, and the
+sensor page has no `match`. (3) That the DTR line does anything on a C1 (its motor may run
+whenever it is powered). (4) The reset command (`40`, in the SDK's `sl_lidar_cmd.h`): no time to
+wait after it is given in the lines read, so `open` sends a stop and reads `info` and `health`,
+and no reset. (5) The sample rate: 5000 a second is on the C1's page
+(`sensors/lidar/sensor.json`); the 10 revolutions a second is Slamtec's ROS driver's default, not
+a datasheet figure.
+
+### The angles, the range limits and the frame
+
+**Direction and zero.** The device's angle goes clockwise, and the driver turns it once into a
+REP-103 bearing (x forward, y left, counterclockwise positive): **bearing = pi minus the device's
+angle**, the mapping in Slamtec's own ROS driver (`rplidar_node.cpp` `publish_scan`:
+`scan_msg->angle_min = M_PI - angle_min;`, `scan_msg->angle_max = M_PI - angle_max;`, with the
+data reversed to match). So a node at the device's 90 degrees is at +y, the sensor's left, and the
+device's zero is behind x. **Unverified:** Slamtec's datasheet figure for the C1 (its front, its
+coordinate system) was not read (403), so this is Slamtec's driver's frame, not a statement of
+where the C1's cable or marking is; the first real run places an object at a known side and
+settles it. The vocabulary's `scan.direction` and `scan.zero_angle` are not declared: nothing
+quotable gives them.
+
+**Range limits.** The reader cannot read the sensor page, so the driver declares
+`scan.range_min_m` `[0.05]` and `scan.range_max_m` `[12]` as `MakerFact`s with the page's own
+quotes (`a low blind range of only 0.05 meters`, `RPLIDAR C1 has a measuring distance of up to a
+radius of 12 meters`, <https://www.slamtec.com/en/C1>), and `tests/test_rplidar_driver.py` checks
+them against `sensors/lidar/sensor.json`, so a change to the page that is not made in the driver
+fails. They are in the capabilities with their origins, in a recording's header, and in the
+`/<name>/scan` channel's metadata (`scan.range_min_m`, `scan.range_max_m`, as text), because
+`foxglove.LaserScan` has no field for them. A scan with no such metadata is still drawn.
+
+**REP-117 special values** in the published ranges, made in the driver from those limits: a
+distance of **0** (no distance: Slamtec's ROS driver sends it as `+inf`; REP-117 calls a reading
+with no value invalid, so it is `NaN` here, the coordinator's rule) is `NaN`; a distance above the
+maximum is `+inf`; a distance above 0 and under the minimum is `-inf`; the limits themselves are
+readings. The intensity is the node's six-bit quality as it came (0 to 63; Slamtec's ROS driver
+publishes the same number).
+
+**The grid.** One frame is one revolution: a revolution ends when the next sync node arrives (the
+first node of a scan, and every node before the first sync, are dropped). It is binned onto **360
+beams, 1 degree each**, beam `i` at bearing `-pi + i * 2 pi / 360` (`start_angle` `-pi`,
+`end_angle` `-pi + 359 * 2 pi / 360`); a node goes to the beam it is nearest, of several the one
+nearest the beam's bearing wins (a `NaN` only when it is alone), a beam with no node is `NaN` with
+intensity 0. About 500 nodes a revolution fill 360 beams. The frame is a float32 array of 2 rows
+(ranges in metres, intensities) by 360, `StreamMode("scan", "scan2d", 360, 2, 10,
+"foxglove.LaserScan")`: `width` is the beams, `height` the rows, `fps` the nominal 10.
+
+### The rplidar driver
+
+- **`list`** finds the serial ports with the bridge's ids above (`serial.tools.list_ports`; macOS
+  `/dev/cu.*`, Linux `/dev/ttyUSB*`). That is Slamtec's udev rule for its RPLIDAR adapter, **not**
+  a statement about the C1's own bridge, so a port with those ids is a candidate: what answers
+  `get info` is the identity. A C1 whose bridge has other ids is not listed; name it with
+  `--serial`.
+- **`--serial PATH`** (`serve`, `check`) is a port path beginning `/dev/`. `detect()` lists only
+  the candidates, so a C1 whose bridge has other ids, or any port the listing does not hold, is
+  named by its path through `Driver.device_at` (the one way a driver names a device by its
+  address; `registry.find` asks it when `detect` has none with that serial, and a serial that is
+  not a path is refused with `address_help`). Before the device is open its `serial` is the path;
+  after `open` it is the device's own serial number (the 16 bytes of `get info`, in hex), the same
+  as `identity().serial`. `outpost-sensor list` opens each candidate.
+- **`open`** opens the port at 460800 8N1, sends stop, waits 100 ms, clears the input, reads
+  `info` and `health` (each descriptor checked for its sync bytes, type, size and send mode; a bad
+  one is a `DeviceError` and the port is released), refuses a health status of error with its code
+  (a warning is logged and goes on). **`start`** clears the input, sets DTR low (a port that has
+  no modem lines, a pseudo-terminal, is not an error), sends `scan` and checks the descriptor
+  (type `81`, 5 bytes, a continuous answer). **`stop`** sends stop, waits 100 ms and clears the
+  input. **`close`** stops and releases the port; a port that is gone is logged, not raised.
+- **Nodes** are read as a byte stream: a node whose first byte has its sync bit equal to its
+  inverse, or whose second byte has the check bit clear, or whose angle is a turn or more, is not
+  a node, and one byte is skipped (`device.skipped` counts them). There is no checksum on a scan
+  node.
+- **No settings.** The protocol read documents none that this driver applies; `settings()` is
+  empty. The capabilities are the identity, `link.port_path`, `firmware.version` and
+  `scan.intensity` (from the device), and `scan.range_min_m`, `scan.range_max_m`, `scan.method`
+  (`time_of_flight`, the page's `fusion-type DTOF (Direct Time of Flight) laser scanner`) and
+  `scan.modes` (`["Standard"]`, the ROS launch line above) from the documents. `calibration()` is
+  `{}`: the protocol read has none, and the calibration hash in a header is the hash of `{}`.
+- **Time.** The C1 sends no timestamps. A revolution's `device_ns` is the host's `time.time_ns()`
+  when its last node was parsed (the current choice), so it carries the reader's latency and, if
+  the reader lags, several revolutions parsed together share nearly one time.
+- **A lost lidar** is a `DeviceError` from `read`, which the reader turns into its fault
+  (`streams.list`, the stats' `fault`): a port that is gone (`the serial port /dev/... was lost
+  while scanning: SerialException: ...`), or a scan that has sent nothing for 2 s (`the lidar on
+  /dev/... sent nothing for 2 s while scanning`, Slamtec's response timeout, the current choice).
+
+### The current choices
+
+Not made by any document, so the simplest, and changeable without a decision: the 360-beam,
+1-degree grid; the nearest-to-the-beam rule; the nominal 10 revolutions a second in the mode; the
+host's clock for `device_ns`; `NaN` for a beam no node reached; DTR low for the motor; no reset; a
+2 s silence is a fault; intensity as the raw quality; the sensor's `serial` changing from the path
+to the device's number at `open`; the bridge's ids as the candidate filter; `NOMINAL_HZ` and
+`BEAMS` in `rplidar_device.py`.
+
+### Tests, and what they do not cover
+
+`tests/test_rplidar_driver.py` (no hardware): the pieces (descriptor, node, the angle
+mapping with the 90 degrees on +y, REP-117, the binning), the device against `tests/fake_c1.py`,
+what is refused (a bad descriptor, a scan answered with another type, a health error, a port that
+does not open, no answer), a lost port and a silent scan, the kit (`DriverConformance`) and
+`outpost-sensor check --device rplidar --serial PTY` printing `CHECK rplidar: N passed, 0 failed`,
+and a reader publishing and recording the channel. The viewer's page test
+(`tests/test_viewer_scan_page.py`) uses a stub that publishes `LaserScan`.
+
+**Not covered.** A real C1: its answer type for `Standard`, its model byte and USB ids, whether
+the DTR line or the stop-then-scan sequence works, its timing (the 100 ms and the 2 s are the
+SDK's, not measured), the device's zero and direction, the node rate and revolution time, a node's
+quality and a distance of 0 on real surfaces, and the 460800 baud on a pyserial port of macOS
+(pyserial 3.5 was run on Linux and a pseudo-terminal only). The `list` of a port that really has
+the bridge's ids. Windows. A C1 unplugged mid-scan on a real USB bridge (a pseudo-terminal's
+hang-up is what the lost-port test uses). Two lidars at once. The express and dense scan modes.
+The Workshop's unit page for a scan stream.
 
 ## Out-of-process drivers
 
