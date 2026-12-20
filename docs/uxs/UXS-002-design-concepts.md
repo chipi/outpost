@@ -79,7 +79,9 @@ decision to take with them (a table of numbers gains most). The type scale is
   switch. Mission Control carries STOP in it.
 - **Hairline-ruled panes**: flush panes divided by a 1 px `--line`, not boxed cards with
   shadows. Source: the Observatory's shell, carried to Mission Control by the mockup.
-- **Small-caps section headers**: 12 px, 600, letter-spaced, `--text-2`, on `--surface-section`.
+- **Uppercase section headers**: 12 px (`--fs-2`), 600, `letter-spacing: .06em`, uppercase,
+  `--text-2`, on `--surface-section`, with a `--line-subtle` rule under them (`mc-goal`
+  `style.css`, `.page .panel > h2`).
 - **One purpose per page.** A page that does two jobs is two pages.
 - **Live data and status first; details folded.** What the reader needs now is open; the rest
   is a fold with a one-line summary (component below).
@@ -96,12 +98,12 @@ generic name collided in Mission Control: `.sel` meant a select control and a ch
 | Component | Purpose and anatomy | States | Used by | Lives |
 | --- | --- | --- | --- | --- |
 | `rl-bar` | the top bar: brand, nav, app controls, theme | wraps on a phone | all three | `ui-topbar` in `libs/web` |
-| `rl-section` | small-caps header over a pane: title, count, one action, optional fold caret | open, closed | Observatory `.sec`; MC `.shead` (shipped) | per app |
+| `rl-section` | uppercase header over a pane: title, count, one action, optional fold caret | open, closed | Observatory `.sec`; MC home `.panel > h2` (an `h2`, not a button); MC robot page `.shead` (a button that folds its section) | per app |
 | `rl-row` | one list item: picture or mark, name, status light with a word, one state line | chosen, hover | MC robot rows (shipped); Observatory rows; Workshop tables | per app |
-| `rl-fold` | a closed section with a one-line summary on its right; opens to the detail | open, closed | MC "More" (mockup `details.fold`); Workshop `details`; Observatory `.sec` | per app |
+| `rl-fold` | a closed section with a one-line summary on its right; opens to the detail | open, closed | MC goal pane `details.fold` (shipped: "Expect and limits", "Name and folder"); MC "More" (mockup only); Workshop `details`; Observatory `.sec` | per app |
 | `rl-chip` | a small read-only pair, 24 px: a name and a value, or a link-like filter | plain, alarm | MC `.chip` (shipped) | per app |
 | `rl-pill` | a rounded status word: live, alarms, count | per status | MC mockup `.pill`; Observatory top bar | per app |
-| `rl-light` | a 10 px dot with its word; the word is required | ok, run, held, offline | MC `.rlight` (shipped) | per app |
+| `rl-light` | a dot with its word; the word is required | ok, run, held, off | MC `.rlight` (shipped; `data-light`, words from the page's `robotLight`, not `status.js`) | per app |
 | `ui-badge` | status glyph, word, colour together | the ten statuses | MC, Workshop | `libs/web/ui.css` |
 | buttons | `ui-btn`; `--primary` solid accent, one per pane; `--danger` for a risky act; `--icon`; `--touch` | hover, disabled, busy | all | `libs/web/ui.css` |
 | `rl-stop` | the STOP block, see below | busy, failed | MC only (by rule) | per app |
@@ -113,13 +115,17 @@ generic name collided in Mission Control: `.sel` meant a select control and a ch
 **STOP block.** One static element in the app's markup, never drawn by shared JS and never
 behind `arm()`. Height `--stop-h`: 40 px, 56 px on a phone, on its own token `--z-stop` (60,
 above the drawer, the scrim and the toast). On a phone it is pinned to the bottom with a safe
-area. The robot's STOP comes first, STOP ALL is outlined. A failed STOP raises a banner that
-stays until dismissed ("STOP did not reach the robot"). Source: ADR-0021 decision 8;
-`mc-goal` `style.css` (`.stops`, `.stopfail`); the mockup's phone bar.
+area. The robot's STOP is solid (`--danger-solid`), STOP ALL is outlined; on the phone bar the
+robot's comes first, in the desk bar STOP ALL sits to its left (shipped). A failed STOP
+raises a banner that stays until dismissed ("STOP did not reach the robot"). Source:
+ADR-0021 decision 8; `mc-goal` `style.css` (`.stops`, `.stopfail`); the mockup's phone bar.
 
 **Row.** Picture 48 px, the name, a status light with a word (never a colour alone), one state
-line cut to the width. A click chooses the row and opens its detail under it. The light
-words come from `status.js`, not from the page.
+line cut to the width. A click chooses the row and opens its detail under it: a labelled
+list (state, lock, battery, pose, site; label in `--text-3`, value in `--text-1`), then the
+environment row and the link to the robot's page, on the same surface. Shipped (`mc-goal`): the
+light words are the page's own (`robotLight` in `app.js`: online, running, held,
+offline); moving them to `status.js` is part of gap 2.
 
 **Fold.** A native `<details>` with a summary line: a caret, the title, and on the right a
 short state ("3 checks, all pass"). Closed by default when nothing needs attention; open when
@@ -172,21 +178,29 @@ From the mockup's notes (version 2, after the advisor's review) and the shipped 
 1. **STOP is one static element: 40 px, 56 px on a phone, on its own `--z-stop`.** A stop that
    can be covered, disabled or moved is a stop that fails when it is needed.
 2. **Plan before run.** Nothing given in words runs until the plan is read back and the
-   operator confirms it ("Plan", then what it understood, then "Run this plan").
+   operator confirms it. Shipped: "Plan", then each goal it understood read back with its own
+   "Run" (a real robot with simulator-first off needs a second press). The mockup's single
+   "Run this plan" is not built.
 3. **A site is not a scene.** A site is a place the lab knows; a scene is a drawing of it.
    The map draws the scene the robot's environment entry names; a robot whose entry names
-   none shows why, not a guess.
+   none shows why, not a guess. Decided, not built: redesign step 6.
 4. **Never drop an existing control in a redesign; fold it.** Areas, Objects, Library and
-   Events stayed, under "More".
+   Events stay. On `mc-goal` they are still open panels; folding them (the operator's "keep,
+   folded") is redesign step 7, not built.
 5. **Tokens only** (section 1).
 6. **Draw a pose only in a known frame.** The robot at its start or a placed pose; never a
    pose whose frame is unknown.
 7. **Draw the scene through the Observatory API**, not from a file the page reads itself
-   (Mission Control never opens the data folder: AGENTS.md, rule 3).
-8. **Titles come from the Observatory API** ("challenge 5 seed 10", "exploration", "goal run").
-9. **Pictures are registration assets**: a file in each robot's registration, not in the page.
+   (Mission Control never opens the data folder: AGENTS.md, rule 3). Decided, not built (step 6).
+8. **Titles come from the Observatory API** ("Challenge 5, seed 10", "Exploration of the
+   apartment", "Goal run in the apartment"): `runfile.catalog.run_title`, the `title` of
+   `GET /api/v1/runs`; shown on `mc-goal` in the Observatory's run list and Mission Control's
+   runs pane.
+9. **Pictures are registration assets**: the registration's `image` (a PNG beside it), served
+   by `GET /robots/{id}/image`; a robot with none shows its initials (shipped).
 10. **Phone order for Mission Control: robots, goal, map, runs** (shipped: alarms, robots,
-    goal, map, the robot's runs, runs, then the folded rest).
+    goal, map, the robot's runs, goal runs, then maps, library, areas, events; the last four
+    fold in step 7).
 
 ## 7. Phone
 
@@ -197,15 +211,16 @@ becomes cards (Workshop). Folds carry what a desk shows beside.
 | App | Puts first on a phone |
 | --- | --- |
 | Mission Control | STOP (fixed), alarms, robots, goal, map, runs |
-| Observatory | not settled here: `shell.css` has `max-width: 1099px` and `600px` rules; its phone order is for the robotics lab to state |
+| Observatory | not stated anywhere: `shell.css` has `max-width: 1099px` and `600px` rules, and the robotics lab's redesign did not set an order (open; for the operator) |
 | Workshop | the device header, then the live panels; tables as cards |
 
 ## 8. Gaps: what exists in one place and should move to `libs/web/` (proposals)
 
-1. `rl-section`: the small-caps section header exists as the Observatory's `.sec`, Mission
-   Control's `.shead` (shipped) and the mockup's `.sec`; three copies of one idea.
+1. `rl-section`: the section header exists as the Observatory's `.sec`, Mission Control's
+   home `.panel > h2`, its robot page's `.shead` and the mockup's `.sec`; four copies of one idea.
 2. `rl-row` and `rl-light`: the robot row with a light and one state line is Mission Control
-   only (shipped); the Observatory's rows and the Workshop's tables do not use it (not checked in depth).
+   only (shipped); the Observatory's rows and the Workshop's tables do not use it (not
+   checked in depth).
 3. `rl-fold`: `details` with a one-line summary is a mockup in Mission Control (`details.fold`),
    a bare `details` in the Workshop and a custom section in the Observatory.
 4. `rl-chip` and `rl-pill`: two sizes of a rounded read-only tag, defined in each app's CSS.
