@@ -20,7 +20,7 @@ from PIL import Image
 from websockets.sync.server import serve
 
 from outpost_sensor import cli, phonewire, registry
-from outpost_sensor.device import DeviceError, base_kind, validate_available_modes, validate_origins
+from outpost_sensor.device import DeviceError, base_kind, canonical_hash, validate_available_modes, validate_origins
 from outpost_sensor.drivers.iphone import IPhoneDevice, IPhoneDriver
 from outpost_sensor.reader import Reader
 from outpost_sensor.stream import rotation_quaternion
@@ -98,7 +98,8 @@ class TestDeclaration(Base):
         validate_capabilities(caps, sorted({base_kind(m.kind) for m in device.streams()}))
         validate_origins(caps, device.capability_origins())
         self.assertEqual(set(device.capability_origins().values()), {"device"})
-        self.assertEqual(device.calibration()[1], device.calibration()[1])
+        self.assertEqual(device.calibration(), ({}, canonical_hash({})))  # a phone has no calibration to read; the lens is in each image message
+        self.assertIn("named by the address", device.found_by)
 
     def test_a_hello_of_another_wire_is_refused_naming_it(self):
         def handler(ws):

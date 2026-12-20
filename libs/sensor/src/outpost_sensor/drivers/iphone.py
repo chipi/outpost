@@ -44,6 +44,7 @@ class IPhoneDriver(Driver):
 
 class IPhoneDevice(Device):
     intrinsics_on_start = True
+    found_by = "named by the address it was started with (--serial); the driver does not look for phones, so this is the operator's word, not a discovery"
 
     def __init__(self, address: str):
         self.serial = address
@@ -122,9 +123,10 @@ class IPhoneDevice(Device):
         return Link(None, None, None)
 
     def calibration(self) -> tuple[dict, str]:
-        # the lens is in each image message and is published as it arrives (`intrinsics`); what is fixed at the hello is the wire and the sizes
-        cal = {"wire": self._need()["wire"], "streams": self._need()["streams"]}
-        return cal, canonical_hash(cal)
+        # a phone has no factory calibration to read: the lens is in each image message and is published as it arrives (`intrinsics`). Empty, as the RPLIDAR's is, so the
+        # Workshop records none and its stale check does not compare a hash of nothing
+        self._need()
+        return {}, canonical_hash({})
 
     def intrinsics(self, stream: str) -> Intrinsics | None:
         return self._k.get(stream)

@@ -1051,10 +1051,13 @@ leaves out (it would need a new dependency). A device's `serial` is its address.
   array, `encoding` `jpeg` (a `StreamMode` encoding for `image` streams only); `/<name>/color`
   carries them as they came, with no re-encode (the quality above is for `rgb8` frames). Depth is
   `<u2` and confidence `u1`, each height x width.
-- **Calibration.** `calibration()` is the wire version and the hello's streams (fixed at the hello);
-  the lens is each image message's `fx fy cx cy`, kept as the stream's `intrinsics()`
+- **Calibration.** `calibration()` is empty, as the RPLIDAR's is (changed 2026-12-20 for the
+  Workshop: it was the wire version and the hello's streams, which is not a calibration of the
+  phone and made the Workshop save a file of it as the unit's factory calibration): a phone has none
+  to read. The lens is each image message's `fx fy cx cy`, kept as the stream's `intrinsics()`
   (`Device.intrinsics_on_start`: the reader asks again after each start, and `start` has seen them
   by then) and published on `/<name>/calibration` with no distortion model (the wire carries none).
+  The device's `found_by` says it was named by its address, not found: `devices.list` passes it on.
 - **A lost connection is a fault, not a crash.** `read` raises `DeviceError: the phone closed the
   connection: ...`; the reader's pump stops the streams and keeps the reason in `streams.list`'s
   `fault` and the stats' `fault`. The driver does not reconnect: a `start` on a closed connection
