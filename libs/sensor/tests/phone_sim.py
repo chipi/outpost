@@ -25,7 +25,9 @@ STREAMS = {
     "depth_confidence": {"width": DEPTH[0], "height": DEPTH[1], "hz": 33},
     "imu": {"hz": 100},
     "pose": {"hz": 50},
+    "status": {"hz": 1},
 }
+STATUS_S = 1.0  # the app's status is about 1 Hz
 
 
 def intrinsics(size):
@@ -46,8 +48,10 @@ def jpeg(step: int) -> bytes:
 class PhoneSim:
     """`with PhoneSim() as sim:` then connect to `sim.port` on 127.0.0.1."""
 
-    def __init__(self, tracking: str = "normal", reason: str | None = None):
+    def __init__(self, tracking: str = "normal", reason: str | None = None, status: bool = True):
         self.tracking, self.reason = tracking, reason  # the pose's tracking state, for a test of a phone that has lost it
+        self.status = status  # False: a phone whose hello does not list `status` (an app older than the type)
+        self.started: set[str] = set()  # what the latest connection has started, for a test of what the reader asked for
         self._open: list = []
         self._t0 = time.monotonic_ns() - 5_000_000_000  # an uptime that is not zero
         self._server = serve(self._handle, "127.0.0.1", 0)
@@ -81,8 +85,17 @@ class PhoneSim:
             seq[t] = header["seq"] + 1
             ws.send(phonewire.pack(header, payload))
 
+        self.started = started
+        sent: dict[str, int] = {}  # messages per type since the last status, for its measured rates
+        last: list = [None]  # when the last status went, or when status was started; None while it is off
+
+        def counted(header: dict, payload: bytes = b"") -> None:
+            sent[header["type"]] = sent.get(header["type"], 0) + 1
+            send(header, payload)
+
+        streams = STREAMS if self.status else {k: v for k, v in STREAMS.items() if k != "status"}
         send({"type": "hello", "t_ns": self._now(), "wire": phonewire.WIRE, "platform": "ios", "model": "iPhone16,1 (sim)",
-              "os": "18.2", "app": "phone_sim", "streams": STREAMS})
+              "os": "18.2", "app": "phone_sim", "streams": streams})
         tick = 0
         try:
             while True:
@@ -90,7 +103,8 @@ class PhoneSim:
                     self._control(ws, ws.recv(timeout=0), started, seq)
                 except TimeoutError:
                     pass
-                self._emit(send, started, tick)
+                self._emit(counted, started, tick)
+                self._status_due(send, started, sent, last)
                 time.sleep(TICK)
                 tick += 1
         except ConnectionClosed:
@@ -114,6 +128,24 @@ class PhoneSim:
                 started.add(t)
             else:
                 started.discard(t)
+
+    def _status_due(self, send, started: set, sent: dict, last: list) -> None:
+        now = self._now()
+        if "status" not in started:
+            last[0] = None
+        elif last[0] is None:
+            last[0] = now
+            sent.clear()  # the rates count from the start
+        elif (now - last[0]) / 1e9 >= STATUS_S:
+            send(self._status(now, started, sent, (now - last[0]) / 1e9))
+            sent.clear()
+            last[0] = now
+
+    def _status(self, t_ns: int, started: set, sent: dict, elapsed: float) -> dict:
+        """Plausible values: a phone at rest, not charging, the rates as this simulator measured them over the last interval, no drops."""
+        return {"type": "status", "t_ns": t_ns, "thermal": "nominal", "battery": 0.8, "charging": False, "cpu_pct": 35.0,
+                "streams": {n: {"rate_hz": round(sent.get(n, 0) / elapsed, 1), "drops": 0} for n in phonewire.SAMPLES if n in started},
+                "tracking": self.tracking, "reason": self.reason}
 
     def _emit(self, send, started: set, tick: int) -> None:
         t_ns = self._now()
