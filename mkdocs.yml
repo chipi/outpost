@@ -148,6 +148,7 @@ nav:
   - UX specs (UXS):
     - Overview: uxs/README.md
     - UXS-001 — The Observatory (was miniview): uxs/UXS-001-miniview.md
+    - UXS-002 — The lab's design concepts (Draft): uxs/UXS-002-design-concepts.md
   - Decisions (ADR):
     - Overview: adr/README.md
     - The decision inventory: adr/INVENTORY.md
