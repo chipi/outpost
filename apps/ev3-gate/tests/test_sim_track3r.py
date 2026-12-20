@@ -66,6 +66,7 @@ check("a counter-clockwise turn reads negative on the gyro (clockwise positive, 
 hw.brake()
 hw.reset((0.0, 0.0, 0.0))
 read = hw.read()
+check("nothing in range reads None, not 70: the infrared's full scale (the world's us_max_cm) is no echo, as the gate reads IR-PROX 100 percent", read["range_cm"] is None, read)
 check("reset puts it back with the tachos at zero, the gyro at zero and the motors told zero", read["positions"] == [0, 0] and read["gyro"]["angle"] == 0.0 and hw.duty == [0, 0], read)
 
 # --- the stop does not tip it, as for the base: a brake from full power, level --------------------------------------------------------------

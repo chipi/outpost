@@ -142,20 +142,21 @@ import json  # noqa: E402
 from runfile.profile import load_profile  # noqa: E402
 
 KEYS = ("sprocket_diameter_m", "track_width_m")
-for robot in ("nxt-shooterbot", "ev3-base"):
+for robot in ("nxt-shooterbot", "ev3-base", "ev3-track3r"):
     folder = REPO / "robots" / robot
     found = sorted((folder / "calibration" / "sim").glob("*-mujoco-track-geometry.json"))
     check(f"{robot}: a sim record of the track geometry protocol", len(found) == 1, found)
     if len(found) != 1:
         continue
     rec = json.loads(found[0].read_text())
-    measured = MjWorld([], None, WorldParams(), (0.0, 0.0, 0.0), robot=folder / "robot.xml").track_geometry()
+    params = WorldParams.from_profile(load_profile(folder / "profile.json", "sim"))       # the speed is the profile's: a track robot's tacho ratio follows it
+    measured = MjWorld([], None, params, (0.0, 0.0, 0.0), robot=folder / "robot.xml").track_geometry()
     for key, now in zip(KEYS, measured):
         entry = rec["values"].get(f"localisation.odometry.{key}")
         tol = entry["tolerance"] if entry else None
         check(f"{robot}: the record names {key}, with a tolerance, and the world measures it within it", entry is not None and tol and abs(now - entry["value"]) <= tol,
               (entry, now))
-        for variant in ("sim", "real"):
+        for variant in ("sim",) if robot == "ev3-track3r" else ("sim", "real"):        # the Track3r's numbers are its sim variant's: the real ones are the operator's measurements
             p = load_profile(folder / "profile.json", variant)
             check(f"{robot}: the {variant} profile's localisation.odometry.{key} is the record's, and `sim-measured`",
                   entry is not None and p.get(f"localisation.odometry.{key}") == entry["value"]

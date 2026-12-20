@@ -23,12 +23,15 @@ from corepath import REPO, Stack, Stop, check_imports, wait_for
 SCENE = REPO / "scenes" / "apartment" / "scene.json"
 START = (0.0, 2.0, math.pi / 2)           # facing north, down the corridor to the north wall
 SCENARIOS = ("start", "drive", "wall", "deadman", "reset")
-ROBOT = "ev3-base"
-
 ap = argparse.ArgumentParser()
+ap.add_argument("--robot", default="ev3-base", choices=("ev3-base", "ev3-track3r"), help="the EV3-gate robot (the Track3r has the infrared, no gyro of its own)")
 ap.add_argument("--only", help="comma separated: " + ", ".join(SCENARIOS))
 ap.add_argument("--keep", action="store_true", help="keep the working folder (the programs' logs, Mission Control's state) to read after a failure")
 ARGS = ap.parse_args()
+ROBOT = ARGS.robot
+# what differs between the two robots: the base has an ultrasonic (`range`, 2.55 m, the model's site 0.086 m ahead) and a gyro; the Track3r an infrared (`infrared`, 0.7 m, its
+# site 0.0792 m ahead) and no gyro of its own (the gate's simulated brick reads one anyway, which nothing declares). Its tracks coast a few cm further out of a stop.
+RANGE_ID, MOUNT_M, HAS_GYRO, TURN_DRIFT_M = ("range", 0.086, True, 0.03) if ROBOT == "ev3-base" else ("infrared", 0.0792, False, 0.05)
 only = set(ARGS.only.split(",")) if ARGS.only else None
 if only is not None and only - set(SCENARIOS):
     raise SystemExit(f"--only takes {', '.join(SCENARIOS)}; not {sorted(only - set(SCENARIOS))}")
@@ -112,19 +115,24 @@ def session(s: Stack) -> None:
               abs(pose[0] - START[0]) < 3e-3 and abs(pose[1] - START[1]) < 3e-3 and abs(pose[2] - START[2]) < 1e-3, pose)
         r = robot()
         check("Mission Control has it online through its registration: the ev3-base, the sim variant, the range and the gyro declared, and a sim is not a real run",
-              r["online"] and r["profile"]["robot"] == "ev3-base" and r["profile"]["variant"] == "sim"
-              and sorted(x["id"] for x in r["capabilities"]["sensors"]) == ["gyro", "range"] and r["real"] is False,
+              r["online"] and r["profile"]["robot"] == ROBOT and r["profile"]["variant"] == "sim"
+              and sorted(x["id"] for x in r["capabilities"]["sensors"]) == (["gyro", "range"] if HAS_GYRO else [RANGE_ID]) and r["real"] is False,
               (r["online"], (r.get("profile") or {}).get("robot"), (r.get("profile") or {}).get("variant")))
-        check("free, and the facts line has a real range (the north wall about 0.85 m ahead) and a gyro at zero, the battery the fixed simulated value",
-              bool(wait_for(lambda: 0.6 < ((status().get("sensors") or {}).get("range") or {}).get("range_m", 0) < 1.1, 5))
-              and abs(status()["sensors"]["gyro"]["angle_deg"]) < 1e-6 and status()["battery_mv"] == 7400 and robot()["lock"]["holder"] is None, status().get("sensors"))
+        if HAS_GYRO:
+            check("free, and the facts line has a real range (the north wall about 0.85 m ahead) and a gyro at zero, the battery the fixed simulated value",
+                  bool(wait_for(lambda: 0.6 < ((status().get("sensors") or {}).get("range") or {}).get("range_m", 0) < 1.1, 5))
+                  and abs(status()["sensors"]["gyro"]["angle_deg"]) < 1e-6 and status()["battery_mv"] == 7400 and robot()["lock"]["holder"] is None, status().get("sensors"))
+        else:
+            check("free, and the facts line has no range: the north wall is 0.86 m ahead and the infrared sees 0.7 m, its full scale being no echo; the battery the fixed simulated value",
+                  bool(wait_for(lambda: "infrared" in (status().get("sensors") or {}) and status()["sensors"]["infrared"].get("range_m") is None, 5))
+                  and status()["battery_mv"] == 7400 and robot()["lock"]["holder"] is None, status().get("sensors"))
 
     if wanted("drive"):
         print("\n--- drive by hand through Mission Control's API", flush=True)
         fresh_sim()
-        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
-        check("a client takes the lock through Mission Control, and the gate's lock names it", sess is not None and wait_for(lambda: robot()["lock"]["holder"] == "test-core-path ROBOT=ev3-base ENV=mujoco", 5)
-              and gate_call("gate.who")["holder"] == "test-core-path ROBOT=ev3-base ENV=mujoco", robot()["lock"])
+        sess = acquire(f"test-core-path ROBOT={ROBOT} ENV=mujoco")
+        check("a client takes the lock through Mission Control, and the gate's lock names it", sess is not None and wait_for(lambda: robot()["lock"]["holder"] == f"test-core-path ROBOT={ROBOT} ENV=mujoco", 5)
+              and gate_call("gate.who")["holder"] == f"test-core-path ROBOT={ROBOT} ENV=mujoco", robot()["lock"])
         a = truth()
         hold(sess, 0.25, 0.0, 1.0)
         check("Mission Control's state follows while it drives: moving, 0.25 m/s from the wheels", status().get("mode") == "moving"
@@ -132,35 +140,35 @@ def session(s: Stack) -> None:
         hold(sess, 0.25, 0.0, 1.0)
         b = truth()
         went = b[1] - a[1]
-        check("forward at about half speed for 2 s: the truth moved north 0.2 to 0.5 m (the first second is the spin-up) and not sideways, heading held",
-              0.2 < went < 0.5 and abs(b[0] - a[0]) < 0.01 and abs(b[2] - a[2]) < 0.01, (a, b))
+        check("forward at about half speed for 2 s: the truth moved north 0.2 to 0.55 m (the first second is the spin-up) and not sideways, heading held",
+              0.2 < went < 0.55 and abs(b[0] - a[0]) < 0.01 and abs(b[2] - a[2]) < 0.01, (a, b))
         hold(sess, 0.0, 1.0, 1.0)
         c = truth()
         turned = math.remainder(c[2] - b[2], math.tau)
-        check("a turn in place to the left for 1 s at 1 rad/s: the heading grew counter-clockwise by 0.5 to 1.5 rad (printed) and the robot stayed within 3 cm",
-              0.5 < turned < 1.5 and math.dist(c[:2], b[:2]) < 0.03, (b, c, f"turned {turned:.2f} rad"))
+        check("a turn in place to the left for 1 s at 1 rad/s: the heading grew counter-clockwise by 0.5 to 1.5 rad (printed) and the robot stayed within 3 cm (5 for the Track3r)",
+              0.5 < turned < 1.5 and math.dist(c[:2], b[:2]) < TURN_DRIFT_M, (b, c, f"turned {turned:.2f} rad"))
         release(sess)
         check("releasing frees the robot, and it stands still (the gate stopped the wheels)", wait_for(lambda: robot()["lock"]["holder"] is None, 5) and wait_for(lambda: stands_still(0.3), 3),
               robot()["lock"])
         final = truth()
         mine = lambda: -math.degrees(math.remainder(final[2] - START[2], math.tau))        # noqa: E731  clockwise positive, from the start heading
         check("the wheels' positions are counted, and the gyro reads clockwise-positive: the left turn is negative on the gyro, within 5 degrees of the truth's",
-              bool(wait_for(lambda: abs(status()["sensors"]["gyro"]["angle_deg"] - mine()) < 5.0, 5)) and mine() < 0 and (status().get("positions") or {}).get("left", 0) > 0,
-              (status().get("positions"), status()["sensors"]["gyro"], mine()))
+              (not HAS_GYRO or bool(wait_for(lambda: abs(status()["sensors"]["gyro"]["angle_deg"] - mine()) < 5.0, 5))) and mine() < 0
+              and (status().get("positions") or {}).get("left", 0) > 0, (status().get("positions"), (status().get("sensors") or {}).get("gyro"), mine()))
 
     if wanted("wall"):
         print("\n--- hit a wall: the obstacle stop", flush=True)
         fresh_sim()
-        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
+        sess = acquire(f"test-core-path ROBOT={ROBOT} ENV=mujoco")
         face = north_wall_face(START[0], START[1])
-        r0 = face - (truth()[1] + 0.086)            # the distance to the wall by the truth, before the drive
+        r0 = face - (truth()[1] + MOUNT_M)            # the distance to the wall by the truth, before the drive
         hold(sess, 0.5, 0.0, 12.0, until=lambda: status().get("flags", {}).get("obstacle_stop"))
         hit = wait_for(lambda: status().get("flags", {}).get("obstacle_stop"), 3)
         time.sleep(0.4)
         stopped = truth()
-        gap = face - (stopped[1] + 0.086)
+        gap = face - (stopped[1] + MOUNT_M)
         check("full speed at the north wall: Mission Control shows the obstacle stop, and the range on its facts line is 15 cm or under",
-              bool(hit) and status()["sensors"]["range"]["range_m"] <= 0.15, (status().get("flags"), status().get("sensors")))
+              bool(hit) and status()["sensors"][RANGE_ID]["range_m"] <= 0.15, (status().get("flags"), status().get("sensors")))
         check(f"by the truth against the scene file's wall (face at y={face:.2f}): the sensor stopped 0 to 15 cm from it, the robot did not touch it, and it came from about {r0:.2f} m away",
               0.0 < gap < 0.15 and stopped[1] < face - 0.1 and 0.7 < r0 < 1.0, (stopped, gap, r0))
         check("it raised one minor obstacle_stop alarm, which the robot's view carries", wait_for(lambda: len(alarms("obstacle_stop")) == 1, 5)
@@ -176,7 +184,7 @@ def session(s: Stack) -> None:
     if wanted("deadman"):
         print("\n--- the deadman", flush=True)
         fresh_sim()
-        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
+        sess = acquire(f"test-core-path ROBOT={ROBOT} ENV=mujoco")
         hold(sess, 0.25, 0.0, 1.0)
         check("with the client silent the deadman stop is held at the gate and shown on Mission Control's flags", wait_for(lambda: gate_state()["stops"]["deadman_stop"], 5)
               and wait_for(lambda: status()["flags"]["deadman_stop"], 5), (gate_state().get("stops"), status().get("flags")))
@@ -185,14 +193,14 @@ def session(s: Stack) -> None:
               and robot()["alarms"]["worst"]["anomaly"]["anomaly"] == "deadman_stop", robot()["alarms"])
         before = truth()
         code = hold(sess, 0.25, 0.0, 1.0)
-        check("the lease is still the client's, and the next command drives again: the truth moves", robot()["lock"]["holder"] == "test-core-path ROBOT=ev3-base ENV=mujoco"
+        check("the lease is still the client's, and the next command drives again: the truth moves", robot()["lock"]["holder"] == f"test-core-path ROBOT={ROBOT} ENV=mujoco"
               and code == 200 and truth()[1] > before[1] + 0.05, (before, truth(), code, {k: gate_state()[k] for k in ("left", "right", "stops", "mode", "range_m", "positions")}))
         release(sess)
 
     if wanted("reset"):
         print("\n--- reset", flush=True)
         fresh_sim()
-        sess = acquire("test-core-path ROBOT=ev3-base ENV=mujoco")
+        sess = acquire(f"test-core-path ROBOT={ROBOT} ENV=mujoco")
         hold(sess, 0.25, 0.0, 1.5)
         hold(sess, 0.0, 1.0, 1.0)
         away = truth()

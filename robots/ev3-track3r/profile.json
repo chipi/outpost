@@ -18,7 +18,7 @@
   },
   "locomotion": {
     "measured": "not measured and not estimated: no run, no sprocket diameter measured on a built robot, and the gearing between a Large Motor and its drive wheel is not in the LDraw model's numbers",
-    "why": "no cruise or turn speed is declared until one is measured (an assumed number here would be read as the robot's own by an adapter); no navigator runs this robot (RFC-0038 step 11 did the EV3 base; this one waits for a MuJoCo model and a brick)"
+    "why": "no cruise or turn speed is declared until one is measured (an assumed number here would be read as the robot's own by an adapter); no navigator runs this robot on a real brick yet; its MuJoCo model has assumed speeds in `variants.sim` (the operator's decision of 2026-12-20), none of them measured, none of them this real variant's"
   },
   "sensors": {
     "infrared": {
@@ -44,11 +44,224 @@
     "recognisers": [],
     "guardrails": [],
     "skills": [],
-    "description": "LEGO EV3 31313 TRACK3R, tracked, two Large Motors for the tracks, a Medium Motor for its rotor and one Infrared Sensor; its model is in robots/ev3-track3r. Not wired: no gate drives it yet (the EV3 gate drives two motors and one range sensor), no MuJoCo model, no navigator, so no goal guardrail (stuck, time_limit, max_speed) can be enforced for it. What the EV3 gate would enforce if it ran this robot, whoever drives: one holder of the lease (control.lease_s), the motors braked 0.6 s after the last move (control.deadman_s), no forward motion under 15 cm on the range sensor or when it cannot be read (sensors.infrared.emergency_mm), and STOP, which is always accepted and never needs the lease"
+    "description": "LEGO EV3 31313 TRACK3R, tracked, two Large Motors for the tracks, a Medium Motor for its rotor and one Infrared Sensor; its model is in robots/ev3-track3r. Not wired on a real brick: no gate drives it yet (the EV3 gate drives two motors and one range sensor), no navigator (the simulator's variant has the core's), so no goal guardrail (stuck, time_limit, max_speed) can be enforced for it. What the EV3 gate would enforce if it ran this robot, whoever drives: one holder of the lease (control.lease_s), the motors braked 0.6 s after the last move (control.deadman_s), no forward motion under 15 cm on the range sensor or when it cannot be read (sensors.infrared.emergency_mm), and STOP, which is always accepted and never needs the lease"
   },
   "plugins": {"locomotion": "diffdrive@1", "range_sensing": "range1d@1"},
   "subsystems": [
     {"name": "ev3-gate", "what": "the program that would run on the brick: the motors, the sensors, the stop when commands stop and the stop at 15 cm (apps/ev3-gate/ev3_gate.py; not run on this robot)", "check": {"kind": "none"}}
   ],
-  "variants": {"real": {}}
+  "variants": {
+    "sim": {
+      "footprint": {
+        "overhead_clear_m": 0.107,
+        "lethal_m": 0.21,
+        "inflate_m": 0.37,
+        "provenance": {
+          "overhead_clear_m": "assumed",
+          "lethal_m": "assumed",
+          "inflate_m": "assumed"
+        },
+        "measured": "assumed, not measured, for the simulator only: the base block's radius_m 0.172 and height_m 0.107 are the model's. lethal_m and inflate_m are the duck's margins over the radius (robots/duck/profile.json footprint: lethal_m is radius_m + 0.037, inflate_m is lethal_m + 0.16) on 0.172, rounded to the cm: 0.209 is 0.21, 0.369 is 0.37. overhead_clear_m is assumed equal to height_m (the operator, 2026-12-19)",
+        "why": "a nominal footprint, and the two rings the planner plans with for any robot (navcore.universal, RFC-0038 D14): the lethal ring a path may not enter and the inflated one it pays to enter; the rule is navcore's, nothing LEGO-specific is known of the margins"
+      },
+      "locomotion": {
+        "cruise_mps": 0.39,
+        "yaw_max_rad_s": 1.7,
+        "provenance": {
+          "cruise_mps": "assumed",
+          "yaw_max_rad_s": "assumed",
+          "slowest_mps": "chosen",
+          "yaw_gain": "chosen",
+          "pivot_first_deg": "chosen",
+          "pivot_done_deg": "chosen",
+          "lookahead_m": "assumed",
+          "lookahead_near_m": "assumed",
+          "goal_tol_m": "chosen",
+          "slow_clearance_m": "assumed"
+        },
+        "measured": "assumed, not measured, for the simulator only: the real robot's speeds are the operator's measurements and are in no value here. cruise_mps 0.39 is the EV3 Large Motor's no-load speed, 17.8 rad/s (170 rpm, from memory of LEGO's spec, not a source read; the figure robots/ev3-base/kinematics.json mjcf.motor.no_load_rad_s holds), times the sprocket's radius 0.022008 m (robots/ev3-track3r/robot.xml wheel_radius_m, the sprocket's axle height above the floor in the LDraw model), 0.3917 m/s, rounded to 0.39; the gearing from motor to sprocket, the track's slip and the load are not in it, so a real Track3r is slower. yaw_max_rad_s 1.70 is MuJoCo's own turn at this speed with the tracks 50 apart each way (3 s settled, then 4 s over two turns, libs/mujoco: a MjWorld on robots/ev3-track3r/robot.xml with speed_m_s 0.39, drift 2 mm; the skid-steer scrub is in it: 1.70 against the no-slip 0.5 x 0.39 / 0.088 = 2.22). slowest_mps 0.13 is a third of cruise_mps, as for the EV3 base. yaw_gain 3.0, pivot_first_deg 60, pivot_done_deg 30, lookahead_m, lookahead_near_m, goal_tol_m, the stuck, pace, rest and pivot blocks are the EV3 base's (profile.json of robots/ev3-base; chosen there from the first runs of the navigator, not tuned on this robot: at 1.70 rad/s a 0.1 s tick turns 10 degrees, less than that robot's 24). pivot clear distances are this robot's footprint radius_m 0.172, slow_clearance_m 0.34 is lethal_m 0.21 + 0.13 (the duck's margin), arc.clear_mm 251 is sensors.infrared.reflex_ahead_m 0.33 less its mount.x_m 0.0792",
+        "why": "what Mission Control's lego adapter and outpost-connect turn a speed into a wheel command by (they read these two from the profile and nothing else: an adapter block that names a speed is refused, RFC-0044): cruise_mps is both wheels at 100, yaw_max_rad_s the wheels 50 apart each way; and the follower's reach and the squeeze that slows a turn, which the navigator reads for any robot. The core's navigator has driven it in MuJoCo (RFC-0038 step 11), not on a brick",
+        "slowest_mps": 0.13,
+        "yaw_gain": 3.0,
+        "pivot_first_deg": 60.0,
+        "pivot_done_deg": 30.0,
+        "lookahead_m": 0.3,
+        "lookahead_near_m": 0.15,
+        "goal_tol_m": 0.15,
+        "slow_clearance_m": 0.34,
+        "stuck": {
+          "window_s": 3.0,
+          "moved_max_m": 0.05,
+          "provenance": {
+            "window_s": "assumed",
+            "moved_max_m": "assumed"
+          },
+          "measured": "assumed, not measured: the duck's values (robots/duck/profile.json locomotion.stuck), window_s and moved_max_m: a robot commanded to move that has moved less than 5 cm in 3 s is stuck. The slowest this robot is commanded to walk, 0.13 m/s, covers 0.4 m in that time",
+          "why": "the stuck watch (navcore.stuck), the stall the navigator ends a leg on; the rule is navcore's and nothing LEGO-specific is known of it"
+        },
+        "pace": {
+          "caution_mps": 0.13,
+          "look_m": 0.7,
+          "unknown_reach_m": 0.4,
+          "provenance": {
+            "caution_mps": "assumed",
+            "look_m": "assumed",
+            "unknown_reach_m": "assumed"
+          },
+          "measured": "assumed, not measured: caution_mps is slowest_mps (the duck's rule: the slowest reliable walk); look_m and unknown_reach_m are the duck's (robots/duck/profile.json locomotion.pace), distances the pace looks along the path",
+          "why": "the pace the navigator slows to near a drop, in a narrow passage or over floor the map has not seen (navcore.pace); this robot reports no drop and its map is free, so only a narrow passage slows it"
+        },
+        "rest": {
+          "window_s": 0.2,
+          "still_m": 0.002,
+          "still_deg": 1.0,
+          "max_s": 2.0,
+          "provenance": {
+            "window_s": "assumed",
+            "still_m": "assumed",
+            "still_deg": "assumed",
+            "max_s": "assumed"
+          },
+          "measured": "assumed, not measured: the duck's values (robots/duck/profile.json locomotion.rest): window_s 0.2, still_m 0.002, still_deg 1.0 and max_s 2.0, the odometry moved under 2 mm and 1 degree over 0.2 s, at most 2 s; a wheel stops within its own momentum",
+          "why": "how long the navigator holds a zero motion at the end of a leg before it calls the robot at rest (navcore.rest)"
+        },
+        "pivot": {
+          "vx_mps": 0.0,
+          "drop_clear_m": 0.172,
+          "edge_clear_m": 0.172,
+          "obstacle_margin_m": 0.05,
+          "tight_m": 0.172,
+          "tight_spot_m": 0.1,
+          "tight_gap_s": 0.5,
+          "provenance": {
+            "vx_mps": "assumed",
+            "drop_clear_m": "assumed",
+            "edge_clear_m": "assumed",
+            "obstacle_margin_m": "assumed",
+            "tight_m": "assumed",
+            "tight_spot_m": "assumed",
+            "tight_gap_s": "assumed"
+          },
+          "measured": "assumed, not measured; each value is derived from a stated one. vx_mps 0: a differential drive turns about its centre (factsheet.typeSpecification.mobileRobotKinematics DIFFERENTIAL). drop_clear_m, edge_clear_m and tight_m: footprint.radius_m 0.172, the circle a turn on the spot sweeps. obstacle_margin_m 0.05, tight_spot_m 0.10 and tight_gap_s 0.5: the duck's values (robots/duck/profile.json locomotion.pivot), the rule being navcore's and nothing LEGO-specific known",
+          "why": "the numbers the diffdrive@1 plugin (navcore.plugins) declares for the navigator's pivot rules (RFC-0038 step 9); no drop is ever remembered on this robot (its ultrasonic reports none), so the two clear distances only keep the turn off a remembered point"
+        },
+        "arc": {
+          "clear_mm": 251,
+          "provenance": {
+            "clear_mm": "assumed"
+          },
+          "measured": "assumed, not measured: the range on the sensor at which the reflex stops the robot, sensors.infrared.reflex_ahead_m 0.33 less its mount.x_m 0.0792",
+          "why": "a slow turn while walking is taken only when the range sensor reads at least this far ahead (diffdrive@1 arc_clear)"
+        }
+      },
+      "sensors": {
+        "infrared": {
+          "fov_deg": 30,
+          "latency_ms": 0,
+          "mount": {
+            "x_m": 0.0792,
+            "y_m": 0.0,
+            "measured": "assumed, not measured, for the simulator only: the `ultrasonic` site's pos in robots/ev3-track3r/robot.xml (the model's name for its one range sensor), from the infrared part's place in the LDraw model, in the chassis frame",
+            "why": "where the sensor is ahead of the chassis centre: the world's ray fan starts at the model's site, and the navigator's reflex reads this",
+            "provenance": {
+              "x_m": "assumed",
+              "y_m": "assumed"
+            }
+          },
+          "reflex_ahead_m": 0.33,
+          "reflex_margin_m": 0.0,
+          "provenance": {
+            "fov_deg": "assumed",
+            "latency_ms": "assumed",
+            "reflex_ahead_m": "assumed",
+            "reflex_margin_m": "assumed"
+          },
+          "latency_measured": "unknown, not measured: latency_ms 0 is a default, not a finding. The stamp is the connector's receipt of the gate's sample (libs/legoconnect state.py), later than the reading by the gate's call, which is not measured; the simulated sensor casts its rays at the gate's sample, so the simulator has none. The ultrasonic's flight time, 2 x range / 343 m/s (4 ms at 0.7 m, 15 ms at 2.55 m), depends on the range and is not modelled per frame, so it is not in this number; the sensor's own measurement interval is unknown (datasheet not checked).",
+          "measured": "assumed, not measured, for the simulator only. fov_deg 30 is the EV3 base's cone, the world's own us_cone_deg (an IR sensor's real cone is not known here). mount.x_m 0.0792, y_m 0: the `ultrasonic` site's pos in robots/ev3-track3r/robot.xml (the model's name for its one range sensor), from the infrared part's place in the LDraw model, in the chassis frame. latency_ms 0, reflex_ahead_m 0.33 and reflex_margin_m 0 are the EV3 base's. range_m 0.7 is the real profile's: IR-PROX is 0 to 100 percent of about 70 cm, and the simulator reads its full scale as no echo, as the gate does for the real sensor (ev3_gate.py: a reading of 100 is no range)",
+          "why": "the navigator's reflex for the range sensor (range1d@1, RFC-0038) and the world's ray fan: the same keys the EV3 base's ultrasonic has, for this robot's infrared"
+        }
+      },
+      "localisation": {
+        "grid_res_m": 0.05,
+        "free_box_m": 8.0,
+        "provenance": {
+          "grid_res_m": "assumed",
+          "free_box_m": "assumed"
+        },
+        "measured": "assumed, not measured, for the simulator only: grid_res_m is the duck's (robots/duck/profile.json localisation.grid_res_m), the cell the planner's rings and shadows were tuned on; free_box_m is the apartment scene's longer side (8 m, scenes/apartment/scene.json bounds -4 to 4), a guess at a room-sized place, not a measure of anywhere this robot has been",
+        "why": "the planner's cell (RFC-0038 D14): the size of one cell of the grid the navigator plans on, whatever draws it. free_box_m: the side of the all-free square round the start pose that the navigator plans on when a run names no map (RFC-0040 Q10, free_box@1), outside which nothing is passable; the core never takes this extent from a scene file. No `source` key: this robot's localisation (dead_reckoning@1) names no map service, so no map socket is given to its navigator",
+        "odometry": {
+          "sprocket_diameter_m": 0.04965634224467135,
+          "track_width_m": 0.22857682780182387,
+          "provenance": {
+            "sprocket_diameter_m": "sim-measured",
+            "track_width_m": "sim-measured"
+          },
+          "measured": "sim-measured: the MuJoCo model's own tachos read back as its motion (outpost_mujoco `MjWorld.track_geometry` on robots/ev3-track3r/robot.xml with this profile's cruise_mps 0.39, a turn on the spot at power 50; protocol `mujoco-track-geometry`, record robots/ev3-track3r/calibration/sim/2026-12-20-mujoco-track-geometry.json). The diameter is the sprocket's, over the world's tacho ratio (the tachos read 9 degrees a second per power, the NXT's rate, as for the NXT's tracks); the width is the turn's, wider than the tracks are apart (0.176 m). Not measured on a built robot: a real Track3r's own numbers come from a calibration session and belong in a per-machine profile version, not in this file (RFC-0044 section 11, decision 3)",
+          "why": "the wheel geometry the tacho counts are metred by: the recorder's belief, outpost-connect's odometry and the Observatory's import read it from here and from nowhere else (a flag, a host file's `connector` block or a gate's config that names it is refused). track_width_m is the EFFECTIVE track width for turning: the wheels slip, so it is the number that makes a measured turn come out right, not the distance between them (ADR-0013)"
+        }
+      },
+      "evaluator": {
+        "fall_z_m": 0.02,
+        "drop_margin_m": 0.15,
+        "reached_m": 0.3,
+        "bounds_margin_m": 0.05,
+        "provenance": {
+          "fall_z_m": "assumed",
+          "drop_margin_m": "assumed",
+          "reached_m": "chosen",
+          "bounds_margin_m": "assumed"
+        },
+        "measured": "assumed, not measured, for the simulator only: the EV3 base's numbers (robots/ev3-base/profile.json evaluator), which are the NXT's. fall_z_m 0.02 is under the root link's stand height (robot.json stand_z 0.0464), where the body would be if it had tipped over",
+        "why": "the numbers a runner evaluates a goal run of this robot by, against the simulator's truth (outpost_runner.evaluator, the truth guard): the navigator never reads them (RFC-0038 step 10: the runner's TruthGuard is built from this block at every goal.start on a host with a truth)"
+      },
+      "rates": {
+        "state_hz": 2.0,
+        "map_hz": 1.0,
+        "max_state_hz": 10.0,
+        "provenance": {
+          "state_hz": "assumed",
+          "map_hz": "assumed",
+          "max_state_hz": "assumed"
+        },
+        "measured": "assumed, not measured, for the simulator only: the EV3 base's rates (robots/ev3-base/profile.json rates), which are the NXT's",
+        "why": "how often the connector sends the navigator its state and the map, and the most it may ask for"
+      },
+      "plugins": {
+        "locomotion": "diffdrive@1",
+        "range_sensing": "range1d@1",
+        "localisation": "dead_reckoning@1",
+        "looking": "looking@none",
+        "local_controller": "rules@1"
+      },
+      "subsystems": [
+        {
+          "name": "ev3-gate",
+          "what": "the EV3 gate on a simulated brick (apps/ev3-gate/ev3_sim.py) on robots/ev3-track3r/robot.xml: the MuJoCo model's tracks, range sensor and gyro stand in for the brick; its deadman and 15 cm stop are the brick program's own",
+          "check": {
+            "kind": "none"
+          }
+        }
+      ],
+      "capabilities": {
+        "recognisers": [],
+        "guardrails": [
+          "stuck",
+          "time_limit",
+          "max_speed"
+        ],
+        "skills": [],
+        "navigator": {
+          "goal_kinds": [
+            "point"
+          ],
+          "conditions": [
+            "within_s"
+          ]
+        },
+        "description": "LEGO EV3 Track3r (31313) behind the EV3 gate on a simulated brick (apps/ev3-gate/ev3_sim.py; a world read from scene.json, on MuJoCo, RFC-0037; every number is an assumption); the range (the infrared's, full scale read as no echo) and the gyro are simulated (the gyro without drift or noise, though the robot has none; the battery a fixed value), the rotor is not driven. No map and no site pose; a point goal on a given map (or the scene's), through the core's navigator; it senses no drops. The gate's own lease, 0.6 s deadman, 15 cm stop and always-accepted STOP run in the simulation as on the brick"
+      }
+    },
+    "real": {}
+  }
 }

@@ -250,6 +250,13 @@ except ValueError as exc:
 check("a profile with no speed, no cone and no mount is refused, saying which (the world takes none from anywhere else)",
       all(k in refused for k in ("speed_m_s", "us_cone_deg", "us_forward_m")) or "no such variant" in refused, refused)
 
+# ---- the profile's sim variant (the operator's 2026-12-20 values, assumed) builds the world -----------------------------------------------------
+real_sim = WorldParams.from_profile(load_profile(BOT / "profile.json", "sim"))
+check("the sim variant gives the world a speed, a 30 degree cone and the model's mount (0.0792), and its 70 cm range",
+      (real_sim.speed_m_s, real_sim.us_cone_deg, real_sim.us_max_cm) == (0.39, 30, 70) and abs(real_sim.us_forward_m - 0.0792) < 1e-4, real_sim)
+check("its speed is the sprocket's radius at the EV3 Large Motor's no-load 17.8 rad/s, within 1 %", abs(real_sim.speed_m_s - 17.8 * radius) < 0.01 * real_sim.speed_m_s,
+      (real_sim.speed_m_s, 17.8 * radius))
+
 # ---- the committed robot.xml is what the generator writes ----------------------------------------------------------------
 library = Path(os.environ.get("LDRAW_DIR", Path.home() / "opt" / "ldraw" / "ldraw"))
 if "EV3_TRACK3R_DIR" in os.environ:

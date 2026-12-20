@@ -14,7 +14,8 @@ What is read, and what it is not:
 - gyro: the chassis yaw, accumulated (no wrap) from zero at start and at reset, in degrees and degrees per second, CLOCKWISE POSITIVE as
   ev3dev's gyro is believed to be (not verified on a brick), so a counter-clockwise turn (the world's positive yaw) reads negative. No drift
   and no noise: a real gyro has both.
-- range_cm: the ultrasonic site's ray fan (MjWorld.range_cm), whole centimetres; 255 (nothing in range) is None, as Ev3devHardware reads it.
+- range_cm: the range site's ray fan (MjWorld.range_cm), whole centimetres; the profile's full scale (the world's us_max_cm: 255 for the ultrasonic, 70 for the
+  infrared, whose IR-PROX reads 100 percent there) is nothing in range, None, as Ev3devHardware reads it (ev3_gate.py: 255 cm, 100 percent).
 - battery: BATTERY_MV, a fixed value. SIMULATED: nothing drains it.
 Every number of the physics is the model's assumption (robots/ev3-base/robot.xml's header), not the brick's."""
 
@@ -112,7 +113,7 @@ class MujocoHardware(object):
             speeds = [round(math.degrees(float(self.world.data.qvel[d])) * self.world._tacho_ratio, 1) for d in self._wheel_dof]
             return {"positions": [int(round(self.world.tacho_deg("left"))), int(round(self.world.tacho_deg("right")))], "speeds": speeds,
                     "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
-                    "range_cm": None if cm >= 255 else float(cm), "has_range": True, "battery_mv": BATTERY_MV}
+                    "range_cm": None if cm >= self.world.params.us_max_cm else float(cm), "has_range": True, "battery_mv": BATTERY_MV}
 
     def sim_truth(self):
         """The chassis pose now, and its height `z`, from the world itself: read-only, no command, no lease."""

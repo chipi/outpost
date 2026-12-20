@@ -1,0 +1,29 @@
+{
+  "protocol": "mujoco-track-geometry",
+  "protocol_rev": 1,
+  "date": "2026-12-20",
+  "by": "the simulator's own measurement (outpost_mujoco MjWorld.track_geometry), run by an agent for the Track3r's sim values (the operator's decision of 2026-12-20)",
+  "robot": "ev3-track3r",
+  "conditions": {
+    "environment": "the MuJoCo simulator (ADR-0039), on a bare floor, in a copy of the world",
+    "model": "robots/ev3-track3r/robot.xml",
+    "mujoco": "3.10.0",
+    "procedure": "a turn on the spot each way, 3 s at power 50 and a 0.02 s step; the width is (right travel - left travel) / the yaw turned, averaged over the two turns; the world's speed_m_s is the sim profile's locomotion.cruise_mps, 0.39",
+    "repo_commit": "20087c20"
+  },
+  "raw": "the world's own numbers, repeated at each run of libs/mujoco/tests/test_mj_odometry.py (it measures them again and holds them to this record within the tolerance); the measurement is deterministic",
+  "values": {
+    "localisation.odometry.sprocket_diameter_m": {
+      "value": 0.04965634224467135,
+      "stat": "computed, not run: twice the sprocket's radius (0.022008 m) over the world's tacho ratio (0.8864: the tachos read 9 degrees a second per power at the profile's speed)",
+      "n": 1,
+      "tolerance": 0.0005
+    },
+    "localisation.odometry.track_width_m": {
+      "value": 0.22857682780182387,
+      "stat": "mean of the two turns on the spot (left and right), the tracks scrub so it is wider than their rows are apart (0.176 m)",
+      "n": 2,
+      "tolerance": 0.0005
+    }
+  }
+}
