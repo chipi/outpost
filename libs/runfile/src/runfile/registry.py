@@ -30,7 +30,8 @@ sets it; it is not a robot value (AGENTS.md rule 1). It is replaced by option (a
 (RFC-0043), and then this key is removed. Read as `READER`: None, or {"device": "fake", "start": [names]}.
 
 `image` is optional: a PNG beside the registration that pictures the robot (a still of its model, rendered once by scripts/robot_image.py), what Mission
-Control shows in its robot list and on the robot's page. It is what the robot looks like, not a robot value (rule 1). Read as `IMAGE`: the path, or None."""
+Control shows in its robot list and on the robot's page. It is what the robot looks like, not a robot value (rule 1). Read as `IMAGE`: the path, or
+None (no `image`, or its file is not there: a missing picture never refuses the robot)."""
 
 from __future__ import annotations
 
@@ -134,7 +135,7 @@ def load_registration(path: Path, name: str):
             raise bad("'image' must be the path of a PNG picture of the robot")
         image = rel(d["image"])
         if not image.is_file():
-            raise bad(f"its image {image} does not exist")
+            image = None        # a picture is what the robot looks like, never a reason to refuse it: a copy of the file without its picture still runs
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
                                  SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path, READER=_reader(d.get("reader"), bad),
                                  STATUS=status, ENVIRONMENTS=environments, IMAGE=image)
