@@ -841,3 +841,11 @@ files.
 `foxglove.sdk.v1`; a client that offers only `foxglove.websocket.v1` is refused with `400` ("Missing
 expected sec-websocket-protocol header"). The viewer offers both, the SDK's first. Whether a given
 Lichtblick or Foxglove version offers `foxglove.sdk.v1` was not checked against any of them.
+
+## The phone wire (RFC-0046 amendment of 2026-12-20)
+
+The wire a phone sends its sensors over, version 1, is written in `apps/phone/WIRE.md` (phone-neutral:
+iOS now, Android later). `outpost_sensor/phonewire.py` packs and unpacks a message and validates a
+header per type, raising `ValueError` naming the field; `tests/test_phonewire.py` holds it. **Built:**
+the document and the codec. **Not built:** the phone simulator and its connection test (waiting on a
+WebSocket library, which the reader does not have), the `iphone` driver, and the app.

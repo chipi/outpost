@@ -542,7 +542,7 @@ retired).
 ## Amendment of 2026-12-20: the iPhone as a sensor
 
 **Status: Accepted by the operator, 2026-12-20, with I3's three channels (ADR-0042's amendment of
-that day). Nothing of it is built.** Asked by the operator on 2026-12-20:
+that day). Of it only IP-1's wire document and codec are built (I4).** Asked by the operator on 2026-12-20:
 the iPhone 15 Pro as a first-class sensor, its cameras, IMU and LiDAR read live like the OAK, so a
 phone on a robot is a full sensor package. Decided by the operator the same day: our own iOS app
 (the researched apps fall short, below), signed with the operator's Apple developer account, in
@@ -573,8 +573,10 @@ apartment's scan): those stay, and are read through the same app.
   share it, so the streams line up on the phone.
 - **The wire** (app to reader, version 1): one binary WebSocket message per sample, a 4-byte header
   length, a JSON header (`type`, `seq`, `t_ns`, and the type's fields) and the payload; `hello`
-  first (model, iOS, app version, wire version). The reader sends JSON to start and stop each
-  stream. Written down in `apps/iphone/WIRE.md` with the first code.
+  first (model, platform, OS, app version, wire version). The reader sends JSON to start and stop
+  each stream. Written down in `apps/phone/WIRE.md` (built 2026-12-20, IP-1): the wire is
+  phone-neutral, so an Android app can speak it later; the iPhone app itself stays at
+  `apps/iphone/` when built.
 - **The driver** (`outpost_sensor`, `iphone`): connects to the app's address (given; discovery on the
   network is not in this amendment, it would need a new dependency) and hands the reader frames like
   any driver's, `device_ns` being the phone's clock. Built and tested against a phone simulator in
@@ -595,7 +597,7 @@ decision 8 already names. Three are new, accepted by the operator on 2026-12-20:
 
 | Step | What | Where |
 | --- | --- | --- |
-| IP-1 | The wire format and a phone simulator in Python | `apps/iphone/WIRE.md`, `libs/sensor` tests |
+| IP-1 | The wire format and a phone simulator in Python | `apps/phone/WIRE.md`, `libs/sensor` tests. **Built in part (2026-12-20):** WIRE.md and the codec `outpost_sensor/phonewire.py` with its tests. **Not built:** the phone simulator and its connection test, waiting on the operator's choice of a WebSocket library (the reader has none, only the Foxglove SDK's server) |
 | IP-2 | The `iphone` driver and the three channels (after I3 is accepted); the kinds' maturity | `libs/sensor`, the viewer |
 | IP-3 | The app | `apps/iphone/` |
 | IP-4 | The first run on the phone: `outpost-sensor check --device iphone`, then Promote of `sensors/iphone15pro` | the operator |
