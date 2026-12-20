@@ -10,7 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from outpost_sensor import compare
-from outpost_sensor.device import DetectionSet, Device, DeviceError, Frame, StreamMode, check_detection_set, validate_available_modes, validate_origins, validate_settings
+from outpost_sensor.device import (
+    DetectionSet, Device, DeviceError, Frame, ImuSample, PoseSample, StreamMode, base_kind, check_detection_set, validate_available_modes, validate_origins,
+    validate_settings,
+)
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.recorder import DEFAULT_MIN_FREE_BYTES, Recorder
 from outpost_sensor.stats import StreamStats, region_stats
@@ -61,7 +64,7 @@ class Reader:
             self._chosen: dict[str, StreamMode] = {}
             self.capabilities = device.capabilities()
             self.settings = device.settings()
-            kinds = sorted({m.kind for m in self.modes.values()})
+            kinds = sorted({base_kind(m.kind) for m in self.modes.values()})  # a confidence image has its depth's terms
             validate_capabilities(self.capabilities, kinds)  # a driver that breaks the vocabulary is refused at open
             validate_origins(self.capabilities, device.capability_origins())  # and one that declares a value with no origin, or a document with no quote
             validate_settings(self.settings, kinds)
@@ -74,7 +77,7 @@ class Reader:
             self._active: list[str] = []
             self._stats: dict[str, StreamStats] = {}
             self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
-            self._latest: dict[str, Frame | DetectionSet] = {}  # the latest frame of each running stream: what a snapshot writes
+            self._latest: dict[str, Frame | DetectionSet | ImuSample | PoseSample] = {}  # the latest frame of each running stream: what a snapshot writes
             self._latest_ns: dict[str, int] = {}  # the host's wall clock when each of those arrived: the navigator's face stamps a detection set with it (CONTRACT.md, seam 7)
             self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
             self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
@@ -131,6 +134,8 @@ class Reader:
             self.device.start(names, modes={n: self._chosen[n] for n in names if n in self._chosen})
         else:
             self.device.start(names)
+        if self.device.intrinsics_on_start:  # the phone's intrinsics come with its frames, which `start` has seen by now
+            self._intrinsics = {n: self.device.intrinsics(n) for n in self.modes}
         self._refresh_modes()
 
     def _refresh_modes(self) -> None:
@@ -320,7 +325,7 @@ class Reader:
                 **({"fault": dict(self.fault)} if self.fault else {}),
             }
 
-    def _on_frame(self, frame: Frame | DetectionSet) -> None:
+    def _on_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample) -> None:
         depth = frame.data if self.modes[frame.stream].kind == "depth_image" else None
         with self._lock:
             stats = self._stats.get(frame.stream)
@@ -338,6 +343,11 @@ class Reader:
                     return
             # a model answers slower than the camera shoots, so its own numbers skip: counted by arrival, a detections stream has no gaps to call drops
             stats.record(stats.frames if isinstance(frame, DetectionSet) else frame.sequence, time.monotonic(), depth)
+            if isinstance(frame, PoseSample):
+                if frame.tracking != "normal":  # PoseInFrame has no field for the state: only a trusted pose is published or recorded, and why not is kept for streams.list
+                    self.refused[frame.stream] = f"tracking is {frame.tracking}" + (f" ({frame.reason})" if frame.reason else "") + ": poses are published only while it is normal"
+                    return
+                self.refused.pop(frame.stream, None)
             if depth is not None:
                 self._depth[frame.stream] = depth
             self._latest[frame.stream] = frame

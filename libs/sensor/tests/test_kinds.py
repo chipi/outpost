@@ -37,10 +37,10 @@ class TestTheTable(unittest.TestCase):
         self.assertLessEqual(set(vocabulary.KIND_TERMS), set(self.table))
 
     def test_every_kind_the_reader_can_publish_has_its_message_built(self):
-        from outpost_sensor.device import KINDS
+        from outpost_sensor.device import KINDS, base_kind
 
         for kind in KINDS:
-            self.assertEqual(self.table[kind]["message"]["state"], "built", kind)
+            self.assertEqual(self.table[base_kind(kind)]["message"]["state"], "built", kind)
 
     def test_a_malformed_table_is_refused_saying_where(self):
         for label, change, text in (
@@ -91,12 +91,14 @@ class TestEveryClaimIsThere(unittest.TestCase):
             self.assertEqual(m["benched"], k["benches"]["state"] == "built", f"{kind}.benched")
             self.assertFalse(m["recorded"], f"{kind}.recorded: a recording is not yet a session (V5b)")
 
-    def test_a_kind_the_reader_publishes_is_viewable_and_checked_by_the_kit(self):
-        from outpost_sensor.device import KINDS
+    def test_a_kind_the_reader_publishes_is_checked_by_the_kit_and_viewable_where_its_panel_is_built(self):
+        from outpost_sensor.device import KINDS, base_kind
 
         for kind in KINDS:
-            self.assertTrue(self.table[kind]["maturity"]["live"]["value"], kind)
-            self.assertEqual(self.table[kind]["conformance_test"]["state"], "built", kind)
+            row = self.table[base_kind(kind)]
+            self.assertEqual(row["conformance_test"]["state"], "built", kind)
+            # imu and odometry are published (RFC-0046 IP-2a) before the viewer draws them (IP-2b): live follows the panel, never the channel alone
+            self.assertEqual(row["maturity"]["live"]["value"], row["viewer_panel"]["state"] == "built", kind)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import uuid
 from importlib.metadata import version
 
 from outpost_sensor import CONTRACT, PROTOCOL, registry
-from outpost_sensor.device import DeviceError, canonical_bytes
+from outpost_sensor.device import DeviceError, base_kind, canonical_bytes
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
 from outpost_sensor.recorder import Refused
@@ -207,7 +207,7 @@ class ControlServer:
         if method == "vocabulary.terms":
             # the meaning of every term a driver of these kinds may declare (the device's own kinds when none are named): what a page shows
             # beside a setting that names a term, read from the vocabulary and never written into a page
-            kinds = params.get("kinds", sorted({m.kind for m in r.modes.values()}))
+            kinds = params.get("kinds", sorted({base_kind(m.kind) for m in r.modes.values()}))
             if not (isinstance(kinds, list) and all(isinstance(k, str) for k in kinds)):
                 raise RpcError(-32602, "param 'kinds' must be a list of kind names")
             try:

@@ -1,0 +1,37 @@
+// Generated from outpost_sensor/imuproto.py (`proto_text()`); a test holds the two equal.
+syntax = "proto3";
+package outpost;
+
+message Imu {
+  Header header = 1;
+  Quaternion orientation = 2;
+  repeated double orientation_covariance = 3;
+  Vector3 angular_velocity = 4;
+  repeated double angular_velocity_covariance = 5;
+  Vector3 linear_acceleration = 6;
+  repeated double linear_acceleration_covariance = 7;
+  Vector3 magnetic_field_ut = 8;
+}
+
+message Header {
+  Timestamp stamp = 1;
+  string frame_id = 2;
+}
+
+message Timestamp {
+  int64 sec = 1;
+  int64 nsec = 2;
+}
+
+message Vector3 {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+}
+
+message Quaternion {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+  double w = 4;
+}

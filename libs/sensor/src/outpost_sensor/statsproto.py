@@ -50,10 +50,10 @@ MESSAGES = {
 }
 
 
-def proto_text() -> str:
-    """The `.proto` source of the table."""
-    out = ["// Generated from outpost_sensor/statsproto.py (`proto_text()`); a test holds the two equal.", 'syntax = "proto3";', f"package {PACKAGE};", ""]
-    for message, fields in MESSAGES.items():
+def proto_text(messages: dict = MESSAGES, source: str = "statsproto.py") -> str:
+    """The `.proto` source of a table: this file's own, or another module's (imuproto.py) that is written with these functions."""
+    out = [f"// Generated from outpost_sensor/{source} (`proto_text()`); a test holds the two equal.", 'syntax = "proto3";', f"package {PACKAGE};", ""]
+    for message, fields in messages.items():
         out.append(f"message {message} {{")
         for name, number, kind, sub, repeated, optional in fields:
             label = "repeated " if repeated else "optional " if optional else ""
@@ -93,10 +93,10 @@ def _json_name(name: str) -> str:
     return head + "".join(w.capitalize() for w in rest)
 
 
-def descriptor_set() -> bytes:
-    """The FileDescriptorSet of the table, which is what a channel's schema carries for protobuf (as the Foxglove ones do)."""
+def descriptor_set(table: dict = MESSAGES, file_name: str = FILE) -> bytes:
+    """The FileDescriptorSet of a table, which is what a channel's schema carries for protobuf (as the Foxglove ones do)."""
     messages = b""
-    for message, fields in MESSAGES.items():
+    for message, fields in table.items():
         body = _string_field(1, message)
         optional = [f[0] for f in fields if f[5]]
         for name, number, kind, sub, repeated, opt in fields:
@@ -112,15 +112,18 @@ def descriptor_set() -> bytes:
         for name in optional:
             body += _bytes_field(8, _string_field(1, "_" + name))
         messages += _bytes_field(4, body)
-    file = _string_field(1, FILE) + _string_field(2, PACKAGE) + messages + _string_field(12, "proto3")
+    file = _string_field(1, file_name) + _string_field(2, PACKAGE) + messages + _string_field(12, "proto3")
     return _bytes_field(1, file)
 
 
-def _encode_message(message: str, values: dict) -> bytes:
+def encode_message(table: dict, message: str, values: dict) -> bytes:
     out = b""
-    for name, number, kind, sub, repeated, _ in MESSAGES[message]:
+    for name, number, kind, sub, repeated, _ in table[message]:
         value = values.get(name)
         if value is None:
+            continue
+        if repeated and kind == DOUBLE:  # proto3 packs a repeated number: one length-delimited run, which is what a viewer's decoder expects
+            out += _bytes_field(number, b"".join(struct.pack("<d", float(x)) for x in value))
             continue
         for item in value if repeated else [value]:
             if kind == STRING:
@@ -130,7 +133,7 @@ def _encode_message(message: str, values: dict) -> bytes:
             elif kind == DOUBLE:
                 out += _field(number, 1, struct.pack("<d", float(item)))
             else:
-                out += _bytes_field(number, _encode_message(sub, item))
+                out += _bytes_field(number, encode_message(table, sub, item))
     return out
 
 
@@ -138,4 +141,4 @@ def encode(stats: dict) -> bytes:
     """The wire bytes of a `Reader.stats_message()` dict."""
     values = dict(stats)
     values["streams"] = [{"name": n, **v} for n, v in stats.get("streams", {}).items()]
-    return _encode_message(NAME, values)
+    return encode_message(MESSAGES, NAME, values)

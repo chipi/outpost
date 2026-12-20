@@ -264,3 +264,37 @@ def decode_camera_calibration(buf: bytes) -> dict:
     packed = lambda n: list(struct.unpack(f"<{len(f[n]) // 8}d", f[n])) if n in f else []
     return {"frame_id": f[9].decode(), "width": struct.unpack("<I", f[2])[0], "height": struct.unpack("<I", f[3])[0],
             "distortion_model": f.get(4, b"").decode(), "D": packed(5), "K": packed(6), "R": packed(7), "P": packed(8)}
+
+
+def decode_imu(buf: bytes) -> dict:
+    """outpost.Imu's protobuf (src/outpost_sensor/Imu.proto), read with the wire reader above and not with the encoder's table: header 1 (stamp 1 of sec 1 and nsec 2,
+    frame_id 2), orientation 2, its covariance 3 (packed doubles), angular_velocity 4 and its covariance 5, linear_acceleration 6 and its covariance 7,
+    magnetic_field_ut 8. A vector or quaternion field left off the wire is 0 (proto3), and a magnetic field absent altogether is None."""
+    def doubles(b):
+        return {g: struct.unpack("<d", w)[0] for g, w in _fields(b)}
+
+    def packed(b):
+        return list(struct.unpack(f"<{len(b) // 8}d", b))
+
+    f = dict(_fields(buf))
+    header = dict(_fields(f[1]))
+    stamp = dict(_fields(header[1]))
+    vec = lambda b: tuple(doubles(b).get(i, 0.0) for i in (1, 2, 3))
+    return {
+        "device_ns": stamp.get(1, 0) * 10**9 + stamp.get(2, 0), "frame_id": header[2].decode(),
+        "orientation": tuple(doubles(f[2]).get(i, 0.0) for i in (1, 2, 3, 4)), "orientation_covariance": packed(f[3]),
+        "angular_velocity": vec(f[4]), "angular_velocity_covariance": packed(f[5]),
+        "linear_acceleration": vec(f[6]), "linear_acceleration_covariance": packed(f[7]),
+        "magnetic_field_ut": vec(f[8]) if 8 in f else None,
+    }
+
+
+def decode_pose_in_frame(buf: bytes) -> dict:
+    """foxglove.PoseInFrame's protobuf: timestamp 1, frame_id 2, pose 3 (position 1 and orientation 2, a Vector3 and a Quaternion of doubles; a 0 is not on the wire)."""
+    f = dict(_fields(buf))
+    ts = dict(_fields(f.get(1, b"")))
+    pose = dict(_fields(f[3]))
+    d = lambda b: {g: struct.unpack("<d", w)[0] for g, w in _fields(b)}
+    pos, ori = d(pose.get(1, b"")), d(pose.get(2, b""))
+    return {"device_ns": ts.get(1, 0) * 10**9 + ts.get(2, 0), "frame_id": f[2].decode(),
+            "position": tuple(pos.get(i, 0.0) for i in (1, 2, 3)), "orientation": tuple(ori.get(i, 0.0) for i in (1, 2, 3, 4))}

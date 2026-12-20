@@ -19,8 +19,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from outpost_sensor.device import (
-    DETECTION_ENCODING, DRIVER_API, ENCODINGS, KINDS, DetectionSet, Device, Driver, Dump, Frame, Identity, Link, canonical_hash, check_detection_set, validate_available_modes,
-    validate_origins, validate_settings,
+    DETECTION_ENCODING, DRIVER_API, ENCODINGS, JPEG_ENCODING, KINDS, SAMPLE_ENCODINGS, TRACKING, DetectionSet, Device, Driver, Dump, Frame, Identity, ImuSample, Link,
+    PoseSample, base_kind, canonical_hash, check_detection_set, mode_encoding_ok, validate_available_modes, validate_origins, validate_settings,
 )
 from outpost_sensor.vocabulary import validate_capabilities
 
@@ -173,9 +173,14 @@ def _modes(run: Run, device: Device, driver: Driver | None) -> list:
                 run.check(f"stream {m.name}: its size is its image's", (m.width, m.height) == (image.width, image.height), (m.width, m.height),
                           f"stream {m.name}: its size is its image's ({image.width} x {image.height})")
         else:
-            run.check(f"stream {m.name}: encoding", m.encoding in ENCODINGS, m.encoding, f"stream {m.name}: encoding {m.encoding!r} is not one of {list(ENCODINGS)}")
-        run.check(f"stream {m.name}: width, height and fps are above 0", m.width > 0 and m.height > 0 and m.fps > 0, (m.width, m.height, m.fps),
-                  f"stream {m.name}: width, height and fps must be above 0")
+            run.check(f"stream {m.name}: encoding", mode_encoding_ok(m), m.encoding,
+                      f"stream {m.name}: encoding {m.encoding!r} is not one the reader publishes for the kind {m.kind!r} ({[*ENCODINGS, JPEG_ENCODING, *SAMPLE_ENCODINGS.values()]})")
+        if m.kind in SAMPLE_ENCODINGS:
+            run.check(f"stream {m.name}: no size, and fps above 0", m.width == 0 and m.height == 0 and m.fps > 0, (m.width, m.height, m.fps),
+                      f"stream {m.name}: an {m.kind} stream has width and height 0 and fps above 0")
+        else:
+            run.check(f"stream {m.name}: width, height and fps are above 0", m.width > 0 and m.height > 0 and m.fps > 0, (m.width, m.height, m.fps),
+                      f"stream {m.name}: width, height and fps must be above 0")
     available = device.available_modes()
     for name, options in (available.items() if isinstance(available, dict) else ()):
         for x in options:
@@ -190,7 +195,7 @@ def _modes(run: Run, device: Device, driver: Driver | None) -> list:
 
 
 def _declaration(run: Run, device: Device, driver: Driver | None, modes: list) -> dict:
-    kinds = sorted(driver.kinds if driver is not None else {m.kind for m in modes})
+    kinds = sorted({base_kind(k) for k in (driver.kinds if driver is not None else {m.kind for m in modes})})
     caps = device.capabilities()
     settings = device.settings()
     for term, value in caps.items():
@@ -239,8 +244,10 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
         if isinstance(first, Frame):
             run.fact("first frame", (m.name, {"shape": getattr(first.data, "shape", None), "dtype": str(getattr(first.data, "dtype", None)), "encoding": first.encoding,
                                               "bytes": getattr(first.data, "nbytes", None), "sequence": first.sequence, "device_ns": first.device_ns}))
-        else:
+        elif isinstance(first, DetectionSet):
             run.fact("first message", (m.name, {"boxes": len(first.boxes), "sequence": first.sequence, "device_ns": first.device_ns}))
+        else:
+            run.fact("first sample", (m.name, first))
         if m.kind != "detections":
             run.fact("intrinsics", (m.name, device.intrinsics(m.name)))
     for m in chosen:
@@ -265,6 +272,28 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
             run.check(f"stream {m.name}: the messages name the capability's model", shas == [caps.get("model.sha256")], shas,
                       f"stream {m.name}: the messages name the model {shas[0] if shas else None}, the capability model.sha256 is {caps.get('model.sha256')}")
             continue
+        if m.kind == "imu":
+            wrong = [type(f).__name__ for f in messages if not isinstance(f, ImuSample)]
+            run.check(f"stream {m.name}: a message is an ImuSample", not wrong, wrong[0] if wrong else "ImuSample", f"stream {m.name}: a message is an ImuSample, not {wrong[0] if wrong else None}")
+            bad = [f.sequence for f in messages if isinstance(f, ImuSample) and not _finite(f.acceleration, f.angular_velocity, f.magnetic_ut or (), f.orientation or ())]
+            run.check(f"stream {m.name}: an IMU sample's numbers are finite", not bad, bad or f"{len(messages)} samples", f"stream {m.name}: samples {bad} hold a number that is not finite")
+            odd = [f.sequence for f in messages if isinstance(f, ImuSample) and not (len(f.acceleration) == 3 and len(f.angular_velocity) == 3 and (f.magnetic_ut is None or len(f.magnetic_ut) == 3)
+                                                                                   and (f.orientation is None or len(f.orientation) == 4))]
+            run.check(f"stream {m.name}: an IMU sample has 3 numbers a vector and 4 the orientation", not odd, odd or f"{len(messages)} samples",
+                      f"stream {m.name}: samples {odd} have a vector or an orientation of the wrong length")
+            continue
+        if m.kind == "odometry":
+            wrong = [type(f).__name__ for f in messages if not isinstance(f, PoseSample)]
+            run.check(f"stream {m.name}: a message is a PoseSample", not wrong, wrong[0] if wrong else "PoseSample", f"stream {m.name}: a message is a PoseSample, not {wrong[0] if wrong else None}")
+            bad = [f.sequence for f in messages if isinstance(f, PoseSample) and not (len(f.transform) == 16 and _finite(f.transform) and f.tracking in TRACKING)]
+            run.check(f"stream {m.name}: a pose sample is 16 finite numbers and a tracking state", not bad, bad or f"{len(messages)} samples",
+                      f"stream {m.name}: samples {bad} are not 16 finite numbers with a tracking state of {list(TRACKING)}")
+            continue
+        if m.encoding == JPEG_ENCODING:
+            bad = [f.sequence for f in messages if not (isinstance(f.data, np.ndarray) and f.data.dtype == np.uint8 and f.data.ndim == 1 and bytes(f.data[:2]) == b"\xff\xd8")]
+            run.check(f"stream {m.name}: a jpeg frame is bytes that begin as a JPEG", not bad, bad or f"{len(messages)} frames",
+                      f"stream {m.name}: frames {bad} are not a 1-D array of uint8 beginning with the JPEG marker")
+            continue
         dtype, channels = ENCODINGS[m.encoding]
         shape = (m.height, m.width) if channels == 1 else (m.height, m.width, channels)
         shapes = [getattr(f.data, "shape", None) for f in messages if not (isinstance(f.data, np.ndarray) and f.data.shape == shape)]
@@ -283,6 +312,10 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
     device.stop()
     run.check("the device starts again after stop()", True, names[:1])
     _other_modes(run, device, chosen, timeout)
+
+
+def _finite(*groups) -> bool:
+    return all(isinstance(v, (int, float)) and np.isfinite(v) for g in groups for v in g)
 
 
 def _dump(run: Run, device: Device) -> None:

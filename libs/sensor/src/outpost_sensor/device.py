@@ -17,10 +17,29 @@ from outpost_sensor.vocabulary import terms_for
 
 DRIVER_API = 1
 
-KINDS = ("depth_image", "image", "detections")  # a stream's kind: a 16-bit depth image in mm, a colour image, the boxes a model found in one
+# a stream's kind: a 16-bit depth image in mm, a colour image, the boxes a model found in one, a depth image's per-pixel confidence, an inertial unit's
+# samples, a visual-inertial pose's samples (ADR-0042 decision 8 and its amendment of 2026-12-20)
+KINDS = ("depth_image", "image", "detections", "depth_confidence", "imu", "odometry")
+# a kind that is a companion of another's row in the kind table and vocabulary: a confidence image has its depth's terms and its depth's row
+KIND_OF = {"depth_confidence": "depth_image"}
 # encoding -> (numpy dtype, channels); the frame's array is height x width (1 channel) or x channels
-ENCODINGS = {"16UC1": ("<u2", 1), "rgb8": ("u1", 3)}
+ENCODINGS = {"16UC1": ("<u2", 1), "rgb8": ("u1", 3), "mono8": ("u1", 1)}
+JPEG_ENCODING = "jpeg"  # a colour frame's array is the JPEG's bytes (1-D uint8), passed through as the device made it: the reader does not re-encode it
 DETECTION_ENCODING = "foxglove.ImageAnnotations"  # a detections stream's messages are the boxes and their labels, not an image array
+SAMPLE_ENCODINGS = {"imu": "outpost.Imu", "odometry": "foxglove.PoseInFrame"}  # an imu or odometry stream's messages are samples (below), not an image array
+TRACKING = ("normal", "limited", "not_available")  # a pose sample's tracking state, as the phone wire has it
+
+
+def base_kind(kind: str) -> str:
+    """The kind of the table and the vocabulary that `kind` is read as."""
+    return KIND_OF.get(kind, kind)
+
+
+def mode_encoding_ok(m: "StreamMode") -> bool:
+    """Whether a mode's encoding is one the reader publishes for its kind. A detections stream's is checked on its own (DETECTION_ENCODING)."""
+    if m.kind in SAMPLE_ENCODINGS:
+        return m.encoding == SAMPLE_ENCODINGS[m.kind]
+    return m.encoding in ENCODINGS or (m.kind == "image" and m.encoding == JPEG_ENCODING)
 
 
 class DeviceError(Exception):
@@ -59,7 +78,7 @@ class StreamMode:
     width: int
     height: int
     fps: int
-    encoding: str  # "16UC1" (millimetres), "rgb8", or "foxglove.ImageAnnotations" for a detections stream
+    encoding: str  # "16UC1" (millimetres), "rgb8", "mono8", "jpeg" (a colour image the device already compressed), or the message's name for a stream that is not an image
     image: str | None = None  # a detections stream: the image stream its boxes are in (width and height are that image's)
 
     def to_dict(self) -> dict:
@@ -73,6 +92,34 @@ class Frame:
     device_ns: int  # the device's clock, not the host's
     data: np.ndarray
     encoding: str
+
+
+@dataclass(frozen=True)
+class ImuSample:
+    """One inertial reading, as `read` returns it beside `Frame`: the in-process shape the drivers hand the reader, which publishes it as `outpost.Imu`
+    (imuproto.py). Metres per second squared and radians per second in the device's frame, microtesla; `magnetic_ut` and `orientation` are None where the
+    device gives none. Its stream's mode has width and height 0 and its fps is the rate."""
+
+    stream: str
+    sequence: int
+    device_ns: int
+    acceleration: tuple[float, float, float]
+    angular_velocity: tuple[float, float, float]
+    magnetic_ut: tuple[float, float, float] | None
+    orientation: tuple[float, float, float, float] | None  # x, y, z, w
+
+
+@dataclass(frozen=True)
+class PoseSample:
+    """One visual-inertial pose: the device's camera in its own world frame, `transform` a 4 x 4 matrix as 16 numbers in column-major order (the phone wire's),
+    and the device's tracking state. The reader publishes it as foxglove.PoseInFrame (stream.py) only while the state is `normal`."""
+
+    stream: str
+    sequence: int
+    device_ns: int
+    transform: tuple[float, ...]
+    tracking: str  # one of TRACKING
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -103,7 +150,8 @@ class DetectionSet:
 
 def validate_available_modes(offered: list[StreamMode], available) -> None:
     """Raise ValueError saying why `available` is not a driver's declaration of the modes of the streams `offered` now: a stream missing or not named,
-    the first mode not the one offered, a mode of another kind, a format the reader cannot publish, a size or rate that is not above 0, or a mode twice."""
+    the first mode not the one offered, a mode of another kind, a format the reader cannot publish, a size or rate that is not above 0, or a mode twice.
+    An imu or odometry stream has no size (0 x 0): only its rate must be above 0."""
     if not isinstance(available, dict) or set(available) != {m.name for m in offered}:
         raise ValueError(f"available_modes must hold a list of modes for each stream {[m.name for m in offered]}, not {available!r}")
     for m in offered:
@@ -118,9 +166,12 @@ def validate_available_modes(offered: list[StreamMode], available) -> None:
         for x in modes:
             if (x.name, x.kind, x.image) != (m.name, m.kind, m.image):
                 raise ValueError(f"stream {m.name!r}: a mode must keep the stream's name, kind and image, not {x.to_dict()}")
-            if m.kind != "detections" and x.encoding not in ENCODINGS:
-                raise ValueError(f"stream {m.name!r}: encoding {x.encoding!r} is not one the reader publishes ({list(ENCODINGS)})")
-            if not (x.width > 0 and x.height > 0 and x.fps > 0):
+            if m.kind != "detections" and not mode_encoding_ok(x):
+                raise ValueError(f"stream {m.name!r}: encoding {x.encoding!r} is not one the reader publishes for the kind {x.kind!r} ({[*ENCODINGS, JPEG_ENCODING, *SAMPLE_ENCODINGS.values()]})")
+            if m.kind in SAMPLE_ENCODINGS:
+                if not (x.width == 0 and x.height == 0 and x.fps > 0):
+                    raise ValueError(f"stream {m.name!r}: an {m.kind} stream has no size (width and height 0) and a rate above 0, not {x.to_dict()}")
+            elif not (x.width > 0 and x.height > 0 and x.fps > 0):
                 raise ValueError(f"stream {m.name!r}: width, height and fps must be above 0, not {x.to_dict()}")
             key = (x.width, x.height, x.fps, x.encoding)
             if key in keys:
@@ -361,6 +412,12 @@ class Driver:
     kinds: tuple[str, ...] = ()
     sdk: str | None = None  # the module the driver needs, imported to know it is installed
     hardware = True  # False for a driver that is not a real camera (the fake): `list` skips it unless asked
+    address_help: str | None = None  # a driver whose device is reached at an address and cannot be found by looking: what `list` says when it lists none
+
+    def device_at(self, serial: str) -> "Device | None":
+        """The device a `--serial` names that `detect` cannot find, not yet opened (an address a driver connects to), or None. Raises ValueError saying why
+        a serial is not one."""
+        return None
 
     def check(self) -> None:
         """Raise ImportError when the SDK is not installed."""
@@ -375,6 +432,8 @@ class Driver:
 class Device:
     """One camera, with a `serial` known before it is opened. `open` and `close` hold the USB device;
     `start` and `stop` run named streams."""
+
+    intrinsics_on_start = False  # True for a device that learns its intrinsics from its frames: the reader asks again after each start, once `start` has seen them
 
     def open(self) -> None:
         raise NotImplementedError
@@ -438,8 +497,9 @@ class Device:
     def stop(self) -> None:
         raise NotImplementedError
 
-    def read(self, timeout: float) -> Frame | DetectionSet | None:
-        """The next frame of any started stream (a `DetectionSet` for a detections stream), or None after `timeout` seconds."""
+    def read(self, timeout: float) -> Frame | DetectionSet | ImuSample | PoseSample | None:
+        """The next frame of any started stream (a `DetectionSet` for a detections stream, an `ImuSample` or a `PoseSample` for an imu or odometry one), or None
+        after `timeout` seconds."""
         raise NotImplementedError
 
     def mode(self, name: str) -> StreamMode:

@@ -241,14 +241,18 @@
       "meaning": "an inertial unit: turn rate and acceleration, and orientation when it gives it (follows ROS's Imu message)",
       "in_runfile": true,
       "message": {
-        "state": "not built",
-        "what": "not built",
-        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+        "state": "built",
+        "what": "protobuf outpost.Imu on /<sensor>/imu, following ROS's Imu (orientation, turn rate, acceleration, covariances: -1 for an orientation the device does not give) with the magnetic field in microtesla beside it (ADR-0042 decision 8, amended 2026-12-20); the `iphone` driver gives it",
+        "where": "libs/sensor/src/outpost_sensor/imuproto.py",
+        "needs": [
+          "outpost.Imu",
+          "magnetic_field_ut"
+        ]
       },
       "viewer_panel": {
         "state": "not built",
         "what": "not built",
-        "why": "no viewer panel draws this kind"
+        "why": "no viewer panel draws this kind: the viewer's panels for the iPhone's channels are RFC-0046 step IP-2b, not built"
       },
       "simulator_adapter": {
         "state": "not built",
@@ -261,14 +265,18 @@
         "why": "no bench file in sensors/benches/<kind>/"
       },
       "conformance_test": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+        "state": "built",
+        "what": "the driver kit: IMU samples that are ImuSample, finite, with vectors of 3 and an orientation of 4, increasing sequence numbers",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "a message is an ImuSample",
+          "an IMU sample's numbers are finite"
+        ]
       },
       "maturity": {
         "live": {
           "value": false,
-          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+          "why": "the reader publishes the channel, but no viewer panel draws it yet (RFC-0046 step IP-2b)"
         },
         "recorded": {
           "value": false,
@@ -285,17 +293,21 @@
       }
     },
     "odometry": {
-      "meaning": "where the robot has moved to from its wheels, in a frame, with the child frame it is the position of (follows ROS's Odometry message)",
+      "meaning": "where a robot or device has moved to, in a frame, from its wheels or from a visual-inertial tracker (follows ROS's Odometry message; the iPhone's pose is a PoseInFrame in its own world frame)",
       "in_runfile": true,
       "message": {
-        "state": "not built",
-        "what": "not built",
-        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+        "state": "built",
+        "what": "foxglove.PoseInFrame on /<sensor>/pose, in the device's own world frame (frame_id <sensor>_world); the tracking state is in the channel's metadata and only a pose with tracking normal is published (ADR-0042 decision 8, amended 2026-12-20); the `iphone` driver gives it",
+        "where": "libs/sensor/src/outpost_sensor/stream.py",
+        "needs": [
+          "PoseInFrame",
+          "tracking.published"
+        ]
       },
       "viewer_panel": {
         "state": "not built",
         "what": "not built",
-        "why": "no viewer panel draws this kind"
+        "why": "no viewer panel draws this kind: the viewer's panels for the iPhone's channels are RFC-0046 step IP-2b, not built"
       },
       "simulator_adapter": {
         "state": "not built",
@@ -308,14 +320,18 @@
         "why": "no bench file in sensors/benches/<kind>/"
       },
       "conformance_test": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+        "state": "built",
+        "what": "the driver kit: pose samples of 16 finite numbers and a tracking state, increasing sequence numbers",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "a message is a PoseSample",
+          "a pose sample is 16 finite numbers and a tracking state"
+        ]
       },
       "maturity": {
         "live": {
           "value": false,
-          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+          "why": "the reader publishes the channel, but no viewer panel draws it yet (RFC-0046 step IP-2b)"
         },
         "recorded": {
           "value": false,
@@ -441,12 +457,14 @@
       "in_runfile": true,
       "message": {
         "state": "built",
-        "what": "foxglove.RawImage, encoding 16UC1 (millimetres), on /<sensor>/depth, with foxglove.CameraCalibration on /<sensor>/calibration (ADR-0042 decision 8); /<sensor>/points (foxglove.PointCloud) is not built",
+        "what": "foxglove.RawImage, encoding 16UC1 (millimetres), on /<sensor>/depth, with foxglove.CameraCalibration on /<sensor>/calibration (ADR-0042 decision 8); /<sensor>/points (foxglove.PointCloud) is not built; /<sensor>/depth_confidence (foxglove.RawImage, mono8, the device's per-pixel confidence) is built, and the `iphone` driver gives it",
         "where": "libs/sensor/src/outpost_sensor/stream.py",
         "needs": [
           "RawImage",
           "CameraCalibration",
-          "16UC1"
+          "16UC1",
+          "depth_confidence",
+          "mono8"
         ]
       },
       "viewer_panel": {

@@ -1,5 +1,7 @@
 """The browser's face: the Foxglove WebSocket protocol (ADR-0042 decision 4). Per sensor `<name>`:
-`/<name>/depth` as a RawImage (16UC1, mm), `/<name>/color` as a CompressedImage (JPEG, encoded here from the driver's rgb8 frame), `/<name>/calibration` as a
+`/<name>/depth` as a RawImage (16UC1, mm), `/<name>/color` as a CompressedImage (JPEG, encoded here from the driver's rgb8 frame, or the driver's own JPEG passed
+through), `/<name>/depth_confidence` as a RawImage (mono8), `/<name>/imu` as protobuf (outpost.Imu, imuproto.py), `/<name>/pose` as a PoseInFrame (decision 8,
+amended 2026-12-20), `/<name>/calibration` as a
 CameraCalibration (one message for each image stream, its frame_id the image's), `/<name>/stats` as protobuf (outpost.SensorStats, statsproto.py). A detections stream is
 `/<name>/detections` as foxglove.ImageAnnotations (decision 8): a box is a LineLoop in the image's pixels and its label a text, "person 0.87 · 1.42 m".
 The model is named by its sha256 in the channel's metadata (`model.sha256`, `model.name`), in the advertisement and in a recording.
@@ -8,6 +10,7 @@ The server has its own foxglove Context, so two readers in one process (the test
 channels. Message time is the device's clock (a field); the log time is the host's."""
 
 import io
+import math
 import time
 
 import foxglove
@@ -15,8 +18,10 @@ from foxglove import channels as fc
 from foxglove import messages as fm
 from PIL import Image
 
-from outpost_sensor import statsproto
-from outpost_sensor.device import ENCODINGS, KINDS, DetectionSet, Frame, Intrinsics, StreamMode, check_detection_set
+from outpost_sensor import imuproto, statsproto
+from outpost_sensor.device import (
+    ENCODINGS, JPEG_ENCODING, KINDS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, StreamMode, check_detection_set,
+)
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 
 OUTLINE = fm.Color(r=0.16, g=0.85, b=0.45, a=1.0)
@@ -32,6 +37,59 @@ class StatsChannel:
 
     def log(self, message: dict, log_time: int | None = None) -> None:
         self._channel.log(statsproto.encode(message), **({} if log_time is None else {"log_time": log_time}))
+
+
+class ImuChannel:
+    """`/<name>/imu`: `outpost.Imu` as protobuf (imuproto.py), its schema advertised as the stats' is. Its frame_id is `<name>_imu`."""
+
+    def __init__(self, name: str, mode: StreamMode, context):
+        self.name, self.mode = name, mode
+        schema = foxglove.Schema(name=f"{imuproto.PACKAGE}.{imuproto.NAME}", encoding="protobuf", data=imuproto.descriptor_set())
+        self._channel = foxglove.Channel(f"/{name}/{mode.name}", schema=schema, message_encoding="protobuf", context=context)
+
+    def log(self, sample: ImuSample, log_time: int | None = None) -> None:
+        self._channel.log(imuproto.encode(sample, f"{self.name}_{self.mode.name}"), **({} if log_time is None else {"log_time": log_time}))
+
+
+def rotation_quaternion(m: tuple[float, ...]) -> tuple[float, float, float, float]:
+    """x, y, z, w of the rotation in a 4 x 4 transform given as 16 numbers in column-major order (its upper left 3 x 3 is the rotation), by the largest
+    diagonal term's branch (Shepperd's), which keeps the square root's argument away from 0."""
+    r00, r10, r20, r01, r11, r21, r02, r12, r22 = m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]
+    trace = r00 + r11 + r22
+    if trace > 0:
+        s = math.sqrt(trace + 1.0) * 2
+        return (r21 - r12) / s, (r02 - r20) / s, (r10 - r01) / s, 0.25 * s
+    if r00 >= r11 and r00 >= r22:
+        s = math.sqrt(1.0 + r00 - r11 - r22) * 2
+        return 0.25 * s, (r01 + r10) / s, (r02 + r20) / s, (r21 - r12) / s
+    if r11 >= r22:
+        s = math.sqrt(1.0 + r11 - r00 - r22) * 2
+        return (r01 + r10) / s, 0.25 * s, (r12 + r21) / s, (r02 - r20) / s
+    s = math.sqrt(1.0 + r22 - r00 - r11) * 2
+    return (r02 + r20) / s, (r12 + r21) / s, 0.25 * s, (r10 - r01) / s
+
+
+def pose_in_frame(name: str, sample: PoseSample) -> fm.PoseInFrame:
+    """The sample as a PoseInFrame: the device's camera in the frame `<name>_world`, the device's own world frame (a message has no field for the tracking state, so
+    the reader publishes only a pose whose state is `normal`, and the channel's metadata says so: PoseChannel)."""
+    t = sample.transform
+    x, y, z, w = rotation_quaternion(t)
+    return fm.PoseInFrame(timestamp=_stamp(sample.device_ns), frame_id=f"{name}_world",
+                          pose=fm.Pose(position=fm.Vector3(x=t[12], y=t[13], z=t[14]), orientation=fm.Quaternion(x=x, y=y, z=z, w=w)))
+
+
+class PoseChannel:
+    """`/<name>/pose`: foxglove.PoseInFrame in `<name>_world`. The tracking state is in the channel's metadata (`tracking.published`: the only state a message is
+    published in), and a pose in another state is not published (CONTRACT.md): PoseInFrame has no field for it, and metadata is fixed when the channel opens."""
+
+    def __init__(self, name: str, mode: StreamMode, context):
+        self.name, self.mode = name, mode
+        self._channel = fc.PoseInFrameChannel(f"/{name}/{mode.name}", context=context, metadata={
+            "frame_id": f"{name}_world", "tracking.published": "normal", "tracking.states": ",".join(TRACKING),
+            "pose": "the camera's pose in the device's own world frame, its origin where the device's session began"})
+
+    def log(self, sample: PoseSample, log_time: int | None = None) -> None:
+        self._channel.log(pose_in_frame(self.name, sample), **({} if log_time is None else {"log_time": log_time}))
 
 
 def _stamp(ns: int) -> fm.Timestamp:
@@ -60,8 +118,10 @@ JPEG_FORMAT = "jpeg"
 def compressed_image(name: str, mode: StreamMode, frame: Frame) -> fm.CompressedImage:
     """The message of a colour frame: the driver's rgb8 array as a JPEG at Pillow's default quality (the reader's current choice, libs/sensor/CONTRACT.md; it is
     not a decision of the ADR). The reader encodes on the host: a driver hands over rgb8 and never an encoder's output."""
+    if frame.encoding == JPEG_ENCODING:  # a device that compresses (the phone) hands over its JPEG, and it is published as it came
+        return fm.CompressedImage(timestamp=_stamp(frame.device_ns), frame_id=f"{name}_{mode.name}", data=frame.data.tobytes(), format=JPEG_FORMAT)
     if frame.encoding != "rgb8":
-        raise ValueError(f"stream {mode.name!r}: a colour frame is rgb8 from a driver, got {frame.encoding!r}")
+        raise ValueError(f"stream {mode.name!r}: a colour frame is rgb8 or jpeg from a driver, got {frame.encoding!r}")
     out = io.BytesIO()
     Image.fromarray(frame.data).save(out, format="JPEG")
     return fm.CompressedImage(timestamp=_stamp(frame.device_ns), frame_id=f"{name}_{mode.name}", data=out.getvalue(), format=JPEG_FORMAT)
@@ -107,11 +167,11 @@ class DetectionChannels:
 
 
 class ImageChannel:
-    """A depth stream is a RawImage (decision 8: raw first); a colour image is a CompressedImage."""
+    """A depth stream, and a depth confidence stream (mono8), is a RawImage (decision 8: raw first); a colour image is a CompressedImage."""
 
     def __init__(self, name: str, mode: StreamMode, context):
         self.name, self.mode = name, mode
-        if mode.kind == "depth_image":
+        if mode.kind in ("depth_image", "depth_confidence"):
             self._channel, self._message = fc.RawImageChannel(f"/{name}/{mode.name}", context=context), raw_image
         else:
             self._channel, self._message = fc.CompressedImageChannel(f"/{name}/{mode.name}", context=context), compressed_image
@@ -133,6 +193,10 @@ def open_channels(name: str, modes: list[StreamMode], context, offered: list[Str
             if any(isinstance(c, DetectionChannels) for c in out.values()):
                 raise ValueError("a sensor has at most one detections stream")
             out[m.name] = DetectionChannels(name, m, by_name[m.image], context, model)
+        elif m.kind == "imu":
+            out[m.name] = ImuChannel(name, m, context)
+        elif m.kind == "odometry":
+            out[m.name] = PoseChannel(name, m, context)
         else:
             out[m.name] = ImageChannel(name, m, context)
     return out
@@ -184,7 +248,7 @@ class BrowserFace:
                 channel.mode = self._modes[channel.mode.name]
                 channel.image = self._modes[channel.mode.image]
 
-    def publish_frame(self, frame: Frame | DetectionSet) -> None:
+    def publish_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample) -> None:
         self._images[frame.stream].log(frame)
 
     def publish_calibration(self, stream: str, k: Intrinsics) -> None:
