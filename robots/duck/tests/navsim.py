@@ -164,7 +164,7 @@ def norm(v):
     if isinstance(v, str) and len(v) > 80:
         return f"<str {len(v)} {hashlib.sha256(v.encode()).hexdigest()[:8]}>"
     if isinstance(v, dict):
-        return {k: norm(x) for k, x in v.items() if k not in ("wall_ns", "odom_raw", "odom_raw_t_ns")}
+        return {k: norm(x) for k, x in v.items() if k not in ("wall_ns", "odom_raw", "odom_raw_t_ns", "state_age_s")}
     if isinstance(v, (list, tuple)):
         return [norm(x) for x in v]
     return v

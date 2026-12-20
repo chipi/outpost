@@ -108,14 +108,42 @@ operator's file, all six failed "which robot?".
   (`scripts/convert_profiles_v4.py --store <state>/profiles`, the dry run first, then `--apply`,
   which keeps `<state>/profiles.before-v4`). Until it is converted, main is not deployed to the
   Mac mini. This machine's store was empty, so nothing to convert here.
-- Open: the simulated duck fails under the machine's load while the simulator keeps real time
-  (2026-12-19, RFC-0044-PLAN step 5's as-built note): on main's own code, `duck-ch1` passed 4 of 10
-  at a load peak of 15.1 against 10 of 10 at 3.9, each failure `stopped_by_guardrail` at a
-  real-time factor of 1.0. So the real-time check does not show that the navigator kept up, and the
-  evaluation's load limit of 8 stays (the runs at `--load-max 16` are not a reading to repeat).
-  Not known: which part falls behind (the navigator, the gate, the payload's sensor stream). A
-  guard that measures it directly (the navigator's own tick lag in the run) would replace the
-  load limit.
+- Open (the guard is built, the cause is not found): the simulated duck fails under the machine's
+  load while the simulator keeps real time (2026-12-19, RFC-0044-PLAN step 5's as-built note): on
+  main's own code, `duck-ch1` passed 4 of 10 at a load peak of 15.1 against 10 of 10 at 3.9, each
+  failure `stopped_by_guardrail` at a real-time factor of 1.0. **The reading (2026-12-20, from the
+  control's ten runs against ten quiet ones, `20261219-130715-rfc-0044-step-5-a-b-main` and
+  `20261218-074742-rfc-0044-reference-1-duck-ch1-again-main-6309ac75-2026-12-18`):** the
+  navigator's input stops, not the simulator's clock. The six failures' ticks had gaps of 14.07,
+  3.62, 2.51, 3.48, 16.74 and 3.89 s (quiet runs: 0.61 to 0.78 s, p95 0.10 s; the four passes at
+  load 0.67 to 1.55 s); the state the navigator decided on, by robotd's stamp, was at its oldest
+  14.05, 1.12, 2.49, 3.53, 1.56 and 3.92 s (quiet: 0.06 s in all ten; seed 8's 16.7 s gap ended on
+  a fresh state, so its loop was blocked longer than its stream); the depth frames
+  stopped with them (gaps of 4.8 s in seed 1, 8.7 and 9.5 s in seed 8), in the same process. The
+  simulator's own time kept the wall clock through every one of them (`sim_time` against `wall_ns`
+  drifted 0.02 s, 0.37 s in seed 8), which is why `rtf` read 1.0. The navigator's watchdog thread,
+  in the process that reads those streams, woke on schedule in all six (it reported 3.19 to 3.37 s
+  of silence against a limit of 3.0 and a 0.5 s look), so the process was being scheduled while
+  the streams were silent: the stall is in what reaches it. The runner's truth sampler (another
+  process, reading the simulator's body server) stalled in windows that only partly overlap (one
+  read took 13.3 s in seed 8, a 5.8 s gap with no slow read in seed 1). **Not separated:** the
+  gate's side (robotd) against the simulator's own servers; the records hold no stamp of when each
+  stream's frames were sent against received, and the evaluation keeps no navigator stderr (the
+  `runfile.lag` lines). Stopping our own robotd for 5 s (SIGSTOP, then SIGCONT) reproduces the
+  signature on a quiet machine (`stopped_by_guardrail`, silent 3.4 s, `rtf` 0.999); 40 busy loops of
+  our own (load 17 to 45) do not: ten of ten pass, tick gaps 1.6 to 2.2 s (planning slows) but the
+  state never older than 0.11 s. So CPU load alone is not the cause, as W7 found for the NXT; what
+  the other jobs on the machine do to the simulator's side is unknown. To record next time: the
+  nav server's stderr (the lag watch) with the evaluation, and robotd's and the gate's own receive
+  times beside the stamps.
+  **The guard (lag-guard):** every tick row says `state_age_s`, the longest the state stream was
+  silent since the last row; a challenge run's `result.json` has `lag {state_age_max_s, at_t, ticks,
+  limit_s}`, and over the profile's `anomalies.state_stale_s` (the duck's 3 s) the run has `pass`
+  null and `no_verdict: lag: ...`, read by the evaluation like `rtf_low` (`libs/runner/CONTRACT.md`).
+  The evaluation's load limit of 8 stays until the operator drops it. Not covered: a goal given to the
+  referee (Mission Control's runs, the goal items) has no lag verdict; a lag under 3 s is recorded and
+  not judged; the A/B control's own failures were not replayed through the guard (their rows predate
+  `state_age_s`), and no run of real load has met it yet.
 
 - ~~The old folders `~/.config/robotics-lab` and `~/.local/state/robotics-lab` are still links to
   the new ones.~~ Removed 2026-12-15 (W10).

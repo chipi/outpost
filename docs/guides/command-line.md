@@ -336,7 +336,10 @@ when neither): the evaluation's record is `<data>/evaluations/<evaluation id>/`,
 names, and there is no flag or installation key for another place. Every run is an Observatory run
 whose goal is named `evaluation:<evaluation id>/<item>/<seed>`. An evaluation records; it does not
 judge. It is refused above the load limit, without the simulator lock, and for an arm that is not a
-checkout of the dataset's robots. Whatever the comparison shows is opened run by run in the
+checkout of the dataset's robots. A challenge run whose navigator decided on a state older than
+the profile's `anomalies.state_stale_s` has `no_verdict` `lag` (the lag guard,
+`libs/runner/CONTRACT.md`), as a run under the real-time factor has `rtf_low`; the load limit is
+unchanged. Whatever the comparison shows is opened run by run in the
 Observatory; the shapes are in `libs/runner/CONTRACT.md`.
 
 ## 5. Training

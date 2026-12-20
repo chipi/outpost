@@ -101,7 +101,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
     obstacles, floors = {b.name for b in scene.boxes}, {f.name for f in scene.floors}
     trail = explore.Trail(scene)
     truth_log = TruthLog(run_out / "truth.jsonl")
-    nav = sampler = stopped = None
+    nav = sampler = stopped = lag = None
     t0 = time.monotonic()
     try:
         sampler = Sampler(host).probe()      # the sampler knows if the touches op is live, and has taken no sample: the first one is the watcher's
@@ -157,6 +157,8 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         if sampler.error:
             verdict = {**verdict, "pass": False, "failed": verdict["failed"] + [f"the truth sampler stopped: {sampler.error}"]}
         verdict = clocked(verdict, sampler.rtf_low())
+        lag = lag_of(run_out / "ticks.jsonl", lag_limit_s(robots.profile(robots.variant(host))))
+        verdict = lagged(verdict, lag)
         touches = []
         verdict = contact.by_source(verdict, source, run_out, obstacles, touches)
         nav.record(event="evaluated", **evaluated(verdict, touches, nav.copy.run_time, episodes))
@@ -171,7 +173,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
     row = {"challenge": challenge, "seed": seed, "scene": scene.id, "run": key, "right": scene.right,
            "goal": list(scene.goal), "jitter": [round(v, 4) for v in scene.jitter], "notes": scene.notes, **verdict,
            "truth_hz": round(sampler.samples / max(stopped - t0, 1e-9), 1) if sampler and stopped else None,
-           "rtf": sampler.rtf() if sampler else None, "clock": sampler.clock() if sampler else None, "truth_copy": copy, "payload": "process",
+           "rtf": sampler.rtf() if sampler else None, "clock": sampler.clock() if sampler else None, "lag": lag, "truth_copy": copy, "payload": "process",
            "build": nav.build if nav is not None else None,
            "payload_truth_connections": route if nav is not None else None}
     (run_out / "result.json").write_text(json.dumps(row, indent=1))
@@ -234,6 +236,43 @@ def clocked(verdict: dict, low: dict | None) -> dict:
     """The verdict, or none (`pass` None) when the simulator ran under the real-time factor RTF_LOW (`low` is its clock, outpost_host.truth.Sampler.rtf_low):
     timing, timeouts and the truth pairing are not what they say (RFC-0025 question 7)."""
     return {**verdict, "pass": None, "no_verdict": f"rtf_low: {low['rtf']} under {RTF_LOW}"} if low else verdict
+
+
+def lagged(verdict: dict, lag: dict | None) -> dict:
+    """The verdict, or none (`pass` None) when the navigator decided on a state older than `lag["limit_s"]` (`lag` is `TruthCopy.lag()` with the limit
+    added): the simulator kept its time while the navigator's input did not keep up, which the real-time factor does not show, so the run says
+    nothing of the navigator. A run with no lag recorded or no limit keeps its verdict, and so does one that has none already (its reason stands)."""
+    if verdict.get("no_verdict") or not lag or lag.get("limit_s") is None or lag["state_age_max_s"] <= lag["limit_s"]:
+        return verdict
+    return {**verdict, "pass": None, "no_verdict": f"lag: the state was {lag['state_age_max_s']} s old at a decision, past {lag['limit_s']:g} s"}
+
+
+def lag_of(ticks: Path, limit_s: float | None) -> dict | None:
+    """The run's own lag, from the navigator's rows (ticks.jsonl, flushed row by row: the runner's copy of the run is behind the payload's file by a poll or
+    more, and the stall is in its last rows): the largest `state_age_s` of a tick, the run time (`t`) of that tick, the ticks that said one, and the limit.
+    None when no tick did (an older navigator, a robot with no state stream): not a zero."""
+    worst, n = None, 0
+    try:
+        lines = Path(ticks).read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        age = row.get("state_age_s") if isinstance(row, dict) and "event" not in row else None
+        if isinstance(age, (int, float)):
+            n += 1
+            if worst is None or age > worst[0]:
+                worst = (age, row.get("t"))
+    return None if worst is None else {"state_age_max_s": worst[0], "at_t": worst[1], "ticks": n, "limit_s": limit_s}
+
+
+def lag_limit_s(profile) -> float | None:
+    """How old a state may be at a decision before the run has no verdict: the robot's own `anomalies.state_stale_s`, past which its navigator treats
+    the stream as dead (a robot whose profile has no such block has no limit)."""
+    return profile.get("anomalies.state_stale_s")
 
 
 def with_truth(rows: list, log: TruthLog) -> list:

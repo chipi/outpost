@@ -68,7 +68,10 @@ service's, under the installation's `state` (`outpost-host status`).
 
 1. The job's own exit status, ending `EXIT=0` in your log.
 2. `result.json` `clock.rtf` at least 0.95 (`RTF_LOW`); under it the run has `pass: null` and
-   `no_verdict: rtf_low` and is not a result.
+   `no_verdict: rtf_low` and is not a result. A challenge run's `lag.state_age_max_s` is likewise
+   under `lag.limit_s` (the profile's `anomalies.state_stale_s`); over it the run has
+   `no_verdict: lag` and is not a result either: the simulator kept its time while the
+   navigator's state stream did not.
 3. `truth_copy.unpaired` 0 and `evaluator_truth.available` true (`robotics-run-read`).
 4. No sudo prompt or `pam_unix(sudo:auth)` failure appeared in the journal during the job.
 5. The lock is free again afterwards (`preflight.py`: `lock ... is free`).

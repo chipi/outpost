@@ -163,6 +163,8 @@ class Navigator:
     _walking = False         # the last command asked for a forward walk (the head watch reads it on the state thread)
     _lease_said = False
     anomalies = _head = _beat = None      # the profile's anomalies block, the head watch and the streams' watchdog state (configure)
+    _state_seen = None       # when the state stream last spoke (time.monotonic, `_on_state`) and the longest it was silent since the last tick row: every
+    _state_gap = 0.0         # tick row says how stale the state it decided on was (`state_age_s`)
     _returns = None          # the depth returns of the last few seconds (anomaly.Returns), for room_disagrees (configure)
     _body = None             # the body's anomalies at the profile's joints.limits (body.BodyWatch, configure)
     _stops = None            # what stops a goal on robotd's health, at the profile's joints.limits and health block (body.StopWatch, configure)
@@ -941,6 +943,10 @@ class Navigator:
     def _on_state(self, s: dict) -> None:
         """Every robot state (the state stream's thread): odometry to the localizer, the state to the pairing history, the IMU and
         the navigator's values to the run's signals."""
+        now = time.monotonic()
+        if self._state_seen is not None:
+            self._state_gap = max(self._state_gap, now - self._state_seen)
+        self._state_seen = now
         self.localisation.on_odom(s["t_ns"], odom_pose(s))
         self._states.append((s["t_ns"], s))
         if self._pending:
@@ -1279,6 +1285,12 @@ class Navigator:
             # simulator's truth) pairs its samples with these rows; `t` is this process's monotonic clock, which it cannot read
             row["wall_ns"] = time.time_ns()
             if "pose" in row and "event" not in row:
+                # the longest the state stream was silent since the last tick row, the silence still going on included: a run's own lag, which the
+                # real-time factor does not show (a simulator that keeps its time while a stream falls behind); a silence that ended before this tick
+                # is in it too, so a stall the loop slept through is not read as the moment it woke; recorded only, nothing reads it back while driving
+                if self._state_seen is not None:
+                    row["state_age_s"] = round(max(time.monotonic() - self._state_seen, self._state_gap), 3)
+                    self._state_gap = 0.0
                 # robotd's odometry as it came, before any scale (K41: a run can be replayed through the dead reckoning); recorded
                 # only, nothing reads it back while driving
                 st = getattr(getattr(self, "state", None), "latest", None)

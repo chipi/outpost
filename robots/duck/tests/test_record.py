@@ -45,6 +45,9 @@ class Pose:
     def commanded(self, vx, vyaw=0.0, vy=0.0):
         pass
 
+    def on_odom(self, t_ns, pose):
+        pass
+
 
 class Latest:
     latest = None
@@ -126,6 +129,39 @@ partial = navigator((1.0, 2.0, 0.5))
 partial.state.latest = {"t_ns": 1, "imu": {"quat": [1, 0, 0, 0], "gyro": [0, 0, 0]}}
 partial.move(Twist())
 check("a state with only an IMU adds no odometry", "odom_raw" not in rows(partial)[0] and len(rows(partial)) == 1)
+
+# How old the state a decision used was (the lag guard, OPEN-ITEMS "the simulated duck fails under load"): every tick row says how long ago the state
+# stream last spoke, on this process's clock, so a run is read for its own lag and not for the machine's load. Recorded only, like the odometry above.
+aged = navigator((1.0, 2.0, 0.5))
+aged.move(Twist(0.2, 0.0))
+aged._state_seen = time.monotonic() - 2.5
+aged.move(Twist(0.2, 0.0))
+aged.record(event="reached", goal=1)
+g = rows(aged)
+check("a tick row before any state has arrived says nothing of a state's age", "state_age_s" not in g[0], g[0])
+check("a tick row says how long ago the state stream last spoke, in seconds", 2.5 <= g[1].get("state_age_s", 0) < 3.5, g[1])
+check("... an event row does not", "state_age_s" not in g[2], g[2])
+# a silence that ended before the tick (the state thread woke, the loop later) is the tick's age too, once
+gap = navigator((1.0, 2.0, 0.5))
+gap._state_seen, gap._state_gap = time.monotonic() - 0.05, 3.4
+gap.move(Twist(0.2, 0.0))
+gap.move(Twist(0.2, 0.0))
+h = rows(gap)
+check("a silence of 3.4 s that ended since the last tick is that tick's age, not the 0.05 s since the state came", 3.4 <= h[0]["state_age_s"] < 3.5, h[0])
+check("... and the next tick starts again from the stream's own age", h[1]["state_age_s"] < 0.5, h[1])
+import collections  # noqa: E402
+
+live = navigator((1.0, 2.0, 0.5))
+live._states = collections.deque(maxlen=8)
+live._on_state(STATE)
+live._state_seen -= 2.0                  # the stream was quiet for 2 s
+live._on_state(STATE)
+live._state_seen -= 0.3
+live.move(Twist(0.2, 0.0))
+check("the state stream's thread keeps the longest silence between two states, the loop's tick says it",
+      2.0 <= rows(live)[0]["state_age_s"] < 2.6 and live._state_gap == 0.0, (live._state_gap, rows(live)))
+tick = next(p for _, k, p in DuckLog(Path("/nonexistent/duck-run"), "apartment").feed_row(g[1]) if k == "tick")
+check("the recorder keeps it in the tick's raw, where the runner reads it back", tick["raw"].get("state_age_s") is not None and tick["raw"]["state_age_s"] == g[1].get("state_age_s"), tick["raw"])
 
 # The measured joint angles (ADR-0016): robotd's 15, in its order, become the run's joint_* signals; a state with another
 # count says nothing about them (a joint guessed into the wrong name is worse than none).

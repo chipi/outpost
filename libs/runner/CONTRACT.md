@@ -187,6 +187,25 @@ runs the load is read from `/proc/loadavg` every second and its highest value ke
 the verdict its run had kept beside it as `verdict_under_load`, for reading, never counted. A
 course item's seeds that share a bring-up share a peak.
 
+**The lag guard** (`outpost_runner.challenge.lagged`; OPEN-ITEMS, the simulated duck under load). The
+real-time factor does not show that the navigator kept up: under load the simulator keeps its time
+while the navigator's input stops (`duck-ch1` at a load peak of 15.1: 4 of 10 passed, all six
+failures `stopped_by_guardrail` at an `rtf` of 1.0). So a navigator writes, on every tick row,
+`state_age_s`: the longest the state stream was silent since the previous tick row, the silence
+still going on included, on its own clock (`navcore`, `Navigator._record`; recorded only, nothing
+reads it back while driving). The challenge reads the largest from the navigator's `ticks.jsonl` when
+the course ends (`lag_of`; the runner's copy of the run is behind it), and `result.json` has `lag
+{state_age_max_s, at_t, ticks, limit_s}` (`at_t` is the `t` of that tick, `ticks` the ticks that
+said an age; `lag` is null for a navigator that writes none). A run whose `state_age_max_s` is over
+`limit_s` has `pass` null and `no_verdict` `lag: the state was <s> s old at a decision, past
+<limit> s`, the failures it had kept beside, as a run under the real-time factor has `rtf_low`;
+an evaluation reads it so (`verdict` `no_verdict`, `runs[].lag_s`). `limit_s` is the robot's own `anomalies.state_stale_s`
+(the duck's 3 s), the age at which its navigator treats the stream as dead and stops the goal: it is
+a number of the robot's own rates, so it is the profile's, not the evaluation's; a profile with no
+`anomalies` block has no limit and its runs keep their verdicts. The load limit is unchanged. Not
+covered: a goal given to the referee (`navapi`) has no lag verdict, and a lag under the limit is
+recorded and not judged.
+
 **The tag.** `challenge --tag T` gives each run's record `goal_run {id, name: "T/<seed>"}`, the
 field a goal of Mission Control has. An evaluation's runs are `evaluation:<evaluation id>/<item>/<seed>`.
 
@@ -204,7 +223,7 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
 | `load` | `limit`, the 1-minute load at `start`, and `wait_s` (`--load-wait-s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
 | `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
 | `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]` |
-| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `load` when set aside for load), `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
+| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `load` when set aside for load, `lag: ...` for the lag guard), `lag_s`, `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
 
 **`outpost-runner evaluation compare A B`** (each an evaluation id, found under
  `<data>/evaluations/`, or a folder or file as a path) prints Markdown: per robot a table with each

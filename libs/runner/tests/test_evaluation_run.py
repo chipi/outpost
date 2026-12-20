@@ -108,6 +108,14 @@ check("every course was given the private service's URL and installation, and no
       all(dict(zip(a[5::2], a[6::2]))["--host-service"] == URL and e["OUTPOST_INSTALLATION"] == str(installed) for a, e in calls) and "8050" not in json.dumps([[a, e] for a, e in calls]), calls[0])
 check("the data folder of the runs is the one given", all(dict(zip(a[5::2], a[6::2]))["--data"] == str(tmp / "data") for a, e in calls))
 check("the summary line says what was played", "duck-ch2: 1 passed, 1 failed, 1 no verdict, 1 missing of 4" in evaluation_run.summary(doc), evaluation_run.summary(doc))
+# a run the lag guard gave no verdict (challenge.lagged: the navigator decided on a state older than the profile's limit) reads as `rtf_low` does: no verdict, its reason and the lag kept
+lagrow = {"challenge": "1", "seed": 7, "scene": "ch1-s7", "run": "duck/ch1-s7/run-x", "pass": None, "failed": ["stopped_by_guardrail: the state stream has been silent for 3.2 s, past 3 s"],
+          "no_verdict": "lag: the state was 14.05 s old at a decision, past 3 s", "status": "stopped_by_guardrail", "rtf": 1.0, "error_m": 2.1,
+          "lag": {"state_age_max_s": 14.05, "at_t": 17.4, "ticks": 184, "limit_s": 3.0}, "build": {"id": "b"}}
+lagged = evaluation_run.run_record(7, "evaluation:x/duck-ch1", lagrow)
+check("a run with no verdict `lag` is a no_verdict run in the evaluation, with its reason, its rtf and how old the state got",
+      lagged["verdict"] == "no_verdict" and lagged["no_verdict"].startswith("lag: ") and lagged["rtf"] == 1.0 and lagged["lag_s"] == 14.05, lagged)
+check("... a run with no lag recorded has none", evaluation_run.run_record(1, "t", {**lagrow, "pass": True, "no_verdict": None, "lag": None})["lag_s"] is None)
 
 
 # ---- a goal item is played by evaluation_goal, with the evaluation's private service, its data folder and a tag; a challenge item still by the course -------------------------------------------
