@@ -88,13 +88,12 @@ and the file-location question is decided.
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
-| Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | code: `profile candidate` (its choices are open: RFC-0044-PLAN, 6b as built), flags removed; a pass (`--profile-version` is built) | L | repos: robotics-evals, microduck-nav must name stored versions |
+| Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | code: `profile candidate` (its choices are open: RFC-0044-PLAN, 6b as built), flags removed; a pass (`--profile-version` is built) | L | none: robotics-evals (8c0bf78) and microduck-nav (527cf2a) name stored versions, 2026-12-20 |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
 | D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
 | Viewer: 5b's rest; step 7's rows | code | M | none |
 | Gate C's goal per robot by hand | operator | S | skipped, "waiting for the viewer integration" |
 | F1, F2, F3: nxt-web's gate on `robotgate`; one scene model; one run writer | code, before and after | L each | after E |
-| F4: where the lab keeps its files: built, this machine migrated 2026-12-20; left: the nightly's units (the guide's step 10) and main deployed after the operator's checkout and host service run main | operator | S | a go |
 | The real duck on the core path: the host service's `real` driver takes the duck's gate (`robotd` is not in `GATE_PROGRAMS`; `connections` cannot name its Unix socket), and the referee drives a real robot with no simulator row | code | M | after F4 lands; before the duck arrives (DUCK-BRINGUP.md N1, N2) |
 | F5: sensor and real-robot calibration | operator's hardware | L | not before 2026-12-21; the real duck |
 | The duck's bring-up checklist; the learned controllers' safety review (ADR-0028 decision 6) | drafts on main (DUCK-BRINGUP.md, LEARNED-REAL-SAFETY-REVIEW.md); the operator's decisions D1 to D10 and L1 to L12 | M | the operator |
@@ -145,7 +144,6 @@ and G6 (the real-robot gate) is written; R7 itself needs the real duck.
 | B: step 2d (walker's floor, then the training change); G1 smoke gate built | code in microduck-nav; the DGX | L | repo; the homelab session |
 | G3 to G6 designed and built | docs, code | L | the DGX; G6 needs the duck |
 | C: step 5 adoption gate (v2 and v1, three repeats), G2, G5 | runs | L | B |
-| 6b: robotics-evals and microduck-nav name stored versions (the same work as section 2's 6b) | repos | M | before the flags go |
 | D: R7 and the safety review on the real duck | operator | L | the real duck |
 | S4 (RFC: the rules using sideways), S5a/b, S6 (the real duck sidesteps) | RFC, runs | L | S6 needs the duck |
 
@@ -236,7 +234,7 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 | 2 | P10: which robot's profile sites, the Observatory and the scene read (4 entries). **Decided 2026-12-19:** the reporting or running robot's (`5085b562`) | 2 |
 | 3 | Is `STATE_STALE_S` the profile's. **Decided 2026-12-19:** no, a separate timer, renamed `GATE_STREAM_RECONNECT_S` (`5085b562`) | 2 |
 | 4 | The format's two defaults when `control` is omitted. **Decided 2026-12-19:** none; a profile names both (`5085b562`) | 2 |
-| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); built; this machine migrated 2026-12-20 (the operator's ask). Open: the nightly's units; main deployed after the checkout and host service run main | 2 |
+| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); built; this machine migrated 2026-12-20 (the operator's ask). Done 2026-12-20: the nightly's units installed, main deployed (13382805) | 2 |
 | 6 | Release step 6b and the other repos' work | 2, 3 |
 | 7 | The duck simulator down for about an hour (viewer step 4's before and after). **Given 2026-12-20**, run that day | 2 |
 | 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B. **Decided 2026-12-19:** targets reviewed once from the night A/B's `off` side; the sealed set is challenges 29 to 31 at seeds 401 to 408; criterion 1 runs on the 17 v2 scenes above the floor (46 of 51); the A/B starts tonight | 3 |

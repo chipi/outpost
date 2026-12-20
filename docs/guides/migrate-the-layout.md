@@ -7,7 +7,7 @@ repository runs it. Each step has a check before and after; stop at the first ch
 print what is said.
 
 This machine only: the lab does not run on the Mac mini (the operator, 2026-12-20). **Done on this
-machine 2026-12-20** (steps 1 to 9; step 10 not done). What that run found is in the notes under
+machine 2026-12-20** (steps 1 to 10). What that run found is in the notes under
 each step.
 
 ## This machine

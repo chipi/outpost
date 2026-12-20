@@ -69,7 +69,8 @@ ADR-0043 (the layout module derives them), except dated records and test fixture
    deployed Mission Control and the operator's host service run it.
 4. The telemetry names and the dashboard. **Built 2026-12-20:** `outpost-<service>`, namespace
    `outpost`, metrics `outpost.*`, dashboard `outpost-live` in folder `outpost`; the operator chose
-   no bridge for the history. Not yet: the dashboard imported, the old one deleted, the deployed
-   stack sending the new names (it sends them once main is deployed).
+   no bridge for the history. The deployed stack sends the new names (main deployed 2026-12-20).
+   Not yet: the dashboard imported (the Grafana folder `outpost` waits on the homelab), the old
+   one deleted.
 5. The compose project, when the stack moves to the new hardware.
 6. The folders (section 3), the operator's migration; then the lock file.

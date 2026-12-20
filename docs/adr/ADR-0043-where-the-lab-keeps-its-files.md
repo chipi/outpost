@@ -7,7 +7,7 @@ Amends the folder defaults of [ADR-0009](ADR-0009-index-and-lifecycle.md) and
 default). **Date:** 2026-12-19 **Built:** steps 1 to 7 of the proposal (no behaviour change), on
 main (built on branch `f-layout`, on main 2026-12-19). **Done 2026-12-20:** the migration of this
 machine (step 8, [the guide](../guides/migrate-the-layout.md)); the lab does not run on the Mac
-mini, so step 9 has nothing to move. Not done: the nightly's units (the guide's step 10).
+mini, so step 9 has nothing to move. The nightly's units installed the same day (the guide's step 10).
 
 ## Context
 

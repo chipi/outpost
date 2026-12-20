@@ -103,7 +103,9 @@ operator's file, all six failed "which robot?".
 
 **This machine and production:**
 
-- Open (the operator's go): main is not deployed on this machine. The layout migration (2026-12-20)
+- Closed 2026-12-20: main (13382805) is deployed (`DEPLOY PASS`, the four robots online, 2440 runs),
+  after the operator's checkout was pulled to main and the host service restarted on it. Was: main
+  is not deployed on this machine. The layout migration (2026-12-20)
   deployed main (07e19616) and Mission Control listed the duck, the NXT and the EV3 base as
   unreadable: it reads their registrations from `/work/robotics-lab/main`, which is at 4ec97207,
   older than CAT-5's `status` field. `deploy.py rollback` put 45230892 back on the new folders

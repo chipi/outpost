@@ -335,9 +335,9 @@ old one that is, is refused in one line (`layout.Unmigrated`).
 [the guide](guides/migrate-the-layout.md); the lab does not run on the Mac mini). The index is
 `/work/robotics-lab/data/index/index.sqlite` (2380 runs before and after), Mission Control's
 state `data/state/control`, the deploy's `data/state/deploy`, the nightly's output `data/nightly`;
-`/work/robotics-lab/state` is gone. The deployed stack still runs 45230892: main's code was
-deployed and rolled back, because Mission Control reads the registrations from the operator's
-checkout, which is older than main (OPEN-ITEMS). The nightly's units are not re-rendered (step 10).
+`/work/robotics-lab/state` is gone. The nightly's units write `data/nightly`. Main (13382805) is
+deployed, after the operator's checkout was pulled to main and the host service restarted on it
+(a first deploy of main was rolled back while the checkout was older: OPEN-ITEMS).
 
 ## How a goal flows
 
