@@ -85,7 +85,7 @@ stops skipping), and the robot on the fleet map (section 3.2).
   `make test-ev3` in CI, `make test-ev3-mutants` (15 mutants, all killed); the `ev3` adapter in the
   adapter contract test. Never run on a brick or under Python 3.5; the sysfs paths are from ev3dev's
   documentation; the speeds in the robot file are assumed. How to run it:
-  [apps/ev3-gate/README.md](https://github.com/chipi/robotics-lab/blob/main/apps/ev3-gate/README.md).
+  [apps/ev3-gate/README.md](https://github.com/chipi/outpost/blob/main/apps/ev3-gate/README.md).
 
 Not chosen: Pybricks (its ev3dev build is frozen at 2.0, and its v4 EV3 firmware is in beta),
 LEGO's own firmware over Bluetooth direct commands (no program on the brick, so no brick-side stop

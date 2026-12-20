@@ -26,7 +26,7 @@ fell between the lockouts.
 The `duck-ether` stop in plain `down` uses `sudo -n`, which fails without asking and is not
 counted. Only `down_containers` locks. It still broke the rule below: every reset logged a refused
 sudo in the journal (24 on 2026-12-10, from the S6 and step-11 runs). A second patch,
-[`duck-sim-sudo-free-ether.patch`](https://github.com/chipi/robotics-lab/blob/main/robots/duck/sim/patches/duck-sim-sudo-free-ether.patch),
+[`duck-sim-sudo-free-ether.patch`](https://github.com/chipi/outpost/blob/main/robots/duck/sim/patches/duck-sim-sudo-free-ether.patch),
 asks `systemctl is-active duck-ether` without sudo first; with no such unit (the plain mode) sudo
 is never reached. `outpost_host.simulator.duck_sim()` refuses a `duck-sim` without it, and
 `scripts/host-setup` applies it.
@@ -60,7 +60,7 @@ so it never touches the operator's `~/.cache/duck-sim` or port 7801. The `sim-ru
 
 ## The patch (a local change, not sent upstream)
 
-[`robots/duck/sim/patches/duck-sim-sudo-free-down.patch`](https://github.com/chipi/robotics-lab/blob/main/robots/duck/sim/patches/duck-sim-sudo-free-down.patch)
+[`robots/duck/sim/patches/duck-sim-sudo-free-down.patch`](https://github.com/chipi/outpost/blob/main/robots/duck/sim/patches/duck-sim-sudo-free-down.patch)
 drops `sudo` from the `is-active` check. Asking whether a unit runs needs no root. The
 `stop` and `umount` that follow are reached only when a container really runs, and still prompt
 a person as before. On this machine no `duck-*` unit exists, so they are never reached.

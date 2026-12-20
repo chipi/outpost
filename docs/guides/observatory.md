@@ -190,7 +190,7 @@ fixture and serves it on a free port.
 - [ADR-0007](../adr/ADR-0007-run-file-format-2.md): the run file;
   [ADR-0017](../adr/ADR-0017-video-export.md): video export.
 - [UXS-001](../uxs/UXS-001-miniview.md): the page's design.
-- [Observatory contract](https://github.com/chipi/robotics-lab/blob/main/apps/observatory/CONTRACT.md):
+- [Observatory contract](https://github.com/chipi/outpost/blob/main/apps/observatory/CONTRACT.md):
   the API, the pages and the commands.
 
 ## 7. Limits of this provisional guide

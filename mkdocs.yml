@@ -1,10 +1,10 @@
-site_name: robotics-lab
+site_name: outpost
 site_description: "A lab for a LEGO Mindstorms NXT and a Microduck, and the software around them: a web UI, a robot brain, eval-harness and flotilla for robots."
-site_url: https://chipi.github.io/robotics-lab/
+site_url: https://chipi.github.io/outpost/
 site_author: Marko Dragoljevic
 
-repo_name: chipi/robotics-lab
-repo_url: https://github.com/chipi/robotics-lab
+repo_name: chipi/outpost
+repo_url: https://github.com/chipi/outpost
 edit_uri: edit/main/docs/
 
 docs_dir: docs
@@ -309,4 +309,4 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/chipi/robotics-lab
+      link: https://github.com/chipi/outpost

@@ -24,7 +24,7 @@ liked; the question is reopened later, not in this close-out. Branding waits wit
 Measured at main 5b63534:
 
 - **GitHub:** the repository rename redirects old clone and web URLs; the Pages site moves from
-  `https://chipi.github.io/robotics-lab/` to the new name (the old one does not redirect).
+  `https://chipi.github.io/outpost/` to the new name (the old one does not redirect).
 - **In the code:** 325 references to `robotics-lab`, `robotics_lab` or `ROBOTICS_LAB` in Python,
   TOML, JSON, YAML and the Makefile, among them `ROBOTICS_LAB_INSTALLATION` and the entry-point
   group `robotics_lab.robots`. These do **not** need to change for a rename: the recommendation

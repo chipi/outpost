@@ -1,6 +1,8 @@
 # Renaming the repository and the site to outpost: the plan
 
-**Status:** a plan, nothing done. The operator decided the rename on 2026-12-19 (the decision
+**Status:** steps 1 and 2 done 2026-12-20 (the operator confirmed the site's address may change):
+`chipi/outpost` on GitHub, the site, the links and ADR-0041 amendment 1. Steps 3 to 6 not done. The
+operator decided the rename on 2026-12-19 (the decision
 survey, `mvp-name` option b: "Rename repo and site to outpost"), which goes past ADR-0041 decision 1
 ("the repository's name and the docs site's address are not changed by this ADR"). Counted on
 origin/main 3157f602: 169 files name `robotics-lab`, about 380 mentions in `docs/` and `README.md`.
@@ -13,15 +15,15 @@ The rename has three kinds of name in it, and each kind has a different owner an
 | Step | What | Risk |
 | --- | --- | --- |
 | 1.1 | Rename `chipi/robotics-lab` to `chipi/outpost` on GitHub (`gh repo rename`) | GitHub redirects the old repository URL, `git clone`, `fetch` and `push`; the redirect breaks if a repository named `robotics-lab` is created again |
-| 1.2 | `mkdocs.yml`: `site_name`, `site_url` (`https://chipi.github.io/outpost/`), `repo_name`, `repo_url` | **GitHub Pages does not redirect a project site:** every link to `chipi.github.io/robotics-lab/...` breaks the moment the site is rebuilt under the new name |
-| 1.3 | The links in code and docs to `github.com/chipi/robotics-lab` and `chipi.github.io/robotics-lab` (`apps/workshop/src/outpost_workshop/api.py` `REPO_URL` and its RFC link, `test_desk.py`, the CONTRACT files, README, guides, ADRs and RFCs) | none beyond 1.2; `docs/history` keeps its old text, as dated records do |
+| 1.2 | `mkdocs.yml`: `site_name`, `site_url` (`https://chipi.github.io/outpost/`), `repo_name`, `repo_url` | **GitHub Pages does not redirect a project site:** every link to `chipi.github.io/outpost/...` breaks the moment the site is rebuilt under the new name |
+| 1.3 | The links in code and docs to `github.com/chipi/outpost` and `chipi.github.io/outpost` (`apps/workshop/src/outpost_workshop/api.py` `REPO_URL` and its RFC link, `test_desk.py`, the CONTRACT files, README, guides, ADRs and RFCs) | none beyond 1.2; `docs/history` keeps its old text, as dated records do |
 | 1.4 | `git remote set-url origin` in each checkout and worktree on this machine | none: the redirect covers a checkout that is not updated |
 | 1.5 | The other repositories that cite the URL (robotics-evals, microduck-nav, the homelab): their links | the redirect covers the repository links; their links to the site break as in 1.2 |
 
 **To confirm before 1.1:** the old site address stops working (1.2). If links to it matter (a post,
 a bookmark, another repository), the alternative is to keep the repository's name and change only
 the site's title, or to add a page under the new site that lists the old paths. I recommend the
-rename as decided, with a grep of the other three repositories for `chipi.github.io/robotics-lab`
+rename as decided, with a grep of the other three repositories for `chipi.github.io/outpost`
 first.
 
 ## 2. Names the running system uses (each one a change to shared state)
@@ -39,7 +41,11 @@ so each should change, but none can change by a rename of text alone.
 | compose project `robotics-lab` | `compose.yml:10`, `Makefile` `stack-down` | the X3's containers and their volumes | renaming the project recreates the stack under a new name; with a rollback and the operator's go, at the staging cut-over (one change instead of two) |
 | `~/.cache/robotics-lab-tests`, `robotics-lab-nightly` | the Makefile, the page tests, `nightly-sim.sh` | nothing outside the machine | free to change |
 
-**Recommendation:** the free names and the gate's name with step 1. The telemetry names and the
+**Recommendation:** the free names with the gate's name, in a pass of their own. The gate's name
+cannot change in one commit alone: the deployed Mission Control (the X3) and the operator's host
+service run older code, and a gate with a new name beside a Mission Control that knows only the old
+one would read its own moves as another's. So Mission Control first takes both names as its own, and
+the gate's name changes once every running copy has that. The telemetry names and the
 dashboard together, the operator choosing between querying both and a split history. The compose
 project at the staging cut-over. The lock file last, after the operator's host service runs main.
 
@@ -54,9 +60,10 @@ ADR-0043 (the layout module derives them), except dated records and test fixture
 
 ## Order
 
-1. ADR-0041 amended with the decision of 2026-12-19 (the repository and the site are renamed).
-2. Section 1, after the operator confirms the site's address may change.
-3. Section 2's free names and the gate's name, in the same pass.
+1. ADR-0041 amended with the decision of 2026-12-19 (the repository and the site are renamed): done.
+2. Section 1, after the operator confirms the site's address may change: done 2026-12-20.
+3. Section 2's free names; the gate's name in two releases (Mission Control takes both, then the
+   gate changes).
 4. The telemetry names and the dashboard, when the operator has chosen how the history reads.
 5. The compose project, at the staging cut-over.
 6. The folders (section 3), the operator's migration; then the lock file.

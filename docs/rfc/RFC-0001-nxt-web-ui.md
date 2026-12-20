@@ -7,7 +7,7 @@ turned into follow-ups here. Was: Proposed, describing what was built and checke
 2026-11-13/14, for the operator's review.
 **Builds on:** [IDEAS.md](../wip/IDEAS.md) (the NXT as the first robot project),
 [ECOSYSTEM.md](../wip/ECOSYSTEM.md) (one interface per robot).
-**Code:** [`apps/nxt-web/`](https://github.com/chipi/robotics-lab/tree/main/apps/nxt-web),
+**Code:** [`apps/nxt-web/`](https://github.com/chipi/outpost/tree/main/apps/nxt-web),
 served by `uv run nxt-web`.
 
 ## 1. Motivation

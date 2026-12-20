@@ -1,7 +1,7 @@
 # Brief for every step 4.5 implementer
 
 Read before your unit. Repo: `/work/robotics-lab/mission-control` (worktree of
-github.com/chipi/robotics-lab, branch `mission-control`). Several implementers work in this
+github.com/chipi/outpost, branch `mission-control`). Several implementers work in this
 tree at the same time, each on its own files.
 
 ## Read first

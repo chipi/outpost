@@ -111,7 +111,7 @@ decisions list.
 - The operator's rules (`~/.config/AGENTS.md`) and the repo's `AGENTS.md`. Push to main is
   granted for this arc's checkpoints; rebase first, secrets scan
   (`~/.claude/skills/secrets-scan/scripts/scan.sh --push`), then watch CI with
-  `~/.claude/skills/ci-watch/scripts/ci_watch.py <sha> --repo chipi/robotics-lab` under Monitor
+  `~/.claude/skills/ci-watch/scripts/ci_watch.py <sha> --repo chipi/outpost` under Monitor
   until `VERDICT`; fix red.
 - No new dependencies without approval (approved: OpenTelemetry, `mcp` in the Observatory).
   Never open GitHub issues. Never pkill; stop only your own PIDs.

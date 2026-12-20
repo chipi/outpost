@@ -117,6 +117,16 @@ and simulators are planned (the Track3r, the Spike3r, Gazebo), so the names must
     - the `miniview` command and `MINIVIEW_*`;
     - the `viewer-*` Make aliases.
 
+### Amendment 1 (the operator, 2026-12-19)
+
+Changes decision 1's "the repository's name and the docs site's address are not changed": **the
+repository and the docs site are renamed to outpost.** The GitHub repository became `chipi/outpost`
+on 2026-12-20 (GitHub redirects the old repository URL; the site's old address,
+`chipi.github.io/robotics-lab`, is not redirected) and the site is `chipi.github.io/outpost`. The
+names running programs match on (the simulator lock's file, the gate's name to robotd, the telemetry
+names, the compose project) and the machines' folders follow in the order of
+[RENAME-OUTPOST](../wip/RENAME-OUTPOST.md), each with its own step.
+
 ## Consequences
 
 ### Positive

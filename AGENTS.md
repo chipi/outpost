@@ -15,7 +15,7 @@ profile; they are driven in a simulator first and on the real robot last. **Miss
 operates them, the **Observatory** records and replays every run, a challenge course and scenario
 sets evaluate a navigator against the simulator's truth, and learned controllers are trained
 elsewhere and evaluated here against the rules they would replace. The real robots: a LEGO NXT, a
-LEGO EV3 and Pollen's Microduck ("the duck"). Docs site: <https://chipi.github.io/robotics-lab/>.
+LEGO EV3 and Pollen's Microduck ("the duck"). Docs site: <https://chipi.github.io/outpost/>.
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.schema.json",
+  "$id": "https://raw.githubusercontent.com/chipi/outpost/main/libs/sensor/src/outpost_sensor/vocabulary.schema.json",
   "title": "The sensor capability vocabulary (RFC-0046 section 3.4a)",
   "description": "The shape of vocabulary.json: a common block every sensor may declare from and one block per kind. A driver in any language declares only terms found here.",
   "type": "object",

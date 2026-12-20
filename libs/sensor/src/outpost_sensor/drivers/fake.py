@@ -188,17 +188,17 @@ class FakeDevice(Device):
         out = [
             Setting(
                 "fake.preset", "enum", self._preset, "How the fake trades depth noise against holes; changes nothing here.",
-                "https://chipi.github.io/robotics-lab/", values=("default", "high_accuracy", "high_density"), term="depth.preset",
+                "https://chipi.github.io/outpost/", values=("default", "high_accuracy", "high_density"), term="depth.preset",
             ),
             Setting(
                 "fake.noise_mm", "range", self.noise_mm, "The standard deviation of the depth noise the fake adds.",
-                "https://chipi.github.io/robotics-lab/", unit="mm", minimum=0.0, maximum=10.0, step=0.5,
+                "https://chipi.github.io/outpost/", unit="mm", minimum=0.0, maximum=10.0, step=0.5,
             ),
         ]
         if self.inference:
             out.append(Setting(
                 "detections.threshold", "range", self.threshold, "The confidence below which the fake model drops a box.",
-                "https://chipi.github.io/robotics-lab/", unit="fraction", minimum=0.0, maximum=1.0, step=0.05, term="threshold",
+                "https://chipi.github.io/outpost/", unit="fraction", minimum=0.0, maximum=1.0, step=0.05, term="threshold",
             ))
         return out
 

@@ -424,12 +424,12 @@ values (a step below).
    (its `LICENSE-MODELS.md`, added 2026-10-09). This repository commits no mesh (`from_mjcf.py`
    generates them on each machine); it commits `robot.urdf`, derived from the Apache 2.0
    description.
-   [`robots/duck/NOTICE.md`](https://github.com/chipi/robotics-lab/blob/main/robots/duck/NOTICE.md)
+   [`robots/duck/NOTICE.md`](https://github.com/chipi/outpost/blob/main/robots/duck/NOTICE.md)
    credits Pollen, names both licences and the changes, and says the generated meshes are CC
    BY-NC-SA 4.0 (credit, no commercial use, share alike), which also applies if the Observatory
    ever serves them publicly.
 2. **The catalog's data is CC BY 4.0**
-   ([`LICENSE-DATA.md`](https://github.com/chipi/robotics-lab/blob/main/LICENSE-DATA.md)): sensor
+   ([`LICENSE-DATA.md`](https://github.com/chipi/outpost/blob/main/LICENSE-DATA.md)): sensor
    pages and robots' `profile.json`, `registration.json` and `robot.json`; the code stays MIT. The makers'
    quotes in a sensor page stay their authors'; third-party material keeps its own terms.
 

@@ -68,7 +68,7 @@ make run-mission-control CONTROL_PORT=18160 CONTROL_STATE=$HOME/scratch/control-
 
 This serves `http://127.0.0.1:18160/` in the foreground with the fake robot only
 (`apps/mission-control/robots.example`). There is no login; the tailnet is the authentication
-([API contract](https://github.com/chipi/robotics-lab/blob/main/apps/mission-control/CONTRACT.md)).
+([API contract](https://github.com/chipi/outpost/blob/main/apps/mission-control/CONTRACT.md)).
 Ctrl-C stops it. `make up-mission-control` runs it in Docker instead.
 
 The shots below use a second robot, a registered robot driven by the fake adapter, so the profile
@@ -230,7 +230,7 @@ Mission Control and Observatory on free ports.
 - [RFC-0014](../rfc/RFC-0014-mission-control.md): the API, goals, sites and areas.
 - [RFC-0017](../rfc/RFC-0017-robot-access.md): who may watch, who may drive, one driver at a time.
 - [RFC-0024](../rfc/RFC-0024-one-platform.md): why the two apps share an origin and a look.
-- [API contract](https://github.com/chipi/robotics-lab/blob/main/apps/mission-control/CONTRACT.md):
+- [API contract](https://github.com/chipi/outpost/blob/main/apps/mission-control/CONTRACT.md):
   every call, status code and event.
 
 ## 7. Limits of this provisional guide

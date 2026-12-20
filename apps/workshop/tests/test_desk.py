@@ -416,8 +416,8 @@ class Discover(Desk):
         self.assertTrue(any("sensor.json" in s for s in o["steps"]))
         self.assertTrue(any("calls no agent" in s for s in o["steps"]))
         urls = [link["url"] for link in o["links"]]
-        self.assertEqual(urls[:2], ["https://github.com/chipi/robotics-lab/blob/main/sensors/README.md", "https://github.com/chipi/robotics-lab/blob/main/sensors/oak/sensor.json"])
-        self.assertEqual(urls[2], "https://chipi.github.io/robotics-lab/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson")
+        self.assertEqual(urls[:2], ["https://github.com/chipi/outpost/blob/main/sensors/README.md", "https://github.com/chipi/outpost/blob/main/sensors/oak/sensor.json"])
+        self.assertEqual(urls[2], "https://chipi.github.io/outpost/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson")
 
     def test_nothing_seen_lists_the_readers_the_drivers_and_how_to_bring_one(self):
         (o,) = self.offers()

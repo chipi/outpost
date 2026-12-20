@@ -290,7 +290,7 @@ failed, with its `read_at`; null for a robot that reads none), so a run says wha
 
 States: `queued` (while a start pose is being placed; otherwise the instant before `running`),
 `running`, then one of the navigator contract's ends
-([`libs/runner/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/runner/CONTRACT.md)):
+([`libs/runner/CONTRACT.md`](https://github.com/chipi/outpost/blob/main/libs/runner/CONTRACT.md)):
 `reached`, `done`, `refused`, `not_found`, `timeout`, `stalled`, `stopped_by_guardrail`,
 `cancelled`, `interrupted`, `failed`. `reason` says why for every end that is not `reached` or
 `done`.
@@ -605,7 +605,7 @@ A navigator below 1.7 never raises `robot_guard`; a robot-side stop is then only
 
 Mission Control sends what its event bus sees to the operator's observability stack
 (OpenTelemetry over OTLP/HTTP; `telemetry.py`, design in
-[TELEMETRY-RETENTION-DESIGN](https://github.com/chipi/robotics-lab/blob/main/docs/wip/TELEMETRY-RETENTION-DESIGN.md)).
+[TELEMETRY-RETENTION-DESIGN](https://github.com/chipi/outpost/blob/main/docs/wip/TELEMETRY-RETENTION-DESIGN.md)).
 It is **off** unless the installation file has a `telemetry` block (`environment`, and at least
 one of `traces`, `metrics`, `logs`: an http(s) URL each; `metrics_interval_s`, 5 to 300, default
 15). The file is read once, at start: a change needs a restart; a bad file prints one line

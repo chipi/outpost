@@ -357,7 +357,7 @@ The questions, as they were asked:
   navigator, below), so the address is `http://127.0.0.1:8060`; `make stack-up` (bridge network)
   names the other service, `http://mission-control:8060`. The wire is in the
   [Observatory's
-  contract](https://github.com/chipi/robotics-lab/blob/main/apps/observatory/CONTRACT.md).
+  contract](https://github.com/chipi/outpost/blob/main/apps/observatory/CONTRACT.md).
 - **Question 4, a token for actions only.** `mission-control serve --require-tokens actions` (env
   `MC_REQUIRE_TOKENS=actions`): every `GET` is open, every other call needs a token, STOP is open.
   The deploy turns it on when the state folder holds a token and warns when it does not (Mission

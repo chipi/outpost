@@ -203,7 +203,7 @@ challenge set of 11 × 10 is about 3.5-4 h per row.
 2. Whether the bridge later serves Mission Control as its ROS 2 driver ([RFC-0014], on the
    `mission-control` branch).
 
-[RFC-0014]: https://github.com/chipi/robotics-lab/blob/mission-control/docs/rfc/RFC-0014-mission-control.md
+[RFC-0014]: https://github.com/chipi/outpost/blob/mission-control/docs/rfc/RFC-0014-mission-control.md
 
 ## 6. Alternatives considered
 

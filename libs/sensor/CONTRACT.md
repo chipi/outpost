@@ -729,10 +729,10 @@ its device itself and speaks the same two faces the reader does:
 a data file, so a program in any language reads it and copies nothing by hand:
 
 - `libs/sensor/src/outpost_sensor/vocabulary.json`, version `vocabulary_version: 1` (as `kinds.json`
-  has `kinds_version`); raw: <https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.json>.
+  has `kinds_version`); raw: <https://raw.githubusercontent.com/chipi/outpost/main/libs/sensor/src/outpost_sensor/vocabulary.json>.
 - `{vocabulary_version, types, common: [term], kinds: {kind: [term]}}`; a term is `{name, type,
   meaning}`, an `enum` also `values` (its allowed values) and a `number` also `unit`.
-- Its shape is `vocabulary.schema.json` beside it (JSON Schema draft 2020-12); raw: <https://raw.githubusercontent.com/chipi/robotics-lab/main/libs/sensor/src/outpost_sensor/vocabulary.schema.json>.
+- Its shape is `vocabulary.schema.json` beside it (JSON Schema draft 2020-12); raw: <https://raw.githubusercontent.com/chipi/outpost/main/libs/sensor/src/outpost_sensor/vocabulary.schema.json>.
   `tests/test_vocabulary.py` checks the file against it with a small structural check of its own
   (no `jsonschema` package is a dependency); a program may validate with any 2020-12 validator.
 - `outpost_sensor.vocabulary` only loads the file; a term is added in the file, reviewed like code,

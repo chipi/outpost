@@ -54,7 +54,7 @@ for anyone building test scenes.
 Whether the policy saw obstacles of this height during training is something only you can say. If
 it didn't, terrain with small bars and steps in training might be the way; we don't know.
 
-The measurement script: `duck/sim/probes/step_height.py` in chipi/robotics-lab (link to add); the
+The measurement script: `duck/sim/probes/step_height.py` in chipi/outpost (link to add); the
 results with more detail: `docs/wip/STEPS.md` there.
 
 Investigated with an AI coding agent. I checked the numbers above by rerunning them.

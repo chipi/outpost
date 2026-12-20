@@ -145,7 +145,7 @@ Describing only; not run for this guide.
 - [RFC-0001](../rfc/RFC-0001-nxt-web-ui.md): the design and its safety model.
 - [RFC-0017](../rfc/RFC-0017-robot-access.md): the lock, STOP and takeover.
 - [RFC-0014](../rfc/RFC-0014-mission-control.md): Mission Control, the NXT's adapter.
-- [App README](https://github.com/chipi/robotics-lab/blob/main/apps/nxt-web/README.md):
+- [App README](https://github.com/chipi/outpost/blob/main/apps/nxt-web/README.md):
   setup, NXC programs, known issues.
 
 ## 8. Limits of this provisional guide

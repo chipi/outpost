@@ -60,7 +60,7 @@ are straight). Whether the 0.3 %/m in `mapping-design.md` was measured on anothe
 **Setup.** x86_64 Linux workstation; microduck `094d4bb4`, microduck_rl `develop` `0daab160`, set
 v10 from `scripts/duck-sim`'s seeding; `DUCK_SIM_VIEWER=0`, real time at 1.00×. The probe that reads
 the links' angles is a small addition to the body server (a `probe` op); the scripts and the replay
-are in chipi/robotics-lab (links to add).
+are in chipi/outpost (links to add).
 
 Investigated with an AI coding agent. I checked the numbers above by rerunning them.
 
@@ -73,7 +73,8 @@ Investigated with an AI coding agent. I checked the numbers above by rerunning t
   `odom_play_slip_report.py`, `odom_replay/`; the body server's probe in
   `robots/duck/sim/patches/body-server-touches.patch`; the robotd patch in
   `robots/duck/sim/patches/robotd-odometry-scale.patch`). The repository is public
-  (`gh repo view chipi/robotics-lab`: PUBLIC, 2026-12-06), so Pollen can open them.
+  (`gh repo view chipi/robotics-lab`: PUBLIC, 2026-12-06; renamed chipi/outpost 2026-12-20), so
+  Pollen can open them.
 - The 0.4 m/s figure (0.930) is from 2026-11-14's probe (`odom_vs_truth.py`), not the 2026-12-04
   walks.
 - "We can share it" offers the patch; strike it if you would rather not.

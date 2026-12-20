@@ -19,11 +19,11 @@ STATUS_BADGE = {"ok": "ok", "unsure": "warn", "broken": "error"}  # a unit's sta
 PAGE_BADGE = {"draft": "unknown", "verified": "ok", "retired": "neutral"}
 # where a person making a sensor page looks (the Workshop serves none of these): the repository's own files on GitHub and the docs site, whose anchor is the one
 # mkdocs makes for "3.2 The sensor page: `sensor.json`" (checked in the built site, 2026-12-16)
-REPO_URL = "https://github.com/chipi/robotics-lab/blob/main"
+REPO_URL = "https://github.com/chipi/outpost/blob/main"
 NEW_MODEL_LINKS = [
     {"label": "sensors/README.md: what a sensor page is and how it is added", "url": f"{REPO_URL}/sensors/README.md"},
     {"label": "sensors/oak/sensor.json: a page to copy", "url": f"{REPO_URL}/sensors/oak/sensor.json"},
-    {"label": "RFC-0043 section 3.2: the sensor page", "url": "https://chipi.github.io/robotics-lab/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson"},
+    {"label": "RFC-0043 section 3.2: the sensor page", "url": "https://chipi.github.io/outpost/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson"},
 ]
 
 

@@ -8,7 +8,7 @@ and evaluated against the rules they would replace. The real robot comes last, a
 [![The Observatory replaying a run: the duck's body in 3D, what it believed against what was true,
 and the timeline of every stream](docs/assets/screenshots/observatory-3d-dark-1440.png)](docs/index.md)
 
-Docs site: **<https://chipi.github.io/robotics-lab/>**
+Docs site: **<https://chipi.github.io/outpost/>**
 
 ## What is in it
 
@@ -194,7 +194,7 @@ renamed (ADR-0041); the `miniview` command and the `MINIVIEW_*` variables are go
 
 ## Docs
 
-The docs site is **<https://chipi.github.io/robotics-lab/>**, built from [`docs/`](docs/index.md)
+The docs site is **<https://chipi.github.io/outpost/>**, built from [`docs/`](docs/index.md)
 with MkDocs Material; `make docs-serve` reads it locally and `make docs-validate` (Markdown lint and
 the strict build) runs before every push.
 

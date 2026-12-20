@@ -3,7 +3,7 @@
 The code in this repository is under the [MIT licence](LICENSE). The **catalog's data** listed
 below is under the **Creative Commons Attribution 4.0 International licence (CC BY 4.0)**: you may
 share and adapt it for any purpose, including commercially, if you give credit to the
-robotics-lab project (<https://github.com/chipi/robotics-lab>), link to the licence, and say what
+robotics-lab project (<https://github.com/chipi/outpost>), link to the licence, and say what
 you changed.
 
 - Summary: <https://creativecommons.org/licenses/by/4.0/>

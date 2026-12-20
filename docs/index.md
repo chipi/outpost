@@ -61,17 +61,17 @@ simulator and no robot.
 
 | Folder | What |
 | --- | --- |
-| [`apps/observatory/`](https://github.com/chipi/robotics-lab/tree/main/apps/observatory) | The Observatory: every run, live and replayed |
-| [`apps/mission-control/`](https://github.com/chipi/robotics-lab/tree/main/apps/mission-control) | Mission Control: robots, sites, goals, STOP |
-| [`apps/nxt-web/`](https://github.com/chipi/robotics-lab/tree/main/apps/nxt-web) | The NXT: Python control, web UI, NXC programs for the brick |
-| [`libs/simhost/`](https://github.com/chipi/robotics-lab/tree/main/libs/simhost) | The simulator host: the host file, the reset, the truth sampler |
-| [`libs/runner/`](https://github.com/chipi/robotics-lab/tree/main/libs/runner) | The runner: starts a navigator as a payload, evaluates it by the truth, writes the official run |
-| [`libs/runfile/`](https://github.com/chipi/robotics-lab/tree/main/libs/runfile) | The run format |
-| [`libs/gate/`](https://github.com/chipi/robotics-lab/tree/main/libs/gate) | The robot gate: one driver per robot |
-| [`libs/missions/`](https://github.com/chipi/robotics-lab/tree/main/libs/missions) | Mission planning: goal schemas, the guardrail vocabulary, the planner; no robot |
-| [`libs/worldmodel/`](https://github.com/chipi/robotics-lab/tree/main/libs/worldmodel) | Objects, the semantic map, sites |
-| [`libs/web/`](https://github.com/chipi/robotics-lab/tree/main/libs/web) | The web library both apps share: tokens, fonts, the 3D stage, the palette |
-| [`robots/`](https://github.com/chipi/robotics-lab/tree/main/robots) | Each robot: the duck's profile, plugins and navigator; the robots' descriptions and meshes |
+| [`apps/observatory/`](https://github.com/chipi/outpost/tree/main/apps/observatory) | The Observatory: every run, live and replayed |
+| [`apps/mission-control/`](https://github.com/chipi/outpost/tree/main/apps/mission-control) | Mission Control: robots, sites, goals, STOP |
+| [`apps/nxt-web/`](https://github.com/chipi/outpost/tree/main/apps/nxt-web) | The NXT: Python control, web UI, NXC programs for the brick |
+| [`libs/simhost/`](https://github.com/chipi/outpost/tree/main/libs/simhost) | The simulator host: the host file, the reset, the truth sampler |
+| [`libs/runner/`](https://github.com/chipi/outpost/tree/main/libs/runner) | The runner: starts a navigator as a payload, evaluates it by the truth, writes the official run |
+| [`libs/runfile/`](https://github.com/chipi/outpost/tree/main/libs/runfile) | The run format |
+| [`libs/gate/`](https://github.com/chipi/outpost/tree/main/libs/gate) | The robot gate: one driver per robot |
+| [`libs/missions/`](https://github.com/chipi/outpost/tree/main/libs/missions) | Mission planning: goal schemas, the guardrail vocabulary, the planner; no robot |
+| [`libs/worldmodel/`](https://github.com/chipi/outpost/tree/main/libs/worldmodel) | Objects, the semantic map, sites |
+| [`libs/web/`](https://github.com/chipi/outpost/tree/main/libs/web) | The web library both apps share: tokens, fonts, the 3D stage, the palette |
+| [`robots/`](https://github.com/chipi/outpost/tree/main/robots) | Each robot: the duck's profile, plugins and navigator; the robots' descriptions and meshes |
 
 Pollen's own code (the Microduck's simulator and services) is not in this repository: each machine
 that runs the simulator has its checkouts, named in its host file (`simhost init`,
@@ -79,4 +79,4 @@ that runs the simulator has its checkouts, named in its host file (`simhost init
 
 ---
 
-Source on GitHub: [chipi/robotics-lab](https://github.com/chipi/robotics-lab).
+Source on GitHub: [chipi/outpost](https://github.com/chipi/outpost).

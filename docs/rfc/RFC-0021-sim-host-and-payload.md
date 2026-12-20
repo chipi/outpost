@@ -205,7 +205,7 @@ Apple Silicon without an NVIDIA GPU is unknown and is the first thing step 3 fin
    Control's nav server (the camera and guardrails above); challenge 21 through the payload ran
    once and missed one goal by 1 cm (8 of 10), not repeated yet. *Since 2026-11-22* the payload
    and Mission Control's navigator API keep one contract, version 1.0
-   ([`libs/runner/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/runner/CONTRACT.md)):
+   ([`libs/runner/CONTRACT.md`](https://github.com/chipi/outpost/blob/main/libs/runner/CONTRACT.md)):
    the payload answers `goal.start`, `goal.status`, `goal.cancel` and `goal.break` with the API's
    goal shape and ends, and keeps `localise` and `stop`.
 3. **The setup and check scripts** (§4), each platform proven on a clean machine: Linux in a fresh

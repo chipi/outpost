@@ -43,7 +43,7 @@ Steps 10 and 11 were not re-checked on 2026-12-07; the explore runner has a relo
 [RFC-0005](RFC-0005-missions.md) (missions), [RFC-0007](RFC-0007-platform.md) (the platform),
 [RFC-0013](RFC-0013-robot-eye.md) and [RFC-0009](RFC-0009-miniview.md) (miniview, to be renamed the
 Observatory), [ADR-0015](../adr/ADR-0015-scenario-runner.md) (goals as challenges),
-[RFC-0016](https://github.com/chipi/robotics-lab/blob/explore-apartment/docs/rfc/RFC-0016-objects-and-semantic-map.md)
+[RFC-0016](https://github.com/chipi/outpost/blob/explore-apartment/docs/rfc/RFC-0016-objects-and-semantic-map.md)
 (objects and a semantic map; it lives on the branch `explore-apartment`, so this link is absolute
 and becomes relative when that branch merges),
 [ADR-0019](../adr/ADR-0019-semantic-map-records.md) (the `objects` and sighting records),
@@ -413,7 +413,7 @@ goal   { id, name, folder, kind: "go_to_object",
   goal that says `sim_first: false` opts out and is only flagged, since the operator is in the
   room (RFC-0002 §3.5).
 
-[mc-contract]: https://github.com/chipi/robotics-lab/blob/main/apps/mission-control/CONTRACT.md
+[mc-contract]: https://github.com/chipi/outpost/blob/main/apps/mission-control/CONTRACT.md
 
 #### 3.4.3 Goal runs: states, outcomes, results
 
@@ -716,7 +716,7 @@ and offers to Mission Control, over a process boundary, in the RFC-0003 JSON-RPC
 It runs the navigator in its own thread; `robot.stop` never goes through it (§3.8). The method
 shapes are proposed; the first slice for the duck settles them and writes them in the contract
 (built: the navigator contract, version 1.0,
-[`libs/runner/CONTRACT.md`](https://github.com/chipi/robotics-lab/blob/main/libs/runner/CONTRACT.md),
+[`libs/runner/CONTRACT.md`](https://github.com/chipi/outpost/blob/main/libs/runner/CONTRACT.md),
 with Mission Control's side in `apps/mission-control/CONTRACT.md`). A goal kind the navigator does
 not list in `capabilities.navigator.goal_kinds` is refused at the adapter.
 

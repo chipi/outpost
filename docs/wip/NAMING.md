@@ -5,7 +5,8 @@ component, and the rename in two parts. Recorded in
 [ADR-0041](../adr/ADR-0041-one-ecosystem-one-naming.md); the per-component names here are
 superseded by [the target architecture](TARGET-ARCHITECTURE.md) section 4, which also removes robot
 names (`<p>-duck-gate` below was wrong). Kept as the record of the options. Scope set by the
-operator: code and docs only; the GitHub repository (`chipi/robotics-lab`) and the docs site's URL
+operator: code and docs only; the GitHub repository (`chipi/robotics-lab`, renamed `chipi/outpost` on
+2026-12-20, [RENAME-OUTPOST](RENAME-OUTPOST.md)) and the docs site's URL
 stay as they are for now.
 
 ## Why
