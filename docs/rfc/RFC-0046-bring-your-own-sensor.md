@@ -541,7 +541,8 @@ retired).
 
 ## Amendment of 2026-12-20: the iPhone as a sensor
 
-**Status: Proposed, not accepted. Nothing of it is built.** Asked by the operator on 2026-12-20:
+**Status: Accepted by the operator, 2026-12-20, with I3's three channels (ADR-0042's amendment of
+that day). Nothing of it is built.** Asked by the operator on 2026-12-20:
 the iPhone 15 Pro as a first-class sensor, its cameras, IMU and LiDAR read live like the OAK, so a
 phone on a robot is a full sensor package. Decided by the operator the same day: our own iOS app
 (the researched apps fall short, below), signed with the operator's Apple developer account, in
@@ -579,10 +580,10 @@ apartment's scan): those stay, and are read through the same app.
   any driver's, `device_ns` being the phone's clock. Built and tested against a phone simulator in
   Python before the app exists.
 
-### I3. The channels: ADR-0042 decision 8, amended only if the operator accepts
+### I3. The channels: ADR-0042 decision 8, amended (accepted 2026-12-20)
 
 Colour (`/<name>/color`) and depth (`/<name>/depth`, with `/<name>/calibration`) are the channels
-decision 8 already names. Three are new and are the operator's to accept or change:
+decision 8 already names. Three are new, accepted by the operator on 2026-12-20:
 
 1. `/<name>/imu`: the IMU as a protobuf `outpost.Imu` following ROS's Imu (orientation, turn rate,
    acceleration) with the magnetic field beside it, as the stats are `outpost.SensorStats`.

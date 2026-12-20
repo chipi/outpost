@@ -373,3 +373,18 @@ from a decision, found by the review of the Workshop MVP
     departure from decision 11 until the operator accepts it or says otherwise. Integration widens `outpost_sensor`
     to `{runfile, robotgate}` and adds the `check_test_stacks.py` row in the same change
     ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 7).
+
+## Amendment of 2026-12-20: three channels for the iPhone
+
+Accepted by the operator on 2026-12-20, with
+[RFC-0046's amendment of that day](../rfc/RFC-0046-bring-your-own-sensor.md) (the iPhone as a
+sensor, section I3). Decision 8 gains three channels; its own text is unchanged:
+
+1. `/<name>/imu`: the IMU as a protobuf `outpost.Imu` following ROS's Imu (orientation, turn rate,
+   acceleration), with the magnetic field beside it.
+2. `/<name>/pose`: a visual-inertial pose as `foxglove.PoseInFrame` in the device's own world
+   frame, with the tracking state in the channel's metadata (the `odometry` kind).
+3. `/<name>/depth_confidence`: a depth image's per-pixel confidence as `foxglove.RawImage`,
+   `mono8`.
+
+Not built: no reader publishes them yet (RFC-0046, step IP-2).
