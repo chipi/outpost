@@ -1,6 +1,8 @@
 # The iPhone app: build, install and test runbook
 
-**Status: nothing is built.** `apps/iphone/` holds this file only. The app is decided
+**Status: P-1 to P-3 built (2026-12-20), simulator only; nothing has run on a phone.** The
+project, the wire codec and the server are in `apps/iphone/`; the capture (ARKit, Core Motion) and
+the status model are not (RFC-0047 P-4 to P-6). The app is decided
 ([RFC-0046](../../docs/rfc/RFC-0046-bring-your-own-sensor.md), "Amendment of 2026-12-20", step
 IP-3); this runbook says how it will be built, installed and tested, so the first session does not
 re-learn what two other projects already paid for.
@@ -26,7 +28,7 @@ version 1: [`apps/phone/WIRE.md`](../phone/WIRE.md).
 | The wire and its Python codec (`outpost_sensor/phonewire.py`) | built (IP-1) |
 | The phone simulator (`libs/sensor/tests/phone_sim.py`) | built (IP-1) |
 | The `iphone` driver and its three channels | not built (IP-2) |
-| The app, this runbook's subject | not built (IP-3) |
+| The app, this runbook's subject | P-1 to P-3 built, simulator only (RFC-0047); capture not built |
 | First run on the phone, then Promote of `sensors/iphone15pro` | the operator (IP-4) |
 
 Not verified anywhere: the depth and IMU rates, Wi-Fi throughput with all streams on, the
@@ -47,6 +49,42 @@ battery's life with ARKit running (RFC-0046 I4, "Not verified").
   pages**; expect it may be needed for a first development install.
 - The phone and the machine running the reader on the same Wi-Fi network. The reader is given the
   phone's address (RFC-0046 I2); there is no discovery.
+
+## 2a. What was built and how it was tested (RFC-0047 P-1 to P-3)
+
+The project is `apps/iphone/PhoneSensor.xcodeproj` (Xcode 16+ synchronized folders, so a new Swift file
+in `PhoneSensor/` or `PhoneSensorTests/` needs no project edit), scheme `PhoneSensor`, Swift 6 language
+mode, iOS 17.0, iPhone only, no packages. Debug has bundle id `io.github.chipi.robotics-lab.iphone.dev`
+and name "Phone Sensor Dev"; Release has the id without `.dev` and "Phone Sensor". The tests bundle
+`apps/phone/golden/` as a folder reference. The simulator build alone contains `SyntheticSource`
+(`#if targetEnvironment(simulator)`): the device build has no synthetic frames (checked with `nm`
+on a Release `iphoneos` build: 0 symbols).
+
+Tried on a Mac with Xcode 27.3 and the iOS 27.2 simulator, from the repository root:
+
+```bash
+cd apps/iphone
+DD=.build    # git-ignored; delete it first if a compile fails with missing .pcm files
+xcodebuild -project PhoneSensor.xcodeproj -scheme PhoneSensor -configuration Debug -sdk iphonesimulator \
+  -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath $DD CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project PhoneSensor.xcodeproj -scheme PhoneSensor -configuration Debug -sdk iphonesimulator \
+  -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath $DD CODE_SIGNING_ALLOWED=NO test
+# result: "Executed 25 tests, with 0 failures" and "** TEST SUCCEEDED **"
+xcodebuild -project PhoneSensor.xcodeproj -scheme PhoneSensor -configuration Release -sdk iphoneos \
+  -derivedDataPath .build-dev CODE_SIGNING_ALLOWED=NO build     # the device build compiles, unsigned
+UDID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | grep -o '[0-9A-F-]\{36\}')
+xcrun simctl boot $UDID && xcrun simctl bootstatus $UDID -b
+xcrun simctl install $UDID $DD/Build/Products/Debug-iphonesimulator/PhoneSensor.app
+xcrun simctl launch $UDID io.github.chipi.robotics-lab.iphone.dev
+xcrun simctl io $UDID screenshot screen.png
+xcrun simctl terminate $UDID io.github.chipi.robotics-lab.iphone.dev; xcrun simctl shutdown $UDID
+```
+
+The app listens on port 8765 (a busy port falls back to one the system picks, and the screen says so).
+The simulator shares the Mac's network, so the reader on another machine reaches it at the Mac's
+address and port: `outpost-sensor check --device iphone --serial <MAC_ADDRESS>:8765` passed there
+(63 passed, 0 failed, over the tailnet), with the synthetic source's sizes and rates, which are not
+the phone's. Not tried: the Release build with signing, a device install, the local-network prompt.
 
 ## 3. Project setup
 

@@ -1,8 +1,9 @@
 # RFC-0047: The phone app: design
 
-**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); step P-0 built
-(the wire's `status` type and the golden files); the app is not.
-`apps/iphone/` holds a runbook only. The reader's side is built (RFC-0046, IP-1 to IP-2c).
+**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); steps P-0 to P-3 built
+(the wire's `status` type and the golden files; the app's project, wire codec and server, tested in
+the iOS simulator only); the capture, status model and anything on a phone are not.
+The reader's side is built (RFC-0046, IP-1 to IP-2c).
 **Date:** 2026-12-20
 **Builds on:** [RFC-0046](RFC-0046-bring-your-own-sensor.md) (amendment of 2026-12-20, "The iPhone
 as a sensor": the decision to write our own app, its wire and its channels),
@@ -269,9 +270,9 @@ Steps, each small and with what proves it. The hardware ones are the operator's.
 | Step | What | Proof |
 | --- | --- | --- |
 | P-0 | Golden headers from the Python codec; the `status` type in WIRE.md, the codec and the simulator | `make test-sensor` passes with the golden test. **Built 2026-12-20:** `status` in WIRE.md, the codec, the simulator and the `iphone` driver (`streams.list`'s `telemetry`, no channel); the golden files are `apps/phone/golden/` |
-| P-1 | The Xcode project, bundle ids, the one screen with the address | runs in the simulator |
-| P-2 | `WireEncoder` in Swift, with the golden test | Swift unit tests pass against the same files |
-| P-3 | `WireServer`: hello, start, stop, errors, one reader | `outpost-sensor check --device iphone` against the simulator build of the app reaches `hello` and an `error` reply |
+| P-1 | The Xcode project, bundle ids, the one screen with the address | runs in the simulator. **Built 2026-12-20:** `apps/iphone/PhoneSensor.xcodeproj`; built and launched in the iOS 27.2 simulator (Xcode 27.3) and screenshotted; the screen's other items are placeholders |
+| P-2 | `WireEncoder` in Swift, with the golden test | Swift unit tests pass against the same files. **Built 2026-12-20:** encoder, decoder and control messages for every WIRE.md type; `xcodebuild test` on the simulator, 12 tests of the golden files pass (payloads byte for byte, headers by decoded value, and byte for byte too except the pose's integer-valued matrix) |
+| P-3 | `WireServer`: hello, start, stop, errors, one reader | `outpost-sensor check --device iphone` against the simulator build of the app reaches `hello` and an `error` reply. **Built 2026-12-20:** the server on Network.framework with a synthetic source compiled for the simulator only; 13 server tests over a real loopback WebSocket; `outpost-sensor check --device iphone --serial 100.107.61.94:8765` (the Mac's tailnet address, the app in its simulator) passed 63 checks, 0 failed, and a refused start got `{"error": ...}`. The drop policy is the simple form (one send in flight per type, the newer sample dropped and counted); the keep-newest policies are P-4 |
 | P-4 | `CaptureSession` and JPEG, the delegate rule and the drop policies | on the phone: the check passes for colour and depth; delegate time and drops printed |
 | P-5 | `MotionSource` and the pose with tracking states | on the phone: the units and frames check (RUNBOOK 7.4); the pose appears in the Workshop |
 | P-6 | `StatusModel`, interruption, keep-awake, errors, appearance, accessibility | an hour on the desk with `status` recorded; a VoiceOver walk |
