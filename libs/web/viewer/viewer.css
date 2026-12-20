@@ -40,3 +40,4 @@
 .vw-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .vw-det { margin-top: var(--sp-2); }
 .vw-det-summary { display: block; font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); line-height: var(--lh-body); }
+.vw-scan { image-rendering: auto; cursor: default; background: var(--surface-field); }

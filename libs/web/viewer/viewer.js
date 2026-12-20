@@ -9,7 +9,8 @@
 //     on the one channel, so each is kept, a few); a frame the page is too slow for is dropped, never queued,
 //     and is not even decoded;
 //   - detections are ONE overlay canvas over the colour image, drawn once per ImageAnnotations message (and once when the page's floor moves): no
-//     DOM node per box, no draw per pixel.
+//     DOM node per box, no draw per pixel;
+//   - a 2D scan is ONE canvas: the ring scale is one stroke and the points one path and one fill per LaserScan message, never a fillRect or a DOM node per point.
 import { connect } from './foxglove.js';
 import { openRecording } from './mcap.js';
 import { openRun, runKey } from './seek.js';
@@ -25,9 +26,12 @@ export const recorded = (url) => ({ kind: 'recorded', url });
 export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
 
 // what the page does with a message of each schema; a stream outside this is listed under "Channels not drawn" and, in a run, never asked for
-const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'outpost.SensorStats']);
+const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.SensorStats']);
 
 const CLOUD_POINTS = 20000;
+const SCAN_PX = 640;           // a scan panel's canvas is square, this many pixels a side (CSS scales it)
+const SCAN_MARGIN_PX = 34;     // between the outermost ring and the canvas's edge: the ring labels
+const SCAN_STEPS_M = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];   // the ring spacings the scale picks from
 const DEPTH_MAX_MM = 10000;
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -76,8 +80,8 @@ export function mount(root, { source, controls } = {}) {
   }
 
   const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0,
-    detections: 0, overlayDraws: 0, overlayBoxes: 0 };
-  const debug = { cloudGeometryId: null, panels: [], overlay: null };
+    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0 };
+  const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null };
   // detections: `advertised` once the source has a foxglove.ImageAnnotations channel; `prefix` is that channel's `/<name>/`; `model` its metadata (the model's sha256
   // and name); `last` its latest message; `min` the page's
   // own confidence floor, a view parameter (the device's threshold is the reader's setting and is not touched from here)
@@ -184,8 +188,8 @@ export function mount(root, { source, controls } = {}) {
 
   // ---- panels
   // panels are made when a channel's first message arrives, and which arrives first changes from one session to the next: the rank keeps the
-  // layout the same every time (depth, colour, the cloud), panels of one rank in the order they came
-  const RANK = { depth: 0, colour: 1, points: 2 };
+  // layout the same every time (depth, colour, the cloud, the scan), panels of one rank in the order they came
+  const RANK = { depth: 0, colour: 1, points: 2, scan: 3 };
   function panelShell(topic, title, kind) {
     const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, el('h3', { text: title }));
     const after = [...panelsEl.children].find((s) => +s.dataset.rank > RANK[kind]);
@@ -291,6 +295,78 @@ export function mount(root, { source, controls } = {}) {
     const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), shown: false, sec, stage, overlay: null };
     if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
     return p;
+  }
+
+  // ---- a 2D scan (foxglove.LaserScan): the points around the sensor, top down, x forward (up the page) and y left (REP-103), with rings to read the range from.
+  // The channel's metadata gives the range limits (scan.range_min_m, scan.range_max_m: the message has no field for them), which bound the "View range" control;
+  // the scan's special values are REP-117's (+inf beyond the maximum, -inf nearer than the minimum, NaN invalid) and are counted in the readout, not drawn.
+  let scanPanels = 0;
+  function scanPanelFor(topic, metadata) {
+    const sec = panelShell(topic, `Scan ${topic}`, 'scan');
+    const canvas = el('canvas', { class: 'vw-canvas vw-scan', width: SCAN_PX, height: SCAN_PX, role: 'img', 'aria-label': `2D scan from ${topic}` });
+    const readout = el('output', { class: 'vw-readout', role: 'status', text: ' ' });
+    const max = Number(metadata['scan.range_max_m']), min = Number(metadata['scan.range_min_m']);
+    const top = Number.isFinite(max) && max > 0 ? Math.ceil(max) : 20;
+    const id = idPrefix + 'scan-view-' + scanPanels++;
+    const input = el('input', { type: 'range', min: 0.5, max: top, step: 0.5, value: Math.min(2, top), id });
+    const out = el('output', { for: id, text: `${input.value} m` });
+    sec.append(el('div', { class: 'vw-stage' }, canvas), readout, el('div', { class: 'vw-range' }, el('label', { for: id, text: 'View range' }), input, out));
+    const p = { kind: 'scan', topic, canvas, ctx: canvas.getContext('2d'), readout, input, out, sec, last: null, fitted: false, min: Number.isFinite(min) ? min : null, max: Number.isFinite(max) ? max : null };
+    input.addEventListener('input', () => { p.fitted = true; out.textContent = `${input.value} m`; if (p.last) paintScan(p, p.last); });
+    return p;
+  }
+
+  // the spacing of the rings: the largest of the steps that leaves at least three rings in view
+  const ringStep = (view) => [...SCAN_STEPS_M].reverse().find((s) => view / s >= 3) ?? SCAN_STEPS_M[0];
+
+  function paintScan(p, m) {
+    const ranges = m.ranges || [], n = ranges.length;
+    const start = m.start_angle ?? m.startAngle ?? 0, end = m.end_angle ?? m.endAngle ?? 0, step = n > 1 ? (end - start) / (n - 1) : 0;
+    let far = 0;
+    for (let i = 0; i < n; i++) if (Number.isFinite(ranges[i]) && ranges[i] > far) far = ranges[i];
+    if (!p.fitted && far > 0) {   // the first scan with a reading sets the view to the next half metre out; the control is the page's after that
+      p.input.value = Math.max(+p.input.min, Math.min(+p.input.max, Math.ceil(far * 2) / 2));
+      p.out.textContent = `${p.input.value} m`;
+      p.fitted = true;
+    }
+    const view = +p.input.value, ctx = p.ctx, c = SCAN_PX / 2, k = (c - SCAN_MARGIN_PX) / view;
+    const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue('--accent').trim() || 'Highlight', line = css.getPropertyValue('--line-strong').trim() || 'GrayText',
+      text = css.getPropertyValue('--text-2').trim() || 'CanvasText';
+    ctx.clearRect(0, 0, SCAN_PX, SCAN_PX);
+    const rings = [], s = ringStep(view);
+    for (let r = s; r <= view + 1e-9; r += s) rings.push(+r.toFixed(3));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    for (const r of rings) { ctx.moveTo(c + r * k, c); ctx.arc(c, c, r * k, 0, 2 * Math.PI); }
+    ctx.moveTo(c, c - view * k); ctx.lineTo(c, c + view * k); ctx.moveTo(c - view * k, c); ctx.lineTo(c + view * k, c);   // the sensor's x (up) and y axes
+    ctx.stroke();
+    ctx.fillStyle = text;
+    ctx.font = '18px ui-monospace, monospace';
+    ctx.textBaseline = 'bottom';
+    for (const r of rings) ctx.fillText(`${r} m`, c + 4, c - r * k - 2);
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    let drawn = 0, outside = 0, beyond = 0, near = 0, invalid = 0;
+    for (let i = 0; i < n; i++) {
+      const r = ranges[i];
+      if (Number.isNaN(r)) { invalid++; continue; }
+      if (r === Infinity) { beyond++; continue; }
+      if (r === -Infinity) { near++; continue; }
+      if (r > view) { outside++; continue; }
+      const a = start + i * step;
+      ctx.rect(c - r * Math.sin(a) * k - 2, c - r * Math.cos(a) * k - 2, 4, 4);   // x forward is up the page, y left is left: the point is (c - y k, c - x k)
+      drawn++;
+    }
+    ctx.fill();
+    ctx.beginPath();   // the sensor itself, pointing at x
+    ctx.moveTo(c, c - 12); ctx.lineTo(c - 8, c + 8); ctx.lineTo(c + 8, c + 8); ctx.closePath();
+    ctx.fill();
+    p.readout.textContent = `${n} beams: ${drawn} drawn, ${outside} past the view, ${beyond} beyond the maximum, ${near} nearer than the minimum, ${invalid} invalid`
+      + (p.max !== null ? `; limits ${p.min ?? '-'} to ${p.max} m` : '');
+    p.last = m;
+    counters.scanDraws++;
+    debug.scan = { topic: p.topic, beams: n, drawn, outside, beyond, near, invalid, view, rings, min: p.min, max: p.max, start, end };
   }
 
   // ---- detections: one overlay canvas on the colour panel, and the page's own confidence floor. Made only once the source advertises a detections channel.
@@ -602,6 +678,13 @@ export function mount(root, { source, controls } = {}) {
         calibrations.set(frameOf(m), { K: Array.from(m.K), width: m.width, height: m.height });
         if (depthPanel && !cloud && !cloudLoading && depthPanel.last && calibrations.has(frameOf(depthPanel.last.m))) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
         break;
+      case 'foxglove.LaserScan': {
+        let p = panels.get(topic);
+        if (!p) { p = scanPanelFor(topic, channel.metadata || {}); panels.set(topic, p); debug.panels.push(topic); }
+        counters.scans++;
+        paintScan(p, m);
+        break;
+      }
       case 'foxglove.ImageAnnotations':
         counters.detections++;
         det.advertised = true;
@@ -694,6 +777,7 @@ export function mount(root, { source, controls } = {}) {
     lut = buildLut(document.documentElement);
     if (depthPanel && depthPanel.last) paintDepth(depthPanel, depthPanel.last);
     paintHeld();
+    for (const p of panels.values()) if (p.kind === 'scan' && p.last) paintScan(p, p.last);
     if (cloud) cloud.theme();
   };
   const mo = new MutationObserver(rebuildTheme);

@@ -68,9 +68,9 @@ Panels are made from what the source advertises, never from a maker's or a model
 section 3.4a). A channel's schema (the `FileDescriptorSet` in its advertisement, decoded with
 protobufjs reflection, so no Foxglove message has a decoder written by hand) and an image's
 `encoding` decide the panel. A panel is made when its channel's first message arrives, but the
-layout is the same every time: depth panels, then colour panels, then the point cloud, panels of
-one kind in the order they came (`test_viewer_page.py` starts the colour stream before the depth
-to check it).
+layout is the same every time: depth panels, then colour panels, then the point cloud, then scan
+panels, panels of one kind in the order they came (`test_viewer_page.py` starts the colour stream
+before the depth to check it).
 
 | Channel | Panel |
 | --- | --- |
@@ -79,7 +79,8 @@ to check it).
 | `foxglove.CameraCalibration` | not a panel: the channel has a message for each image stream, kept by `frame_id`; the pinhole intrinsics (`K`, scaled to the image's size) of the one whose `frame_id` is the depth panel's image's make the **point cloud**. Distortion is not applied. A message is never replaced by another of the same channel (the file source's seek takes the latest four) |
 | JSON, schema `outpost.SensorStats` | **Stats**: per stream rate, frames, drops, fill; a region's validity, mean depth and spread |
 | `foxglove.ImageAnnotations` (V7) | not a panel: the **detections overlay** on the sensor's colour panel (below) |
-| anything else (`CompressedVideo`, `PointCloud`, `LaserScan` ...) | listed under "not drawn", with the reason; not built yet |
+| `foxglove.LaserScan` | **Scan**: the points around the sensor, top down, with a ring scale in metres and a view-range control (below) |
+| anything else (`CompressedVideo`, `PointCloud` ...) | listed under "not drawn", with the reason; not built yet |
 
 The **header** is drawn only with `controls`: identity (maker, model, serial, firmware, the SDK's
 version), the link (USB speed, port path, hub) and the first 12 characters of the calibration's
@@ -125,6 +126,47 @@ it is the device's setting, shown on the Workshop's unit page.
   typed setting (`detections.threshold`) and is set from the Workshop's unit page.
 - A detections message that arrives before the first colour image is drawn when that image
   arrives. A recording's opening shows the boxes of its first frames, and a seek the latest ones.
+
+## The scan panel
+
+A channel whose schema is `foxglove.LaserScan` (ADR-0042 decision 8: `/<sensor>/scan`; the RPLIDAR
+C1's, libs/sensor/CONTRACT.md "The RPLIDAR C1") gets a **Scan** panel, rank 3 in the layout
+(`RANK`: depth 0, colour 1, point cloud 2, scan 3), made when the channel's first message arrives.
+Nothing in it is named for a maker.
+
+- **The frame.** The message's angles are REP-103's: counterclockwise about z, 0 along +x. The
+  panel is top down with **x forward up the page and y to the left**: a beam of bearing `a` and
+  range `r` is at `(c - r sin a * k, c - r cos a * k)` on a 640 x 640 canvas whose centre `c` is
+  the sensor, drawn as a triangle pointing at x. The beams are equally spaced from `start_angle`
+  to `end_angle` (the message has no angle step), the i-th at `start_angle + i * (end_angle -
+  start_angle) / (n - 1)`.
+- **The special values** are REP-117's, counted in the readout and not drawn: `+inf` beyond the
+  maximum, `-inf` nearer than the minimum, `NaN` invalid. A finite range beyond the view is
+  counted as "past the view". The message has no range limits (Foxglove's has no `range_min` or
+  `range_max`): they are the **channel's metadata**, `scan.range_min_m` and `scan.range_max_m` as
+  text, which the reader writes from the device's declaration (a recording keeps them in the
+  channel). They set the top of the view-range control (the maximum, rounded up; 20 m when the
+  channel gives none) and are named in the readout. A channel with no metadata is drawn all the
+  same.
+- **The ring scale.** Rings are drawn every 0.1, 0.2, 0.5, 1, 2, 5, 10, 20 or 50 m, the largest of
+  those that leaves at least three rings in the view, each labelled in metres, with the sensor's x
+  and y axes. **View range** is a range control (0.5 m to the maximum, in steps of 0.5 m). The
+  first scan with a finite reading sets it to the next half metre out from its farthest reading;
+  from then on it is the page's own and no scan moves it. It is a view parameter: it sends nothing
+  to the reader.
+- **The draw rules** are the live ones: one canvas; the rings and axes are **one stroke**, the
+  points **one path of `rect`s and one fill**, the sensor one more fill, for each scan drawn;
+  never a `fillRect`, a `strokeRect` or a DOM node per point or ring. Latest wins as for images. A
+  theme switch draws the last scan again with the other theme's tokens. `counters.scans` counts
+  scan messages handled and `counters.scanDraws` draws; `debug.scan` is `{topic, beams, drawn,
+  outside, beyond, near, invalid, view, rings, min, max, start, end}` of the last draw.
+  `libs/sensor/tests/test_viewer_scan_page.py` checks each of these in headless Chromium against a
+  stub that publishes `LaserScan` (`serve_scan_stub.py`), counting the canvas calls and reading
+  pixels: a block on +y is drawn left of the centre and nothing is drawn on the right where the
+  reading is `+inf`.
+- **A run** reads the scan through the seek API as any drawn stream (`foxglove.LaserScan` is in
+  the schemas asked for); `test_viewer_page.py`'s every-stream check has a scan message and finds
+  its canvas.
 
 ## The draw rules
 
@@ -251,11 +293,11 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
   as the Schema record describes them.
 - **Which streams are asked for:** those the page draws (schemas `foxglove.RawImage`,
   `foxglove.CompressedImage`, `foxglove.CameraCalibration`, `foxglove.ImageAnnotations`,
-  `outpost.SensorStats`). A stream of any other schema (`CompressedVideo`, `PointCloud`,
-  `LaserScan` ...) is **never asked for**: it is listed under "Channels not drawn" at once, from the
-  advertisement, with its schema (`/cam/video: foxglove.CompressedVideo is not drawn yet`). A
-  `RawImage` of another encoding than `16UC1` is asked for one message and listed with the encoding
-  (`/cam/infra1: image encoding mono8 is not drawn`).
+  `foxglove.LaserScan`, `outpost.SensorStats`). A stream of any other schema (`CompressedVideo`,
+  `PointCloud` ...) is **never asked for**: it is listed under "Channels not drawn" at once, from
+  the advertisement, with its schema (`/cam/video: foxglove.CompressedVideo is not drawn yet`). A
+  `RawImage` of another encoding than `16UC1` is asked for one message and listed with the
+  encoding (`/cam/infra1: image encoding mono8 is not drawn`).
 - **Opening** at the playhead (default 0, in ms from `start_ns`, the run's start, which can be
   before the first sensor message: the slider spans `start_ns` to `end_ns`), paused: each drawn
   stream is asked for its message at or before it; where there is none, for the first after it,
@@ -314,13 +356,20 @@ GET <api>/runs/{robot}/{scene}/{run}/stream?topic=/cam/color&t=NS[&after=1][&aft
 ## The channels it reads
 
 The reader's browser face (`libs/sensor/CONTRACT.md`): `/<name>/<stream>`, `/<name>/calibration`,
-`/<name>/stats`, and for a camera that runs a model `/<name>/detections`. The client is Foxglove's
-own (`@foxglove/ws-protocol` 0.8.0, vendored in `libs/web/vendor/npm`); `foxglove.js` opens its
-socket with the subprotocols `foxglove.sdk.v1` and `foxglove.websocket.v1` (the SDK's server accepts
-the first only, see `libs/sensor/CONTRACT.md`; the client checks none) and adds the reconnect, which
-the client does not have.
+`/<name>/stats`, for a camera that runs a model `/<name>/detections`, and for a 2D lidar
+`/<name>/scan`. The client is Foxglove's own (`@foxglove/ws-protocol` 0.8.0, vendored in
+`libs/web/vendor/npm`); `foxglove.js` opens its socket with the subprotocols `foxglove.sdk.v1` and
+`foxglove.websocket.v1` (the SDK's server accepts the first only, see `libs/sensor/CONTRACT.md`;
+the client checks none) and adds the reconnect, which the client does not have.
 
 ## Not covered
+
+The scan panel on a real lidar's scans (the page test runs on a stub's 360 beams: the look at 500
+or 3000 beams, a scan at 10 Hz from a real C1, and a view range past the ring labels' room are not
+checked); a scan read from a recording by the file source (the run source's every-stream check
+reads one through the seek API; the file source's chunks are decoded by the same code but no test
+replays a scan file); a scan whose beams are not equally spaced or whose angles are not REP-103's
+(drawn as the message says, not checked); two scan channels of one sensor.
 
 The detections overlay on a real camera's boxes (the page test runs on the fake's three boxes at
 64 x 48: the labels' look at 512 x 384 and with 20 boxes is not checked, nor overlapping labels); a
