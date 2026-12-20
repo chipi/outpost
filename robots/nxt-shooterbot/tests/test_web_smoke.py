@@ -21,7 +21,10 @@ GATE = os.environ.get("OUTPOST_GATE", str(NXT_DIR / ".venv" / "bin" / "outpost-g
 # The server's recordings, command log and Observatory runs go to a folder of this test's own, never to apps/nxt-web/runs.
 tmp = Path(tempfile.mkdtemp())
 atexit.register(shutil.rmtree, tmp, True)
-ENV = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"))
+# An installation of the test's own that registers no robot: the fake brick's recording has no wheel geometry and so no pose (checked
+# below), whatever this machine's installation registers (one that names the NXT gave it the profile's geometry, a pose, and failed this test).
+(tmp / "installation.json").write_text('{"installation": 1}')
+ENV = dict(os.environ, OUTPOST_GATE_DATA=str(tmp), OBSERVATORY_DATA=str(tmp / "miniview"), OUTPOST_INSTALLATION=str(tmp / "installation.json"))
 RUNS = tmp / "runs"
 
 
