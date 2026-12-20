@@ -1,6 +1,7 @@
 # RFC-0047: The phone app: design
 
-**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); nothing built.
+**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); step P-0 built
+(the wire's `status` type and the golden files); the app is not.
 `apps/iphone/` holds a runbook only. The reader's side is built (RFC-0046, IP-1 to IP-2c).
 **Date:** 2026-12-20
 **Builds on:** [RFC-0046](RFC-0046-bring-your-own-sensor.md) (amendment of 2026-12-20, "The iPhone
@@ -267,7 +268,7 @@ Steps, each small and with what proves it. The hardware ones are the operator's.
 
 | Step | What | Proof |
 | --- | --- | --- |
-| P-0 | Golden headers from the Python codec; the `status` type in WIRE.md, the codec and the simulator | `make test-sensor` passes with the golden test |
+| P-0 | Golden headers from the Python codec; the `status` type in WIRE.md, the codec and the simulator | `make test-sensor` passes with the golden test. **Built 2026-12-20:** `status` in WIRE.md, the codec, the simulator and the `iphone` driver (`streams.list`'s `telemetry`, no channel); the golden files are `apps/phone/golden/` |
 | P-1 | The Xcode project, bundle ids, the one screen with the address | runs in the simulator |
 | P-2 | `WireEncoder` in Swift, with the golden test | Swift unit tests pass against the same files |
 | P-3 | `WireServer`: hello, start, stop, errors, one reader | `outpost-sensor check --device iphone` against the simulator build of the app reaches `hello` and an `error` reply |

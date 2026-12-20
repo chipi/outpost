@@ -114,7 +114,7 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `device.link` | none | `{kind, usb_speed, port_path, through_hub, address}`; each may be `null`. `kind` is the driver's word for what the link is: `usb` (speed, port path, hub), `usb-serial` (the port path only: a serial bridge says no speed), `network` (`address`, HOST:PORT). A page prints what is given and never assumes USB when `kind` is `null` | no |
 | `calibration.read` | none | `{calibration, sha256}`: the device's calibration and the sha256 of its canonical JSON (sorted keys, compact); a device with an empty calibration (the phone, the C1) has `sha256` `""`, the reader not passing on the hash of `{}` as if it were a calibration's | no |
 | `calibration.file` | none | `{name, media_type, sha256, size, data}`: the calibration as a file, its bytes (base64) that canonical JSON, `sha256` the hash of exactly those bytes (`calibration.read`'s): what the Workshop saves beside a new unit's record (RFC-0046 section 3.5). A file, not a stream | no |
-| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding, image}], available: {name: [mode]}, active: [name], refused: {name: reason}, fault: {reason, time_ns} or null}`: `offered` is the mode each stream has now (the device's default until a start chooses another, then the chosen one) and `available` every mode the driver declares for it, the default first, each `{name, kind, width, height, fps, encoding, image}`; `fault` is set when the pump raised (the device failed to read, a face failed): the reader stops every stream, `active` is empty, and the fault stays until streams are started again (the Workshop shows it as "The reader stopped reading"); also in `record.status` and, while set, in the stats message; `image` is `null` except for a detections stream, where it names the image stream the boxes are in; `refused` holds a running stream whose messages the reader would not publish or record, with why (a detections stream that does not name its model by a sha256), until the streams are started again | no |
+| `streams.list` | none | `{offered: [{name, kind, width, height, fps, encoding, image}], available: {name: [mode]}, active: [name], refused: {name: reason}, fault: {reason, time_ns} or null, telemetry: object or null}`: `offered` is the mode each stream has now (the device's default until a start chooses another, then the chosen one) and `available` every mode the driver declares for it, the default first, each `{name, kind, width, height, fps, encoding, image}`; `fault` is set when the pump raised (the device failed to read, a face failed): the reader stops every stream, `active` is empty, and the fault stays until streams are started again (the Workshop shows it as "The reader stopped reading"); also in `record.status` and, while set, in the stats message; `image` is `null` except for a detections stream, where it names the image stream the boxes are in; `refused` holds a running stream whose messages the reader would not publish or record, with why (a detections stream that does not name its model by a sha256), until the streams are started again; `telemetry` is what the device says about itself that is not a stream (`Device.telemetry`): `null` for every driver but `iphone`, which gives `{"phone_status": {...}}`, its latest `status` message ("The phone's status" below), `null` until one arrives | no |
 | `vocabulary.terms` | `{kinds?: [..]}` (the device's own kinds when absent) | `{term: [{type, meaning, values, unit}]}`: the common block's terms and each kind's, as the vocabulary defines them (a name two kinds define lists each definition). `-32602` for a kind with no vocabulary or a `kinds` that is not a list of names. What a page shows beside a setting that names a term (V6) | no |
 | `drivers.list` | none | `[{name, status, detail, api, kinds, hardware}]`, by name: every driver this reader's environment registers (`outpost_sensor.drivers`), usable or not. `status` is `ok`, `sdk missing`, `refused` or `broken`, `detail` says why (empty when ok), `kinds` and `api` are the driver's own, `hardware` is false for the fake. Loads each driver's module to find out, so a driver's SDK is imported in the reader. What the Workshop's Drivers page shows | no |
 | `stats.region` | `{stream, x0, y0, x1, y1}` or `{clear: true}` | `{id}`: this connection's id in the stats channel | no |
@@ -1064,6 +1064,25 @@ leaves out (it would need a new dependency). A device's `serial` is its address.
   `fault` and the stats' `fault`. The driver does not reconnect: a `start` on a closed connection
   says so, and the reader is started again (current choice). A phone's `{"error": ...}` text
   message, or a message that breaks the wire, is a `DeviceError` the same way.
+
+### The phone's status
+
+RFC-0047 step P-0 (2026-12-20). The wire's `status` type (`apps/phone/WIRE.md`: thermal state,
+battery, charging, the app's CPU %, per-stream rate and drops, the pose's tracking state and reason)
+is the phone's state, not a sensor, and **adds no channel** (ADR-0042's channels are the operator's
+to decide). Current choice, the least that keeps it visible:
+
+- The driver reads `status` from the hello's `streams` when the phone lists it, asks for it with
+  the first stream a start names and stops it with the last (`stop`, or a start of fewer streams
+  that leaves none), and keeps the latest message. A phone that does not list it is not asked.
+  `status` is not a `StreamMode`: not in `streams.list`'s `offered`, `active` or `available`, not
+  in the stats message, not recorded.
+- `streams.list`'s `telemetry` is `{"phone_status": <the header without type and seq>}`; its
+  `t_ns` is the phone's clock. It is `null` before the first message and after the streams stop.
+- **Not shown or kept:** the Workshop and the viewer do not display it, and a recording does not
+  hold it, so the hour-long record RFC-0047 section 9 wants is not made by this; that needs a
+  channel or a recorder change, which is an ADR-0042 decision for the operator. A controller can
+  poll `streams.list`.
 
 ### The phone's channels
 
