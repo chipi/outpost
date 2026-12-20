@@ -41,3 +41,5 @@
 .vw-det { margin-top: var(--sp-2); }
 .vw-det-summary { display: block; font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); line-height: var(--lh-body); }
 .vw-scan { image-rendering: auto; cursor: default; background: var(--surface-field); }
+.vw-plot { image-rendering: auto; cursor: default; }
+.vw-readout[data-stale="true"] { color: var(--status-warn-on); }

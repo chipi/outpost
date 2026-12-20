@@ -10,6 +10,8 @@
 //     and is not even decoded;
 //   - detections are ONE overlay canvas over the colour image, drawn once per ImageAnnotations message (and once when the page's floor moves): no
 //     DOM node per box, no draw per pixel;
+//   - the IMU panel's plots and the pose panel's trail are canvases: each series of a plot is one path and one stroke, the trail one path and one stroke, never a DOM node or a
+//     draw call per sample;
 //   - a 2D scan is ONE canvas: the ring scale is one stroke and the points one path and one fill per LaserScan message, never a fillRect or a DOM node per point.
 import { connect } from './foxglove.js';
 import { openRecording } from './mcap.js';
@@ -26,13 +28,20 @@ export const recorded = (url) => ({ kind: 'recorded', url });
 export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
 
 // what the page does with a message of each schema; a stream outside this is listed under "Channels not drawn" and, in a run, never asked for
-const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.SensorStats']);
+const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.Imu', 'foxglove.PoseInFrame', 'outpost.SensorStats']);
 
 const CLOUD_POINTS = 20000;
 const SCAN_PX = 640;           // a scan panel's canvas is square, this many pixels a side (CSS scales it)
 const SCAN_MARGIN_PX = 34;     // between the outermost ring and the canvas's edge: the ring labels
 const SCAN_STEPS_M = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];   // the ring spacings the scale picks from
 const DEPTH_MAX_MM = 10000;
+const IMU_W = 640, IMU_H = 150;   // each of the IMU panel's two plots, in canvas pixels (CSS scales them)
+const IMU_WINDOW_S = 5;           // the plots show this many seconds of the device's own clock, up to the newest sample
+const AXIS_TOKENS = ['--ramp-cat-1', '--ramp-cat-2', '--ramp-cat-3'];   // x, y, z
+const POSE_PX = 640;              // the pose panel's canvas is square, this many pixels a side
+const POSE_MARGIN_PX = 40;
+const POSE_TRAIL = 2000;          // positions kept; the oldest go first
+const POSE_STALE_MS = 2000;       // no pose for this long (a live or playing source) and the panel says so
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -80,8 +89,8 @@ export function mount(root, { source, controls } = {}) {
   }
 
   const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0,
-    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0 };
-  const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null };
+    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0 };
+  const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null, imu: null, pose: null };
   // detections: `advertised` once the source has a foxglove.ImageAnnotations channel; `prefix` is that channel's `/<name>/`; `model` its metadata (the model's sha256
   // and name); `last` its latest message; `min` the page's
   // own confidence floor, a view parameter (the device's threshold is the reader's setting and is not touched from here)
@@ -188,8 +197,8 @@ export function mount(root, { source, controls } = {}) {
 
   // ---- panels
   // panels are made when a channel's first message arrives, and which arrives first changes from one session to the next: the rank keeps the
-  // layout the same every time (depth, colour, the cloud, the scan), panels of one rank in the order they came
-  const RANK = { depth: 0, colour: 1, points: 2, scan: 3 };
+  // layout the same every time (depth, colour, the cloud, the scan, the imu, the pose), panels of one rank in the order they came
+  const RANK = { depth: 0, colour: 1, points: 2, scan: 3, imu: 4, pose: 5 };
   function panelShell(topic, title, kind) {
     const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, el('h3', { text: title }));
     const after = [...panelsEl.children].find((s) => +s.dataset.rank > RANK[kind]);
@@ -369,6 +378,217 @@ export function mount(root, { source, controls } = {}) {
     debug.scan = { topic: p.topic, beams: n, drawn, outside, beyond, near, invalid, view, rings, min: p.min, max: p.max, start, end };
   }
 
+  // ---- the IMU (outpost.Imu, ROS's Imu with the magnetic field beside it): two rolling plots of the device's own clock, the turn rate and the acceleration, three axes each,
+  // the last IMU_WINDOW_S seconds up to the newest sample; below them the current values with their units, the magnetic field and the orientation when the device gives them.
+  // The plots are scaled to the largest value in the window, rounded up to 1, 2 or 5 times a power of ten (never below the floor of the plot), so a still phone's noise is visible
+  // and gravity's 9.8 does not crush a plot of the others. The x axis of the plots is time: the newest sample is at the right edge.
+  const IMU_PLOTS = [
+    { key: 'turn', title: 'Turn rate', unit: 'rad/s', floor: 0.1, cols: [1, 2, 3] },
+    { key: 'accel', title: 'Acceleration', unit: 'm/s²', floor: 1, cols: [4, 5, 6] },
+  ];
+  const IMU_NOT_GIVEN = 'not given';
+
+  function imuPanelFor(topic) {
+    const sec = panelShell(topic, `IMU ${topic}`, 'imu');
+    const plots = IMU_PLOTS.map((d) => {
+      const canvas = el('canvas', { class: 'vw-canvas vw-plot', width: IMU_W, height: IMU_H, role: 'img', 'data-plot': d.key, 'aria-label': `${d.title} from ${topic}, the last ${IMU_WINDOW_S} seconds` });
+      return { ...d, canvas, ctx: canvas.getContext('2d') };
+    });
+    const rows = {};
+    const rowsEl = el('div', { class: 'vw-imu-rows' });
+    for (const k of ['turn', 'accel', 'mag', 'orientation', 'frame']) { rows[k] = el('div', { class: 'vw-stat', 'data-k': k, text: ' ' }); rowsEl.append(rows[k]); }
+    sec.append(...plots.map((pl) => el('div', { class: 'vw-stage' }, pl.canvas)), rowsEl);
+    return { kind: 'imu', topic, sec, plots, rows, samples: [], last: null };
+  }
+
+  // 1, 2 or 5 times a power of ten that is not below v (and not below the floor)
+  const niceCeil = (v, floor) => {
+    const x = Math.max(v, floor), e = 10 ** Math.floor(Math.log10(x));
+    return [1, 2, 5, 10].map((k) => k * e).find((s) => s >= x * (1 - 1e-9));
+  };
+
+  // the device's clock in seconds from a header or a timestamp; a message without one is stamped by the page's own clock
+  const stampS = (s) => (s ? Number(s.sec ?? s.seconds ?? 0) + Number(s.nsec ?? s.nanos ?? 0) / 1e9 : NaN);
+
+  // ROS's roll, pitch and yaw (REP-103: x forward, y left, z up, extrinsic about x, y, z in that order), in degrees, from a unit quaternion
+  function rollPitchYaw({ x, y, z, w }) {
+    const deg = 180 / Math.PI;
+    return {
+      roll: Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)) * deg,
+      pitch: Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x)))) * deg,
+      yaw: Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * deg,
+    };
+  }
+
+  const triple = (v, d) => `x ${num(v.x, d)}, y ${num(v.y, d)}, z ${num(v.z, d)}`;
+
+  function paintPlot(pl, samples, css) {
+    const { ctx } = pl, t1 = samples[samples.length - 1][0], t0 = t1 - IMU_WINDOW_S, mid = IMU_H / 2;
+    let peak = 0;
+    for (const s of samples) for (const c of pl.cols) peak = Math.max(peak, Math.abs(s[c]));
+    const scale = niceCeil(peak, pl.floor), k = (mid - 22) / scale;   // 22 px of headroom: the legend (x, y, z) is in the top corner
+    const line = css.getPropertyValue('--line-strong').trim() || 'GrayText', text = css.getPropertyValue('--text-2').trim() || 'CanvasText';
+    ctx.clearRect(0, 0, IMU_W, IMU_H);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    for (const v of [-scale, 0, scale]) { ctx.moveTo(0, mid - v * k); ctx.lineTo(IMU_W, mid - v * k); }
+    ctx.stroke();
+    ctx.fillStyle = text;
+    ctx.font = '16px ui-monospace, monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`+${scale} ${pl.unit}`, 4, mid - scale * k + 2);
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`-${scale} ${pl.unit}`, 4, mid + scale * k - 2);
+    ctx.lineWidth = 2;
+    pl.cols.forEach((c, i) => {
+      const colour = css.getPropertyValue(AXIS_TOKENS[i]).trim() || 'CanvasText';
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      samples.forEach((s, j) => { const x = ((s[0] - t0) / IMU_WINDOW_S) * IMU_W, y = mid - s[c] * k; if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.stroke();
+      ctx.fillStyle = colour;
+      ctx.textBaseline = 'top';
+      ctx.fillText('xyz'[i], IMU_W - 70 + i * 22, 2);
+    });
+    return scale;
+  }
+
+  function paintImu(p) {
+    const m = p.last, s = p.samples;
+    if (!m || !s.length) return;
+    const css = getComputedStyle(document.documentElement);
+    const scales = p.plots.map((pl) => paintPlot(pl, s, css));
+    const w = m.angular_velocity, a = m.linear_acceleration, mag = m.magnetic_field_ut, q = m.orientation, cov = m.orientation_covariance || [];
+    const orientation = q && cov[0] !== -1 ? rollPitchYaw(q) : null;   // ROS: orientation_covariance[0] = -1 says the orientation is to be ignored
+    p.rows.turn.textContent = `turn rate ${triple(w, 3)} rad/s`;
+    p.rows.accel.textContent = `acceleration ${triple(a, 3)} m/s²`;
+    p.rows.mag.textContent = mag ? `magnetic field ${triple(mag, 1)} µT` : `magnetic field: ${IMU_NOT_GIVEN}`;
+    p.rows.orientation.textContent = orientation
+      ? `orientation roll ${num(orientation.roll, 1)}, pitch ${num(orientation.pitch, 1)}, yaw ${num(orientation.yaw, 1)} deg`
+      : `orientation: ${IMU_NOT_GIVEN}`;
+    p.rows.frame.textContent = `frame ${(m.header && m.header.frame_id) || '-'}, ${s.length} samples in ${IMU_WINDOW_S} s`;
+    counters.imuDraws++;
+    debug.imu = { topic: p.topic, samples: s.length, turn: [w.x, w.y, w.z], accel: [a.x, a.y, a.z], mag: mag ? [mag.x, mag.y, mag.z] : null, orientation, scales,
+      frame: m.header && m.header.frame_id, window_s: IMU_WINDOW_S };
+  }
+
+  function onImu(p, m) {
+    const s = p.samples, last = s[s.length - 1];
+    let t = stampS(m.header && m.header.stamp);
+    if (!Number.isFinite(t)) t = performance.now() / 1000;
+    if (last && t < last[0]) s.length = 0;   // the playhead went back (a seek, a loop): the plot starts again from this sample
+    const w = m.angular_velocity, a = m.linear_acceleration;
+    s.push([t, w.x, w.y, w.z, a.x, a.y, a.z]);
+    let drop = 0;
+    while (drop < s.length && s[drop][0] < t - IMU_WINDOW_S) drop++;
+    if (drop) s.splice(0, drop);
+    p.last = m;
+    paintImu(p);
+  }
+
+  // ---- the pose (foxglove.PoseInFrame): a top-down trail of the device's position in its own world frame. ARKit's world frame is y up (apps/phone/WIRE.md), so the floor plan is
+  // x and z: x to the right of the page and z down it, and a camera that looks along -z at the session's start looks up the page. The heading is the camera's viewing direction
+  // (its -z axis) projected on that plane, in degrees from -z, clockwise seen from above. The message has no tracking state; the channel's metadata says which states exist and that
+  // only `normal` poses are published (the operator's decision, ADR-0042's amendment of 2026-12-20), so a silent channel is "no pose", never a stale one drawn as current.
+  const NO_POSE = 'no pose: tracking not normal or no data';
+  const trackingText = (md) => {
+    const states = (md['tracking.states'] || '').split(',').filter(Boolean), only = md['tracking.published'];
+    if (!states.length && !only) return 'tracking: the channel names no states';
+    return `tracking states: ${states.join(', ') || '-'}; ${only ? `only ${only} poses are published, a pose in any other state is counted and withheld` : 'the channel does not say which are published'}`;
+  };
+
+  function posePanelFor(topic, metadata) {
+    const sec = panelShell(topic, `Pose ${topic}`, 'pose');
+    const canvas = el('canvas', { class: 'vw-canvas vw-plot vw-pose', width: POSE_PX, height: POSE_PX, role: 'img', 'aria-label': `Top-down trail of the pose from ${topic}` });
+    const status = el('output', { class: 'vw-readout', role: 'status', 'data-k': 'status', text: NO_POSE });
+    const rows = { position: el('div', { class: 'vw-stat', 'data-k': 'position', text: ' ' }), frame: el('div', { class: 'vw-stat', 'data-k': 'frame', text: ' ' }),
+      tracking: el('div', { class: 'vw-stat', 'data-k': 'tracking', text: trackingText(metadata) }) };
+    sec.append(el('div', { class: 'vw-stage' }, canvas), status, rows.position, rows.frame, rows.tracking);
+    return { kind: 'pose', topic, sec, canvas, ctx: canvas.getContext('2d'), status, rows, trail: [], last: null, at: 0, t: -Infinity, view: null };
+  }
+
+  // no pose yet, or none for POSE_STALE_MS while the source is running; a paused recording has nothing arriving, which is not a loss of tracking
+  const poseStale = (p) => !p.last || ((!isRecorded || (player && player.playing)) && performance.now() - p.at > POSE_STALE_MS);
+  function paintPoseStatus(p) {
+    const stale = poseStale(p);
+    p.status.textContent = stale ? NO_POSE : 'pose: tracking normal (only normal poses are published)';
+    p.status.dataset.stale = String(stale);
+    if (debug.pose && debug.pose.topic === p.topic) debug.pose.stale = stale;
+  }
+
+  function paintPose(p) {
+    const m = p.last;
+    if (!m) { paintPoseStatus(p); return; }
+    const pos = m.pose.position, q = m.pose.orientation;
+    const fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y)), fn = Math.hypot(fx, fz);
+    const heading = fn > 1e-6 ? Math.atan2(fx, -fz) * 180 / Math.PI : null;
+    let x0 = 0, x1 = 0, z0 = 0, z1 = 0;   // the bounds of the trail and the session's origin
+    for (const [x, z] of p.trail) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const half = Math.max(0.5, Math.max(x1 - x0, z1 - z0) / 2 * 1.15), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const c = POSE_PX / 2, k = (c - POSE_MARGIN_PX) / half, sx = (x) => c + (x - cx) * k, sz = (z) => c + (z - cz) * k;
+    const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue('--accent').trim() || 'Highlight', here = css.getPropertyValue('--data-plan').trim() || 'Highlight',
+      line = css.getPropertyValue('--line-strong').trim() || 'GrayText', text = css.getPropertyValue('--text-2').trim() || 'CanvasText';
+    const ctx = p.ctx, step = ringStep(2 * half), edge = c - POSE_MARGIN_PX;
+    ctx.clearRect(0, 0, POSE_PX, POSE_PX);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    const gx = [], gz = [];
+    for (let v = Math.ceil((cx - half) / step) * step; v <= cx + half + 1e-9; v += step) gx.push(+v.toFixed(3));
+    for (let v = Math.ceil((cz - half) / step) * step; v <= cz + half + 1e-9; v += step) gz.push(+v.toFixed(3));
+    for (const v of gx) { ctx.moveTo(sx(v), c - edge); ctx.lineTo(sx(v), c + edge); }
+    for (const v of gz) { ctx.moveTo(c - edge, sz(v)); ctx.lineTo(c + edge, sz(v)); }
+    ctx.stroke();
+    ctx.fillStyle = text;
+    ctx.font = '16px ui-monospace, monospace';
+    ctx.textBaseline = 'top';
+    for (const v of gx) ctx.fillText(`${v}`, sx(v) + 3, c + edge + 4);
+    ctx.textBaseline = 'middle';
+    for (const v of gz) ctx.fillText(`${v}`, 2, sz(v) - 8);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = ink;
+    ctx.beginPath();
+    p.trail.forEach(([x, z], i) => { if (i === 0) ctx.moveTo(sx(x), sz(z)); else ctx.lineTo(sx(x), sz(z)); });
+    ctx.stroke();
+    ctx.strokeStyle = text;
+    ctx.beginPath();   // the session's origin
+    ctx.moveTo(sx(0) - 6, sz(0)); ctx.lineTo(sx(0) + 6, sz(0)); ctx.moveTo(sx(0), sz(0) - 6); ctx.lineTo(sx(0), sz(0) + 6);
+    ctx.stroke();
+    const px = sx(pos.x), pz = sz(pos.z);
+    ctx.fillStyle = here;
+    ctx.strokeStyle = here;
+    ctx.beginPath();
+    ctx.arc(px, pz, 6, 0, 2 * Math.PI);
+    ctx.fill();
+    if (heading !== null) {   // the heading: an arrow from the position along the camera's viewing direction
+      const ux = fx / fn, uz = fz / fn, L = 34;
+      ctx.beginPath();
+      ctx.moveTo(px, pz); ctx.lineTo(px + ux * L, pz + uz * L);
+      const tx = px + ux * L, tz = pz + uz * L;
+      for (const s of [1, -1]) { ctx.moveTo(tx, tz); ctx.lineTo(tx - 12 * (ux * 0.8 - s * uz * 0.5), tz - 12 * (uz * 0.8 + s * ux * 0.5)); }
+      ctx.stroke();
+    }
+    p.rows.position.textContent = `position x ${num(pos.x, 2)}, y ${num(pos.y, 2)}, z ${num(pos.z, 2)} m, heading ${heading === null ? '-' : `${num(heading, 0)} deg`}`;
+    p.rows.frame.textContent = `frame ${m.frame_id || '-'}: x to the right and z down the page, metres from the session's origin (+); ${p.trail.length} positions`;
+    counters.poseDraws++;
+    debug.pose = { topic: p.topic, points: p.trail.length, position: [pos.x, pos.y, pos.z], heading, frame: m.frame_id, half, center: [cx, cz], grid: { x: gx, z: gz }, stale: false,
+      origin: [sx(0), sz(0)], at: [px, pz], from: p.trail.length ? [sx(p.trail[0][0]), sz(p.trail[0][1])] : null, tracking: p.rows.tracking.textContent };
+    paintPoseStatus(p);
+  }
+
+  function onPose(p, m) {
+    let t = stampS(m.timestamp);
+    if (!Number.isFinite(t)) t = performance.now() / 1000;
+    if (t < p.t) p.trail.length = 0;   // the playhead went back: the trail starts again
+    p.t = t;
+    p.trail.push([m.pose.position.x, m.pose.position.z]);
+    if (p.trail.length > POSE_TRAIL) p.trail.splice(0, p.trail.length - POSE_TRAIL);
+    p.last = m;
+    p.at = performance.now();
+    paintPose(p);
+  }
+
   // ---- detections: one overlay canvas on the colour panel, and the page's own confidence floor. Made only once the source advertises a detections channel.
   function overlayFor(p) {
     if (p.overlay) return p.overlay;
@@ -438,6 +658,8 @@ export function mount(root, { source, controls } = {}) {
   // the first time a channel list holds a detections channel the colour panels of that sensor get their overlay and floor control; the channel's metadata names the model
   function noteChannels(list) {
     linkEl.dataset.n = String(list.length);
+    // a pose channel's panel is made from its advertisement: it may never get a message (only `normal` poses are published) and must then say so
+    for (const pc of list) if (pc.schemaName === 'foxglove.PoseInFrame' && !panels.has(pc.topic)) { panels.set(pc.topic, posePanelFor(pc.topic, pc.metadata || {})); debug.panels.push(pc.topic); }
     const c = list.find((x) => x.schemaName === 'foxglove.ImageAnnotations');
     if (!c || det.advertised) return;
     det.advertised = true;
@@ -685,6 +907,20 @@ export function mount(root, { source, controls } = {}) {
         paintScan(p, m);
         break;
       }
+      case 'outpost.Imu': {
+        let p = panels.get(topic);
+        if (!p) { p = imuPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
+        counters.imus++;
+        onImu(p, m);
+        break;
+      }
+      case 'foxglove.PoseInFrame': {
+        let p = panels.get(topic);
+        if (!p) { p = posePanelFor(topic, channel.metadata || {}); panels.set(topic, p); debug.panels.push(topic); }
+        counters.poses++;
+        onPose(p, m);
+        break;
+      }
       case 'foxglove.ImageAnnotations':
         counters.detections++;
         det.advertised = true;
@@ -777,9 +1013,14 @@ export function mount(root, { source, controls } = {}) {
     lut = buildLut(document.documentElement);
     if (depthPanel && depthPanel.last) paintDepth(depthPanel, depthPanel.last);
     paintHeld();
-    for (const p of panels.values()) if (p.kind === 'scan' && p.last) paintScan(p, p.last);
+    for (const p of panels.values()) {
+      if (p.kind === 'scan' && p.last) paintScan(p, p.last);
+      else if (p.kind === 'imu') paintImu(p);
+      else if (p.kind === 'pose' && p.last) paintPose(p);
+    }
     if (cloud) cloud.theme();
   };
+  const staleTimer = setInterval(() => { for (const p of panels.values()) if (p.kind === 'pose') paintPoseStatus(p); }, 500);
   const mo = new MutationObserver(rebuildTheme);
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const mq = matchMedia('(prefers-color-scheme: light)');
@@ -799,6 +1040,7 @@ export function mount(root, { source, controls } = {}) {
     get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
       destroyed = true;
+      clearInterval(staleTimer);
       statsListeners.clear();
       client.close(); mo.disconnect(); mq.removeEventListener('change', rebuildTheme);
       if (rafId !== null) cancelAnimationFrame(rafId);

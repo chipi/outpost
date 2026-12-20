@@ -26,5 +26,8 @@ export async function makeDecoder(channel) {
   }
   // our own stats message is read as a plain object with its int64 fields as numbers (a protobufjs Long is not arithmetic); a field the sender left off is absent
   if (channel.schemaName === 'outpost.SensorStats') return (payload) => type.toObject(type.decode(payload), { longs: Number, arrays: true });
+  // the IMU and the pose are read as plain objects too: int64 stamps as numbers, and a proto3 zero as a number, not an absent key (a turn rate of exactly 0 is a reading);
+  // with defaults a message field the sender left off (the magnetic field of a device that gives none) is null
+  if (channel.schemaName === 'outpost.Imu' || channel.schemaName === 'foxglove.PoseInFrame') return (payload) => type.toObject(type.decode(payload), { longs: Number, arrays: true, defaults: true });
   return (payload) => type.decode(payload);
 }
