@@ -1,8 +1,8 @@
 # RFC-0047: The phone app: design
 
-**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); steps P-0 to P-3 built
-(the wire's `status` type and the golden files; the app's project, wire codec and server, tested in
-the iOS simulator only); the capture, status model and anything on a phone are not.
+**Status:** Accepted by the operator, 2026-12-20 (scope and the six decisions); steps P-0 to P-6 built
+(the wire's `status` type and the golden files; the app's project, wire codec, server, capture,
+motion source and status model, tested in the iOS simulator only); nothing has run on a phone.
 The reader's side is built (RFC-0046, IP-1 to IP-2c).
 **Date:** 2026-12-20
 **Builds on:** [RFC-0046](RFC-0046-bring-your-own-sensor.md) (amendment of 2026-12-20, "The iPhone
@@ -273,9 +273,9 @@ Steps, each small and with what proves it. The hardware ones are the operator's.
 | P-1 | The Xcode project, bundle ids, the one screen with the address | runs in the simulator. **Built 2026-12-20:** `apps/iphone/PhoneSensor.xcodeproj`; built and launched in the iOS 27.2 simulator (Xcode 27.3) and screenshotted; the screen's other items are placeholders |
 | P-2 | `WireEncoder` in Swift, with the golden test | Swift unit tests pass against the same files. **Built 2026-12-20:** encoder, decoder and control messages for every WIRE.md type; `xcodebuild test` on the simulator, 12 tests of the golden files pass (payloads byte for byte, headers by decoded value, and byte for byte too except the pose's integer-valued matrix) |
 | P-3 | `WireServer`: hello, start, stop, errors, one reader | `outpost-sensor check --device iphone` against the simulator build of the app reaches `hello` and an `error` reply. **Built 2026-12-20:** the server on Network.framework with a synthetic source compiled for the simulator only; 13 server tests over a real loopback WebSocket; `outpost-sensor check --device iphone --serial 100.107.61.94:8765` (the Mac's tailnet address, the app in its simulator) passed 63 checks, 0 failed, and a refused start got `{"error": ...}`. The drop policy is the simple form (one send in flight per type, the newer sample dropped and counted); the keep-newest policies are P-4 |
-| P-4 | `CaptureSession` and JPEG, the delegate rule and the drop policies | on the phone: the check passes for colour and depth; delegate time and drops printed |
-| P-5 | `MotionSource` and the pose with tracking states | on the phone: the units and frames check (RUNBOOK 7.4); the pose appears in the Workshop |
-| P-6 | `StatusModel`, interruption, keep-awake, errors, appearance, accessibility | an hour on the desk with `status` recorded; a VoiceOver walk |
+| P-4 | `CaptureSession` and JPEG, the delegate rule and the drop policies | on the phone: the check passes for colour and depth; delegate time and drops printed. **Built 2026-12-20, simulator-tested; on-phone proof pending (RUNBOOK 2b):** ARKit session, Core Image JPEG (Image I/O not tried, no measurement), `Outbox` with the section 5 policies, source drops spend `seq`; unit tests for depth and confidence conversion, intrinsics scaling, the policies against a stalled connection |
+| P-5 | `MotionSource` and the pose with tracking states | on the phone: the units and frames check (RUNBOOK 7.4); the pose appears in the Workshop. **Built 2026-12-20, simulator-tested; on-phone proof pending:** device motion at 100 Hz, pose per ARKit frame with all three states sent (WIRE.md; the reader withholds non-`normal`), tracking-state mapping tested |
+| P-6 | `StatusModel`, interruption, keep-awake, errors, appearance, accessibility | an hour on the desk with `status` recorded; a VoiceOver walk. **Built 2026-12-20, simulator-tested (59 tests); on-phone proof pending:** one model feeds the screen rows and the 1 Hz `status`; keep-awake, interruption and background notes, plain errors, VoiceOver labels, Dynamic Type |
 | P-6b | Pairing code (option B): shown on the screen, sent first by the reader; WIRE.md, codec, driver, simulator and app change. **Gate: no phone on a robot before it** | `make test-sensor` with a wrong and a right code; the code on the phone |
 | P-7 | On a robot (RFC-0046 IP-5) | the operator's; E1 to E6 recorded; needs P-6b; no robot moves without the operator's go |
 | P-8 | After the MVP: the reader asks for a colour size and rate (an optional per-type request in `start`; WIRE.md, codec, driver, simulator, app) | `make test-sensor`; the phone honours a request |

@@ -1,8 +1,8 @@
 # The iPhone app: build, install and test runbook
 
-**Status: P-1 to P-3 built (2026-12-20), simulator only; nothing has run on a phone.** The
-project, the wire codec and the server are in `apps/iphone/`; the capture (ARKit, Core Motion) and
-the status model are not (RFC-0047 P-4 to P-6). The app is decided
+**Status: P-1 to P-6 built (2026-12-20) and tested in the simulator only; nothing has run on a
+phone.** The project, the wire codec, the server, the capture (ARKit, Core Motion) and the status
+model are in `apps/iphone/` (RFC-0047 P-1 to P-6); the on-phone proofs are section 2b. The app is decided
 ([RFC-0046](../../docs/rfc/RFC-0046-bring-your-own-sensor.md), "Amendment of 2026-12-20", step
 IP-3); this runbook says how it will be built, installed and tested, so the first session does not
 re-learn what two other projects already paid for.
@@ -28,7 +28,7 @@ version 1: [`apps/phone/WIRE.md`](../phone/WIRE.md).
 | The wire and its Python codec (`outpost_sensor/phonewire.py`) | built (IP-1) |
 | The phone simulator (`libs/sensor/tests/phone_sim.py`) | built (IP-1) |
 | The `iphone` driver and its three channels | not built (IP-2) |
-| The app, this runbook's subject | P-1 to P-3 built, simulator only (RFC-0047); capture not built |
+| The app, this runbook's subject | P-1 to P-6 built, simulator-tested only (RFC-0047); on-phone proof pending (2b) |
 | First run on the phone, then Promote of `sensors/iphone15pro` | the operator (IP-4) |
 
 Not verified anywhere: the depth and IMU rates, Wi-Fi throughput with all streams on, the
@@ -50,7 +50,7 @@ battery's life with ARKit running (RFC-0046 I4, "Not verified").
 - The phone and the machine running the reader on the same Wi-Fi network. The reader is given the
   phone's address (RFC-0046 I2); there is no discovery.
 
-## 2a. What was built and how it was tested (RFC-0047 P-1 to P-3)
+## 2a. What was built and how it was tested (RFC-0047 P-1 to P-6)
 
 The project is `apps/iphone/PhoneSensor.xcodeproj` (Xcode 16+ synchronized folders, so a new Swift file
 in `PhoneSensor/` or `PhoneSensorTests/` needs no project edit), scheme `PhoneSensor`, Swift 6 language
@@ -69,7 +69,7 @@ xcodebuild -project PhoneSensor.xcodeproj -scheme PhoneSensor -configuration Deb
   -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath $DD CODE_SIGNING_ALLOWED=NO build
 xcodebuild -project PhoneSensor.xcodeproj -scheme PhoneSensor -configuration Debug -sdk iphonesimulator \
   -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath $DD CODE_SIGNING_ALLOWED=NO test
-# result: "Executed 25 tests, with 0 failures" and "** TEST SUCCEEDED **"
+# result: "Executed 59 tests, with 0 failures" and "** TEST SUCCEEDED **" (P-6; P-3 had 25)
 xcodebuild -project PhoneSensor.xcodeproj -scheme PhoneSensor -configuration Release -sdk iphoneos \
   -derivedDataPath .build-dev CODE_SIGNING_ALLOWED=NO build     # the device build compiles, unsigned
 UDID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | grep -o '[0-9A-F-]\{36\}')
@@ -85,6 +85,50 @@ The simulator shares the Mac's network, so the reader on another machine reaches
 address and port: `outpost-sensor check --device iphone --serial <MAC_ADDRESS>:8765` passed there
 (63 passed, 0 failed, over the tailnet), with the synthetic source's sizes and rates, which are not
 the phone's. Not tried: the Release build with signing, a device install, the local-network prompt.
+
+A simulator launch with `-real-source` (after the bundle id) runs the device source instead of the
+synthetic
+one: it offers only `status`, since the simulator has no ARKit or motion hardware, and the screen
+says so.
+
+## 2b. On the phone: first run (the operator's; RFC-0047 P-4 to P-6)
+
+Nothing here has run. Build and install per section 5, open the app in the foreground, accept the
+camera
+and local-network prompts, then from this repository (`ADDR` and `PORT` are on the phone's screen):
+
+1. **Wire and streams (P-4).** The screen must show no "Needs attention" row (a LiDAR phone).
+   `outpost-sensor check --device iphone --serial ADDR:PORT --report iphone-check.txt` passes for
+   colour
+   and depth (and confidence). Colour should be 640 x 480 at about 15 Hz, depth 15 Hz; read the
+   rates
+   on the screen's Streams rows and compare with the reader's. Note the depth size `hello` says
+   (an assumed 256 x 192) against the frames' real size.
+2. **Units and frames (P-5, section 7 item 4).** Start `imu` and `pose` from the reader. Phone flat,
+   face up:
+   `accel_mps2` z is about **-9.81** (Core Motion's sign, kept as is; ROS expects +9.81, a reader
+   question).
+   Turn it left about the vertical: `gyro_rps` z is positive. `mag_ut` is null until Core Motion
+   calls the
+   field calibrated. Pose: column-major, translation in the last four numbers, +y up; walk 1 m
+   forward and
+   check the translation. Check that colour, depth, IMU and pose `t_ns` share one clock (a flick of
+   the
+   phone seen in the IMU and in the pose within tens of milliseconds). Cover the camera: the pose
+   goes
+   `limited`, the reader withholds it (counted), and the Workshop shows the pose only while
+   `normal`.
+3. **Interruption.** Start `pose`, press the side button to leave the app: the reader gets one pose
+   `not_available`; on return the screen says when it came back and the stream resumes.
+4. **Status and the hour (P-6).** `outpost-sensor serve --device iphone --serial ADDR:PORT` with all
+   streams, an hour on the desk, screen on (it stays on by itself while streaming); read `streams.list`'s
+   `telemetry` for thermal, battery and CPU, and keep the reader's record. Record what the thermal state
+   reaches and the battery drain (E1, E2, E4).
+5. **A VoiceOver walk.** Settings, Accessibility, VoiceOver on; swipe through the whole screen: every
+   row reads its title then its value. Repeat at the largest Dynamic Type size (rows stack) and in dark
+   mode.
+6. **Errors.** Camera off in Settings: ask for colour, the screen names the fix. Wi-Fi off: "No Wi-Fi
+   address". A second reader: refused with an error.
 
 ## 3. Project setup
 
