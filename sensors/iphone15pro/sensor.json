@@ -6,6 +6,9 @@
   "maker": "Apple",
   "status": "draft",
   "driver": "iphone",
+  "match": {
+    "model": "iPhone16,1*"
+  },
   "provides": [
     {
       "kind": "depth_image",
