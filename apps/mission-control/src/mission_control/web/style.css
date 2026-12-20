@@ -26,18 +26,27 @@ h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
   background: var(--surface-field); border: 1px solid var(--line); color: var(--text-2); white-space: nowrap; font-size: var(--fs-2); }
 #connbox { min-height: 24px; }
 
-.page { display: grid; gap: 10px; padding: 10px; grid-template-columns: minmax(0, 1fr); max-width: 1800px; margin: 0 auto; }
-.panel { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-3); padding: 10px; min-width: 0; }
+/* The home page in the Observatory's manner: flush panes ruled by hairlines, each panel headed by a section bar. A phone stacks the panels in the order of
+   the work (robots, goal, map, runs, the rest); a tablet has the robots beside the map and the goal side below; a desktop three panes: robots, map, goal. */
+.page { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--surface-1); }
+.page .col { display: contents; }
+.panel { background: var(--surface-1); border-bottom: 1px solid var(--line); padding: 0 var(--sp-3) var(--sp-3); min-width: 0; }
+.page .panel > h2 { margin: 0 calc(-1 * var(--sp-3)) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-section); border-bottom: 1px solid var(--line-subtle); }
+#alarms { order: 0; } #robots { order: 1; } #goal-panel { order: 2; } #mapcard { order: 3; } #runs { order: 4; } #maps { order: 5; } #library { order: 6; } #areas { order: 7; } #log { order: 8; }
+#mapcard { background: var(--scene-bg); }
 @media (min-width: 900px) {
-  .page { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  #mapcard, #maps { grid-column: 1 / -1; }
+  .page { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+  .page .col { display: block; min-width: 0; }
+  #alarms { grid-column: 1 / -1; }
+  .col-center { border-left: 1px solid var(--line); }
+  .col-right { grid-column: 1 / -1; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .col-right > .panel + .panel { border-left: 1px solid var(--line); }
 }
 @media (min-width: 1300px) {
-  .page { grid-template-columns: 340px minmax(0, 1fr) 360px; grid-auto-flow: dense; }
-  #mapcard { grid-column: 2; grid-row: 1 / span 4; }
-  #robots, #goal-panel, #library { grid-column: 1; }
-  #runs, #areas, #log { grid-column: 3; }
-  #maps { grid-column: 2; }
+  .page { grid-template-columns: 320px minmax(0, 1fr) 400px; }
+  .col-right { grid-column: auto; border-top: 0; border-left: 1px solid var(--line); display: block; }
+  .col-right > .panel + .panel { border-left: 0; }
+  .col-center > #mapcard { position: sticky; top: 0; }
 }
 
 .btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--radius-2); background: var(--surface-field); border: 1px solid var(--line-strong); }
