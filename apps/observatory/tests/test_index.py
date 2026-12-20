@@ -14,6 +14,7 @@ from pathlib import Path
 
 from helpers import FIXTURE, T0_NS, Checks, catalog, import_fixture, make_run, scene, tick
 from runfile import catalog as catalog_mod
+from runfile import catalog as catalog_mod
 from runfile import keys, mcapio
 from observatory import cli
 from runfile.catalog import Loaded
@@ -98,6 +99,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check("the listing filters by robot, scene and status (from the index)",
           [r["key"] for r in cat.list_runs(robot="duck")] == ["duck/empty-floor/live1", "duck/empty-floor/older"]
           and [r["key"] for r in cat.list_runs(scene="nowhere")] == [] and len(cat.list_runs(status="ended")) == 3)
+    check("each run in the listing has its readable title, from its kind and scene (runfile.catalog.run_title)",
+          all(r["title"] == catalog_mod.run_title(r["kind"], r["scene"]) and r["title"] for r in cat.list_runs()), [r["title"] for r in cat.list_runs()])
     loaded_before = set(cat.loaded)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

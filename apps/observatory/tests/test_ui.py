@@ -165,6 +165,14 @@ def run_page(b, base, rid, other):
 
     boot(page, f"{base}/web/{lib}/index.html", timeout=30000)
     check("no run in the URL: the scenes page, with its runs", ev("document.getElementById('app').classList.contains('scenes') && document.querySelectorAll('#scenespage tr[data-run]').length >= 2"))
+    check("each run is shown by its readable title, its key in the tooltip", ev("""(() => { const tds = [...document.querySelectorAll('#scenespage td.rtitle')];
+        return tds.length >= 2 && tds.every((td) => td.title.split('/').length === 3 && td.textContent.trim() && !td.textContent.includes(td.title.split('/')[2])); })()"""))
+    check("the robot filter lists the runs' robots", ev("[...document.querySelectorAll('#robotFilter option')].map((o) => o.value).includes('duck')"))
+    page.select_option("#robotFilter", "duck")
+    check("choosing a robot keeps only its runs and says so in the address", ev("""[...document.querySelectorAll('#scenespage tr[data-run]')].every((r) => r.dataset.run.startsWith('duck/'))
+        && new URLSearchParams(location.search).get('robot') === 'duck'"""))
+    page.select_option("#robotFilter", "")
+    check("all robots again clears it from the address", ev("!new URLSearchParams(location.search).has('robot')"))
     call(f"window.miniview.load('apartment', '{rid}')")
     run = json.loads(urllib.request.urlopen(f"{base}/api/v1/runs/duck/apartment/{rid}").read())
     fr = json.loads(urllib.request.urlopen(f"{base}/api/v1/runs/duck/apartment/{rid}/frames").read())

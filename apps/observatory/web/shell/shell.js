@@ -219,7 +219,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   document.title = title;
   // ---- the model ---------------------------------------------------------------------------------
   const M = {
-    index: null, sceneId: null, runId: null, scene: null, run: null, fr: null, pres: null, clr: null, bw: [],
+    index: null, robotFilter: new URLSearchParams(location.search).get('robot') || '', sceneId: null, runId: null, scene: null, run: null, fr: null, pres: null, clr: null, bw: [],
     t: 0, i: 0, view: 'top', frame: 'world', on: {}, vv: {}, modes: {}, rel: { belief_truth: true, depth_pose: false },
     size: {}, sel: null, selNode: null, ov: { coords: !watch, gizmo: true, legend: true, hazards_top: watch }, open: {}, query: '', hideMissing: false,
     tab: watch ? 'decided' : 'moment', secOpen: {}, kinds: {}, rows: !watch, play: { on: false, speed: 1, loop: false }, loading: false, theme: 'dark', follow: true, sigs: false,
@@ -697,11 +697,29 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     app.classList.add('scenes');
     M.runId = null; store.close(); built = false;
     writeHash();
-    $('scenespage').innerHTML = M.index.scenes.map((s) => `<div class="sc"><h2>${esc(s.name)}</h2><span class="dim">${esc(s.id === s.kind ? s.kind : s.id + ' · ' + s.kind)} · ${s.runs.length} runs</span>`
-      + '<table><thead><tr><th>run</th><th>kind</th><th>robot</th><th>length</th><th>verdict</th><th>events</th></tr></thead><tbody>'
-      + s.runs.map((r) => `<tr data-scene="${esc(s.id)}" data-run="${esc(r.key)}"><td><b>${esc(r.id)}</b></td><td>${esc(r.kind)}</td><td>${esc(r.robot)}</td><td class="num">${r.length_s} s</td>`
+    // the run list: each run by its readable title (the API's `title`; its key in the tooltip), when it started, and a robot filter that
+    // Mission Control's "all runs of this robot" opens with ?robot=<id>
+    const robots = [...new Set(M.index.scenes.flatMap((s) => s.runs.map((r) => r.robot)).filter(Boolean))].sort();
+    const want = robots.includes(M.robotFilter) ? M.robotFilter : '';
+    const scenes = M.index.scenes.map((s) => ({ ...s, runs: want ? s.runs.filter((r) => r.robot === want) : s.runs })).filter((s) => !want || s.runs.length);
+    const total = scenes.reduce((n, s) => n + s.runs.length, 0);
+    const when = (ns) => (ns ? new Date(ns / 1e6).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+    $('scenespage').innerHTML = `<div class="runfilter"><label for="robotFilter">Robot</label><select id="robotFilter"><option value="">all robots</option>`
+      + robots.map((r) => `<option value="${esc(r)}" ${r === want ? 'selected' : ''}>${esc(r)}</option>`).join('') + `</select>`
+      + `<span class="dim">${total} runs${want ? ` of ${esc(want)}` : ''}</span></div>`
+      + scenes.map((s) => `<div class="sc"><h2>${esc(s.name)}</h2><span class="dim">${esc(s.id === s.kind ? s.kind : s.id + ' · ' + s.kind)} · ${s.runs.length} runs</span>`
+      + '<table><thead><tr><th>run</th><th>started</th><th>robot</th><th>length</th><th>verdict</th><th>events</th></tr></thead><tbody>'
+      + s.runs.map((r) => `<tr data-scene="${esc(s.id)}" data-run="${esc(r.key)}"><td class="rtitle" title="${esc(r.key)}"><b>${esc(r.title || r.id)}</b></td>`
+        + `<td class="dim">${esc(when(r.started_at_ns))}</td><td>${esc(r.robot)}</td><td class="num">${r.length_s} s</td>`
         + `<td>${runBadge(r)}</td><td class="num">${r.events}</td></tr>`).join('')
       + '</tbody></table></div>').join('');
+    $('robotFilter').onchange = (e) => {
+      M.robotFilter = e.target.value;
+      const q = new URLSearchParams(location.search);
+      if (M.robotFilter) q.set('robot', M.robotFilter); else q.delete('robot');
+      history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      scenesPage();
+    };
     renderChrome();
     return null;
   }

@@ -59,6 +59,12 @@ with tempfile.TemporaryDirectory() as tmp:
         code, runs, _ = get(base, "/api/v1/runs?robot=nxt")
         listed = runs if isinstance(runs, list) else runs.get("runs", [])
         check("the run is listed under the robot nxt", code == 200 and any(x.get("key") == KEY for x in listed), (code, str(runs)[:300]))
+        mine = next((x for x in listed if x.get("key") == KEY), {})
+        check("the listed run has its readable title (its kind in its scene)", mine.get("title", "").startswith("Goal run"), mine.get("title"))
+        code, one, _ = get(base, "/api/v1/runs?robot=nxt&limit=1")
+        check("limit=1 gives the newest run only", code == 200 and isinstance(one, list) and len(one) == 1, (code, str(one)[:200]))
+        code, bad, _ = get(base, "/api/v1/runs?limit=many")
+        check("a limit that is not a number is a 400", code == 400, (code, bad))
         code, summary, _ = get(base, f"/api/v1/runs/{KEY}")
         sr = next((s for s in summary.get("streams", []) if s["id"] == "sensors.range"), None) if code == 200 else None
         check("its summary has a sensors.range stream of the three frames, no reject, the robot nxt and the four signals as streams",

@@ -591,7 +591,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(404, f"no scene {parts[1]!r}")
             return self._json(sc)
         if parts == ["runs"]:
-            return self._json(cat.list_runs(q.get("robot"), q.get("scene"), q.get("status")))
+            runs = cat.list_runs(q.get("robot"), q.get("scene"), q.get("status"))
+            if q.get("limit"):          # the newest n, for a page that shows a few (Mission Control's runs of a robot)
+                try:
+                    n = int(q["limit"])
+                except ValueError:
+                    raise HttpError(400, f"limit is a whole number, not {q['limit']!r}") from None
+                if n < 1:
+                    raise HttpError(400, "limit is 1 or more")
+                runs = sorted(runs, key=lambda r: r["started_at_ns"] or 0, reverse=True)[:n]
+            return self._json(runs)
         if len(parts) >= 4 and parts[0] == "runs":
             try:
                 key = keys.make_key(*parts[1:4])

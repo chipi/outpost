@@ -266,7 +266,7 @@ are final until the file changes (size, mtime, inode). A restart opens only runs
 | `GET /api/v1/health` | `{"ok": true, "runs": n, "data": path, "cache_mb": n}` |
 | `GET /api/v1/scenes` | `{"format": 2, "scenes": [...]}` the scenes with their runs, newest first |
 | `GET /api/v1/scenes/{id}` | a scene (below) |
-| `GET /api/v1/runs?robot=&scene=&status=` | the runs, from the index; each with `verdict` (the navigator's) and `outcome` (the evaluator's, below) |
+| `GET /api/v1/runs?robot=&scene=&status=&limit=` | the runs, from the index (`limit`: only the newest n); each with `title` (its readable name, `runfile.catalog.run_title`: "Challenge 5, seed 10", "Goal run in the apartment"; the key stays its identity), `verdict` (the navigator's) and `outcome` (the evaluator's, below) |
 | `GET /api/v1/runs/{robot}/{scene}/{run}` | the run (below), with `status` and `seq` |
 | `.../frames?from=&to=` | the ticks in the window and only the plans and worlds they refer to (below) |
 | `.../signals?from=&to=` | the signals ticks in the window, columnar (below) |

@@ -14,6 +14,7 @@ Nothing that goes wrong inside one run leaves it (ADR-0008).
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -50,6 +51,26 @@ def default_data() -> Path | None:
 def evaluations_folder(data: Path) -> Path:
     """Where the records of the runner's evaluations are kept: under the data folder, beside the runs they name (RFC-0045, the operator 2026-12-18)."""
     return Path(data) / "evaluations"       # runfile.layout.evaluations, for a data folder that came from a flag or the environment
+
+
+CHALLENGE_SCENE = re.compile(r"ch(\d+)-s(\d+)")
+NO_SCENE = ("unmapped",)
+
+
+def run_title(kind: str | None, scene: str | None) -> str:
+    """A run's readable name, the one both pages show (the run list's `title`): a challenge's scene `ch<n>-s<seed>` is its number and seed, any
+    other run is its kind in its scene. The run's key stays its identity; the title is only what a person reads."""
+    m = CHALLENGE_SCENE.fullmatch(scene or "")
+    if kind == "challenge" and m:
+        return f"Challenge {int(m.group(1))}, seed {int(m.group(2))}"
+    words = kind or "run"
+    words = words if " " in words else words.replace("-", " ")      # an identifier (goal-run) reads as words; a kind in words keeps its hyphens
+    words = words[:1].upper() + words[1:]
+    if kind == "exploration" and scene and scene not in NO_SCENE:
+        return f"{words} of the {scene}"
+    if not scene:
+        return words
+    return f"{words}, no scene" if scene in NO_SCENE else f"{words} in the {scene}"
 
 
 def _file_of(d: Path) -> Path:
@@ -449,7 +470,7 @@ class Catalog:
     def list_runs(self, robot=None, scene=None, status=None) -> list:
         out = []
         for r in self.index.runs(robot, scene, status):
-            out.append({"id": r["key"].rsplit("/", 1)[-1], "key": r["key"], "robot": r["robot"], "scene": r["scene"],
+            out.append({"id": r["key"].rsplit("/", 1)[-1], "key": r["key"], "title": run_title(r["kind"], r["scene"]), "robot": r["robot"], "scene": r["scene"],
                         "kind": r["kind"], "status": r["status"], "length_s": round((r["t1"] or 0) - (r["t0"] or 0), 1),
                         "verdict": r["verdict"], "outcome": r["outcome"], "events": r["events"], "started_at_ns": r["started_at_ns"],
                         "rejects": r["rejects"], "first_error": r["first_error"], "error": r["error"],

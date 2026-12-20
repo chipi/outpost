@@ -420,6 +420,10 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .scenespage td { padding: var(--sp-2) var(--sp-4) var(--sp-2) 0; border-bottom: 1px solid var(--hairline-1); font-variant-numeric: tabular-nums; }
 .scenespage tbody tr { cursor: pointer; }
 .scenespage tbody tr:hover { background: var(--surface-hover); }
+.scenespage .runfilter { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-5); }
+.scenespage .runfilter label { font-weight: 600; }
+.scenespage .runfilter select { min-height: 30px; }
+.scenespage td.rtitle { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 1099px) {
   /* one column: the viewport first, the timeline right under it, then the panels */
