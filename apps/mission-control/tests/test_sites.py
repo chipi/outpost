@@ -241,6 +241,12 @@ clash = sites.import_site("copy", {**bundle, "objects": [{"kind": "desk", "x": 5
 check("a label another object here already has is skipped and reported, not taken", clash["objects"]["skipped"][0]["label"] == "my sofa"
       and clash["objects"]["created"] == [] and sites.object("copy", "obj-1")["label"] == "My sofa", clash)
 
+# the old matching rule stands: a label an object of the same kind already has, with the file's object far from it, is skipped and reported, not taken for that object
+far = sites.import_site("copy", {**bundle, "objects": [{"kind": "sofa", "x": 40.0, "y": 40.0, "label": "My sofa"}]})
+check("a label held by an object of the same kind that is not the nearest within the gate is skipped and reported (the old rule), not taken for it",
+      far["objects"]["skipped"] and far["objects"]["skipped"][0]["label"] == "My sofa" and far["objects"]["created"] == []
+      and far["objects"]["labelled"] == [] and len(sites.objects("copy")) == 2, far)
+
 def bad(b):
     before = (len(sites.areas("copy")), len(sites.objects("copy")))
     e = refusal(sites.import_site, "copy", b)

@@ -394,7 +394,7 @@ when it does. **Only the operator's calls create, change or delete an area;** a 
 | `POST /sites/{s}/objects/{id}/label` | `{label}` (null clears); unique in the site, case-insensitively |
 | `GET /sites/{s}/inventory` | the confirmed objects by area, and `none_defined` |
 | `POST /sites/{s}/export` | the site, the operator's areas, its labelled objects and its guardrails as one JSON document: `{bundle}` with `format: "mission-control-site"`, `version: 1`, `site`, `areas`, `objects`, `guardrails` (no-go areas by name), and `maps` (additive: `[{name, sha256, source}]` of the site's maps, a list only: no file is in it, the pair downloads from `.../files`; an import ignores it). Objects nobody named are not in it |
-| `POST /sites/{s}/import` | `{bundle}` (or the bundle as the body), merged into this site, all or nothing. An area of the same name has its type and outline replaced; a name an object of the same kind here already has is that object; a labelled object joins an unnamed object of its kind within the association gate of the robots that saw it and names it (one that no robot with an `error_budget` saw is skipped and reported), else becomes a new confirmed object; a label another kind's object here has is skipped and reported; the guardrails are added. Returns `{imported: {areas: {created, updated}, objects: {created, labelled, skipped}, guardrails}}`; a file that is not a site file is `422 bad_bundle` |
+| `POST /sites/{s}/import` | `{bundle}` (or the bundle as the body), merged into this site, all or nothing. An area of the same name has its type and outline replaced; a labelled object joins an unnamed object of its kind within the association gate (the widest `error_budget` among the robots that saw that object; none that has one: the file's object is skipped and reported) and names it, else becomes a new confirmed object; a label another object here has is skipped and reported; the guardrails are added. Returns `{imported: {areas: {created, updated}, objects: {created, labelled, skipped}, guardrails}}`; a file that is not a site file is `422 bad_bundle` |
 | `GET`, `PUT /sites/{s}/guardrails` | `{guardrails: [...]}`, including `no_go_area`; an area that a guardrail names is not deleted, merged away or split |
 
 An **outline** is a list of at least three `[x, y]` in the site frame, simple (no crossing), with an
@@ -409,9 +409,7 @@ the same kind within the reporting robot's `error_budget.assoc_m` (its `unique_m
 the navigator calls unique; the duck's are 0.5 m and 1.5 m) is the same object, and a
 label is never touched by a merge. A robot with no `error_budget` (its profile's, or its robot
 file's own when the file holds the robot, as the fake's) cannot report objects to a site: they
-are not merged, and the run's decisions say why once (`no_error_budget`). An import of a
-labelled object joins an unnamed one by the widest gate among the robots that saw it; a name
-already on an object of the same kind is that object.
+are not merged, and the run's decisions say why once (`no_error_budget`).
 
 ### A site's maps
 

@@ -729,12 +729,12 @@ class Sites:
 
     def import_site(self, sid: str, bundle) -> dict:
         """Merge an export into this site, all or nothing. An area of the same name has its type and outline
-        replaced, a new name is created. A name is an object's identity: one a site's object of the same kind
-        already has is that object (a second import finds its own), and one another kind has is skipped and
-        reported. Else the object joins the unnamed one of its kind within the association gate of the robots
-        that saw it (the widest of their error_budget.assoc_m, `budget_of`) and takes the name, or becomes a
-        new, confirmed object; an unnamed one that no robot with an error_budget saw is no candidate, so the
-        object is skipped and reported, not made a duplicate.
+        replaced, a new name is created. A labelled object joins the object of its kind within the
+        association gate when there is one that has no label (it takes the name), else becomes a new,
+        confirmed object; a label that another object here already has is skipped and reported. The gate
+        is the widest error_budget.assoc_m (unique_m for a kind the site has one of) among the robots that
+        saw that object (`budget_of`); an unnamed object that no robot with an error_budget saw has none,
+        so the file's object is skipped and reported, not made a duplicate.
         The file's guardrails are added to the site's. The file's site name, kind and dock are not
         applied: the site is the one imported into."""
         self._row(sid)
@@ -767,18 +767,15 @@ class Sites:
                     raise invalid("an object needs kind, x, y and a label", "bad_bundle")
                 label = o["label"].strip()
                 taken = next((x for x in self.objects(sid) if (x["label"] or "").lower() == label.lower()), None)
-                if taken:                   # a name is the object's identity here, so a second import of the file finds its own again, wherever it stands
-                    if taken["kind"] == o["kind"]:
-                        report["objects"]["labelled"].append(taken["id"])
-                    else:
-                        report["objects"]["skipped"].append({"label": label, "why": f"{taken['id']} is already called {taken['label']!r}"})
+                near, blind = self._nearest_for_import(sid, o)
+                if taken and not (near and near["id"] == taken["id"]):
+                    report["objects"]["skipped"].append({"label": label, "why": f"{taken['id']} is already called {taken['label']!r}"})
                     continue
-                near, blind = self._nearest_unnamed(sid, o)
                 if near is None and blind:      # an unnamed object of this kind that no robot with an error_budget saw: no width says whether it is this one
                     report["objects"]["skipped"].append({"label": label, "why": f"{blind[0]['id']} was seen by {', '.join(loads(blind[0]['seen_by']))}, "
                                                          "none with an error_budget here: name it or delete it, then import again"})
                     continue
-                if near:
+                if near and (near["label"] is None or near["label"].lower() == label.lower()):
                     self.store.execute("UPDATE objects SET label = ? WHERE site_id = ? AND id = ?", (label, sid, near["id"]))
                     report["objects"]["labelled"].append(near["id"])
                     continue
@@ -858,21 +855,25 @@ class Sites:
                 changes.append(("confirmed" if confirmed and not was_confirmed else "updated", row["id"]))
         return changes
 
-    def _nearest_unnamed(self, sid: str, o: dict):
-        """(the unnamed object of o's kind o is, the unnamed ones of that kind that have no gate): each one's gate is the widest assoc_m (unique_m for
-        a kind the site has one of) among the robots that saw it, since the belief is as far off as its least exact observer."""
+    def _nearest_for_import(self, sid: str, o: dict):
+        """(the object of o's kind nearest within its gate, the unnamed ones of that kind that have no gate). A row's gate is the widest assoc_m (unique_m
+        for a kind the site has one of) among the robots that saw it, since the belief is as far off as its least exact observer. A named row no robot
+        with an error_budget saw (one an earlier import made) has no drift to allow for: only the same spot is it."""
         best, blind = None, []
-        for row in self.store.all("SELECT * FROM objects WHERE site_id = ? AND kind = ? AND label IS NULL", (sid, o["kind"])):
+        for row in self.store.all("SELECT * FROM objects WHERE site_id = ? AND kind = ?", (sid, o["kind"])):
             budgets = []
             for robot in loads(row["seen_by"]):
                 try:
                     budgets.append(match_limits(self._budget_of(robot), robot))
                 except ApiError:
                     pass
-            if not budgets:
+            if budgets:
+                gate = max(b[1] for b in budgets) if (o.get("unique") or row["unique_kind"]) else max(b[0] for b in budgets)
+            elif row["label"] is not None:
+                gate = 0.0
+            else:
                 blind.append(row)
                 continue
-            gate = max(b[1] for b in budgets) if (o.get("unique") or row["unique_kind"]) else max(b[0] for b in budgets)
             d = math.hypot(row["x"] - o["x"], row["y"] - o["y"])
             if d <= gate and (best is None or d < best[0]):
                 best = (d, row)
