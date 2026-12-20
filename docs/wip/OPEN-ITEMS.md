@@ -107,6 +107,10 @@ operator's file, all six failed "which robot?".
   does not run on the Mac mini (the operator); over ssh, read-only, no outpost installation, store
   or checkout was found there. Nothing to convert; `scripts/convert_profiles_v4.py` stays for a
   store that is at version 3. This machine's store was empty.
+- Read again 2026-12-20 with the lag guard and no load limit (main `43e90eb7`, evaluation
+  `20261220-165038-lag-guard-reread`, load peak 6.2): `duck-ch1` 10 of 10, `duck-ch5` 9 of 10 (seed
+  10 refused, no room to turn, as in reference 2; seed 7 passed where reference 2 failed), both
+  within band; the largest state age 0.062 s, so no run came near the lag limit.
 - Open (the guard decides, the cause is not found): the simulated duck fails under the machine's
   load while the simulator keeps real time (2026-12-19, RFC-0044-PLAN step 5's as-built note): on
   main's own code, `duck-ch1` passed 4 of 10 at a load peak of 15.1 against 10 of 10 at 3.9, each

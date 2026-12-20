@@ -65,7 +65,7 @@ step 7): RFC-0044 closes "when no entry is `tracked`". Phase F has no gate ("uns
 **Proposed for F:** each consolidation passes `outpost-runner evaluation compare` before and after,
 and the file-location question is decided.
 
-**Built (10).**
+**Built (11).**
 
 | Phase | State | Evidence |
 | --- | --- | --- |
@@ -79,8 +79,9 @@ and the file-location question is decided.
 | E step 7 | the guard in `make lint`; `tracked_max` 19, 19 entries counted | `412768fc` |
 | Viewer steps 1 to 4, 5a, 6 | step 3 temporary; step 4's duck before and after pending | `a2ef9ee0`; plan notes |
 | CAT-5 | NXT, EV3 base (mujoco) and duck (pollen) verified | `941ef5da`, `a3847b01` |
+| `duck-ch1`, `ch5` read again with the lag guard (2026-12-20, main `43e90eb7`, load peak 6.2) | ch1 10 of 10, ch5 9 of 10, both within band of reference 2; no run past the lag limit (largest state age 0.062 s) | evaluation `20261220-165038-lag-guard-reread` |
 
-**Left (15 rows; blocked 10).** The first five rows are the 19 `tracked` entries of
+**Left (14 rows; blocked 9).** The first five rows are the 19 `tracked` entries of
 `scripts/profile_sources.allow.json`.
 
 | Item | Needs | Size | Blockers |
@@ -90,7 +91,6 @@ and the file-location question is decided.
 | P10: `ASSOC_M`, `UNIQUE_M`, `VALID_STATUS`, `TOF_RANGE_M` | operator: which robot's profile each reads | S | decision |
 | `STATE_STALE_S` 2.0 against `anomalies.state_stale_s` 3.0 (two checks) | operator | S | decision |
 | `DEFAULT_DEADMAN_S`, `DEFAULT_LEASE_S`: the format's defaults | operator: format question, no step | S | decision |
-| `duck-ch1`, `ch5` read again under load 8 with step 6's evaluation | a run, quiet machine | M | the duck fails under load (OPEN-ITEMS) |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
 | D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
 | Viewer: step 4's duck before and after; 5b's rest; step 7's rows | a run; code | M | the operator's duck simulator down for an hour |
