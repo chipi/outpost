@@ -6,7 +6,7 @@
 is built, the stores' conversion waiting for the operator (below, "Step 2: as built"); step 6a is
 built (below, "Step 6a: as built"); 6b is split: its additive half (`--profile-version` and
 `profile candidate`) is built (below, "Step 6b, additive half: as built"), and the flags' removal
-is built on branch `rfc0044-6b-flags` (below, "Step 6b: as built", 2026-12-20, `tracked_max` 0);
+is built (below, "Step 6b: as built", 2026-12-20, `tracked_max` 0);
 step 7 is built (below, "Step 7: as built").
 **As of 2026-12-20 all of steps 1 to 5, 6a and 7 are on main (`94c5af55`), and the allow-list
 has 10 `tracked` entries** (phase E's decisions of 2026-12-19 closed 9 of the 19), all step 6b's.
@@ -704,7 +704,7 @@ entry of the allow-list is `tracked`, not when step 7 lands (amended 2026-12-19 
 
 ### Step 6b: as built (2026-12-20)
 
-Branch `rfc0044-6b-flags`, from `a57a26ef`.
+Built on main from `a57a26ef` (branch `rfc0044-6b-flags`).
 
 - **The flags.** `--local-controller`, `--model`, `--model-rate`, `--lateral`, `--floor` and
   `--pivot` are gone from the duck's navigator server and payload (`controller_args.py` keeps only
@@ -738,9 +738,21 @@ Branch `rfc0044-6b-flags`, from `a57a26ef`.
   from the flags (`--model-rate 50`) and this branch's built from a record and a profile naming it:
   the 1500 lines (command and decision per tick) are byte-identical (`cmp`). The ticks' decisions:
   model 685, pivot 420, idle 395; no brake tick.
-- **Not done:** the duck's before-and-after pass of its items on the unchanged profile (rules@1);
-  a learned challenge batch through `--profile-version` (no model is imported in the operator's
-  installation, and the store is the operator's); the Mac mini.
+- **The comparison (the duck's items, rules@1).** `evaluation run profile-check --only
+  duck-ch1,...,duck-ch5`, 10 seeds each, the base worktree (`a57a26ef`, evaluation
+  `20261220-201602-rfc0044-6b-base`) and the branch (`32ac1fa0`, `20261220-205954-rfc0044-6b-6b-flags`),
+  the operator's duck down and up between (20:16 to 21:46). Base 50 of 50 passed; branch 47
+  passed, 2 failed, 1 no verdict; `evaluation compare`: "BAND CHECK: every item within its band"
+  (band 2). The three: ch1 seed 2 no verdict (the state 3.12 s old, load peak 10.7); ch3 seed 3
+  stalled, "walking without moving" (load peak 14.8); ch5 seed 2 refused, "no room to turn (0.16 m
+  to an obstacle)" (load peak 3.4). Each kind is in earlier evaluations of the unchanged rules@1
+  code (ch5's refusal at 0.15 to 0.17 m five times, last in `20261220-165038-lag-guard-reread`
+  seed 10; the stall in `20261219-111921` ch1 seed 9), and the branch changes nothing on the
+  rules@1 path. Each arm's runs read its own checkout's profile (`evaluator_profile.path`, the same
+  checksum); the build's `brain` is the evaluator's checkout (`133828051aaf`) in both, by RFC-0045
+  Amendment 1, so it does not tell the arms apart.
+- **Not done:** a learned challenge batch through `--profile-version` (no model is imported in the
+  operator's installation, and the store is the operator's); the Mac mini.
 
 ### Step 7: as built (2026-12-19)
 

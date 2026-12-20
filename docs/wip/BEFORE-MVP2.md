@@ -88,7 +88,7 @@ and the file-location question is decided.
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
-| Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | built on branch `rfc0044-6b-flags` (2026-12-20): flags removed, the impairment a per-run seed (the operator's decision), `tracked_max` 0; the duck's before-and-after pass not yet run | L | the pass takes the duck's simulator about an hour |
+| Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | built (2026-12-20): flags removed, the impairment a per-run seed (the operator's decision), `tracked_max` 0; the duck's before-and-after pass within band (RFC-0044-PLAN, 6b as built) | L | done |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
 | D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
 | Viewer: 5b's rest; step 7's rows | code | M | none |

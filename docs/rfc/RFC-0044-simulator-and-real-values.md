@@ -3,11 +3,11 @@
 **Status:** Accepted, 2026-12-18, by the operator, with the eight decisions of section 11 as
 recommended. Drafted 2026-12-11; the advisor's review is applied (section 10). Step 0 (the
 reference passes) is built, see its section at the end of section 9. **As of 2026-12-20 (checked
-on main `94c5af55`):** steps 1 to 5, 6a and 7 are built on main. **Step 6b is built on branch
-`rfc0044-6b-flags` (2026-12-20)**: the six learned-controller flags are gone and the guard's
+on main `94c5af55`):** steps 1 to 5, 6a and 7 are built on main. **Step 6b is built too
+(2026-12-20)**: the six learned-controller flags are gone and the guard's
 allow-list has 0 `tracked` entries ([the plan](../wip/RFC-0044-PLAN.md), "Step 6b: as built"); its
-before-and-after pass on the duck is not yet run, and decision 16 is amended (section 11,
-"Amendment, 2026-12-20"). Section 9 is the build
+before-and-after pass on the duck's five items is within band, and decision 16 is amended
+(section 11, "Amendment, 2026-12-20"). Section 9 is the build
 plan; it changes no number a run uses (section 8).
 **Date:** 2026-12-11, revised 2026-12-18
 **Builds on:** [RFC-0020](RFC-0020-robot-profiles-and-plugins.md) (profiles and `variants`),
