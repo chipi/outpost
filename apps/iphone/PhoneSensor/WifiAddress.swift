@@ -17,7 +17,7 @@ enum WifiAddress {
                   String(cString: entry.pointee.ifa_name) == "en0" else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let rc = getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
-            if rc == 0 { return String(cString: host) }
+            if rc == 0 { return String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) }
         }
         return nil
     }

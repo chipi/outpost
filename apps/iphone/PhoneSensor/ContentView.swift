@@ -4,10 +4,12 @@ import UIKit
 /// The one screen. Read-only: the reader alone starts and stops streams (PRD-008, decision 1).
 struct ContentView: View {
     let addresses: AddressModel
+    let server: ServerModel
     @State private var copied = false
 
     private var endpoint: String? {
-        addresses.address.map { "\($0):\(AppIdentity.preferredPort)" }
+        guard let address = addresses.address, let port = server.port else { return nil }
+        return "\(address):\(port)"
     }
 
     var body: some View {
@@ -16,12 +18,13 @@ struct ContentView: View {
                 addressCard
             }
             Section("Reader") {
-                placeholder("Connection", "Not built yet (step P-3)")
+                placeholder("Connection", server.snapshot.readerConnected ? "Reader connected" : "Waiting for a reader")
             }
             Section("Streams") {
-                ForEach(["Colour", "Depth and confidence", "IMU", "Pose"], id: \.self) { name in
-                    placeholder(name, "Off")
-                }
+                streamRow("Colour", .color)
+                streamRow("Depth and confidence", .depth)
+                streamRow("IMU", .imu)
+                streamRow("Pose", .pose)
                 placeholder("Pose tracking", "Not built yet (step P-5)")
             }
             Section("This phone") {
@@ -38,16 +41,24 @@ struct ContentView: View {
 
     private var addressCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let endpoint {
+            if case .failed(let why) = server.snapshot.listening {
+                Label("The server is not running", systemImage: "exclamationmark.triangle")
+                    .font(.title2.bold())
+                Text(why)
+                    .foregroundStyle(.secondary)
+            } else if let endpoint, let port = server.port {
                 Text(addresses.address ?? "")
                     .font(.system(.largeTitle, design: .monospaced, weight: .bold))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .textSelection(.enabled)
                     .accessibilityLabel("Address \(addresses.address ?? "")")
-                Text("Port \(String(AppIdentity.preferredPort))")
+                Text("Port \(String(port))")
                     .font(.system(.title, design: .monospaced))
-                    .accessibilityLabel("Port \(String(AppIdentity.preferredPort))")
+                    .accessibilityLabel("Port \(String(port))")
+                if let note = server.snapshot.portNote {
+                    Text(note).foregroundStyle(.secondary)
+                }
                 Button {
                     UIPasteboard.general.string = endpoint
                     copied = true
@@ -58,6 +69,8 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .accessibilityLabel("Copy address and port")
+            } else if addresses.address != nil {
+                ProgressView("Starting the server")
             } else {
                 Label("No Wi-Fi address", systemImage: "wifi.slash")
                     .font(.title2.bold())
@@ -66,6 +79,12 @@ struct ContentView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private func streamRow(_ title: String, _ type: WireType) -> some View {
+        let stats = server.snapshot.streams[type]
+        let value = stats.map { "Live, \(String(format: "%.1f", $0.rateHz)) Hz, \($0.drops) dropped" } ?? "Off"
+        return placeholder(title, value)
     }
 
     private func placeholder(_ title: String, _ value: String) -> some View {
