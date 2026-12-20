@@ -199,16 +199,19 @@ Order, cheapest first.
    (CL `web/learning-player/docs/capacitor-build-runbook.md` section 5). Whether our ARKit target
    compiles for the simulator SDK is **not tried**.
 3. **The device, the wire.** With the app running in the foreground on the phone, from this
-   repository, once IP-2 exists:
+   repository:
 
    ```bash
    outpost-sensor check --device iphone --serial <PHONE_IP>:<PORT>
    ```
 
-   Not runnable today: the `iphone` driver is IP-2, and `--device iphone` does not exist. The app
-   shows its address and port on screen (a design requirement of ours, since there is no
-   discovery). Compare against the wire by hand until then with any WebSocket client and the
-   codec in `libs/sensor/src/outpost_sensor/phonewire.py`.
+   The `iphone` driver is built (IP-2a) and passes this against the simulator; it has not met a
+   phone. The app shows its address and port on screen (a design requirement of ours, since there is
+   no discovery). Add `--report FILE` to keep the check for Promote.
+   The same reader, `outpost-sensor serve --device iphone --serial <PHONE_IP>:<PORT>`, named in
+   the Workshop's installation file, is how the Workshop sees the phone (Discover, the unit page,
+   Promote of `sensors/iphone15pro`; `apps/workshop/CONTRACT.md`, "The iPhone at the desk"); the
+   Workshop's page test runs it against the simulator, not a phone.
 4. **The device, the units and frames.** WIRE.md says the iOS frames are **not verified on a
    device**. The first run checks: the depth's size and units (RFC-0046 gives 256 x 192 by a
    third-party document; Apple's pages read give none), the confidence values (0 to 2), the pose's

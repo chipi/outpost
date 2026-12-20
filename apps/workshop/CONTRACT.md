@@ -450,6 +450,47 @@ behind a real `outpost-sensor serve --device rplidar` and a Workshop, and drives
 page (the scan panel, the no-settings message, recording and a snapshot, the stale check and
 Re-record) and Promote in a temporary catalog.
 
+## The iPhone at the desk (built 2026-12-20, not run on a phone)
+
+The iPhone 15 Pro (`sensors/iphone15pro`, the `iphone` driver, five streams over the phone wire)
+is offered, accepted, drawn, recorded and promoted at the level of the depth cameras and the C1, by
+the same code: nothing in the pages or the API names it. A phone has no USB to look at, so the one
+real difference is how the Workshop learns it exists. What differs from a depth camera and why:
+
+| What the Workshop does | A depth camera | The iPhone |
+| --- | --- | --- |
+| How the Workshop learns the device | a reader started by the operator over the plugged-in device; Discover asks each reader (`devices.list`) | the same: a reader started by the operator with `outpost-sensor serve --device iphone --serial HOST:PORT` and named in the installation file's `readers`, as every reader is. **No form and no network scan**: the address is the operator's word, given once on the reader's command line; the driver has no discovery (RFC-0046's amendment leaves it out; it would need a dependency). The offer says so (`found_by`: "named by the address it was started with ...") |
+| Discover offers a new unit | by the page's `match` | the same; the page's `match` is `iPhone16,1*` (the iPhone 15 Pro's model identifier, with the simulator's " (sim)" suffix let through; the app, not built, sends what it sends: a model the pattern misses is a "model the catalog lacks") |
+| The unit's serial | the camera's serial | **the phone's address `HOST:PORT`** (the app has no serial, WIRE.md): a phone whose address changes (DHCP) is a new device to the Workshop, offered as a new unit and not matched to the old record; the operator edits the unit's serial or gives the phone a fixed address (current choice) |
+| Firmware, calibration | the camera's firmware and its factory calibration (a hash and a file) | the firmware is the **OS version** (`18.2`); the app and wire version are in the draft's notes (`ios app NAME, phone wire 1`), not compared; **no calibration is recorded** (the driver's calibration is empty since 2026-12-20: the lens is each image message's own intrinsics), so the stale check says `none` as the C1's does |
+| The unit page's live viewer | depth and colour panels | colour, depth, **IMU** and **pose** panels (`libs/web/viewer`); the **depth confidence** has no panel and the viewer lists it under "Channels not drawn" (IP-2b not built) |
+| The pose's rule | n.a. | visible in the pose panel from the channel's own metadata: "tracking states: normal, limited, not_available; only normal poses are published, a pose in any other state is counted and withheld"; a phone whose tracking is never normal draws no pose and the panel says "no pose: tracking not normal or no data". The pose's four conditions (RFC-0046 I3: recorded with its tracking state, never the truth a run is scored against, simulated not passed through in MuJoCo, out of the navigator's decisions until measured) are not the Workshop's to enforce and it takes no part in them: it draws and records the channel |
+| Controls: streams, settings generated from the device | switches, a mode select, a control for each setting | five switches (one per stream; the phone offers one mode each); **the settings say there are none** (the driver declares none) |
+| Presets | saved from the settings in force | **hidden, and refused by the API** (`422 invalid_preset`), the page says the device has no presets: the C1's rule |
+| Learning the camera (Hold, the numbers, a region) | the reader's numbers beside a held depth frame | **applies**: the phone has a depth stream, so Hold, the numbers table and a region are the cameras' own, over the phone's 16-bit millimetre depth |
+| Record, Snapshot, Recordings, Replay | the reader's own | the same: a recording holds the colour, depth, depth confidence, IMU and pose channels (`foxglove.CompressedImage`, `foxglove.RawImage` twice, `outpost.Imu`, `foxglove.PoseInFrame`) beside the calibration and stats |
+| The maker's dump | the OAK's pipeline, the D435's advanced-mode JSON | none: the page says so |
+| The sensor page and Promote | `outpost-sensor check --report` then Compare and Promote | the same: `check --device iphone --serial HOST:PORT --report FILE` against the phone or the simulator; **no fact of the page has a `term`**, so Compare gives every fact `not_checkable` and Promote records only that the check passed (below) |
+| The kinds table | `live` true | `imu` and `odometry` are live (the viewer's panels); `depth_confidence` is not (no panel) |
+
+**Current choices** (the documents do not make them): the `match` pattern above; the address as the
+phone's serial; no form to add a phone (the reader and the installation file are the way, as for
+every reader); no `term` on any fact of `sensors/iphone15pro`: the page's facts are Apple's
+product-page claims (`lidar_scanner`, `main_camera_mp`, `ultra_wide_fov_deg`, `video_4k_fps`,
+`gyro`, `accelerometer`, `barometer`, `usb_gbps`) and the vocabulary has no term that names one
+clearly (`imu.axes` is a list of the sensors a chip has, `depth.confidence` says the device gives a
+confidence and the page has no fact of that), so none was added and Promote's verdict for the phone
+is "the check passed, nothing compared"; the app and wire version recorded in the notes and not in the
+stale check; the empty calibration, changed in the driver for this; the limited-tracking phone
+is shown by a second reader in the page test, not by a control on the page.
+
+The page test (`test_workshop_pages.py`, `iphone_checks`) runs the phone simulator
+(`libs/sensor/tests/serve_phone_sim.py`) behind a real `outpost-sensor serve --device iphone` and a
+Workshop, and drives Discover (the offer, how it was found, accepting, the known unit), the unit page
+(five switches, no settings, no presets, Hold, the four panels with the pose's rule and the depth
+confidence under "not drawn"), a recording read with the `mcap` package (the five channels), the stale
+check and Re-record, Promote in a temporary catalog, and a second phone whose tracking is `limited`.
+
 ## Not covered
 
 The Detection section on a real camera: the oak driver's model, its pin and its pipeline have not
@@ -490,3 +531,13 @@ string and serial are the fake's made-up data; a scan's own statistics under Lea
 scan and a scan in Replay beside the live one are not built or not driven (the replay is the
 viewer's, and the page test records and lists a scan but does not replay it); Promote has not been
 run against a real C1's report.
+
+The iPhone at the desk: no phone and no app exist (IP-3 is not built), so everything is the phone
+simulator's synthetic data, at 64 x 48 colour and 32 x 24 depth; a real phone's sizes, rates and
+frames are not seen. A phone whose address changed (a new unit is offered; the old record is not
+updated), and two phones at once (one reader each; the page test runs one), are not driven. Promote
+compares nothing for the phone (no `term` on its facts) and has not been run against a real phone's
+report. A depth confidence panel is not built. The `match` pattern `iPhone16,1*` has not met what the
+app sends (the app is not built); the model identifier of the 15 Pro is not in a document of this
+repository (only the wire's examples and the simulator use it). The pose's four conditions are not
+the Workshop's and are not checked here.

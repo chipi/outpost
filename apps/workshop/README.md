@@ -121,7 +121,8 @@ integration they move there and the kind table (`kinds.json`, a copy of `libs/se
 - `make test-workshop-pages`: the pages in headless Chromium, both themes and 390 px, against a
   reader over the fake device (the Observatory's Playwright; in `ci`, run by the CI pages job,
   and not in `ci-fast`), including a recording of 3 s, its listing, its replay and the files read
-  with the `mcap` package, and the RPLIDAR C1 (below) behind a real reader over the fake C1.
+  with the `mcap` package, the RPLIDAR C1 (below) behind a real reader over the fake C1, and the
+  iPhone (below) behind a real reader over the phone simulator.
 
 ## The RPLIDAR C1
 
@@ -133,5 +134,19 @@ page is compared and promoted from `outpost-sensor check --device rplidar --seri
 FILE`. What differs from a camera and why is the table in
 [`CONTRACT.md`](CONTRACT.md) ("The RPLIDAR C1 at the desk"). Built against the fake C1; the first
 real run, on the Mac and then the X3, is the operator's.
+
+## The iPhone
+
+The iPhone 15 Pro is at the same level, by the same code. A phone has no USB to look at, so the
+Workshop learns it from a reader the operator starts at its address, `outpost-sensor serve
+--device iphone --serial HOST:PORT`, named in the installation file like any reader; Discover
+offers it and says the address was named, not found. Its unit page draws colour, depth, the IMU
+and the pose (the pose panel states that only `normal` tracking is published), says it declares
+no settings (so no preset), keeps Hold and the numbers (it has a depth stream), records the five
+channels, and keeps the stale check to the OS version (the phone has no calibration); its sensor
+page is compared and promoted from `outpost-sensor check --device iphone --serial HOST:PORT
+--report FILE`, with no fact naming a term, so nothing is compared. The table is in
+[`CONTRACT.md`](CONTRACT.md) ("The iPhone at the desk"). Built against the phone simulator; no
+app and no phone exist yet.
 
 Not run or covered: a real camera, the Mac, a reader on another machine.
