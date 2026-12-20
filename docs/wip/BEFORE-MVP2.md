@@ -81,22 +81,20 @@ and the file-location question is decided.
 | CAT-5 | NXT, EV3 base (mujoco) and duck (pollen) verified | `941ef5da`, `a3847b01` |
 | `duck-ch1`, `ch5` read again with the lag guard (2026-12-20, main `43e90eb7`, load peak 6.2) | ch1 10 of 10, ch5 9 of 10, both within band of reference 2; no run past the lag limit (largest state age 0.062 s) | evaluation `20261220-165038-lag-guard-reread` |
 
-**Left (14 rows; blocked 9).** The first five rows are the 19 `tracked` entries of
-`scripts/profile_sources.allow.json`.
+**Left (10 rows; blocked 5).** The first row is the 10 `tracked` entries left in
+`scripts/profile_sources.allow.json` (the other nine were decided 2026-12-19 and closed by
+`5085b562`: the fake a test double, P10's four read from the reporting robot's profile,
+`STATE_STALE_S` renamed `GATE_STREAM_RECONNECT_S`, the format's two defaults removed).
 
 | Item | Needs | Size | Blockers |
 | --- | --- | --- | --- |
 | Step 6b: 10 entries (`--depth-impairment` x6, `--local-controller` x3, `--model-rate`) | code: `profile candidate` (its choices are open: RFC-0044-PLAN, 6b as built), flags removed; a pass (`--profile-version` is built) | L | repos: robotics-evals, microduck-nav must name stored versions |
-| The fake's two factsheet speeds (P1) | operator: a profile, or a declared double | S | decision |
-| P10: `ASSOC_M`, `UNIQUE_M`, `VALID_STATUS`, `TOF_RANGE_M` | operator: which robot's profile each reads | S | decision |
-| `STATE_STALE_S` 2.0 against `anomalies.state_stale_s` 3.0 (two checks) | operator | S | decision |
-| `DEFAULT_DEADMAN_S`, `DEFAULT_LEASE_S`: the format's defaults | operator: format question, no step | S | decision |
 | D: `evaluation mcp`, `--json`, the Observatory's tag filter | code | M | none |
 | D: `make test-evaluation` on the duck and EV3 (the NXT's run with `--profile-version` is in RFC-0044-PLAN, 6b as built; `--profile-version` is built through referee and course) | a run | M | none (feeds 6b) |
 | Viewer: step 4's duck before and after; 5b's rest; step 7's rows | a run; code | M | the operator's duck simulator down for an hour |
 | Gate C's goal per robot by hand | operator | S | skipped, "waiting for the viewer integration" |
 | F1, F2, F3: nxt-web's gate on `robotgate`; one scene model; one run writer | code, before and after | L each | after E |
-| F4: where the lab keeps its files (one `data`, `miniview` path, two state folders, `/work/...`) | code, then the operator's migration | M | decided 2026-12-19; steps 1 to 7 being built; the migration is the operator's |
+| F4: where the lab keeps its files: built, this machine migrated 2026-12-20; left: the nightly's units (the guide's step 10) and main deployed after the operator's checkout and host service run main | operator | S | a go |
 | The real duck on the core path: the host service's `real` driver takes the duck's gate (`robotd` is not in `GATE_PROGRAMS`; `connections` cannot name its Unix socket), and the referee drives a real robot with no simulator row | code | M | after F4 lands; before the duck arrives (DUCK-BRINGUP.md N1, N2) |
 | F5: sensor and real-robot calibration | operator's hardware | L | not before 2026-12-21; the real duck |
 | The duck's bring-up checklist; the learned controllers' safety review (ADR-0028 decision 6) | drafts on main (DUCK-BRINGUP.md, LEARNED-REAL-SAFETY-REVIEW.md); the operator's decisions D1 to D10 and L1 to L12 | M | the operator |
@@ -235,13 +233,13 @@ the Spike3r (parked), the NXT arm (deferred) and `overhead_clear_m` with challen
 
 | # | Decision | Section |
 | --- | --- | --- |
-| 1 | The fake robot: a profile, or a declared double (2 entries) | 2 |
-| 2 | P10: which robot's profile sites, the Observatory and the scene read (4 entries) | 2 |
-| 3 | Is `STATE_STALE_S` the profile's | 2 |
-| 4 | The format's two defaults when `control` is omitted | 2 |
-| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); being built. Open: the operator runs the migration on this machine (the lab does not run on the Mac mini (the operator, 2026-12-20)) | 2 |
+| 1 | The fake robot: a profile, or a declared double (2 entries). **Decided 2026-12-19:** a test double (`5085b562`) | 2 |
+| 2 | P10: which robot's profile sites, the Observatory and the scene read (4 entries). **Decided 2026-12-19:** the reporting or running robot's (`5085b562`) | 2 |
+| 3 | Is `STATE_STALE_S` the profile's. **Decided 2026-12-19:** no, a separate timer, renamed `GATE_STREAM_RECONNECT_S` (`5085b562`) | 2 |
+| 4 | The format's two defaults when `control` is omitted. **Decided 2026-12-19:** none; a profile names both (`5085b562`) | 2 |
+| 5 | F4: decided 2026-12-19 (the operator accepted the layout's eight recommendations); built; this machine migrated 2026-12-20 (the operator's ask). Open: the nightly's units; main deployed after the checkout and host service run main | 2 |
 | 6 | Release step 6b and the other repos' work | 2, 3 |
-| 7 | The duck simulator down for about an hour (viewer step 4's before and after) | 2 |
+| 7 | The duck simulator down for about an hour (viewer step 4's before and after). **Given 2026-12-20**, run that day | 2 |
 | 8 | Milestone A: review the targets, a sealed set, criterion 1's scenes; start the night A/B. **Decided 2026-12-19:** targets reviewed once from the night A/B's `off` side; the sealed set is challenges 29 to 31 at seeds 401 to 408; criterion 1 runs on the 17 v2 scenes above the floor (46 of 51); the A/B starts tonight | 3 |
 | 9 | Send the odometry patch upstream; the Pollen message. **Decided 2026-12-19:** wait, and send with the other Pollen items after the real duck has run | 3 |
 | 10 | The repo's and the site's name; the cut-over's engine and window. **Decided 2026-12-19:** rename the repo and the site to outpost; cut over to `staging` (the window is still the operator's) | 1 |

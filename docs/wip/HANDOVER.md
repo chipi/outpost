@@ -37,7 +37,7 @@ site `chipi.github.io/outpost`.
   `compare`, and two reference passes.
 - **The layout (ADR-0043).** Steps 1 to 7 are on main: `runfile.layout`, `scripts/folders.py`, the
   Makefile, the compose files, `deploy.py` and the nightly's units read their folders from the
-  installation. The migration is not done (below).
+  installation. The migration of this machine is done (2026-12-20); its units are not.
 - **The viewer and the Workshop.** Viewer steps 1 to 4, 5a and 6 (step 3 temporary), the sensor
   reader (`libs/sensor`), the Workshop app, RFC-0046 (accepted 2026-12-17).
 - **The learning arc.** The night A/B ran (288 runs, 2026-12-20 00:15 to 05:59): `--nav-fix
@@ -108,7 +108,7 @@ of different sections, and step 6b with a retrained model.
 
 | Item | What | Where it is written |
 | --- | --- | --- |
-| The layout migration | Run [the guide](../guides/migrate-the-layout.md) on this machine (the lab does not run on the Mac mini (the operator, 2026-12-20)). Until then this machine's `data/index` does not exist and a command that needs a folder names it | ADR-0043 steps 8 and 9 |
+| The layout migration | Done on this machine 2026-12-20 (the guide's steps 1 to 9); left: the nightly's units (step 10, a separate go), and main deployed once the operator's checkout and host service run main (OPEN-ITEMS) | ADR-0043 step 8 |
 | The rename's later steps | The free names, then the gate's name in two releases (Mission Control takes both names first), the telemetry names and dashboard (how the history reads is the operator's choice), the compose project at the cut-over, the machines' folders, then the lock file | RENAME-OUTPOST steps 3 to 6 |
 | The cut-over to the `staging` engine | The X3's maintenance window, then the runbook | STAGING-CUTOVER |
 | Measurements at the robots, from 2026-12-21 | The NXT's D1 (the five `hw_*` scripts, K15, K16, sprocket and track width, the 15 cm stop), D9, D10; the LEGO robots' calibration; the Track3r's speed; the colour part, ultrasonic range and IR range; the brick's deadman and the EV3 gyro sign. Real profile variants and `verified` are the operator's to write | BEFORE-MVP2 sections 1, 4; LEGO-V1 |

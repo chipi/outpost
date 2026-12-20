@@ -6,7 +6,9 @@ state, Mission Control's state, the deploy folder and the nightly's output under
 repository runs it. Each step has a check before and after; stop at the first check that does not
 print what is said.
 
-This machine only: the lab does not run on the Mac mini (the operator, 2026-12-20).
+This machine only: the lab does not run on the Mac mini (the operator, 2026-12-20). **Done on this
+machine 2026-12-20** (steps 1 to 9; step 10 not done). What that run found is in the notes under
+each step.
 
 ## This machine
 
@@ -40,7 +42,8 @@ INST=~/.config/outpost/installation.json
    ```
 
    Keep both outputs; the second is compared in step 9. (`--context` is the one `deploy.py` uses on
-   this machine; `docker context ls` names it.)
+   this machine; `docker context ls` names it. On 2026-12-20 this machine had no `staging` context:
+   the stack ran on `default`, so every `--context staging` below was `--context default`.)
 
 3. **Stop every writer of the index and of Mission Control's store:** the deployed stack, and a
    render service or a command that has the index open.
@@ -105,7 +108,13 @@ INST=~/.config/outpost/installation.json
    make check-boundaries
    ```
 
-8. **Deploy main again** (the recorded trees moved, so the deploy exports the tree under the new
+8. **Deploy again.** Before deploying main, `/work/robotics-lab/main` and the host service must
+   run main: Mission Control reads each robot's registration from the checkout the installation
+   names. On 2026-12-20 main's code (07e19616) read the checkout's older registrations (4ec97207,
+   no `status`) as unreadable robots; `deploy.py rollback` to the commit of step 2 (45230892)
+   restored them on the new folders. Until then deploy the commit of step 2 with `up --commit`.
+
+   **Deploy main again** (the recorded trees moved, so the deploy exports the tree under the new
    folder; a rollback before it re-exports the previous commit from git). The deploy's own copy of
    the state and its smoke are the check:
 
@@ -119,7 +128,7 @@ INST=~/.config/outpost/installation.json
 9. **After:**
 
    ```sh
-   curl -s http://127.0.0.1:8070/api/v1/health; curl -s http://127.0.0.1:8060/health
+   curl -s http://127.0.0.1:8070/api/v1/health; curl -s http://127.0.0.1:8060/api/v1/health
    python3 -c "import sqlite3; print(sqlite3.connect('$DATA/index/index.sqlite').execute('select count(*) from runs').fetchone())"
    ```
 

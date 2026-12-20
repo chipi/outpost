@@ -103,6 +103,12 @@ operator's file, all six failed "which robot?".
 
 **This machine and production:**
 
+- Open (the operator's go): main is not deployed on this machine. The layout migration (2026-12-20)
+  deployed main (07e19616) and Mission Control listed the duck, the NXT and the EV3 base as
+  unreadable: it reads their registrations from `/work/robotics-lab/main`, which is at 4ec97207,
+  older than CAT-5's `status` field. `deploy.py rollback` put 45230892 back on the new folders
+  (`ROLLBACK PASS`, all four robots online, 2380 runs). Deploying main needs that checkout pulled and
+  the host service (which runs from it) restarted first: both the operator's.
 - ~~Open: the Mac mini's profile store is still at profile_version 3.~~ Closed 2026-12-20: the lab
   does not run on the Mac mini (the operator); over ssh, read-only, no outpost installation, store
   or checkout was found there. Nothing to convert; `scripts/convert_profiles_v4.py` stays for a

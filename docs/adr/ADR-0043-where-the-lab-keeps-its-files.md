@@ -5,9 +5,9 @@ Amends the folder defaults of [ADR-0009](ADR-0009-index-and-lifecycle.md) and
 [ADR-0012](ADR-0012-docker-read-only-data.md) (the index and the state folder), and
 [RFC-0044](../rfc/RFC-0044-simulator-and-real-values.md) section 4.3 (the models folder gets a
 default). **Date:** 2026-12-19 **Built:** steps 1 to 7 of the proposal (no behaviour change), on
-main (built on branch `f-layout`, on main 2026-12-19). **Not done:** the migration of this
-machine (step 8; the lab does not run on the Mac mini, the operator said on 2026-12-20, so step 9
-has nothing to move): the operator runs it, [the guide](../guides/migrate-the-layout.md) has the commands.
+main (built on branch `f-layout`, on main 2026-12-19). **Done 2026-12-20:** the migration of this
+machine (step 8, [the guide](../guides/migrate-the-layout.md)); the lab does not run on the Mac
+mini, so step 9 has nothing to move. Not done: the nightly's units (the guide's step 10).
 
 ## Context
 

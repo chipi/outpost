@@ -331,11 +331,13 @@ the simulator lock and Pollen's caches never default into `data`. `scripts/folde
 Makefile, the nightly and `viewers.sh` their paths. A default folder that is not there, beside the
 old one that is, is refused in one line (`layout.Unmigrated`).
 
-**Decided, not done: the migration of this machine** (ADR-0043 step 8; the lab does not run on
-the Mac mini, the operator said on 2026-12-20; the operator runs it, with
-[the guide](guides/migrate-the-layout.md)). On this machine the old folders
-(`/work/robotics-lab/state/miniview`) are still the live ones and `data/index` does not exist, as
-of 2026-12-20. The deployed stack keeps running as it was until it is deployed again.
+**The migration of this machine is done** (ADR-0043 step 8, 2026-12-20, with
+[the guide](guides/migrate-the-layout.md); the lab does not run on the Mac mini). The index is
+`/work/robotics-lab/data/index/index.sqlite` (2380 runs before and after), Mission Control's
+state `data/state/control`, the deploy's `data/state/deploy`, the nightly's output `data/nightly`;
+`/work/robotics-lab/state` is gone. The deployed stack still runs 45230892: main's code was
+deployed and rolled back, because Mission Control reads the registrations from the operator's
+checkout, which is older than main (OPEN-ITEMS). The nightly's units are not re-rendered (step 10).
 
 ## How a goal flows
 
