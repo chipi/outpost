@@ -260,11 +260,11 @@ def checks(browser, base):
     page.check("#every-kind")
     page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(kinds['kinds'])}")
     check("Sensors: 'Show every kind' draws the kinds with no model page too, and the one-line list goes", page.locator("#empty-kinds").count() == 0
-          and "No model page for this kind yet." in page.inner_text("section[data-kind=odometry]"))
-    gyro = next(k for k in kinds["kinds"] if k["kind"] == "odometry")  # a kind no page of the repository provides
+          and "No model page for this kind yet." in page.inner_text("section[data-kind=gyro]"))
+    gyro = next(k for k in kinds["kinds"] if k["kind"] == "gyro")  # a kind no page of the repository provides
     check("Sensors: live for a kind with no channel is 'not yet', with the kind table's reason, and what a running reader offers now is its own line",
-          "not yet" in page.inner_text("section[data-kind=odometry] [data-column=live]") and gyro["maturity"]["live"]["why"] in page.inner_text("section[data-kind=odometry] [data-column=live]")
-          and gyro["offered_now"]["why"] in page.inner_text("section[data-kind=odometry] [data-offered-now]"), page.inner_text("section[data-kind=odometry] [data-column=live]"))
+          "not yet" in page.inner_text("section[data-kind=gyro] [data-column=live]") and gyro["maturity"]["live"]["why"] in page.inner_text("section[data-kind=gyro] [data-column=live]")
+          and gyro["offered_now"]["why"] in page.inner_text("section[data-kind=gyro] [data-offered-now]"), page.inner_text("section[data-kind=gyro] [data-column=live]"))
     page.uncheck("#every-kind")
     page.check("#owned")
     owned = [k["kind"] for k in get_json(base, "/kinds?owned=1")["kinds"] if k["models"]]

@@ -250,9 +250,13 @@
         ]
       },
       "viewer_panel": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no viewer panel draws this kind: the viewer's panels for the iPhone's channels are RFC-0046 step IP-2b, not built"
+        "state": "built",
+        "what": "the IMU: turn rate and acceleration as rolling plots of the last seconds, the current values with units, the magnetic field and the orientation (roll, pitch, yaw) when given",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "outpost.Imu",
+          "paintImu"
+        ]
       },
       "simulator_adapter": {
         "state": "not built",
@@ -275,8 +279,8 @@
       },
       "maturity": {
         "live": {
-          "value": false,
-          "why": "the reader publishes the channel, but no viewer panel draws it yet (RFC-0046 step IP-2b)"
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
         },
         "recorded": {
           "value": false,
@@ -305,9 +309,13 @@
         ]
       },
       "viewer_panel": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no viewer panel draws this kind: the viewer's panels for the iPhone's channels are RFC-0046 step IP-2b, not built"
+        "state": "built",
+        "what": "the pose: a top-down trail of the position in the device's own world frame, the heading, the frame and the channel's tracking states, and a message when no pose has arrived",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "foxglove.PoseInFrame",
+          "paintPose"
+        ]
       },
       "simulator_adapter": {
         "state": "not built",
@@ -330,8 +338,8 @@
       },
       "maturity": {
         "live": {
-          "value": false,
-          "why": "the reader publishes the channel, but no viewer panel draws it yet (RFC-0046 step IP-2b)"
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
         },
         "recorded": {
           "value": false,

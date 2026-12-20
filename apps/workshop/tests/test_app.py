@@ -292,8 +292,8 @@ class Kinds(Base):
 
     def test_the_maturity_is_the_kind_tables_and_a_reader_offering_a_stream_is_a_separate_line(self):
         by = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
-        self.assertEqual({v["maturity"]["live"]["value"] for k, v in by.items() if k in ("depth_image", "image", "detections", "scan2d")}, {True})
-        self.assertEqual({v["maturity"]["live"]["value"] for k, v in by.items() if k not in ("depth_image", "image", "detections", "scan2d")}, {False})
+        self.assertEqual({v["maturity"]["live"]["value"] for k, v in by.items() if k in ("depth_image", "image", "detections", "scan2d", "imu", "odometry")}, {True})
+        self.assertEqual({v["maturity"]["live"]["value"] for k, v in by.items() if k not in ("depth_image", "image", "detections", "scan2d", "imu", "odometry")}, {False})
         self.assertEqual(by["range"]["maturity"], api.sensorpage.KIND_TABLE["range"]["maturity"])
         self.assertEqual(by["depth_image"]["offered_now"]["value"], None)  # unknown with no reader: not the kind's maturity
         self.assertIn("no reader configured", by["range"]["offered_now"]["why"])
