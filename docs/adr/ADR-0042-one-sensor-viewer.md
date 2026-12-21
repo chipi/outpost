@@ -444,3 +444,61 @@ Built 2026-12-21 (integration step a): the tests and one local start of `outpost
 ran. Not
 built or not run: the real readers against the new file on the operator's machines; the `/workshop/`
 mount; the reader's widening to `{runfile, robotgate}`.
+
+## Amendment of 2026-12-22: a recording is a run from the start
+
+**Status: decided by the operator, 2026-12-22. Decided, not built.** The design, its steps and
+what is not verified are in
+[RFC-0042's amendment of the same day](../rfc/RFC-0042-the-workshop.md#amendment-of-2026-12-22-a-recording-is-a-run-from-the-start-v5b-redesigned).
+The operator: "Why copy? Maybe a recording needs to become a run from the start", then "Option A,
+maybe it all goes to the data folder." Decisions 5, 9 and 11 are changed as follows; their own text
+above is kept, and where it differs this amendment wins.
+
+1. **Decision 9, on the desk.** "On the desk the reader's recording is a Workshop session (role
+   `explore`, RFC-0042). The standalone page does not record" stands, and the session is a run
+   from its first frame: key `stand/unmapped/<run>`, kind `bench`, robot `{"name": "stand"}`, an
+   additive `session` object in the run record, written by the reader through `runfile`'s
+   `Recorder` into `<data>/runs`, compacted at stop. The reader is that run's one writer
+   (`mcapio.py:99` creates `writer.lock` exclusively, so two processes cannot write one run); the
+   Workshop gives it the run's header as data in `record.start`, and the reader never builds
+   identity itself. The direction decided above stands for a goal run on a robot: each source writes
+   its own part and the runner is the official run's one writer. A desk run is not an official run
+   (kind `bench`), and a reader's records still never carry truth. Snapshots are runs too, if the
+   operator chooses (RFC-0042's amendment, A5). The channels of the iPhone are named in the run
+   format: `/<sensor>/imu` (`outpost.Imu`), `/<sensor>/pose` (`foxglove.PoseInFrame`),
+   `/<sensor>/depth_confidence` (`foxglove.RawImage`, `mono8`) and `/<sensor>/phone_status`
+   (`outpost.PhoneStatus`), added to `runfile.sensors.STREAMS` additively under
+   [ADR-0034](ADR-0034-one-version-of-each-file-format.md) decision 3: the format stays 2. This
+   resolves the first amendment's "the run format does not name the three yet".
+2. **Decision 11, the reader gains `runfile` now.** The decision allowed `{runfile, robotgate}` "at
+   integration"; the amendment of 2026-12-21 gave the Workshop `{runfile}` and left the reader
+   unchanged. The reader's allowed set in `scripts/check_boundaries.py` becomes `{"runfile"}`
+   (empty today, line 106). The `FORBIDDEN_MODULES` entry stays (`runfile.truthcopy`,
+   `runfile.scenefile`, `runfile.scenemap`): `runfile` holds them, so the allowed set alone would let
+   the truth into the reader. `robotgate` waits for the lease check of decision 7. The Workshop's
+   allowed set stays `{runfile}`, and its `FORBIDDEN_MODULES` entry gains `runfile.catalog`,
+   `runfile.index`, `runfile.mcapio` and `runfile.store`, so it builds a header and never opens the
+   run store, as Mission Control does not (`AGENTS.md`, rule 3). The reader's environment gains
+   `runfile`'s dependencies, `protobuf` and `foxglove-schemas-protobuf`: the operator's go is
+   needed before the build.
+3. **Decision 5, the reader's recordings server.** Streams still go from the reader to the page
+   directly, live (the Foxglove WebSocket), and no app forwards one. A recorded run's replay does
+   not go through the reader: it is the Observatory's seek path (`.../streams`, `.../stream`),
+   which decision 10 already named as the recorded source, and which the Observatory serves from
+   the run store it owns (the Observatory decompresses, so the "no zstd in the browser" reason for
+   the uncompressed recordings is gone). The recordings server (`recordings.py`, started with
+   `--recordings-port`) is therefore no longer used by the Workshop's unit page. It is **not
+   removed yet**: it serves recordings made before this change while the reader runs with
+   `--recordings`, and the robot-part path keeps the reader's plain-file mode, which the host
+   service starts with `--recordings-port 0` (`libs/simhost/src/outpost_host/reader.py:106`) until
+   the runner writes a robot's sensor part straight into its run (a later follow-up, RFC-0042's
+   amendment, A7). It is removed with that follow-up, and with it the reader's `recordings` address
+   in the installation's `readers`.
+
+**Consequences.** A recording is listed, followed live and replayed by the Observatory with no new
+route; the Workshop's list of "this unit's runs" is read through the Observatory's API; the
+installation's `recordings` folder key is not where sensor runs go (RFC-0042's amendment, A6).
+The Observatory's run page sensor panel stays the robotics lab session's step (the platform
+plan's step 5b). **Not verified:** that the pinned SDK's `encode()` gives the bytes
+`channel.log` writes, and that a run with no ticks and no signals opens in the Observatory's pages
+(RFC-0042's amendment, "Not covered / not verified"). No code was changed by this amendment.
