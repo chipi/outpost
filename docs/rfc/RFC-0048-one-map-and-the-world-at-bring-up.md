@@ -5,7 +5,9 @@
 stored map? … It's not clear … how the map below the apartment maps to any of them", then "All of
 this looks very complex. We need to simplify. Also, why would robot bring a scene in the
 installation file? That completely makes no sense." The mockup and the build steps (section 4) are
-for the operator's review. Nothing in section 2 is built.
+for the operator's review. Nothing in section 2 is built. The advisor reviewed it the same day
+(verdict "rework" on points 2, 4 and 6 and the steps; the model stands); its findings are folded
+into points 2, 4 and 6, section 3, the steps and the questions.
 **Date:** 2026-12-21
 **Builds on:** [ADR-0040](../adr/ADR-0040-the-core-path.md) (decisions 4 and 11: a robot, then an
 environment; the host service), [RFC-0040](RFC-0040-locations-and-prior-maps.md) (sites, stored
@@ -36,25 +38,42 @@ takes a scene per bring-up (`outpost-host up --scene`, `simhost/cli.py:131`; ADR
 
 ## 2. The model (the operator's)
 
-1. **A simulated robot is brought up in an environment and a world, chosen together.** "MuJoCo ·
-   apartment" is one choice on the robot's card. The worlds are the Observatory's scenes that are
-   not a challenge's (`GET /api/v1/scenes`, `kind` not `challenge`). The installation file names no
-   world.
+1. **Where a robot runs is chosen when it is not up, on its card, in two steps** (the operator
+   asked how and when, 2026-12-21): first where, its simulator or the real robot (the simulators
+   its registration names: one each today, Pollen for the duck, MuJoCo for the LEGO robots); then,
+   for a simulator, which world. Bring up starts it there. While it is up the card shows both
+   read-only; changing either is Take down, choose, Bring up. The worlds are the Observatory's
+   scenes that are not a challenge's (`GET /api/v1/scenes`, `kind` not `challenge`). The
+   installation file names no world.
 2. **Where it starts is the world's.** A scene names a start per robot, with a default:
    `starts: {"duck": [0, 0, 0], "default": [0, 2.3, 1.5708]}` (metres, radians, the scene's
    frame). The installation file names no spawn. A scene with no `starts` starts every robot at its
-   origin.
+   origin. `starts` replaces the content scene's single `start` (`outpost_runner/scene.py:120`, read
+   by `simhost/drivers.py:99-106`), kept as an alias for one release: one start mechanism, read from
+   a file or content alike. A start pairs a world and a robot, so it is the world's, not a profile
+   value (rule 1 holds). `starts.duck` is Pollen's fixed dock (the duck cannot be placed:
+   `drivers.py:309-320`, `:381`); a scene naming another start for the duck is refused `bad_scene`
+   before the simulator restarts.
 3. **A real robot has no world.** Its map is its live map, or the stored map of the place it is
    in.
-4. **Places are for real robots.** "Site" is renamed "place". A real robot's place is chosen on its
-   card, beside its environment; a simulated robot has none (its world is its place). With no place
-   defined, nothing about places is shown.
+4. **Places are chosen for real robots only.** "Site" is renamed "place" on the page. A real
+   robot's place is chosen on its card. A simulated robot's place is derived, never chosen: one
+   site per world id, created at bring-up, its areas seeded from the scene's `rooms`
+   (`runfile/scenefile.py` reads them). Goals, areas, objects, no-go guardrails and docks keep
+   working through the site as today (`missions/goals.py:52`, `core.py:468-483`, `sim_duck.py`'s
+   site `home`); the card just has no Place chooser for a simulator. With no place defined, nothing
+   about places is shown.
 5. **One map, no dropdowns on it.** One line under the map says what is drawn: "The simulated
    apartment (MuJoCo)", "Live map", "Kitchen flat: stored map 'ground floor'". Layer checkboxes go;
    areas and objects are drawn when the robot's place has them.
-6. **A run plans on what the map shows.** The Goal pane's Map choice goes: a simulated robot plans
-   on its world (today's default, `core.py:577`), a real robot on its place's default stored map,
-   else its live map.
+6. **The map drawn and the map planned on are named together, and neither is a choice on the
+   home page.** The map drawn is the world or the place's stored map, else the live map. The map a
+   run plans on is the robot's live map when it builds one (the duck, `core.py:575`) or when the
+   goal's kind needs one (`LIVE_MAP_KINDS`: explore, inventory, go_to_object,
+   `runfile/navcontract.py:36`); otherwise the drawn map (the NXT and EV3 in a world,
+   `core.py:577`; a real robot at a place with a default stored map). The line under the map says
+   both: "The simulated apartment · the duck plans on its live map". The Goal pane's Map choice
+   goes from the page; `map_mode` and `map` stay in the goal-runs API (MCP, tests).
 7. **What stays:** the frame rule of step 6 (a robot's pose is drawn on the world only in the
    world's frame: a placed start, or the duck's dock); the truth rule (ADR-0022: the world reaches
    the simulator, never the navigator); the Observatory as the only reader of scene files for
@@ -65,13 +84,15 @@ takes a scene per bring-up (`outpost-host up --scene`, `simhost/cli.py:131`; ADR
 | Piece | Today | After |
 | --- | --- | --- |
 | Installation entry | `robot, environment, host, scene, spawn, …` | `robot, environment, host, …`; `scene` and `spawn` read with a warning for one release, then refused |
-| Scene format | no starts | `starts` (scene_version 2, `runfile/scenefile.py:19`, `check_version`) |
-| Host service `up` | `scene?` defaults to the entry's | `scene` required for a simulator (by content, as the challenge courses send it); the start from the scene's `starts` |
+| Scene format | a content scene's `start` | `starts`, an optional field, no version bump (`check_version`, `runfile/scenefile.py:94-98`, refuses any version but 1 in every reader; ADR-0034 decision 3); the apartment's checksum changes, so `changed_since` fires on old runs |
+| Host service `up` | `scene?` defaults to the entry's | `scene` required for a simulator, by id from Mission Control (a content scene is renamed by checksum, `drivers.py:413-421`), by content from the batch courses; the start from `starts`; the referee's `"apartment"` fallback goes (`drivers.py:422`, `navapi.py:829`); the 409 `no_scene`/`no_spawn` texts reworded |
 | Host service status | `{state, environment}` | adds `scene` (the id) while up, so Mission Control can say which world runs |
 | Mission Control robot card | Environment chooser | "Environment · world" chooser (`real`, `mujoco · apartment`, …); Place chooser for a real robot |
 | Mission Control map | Site, Stored map, Scene/Map/Objects/Areas | the map and one line saying what it is |
 | Goal pane | Map choice | none |
-| `GET /robots/{id}/scene` | the entry's scene | the running bring-up's scene |
+| `GET /robots/{id}/scene` | the entry's scene and spawn (`robotscene.py:30-38`, `environments.py:227-230`) | the host service's status: the running world, and `starts[robot]` from the Observatory |
+| Sites | chosen for any robot | derived per world for a simulated robot (point 4); `set_dock_if_unset` (`sites.py:153`) sets a world site's dock from `starts` |
+| Documents | | `apps/mission-control/CONTRACT.md` (scene, map-choices, site routes), `docs/architecture.md`, ADR-0040, RFC-0040, AGENTS.md's core model |
 
 The runner's batch courses keep sending their challenge scenes by content (ADR-0040 decision 6):
 they never read the entry's scene.
@@ -79,27 +100,32 @@ they never read the entry's scene.
 ## 4. Steps (each with its tests; mockup first)
 
 - **M0** The mockup of the robot card and the map, for the operator's review (no code).
-- **W1** Scene format 2: `starts`; the apartment gets the duck's dock and the LEGO robots'
-  corridor start; the Observatory serves `starts`; version 1 still reads (no starts).
-- **W2** The host service: `up` takes a scene id or content and the start from it; its status
-  names the scene; the entry's `scene` and `spawn` read with a warning.
-- **W3** Mission Control: the "environment · world" chooser; bring-up sends the world; the scene
-  route reads the bring-up's world.
-- **W4** Mission Control: places for real robots on the card; the map toolbar's dropdowns and
-  checkboxes go, one line says what is drawn; the Goal pane's Map choice goes.
-- **W5** The operator's installation file: `scene` and `spawn` removed (with the operator's go);
-  then the warning becomes a refusal. ADR-0040 amended (decision 12), AGENTS.md's core model
-  point 3, RFC-0040.
+- **W1** `starts` in the scene format (optional, no version bump), `start` its alias; the apartment
+  gets the duck's dock and the LEGO robots' corridor start; the Observatory serves `starts`.
+  Tests: `runfile` scene tests, the Observatory's scene route.
+- **W2** The host service: `up` takes a scene id or content and the start from `starts`; the duck's
+  `bad_scene` refusal; its status names the scene; the referee's `"apartment"` fallback goes; the
+  entry's `scene` and `spawn` read with a warning and still win when `up` names no scene. Tests:
+  `libs/simhost/tests/test_service.py`, then `make test-core-path` for the duck and the NXT.
+- **W3** Mission Control: the two-step card (run it in, world, Bring up; read-only while up);
+  bring-up sends the world id; the scene route and `environments.py` read the service's status; a
+  world's site derived at bring-up. Tests: `test_environments.py:141`, `test_robot_scene.py`,
+  `corepath.py` (`S.spawn` from the status), `sim_duck.py`, `sim_savemap.py`, `sim_deployed.py`;
+  `make test-core-path` again.
+- **W4** Mission Control: places on a real robot's card; the toolbar's dropdowns and checkboxes
+  go, the line names the map drawn and the map planned on; the Goal pane's Map choice goes.
+  Tests: `test_environments_page.py:126-128` (`#layer-scene`), the page tests, CONTRACT.md.
+- **W5** The installation files (this machine's, and the Mac mini's deployed one): `scene` and
+  `spawn` removed, each with the operator's go; then the warning becomes a refusal. ADR-0040
+  amended (decision 12), AGENTS.md's core model point 3, RFC-0040, `docs/architecture.md`.
 
 Rollback: W1 to W3 keep the entry's fields readable, so a revert of any step needs no edit of the
 installation file until W5.
 
 ## 5. Open questions
 
-1. **Areas and objects in a simulated world.** Today they belong to a site, and a simulated robot
-   can be put at a site (the tests' "go to the kitchen"). Recommended: a world's rooms are its
-   areas (the scene's `rooms` already name them), and objects found in a world are kept per world.
-   Alternative: a simulated robot may still be given a place.
+1. **Areas and objects in a simulated world.** Closed by point 4: a world's site, derived at
+   bring-up, holds them; no second store.
 2. **Which stored map a real robot's run uses** when its place has several. Recommended: the
    place's default; another is chosen on the robot's page, not on the home map.
 3. **The world chooser's list.** Recommended: the Observatory's non-challenge scenes that the
