@@ -350,6 +350,8 @@ async function selectRobot(id, quiet) {
   if (S.robot !== id) return;       // the operator moved on: this robot's replies are not for the page now
   S.map = map;
   loadRobotRuns().catch(() => {});
+  S.scene = null;
+  loadRobotScene().catch(() => {});
   await Promise.all([loadSite(), loadRuns(), loadMapChoices()]);
   if (S.robot !== id) return;
   if (!quiet) renderRobots();
@@ -1558,6 +1560,7 @@ function computeView(w, h2) {
   for (const p of Maps.extent()) grow(p[0], p[1]);
   for (const p of S.draft) grow(p[0], p[1]);
   for (const r of siteRobots().on) grow(poseOf(r).x, poseOf(r).y);
+  if (sceneOn() && S.scene.scene.bounds) { const b = S.scene.scene.bounds; grow(b[0], b[2]); grow(b[1], b[3]); }
   x0 -= 0.3; y0 -= 0.3; x1 += 0.3; y1 += 0.3;
   const pad = 6, scale = Math.min((w - 2 * pad) / (x1 - x0), (h2 - 2 * pad) / (y1 - y0));
   const ox = (w - scale * (x1 - x0)) / 2 - scale * x0, oy = (h2 + scale * (y1 - y0)) / 2 + scale * y0;
@@ -1607,6 +1610,60 @@ function gridImage(m, free, occupied) {
   return cv;
 }
 
+// The scene the robot's environment names (GET /robots/{id}/scene, read through the Observatory), drawn under everything in the scene's own world
+// frame. The robot's pose and its live map are in that frame only when its goal started from a placed start (the navigator's site frame is then the
+// scene's, read from the simulator after the placement), or, for the duck, once its dock is set: otherwise they are in its own odometry frame, and
+// drawn over the scene they would stand in the wrong place, so the scene is drawn alone and the note says why. The spawn is marked, never used to
+// shift a pose: what restarted the robot since its bring-up is not something the page can see.
+let sceneSeq = 0;
+async function loadRobotScene() {
+  const id = S.robot, seq = ++sceneSeq;
+  if (!id) return;
+  let j;
+  try { j = await api("GET", `/robots/${encodeURIComponent(id)}/scene`); } catch (e) { j = { scene: null, why: e.message }; }
+  if (S.robot !== id || seq !== sceneSeq) return;
+  S.scene = j;
+  const box = $("layer-scene"), has = !!j.scene;
+  box.disabled = !has;
+  box.checked = has;
+  $("layer-scene-label").title = has ? `${j.scene.name}, from the Observatory` : j.why || "";
+  requestDraw();
+}
+function sceneAligned(r) {
+  if (!r) return false;
+  if (r.site_frame === "dock" || r.site_frame === "placed") return true;
+  const run = S.runs.find((x) => x.robot === r.id && !TERMINAL.includes(x.state));
+  return !!(run && run.conditions && run.conditions.start_pose && run.placement && run.placement.state === "placed");
+}
+const sceneOn = () => !!(S.scene && S.scene.scene && $("layer-scene").checked);
+function paintScene(ctx, col) {
+  const sc = S.scene.scene;
+  ctx.save();
+  for (const rm of sc.rooms || []) {
+    poly(ctx, [[rm.x0, rm.y0], [rm.x1, rm.y0], [rm.x1, rm.y1], [rm.x0, rm.y1]]);
+    ctx.fillStyle = col("--scene-floor"); ctx.fill(); ctx.strokeStyle = col("--line-strong"); ctx.lineWidth = 1; ctx.stroke();
+  }
+  for (const d of sc.hazards || []) {
+    poly(ctx, [[d.x0, d.y0], [d.x1, d.y0], [d.x1, d.y1], [d.x0, d.y1]]);
+    ctx.fillStyle = col("--data-drop"); ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+  }
+  for (const b of sc.boxes || []) {
+    const c = Math.cos(b.yaw || 0), s = Math.sin(b.yaw || 0);
+    poly(ctx, [[-b.hx, -b.hy], [b.hx, -b.hy], [b.hx, b.hy], [-b.hx, b.hy]].map(([dx, dy]) => [b.cx + dx * c - dy * s, b.cy + dx * s + dy * c]));
+    ctx.fillStyle = col("--scene-box-fill"); ctx.fill(); ctx.strokeStyle = col("--line-strong"); ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.fillStyle = col("--scene-label"); ctx.font = "12px " + col("--font-ui"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const rm of sc.rooms || []) { const [sx, sy] = toScreen((rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2); ctx.fillText(rm.name, sx, sy); }
+  for (const d of sc.hazards || []) { const [sx, sy] = toScreen((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2); ctx.fillStyle = col("--text-1"); ctx.fillText(d.name, sx, sy); }
+  const sp = S.scene.spawn;
+  if (sp) {      // where the robot stands when it is brought up: a mark in the scene's frame
+    const [sx, sy] = toScreen(sp[0], sp[1]);
+    ctx.strokeStyle = col("--text-2"); ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = col("--text-2"); ctx.font = "11px " + col("--font-ui"); ctx.fillText("start", sx, sy + 15);
+  }
+  ctx.restore();
+}
+
 function draw() {
   const cv = $("map"), dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, hh = cv.clientHeight;
@@ -1625,8 +1682,10 @@ function draw() {
   for (let y = Math.ceil(wy0); y <= wy1; y++) { const [, sy] = toScreen(0, y); ctx.moveTo(0, sy); ctx.lineTo(w, sy); }
   ctx.stroke();
 
+  const scened = sceneOn(), aligned = !scened || sceneAligned(robot()), sceneGrid = !!(S.map && S.map.choice && S.map.choice.mode === "scene");
+  if (scened) paintScene(ctx, col);
   Maps.paint(ctx, col, V);
-  if ($("layer-grid").checked && S.map) {
+  if ($("layer-grid").checked && S.map && (aligned || sceneGrid)) {
     const m = S.map, res = m.resolution_m, [sx, sy] = toScreen(m.origin[0], m.origin[1] + m.height * res);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(gridImage(m, col("--data-free"), col("--data-occupied")), sx, sy, m.width * res * V.scale, m.height * res * V.scale);
@@ -1683,8 +1742,13 @@ function draw() {
     ctx.strokeStyle = col("--status-warn"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, rad, 0, 7);
     ctx.moveTo(sx, sy); ctx.lineTo(sx + rad * 1.8 * Math.cos(sp.yaw), sy - rad * 1.8 * Math.sin(sp.yaw)); ctx.stroke();
   }
-  const { on, off } = siteRobots();
+  const { on: onAll, off } = siteRobots(), on = aligned ? onAll : onAll.filter((x) => x.id !== S.robot);
   renderFleetHint(off);
+  const hidden = robot() && (poseOf(robot()) || (S.map && !sceneGrid));       // something of the robot's is held back from the scene
+  const why = scened && !aligned && hidden ? (robot().robot === "duck" || (robot().capabilities && robot().capabilities.map)
+    ? `${robot().label}'s map and pose are in its own frame until a goal is placed at its dock: the scene is drawn alone. Turn Scene off to see them.`
+    : `${robot().label}'s pose is in its own odometry frame: a goal started from a placed start puts it on the scene. Turn Scene off to see it.`) : "";
+  if ($("scenenote").textContent !== why) $("scenenote").textContent = why;
   for (const r of on.filter((x) => x.id !== S.robot)) {      // the others first, so the selected robot is drawn over them
     const p = poseOf(r), [sx, sy] = toScreen(p.x, p.y), rad = Math.max(5, 0.11 * V.scale);
     ctx.fillStyle = r.online ? col("--text-2") : col("--text-3"); ctx.beginPath(); ctx.arc(sx, sy, rad, 0, 7); ctx.fill();
@@ -1721,7 +1785,7 @@ $("map").addEventListener("click", (ev) => {
   }
   requestDraw();
 });
-for (const id of ["layer-grid", "layer-objects", "layer-areas"]) $(id).addEventListener("change", requestDraw);
+for (const id of ["layer-scene", "layer-grid", "layer-objects", "layer-areas"]) $(id).addEventListener("change", requestDraw);
 new ResizeObserver(requestDraw).observe($("map"));
 
 // --- the event stream ------------------------------------------------------------------------------------

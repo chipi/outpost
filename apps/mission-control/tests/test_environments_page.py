@@ -32,6 +32,10 @@ from runfile import installation
 
 tmp = Path(tempfile.mkdtemp(prefix="envpage-"))
 HOST = {"status": {}, "rows": {}, "calls": []}
+SCENE = {"id": "apartment", "name": "The simulated apartment", "kind": "apartment", "frame": "world", "bounds": [-4.0, 4.0, -3.0, 3.0],
+         "rooms": [{"name": "kitchen", "x0": -4.0, "x1": -1.0, "y0": 0.5, "y1": 3.0}],
+         "boxes": [{"name": "table", "cx": 1.0, "cy": 1.0, "z0": 0.0, "z1": 0.7, "hx": 0.4, "hy": 0.3, "yaw": 0.3}],
+         "hazards": [{"name": "stairs", "kind": "drop", "x0": -0.4, "x1": 0.0, "y0": -1.4, "y1": -0.7, "depth": 0.4}]}
 
 
 class FakeHost(BaseHTTPRequestHandler):
@@ -48,6 +52,9 @@ class FakeHost(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path == "/api/v1/scenes/apartment":       # the Observatory's scene, on the same stand-in (redesign step 6)
+            self._send(200, SCENE)
+            return
         self._send(200, {"environments": list(HOST["rows"].values())} if self.path == "/environments" else {"robots": HOST["status"], "lock": {"held": False}})
 
     def do_POST(self):
@@ -71,8 +78,8 @@ HOST["status"][NXT] = {"state": "down"}
 
 path = tmp / "installation.json"
 path.write_text(json.dumps({
-    "installation": 1,
-    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "spawn": [0, 2.3, 1.5708]}, {"robot": NXT, "environment": "real", "host": URL}],
+    "installation": 1, "observatory": URL,
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}, {"robot": NXT, "environment": "real", "host": URL}],
     "robots": {NXT: {"registration": str(scratch_registration(tmp / "reg" / NXT, NXT, {"mujoco": "verified", "real": "draft"}))}}}))
 os.environ["OUTPOST_INSTALLATION"] = str(path)
 inst = installation.load(path)
@@ -114,6 +121,33 @@ with sync_playwright() as p:
     page.click(f"#robot-{NXT}")         # a row shows its environment, its state and its buttons once its robot is chosen (the redesign's robot list)
     wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen')")
     card = page.locator(f'[data-card="{NXT}"]')
+    # the map's Scene layer (redesign step 6): the scene the entry names, from the Observatory, on by default; the NXT's pose is in its odometry frame
+    # until a goal is placed, so the note says the scene is drawn alone
+    wait("window.__mc.S.scene && window.__mc.S.scene.scene_id === 'apartment'")
+    check("scene: the NXT's entry names the apartment, read through Mission Control from the Observatory; the Scene layer is on and can be turned off",
+          page.evaluate("window.__mc.S.scene.scene.rooms[0].name") == "kitchen" and page.is_checked("#layer-scene") and page.is_enabled("#layer-scene"))
+    check("scene: the NXT is down, with no pose and no map to hold back: no note", page.inner_text("#scenenote") == "", page.inner_text("#scenenote"))
+    page.evaluate("window.__mc.S.beliefs['nxt-shooterbot'] = {x: 0.5, y: 0.5, yaw: 0}")
+    page.evaluate("document.getElementById('layer-areas').dispatchEvent(new Event('change'))")       # a repaint
+    wait("document.getElementById('scenenote').textContent.includes('placed start')")
+    check("scene: with a pose and no placed goal the note says the pose is in the robot's own frame and the scene is drawn alone", "placed start" in page.inner_text("#scenenote"),
+          page.inner_text("#scenenote"))
+    page.evaluate("""window.__mc.S.runs.unshift({id: 999, robot: 'nxt-shooterbot', state: 'running', goal: {kind: 'explore', params: {}},
+        conditions: {start_pose: {x: 0.5, y: 0.5, yaw: 0}}, placement: {state: 'placed'}})""")
+    page.evaluate("document.getElementById('layer-areas').dispatchEvent(new Event('change'))")
+    wait("document.getElementById('scenenote').textContent === ''")
+    check("scene: while a goal placed at a start runs, the pose is in the scene's frame: drawn on it, and no note", True)
+    page.evaluate("window.__mc.S.runs.shift(); delete window.__mc.S.beliefs['nxt-shooterbot']")
+    page.uncheck("#layer-scene")
+    wait("document.getElementById('scenenote').textContent === ''")
+    check("scene: Scene off, the note goes, and the robot's own map is drawn as before", True)
+    page.check("#layer-scene")
+    page.click("#robot-fake-1")
+    wait("window.__mc.S.scene && window.__mc.S.scene.scene === null")
+    check("scene: a robot with no entries has no scene: the layer is off and disabled, its tooltip says why", not page.is_checked("#layer-scene") and page.is_disabled("#layer-scene")
+          and "no environment entry" in (page.get_attribute("#layer-scene-label", "title") or ""), page.get_attribute("#layer-scene-label", "title"))
+    page.click(f"#robot-{NXT}")
+    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen') && window.__mc.S.scene && window.__mc.S.scene.scene_id === 'apartment'")
     check("the robot is chosen first, from the list of robots, and its environment second: the card has a chooser with the installation's two", page.locator(f"#env-{NXT} option").all_inner_texts() == ["mujoco", "real"]
           and page.locator(f"#env-{NXT}").input_value() == "mujoco", page.locator(f"#env-{NXT} option").all_inner_texts())
     check("a robot with no entries (the fake) has no chooser: its robot file binds the environment", page.locator('[data-card="fake-1"] .envrow').count() == 0)

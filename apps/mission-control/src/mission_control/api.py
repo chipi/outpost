@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import calibration, description, mapsave, profiles, robotruns
+from . import calibration, description, mapsave, profiles, robotruns, robotscene
 from .auth import unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
@@ -292,6 +292,12 @@ def robot_runs(c: Ctx):
     except ValueError:
         raise invalid("limit is a whole number from 1 to 20") from None
     return {"ok": True, **robotruns.recent(c.mc, c.args["id"], limit)}
+
+
+@route("GET", "/robots/{id}/scene")
+def robot_scene(c: Ctx):
+    """The scene the robot's chosen environment names, through the Observatory's API (robotscene): `{environment, scene_id, spawn, scene, why?}`."""
+    return {"ok": True, **robotscene.of_robot(c.mc, c.args["id"])}
 
 
 @route("GET", "/robots/{id}/image")

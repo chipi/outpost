@@ -66,6 +66,7 @@
       <select id="site-sel" aria-label="The site this robot is at"></select>
       <label class="inline" for="map-sel">Stored map</label>
       <select id="map-sel" aria-label="The stored map drawn under the areas and objects" disabled></select>
+      <label class="inline" id="layer-scene-label"><input type="checkbox" id="layer-scene" checked>Scene</label>
       <label class="inline"><input type="checkbox" id="layer-grid" checked>Map</label>
       <label class="inline"><input type="checkbox" id="layer-objects" checked>Objects</label>
       <label class="inline"><input type="checkbox" id="layer-areas" checked>Areas</label>
@@ -75,6 +76,7 @@
     <div id="maphint" class="hint"></div>
     <div id="mapnote" class="hint" aria-live="polite"></div>
     <div id="fleethint" class="hint" aria-live="polite"></div>
+    <div id="scenenote" class="hint" aria-live="polite"></div>
     <details>
       <summary class="dim">New site</summary>
       <div class="row">
