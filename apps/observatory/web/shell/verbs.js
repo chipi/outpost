@@ -182,7 +182,7 @@ export function verbSpecs(app) {
     for (const s of run.streams ?? []) {
       if (s.missing) continue;
       const on = app.shown(s.id);
-      add({ id: `stream.${on ? 'hide' : 'show'}.${s.id}`, title: `${on ? 'Hide' : 'Show'} stream: ${s.id}`, section: 'Streams', keywords: [s.name ?? '', 'layer', 'visible'].filter(Boolean) }, () => mv.setVisible(s.id, !on));
+      add({ id: `stream.${on ? 'hide' : 'show'}.${s.id}`, title: `${on ? 'Hide' : 'Show'} layer: ${s.id}`, section: 'Layers', keywords: [s.name ?? '', 'stream', 'visible'].filter(Boolean) }, () => mv.setVisible(s.id, !on));
     }
   }
   return out;

@@ -110,10 +110,12 @@ And with them:
   Run; the run's facts are number-first pills; Top, Three, 3D and World, Map are in the map's
   tools (on a phone, under 600 px, in Commands and on their keys only); Export, Help, the
   layouts and the overlays are behind Commands; the Streams tree becomes the Layers list with
-  its search; the right pane keeps its four tabs. **Built: the bar, the caption and the footer**
-  (`shell.js`, `shell.css`; the caption is the last event's rule, anomaly or kind and the reason
-  or summary the run recorded, nothing written that the run did not record);
-  the rest is not.
+  its search; the right pane keeps its four tabs. **Built: the bar, the caption, the footer and
+  the Layers name** (`shell.js`, `shell.css`; the caption is the last event's rule, anomaly or
+  kind and the reason or summary the run recorded, nothing written that the run did not record;
+  each layer keeps its data-coloured icon, richer than the mockup's swatch); the rest is not.
+  The mockup's "Timeline follows" choices (decisions only, furthest from truth) are new
+  features, not today's controls: not built, not decided.
 - **The Observatory's debrief** (a new page): the run in sentences, each with its numbers
   underlined and its pin on the map; a sentence whose evidence rests on a scene the run did not
   record is dashed and says so; "What held", "What was weak", "Try next run".

@@ -2128,7 +2128,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (document.querySelector('.help')) return;
     const d = document.createElement('div'); d.className = 'help';
     d.innerHTML = '<div><h3>Keyboard</h3>' + [['Space', 'Play / pause'], ['← →', 'Step a tick'], ['Shift ← →', 'Step 1 s'], [', .', 'Previous / next event (of the chosen kind)'], ['Home End', 'Start / end'],
-      ['Shift ↑ ↓', 'Speed'], ['H', 'Hide selected'], ['Alt H', 'Show all'], ['Shift H', 'Isolate selected'], ['/', 'Search streams'],
+      ['Shift ↑ ↓', 'Speed'], ['H', 'Hide selected'], ['Alt H', 'Show all'], ['Shift H', 'Isolate selected'], ['/', 'Search layers'],
       ['1 2 3', 'Top / Three / 3D'], ['W', 'World / map'], ['B', 'Belief on / off'], ['F', 'Fit the run'], ...('inspector' in M.ov ? [['I', 'Model inspector']] : []), ['?', 'This list'], ['Esc', 'Close']]
       .map(([k, v]) => `<span class="kbd" style="font-size:11px;padding:1px 5px">${k}</span><span>${v}</span>`).join('') + '</div>';
     d.onclick = () => d.remove(); document.body.appendChild(d);
@@ -2283,12 +2283,12 @@ const TEMPLATE = `
   <aside class="left" id="left">
     <section class="region">
       <div class="rhead">
-        <span class="rtitle">Streams</span>
-        <label class="search"><svg class="i" data-i="search" style="width:12px;height:12px"></svg><input id="q" placeholder="Search" aria-label="Search streams"><span class="kbd">/</span></label>
+        <span class="rtitle">Layers</span>
+        <label class="search"><svg class="i" data-i="search" style="width:12px;height:12px"></svg><input id="q" placeholder="Search" aria-label="Search layers"><span class="kbd">/</span></label>
         <button class="icon-btn" id="filterBtn" title="Filter"><svg class="i" data-i="funnel"></svg></button>
         <button class="icon-btn" id="collapseBtn" title="Collapse all"><svg class="i" data-i="collapse"></svg></button>
       </div>
-      <div class="tree" id="tree" role="tree" aria-label="Streams" tabindex="0"></div>
+      <div class="tree" id="tree" role="tree" aria-label="Layers" tabindex="0"></div>
     </section>
     <div class="split" id="split" title="Drag to resize"></div>
     <section class="props" id="props" aria-label="Stream properties"></section>

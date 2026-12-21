@@ -11,7 +11,7 @@ import { createLayoutMenu, FIRST, clone } from '../../lib/layout/menu.js';
 const SHAPE = { ...DEFAULTS.observatory, widths: { left: 280, right: 280 } };
 const PANELS = [
   { id: 'left', label: 'Left column' },
-  { id: 'streams', label: 'Streams', sub: true, fold: true },
+  { id: 'streams', label: 'Layers', sub: true, fold: true },
   { id: 'props', label: 'Properties', sub: true, fold: true },
   { id: 'right', label: 'Inspector: Moment, Selection, Explore, Decided' },
 ];
