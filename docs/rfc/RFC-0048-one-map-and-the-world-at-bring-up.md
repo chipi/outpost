@@ -122,6 +122,14 @@ they never read the entry's scene.
 Rollback: W1 to W3 keep the entry's fields readable, so a revert of any step needs no edit of the
 installation file until W5.
 
+**Built:** W1 (2026-12-21): `starts` in `runfile.scenefile` (`start_of`, `Scene.start_for`,
+checked in `from_dict`: a pose each, inside the bounds), the content scene's `start` read as every
+robot's; the apartment's `starts` (the duck at its dock, every other robot at the corridor's
+`[0, 2.3, 1.5708]`); `libs/runfile/tests/test_scenefile.py`. The Observatory serves a scene as its
+data folder holds it, and `provide` never replaces a copy, so the deployed Observatory shows
+`starts` only after `observatory scene apartment` copies the file again (W3, with the operator's
+go: old runs of the apartment then read "changed since"). Nothing reads `starts` yet (W2).
+
 ## 5. Open questions
 
 1. **Areas and objects in a simulated world.** Closed by point 4: a world's site, derived at

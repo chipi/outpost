@@ -4,6 +4,7 @@
   "kind": "apartment",
   "frame": "world",
   "bounds": [-4.0, 4.0, -3.0, 3.0],
+  "starts": {"duck": [0.0, 0.0, 0.0], "default": [0.0, 2.3, 1.5708]},
   "rooms": [
     {"name": "kitchen", "x0": -4.0, "x1": -1.0, "y0": 0.5, "y1": 3.0},
     {"name": "living", "x0": -4.0, "x1": -1.0, "y0": -3.0, "y1": 0.5},

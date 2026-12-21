@@ -7,9 +7,14 @@ traceable as its limits, and `changed_since` says when the file has changed afte
     sc = scenefile.load("apartment")       # SceneError when there is none, or it is not a scene
     sc.room_of((x, y)), sc.room_area("corridor"), sc.drop_geoms(), sc.bounds
 
-A drop is the scene's own (`hazards` of kind `drop`): a scene with none has none, nothing is added."""
+A drop is the scene's own (`hazards` of kind `drop`): a scene with none has none, nothing is added.
+
+Where a robot starts in the world is the world's (RFC-0048 point 2): `starts`, optional, maps a robot's id, or `default`, to
+[x, y, yaw] in the scene's frame. A content scene's older single `start` reads as every robot's (kept one release)."""
 
 from __future__ import annotations
+
+import math
 
 import hashlib
 import json
@@ -20,6 +25,7 @@ SCENE_VERSION = 1      # RFC-0033 gap 3; a file without it is version 1 (every s
 REPOSITORY = Path(__file__).resolve().parents[4] / "scenes"     # libs/runfile/src/runfile -> the repository's scenes/
 HAZARD_KINDS = ("drop",)
 FIELDS = ("id", "name", "kind", "frame", "bounds", "boxes", "hazards", "rooms")
+DEFAULT_START = "default"
 
 
 class SceneError(ValueError):
@@ -67,6 +73,10 @@ class Scene:
                 area -= w * h
         return area
 
+    def start_for(self, robot: str) -> tuple | None:
+        """Where `robot` starts in this world (`start_of`)."""
+        return start_of(self.raw, robot, str(self.path) if self.path else f"scene {self.id!r}")
+
     def drop_geoms(self) -> list:
         """The drops as box geoms (the simulator layout's shape, no height): what the guard and the evaluator measure distance to."""
         return [{"name": d["name"], "type": "box", "pos": [(d["x0"] + d["x1"]) / 2, (d["y0"] + d["y1"]) / 2, 0.0],
@@ -98,6 +108,28 @@ def check_version(raw: dict, where: str) -> None:
         raise SceneError(f"{where}: scene_version {v!r}, this reader reads {SCENE_VERSION}")
 
 
+def _pose(where: str, v) -> tuple:
+    if not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)):
+        raise SceneError(f"{where} must be [x, y, yaw] in metres and radians, not {v!r}")
+    return tuple(float(x) for x in v)
+
+
+def start_of(raw: dict, robot: str, where: str = "the scene") -> tuple | None:
+    """Where `robot` starts in a scene, as a file or content holds it: `starts[robot]`, else `starts["default"]`, else the older
+    single `start` (a content scene's, every robot's), else None (the caller's choice: the origin, or a placement). SceneError when
+    one of them is not a pose, or `starts` is not a map."""
+    starts = raw.get("starts")
+    if starts is not None:
+        if not isinstance(starts, dict) or not all(isinstance(k, str) and k for k in starts):
+            raise SceneError(f"{where}: starts maps a robot's id or {DEFAULT_START!r} to [x, y, yaw], not {starts!r}")
+        for key in (robot, DEFAULT_START):
+            if key in starts:
+                return _pose(f"{where}: starts[{key!r}]", starts[key])
+    if raw.get("start") is not None:
+        return _pose(f"{where}: start", raw["start"])
+    return None
+
+
 def _rect(where: str, d: dict) -> tuple:
     try:
         x0, x1, y0, y1 = (float(d[k]) for k in ("x0", "x1", "y0", "y1"))
@@ -110,7 +142,7 @@ def _rect(where: str, d: dict) -> tuple:
 
 def from_dict(raw: dict, path: Path | None = None) -> Scene:
     """A scene description, checked: every field there, the bounds the right way round, each room inside them and named once, each
-    hazard of a known kind (a drop with its depth)."""
+    hazard of a known kind (a drop with its depth), each of `starts` a pose inside the bounds."""
     where = str(path) if path else f"scene {raw.get('id')!r}"
     check_version(raw, where)
     missing = [k for k in FIELDS if k not in raw]
@@ -119,6 +151,12 @@ def from_dict(raw: dict, path: Path | None = None) -> Scene:
     b = raw["bounds"]
     if not (isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b) and b[0] < b[1] and b[2] < b[3]):
         raise SceneError(f"{where}: bounds are [x0, x1, y0, y1] with x0 < x1 and y0 < y1, not {b}")
+    if raw.get("starts") is not None:
+        start_of(raw, DEFAULT_START, where)
+        for key, v in raw["starts"].items():
+            x, y, _ = _pose(f"{where}: starts[{key!r}]", v)
+            if not (b[0] <= x <= b[1] and b[2] <= y <= b[3]):
+                raise SceneError(f"{where}: starts[{key!r}] ({x}, {y}) is outside the bounds {b}")
     rooms, seen = [], set()
     for r in raw["rooms"]:
         x0, x1, y0, y1 = _rect(f"{where}: room {r.get('name')!r}", r)

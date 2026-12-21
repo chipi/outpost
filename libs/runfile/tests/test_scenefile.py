@@ -153,4 +153,21 @@ check("content_id: a scene sent by content is named by a checksum of its canonic
       a == scenefile.content_id(dict(reversed(list(ROOM.items())))) and a.startswith("scene-") and len(a) == len("scene-") + 16 and a[6:] in scenefile.checksum(ROOM))
 check("content_id: another content is another id, and the id the sender gave is part of the content", scenefile.content_id(PIT) != a and scenefile.content_id({**ROOM, "id": "other"}) != a)
 check("with_content_id: the scene with that id, otherwise as sent", scenefile.with_content_id(ROOM) == {**ROOM, "id": a})
+
+# where a robot starts is the world's (RFC-0048 point 2)
+STARTS = {**ROOM, "id": "starts", "starts": {"duck": [0.1, 0.2, 0.0], "default": [-0.5, 0.5, 1.5]}}
+st = scenefile.read(write(STARTS))
+check("starts: a robot named has its own start, any other the default", st.start_for("duck") == (0.1, 0.2, 0.0) and st.start_for("nxt") == (-0.5, 0.5, 1.5))
+check("starts: a scene with none names no start (the caller's choice)", room.start_for("duck") is None and scenefile.start_of(ROOM, "duck") is None)
+check("starts: with no default, a robot not named has none", scenefile.start_of({"starts": {"duck": [0, 0, 0]}}, "nxt") is None)
+check("start: a content scene's single start is every robot's", scenefile.start_of({"start": [1, 2, 0.5]}, "anyone") == (1.0, 2.0, 0.5))
+check("starts win over the single start", scenefile.start_of({"starts": {"default": [0, 0, 0]}, "start": [1, 2, 0.5]}, "x") == (0.0, 0.0, 0.0))
+check("starts: the file's checksum changes with them (changed_since fires on a run of the scene before)", scenefile.checksum(STARTS) != scenefile.checksum({**STARTS, "starts": {}}))
+for bad, said in (({"duck": [0, 0]}, "[x, y, yaw]"), ({"duck": [0, 0, float("nan")]}, "[x, y, yaw]"), ({"duck": [True, 0, 0]}, "[x, y, yaw]"),
+                  ([[0, 0, 0]], "maps a robot's id"), ({"": [0, 0, 0]}, "maps a robot's id"), ({"duck": [5.0, 0, 0]}, "outside the bounds")):
+    ok, why = raises(lambda: scenefile.read(write({**STARTS, "starts": bad})), said)
+    check(f"starts refused: {bad!r} ({said})", ok, why)
+apt = scenefile.load("apartment")
+check("the apartment: the duck starts at its dock, every other robot in the corridor facing +y",
+      apt.start_for("duck") == (0.0, 0.0, 0.0) and apt.start_for("nxt-shooterbot") == (0.0, 2.3, 1.5708) and apt.start_for("ev3-base") == (0.0, 2.3, 1.5708))
 check.done()
