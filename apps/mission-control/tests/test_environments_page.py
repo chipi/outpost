@@ -90,6 +90,8 @@ inst = installation.load(path)
 envs = Environments(inst, ttl=0.0)
 clock = Clock()
 mc = MissionControl([RobotConfig(robot_file()), *robot_configs(inst, envs, set())], state_dir=tmp / "state", environments=envs)
+HOME = mc.sites.create("Home", "flat")["id"]                       # a place the operator made, for a real robot
+WORLD_SITE = mc.sites.create("The simulated apartment", "world apartment")["id"]      # a world's place, made at a bring-up (RFC-0048 point 4)
 srv = serve(mc, "127.0.0.1", 0)
 BASE = f"http://127.0.0.1:{srv.server_address[1]}"
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -114,6 +116,13 @@ with sync_playwright() as p:
         page.reload()
         counting[0] = True
 
+    def held(js, timeout=5000):
+        try:
+            page.wait_for_function(js, timeout=timeout)
+            return True
+        except Exception:
+            return False
+
     def wait(js, timeout=20000):
         try:
             page.wait_for_function(js, timeout=timeout)
@@ -137,6 +146,15 @@ with sync_playwright() as p:
     check("scene: the NXT is up in the apartment, read through Mission Control from the Observatory; the World layer is on and can be turned off",
           page.evaluate("window.__mc.S.scene.scene.rooms[0].name") == "kitchen" and page.is_checked("#layer-scene") and page.is_enabled("#layer-scene"))
     check("scene: no pose and no map to hold back: no note", page.inner_text("#scenenote") == "", page.inner_text("#scenenote"))
+    check("a robot up in a world has the world's place: the fold's place chooser is read only, saying why (RFC-0048 point 4)",
+          held("document.getElementById('site-sel').disabled && document.getElementById('site-sel').title.includes('world')"), page.get_attribute("#site-sel", "title"))
+    # the robot's record can arrive after the place chooser was drawn: a robot list refresh alone must make it read only, and editable again when it goes down
+    page.evaluate("document.getElementById('site-sel').disabled = false; document.getElementById('site-sel').title = ''")
+    page.evaluate("window.__mc.loadRobots()")
+    check("a robot list refresh that finds the robot up in a world makes the place chooser read only, with no other repaint",
+          held("document.getElementById('site-sel').disabled"), page.get_attribute("#site-sel", "title"))
+    page.evaluate("window.__mc.refreshRobot('%s')" % NXT)
+    check("a one-robot refresh keeps it read only", held("document.getElementById('site-sel').disabled"))
     page.evaluate("window.__mc.S.beliefs['nxt-shooterbot'] = {x: 0.5, y: 0.5, yaw: 0}")
     page.evaluate("document.getElementById('layer-areas').dispatchEvent(new Event('change'))")       # a repaint
     wait("document.getElementById('scenenote').textContent.includes('placed start')")
@@ -184,9 +202,24 @@ with sync_playwright() as p:
           and card.locator(".env-status.warn").count() == 1 and "draft" in card.locator(".env-status").inner_text() and card.locator(".env-up").count() == 1, card.locator(".env-status").inner_text())
     check("choosing `real` only chooses: the host service was not asked for anything, and the card is the REAL robot's", HOST["calls"] == []
           and card.locator("[data-real]").count() == 1 and card.locator(".env-state").get_attribute("data-state") == "down", HOST["calls"])
-    check("the real robot has no world: no step 2", page.locator(f"#world-{NXT}").count() == 0)
+    check("the real robot has no world: no World step", page.locator(f"#world-{NXT}").count() == 0)
+    wait(f"!!document.getElementById('place-{NXT}')")
+    check("its step 2 is the place it is at (RFC-0048 point 4): the operator's places, not a world's",
+          page.locator(f"#place-{NXT} option").all_inner_texts() == ["(no place)", "Home (flat)"], page.locator(f"#place-{NXT} option").all_inner_texts())
+    page.select_option(f"#place-{NXT}", HOME)
+    wait(f"(window.__mc.S.robots.find((r) => r.id === '{NXT}') || {{}}).site === '{HOME}'")
+    check("choosing a place on the card puts the robot there (PUT /robots/{id}/site), the host service asked for nothing",
+          mc.sites.robot_site(NXT) == HOME and HOST["calls"] == [], (mc.sites.robot_site(NXT), HOST["calls"]))
+    wait(f"document.getElementById('site-sel').value === '{HOME}'")
+    check("... and the place fold shows it, chosen", page.input_value("#site-sel") == HOME, page.input_value("#site-sel"))
     page.select_option(f"#env-{NXT}", "mujoco")
     wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'mujoco' && !document.querySelector('[data-card=nxt-shooterbot] [data-real]')")
+    wait(f"!!document.getElementById('world-{NXT}')")
+    page.select_option(f"#world-{NXT}", "apartment")
+    page.wait_for_timeout(300)
+    check("back on the simulator, step 2 is the World again; choosing a world does not move the robot's place (the card's selects are read by class, "
+          "not by a listener the reconciled element keeps)", page.locator(f"#place-{NXT}").count() == 0 and mc.sites.robot_site(NXT) == HOME and HOST["calls"] == [],
+          (mc.sites.robot_site(NXT), HOST["calls"]))
 
     card.locator(".env-up").click()
     wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'starting'")

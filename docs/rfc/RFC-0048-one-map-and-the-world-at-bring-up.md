@@ -163,9 +163,11 @@ moved from the toolbar into a fold under the map, "Place and layers", closed, it
 how they are set ("no place · no stored map · all layers"); the Goal pane's map choice moved into
 its "Expect and limits" fold as "Plans on". Folded, not removed as point 5 says: UXS-002 rule 4
 (the operator: never drop an existing control in a redesign, fold it). "Site" reads "Place" on
-the page; the API keeps `site`. Not built of point 4: the place chooser on a real robot's card
-(it is the fold's, for every robot), and hiding it for a robot in a world. Tests: the page tests
-open the folds through `pageboot.open_map_more` and `open_limits`.
+the page; the API keeps `site`. Tests: the page tests open the folds through
+`pageboot.open_map_more` and `open_limits`. Point 4's place chooser followed on 2026-12-21: a real
+robot's card has a Place step (the operator's places, a world's left out), and the fold's place
+chooser is read only for a robot up in a world; the card's World and Place selects are read by one
+delegated handler, since the card is reconciled in place and an element keeps its listeners.
 
 **Built:** W5 (2026-12-21, the operator's go for each live step): this machine's installation
 lost its entries' `scene` and `spawn` (backed up first), the host service restarted on the W4
@@ -198,8 +200,8 @@ What W5 changes for an evaluation (RFC-0045): its arm's robot is brought up in t
 by content, so the run's scene is named by the content's checksum (`scene-…`) where it was
 `apartment`, and the duck runs in a world built from the lab's apartment file where it ran in
 Pollen's own; a comparison across W5 compares those too. Not run: an evaluation pass on an arm
-from before RFC-0048. On `real` the referee is still started with no `--scene`, so its own default,
-`apartment`, names a real robot's runs and feeds its truth guard (as before W5): a referee that
-runs with no world is open. How a real robot's place is set up (RFC-0040's import of floor plans
-stays as it is, on the robot's page); several robots in one world at once (ADR-0040 amendment 3:
-each its own simulator); Gazebo or other simulators' worlds.
+from before RFC-0048. On `real` the referee runs in `unmapped`, the no-layout scene
+(`scenes/unmapped/scene.json`: no rooms, boxes or hazards; the name the importer gives a real run
+with no map), and its `--scene` has no default any more. How a real robot's place is set up
+(RFC-0040's import of floor plans stays as it is, on the robot's page); several robots in one
+world at once (ADR-0040 amendment 3: each its own simulator); Gazebo or other simulators' worlds.

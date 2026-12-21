@@ -306,6 +306,7 @@ async function loadRobots() {
   for (const r of S.robots) { r.lock_at = now; stamp(r, before.get(r.id)); }
   if (!robot() && S.robots.length) await selectRobot(S.robots[0].id, true);
   renderRobots();
+  renderSites();          // the place chooser is read only while the robot is up in a world, which only the robot's record says
 }
 
 async function refreshRobot(id) {
@@ -320,6 +321,7 @@ async function refreshRobot(id) {
   fresh.lock_at = Date.now();
   stamp(fresh, prev);
   renderRobots();
+  if (id === S.robot) renderSites();
   if (id === S.robot && fresh.site !== S.site) await loadSite();
 }
 
@@ -359,7 +361,7 @@ async function selectRobot(id, quiet) {
 }
 
 let sitesSeq = 0, siteSeq = 0, goalsSeq = 0, runsSeq = 0, runDetailSeq = 0;      // each loader paints only the answer of the latest read it made
-async function loadSites() { const seq = ++sitesSeq, sites = (await api("GET", "/sites")).sites; if (seq !== sitesSeq) return; S.sites = sites; renderSites(); }
+async function loadSites() { const seq = ++sitesSeq, sites = (await api("GET", "/sites")).sites; if (seq !== sitesSeq) return; S.sites = sites; renderSites(); renderRobots(); }
 
 async function loadSite() {
   const site = S.site, seq = ++siteSeq;
@@ -492,6 +494,13 @@ async function loadWorlds(id) {
   try { S.worlds[id] = await api("GET", `/robots/${id}/worlds`); } catch (e) { S.worlds[id] = { worlds: [], default: null, why: e.message }; }
   renderRobots();
 }
+// The card's step 2 is a World select for a simulator and a Place select for the real robot; the card is reconciled in place, so the element of one becomes
+// the other and keeps its listeners: their changes are read here, once, by class, never by a listener on the element.
+document.addEventListener("change", guard(async (ev) => {
+  const t = ev.target;
+  if (t.classList.contains("world-sel")) S.worldChoice[t.dataset.robot] = t.value;
+  else if (t.classList.contains("place-sel")) await setPlace(t.dataset.robot, t.value || null, t);
+}));
 // While a robot's environment is starting, read it again every 2 s (an offline robot sends no state event to do it) until it is up, failed or 5 minutes have passed.
 S.envWatch = {};
 function followEnvironment(id) {
@@ -524,14 +533,18 @@ function environmentRow(r) {
   const world = S.worldChoice[r.id] || W.default || (worlds[0] && worlds[0].id) || "";
   const where = fixed
     ? h("dl", { class: "envnow" }, h("dt", null, "runs in"), h("dd", null, envLabel(r.environment)),
-        sim ? h("dt", null, "world") : null, sim ? h("dd", { class: "env-world" }, r.environment_world ? worldName(r.id, r.environment_world) : "its host service's own") : null)
+        sim ? h("dt", null, "world") : null, sim ? h("dd", { class: "env-world" }, r.environment_world ? worldName(r.id, r.environment_world) : "its host service's own") : null,
+        !sim ? h("dt", null, "place") : null, !sim ? h("dd", { class: "env-place" }, placeName(r.site)) : null)
     : h("div", { class: "envsteps" },
         h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "1"), h("label", { class: "inline", for: "env-" + r.id }, "Run it in"),
           h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "Where " + r.id + " runs", value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
             r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, envLabel(e))))),
+        !sim && r.environment ? h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "2"), h("label", { class: "inline", for: "place-" + r.id }, "Place"),
+          h("select", { id: "place-" + r.id, class: "place-sel", "data-robot": r.id, "aria-label": "The place " + r.id + " is at" },
+            placeOptions(r.site))) : null,
         sim ? h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "2"), h("label", { class: "inline", for: "world-" + r.id }, "World"),
           worlds.length
-            ? h("select", { id: "world-" + r.id, class: "world-sel", "aria-label": "The world " + r.id + " is brought up in", onchange: (ev) => { S.worldChoice[r.id] = ev.target.value; } },
+            ? h("select", { id: "world-" + r.id, class: "world-sel", "data-robot": r.id, "aria-label": "The world " + r.id + " is brought up in" },
                 worlds.map((w) => h("option", { value: w.id, selected: w.id === world }, w.name)))
             : h("span", { class: "env-world-why", title: W.why || "" }, W.loading ? "reading the worlds" : W.why ? "no worlds: the Observatory does not answer" : "its host service's own")) : null);
   return h("div", { class: "envrow", "data-env-for": r.id },
@@ -1123,14 +1136,30 @@ document.addEventListener("click", (ev) => {
 });
 
 // --- sites and areas -------------------------------------------------------------------------------------
+// RFC-0048 point 4: places are chosen for real robots; a simulated robot's place is its world's, made at bring-up (kind "world <id>"), never offered to choose.
+const isWorldSite = (s) => (s.kind || "").startsWith("world ");
+const placeName = (id) => (S.sites.find((s) => s.id === id) || {}).name || "no place";
+function placeOptions(current) {
+  return [h("option", { value: "", selected: !current }, "(no place)"),
+          ...S.sites.filter((s) => !isWorldSite(s) || s.id === current).map((s) => h("option", { value: s.id, selected: s.id === current }, s.kind ? `${s.name} (${s.kind})` : s.name))];
+}
+async function setPlace(rid, site, sel) {
+  try { await api("PUT", `/robots/${rid}/site`, { site }); }
+  catch (e) { if (sel) sel.value = (S.robots.find((x) => x.id === rid) || {}).site || ""; throw e; }
+  await refreshRobot(rid);
+  if (rid === S.robot) { S.site = site; resetForm(); renderSites(); await Promise.all([loadSite(), loadMapChoices()]); }
+}
 function renderSites() {
-  const sel = $("site-sel"), sig = JSON.stringify(S.sites.map((s) => [s.id, s.name, s.kind]));
+  const sel = $("site-sel"), r = robot(), inWorld = !!(r && r.environment_world);
+  const sig = JSON.stringify([S.site, S.sites.map((s) => [s.id, s.name, s.kind])]);
   // an unchanged list is left alone: an event redraws the page, and rebuilding the options closes a select the operator has open
   if (sel.dataset.sig !== sig) {
     sel.dataset.sig = sig;
-    sel.replaceChildren(h("option", { value: "" }, "(no site)"), ...S.sites.map((s) => h("option", { value: s.id }, `${s.name} (${s.kind})`)));
+    sel.replaceChildren(...placeOptions(S.site));
   }
   if (sel.value !== (S.site || "")) sel.value = S.site || "";
+  if (sel.disabled !== inWorld) sel.disabled = inWorld;
+  sel.title = inWorld ? `${r.label || r.id} is up in a world: its place is the world's, made when it was brought up` : "";
   const site = S.sites.find((s) => s.id === S.site), d = site && site.dock_pose;
   const dock = !site ? "" : !d ? "No dock yet: the first run sets it."
     : `Dock set ${d.set_from === "placed_start" ? "from the first placed start" : d.set_from === "robot_pose" ? "from the robot's own pose at its first run" : "at"}`
@@ -1139,19 +1168,16 @@ function renderSites() {
 }
 
 $("site-sel").addEventListener("change", guard(async (ev) => {
-  const site = ev.target.value || null;
   const r = robot();
   if (!r) return;
-  try { await api("PUT", `/robots/${r.id}/site`, { site }); }
-  catch (e) { ev.target.value = S.site || ""; throw e; }
-  S.site = site; resetForm(); await refreshRobot(r.id); await Promise.all([loadSite(), loadMapChoices()]);
+  await setPlace(r.id, ev.target.value || null, ev.target);
 }));
 
 $("site-create").addEventListener("click", guard(async () => {
   const j = await api("POST", "/sites", { name: $("site-name").value, kind: $("site-kind").value.trim() || null });
   $("site-name").value = ""; $("site-kind").value = "";
   await loadSites();
-  toast(`Site ${j.site.name} created. Pick it above to put the robot there.`);
+  toast(`Place ${j.site.name} created. Pick it above, or on a real robot's card, to put the robot there.`);
 }));
 
 function renderAreas() {
