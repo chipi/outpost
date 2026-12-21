@@ -362,10 +362,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         pg.wait_for_function("window.__ready === true && document.getElementById('runinfo').textContent.includes('samples')", timeout=30000)
         pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")   # the app switcher gives way to the longer run info on the next frame
         info = pg.evaluate("(() => { const e = document.getElementById('runinfo'), g = document.querySelector('.top > .grow'); return {text: e.textContent, scroll: e.scrollWidth, client: e.clientWidth, spare: g.getBoundingClientRect().width}; })()")
-        # the fixture is the longest real case, so the margin only absorbs font metrics between machines (CI's Chromium measured 23.9 px here, 26.8 px before the app
-        # switcher; its collapsed button, the app's name and a caret, costs 19 px more than the bare name did, so the margin is 4 px, 7.7 px here)
-        check("at 1440 px, with the longest real scene id and a recorder's run id, the run info shows in full (ticks and samples, no ellipsis) for a run of 700 ticks and 1400 samples, with 4 px or more to spare in the bar",
-              "1400 samples" in info["text"] and info["scroll"] <= info["client"] and info["spare"] >= 4, info)
+        # the fixture is the longest real case, so the margin only absorbs font metrics between machines (CI's Chromium measured 23.9 px here before the app
+        # switcher; collapsed, the switcher hides the brand mark, so it costs about the bare name it replaced; with the mark kept CI had 0 px left)
+        check("at 1440 px, with the longest real scene id and a recorder's run id, the run info shows in full (ticks and samples, no ellipsis) for a run of 700 ticks and 1400 samples, with 16 px or more to spare in the bar",
+              "1400 samples" in info["text"] and info["scroll"] <= info["client"] and info["spare"] >= 16, info)
         run_btn = pg.evaluate("[document.getElementById('runName').textContent, document.getElementById('runBtn').title, document.getElementById('timemode').hidden]")
         check("... the Run button reads a recorder's run id as its start (month-day hour:minute), the id in its tooltip; a finished run shows no time-mode badge",
               run_btn == ["12-03 22:32", "run-20261203-223207", True], run_btn)

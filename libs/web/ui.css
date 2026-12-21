@@ -85,6 +85,9 @@
   color: var(--text-1); background: var(--surface-selected); border: 1px solid var(--control-border); border-radius: var(--radius-2); cursor: pointer; }
 .ui-switcher-toggle:hover { background: var(--surface-hover); }
 .ui-switcher[data-compact] .ui-switcher-toggle { display: inline-flex; }
+/* collapsed, the switcher's button names the app and carries the way home, so the mark gives its width to the bar too */
+.ui-brand:has(+ .ui-switcher[data-compact]) { display: none; }
+.ui-brand + .ui-switcher[data-compact] { margin-left: 0; }
 .ui-switcher[data-compact] ul { display: none; position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: var(--z-popover); flex-direction: column;
   height: auto; min-width: 100%; overflow: visible; box-shadow: var(--elev-2); }
 .ui-switcher[data-compact][data-open] ul { display: flex; }
