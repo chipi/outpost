@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, installation_file, robot_file
-from pageboot import boot
+from pageboot import boot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -167,6 +167,19 @@ with sync_playwright() as p:
     check("goal: Save with no name opens the name's fold and puts the cursor there", True)
     pg.uncheck(".g-must[value=fall]")
     pg.fill("#g-maxspeed", "")
+    # the lower panels (step 7): folded until opened, each saying what it holds, and an opened one stays open on this browser
+    folded = pg.evaluate("[...document.querySelectorAll('button.panelhead')].map((b) => [b.id, b.getAttribute('aria-expanded'), document.getElementById(b.getAttribute('aria-controls')).hidden])")
+    check("folds: Library, Areas and objects and Events are folded", folded == [["library-head", "false", True], ["areas-head", "false", True], ["log-head", "false", True]], folded)
+    check("folds: each says what it holds while folded", pg.inner_text("#library-sum") == "0 goals" and pg.inner_text("#areas-sum") == "0 areas · 0 objects"
+          and pg.inner_text("#log-sum").endswith("events"), [pg.inner_text(x) for x in ("#library-sum", "#areas-sum", "#log-sum")])
+    pg.click("#areas-head")
+    check("folds: a click opens one", pg.locator("#area-draw").is_visible() and pg.get_attribute("#areas-head", "aria-expanded") == "true")
+    pg.reload()
+    wait(pg, "window.__mc && window.__mc.ready")
+    check("folds: an opened one is open again after a reload, the others folded", pg.get_attribute("#areas-head", "aria-expanded") == "true"
+          and pg.get_attribute("#library-head", "aria-expanded") == "false")
+    pg.click("#robot-duck-1")
+    wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen')")
     pg.goto(BASE + "/#robot/duck-1")
     wait(pg, "!document.getElementById('robot-page').hidden && /battery/.test((document.querySelector('#rp-facts') || {}).textContent || '')")      # filled, not only present: CI read it empty
     facts = pg.locator("#rp-facts").inner_text()
@@ -217,6 +230,7 @@ with sync_playwright() as p:
     pg = newpage()
     go(pg)
     wait(pg, "!!document.getElementById('robot-fake-1')")
+    unfold_home(pg)
     pg.evaluate("document.getElementById('area-draft').hidden = false")
     lab = pg.evaluate("""['area-name', 'area-type'].map((id) => { const l = document.querySelector(`label[for=${id}]`) || document.getElementById(id).closest('label');
         return l && l.getBoundingClientRect().width > 0 ? l.textContent.trim().replace(/\\s+/g, ' ').slice(0, 30) : null; })""")

@@ -31,6 +31,9 @@ h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
 .page { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--surface-1); }
 .page .col { display: contents; }
 .panel { background: var(--surface-1); border-bottom: 1px solid var(--line); padding: 0 var(--sp-3) var(--sp-3); min-width: 0; }
+.page .panel > .panelhead { margin: 0 calc(-1 * var(--sp-3)); width: calc(100% + 2 * var(--sp-3)); border-bottom: 1px solid var(--line-subtle); }
+.page .panel > .panelhead[aria-expanded="true"] { margin-bottom: var(--sp-3); }
+.page .panel:has(> .panelhead[aria-expanded="false"]) { padding-bottom: 0; }
 .page .panel > h2 { margin: 0 calc(-1 * var(--sp-3)) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-section); border-bottom: 1px solid var(--line-subtle); }
 #alarms { order: 0; } #robots { order: 1; } #goal-panel { order: 2; } #mapcard { order: 3; } #robot-runs { order: 4; } #runs { order: 5; } #maps { order: 6; } #library { order: 7; } #areas { order: 8; } #log { order: 9; }
 #mapcard { background: var(--scene-bg); }

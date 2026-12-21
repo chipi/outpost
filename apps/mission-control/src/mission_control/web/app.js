@@ -1058,6 +1058,25 @@ function wirePalette() {
   });
 }
 
+// The home page's lower panels (Library, Areas and objects, Events) are folded until opened: each head says what its panel holds, so a folded one
+// still says whether there is anything in it. What the operator opened stays open on this browser (rl.mc.folds).
+function paintFoldSums() {
+  const set = (id, text) => { const e = $(id); if (e && e.textContent !== text) e.textContent = text; };
+  set("library-sum", plural((S.goals || []).length, "goal"));
+  set("areas-sum", `${plural((S.areas || []).length, "area")} · ${plural((S.objects || []).length, "object")}`);
+  set("log-sum", plural($("event-log") ? $("event-log").children.length : 0, "event"));
+}
+const HOME_FOLDS = ["library", "areas", "log"];
+function restoreHomeFolds() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("rl.mc.folds") || "{}"); } catch (e) { saved = {}; }
+  for (const k of HOME_FOLDS) if (saved[k]) setOpen($(k + "-head"), true);
+}
+function saveHomeFolds() {
+  const open = Object.fromEntries(HOME_FOLDS.map((k) => [k, $(k + "-head").getAttribute("aria-expanded") === "true"]));
+  try { localStorage.setItem("rl.mc.folds", JSON.stringify(open)); } catch (e) { /* a private window keeps no folds */ }
+}
+
 function setOpen(head, open) {
   head.setAttribute("aria-expanded", String(open));
   const body = $(head.getAttribute("aria-controls"));
@@ -1066,7 +1085,7 @@ function setOpen(head, open) {
 }
 document.addEventListener("click", (ev) => {
   const head = ev.target.closest("button[data-collapse]");
-  if (head) { setOpen(head, head.getAttribute("aria-expanded") !== "true"); if (layoutMod) layoutMod.folded(head.dataset.collapse, head.getAttribute("aria-expanded") === "true"); return; }
+  if (head) { setOpen(head, head.getAttribute("aria-expanded") !== "true"); if (head.classList.contains("panelhead")) saveHomeFolds(); if (layoutMod) layoutMod.folded(head.dataset.collapse, head.getAttribute("aria-expanded") === "true"); return; }
   const go = ev.target.closest("[data-goto-tab]");
   if (go) goTab(go.dataset.gotoTab);
 });
@@ -1104,6 +1123,7 @@ $("site-create").addEventListener("click", guard(async () => {
 }));
 
 function renderAreas() {
+  queueMicrotask(paintFoldSums);
   const box = $("area-list");
   // An event redraws the page; a list that did not change is left alone, or the redraw would disarm a Delete the operator has just pressed
   // (a removed focused button blurs, and a blur disarms).
@@ -1150,6 +1170,7 @@ function useObject(o) {
   $("g-fields").scrollIntoView({ block: "nearest" });
 }
 function renderObjects() {
+  queueMicrotask(paintFoldSums);
   const box = $("object-list"), areaName = (id) => (S.areas.find((a) => a.id === id) || {}).name || id;
   const sig = JSON.stringify([S.site, S.objects.map((o) => [o.id, o.kind, o.label, o.confidence, o.area, o.confirmed]), S.areas.map((a) => [a.id, a.name])]);
   paintObjSuggest();
@@ -1427,6 +1448,7 @@ function goalSummary(g) {
 }
 
 function renderLibrary() {
+  queueMicrotask(paintFoldSums);
   renderLibraryList();
   applyFreshness();
 }
@@ -1790,6 +1812,7 @@ new ResizeObserver(requestDraw).observe($("map"));
 
 // --- the event stream ------------------------------------------------------------------------------------
 function logLine(e) {
+  queueMicrotask(paintFoldSums);
   const log = $("event-log");
   log.prepend(h("div", {}, `${e.seq} ${e.kind}${e.robot ? " " + e.robot : ""}${e.text ? " " + e.text : e.state ? " " + e.state : e.event ? " " + e.event : e.anomaly ? " " + e.anomaly.anomaly : ""}`));
   while (log.childNodes.length > 60) log.lastChild.remove();
@@ -2040,6 +2063,8 @@ $("token-set").addEventListener("click", guard(async () => {
   await start();
 }));
 Maps.init();
+restoreHomeFolds();
+paintFoldSums();
 renderRobotPage();
 guard(start)();
 loadKit();

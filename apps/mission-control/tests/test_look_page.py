@@ -44,7 +44,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, installation_file
-from pageboot import boot
+from pageboot import boot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -187,6 +187,7 @@ with sync_playwright() as p:
 
     page.set_viewport_size({"width": 1440, "height": 900})
     boot(page, BASE + "/", "window.__mc && window.__mc.ready && document.getElementById('conn').textContent === 'live'")
+    unfold_home(page)            # the lower panels are folded until opened (redesign step 7)
     check("the page is density regular, 14 px base", page.evaluate("document.documentElement.dataset.density === 'regular' && getComputedStyle(document.body).fontSize === '14px'"))
     wait(page, "!!document.querySelector('header .ui-brand')")
     check("the top bar's brand is brand.js's link", page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return !!a && a.textContent === 'Mission Control'; })()"))
@@ -332,6 +333,7 @@ with sync_playwright() as p:
         arm_page.on("request", lambda r: reqs.append(r.url))
         arm_page.on("request", lambda r: calls.append((r.method, r.url)) if r.method in ("POST", "DELETE", "PUT") else None)
         boot(arm_page, BASE + "/", "window.__mc && window.__mc.ready && window.__mc.S.areas.length === 2", timeout=8000)
+        unfold_home(arm_page)            # the lower panels are folded until opened (redesign step 7)
         arm_page.wait_for_timeout(800)
         check(f"{view}: the overview has not fetched confirm.js or confirm.css", not [u for u in reqs if "/lib/confirm." in u], [u for u in reqs if "confirm" in u])
         check(f"{view}: STOP and STOP ALL are not armed and carry no confirm", arm_page.evaluate("[...document.querySelectorAll('#stop-robot, #stop-all, #alarm-stop')].every((b) => !b.hasAttribute('data-armed') && !b._dangerous)"))

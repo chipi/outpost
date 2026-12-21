@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, installation_file, robot_file
-from pageboot import boot
+from pageboot import boot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -113,6 +113,7 @@ with sync_playwright() as p:
 
     def go(pg, hash_="", ready="window.__mc && window.__mc.ready"):
         boot(pg, BASE + "/" + hash_, ready)
+        unfold_home(pg)            # the lower panels are folded until opened (redesign step 7)
 
     def reqs(pg):
         seen = []

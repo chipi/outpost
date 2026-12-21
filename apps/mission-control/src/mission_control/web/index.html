@@ -235,12 +235,13 @@
   </section>
 
   <section id="library" class="panel" aria-label="Goal library">
-    <h2>Library</h2>
-    <div id="goal-list"></div>
+    <button id="library-head" class="shead panelhead" type="button" data-collapse="home-library" aria-expanded="false" aria-controls="library-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Library<span class="sp"></span><span id="library-sum" class="sum"></span></button>
+    <div id="library-body" class="foldbody" hidden><div id="goal-list"></div></div>
   </section>
 
-  <section id="areas" class="panel" aria-label="Areas">
-    <h2>Areas</h2>
+  <section id="areas" class="panel" aria-label="Areas and objects">
+    <button id="areas-head" class="shead panelhead" type="button" data-collapse="home-areas" aria-expanded="false" aria-controls="areas-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Areas and objects<span class="sp"></span><span id="areas-sum" class="sum"></span></button>
+    <div id="areas-body" class="foldbody" hidden>
     <div class="dim" style="font-size:12px">Only you draw areas. A robot never creates one.</div>
     <div class="row" style="margin:6px 0">
       <button id="area-draw" class="btn" type="button" aria-pressed="false">Draw an area</button>
@@ -264,11 +265,12 @@
     <h3>Objects</h3>
     <div class="dim" style="font-size:12px">What the robots found here. Name one ("my desk") and a goal can go to it by that name.</div>
     <div id="object-list" class="objlist"></div>
+    </div>
   </section>
 
   <section id="log" class="panel" aria-label="Events">
-    <h2>Events</h2>
-    <div id="event-log" class="log"></div>
+    <button id="log-head" class="shead panelhead" type="button" data-collapse="home-log" aria-expanded="false" aria-controls="log-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Events<span class="sp"></span><span id="log-sum" class="sum"></span></button>
+    <div id="log-body" class="foldbody" hidden><div id="event-log" class="log"></div></div>
   </section>
   </div>
 </main>

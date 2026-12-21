@@ -21,3 +21,8 @@ def slow_boot(page, seconds: float) -> None:
             time.sleep(seconds)
         route.continue_()
     page.route("**/*", hold)
+
+
+def unfold_home(page) -> None:
+    """Open the home page's folded lower panels (Library, Areas and objects, Events), as the operator does before using them."""
+    page.evaluate("for (const b of document.querySelectorAll('button.panelhead[aria-expanded=false]')) b.click()")

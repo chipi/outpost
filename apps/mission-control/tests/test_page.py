@@ -20,7 +20,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, robot_file
-from pageboot import boot
+from pageboot import boot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -89,6 +89,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    unfold_home(page)            # the lower panels are folded until opened (redesign step 7)
 
     # --- the first screen, at phone width ----------------------------------------------------------
     check("the robot list shows the robot, online, its lock free", page.locator("#robot-fake-1").get_attribute("data-online") == "true"
