@@ -19,3 +19,5 @@ surface ([How we decide and document](../process.md), [the surface map](../surfa
   live](PRD-007-workshop.md) (Proposed, 2026-12-09)
 - [PRD-008 — The phone app: an iPhone that is a sensor for the
   lab](PRD-008-the-phone-app.md) (Draft, 2026-12-20)
+- [PRD-009 — Learning the science of sensors, in the
+  Workshop](PRD-009-learning-the-science-of-sensors.md) (Proposed, 2026-12-21)
