@@ -6,7 +6,7 @@
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
 /* focus: a ring on every control, not colour alone (an outline) */
-.ui-btn:focus-visible, .ui-input:focus-visible, .ui-topbar [data-slot="nav"] a:focus-visible, .ui-brand:focus-visible {
+.ui-btn:focus-visible, .ui-input:focus-visible, .ui-topbar [data-slot="nav"] a:focus-visible, .ui-brand:focus-visible, .ui-switcher a:focus-visible, .ui-switcher-toggle:focus-visible {
   outline: 2px solid var(--line-focus); outline-offset: 1px; box-shadow: 0 0 0 var(--sp-1) var(--accent-ring);
 }
 
@@ -68,6 +68,28 @@
 .ui-topbar [data-slot="nav"] { display: flex; align-items: center; gap: var(--sp-1); flex: 1; min-width: 0; }
 .ui-topbar [data-slot="theme"] { display: flex; align-items: center; margin-left: auto; }
 .ui-brand { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text-1); font-weight: 600; text-decoration: none; border-radius: var(--radius-2); }
+/* the app switcher (brand.js), in the brand slot after the mark: the three apps as a segmented control, 24 px like the Observatory's .seg; collapsed
+   (data-compact: under 720 px, or the bar short of width) to the current app's name and a caret that opens the list as a menu */
+.ui-brand + .ui-switcher { margin-left: var(--sp-1); }
+.ui-topbar [data-slot="brand"] { display: inline-flex; align-items: center; }
+.ui-switcher { position: relative; display: inline-flex; flex: none; font-size: var(--fs-base); font-weight: 400; }
+.ui-switcher ul { display: inline-flex; margin: 0; padding: 0; list-style: none; height: min(var(--ctl-h), 24px); overflow: hidden;
+  border: 1px solid var(--control-border); border-radius: var(--radius-2); background: var(--surface-field); }
+.ui-switcher li + li { border-left: 1px solid var(--line); }
+.ui-switcher a { display: inline-flex; align-items: center; height: 100%; padding: 0 var(--sp-2); white-space: nowrap; box-sizing: border-box;
+  color: var(--text-2); text-decoration: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.ui-switcher a[href]:hover { background: var(--surface-hover); color: var(--text-1); }
+.ui-switcher a[aria-current="page"] { background: var(--surface-selected); color: var(--text-1); }
+.ui-switcher a[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.ui-switcher-toggle { display: none; align-items: center; gap: var(--sp-1); height: min(var(--ctl-h), 24px); padding: 0 var(--sp-1); white-space: nowrap; font: inherit;
+  color: var(--text-1); background: var(--surface-selected); border: 1px solid var(--control-border); border-radius: var(--radius-2); cursor: pointer; }
+.ui-switcher-toggle:hover { background: var(--surface-hover); }
+.ui-switcher[data-compact] .ui-switcher-toggle { display: inline-flex; }
+.ui-switcher[data-compact] ul { display: none; position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: var(--z-popover); flex-direction: column;
+  height: auto; min-width: 100%; overflow: visible; box-shadow: var(--elev-2); }
+.ui-switcher[data-compact][data-open] ul { display: flex; }
+.ui-switcher[data-compact] li + li { border-left: 0; border-top: 1px solid var(--line); }
+.ui-switcher[data-compact] a { height: min(var(--ctl-h), 24px); }
 .ui-brand-mark { flex: none; width: 12px; height: 12px; border-radius: var(--radius-2); background: linear-gradient(135deg, var(--data-belief), var(--data-truth)); }
 .ui-topbar [data-slot="nav"] a {
   display: inline-flex; align-items: center; height: var(--ctl-h); padding: 0 var(--pad); border-radius: var(--radius-2);

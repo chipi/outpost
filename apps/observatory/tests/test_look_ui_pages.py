@@ -190,13 +190,13 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
       const bar = document.getElementById('bar'), stop = document.getElementById('stop');
       m.mountTopBar(bar, {app: 'observatory', nav: [{label: 'Runs', href: '/runs', current: true}, {label: 'Robots', href: '/robots'}]});
       const cs = getComputedStyle(stop), host = stop.parentNode;
-      return {brand: bar.querySelector('[data-slot=brand]').textContent, href: bar.querySelector('[data-slot=brand] a').getAttribute('href'),
+      return {brand: bar.querySelector('[data-slot=brand] a.ui-brand').getAttribute('aria-label'), href: bar.querySelector('[data-slot=brand] a').getAttribute('href'),
               nav: [...bar.querySelectorAll('[data-slot=nav] a')].map((a) => a.textContent + ':' + (a.getAttribute('aria-current') || '')),
               same: stop === window.__stop && stop.isConnected, html: host.outerHTML, index: [...host.parentNode.children].indexOf(host),
               visible: cs.display !== 'none' && cs.visibility !== 'hidden' && stop.getBoundingClientRect().width > 0 && !stop.hidden && !stop.disabled,
               apps: Object.entries(m.APPS).map(([k, v]) => k + ':' + v.name + ':' + v.href)};
     })""")
-    check("mountTopBar fills the brand slot with the app's name and address", res["brand"] == "Observatory" and res["href"] == "/", [res["brand"], res["href"]])
+    check("mountTopBar fills the brand slot with a mark linking the app's address, named by aria-label", res["brand"] == "Observatory" and res["href"] == "/", [res["brand"], res["href"]])
     check("... and the nav slot, the current page marked", res["nav"] == ["Runs:page", "Robots:"], res["nav"])
     check("... and leaves the [data-stop] node as it was: the same node, same markup, same place, not hidden",
           res["same"] and res["html"] == before[0] and res["index"] == before[1] and res["visible"], [res["same"], res["index"], before[1], res["visible"]])
@@ -227,6 +227,48 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     })""")
     check("mountTopBar refuses a slot that is, holds or sits in STOP, and leaves it in place", all("STOP" in guard[i] for i in (0, 1, 3)) and guard[2] is True and guard[4] is True, guard)
     check("... a missing slot and an unknown app", "no [data-slot" in guard[5] and "unknown app" in guard[6], guard[5:])
+    # ---- the app switcher in the brand slot -----------------------------------------------------------------------
+    sw = page.evaluate("""import('/lib/brand.js').then((m) => {
+      const mk = () => { const d = document.createElement('div'); d.className = 'ui-topbar'; d.innerHTML = '<span data-slot="brand"></span><nav data-slot="nav"></nav>'; document.body.append(d); return d; };
+      const links = (d) => [...d.querySelectorAll('.ui-switcher li a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current'), a.getAttribute('aria-disabled'), a.title]);
+      const out = {}, at = (p) => new URL(p, 'http://h/'), of = (key, app, where, obs) => m.switchHref(key, app, {root: at(where), observatory: obs});
+      const a = mk(); a.id = 'sw-a'; m.mountTopBar(a, {app: 'workshop'}); out.alone = links(a);
+      out.list = a.querySelectorAll('.ui-switcher ul > li > a').length;
+      out.nav = a.querySelector('.ui-switcher').tagName + ':' + a.querySelector('.ui-switcher').getAttribute('aria-label');
+      const b = mk(); const h = m.mountTopBar(b, {app: 'control', observatory: 'http://127.0.0.1:8070'}); out.based = links(b);
+      h.setObservatory('http://10.0.0.2:9/lab/'); out.moved = links(b).map((x) => x[1]);
+      h.setObservatory(null); out.lost = links(b).map((x) => x[1]);
+      out.resolve = [of('observatory', 'control', '/', 'http://127.0.0.1:8070'), of('workshop', 'control', '/', 'http://127.0.0.1:8070/'), of('control', 'workshop', '/', 'http://h:1'),
+                     of('workshop', 'control', '/', null), of('workshop', 'control', '/lab/control/', null), of('control', 'workshop', '/lab/workshop/', 'http://h:1'),
+                     of('workshop', 'observatory', '/lab/', null), of('control', 'observatory', '/', null), of('observatory', 'observatory', '/', null)];
+      return out; })""")
+    base = "http://127.0.0.1:8070"
+    check("the switcher is a nav of three links, the current app's aria-current=page, the others not", sw["list"] == 3 and sw["nav"] == "NAV:Apps"
+          and [x[0] for x in sw["alone"]] == ["Observatory", "Mission Control", "Workshop"] and [x[2] for x in sw["alone"]] == [None, None, "page"], sw["alone"])
+    check("on its own origin with no base: the current app links, the other two are disabled (no href, aria-disabled) with a reason as the title",
+          sw["alone"][2][1] == "/" and all(x[1] is None and x[3] == "true" and "Observatory" in x[4] for x in sw["alone"][:2]), sw["alone"])
+    check("with a base: the Observatory is the base, the Workshop is the base plus workshop/, the page's own app its own home (and nothing is disabled)",
+          [x[1] for x in sw["based"]] == [base + "/", "/", base + "/workshop/"] and all(x[3] is None for x in sw["based"]), sw["based"])
+    check("a base given later (setObservatory) re-resolves the links, a changed one moves them, and none disables them again",
+          sw["moved"] == ["http://10.0.0.2:9/lab/", "/", "http://10.0.0.2:9/lab/workshop/"] and sw["lost"] == [None, "/", None], [sw["moved"], sw["lost"]])
+    check("the address of an app: base-built off its own origin, hrefOf's behind the Observatory, the Observatory's own root for the Observatory's page; none, none",
+          sw["resolve"] == [base + "/", base + "/workshop/", "http://h:1/control/", None, "/lab/workshop/", "/lab/control/", "/lab/workshop/", "/control/", "/"], sw["resolve"])
+    page.set_viewport_size({"width": 1100, "height": 300})
+    wide = page.evaluate("""(() => { const sw = document.querySelector('#sw-a .ui-switcher'), ul = sw.querySelector('ul'), t = sw.querySelector('.ui-switcher-toggle');
+      return {compact: sw.hasAttribute('data-compact'), list: ul.getBoundingClientRect().width > 0, toggle: t.getBoundingClientRect().width > 0, h: Math.round(ul.getBoundingClientRect().height)}; })()""")
+    check("at 1100 px with room, the switcher is the segmented control, 24 px tall, and the toggle is hidden", not wide["compact"] and wide["list"] and not wide["toggle"] and wide["h"] <= 26, wide)
+    page.set_viewport_size({"width": 600, "height": 300})
+    page.wait_for_function("document.querySelector('#sw-a .ui-switcher').hasAttribute('data-compact')")
+    page.evaluate("document.querySelector('#sw-a .ui-switcher-toggle').focus()")
+    narrow = page.evaluate("""(() => { const sw = document.querySelector('#sw-a .ui-switcher'), t = sw.querySelector('.ui-switcher-toggle'), ul = sw.querySelector('ul');
+      return {list: ul.getBoundingClientRect().width > 0, toggle: t.textContent, exp: t.getAttribute('aria-expanded')}; })()""")
+    page.keyboard.press("Enter")
+    opened = page.evaluate("(() => { const sw = document.querySelector('#sw-a .ui-switcher'); return {open: sw.querySelector('ul').getBoundingClientRect().width > 0, exp: sw.querySelector('button').getAttribute('aria-expanded')}; })()")
+    page.keyboard.press("Escape")
+    closed = page.evaluate("(() => { const sw = document.querySelector('#sw-a .ui-switcher'); return {open: sw.querySelector('ul').getBoundingClientRect().width > 0, exp: sw.querySelector('button').getAttribute('aria-expanded'), focus: document.activeElement === sw.querySelector('button')}; })()")
+    check("under 720 px it collapses to the current app's name and a caret, the list hidden; Enter opens the menu, Escape closes it and returns focus to the button",
+          narrow["toggle"].startswith("Workshop") and not narrow["list"] and narrow["exp"] == "false" and opened == {"open": True, "exp": "true"} and closed == {"open": False, "exp": "false", "focus": True}, [narrow, opened, closed])
+    page.set_viewport_size({"width": 1280, "height": 800})
     theme_ok = page.evaluate("""import('/lib/brand.js').then((m) => {
       const d = document.createElement('div'); d.innerHTML = '<span data-slot="brand"></span><nav data-slot="nav"></nav><span data-slot="theme"></span>';
       const t = document.createElement('button'); m.mountTopBar(d, {app: 'control', themeControl: t}); return d.querySelector('[data-slot=theme]').firstChild === t;
@@ -318,10 +360,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         check("... and no two top-bar items overlap, the Scenes link stays inside its slot", not lap, lap)
         pg.evaluate(f"window.miniview.load({REAL_SCENE!r}, {REAL!r})")
         pg.wait_for_function("window.__ready === true && document.getElementById('runinfo').textContent.includes('samples')", timeout=30000)
+        pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")   # the app switcher gives way to the longer run info on the next frame
         info = pg.evaluate("(() => { const e = document.getElementById('runinfo'), g = document.querySelector('.top > .grow'); return {text: e.textContent, scroll: e.scrollWidth, client: e.clientWidth, spare: g.getBoundingClientRect().width}; })()")
-        # the fixture is the longest real case, so the margin only absorbs font metrics between machines (CI's Chromium measured 23.9 px here)
-        check("at 1440 px, with the longest real scene id and a recorder's run id, the run info shows in full (ticks and samples, no ellipsis) for a run of 700 ticks and 1400 samples, with 16 px or more to spare in the bar",
-              "1400 samples" in info["text"] and info["scroll"] <= info["client"] and info["spare"] >= 16, info)
+        # the fixture is the longest real case, so the margin only absorbs font metrics between machines (CI's Chromium measured 23.9 px here, 26.8 px before the app
+        # switcher; its collapsed button, the app's name and a caret, costs 19 px more than the bare name did, so the margin is 4 px, 7.7 px here)
+        check("at 1440 px, with the longest real scene id and a recorder's run id, the run info shows in full (ticks and samples, no ellipsis) for a run of 700 ticks and 1400 samples, with 4 px or more to spare in the bar",
+              "1400 samples" in info["text"] and info["scroll"] <= info["client"] and info["spare"] >= 4, info)
         run_btn = pg.evaluate("[document.getElementById('runName').textContent, document.getElementById('runBtn').title, document.getElementById('timemode').hidden]")
         check("... the Run button reads a recorder's run id as its start (month-day hour:minute), the id in its tooltip; a finished run shows no time-mode badge",
               run_btn == ["12-03 22:32", "run-20261203-223207", True], run_btn)

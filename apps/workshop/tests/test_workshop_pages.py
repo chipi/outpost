@@ -199,8 +199,11 @@ def checks(browser, base):
         firsts = page.evaluate("['kind', 'maker', 'where', 'status'].map(k => document.querySelector('#f-' + k + ' option').textContent)")
         check(f"{scheme}: each facet says its own 'no filter' in words that read right, not a name made plural", firsts == ["all kinds", "all makers", "anywhere", "any status"], firsts)
         # ---- the brand and the theme
-        brand = page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return a && [a.textContent, a.getAttribute('href')]; })()")
-        check(f"{scheme}: the top bar's brand is brand.js's Workshop link", brand == ["Workshop", "/"], brand)
+        brand = page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return a && [a.getAttribute('aria-label'), a.getAttribute('href')]; })()")
+        check(f"{scheme}: the top bar's brand is brand.js's Workshop link (the mark, named Workshop)", brand == ["Workshop", "/"], brand)
+        sw = page.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('aria-current'), a.hasAttribute('href')])")
+        check(f"{scheme}: the app switcher lists the three apps, the Workshop current; on its own origin the other two are disabled (the page is not behind the Observatory)",
+              sw == [["Observatory", None, False], ["Mission Control", None, False], ["Workshop", "page", True]], sw)
         check(f"{scheme}: the Workshop's nav marks the current page", page.evaluate("document.querySelector('[data-slot=nav] a[aria-current=page]').textContent") == "Inventory")
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         page.click("[data-slot=theme] button")

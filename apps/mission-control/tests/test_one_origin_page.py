@@ -128,9 +128,9 @@ with sync_playwright() as p:
               BASE + "/control/web/app.js" in requests and BASE + "/control/web/style.css" in requests and BASE + "/control/lib/tokens.css" in requests
               and BASE + "/control/api/v1/events" in "".join(u.split("?")[0] for u in requests), [u for u in requests if "control" in u][:6])
         links = page.evaluate("""() => ({brand: document.querySelector('header [data-slot=brand] a.ui-brand')?.getAttribute('href'),
-            nav: [...document.querySelectorAll('header [data-slot=nav] a')].map((a) => [a.textContent, a.getAttribute('href')])})""")
-        check("behind the Observatory the brand link goes to its /control/ and the nav's Observatory link to its root, both under the prefix",
-              links["brand"] == "/lab/control/" and ["Observatory", "/lab/"] in links["nav"], links)
+            nav: [...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])})""")
+        check("behind the Observatory the brand link goes to its /control/ and the app switcher's links to the three apps, all under the prefix, this one current",
+              links["brand"] == "/lab/control/" and links["nav"] == [["Observatory", "/lab/", None], ["Mission Control", "/lab/control/", "page"], ["Workshop", "/lab/workshop/", None]], links)
         check("the tokens of the one library reached the page (a coloured background, not the browser's white)",
               page.evaluate("getComputedStyle(document.body).backgroundColor") != "rgba(0, 0, 0, 0)")
         page.click("#stop-all")
@@ -163,7 +163,7 @@ with sync_playwright() as p:
         wait("document.querySelector('#robot-fake-1')?.getAttribute('data-online') === 'true'")
         own = page.evaluate("""() => ({brand: document.querySelector('header [data-slot=brand] a.ui-brand')?.getAttribute('href'),
             nav: [...document.querySelectorAll('header [data-slot=nav] a')].map((a) => a.textContent)})""")
-        check("Mission Control on its own under /mc/: its page, library and stream by their own mount, its brand link its own root, no link to an Observatory",
+        check("Mission Control on its own under /mc/: its page, library and stream by their own mount, its brand link its own root, no Observatory link in its nav",
               own["brand"] == "/mc/" and "Observatory" not in own["nav"] and alone.base + "/lib/tokens.css" in requests, own)
         check("no request left either mount (a path that assumes the root)", proxy.escaped == [] and alone.escaped == [], (proxy.escaped[:6], alone.escaped[:6]))
         later = [e for e in errors if not (e.startswith("failed:") and e.endswith(".woff2"))]      # a font still loading when the page went on is cut short, not failed (the first check, before the move, has none)

@@ -147,7 +147,7 @@ def health(c: Ctx):
 
 @route("GET", "/robots")
 def robots(c: Ctx):
-    return {"ok": True, "robots": c.mc.list_robots()}
+    return {"ok": True, "robots": c.mc.list_robots(), "observatory": mapsave.installation_observatory()}
 
 
 @route("GET", "/robots/{id}")

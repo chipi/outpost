@@ -190,7 +190,7 @@ with sync_playwright() as p:
     unfold_home(page)            # the lower panels are folded until opened (redesign step 7)
     check("the page is density regular, 14 px base", page.evaluate("document.documentElement.dataset.density === 'regular' && getComputedStyle(document.body).fontSize === '14px'"))
     wait(page, "!!document.querySelector('header .ui-brand')")
-    check("the top bar's brand is brand.js's link", page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return !!a && a.textContent === 'Mission Control'; })()"))
+    check("the top bar's brand is brand.js's link (the mark, named Mission Control)", page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return !!a && a.getAttribute('aria-label') === 'Mission Control'; })()"))
     brand = page.evaluate("""() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'), m = a && a.querySelector('.ui-brand-mark');
         const p = document.createElement('i'); p.style.background = 'linear-gradient(135deg, var(--data-belief), var(--data-truth))'; document.body.append(p);
         const want = getComputedStyle(p).backgroundImage; p.remove(); const c = m && getComputedStyle(m);

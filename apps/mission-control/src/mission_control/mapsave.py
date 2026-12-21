@@ -18,16 +18,21 @@ OBSERVATORY_TIMEOUT_S = 15.0
 SAVE_KEYS = {"run", "name", "parent", "default"}
 
 
+def installation_observatory() -> str | None:
+    """The Observatory this machine's installation file names (no trailing slash), or None: what the page's app switcher links to."""
+    try:
+        inst = installation.load(required=False)
+    except installation.InstallationError:
+        return None
+    return (inst.observatory or "").rstrip("/") or None if inst is not None else None
+
+
 def _observatory(mc, robot: str) -> str:
     """Where the Observatory is: the robot's adapter names it (the duck's `observatory`), else this machine's installation file does."""
     rt = mc.robots.get(robot)
     named = getattr(rt.adapter, "observatory", None) if rt is not None else None
     if not named:
-        try:
-            inst = installation.load(required=False)
-        except installation.InstallationError:
-            inst = None
-        named = inst.observatory if inst is not None else None
+        named = installation_observatory()
     if not named:
         raise conflict("no_observatory", f"the map of a run is read from the Observatory, and none is named for {robot}: say where it is in the "
                                          f"installation file's `observatory`, or in the robot file's adapter block")

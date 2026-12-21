@@ -266,11 +266,10 @@ function paintConn() {
 function paintBar() {
   if (!KIT.brand) return;
   const nav = [{ label: "Robots", href: "#", current: !route() }];
-  if (behindObservatory()) nav.unshift({ label: KIT.brand.APPS.observatory.name, href: KIT.brand.hrefOf("observatory") });
   const sig = JSON.stringify(nav);
   if (S.barSig === sig && document.querySelector("header.top [data-slot=nav] a")) return;      // the bar is rebuilt only when its links change: a rebuilt link loses the focus
   S.barSig = sig;
-  try { KIT.brand.mountTopBar(document.querySelector("header.top"), { app: "control", nav }); } catch (e) { KIT.brandError = e.message; }   // the static bar stays
+  try { S.bar = KIT.brand.mountTopBar(document.querySelector("header.top"), { app: "control", nav, observatory: S.observatory }); } catch (e) { KIT.brandError = e.message; }   // the static bar stays
 }
 function paintKit() { paintBar(); paintConn(); renderRuns(); renderRunDetail(); renderRobots(); }
 
@@ -296,7 +295,8 @@ const robot = () => S.robots.find((r) => r.id === S.robot) || null;
 
 async function loadRobots() {
   const seq = ++S.robotsSeq;         // a reply that is not the latest asked for is dropped: an older one must not overwrite a newer
-  const list = (await api("GET", "/robots")).robots;
+  const listed = await api("GET", "/robots"), list = listed.robots;
+  if (listed.observatory !== S.observatory) { S.observatory = listed.observatory || null; if (S.bar) S.bar.setObservatory(S.observatory); }
   const fresh = await Promise.all(list.map(async (r) => (await api("GET", "/robots/" + r.id)).robot));
   if (seq !== S.robotsSeq) return;
   const before = new Map(S.robots.map((r) => [r.id, r.state_at]));

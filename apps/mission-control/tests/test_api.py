@@ -125,6 +125,25 @@ check("the logged path does not carry the token's value, and keeps the rest", "s
 st, b = call("GET", "/robots")
 check("GET /robots: id, label, kind, online, lock, last-seen age", st == 200 and [r["id"] for r in b["robots"]] == ["fake-1", "blind"]
       and b["robots"][0]["online"] and b["robots"][0]["lock"]["holder"] is None and "last_seen_age_s" in b["robots"][0], b)
+# the app switcher's address of the Observatory is known at boot, with no robot open: it is the installation's `observatory`, read through the one list call
+import os  # noqa: E402
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from common import installation_file  # noqa: E402
+from runfile import installation as _installation  # noqa: E402
+
+_was = os.environ.get(_installation.ENV)
+with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as _d:
+    os.environ[_installation.ENV] = str(installation_file(Path(_d) / "i.json", {}, observatory="http://127.0.0.1:8070/"))
+    st, b = call("GET", "/robots")
+    check("GET /robots carries the installation's Observatory (no trailing slash) for the page's app switcher", st == 200 and b["observatory"] == "http://127.0.0.1:8070", b.get("observatory"))
+    os.environ[_installation.ENV] = str(installation_file(Path(_d) / "j.json", {}))
+    check("... and null when the installation names none", call("GET", "/robots")[1]["observatory"] is None)
+if _was is None:
+    os.environ.pop(_installation.ENV, None)
+else:
+    os.environ[_installation.ENV] = _was
 st, b = call("GET", "/robots/fake-1")
 check("GET /robots/{id}: capabilities and status with the frame named", b["robot"]["capabilities"]["navigator"]["goal_kinds"]
       and b["robot"]["status"]["pose"]["frame"] == "site" and b["robot"]["rates"]["state_hz"] == 2.0)

@@ -78,8 +78,16 @@ decision to take with them (a table of numbers gains most). The type scale is
 
 ## 3. Page structure
 
-- **The bar** is one line: brand, the app's nav, then the app's own controls and the theme
-  switch. Mission Control carries STOP in it.
+- **The bar** is one line: the brand mark and the app switcher, the app's nav, then the app's
+  own controls and the theme switch. Mission Control carries STOP in it. The switcher
+  (`libs/web/brand.js`, built from `APPS`, so all three apps get it from one file) lists the
+  Observatory, Mission Control and the Workshop as links in a 24 px segmented control; the
+  current one is `aria-current="page"` on `--surface-selected`. Under 720 px, or when the bar
+  runs short of width, it collapses to the current app's name and a caret that opens the list
+  as a menu (Escape closes it); STOP, STOP ALL and the alarm chip never move or shrink for it.
+  Behind the Observatory the links resolve from its root; elsewhere a page passes the
+  installation's Observatory address (loopback on this machine, so those links work only
+  there), and with neither an entry is disabled with its reason as a title.
 - **Hairline-ruled panes**: flush panes divided by a 1 px `--line`, not boxed cards with
   shadows. Source: the Observatory's shell, carried to Mission Control by the mockup.
 - **Uppercase section headers**: 12 px (`--fs-2`), 600, `letter-spacing: .06em`, uppercase,

@@ -266,6 +266,42 @@ with sync_playwright() as p:
           holds(pg, "[...document.querySelectorAll('#alarm-list button .what')].filter((e) => e.textContent.includes('low_battery')).length === 2"),
           pg.evaluate("[...document.querySelectorAll('#alarm-list button .what')].map((e) => e.textContent)"))
     pg.context.close()
+
+    # --- 7: the app switcher in the top bar ---------------------------------------------------------------------------------------------------------------
+    # the Observatory's address comes from the installation through GET /robots, so the switcher has it with no robot open; STOP never moves for it
+    pg = newpage(1440, 900)
+    boot(pg, BASE + "/", "window.__mc && window.__mc.ready && !!document.querySelector('.ui-switcher')")
+    wait(pg, "!!window.__mc.S.observatory")
+    sw = pg.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current'), a.getAttribute('aria-disabled')])")
+    check("7: the switcher lists the three apps with the page's own current; the Observatory's and the Workshop's links come from the installation's address, none disabled",
+          sw == [["Observatory", OBS_URL + "/", None, None], ["Mission Control", "/", "page", None], ["Workshop", OBS_URL + "/workshop/", None, None]], sw)
+    geo = lambda: pg.evaluate("""() => { const g = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
+        const hit = (id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e === b || b.contains(e); };
+        const h = document.querySelector('header.top').getBoundingClientRect();
+        return {stop: g('stop-robot'), all: g('stop-all'), bar: [Math.round(h.top), Math.round(h.height)], hit: hit('stop-robot') && hit('stop-all'),
+                compact: document.querySelector('.ui-switcher').hasAttribute('data-compact'), vw: innerWidth}; }""")
+    boot(pg, BASE + "/#robot/duck-1", "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
+    wait(pg, "document.getElementById('stop-robot').textContent === 'STOP duck-1'")
+    settle = lambda: pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    settle()
+    wide = geo()
+    pg.set_viewport_size({"width": 1100, "height": 900})
+    settle()
+    tight = geo()
+    inside = lambda g: g["stop"][0] + g["stop"][2] <= g["vw"] and g["all"][0] + g["all"][2] <= g["stop"][0] and g["stop"][2] > 0
+    check("7: on a robot page at 1100 px STOP and STOP ALL are on the first row of the bar, in the viewport, uncovered, and as wide as at 1440 px, the switcher (name and caret) having given way",
+          inside(tight) and tight["hit"] and tight["stop"][1] < tight["bar"][0] + tight["bar"][1] and tight["stop"][2] == wide["stop"][2] and tight["all"][2] == wide["all"][2]
+          and tight["compact"], [wide, tight])
+    check("7: the bar stays one row there (its height is the same as at 1440 px)", tight["bar"][1] == wide["bar"][1], [wide["bar"], tight["bar"]])
+    pg.set_viewport_size({"width": 600, "height": 900})
+    boot(pg, BASE + "/", "window.__mc && window.__mc.ready && !!document.querySelector('.ui-switcher')")
+    wait(pg, "document.querySelector('.ui-switcher').hasAttribute('data-compact')")
+    pg.click(".ui-switcher-toggle")
+    menu = pg.evaluate("[...document.querySelectorAll('.ui-switcher li a')].map((a) => a.getBoundingClientRect().width > 0)")
+    pg.keyboard.press("Escape")
+    check("7: under 720 px the switcher is a button that opens the three links; Escape closes it",
+          menu == [True, True, True] and not pg.evaluate("document.querySelector('.ui-switcher').hasAttribute('data-open')"), menu)
+    pg.context.close()
     browser.close()
 
 check("no script error and no console error in the whole session", not errors, errors[:5])
