@@ -136,6 +136,7 @@ nav:
     - "RFC-0045 — Datasets, arms and passes": rfc/RFC-0045-datasets-arms-and-passes.md
     - "RFC-0046 — Bring your own sensor": rfc/RFC-0046-bring-your-own-sensor.md
     - "RFC-0047 — The phone app: design": rfc/RFC-0047-the-phone-app-design.md
+    - "RFC-0048 — One map, and the world chosen at bring-up": rfc/RFC-0048-one-map-and-the-world-at-bring-up.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md

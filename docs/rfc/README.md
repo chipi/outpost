@@ -147,5 +147,7 @@ the work was in use.
 - [RFC-0046 — Bring your own sensor: kinds in the core, drivers as plug-ins, models as
   data](RFC-0046-bring-your-own-sensor.md) (Accepted, 2026-12-17)
 - [RFC-0047 — The phone app: design](RFC-0047-the-phone-app-design.md) (Draft, 2026-12-20)
+- [RFC-0048 — One map, and the world chosen at bring-up](RFC-0048-one-map-and-the-world-at-bring-up.md)
+  (Proposed, 2026-12-21; the model accepted by the operator)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
