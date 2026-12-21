@@ -149,5 +149,7 @@ the work was in use.
 - [RFC-0047 — The phone app: design](RFC-0047-the-phone-app-design.md) (Draft, 2026-12-20)
 - [RFC-0048 — One map, and the world chosen at bring-up](RFC-0048-one-map-and-the-world-at-bring-up.md)
   (Proposed, 2026-12-21; the model accepted by the operator)
+- [RFC-0049 — Teaching the science of sensors: lessons and their integration into the
+  Workshop](RFC-0049-teaching-the-science-of-sensors.md) (Proposed, 2026-12-21; nothing built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

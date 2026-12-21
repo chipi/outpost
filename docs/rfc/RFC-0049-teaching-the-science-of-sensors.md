@@ -1,0 +1,460 @@
+# RFC-0049: Teaching the science of sensors: lessons, and their integration into the Workshop
+
+**Status:** Proposed, 2026-12-21; nothing built.
+**Date:** 2026-12-21
+**Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
+2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
+to use workbench to learn about science behind it all", then "so we have both lessons and deep
+integrations into workbench".
+**Builds on:** [RFC-0042](RFC-0042-the-workshop.md) (stages, benches, sessions, settings, sections
+3.4 to 3.7), [RFC-0043](RFC-0043-sensor-profiles-and-units.md) (the sensor page and its facts,
+section 3.2), [RFC-0046](RFC-0046-bring-your-own-sensor.md) (kinds, maturity, catalogs, the
+amendment of 2026-12-18), [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) (the reader, its
+channels, derived numbers from the source), [ADR-0005](../adr/ADR-0005-miniview-api-live-from-the-start.md)
+(pages draw, they do not compute).
+**Design:** the screens follow UXS-003, the shared design round with the robotics lab. Workshop
+design changes are on hold behind an advisor review, and UXS-003 is not yet in this repository.
+This RFC specifies data, files, routes and checks; where it says a section or a panel, the
+arrangement is UXS-003's.
+
+## 1. Motivation
+
+The Workshop shows what a sensor is and what it reads. It does not show why it reads that. The
+operator, who owns the sensors and builds the robots, asked to learn the science behind each one
+inside the Workshop, and to have it integrated with the live unit and not as a separate manual.
+
+The material exists: a handbook the operator supplied
+("Stereo vision: from first principles to 3D robotics", eight pages) takes stereo depth from
+disparity, through the error that grows with the square of the distance, to deprojection and point
+clouds. Its numbers are, in its own words, "nominal illustrative calibration, not measurements from
+your camera". The Workshop holds the real ones: the maker's facts with quotes, the unit's
+calibration file, and the live frame. This RFC joins the two so that a worked equation uses the
+unit's numbers, each linked to where it came from.
+
+## 2. What there is (read 2026-12-21, on main at `8ebffcd1`)
+
+### 2.1 The Workshop is a sibling of the lab
+
+`apps/workshop` and `libs/sensor` import nothing of the repository's (`scripts/check_boundaries.py`,
+`ALLOWED["outpost_workshop"]` and `ALLOWED["outpost_sensor"]` are empty sets). The Workshop is
+standard library only, reads its own installation-style file, and has no link to or from Mission
+Control or the Observatory. The decisions that would join them exist and are not built (RFC-0042
+sections 3.5 and 3.8, ADR-0042 decisions 3, 5 and 9, RFC-0043 section 3.4, RFC-0046 CAT-3). A
+Workshop recording is an MCAP file in the reader's recordings folder, not a run: RFC-0042 step V5b
+is not built, so the Observatory does not list it.
+
+### 2.2 What each piece the lessons need is, built or not
+
+| Thing | State | Where |
+| --- | --- | --- |
+| Sensor pages: facts with `value`, `unit`, `source`, `quote`, `read_at`; some with a vocabulary `term` | Built; sixteen pages, all `draft` | `sensors/<id>/sensor.json`, `apps/workshop/src/outpost_workshop/sensorpage.py` |
+| OAK page facts a stereo lesson needs: baseline, mono and colour field of view, error under 4 m, ideal range, `min_z_m` | Built | `sensors/oak/sensor.json`: `stereo_baseline_m` (term `depth.baseline_m`, 0.075 m), `mono_hfov_deg` (73), `colour_hfov_deg` (69), `depth_error_below_4m_pct` (2), `stereo_ideal_range_m`, `min_z_m` |
+| D435 page baseline fact | Not built: the page has none | `sensors/d435/sensor.json` |
+| Lidar page: sampling rate, blind range, method | Built: `sample_rate_hz` 5000, `blind_range_m` 0.05 (term `scan.range_min_m`), `ranging_method` DTOF | `sensors/lidar/sensor.json` |
+| Lidar scan rate | Not built: no fact on the page (the vocabulary has the term `scan.rotation_hz`) | |
+| EV3 ultrasonic: maximum range, update interval, carrier, receive beam angle | Built: `range_max_cm` 250, `update_interval_ms_at_max_range` 15, `carrier_khz` 40, `receive_beam_angle_deg` 90 | `sensors/ev3-us/sensor.json` |
+| A physical constant (speed of sound) in the catalog | Not built. The lab's documents use 343 m/s in prose only | |
+| The unit's depth intrinsics `fx fy cx cy`, width and height | Built in the reader and the viewer; not run on a device | `Device.intrinsics(stream)` (`libs/sensor/src/outpost_sensor/device.py`), the `/<name>/calibration` channel (`foxglove.CameraCalibration`), `libs/web/viewer/viewer.js` (`calibrations`) |
+| Which camera those intrinsics are | The colour camera's: the OAK depth is aligned to `CAM_A` (`ALIGN_TO` in `drivers/oak_device.py`) | |
+| The unit's baseline | In the calibration file only: `calibration.read` returns `{calibration, sha256}`, the device's `eepromToJson()`. No code extracts a baseline from it. Not built | `libs/sensor/CONTRACT.md` (`calibration.read`, `calibration.file`) |
+| The Workshop keeps a unit's calibration file and hash and marks a unit stale when the device's hash differs | Built | `factory_calibration` in the units file; `stale` of `GET /units/{label}/live` |
+| The D435f's calibration hash | Not recorded: "not yet read by the reader" | `apps/workshop/tests/fixtures/units.json` |
+| A depth value at one pixel | The viewer shows it from the frame on screen (hover). The reader has no read for it. `stats.region` gives the mean, spread and fill of a region, per connection. Not built as a read | `libs/web/viewer/viewer.js`; `libs/sensor/CONTRACT.md` (`stats.region`) |
+| The reader's numbers | `SensorStats`: frames, drops (cumulative since start) and `rate_hz`. **No latency is measured** | `libs/sensor/src/outpost_sensor/stats.py` |
+| The iPhone's intrinsics | In each image message; kept as the stream's `intrinsics()`. Built; not run on a phone | `drivers/iphone.py` |
+| The unit page's "Learning the camera" | Built: the numbers table, Hold and the verdict. It compares measured numbers; it teaches nothing | `apps/workshop/CONTRACT.md`, "The pages" |
+| A sensor page "How it works", "Explain this pixel", physics checks, lessons | Not built | |
+| Benches | Not built for any kind: `sensors/benches/` does not exist and every kind's `benches` is "not built" | `libs/sensor/src/outpost_sensor/kinds.json` |
+| A recording as a session, a result as a setting's `evidence` | Not built (V5b). A setting's `evidence` holds session ids; the OAK's `range_min_m` has `evidence: []` and `value: null` | `sensors/oak/sensor.json` |
+| Viewer channels per kind | Built for `depth_image`, `image`, `scan2d`, `imu`, `odometry`, `detections`. Not built for `range`, `colour`, `gyro`, `touch`, `tof8x8`, `camera`: the LEGO sensors come through the gate and the connector | `kinds.json` |
+
+### 2.3 Where the proposal differs from what exists
+
+These are the places where the idea the operator read is not yet the code:
+
+- **The depth intrinsics are the colour camera's, not the stereo pair's.** The OAK depth image is
+  aligned to the colour camera, so the reader's `fx` and `cx` give `X` and `Y` correctly, but the
+  disparity of a pixel belongs to the stereo pair's rectified focal length. `d = fB/Z` therefore
+  needs the pair's `f` and `B`, from `calibration.read`, and not the depth channel's `K`.
+- **The baseline is not available from the reader.** Only the full calibration holds it, and no
+  code reads it. The fixture of an OAK calibration (`libs/sensor/tests/fixtures/oakd-lite-calibration.json`)
+  is made up ("a made-up file of the OAK-D-Lite calibration's shape", its test's docstring), so it
+  proves the shape and nothing about a unit.
+- **There is no "Learn" level, and the sensor page has no tabs.** "Learning the camera" already
+  names the unit page's numbers table, so the new part is "How it works", a section.
+- **A recording does not become a run.** Experiments cannot land in the Observatory, and cannot
+  be a setting's evidence, until V5b. Section 3.5 keeps their results with the unit meanwhile.
+- **The iPhone's LiDAR is not stereo.** The `Z²` law is stereo's. A predicted curve is drawn only
+  for stereo sensors; the iPhone is compared by measurement.
+- **Pages compute nothing** (ADR-0005 decision 1; ADR-0042 decision 6). The proposal said derived
+  values are "computed in the page"; here the Workshop's server computes them and the page draws.
+
+## 3. Proposal
+
+### 3.1 Lessons are files in `lessons/`
+
+A lesson is a folder at the repository root, outside `sensors/` (whose folders are sensor models:
+`sensorpage.catalog()` refuses a folder without a `sensor.json`) and outside `docs/` (the strict
+docs build would print its placeholders as text):
+
+```text
+lessons/
+  constants.json            physical constants, each with source, quote and date
+  stereo-depth/
+    lesson.json             what it applies to, its inputs, formulas, examples and checks
+    basics.md               level 1
+    uncertainty.md          level 2
+    3d.md                   level 3
+```
+
+A lesson is named for a way of measuring, not for a kind: stereo depth serves two cameras, and the
+iPhone's LiDAR is also a `depth_image` that stereo's formulas do not describe. `lesson.json`:
+
+```json
+{
+  "lesson_version": 1,
+  "id": "stereo-depth",
+  "title": "Stereo depth: from disparity to a point in space",
+  "sensors": ["oak"],
+  "levels": [
+    {"id": "basics", "title": "Beginner", "file": "basics.md"},
+    {"id": "uncertainty", "title": "How wrong, and why", "file": "uncertainty.md"},
+    {"id": "3d", "title": "A pixel in space", "file": "3d.md"}
+  ],
+  "inputs": {
+    "B": {"from": "fact", "term": "depth.baseline_m", "unit": "m",
+          "unit_source": {"from": "calibration", "path": "cameraData.1.extrinsics.translation.x",
+                          "scale": 0.01, "abs": true}},
+    "hfov": {"from": "fact", "key": "mono_hfov_deg", "unit": "deg"},
+    "W": {"from": "stream", "name": "depth.width", "unit": "px"},
+    "Z": {"from": "live", "name": "depth.z_mm", "unit": "mm"},
+    "dd": {"from": "assumed", "value": 0.125, "unit": "px", "why": "a subpixel matching error"}
+  },
+  "formulas": {
+    "f": {"expr": "W / (2 * tan(radians(hfov) / 2))", "unit": "px"},
+    "d": {"expr": "f * B / Z", "unit": "px"},
+    "dZ": {"expr": "Z * Z * dd / (f * B)", "unit": "mm"}
+  },
+  "examples": [{"given": {"B": 0.075, "hfov": 73, "W": 640, "Z": 4000, "dd": 0.125},
+                "expect": {"f": 432.46, "dZ": 61.66}, "tolerance": 0.005}],
+  "checks": []
+}
+```
+
+The file shows the shape. Each real key must exist when the lesson is written; the keys above are
+`oak`'s (`stereo_baseline_m` carries the term `depth.baseline_m`, `mono_hfov_deg` is a fact key).
+The calibration path is the depthai file's `cameraData`, a list of `[socket, record]` pairs
+addressed by socket; the scale 0.01 assumes the file holds centimetres, which the fixture suggests
+and a device must confirm (section 8).
+
+- **Applies to** is an explicit list of sensor ids in the shared catalog; a private model adopting
+  a lesson by its terms is later.
+- **Levels** are Markdown files. The three the handbook has: basics (the idea and the basic
+  formula), uncertainty (the derivative and the error law), 3D (deprojection, `K`, range, point
+  clouds). A lesson may have fewer, never other names, so the pages can offer the same three.
+- **Prose never types a value.** A slot, `{{B}}` or `{{dZ}}`, names an input or a formula and is
+  filled from section 3.2. A number with a unit in prose outside a slot and outside a declared
+  example fails the lint of section 3.3. Equations are written in plain text and code format, as
+  the repository's documents do.
+
+### 3.2 Inputs, labels and evidence
+
+An input has a `from`. Each source has a label, and each carries an **evidence handle** that the
+page renders as a link:
+
+| `from` | Label | Resolved from | Evidence handle |
+| --- | --- | --- | --- |
+| `fact` | nominal | a fact of the sensor page, by `key`, or by vocabulary `term` where the fact carries one | page id, fact key, value, unit, `quote`, `source`, `read_at` |
+| `calibration` | this unit | the unit's calibration file (`calibration.read`) by `path`, with a `scale` and `abs` to reach the input's unit | unit label, calibration `sha256`, the path, whether the record's hash equals the device's |
+| `stream` | this unit | the stream's mode or intrinsics from the reader (`/<name>/calibration`, `streams.list`) | reader, stream, the frame's `frame_id` |
+| `live` | measured | a reading the reader gives for this frame | reader, stream, the device's timestamp, the pixel |
+| `constant` | constant | `lessons/constants.json` by key | source, quote, `read_at` |
+| `assumed` | assumed | the lesson's own value | the `why`; the page lets the reader change it |
+| a formula | derived | the expression over other inputs | the labels of its inputs, and the expression |
+
+A `fact` input is nominal. If the lesson names a `unit_source`, the value from this unit's file
+replaces it when a unit is chosen, and the label becomes this unit. Both values are shown: the OAK
+page says 75 mm and the unit's file may say another number. The difference is part of the lesson.
+A unit whose recorded calibration hash differs from the device's (`stale` of
+`GET /units/{label}/live`) is shown with its nominal values and a note, never with the stale file.
+
+**Units are checked, not trusted.** An input's unit is converted at load to base units (`m`, `s`,
+`px`, `rad`; `mm`, `cm`, `deg`, `kHz` and the other units the pages use have a conversion table),
+and a unit the table lacks refuses the lesson. A formula declares its unit; the loader derives the
+unit of its expression from its inputs and refuses a mismatch.
+
+**Expressions are evaluated by a small evaluator, not by Python's `eval`:** the syntax tree allows
+numbers, names of inputs and formulas, `+ - * / **`, and the calls `sqrt`, `tan`, `atan`,
+`radians`, `degrees`, `abs`, `min` and `max`. Anything else refuses the lesson.
+
+**A constant is not a robot value.** `lessons/constants.json` holds physics only (the speed of
+sound at 20 degrees Celsius and its dependence on temperature, the speed of light). It never holds
+a sensor's or a robot's value, so AGENTS.md rule 1 ("the profile is the only source of a robot
+value") and the catalog's rule for sensor values are untouched. Each constant carries a source, a
+quote and a date as a fact does; none is read yet.
+
+### 3.3 How a lesson is validated
+
+`apps/workshop/tests/test_lessons.py` (not built) reads `lessons/` and `sensors/` by path, as the
+Workshop's other tests read `sensors/`, and fails when:
+
+1. a `fact` input names a key or term the listed sensors lack, or a `sensors` id has no page;
+2. a unit is not in the conversion table, or a formula's derived unit differs from its declared one;
+3. a slot in a level file names nothing, or an input or formula is used by no level;
+4. a number with a unit appears in prose outside a slot and a declared example;
+5. an example does not recompute: each `expect` value is recomputed from `given` and must agree
+   within `tolerance` (relative). The handbook's figures are the first examples: 432.5 px,
+   32.4375 px at 1 m, and 3.85, 15.41, 61.66 and 246.65 mm of error at 1, 2, 4 and 8 m for a
+   0.125 px error (recomputed here: 3.854, 15.416, 61.663 and 246.654 mm for `f` = 432.455 px; the
+   handbook's last figure, 246.63, uses 432.5);
+6. a `checks` entry (section 3.4) names a fact the page lacks;
+7. any lesson file mentions a robot, `profile.json` or a path under `robots/`.
+
+The check that a lesson's prose agrees with its formulas is the example: the numbers a reader sees
+in the sentence are slots, so a changed fact changes the sentence and the example fails loudly.
+
+### 3.4 Where it shows in the Workshop
+
+Every route is **not built**. They are additive to the Workshop's contract, which stays number 1.
+All derived numbers are computed by `apps/workshop/src/outpost_workshop/lesson.py` (standard library
+only) and drawn by the pages.
+
+**The sensor page, "How it works".** `GET /api/v1/lessons` lists each lesson with its sensors.
+`GET /api/v1/lessons/{id}?sensor=ID` answers the lesson with every slot resolved from the page's
+facts: nominal values only, each with its handle. The sensor page gets a section for each lesson
+that lists the sensor, offering its levels. No unit, no live reader and no simulator are needed,
+so it works for every sensor, including the LEGO ones that have no reader channel. The sensor
+page's own answer (`/sensors/{id}`) gains `lessons`: the ids that apply.
+
+**Physics checks, annotations on facts.** A lesson's `checks` list says which fact it can compute:
+
+```json
+{"sensor": "ev3-us", "fact": "update_interval_ms_at_max_range",
+ "inputs": {"range_max": {"from": "fact", "key": "range_max_cm", "unit": "cm"},
+            "c": {"from": "constant", "key": "speed_of_sound_mps"}},
+ "expr": "2 * range_max / c", "unit": "ms", "agree": "fact_precision"}
+```
+
+`agree: fact_precision` means the computed value, rounded to the fact's significant figures,
+equals the fact: 2 × 2.5 m / 343 m/s is 14.58 ms and the fact says 15 ms, so it agrees. The sensor's
+answer carries, for each checked fact, `{computed, unit, working, verdict}` with the verdict
+`agrees` or `disagrees`; the page shows it beside the fact. A `disagrees` is shown with its working
+and is never applied: the page's fact stands, with its quote, until a person changes it by the
+catalog's reviewed path.
+
+Two checks are worked now, and neither has been run:
+
+- the EV3 ultrasonic, above: agrees;
+- the OAK's `depth_error_below_4m_pct`: 2 % of 4 m is 80 mm, and the error law gives that at a
+  disparity error of 0.162 px (`0.02 × 4 × f × B / 4²` with `f` 432.455 px, `B` 0.075 m). This is
+  an implication, not a verdict: the lesson states it ("the maker's figure holds only with
+  matching finer than a fifth of a pixel") and gives no `agrees`.
+
+**The unit page, "Explain this pixel".** `GET /api/v1/units/{label}/explain?lesson=ID&stream=depth&x=U&y=V`
+(and an optional `dd` for the assumed error) answers the lesson's formulas for one pixel:
+
+```json
+{"unit": "OAK-1", "lesson": "stereo-depth",
+ "pixel": {"x": 400, "y": 200, "valid": true},
+ "frame": {"reader": "x3", "stream": "depth", "time_ns": 0, "width": 640, "height": 480},
+ "calibration": {"sha256": "...", "stale": false},
+ "steps": [{"name": "d", "expr": "f * B / Z", "value": 0.0, "unit": "px", "label": "derived",
+            "inputs": [{"name": "f", "label": "this unit"}, {"name": "B", "label": "this unit"},
+                       {"name": "Z", "label": "measured"}],
+            "evidence": {"kind": "derived"}}]}
+```
+
+The numbers are placeholders; the shape is the proposal. A pixel with depth 0 (no reading) answers
+`valid: false` and no steps, as the viewer draws it black. The steps are the lesson's formulas in
+order: `u`, `v`; `Z` of the frame; `d = fB/Z`; `ΔZ` for `dd`; `X = (u − cx)Z/fx`,
+`Y = (v − cy)Z/fy`; the range `sqrt(X² + Y² + Z²)`, which differs from `Z` and is the number a
+radial sensor gives. A click on a depth pixel calls it. Each step's inputs link to their handles:
+`f` and `B` to the calibration section of the unit page (by hash) and to the sensor page's fact and
+quote, `Z` to the frame.
+
+**Experiments.** An experiment is a bench with a lesson around it (section 3.5).
+
+**Comparison.** `GET /api/v1/lessons/{id}/compare?sensors=oak,d435&z=0.5,1,2,4,8` answers each
+sensor's predicted error at each distance from its page's facts with one assumed `dd` for both,
+so the difference comes from `f` and `B` and not from a different assumption. A sensor whose page
+lacks an input answers `{"missing": ["depth.baseline_m"]}` and is not drawn. A measured curve is
+added from experiment results (section 3.5) or sessions. The lesson keeps two distances apart:
+`Z` is along the optical axis, the range is along the ray to the point.
+
+**The notebook.** `GET /api/v1/units/{label}/notebook?lesson=ID` answers `text/x-python`: the
+lesson's formulas as Python, `K` and the baseline filled in with a comment on every number giving
+its label and handle, the `dd` it assumed, and, if the reader has a snapshot
+(`record.list`, built), its file name to load. A driver setting in it comes from the unit's
+preset and the maker's dump kept with that preset, never from a recording. The script imports
+`numpy` as the handbook's does; that is the reader's own environment, not the lab's.
+
+### 3.5 Experiments: a bench with a lesson, results kept with the unit first
+
+A bench file is RFC-0042 section 3.5's: kind, scene, targets, procedure, gap rules, `truth`,
+`score`. It gains one additive key, `lesson`: `{"id": "stereo-depth", "experiment": "error-vs-distance"}`.
+The depth bench of RFC-0042 (V8) is the file the OAK experiment is. Its steps are the handbook's:
+a textured target at 0.5, 1, 2 and 4 m; the truth a tape (`tape`, ±2 mm); repeated readings per
+step; mean error and standard deviation against the truth; then repeat on a plain surface and in
+different light; then move the target sideways at a fixed `Z` and watch `X` change while `Z` does
+not.
+
+Two facts of the OAK shape the steps. `min_z_m` is 0.8 m at 800p without extended disparity, so
+a 0.5 m step is marked "expected: no reading" for that mode, and the experiment starts its
+distances where the unit's mode has readings. And the error at 4 m compared with 1 m is the lesson's
+point, so the 1 m and 4 m steps are required, the others optional.
+
+**Until V5b, results are kept with the unit, not in the Observatory.** Benches, sessions and the
+link to the Observatory are not built, and the Workshop is not joined to Mission Control or the
+Observatory. The first experiments therefore need none of them:
+
+- The page prompts each step ("put the board at 1.00 m") and the operator types the tape
+  distance. The page sets this connection's `stats.region` on the board's centre (built), and the
+  Workshop reads the reader's `mean_mm`, `std_mm` and `fill` for it: the reader computes them,
+  as ADR-0042 decision 6 asks.
+- The Workshop computes the error against the tape, the prediction for this unit's `f` and `B`,
+  and the ratio between the steps, and the page draws the points on the predicted curve.
+- On Save the Workshop writes **one results file** in its state folder,
+  `lesson-results/<sha256>.json`, named by the hash of its bytes as presets are: the unit label,
+  the lesson and experiment, each step's tape distance (with its ±2 mm), `n`, the reader's numbers,
+  the calibration hash, the firmware and the reader's settings in force. It is the Workshop's
+  fourth write (the contract names three), additive. The unit page lists the unit's results beside
+  its history.
+- A results file is **not a setting's evidence**: `evidence` holds session ids (RFC-0043 section
+  3.2), and none exists. The unit page says so beside Save. The OAK's `range_min_m` stays
+  `null` with `evidence: []` until a session earns it.
+
+**When V5b and the bench files exist,** the same experiment runs as a session (`kind: "bench"`,
+the stand as the run's robot, RFC-0042 section 3.5), the Observatory lists it, and the session id is
+the evidence of a proposal (section 3.7 of RFC-0042). Joining the Workshop to the Observatory is
+that work's, not this RFC's. A run header's `kind` is a string in `libs/runfile` (`schemas.py`),
+and whether the Observatory opens a run whose key begins `workshop/` is not checked (RFC-0042
+section 8).
+
+### 3.6 What each piece needs from the reader
+
+| Piece | Needs | Has it today |
+| --- | --- | --- |
+| Sensor page lessons, physics checks, comparison from facts | The sensor pages and the constants file | Yes, for the facts listed in section 2.2; the lidar scan rate, the D435's baseline and the constants are missing |
+| Explain this pixel: `Z` and its frame | A depth value at one pixel with its device timestamp | Not as a read. Options: a new read `stats.pixel {stream, x, y}` answering `{z_mm, time_ns, width, height}`, or a 1 by 1 `stats.region`. Choose at step L-3 after checking that a region set by the Workshop's own connection does not disturb a viewer's |
+| `cx`, `cy`, `fx`, `fy` of the depth stream | `/<name>/calibration` | Yes, as the colour camera's, aligned |
+| The stereo pair's `f` and `B` | `calibration.read`, the file's `cameraData` and `stereoRectificationData` | The file, yes; an extraction for the OAK, no |
+| The same for a D435f | `rs.intrinsics` and the extrinsics | No: `pyrealsense2` was never run on a device, and the unit's hash is not recorded |
+| The unit's calibration is the device's | the record's hash against `calibration.read`'s | Yes (`stale`) |
+| An experiment's numbers | `stats.region` (`mean_mm`, `std_mm`, `fill`) | Yes |
+| An experiment's drops and rate | `SensorStats` | Yes. No latency, and this RFC uses none |
+| A lesson's `K` for the phone | the image message's `fx fy cx cy` | Yes; not run on a phone |
+
+### 3.7 Seams and the truth rule
+
+- **A lesson never feeds the navigator** ([ADR-0022](../adr/ADR-0022-the-truth-rule.md)). Lessons,
+  results and explanations are Workshop data. No package that a navigator imports reads
+  `lessons/`, and `navcore` may not import `outpost_workshop`. A setting reaches a robot only by
+  RFC-0042 section 3.7's proposal path, which this RFC does not change.
+- **Rule 1.** A lesson holds no robot value: constants are physical, inputs are facts, calibration
+  or readings. Test 7 of section 3.3 keeps `lessons/` out of `robots/`.
+- **Imports.** The loader and evaluator are in `apps/workshop` and add no import: the Workshop's
+  allowed set stays empty. The reader's new read, if any, is in `libs/sensor`, whose set is also
+  empty. `make check-boundaries` is the gate. No lesson file depends on a package.
+- **Derived numbers come from the source** (ADR-0042 decision 6). Statistics of a region or a
+  pixel are the reader's. The lesson's formulas (`d`, `ΔZ`, `X`, `Y`, range) are not statistics of
+  a stream: they need the catalog, which only the Workshop holds. They are therefore the Workshop's
+  server's, never the page's. This reading of decision 6 is stated here so the operator can reject
+  it (section 5).
+- **A simulator's face carries no truth to a lesson.** A reader's records never carry truth
+  (ADR-0042 decision 9). A simulator-truth reference (`truth: sim`) belongs to a bench, and the
+  adapters it needs (`libs/sensorsim`) are not built.
+
+### 3.8 The first lesson in detail: stereo depth on the OAK
+
+The three levels, with the handbook's content and the Workshop's sources:
+
+| Level | Content | Numbers from |
+| --- | --- | --- |
+| Basics | disparity `d = uL − uR`; the baseline; `f = W / (2 tan(θ/2))`; `Z = fB/d`; the 1 m example | `B` fact `stereo_baseline_m`, `θ` fact `mono_hfov_deg`, `W` the stream, then this unit's file where present |
+| Uncertainty | `∂Z/∂d = −fB/d²`; `\|ΔZ\| ≈ Z²\|Δd\|/(fB)`; error at 1, 2, 4, 8 m; the maker's "below 2 % under 4 m" as an implication | the same, `dd` assumed |
+| 3D | `X = (u−cx)Z/fx`, `Y = (v−cy)Z/fy`; range against `Z`; the `K` matrix; a point cloud | the depth stream's `K`; the viewer already builds the cloud from them |
+
+The lesson says plainly what it ignores: lens distortion, the device's rectification, and that the
+depth is aligned to the colour camera, which makes the pixel's `d` a derived number and not one the
+device reports.
+
+## 4. Steps
+
+Each step ends with `make test-workshop`, `make check-boundaries` and `make docs-validate`, plus the
+gates named. The order is the operator's: the OAK's stereo first, then the lidar, the ultrasonic,
+the IMU, the rest. No screen is built before UXS-003 settles; the data steps do not wait.
+
+| Step | What | Tests |
+| --- | --- | --- |
+| L-0 | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the seven checks, and a bad lesson of each kind refused |
+| L-1 | The stereo lesson for `oak`, three levels, nominal values only; the handbook's examples as `examples`; the question of the handbook's wording settled first (PRD-009, question 1) | the examples recompute; lint passes |
+| L-2 | `GET /lessons`, `/lessons/{id}`, `lessons` on `/sensors/{id}`, the physics checks (the EV3 ultrasonic's, the OAK's 2 % implication); the contract entry, additive | API tests over a temporary `sensors/` and `lessons/`; `make test-workshop-pages` after UXS-003 for the section |
+| L-3 | The unit's inputs: the OAK extraction from `calibration.read`; the pixel read (`stats.pixel` or the region); `GET /units/{label}/explain`; the stale rule. **Read the OAK calibration on a device first** (section 8) | `libs/sensor` tests with the fake device (give the fake a stereo calibration); explain over the made-up fixture, labelled as such; `make test-sensor` |
+| L-4 | The error plot and the experiment's guided steps, results kept with the unit (`lesson-results/`), the prediction and the measured points; one bench file for the depth bench with the `lesson` key | `test_lessons.py`, API tests for the results file's hash and its refusal when the unit is stale |
+| L-5 | The first run on a real OAK: steps at 1, 2 and 4 m against a tape | the run's results file is the evidence; not a CI test |
+| L-6 | The lidar lesson (direct time of flight, angular step, blind range, axial and radial): first read the lidar's scan rate from the maker as a fact on `sensors/lidar` | lint, examples; the viewer's scan panel is built |
+| L-7 | Echo ranging (the EV3 and NXT ultrasonic) and the inertial lesson (IMU, EV3 gyro, iPhone); drift is shown from a recorded or live `imu` stream where a reader has one | lint, examples, checks |
+| L-8 | The rest: zone time of flight, reflection and contact, the phone | lint, examples |
+| L-9 | Comparison: the route and the OAK against the D435f, once the D435 page has a sourced baseline fact | API tests, both pages |
+| L-10 | The notebook export | the exported script compiles, and the examples it prints equal the lesson's |
+| L-11 | With V5b and V8 (not this RFC): the experiment as a session, the Observatory link, evidence on a setting | named when those are built |
+
+## 5. Open questions
+
+PRD-009 asks the operator four: the handbook's wording and figures, building the data before the
+screens, the sensor after the OAK, and the notebook's form. One more is the design's:
+
+1. **Who computes a lesson's formulas.** Proposed in section 3.7: the Workshop's server, because it
+   alone holds both the catalog and the reader's numbers, and pages compute nothing (ADR-0005).
+   Another reading of ADR-0042 decision 6 would put them in the reader, which would then need the
+   catalog's facts. Recommendation: the Workshop. Reversing it later costs a move of `lesson.py`.
+
+## 6. Alternatives considered
+
+- **A separate learning app.** Rejected: it would not know the live unit, so "Explain this pixel"
+  and the physics checks would need the Workshop's data across a new seam. The operator asked for
+  the lessons inside the Workshop.
+- **External documents only** (the handbook, the makers' pages). Rejected as the whole answer: they
+  type their own numbers, which drift from the unit's, and they cannot link a number to the
+  quote on the page. The handbook stays as source material, and a lesson may link the makers'
+  pages.
+- **Jupyter only.** Rejected as the home: a notebook is a second environment with its own
+  dependencies and cannot reach the reader's live frame or the catalog. The notebook export keeps
+  the part that is good about it: the learner can change the numbers.
+- **Prose with typed-in numbers and a test that compares them.** Rejected: slots make the sentence
+  and the data one thing, and a changed fact changes the sentence.
+- **Computing in the page.** Rejected: ADR-0005 decision 1 and ADR-0042 decision 6.
+
+## 7. Not covered
+
+- The look and layout of every screen: UXS-003.
+- The LEGO sensors' live views. They have no reader channel, so their lessons work from the catalog
+  and a typed reading; no "Explain this reading" until a channel exists.
+- Latency, and any lesson or check that needs it: the reader does not measure it.
+- The iPhone's LiDAR error model: no fact on its page gives it, and it is not stereo.
+- Lens distortion in the worked equations, the device's rectification, and multipath in the zone
+  sensor: lessons name them and do not compute them.
+- The experiment as a session, its place in the Observatory and its use as evidence for a setting:
+  after V5b.
+- Fitting a simulator's noise from an experiment (stage 5) and proposals (RFC-0042 section 3.7).
+- Quizzes, accounts, translation, a learner's progress.
+
+## 8. Not verified
+
+- **Nothing in this RFC was run on a real sensor.** No OAK, D435f, lidar or phone was read.
+- **The OAK calibration's layout on a device.** The saved fixture is made up. That `cameraData`
+  holds `[socket, record]` pairs, that the extrinsics translation is in centimetres, that the pair's
+  baseline is the translation between sockets 1 and 2, and which focal length the rectified pair
+  uses (the fixture's two cameras differ, 469.1 and 455.4 px, and its rectification matrices are
+  not rotations) are read from the fixture and from depthai's names, not from a unit. Step L-3
+  starts by reading them on a device.
+- **Whether the OAK's aligned depth is in the colour camera's distorted or undistorted view**
+  (`libs/sensor/CONTRACT.md` lists it as a `CHECK`); it decides whether `X` and `Y` are exact.
+- **That a 1 by 1 `stats.region` set by the Workshop's own connection is returned and does not
+  disturb a viewer's region.** Not tried.
+- **That the Observatory opens a run keyed `workshop/<bench>/<run>`** (RFC-0042 section 8).
+- **The OAK's 0.162 px figure** is arithmetic on the page's facts and the handbook's 73 degrees and
+  640 px, recomputed here with a script, not a statement about the device.
+- **The handbook's own figures** other than those recomputed in section 3.3 were not checked.
+- **The speed of sound's source:** the constants file does not exist; 343 m/s is the value the lab's
+  documents use in prose, and its source is to be read at L-0.
