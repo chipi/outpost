@@ -1717,6 +1717,21 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   // While the run plays, the work that only follows the playhead (the event under it in the lanes, the inspector) runs at most every HEAVY_MS: a frame of playback
   // asks for it all and it was most of the main thread's time (the Eye view, 46 to 100 % busy). Paused or stopped, every call does it. Counted, for a test.
   const HEAVY_MS = 125, work = { syncs: 0, heavy: 0 };
+  // The caption over the map (UXS-003): the moment named by the last event at or before it, in the run's own words. The headline is the rule
+  // that fired, the anomaly or the event's kind, and when; the line under it is the reason or the summary the run recorded, and how long
+  // ago that was. Nothing is written that the run did not record; with no event yet, there is no caption.
+  const capWord = (ev) => String(ev.decision?.rule || ev.anomaly?.anomaly || ev.kind || '').replace(/[_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  let capKey = null;
+  function paintCaption() {
+    const el = $('caption'), ev = M.run && !signalsOnly() ? lastEvent() : null;
+    const ago = ev ? Math.max(0, M.t - ev.t) : 0, key = ev ? `${M.runId}:${M.run.events.indexOf(ev)}:${ago >= 0.05 ? ago.toFixed(1) : ''}` : null;
+    if (key === capKey) return;
+    capKey = key; el.hidden = !ev;
+    if (!ev) return;
+    $('capHead').innerHTML = `<em>${esc(capWord(ev))}</em> at <span class="num">${fx(ev.t, 2)} s</span>`;
+    const raw = String(ev.decision?.reason || ev.anomaly?.summary || '').trim(), why = raw && raw[0].toUpperCase() + raw.slice(1) + (/[.!?]$/.test(raw) ? '' : '.');
+    $('capLine').innerHTML = (why ? esc(why) + ' ' : '') + (ago >= 0.05 ? `<span class="num">${ago.toFixed(1)} s</span> before this moment.` : (why ? '' : 'At this moment.'));
+  }
   let heavyAt = -Infinity;
   function syncTime() {
     if (!M.run) return;
@@ -1736,7 +1751,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (document.activeElement !== ki) ki.value = hasTicks() ? M.i + 1 : bySample ? Math.max(0, sampleIdx(M.t) + 1) : 0;
     $('kn').textContent = 'of ' + (hasTicks() ? M.run.ticks : bySample ? sampleN() : 0);
     renderBand();
-    paintAngles(); paintDecidedNow(); paintLinks();
+    paintAngles(); paintDecidedNow(); paintLinks(); paintCaption();
     if (M.tab === 'explore') explore?.pose();
     if (heavy && (M.tab === 'moment' || M.sel)) scheduleInsp();
   }
@@ -2286,6 +2301,7 @@ const TEMPLATE = `
       <button class="icon-btn" id="ovBtn" title="Overlays"><svg class="i" data-i="layers"></svg></button>
       <button class="icon-btn" id="fitBtn" title="Fit the run (F)"><svg class="i" data-i="fit"></svg></button>
     </div>
+    <div class="caption" id="caption" hidden aria-live="polite"><h1 id="capHead"></h1><p id="capLine"></p></div>
     <svg class="gizmo" id="gizmo" viewBox="0 0 56 56" aria-hidden="true"></svg>
     <div class="vcorner"><div class="scale" id="scale" hidden></div><div class="legend" id="legend"></div></div>
     <div class="readout" id="readout">x —  y — m</div>
