@@ -87,6 +87,14 @@ input.w { width: 100%; }
 .envrow .env-state[data-state="up"], .envrow .env-state[data-state="placing"] { color: var(--status-ok-on); }
 .envrow .env-state[data-state="failed"], .envrow .env-state[data-state="unreachable"] { color: var(--status-error-on); }
 .envrow .env-progress { color: var(--text-2); overflow-wrap: anywhere; }
+.envrow .envsteps { display: grid; gap: var(--sp-1); flex-basis: 100%; }
+.envrow .envstep { display: grid; grid-template-columns: 20px max-content minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.envrow .envstep .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-1); font-weight: 600; background: var(--accent-soft); color: var(--accent-text); }
+.envrow .envstep select { min-width: 0; max-width: 100%; }
+.envrow .envnow { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; flex-basis: 100%; }
+.envrow .envnow dt { color: var(--text-3); }
+.envrow .envnow dd { margin: 0; color: var(--text-1); font-weight: 600; overflow-wrap: anywhere; }
+.envrow .env-world-why { color: var(--text-2); }
 .envrow .env-status[data-status="verified"] { color: var(--status-ok-on); }
 .envrow .env-status.warn { color: var(--status-warn-on); }
 .offline-why { padding: 0 var(--sp-1); font-size: var(--fs-2); }

@@ -95,7 +95,7 @@ check("GET /robots/{id}/scene: the scene its chosen entry names, from the Observ
       st == 200 and b["scene_id"] == "apartment" and b["scene"]["frame"] == "world" and b["scene"]["rooms"][0]["name"] == "kitchen"
       and b["spawn"] == [0, 2.3, 1.5708] and b["environment"] == "mujoco" and "why" not in b, (st, b))
 check("... asked of the Observatory by the scene's id, the entry path's folder", "/api/v1/scenes/apartment" in ASKED, ASKED[-3:])
-check("... and only the scene's keys are passed on (no format, no more)", set(b["scene"]) == {"id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards"}, sorted(b["scene"]))
+check("... and only the scene's keys are passed on (no format, no more)", set(b["scene"]) == {"id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts"}, sorted(b["scene"]))
 st, b = get(f"/robots/{EV3}/scene")
 check("an entry that names no scene: no scene, the reason, and its spawn still", st == 200 and b["scene"] is None and "names no scene" in b["why"]
       and b["spawn"] == [0, 0, 0], (st, b))

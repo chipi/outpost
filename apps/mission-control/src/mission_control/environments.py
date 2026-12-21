@@ -228,6 +228,11 @@ class Environments:
                 row["scene"] = e.scene
             if e.spawn is not None:
                 row["spawn"] = list(e.spawn)
+            host_row = data["rows"].get((robot, e.environment)) or {}
+            if host_row.get("world"):
+                row["world"] = host_row["world"]        # the world the host service brought it up in (RFC-0048), while it is up
+            if host_row.get("start") is not None:
+                row["start"] = host_row["start"]
             status = self.status(robot, e.environment)
             if status is not None:
                 row["status"] = status
@@ -291,13 +296,14 @@ class Environments:
                 "failed": f"it failed: {reason}", "unknown": reason}.get(state, "it is not up")
         return f"{robot} is not up in {env}: {said}" + (f" ({robot} is up in {elsewhere})" if elsewhere else "") + "; bring it up"
 
-    def bring_up(self, robot: str, environment: str) -> dict:
-        """Ask the entry's host service for `up`: answered at once (`{state: starting}`, or `up` when it already is). HostRefused when it says no."""
+    def bring_up(self, robot: str, environment: str, world: str | None = None) -> dict:
+        """Ask the entry's host service for `up`, in `world` (a scene's id, RFC-0048) when one is named: answered at once (`{state: starting}`, or `up`
+        when it already is). HostRefused when it says no."""
         entry = self.entry(robot, environment)
         if entry is None:
             raise KeyError(environment)
         try:
-            answer = self._call(entry.host, "POST", "/up", {"robot": robot, "environment": environment})
+            answer = self._call(entry.host, "POST", "/up", {"robot": robot, "environment": environment, **({"scene": world} if world else {})})
         finally:
             self._reads.pop(entry.host, None)        # what was read before this is no longer what is so
         return {k: v for k, v in answer.items() if k != "ok"}

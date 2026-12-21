@@ -27,6 +27,12 @@ tmp = Path(tempfile.mkdtemp(prefix="envs-"))
 
 # --- a fake host service: the shapes of outpost_host.service, over HTTP ---------------------------------------------------------------------------------
 HOST = {"status": {}, "rows": {}, "up_calls": [], "up_refusal": None, "token": None}
+APARTMENT = {"id": "apartment", "name": "The simulated apartment", "kind": "apartment", "frame": "world", "bounds": [-4.0, 4.0, -3.0, 3.0],
+             "rooms": [{"name": "kitchen", "x0": -4.0, "x1": -1.0, "y0": 0.5, "y1": 3.0}, {"name": "corridor", "x0": -1.0, "x1": 0.5, "y0": -3.0, "y1": 3.0}],
+             "boxes": [], "hazards": [], "starts": {"duck": [0.0, 0.0, 0.0], "default": [0.0, 2.3, 1.5708]}}
+SCENES = [{"id": "apartment", "name": "The simulated apartment", "kind": "apartment"}, {"id": "ch1-s1", "name": "Straight corridor", "kind": "challenge"},
+          {"id": "apartment-1117", "name": None, "kind": "go-to evaluation"}, {"id": "scene-0123456789abcdef", "name": "sent by content", "kind": "apartment"},
+          {"id": "basement", "name": "A basement", "kind": "basement"}]
 
 
 class FakeHost(BaseHTTPRequestHandler):
@@ -43,7 +49,11 @@ class FakeHost(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if self.path == "/environments":
+        if self.path == "/api/v1/scenes":             # the Observatory's scene list, on the same stand-in (RFC-0048 W3)
+            self._send(200, {"format": 1, "scenes": SCENES})
+        elif self.path == "/api/v1/scenes/apartment":
+            self._send(200, APARTMENT)
+        elif self.path == "/environments":
             self._send(200, {"environments": list(HOST["rows"].values())})
         elif self.path == "/status":
             self._send(200, {"robots": HOST["status"], "lock": {"held": False}})
@@ -272,6 +282,48 @@ check("the key on the real entry does not make the simulator's runs real, and a 
 envs.choose(NXT, "mujoco")
 rt.cfg.reload()
 check("... and back to a simulator, the sim variant", rt.cfg.variant == "sim" and not rt.cfg.runs_real)
+
+# --- RFC-0048 W3: the world chosen at bring-up --------------------------------------------------------------------------------------------------------------
+st, b = call("GET", f"/robots/{NXT}/worlds")
+check("with no Observatory named there are no worlds, and the answer says why, not an error", st == 200 and b["worlds"] == [] and "Observatory" in b.get("why", ""), (st, b))
+raw = json.loads(path.read_text())
+path.write_text(json.dumps({**raw, "observatory": URL}))       # read again by each call (mapsave._observatory)
+st, b = call("GET", f"/robots/{NXT}/worlds")
+check("the worlds are the Observatory's scenes that are not a challenge's seed, an evaluation's copy or a scene sent by content, by name; the entry's scene is the default",
+      st == 200 and [w["id"] for w in b["worlds"]] == ["basement", "apartment"] and b["default"] == "apartment", (st, b))
+say_down(NXT, "mujoco")
+HOST["up_calls"].clear()
+st, b = call("POST", f"/robots/{NXT}/environment", {"environment": "mujoco", "world": "apartment"})
+check("Bring up in a world asks the host service for /up with that scene by id", st == 202 and HOST["up_calls"] and HOST["up_calls"][-1][0] == "/up"
+      and HOST["up_calls"][-1][1] == {"robot": NXT, "environment": "mujoco", "scene": "apartment"}, (st, b, HOST["up_calls"]))
+ws = b["environment"].get("world_site") or {}
+site = next((x for x in mc.sites.list() if x["kind"] == "world apartment"), None)
+check("... and the robot is put at the world's site, made the first time: named after the world, its rooms as areas, its dock where the world starts this robot",
+      ws.get("made") is True and site is not None and site["name"] == "The simulated apartment" and mc.sites.robot_site(NXT) == site["id"]
+      and [a["name"] for a in mc.sites.areas(site["id"])] == ["kitchen", "corridor"]
+      and site["dock_pose"] == {"x": 0.0, "y": 2.3, "yaw": 1.5708, "frame": "site", "set_from": "world_start", "robot": NXT}, (ws, site))
+say_down(NXT, "mujoco")
+st, b = call("POST", f"/robots/{NXT}/environment", {"environment": "mujoco", "world": "apartment"})
+check("a second bring-up in the same world uses its site again, and makes no other", (b["environment"].get("world_site") or {}).get("made") is False
+      and sum(1 for x in mc.sites.list() if x["kind"] == "world apartment") == 1, b)
+for body, code in (({"environment": "real", "world": "apartment", "up": False}, "world_for_real"), ({"environment": "mujoco", "world": "../etc"}, "bad_world"),
+                   ({"environment": "mujoco", "world": 3}, "bad_world")):
+    st, b = call("POST", f"/robots/{NXT}/environment", body)
+    check(f"refused: {body} is {code}", st in (400, 422) and b["error"]["code"] == code, (st, b))
+HOST["status"][NXT] = {"state": "up", "environment": "mujoco"}
+HOST["rows"][(NXT, "mujoco")] = row(NXT, "mujoco", up=True, gate="127.0.0.1:8001", referee="127.0.0.1:8061", world="apartment", start=[0.0, 2.3, 1.5708])
+st, b = call("GET", f"/robots/{NXT}/environments")
+up_row = next(r for r in b["environments"] if r["environment"] == "mujoco")
+check("an environment that is up says the world the host service brought it up in, and where it started", up_row.get("world") == "apartment" and up_row.get("start") == [0.0, 2.3, 1.5708], up_row)
+st, b = call("GET", "/robots")
+nxt = next(r for r in b["robots"] if r["id"] == NXT)
+check("the robot's brief carries the running world and the entry's default world, for its card", nxt.get("environment_world") == "apartment"
+      and nxt.get("environment_default_world") == "apartment", {k: v for k, v in nxt.items() if k.startswith("environment")})
+st, b = call("GET", f"/robots/{NXT}/scene")
+check("the scene route reads the world it runs in, and the start the host service gives", st == 200 and b["running"] is True and b["scene_id"] == "apartment"
+      and b["spawn"] == [0.0, 2.3, 1.5708] and b["scene"]["starts"]["duck"] == [0.0, 0.0, 0.0], {k: b.get(k) for k in ("running", "scene_id", "spawn", "why")})
+say_down(NXT, "mujoco")
+path.write_text(json.dumps(raw))
 
 server.shutdown()
 mc.close()

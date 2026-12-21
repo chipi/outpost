@@ -13,7 +13,7 @@ from pathlib import Path
 from robotgate import GateError, ProtocolError
 from runfile import goalspec, gridfile
 
-from . import description, goals, planning
+from . import description, goals, planning, worlds
 from .errors import ApiError, conflict, invalid, not_found
 from .alarms import RecentAlarms
 from .auth import Tokens
@@ -236,7 +236,11 @@ class MissionControl:
         rows = self.environments.listing(rt.cfg.id)
         chosen = next((r for r in rows if r["chosen"]), None)
         statuses = {r["environment"]: r["status"] for r in rows if "status" in r}
+        entry = self.environments.entry(rt.cfg.id, chosen["environment"]) if chosen else None
+        default_world = worlds.scene_id(entry.scene) if entry is not None and entry.scene else None
         return {"environment": chosen and chosen["environment"], "environment_state": chosen and chosen["state"], "environments": [r["environment"] for r in rows],
+                **({"environment_world": chosen["world"]} if chosen and chosen.get("world") else {}),
+                **({"environment_default_world": default_world} if default_world else {}),
                 **({"environment_progress": chosen["progress"]} if chosen and chosen.get("progress") else {}),
                 **({"environment_statuses": statuses, "robot_status": self.environments.robot_status(rt.cfg.id)} if statuses else {})}
 
@@ -261,11 +265,16 @@ class MissionControl:
         env = self.environments.chosen(rid) if self.environments is not None and self.environments.has(rid) else None
         return {"environment": env, "readers": self.environments.readers(rid) if env else []}
 
-    def choose_environment(self, rid: str, environment, bring_up: bool = True) -> dict:
+    def choose_environment(self, rid: str, environment, bring_up: bool = True, world=None) -> dict:
         """Choose the robot's environment and ask its host service to bring it up (answered at once: the service says `starting`, and the listing
         says `up` when it is); `bring_up` false only chooses (the page's chooser: the operator then presses Bring up). The profile's variant follows
-        the choice (a simulator: sim, `real`: real)."""
+        the choice (a simulator: sim, `real`: real). `world`: the scene a simulator brings it up in, by id (RFC-0048); the robot is then put at that
+        world's site, made the first time (`worlds.site_of`)."""
         rt = self._environment_robot(rid)
+        if world is not None and not (isinstance(world, str) and worlds.WORLD_ID.fullmatch(world)):
+            raise invalid("world is a scene's id (lower case letters, digits, - and _)", "bad_world")
+        if world is not None and environment == "real":
+            raise invalid("a real robot has no world: it runs where it stands", "world_for_real")
         if not isinstance(environment, str) or self.environments.entry(rid, environment) is None:
             raise ApiError(404, "no_such_environment", f"{rid} has no environment {environment!r} (it has: "
                            f"{', '.join(e.environment for e in self.environments.entries(rid))})", robot=rid)
@@ -280,11 +289,17 @@ class MissionControl:
         if not bring_up:
             return next(r for r in self.environments.listing(rid) if r["environment"] == environment)
         try:
-            self.environments.bring_up(rid, environment)
+            self.environments.bring_up(rid, environment, world)
         except HostRefused as exc:
             status = exc.status if 400 <= exc.status < 600 and exc.status != 401 else 502
             raise ApiError(status, f"host_{exc.code}", exc.message, robot=rid, environment=environment) from None
-        return next(r for r in self.environments.listing(rid, fresh=True) if r["environment"] == environment)
+        row = next(r for r in self.environments.listing(rid, fresh=True) if r["environment"] == environment)
+        if world is not None:
+            site = worlds.site_of(self, rid, world)
+            if site.get("site"):
+                self.sites.assign_robot(rid, site["site"])
+            row = {**row, "world_site": site}
+        return row
 
     def take_down_environment(self, rid: str, force: bool = False) -> dict:
         """Ask the host service to take down the robot's chosen environment (`POST /down`, answered at once: the listing says what it says next). Mission Control's

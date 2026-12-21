@@ -144,6 +144,17 @@ for the NXT (pass) and the duck: the first duck run failed one of about 170 chec
 priming walk refused "no room to turn, 0.10 m", a goal with no placement and no host-service
 call), the rerun passed every check; the main branch was not run for comparison.
 
+**Built:** W3 (2026-12-21): Mission Control's card chooses in two steps while the robot is not
+up ("Run it in": the simulator or the real robot; "World": the Observatory's worlds, the entry's
+scene first), and says both read only while it starts or is up; Bring up sends the world, read
+when it is pressed (`POST /robots/{id}/environment {world}`, `bad_world`, `world_for_real`);
+`GET /robots/{id}/worlds` lists the Observatory's scenes that are not a challenge's seed, an
+evaluation's copy or a scene sent by content (`worlds.py`); an environment row says the `world`
+and `start` the host service gives; `GET /robots/{id}/scene` reads the running world (`running`);
+bringing a robot up in a world puts it at the world's site, made the first time (kind
+`world <id>`, the scene's rooms as areas, its dock where the scene starts the robot). Tests:
+`test_environments.py`, `test_robot_scene.py`, `test_environments_page.py`; CONTRACT.md.
+
 ## 5. Open questions
 
 1. **Areas and objects in a simulated world.** Closed by point 4: a world's site, derived at

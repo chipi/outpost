@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import calibration, description, mapsave, profiles, robotruns, robotscene
+from . import calibration, description, mapsave, profiles, robotruns, robotscene, worlds
 from .auth import unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
@@ -170,8 +170,14 @@ def robot_environment(c: Ctx):
     bring_up = c.body.get("up", True)
     if not isinstance(bring_up, bool):
         raise ApiError(422, "invalid", "up is true (the default: ask the host service to bring it up) or false (only choose it)")
-    row = c.mc.choose_environment(c.args["id"], c.body.get("environment"), bring_up)
+    row = c.mc.choose_environment(c.args["id"], c.body.get("environment"), bring_up, c.body.get("world"))
     return (202 if bring_up and not row["up"] else 200), {"ok": True, "environment": row}
+
+
+@route("GET", "/robots/{id}/worlds")
+def robot_worlds(c: Ctx):
+    """The worlds a simulated robot can be brought up in, through the Observatory's API (RFC-0048): `{worlds: [{id, name, kind}], default, why?}`."""
+    return {"ok": True, **worlds.listing(c.mc, c.args["id"])}
 
 
 @route("POST", "/robots/{id}/environment/down")

@@ -468,11 +468,29 @@ async function takeDownEnvironment(id) {
   await refreshRobot(id);
   toast(`${id}: ${j.environment.environment} is being taken down.`);
 }
-async function chooseEnvironment(id, environment, up) {
+async function chooseEnvironment(id, environment, up, world) {
   const environmentNow = environment || (S.robots.find((x) => x.id === id) || {}).environment;
-  const j = await api("POST", `/robots/${id}/environment`, { environment: environmentNow, up });
+  const j = await api("POST", `/robots/${id}/environment`, { environment: environmentNow, up, ...(world ? { world } : {}) });
   await refreshRobot(id);
-  if (up) { toast(`${id}: ${environmentNow} ${j.environment.state === "up" ? "is up" : "is starting"}.`); followEnvironment(id); }
+  if (up) { toast(`${id}: ${environmentNow}${world ? " in " + worldName(id, world) : ""} ${j.environment.state === "up" ? "is up" : "is starting"}.`); followEnvironment(id); }
+}
+// RFC-0048: where a robot runs is chosen while it is not up, in two steps: first where (a simulator its registration names, or the real robot), then, for a
+// simulator, the world (the Observatory's scenes that are worlds: GET /robots/{id}/worlds). Bring up starts it there. While it is starting or up both are read
+// only; changing either is Take down, choose, Bring up.
+S.worlds = {}; S.worldChoice = {};
+const envLabel = (e) => e === "real" ? "The real robot" : "Simulator · " + e;
+const worldName = (id, w) => ((S.worlds[id] && S.worlds[id].worlds) || []).find((x) => x.id === w)?.name || w;
+// The world Bring up sends, read when it is pressed (the card's handlers outlive the paint that made them): none for the real robot, or when no world is listed.
+function chosenWorld(id) {
+  const r = S.robots.find((x) => x.id === id) || {}, W = S.worlds[id] || {}, worlds = W.worlds || [];
+  if (!r.environment || r.environment === "real" || !worlds.length) return null;
+  return ($("world-" + id) || {}).value || S.worldChoice[id] || W.default || worlds[0].id;
+}
+async function loadWorlds(id) {
+  if (S.worlds[id]) return;
+  S.worlds[id] = { worlds: [], default: null, loading: true };
+  try { S.worlds[id] = await api("GET", `/robots/${id}/worlds`); } catch (e) { S.worlds[id] = { worlds: [], default: null, why: e.message }; }
+  renderRobots();
 }
 // While a robot's environment is starting, read it again every 2 s (an offline robot sends no state event to do it) until it is up, failed or 5 minutes have passed.
 S.envWatch = {};
@@ -498,16 +516,30 @@ function envStatus(r) {
 const progressText = (p) => p.phase + (p.try ? `, try ${p.try} of ${p.of}` : "");
 function environmentRow(r) {
   if (!r.environments) return null;
-  const state = r.environment_state, canUp = state === "down" || state === "failed";
+  const state = r.environment_state, canUp = state === "down" || state === "failed", sim = !!r.environment && r.environment !== "real";
+  const fixed = ["starting", "up", "placing"].includes(state);
   if (state === "starting" || state === "placing") followEnvironment(r.id);
+  if (!fixed && sim) loadWorlds(r.id);
+  const W = S.worlds[r.id] || {}, worlds = W.worlds || [];
+  const world = S.worldChoice[r.id] || W.default || (worlds[0] && worlds[0].id) || "";
+  const where = fixed
+    ? h("dl", { class: "envnow" }, h("dt", null, "runs in"), h("dd", null, envLabel(r.environment)),
+        sim ? h("dt", null, "world") : null, sim ? h("dd", { class: "env-world" }, r.environment_world ? worldName(r.id, r.environment_world) : "its host service's own") : null)
+    : h("div", { class: "envsteps" },
+        h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "1"), h("label", { class: "inline", for: "env-" + r.id }, "Run it in"),
+          h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "Where " + r.id + " runs", value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
+            r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, envLabel(e))))),
+        sim ? h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "2"), h("label", { class: "inline", for: "world-" + r.id }, "World"),
+          worlds.length
+            ? h("select", { id: "world-" + r.id, class: "world-sel", "aria-label": "The world " + r.id + " is brought up in", onchange: (ev) => { S.worldChoice[r.id] = ev.target.value; } },
+                worlds.map((w) => h("option", { value: w.id, selected: w.id === world }, w.name)))
+            : h("span", { class: "env-world-why", title: W.why || "" }, W.loading ? "reading the worlds" : W.why ? "no worlds: the Observatory does not answer" : "its host service's own")) : null);
   return h("div", { class: "envrow", "data-env-for": r.id },
-    h("label", { class: "inline", for: "env-" + r.id }, "Environment"),
-    h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "The environment of " + r.id, value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
-      r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, e))),
+    where,
     envStatus(r),
     h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
     r.environment_progress ? h("span", { class: "env-progress", title: "What its host service is doing now" }, progressText(r.environment_progress)) : null,
-    canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true)) }, "Bring up") : null,
+    canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true, chosenWorld(r.id))) }, "Bring up") : null,
     state === "up" || state === "failed" ? h("button", { class: "btn sm env-down", type: "button", title: "Ask its host service to take the environment down (refused while a goal runs)",
                                                           onclick: guard(() => takeDownEnvironment(r.id)) }, "Take down") : null);
 }

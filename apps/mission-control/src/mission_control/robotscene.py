@@ -1,39 +1,39 @@
-"""The scene a robot's chosen environment names, for the home map's Scene layer, read through the Observatory's API (`GET /api/v1/scenes/<id>`,
-never a scene file: AGENTS.md rule 3). The entry names its scene by path (`scenes/<id>/scene.json`); the Observatory keeps one scene per id, in
-a folder of that name, and answers 404 for an id it does not have. A robot with no entries, an entry that names no scene, no Observatory named,
-or none answering: `scene` is None and `why` says which, never an error the page must catch."""
+"""The world a robot runs in, for the home map (RFC-0048: the world chosen at bring-up), read through the Observatory's API (`GET /api/v1/scenes/<id>`,
+never a scene file: AGENTS.md rule 3). The world is the one the host service brought the robot up in (its `/environments` row's `world`), else, until
+step W5 takes them away, the scene its chosen entry names; where the robot starts is the host service's `start`, else the scene's `starts`, else the
+entry's `spawn`. A robot with no entries, no world, no Observatory named, or none answering: `scene` is None and `why` says which, never an error the
+page must catch."""
 
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 from .errors import ApiError
 from .mapsave import OBSERVATORY_TIMEOUT_S, _observatory
+from .worlds import scene_id, start_for
 
-SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards")
-
-
-def scene_id(path: str) -> str:
-    """`.../scenes/apartment/scene.json` -> `apartment`: the folder names the scene, as in the Observatory's data folder."""
-    return Path(path).parent.name
+SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts")
 
 
 def of_robot(mc, rid: str) -> dict:
-    """`{environment, scene_id, spawn, scene, why?}`: the scene in the world frame (`frame` as the Observatory gives it) and the entry's spawn
-    `[x, y, yaw]`, where the robot stands in that frame when it is brought up."""
+    """`{environment, scene_id, spawn, running, scene, why?}`: the scene in the world frame (`frame` as the Observatory gives it), where the robot
+    starts in it `[x, y, yaw]`, and whether that is the world it runs in now (`running`) or the one it would be brought up in."""
     mc.robot(rid)
     envs = mc.environments
     env = envs.chosen(rid) if envs is not None and envs.has(rid) else None
     row = next((r for r in mc.robot_environments(rid) if r.get("environment") == env), None) if env else None
-    out = {"environment": env, "scene_id": None, "spawn": (row or {}).get("spawn"), "scene": None}
+    out = {"environment": env, "scene_id": None, "spawn": None, "running": False, "scene": None}
     if row is None:
-        return {**out, "why": f"{rid} has no environment entry: its robot file binds it, and names no scene"}
-    if not row.get("scene"):
-        return {**out, "why": f"{rid}'s {env} entry names no scene"}
-    sid = scene_id(row["scene"])
+        return {**out, "why": f"{rid} has no environment entry: its robot file binds it, and names no world"}
+    if row.get("world"):
+        sid, out["running"] = row["world"], True
+    elif row.get("scene"):
+        sid = scene_id(row["scene"])
+    else:
+        return {**out, "spawn": row.get("spawn"), "why": f"{rid}'s {env} entry is not up in a world and names no scene"}
     out["scene_id"] = sid
+    out["spawn"] = row.get("start") if out["running"] else row.get("spawn")
     try:
         base = _observatory(mc, rid)
     except ApiError:
@@ -46,4 +46,6 @@ def of_robot(mc, rid: str) -> dict:
         return {**out, "why": why}
     except (urllib.error.URLError, OSError, ValueError) as exc:
         return {**out, "why": f"the Observatory at {base} did not answer: {exc}"}
+    if out["spawn"] is None:
+        out["spawn"] = start_for(sc, rid)
     return {**out, "scene": {k: sc.get(k) for k in SCENE_KEYS}}
