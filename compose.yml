@@ -1,13 +1,16 @@
-# The Observatory and Mission Control together (RFC-0014 §3.13): `make stack-up` / `make stack-down` (or `docker compose up -d`
-# from the repository root) starts both, each from its own compose file, on loopback (the Observatory :8070, Mission Control :8060).
+# The Observatory, Mission Control and the Workshop together (RFC-0014 §3.13, RFC-0042): `make stack-up` / `make stack-down` (or `docker compose up -d`
+# from the repository root) starts all three, each from its own compose file, on loopback (the Observatory :8070, Mission Control :8060, the Workshop :8075).
 # Each file also works on its own (`make up-observatory`, `make up-mission-control`). Needs Docker Compose 2.20 or newer for `include`.
 # What is deployed is not this file alone: `scripts/deploy.py up --commit <sha>` (make deploy) builds a named commit, lays the host network, the installation
-# file's mounts and the one origin over these two files, replaces the solo Observatory project and ends with a smoke (docs/wip/DEPLOY.md). `make stack-up`
-# below is for trying the pair on a machine with no robot: bridge network, the fake robot, and the Observatory proxies Mission Control at /control/.
+# file's mounts and the one origin over these three files, replaces the solo Observatory project and ends with a smoke (docs/wip/DEPLOY.md). `make stack-up`
+# below is for trying them on a machine with no robot: the Observatory and Mission Control on a bridge network, the fake robot, and the Observatory proxies Mission Control at /control/.
+# The Workshop is on the host's network even here: it serves loopback only and answers only its own loopback Host, so it cannot sit behind a published port; the
+# Observatory's /workshop/ forward is therefore not wired in `make stack-up` (a bridged Observatory cannot reach it), only by scripts/deploy.py.
 # This project is `robotics-lab`; `make up-observatory` runs the project `observatory`. Do not start both while one holds :8070: the ports
-# are OBSERVATORY_PORT and MISSION_CONTROL_PORT (the Makefile's STACK_VIEWER_PORT and STACK_CONTROL_PORT), the image tags OBSERVATORY_IMAGE_TAG and
-# MISSION_CONTROL_IMAGE_TAG, and each service's memory is capped (OBSERVATORY_MEM 768m, MISSION_CONTROL_MEM 512m).
+# are OBSERVATORY_PORT, MISSION_CONTROL_PORT and WORKSHOP_PORT (the Makefile's STACK_VIEWER_PORT, STACK_CONTROL_PORT and STACK_WORKSHOP_PORT), the image tags OBSERVATORY_IMAGE_TAG,
+# MISSION_CONTROL_IMAGE_TAG and WORKSHOP_IMAGE_TAG, and each service's memory is capped (OBSERVATORY_MEM 768m, MISSION_CONTROL_MEM 512m, WORKSHOP_MEM 256m).
 name: robotics-lab
 include:
   - apps/observatory/compose.yml
   - apps/mission-control/compose.yml
+  - apps/workshop/compose.yml

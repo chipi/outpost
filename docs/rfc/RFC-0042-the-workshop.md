@@ -60,7 +60,12 @@ a lidar on order). Under its rules:
    adapters (whose writer is the repository, by reviewed change). Bench sessions are runs; the
    program that records them writes them.
 2. **Same platform (rule 5):** one more process behind the same origin and shell (`/workshop/`,
-   forwarded as `/control/` is), the same `libs/web`, ADR-0021's design system. No new container.
+   forwarded as `/control/` is), the same `libs/web`, ADR-0021's design system. ~~No new container.~~
+   **Amended 2026-12-21: reversed.** The operator, 2026-12-21: "We should by default start all 3
+   apps". The Workshop is a container of its own in the deployed stack (`scripts/deploy.py`, the
+   third service beside the Observatory and Mission Control, `apps/workshop/Dockerfile`), so "No new
+   container" no longer holds; the one origin does. Built in code, **not run**: no image has been
+   built or run and no deploy has happened.
    The sensor reader is a separate program on each machine with sensors, whose streams pages reach
    outside the origin (ADR-0042 decision 5).
 3. **What it never does (rules 1 to 3):** drive, hold STOP, write a profile version, edit a
@@ -437,9 +442,10 @@ the reader writes, not a session in the run store.
 
 **Not built:** benches, adapters, sessions as runs, `lab-bench`, fitting and proposals,
 `libs/sensorsim`, stages 2 to 8, the SQLite index (the Workshop reads its files at each request),
-the Workshop's MCP server, the Workshop in a deploy (the `/workshop/` mount itself is built,
-2026-12-21: the Observatory forwards it), the bench case, and the other fourteen of the sixteen
-sensor pages. In the viewer and the Workshop's unit page, from PRD-007 FR10 and section 3.8:
+the Workshop's MCP server, the Workshop in a deploy (the `/workshop/` mount is built, 2026-12-21:
+the Observatory forwards it; `scripts/deploy.py` starts the Workshop as the third container in code,
+2026-12-21, **not run**: no image built, no deploy), the bench case, and the other fourteen of the
+sixteen sensor pages. In the viewer and the Workshop's unit page, from PRD-007 FR10 and section 3.8:
 
 - the driver's log channel (the SDK's errors and warnings with their times);
 - the depth and colour fields of view drawn in the viewer;

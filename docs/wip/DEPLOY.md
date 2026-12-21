@@ -1,9 +1,12 @@
 # Deploying the platform (phase 5 item 4c)
 
-The Observatory and Mission Control, one origin, from a named commit. `scripts/deploy.py` is the
-whole procedure; the `make` targets wrap it. It replaces `make stack-up` for the machine that
-runs the robot: that target builds whatever the checkout holds under the tag `local`, gives
-Mission Control no robot, and leaves a solo Observatory project holding the port.
+The Observatory, Mission Control and the Workshop, one origin, from a named commit (the Workshop
+since 2026-12-21: the operator, "We should by default start all 3 apps"). **Built in code and in
+`make test-deploy` (stand-ins, no Docker); no Workshop image has been built or run, and no deploy of
+the three has happened.** `scripts/deploy.py` is the whole procedure; the `make` targets wrap it. It
+replaces `make stack-up` for the machine that runs the robot: that target builds whatever the
+checkout holds under the tag `local`, gives Mission Control no robot, and leaves a solo Observatory
+project holding the port.
 
 **Where it runs from (2026-11-24):** `~/deploy/robotics-lab`, a checkout of `main` that is only
 pulled (`git pull --ff-only`), never edited: the X3's rule is that deploys never come from `/work`.
@@ -24,32 +27,37 @@ scripts/deploy.py record --commit <sha>   # say what runs now was built from <sh
 ```
 
 `scripts/deploy.py --help` lists the flags (`--project`, `--viewer-port`, `--control-port`,
-`--installation`, `--tokens`, ...). The defaults are the deployed stack's: project
-`robotics-lab`, the Observatory on 8070, Mission Control on 8060, the data and state folders of
-the Makefile, `~/.config/robotics-lab/installation.json`.
+`--installation`, `--tokens`, ...). The defaults are the deployed stack's: project `robotics-lab`,
+the Observatory on 8070, Mission Control on 8060, the Workshop on 8075 (`--workshop-port`), the data
+and state folders of the Makefile, `~/.config/robotics-lab/installation.json`.
 
-There is no default commit. A deploy names what it deploys: a sha, or a ref that resolves to
-one. The files come from `git archive <sha>` into `<deploy-state>/trees/<sha12>` (default
+There is no default commit. A deploy names what it deploys: a sha, or a ref that resolves to one.
+The files come from `git archive <sha>` into `<deploy-state>/trees/<sha12>` (default
 `/work/robotics-lab/state/deploy`), never from the working tree, and stay there; the images are
-`observatory:<sha12>` and `mission-control:<sha12>`, so nothing is built over the tag `local`.
+`observatory:<sha12>`, `mission-control:<sha12>` and `workshop:<sha12>`, so nothing is built over
+the tag `local`.
 
 ## What a deploy does
 
 1. Resolves the commit, prints the project name and what it will use.
 2. Exports the commit's files, writes the overlay (below) next to the record, and checks it with
    `docker compose config`.
-3. Builds both images. The running stack is untouched until now.
+3. Builds the three images. The running stack is untouched until now.
 4. Takes down the solo Observatory project (`observatory`) if it runs: after the build, so the
    viewer is down only for the switch.
-5. `docker compose up -d --wait`: both containers healthy.
+5. `docker compose up -d --wait`: the three containers healthy.
 6. Writes the commit to `<deploy-state>/<project>.json` (`current`, and the one before it as
    `previous`). `rollback` reads this.
-7. The smoke: both health checks, Mission Control through the Observatory's address, `/lib/`
-   served by both, what `GET /tokens` says against what the deploy asked for, and the pages in
-   headless Chromium (the Observatory's 3D page, Mission Control's page from `/control/` and from
-   its own port, the robot page of each robot, the newest run's watch page) with no console error
-   and no failed request. It ends `SMOKE PASS` or `SMOKE FAIL`, and the deploy `DEPLOY PASS` or
-   `DEPLOY FAIL` (exit 0 or 1).
+7. The smoke: the health checks (the Workshop has none of its own: `/api/v1/catalogs`), Mission
+   Control through the Observatory's address, `/lib/` served by both, what `GET /tokens` says
+   against what the deploy asked for, and the pages in headless Chromium (the Observatory's 3D page,
+   Mission Control's page from `/control/` and from its own port, the robot page of each robot, the
+   Workshop's inventory page at `/workshop/` and its app switcher's three links, the newest run's
+   watch page) with no console error and no failed request. The Workshop's part: `/workshop/` and
+   `/workshop/api/v1/sensors` through the Observatory once for each host name (below), sent to
+   `127.0.0.1` with that name as the Host header, and a foreign Host on `/workshop/` refused with
+   403. It ends `SMOKE PASS` or `SMOKE FAIL`, and the deploy `DEPLOY PASS` or `DEPLOY FAIL` (exit 0
+   or 1).
 
 A deploy that fails its smoke leaves the stack up and recorded, and says so; `make deploy-rollback`
 returns to the one before it. A rollback leaves out the checks of the one origin, because the
@@ -75,22 +83,63 @@ the same overlay.
 
 ## The overlay
 
-`deploy.py` writes a compose file over the repository's two (`scripts/deploy.py --dry-run`
+`deploy.py` writes a compose file over the repository's three (`scripts/deploy.py --dry-run`
 prints it). The repository's files stay as they are for `make stack-up`.
 
 | What | Why |
 | --- | --- |
-| Both containers on the host's network, 127.0.0.1 only, published ports reset | The navigator API is TCP on the host's loopback (`127.0.0.1:8061` in the installation file): a bridged container cannot reach it. With the host's network the file's addresses mean the same inside as outside. |
+| The three containers on the host's network, 127.0.0.1 only, published ports reset | The navigator API is TCP on the host's loopback (`127.0.0.1:8061` in the installation file): a bridged container cannot reach it. With the host's network the file's addresses mean the same inside as outside. |
 | `OBSERVATORY_CONTROL=http://127.0.0.1:<control port>` | The Observatory proxies Mission Control at `/control/` (RFC-0024 step 3). |
+| `OBSERVATORY_WORKSHOP=http://127.0.0.1:<workshop port>` and `OBSERVATORY_HOSTS` | The Observatory forwards `/workshop/` to the Workshop and checks the Host (and a POST's Origin) itself, because the Workshop sees only the forwarder: it answers `127.0.0.1:<port>`, `localhost:<port>` and each name in `OBSERVATORY_HOSTS`, see "The Workshop's host names" below. |
+| The Workshop: `outpost-workshop serve --port <workshop port>`, its container's mounts: the installation file (read only), `layout.workshop` (the state folder, read write, made at the deploy), the folder of a `units` file outside it (read write), the private catalog (read write), each of `catalogs` (read only); `OUTPOST_INSTALLATION` and `HOME` | The Workshop reads the installation by the same paths. No recordings folder: it only compares paths. The private catalog is the installation's `catalog`, else the Workshop's own default folder (`outpost_workshop.catalogs.default_private_folder`, the function the Workshop uses, worked out on the host and passed as `--catalog`, so the container never computes a documents folder); if that is not a folder on this machine the deploy, a dry run too, refuses: start the Workshop once here, or name `catalog` in the installation. The dry run prints which one it used and why. A catalog folder named but missing is not mounted and is said. |
 | The installation file, read only, at its own path; `HOME` as the host's | `~` in the file means the same path inside. |
 | Each robot's gate: the socket's folder when nothing else that is a socket lives there, else the socket alone, else nothing | The container reaches the robot only through the gate (RFC-0017). |
 | A robot with a `pollen` environment: the host service's sockets folder `<state>/host/<robot>-pollen/sim/`, read only, made at the deploy, mounted whether the robot is up or not | A robot brought up after the deploy is reached without a deploy: the folder is the same directory across every up and down (the host service and duck-sim only unlink and bind files in it), so the mount follows. A socket connects through a read only mount. The folder holds the robot's own sockets beside the gate's (`duck-a.sock`, `-config`, `-updater`, `-tof`, `-map`, `-camera`): Mission Control can reach them and does not use them. The truth is the body server's TCP port, and the truth token is in the slot folder above (`up.json`), which is not mounted: nothing the navigator must not have (ADR-0022) is in the folder. A gate of its own folder would close the first part; it is not built. |
 | A robot with a `mujoco` environment: nothing | Its gate is `host:port` on the host's network. |
 | Each robot's registration folder, read only | The description and the meshes. |
 | The profile store `<state>/profiles`, read write, made if missing | Mission Control saves versions. |
-| Under the same UID | `MISSION_CONTROL_UID` and `MISSION_CONTROL_GID` are the deploying user's. |
+| Under the same UID | `MISSION_CONTROL_UID` and `MISSION_CONTROL_GID`, and `WORKSHOP_UID` and `WORKSHOP_GID`, are the deploying user's: the private catalog is a git checkout the Workshop writes to (Promote), and its files stay the operator's. |
 | No data folder, no index in Mission Control | It reads runs only through the Observatory's API (RFC-0024 question 5). |
-| Health checks on the configured ports | The images' own name 8070 and 8060. |
+| Health checks on the configured ports | The images' own name 8070, 8060 and 8075. |
+
+### The Workshop's host names
+
+The Observatory's `/workshop/` answers a request only when its `Host` header is one of the
+Observatory's own addresses: `127.0.0.1:<port>`, `localhost:<port>`, and `OBSERVATORY_HOSTS`
+(comma-separated `host:port`). The deploy sets `OBSERVATORY_HOSTS` to the netloc of the
+installation's `observatory` URL, if there is one, and each `--host-name NAME:PORT` (repeatable,
+validated as host:port). A POST's `Origin` is checked against the same list, by its netloc, so the
+string must be the one a browser shows. The list is recorded in the deploy state (`hosts`, or
+`"none"`) and `rollback` and `smoke` reuse it; the dry run and the smoke print it. With no name
+beyond loopback the deploy **warns** and goes on: `/workshop/` then answers only on this machine.
+
+On the X3 the Observatory is reached through `tailscale serve`:
+`https://omarchy.tail6d0ed4.ts.net:8445` proxies to `http://127.0.0.1:8070`. The name to give is
+`--host-name omarchy.tail6d0ed4.ts.net:8445` (or the installation's `observatory` set to that URL).
+**Not verified:** whether `tailscale serve` passes the browser's Host through or rewrites it to
+`127.0.0.1:8070`; either works once the name is listed (a rewritten Host is loopback, always
+answered), but a first request through the tailnet address is the check, and `/workshop/` is
+untried over it.
+
+**A known limit:** a Workshop page loaded over https from another machine cannot open the
+reader's `ws://127.0.0.1:<port>` face: it is mixed content, and the address is the wrong machine.
+That is the open remote-entrance item of [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) decision
+4. The mount gives the Workshop's pages and API remotely; the live streams stay on the same
+machine.
+
+### What differs from `make stack-up` for the Workshop
+
+The Workshop serves on loopback only (`--host` refuses any other address) and answers only a
+loopback `Host`, so a bridged container behind a published port could never be reached.
+`apps/workshop/compose.yml` is therefore on the host's network too (`make stack-up` runs it on
+`127.0.0.1:8075`), and a bridged Observatory in `make stack-up` cannot reach it: `/workshop/` is
+wired by the deploy only. The Workshop also ends cleanly on SIGTERM (a handler in `cli.py`, with
+`apps/workshop/tests/test_sigterm.py`): as a container's first process it would otherwise ignore
+`docker stop` and be killed after the grace period.
+
+A rollback to a commit that has no `apps/workshop/compose.yml` deploys the two apps it has: the
+overlay and the smoke leave the Workshop out (the service would have no image to build), and the
+recorded hosts are dropped.
 
 Tokens (RFC-0024 question 4): `--tokens auto` (the default) turns on `actions` when the state
 folder holds an active token, and otherwise says so and runs with none, because Mission Control

@@ -2,9 +2,10 @@
 
 **Status:** Accepted by the operator on 2026-12-09 ("write ADR-0038 and supersede ADR-0025 that
 way"). **Supersedes** [ADR-0025](ADR-0025-three-surfaces.md). Amended by
-[ADR-0042](ADR-0042-one-sensor-viewer.md) (2026-12-16): rule 5 (one origin) does not cover a
-sensor reader's streams, which pages reach directly; rule 2's table gains "a device's live
-settings: its sensor reader, one controller".
+[ADR-0042](ADR-0042-one-sensor-viewer.md) (2026-12-16): rule 5 (one origin) does not cover a sensor
+reader's streams, which pages reach directly; rule 2's table gains "a device's live settings: its
+sensor reader, one controller". Amended 2026-12-21 (below): rule 5's "a process behind the same
+origin" is a container of its own in the deployed stack.
 **Date:** 2026-12-09
 **Scope:** architecture: how the lab's apps divide state and talk to each other; what any new app
 must keep.
@@ -58,6 +59,14 @@ This ADR keeps every rule of ADR-0025 that protects something and drops the coun
    forwarded under its own path (`/control/` today), built on `libs/web` and
    [ADR-0021](ADR-0021-one-design-system-and-3d-stage.md)'s design system. To the operator it is
    one platform.
+
+   **Amended 2026-12-21: the Workshop is a third container.** The operator, 2026-12-21: "We should
+   by default start all 3 apps". [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 said of the
+   Workshop "No new container"; this reverses it. The deploy (`scripts/deploy.py`) starts the Observatory,
+   Mission Control and the Workshop, each a container on the host's network on loopback, and the
+   Observatory forwards `/workshop/` to the Workshop and checks the Host (and a POST's Origin) itself.
+   The rule's content, one origin and one shell, is unchanged; only the count of containers moved.
+   Built in code and tested on stand-ins; **no image has been built or run and no deploy has happened.**
 6. **Link, do not copy.** Apps link to each other's objects at the same moment (a run, a robot, a
    sensor, a goal run); none rebuilds another's view or stores another's record again.
 7. **A new app is added by owning a kind of state**, not by a trigger: it names the state it owns

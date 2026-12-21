@@ -4,7 +4,7 @@ no failed request. Run by `scripts/deploy.py smoke` in the Observatory's environ
 
     cd apps/observatory && uv run --frozen python ../../scripts/smoke_pages.py --viewer http://127.0.0.1:8070 --control http://127.0.0.1:8060
 
-Pages: the Observatory's 3D page; Mission Control's page from the Observatory's address (/control/, the one origin) and from its own; the robot page of
+Pages: the Observatory's 3D page; with `--workshop` the Workshop's inventory page at /workshop/ (it loads with no console error, and the app switcher's three links go to /, /control/ and /workshop/); Mission Control's page from the Observatory's address (/control/, the one origin) and from its own; the robot page of
 every robot Mission Control lists; the watch page of the newest run, when the Observatory has one. With `--goal-point X,Y --goal-robot ID` it also
 starts a point goal from the page itself (the page's own `api()`, as its buttons do, through the Observatory's address), waits for the goal run to end
 and says how it ended; the exit code is 0 only when it was `reached` (C2: the deployed page drives the simulated duck). `--token` is for a stack that
@@ -26,6 +26,7 @@ ap.add_argument("--viewer", required=True)
 ap.add_argument("--control", required=True)
 ap.add_argument("--token")
 ap.add_argument("--no-one-origin", action="store_true", help="the commit has no /control/ proxy (a rollback to one before it): Mission Control's pages from its own address only")
+ap.add_argument("--workshop", action="store_true", help="the stack has the Workshop: its inventory page at the Observatory's /workshop/, and the app switcher's three links")
 ap.add_argument("--goal-point", help="X,Y in metres, the site frame: start this point goal from the page")
 ap.add_argument("--goal-robot")
 ap.add_argument("--goal-timeout", type=float, default=240.0)
@@ -90,6 +91,10 @@ with sync_playwright() as p:
         for r in robots:
             visit(f"the robot page of {r['id']}, from {'its own' if args.no_one_origin else 'the Observatory'}'s address", f"{mc_base}/#robot/{r['id']}",
                   "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden", f"robot-{r['id']}")
+        if args.workshop:
+            visit("the Workshop's inventory page, from the Observatory's address (/workshop/)", args.viewer + "/workshop/", "document.querySelectorAll('.ui-switcher a[href]').length === 3")
+            paths = page.eval_on_selector_all(".ui-switcher a[href]", "els => els.map((a) => new URL(a.href).pathname)")
+            check("the app switcher's three links go to /, /control/ and /workshop/", paths == ["/", "/control/", "/workshop/"], paths)
         if newest:
             visit(f"the watch page of the newest run ({newest['key']})", f"{args.viewer}/watch/{newest['key']}", "document.querySelectorAll('canvas').length > 0", "watch")
         else:

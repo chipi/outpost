@@ -1,6 +1,7 @@
 """`outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--catalog DIR] [--installation PATH]`"""
 import argparse
 import json
+import signal
 import sys
 from pathlib import Path
 
@@ -54,6 +55,7 @@ def main(argv=None) -> int:
     except (ValueError, OSError) as e:
         print(f"outpost-workshop: {e}", file=sys.stderr)
         return 2
+    signal.signal(signal.SIGTERM, _terminate)      # `docker stop`: as a container's first process it would otherwise ignore SIGTERM and be killed after the grace period
     print(f"workshop: http://{args.host}:{server.port}/", flush=True)
     try:
         server.serve_forever()
@@ -62,6 +64,10 @@ def main(argv=None) -> int:
     finally:
         server.server_close()
     return 0
+
+
+def _terminate(*_):
+    raise KeyboardInterrupt
 
 
 def load(path):

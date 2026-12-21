@@ -1,6 +1,6 @@
 """Self-test of scripts/deploy.py (phase 5 item 4c, units C2 and C3), with no Docker: a deploy names its commit and builds that commit's files, not the
 working tree's; the overlay holds what the installation file asks of Mission Control's container and nothing of the runs (RFC-0024 question 5); a gate's
-socket is mounted without handing the container the robot's own sockets; the record of what is deployed feeds the rollback; a dry run changes nothing.
+socket is mounted without handing the container the robot's own sockets; the Workshop is the third service (its mounts, the Observatory's /workshop/ settings and host names, the smoke's checks of it); the record of what is deployed feeds the rollback; a dry run changes nothing.
 Run by `make test-deploy`.
 
     python3 scripts/test_deploy.py"""
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # --- a repository with two commits, the working tree ahead of both ----------------------------------------------------
     repo = tmp / "repo"
     for rel, text in {"compose.yml": "name: x\n", "apps/observatory/Dockerfile": "FROM a\n", "apps/mission-control/Dockerfile": "FROM b\n",
-                      "libs/web/tokens.css": "one\n", "docs/big.md": "not built\n"}.items():
+                      "apps/workshop/Dockerfile": "FROM w\n", "sensors/README.md": "shared catalog\n", "libs/web/tokens.css": "one\n", "docs/big.md": "not built\n"}.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
     sh("git", "init", "-q", "-b", "main", cwd=repo)
@@ -83,6 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a commit's tree holds that commit's files: not the working tree's, and not another commit's",
           (t1 / "libs/web/tokens.css").read_text() == "one\n" and (t2 / "libs/web/tokens.css").read_text() == "two\n", [(t1 / "libs/web/tokens.css").read_text(), (t2 / "libs/web/tokens.css").read_text()])
     check("only what the images and compose files read is exported", not (t1 / "docs").exists() and (t1 / "compose.yml").is_file() and (t1 / ".deployed-from").read_text().strip() == one)
+    check("... the Workshop's image reads apps/workshop and the shared catalog's sensors/, so both are exported", (t1 / "apps/workshop/Dockerfile").is_file() and (t1 / "sensors/README.md").is_file()
+          and {"apps/workshop", "sensors"} <= set(d.ARCHIVE), d.ARCHIVE)
     (t1 / "libs/web/tokens.css").write_text("edited\n")
     check("an export that is there is reused as it is (a rollback builds what was built), under the sha's own folder", d.export_tree(S, one, repo) == t1
           and (t1 / "libs/web/tokens.css").read_text() == "edited\n" and t1.name == one[:12])
@@ -97,7 +99,8 @@ with tempfile.TemporaryDirectory() as tmp:
     keep = [listen(gate)]
     state = tmp / "state"
     inst_file = tmp / "installation.json"
-    inst_file.write_text(json.dumps({"installation": 1, "data": str(tmp / "data"), "index": str(tmp / "idx.sqlite"), "observatory": "http://127.0.0.1:18070",
+    (tmp / "catalog" / "sensors").mkdir(parents=True)
+    inst_file.write_text(json.dumps({"installation": 1, "data": str(tmp / "data"), "index": str(tmp / "idx.sqlite"), "observatory": "http://127.0.0.1:18070", "catalog": str(tmp / "catalog"),
                                      "state": str(state), "robots": {"duck": {"navigator": "127.0.0.1:18061", "gate": str(gate), "registration": str(folder / "registration.json"),
                                                                               "profile": str(state / "profiles" / "duck")}}}))
     inst = d.inst_mod.load(inst_file)
@@ -221,6 +224,120 @@ with tempfile.TemporaryDirectory() as tmp:
     check("the overlay carries it under Mission Control's volumes", "target: /etc/resolv.conf" in ov_r.split("mission-control:")[1])
     check("without an installation file Mission Control gets none", "OUTPOST_INSTALLATION" not in d.overlay(S, None, t2, [], None))
 
+    # --- the Workshop (RFC-0042 and ADR-0038 as amended 2026-12-21: "We should by default start all 3 apps") ------------------------------------------
+    X3 = "omarchy.tail6d0ed4.ts.net:8445"       # the X3's Observatory, reached by `tailscale serve` (https://omarchy.tail6d0ed4.ts.net:8445 -> http://127.0.0.1:8070)
+    cat_dir, other_cat, units_dir = tmp / "catalog", tmp / "other-catalog", tmp / "units-elsewhere"
+    for f_ in (other_cat / "sensors", units_dir):
+        f_.mkdir(parents=True)
+    w_file = tmp / "w-installation.json"
+    w_doc = {"installation": 1, "data": str(tmp / "data"), "observatory": f"https://{X3}", "state": str(state), "units": str(units_dir / "units.json"), "catalog": str(cat_dir),
+             "catalogs": [str(other_cat), str(tmp / "missing-catalog")], "recordings": str(tmp / "recordings"),
+             "readers": {"cam": {"control": 18100, "recordings": 18101}}}
+    w_file.write_text(json.dumps(w_doc))
+    winst = d.inst_mod.load(w_file)
+    wstate = tmp / "data" / "state" / "workshop"
+    wm, wn, wst, wcat, wwhy = d.workshop_mounts(winst, create=False)
+    wt = "\n".join(wm)
+    wro = {p_: f'source: "{p_}", target: "{p_}", read_only: true' in wt for p_ in (w_file, units_dir, cat_dir, other_cat, wstate)}
+    check("the Workshop gets the installation file (read only), its state folder (layout.workshop, read write), the folder of a units file outside it (read write), the private catalog "
+          "(read write) and each catalog of `catalogs` (read only), at the same paths",
+          all(f'source: "{p_}", target: "{p_}"' in wt for p_ in (w_file, wstate, units_dir, cat_dir, other_cat)) and wro[w_file] and wro[other_cat]
+          and not wro[wstate] and not wro[units_dir] and not wro[cat_dir] and wst == wstate and wcat == cat_dir, wm)
+    check("... no recordings folder (it only compares paths), no data folder, no robot's folder, no socket", str(tmp / "recordings") not in wt and str(tmp / "data") not in wt.replace(str(wstate), "")
+          and "duck" not in wt and ".sock" not in wt, wt)
+    check("... a catalog folder that is not there is not mounted and is said; a look makes no folder", str(tmp / "missing-catalog") not in wt and any("catalogs[1]" in n_ and "not there" in n_ for n_ in wn)
+          and not wstate.exists(), wn)
+    d.workshop_mounts(winst, create=True)
+    check("... and at the deploy the state folder is made (a bind mount's source must be there)", wstate.is_dir())
+    wm2, _, _, _, _ = d.workshop_mounts(d.inst_mod.parse({"installation": 1, "data": str(tmp / "data"), "state": str(state), "catalog": str(cat_dir)}, tmp / "w2.json"), create=False)
+    check("a units file inside the state folder (or none named) adds no mount of its own: the file, the state folder and the catalog only", len(wm2) == 3, wm2)
+    try:
+        d.workshop_mounts(d.inst_mod.parse({"installation": 1, "catalog": str(cat_dir)}, tmp / "w3.json"), create=False)
+        check("no `data`: the Workshop's state folder is refused, naming the key", False)
+    except d.DeployError as exc:
+        check("no `data`: the Workshop's state folder is refused, naming the key", "`data`" in str(exc), exc)
+
+    # the private catalog: the installation's `catalog`, else the Workshop's own default, worked out on the host and refused when it is not a folder here
+    real_default = d.default_private_folder
+    nocat = d.inst_mod.parse({"installation": 1, "data": str(tmp / "data")}, tmp / "w4.json")
+    d.default_private_folder = lambda: tmp / "no-such-documents" / "Outpost" / "catalog"
+    try:
+        d.workshop_mounts(nocat, create=False)
+        check("no `catalog` and the Workshop's default is not a folder on this machine: refused", False)
+    except d.DeployError as exc:
+        check("no `catalog` and the Workshop's default is not a folder on this machine: refused, saying where and what to do (start the Workshop once, or name `catalog`)",
+              str(tmp / "no-such-documents" / "Outpost" / "catalog") in str(exc) and "start the Workshop once" in str(exc) and "name `catalog`" in str(exc), exc)
+    (tmp / "docs-home" / "Outpost" / "catalog").mkdir(parents=True)
+    d.default_private_folder = lambda: tmp / "docs-home" / "Outpost" / "catalog"
+    try:
+        _, _, _, dcat, dwhy = d.workshop_mounts(nocat, create=False)
+        check("no `catalog`, the default is a folder here: it is the private catalog, and the reason says so", dcat == tmp / "docs-home" / "Outpost" / "catalog" and "default" in dwhy, (dcat, dwhy))
+        check("... a named `catalog` wins over the default", d.private_catalog(winst) == (cat_dir, "the installation's `catalog`"))
+    finally:
+        d.default_private_folder = real_default
+    import outpost_workshop.catalogs as wcatalogs
+    check("the default is the Workshop's own function, not a copy that can drift (outpost_workshop.catalogs.default_private_folder)", real_default is wcatalogs.default_private_folder
+          and real_default("Linux", env={"XDG_DOCUMENTS_DIR": "/docs"}, home="/h", xdg_user_dir=lambda: None) == Path("/docs/Outpost/catalog"))
+
+    ovw = d.overlay({**S, "viewer_port": 18070, "control_port": 18060, "workshop_port": 18075, "robots_dir": "/r"}, winst, t2, mounts, None, wm, [X3], cat_dir)
+    wsec = ovw.split("  workshop:")[1]
+    check("all three containers share the host's network and publish no port", ovw.count("network_mode: host") == 3 and ovw.count("ports: !reset []") == 3)
+    check("the Workshop's command serves its port on loopback (its default host) and is given the private catalog explicitly, so the container never works one out",
+          f'command: ["outpost-workshop", "serve", "--port", "18075", "--catalog", {json.dumps(str(cat_dir))}]' in wsec and "--host" not in wsec and "0.0.0.0" not in ovw, wsec[:300])
+    check("it reads the installation by its path, with HOME set", f'OUTPOST_INSTALLATION: "{w_file}"' in wsec and "HOME:" in wsec)
+    check("its health check is /api/v1/catalogs on its port (it has no health route)", "127.0.0.1:18075/api/v1/catalogs" in wsec and "18075/api/v1/health" not in ovw)
+    check("its mounts are the Workshop's, under its volumes", all(f'source: "{p_}"' in wsec for p_ in (w_file, wstate, units_dir, cat_dir, other_cat)) and "/robots" not in wsec)
+    check("the Observatory is told where the Workshop is and which host:port names it answers to besides loopback (OBSERVATORY_WORKSHOP, OBSERVATORY_HOSTS)",
+          'OBSERVATORY_WORKSHOP: "http://127.0.0.1:18075"' in ovw and f'OBSERVATORY_HOSTS: "{X3}"' in ovw.split("  mission-control:")[0])
+    check("several names are comma-separated; none is the empty string", 'OBSERVATORY_HOSTS: "a:1,b:2"' in d.overlay(S, winst, t2, [], None, wm, ["a:1", "b:2"], cat_dir)
+          and 'OBSERVATORY_HOSTS: ""' in d.overlay(S, winst, t2, [], None, wm, [], cat_dir))
+    check("no Workshop (a commit before it): no service, no OBSERVATORY_WORKSHOP, no OBSERVATORY_HOSTS", all(w_ not in d.overlay(S, winst, t2, mounts, None) for w_ in ("workshop", "OBSERVATORY_HOSTS")))
+    # the user: Mission Control's service gets the operator's UID and GID from the compose environment the deploy sets (its compose file's `user:`); the Workshop's does the same,
+    # so the private catalog (a git checkout, written to) keeps the operator's ownership
+    cw = d.Compose(S, t2, None, "tag12", None, {"WORKSHOP_STATE_DIR": str(wstate), "WORKSHOP_CATALOG_DIR": str(cat_dir)})
+    wcompose = (d.REPO / "apps/workshop/compose.yml").read_text()
+    check("the Workshop runs as the operator's UID and GID, as Mission Control does: the deploy sets WORKSHOP_UID and WORKSHOP_GID, which the Workshop's compose `user:` reads",
+          cw.env["WORKSHOP_UID"] == str(os.getuid()) and cw.env["WORKSHOP_GID"] == str(os.getgid()) and 'user: "${WORKSHOP_UID' in wcompose and "${WORKSHOP_GID" in wcompose
+          and cw.env["MISSION_CONTROL_UID"] == cw.env["WORKSHOP_UID"], cw.env)
+    check("... and it is given its port, its image tag and its two folders", cw.env["WORKSHOP_PORT"] == "8075" and cw.env["WORKSHOP_IMAGE_TAG"] == "tag12" and cw.env["WORKSHOP_STATE_DIR"] == str(wstate)
+          and cw.env["WORKSHOP_CATALOG_DIR"] == str(cat_dir))
+    check("the files of the stack: the root compose file includes the Workshop's, which is on the host's network (it serves loopback only), and the image holds libs/web and sensors/",
+          "apps/workshop/compose.yml" in (d.REPO / "compose.yml").read_text() and "network_mode: host" in wcompose
+          and all(x_ in (d.REPO / "apps/workshop/Dockerfile").read_text() for x_ in ("COPY libs/web ./libs/web", "COPY sensors ./sensors", "COPY libs/runfile/src")))
+
+    # --- the host names: `--host-name NAME:PORT`, validated; the installation's `observatory` URL's netloc; loopback is always answered and not listed ------------------------
+    for good in ("omarchy.tail6d0ed4.ts.net:8445", "10.0.0.5:8070", "a:1", "X3.Local:65535"):
+        check(f"--host-name {good} is accepted", d.host_name(good) == good.lower())
+    for bad in ("omarchy.tail6d0ed4.ts.net", "x:0", "x:65536", "x y:80", ":80", "https://x:80", "x:80/", "x:", "-x:80", "x:8o"):
+        try:
+            d.host_name(bad)
+            check(f"--host-name {bad!r} is refused", False)
+        except d.argparse.ArgumentTypeError as exc:
+            check(f"--host-name {bad!r} is refused", "NAME:PORT" in str(exc), exc)
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        try:
+            d.parser().parse_args(["up", "--commit", "x", "--host-name", "nope"])
+            exited = None
+        except SystemExit as exc:
+            exited = exc.code
+    check("... on the command line: exit 2, naming the value and the form", exited == 2 and "'nope'" in err.getvalue() and "NAME:PORT" in err.getvalue(), err.getvalue()[-200:])
+    ns = d.parser().parse_args(["up", "--commit", "x", "--host-name", "a:1", "--host-name", X3, "--workshop-port", "8175"])
+    SH = d.settings_of(ns)
+    check("--host-name repeats, --workshop-port sets the port (default 8075)", SH["host_names"] == ["a:1", X3] and SH["workshop_port"] == 8175
+          and d.settings_of(d.parser().parse_args(["status"]))["workshop_port"] == 8075 and d.settings_of(d.parser().parse_args(["status"]))["host_names"] == [])
+    check("the hosts are the installation's `observatory` netloc, then each --host-name, once each; loopback names (on the Observatory's port) are not listed",
+          d.hosts_of(SH, winst) == [X3, "a:1"] and d.hosts_of({**S, "host_names": ["127.0.0.1:8070", "localhost:8070", "b:2", "b:2"]}, None) == ["b:2"]
+          and d.hosts_of(S, d.inst_mod.parse({"installation": 1, "observatory": "http://127.0.0.1:8070"}, tmp / "w5.json")) == [], d.hosts_of(SH, winst))
+    check("... and what the state recorded is added (a rollback, a smoke)", d.hosts_of({**S, "host_names": []}, None, ["r:3", "r:3"]) == ["r:3"])
+
+    # the record: the hosts, or "none"; `record` keeps them; a deploy with no Workshop drops them
+    S5 = {**S, "deploy_state": str(tmp / "rec-hosts")}
+    check("the hosts are recorded with the deploy, as a list; none is recorded as \"none\"", d.write_state(S5, one, one[:12], t1, hosts=[X3])["hosts"] == [X3]
+          and d.write_state(S5, two, two[:12], t2, hosts=[])["hosts"] == "none" and d.read_state(S5)["hosts"] == "none")
+    check("... `record` (no hosts given) keeps what is recorded; a deploy without a Workshop (hosts None) drops it", d.write_state(S5, one, "local", t1, hosts=[X3]) and d.write_state(S5, two, "local", t2)["hosts"] == [X3]
+          and "hosts" not in d.write_state(S5, one, one[:12], t1, hosts=None))
+
     # --- tokens: auto -------------------------------------------------------------------------------------------------------------------
     cs = tmp / "cs"
     cs.mkdir()
@@ -320,6 +437,64 @@ with tempfile.TemporaryDirectory() as tmp:
         if saved_env is not None:
             os.environ["DOCKER_CONTEXT"] = saved_env
 
+
+    # --- the dry run and the Workshop: which catalog, which names, the warning; the refusal ----------------------------------------------------------------
+    wargs = ["--dry-run", "--no-browser", "--project", "robotics-lab-dry", "--deploy-state", str(dr), "--data", str(tmp / "data"), "--viewer-state", str(tmp / "vs"),
+             "--control-state", str(tmp / "cs"), "--robots-dir", str(tmp / "robots")]
+    code, out = main_out("up", "--commit", here, *wargs, "--installation", str(w_file), "--host-name", "extra.example:9000")
+    check("a dry run prints the Workshop, its folders, the catalog and why, and every host name /workshop/ answers to (the loopback ones and the listed ones)",
+          code == 0 and "the Workshop 127.0.0.1:8075" in out and f"Host: 127.0.0.1:8070, localhost:8070, {X3}, extra.example:9000" in out and f"private catalog {cat_dir} (the installation's `catalog`)" in out
+          and f"workshop state {wstate}" in out and "WARNING" not in out.replace("WARNING: no token", ""), out[:900])
+    check("... the overlay it prints has the third service and the Observatory's two settings", "  workshop:" in out and f'OBSERVATORY_HOSTS: "{X3},extra.example:9000"' in out
+          and 'OBSERVATORY_WORKSHOP: "http://127.0.0.1:8075"' in out and f'"--catalog", "{cat_dir}"' in out and not dr.exists(), out[-1500:])
+    nohost = tmp / "nohost.json"
+    nohost.write_text(json.dumps({"installation": 1, "data": str(tmp / "data"), "catalog": str(cat_dir)}))
+    code, out = main_out("up", "--commit", here, *wargs, "--installation", str(nohost))
+    check("no name beyond loopback: the dry run WARNS (does not refuse) that /workshop/ answers only at 127.0.0.1 and localhost", code == 0 and "WARNING no host name beyond loopback" in out
+          and "127.0.0.1:8070 and localhost:8070" in out and "--host-name NAME:PORT" in out and 'OBSERVATORY_HOSTS: ""' in out, out[:900])
+    code, out = main_out("up", "--commit", here, *wargs, "--installation", str(nohost), "--host-name", X3)
+    check("... and not once a name is given", code == 0 and "WARNING no host name" not in out and f"recorded as {X3}" in out, out[:900])
+    nocat = tmp / "nocat.json"
+    nocat.write_text(json.dumps({"installation": 1, "data": str(tmp / "data")}))
+    d.default_private_folder = lambda: tmp / "no-such-documents" / "Outpost" / "catalog"
+    try:
+        code, out = main_out("up", "--commit", here, *wargs, "--installation", str(nocat))
+        check("no `catalog` and no default folder here: the dry run refuses, exit 2, before it prints a plan", code == 2 and "start the Workshop once" in out and "name `catalog`" in out
+              and "DRY RUN" not in out, out[-400:])
+        d.default_private_folder = lambda: tmp / "docs-home" / "Outpost" / "catalog"
+        code, out = main_out("up", "--commit", here, *wargs, "--installation", str(nocat))
+        check("no `catalog`, the Workshop's default is a folder here: it is used and the dry run says it is the default, and passes it as --catalog",
+              code == 0 and f"private catalog {tmp / 'docs-home' / 'Outpost' / 'catalog'} (the Workshop's default (the installation names no `catalog`))" in out
+              and f'"--catalog", "{tmp / "docs-home" / "Outpost" / "catalog"}"' in out, out[:900])
+    finally:
+        d.default_private_folder = real_default
+
+    # a rollback reuses the recorded names, and leaves the Workshop out for a commit that has none
+    S6 = {**S, "deploy_state": str(tmp / "rb-hosts"), "installation": str(nohost), "project": "rb", "host_names": []}
+    d.write_state(S6, one, one[:12], t1, hosts=["old.example:7"])
+    d.write_state(S6, two, two[:12], t2, hosts=["old.example:7"])
+    real_has = d.tree_has_workshop
+    try:
+        d.tree_has_workshop = lambda sha, repo=d.REPO: True
+        out_ = io.StringIO()
+        with contextlib.redirect_stdout(out_):
+            d.deploy(S6, here, True, browser=False, verb="rollback", one_origin=False)
+        check("a rollback to a commit with the Workshop reuses the names recorded by the deploy", 'OBSERVATORY_HOSTS: "old.example:7"' in out_.getvalue() and "Host: 127.0.0.1:8070, localhost:8070, old.example:7" in out_.getvalue(),
+              out_.getvalue()[:700])
+        d.tree_has_workshop = lambda sha, repo=d.REPO: False
+        out_ = io.StringIO()
+        with contextlib.redirect_stdout(out_):
+            d.deploy(S6, here, True, browser=False, verb="rollback", one_origin=False)
+        o_ = out_.getvalue()
+        check("... to a commit before it, the overlay and the smoke leave the Workshop out (the commit's compose files have no such service), and no catalog is asked for",
+              "this commit has no Workshop" in o_ and "  workshop:" not in o_ and "OBSERVATORY_WORKSHOP" not in o_ and "/workshop/ through the Observatory" not in o_, o_[:700])
+    finally:
+        d.tree_has_workshop = real_has
+    (repo / "apps/workshop/compose.yml").write_text("name: workshop\n")
+    sh("git", "add", "apps/workshop/compose.yml", cwd=repo)
+    sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "workshop", cwd=repo)
+    check("tree_has_workshop asks git whether the commit has the Workshop's compose file", d.tree_has_workshop(one, repo=repo) is False and d.tree_has_workshop("HEAD", repo=repo) is True)
+
     argvs = []
     real_run = d.subprocess.run
     d.subprocess.run = lambda cmd, **kw: argvs.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0, "", "")
@@ -351,6 +526,88 @@ with tempfile.TemporaryDirectory() as tmp:
         d.subprocess.run, d._get = real_run, real_get
     check("smoke --no-browser runs no subprocess at all (no uv, no Observatory venv), and passes on healthy answers", ok_nb and calls_nb == [], calls_nb)
     check("... and the browser smoke is the one that runs uv", [c_[0] for c_ in calls] == ["uv"], calls)
+    real_smoke_fn = d.smoke
+
+    # --- the smoke's Workshop checks, against a stand-in Observatory that answers /workshop/ by the Host it is sent, as the real one does ----------------------------------
+    own_names = {X3}
+
+    class Standin(http.server.BaseHTTPRequestHandler):
+        mode = "good"
+
+        def do_GET(self):
+            host, path = self.headers.get("Host"), self.path
+            code, body = 200, {"ok": True, "service": "mission-control", "required": False}
+            if path.startswith("/workshop/"):
+                if host not in own_names | {f"127.0.0.1:{self.server.server_address[1]}", f"localhost:{self.server.server_address[1]}"} and Standin.mode != "open":
+                    code, body = 403, {"error": "bad host"}
+                else:
+                    body = {"sensors": []}
+            elif path == "/api/v1/catalogs":
+                code, body = (404, {}) if Standin.mode == "no-workshop" else (200, {"catalogs": []})
+            raw = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *_):
+            pass
+
+    stand = http.server.HTTPServer(("127.0.0.1", 0), Standin)
+    threading.Thread(target=stand.serve_forever, daemon=True).start()
+    sp = stand.server_address[1]
+    SS = {**S, "viewer_port": sp, "control_port": sp, "workshop_port": sp}
+
+    def smoke_out(**kw):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ok_ = d.smoke(SS, browser=False, **kw)
+        return ok_, buf.getvalue()
+
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("the smoke checks the Workshop: its own route, /workshop/ and /workshop/api/v1/sensors through the Observatory for loopback and for each name (sent to 127.0.0.1 with that Host), "
+          "and a foreign Host refused with 403",
+          ok_s and "PASS the Workshop is healthy" in out_s and f"PASS /workshop/ answers through the Observatory, sent as Host 127.0.0.1:{sp}" in out_s
+          and f"PASS /workshop/ answers through the Observatory, sent as Host {X3}" in out_s and f"PASS /workshop/api/v1/sensors lists the catalog through the Observatory, sent as Host {X3}" in out_s
+          and "PASS a foreign Host on /workshop/ is refused with 403" in out_s, out_s)
+    check("... and its summary lists the names /workshop/ answers to; with none, it says it answers on this machine only", f"/workshop/ answers to Host: 127.0.0.1:{sp}, localhost:{sp}, {X3}" in out_s
+          and "no name beyond loopback" in smoke_out(hosts=[])[1])
+    ok_s, out_s = smoke_out(hosts=["other.example:1"])
+    check("a name the Observatory does not answer to fails the smoke, naming it", not ok_s and "FAIL /workshop/ answers through the Observatory, sent as Host other.example:1" in out_s and "SMOKE FAIL" in out_s, out_s[-500:])
+    Standin.mode = "open"
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("an Observatory that answers a foreign Host fails the smoke", not ok_s and "FAIL a foreign Host on /workshop/ is refused with 403" in out_s, out_s[-400:])
+    Standin.mode = "no-workshop"
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("a Workshop that does not answer fails the smoke", not ok_s and "FAIL the Workshop is healthy" in out_s, out_s[-400:])
+    Standin.mode = "good"
+    ok_s, out_s = smoke_out()
+    check("hosts None (no Workshop in this stack): none of its checks run, every other one still does", ok_s and "orkshop" not in out_s and "PASS the Observatory is healthy" in out_s, out_s)
+    cmds = []
+    d.subprocess.run = lambda cmd, **kw: cmds.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0, "", "")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            d.smoke(SS, browser=True, hosts=[])
+            d.smoke(SS, browser=True)
+    finally:
+        d.subprocess.run = real_run
+    check("the browser smoke gets --workshop (the inventory page and the app switcher's three links) when the stack has the Workshop, and not otherwise", "--workshop" in cmds[0] and "--workshop" not in cmds[1], cmds)
+    # `smoke` alone uses what the last deploy recorded, with the installation's name and --host-name
+    seen_hosts = []
+    d.smoke = lambda s_, browser=True, **kw: seen_hosts.append(kw.get("hosts", "unset")) or True
+    SM = {**S, "deploy_state": str(tmp / "smoke-rec"), "installation": str(w_file), "host_names": ["n:1"]}
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            d.cmd_smoke(type("A", (), {"no_browser": True}), SM)
+            d.write_state(SM, one, one[:12], t1, hosts=["rec:2"])
+            d.cmd_smoke(type("A", (), {"no_browser": True}), SM)
+            d.write_state(SM, one, one[:12], t1, hosts=[])
+            d.cmd_smoke(type("A", (), {"no_browser": True}), {**SM, "host_names": [], "installation": "none"})
+    finally:
+        d.smoke = real_smoke_fn
+    check("`smoke` with nothing recorded leaves the Workshop out; with a record it checks the recorded names, the installation's and --host-name; \"none\" and no installation: no names",
+          seen_hosts == ["unset", [X3, "n:1", "rec:2"], []], seen_hosts)
+    stand.shutdown()
 
     # --- the state the containers migrate: copied before the new ones start, put back by a rollback ---------------------------------------------------
     # (a found-in-production defect: `up` let Mission Control migrate its sqlite from schema 6 to 7 and kept no copy, so a rollback was impossible)
@@ -427,6 +684,7 @@ with tempfile.TemporaryDirectory() as tmp:
         check("`up` copies the state before the new containers start: the copy (schema 6) was there when `up` ran, and the new store is schema 7",
               migrated == [(6, ["goal-a", "token-a"])] and order.index("build") < order.index("up") and read_db(cs_db)[0] == 7, (migrated, order))
         check("... the copy is of the commit that was running (the one the rollback returns to), and says so", f"{one[:12]}" in out.getvalue() and "copied" in out.getvalue(), out.getvalue()[-500:])
+        check("... the deploy records the hosts (the installation's `observatory` netloc) in the state, for the rollback and the smoke", d.read_state(S3).get("hosts") == ["127.0.0.1:18070"], d.read_state(S3))
         check("... and so is the profile store's: the deploy copied it before the containers started",
               (d.backup_dir(S3, one) / "profiles" / "duck" / "1.json").is_file() and "profile store" in out.getvalue(), out.getvalue()[-600:])
 
@@ -461,8 +719,8 @@ with tempfile.TemporaryDirectory() as tmp:
         d.run, d.smoke, d.export_tree, d.solo_running = real_run2, real_smoke, real_export, real_solo2
 
     # --- the stack's defaults are the deployed one's ---------------------------------------------------------------------------------------
-    check("the defaults are the deployed stack's: project robotics-lab, the Observatory on 8070, Mission Control on 8060, loopback",
-          d.DEFAULTS["project"] == "robotics-lab" and d.DEFAULTS["viewer_port"] == 8070 and d.DEFAULTS["control_port"] == 8060)
+    check("the defaults are the deployed stack's: project robotics-lab, the Observatory on 8070, Mission Control on 8060, the Workshop on 8075, loopback",
+          d.DEFAULTS["project"] == "robotics-lab" and d.DEFAULTS["viewer_port"] == 8070 and d.DEFAULTS["control_port"] == 8060 and d.DEFAULTS["workshop_port"] == 8075)
     # --- the folders are the installation's layout (ADR-0043): given, named, defaulted under `data`, or refused -----------------------------------------------
     ns = d.parser().parse_args(["status", "--installation", str(tmp / "lay.json")])
     (tmp / "lay.json").write_text(json.dumps({"installation": 1, "data": str(tmp / "lay-data"), "index": str(tmp / "lay-old/miniview/index.sqlite")}))
@@ -490,7 +748,7 @@ with tempfile.TemporaryDirectory() as tmp:
               str(tmp / "state/deploy") in str(exc) and "migrate-the-layout.md" in str(exc)
               and d.settings_of(d.parser().parse_args(["status", "--installation", str(tmp / "lay.json"), "--deploy-state", "/x"]))["deploy_state"] == "/x", str(exc))
     check("no machine's path is written in the script or the compose files", "/work/robotics-lab" not in (Path(d.__file__)).read_text()
-          and all("/work/robotics-lab" not in (d.REPO / f).read_text() for f in ("apps/observatory/compose.yml", "apps/mission-control/compose.yml")))
+          and all("/work/robotics-lab" not in (d.REPO / f).read_text() for f in ("apps/observatory/compose.yml", "apps/mission-control/compose.yml", "apps/workshop/compose.yml")))
 
 print("test_deploy", "FAIL: " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

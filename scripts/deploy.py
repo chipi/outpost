@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Deploy the platform (the Observatory and Mission Control, one origin) from a NAMED commit, then prove it with a smoke (phase 5 item 4c, units C2, C3).
+"""Deploy the platform (the Observatory, Mission Control and the Workshop, one origin) from a NAMED commit, then prove it with a smoke (phase 5 item 4c, units C2, C3).
 
     scripts/deploy.py up --commit <sha|ref> [--dry-run] [options]     build that commit, replace what runs, record it, run the smoke
     scripts/deploy.py rollback [--dry-run]                            deploy the commit that ran before the current one
     scripts/deploy.py record --commit <sha>                           say what runs now was built from that commit (nothing is touched), so the first deploy can be rolled back
-    scripts/deploy.py smoke                                           health of both, /lib/, the pages in headless Chromium, now
+    scripts/deploy.py smoke                                           health of the three, /lib/, /workshop/ through the Observatory, the pages in headless Chromium, now
     scripts/deploy.py status                                          what is recorded, what runs
 
 Why it is a script and not `make stack-up`: that builds whatever the checkout holds, under the tag `local`, and a solo Observatory project holding
 :8070 has to be taken down by hand first. Here the commit is an argument (there is no default: a deploy names what it deploys), it is exported with
 `git archive` into a folder of its own (<deploy-state>/trees/<sha12>, never the working tree), the images are tagged by it (observatory:<sha12>,
-mission-control:<sha12>), the solo project is taken down after the build and not before it, and the deployed sha is written to
+mission-control:<sha12>, workshop:<sha12>), the solo project is taken down after the build and not before it, and the deployed sha is written to
 <deploy-state>/<project>.json, which `rollback` reads. Before the new containers start, `up` copies the sqlite state they migrate (Mission Control's store, the Observatory's index) to <deploy-state>/state-copies/<project>/<sha12>, and `rollback` restores the copy of the commit it returns to, saying what that drops. The profile store (<installation state>/profiles) is copied into the same folder (`profiles/`) and never restored.
 
-What the stack is, beyond the two compose files (they stay as they are, bridge networking, for `make stack-up`): the two containers share the host's
+What the stack is, beyond the three compose files (the Observatory's and Mission Control's stay as they are, bridge networking, for `make stack-up`; the Workshop's is on the host's network in its own file too, because it serves loopback only): the three containers share the host's
 network and listen on loopback only. The navigator API is TCP on the host's 127.0.0.1 (the installation names `127.0.0.1:8061`), and a bridged
 container cannot reach a host loopback port; with the host's network the installation file's addresses mean the same in the container as outside. The
-Observatory is told where Mission Control is (OBSERVATORY_CONTROL) and proxies it at /control/ (RFC-0024 step 3). Mission Control's container gets,
+Observatory is told where Mission Control is (OBSERVATORY_CONTROL) and proxies it at /control/ (RFC-0024 step 3), and where the Workshop is (OBSERVATORY_WORKSHOP) and forwards /workshop/ to it (RFC-0042, ADR-0038 as amended 2026-12-21: "We should by default start all 3 apps"). The Observatory answers /workshop/ only to a Host it knows: 127.0.0.1 and localhost on its port, and OBSERVATORY_HOSTS, which is the host:port of the installation's `observatory` URL and each `--host-name NAME:PORT` (the address a browser elsewhere reaches it at); the list is recorded in the deploy state, so `rollback` and `smoke` reuse it, and a deploy with no name beyond loopback warns that /workshop/ then answers on this machine only. Mission Control's container gets,
 from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket (a robot with a `pollen` environment: the host service's whole sockets folder `<state>/host/<robot>-pollen/sim/`, read only and made at the deploy, up or not, so a robot brought up later is reached; one on MuJoCo: nothing, its gate is host:port), its registration's folder
 (description and meshes, read only) and the profile store (read write). It gets no data folder, no index: it reads runs only through the Observatory's
-API (RFC-0024 question 5). All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added, a gate moved) needs `up` again: a container restart reads the new file against the old mounts. A robot already in the installation needs no `up` to be brought up or down.
+API (RFC-0024 question 5). The Workshop's container gets, from the installation, at the same paths and under the same UID: the file itself (read only), the Workshop's state folder (`layout.workshop`, read write, made at the deploy), the folder of a `units` file that is outside it (read write), the private `catalog` (read write) and each of `catalogs` (read only); no recordings folder (it only compares paths). The private catalog is the installation's `catalog`, else the Workshop's own default folder (`outpost_workshop.catalogs.default_private_folder`, worked out on the host and given to the container as `--catalog`, so the container never computes a documents folder); a default that is not a folder on this machine is refused, a dry run included: start the Workshop once here, or name `catalog`. The Workshop has no health route of its own: /api/v1/catalogs (it reads the catalogs' files and asks no reader) is its health check. All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added, a gate moved) needs `up` again: a container restart reads the new file against the old mounts. A robot already in the installation needs no `up` to be brought up or down.
 
 `--context NAME` (the X3's staging engine: `--context staging`) puts `--context NAME` on every docker call; a DOCKER_CONTEXT in the environment that differs from it is refused. `--robots-dir` may be a folder outside
 the checkout (the generated meshes are not in git).
@@ -31,6 +31,7 @@ import datetime
 import fcntl
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -38,17 +39,20 @@ import subprocess
 import sys
 import tarfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "libs" / "runfile" / "src"))
+sys.path.insert(0, str(REPO / "apps" / "workshop" / "src"))      # outpost_workshop.catalogs imports the standard library only: the Workshop's own rule for its default catalog
+from outpost_workshop.catalogs import default_private_folder  # noqa: E402
 from runfile import installation as inst_mod  # noqa: E402
 from runfile import layout  # noqa: E402
 
 # the deployed stack's settings: the projects' names and ports, and the installation file
 DEFAULTS = {
-    "project": "robotics-lab", "solo_project": "observatory", "viewer_port": 8070, "control_port": 8060,
+    "project": "robotics-lab", "solo_project": "observatory", "viewer_port": 8070, "control_port": 8060, "workshop_port": 8075,
     "installation": "~/.config/outpost/installation.json",
 }
 # the settings that are folders: not given, each is the installation's layout (runfile.layout, ADR-0043), asked when first used
@@ -74,7 +78,7 @@ class Settings(dict):
             raise DeployError(f"{key} is not given (--{key.replace('_', '-')}) and the installation does not name it: {exc}") from None
         return self[key]
 
-ARCHIVE = ["compose.yml", "apps/observatory", "apps/mission-control", "libs"]       # what the two Dockerfiles and compose files read
+ARCHIVE = ["compose.yml", "apps/observatory", "apps/mission-control", "apps/workshop", "libs", "sensors"]       # what the three Dockerfiles and compose files read (the Workshop's image holds sensors/)
 WAIT_S = 900        # the Observatory indexes every run on its first start (its image allows 600 s before it must answer)
 
 
@@ -247,6 +251,80 @@ def installation_mounts(inst, create: bool) -> tuple:
     return mounts, notes
 
 
+HOST_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?:[0-9]{1,5}")
+
+
+def host_name(text: str) -> str:
+    """`--host-name NAME:PORT`: a Host header as a browser sends it (a host name or an IPv4 address, a colon, the port the Observatory is reached at)."""
+    if not HOST_NAME.fullmatch(text) or not 0 < int(text.rpartition(":")[2]) < 65536:
+        raise argparse.ArgumentTypeError(f"{text!r} is not NAME:PORT (a host name or address, a colon, a port from 1 to 65535: x3.tailnet.ts.net:8070)")
+    return text.lower()
+
+
+def loopback_names(port: int) -> list:
+    return [f"127.0.0.1:{port}", f"localhost:{port}"]
+
+
+def hosts_of(s: dict, inst, recorded=()) -> list:
+    """The host:port names, beyond the Observatory's two loopback ones, its /workshop/ answers to (OBSERVATORY_HOSTS): the installation's `observatory` URL's, each --host-name,
+    and, for a rollback or a smoke, what the deploy state recorded."""
+    names = []
+    if inst is not None and inst.observatory:
+        names.append(urllib.parse.urlsplit(inst.observatory).netloc.rpartition("@")[2].lower())
+    names += s.get("host_names") or []
+    names += list(recorded)
+    own = loopback_names(s["viewer_port"])
+    return [n for i, n in enumerate(names) if n and n not in own and n not in names[:i]]
+
+
+def private_catalog(inst) -> tuple:
+    """(the private catalog's folder, why): the installation's `catalog`, else the Workshop's own default (`outpost_workshop.catalogs.default_private_folder`), worked out
+    HERE, on the host, and given to the container as --catalog: a container has no documents folder of the person's, and must never compute one. A default that is not a
+    folder on this machine is refused: the Workshop makes it when it starts, and a bind mount's source must be there."""
+    if inst is not None and inst.catalog is not None:
+        return inst.catalog, "the installation's `catalog`"
+    folder = default_private_folder()
+    if not folder.is_dir():
+        raise DeployError(f"the installation names no `catalog` and the Workshop's default private catalog {folder} is not a folder on this machine: start the Workshop once on this "
+                          f"machine (`outpost-workshop serve`, which makes it), or name `catalog` in the installation")
+    return folder, "the Workshop's default (the installation names no `catalog`)"
+
+
+def workshop_mounts(inst, create: bool) -> tuple:
+    """(the mounts, the notes, the Workshop's state folder, the private catalog, why that one) for the Workshop's container, from the installation, at the same paths: the file
+    (read only), the state folder (layout.workshop, read write, made when `create`), the folder of a `units` file outside it (read write), the private catalog (read write: a
+    person promotes a page in it; the installation's, else the Workshop's default, `private_catalog`), each of `catalogs` (read only). No recordings folder: the Workshop only
+    compares paths. A folder that is not there is not mounted and is said: the Workshop reports it as a catalog problem."""
+    try:
+        state = layout.workshop(inst)
+    except inst_mod.NotNamed as exc:
+        raise DeployError(f"the Workshop's state folder: {exc}") from None
+    catalog, why = private_catalog(inst)
+    mounts, notes, seen = [], [], set()
+
+    def add(path: Path, ro: bool):
+        if path not in seen:
+            seen.add(path)
+            mounts.append(_bind(path, ro))
+
+    def add_dir(path: Path, ro: bool, what: str):
+        if path.is_dir():
+            add(path, ro)
+        else:
+            notes.append(f"the Workshop's {what} {path} is not there: not mounted (the Workshop reports it); make it, then deploy again")
+
+    add(inst.source, True)
+    if create:
+        state.mkdir(parents=True, exist_ok=True)
+    add(state, False)
+    if inst.units is not None and state not in inst.units.parents:
+        add_dir(inst.units.parent, False, "units file's folder")
+    add_dir(catalog, False, "private catalog")
+    for i, folder in enumerate(inst.catalogs):
+        add_dir(folder, True, f"catalogs[{i}]")
+    return mounts, notes, state, catalog, why
+
+
 def resolver_mount(conf: Path = Path("/etc/resolv.conf")) -> str | None:
     """The host's resolver file, mounted as the container's, when every nameserver in it is loopback (systemd-resolved's stub). Docker drops a
     loopback nameserver from a container's copy even on the host's network, and the tailnet's MagicDNS names (the telemetry hosts) then do not
@@ -262,12 +340,12 @@ def resolver_mount(conf: Path = Path("/etc/resolv.conf")) -> str | None:
             f"bind: {{create_host_path: false}}}}")
 
 
-def overlay(s: dict, inst, tree: Path, mounts: list, scope: str | None) -> str:
-    """The compose file laid over the repository's two (YAML; JSON strings are YAML strings)."""
-    vport, cport = s["viewer_port"], s["control_port"]
+def overlay(s: dict, inst, tree: Path, mounts: list, scope: str | None, wmounts: list | None = None, hosts: list = (), catalog: Path | None = None) -> str:
+    """The compose file laid over the repository's three (YAML; JSON strings are YAML strings). `wmounts` None: no Workshop (a rollback to a commit that has none)."""
+    vport, cport, wport = s["viewer_port"], s["control_port"], s["workshop_port"]
 
-    def check(port: int) -> str:
-        return json.dumps(["CMD", "python", "-c", f"import urllib.request; urllib.request.urlopen('http://127.0.0.1:{port}/api/v1/health', timeout=2)"])
+    def check(port: int, route: str = "/api/v1/health") -> str:
+        return json.dumps(["CMD", "python", "-c", f"import urllib.request; urllib.request.urlopen('http://127.0.0.1:{port}{route}', timeout=2)"])
 
     home = os.environ.get("HOME", "/")
     env = [f"      MISSION_CONTROL_BIND: \"127.0.0.1:{cport}\"", f"      HOME: {json.dumps(home)}"]
@@ -284,6 +362,7 @@ def overlay(s: dict, inst, tree: Path, mounts: list, scope: str | None) -> str:
         f"    command: [\"observatory\", \"--data\", \"/data\", \"serve\", \"--bind\", \"127.0.0.1:{vport}\"]",
         "    environment:",
         f"      OBSERVATORY_CONTROL: \"http://127.0.0.1:{cport}\"",
+        *([f"      OBSERVATORY_WORKSHOP: \"http://127.0.0.1:{wport}\"", f"      OBSERVATORY_HOSTS: {json.dumps(','.join(hosts))}"] if wmounts is not None else []),
         "    healthcheck:",
         f"      test: {check(vport)}",
         "    volumes:",
@@ -295,6 +374,18 @@ def overlay(s: dict, inst, tree: Path, mounts: list, scope: str | None) -> str:
         "    healthcheck:",
         f"      test: {check(cport)}",
         "    volumes:", *mounts,
+        *([
+            "  workshop:",
+            "    network_mode: host",
+            "    ports: !reset []",
+            "    command: " + json.dumps(["outpost-workshop", "serve", "--port", str(wport), *(["--catalog", str(catalog)] if catalog is not None else [])]),
+            "    environment:",
+            f"      HOME: {json.dumps(home)}",
+            *([f"      OUTPOST_INSTALLATION: {json.dumps(str(inst.source))}"] if inst is not None else []),
+            "    healthcheck:",
+            f"      test: {check(wport, '/api/v1/catalogs')}",       # the Workshop has no /api/v1/health: this route reads the catalogs' files and asks no reader
+            "    volumes:", *wmounts,
+        ] if wmounts is not None else []),
         "",
     ])
 
@@ -325,7 +416,7 @@ def settings_of(a) -> dict:
     s = Settings({k: getattr(a, k) if getattr(a, k, None) is not None else v for k, v in DEFAULTS.items()})
     s.update({k: getattr(a, k) for k in FOLDERS if getattr(a, k, None) is not None})
     s["robots_dir"] = str(Path(a.robots_dir).resolve()) if a.robots_dir else str(REPO / "robots")
-    s["control_robots"], s["context"] = a.control_robots, a.context
+    s["control_robots"], s["context"], s["host_names"] = a.control_robots, a.context, list(getattr(a, "host_name", None) or [])
     s["tokens"], s["installation"] = a.tokens, str(Path(s["installation"]).expanduser())
     return s
 
@@ -343,13 +434,22 @@ def read_state(s: dict) -> dict:
         raise DeployError(f"{state_file(s)} is not JSON ({e})") from None
 
 
-def write_state(s: dict, sha: str, tag: str, tree: Path, now=None) -> dict:
+KEEP = object()
+
+
+def write_state(s: dict, sha: str, tag: str, tree: Path, now=None, hosts=KEEP) -> dict:
+    """Record `sha` as current. `hosts`: the names the Observatory's /workshop/ answers to, beyond loopback, as deployed (recorded as "none" when empty, so a rollback and a
+    smoke reuse them); None: this deploy has no Workshop; not given: the record's is kept (`record` touches no container)."""
     st = read_state(s)
     at = (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")
     cur = st.get("current")
     if not cur or cur["sha"] != sha:        # a redeploy of the same commit keeps the one before it as `previous`
         st["previous"] = cur
     st["current"] = {"sha": sha, "tag": tag, "tree": str(tree), "at": at}
+    if hosts is None:
+        st.pop("hosts", None)
+    elif hosts is not KEEP:
+        st["hosts"] = list(hosts) or "none"
     st["project"] = s["project"]
     st.setdefault("history", []).append({"sha": sha, "at": at})
     state_file(s).parent.mkdir(parents=True, exist_ok=True)
@@ -361,9 +461,9 @@ def write_state(s: dict, sha: str, tag: str, tree: Path, now=None) -> dict:
 
 # --- the smoke ----------------------------------------------------------------------------------------------------------
 
-def _get(url: str, timeout: float = 10.0):
+def _get(url: str, timeout: float = 10.0, headers: dict | None = None):
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -371,9 +471,11 @@ def _get(url: str, timeout: float = 10.0):
         return 0, str(e).encode()
 
 
-def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: bool = True, expect_scope: str | None = None) -> bool:
+def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: bool = True, expect_scope: str | None = None, hosts: list | None = None) -> bool:
     """Health of both (and of Mission Control through the Observatory's origin), /lib/ served from both, the pages in headless Chromium with no console
-    error and no failed request. Every line says PASS or FAIL; the last says SMOKE PASS or SMOKE FAIL. `one_origin` False (a rollback to a commit that has
+    error and no failed request. `hosts` (the names the Observatory's /workshop/ answers to beyond loopback; None: the stack has no Workshop, a rollback to a commit
+    before it) adds the Workshop: its own route, /workshop/ and /workshop/api/v1/sensors through the Observatory once per name (sent to 127.0.0.1 with that Host), a foreign
+    Host refused with 403, and its inventory page in Chromium with the app switcher's three links. Every line says PASS or FAIL; the last says SMOKE PASS or SMOKE FAIL. `one_origin` False (a rollback to a commit that has
     no proxy) leaves out what needs /control/; `expect_scope` (what the deploy asked of Mission Control) must be what the server reports: an older one
     that does not know `actions` would start with no tokens at all, and that must not pass."""
     viewer, control = f"http://127.0.0.1:{s['viewer_port']}", f"http://127.0.0.1:{s['control_port']}"
@@ -407,9 +509,25 @@ def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: 
         for path, what in (("tokens.css", "the tokens"), ("fonts/fonts.css", "the fonts"), ("vendor/three.module.js", "three.js"), ("body/body.js", "the robot body")):
             st, _ = _get(f"{base}/lib/{path}")
             check(f"/lib/{path} ({what}) is served by {who}", st == 200, st)
+    if hosts is not None:
+        st, c = js(f"http://127.0.0.1:{s['workshop_port']}/api/v1/catalogs")
+        check("the Workshop is healthy (it has no health route: /api/v1/catalogs answers)", st == 200 and isinstance(c, dict) and "catalogs" in c, c)
+        for name in [loopback_names(s["viewer_port"])[0], *hosts]:
+            hdr = {"Host": name}
+            st, _ = _get(viewer + "/workshop/", headers=hdr)
+            check(f"/workshop/ answers through the Observatory, sent as Host {name}", st == 200, st)
+            st, body = _get(viewer + "/workshop/api/v1/sensors", headers=hdr)
+            try:
+                listed = json.loads(body)
+            except ValueError:
+                listed = None
+            check(f"/workshop/api/v1/sensors lists the catalog through the Observatory, sent as Host {name}", st == 200 and isinstance(listed, dict) and "sensors" in listed, (st, body[:80]))
+        st, _ = _get(viewer + "/workshop/", headers={"Host": "foreign.invalid"})
+        check("a foreign Host on /workshop/ is refused with 403", st == 403, st)
+        say(f"  /workshop/ answers to Host: {', '.join([*loopback_names(s['viewer_port']), *hosts])}" + ("" if hosts else "   (no name beyond loopback: it answers on this machine only)"))
     if browser:
         cmd = ["uv", "run", "--project", str(REPO / "apps" / "observatory"), "--frozen", "python", str(REPO / "scripts" / "smoke_pages.py"),
-               "--viewer", viewer, "--control", control, *(extra or []), *([] if one_origin else ["--no-one-origin"])]
+               "--viewer", viewer, "--control", control, *(extra or []), *([] if one_origin else ["--no-one-origin"]), *(["--workshop"] if hosts is not None else [])]
         say("  $ " + " ".join(cmd))
         p = subprocess.run(cmd, env={**os.environ, "TMPDIR": os.environ.get("TMPDIR", str(Path.home() / ".cache" / "robotics-lab-tests"))})
         check("the pages load in headless Chromium with no console error and no failed request", p.returncode == 0, f"exit {p.returncode}")
@@ -513,7 +631,7 @@ def keep_and_restore(s: dict, sha: str, verb: str, c, profiles: Path | None = No
 # --- the deploy ---------------------------------------------------------------------------------------------------------
 
 class Compose:
-    def __init__(self, s: dict, tree: Path | None, overlay_file: Path | None, tag: str, scope: str | None):
+    def __init__(self, s: dict, tree: Path | None, overlay_file: Path | None, tag: str, scope: str | None, workshop_env: dict | None = None):
         self.s, self.tree, self.overlay_file = s, tree, overlay_file
         robots = s["control_robots"] or (str(tree / "apps" / "mission-control" / "robots.example") if tree else "<tree>/apps/mission-control/robots.example")
         self.env = {
@@ -522,6 +640,7 @@ class Compose:
             "OBSERVATORY_UID": str(os.getuid()), "OBSERVATORY_GID": str(os.getgid()),
             "OBSERVATORY_PORT": str(s["viewer_port"]), "MISSION_CONTROL_PORT": str(s["control_port"]),
             "MISSION_CONTROL_STATE_DIR": s["control_state"], "MISSION_CONTROL_ROBOTS_DIR": robots, "MISSION_CONTROL_IMAGE_TAG": tag, "MISSION_CONTROL_UID": str(os.getuid()), "MISSION_CONTROL_GID": str(os.getgid()),
+            "WORKSHOP_PORT": str(s["workshop_port"]), "WORKSHOP_IMAGE_TAG": tag, "WORKSHOP_UID": str(os.getuid()), "WORKSHOP_GID": str(os.getgid()), **(workshop_env or {}),
         }
 
     def base(self) -> list:
@@ -545,8 +664,14 @@ def profile_store(inst) -> Path | None:
     return Path(inst.state) / "profiles" if inst is not None and inst.state else None
 
 
-def plan(s: dict, sha: str, create: bool) -> dict:
-    """Everything the deploy would use, worked out from the installation file and the state folder; `create` makes the store folder first."""
+def tree_has_workshop(sha: str, repo: Path = REPO) -> bool:
+    """Whether the commit has the Workshop's compose file: a rollback to one before it deploys the two apps it has (the overlay would name a service its files lack)."""
+    return subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{sha}:apps/workshop/compose.yml"], capture_output=True).returncode == 0
+
+
+def plan(s: dict, sha: str, create: bool, workshop: bool = True, recorded=()) -> dict:
+    """Everything the deploy would use, worked out from the installation file and the state folder; `create` makes the store folder and the Workshop's state folder first.
+    `workshop` False: the commit has none. `recorded`: the hosts the state recorded (a rollback)."""
     inst, notes = None, []
     ipath = Path(s["installation"])
     if s["installation"] != "none":
@@ -556,24 +681,42 @@ def plan(s: dict, sha: str, create: bool) -> dict:
             raise DeployError(str(exc)) from None
         if inst is None:
             notes.append(f"no installation file {ipath}: Mission Control gets none, so a robot that points at a profile cannot load; only the fake robot runs")
+    wmounts, wnotes, wstate, wcat, wwhy, hosts, wenv = None, [], None, None, None, [], {}
+    if workshop:
+        wmounts, wnotes, wstate, wcat, wwhy = workshop_mounts(inst, create)
+        hosts = hosts_of(s, inst, recorded)
+        wenv = {"WORKSHOP_STATE_DIR": str(wstate), "WORKSHOP_CATALOG_DIR": str(wcat)}
     mounts, mnotes = installation_mounts(inst, create) if inst else ([], [])
     if (rm := resolver_mount()) is not None:
         mounts = [*mounts, rm]
     scope, snote = pick_scope(s["tokens"], Path(s["control_state"]))
     tag, tree = sha[:12], tree_of(s, sha)
     ov_file = Path(s["deploy_state"]) / s["project"] / f"overlay-{tag}.yml"
-    return {"inst": inst, "ipath": ipath, "notes": notes + mnotes, "scope": scope, "snote": snote, "tag": tag, "tree": tree, "ov_file": ov_file,
-            "text": overlay(s, inst, tree, mounts, scope), "compose": Compose(s, tree, ov_file, tag, scope)}
+    return {"inst": inst, "ipath": ipath, "notes": notes + mnotes + wnotes, "scope": scope, "snote": snote, "tag": tag, "tree": tree, "ov_file": ov_file,
+            "workshop": workshop, "hosts": hosts if workshop else None, "wstate": wstate, "wcatalog": wcat, "wwhy": wwhy,
+            "text": overlay(s, inst, tree, mounts, scope, wmounts, hosts, wcat), "compose": Compose(s, tree, ov_file, tag, scope, wenv)}
 
 
 def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "deploy", one_origin: bool = True) -> bool:
     say(f"project: {s['project']}" + ("   (the deployed stack's name)" if s["project"] == DEFAULTS["project"] else ""))
     if s["solo_project"] == s["project"]:
         raise DeployError("--solo-project is the project being deployed")
-    pl = plan(s, sha, create=False)
+    workshop = verb != "rollback" or tree_has_workshop(sha)
+    recorded = read_state(s).get("hosts") if verb == "rollback" else None
+    recorded = [] if recorded in (None, "none") else recorded
+    pl = plan(s, sha, create=False, workshop=workshop, recorded=recorded)
     c, tag, tree, ov_file = pl["compose"], pl["tag"], pl["tree"], pl["ov_file"]
     say(f"{verb}: commit {sha}  tag {tag}  tree {tree}" + ("" if one_origin else "   (the smoke leaves out the one origin: the commit may predate it)"))
     say(f"  the Observatory 127.0.0.1:{s['viewer_port']}  Mission Control 127.0.0.1:{s['control_port']} (also at /control/ of the Observatory's)")
+    if workshop:
+        names = [*loopback_names(s["viewer_port"]), *pl["hosts"]]
+        say(f"  the Workshop 127.0.0.1:{s['workshop_port']} (also at /workshop/ of the Observatory's, which answers to Host: {', '.join(names)}; recorded as {', '.join(pl['hosts']) or 'none'})")
+        say(f"  workshop state {pl['wstate']}  private catalog {pl['wcatalog']} ({pl['wwhy']})  other catalogs {', '.join(map(str, pl['inst'].catalogs)) or 'none'}")
+        if not pl["hosts"]:
+            say(f"  WARNING no host name beyond loopback (the installation's `observatory` URL names none, no --host-name): /workshop/ answers only at 127.0.0.1:{s['viewer_port']} and localhost:{s['viewer_port']}, "
+                f"not at the address a browser elsewhere uses. Name it: --host-name NAME:PORT")
+    else:
+        say("  this commit has no Workshop: the overlay and the smoke leave it out")
     say(f"  data {s['data']} (read only)  index folder {s['index_dir']}  control state {s['control_state']}  robots (the Observatory's) {s['robots_dir']}")
     say(f"  installation {pl['ipath'] if pl['inst'] else 'none'}  robot files {c.env['MISSION_CONTROL_ROBOTS_DIR']}")
     say(f"  {pl['snote']}")
@@ -584,7 +727,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
         say("DRY RUN: nothing below is done.")
         say(f"--- the overlay, {ov_file}:\n{pl['text']}---")
         say(f"would: export {sha[:12]} with `git archive` into {tree} (kept)" + ("   [already there: reused]" if tree.exists() else ""))
-        say("would: write the overlay above; mkdir -p the data, state and profile store folders and the folders the host services keep their gates' sockets in (mounted whether the robot is up or not) that are missing")
+        say("would: write the overlay above; mkdir -p the data, state and profile store folders and the folders the host services keep their gates' sockets in (mounted whether the robot is up or not) that are missing, and the Workshop's state folder")
         say(c.show("config", "-q"))
         say(c.show("build"))
         say(f"would: take down the solo project {s['solo_project']!r} " + (f"(running now: {len(running)} container(s))" if running else "(not running now: nothing to take down)"))
@@ -596,7 +739,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
             + (f"; then stop the stack and restore the copy of {sha[:12]} ({backup_dir(s, sha)}) if there is one, saying what that drops" if verb == "rollback" else ""))
         say(c.show("up", "-d", "--wait", "--wait-timeout", str(WAIT_S)))
         say(f"would: record {sha} as current in {state_file(s)} (the one before it is kept for `rollback`)")
-        say("would: run the smoke" + (" (without the browser)" if not browser else "") + f": health of both, /lib/, the pages in Chromium ({REPO / 'scripts' / 'smoke_pages.py'})")
+        say("would: run the smoke" + (" (without the browser)" if not browser else "") + f": health of the apps, /lib/, " + ("/workshop/ through the Observatory for each host name above and a foreign Host, " if workshop else "") + f"the pages in Chromium ({REPO / 'scripts' / 'smoke_pages.py'})")
         say("DRY RUN END: nothing was changed.")
         return True
     lock = Path(s["deploy_state"]) / ".lock"
@@ -608,7 +751,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
             raise DeployError(f"another deploy is running ({lock})") from None
         for d in (s["data"] + "/runs", s["data"] + "/scenes", s["index_dir"], s["control_state"]):
             Path(d).mkdir(parents=True, exist_ok=True)
-        pl = plan(s, sha, create=True)
+        pl = plan(s, sha, create=True, workshop=workshop, recorded=recorded)
         c = pl["compose"]
         c.tree = export_tree(s, sha)
         ov_file.parent.mkdir(parents=True, exist_ok=True)
@@ -620,9 +763,9 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
             run([*docker_cli(s.get("context")), "compose", "-p", s["solo_project"], "down"])
         keep_and_restore(s, sha, verb, c, profile_store(pl["inst"]))
         c.do("up", "-d", "--wait", "--wait-timeout", str(WAIT_S))
-        write_state(s, sha, tag, c.tree)
-        say(f"recorded: {state_file(s)}")
-    ok = smoke(s, browser, one_origin=one_origin, expect_scope=pl["scope"])
+        write_state(s, sha, tag, c.tree, hosts=pl["hosts"])
+        say(f"recorded: {state_file(s)}" + (f" (Workshop hosts: {', '.join(pl['hosts']) or 'none'})" if workshop else ""))
+    ok = smoke(s, browser, one_origin=one_origin, expect_scope=pl["scope"], hosts=pl["hosts"])
     say(f"{verb.upper()} {'PASS' if ok else 'FAIL'} commit {sha[:12]} project {s['project']}"
         + ("" if ok else ": the stack is up and recorded; `scripts/deploy.py rollback` returns to the one before it"))
     return ok
@@ -658,7 +801,22 @@ def cmd_rollback(a, s) -> bool:
 
 
 def cmd_smoke(a, s) -> bool:
-    return smoke(s, not a.no_browser)
+    """The smoke of what runs now. The Workshop's checks use the hosts the last deploy recorded, with the installation's and any --host-name; none recorded (a stack
+    deployed before the Workshop, or no record here): they are left out, and it is said."""
+    try:
+        rec = read_state(s).get("hosts")
+    except DeployError:
+        rec = None
+    if rec is None:
+        say("no Workshop is recorded as deployed here: its checks are left out")
+        return smoke(s, not a.no_browser)
+    inst = None
+    if s["installation"] != "none":
+        try:
+            inst = inst_mod.load(Path(s["installation"]), required=False)
+        except inst_mod.InstallationError:
+            inst = None
+    return smoke(s, not a.no_browser, hosts=hosts_of(s, inst, [] if rec == "none" else rec))
 
 
 def cmd_status(a, s) -> bool:
@@ -682,6 +840,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--solo-project", help=f"the solo Observatory project to take down when it runs (default {DEFAULTS['solo_project']})")
     p.add_argument("--viewer-port", type=int, help=f"the Observatory's port (default {DEFAULTS['viewer_port']})")
     p.add_argument("--control-port", type=int, help=f"Mission Control's port (default {DEFAULTS['control_port']})")
+    p.add_argument("--workshop-port", type=int, help=f"the Workshop's port (default {DEFAULTS['workshop_port']})")
+    p.add_argument("--host-name", action="append", type=host_name, metavar="NAME:PORT",
+                   help="a host:port the Observatory's /workshop/ answers to besides loopback and the installation's `observatory` URL (the address a browser elsewhere reaches the Observatory at); repeatable")
     p.add_argument("--data", help="the lab's data folder, mounted read only (default: the installation's `data`)")
     p.add_argument("--index-dir", "--viewer-state", dest="index_dir", help="the folder of the Observatory's index, the one index (default: the installation's `index`'s folder, else <data>/index)")
     p.add_argument("--control-state", help="Mission Control's state folder (default: <data>/state/control)")

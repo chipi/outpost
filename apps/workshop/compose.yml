@@ -1,0 +1,27 @@
+# The Workshop's service (RFC-0042, ADR-0038 as amended 2026-12-21): `docker compose -f apps/workshop/compose.yml up`, or with the other two from the root compose.yml.
+# On the HOST's network, unlike the Observatory's and Mission Control's files: the Workshop serves on loopback only (`--host` refuses any other address) and answers
+# only a Host that is its own loopback address, so a bridged container's published port could never reach it. It listens on 127.0.0.1:${WORKSHOP_PORT} of the host.
+# The units file and the Workshop's state are the host's folder WORKSHOP_STATE_DIR (at /state), the private catalog the host's folder WORKSHOP_CATALOG_DIR (at /catalog),
+# which must hold a `sensors/` folder; no default here: `make` and scripts/deploy.py give them from the installation file (ADR-0043). scripts/deploy.py lays the
+# installation's own mounts over this file, at the paths the installation names. Memory is capped (WORKSHOP_MEM, default 256m).
+name: workshop
+services:
+  workshop:
+    build:
+      context: ../..
+      dockerfile: apps/workshop/Dockerfile
+    image: "workshop:${WORKSHOP_IMAGE_TAG:-local}"
+    user: "${WORKSHOP_UID:-1000}:${WORKSHOP_GID:-1000}"
+    network_mode: host
+    command: ["outpost-workshop", "serve", "--port", "${WORKSHOP_PORT:-8075}", "--units", "/state/units.json", "--state", "/state", "--catalog", "/catalog"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${WORKSHOP_PORT:-8075}/api/v1/catalogs', timeout=2)"]
+    volumes:
+      - type: bind
+        source: "${WORKSHOP_STATE_DIR:?set by make or scripts/deploy.py}"
+        target: /state
+      - type: bind
+        source: "${WORKSHOP_CATALOG_DIR:?set by make or scripts/deploy.py}"
+        target: /catalog
+    mem_limit: "${WORKSHOP_MEM:-256m}"
+    restart: unless-stopped

@@ -22,6 +22,10 @@ services:
       # Mission Control's address for the /control/ proxy (RFC-0024 step 3): none, no proxy. `make stack-up` names the other service; scripts/deploy.py (the host's
       # network) names 127.0.0.1.
       OBSERVATORY_CONTROL: "${OBSERVATORY_CONTROL:-}"
+      # the Workshop's address for the /workshop/ proxy (RFC-0042) and the host:port names, besides 127.0.0.1 and localhost on this port, it answers to: none, no proxy.
+      # The Workshop serves on loopback of the host's network, which a bridged container cannot reach: only scripts/deploy.py (the host's network) sets them.
+      OBSERVATORY_WORKSHOP: "${OBSERVATORY_WORKSHOP:-}"
+      OBSERVATORY_HOSTS: "${OBSERVATORY_HOSTS:-}"
     volumes:
       # the robots' descriptions and meshes (RFC-0011), read only like the runs
       - type: bind

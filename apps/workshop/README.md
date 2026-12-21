@@ -15,6 +15,15 @@ recording is the reader's file, in the reader's recordings folder.
 nothing else of the repository's, and not `runfile`'s truth modules. It depends on `runfile` by
 path, which brings `mcap`, `protobuf` and the Foxglove schemas: it is no longer standard library only.
 
+## Deployed
+
+Since 2026-12-21 the deploy starts it by default beside the Observatory and Mission Control
+(`scripts/deploy.py`, [the deploy notes](../../docs/wip/DEPLOY.md); the Observatory forwards
+`/workshop/` to it): `apps/workshop/Dockerfile` and `apps/workshop/compose.yml`, on the host's
+network because it serves loopback only, with the installation's folders mounted at the same paths
+and the private catalog passed as `--catalog`. `make test-workshop-image` builds the image and
+checks it. **Not run yet:** no image has been built or run, and no deploy has happened.
+
 ## Run it
 
 On the Mac (or any machine with a checkout), with the repository's sensor pages and a units file:

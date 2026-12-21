@@ -18,8 +18,29 @@ itself (ADR-0042 decision 5), and the Workshop only gives the page the address. 
 Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
 agent), and the confirmation of a unit by serial beyond the matching `live` and `discover` do. The
 `/workshop/` mount behind the Observatory's origin is built (2026-12-21: the Observatory forwards
-it and checks Host and Origin, `apps/observatory/CONTRACT.md`); starting the Workshop in a deploy is
-not built yet.
+it and checks Host and Origin, `apps/observatory/CONTRACT.md`). **Starting the Workshop in a deploy
+is built in code, not run (2026-12-21):** `scripts/deploy.py` lays it over the repository's compose
+files as the third container, with the Observatory's `OBSERVATORY_WORKSHOP` and
+`OBSERVATORY_HOSTS`; no image has been built or run and no deploy has happened (below).
+
+## How it is deployed
+
+The operator, 2026-12-21: "We should by default start all 3 apps" (RFC-0042 and ADR-0038 amended).
+`scripts/deploy.py up --commit <sha>` ([the deploy notes](../../docs/wip/DEPLOY.md)) starts it
+beside the Observatory and Mission Control, from `apps/workshop/Dockerfile` (image
+`workshop:<sha12>`; `libs/runfile`, `libs/web` and the repository's `sensors/` sit beside the app as
+in a checkout, which is where the Workshop finds them), on the host's network as `outpost-workshop
+serve --port 8075 --catalog <the private catalog>`, as the deploying user's UID and GID. It serves
+loopback only and answers only a loopback `Host`, so it cannot sit behind a published port:
+`apps/workshop/compose.yml` is on the host's network too. Its mounts are the installation's, at the
+same paths: the installation file (read only), the state folder (`layout.workshop`), the folder of a
+`units` file outside it, the private catalog (the installation's `catalog`, else the Workshop's own
+default folder, worked out by the deploy on the host) and each of `catalogs` (read only); no
+recordings folder. It has no health route: its container's health check is `GET /api/v1/catalogs`,
+which reads the catalogs' files and asks no reader. It ends cleanly on SIGTERM. The Observatory
+forwards `/workshop/` and answers it only to its own Host names (the deploy's `--host-name`). **Not
+run:** no image built, no container started, no deploy; the unit tests and `make test-deploy` use
+stand-ins.
 
 ## The process
 

@@ -56,6 +56,8 @@ OBSERVATORY_DIR     := apps/observatory
 OBSERVATORY_IMAGE   ?= observatory:ci
 MISSION_CONTROL_IMAGE       ?= mission-control:ci
 MISSION_CONTROL_DIR    := apps/mission-control
+WORKSHOP_DIR           := apps/workshop
+WORKSHOP_IMAGE         ?= workshop:ci
 # every simulator target runs under this (docs/wip/DUCK-SIM-FOR-AGENTS.md): one simulator job at a time, a human's or an agent's
 SIM_LOCK       := $(abspath libs/simhost)/.venv/bin/outpost-host lock
 MISSION_CONTROL_PORT   ?= 8060
@@ -414,6 +416,29 @@ test-mission-control-image: ## Mission Control's image: build it, run it with th
 	    || { echo "FAIL Mission Control image"; cat $$log; docker logs $$cid; exit 1; }
 	@echo "test-mission-control-image PASS"
 
+.PHONY: test-workshop-image
+test-workshop-image: ## the Workshop's image: build it, run it on the host's network (it serves loopback only) with a read only private catalog and a writable state folder, check the API, a page and /lib/, that the catalog is not writable, and a clean stop (RFC-0042 amendment of 2026-12-21)
+	@docker build -q -f $(WORKSHOP_DIR)/Dockerfile -t $(WORKSHOP_IMAGE) . >/dev/null
+	@state=$$(mktemp -d); cat=$$(mktemp -d); hl=$$(mktemp); page=$$(mktemp); mkdir -p $$cat/sensors; \
+	  port=$$($(PYTHON) -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); \
+	  cid=$$(docker run -d --network host --memory 256m -v $$state:/state -v $$cat:/catalog:ro --user $$(id -u):$$(id -g) $(WORKSHOP_IMAGE) \
+	    outpost-workshop serve --port $$port --units /state/units.json --state /state --catalog /catalog); \
+	  trap 'docker rm -f $$cid >/dev/null 2>&1; rm -rf $$state $$cat $$hl $$page' EXIT; \
+	  for i in $$(seq 1 120); do curl -fs -m 2 http://127.0.0.1:$$port/api/v1/catalogs >$$hl && break; sleep 0.25; done; \
+	  grep -q '"catalogs"' $$hl \
+	    && curl -fs -m 5 http://127.0.0.1:$$port/api/v1/sensors | grep -q '"d435"' \
+	    && curl -fs -m 5 http://127.0.0.1:$$port/ >$$page && grep -qi '<html' $$page \
+	    && curl -fs -m 5 http://127.0.0.1:$$port/lib/tokens.css | grep -q -- '--status-warn' \
+	    && curl -fs -m 5 http://127.0.0.1:$$port/lib/brand.js >/dev/null \
+	    && test "$$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://127.0.0.1:$$port/api/v1/sensors)" = 403 \
+	    && test -f $$state/units.json \
+	    && ! docker exec $$cid sh -c 'touch /catalog/x' 2>/dev/null \
+	    && docker stop -t 15 $$cid >/dev/null \
+	    && test "$$(docker inspect -f '{{.State.ExitCode}}' $$cid)" = 0 \
+	    && echo "PASS Workshop image answers /api/v1/catalogs, lists the shared catalog's d435, serves a page and /lib/, refuses a foreign Host, keeps its catalog read only, made its units file in the state folder, and stopped with exit 0: $$(cat $$hl | head -c 120)" \
+	    || { echo "FAIL Workshop image"; cat $$hl; docker logs $$cid; exit 1; }
+	@echo "test-workshop-image PASS"
+
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
@@ -488,24 +513,27 @@ up-mission-control: ## Mission Control in Docker on 127.0.0.1:$(MISSION_CONTROL_
 down-mission-control: ## Stop and remove Mission Control's container (the state folder stays)
 	@$(MISSION_CONTROL_ENV) docker compose -f $(MISSION_CONTROL_DIR)/compose.yml down
 
-# The Observatory and Mission Control from the root compose file. Ports, state folders and image tags are variables so a second stack can
+# The three apps from the root compose file. Ports, state folders and image tags are variables so a second stack can
 # run beside one already holding :8070 (make stack-up STACK_VIEWER_PORT=8170 STACK_CONTROL_PORT=8160 STACK_TAG=test STACK_VIEWER_STATE=<the index folder> ).
 STACK_VIEWER_PORT  ?= $(OBSERVATORY_PORT)
 STACK_CONTROL_PORT ?= $(MISSION_CONTROL_PORT)
 STACK_VIEWER_STATE ?= $(OBSERVATORY_INDEX_DIR)
 STACK_TAG          ?= local
+STACK_WORKSHOP_PORT ?= 8075
+STACK_WORKSHOP_STATE ?= $(OBSERVATORY_DATA)/state/workshop
 STACK_ENV           = OBSERVATORY_PORT=$(STACK_VIEWER_PORT) OBSERVATORY_DATA=$(OBSERVATORY_DATA) OBSERVATORY_INDEX_DIR=$(STACK_VIEWER_STATE) OBSERVATORY_IMAGE_TAG=$(STACK_TAG) \
 	MISSION_CONTROL_PORT=$(STACK_CONTROL_PORT) MISSION_CONTROL_STATE_DIR=$(MISSION_CONTROL_STATE) MISSION_CONTROL_ROBOTS_DIR=$(MISSION_CONTROL_ROBOTS) MISSION_CONTROL_IMAGE_TAG=$(STACK_TAG) OBSERVATORY_CONTROL=http://mission-control:8060 \
+	WORKSHOP_PORT=$(STACK_WORKSHOP_PORT) WORKSHOP_STATE_DIR=$(STACK_WORKSHOP_STATE) WORKSHOP_CATALOG_DIR=$(STACK_WORKSHOP_STATE)/catalog WORKSHOP_IMAGE_TAG=$(STACK_TAG) WORKSHOP_UID=$$(id -u) WORKSHOP_GID=$$(id -g) \
 	OBSERVATORY_UID=$$(id -u) OBSERVATORY_GID=$$(id -g) MISSION_CONTROL_UID=$$(id -u) MISSION_CONTROL_GID=$$(id -g)
 
 .PHONY: stack-up stack-down
-stack-up: ## The Observatory ($(STACK_VIEWER_PORT)) and Mission Control ($(STACK_CONTROL_PORT)) together from compose.yml, both on loopback, memory capped; waits for both health checks
-	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(STACK_VIEWER_STATE) $(MISSION_CONTROL_STATE)
+stack-up: ## The Observatory ($(STACK_VIEWER_PORT)), Mission Control ($(STACK_CONTROL_PORT)) and the Workshop ($(STACK_WORKSHOP_PORT), on the host's network: it serves loopback only; the Observatory's /workshop/ is not wired here, only by scripts/deploy.py) from compose.yml, memory capped; waits for the health checks
+	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(STACK_VIEWER_STATE) $(MISSION_CONTROL_STATE) $(STACK_WORKSHOP_STATE)/catalog/sensors
 	@$(STACK_ENV) docker compose up -d --build --wait \
-	  && echo "observatory at http://127.0.0.1:$(STACK_VIEWER_PORT)/  mission-control at http://127.0.0.1:$(STACK_CONTROL_PORT)/" \
+	  && echo "observatory at http://127.0.0.1:$(STACK_VIEWER_PORT)/  mission-control at http://127.0.0.1:$(STACK_CONTROL_PORT)/  workshop at http://127.0.0.1:$(STACK_WORKSHOP_PORT)/" \
 	  || { echo "stack-up FAIL"; $(STACK_ENV) docker compose logs --tail 40; exit 1; }
 
-stack-down: ## Stop and remove the stack's two containers (project robotics-lab); the state folders and the images stay
+stack-down: ## Stop and remove the stack's three containers (project robotics-lab); the state folders and the images stay
 	@$(STACK_ENV) docker compose down
 
 # The deployed platform (phase 5 item 4c, docs/wip/DEPLOY.md): a NAMED commit, built from `git archive` (not this checkout's files), the host network, the
