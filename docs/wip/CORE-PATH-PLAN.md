@@ -351,8 +351,12 @@ The tests are on the core path; the runner's batch courses go through the host s
   `--host-service` and `--environment` and no `--host`: `outpost_runner.hostsession` brings the
   robot up (`up {robot, environment, scene, referee: false}`), restarts it per seed
   (`place {robot, scene}`), and reads the simulator host from `/environments` (`host_json`, parsed
-  by `outpost_host.parse`). The Pollen driver takes a scene by content only with its `floors` (the
-  challenge scenes send them, `outpost_runner.scene.scene_content`). The referee reads its host
+  by `outpost_host.parse`). The Pollen driver takes a scene with its `floors` (the challenge
+  scenes send them, `outpost_runner.scene.scene_content`), or a stored scene without them: it
+  makes them from the bounds less each drop (`drivers._floors_of`, 3e1c2223; the apartment gives
+  Pollen's own four slabs). The duck's `pollen` entry names the apartment since 2026-12-21: brought
+  up through the host service, the duck stood at its dock (trunk 0.116 m, tilt 2 degrees, read from
+  the body server's truth). The referee reads its host
   from `/environments` too (`lab-nav-server --host-service`, no `--host`), and again after a
   placement. The generated host file is not written.
 - **Interface choices:** `/environments` carries `host_json` for an entry whose simulator is up,

@@ -127,7 +127,10 @@ Each step comes with its tests first, on branch `seams`.
    no other package, so `world` reads the scene by shape: the duck's needs `id`, `boxes` and
    `floors`; the NXT's needs `path`, its stored `scene.json`. Adding floors to `scene.json` would
    change the Observatory's scene format; it waits until a kind must build a world from a stored
-   scene (Gazebo on the apartment).
+   scene (Gazebo on the apartment). **Amended 2026-12-21:** the duck's kind builds its world from
+   the stored apartment without the format changing: a scene with no `floors` gets them from its
+   bounds less each drop (`drivers._floors_of`; a turned drop is refused), and `scene.json` keeps
+   none.
 2. Must a kind give a physics-step contact source before its runs count toward a milestone?
    Recommended: yes. Runs evaluated by a coarser source are recorded and reported apart.
 3. Who places the robot at the scene's start: the world file or a call after the reset?
