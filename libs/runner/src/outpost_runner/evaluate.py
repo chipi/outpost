@@ -106,7 +106,7 @@ def main() -> None:
     def start(i: int):
         """A reset simulator, the truth sampled, a payload for this goal (all goals in one, with --chain)."""
         nonlocal sampler, copy, host
-        host = session.restart()       # the host service restarts the simulator at the dock, a fresh map (`place`), and the host as it describes it now
+        host = session.restart(args.scene)       # the simulator restarted in the run's world at its start, a fresh map (`place`), and the host as it describes it now
         sampler = Sampler(host, on_sample=watch).start()
         n_ = Remote(host, args.out, args.scene, f"{name}-g{i}", Path(data), key, truth_log, copy=copy,
                     run={"kind": "go-to evaluation"})

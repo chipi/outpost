@@ -251,6 +251,9 @@ differently from what it says, and that C1's test fixed three choices this ADR l
     "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}
    ```
 
+   (Amendment 7, 2026-12-21: the entry no longer names `scene` or `spawn`; the world is chosen at
+   bring-up and the start is the world's.)
+
    The host service reads the entries for its own machine. Mission Control reads `host` to know
    whom to ask. The gate program is in the robot's `robot.json`, not here: it is what the robot
    is, not where it runs.
@@ -433,6 +436,28 @@ answer to the contradiction it found between amendment 3 ("nothing is started") 
 - **Built and tested on stand-ins only** (`libs/simhost/tests/test_real.py`,
   `libs/runner/tests/test_navapi_real.py`, `apps/mission-control/tests/test_real_core_path.py`);
   no real robot has run on it.
+
+### Amendment 7 (accepted by the operator, 2026-12-21): the world is chosen at bring-up
+
+[RFC-0048](../rfc/RFC-0048-one-map-and-the-world-at-bring-up.md) (the operator: "why would robot
+bring a scene in the installation file? That completely makes no sense"). Changes decision 11 and
+amendment 2's entry:
+
+- **An installation entry names no world and no start.** The entry is `{robot, environment,
+  host}`, with `takeover`, `referee` and `allow_real_runs` as before; `scene` and `spawn` are
+  refused, saying where they went (`runfile.installation`, `WORLD_KEYS`).
+- **Every simulated `up` names its world** (`up {robot, environment, scene, ...}`; a `real` one
+  none): by id (`scenes/<id>/scene.json`, as Mission Control's card sends it), by content (the
+  runner's courses and an evaluation's arm) or as a file. With none the service refuses
+  409 `no_scene`; the referee's `apartment` default is gone.
+- **Where a robot starts is its world's** (`starts` in the scene format, RFC-0048 point 2): the
+  start of an `up` is `starts[robot]`, else `starts.default`, else a content scene's single
+  `start`. The duck's dock is its world's start for it, which must be Pollen's dock, the scene's
+  origin (refused `bad_scene` otherwise). A restarted service reads a robot's start from its up
+  record.
+- **Built and run** (2026-12-21): this machine's installation lost its entries' `scene` and
+  `spawn` (the operator's go), the host service restarted on the new code, and the deployed
+  Mission Control brought the duck, the NXT and the EV3 up in the apartment, each at its start.
 
 ## Consequences
 

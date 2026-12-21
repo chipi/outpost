@@ -42,7 +42,7 @@ def main() -> None:
     from runfile.truthcopy import TruthLog
     from outpost_host.truth import Sampler
 
-    host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up()     # brought up through the host service with no referee of its own: this course is it
+    host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up(args.scene)     # brought up in the run's world through the host service, with no referee of its own: this course is it
     if not outpost_host.has_truth(host):
         sys.exit(f"outpost-runner go: {host.source} has no truth: the runner needs it for the run")
     name = args.run or time.strftime("go-%Y%m%d-%H%M%S")

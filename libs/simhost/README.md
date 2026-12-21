@@ -32,11 +32,11 @@ Routes, JSON over HTTP:
   to the programs it starts, in their environment, never as an argument; the navigator is not
   given it. Loopback stays open.
 - **What `up` does.** For the NXT and the EV3 (`mujoco`): the robot's gate program (`backend` in its
-  `robot.json`) on MuJoCo at the entry's spawn, `outpost-connect` in front, then the referee
-  (`outpost-runner referee`, started as a program) unless `referee: false`. For the duck (`pollen`):
-  Pollen's
-  simulator through the `pollen-duck-sim` kind, `outpost-gate`, the referee (run for real in C6: `make
-  test-core-path ROBOT=duck ENV=pollen`).
+  `robot.json`) on MuJoCo in the world the `up` names, at its start (`starts`, RFC-0048),
+  `outpost-connect` in front, then the referee (`outpost-runner referee`, started as a program)
+  unless `referee: false`. For the duck (`pollen`): Pollen's simulator through the `pollen-duck-sim`
+  kind, `outpost-gate`, the referee (run for real in C6: `make test-core-path ROBOT=duck
+  ENV=pollen`).
 - **Where the old host file's values come from.** The entry's folder is
   `<installation.state>/host/<robot>-<environment>/`; ports are free ones picked at `up`; project
   paths are this repository's; the connector's speeds and wheel geometry are its profile's
@@ -57,7 +57,7 @@ Routes, JSON over HTTP:
 - **Placing.** The referee asks for it: `outpost-runner referee` is started with `--host-service <this
   service's URL>` (and `OUTPOST_HOST_TOKEN` when one is set), and its `runner.place` posts `/place`
   and polls `/status` until the robot is `up` again (`libs/runner/CONTRACT.md`). The duck's
-  `/place` with a start other than its entry's `spawn` (the dock, within 3 mm and 1 mrad) is `422
+  `/place` with a start other than its world's start for it (the dock, within 3 mm and 1 mrad) is `422
   cannot_place`; the dock's own pose, or a scene alone, restarts the simulator there.
 - **The truth port's token** (ADR-0022) is made per `up` and given to the gate program's truth
   server and to the referee, in their environment, at launch. `/environments` never carries it,

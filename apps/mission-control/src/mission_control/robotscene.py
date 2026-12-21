@@ -11,14 +11,14 @@ import urllib.request
 
 from .errors import ApiError
 from .mapsave import OBSERVATORY_TIMEOUT_S, _observatory
-from .worlds import scene_id, start_for
+from .worlds import start_for
 
 SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts")
 
 
 def of_robot(mc, rid: str) -> dict:
-    """`{environment, scene_id, spawn, running, scene, why?}`: the scene in the world frame (`frame` as the Observatory gives it), where the robot
-    starts in it `[x, y, yaw]`, and whether that is the world it runs in now (`running`) or the one it would be brought up in."""
+    """`{environment, scene_id, spawn, running, scene, why?}`: the world the robot is up in (`running`), in the world frame (`frame` as the
+    Observatory gives it), and where it started in it `[x, y, yaw]`. A robot that is not up is in no world (RFC-0048: an entry names none)."""
     mc.robot(rid)
     envs = mc.environments
     env = envs.chosen(rid) if envs is not None and envs.has(rid) else None
@@ -26,14 +26,11 @@ def of_robot(mc, rid: str) -> dict:
     out = {"environment": env, "scene_id": None, "spawn": None, "running": False, "scene": None}
     if row is None:
         return {**out, "why": f"{rid} has no environment entry: its robot file binds it, and names no world"}
-    if row.get("world"):
-        sid, out["running"] = row["world"], True
-    elif row.get("scene"):
-        sid = scene_id(row["scene"])
-    else:
-        return {**out, "spawn": row.get("spawn"), "why": f"{rid}'s {env} entry is not up in a world and names no scene"}
+    if not row.get("world"):
+        return {**out, "why": f"{rid} is not up in a world in {env}: the world is chosen when it is brought up"}
+    sid, out["running"] = row["world"], True
     out["scene_id"] = sid
-    out["spawn"] = row.get("start") if out["running"] else row.get("spawn")
+    out["spawn"] = row.get("start")
     try:
         base = _observatory(mc, rid)
     except ApiError:

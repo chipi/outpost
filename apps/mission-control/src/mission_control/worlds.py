@@ -14,7 +14,7 @@ from .errors import ApiError
 from .mapsave import OBSERVATORY_TIMEOUT_S, _observatory
 
 WORLD_ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
-NOT_WORLDS = ("challenge", "go-to evaluation")      # scene kinds that are a course's seed or an evaluation's copy, never a world to bring a robot up in
+NOT_WORLDS = ("challenge", "go-to evaluation", "no layout")      # a course's seed, an evaluation's copy, an imported run's "unmapped": never a world to bring a robot up in
 SITE_KIND = "world {}"                              # the kind of a world's site, which finds it again
 
 
@@ -34,13 +34,13 @@ def is_world(scene: dict) -> bool:
 
 
 def listing(mc, rid: str) -> dict:
-    """`{worlds: [{id, name, kind}], default, why?}`: the Observatory's scenes that are worlds, and the one the robot's chosen entry names (its default
-    until RFC-0048 step W5 takes the entries' scenes away). No Observatory named, or none answering: no worlds and `why` says which."""
+    """`{worlds: [{id, name, kind}], default, why?}`: the Observatory's scenes that are worlds; `default` is the world the robot is up in, if it is (the
+    card offers it first). No Observatory named, or none answering: no worlds and `why` says which."""
     mc.robot(rid)
     envs = mc.environments
     env = envs.chosen(rid) if envs is not None and envs.has(rid) else None
-    entry = envs.entry(rid, env) if env else None
-    out = {"worlds": [], "default": scene_id(entry.scene) if entry is not None and entry.scene else None}
+    row = next((r for r in mc.robot_environments(rid) if r.get("environment") == env), None) if env else None
+    out = {"worlds": [], "default": (row or {}).get("world")}
     try:
         base = _observatory(mc, rid)
     except ApiError:

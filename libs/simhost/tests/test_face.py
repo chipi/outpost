@@ -73,7 +73,7 @@ ON = {"device": "fake", "temporary": True}
 NAMES = ("f1", "f2", "f3", "f4", "f5", "f6")
 d = {"installation": 1, "state": str(tmp / "state"),
      "robots": {n: {"registration": register(n, **({"reader": ON} if n != "f2" else {}))} for n in NAMES},
-     "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050", "scene": "scenes/a/scene.json", "spawn": [0, 2.3, 1.57],
+     "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050",
                        **({"referee": {"truth": False}} if r == "f3" else {})} for r in NAMES]}
 inst = installation.parse(d, tmp / "installation.json")
 
@@ -218,7 +218,7 @@ def wait(cond, seconds=40):
 
 
 def up(url, robot):
-    call(url + "/up", {"robot": robot, "environment": "mujoco"})
+    call(url + "/up", {"robot": robot, "environment": "mujoco", "scene": {"id": "w"}})
     wait(lambda: call(url + "/status")["robots"][robot]["state"] in ("up", "failed"))
     return call(url + "/status")["robots"][robot]
 
@@ -337,7 +337,7 @@ check("the next service adopts the entry: up, with the same face (same pid, same
       and alive(pid) and pid_of("f1") == pid, (call(url3 + "/status")["robots"]["f1"], said3))
 check("an adopted entry is taken down like any other: the face goes, with its pid file", down(url3, "f1") and wait(lambda: not alive(pid), 15) and not (folder("f1") / "face.pid").exists())
 
-call(url3 + "/up", {"robot": "f1", "environment": "mujoco"})
+call(url3 + "/up", {"robot": "f1", "environment": "mujoco", "scene": {"id": "w"}})
 wait(lambda: call(url3 + "/status")["robots"]["f1"]["state"] == "up")
 pid = pid_of("f1")
 svc3.shutdown(bring_down=False)

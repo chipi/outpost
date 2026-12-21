@@ -33,6 +33,7 @@ REPO = Path(__file__).resolve().parents[3]
 FORBIDDEN_IMPORTS = ("outpost_host", "outpost_runner", "outpost_connect", "duck", "outpost_brick", "simhost", "labrunner", "mission_control")
 API = "/api/v1"
 SCENE = "scenes/apartment/scene.json"
+WORLD = "apartment"         # the world a simulated robot is brought up in, chosen at bring-up as on Mission Control's card (RFC-0048); SCENE is its file
 UP_WITHIN_S = 180
 DOWN_WITHIN_S = 60
 SOCKET_PATH_MAX = 107
@@ -120,13 +121,16 @@ TAKEOVER = ["operator-laptop"]      # the test installation policy: the laptop m
 
 
 def entry_for(robot: str, environment: str, host: str, **over) -> dict:
-    """The installation's entry for `robot` in `environment`. Pollen's duck stands at its dock, the origin of Pollen's own scene (no scene named: duck-sim's default, the
-    apartment it ships), and is not placed away from it; the LEGO robots stand at the apartment's (0, 2.3) in the lab's scene file."""
-    if environment == "real":       # the robot stands where the operator put it: no scene, no spawn (ADR-0040 decision 3)
+    """The installation's entry for `robot` in `environment`: no world and no start (RFC-0048), which the bring-up names (WORLD) and the world's `starts` give."""
+    if environment == "real":       # the robot stands where the operator put it (ADR-0040 decision 3)
         return {"robot": robot, "environment": environment, "host": host, **over}
-    if environment == "pollen":
-        return {"robot": robot, "environment": environment, "host": host, "spawn": [0.0, 0.0, 0.0], "takeover": TAKEOVER, **over}
-    return {"robot": robot, "environment": environment, "host": host, "scene": SCENE, "spawn": [0.0, 2.3, 1.5708], "takeover": TAKEOVER, **over}
+    return {"robot": robot, "environment": environment, "host": host, "takeover": TAKEOVER, **over}
+
+
+def world_start(robot: str) -> tuple:
+    """Where `robot` starts in WORLD: the scene's `starts` (Pollen's duck at its dock, the origin; the LEGO robots at the apartment's (0, 2.3))."""
+    from runfile import scenefile
+    return tuple(scenefile.start_of(json.loads((REPO / SCENE).read_text()), robot) or (0.0, 0.0, 0.0))
 
 
 def body_pose(address: tuple) -> tuple:
@@ -281,7 +285,7 @@ class Stack:
             self.extra_robot = {"profile": str(self.store / self.robot), **self.extra_robot}
         settings = {"simulators": {"pollen": pollen_settings()}} if self.environment == "pollen" else {}
         entry = entry_for(self.robot, self.environment, self.host_url, **self.entry_extra)
-        self.spawn = tuple(entry.get("spawn", ()))
+        self.spawn = () if self.environment == "real" else world_start(self.robot)
         self.installed = tmp / "installation.json"
         self.installed.write_text(json.dumps({
             **settings, "installation": 1, "data": str(data), "index": str(self.state / "index.sqlite"), "state": str(self.state), "observatory": self.obs,
@@ -406,7 +410,7 @@ class Stack:
         check(f"2. Mission Control lists {self.robot}'s environments from the host service, with {self.environment}", self.environment in listed, (st, body))
         if self.environment not in listed:
             raise Stop(f"{self.environment} is not among {self.robot}'s environments")
-        st, body = call("POST", base + "/environment", {"environment": self.environment})
+        st, body = call("POST", base + "/environment", {"environment": self.environment, **({} if self.environment == "real" else {"world": WORLD})})
         check(f"2. asking for {self.environment} is accepted at once", st is not None and 200 <= st < 300, (st, body))
         if st is None or not 200 <= st < 300:
             raise Stop(f"the environment was refused: {body}")

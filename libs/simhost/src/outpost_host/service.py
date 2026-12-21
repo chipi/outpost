@@ -39,7 +39,6 @@ import json
 import os
 import re
 import socket
-import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -107,31 +106,18 @@ def scene_start(scene, robot: str) -> tuple | None:
 
 
 def _world_id(job) -> str | None:
-    """The id of the scene a job runs in: a content scene's checksum id, a file's own id, the entry's scene's when the `up` named none; None, no scene."""
+    """The id of the scene a job runs in: a content scene's checksum id, a file's own id; None, no scene."""
     from runfile import scenefile
-    scene = job.scene if job.scene is not None else getattr(job.entry, "scene", None)
+    scene = job.scene
     if isinstance(scene, dict):
         return scenefile.content_id(scene)
     raw = _scene_raw(scene) if scene is not None else None
     return raw.get("id") if raw else None
 
 
-def start_of(robot: str, entry, scene) -> tuple | None:
-    """The start of an `up`: named a scene, that scene's start for the robot (RFC-0048 point 2); else the entry's `spawn`, then its scene's start. The entry's
-    `scene` and `spawn` are read until RFC-0048 step W5 removes them from the installation, with a line on stderr each time `spawn` is."""
-    if scene is not None:
-        start = scene_start(scene, robot)
-        if start is not None:
-            return start
-    elif entry.spawn is None:
-        start = scene_start(entry.scene, robot)
-        if start is not None:
-            return start
-    if entry.spawn is not None:
-        print(f"outpost-host: {robot}/{entry.environment} starts at its installation entry's spawn {list(entry.spawn)}: name the start in the scene's "
-              "`starts` instead (RFC-0048)", file=sys.stderr, flush=True)
-        return tuple(entry.spawn)
-    return None
+def start_of(robot: str, scene) -> tuple | None:
+    """The start of an `up`: the scene's start for the robot (RFC-0048 point 2), None with no scene or a scene that names none (its origin)."""
+    return scene_start(scene, robot) if scene is not None else None
 
 
 @dataclass
@@ -309,10 +295,6 @@ class Service:
             for e in self.entries():
                 slot = self.slots.get(e.robot)
                 row = {"robot": e.robot, "environment": e.environment, "up": False, "host": e.host}
-                if e.scene is not None:
-                    row["scene"] = e.scene
-                if e.spawn is not None:
-                    row["spawn"] = list(e.spawn)
                 if slot and slot.state in ("up", "placing", "starting") and slot.environment == e.environment and slot.running is not None:
                     a = slot.running.addresses
                     # while the simulator is up but the referee not yet (`starting`), the row has the addresses and `host_json` and is not `up`: the referee
@@ -363,7 +345,10 @@ class Service:
         if scene is not None and not isinstance(scene, (dict, str)):
             raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object), its id, or the path of a scene file")
         scene = scene_by_id(scene)
-        start = start_of(robot, entry, scene)
+        if scene is None and env != "real":
+            raise Refused(409, "no_scene", f"bringing {robot} up in {env} needs the world it runs in: name a scene (`up {{robot, environment, scene}}`, by its id, "
+                          "its content or a file; Mission Control's card sends the world chosen on it). An installation entry names none (RFC-0048).")
+        start = start_of(robot, scene)
         version = body.get("profile_version")
         if version is not None and (not isinstance(version, int) or isinstance(version, bool) or version < 1):
             raise Refused(400, "bad_request", "'profile_version' must be a stored version number (1 or more)")
@@ -484,6 +469,7 @@ class Service:
         try:
             job.state.mkdir(parents=True, exist_ok=True)
             (job.state / RECORD).write_text(json.dumps({"environment": slot.environment, "referee": slot.referee, "scene": None if scene is None else str(scene),
+                                                        "start": None if job.spawn is None else list(job.spawn),
                                                         "profile_version": job.profile_version,
                                                         **({"reader": self.reader.record(job)} if slot.sensors and self.reader is not None else {}),      # the key only when one runs: no reader, the record is as it was
                                                         **({"face": slot.face} if slot.face and self.face is not None else {})}))
@@ -630,7 +616,7 @@ class Service:
                 continue
             if restore is None or not ((state / RECORD).exists() or (state / "host.json").exists()):
                 continue
-            job = Job(e.robot, e.environment, e, self.inst, state, None, tuple(e.spawn) if e.spawn else None, None)
+            job = Job(e.robot, e.environment, e, self.inst, state, None, None, None)
             try:
                 up = json.loads((state / RECORD).read_text()) if (state / RECORD).exists() else None
             except (OSError, ValueError):
@@ -658,6 +644,7 @@ class Service:
                 taken = self.slots.get(e.robot)
             if up and running is not None and programs and not gone and not (taken and taken.state != "down"):
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
+                job.spawn = tuple(up["start"]) if up.get("start") else None
                 with self._mutex:
                     self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors, face=face)
                 job.progress = self._reporter(slot)

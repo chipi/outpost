@@ -217,7 +217,8 @@ it, the runner asks it, a person asks it with `outpost-host up|down|place|status
   `OUTPOST_HOST_TOKEN` for `up`, `down` and `place`, and so do the gate programs' server and the
   referee (amendment 4). `environments` and `status` stay open, as STOP is.
 - **One entry per robot and environment** in the installation file (`environments`: robot,
-  environment, `host`, `scene`, `spawn`, `takeover`, `referee`, `allow_real_runs`), which replaced
+  environment, `host`, `takeover`, `referee`, `allow_real_runs`; no world and no start: the world
+  is chosen at bring-up and the start is its `starts`, amendment 7, RFC-0048), which replaced
   the host file and the robots' files. Several robots may be up at once, each with a state folder
   and free ports of its own (amendment 3); the machine's simulator lock serialises each
   bring-up, placement and take-down, not the robots' lives. No run with two simulators up at once

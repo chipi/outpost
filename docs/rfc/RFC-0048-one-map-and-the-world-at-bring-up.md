@@ -1,13 +1,13 @@
 # RFC-0048: One map, and the world chosen at bring-up
 
-**Status:** Proposed, 2026-12-21. The model (section 2) is the operator's, accepted the same day
-("Yea this is the right model"), after asking: "What's the difference between the site and the
-stored map? … It's not clear … how the map below the apartment maps to any of them", then "All of
-this looks very complex. We need to simplify. Also, why would robot bring a scene in the
-installation file? That completely makes no sense." The mockup and the build steps (section 4) are
-for the operator's review. Nothing in section 2 is built. The advisor reviewed it the same day
-(verdict "rework" on points 2, 4 and 6 and the steps; the model stands); its findings are folded
-into points 2, 4 and 6, section 3, the steps and the questions.
+**Status:** Accepted and built (W1 to W5), 2026-12-21: the operator approved the build ("Go").
+The model (section 2) is the operator's, accepted the same day ("Yea this is the right model"),
+after asking: "What's the difference between the site and the stored map? … It's not clear … how
+the map below the apartment maps to any of them", then "All of this looks very complex. We need to
+simplify. Also, why would robot bring a scene in the installation file? That completely makes no
+sense." Section 4 says what each step built. The advisor reviewed it the same day (verdict
+"rework" on points 2, 4 and 6 and the steps; the model stands); its findings are folded into
+points 2, 4 and 6, section 3, the steps and the questions.
 **Date:** 2026-12-21
 **Builds on:** [ADR-0040](../adr/ADR-0040-the-core-path.md) (decisions 4 and 11: a robot, then an
 environment; the host service), [RFC-0040](RFC-0040-locations-and-prior-maps.md) (sites, stored
@@ -115,7 +115,8 @@ they never read the entry's scene.
 - **W4** Mission Control: places on a real robot's card; the toolbar's dropdowns and checkboxes
   go, the line names the map drawn and the map planned on; the Goal pane's Map choice goes.
   Tests: `test_environments_page.py:126-128` (`#layer-scene`), the page tests, CONTRACT.md.
-- **W5** The installation files (this machine's, and the Mac mini's deployed one): `scene` and
+- **W5** The installation file (this machine's; the lab does not run on the Mac mini, the operator,
+  2026-12-20, so it has none): `scene` and
   `spawn` removed, each with the operator's go; then the warning becomes a refusal. ADR-0040
   amended (decision 12), AGENTS.md's core model point 3, RFC-0040, `docs/architecture.md`.
 
@@ -166,6 +167,22 @@ the page; the API keeps `site`. Not built of point 4: the place chooser on a rea
 (it is the fold's, for every robot), and hiding it for a robot in a world. Tests: the page tests
 open the folds through `pageboot.open_map_more` and `open_limits`.
 
+**Built:** W5 (2026-12-21, the operator's go for each live step): this machine's installation
+lost its entries' `scene` and `spawn` (backed up first), the host service restarted on the W4
+commit, `observatory scene apartment` gave the deployed Observatory the apartment with its
+`starts` (its old runs now read "changed since"), the W4 commit was deployed (`DEPLOY PASS`,
+`SMOKE PASS`), and the deployed Mission Control brought the duck (Pollen, `[0, 0, 0]`), the NXT
+and the EV3 (MuJoCo, `[0, 2.3, 1.5708]`) up in the apartment. Then the code: an entry with `scene`
+or `spawn` is refused (`runfile.installation`, `WORLD_KEYS`); a simulated `up` with no scene is
+refused 409 `no_scene` (the referee's `apartment` default gone); the start is the world's alone,
+kept in the up record for a restarted service; Mission Control's scene route and default world
+read only the world a robot is up in, and the world list leaves out a scene of kind `no layout`
+(an imported run's "unmapped", which the deployed list showed); `outpost-host up --scene` takes an
+id; the runner's courses bring a robot up in their `--scene`, and an evaluation's private host
+sends the arm's own apartment by content with its single `start`, which an arm from before this
+RFC reads too. ADR-0040 amendment 7, AGENTS.md's core model, `docs/architecture.md`,
+`apps/mission-control/CONTRACT.md` and `libs/simhost/README.md` say so.
+
 ## 5. Open questions
 
 1. **Areas and objects in a simulated world.** Closed by point 4: a world's site, derived at
@@ -177,6 +194,12 @@ open the folds through `pageboot.open_map_more` and `open_limits`.
 
 ## Not covered
 
-How a real robot's place is set up (RFC-0040's import of floor plans stays as it is, on the robot's
-page); several robots in one world at once (ADR-0040 amendment 3: each its own simulator);
-Gazebo or other simulators' worlds.
+What W5 changes for an evaluation (RFC-0045): its arm's robot is brought up in the apartment sent
+by content, so the run's scene is named by the content's checksum (`scene-…`) where it was
+`apartment`, and the duck runs in a world built from the lab's apartment file where it ran in
+Pollen's own; a comparison across W5 compares those too. Not run: an evaluation pass on an arm
+from before RFC-0048. On `real` the referee is still started with no `--scene`, so its own default,
+`apartment`, names a real robot's runs and feeds its truth guard (as before W5): a referee that
+runs with no world is open. How a real robot's place is set up (RFC-0040's import of floor plans
+stays as it is, on the robot's page); several robots in one world at once (ADR-0040 amendment 3:
+each its own simulator); Gazebo or other simulators' worlds.

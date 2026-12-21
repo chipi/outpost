@@ -35,6 +35,15 @@ SPAWN = {"pollen": [0.0, 0.0, 0.0], "mujoco": [0.0, 2.3, 1.5708]}      # a robot
 SCENE = "scenes/apartment/scene.json"
 
 
+def up_scene(arm: Path, environment: str) -> dict:
+    """The world an evaluation brings a robot up in: the arm's own apartment, sent by content with its `start` for this environment. An installation entry names
+    no world (RFC-0048), and the content's single `start` is read alike by an arm from before RFC-0048 (its drivers' content start) and after (the alias of `starts`),
+    so every arm stands the robot at SPAWN in the same world."""
+    scene = json.loads((Path(arm) / SCENE).read_text())
+    scene.pop("starts", None)
+    return {**scene, "start": SPAWN[environment]}
+
+
 class HostError(RuntimeError):
     """The private service did not come up, or something of it is left: the message says what."""
 
@@ -55,7 +64,7 @@ def installation_for(arm: Path, pairs: list, url: str, tmp: Path, data: Path, po
     state = tmp / "state"
     return {"installation": 1, "data": str(data), "index": str(state / "index.sqlite"), "state": str(state),
             **({"simulators": {"pollen": pollen}} if pollen else {}),
-            "environments": [{"robot": r, "environment": e, "host": url, **({} if e == "pollen" else {"scene": SCENE}), "spawn": SPAWN[e]} for r, e in pairs],
+            "environments": [{"robot": r, "environment": e, "host": url} for r, e in pairs],
             "robots": {r: {"registration": str(Path(arm) / "robots" / r / "registration.json")} for r in sorted({r for r, _ in pairs})}}
 
 

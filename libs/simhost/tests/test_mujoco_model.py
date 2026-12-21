@@ -40,7 +40,7 @@ shutil.copy(REPO / "robots" / "ev3-base" / "robot.json", bare / "robot.json")
 
 def job_for(robot, registration):
     inst = installation.parse({"installation": 1, "state": str(tmp / "state"), "robots": {robot: {"registration": str(registration)}},
-                               "environments": [{"robot": robot, "environment": "mujoco", "host": "http://127.0.0.1:8050", "scene": str(SCENE), "spawn": [0, 2, 1.57]}]},
+                               "environments": [{"robot": robot, "environment": "mujoco", "host": "http://127.0.0.1:8050"}]},
                               tmp / "installation.json")
     return service.Job(robot, "mujoco", inst.environment(robot, "mujoco"), inst, tmp / "state" / robot)
 

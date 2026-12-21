@@ -2,7 +2,7 @@
 
     outpost-host serve [--bind 127.0.0.1:8050]              # the host service: up, down, place, status over HTTP
     outpost-host environments                               # this machine's robots and environments, which are up
-    outpost-host up duck pollen [--scene FILE] [--no-referee]   # brings a robot up in an environment and waits (--no-wait: answers at once)
+    outpost-host up duck pollen --scene apartment [--no-referee]   # brings a robot up in a world (an id or a scene file) and waits (--no-wait: answers at once)
     outpost-host status                                     # per robot: down, starting, up, placing, failed; who holds the simulator lock
     outpost-host place duck --start 0,2.3,1.57 [--scene FILE]   # the simulator restarted at a start pose
     outpost-host down duck [--force]                        # the robot taken down
@@ -18,6 +18,7 @@ import sys
 
 from outpost_host import client as C
 from outpost_host import lock
+from outpost_host.service import SCENE_ID
 
 WAIT_S = 900.0      # an `up` of the duck's simulator takes about a minute; a restart loop that never stands up is bounded by the service's own tries
 
@@ -50,7 +51,7 @@ def parser() -> argparse.ArgumentParser:
     u.add_argument("robot")
     u.add_argument("environment")
     service(u)
-    u.add_argument("--scene", help="a scene file the service reads (default: the entry's)")
+    u.add_argument("--scene", help="the world: a scene's id (scenes/<id>/scene.json) or a scene file; a simulator needs one (RFC-0048), the real robot none")
     u.add_argument("--no-referee", action="store_true", help="the simulator, the gate and the connector with no navigator of its own")
     u.add_argument("--no-wait", action="store_true", help="answer at once; poll `status`")
     u.add_argument("--timeout", type=float, default=WAIT_S, help="seconds to wait (default %(default)s)")
@@ -128,7 +129,8 @@ def call(c: C.Client, a) -> int:
         print("lock: " + (f"held by {held.get('holder') or 'someone'}" if held.get("held") else "free"))
         return 0
     if a.cmd == "up":
-        c.up(a.robot, a.environment, scene=os.path.abspath(a.scene) if a.scene else None, referee=not a.no_referee)
+        scene = a.scene if not a.scene or SCENE_ID.fullmatch(a.scene) else os.path.abspath(a.scene)      # an id as it is, a file by its full path
+        c.up(a.robot, a.environment, scene=scene, referee=not a.no_referee)
     elif a.cmd == "place":
         c.place(a.robot, a.start, os.path.abspath(a.scene) if a.scene else None, a.force)
     elif a.cmd == "down":

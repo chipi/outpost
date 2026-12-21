@@ -32,7 +32,9 @@ does not fit it is a bug, not a second design.
    duck, more later. A simulator is a host kind (ADR-0027, RFC-0021, RFC-0028).
 3. **Mission Control drives missions** with a selected robot in a selected simulator, or on the
    real robot. The operator chooses a robot, then one of its environments (a simulator its
-   registration supports, or `real`); underneath, the installation keeps one entry per robot and
+   registration supports, or `real`), then, for a simulator, the world it runs in (a scene; the
+   robot starts at the scene's `starts`, RFC-0048, ADR-0040 amendment 7: an entry names no world
+   and no start); underneath, the installation keeps one entry per robot and
    environment (`environments`, ADR-0040 decisions 4 and 11, built in C3 and C5): the entry's host
    service brings the environment up when Mission Control asks, and gives the robot's gate and
    `outpost-runner referee` addresses (`apps/mission-control/src/mission_control/environments.py`).

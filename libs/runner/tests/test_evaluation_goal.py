@@ -101,7 +101,7 @@ class Clock:
 def play(it, referee, svc=None, tick=None, reached_m=0.35, seeds=None):
     clock = tick or Clock()
     svc = svc or Service()
-    host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {})
+    host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {}, arm=REPO)
     rec = evaluation_goal.play_goal_item(it, "p1", host, tmp / "data", tmp / "item", seeds or it.seeds, svc=svc, call=referee, reached_m=reached_m, prior_map=lambda: PRIOR, load=lambda: 1.0,
                                    clock=clock, sleep=clock.sleep)
     return rec, svc
@@ -127,6 +127,8 @@ rec, svc = play(item, ref)
 methods = [m for _, m, _ in ref.calls]
 check("the robot is brought up first (with the referee), the item's runs follow, and the robot is taken down at the end", svc.log[0][:3] == ("up", "nxt-shooterbot", "mujoco") and "referee" not in svc.log[0][3]
       and svc.log[-1] == ("down", "nxt-shooterbot"), svc.log)
+check("... in the arm's apartment, sent by content with the start for MuJoCo (RFC-0048: the up names the world, the entry none)",
+      (svc.log[0][3].get("scene") or {}).get("id") == "apartment" and svc.log[0][3]["scene"].get("start") == [0.0, 2.3, 1.5708], svc.log[0][3].get("scene", {}).get("start"))
 check("every call goes to the referee the service names (the row's `referee`)", {a for a, _, _ in ref.calls} == {"127.0.0.1:41000"})
 check("per repeat: hello, runner.place, runner.status until placed, goal.start, goal.status to its end, runner.truth", methods[:3] == ["hello", "runner.place", "runner.status"]
       and methods.index("goal.start") > methods.index("runner.status") and methods.count("goal.start") == 3 and methods.count("runner.place") == 3 and methods.count("runner.truth") == 3
@@ -199,7 +201,7 @@ gref = Referee(["reached", "reached", "reached"], [[1.0, 2.0, 0.0]] * 3)
 guard = LoadGuard(lambda: 15.0 if gref.n >= 2 else 1.0, interval=0.001)
 clock = Clock()
 svc = Service()
-host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {})
+host = types.SimpleNamespace(url="http://127.0.0.1:43111", env=lambda: {}, arm=REPO)
 rec = evaluation_goal.play_goal_item(item, "p1", host, tmp / "data", tmp / "item", item.seeds, svc=svc, call=gref, reached_m=0.35, prior_map=lambda: PRIOR, load=lambda: 1.0, guard=guard,
                                clock=clock, sleep=clock.sleep)
 r1, r2, r3 = rec["runs"]

@@ -83,13 +83,13 @@ def read_record(job: Job):
 
 
 def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
-    """The scene a driver drives in: the one given (by content: written under the entry's folder; or a path), else the entry's."""
+    """The scene a driver drives in: the one given (by content: written under the entry's folder; or a path), else the job's."""
     if isinstance(scene, dict):
         job.state.mkdir(parents=True, exist_ok=True)
         path = job.state / what
         path.write_text(json.dumps(scene))
         return path
-    scene = scene if scene is not None else job.scene if job.scene is not None else job.entry.scene
+    scene = scene if scene is not None else job.scene
     if scene is None:
         return None
     p = Path(os.path.expanduser(str(scene)))
@@ -97,8 +97,8 @@ def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
 
 
 def _dock(job: Job) -> tuple | None:
-    """The duck's dock: the start its `up` worked out (the scene's `starts`, RFC-0048), else the entry's `spawn` (a job made before W5, or restored)."""
-    return job.spawn if job.spawn is not None else getattr(job.entry, "spawn", None)
+    """The duck's dock: the start its `up` worked out (the scene's `starts`, RFC-0048), kept in the up record for a restored job."""
+    return job.spawn
 
 
 def _profile(job: Job) -> Path:
@@ -297,9 +297,9 @@ class Pollen:
             reader.close()
 
     def _stand_up(self, job: Job, host, arg) -> None:
-        """The simulator restarted at its dock, and again until the truth reads the duck standing at the entry's spawn pose within STAND_TOL (ADR-0040 decision 3: with a
+        """The simulator restarted at its dock, and again until the truth reads the duck standing at its world's start within STAND_TOL (ADR-0040 decision 3: with a
         placement the start pose is the truth at the start). Pollen's restart leaves the duck facing 0.02 to 0.29 rad off the dock's yaw, which frames a goal's map by a heading
-        the duck does not have. An entry with no spawn names no dock to compare with: one restart. A duck that does not stand straight in STAND_TRIES restarts fails the up."""
+        the duck does not have. A world with no start for it names no dock to compare with: one restart. A duck that does not stand straight in STAND_TRIES restarts fails the up."""
         dock = _dock(job)
         seen = None
         for n in range(1, STAND_TRIES + 1):
@@ -315,7 +315,7 @@ class Pollen:
                            f"the truth read {[round(v, 3) for v in seen]} the last time")
 
     def up(self, job: Job, truth_port: int | None = None) -> Running:
-        named = scene_start(job.scene if job.scene is not None else getattr(job.entry, "scene", None), job.robot)
+        named = scene_start(job.scene, job.robot)
         if named is not None and not (all(abs(v) <= t for v, t in zip(named[:2], DOCK_TOL[:2])) and abs(math.remainder(named[2], math.tau)) <= DOCK_TOL[2]):
             raise Refused(400, "bad_scene", f"the scene starts {job.robot} at {[round(v, 3) for v in named]}; Pollen's simulator stands the duck at its dock, "
                           "the scene's origin, and cannot place it: a scene's start for the duck is [0, 0, 0] (RFC-0048 point 2)")
@@ -372,13 +372,13 @@ class Pollen:
             (job.state / RECORD).unlink(missing_ok=True)
 
     def refuses_place(self, job: Job, start) -> str | None:
-        """ADR-0040 decision 3: a start other than the dock's is refused. The dock is the entry's `spawn`; the pose a start is compared with it by is the
+        """ADR-0040 decision 3: a start other than the dock's is refused. The dock is the world's start for the duck; the pose a start is compared with it by is the
         DOCK_TOL, the yaw modulo a turn."""
         if start is None:
             return None
         dock = _dock(job) if job is not None else None
         if dock is None:
-            return ("Pollen's simulator cannot place the duck, and the entry for it names no spawn pose to compare the start with: it starts at its dock "
+            return ("Pollen's simulator cannot place the duck, and its world names no start to compare the start with: it starts at its dock "
                     "(a scene alone restarts it)")
         tol = DOCK_TOL
         if all(abs(a - b) <= t for a, b, t in zip(start[:2], dock[:2], tol[:2])) and abs(math.remainder(start[2] - dock[2], math.tau)) <= tol[2]:
@@ -417,11 +417,12 @@ class Referee:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(scene))
             return ["--scene", scene["id"], "--scene-root", str(job.state / "scenes")]
-        scene_id = "apartment"
+        if job.scene is None and job.environment == "real":
+            return []       # a real robot is in no world: the referee keeps its own --scene default, which it still loads for its truth guard and the runs' key (RFC-0048, open)
         sc = _scene_file(job, job.scene)
-        if isinstance(sc, Path) and sc.is_file():
-            scene_id = scenefile.read(sc).id
-        return ["--scene", scene_id]
+        if not (isinstance(sc, Path) and sc.is_file()):
+            raise RuntimeError(f"the referee runs in a world, and {job.robot}'s up names no scene file (it has {job.scene!r}): RFC-0048, every simulated up names one")
+        return ["--scene", scenefile.read(sc).id]
 
     def start(self, job: Job, running: Running) -> str:
         inst = job.installation

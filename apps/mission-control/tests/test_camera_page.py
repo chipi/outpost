@@ -70,7 +70,7 @@ def reader(contract=1):
 
 say()
 path = tmp / "installation.json"
-path.write_text(json.dumps({"installation": 1, "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "spawn": [0, 2.3, 1.5708]}],
+path.write_text(json.dumps({"installation": 1, "environments": [{"robot": NXT, "environment": "mujoco", "host": URL}],
                             "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}}}))
 os.environ["OUTPOST_INSTALLATION"] = str(path)
 inst = installation.load(path)

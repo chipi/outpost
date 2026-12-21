@@ -43,9 +43,13 @@ check("its state, index and data are under the evaluation's folders", inst["stat
 (tmp / "i.json").write_text(text)
 parsed = installation.load(tmp / "i.json")
 check("the installation file is one the library accepts, its entries the private service's", [(e.robot, e.environment, e.host) for e in parsed.environments] == [(r, e, url) for r, e in PAIRS], parsed.environments)
-check("a pollen entry carries Pollen's settings and no scene, a mujoco entry the apartment's scene",
-      "simulators" in privatehost.installation_for(REPO, [("duck", "pollen")], url, tmp, tmp, {"microduck": "a", "microduck_rl": "b"}) and "scene" not in privatehost.installation_for(REPO, [("duck", "pollen")], url, tmp, tmp)["environments"][0]
-      and inst["environments"][0]["scene"] == "scenes/apartment/scene.json")
+check("a pollen entry carries Pollen's settings; no entry names a world or a start (RFC-0048)",
+      "simulators" in privatehost.installation_for(REPO, [("duck", "pollen")], url, tmp, tmp, {"microduck": "a", "microduck_rl": "b"})
+      and all(not {"scene", "spawn"} & set(e) for e in inst["environments"]), inst["environments"])
+world = privatehost.up_scene(REPO, "mujoco")
+duck_world = privatehost.up_scene(REPO, "pollen")
+check("the world an arm's robot is brought up in is its own apartment by content, with one `start` per environment, read alike by an arm from before RFC-0048",
+      world["id"] == "apartment" and world["start"] == [0.0, 2.3, 1.5708] and "starts" not in world and duck_world["start"] == [0.0, 0.0, 0.0], (world.get("start"), duck_world.get("start")))
 check("a free port is never one of the operator's three", all(scratch.free_port() not in (8050, 8060, 8070) for _ in range(40)))
 check("the service is started from the arm's own libs/simhost project", privatehost.service_argv(Path("/arm"), "127.0.0.1:9")[:6] == ["uv", "run", "--frozen", "--project", "/arm/libs/simhost", "outpost-host"])
 os.environ["OUTPOST_HOST_TOKEN"] = "operators-token"

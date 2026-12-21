@@ -157,7 +157,7 @@ def play_goal_item(item, pid: str, host, data: Path, folder: Path, seeds, svc=No
     try:
         why = None
         try:
-            svc.up(item.robot, item.env, **({"profile_version": profile_version} if profile_version is not None else {}))
+            svc.up(item.robot, item.env, scene=privatehost.up_scene(host.arm, item.env), **({"profile_version": profile_version} if profile_version is not None else {}))
             state = svc.wait(item.robot, UP_S)
             if state.get("state") != "up":
                 why = f"the host service did not bring {item.robot} up in {item.env}: {state.get('state')} {state.get('reason') or ''}".strip()

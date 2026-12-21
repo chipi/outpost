@@ -38,7 +38,7 @@ def before(inst) -> dict:
 operator = load({"data": str(tmp / "work/data"), "index": str(tmp / "work/state/miniview/index.sqlite"), "observatory": "http://127.0.0.1:8070",
                  "state": str(tmp / "home/.local/state/outpost"), "models": str(tmp / "work/models"),
                  "robots": {"duck": {"navigator": "127.0.0.1:8061", "gate": str(tmp / "home/.cache/duck-sim/duck-a-gate.sock")}},
-                 "environments": [{"robot": "duck", "environment": "pollen", "host": "http://127.0.0.1:8050", "spawn": [0, 0, 0]}],
+                 "environments": [{"robot": "duck", "environment": "pollen", "host": "http://127.0.0.1:8050"}],
                  "simulators": {"pollen": {"microduck": str(tmp / "pollen/microduck")}}})
 got, old = layout.resolve(operator), before(operator)
 check("an installation that names every folder resolves each exactly as before", all(got[k] == v for k, v in old.items()),

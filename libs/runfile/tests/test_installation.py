@@ -182,13 +182,12 @@ for i, (name, d, why) in enumerate(CASES):
     except I.InstallationError as e:
         said = str(e)
     check(f"refused, saying why: {name}", why in said and str(p) in said, said)
-ENTRY = {"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050/", "scene": "scenes/apartment/scene.json",
-         "spawn": [0, 2.3, 1.5708]}
+ENTRY = {"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050/"}
 env_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}, "duck": {}},
                          "environments": [ENTRY, {"robot": "duck", "environment": "pollen", "host": "http://10.0.0.5:8050"}]}, "env.json"))
-check("environments: an entry per robot and environment, host without its trailing slash, spawn as a tuple of floats",
-      env_inst.environments[0] == I.Environment("nxt-shooterbot", "mujoco", "http://127.0.0.1:8050", "scenes/apartment/scene.json", (0.0, 2.3, 1.5708))
-      and env_inst.environment("duck", "pollen").scene is None and env_inst.environment("duck", "pollen").spawn is None, env_inst.environments)
+check("environments: an entry per robot and environment, host without its trailing slash",
+      env_inst.environments[0] == I.Environment("nxt-shooterbot", "mujoco", "http://127.0.0.1:8050")
+      and env_inst.environment("duck", "pollen") == I.Environment("duck", "pollen", "http://10.0.0.5:8050"), env_inst.environments)
 tk_inst = I.load(write({"installation": 1, "robots": {"nxt-shooterbot": {}}, "environments": [{**ENTRY, "takeover": ["operator-laptop", " phone "]}]}, "tk.json"))
 check("environments: `takeover` is the client names that may take the lock, trimmed; absent means none",
       tk_inst.environments[0].takeover == ("operator-laptop", "phone") and env_inst.environments[0].takeover == (), tk_inst.environments)
@@ -207,7 +206,10 @@ for name, d, why in [
         ("two entries for one robot and environment", {"environments": [ENTRY, {**ENTRY, "host": "http://127.0.0.1:8051"}]}, "one entry per robot and environment"),
         ("a host that is no URL", {"environments": [{**ENTRY, "host": "127.0.0.1:8050"}]}, "http(s) URL"),
         ("no host", {"environments": [{k: v for k, v in ENTRY.items() if k != "host"}]}, "environments[0].host is required"),
-        ("a spawn of two numbers", {"environments": [{**ENTRY, "spawn": [0, 1]}]}, "[x, y, yaw]"),
+        ("a scene in an entry (RFC-0048: the world is chosen at bring-up)", {"environments": [{**ENTRY, "scene": "scenes/apartment/scene.json"}]},
+         "'scene' no longer belong to an entry (RFC-0048)"),
+        ("a spawn in an entry (RFC-0048: the start is the scene's)", {"environments": [{**ENTRY, "spawn": [0, 2.3, 1.5708]}]}, "'spawn' no longer belong to an entry"),
+        ("both", {"environments": [{**ENTRY, "scene": "x", "spawn": [0, 0, 0]}]}, "'scene' and 'spawn' no longer belong to an entry"),
         ("a takeover that is no list of names", {"environments": [{**ENTRY, "takeover": "operator-laptop"}]}, "takeover must be a list of client names"),
         ("a blank takeover name", {"environments": [{**ENTRY, "takeover": [" "]}]}, "takeover must be a list of client names"),
         ("a referee with a key it has not", {"environments": [{**ENTRY, "referee": {"camera": 1}}]}, "referee must be an object"),

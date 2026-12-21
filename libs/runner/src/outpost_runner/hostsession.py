@@ -159,7 +159,7 @@ class Session:
         return self.host()
 
     def restart(self, scene=None, start=None):
-        """The simulator restarted clean: brought up with `scene` when it is not up, else `place`d (in `scene`, at `start` or the entry's spawn; the token is kept); the host as it
+        """The simulator restarted clean: brought up with `scene` when it is not up, else `place`d (in `scene`, at `start` or where its `up` started it; the token is kept); the host as it
         is now (a restart may take other ports)."""
         row = self.row()
         if not row.get("up"):
@@ -169,7 +169,7 @@ class Session:
             raise Refused("has_referee", f"{self.robot} is up in {self.environment} with its own navigator: take it down first, a course is its own referee")
         if not self._claim():
             raise self._claimed()
-        start = start if start is not None else (row.get("spawn") if scene is None else None)
+        start = start if start is not None else (row.get("start") if scene is None else None)
         self.svc.place(self.robot, list(start) if start is not None else None, scene)
         self._wait(PLACE_S, "place")
         return self.host()

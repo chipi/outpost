@@ -106,7 +106,7 @@ class Referee:
 
 def inst():
     d = {"installation": 1, "robots": {"r1": {}, "r2": {}, "r3": {}, "r4": {}}, "state": str(tmp / "state"),
-         "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050", "scene": "scenes/a/scene.json", "spawn": [0, 2.3, 1.57]}
+         "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050"}
                           for r in ("r1", "r2", "r3", "r4")]}
     return installation.parse(d, tmp / "installation.json")
 

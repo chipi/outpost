@@ -78,7 +78,7 @@ NAMES = ("r1", "r2", "r3", "r4", "depth")
 d = {"installation": 1, "state": str(tmp / "state"),
      "robots": {"r2": {"registration": register("r2", reader=ON)}, "r3": {"registration": register("r3")}, "r4": {"registration": register("r4", reader=ON)},
                 "depth": {"registration": register("depth", reader=ON)}, "r1": {}},
-     "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050", "scene": "scenes/a/scene.json", "spawn": [0, 2.3, 1.57]} for r in NAMES]}
+     "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050"} for r in NAMES]}
 inst = installation.parse(d, tmp / "installation.json")
 
 
@@ -157,7 +157,7 @@ def wait(cond, seconds=40):
 
 
 def up(url, robot):
-    call(url + "/up", {"robot": robot, "environment": "mujoco"})
+    call(url + "/up", {"robot": robot, "environment": "mujoco", "scene": {"id": "w"}})
     wait(lambda: call(url + "/status")["robots"][robot]["state"] in ("up", "failed"))
     return call(url + "/status")["robots"][robot]
 
@@ -302,7 +302,7 @@ check("... and says it adopted it", any("adopted r2" in m for m in said3), said3
 check("an adopted entry is taken down like any other: the reader goes, with its files", down(url3, "r2") and wait(lambda: not alive(pid), 15) and not Path(token("r2")).exists()
       and not (folder("r2") / "outpost-sensor-r2.pid").exists())
 
-st = call(url3 + "/up", {"robot": "r2", "environment": "mujoco"})
+st = call(url3 + "/up", {"robot": "r2", "environment": "mujoco", "scene": {"id": "w"}})
 wait(lambda: call(url3 + "/status")["robots"]["r2"]["state"] == "up")
 pid = pid_of("r2")
 svc3.shutdown(bring_down=False)

@@ -75,7 +75,7 @@ def main() -> None:
     from outpost_host.truth import Sampler
 
     session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
-    host = session.up()     # brought up through the host service with no referee of its own: this course is it
+    host = session.up(args.scene)     # brought up in the run's world through the host service, with no referee of its own: this course is it
     face = hostsession.face_of(session.row())       # the camera socket the host service serves itself (a robot with a reader, VIEWER-PLATFORM-PLAN step 4), else this course's thread
     if not outpost_host.has_truth(host):
         sys.exit(f"outpost-runner explore: {host.source} has no truth: the runner needs it for the guard and the run")

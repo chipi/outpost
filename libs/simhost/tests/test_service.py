@@ -77,7 +77,8 @@ def inst(entries, state=True):
     return installation.parse(d, tmp / "installation.json")
 
 
-E1 = {"robot": "r1", "environment": "mujoco", "host": "http://127.0.0.1:8050", "scene": "scenes/a/scene.json", "spawn": [0, 2.3, 1.57]}
+E1 = {"robot": "r1", "environment": "mujoco", "host": "http://127.0.0.1:8050"}
+WORLD = {"id": "w", "starts": {"default": [0, 2.3, 1.57]}}       # the world a test brings a robot up in, by content (RFC-0048: an entry names none)
 E2 = {"robot": "r2", "environment": "mujoco", "host": "http://127.0.0.1:8050"}
 
 
@@ -115,36 +116,39 @@ def state(url, robot="r1"):
 drv, ref = FakeDriver(delay=0.6), FakeReferee()
 svc, url = start(drv, ref)
 st, body = call(url + "/environments")
-check("GET /environments lists this machine's entries, none up, with scene and spawn as the installation has them",
+check("GET /environments lists this machine's entries, none up, with no world or start of their own (RFC-0048)",
       st == 200 and [(e["robot"], e["up"]) for e in body["environments"]] == [("r1", False), ("r2", False)]
-      and body["environments"][0]["spawn"] == [0.0, 2.3, 1.57] and body["environments"][0]["scene"] == "scenes/a/scene.json", body)
+      and not {"scene", "spawn", "world", "start"} & set(body["environments"][0]), body)
+st, body = call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+check("POST /up of a simulator with no scene is refused 409 no_scene, nothing started (RFC-0048: every simulated up names its world)",
+      st == 409 and body["error"]["code"] == "no_scene" and state(url) == {"state": "down"}, (st, body))
 check("GET /status: every robot of the entries is down, and the lock is free", call(url + "/status")[1] == {"robots": {"r1": {"state": "down"}, "r2": {"state": "down"}},
                                                                                                        "lock": {"held": False, "holder": ""}})
 check("an unknown route is 404 with a code", call(url + "/nope")[0] == 404 and call(url + "/nope", {})[0] == 404)
 
 t0 = time.monotonic()
-st, body = call(url + "/up", {"robot": "r1", "environment": "mujoco", "profile_version": 2})
+st, body = call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "profile_version": 2})
 answered = time.monotonic() - t0
 check("POST /up answers at once (the driver takes 0.6 s) with 202 and state starting", st == 202 and body["state"] == "starting" and answered < 0.4, (st, body, answered))
 check("/status says starting, with the environment", state(url) == {"state": "starting", "environment": "mujoco", "op": "up"}, state(url))
 check("while it works the machine lock is held, by the service, with what it does",
       "outpost-host up r1 mujoco" in call(url + "/status")[1]["lock"]["holder"] and call(url + "/status")[1]["lock"]["held"], call(url + "/status")[1]["lock"])
-check("a second up of the same robot and environment meanwhile is the same answer, not a second bring-up", call(url + "/up", {"robot": "r1", "environment": "mujoco"})[1]["state"] == "starting"
+check("a second up of the same robot and environment meanwhile is the same answer, not a second bring-up", call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})[1]["state"] == "starting"
       and [c[0] for c in drv.calls] == ["up"], drv.calls)
-check("an up of another environment of a robot that is busy is refused 409", call(url + "/up", {"robot": "r1", "environment": "pollen"})[0] == 404)
+check("an up of another environment of a robot that is busy is refused 409", call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "pollen"})[0] == 404)
 check("it reaches `up`", wait(lambda: state(url).get("state") == "up"), state(url))
-check("the driver was given the entry's spawn, the profile version and an entry folder under the installation's state",
+check("the driver was given the world's start, the profile version and an entry folder under the installation's state",
       drv.calls[0][3] == (0.0, 2.3, 1.57) and drv.calls[0][5] == 2 and drv.calls[0][6] == tmp / "state" / "host" / "r1-mujoco", drv.calls[0])
 check("the referee was started after the driver, and the lock is free again", ref.calls == [("start", "r1")] and call(url + "/status")[1]["lock"]["held"] is False, ref.calls)
 row = call(url + "/environments")[1]["environments"][0]
 check("/environments names the stored profile version the robot was brought up on (None for the library profile), so a course can refuse another", row["profile_version"] == 2, row)
 check("/environments says up, with the gate, truth and referee addresses", row["up"] is True and row["gate"] == "127.0.0.1:1111" and row["truth"] == "127.0.0.1:2222"
       and row["referee"] == "127.0.0.1:3333", row)
-check("up again is 200 up and starts nothing", call(url + "/up", {"robot": "r1", "environment": "mujoco"}) == (200, {"ok": True, "state": "up"}) and len(drv.calls) == 1)
+check("up again is 200 up and starts nothing", call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"}) == (200, {"ok": True, "state": "up"}) and len(drv.calls) == 1)
 
-st, body = call(url + "/up", {"robot": "r1", "environment": "other"})
+st, body = call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "other"})
 check("an environment with no entry is 404 no_such_environment", st == 404 and body["error"]["code"] == "no_such_environment", body)
-check("a body with no robot is 400", call(url + "/up", {"environment": "mujoco"})[0] == 400 and call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": "no"})[0] == 400)
+check("a body with no robot is 400", call(url + "/up", {"scene": WORLD, "environment": "mujoco"})[0] == 400 and call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": "no"})[0] == 400)
 
 svc.ask = lambda address: True
 st, body = call(url + "/down", {"robot": "r1"})
@@ -202,18 +206,18 @@ svc.shutdown()
 drv = FakeDriver(fail="the gate program exited (3)")
 ref = FakeReferee()
 svc, url = start(drv, ref)
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 check("a driver that raises: state failed with the reason, the environment named", wait(lambda: state(url).get("state") == "failed")
       and "the gate program exited (3)" in state(url)["reason"] and state(url)["environment"] == "mujoco", state(url))
 check("and what had started is cleaned up (referee and driver stopped)", ("stop", "r1") in ref.calls and drv.calls[-1][0] == "down", (ref.calls, drv.calls))
 drv.fail = None
-check("an up after a failure tries again", call(url + "/up", {"robot": "r1", "environment": "mujoco"})[0] == 202 and wait(lambda: state(url).get("state") == "up"), state(url))
-st, body = call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+check("an up after a failure tries again", call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})[0] == 202 and wait(lambda: state(url).get("state") == "up"), state(url))
+st, body = call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": False})
 check("referee false: an up that is already up is 200 (nothing restarted)", st == 200)
 call(url + "/down", {"robot": "r1"})
 wait(lambda: state(url).get("state") == "down")
 before = len(ref.calls)
-call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": False})
 wait(lambda: state(url).get("state") == "up")
 row = call(url + "/environments")[1]["environments"][0]
 check("referee false brings up the driver with no referee, and /environments has no referee address", ("start", "r1") not in ref.calls[before:] and "referee" not in row, (ref.calls, row))
@@ -221,7 +225,7 @@ svc.shutdown()
 check("shutdown takes down what the service brought up", drv.calls[-1][0] == "down" and ("stop", "r1") == ref.calls[-1], (drv.calls[-1], ref.calls[-1]))
 
 svc, url = start(FakeDriver(), FakeReferee(), token="s3cret")
-bodyr = {"robot": "r1", "environment": "mujoco"}
+bodyr = {"robot": "r1", "environment": "mujoco", "scene": WORLD}
 check("with a token: up, down and place without it are 401, with a wrong one 401",
       all(call(url + p, b)[0] == 401 for p, b in (("/up", bodyr), ("/down", {"robot": "r1"}), ("/place", {"robot": "r1", "start": [0, 0, 0]})))
       and call(url + "/up", bodyr, token="wrong")[0] == 401)
@@ -246,27 +250,27 @@ check("with entries for two hosts, this service lists only those whose host is i
 check("with one host in all, it lists all", len(service.Service(inst([E1, E2]), {}, None, "127.0.0.1:9999", None).entries()) == 2)
 
 svc, url = start(FakeDriver(), None, entries=[E1])
-st, body = call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+st, body = call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 svc.shutdown()
 svc2 = service.Service(inst([E1], state=False), {"mujoco": FakeDriver()}, None, "127.0.0.1:0", None, say=lambda m: None)
 try:
-    svc2.up({"robot": "r1", "environment": "mujoco"})
+    svc2.up({"robot": "r1", "environment": "mujoco", "scene": WORLD})
     said = ""
 except service.Refused as e:
     said = e.code
 check("an installation with no `state` folder refuses an up, naming why", said == "no_state_folder", said)
 
-# the duck's kind (Pollen's simulator), the real driver's rule (ADR-0040 decision 3): a placement with a start other than the dock's (the entry's spawn)
+# the duck's kind (Pollen's simulator), the real driver's rule (ADR-0040 decision 3): a placement with a start other than the dock's (its world's start, the job's)
 # is refused cannot_place; the dock's own, within the pose tolerance, is a restart at the dock; a scene alone is not refused
 from outpost_host import drivers
 REPO_SCENE = Path(__file__).resolve().parents[3] / "scenes" / "apartment" / "scene.json"
-E3 = {"robot": "r1", "environment": "pollen", "host": "http://127.0.0.1:8050", "spawn": [0.0, 0.0, 0.0]}
+E3 = {"robot": "r1", "environment": "pollen", "host": "http://127.0.0.1:8050"}
 svc = service.Service(inst([E3]), {"pollen": drivers.Pollen()}, None, "127.0.0.1:0", None, say=lambda m: None)
 threading.Thread(target=svc.serve, daemon=True).start()
 while svc.server is None:
     time.sleep(0.01)
 url = f"http://127.0.0.1:{svc.port}"
-svc.slots["r1"] = service.Slot(state="up", environment="pollen", job=service.Job("r1", "pollen", svc.entries()[0], svc.inst, tmp / "duck"),
+svc.slots["r1"] = service.Slot(state="up", environment="pollen", job=service.Job("r1", "pollen", svc.entries()[0], svc.inst, tmp / "duck", None, (0.0, 0.0, 0.0)),
                               running=Running({}, None, None, None))
 for start_pose in ([0.5, 0.5, 0.0], [0.0, 0.0, 0.5], [0.01, 0.0, 0.0]):
     st, body = call(url + "/place", {"robot": "r1", "start": start_pose})
@@ -285,13 +289,13 @@ try:
 finally:
     lego_world.POSE_TOL.update(real_tol)
 nodock = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050"), svc.inst, tmp / "duck")
-check("an entry that names no spawn: a start is refused (the dock is not known to compare with)", "dock" in (drivers.Pollen().refuses_place(nodock, [0.0, 0.0, 0.0]) or ""))
+check("a world that names no start for the duck: a start is refused (the dock is not known to compare with)", "dock" in (drivers.Pollen().refuses_place(nodock, [0.0, 0.0, 0.0]) or ""))
 svc.slots["r1"].state = "down"
 svc.shutdown(bring_down=False)
 
 # the duck's stand-up (ADR-0040 decision 3: with a placement the start pose is the truth at the start): Pollen's restart leaves the duck facing 0.02 to 0.29 rad off the
 # dock's yaw, so the driver restarts until the truth reads the dock's pose within STAND_TOL, a bounded number of times, then fails the up with the pose it read
-duck_job = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050", spawn=(0.0, 0.0, 0.0)), svc.inst, tmp / "duck")
+duck_job = service.Job("r1", "pollen", installation.Environment("r1", "pollen", "http://127.0.0.1:8050"), svc.inst, tmp / "duck", None, (0.0, 0.0, 0.0))
 for poses, restarts_wanted in (([(0.05, 0.005, 0.02)], 1), ([(0.05, 0.005, 0.29), (0.05, 0.005, 0.22), (0.05, 0.005, 0.03)], 3)):
     resets, queue = [], list(poses)
     duck = drivers.Pollen()
@@ -344,8 +348,9 @@ def spy(argv, state, name, env=None, program=None):
 seen = {}
 real_daemon, real_path = drivers.start_daemon, drivers._repo_path
 drivers.start_daemon, drivers._repo_path = spy, lambda *parts: Path("/x").joinpath(*parts)
-job = types.SimpleNamespace(robot="r1", state=tmp / "s", scene=None, installation=types.SimpleNamespace(data=tmp / "data", source=tmp / "i.json"),
-                            entry=types.SimpleNamespace(scene=None), report=lambda *a: None, profile_version=None)
+job = types.SimpleNamespace(robot="r1", state=tmp / "s", scene=Path(__file__).resolve().parents[3] / "scenes" / "apartment" / "scene.json",
+                            installation=types.SimpleNamespace(data=tmp / "data", source=tmp / "i.json"), entry=types.SimpleNamespace(), report=lambda *a: None,
+                            profile_version=None)
 for referee, token in ((drivers.Referee(host_url="http://127.0.0.1:8050"), "tok"), (drivers.Referee(), None)):
     seen.clear()
     os.environ.pop(service.TOKEN_ENV, None)
@@ -468,34 +473,34 @@ class LockSeeingDriver(FakeDriver):
 
 drv = LockSeeingDriver(fail="boom")
 svc, url = start(drv, FakeReferee(), entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 wait(lambda: state(url).get("state") == "failed")
 check("_do_up's failure cleanup runs under the simulator lock, as _do_down's does", getattr(drv, "down_lock_depth", 0) > 0, getattr(drv, "down_lock_depth", None))
 svc.shutdown()
 
 drv, ref = FakeDriver(delay=1.2), FakeReferee()
 svc, url = start(drv, ref, entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 st, body = call(url + "/down", {"robot": "r1"})
 check("down of a starting robot without force is still 409 busy", st == 409 and body["error"]["code"] == "busy", (st, body))
 st, body = call(url + "/down", {"robot": "r1", "force": True})
 check("down with force on a starting robot is accepted (202), not busy", st == 202, (st, body))
 check("the start is cancelled: it ends down, not up, the referee not started and the driver taken down",
       wait(lambda: state(url).get("state") == "down", 8) and ("start", "r1") not in ref.calls and drv.calls[-1][0] == "down", (state(url), drv.calls, ref.calls))
-check("and a new up after the cancel works", call(url + "/up", {"robot": "r1", "environment": "mujoco"})[0] == 202)
+check("and a new up after the cancel works", call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})[0] == 202)
 wait(lambda: state(url).get("state") == "up", 8)
 svc.shutdown()
 
 drv = FakeDriver(delay=1.0)
 svc, url = start(drv, FakeReferee(), entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 t0 = time.monotonic()
 svc.shutdown()
 check("shutdown with a robot still starting takes it down too", svc.slots["r1"].state == "down" and drv.calls[-1][0] == "down", (svc.slots["r1"].state, drv.calls))
 
 drv = FakeDriver()
 svc, url = start(drv, FakeReferee(), entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 wait(lambda: state(url).get("state") == "up")
 svc.lock_wait_s = 0.5
 hold, release = threading.Event(), threading.Event()
@@ -562,7 +567,7 @@ check("a real entry comes up while another job holds the simulator lock (it need
 call(rurl + "/down", {"robot": "nxt-shooterbot"})
 check("... and goes down while it is held", wait(lambda: state(rurl, "nxt-shooterbot").get("state") == "down", 5), state(rurl, "nxt-shooterbot"))
 hsvc, hurl = start(FakeDriver(), FakeReferee(), entries=[E1])
-call(hurl + "/up", {"robot": "r1", "environment": "mujoco"})
+call(hurl + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 check("a simulator entry waits for the lock while it is held (and the lock is held by the other job, not by the real one)", not wait(lambda: state(hurl).get("state") == "up", 1.0)
       and state(hurl).get("state") == "starting", state(hurl))
 rrelease.set()
@@ -592,7 +597,7 @@ class SeeingReferee(FakeReferee):
 
 ref = SeeingReferee()
 svc, url = start(TokenDriver(), ref, entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 wait(lambda: state(url).get("state") == "up")
 row = call(url + "/environments")[1]["environments"][0]
 check("the referee is started with the truth token the driver made", ref.token == "tok-r1", getattr(ref, "token", None))
@@ -600,7 +605,7 @@ check("with no service token (loopback only), /environments does not give the to
       and "tok-r1" not in json.dumps(call(url + "/environments")[1]) and "tok-r1" not in json.dumps(call(url + "/status")[1]), row)
 svc.shutdown()
 svc, url = start(TokenDriver(), SeeingReferee(), token="s3cret", entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"}, token="s3cret")
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"}, token="s3cret")
 wait(lambda: state(url).get("state") == "up")
 anon = call(url + "/environments")[1]["environments"][0]
 authed = call(url + "/environments", token="s3cret")[1]["environments"][0]
@@ -612,7 +617,7 @@ svc.shutdown()
 # the course's route to the token (ADR-0040 amendment 5): `POST /truth-token`, once per `up`, for an `up` with no referee only
 svc, url = start(TokenDriver(), SeeingReferee(), entries=[E1])
 check("a robot that is not up has no token to give: 409 not_up", call(url + "/truth-token", {"robot": "r1"})[:1] == (409,) and call(url + "/truth-token", {"robot": "r1"})[1]["error"]["code"] == "not_up")
-call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": False})
 wait(lambda: state(url).get("state") == "up")
 st, body = call(url + "/truth-token", {"robot": "r1"})
 check("an `up` with referee false: the caller is given the truth token the driver made", st == 200 and body == {"ok": True, "truth_token": "tok-r1"}, (st, body))
@@ -626,26 +631,26 @@ check("a `place` keeps the token and the claim: still claimed, nobody else is gi
 call(url + "/down", {"robot": "r1"})
 wait(lambda: state(url).get("state") == "down")
 check("after `down` there is none to give", call(url + "/truth-token", {"robot": "r1"})[1]["error"]["code"] == "not_up")
-call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": False})
 wait(lambda: state(url).get("state") == "up")
 check("a new `up` is a new claim", call(url + "/truth-token", {"robot": "r1"})[0] == 200)
 check("a body with no robot is 400", call(url + "/truth-token", {})[0] == 400)
 svc.shutdown()
 svc, url = start(TokenDriver(), SeeingReferee(), entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco"})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 wait(lambda: state(url).get("state") == "up")
 st, body = call(url + "/truth-token", {"robot": "r1"})
 check("an `up` with a referee: the referee holds the token, the service gives it to no one (409 has_referee)", st == 409 and body["error"]["code"] == "has_referee"
       and "tok-r1" not in json.dumps(body), (st, body))
 svc.shutdown()
 svc, url = start(FakeDriver(), FakeReferee(), entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False})
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": False})
 wait(lambda: state(url).get("state") == "up")
 st, body = call(url + "/truth-token", {"robot": "r1"})
 check("a robot whose truth takes no token (the duck's body server, a real robot's) has none: 404 no_token", st == 404 and body["error"]["code"] == "no_token", (st, body))
 svc.shutdown()
 svc, url = start(TokenDriver(), FakeReferee(), token="s3cret", entries=[E1])
-call(url + "/up", {"robot": "r1", "environment": "mujoco", "referee": False}, token="s3cret")
+call(url + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco", "referee": False}, token="s3cret")
 wait(lambda: state(url).get("state") == "up")
 check("with a service token, the ask needs it as `up` does: none, or a wrong one, is 401 and does not spend the claim",
       call(url + "/truth-token", {"robot": "r1"})[0] == 401 and call(url + "/truth-token", {"robot": "r1"}, token="wrong")[0] == 401)
@@ -754,10 +759,10 @@ code, out, err = command("up", "r1", "mujoco", "--service", "http://127.0.0.1:1"
 check("no service answering: exit 2 and `unreachable`", code == 2 and "unreachable" in err, (code, err))
 tcsvc, turl = start(HostDriver(), FakeReferee(), token="tk")
 os.environ.pop(service.TOKEN_ENV, None)
-code, out, err = command("up", "r1", "mujoco", "--service", turl, "--no-wait")
+code, out, err = command("up", "r1", "mujoco", "--service", turl, "--scene", "apartment", "--no-wait")
 check("a service with a token refuses a client with none (the token is $OUTPOST_HOST_TOKEN)", code == 2 and "unauthorized" in err.lower(), (code, err))
 os.environ[service.TOKEN_ENV] = "tk"
-code, out, err = command("up", "r1", "mujoco", "--service", turl, "--no-wait")
+code, out, err = command("up", "r1", "mujoco", "--service", turl, "--scene", "apartment", "--no-wait")
 os.environ.pop(service.TOKEN_ENV, None)
 check("... and takes the one in the environment", code == 0 and "up asked" in out, (code, out, err))
 wait(lambda: state(turl).get("state") == "up")
@@ -812,7 +817,7 @@ class StepDriver(FakeDriver):
 
 sdrv = StepDriver()
 ssvc, surl = start(sdrv, FakeReferee())
-call(surl + "/up", {"robot": "r1", "environment": "mujoco"})
+call(surl + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 wait(lambda: state(surl).get("state") == "up")
 check("an entry that is up reports no progress", "progress" not in state(surl), state(surl))
 up_row = call(surl + "/environments")[1]["environments"][0]
@@ -834,7 +839,7 @@ sdrv.go[1].set()
 wait(lambda: state(surl).get("state") == "up")
 last_seen = state(surl)
 check("... and it is gone when the entry is up again", "progress" not in last_seen and last_seen.get("state") == "up", last_seen)
-call(surl + "/up", {"robot": "r2", "environment": "mujoco"})
+call(surl + "/up", {"scene": WORLD, "robot": "r2", "environment": "mujoco"})
 check("`starting` reports progress too (a driver that reports none has none)", "progress" not in state(surl, "r2") or state(surl, "r2")["progress"]["step"] >= 1, state(surl, "r2"))
 wait(lambda: state(surl, "r2").get("state") == "up")
 ssvc.shutdown()
@@ -849,7 +854,7 @@ class PlaceFails(FakeDriver):
 
 pdrv, pref = PlaceFails(), FakeReferee()
 psvc, purl = start(pdrv, pref, entries=[E1])
-call(purl + "/up", {"robot": "r1", "environment": "mujoco"})
+call(purl + "/up", {"scene": WORLD, "robot": "r1", "environment": "mujoco"})
 wait(lambda: state(purl).get("state") == "up")
 st, body = call(purl + "/place", {"robot": "r1", "start": [-0.4, 2.3, 1.57]})
 check("a place that fails in the driver is answered 202 placing, as any", st == 202 and body["state"] == "placing", (st, body))
@@ -864,9 +869,7 @@ check("a down takes it down with the kept record: the driver is asked to take do
 check("... and the referee was stopped by it", ("stop", "r1") in pref.calls, pref.calls)
 psvc.shutdown()
 
-# RFC-0048 W2: the world chosen at bring-up, by id; the start from the scene's `starts`; the entry's scene and spawn read until W5
-import contextlib
-import io
+# RFC-0048 W2 and W5: the world chosen at bring-up, by id; the start from the scene's `starts`; an entry names neither
 from outpost_host.service import scene_by_id, scene_start, start_of
 check("a scene named by its id is the repository's scenes/<id>/scene.json", scene_by_id("apartment") == REPO_SCENE, scene_by_id("apartment"))
 check("a path and a scene by content are left as they are", scene_by_id("/s/scene.json") == "/s/scene.json" and scene_by_id({"id": "x"}) == {"id": "x"})
@@ -885,18 +888,8 @@ try:
 except service.Refused as e:
     said = (e.status, e.code)
 check("a scene whose start is not a pose is 400 bad_scene", said == (400, "bad_scene"), said)
-legacy = types.SimpleNamespace(environment="mujoco", scene=str(REPO_SCENE), spawn=(1.0, 2.0, 0.0))
-plain = types.SimpleNamespace(environment="mujoco", scene=None, spawn=None)
-err = io.StringIO()
-with contextlib.redirect_stderr(err):
-    named = start_of("nxt-shooterbot", legacy, REPO_SCENE)
-check("an up that names a scene starts where the scene says, over the entry's spawn, and says nothing", named == (0.0, 2.3, 1.5708) and err.getvalue() == "", (named, err.getvalue()))
-with contextlib.redirect_stderr(err):
-    kept = start_of("nxt-shooterbot", legacy, None)
-check("an up that names none keeps the entry's spawn, and says on stderr to move it into the scene", kept == (1.0, 2.0, 0.0) and "RFC-0048" in err.getvalue(), (kept, err.getvalue()))
-check("an entry with a scene and no spawn starts where its scene says", start_of("ev3-base", types.SimpleNamespace(environment="mujoco", scene=str(REPO_SCENE), spawn=None), None)
-      == (0.0, 2.3, 1.5708))
-check("no scene and no spawn: no start (the driver refuses no_spawn where it needs one)", start_of("r1", plain, None) is None)
+check("an up starts where its scene says for the robot", start_of("nxt-shooterbot", REPO_SCENE) == (0.0, 2.3, 1.5708) and start_of("duck", REPO_SCENE) == (0.0, 0.0, 0.0))
+check("no scene: no start", start_of("r1", None) is None)
 
 wdrv = FakeDriver()
 wsvc, wurl = start(wdrv, None, entries=(E2,))
@@ -910,7 +903,7 @@ check("an up with an unknown world is 404 no_such_scene", st == 404 and body["er
 wsvc.shutdown()
 
 # the duck: Pollen stands it at its dock, the scene's origin; a scene that starts it elsewhere is refused before the simulator restarts
-duck_job = service.Job("duck", "pollen", types.SimpleNamespace(scene=None, spawn=None), None, tmp / "duck-w2", {"id": "x", "starts": {"duck": [1.0, 0.0, 0.0]}})
+duck_job = service.Job("duck", "pollen", types.SimpleNamespace(), None, tmp / "duck-w2", {"id": "x", "starts": {"duck": [1.0, 0.0, 0.0]}})
 try:
     drivers.Pollen().up(duck_job)
     said = None
@@ -918,9 +911,9 @@ except service.Refused as e:
     said = (e.status, e.code, e.message)
 check("the duck's driver refuses a scene that starts the duck away from its dock, 400 bad_scene, before anything starts", said is not None and said[:2] == (400, "bad_scene")
       and "dock" in said[2] and not (tmp / "duck-w2").exists(), said)
-check("the duck's dock is the job's start when it has one, else the entry's spawn",
-      drivers._dock(service.Job("duck", "pollen", types.SimpleNamespace(spawn=(9.0, 9.0, 0.0)), None, tmp, None, (0.0, 0.0, 0.0))) == (0.0, 0.0, 0.0)
-      and drivers._dock(service.Job("duck", "pollen", types.SimpleNamespace(spawn=(9.0, 9.0, 0.0)), None, tmp)) == (9.0, 9.0, 0.0))
+check("the duck's dock is the job's start (its world's), none without one",
+      drivers._dock(service.Job("duck", "pollen", types.SimpleNamespace(), None, tmp, None, (0.0, 0.0, 0.0))) == (0.0, 0.0, 0.0)
+      and drivers._dock(service.Job("duck", "pollen", types.SimpleNamespace(), None, tmp)) is None)
 
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")

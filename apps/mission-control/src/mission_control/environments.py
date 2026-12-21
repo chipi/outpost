@@ -224,10 +224,6 @@ class Environments:
                 row["progress"] = progress      # what the host service is doing and which try (ADR-0040 decision 3: a wait follows progress), for the page
             if elsewhere:
                 row["elsewhere"] = elsewhere
-            if e.scene is not None:
-                row["scene"] = e.scene
-            if e.spawn is not None:
-                row["spawn"] = list(e.spawn)
             host_row = data["rows"].get((robot, e.environment)) or {}
             if host_row.get("world"):
                 row["world"] = host_row["world"]        # the world the host service brought it up in (RFC-0048), while it is up

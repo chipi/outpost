@@ -83,7 +83,7 @@ HOST["status"][NXT] = {"state": "down"}
 path = tmp / "installation.json"
 path.write_text(json.dumps({
     "installation": 1, "observatory": URL,
-    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}, {"robot": NXT, "environment": "real", "host": URL}],
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL}, {"robot": NXT, "environment": "real", "host": URL}],
     "robots": {NXT: {"registration": str(scratch_registration(tmp / "reg" / NXT, NXT, {"mujoco": "verified", "real": "draft"}))}}}))
 os.environ["OUTPOST_INSTALLATION"] = str(path)
 inst = installation.load(path)
@@ -126,12 +126,17 @@ with sync_playwright() as p:
     page.click(f"#robot-{NXT}")         # a row shows its environment, its state and its buttons once its robot is chosen (the redesign's robot list)
     wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen')")
     card = page.locator(f'[data-card="{NXT}"]')
-    # the map's Scene layer (redesign step 6): the scene the entry names, from the Observatory, on by default; the NXT's pose is in its odometry frame
-    # until a goal is placed, so the note says the scene is drawn alone
+    check("scene: a robot that is down is in no world (RFC-0048: an entry names none): no scene", page.evaluate("!window.__mc.S.scene || window.__mc.S.scene.scene === null"))
+    # the map's World layer (redesign step 6): the world the host service brought the NXT up in, from the Observatory, on by default; the NXT's pose is in its
+    # odometry frame until a goal is placed, so the note says the world is drawn alone
+    HOST["status"][NXT] = {"state": "up", "environment": "mujoco"}
+    HOST["rows"][(NXT, "mujoco")].update(up=True, world="apartment", start=[0.0, 2.3, 1.5708])
+    page.click("#robot-fake-1")
+    page.click(f"#robot-{NXT}")
     wait("window.__mc.S.scene && window.__mc.S.scene.scene_id === 'apartment'")
-    check("scene: the NXT's entry names the apartment, read through Mission Control from the Observatory; the Scene layer is on and can be turned off",
+    check("scene: the NXT is up in the apartment, read through Mission Control from the Observatory; the World layer is on and can be turned off",
           page.evaluate("window.__mc.S.scene.scene.rooms[0].name") == "kitchen" and page.is_checked("#layer-scene") and page.is_enabled("#layer-scene"))
-    check("scene: the NXT is down, with no pose and no map to hold back: no note", page.inner_text("#scenenote") == "", page.inner_text("#scenenote"))
+    check("scene: no pose and no map to hold back: no note", page.inner_text("#scenenote") == "", page.inner_text("#scenenote"))
     page.evaluate("window.__mc.S.beliefs['nxt-shooterbot'] = {x: 0.5, y: 0.5, yaw: 0}")
     page.evaluate("document.getElementById('layer-areas').dispatchEvent(new Event('change'))")       # a repaint
     wait("document.getElementById('scenenote').textContent.includes('placed start')")
@@ -151,13 +156,15 @@ with sync_playwright() as p:
     wait("window.__mc.S.scene && window.__mc.S.scene.scene === null")
     check("scene: a robot with no entries has no scene: the layer is off and disabled, its tooltip says why", not page.is_checked("#layer-scene") and page.is_disabled("#layer-scene")
           and "no environment entry" in (page.get_attribute("#layer-scene-label", "title") or ""), page.get_attribute("#layer-scene-label", "title"))
+    HOST["status"][NXT] = {"state": "down"}
+    HOST["rows"][(NXT, "mujoco")] = {"robot": NXT, "environment": "mujoco", "up": False, "host": URL}
     page.click(f"#robot-{NXT}")
-    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen') && window.__mc.S.scene && window.__mc.S.scene.scene_id === 'apartment'")
+    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen') && !!document.getElementById('env-{NXT}')")
     check("the robot is chosen first, from the list of robots, and where it runs second (step 1): the card has a chooser with the installation's two",
           page.locator(f"#env-{NXT} option").all_inner_texts() == ["Simulator · mujoco", "The real robot"]
           and page.locator(f"#env-{NXT}").input_value() == "mujoco", page.locator(f"#env-{NXT} option").all_inner_texts())
     wait(f"!!document.getElementById('world-{NXT}')")
-    check("for a simulator the world is step 2: the Observatory's worlds (not a challenge's seed), the entry's scene chosen",
+    check("for a simulator the world is step 2: the Observatory's worlds (not a challenge's seed), the first chosen (an entry names none)",
           page.locator(f"#world-{NXT} option").all_inner_texts() == ["The simulated apartment"] and page.locator(f"#world-{NXT}").input_value() == "apartment",
           page.locator(f"#world-{NXT} option").all_inner_texts())
     check("a robot with no entries (the fake) has no chooser: its robot file binds the environment", page.locator('[data-card="fake-1"] .envrow').count() == 0)

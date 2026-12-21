@@ -20,17 +20,18 @@ assumes a localhost; the duck's gate is "duck-gate", the path of a Unix socket (
 service's `real` driver gives them to the referee); a sensor in the robot's profile names the connection it comes from.
 
 `environments` (ADR-0040 amendment 2, ADR-0041 decision 9) is one entry per robot and environment, the host file's successor: where the robot
-runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and, for a simulator, the
-`scene` file and the `spawn` pose [x, y, yaw] (metres, radians) the robot stands at when it is brought up, and `takeover`, the client names that may take the control lock from its holder
-(RFC-0017 §8 question 1; the host service gives the gate its list at `up`; absent: nobody may). The list is the machine's policy, not the robot's: it is per entry, as the scene is, and the
+runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and `takeover`, the client
+names that may take the control lock from its holder
+(RFC-0017 §8 question 1; the host service gives the gate its list at `up`; absent: nobody may). The list is the machine's policy, not the robot's: it is per entry, and the
 profile's `control.takeover` stays empty. `referee` ({"rtf_low": number, "truth": false}) sets the referee's `--rtf-low` (the factor under which a run has no verdict) and `--no-truth` (it reads no truth, as on a real robot). The gate program is the robot's own
 (`robot.json`), not an entry's. `allow_real_runs` (true or false, default false) lets a run that moves the real robot go, in this entry's environment: the
 robot file's key of that name, for a robot that has entries and so no robot file (ADR-0040 decision 4); the first-run safety review comes first. A robot that has entries is brought up, and its gate's and navigator's addresses are given, by that host service
 (Mission Control reads them there): it needs no `navigator`, `gate` or `connections` of its own under `robots`, and has no Mission Control robot file.
 Those keys stay for a robot with no entries (the real duck and bricks, a stack assembled by hand). The robot must be one of `robots` or a registered one; one entry per robot and environment.
+An entry names no world and no start (RFC-0048): the world is chosen when the robot is brought up (`up {robot, environment, scene}`), and where the robot
+starts is that scene's `starts`; an entry with `scene` or `spawn` is refused.
 
-    "environments": [{"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050",
-                      "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708]}]
+    "environments": [{"robot": "nxt-shooterbot", "environment": "mujoco", "host": "http://127.0.0.1:8050"}]
 
 `simulators` holds a machine's own settings per simulator, which are no robot's and no entry's: {"pollen": {"microduck": path, "microduck_rl": path,
 "cargo_bin": path}} names Pollen's checkouts. This reader checks the shape only (names to objects of paths); the host library's adapter for the
@@ -61,7 +62,8 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models"}
-ENVIRONMENT_KEYS = {"robot", "environment", "host", "scene", "spawn", "takeover", "referee", "allow_real_runs"}
+ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
+WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
 REFEREE_KEYS = {"rtf_low", "truth"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
 SIGNALS = ("traces", "metrics", "logs")
@@ -106,8 +108,6 @@ class Environment:
     robot: str
     environment: str
     host: str                             # the URL of the host service that brings it up (outpost-host serve)
-    scene: str | None = None              # the scene.json a simulator drives in (repo-relative or absolute); None: the service's default
-    spawn: tuple | None = None            # x, y, yaw: where a simulated robot stands when it is brought up; None: the simulator's own dock
     takeover: tuple = ()                  # client names that may take the control lock from its holder in this environment; (): nobody
     referee: dict = field(default_factory=dict)       # the referee's settings here: rtf_low (the factor under which a run has no verdict), truth (false: it reads none)
     allow_real_runs: bool = False         # a run that moves the real robot in this environment (`real`) is allowed: the machine's key, written after the safety review
@@ -249,7 +249,7 @@ def _simulators(raw, bad) -> dict:
 
 def _environments(raw, named: set, bad) -> tuple:
     if not isinstance(raw, list):
-        raise bad("'environments' must be a list of {robot, environment, host, scene, spawn}")
+        raise bad("'environments' must be a list of {robot, environment, host}")
     from runfile import registry
     known = named | set(registry.names(None))        # the robots this file names, and the ones registered by entry point
     out, seen = [], set()
@@ -257,6 +257,10 @@ def _environments(raw, named: set, bad) -> tuple:
         where = f"environments[{i}]"
         if not isinstance(e, dict):
             raise bad(f"{where} must be an object")
+        old = [k for k in WORLD_KEYS if k in e]
+        if old:
+            raise bad(f"{where}: {' and '.join(repr(k) for k in old)} no longer belong to an entry (RFC-0048): the world is chosen when the robot is brought up "
+                      f"(Mission Control's card, `outpost-host up --scene <id>`), and where it starts is the scene's `starts`; remove them from the entry")
         extra = set(e) - ENVIRONMENT_KEYS
         if extra:
             raise bad(f"{where}: unknown keys {sorted(extra)} (known: {sorted(ENVIRONMENT_KEYS)})")
@@ -273,13 +277,6 @@ def _environments(raw, named: set, bad) -> tuple:
         if (robot, env) in seen:
             raise bad(f"{where}: a second entry for robot {robot!r} in environment {env!r}: one entry per robot and environment")
         seen.add((robot, env))
-        scene = e.get("scene")
-        if scene is not None and not (isinstance(scene, str) and scene):
-            raise bad(f"{where}.scene must be the path of a scene file")
-        spawn = e.get("spawn")
-        if spawn is not None and not (isinstance(spawn, list) and len(spawn) == 3 and all(
-                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in spawn)):
-            raise bad(f"{where}.spawn must be [x, y, yaw] in metres and radians, not {spawn!r}")
         takeover = e.get("takeover", [])
         if not (isinstance(takeover, list) and all(isinstance(n, str) and n.strip() for n in takeover)):
             raise bad(f"{where}.takeover must be a list of client names, not {takeover!r}")
@@ -294,8 +291,7 @@ def _environments(raw, named: set, bad) -> tuple:
         allow = e.get("allow_real_runs", False)
         if not isinstance(allow, bool):
             raise bad(f"{where}.allow_real_runs must be true or false, not {allow!r}")
-        out.append(Environment(robot, env, e["host"].rstrip("/"), scene, tuple(float(v) for v in spawn) if spawn is not None else None,
-                               tuple(n.strip() for n in takeover), dict(referee), allow))
+        out.append(Environment(robot, env, e["host"].rstrip("/"), tuple(n.strip() for n in takeover), dict(referee), allow))
     return tuple(out)
 
 

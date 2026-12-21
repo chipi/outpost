@@ -32,7 +32,7 @@ APARTMENT = {"id": "apartment", "name": "The simulated apartment", "kind": "apar
              "boxes": [], "hazards": [], "starts": {"duck": [0.0, 0.0, 0.0], "default": [0.0, 2.3, 1.5708]}}
 SCENES = [{"id": "apartment", "name": "The simulated apartment", "kind": "apartment"}, {"id": "ch1-s1", "name": "Straight corridor", "kind": "challenge"},
           {"id": "apartment-1117", "name": None, "kind": "go-to evaluation"}, {"id": "scene-0123456789abcdef", "name": "sent by content", "kind": "apartment"},
-          {"id": "basement", "name": "A basement", "kind": "basement"}]
+          {"id": "basement", "name": "A basement", "kind": "basement"}, {"id": "unmapped", "name": "unmapped", "kind": "no layout"}]
 
 
 class FakeHost(BaseHTTPRequestHandler):
@@ -97,10 +97,10 @@ NXT, EV3 = "nxt-shooterbot", "ev3-base"
 path = tmp / "installation.json"
 path.write_text(json.dumps({
     "installation": 1, "state": str(tmp / "state"),
-    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": "scenes/apartment/scene.json", "spawn": [0, 2.3, 1.5708],
+    "environments": [{"robot": NXT, "environment": "mujoco", "host": URL,
                       "takeover": ["operator-laptop"]},
                      {"robot": NXT, "environment": "real", "host": URL},
-                     {"robot": EV3, "environment": "mujoco", "host": URL, "spawn": [0, 0, 0]}],
+                     {"robot": EV3, "environment": "mujoco", "host": URL}],
     "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}, EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")}}}))
 os.environ["OUTPOST_INSTALLATION"] = str(path)
 inst = installation.load(path)
@@ -147,8 +147,8 @@ names = [e["environment"] for e in b.get("environments", [])]
 check("GET /robots/{robot}/environments lists the entries of the installation, each with its state from its host service", st == 200 and b["ok"] is True
       and names == ["mujoco", "real"] and all(e["state"] == "down" and e["up"] is False and e["bring_up"] is True for e in b["environments"]), b)
 mujoco = b["environments"][0]
-check("... with the entry's scene and spawn, the first one chosen, `real` flagged as the real robot's",
-      mujoco["scene"] == "scenes/apartment/scene.json" and mujoco["spawn"] == [0.0, 2.3, 1.5708] and mujoco["chosen"] is True and b["environments"][1]["real"] is True, b)
+check("... with no world or start of the entry's own (RFC-0048), the first one chosen, `real` flagged as the real robot's",
+      not {"scene", "spawn", "world", "start"} & set(mujoco) and mujoco["chosen"] is True and b["environments"][1]["real"] is True, b)
 st, b = call("GET", f"/robots/{EV3}/environments")
 check("each robot's own entries only", st == 200 and [e["environment"] for e in b["environments"]] == ["mujoco"], b)
 st, b = call("GET", "/robots/fake-1/environments")
@@ -289,8 +289,9 @@ check("with no Observatory named there are no worlds, and the answer says why, n
 raw = json.loads(path.read_text())
 path.write_text(json.dumps({**raw, "observatory": URL}))       # read again by each call (mapsave._observatory)
 st, b = call("GET", f"/robots/{NXT}/worlds")
-check("the worlds are the Observatory's scenes that are not a challenge's seed, an evaluation's copy or a scene sent by content, by name; the entry's scene is the default",
-      st == 200 and [w["id"] for w in b["worlds"]] == ["basement", "apartment"] and b["default"] == "apartment", (st, b))
+check("the worlds are the Observatory's scenes that are not a challenge's seed, an evaluation's copy, a scene sent by content or an imported run's "
+      "'unmapped', by name; a robot that is not up has no default (an entry names no world, RFC-0048)",
+      st == 200 and [w["id"] for w in b["worlds"]] == ["basement", "apartment"] and b["default"] is None, (st, b))
 say_down(NXT, "mujoco")
 HOST["up_calls"].clear()
 st, b = call("POST", f"/robots/{NXT}/environment", {"environment": "mujoco", "world": "apartment"})
@@ -317,8 +318,11 @@ up_row = next(r for r in b["environments"] if r["environment"] == "mujoco")
 check("an environment that is up says the world the host service brought it up in, and where it started", up_row.get("world") == "apartment" and up_row.get("start") == [0.0, 2.3, 1.5708], up_row)
 st, b = call("GET", "/robots")
 nxt = next(r for r in b["robots"] if r["id"] == NXT)
-check("the robot's brief carries the running world and the entry's default world, for its card", nxt.get("environment_world") == "apartment"
-      and nxt.get("environment_default_world") == "apartment", {k: v for k, v in nxt.items() if k.startswith("environment")})
+check("the robot's brief carries the running world, for its card, and no default of an entry's", nxt.get("environment_world") == "apartment"
+      and "environment_default_world" not in nxt, {k: v for k, v in nxt.items() if k.startswith("environment")})
+st, b = call("GET", f"/robots/{NXT}/worlds")
+check("the worlds offer the world it is up in first (`default`), and no scene of kind 'no layout' (an imported run's 'unmapped')",
+      st == 200 and b["default"] == "apartment" and "unmapped" not in [w["id"] for w in b["worlds"]], b)
 st, b = call("GET", f"/robots/{NXT}/scene")
 check("the scene route reads the world it runs in, and the start the host service gives", st == 200 and b["running"] is True and b["scene_id"] == "apartment"
       and b["spawn"] == [0.0, 2.3, 1.5708] and b["scene"]["starts"]["duck"] == [0.0, 0.0, 0.0], {k: b.get(k) for k in ("running", "scene_id", "spawn", "why")})

@@ -93,7 +93,7 @@ Store(STORE).seed("duck", DUCK / "profile.json")
 SERVICE = f"http://127.0.0.1:{free_port()}"
 installation_file(ROOT / "installation.json", {"duck": {"registration": str(DUCK / "registration.json"), "profile": str(STORE / "duck")}}, state=str(ROOT / "state"),
                   data=str(ROOT / "data"), observatory=VIEWER, simulators={"pollen": pollen_settings()},
-                  environments=[{"robot": "duck", "environment": "pollen", "host": SERVICE, "spawn": [0.0, 0.0, 0.0], "takeover": ["operator-laptop"]}])
+                  environments=[{"robot": "duck", "environment": "pollen", "host": SERVICE, "takeover": ["operator-laptop"]}])
 
 # --- the duck, brought up by the host service ----------------------------------------------------------------------------------------------------------------
 # `outpost-host serve` over the installation above, as an operator runs it: the deployed Mission Control reads the same installation (the container is handed the file) and asks this
@@ -102,7 +102,7 @@ service = start_host_service(ROOT / "installation.json", SERVICE.rpartition("//"
 try:
     check("the host service is up", wait_for(lambda: call("GET", SERVICE + "/status")[0] == 200, 60, 0.3) is not None, (ROOT / "host-service.log").read_text()[-400:])
     print("bringing the duck up through the host service (the simulator restart takes about a minute) ...", flush=True)
-    call("POST", SERVICE + "/up", {"robot": "duck", "environment": "pollen"})
+    call("POST", SERVICE + "/up", {"robot": "duck", "environment": "pollen", "scene": "apartment"})
     wait_for(lambda: call("GET", SERVICE + "/status")[1].get("robots", {}).get("duck", {}).get("state") in ("up", "failed"), 420, 1.0)
     row = next((e for e in call("GET", SERVICE + "/environments")[1].get("environments", []) if e["robot"] == "duck"), {})
     check("the duck is up in pollen", row.get("up") is True, call("GET", SERVICE + "/status")[1])

@@ -28,7 +28,7 @@ HOST = "http://127.0.0.1:1"        # never called: the entries are only read
 path = tmp / "installation.json"
 path.write_text(json.dumps({
     "installation": 1, "state": str(tmp / "state"),
-    "environments": [{"robot": r, "environment": e, "host": HOST, **({"spawn": [0, 0, 0]} if e == "mujoco" else {})} for r in ROBOTS for e in ("mujoco", "real")],
+    "environments": [{"robot": r, "environment": e, "host": HOST} for r in ROBOTS for e in ("mujoco", "real")],
     "robots": {r: {"registration": str(REPO / "robots" / r / "registration.json")} for r in ROBOTS}}))
 os.environ[installation.ENV] = str(path)
 inst = installation.load(path)

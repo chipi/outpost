@@ -236,11 +236,8 @@ class MissionControl:
         rows = self.environments.listing(rt.cfg.id)
         chosen = next((r for r in rows if r["chosen"]), None)
         statuses = {r["environment"]: r["status"] for r in rows if "status" in r}
-        entry = self.environments.entry(rt.cfg.id, chosen["environment"]) if chosen else None
-        default_world = worlds.scene_id(entry.scene) if entry is not None and entry.scene else None
         return {"environment": chosen and chosen["environment"], "environment_state": chosen and chosen["state"], "environments": [r["environment"] for r in rows],
                 **({"environment_world": chosen["world"]} if chosen and chosen.get("world") else {}),
-                **({"environment_default_world": default_world} if default_world else {}),
                 **({"environment_progress": chosen["progress"]} if chosen and chosen.get("progress") else {}),
                 **({"environment_statuses": statuses, "robot_status": self.environments.robot_status(rt.cfg.id)} if statuses else {})}
 

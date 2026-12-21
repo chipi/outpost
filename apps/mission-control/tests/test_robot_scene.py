@@ -1,6 +1,7 @@
-"""The scene a robot's chosen environment names (redesign step 6): `GET /robots/{id}/scene` over a real socket, the scene read through the
-Observatory's API (`GET /api/v1/scenes/<id>`, AGENTS.md rule 3), here a stand-in server, as the host service is. The entry's spawn comes with it;
-an entry with no scene, a robot with no entries, a scene the Observatory has not, and no Observatory are each `scene: null` with the reason.
+"""The world a robot is up in (redesign step 6, RFC-0048): `GET /robots/{id}/scene` over a real socket, the world the host service reports read
+through the Observatory's API (`GET /api/v1/scenes/<id>`, AGENTS.md rule 3), here a stand-in server, as the host service is. The start the host
+service gives comes with it; a robot that is not up, a robot with no entries, a world the Observatory has not, and no Observatory are each
+`scene: null` with the reason.
 Run: cd apps/mission-control && uv run python tests/test_robot_scene.py"""
 
 import json
@@ -27,6 +28,7 @@ SCENE = {"id": "apartment", "name": "The simulated apartment", "kind": "apartmen
          "boxes": [{"name": "table", "cx": 1.0, "cy": 1.0, "z0": 0.0, "z1": 0.7, "hx": 0.4, "hy": 0.3, "yaw": 0.0}],
          "hazards": [{"name": "stairs", "kind": "drop", "x0": -0.4, "x1": 0.0, "y0": -1.4, "y1": -0.7, "depth": 0.4}], "format": 3}
 ASKED: list = []
+WORLD = {}          # the world the stand-in host service reports a robot up in
 
 
 class Stand(BaseHTTPRequestHandler):
@@ -44,9 +46,11 @@ class Stand(BaseHTTPRequestHandler):
     def do_GET(self):
         ASKED.append(self.path)
         if self.path == "/environments":
-            self._send(200, {"environments": [{"robot": r, "environment": "mujoco", "up": False, "host": URL} for r in (NXT, EV3)]})
+            self._send(200, {"environments": [{"robot": r, "environment": "mujoco", "up": r in WORLD, "host": URL,
+                                               **({"world": WORLD[r], "start": [0, 2.3, 1.5708]} if r in WORLD else {})} for r in (NXT, EV3)]})
         elif self.path == "/status":
-            self._send(200, {"robots": {NXT: {"state": "down"}, EV3: {"state": "down"}}, "lock": {"held": False}})
+            self._send(200, {"robots": {r: ({"state": "up", "environment": "mujoco"} if r in WORLD else {"state": "down"}) for r in (NXT, EV3)},
+                             "lock": {"held": False}})
         elif self.path == "/api/v1/scenes/apartment":
             self._send(200, SCENE)
         else:
@@ -62,11 +66,11 @@ NXT, EV3 = "nxt-shooterbot", "ev3-base"
 path = tmp / "installation.json"
 
 
-def write(observatory=True, nxt_scene="scenes/apartment/scene.json"):
+def write(observatory=True):
     path.write_text(json.dumps({
         "installation": 1, "state": str(tmp / "state"), **({"observatory": URL} if observatory else {}),
-        "environments": [{"robot": NXT, "environment": "mujoco", "host": URL, "scene": nxt_scene, "spawn": [0, 2.3, 1.5708]},
-                         {"robot": EV3, "environment": "mujoco", "host": URL, "spawn": [0, 0, 0]}],
+        "environments": [{"robot": NXT, "environment": "mujoco", "host": URL},
+                         {"robot": EV3, "environment": "mujoco", "host": URL}],
         "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")},
                    EV3: {"registration": str(REPO / "robots" / EV3 / "registration.json")}}}))
 
@@ -90,26 +94,26 @@ def get(p):
         return exc.code, json.loads(exc.read())
 
 
+WORLD[NXT] = "apartment"
 st, b = get(f"/robots/{NXT}/scene")
-check("GET /robots/{id}/scene: the scene its chosen entry names, from the Observatory, in the world frame, with the entry's spawn",
-      st == 200 and b["scene_id"] == "apartment" and b["scene"]["frame"] == "world" and b["scene"]["rooms"][0]["name"] == "kitchen"
+check("GET /robots/{id}/scene: the world the robot is up in, from the Observatory, in the world frame, with the start the host service gives",
+      st == 200 and b["scene_id"] == "apartment" and b["running"] is True and b["scene"]["frame"] == "world" and b["scene"]["rooms"][0]["name"] == "kitchen"
       and b["spawn"] == [0, 2.3, 1.5708] and b["environment"] == "mujoco" and "why" not in b, (st, b))
-check("... asked of the Observatory by the scene's id, the entry path's folder", "/api/v1/scenes/apartment" in ASKED, ASKED[-3:])
+check("... asked of the Observatory by the world's id", "/api/v1/scenes/apartment" in ASKED, ASKED[-3:])
 check("... and only the scene's keys are passed on (no format, no more)", set(b["scene"]) == {"id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts"}, sorted(b["scene"]))
 st, b = get(f"/robots/{EV3}/scene")
-check("an entry that names no scene: no scene, the reason, and its spawn still", st == 200 and b["scene"] is None and "names no scene" in b["why"]
-      and b["spawn"] == [0, 0, 0], (st, b))
+check("a robot that is not up: no scene and no start, the reason (an entry names no world, RFC-0048)", st == 200 and b["scene"] is None
+      and "not up in a world" in b["why"] and b["spawn"] is None and b["running"] is False, (st, b))
 st, b = get("/robots/fake-1/scene")
 check("a robot with no entries: no scene, and the reason", st == 200 and b["scene"] is None and "no environment entry" in b["why"], (st, b))
 st, b = get("/robots/nope/scene")
 check("an unknown robot is a 404", st == 404, (st, b))
 
-write(nxt_scene="scenes/attic/scene.json")
-mc2 = MissionControl([*robot_configs(installation.load(path), Environments(installation.load(path), token=None, ttl=0.0), set())],
-                     clock=clock, wall=clock, environments=Environments(installation.load(path), token=None, ttl=0.0))
+WORLD[NXT] = "attic"
 from mission_control import robotscene  # noqa: E402
-b = robotscene.of_robot(mc2, NXT)
-check("a scene the Observatory has not: no scene, the reason names it", b["scene"] is None and b["scene_id"] == "attic" and "no scene 'attic'" in b["why"], b)
+b = robotscene.of_robot(mc, NXT)
+check("a world the Observatory has not: no scene, the reason names it", b["scene"] is None and b["scene_id"] == "attic" and "no scene 'attic'" in b["why"], b)
+WORLD[NXT] = "apartment"
 write(observatory=False)
 mc3 = MissionControl([*robot_configs(installation.load(path), Environments(installation.load(path), token=None, ttl=0.0), set())],
                      clock=clock, wall=clock, environments=Environments(installation.load(path), token=None, ttl=0.0))
