@@ -113,7 +113,8 @@ check("SensorStats: bytes the reader encodes decode by runfile's descriptor: str
 check("the stream table is ADR-0042 decision 8's", sensors.STREAMS == {
     "depth": "foxglove.RawImage", "color": "foxglove.CompressedImage", "video": "foxglove.CompressedVideo", "infra1": "foxglove.RawImage",
     "infra2": "foxglove.RawImage", "calibration": "foxglove.CameraCalibration", "points": "foxglove.PointCloud",
-    "detections": "foxglove.ImageAnnotations", "scan": "foxglove.LaserScan", "stats": "outpost.SensorStats"}, sensors.STREAMS)
+    "detections": "foxglove.ImageAnnotations", "scan": "foxglove.LaserScan", "stats": "outpost.SensorStats",
+    "imu": "outpost.Imu", "pose": "foxglove.PoseInFrame", "depth_confidence": "foxglove.RawImage", "phone_status": "outpost.PhoneStatus"}, sensors.STREAMS)
 check("every stream's schema is one the run format can store", all(schemas.schema_for(n)[0] == "protobuf" for n in sensors.STREAMS.values()))
 check("the reserved roots are the run format's (libs/sensor refuses the same)", sensors.RESERVED == ("belief", "truth", "depth", "map", "tf", "miniview")
       and all(f'"{r}"' in (SENSOR_SRC / "reader.py").read_text() for r in sensors.RESERVED))

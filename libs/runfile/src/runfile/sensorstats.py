@@ -12,8 +12,8 @@ NAME = "SensorStats"
 FILE = "outpost/SensorStats.proto"
 
 _F = descriptor_pb2.FieldDescriptorProto
-DOUBLE, INT64, STRING, MESSAGE = _F.TYPE_DOUBLE, _F.TYPE_INT64, _F.TYPE_STRING, _F.TYPE_MESSAGE
-_PROTO = {DOUBLE: "double", INT64: "int64", STRING: "string"}
+DOUBLE, BOOL, INT64, STRING, MESSAGE = _F.TYPE_DOUBLE, _F.TYPE_BOOL, _F.TYPE_INT64, _F.TYPE_STRING, _F.TYPE_MESSAGE
+_PROTO = {DOUBLE: "double", BOOL: "bool", INT64: "int64", STRING: "string"}
 
 # message -> [(field name, number, type, message type or None, repeated, optional)]
 MESSAGES = {
@@ -49,10 +49,10 @@ MESSAGES = {
 }
 
 
-def proto_text() -> str:
-    """The `.proto` source of the table."""
-    out = ["// Generated from outpost_sensor/statsproto.py (`proto_text()`); a test holds the two equal.", 'syntax = "proto3";', f"package {PACKAGE};", ""]
-    for message, fields in MESSAGES.items():
+def proto_text(messages: dict = MESSAGES, source: str = "statsproto.py") -> str:
+    """The `.proto` source of a table: this file's own, or the one a module of ours (imumsg.py, phonestatus.py) is written with."""
+    out = [f"// Generated from outpost_sensor/{source} (`proto_text()`); a test holds the two equal.", 'syntax = "proto3";', f"package {PACKAGE};", ""]
+    for message, fields in messages.items():
         out.append(f"message {message} {{")
         for name, number, kind, sub, repeated, optional in fields:
             label = "repeated " if repeated else "optional " if optional else ""
@@ -67,9 +67,9 @@ def _json_name(name: str) -> str:
     return head + "".join(w.capitalize() for w in rest)
 
 
-def _file() -> descriptor_pb2.FileDescriptorProto:
-    fd = descriptor_pb2.FileDescriptorProto(name=FILE, package=PACKAGE, syntax="proto3")
-    for message, fields in MESSAGES.items():
+def _file(messages: dict = MESSAGES, file_name: str = FILE) -> descriptor_pb2.FileDescriptorProto:
+    fd = descriptor_pb2.FileDescriptorProto(name=file_name, package=PACKAGE, syntax="proto3")
+    for message, fields in messages.items():
         m = fd.message_type.add(name=message)
         optional = [f[0] for f in fields if f[5]]
         for name, number, kind, sub, repeated, opt in fields:
@@ -83,17 +83,17 @@ def _file() -> descriptor_pb2.FileDescriptorProto:
     return fd
 
 
-def descriptor_set() -> bytes:
+def descriptor_set(messages: dict = MESSAGES, file_name: str = FILE) -> bytes:
     """The FileDescriptorSet of the table: what the channel's schema carries, as the Foxglove ones do."""
     out = descriptor_pb2.FileDescriptorSet()
-    out.file.append(_file())
+    out.file.append(_file(messages, file_name))
     return out.SerializeToString()
 
 
-def message_class():
+def message_class(messages: dict = MESSAGES, file_name: str = FILE, name: str = NAME):
     pool = descriptor_pool.DescriptorPool()
-    pool.Add(_file())
-    return message_factory.GetMessageClass(pool.FindMessageTypeByName(f"{PACKAGE}.{NAME}"))
+    pool.Add(_file(messages, file_name))
+    return message_factory.GetMessageClass(pool.FindMessageTypeByName(f"{PACKAGE}.{name}"))
 
 
 def _dict(msg) -> dict:
@@ -106,9 +106,9 @@ def _dict(msg) -> dict:
     return out
 
 
-def decode(data: bytes) -> dict:
+def decode(data: bytes, messages: dict = MESSAGES, file_name: str = FILE, name: str = NAME) -> dict:
     """A stats message as a dict with its numbers as numbers (protobuf's own JSON turns an int64 into text): `streams` and `regions` are
     lists, and an optional field left off the wire is not in the dict."""
-    msg = message_class()()
+    msg = message_class(messages, file_name, name)()
     msg.ParseFromString(data)
     return _dict(msg)

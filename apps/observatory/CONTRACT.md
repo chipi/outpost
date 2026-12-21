@@ -151,10 +151,10 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   | `detections` | `foxglove.ImageAnnotations` | the model's boxes, in the colour image's pixels |
   | `scan` | `foxglove.LaserScan` | a 2-D scan |
   | `stats` | `outpost.SensorStats` | protobuf, `runfile.sensorstats`: `libs/sensor`'s table, `.proto` and descriptor set, byte for byte (a test loads that file and compares) |
-  | `imu` | `outpost.Imu` | **decided 2026-12-22, not built** (RFC-0042's amendment, A8): protobuf, ROS's Imu with the magnetic field in microtesla; the iPhone's |
-  | `pose` | `foxglove.PoseInFrame` | **decided, not built**: the camera's pose in `<sensor>_world`; the channel's metadata names the tracking state, and only `normal` poses are written |
-  | `depth_confidence` | `foxglove.RawImage` | **decided, not built**: `mono8`, the device's per-pixel confidence of its depth |
-  | `phone_status` | `outpost.PhoneStatus` | **decided, not built**: protobuf, the phone's thermal state, battery, CPU and each stream's rate and drops |
+  | `imu` | `outpost.Imu` | built 2026-12-22 (RFC-0042's amendment, A8; `runfile.imumsg`, held equal to `libs/sensor`'s table by `test_phone_channels.py`): protobuf, ROS's Imu with the magnetic field in microtesla; the iPhone's |
+  | `pose` | `foxglove.PoseInFrame` | built: the camera's pose in `<sensor>_world`; the channel's metadata names the tracking state, and only `normal` poses are written |
+  | `depth_confidence` | `foxglove.RawImage` | built: `mono8`, the device's per-pixel confidence of its depth |
+  | `phone_status` | `outpost.PhoneStatus` | built (`runfile.phonestatus`, held equal the same way): protobuf, the phone's thermal state, battery, CPU and each stream's rate and drops |
 
   **The `sensor` record** is one message of a sensor channel, passed through and never assembled
   into a tick: `(t, "sensor", p)`. To write one, `add(t, "sensor", {topic, schema, data,

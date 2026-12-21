@@ -22,6 +22,10 @@ STREAMS = {                                       # stream -> the schema its mes
     "detections": "foxglove.ImageAnnotations",
     "scan": "foxglove.LaserScan",
     "stats": "outpost.SensorStats",               # ours: runfile.sensorstats
+    "imu": "outpost.Imu",                         # ours: runfile.imumsg (ROS's Imu and the magnetic field)
+    "pose": "foxglove.PoseInFrame",               # the camera's pose, tracking `normal` only
+    "depth_confidence": "foxglove.RawImage",      # mono8, the device's per-pixel confidence of its depth
+    "phone_status": "outpost.PhoneStatus",        # ours: runfile.phonestatus
 }
 
 
