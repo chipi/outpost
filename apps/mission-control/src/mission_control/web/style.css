@@ -207,6 +207,18 @@ a.watch[aria-disabled="true"] { color: var(--text-3); pointer-events: none; text
 /* ---- the robot page (RFC-0023 D3, RFC-0024): the top bar's crumb and picker, the strip, the tabs, the cards ---- */
 .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; margin-right: 6px; flex: none; }
 .crumbs { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* UXS-003: the bar is Robots / the robot (the nav's link, then the picker as a crumb), the pills with the number first, one Commands button */
+.rp-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rp-crumbs[hidden] { display: none; }
+.rp-crumbs .picker { border: 0; background: none; padding: 0; min-height: 32px; }
+.rp-crumbs .picker .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rp-crumbs .picker select { color: var(--text-1); font-weight: 500; padding: 0 4px; border-radius: var(--radius-1); }
+.rp-crumbs .picker select:hover { background: var(--surface-hover); }
+.top .pills { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.top .pill { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--text-2); white-space: nowrap; }
+.top .pill[hidden] { display: none; }
+.top .pill .num { color: var(--text-1); font-weight: 500; }
+.top > .grow { flex: 1 1 0; min-width: 0; }
 .crumb { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0 6px; border: 0; background: transparent; color: var(--text-2); }
 .crumb:hover { color: var(--text-1); }
 .picker { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 0 0 10px; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface-field); }
@@ -396,6 +408,12 @@ fieldset.stgroup legend { padding: 0 6px; font-family: var(--font-mono); font-si
   #stop-robot { order: -1; }
   .stop.all { flex: 0 0 116px; font-size: var(--fs-3); white-space: nowrap; padding: 0 var(--sp-2); }
   .top [data-slot="nav"] { display: none; }
+  /* on a robot page the nav's Robots link is the way back: a 44 px chevron, its word kept for a screen reader; the picker takes the row */
+  body.on-robot .top [data-slot="nav"] { display: flex; flex: none; }
+  body.on-robot #rp-back { display: inline-grid; place-items: center; min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; font-size: 0; }
+  body.on-robot #rp-back::before { content: "‹"; font-size: 24px; line-height: 1; }
+  .rp-crumbs { flex: 1; } .rp-crumbs .ui-crumbs-sep { display: none; } .rp-crumbs .picker { flex: 1; min-width: 0; }
+  .top #p-online, .top > .grow { display: none; }      /* the robot list says who is online; the picker keeps the row */
   .bodytools .ui-btn { min-height: var(--tap-min); min-width: var(--tap-min); }
   #toast { bottom: 108px; }
   .strip { padding: var(--sp-3) var(--sp-3) 0; gap: 6px 14px; }

@@ -17,19 +17,22 @@
 <body>
 <header class="top ui-topbar">
   <span class="mark"><span class="mark-t" data-slot="brand">Mission Control</span></span>
-  <span id="rp-crumbs" class="crumbs" hidden>
-    <button id="rp-back" class="crumb" type="button" aria-label="Back to the robots" title="Back to the robots"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+  <nav data-slot="nav" aria-label="Mission Control"><a id="rp-back" href="#" title="All the robots">Robots</a></nav>
+  <span id="rp-crumbs" class="rp-crumbs" hidden><span class="ui-crumbs-sep" aria-hidden="true">/</span>
     <span class="picker"><span class="lbl">Robot</span><select id="rp-picker" aria-label="Choose a robot"></select></span>
   </span>
-  <nav data-slot="nav" aria-label="Mission Control"></nav>
   <span id="tokenbox" hidden class="row">
     <input id="token" type="password" placeholder="Access token" aria-label="Access token" autocomplete="off">
     <button id="token-set" class="btn sm" type="button">Use</button>
   </span>
-  <span id="connbox" class="ui-badge" data-status="unknown"><span class="ui-glyph" aria-hidden="true">?</span><span id="conn">connecting</span></span>
-  <button id="alarm" class="chip alarm" type="button" hidden aria-expanded="false" aria-controls="alarms">alarms</button>
-  <button id="palette-btn" class="btn icon" type="button" aria-label="Command palette" aria-keyshortcuts="Control+K Meta+K" title="Command palette (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l4 3-4 3M12 16h7"/></svg></button>
-  <span data-slot="theme"><button id="theme" class="btn icon" type="button" aria-label="Switch between light and dark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></span>
+  <span class="pills">
+      <span id="connbox" class="ui-badge" data-status="unknown"><span class="ui-glyph" aria-hidden="true">?</span><span id="conn">connecting</span></span>
+    <span id="p-online" class="pill" hidden><span class="num" id="p-online-n">0</span> online</span>
+      <button id="alarm" class="chip alarm" type="button" hidden aria-expanded="false" aria-controls="alarms">alarms</button>
+  </span>
+  <span class="grow"></span>
+  <span data-slot="commands"><button id="palette-btn" class="ui-cmd" type="button" aria-label="Commands (Ctrl K)" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 5l3 3-3 3M8 11h5"/></svg><span class="ui-cmd-word">Commands</span><kbd class="ui-kbd">Ctrl K</kbd></button></span>
+    <span data-slot="theme"><button id="theme" class="btn icon" type="button" aria-label="Switch between light and dark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></span>
   <div class="stops">
     <button id="stop-all" class="stop all" type="button">STOP ALL</button>
     <button id="stop-robot" class="stop" type="button">STOP</button>

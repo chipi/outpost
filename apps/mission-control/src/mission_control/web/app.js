@@ -270,6 +270,9 @@ function paintBar() {
   if (S.barSig === sig && document.querySelector("header.top [data-slot=nav] a")) return;      // the bar is rebuilt only when its links change: a rebuilt link loses the focus
   S.barSig = sig;
   try { S.bar = KIT.brand.mountTopBar(document.querySelector("header.top"), { app: "control", nav, observatory: S.observatory }); } catch (e) { KIT.brandError = e.message; }   // the static bar stays
+  // the nav's one link is the crumbs' first part (UXS-003: Robots / the robot), the way back from a robot page; the static bar has it too
+  const back = document.querySelector("header.top [data-slot=nav] a");
+  if (back) { back.id = "rp-back"; back.title = "All the robots"; }
 }
 function paintKit() { paintBar(); paintConn(); renderRuns(); renderRunDetail(); renderRobots(); }
 
@@ -606,6 +609,9 @@ function robotCard(r) {
 // A card is built once per robot and then updated in place: the repaint a state event causes (several a second) must not take the focus, a selection or a
 // click in progress from the card. Only a robot added, removed or moved rebuilds the list.
 function renderRobots() {
+  // the bar's pill (UXS-003 rule 4, the number first): how many robots answer now
+  const on = S.robots.filter((r) => r.online).length;
+  $("p-online").hidden = !S.robots.length; $("p-online-n").textContent = String(on);
   const box = $("robot-list"), have = new Map([...box.children].map((c) => [c.dataset.card, c]));
   const cards = S.robots.map((r) => {
     const nu = robotCard(r), old = have.get(r.id);

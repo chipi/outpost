@@ -676,8 +676,8 @@ with sync_playwright() as p:
             popen_page()
             pp.wait_for_timeout(600)
             check(f"{view}: the overview fetches no palette module and no palette style before it is used", not [u for u in preqs if "palette" in u], [u for u in preqs if "palette" in u])
-            check(f"{view}: the top bar has a palette button, static HTML, outside the STOP bar",
-                  pp.evaluate("(() => { const b = document.getElementById('palette-btn'); return !!b && !b.closest('.stops') && b.getAttribute('aria-label') === 'Command palette' && /Control\\+K/.test(b.getAttribute('aria-keyshortcuts') || ''); })()"))
+            check(f"{view}: the top bar has the one Commands button (UXS-003 rule 2), static HTML, outside the STOP bar",
+                  pp.evaluate("(() => { const b = document.getElementById('palette-btn'); return !!b && !b.closest('.stops') && b.classList.contains('ui-cmd') && b.getAttribute('aria-label') === 'Commands (Ctrl K)' && /Control\\+K/.test(b.getAttribute('aria-keyshortcuts') || ''); })()"))
             # a key typed in an input never opens it, and does not load it
             pp.focus("#say")
             pp.keyboard.press("Control+k")

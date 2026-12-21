@@ -126,6 +126,9 @@ And with them:
 - **Mission Control**: the robot list left, the map and its runs in the middle, the goal right;
   every control of today's page kept, the rare ones folded with a summary; previews of STOP not
   reaching the robot, a stale state and an offline robot.
+  **Built: the bar** (`Robots / <robot ▾>` crumbs, the nav's link and the picker; pills for the
+  connection, how many robots are online and the alarms; the one Commands button; STOP
+  unchanged; on a phone a back chevron and no online pill). The rest is not.
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 
