@@ -351,6 +351,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
           return {W, bar: top.getBoundingClientRect().height, out}; })()""")
         bad = [o for o in bar["out"] if o["right"] > bar["W"] + 0.5 or o["left"] < -0.5 or o["h"] > 30 or o["clipped"]]
         check("at 1440 px no top-bar control is clipped, off screen or wrapped, with long scene, run and robot names", not bad and len(bar["out"]) > 8 and bar["bar"] <= 40, [bad, bar["bar"]])
+        # 1100 px, the narrowest width before the bar wraps: the pickers give way (their names shorten) so Export, Help and the theme switch stay on screen
+        pg.set_viewport_size({"width": 1100, "height": 900})
+        pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        narrow = pg.evaluate("""(() => { const top = document.querySelector('header.top'), W = innerWidth;
+          const off = [...top.querySelectorAll('button, a, .chip, .seg')].filter((e) => e.getBoundingClientRect().width && !e.closest('[hidden]') && e.getBoundingClientRect().right > W + 0.5).map((e) => e.id || e.textContent.trim().slice(0, 14));
+          return {over: top.scrollWidth - top.clientWidth, off, bar: top.getBoundingClientRect().height}; })()""")
+        check("at 1100 px, with long scene, run and robot names, no top-bar control is past the edge and the bar does not scroll (Export, Help and the theme switch stay)",
+              narrow["over"] <= 0 and not narrow["off"] and narrow["bar"] <= 40, narrow)
+        pg.set_viewport_size({"width": 1440, "height": 900})
+        pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
         lap = pg.evaluate("""(() => { const kids = [...document.querySelector('header.top').children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none')
           .map((e) => [e.id || e.dataset.slot || e.className, e.getBoundingClientRect()]).sort((x, y) => x[1].left - y[1].left);
           const bad = []; for (let i = 1; i < kids.length; i++) if (kids[i][1].left < kids[i - 1][1].right - 0.5) bad.push([kids[i - 1][0], kids[i][0]]);

@@ -425,6 +425,12 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .scenespage .runfilter select { min-height: 30px; }
 .scenespage td.rtitle { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* 1100 to 1279 px, before the bar wraps: the pickers give way (their "Scene" and "Run" words are kept for a screen reader, the names shorten), so Export,
+   Help and the theme switch stay in the bar with a long scene and run open (they were 94 px past the edge at 1100 px) */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .top .pick-btn .k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #sceneBtn { max-width: 16ch; } #runBtn { max-width: 28ch; }
+}
 @media (max-width: 1099px) {
   /* one column: the viewport first, the timeline right under it, then the panels */
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto auto 22px; height: auto; }
