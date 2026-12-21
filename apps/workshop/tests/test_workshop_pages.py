@@ -35,12 +35,12 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-def launch(p):
+def launch(p, *extra):
     """The Observatory's way to a Chromium (apps/observatory/src/observatory/shots.py), restated: the Workshop's tests may not import an app."""
     path = os.environ.get("OBSERVATORY_CHROMIUM", "").strip()
     if not path and os.environ.get("CI", "").lower() != "true" and Path("/usr/bin/chromium").exists():
         path = "/usr/bin/chromium"
-    return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"])
+    return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox", *extra])
 
 
 def start(argv, wait_for):
@@ -144,6 +144,7 @@ def main():
                 checks(browser, base)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
+                remote_checks(p, base, scratch)
                 promote_checks(browser, base, scratch, private)
                 lidar_checks(browser, scratch)
                 iphone_checks(browser, scratch)
@@ -1266,6 +1267,59 @@ def prefix_checks(browser, base):
     finally:
         proxy.shutdown()
         proxy.server_close()
+
+
+def remote_checks(p, workshop, scratch):
+    """The real pair at a non-loopback origin: a real Observatory (`observatory serve` over an empty data folder) forwards /workshop/ to the test's Workshop, and Chromium maps `lab.test` to
+    127.0.0.1. On loopback the unit page mounts the live viewer; at lab.test the reader's browser address is the viewer's own machine, so the page says so, mounts no
+    viewer and opens no replay, and a control that goes through the API still works from the page's own origin."""
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    (scratch / "obs-data").mkdir()
+    os.environ.update(OBSERVATORY_WORKSHOP=workshop + "/", OBSERVATORY_HOSTS=f"lab.test:{port}", OBSERVATORY_INDEX=str(scratch / "obs-index.sqlite"))
+    obs, _ = start([str(REPO / "apps" / "observatory" / ".venv" / "bin" / "observatory"), "--data", str(scratch / "obs-data"), "serve", "--bind", f"127.0.0.1:{port}"], ["observatory at "])
+    browser = launch(p, "--host-resolver-rules=MAP lab.test 127.0.0.1")
+    try:
+        ctx, page, problems = open_page(browser, f"http://127.0.0.1:{port}/workshop/")
+        page.wait_for_selector("table.list tbody tr")
+        settle(page)
+        hrefs = page.evaluate("[...document.querySelectorAll('nav.ui-switcher a[href]')].map(a => new URL(a.href).pathname)")
+        check("remote: the Inventory behind the Observatory loads and its app switcher links to /, /control/ and /workshop/", hrefs == ["/", "/control/", "/workshop/"], hrefs)
+        check("remote: the Inventory behind the Observatory has no console error, no failed request", not problems, problems)
+        ctx.close()
+
+        ctx, page, problems = open_page(browser, f"http://127.0.0.1:{port}/workshop/units/FAKE-1")
+        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        check("remote: on loopback the unit page mounts the live viewer and shows no notice", page.locator("#remote-gap").count() == 0 and page.locator("#viewer .vw-panel").count() >= 2)
+        ctx.close()
+
+        ctx, page, problems = open_page(browser, f"http://lab.test:{port}/workshop/units/FAKE-1")
+        page.wait_for_selector("#remote-gap", timeout=20000)
+        page.wait_for_selector("#controls [data-setting]", timeout=20000)
+        notice = page.inner_text("#remote-gap")
+        check("remote: at lab.test the unit page says the live view needs the reader's machine, names both addresses and says the entrance is not built",
+              f"lab.test:{port}" in notice and "127.0.0.1:" in notice and "not built yet" in notice, notice)
+        check("remote: at lab.test no viewer is mounted", page.evaluate("!window.viewer || window.viewer instanceof HTMLElement") and page.locator("#viewer .vw-panel").count() == 0)
+        page.click("#rec-start")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+        page.click("#rec-stop")
+        page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+        check("remote: at lab.test a POST through the mount (Record) works from the page's own origin", True)
+        page.wait_for_selector("[data-replay]", timeout=15000)
+        page.click("[data-replay]")
+        page.wait_for_selector("#replay #remote-gap")
+        check("remote: at lab.test a replay is not opened and says why", page.evaluate("!(window.replay && window.replay.player)") and page.locator("#replay-viewer").count() == 0)
+        check("remote: at lab.test no console error, no failed request", not problems, problems)
+        ctx.close()
+    finally:
+        browser.close()
+        obs.terminate()
+        obs.wait(timeout=10)
+        for name in ("OBSERVATORY_WORKSHOP", "OBSERVATORY_HOSTS", "OBSERVATORY_INDEX"):
+            os.environ.pop(name, None)
 
 
 def desk_checks(browser, base, scratch, recordings_url):

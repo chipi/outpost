@@ -454,6 +454,15 @@ address, `tests/test_page_bases.py` the bases, and the page test opens every pag
 a replay behind a prefix-stripping proxy and asserts no request leaves `/workshop/`. A path with a
 trailing slash (`/sensors/`) is not a page. They draw what the API returns and compute nothing (ADR-0005).
 
+**A unit's page opened away from the reader's machine** (built 2026-12-21): the reader's browser face
+(`ws`) and recordings server are opened by the page itself (ADR-0042 decision 5), so a loopback
+address there is the viewer's own machine from a page whose `location.hostname` is not loopback. The
+page then mounts no viewer and opens no replay; it shows one notice (`#remote-gap`) naming the address
+it was opened at and the reader's, and saying the remote entrance is not built (ADR-0042 decision 4).
+The numbers say there is no live view and Hold is disabled; every control that goes through the
+Workshop's API (`api/v1/readers/.../rpc`, Record, presets) keeps working. The page test opens the
+real Observatory and Workshop pair at `127.0.0.1` (viewer mounted) and at a mapped `lab.test` (notice).
+
 **Several catalogs** (RFC-0046 A2, built 2026-12-18, CAT-3). Every model the Workshop lists carries
 `catalog`: `shared`, `private` or `other:<folder>`: in `/sensors`, `/sensors/{id}`, each `models`
 entry of `/kinds` and the `sensor` of a `new_unit` offer. The same page `id` in two catalogs is

@@ -126,6 +126,9 @@ reader's `ws://127.0.0.1:<port>` face: it is mixed content, and the address is t
 That is the open remote-entrance item of [ADR-0042](../adr/ADR-0042-one-sensor-viewer.md) decision
 4. The mount gives the Workshop's pages and API remotely; the live streams stay on the same
 machine.
+Since 2026-12-21 a unit's page says so instead of showing a dead viewer: opened at a non-loopback
+address while the reader's `ws` or `recordings` is loopback, it mounts no viewer, opens no replay and
+shows a notice that names both addresses; the controls that go through the API keep working.
 
 ### What differs from `make stack-up` for the Workshop
 

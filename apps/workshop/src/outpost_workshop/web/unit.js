@@ -95,6 +95,15 @@ function staleTable(stale) {
     table(['Check', 'Record', 'Device', 'State'], stale.checks.map((c) => [c.name, h('span', { class: 'mono' }, text(c.recorded)), h('span', { class: 'mono' }, text(c.device)), STATE[c.state] || c.state])));
 }
 
+// The reader's browser addresses are opened by this page itself (ADR-0042 decision 5). A loopback one names the machine the page is on, so from a page
+// opened at another machine's address it is the viewer's own machine (or mixed content over https): its host:port when that is the case, else null.
+const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
+function ownMachine(address) {
+  try { const u = new URL(address); return LOOPBACK.includes(u.hostname) && !LOOPBACK.includes(location.hostname) ? u.host : null; } catch (e) { return null; }
+}
+const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-gap' },
+  `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. Reaching it from another machine needs the remote entrance, which is not built yet. The controls below still work: they go through the Workshop.`);
+
 async function liveView(card, reader, unit) {
   const rpc = rpcTo(reader.rpc);
   const dev = reader.device.identity;
@@ -112,8 +121,9 @@ async function liveView(card, reader, unit) {
     h('h3', null, 'Controls'), controls, status, h('h3', null, 'Learning the camera'), learnBox,
     h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox, h('h3', null, 'Presets'), presets);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
+  else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
-  const viewer = window.viewer || null;
+  const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
   let hasSettings = true;   // false for a device that declares none (the lidar): no preset can be saved, and the Presets section says so
@@ -362,7 +372,7 @@ async function liveView(card, reader, unit) {
     holdBtn.textContent = r.held ? 'Release hold' : 'Hold';
     if (!r.held) put(heldInfo);
     paintHeldSettings(r);
-    learnStatus.textContent = !viewer ? 'This reader has no browser address, so there are no numbers.'
+    learnStatus.textContent = !viewer ? 'The live view is not drawn on this page (the reader has no browser address, or it is on another machine), so there are no numbers.'
       : !r.stream ? 'Waiting for the reader\'s numbers (a depth stream must be running).'
         : r.region ? `Region ${r.region.x0},${r.region.y0} to ${r.region.x1},${r.region.y1}.` : 'No region: drag on the depth image or type its corners under it, then Set region. Without one the table has the whole-frame numbers only.';
   }
@@ -471,6 +481,8 @@ async function liveView(card, reader, unit) {
   function replay(name) {
     if (replayer) replayer.destroy();
     if (!reader.recordings) { put(replayBox, h('p', { class: 'error', id: 'replay-why' }, 'This reader has no recordings address (`recordings` in the installation file), so a recording cannot be replayed here.')); return; }
+    const away = ownMachine(reader.recordings);
+    if (away) { put(replayBox, needsReaderMachine('replay of a recording', away)); return; }
     const close = h('button', { class: 'ui-btn', type: 'button', id: 'replay-close' }, 'Close replay');
     const box = h('div', { id: 'replay-viewer' });
     put(replayBox, h('h3', null, `Replay ${name}`), box, close);
