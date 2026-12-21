@@ -26,3 +26,14 @@ def slow_boot(page, seconds: float) -> None:
 def unfold_home(page) -> None:
     """Open the home page's folded lower panels (Library, Areas and objects, Events), as the operator does before using them."""
     page.evaluate("for (const b of document.querySelectorAll('button.panelhead[aria-expanded=false]')) b.click()")
+    open_map_more(page)
+
+
+def open_map_more(page) -> None:
+    """Open the map's "Place and layers" fold (RFC-0048 W4): the place, the stored map and the layers, folded under the map."""
+    page.evaluate("document.getElementById('map-more').open = true")
+
+
+def open_limits(page) -> None:
+    """Open the Goal pane's "Expect and limits" fold, which holds the map a run plans on (RFC-0048 W4)."""
+    page.evaluate("document.getElementById('g-limits').open = true")

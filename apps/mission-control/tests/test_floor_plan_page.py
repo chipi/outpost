@@ -23,7 +23,7 @@ from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file
 from floorplan_fixture import apartment, room
-from pageboot import boot
+from pageboot import boot, open_map_more
 
 from observatory.shots import launch
 from runfile import gridfile
@@ -106,6 +106,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    open_map_more(page)
     wait(page, "window.__mc.S.site === 'flat' && window.__mc.maps.state().site === 'flat'")
     page.uncheck("#layer-grid")
 

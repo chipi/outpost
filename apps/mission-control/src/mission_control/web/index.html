@@ -61,28 +61,37 @@
   <div class="col col-center">
   <section id="mapcard" class="panel" aria-label="Map">
     <h2>Map</h2>
-    <div class="mapbar">
-      <label class="inline" for="site-sel">Site</label>
-      <select id="site-sel" aria-label="The site this robot is at"></select>
-      <label class="inline" for="map-sel">Stored map</label>
-      <select id="map-sel" aria-label="The stored map drawn under the areas and objects" disabled></select>
-      <label class="inline" id="layer-scene-label"><input type="checkbox" id="layer-scene" checked>Scene</label>
-      <label class="inline"><input type="checkbox" id="layer-grid" checked>Map</label>
-      <label class="inline"><input type="checkbox" id="layer-objects" checked>Objects</label>
-      <label class="inline"><input type="checkbox" id="layer-areas" checked>Areas</label>
-    </div>
-    <div id="site-dock" class="dim" style="font-size:12px"></div>
+    <div id="mapline" class="mapline" aria-live="polite"><b id="mapline-drawn"></b><span id="mapline-plans"></span></div>
     <div class="mapwrap"><canvas id="map" tabindex="0" aria-label="The map: tap to set a point goal"></canvas></div>
     <div id="maphint" class="hint"></div>
     <div id="mapnote" class="hint" aria-live="polite"></div>
     <div id="fleethint" class="hint" aria-live="polite"></div>
     <div id="scenenote" class="hint" aria-live="polite"></div>
-    <details>
-      <summary class="dim">New site</summary>
-      <div class="row">
-        <input id="site-name" placeholder="Name (Home)" aria-label="New site name">
-        <input id="site-kind" placeholder="Kind (optional)" aria-label="New site kind">
-        <button id="site-create" class="btn sm" type="button">Create site</button>
+    <details id="map-more" class="fold">
+      <summary><b>Place and layers</b><span id="map-more-sum" class="sum"></span></summary>
+      <div class="foldbody">
+        <div class="mapbar">
+          <label class="inline" for="site-sel">Place</label>
+          <select id="site-sel" aria-label="The place this robot is at"></select>
+          <label class="inline" for="map-sel">Stored map</label>
+          <select id="map-sel" aria-label="The stored map drawn under the areas and objects" disabled></select>
+        </div>
+        <div id="site-dock" class="dim" style="font-size:12px"></div>
+        <div class="mapbar">
+          <span class="dim small">Draw</span>
+          <label class="inline" id="layer-scene-label"><input type="checkbox" id="layer-scene" checked>World</label>
+          <label class="inline"><input type="checkbox" id="layer-grid" checked>Map</label>
+          <label class="inline"><input type="checkbox" id="layer-objects" checked>Objects</label>
+          <label class="inline"><input type="checkbox" id="layer-areas" checked>Areas</label>
+        </div>
+        <details>
+          <summary class="dim">New place</summary>
+          <div class="row">
+            <input id="site-name" placeholder="Name (Home)" aria-label="New place name">
+            <input id="site-kind" placeholder="Kind (optional)" aria-label="New place kind">
+            <button id="site-create" class="btn sm" type="button">Create place</button>
+          </div>
+        </details>
       </div>
     </details>
   </section>
@@ -188,16 +197,14 @@
           <div class="dim small">The robot cannot read where it stands: say where it is on the map (site frame, metres; 0 deg faces +x).</div>
         </div>
       </div>
-      <div>
-        <div id="g-map-row" class="row" hidden>
-          <label class="inline" for="g-map">Map</label>
-          <select id="g-map" aria-label="The map this run plans on"></select>
-        </div>
-        <div id="g-map-why" class="dim small" hidden></div>
-      </div>
       <details id="g-limits" class="fold">
         <summary><b>Expect and limits</b><span id="g-limits-sum" class="sum"></span></summary>
         <div class="foldbody">
+          <div id="g-map-row" class="row" hidden>
+            <label class="inline" for="g-map">Plans on</label>
+            <select id="g-map" aria-label="The map this run plans on"></select>
+          </div>
+          <div id="g-map-why" class="dim small" hidden></div>
           <label class="inline">Expect <select id="g-expect" aria-label="Expect"><option value="reach">it to reach</option><option value="refuse">a refusal</option></select></label>
           <div><span class="dim small">Must not</span>
             <label class="inline"><input type="checkbox" class="g-must" value="contact">contact</label>

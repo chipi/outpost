@@ -60,7 +60,7 @@ from playwright.sync_api import sync_playwright
 import standin
 from common import FAKE_FILE, NXT_POINTER, check, finish
 from corepath import Stack, Stop
-from pageboot import boot
+from pageboot import boot, open_limits, open_map_more
 
 from observatory.shots import launch
 from mission_control import description
@@ -162,6 +162,8 @@ with sync_playwright() as p:
             try:
                 # --- the robot is on the page and the page names it ------------------------------------------------------------------
                 boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+                open_map_more(page)
+                open_limits(page)
                 check(f"[{variant}] the NXT has a card with a link to its page", page.locator(f"a[data-robot='{rid}']").count() == 1)
                 page.click(f"a[data-robot='{rid}']")
                 wait("!document.getElementById('robot-page').hidden")

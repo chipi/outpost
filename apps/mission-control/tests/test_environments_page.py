@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parents[3]
 from playwright.sync_api import sync_playwright
 
 from common import Clock, check, finish, robot_file, scratch_registration
-from pageboot import boot
+from pageboot import boot, open_map_more
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -121,6 +121,7 @@ with sync_playwright() as p:
             check(f"waited for {js[:100]}", False, "timed out")
 
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    open_map_more(page)
     wait(f"!!document.getElementById('env-{NXT}')")
     page.click(f"#robot-{NXT}")         # a row shows its environment, its state and its buttons once its robot is chosen (the redesign's robot list)
     wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen')")

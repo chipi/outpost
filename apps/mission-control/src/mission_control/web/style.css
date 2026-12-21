@@ -575,10 +575,10 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 .goalform .small { font-size: var(--fs-2); }
 .goalform .orset { display: flex; align-items: center; gap: var(--sp-3); color: var(--text-3); font-size: var(--fs-2); }
 .goalform .orset::before, .goalform .orset::after { content: ""; flex: 1; border-top: 1px solid var(--line-subtle, var(--line)); }
-.goalform details.fold { border: 1px solid var(--line-subtle, var(--line)); border-radius: var(--radius-2, 6px); }
-.goalform details.fold > summary { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; min-height: 36px; }
-.goalform details.fold > summary .sum { color: var(--text-2); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.goalform details.fold .foldbody { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
+.goalform details.fold, #mapcard details.fold { border: 1px solid var(--line-subtle, var(--line)); border-radius: var(--radius-2, 6px); }
+.goalform details.fold > summary, #mapcard details.fold > summary { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; min-height: 36px; }
+.goalform details.fold > summary .sum, #mapcard details.fold > summary .sum { color: var(--text-2); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.goalform details.fold .foldbody, #mapcard details.fold .foldbody { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
 .goalform .act { padding-top: var(--sp-1); }
 
 /* the chosen robot: its row stays the selected colour, its details sit below on the panel's surface as a labelled list, the environment and the page link
@@ -595,3 +595,9 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 #robot-list .robotcard.chosen .holder:empty, #robot-list .holder[data-free="true"] { display: none; }
 #robot-list .rdetail .envrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 #robot-list .rdetail a.open { justify-self: start; font-weight: 500; }
+
+/* RFC-0048 point 5: the line over the map that says what is drawn and what a run plans on */
+#mapcard .mapline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); margin-bottom: var(--sp-2); font-size: var(--fs-3); min-height: 20px; }
+#mapcard .mapline b { font-weight: 600; color: var(--text-1); }
+#mapcard .mapline span { color: var(--text-2); }
+#mapcard #map-more { margin-top: var(--sp-2); }

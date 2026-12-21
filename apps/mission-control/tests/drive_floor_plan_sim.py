@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from floorplan_fixture import apartment
-from pageboot import boot
+from pageboot import boot, open_limits, open_map_more
 
 from observatory.shots import launch
 
@@ -31,9 +31,11 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
     boot(page, base + "/", "window.__mc && window.__mc.ready")
+    open_map_more(page)
+    open_limits(page)
     page.click(f"#robot-{robot}")
     page.wait_for_function(f"window.__mc.S.robot === '{robot}'")
-    page.locator("summary", has_text="New site").click()
+    page.locator("summary", has_text="New place").click()
     page.fill("#site-name", "The apartment")
     page.click("#site-create")
     page.wait_for_function("document.querySelectorAll('#site-sel option').length === 2")

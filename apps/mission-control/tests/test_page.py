@@ -220,7 +220,7 @@ with sync_playwright() as p:
     check("clicking the disabled Watch goes nowhere", page.url == BASE + "/")
 
     # --- a site, by the form ---------------------------------------------------------------------
-    page.locator("summary", has_text="New site").click()
+    page.locator("summary", has_text="New place").click()
     page.fill("#site-name", "Home")
     page.fill("#site-kind", "apartment")
     page.click("#site-create")

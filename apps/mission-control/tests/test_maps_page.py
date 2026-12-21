@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file
-from pageboot import boot
+from pageboot import boot, open_limits, open_map_more
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -79,6 +79,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    open_map_more(page)
     wait(page, "window.__mc.S.site === 'flat' && window.__mc.maps.state().site === 'flat'")
 
     def px(x, y, alpha=0.8):
@@ -214,6 +215,7 @@ with sync_playwright() as p:
     page.click("#gi-import")
     wait(page, "document.querySelectorAll('#map-list li').length === 1")
     wait(page, "!document.getElementById('g-map-row').hidden")
+    open_limits(page)       # the map a run plans on is in the Goal pane's limits fold (RFC-0048 W4)
     page.select_option("#map-sel", "")
     page.select_option("#g-map", "prior:third")
     wait(page, "window.__mc.maps.state().show === 'third'")

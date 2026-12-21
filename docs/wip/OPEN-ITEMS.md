@@ -192,6 +192,14 @@ operator's file, all six failed "which robot?".
 
 **Tests and flakes** (W7, 2026-12-14; CORE-PATH-PLAN "W7 as built" has the numbers):
 
+- **`test_index`, "an old index another process is adding the column to opens": seen once,
+  not reproduced (2026-12-21).** In `make ci-fast` on rfc48-w4 at a load of 15 to 25 from other
+  projects' runners, the opener got `database is locked`: the other connection holds the write
+  lock about 0.5 s, and the index waits up to 5 s (`runfile/index.py`, `timeout=5.0`,
+  `busy_timeout 5000`). Alone it passed 3 of 3, and 12 parallel copies passed 12 of 12. Not
+  diagnosed: an I/O stall over 4.5 s in the other thread's commit (the kind measured below) would
+  explain it, but none was measured in this run. Nothing changed; a second sighting is the time
+  to sample it.
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
   reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
   every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the

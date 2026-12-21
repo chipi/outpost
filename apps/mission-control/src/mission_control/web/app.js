@@ -1356,7 +1356,7 @@ async function loadMapChoices() {
   let c = null;
   if (r && r.capabilities.navigator) { try { c = await api("GET", `/robots/${id}/map-choices`); } catch (e) { c = null; } }
   if (S.robot !== id || seq !== mapChoicesSeq) return;     // a newer read is out or answered: only the latest answer paints
-  S.mapChoices = c; paintMapChoices();
+  S.mapChoices = c; paintMapChoices(); paintMapLine();
   await loadGivenMap();
 }
 function paintMapChoices() {
@@ -1718,7 +1718,23 @@ function paintScene(ctx, col) {
   ctx.restore();
 }
 
+// RFC-0048 point 5: one line over the map says what is drawn and what a run plans on; the place, the stored map and the layers are folded under the map
+// ("Place and layers"), never dropped (UXS-002 rule 4), and the fold's summary says how they are set.
+function paintMapLine() {
+  const r = robot(), set = (id, text) => { const e = $(id); if (e && e.textContent !== text) e.textContent = text; };
+  const site = S.sites.find((x) => x.id === S.site), stored = Maps.shown(), live = !!(r && r.capabilities && r.capabilities.map);
+  const drawn = sceneOn() ? S.scene.scene.name || S.scene.scene_id
+    : stored ? `${site ? site.name : "the place"} · stored map ${stored.name}`
+    : S.map && S.map.choice ? S.map.choice.label.replace(/^./, (c) => c.toUpperCase())
+    : live ? "Live map" : r ? "No map yet" : "";
+  set("mapline-drawn", drawn);
+  const c = S.mapChoices, pick = c && c.choices.length ? (c.choices.find((x) => x.key === $("g-map").value) || c.choices.find((x) => x.key === c.default) || c.choices[0]) : null;
+  set("mapline-plans", !pick ? "" : pick.mode === "live" ? (live ? " · plans on its live map" : " · plans on no map") : ` · plans on ${pick.label}`);
+  const layers = ["layer-scene", "layer-grid", "layer-objects", "layer-areas"].filter((id) => !$(id).disabled && !$(id).checked).map((id) => $(id).parentElement.textContent.trim());
+  set("map-more-sum", `${site ? site.name : "no place"} · ${stored ? "stored map " + stored.name : "no stored map"} · ${layers.length ? layers.join(", ") + " off" : "all layers"}`);
+}
 function draw() {
+  paintMapLine();
   const cv = $("map"), dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, hh = cv.clientHeight;
   if (!w || !hh) return;
@@ -1800,8 +1816,8 @@ function draw() {
   renderFleetHint(off);
   const hidden = robot() && (poseOf(robot()) || (S.map && !sceneGrid));       // something of the robot's is held back from the scene
   const why = scened && !aligned && hidden ? (robot().robot === "duck" || (robot().capabilities && robot().capabilities.map)
-    ? `${robot().label}'s map and pose are in its own frame until a goal is placed at its dock: the scene is drawn alone. Turn Scene off to see them.`
-    : `${robot().label}'s pose is in its own odometry frame: a goal started from a placed start puts it on the scene. Turn Scene off to see it.`) : "";
+    ? `${robot().label}'s map and pose are in its own frame until a goal is placed at its dock: the world is drawn alone. Turn World off under Place and layers to see them.`
+    : `${robot().label}'s pose is in its own odometry frame: a goal started from a placed start puts it on the world. Turn World off under Place and layers to see it.`) : "";
   if ($("scenenote").textContent !== why) $("scenenote").textContent = why;
   for (const r of on.filter((x) => x.id !== S.robot)) {      // the others first, so the selected robot is drawn over them
     const p = poseOf(r), [sx, sy] = toScreen(p.x, p.y), rad = Math.max(5, 0.11 * V.scale);

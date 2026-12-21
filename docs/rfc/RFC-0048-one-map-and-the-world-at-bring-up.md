@@ -155,6 +155,17 @@ bringing a robot up in a world puts it at the world's site, made the first time 
 `world <id>`, the scene's rooms as areas, its dock where the scene starts the robot). Tests:
 `test_environments.py`, `test_robot_scene.py`, `test_environments_page.py`; CONTRACT.md.
 
+**Built:** W4 (2026-12-21): one line over Mission Control's map says what is drawn (the world
+by name, the place's stored map, the given map, or the live map) and what a run plans on (the
+Goal pane's choice, else the server's default). The place, its stored map and the four layers
+moved from the toolbar into a fold under the map, "Place and layers", closed, its summary saying
+how they are set ("no place · no stored map · all layers"); the Goal pane's map choice moved into
+its "Expect and limits" fold as "Plans on". Folded, not removed as point 5 says: UXS-002 rule 4
+(the operator: never drop an existing control in a redesign, fold it). "Site" reads "Place" on
+the page; the API keeps `site`. Not built of point 4: the place chooser on a real robot's card
+(it is the fold's, for every robot), and hiding it for a robot in a world. Tests: the page tests
+open the folds through `pageboot.open_map_more` and `open_limits`.
+
 ## 5. Open questions
 
 1. **Areas and objects in a simulated world.** Closed by point 4: a world's site, derived at
