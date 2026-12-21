@@ -40,6 +40,9 @@
     ANY /control/...                                  Mission Control, one origin (RFC-0024 step 3): its page at /control/, its API at
                                                       /control/api/v1/..., its event stream at /control/api/v1/events; forwarded as they are
                                                       (the Authorization header too) to OBSERVATORY_CONTROL; none named: 404
+    GET, POST /workshop/...                           the Workshop, one origin (RFC-0042 section 3.1): forwarded to OBSERVATORY_WORKSHOP (no
+                                                      Authorization, no cookie); none named: 404. Host must be this server's own address
+                                                      (127.0.0.1 or localhost on its port, or one of OBSERVATORY_HOSTS), and a POST's Origin too
 
 Errors are JSON ({"error": ...}): 400 bad input, 404, 405, 409 (no ticks yet, a broken run), 500 with an id that is
 also in the log. gzip for JSON over 1 KB when accepted; static files carry an ETag.
@@ -92,6 +95,8 @@ JOB_ID = re.compile(r"^[0-9a-f]{6,32}$")
 CONTROL_FORWARD = ("Authorization", "Content-Type", "Accept", "If-None-Match", "Last-Event-ID", "X-Client")
 CONTROL_MAX_BODY = 1_000_000        # Mission Control's own limit (MAX_BODY in its api.py)
 CONTROL_CONNECT_S = 5.0
+# what a call to the Workshop carries across: no Authorization (it has no tokens, and this origin's must not reach it), no cookie
+WORKSHOP_FORWARD = ("Content-Type", "Accept", "If-None-Match")
 CONTROL_HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "date", "server"}
 # the pages load only from their own origin (the libraries are vendored in libs/web and served at /lib/, the fonts served, no CDN); inline scripts and
 # styles are the import map and the shell's own. 'unsafe-eval' was for deck.gl's shaders (removed, ADR-0032); the page tests' string predicates
@@ -476,11 +481,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         return path == "/control" or path.startswith("/control/")
 
+    def _for_workshop(self) -> bool:
+        path = urllib.parse.urlsplit(self.path).path
+        return path == "/workshop" or path.startswith("/workshop/")
+
+    def _own_addresses(self) -> set:
+        """This server's own host:port names: 127.0.0.1 and localhost on its port, and OBSERVATORY_HOSTS (comma-separated host:port, the addresses a
+        deploy reaches it at). A rebound DNS name pointing at this port is none of them."""
+        port = self.server.server_address[1]
+        return {f"127.0.0.1:{port}", f"localhost:{port}"} | {h.strip() for h in (env.get("HOSTS") or "").split(",") if h.strip()}
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
-        self._guarded(self._control if self._for_control() else self._route)
+        self._guarded(self._control if self._for_control() else self._workshop if self._for_workshop() else self._route)
 
     def do_PUT(self):
         if self._for_control():
@@ -494,6 +509,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         parts = [p for p in urllib.parse.urlsplit(self.path).path.split("/") if p]
         if self._for_control():
             self._guarded(self._control)
+        elif self._for_workshop():
+            self._guarded(self._workshop)
         elif len(parts) == 7 and parts[:3] == ["api", "v1", "runs"] and parts[6] == "video":     # the only other POST there is
             self._guarded(self._start_video)
         else:
@@ -684,12 +701,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """/control/<path> goes to OBSERVATORY_CONTROL/<path>, whatever the method, and the answer comes back as it is, a stream a chunk at a time.
         This holds no token, makes no decision (Mission Control's tokens, STOP and lock are its own) and reads no run. A Mission Control that
         does not answer is a 502 in its own error shape, so its page can say so."""
-        base = env.get("CONTROL", "").rstrip("/")
+        self._forward("/control", env.get("CONTROL", ""), CONTROL_FORWARD,
+                      "no Mission Control behind this Observatory (OBSERVATORY_CONTROL names none)", "control_unreachable", "Mission Control")
+
+    # ---- the Workshop behind this origin (RFC-0042 section 3.1, ADR-0038 rule 5; integration step b) -------------------------------------
+    def _workshop(self) -> None:
+        """/workshop/<path> goes to OBSERVATORY_WORKSHOP/<path> (GET and POST, the Workshop's only methods). The Workshop's own Host and Origin checks see
+        this forwarder, not the browser, so they are made here: every request's Host must be one of this server's own addresses (a DNS-rebinding page
+        reads device state with a GET), and a POST's Origin, when it has one, too (its POSTs drive a device: settings, recording). Mission Control's
+        /control/ is token-gated and needs neither. No stream of a reader comes through here: the page opens those itself (ADR-0042 decision 5)."""
+        own = self._own_addresses()
+        if self.headers.get("Host") not in own:
+            raise HttpError(403, "the Workshop answers only at this Observatory's own address (OBSERVATORY_HOSTS names more)")
+        origin = self.headers.get("Origin")
+        if self.command == "POST" and origin is not None and urllib.parse.urlsplit(origin).netloc not in own:
+            raise HttpError(403, "the Origin of a POST to the Workshop must be this Observatory's own")
+        self._forward("/workshop", env.get("WORKSHOP", ""), WORKSHOP_FORWARD,
+                      "no Workshop behind this Observatory (OBSERVATORY_WORKSHOP names none)", "workshop_unreachable", "the Workshop")
+
+    def _forward(self, prefix: str, base: str, forward: tuple, none: str, code: str, name: str) -> None:
+        base = base.rstrip("/")
         if not base:
-            raise HttpError(404, "no Mission Control behind this Observatory (OBSERVATORY_CONTROL names none)")
+            raise HttpError(404, none)
         url = urllib.parse.urlsplit(self.path)
-        if url.path == "/control":
-            return self._send(301, b"", "text/plain", {"Location": "control/" +("?" + url.query if url.query else "")})
+        if url.path == prefix:
+            return self._send(301, b"", "text/plain", {"Location": prefix[1:] + "/" + ("?" + url.query if url.query else "")})
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -698,16 +734,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             raise HttpError(413 if n > 0 else 400, "the request body is missing or too large")
         body = self.rfile.read(n) if n else None
-        headers = {k: self.headers[k] for k in CONTROL_FORWARD if self.headers.get(k)}
+        headers = {k: self.headers[k] for k in forward if self.headers.get(k)}
         up = urllib.parse.urlsplit(base)
         conn = http.client.HTTPConnection(up.hostname, up.port or 80, timeout=CONTROL_CONNECT_S)
         try:
             try:
                 conn.request("GET" if self.command == "HEAD" else self.command,
-                             url.path[len("/control"):] + ("?" + url.query if url.query else ""), body, headers)
+                             url.path[len(prefix):] + ("?" + url.query if url.query else ""), body, headers)
                 resp = conn.getresponse()
             except (OSError, http.client.HTTPException) as e:
-                return self._json({"ok": False, "error": {"code": "control_unreachable", "message": f"Mission Control is not answering: {e}"}}, 502)
+                return self._json({"ok": False, "error": {"code": code, "message": f"{name} is not answering: {e}"}}, 502)
             if conn.sock is not None:
                 conn.sock.settimeout(STREAM_TIMEOUT_S)      # its keepalive comes every 15 s: a silence this long is a dead stream
             length = resp.getheader("Content-Length")

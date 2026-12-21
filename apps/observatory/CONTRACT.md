@@ -539,6 +539,24 @@ answer is a 502,
 With no `OBSERVATORY_CONTROL` the path is a 404. The Observatory's own routes keep their rules:
 `GET` and `HEAD`, and the one video `POST`.
 
+### `/workshop/...`: the Workshop behind this origin (RFC-0042 section 3.1)
+
+Built 2026-12-21 (integration step b). `OBSERVATORY_WORKSHOP` (an `http://host:port`, read at
+each request) names the Workshop; then `GET` and `POST` on `/workshop/<path>` go to
+`<that>/<path>` the way `/control/` does, with the same 1 MB request limit, a 301 from
+`/workshop` to `workshop/`, and a 502 `workshop_unreachable` when it does not answer. With none
+named the path is a 404. Forwarded headers: `Content-Type`, `Accept` and `If-None-Match` only;
+no `Authorization` (the Workshop has no tokens) and no cookie.
+
+The Workshop's own Host and Origin checks see the forwarder, not the browser, so this server
+makes them: the `Host` of every request must be one of its own addresses (`127.0.0.1` or
+`localhost` on its port, or one of `OBSERVATORY_HOSTS`, comma-separated `host:port`), else 403;
+and a `POST` whose `Origin` names another address is a 403 that never reaches the Workshop (no
+`Origin`, as from a script, passes, as at the Workshop itself). `/control/` needs neither: Mission
+Control's API is token-gated. No reader's stream comes through here: the page opens the reader's
+browser face and recordings server itself (ADR-0042 decision 5), so on one machine only until the
+remote entrance is built.
+
 ### MCP: `observatory mcp` (read only)
 
 `observatory mcp [--url U]` (or `OBSERVATORY_URL`, default `http://127.0.0.1:8070`) is

@@ -16,8 +16,10 @@ page. **V5a adds no write of its own:** Record and Snapshot are the reader's (it
 the file, in its own recordings folder), the Workshop passes the calls; the reader serves the files
 itself (ADR-0042 decision 5), and the Workshop only gives the page the address. **Not built:** the
 Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
-agent), the confirmation of a unit by serial beyond the matching `live` and `discover` do, and the
-`/workshop/` mount behind the Observatory's origin (integration).
+agent), and the confirmation of a unit by serial beyond the matching `live` and `discover` do. The
+`/workshop/` mount behind the Observatory's origin is built (2026-12-21: the Observatory forwards
+it and checks Host and Origin, `apps/observatory/CONTRACT.md`); starting the Workshop in a deploy is
+not built yet.
 
 ## The process
 

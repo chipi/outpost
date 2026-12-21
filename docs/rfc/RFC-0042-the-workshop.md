@@ -437,7 +437,8 @@ the reader writes, not a session in the run store.
 
 **Not built:** benches, adapters, sessions as runs, `lab-bench`, fitting and proposals,
 `libs/sensorsim`, stages 2 to 8, the SQLite index (the Workshop reads its files at each request),
-the Workshop's MCP server, the `/workshop/` mount, the bench case, and the other fourteen of the sixteen
+the Workshop's MCP server, the Workshop in a deploy (the `/workshop/` mount itself is built,
+2026-12-21: the Observatory forwards it), the bench case, and the other fourteen of the sixteen
 sensor pages. In the viewer and the Workshop's unit page, from PRD-007 FR10 and section 3.8:
 
 - the driver's log channel (the SDK's errors and warnings with their times);
