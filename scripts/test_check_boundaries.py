@@ -230,6 +230,13 @@ for mod in ("truthcopy", "scenefile", "scenemap"):
               any("FORBIDDEN_MODULES" in g and f"runfile.{mod}" in g and "libs/sensor/src/outpost_sensor/a.py" in g for g in got), got)
 got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import json\n"}), project(r, "libs/runfile", "runfile", {})))
 check("... and a reader that imports none of them passes", got == [], got)
+# the Workshop gained runfile (integration step a, 2026-12-21): the installation, yes; the truth's modules, no
+for mod in ("truthcopy", "scenefile", "scenemap"):
+    got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": f"from runfile import {mod}\n"}), project(r, "libs/runfile", "runfile", {})))
+    check(f"outpost_workshop may not import runfile.{mod}, naming FORBIDDEN_MODULES",
+          len(got) == 1 and "FORBIDDEN_MODULES" in got[0] and f"runfile.{mod}" in got[0] and "apps/workshop/src/outpost_workshop/a.py" in got[0], got)
+got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": "from runfile import installation, layout\n"}), project(r, "libs/runfile", "runfile", {})))
+check("... and the Workshop may import runfile's installation and layout", got == [], got)
 # VIEWER-PLATFORM-PLAN step 2: the runner merges a reader's recording by reading its file through runfile (mcapio.PartFollower), never by
 # importing the reader; no one that sits on the truth's side, nor the navigator, nor Mission Control, imports outpost_sensor either
 for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the host library", "libs/simhost", "outpost_host"),
