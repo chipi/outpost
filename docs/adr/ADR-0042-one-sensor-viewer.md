@@ -463,9 +463,9 @@ above is kept, and where it differs this amendment wins.
    Workshop gives it the run's header as data in `record.start`, and the reader never builds
    identity itself. The direction decided above stands for a goal run on a robot: each source writes
    its own part and the runner is the official run's one writer. A desk run is not an official run
-   (kind `bench`), and a reader's records still never carry truth. Snapshots are runs too, if the
-   operator chooses (RFC-0042's amendment, A5). The channels of the iPhone are named in the run
-   format: `/<sensor>/imu` (`outpost.Imu`), `/<sensor>/pose` (`foxglove.PoseInFrame`),
+   (kind `bench`), and a reader's records still never carry truth. Snapshots are runs too, role
+   `snapshot` (the operator, 2026-12-22; RFC-0042's amendment, A5). The channels of the iPhone are
+   named in the run format: `/<sensor>/imu` (`outpost.Imu`), `/<sensor>/pose` (`foxglove.PoseInFrame`),
    `/<sensor>/depth_confidence` (`foxglove.RawImage`, `mono8`) and `/<sensor>/phone_status`
    (`outpost.PhoneStatus`), added to `runfile.sensors.STREAMS` additively under
    [ADR-0034](ADR-0034-one-version-of-each-file-format.md) decision 3: the format stays 2. This
@@ -479,8 +479,8 @@ above is kept, and where it differs this amendment wins.
    allowed set stays `{runfile}`, and its `FORBIDDEN_MODULES` entry gains `runfile.catalog`,
    `runfile.index`, `runfile.mcapio` and `runfile.store`, so it builds a header and never opens the
    run store, as Mission Control does not (`AGENTS.md`, rule 3). The reader's environment gains
-   `runfile`'s dependencies, `protobuf` and `foxglove-schemas-protobuf`: the operator's go is
-   needed before the build.
+   `runfile`'s dependencies, `protobuf` and `foxglove-schemas-protobuf`: approved by the operator,
+   2026-12-22.
 3. **Decision 5, the reader's recordings server.** Streams still go from the reader to the page
    directly, live (the Foxglove WebSocket), and no app forwards one. A recorded run's replay does
    not go through the reader: it is the Observatory's seek path (`.../streams`, `.../stream`),
@@ -497,7 +497,11 @@ above is kept, and where it differs this amendment wins.
 
 **Consequences.** A recording is listed, followed live and replayed by the Observatory with no new
 route; the Workshop's list of "this unit's runs" is read through the Observatory's API; the
-installation's `recordings` folder key is not where sensor runs go (RFC-0042's amendment, A6).
+installation's top-level `recordings` key is removed, and a file that still has it is refused
+with the line to delete (the operator, 2026-12-22; RFC-0042's amendment, A6). A run's
+`writer.lock` records the writer's `boot_id` and PID-namespace inode so a PID is believed only in
+its own namespace, and a writer idle for a while writes an `alive` record, so a live run is not
+read as stopped (RFC-0042's amendment, A2 and A3).
 The Observatory's run page sensor panel stays the robotics lab session's step (the platform
 plan's step 5b). **Not verified:** that the pinned SDK's `encode()` gives the bytes
 `channel.log` writes, and that a run with no ticks and no signals opens in the Observatory's pages

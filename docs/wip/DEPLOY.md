@@ -116,10 +116,14 @@ beyond loopback the deploy **warns** and goes on: `/workshop/` then answers only
 On the X3 the Observatory is reached through `tailscale serve`:
 `https://omarchy.tail6d0ed4.ts.net:8445` proxies to `http://127.0.0.1:8070`. The name to give is
 `--host-name omarchy.tail6d0ed4.ts.net:8445` (or the installation's `observatory` set to that URL).
-**Not verified:** whether `tailscale serve` passes the browser's Host through or rewrites it to
-`127.0.0.1:8070`; either works once the name is listed (a rewritten Host is loopback, always
-answered), but a first request through the tailnet address is the check, and `/workshop/` is
-untried over it.
+**Measured 2026-12-22**, after the first three-app deploy (b4c290e6, `DEPLOY PASS`, `SMOKE PASS`),
+with only that name and loopback listed, by curl to `https://omarchy.tail6d0ed4.ts.net:8445` with
+`Origin: https://omarchy.tail6d0ed4.ts.net:8445`: `GET /workshop/api/v1/sensors` answered 200; a
+`POST` to the same GET-only route reached the Workshop (its own 405); the same `POST` with
+`Origin: https://evil.example` was refused here, 403. So the Host arrives in an accepted form. Which
+form (the name with its port, or rewritten to `127.0.0.1:8070`) was not logged; both are accepted,
+so no name without its port is listed. Seen once and not reproduced: the very first `GET /` through
+the tailnet answered 501, and the next eight 302, as on loopback (unexplained).
 
 **A known limit:** a Workshop page loaded over https from another machine cannot open the
 reader's `ws://127.0.0.1:<port>` face: it is mixed content, and the address is the wrong machine.

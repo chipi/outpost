@@ -60,7 +60,9 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
 - **Time**: `log_time = started_at_ns + t` (UTC nanoseconds; `t` is the run's time and only grows);
   `publish_time` is the source's own clock (each tick also keeps `t_src`).
 - **Writer**: one, with `writer.lock` (`{pid, host, started_at_ns}`) created exclusively; it refuses
-  a run that exists.
+  a run that exists. Decided 2026-12-22, not built: the lock also holds `boot_id` and `pid_ns`, and
+  a PID is believed only in the namespace that wrote it (RFC-0042's amendment, A3); a writer idle
+  for a while writes an `alive` record, so a live run is not read as stopped.
   Every record is flushed when it is written; a crash loses at most the tick being written. At the
   end: `end`
   (`{verdict}`; a runner's run adds `truth_copy`,
@@ -149,6 +151,10 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   | `detections` | `foxglove.ImageAnnotations` | the model's boxes, in the colour image's pixels |
   | `scan` | `foxglove.LaserScan` | a 2-D scan |
   | `stats` | `outpost.SensorStats` | protobuf, `runfile.sensorstats`: `libs/sensor`'s table, `.proto` and descriptor set, byte for byte (a test loads that file and compares) |
+  | `imu` | `outpost.Imu` | **decided 2026-12-22, not built** (RFC-0042's amendment, A8): protobuf, ROS's Imu with the magnetic field in microtesla; the iPhone's |
+  | `pose` | `foxglove.PoseInFrame` | **decided, not built**: the camera's pose in `<sensor>_world`; the channel's metadata names the tracking state, and only `normal` poses are written |
+  | `depth_confidence` | `foxglove.RawImage` | **decided, not built**: `mono8`, the device's per-pixel confidence of its depth |
+  | `phone_status` | `outpost.PhoneStatus` | **decided, not built**: protobuf, the phone's thermal state, battery, CPU and each stream's rate and drops |
 
   **The `sensor` record** is one message of a sensor channel, passed through and never assembled
   into a tick: `(t, "sensor", p)`. To write one, `add(t, "sensor", {topic, schema, data,

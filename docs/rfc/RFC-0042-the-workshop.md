@@ -480,6 +480,16 @@ store after the fact): "Why copy? Maybe a recording needs to become a run from t
 this work, the operator answered: "In this work." Rejected: **import after** (a copy of the file
 into a run) and **a run that points at a file outside the data folder**.
 
+**The operator's answers of 2026-12-22, recorded as decided** (they close what this amendment
+first left open):
+
+1. Snapshots become runs, role `snapshot` (A5).
+2. The installation's `recordings` key is removed now. A file that still has it is refused with a
+   message that says what to delete (A6). The operator's own installation file has no `recordings`
+   key today (checked 2026-12-21).
+3. Old recording files stay where they are: no import (A6).
+4. The reader may gain `protobuf` and `foxglove-schemas-protobuf` through `runfile` (A2).
+
 The decision in one sentence: pressing Record in the Workshop opens a run in the run store, the
 sensor reader writes its frames into that run as it reads them, and everything, recordings included,
 lives under the installation's data folder. Verified against the code at `c5626054`; each claim
@@ -584,16 +594,16 @@ that has the registration's `reader` switch (`libs/simhost/src/outpost_host/read
 **The boundary change.** `scripts/check_boundaries.py:106` gives `outpost_sensor` an empty allowed
 set; it becomes `{"runfile"}`. The `FORBIDDEN_MODULES` entry (`check_boundaries.py:135`:
 `runfile.truthcopy`, `runfile.scenefile`, `runfile.scenemap`) stays: `runfile` holds those, so the
-allowed set alone would let the truth in. `robotgate` stays out until the lease check
-(ADR-0042 decision 7) is built. The Workshop's allowed set stays `{"runfile"}`
-(`check_boundaries.py:108`) and its `FORBIDDEN_MODULES` entry gains `runfile.catalog`,
-`runfile.index`, `runfile.mcapio` and `runfile.store`, the modules Mission Control may not import
-(`check_boundaries.py:130-132`): the Workshop builds and checks a header, never opens the run store.
-Two things need the operator's go before the build: the reader's environment gains `runfile`'s
-dependencies, `protobuf` and `foxglove-schemas-protobuf` (`libs/runfile/pyproject.toml:6-10`; the
-reader has `mcap` already, `libs/sensor/pyproject.toml`), and the reader gains an `--installation`
-flag to find `layout.runs(inst)`. The Part-merge's `_part_entries` lives in `truthcopy`, which the
-reader may not import, so the entry builder moves to `runfile.sensors` and `truthcopy` calls it.
+allowed set alone would let the truth in. `robotgate` stays out until the lease check (ADR-0042
+decision 7) is built. The Workshop's allowed set stays `{"runfile"}` (`check_boundaries.py:108`)
+and its `FORBIDDEN_MODULES` entry gains `runfile.catalog`, `runfile.index`, `runfile.mcapio` and
+`runfile.store`, the modules Mission Control may not import (`check_boundaries.py:130-132`): the
+Workshop builds and checks a header, never opens the run store. The reader's environment gains
+`runfile`'s dependencies, `protobuf` and `foxglove-schemas-protobuf`
+(`libs/runfile/pyproject.toml:6-10`; the reader has `mcap` already, `libs/sensor/pyproject.toml`):
+**approved by the operator, 2026-12-22**. The reader also gains an `--installation` flag to find
+`layout.runs(inst)`. The part-merge's `_part_entries` lives in `truthcopy`, which the reader may
+not import, so the entry builder moves to `runfile.sensors` and `truthcopy` calls it.
 
 **How a frame reaches the Recorder.** Today the reader's recorder logs typed Foxglove messages
 into its own `foxglove.Context` (`recorder.py:203-215`); the browser face keeps doing that. The
@@ -641,11 +651,23 @@ the start and every `CHECK_S = 1.0`, now against the disk of `layout.runs(inst)`
 has no zstd; the Observatory decompresses for the page (`apps/observatory/CONTRACT.md`, "`.../streams`
 and `.../stream`"), so that reason is gone, and the live file stays unchunked (it is `Recorder`'s).
 
-**Liveness in a deploy.** The Observatory's container cannot see the reader's process id:
-`writer_alive` is false for a lock written on another host (`mcapio.py:75-80`), so a live run is
-live while its file grew in the last `STOPPED_AFTER_S = 120.0` seconds (`catalog.py:30, 362`). The
-reader writes its `stats` message on every reader tick (`recorder.py:320`, `on_tick`), so a run with
-every image stream quiet still grows. **Not verified:** the reader's tick rate.
+**Liveness: a heartbeat.** `catalog.status` (`catalog.py:347-366`) calls a run live while the
+writer's process is alive or the live file grew within `STOPPED_AFTER_S = 120.0` seconds
+(`catalog.py:30, 362`); after that the run is `stopped` for good (`ld.mark_stopped()`,
+`catalog.py:363-364`). The Observatory's container cannot use the reader's process id (A3), so a
+run's liveness there is growth alone, and a run whose streams go quiet for two minutes (a stream
+stopped on the unit page, a paused phone) would be lost. So while a run is open the reader writes
+a heartbeat: a new run-record kind `alive`, a small JSON message on `/miniview/alive` (`{}`),
+written whenever nothing else has been written for `HEARTBEAT_S = 30.0` seconds. The rule asked of
+it is at most `STOPPED_AFTER_S / 2` = 60 s between writes; 30 s leaves room for a busy writer
+thread. `HEARTBEAT_S` lives in `runfile.mcapio` beside the lock, and a test holds it at or under
+half of `catalog.STOPPED_AFTER_S`. The phone's `phone_status` (about 1 Hz) is also growth, but the
+reader does not rely on it: one rule for every device. The kind is additive: `wire.KINDS`,
+`validate.CHECKS` and `Store.apply` (a no-op) learn it, since an unknown kind is a rejected record
+(`validate.py`, `check`: "unknown kind"). Test: a run whose lock is foreign, idle for longer than
+the window (the constants patched to a second or two), stays live with heartbeats and is `stopped`
+without them. The reader no longer relies on its `stats` message for growth; that earlier idea (the
+tick rate was never verified) is dropped.
 
 ### A3. The Observatory follows it
 
@@ -663,6 +685,23 @@ official (`retention.py:24`, `OFFICIAL_KINDS`), so `observatory archive` may mov
 folder after `archive_after_days`; it moves, deletes nothing, and refuses a target on another
 filesystem, so **it frees no space** (`retention.py` module docstring).
 
+**A PID is believed only in the namespace that wrote it.** Today `writer.lock` holds
+`{pid, host, started_at_ns}` (`mcapio.py:103`), and `writer_alive` believes the PID when `host`
+equals the reader's `socket.gethostname()` (`mcapio.py:75-82`). Inside the Observatory's container
+the host reader's PID means nothing, and if the container reports the host's name (not verified for
+this deploy; a container started with the host network is the case to check) the PID could be an
+unrelated process there, so the run would read as live forever. The same holds for a referee's run
+read from another namespace. Decided, additive: the lock also holds `boot_id` (the contents of
+`/proc/sys/kernel/random/boot_id`) and `pid_ns` (the inode of `/proc/self/ns/pid`), written when
+the lock is created. `writer_alive` believes a PID only when the lock's `host`, `boot_id` and
+`pid_ns` all equal the reader's own; a lock that holds them and a process that cannot read its own
+(no `/proc`, as on macOS) does not believe the PID; a lock written before the change has neither
+field and keeps today's rule (host only), which is the one case that stays as it was. Where the
+PID is not believed, only the file's growth and the heartbeat decide, and `lock_is_foreign`
+(`mcapio.py:84-86`) says so. Test: a lock written with another `pid_ns` and the PID of the test's own
+process is not alive; one with this process's namespace is. A lock file's extra keys harm no
+reader: `lock_info` returns the JSON as is (`mcapio.py:68-72`).
+
 **The run page's sensor panel is the robotics lab session's step**, step 5b of
 `docs/wip/VIEWER-PLATFORM-PLAN.md` ("the Observatory draws and inspects through the component";
 this RFC's "Built" lists the Observatory's viewer page and replay as not built). This amendment
@@ -677,18 +716,24 @@ folder, apps read runs through the Observatory (`AGENTS.md`, rule 3, which shape
 this way, `check_boundaries.py:130-132`; the robotics lab asked for the same shape for the
 Workshop).
 
-**Does a filter exist?** Partly. `GET /api/v1/runs?robot=&scene=&status=&limit=` (the API table
-of `CONTRACT.md`; `server.py:611` calls `cat.list_runs(q.get("robot"), q.get("scene"), q.get("status"))`;
-`index.runs` filters on those three columns, `index.py:183-190`). `?robot=stand` works the day the
-first run exists. There is no filter by unit or serial, and the index has no such column
-(`RUN_COLS`, `index.py:50-51`). Decided: new columns `unit`, `serial` and `role`, read from
-`session`, and the query `GET /api/v1/runs?robot=stand&unit=<label>&serial=<serial>` where each
-given filter must match (the unit's label is the operator's name and the key of the units file; the
-serial is the device's, and stays when a unit is relabelled; a LEGO sensor has no serial). The list
-items gain `unit`, `serial`, `role` and `note`. The index is derived and gains a column the way it
-gained `outcome` (`index.py:69-90`, `_add_columns`: the file signature is forgotten and each run is
-read once more). Before that exists, a page could list `?robot=stand` and read each run's summary:
-N+1 requests, not chosen.
+**Does a filter exist?** Partly. `GET /api/v1/runs?robot=&scene=&status=&limit=` (the API table of
+`CONTRACT.md`; `server.py:611` calls `cat.list_runs(q.get("robot"), q.get("scene"),
+q.get("status"))`; `index.runs` filters on those three columns, `index.py:183-190`).
+`?robot=stand` works the day the first run exists. There is no filter by unit or serial, and the
+index has no such column (`RUN_COLS`, `index.py:50-51`). Decided: three explicit columns, `unit`,
+`serial` and `role`, read from `session` and **NULL for a run that is not a bench run** (a robot's
+run has no `session`). The query is `GET /api/v1/runs?unit=&serial=&role=`, alongside `robot`,
+`scene` and `status`; every filter given must match (AND). The unit's label is the operator's name
+and the key of the units file; the serial is the device's and stays when a unit is relabelled (a
+LEGO sensor has none). `role` is a filter of its own so that snapshots do not crowd a unit's list:
+the unit page asks for `role=explore`, and a snapshot list asks for `role=snapshot`. The list
+items gain `unit`, `serial`, `role` and `note`. The columns are added the way `outcome` was
+(`index.py:69-90`, `_add_columns`: the file signature is forgotten and each run is read once
+more), and the index stays derived. Test: the index holds one robot run and two bench runs of
+different units; `?robot=stand&unit=x` returns only that unit's runs, `?role=snapshot` only
+snapshots, and a robot run has NULL in the three columns and is returned by none of the three
+filters. Before this exists a page could list `?robot=stand` and read each run's summary: N+1
+requests, not chosen.
 
 The Workshop's server makes the request, at the installation's `observatory` URL
 (`installation.py:150`; no Workshop code reads it today, found by a search of `apps/workshop/src`).
@@ -700,17 +745,13 @@ server (ADR-0042's amendment of this day, decision 5).
 
 ### A5. Snapshots
 
-**Recommended, the operator's choice: a snapshot is a run**, kind `bench`, `session.role`
+**Decided by the operator, 2026-12-22: a snapshot is a run**, kind `bench`, `session.role`
 `"snapshot"`, key `stand/unmapped/<unit>-<utc>-snap`: one record time, one message per channel plus
 calibration and stats, then `end`. Today it is a one-message MCAP file in the recordings folder
-(`recorder.py:432`, `snapshot`). Why: the `recordings` folder setting is retired for sensor runs
-(A6), and a snapshot left as a file needs a folder of its own, so a second place and a second
-setting; a snapshot as a run is listed, linked and replayed like any, and carries the same
-`session`. The cost: one more run in the list for each snapshot, a few megabytes each (a 848 x 480
-depth frame is 814,080 bytes, A9), so the list wants its `role` and a filter on it. If the operator
-prefers files, they go to `<data>/state/workshop/snapshots/` (the Workshop's own state folder,
-`layout.workshop`), written by the reader, and the unit page lists them from the reader. That
-second path is the cost of the choice.
+(`recorder.py:432`, `snapshot`). A snapshot is listed, linked and replayed like any run and carries
+the same `session`. The cost is one more run in the list for each snapshot, a few megabytes each (a
+848 x 480 depth frame is 814,080 bytes, A9); the `role` filter (A4) keeps them out of the unit's
+list of recordings.
 
 ### A6. The recordings folder setting
 
@@ -722,25 +763,36 @@ installation says (`api.py:288-300`).
 - **Sensor runs go to `layout.runs(inst)`**, `<data>/runs` (`layout.py:51-52`). The reader's
   `--recordings` and the Workshop's folder check stop applying to them; the Workshop instead
   compares the folder the reader reports in `record.status` with `layout.runs(inst)`.
-- **The key is kept for one release, as the place of recordings made before this change, and
-  documented so.** Removing it now with an error would stop Mission Control, the Observatory and
-  the Workshop together, because all three read one installation file (`installation.py:71`, one
-  `KEYS` set). Later it is removed with a line that says where sensor runs go now. **Decision for
-  the operator.** Not the reader's own `readers.<name>.recordings`, which is a port
-  (`installation.py:81`, `READER_KEYS`).
-- **Existing recording files** stay where they are: no automatic move, no automatic import. The
-  reader's recordings server can keep serving them while it runs with `--recordings`; Lichtblick
-  and Rerun open them as plain MCAP. Whether to import them once is the operator's decision (below).
+- **Decided by the operator, 2026-12-22: the top-level `recordings` key is removed now.** It
+  leaves `KEYS` and `Installation.recordings` (`installation.py:72, 159`), and `layout.recordings`
+  and its entry in `FOLDERS` go. A file that still has it is refused, by every app, before the
+  generic "unknown keys" error (`installation.py:184-186`), with this message (the text the build
+  uses): "FILE: the key `recordings` is gone (RFC-0042's amendment of 2026-12-22). Sensor
+  recordings are now runs, written under the data folder's `runs`. Delete the line `"recordings":
+  ...` at the top level of this file. Mission Control, the Observatory and the Workshop all read
+  this file and each refuses to start until it is deleted. Do not delete `recordings` inside a
+  reader's entry under `readers`: that is a port, and stays. Recordings made before are left where
+  they are." All three apps read the one file (`installation.py:71`), so one stale line stops all
+  three, which is why the message says exactly what to do. The operator's own file has no such key
+  (checked 2026-12-21), so nothing stops on that machine; another machine's file is not known.
+  Test: a file with the top-level key is refused with a message that contains "Delete the line"; a
+  file with `readers.<name>.recordings` is accepted; no other key's error changes. The reader's
+  own `readers.<name>.recordings`, a port (`installation.py:81`, `READER_KEYS`), is a different
+  key and stays until the recordings server goes (ADR-0042's amendment, decision 5).
+- **Existing recording files** stay where they are: no move and no import (decided by the
+  operator, 2026-12-22). The reader's recordings server can keep serving them while it runs with
+  `--recordings`; Lichtblick and Rerun open them as plain MCAP. The makers' recordings were not
+  imported either (section 5, question 10).
 - **Mounts and the deploy.** The reader is a host process: nothing in `scripts/deploy.py`,
   `compose.yml` or `apps/workshop/compose.yml` starts it (a search of those three files for
-  `outpost-sensor` and `outpost_sensor` found none); the
-  operator starts it by hand (`api.py:372` prints the command), and the host service starts one per
-  robot with the registration's switch. The Observatory's container already mounts `<data>/runs`
-  read only, so a run the reader writes on the host appears with no deploy change. The reader needs
-  write access to `<data>/runs`: `scripts/deploy.py:752` creates it as the deploying user, and the
-  reader runs as the operator. The Workshop's container needs **no** runs mount, because it reads
-  through the Observatory. A reader on another machine writes into that machine's data folder, which
-  that machine's Observatory reads: one data folder per machine, as today.
+  `outpost-sensor` and `outpost_sensor` found none); the operator starts it by hand (`api.py:372`
+  prints the command), and the host service starts one per robot with the registration's switch.
+  The Observatory's container already mounts `<data>/runs` read only, so a run the reader writes
+  on the host appears with no deploy change. The reader needs write access to `<data>/runs`:
+  `scripts/deploy.py:752` creates it as the deploying user, and the reader runs as the operator.
+  The Workshop's container needs **no** runs mount, because it reads through the Observatory. A
+  reader on another machine writes into that machine's data folder, which that machine's
+  Observatory reads: one data folder per machine, as today.
 
 ### A7. Robot runs
 
@@ -816,35 +868,34 @@ may not; the first run on the X3 settles it by comparing `run.live.mcap` with `r
 
 All **decided, not built**. Each is small and pushable; **[lab]** marks the robotics lab's areas
 (`libs/runfile`, the Observatory, `libs/web`, the deploy), where the lab's session reviews or
-builds. A step's make target is the one that covers it.
+builds. Steps 1 to 5 are built by computer vision with the robotics lab's review: each diff is
+sent to the lab before it is pushed. Step 9 needs the operator's go. Step 11 is the lab's. A step's
+make target is the one that covers it.
 
 | # | Step | Areas | Make |
 | --- | --- | --- | --- |
 | 1 | The four iPhone channels: `STREAMS`, the two descriptor copies, `schema_for`, the equality test; `PartFollower` takes them | **[lab]** `libs/runfile` | `make test-libs`, `make test-sensor` |
 | 2 | `session` and the stand: `new_run(session=)`, `validate` (kind `bench` only; `robot.name` equals the key's first part for `bench`), the `Store.apply` whitelist, `STAND` reserved in `registry` and `installation`, the CONTRACT line | **[lab]** `libs/runfile`, Observatory | `make test-libs`, `make test-observatory` |
 | 3 | **The fixture, early:** `apps/observatory/tests/make_stand_fixture.py` writes through `Recorder` a run of the shape no run has today: `/miniview/run` (`stand/unmapped/fixture-oak-1`, `bench`, a `session`), sensor records on `/oak/depth`, `/oak/color`, `/oak/calibration`, `/oak/stats` and the four iPhone channels, `end`; no ticks, no signals. Two forms: finished, and live (`run.live.mcap` and a held lock). A test asserts the index lists it, `.../streams` and `.../stream` serve it, the summary carries `session`, and nothing raises. This is what the lab's page test uses | **[lab]** Observatory | `make test-observatory`; the lab adds `make test-observatory-pages` |
-| 4 | The list: `unit`, `serial` and `role` columns, the three filters, the list items' new fields, `run_title` for a bench; the CONTRACT rows | **[lab]** Observatory, `libs/runfile` | `make test-observatory` |
-| 5 | `part_entry` moves from `truthcopy` to `runfile.sensors`; `truthcopy` calls it; the part-merge digests do not change | **[lab]** `libs/runfile` | `make test-libs`, `make test-runner-sim` |
-| 6 | The reader writes runs: `--installation`, `record.start`'s `run` parameter, the writer thread through `Recorder`, the time clamp, the caps against `layout.runs`, `end`, compaction after stop, the check-boundaries change; the plain-file mode kept. Needs the operator's go for the new dependencies. The first measured run on the X3 (sizes, compaction time, zstd on depth) | `libs/sensor`, `scripts/check_boundaries.py` | `make test-sensor`, `make check-boundaries`, `make test-run-compat` |
-| 7 | Snapshots as runs (or the files, by the operator's choice) | `libs/sensor` | `make test-sensor` |
+| 4 | The list: explicit `unit`, `serial` and `role` columns (NULL for a non-bench run), the filters `?unit=&serial=&role=` combined with AND, the list items' new fields, `run_title` for a bench; the CONTRACT rows; the test of A4 | **[lab]** Observatory, `libs/runfile` | `make test-observatory` |
+| 5 | `part_entry` moves from `truthcopy` to `runfile.sensors`; `truthcopy` calls it; the part-merge digests do not change. Also the lock's `boot_id` and `pid_ns` with `writer_alive` believing a PID only in its own namespace, and the `alive` record with `HEARTBEAT_S` (A2, A3), each with its test | **[lab]** `libs/runfile` | `make test-libs`, `make test-runner-sim` |
+| 6 | The reader writes runs: `--installation`, `record.start`'s `run` parameter, the writer thread through `Recorder`, the time clamp, the caps against `layout.runs`, `end`, compaction after stop, the check-boundaries change; the plain-file mode kept. The dependencies are approved. The first measured run on the X3 (sizes, compaction time, zstd on depth) | `libs/sensor`, `scripts/check_boundaries.py` | `make test-sensor`, `make check-boundaries`, `make test-run-compat` |
+| 7 | Snapshots as runs, role `snapshot` (decided) | `libs/sensor` | `make test-sensor` |
 | 8 | The Workshop: Record builds the header and calls `record.start`; the unit page's list of runs through the Observatory; replay through `.../streams`; `record.list` and the folder check retired for runs; `FORBIDDEN_MODULES` for `outpost_workshop` | `apps/workshop`, **[lab]** `libs/web` (the viewer's recorded source) | `make test-workshop`, `make test-workshop-pages`, `make test-viewer-run-real` |
-| 9 | The deploy: the Workshop's container reaches the Observatory's address; the reader's start line and write access documented; nothing mounted | **[lab]** deploy | `scripts/deploy.py up --commit <sha> --dry-run`; not run |
-| 10 | The `recordings` key: kept, documented as legacy, the Workshop says so; its removal later | `libs/runfile` | `make test-libs` |
-| 11 | The Observatory's run page sensor panel | **[lab]**, theirs (step 5b of the platform plan) | `make test-observatory-pages` |
+| 9 | The deploy: the Workshop's container reaches the Observatory's address; the reader's start line and write access documented; nothing mounted. **Needs the operator's go before it is built or run** | **[lab]** deploy | `scripts/deploy.py up --commit <sha> --dry-run`; not run |
+| 10 | Remove the `recordings` key: the refusal with its message, `layout.recordings`, the Workshop's folder check and `seam.from_installation`'s folder; with a test (A6) | `libs/runfile`, `apps/workshop` | `make test-libs`, `make test-workshop` |
+| 11 | The Observatory's run page sensor panel | **[lab]**, theirs alone (step 5b of the platform plan) | `make test-observatory-pages` |
 | 12 | Follow-up, not now: wire `add_part` to a caller; then write the part into the robot's run | **[lab]** runner, `libs/runfile` | `make test-runner-sim` |
 
 ### Decisions for the operator
 
-1. **Snapshots.** Runs (recommended, A5) or files in the Workshop's state folder.
-2. **The `recordings` key.** Kept for one release as the place of old recordings (recommended,
-   A6), or removed now with an error that stops all three apps until the line is deleted.
-3. **Existing recording files.** Left where they are, no import (recommended: the makers'
-   recordings were not imported either, section 5 question 10; nobody has counted the files), or
-   imported once by a command that writes each as a run with `started_at_source` `given`.
-4. **The reader's new dependencies** (`protobuf`, `foxglove-schemas-protobuf`, by `runfile`) and
-   its `--installation` flag, before step 6 starts.
-5. **`robot.name` equals the key's first part for kind `bench`**, with the key of a future bench
-   session `stand/<bench>/<run>` (A1); and `stand` reserved as a robot name.
+Decided on 2026-12-22 and moved into the text: snapshots as runs (A5), the `recordings` key
+removed (A6), no import of old files (A6), the reader's dependencies (A2). Still the operator's:
+
+1. **`robot.name` equals the key's first part for kind `bench`**, the key of a future bench
+   session `stand/<bench>/<run>`, and `stand` reserved as a robot name (A1). The equality was the
+   operator's; the reservation and the future key are this amendment's proposal.
+2. **Step 9, the deploy:** the go to build and run it.
 
 ### Not covered / not verified
 
@@ -856,10 +907,11 @@ does to the 94 %; the robot-run path beyond A7.
 
 Not verified: that the index and the pages take a run with no ticks and no signals (step 3 finds
 out); that the SDK's `encode()` equals `channel.log`'s bytes and the descriptors match (A2); the
-cost of serialising each frame twice; the reader's tick rate (A2); the reader's `record.start`
-contract number and whether a new parameter needs a bump; that `<data>` is on the nearly full
-filesystem; the colour frame's size, the compaction time and zstd's gain on depth (A9); that the
-Observatory ignores a `settings-dump/` folder inside a run (A1); how the Workshop's container
-reaches the Observatory in the deploy, and that the deploy builds at all (the Workshop's image has
-not been built); the count of existing recording files; the `docs-validate` build is the only check
-this amendment has had: **no code was run, changed or tested**.
+cost of serialising each frame twice; whether a container takes the host's hostname in this deploy
+(A3); the reader's `record.start` contract number and whether a new parameter needs a bump; that
+`<data>` is on the nearly full filesystem; the colour frame's size, the compaction time and zstd's
+gain on depth (A9); that the Observatory ignores a `settings-dump/` folder inside a run (A1); how
+the Workshop's container reaches the Observatory in the deploy, and that the deploy builds at all
+(the Workshop's image has not been built); a second machine's installation file, which may still
+have the `recordings` key; the `docs-validate` build is the only check this amendment has had:
+**no code was run, changed or tested**.
