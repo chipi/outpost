@@ -430,7 +430,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         bad = [o for o in bar["out"] if o["right"] > bar["W"] + 0.5 or o["left"] < -0.5 or o["h"] > 30 or o["clipped"]]
         # UXS-003: the bar holds the brand, the switcher, the crumbs (Scenes / scene / run), the page switch, the pills, Commands and the theme; the layout
         # and frame segments are in the map's tools
-        check("at 1440 px no top-bar control is clipped, off screen or wrapped, with long scene, run and robot names", not bad and len(bar["out"]) >= 10 and bar["bar"] <= 40, [bad, bar["bar"], len(bar["out"])])
+        check("at 1440 px no top-bar control is clipped, off screen or wrapped, with long scene, run and robot names", not bad and len(bar["out"]) >= 10 and bar["bar"] == 48, [bad, bar["bar"], len(bar["out"])])
         # 1100 px, the narrowest width before the bar wraps: the pickers give way (their names shorten) so Export, Help and the theme switch stay on screen
         pg.set_viewport_size({"width": 1100, "height": 900})
         pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
@@ -438,7 +438,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
           const off = [...top.querySelectorAll('button, a, .chip, .seg')].filter((e) => e.getBoundingClientRect().width && !e.closest('[hidden]') && e.getBoundingClientRect().right > W + 0.5).map((e) => e.id || e.textContent.trim().slice(0, 14));
           return {over: top.scrollWidth - top.clientWidth, off, bar: top.getBoundingClientRect().height}; })()""")
         check("at 1100 px, with long scene, run and robot names, no top-bar control is past the edge and the bar does not scroll (Export, Help and the theme switch stay)",
-              narrow["over"] <= 0 and not narrow["off"] and narrow["bar"] <= 40, narrow)
+              narrow["over"] <= 0 and not narrow["off"] and narrow["bar"] <= 48, narrow)
         pg.set_viewport_size({"width": 1440, "height": 900})
         pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
         lap = pg.evaluate("""(() => { const kids = [...document.querySelector('header.top').children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none')

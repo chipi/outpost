@@ -117,7 +117,7 @@ And with them:
   pane's rows** (a value in Sans, a number and its unit in Mono, `.kv .v.n`) and **the timeline's
   Moments | Lanes switch** (a card for each decision, anomaly or notable event, in the run's words;
   Lanes is still the default; Loop moved into the speed menu to give the switch its room); the
-  rest is not.
+  bar is 48 px and the footer 30 px. The rest is not.
   The mockup's "Timeline follows" choices (decisions only, furthest from truth) are new
   features, not today's controls: not built, not decided.
 - **The Observatory's debrief** (a new page): the run in sentences, each with its numbers
