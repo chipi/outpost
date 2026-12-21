@@ -73,7 +73,7 @@ check("the payload's remote refuses the same way, not on list(None)", said is no
 
 standin, standin_url = hostservice.serve("nxt-shooterbot", "mujoco", lambda: description)          # the host service the referee asks for its simulator: it has to get that far
 env = dict(os.environ)
-for cmd in ([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--data", str(tmp / "d1"), "--out", str(tmp / "o1"), "--host-service", standin_url],
+for cmd in ([sys.executable, "-m", "outpost_runner.navapi", "--robot", "nxt-shooterbot", "--data", str(tmp / "d1"), "--out", str(tmp / "o1"), "--scene", "apartment", "--host-service", standin_url],
             [sys.executable, "-m", "outpost_runner.go", "1", "1", "--robot", "nxt-shooterbot", "--data", str(tmp / "d2"), "--out", str(tmp / "o2")]):
     p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
     check(f"{cmd[2].rsplit('.', 1)[1]} on the command line: exit 1, one line naming the robot, no traceback",

@@ -82,6 +82,9 @@ def read_record(job: Job):
     return H.parse(rec["host"], job.state / HOST_SOURCE), rec.get("truth_token")
 
 
+NO_LAYOUT = "unmapped"       # scenes/unmapped/scene.json: a real robot's runs, kind `no layout` (no rooms, boxes or hazards), never a world to bring a robot up in
+
+
 def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
     """The scene a driver drives in: the one given (by content: written under the entry's folder; or a path), else the job's."""
     if isinstance(scene, dict):
@@ -418,7 +421,7 @@ class Referee:
             path.write_text(json.dumps(scene))
             return ["--scene", scene["id"], "--scene-root", str(job.state / "scenes")]
         if job.scene is None and job.environment == "real":
-            return []       # a real robot is in no world: the referee keeps its own --scene default, which it still loads for its truth guard and the runs' key (RFC-0048, open)
+            return ["--scene", NO_LAYOUT]       # a real robot is in no world: its runs are the no-layout scene's, as the importer names a real run with no map
         sc = _scene_file(job, job.scene)
         if not (isinstance(sc, Path) and sc.is_file()):
             raise RuntimeError(f"the referee runs in a world, and {job.robot}'s up names no scene file (it has {job.scene!r}): RFC-0048, every simulated up names one")

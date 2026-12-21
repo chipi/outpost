@@ -826,7 +826,8 @@ def main() -> None:
     ap.add_argument("--data", type=Path, default=default_data(),
                     help="the Observatory's data folder: each goal run is written there as a run (env OBSERVATORY_DATA)")
     ap.add_argument("--out", type=Path, default=Path("state/nav"), help="the navigator's own output folders, one per goal run")
-    ap.add_argument("--scene", default="apartment", help="the Observatory scene of the runs: scenes/<id>/scene.json of the repository, or of --scene-root")
+    ap.add_argument("--scene", required=True, help="the world of the runs (RFC-0048: no default): scenes/<id>/scene.json of the repository, or of --scene-root; "
+                    "a real robot's is `unmapped`, the no-layout scene")
     ap.add_argument("--scene-root", type=Path, help="the folder whose <id>/scene.json is --scene (default: the repository's scenes): the host service writes a scene sent by "
                     "content there, named by its checksum")
     add_impairment_arg(ap)

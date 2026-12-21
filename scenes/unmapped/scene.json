@@ -1,0 +1,10 @@
+{
+  "id": "unmapped",
+  "name": "unmapped",
+  "kind": "no layout",
+  "frame": "world",
+  "bounds": [-50.0, 50.0, -50.0, 50.0],
+  "rooms": [],
+  "boxes": [],
+  "hazards": []
+}

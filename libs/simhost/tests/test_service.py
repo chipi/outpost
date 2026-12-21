@@ -794,6 +794,15 @@ written = json.loads((tmp / "refstate" / "scenes" / sid / "scene.json").read_tex
 check("... and its file is the scene as sent, with that id: the folder is the id's", written == scenefile.with_content_id(sc) and sid != "sent-id", written)
 check("a scene file keeps its own id (its folder's)", drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate", str(REPO_SCENE)))
       == ["--scene", "apartment"], drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate", str(REPO_SCENE))))
+check("a real robot is in no world: its referee runs in the no-layout scene, `unmapped`, which is a scene file of the repository (RFC-0048)",
+      drivers.Referee()._scene_args(service.Job("r1", "real", None, None, tmp / "refstate")) == ["--scene", "unmapped"]
+      and (REPO_SCENE.parents[1] / "unmapped" / "scene.json").is_file())
+try:
+    drivers.Referee()._scene_args(service.Job("r1", "mujoco", None, None, tmp / "refstate"))
+    said = ""
+except RuntimeError as exc:
+    said = str(exc)
+check("a simulated robot with no scene: the referee is not started, saying every simulated up names one", "names one" in said, said)
 
 # placement progress (OPEN-ITEMS W5): while a driver works, /status says what it is doing, so a caller's wait follows progress, not one bound
 class StepDriver(FakeDriver):
