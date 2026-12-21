@@ -263,4 +263,34 @@ for name, value in [("an empty string", ""), ("not a string", 3), ("a file, not 
         said = str(e)
     check(f"refused, saying why: models, {name}", "models" in said and str(p) in said, said)
 
+# the Workshop's keys (ADR-0042 decision 3, RFC-0046 A3): its readers, units file, recordings folder and catalogs
+ws = I.load(write({"installation": 1, "units": "~/w/units.json", "recordings": "/mnt/disk/rec", "catalog": "cat", "catalogs": ["~/theirs", "/abs/other"],
+                   "readers": {"oak": {"control": 7101, "ws": 7102, "recordings": 7103}, "lidar-2": {"host": "localhost", "control": 7201}}}, "ws.json"))
+check("the Workshop's units file and recordings folder, with ~ expanded", ws.units == home / "w/units.json" and ws.recordings == Path("/mnt/disk/rec"), (ws.units, ws.recordings))
+check("its readers by name, with their ports; host defaults to 127.0.0.1", ws.readers["oak"] == I.Reader("oak", 7101, "127.0.0.1", 7102, 7103)
+      and ws.readers["lidar-2"] == I.Reader("lidar-2", 7201, "localhost"), ws.readers)
+check("a relative catalog is relative to the file's folder; ~ and absolute ones as they are", ws.catalog == tmp / "cat"
+      and ws.catalogs == (home / "theirs", Path("/abs/other")), (ws.catalog, ws.catalogs))
+plain = I.load(write({"installation": 1}, "plain.json"))
+check("absent: no readers, no catalogs, the layout's defaults", (plain.units, plain.recordings, plain.readers, plain.catalog, plain.catalogs) == (None, None, {}, None, ()))
+for name, d, said in [
+        ("readers not an object", {"readers": []}, "'readers' must be an object"),
+        ("a reader's name with a capital", {"readers": {"Oak": {"control": 1}}}, "readers.Oak: a reader's name"),
+        ("a reader with no control", {"readers": {"oak": {"ws": 7102}}}, "readers.oak must be an object with `control`"),
+        ("a reader's unknown key", {"readers": {"oak": {"control": 1, "port": 2}}}, "readers.oak: unknown keys ['port']"),
+        ("a port out of range", {"readers": {"oak": {"control": 70000}}}, "readers.oak.control is a port from 1 to 65535"),
+        ("a port that is true", {"readers": {"oak": {"control": 1, "ws": True}}}, "readers.oak.ws is a port"),
+        ("an empty host", {"readers": {"oak": {"control": 1, "host": ""}}}, "readers.oak.host must be a non-empty string"),
+        ("an empty units", {"units": ""}, "'units' must be a non-empty string"),
+        ("recordings not a string", {"recordings": 3}, "'recordings' must be a non-empty string"),
+        ("catalogs not a list", {"catalogs": "x"}, "'catalogs' must be a list"),
+        ("an empty catalogs entry", {"catalogs": ["a", ""]}, "'catalogs[1]' must be a folder's path"),
+        ("the Workshop's old file, with no version", {"readers": {"oak": {"control": 1}}, "installation": None}, "'installation' is None")]:
+    try:
+        I.load(write({"installation": 1, **d}, "bad-ws.json"))
+        got = "accepted"
+    except I.InstallationError as e:
+        got = str(e)
+    check(f"refused, saying why: {name}", said in got and "bad-ws.json" in got, got)
+
 check.done()

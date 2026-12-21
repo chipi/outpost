@@ -4,7 +4,8 @@ other folder has a fixed name under it unless the installation names that folder
     <data>/runs/  scenes/  evaluations/  models/       the records and artifacts (the unit to back up)
     <data>/index/index.sqlite                          the Observatory's index (a local disk: sqlite with WAL)
     <data>/state/observatory/  control/  deploy/       the state of this checkout's programs: videos and backups, Mission Control's store,
-                                                        the deployed stack's trees and copies
+    <data>/state/workshop/  recordings/                 the deployed stack's trees and copies, the Workshop's units file and presets, and
+                                                        the machine's sensor recordings (the installation's `units` and `recordings` move them)
     <data>/nightly/                                    the nightly's output (its scratch is not here)
     <state>/profiles/  <state>/host/<robot>-<env>/     the profile store and the host service's files; <state> is the installation's `state`,
                                                         else <data>/state (the host service's Unix sockets live here: keep the path short)
@@ -103,6 +104,21 @@ def nightly(inst) -> Path:
     return _fresh(inst, data(inst) / "nightly", "nightly")
 
 
+def workshop(inst) -> Path:
+    """The Workshop's own files: the units file (unless the installation's `units` names it) and the presets."""
+    return lab_state(inst) / "workshop"
+
+
+def units(inst) -> Path:
+    """The installation's `units`, else <data>/state/workshop/units.json."""
+    return inst.units if inst is not None and inst.units is not None else workshop(inst) / "units.json"
+
+
+def recordings(inst) -> Path:
+    """The installation's `recordings`, else <data>/state/recordings: where every program that writes sensor streams writes them (RFC-0042 section 3.5)."""
+    return inst.recordings if inst is not None and inst.recordings is not None else lab_state(inst) / "recordings"
+
+
 def profiles(inst) -> Path:
     return state(inst) / "profiles"
 
@@ -112,7 +128,7 @@ def host(inst) -> Path:
 
 
 FOLDERS = ("data", "runs", "scenes", "evaluations", "models", "index", "index_dir", "lab_state", "state", "observatory", "control", "deploy",
-           "nightly", "profiles", "host")
+           "nightly", "profiles", "host", "workshop", "units", "recordings")
 
 
 def resolve(inst) -> dict:

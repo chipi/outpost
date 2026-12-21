@@ -40,6 +40,13 @@ simulator checks the keys it needs when it brings an entry up.
 `models` (absent: `<data>/models`) is the folder of learned models, each `<sha256>.onnx` with its record `<sha256>.onnx.json` (RFC-0044 section 4.3;
 `outpost-runner model import` fills it): the runner hands it to the navigator as `--models DIR`, because the navigator never reads the installation.
 
+`units`, `recordings`, `readers`, `catalog` and `catalogs` are the Workshop's (ADR-0042 decision 3, RFC-0046 A3; they were its own
+installation-style file until 2026-12-21). `units` is the units file (RFC-0043 section 3.3; absent: `<data>/state/workshop/units.json`), `recordings` the
+machine's one recordings folder, which every program that writes sensor streams writes under (RFC-0042 section 3.5; absent: `<data>/state/recordings`).
+`readers` names each sensor reader the Workshop asks: {NAME: {"host"?: "127.0.0.1", "control": PORT, "ws"?: PORT, "recordings"?: PORT}}, its control
+seam, its browser face (Foxglove) and its recordings server. This reader checks the shape only; the Workshop also refuses a host that is not loopback.
+`catalog` is the private sensor catalog's folder and `catalogs` a list of other people's (RFC-0046 A3); a relative one is relative to this file's folder.
+
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
@@ -61,7 +68,8 @@ from pathlib import Path
 VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
-KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models"}
+KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
+        "units", "recordings", "readers", "catalog", "catalogs"}
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
 WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
 REFEREE_KEYS = {"rtf_low", "truth"}
@@ -70,6 +78,8 @@ SIGNALS = ("traces", "metrics", "logs")
 RUNS_KEYS = {"archive_after_days"}
 ARCHIVE_AFTER_DAYS = 30
 METRICS_INTERVAL_S = 15
+READER_KEYS = {"host", "control", "ws", "recordings"}
+READER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ROBOT_KEYS = {"navigator", "gate", "profile", "registration", "variant", "placement", "connections"}
 SOCKET_CONNECTIONS = {"nxt-gate", "ev3-gate"}     # connections whose address is host:port (a JSON-RPC socket), not an http(s) URL
 # connections whose address is the path of a Unix socket: the duck's gate and, for a robot a host service reaches on `real`, the sockets its navigator is given (robot, depth, map):
@@ -114,6 +124,16 @@ class Environment:
 
 
 @dataclass(frozen=True)
+class Reader:
+    """A sensor reader the Workshop asks (libs/sensor/CONTRACT.md): its ports on `host`."""
+    name: str
+    control: int                          # its control seam (JSON-RPC over TCP), which the Workshop asks and controls
+    host: str = "127.0.0.1"
+    ws: int | None = None                 # its browser face (Foxglove WebSocket), which the page opens itself
+    recordings: int | None = None         # its recordings server, which the page opens itself
+
+
+@dataclass(frozen=True)
 class Telemetry:
     environment: str                      # deployment.environment.name: dev, prod, check
     traces: str | None = None             # each signal's OTLP/HTTP (protobuf) URL, used as given; None: that signal is off
@@ -135,6 +155,11 @@ class Installation:
     telemetry: Telemetry | None = None                  # None: telemetry is off
     archive_after_days: int = ARCHIVE_AFTER_DAYS        # `observatory archive`: runs younger than this stay
     models: Path | None = None                          # the folder of learned models, `<sha256>.onnx` and its record `<sha256>.onnx.json` (RFC-0044 section 4.3); None: none
+    units: Path | None = None                           # the Workshop's units file; None: runfile.layout's default
+    recordings: Path | None = None                      # the machine's recordings folder; None: runfile.layout's default
+    readers: dict = field(default_factory=dict)         # name -> Reader
+    catalog: Path | None = None                         # the private sensor catalog's folder; None: the Workshop's default
+    catalogs: tuple = ()                                # other people's catalogs' folders
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
@@ -231,9 +256,53 @@ def parse(d, source: Path) -> Installation:
             raise bad("'models' must be the path of the folder holding the learned models")
         if _path(models).exists() and not _path(models).is_dir():
             raise bad(f"'models' {models!r} is a file, not a folder")
+    for k in ("units", "recordings"):
+        if k in d and not (isinstance(d[k], str) and d[k]):
+            raise bad(f"'{k}' must be a non-empty string, a path")
+    readers = _readers(d["readers"], bad) if "readers" in d else {}
+
+    def folder(v, key):
+        if not (isinstance(v, str) and v):
+            raise bad(f"'{key}' must be a folder's path, not {v!r}")
+        p = _path(v)
+        return p if p.is_absolute() else Path(os.path.abspath(source)).parent / p
+
+    catalog = folder(d["catalog"], "catalog") if "catalog" in d else None
+    others = d.get("catalogs", [])
+    if not isinstance(others, list):
+        raise bad(f"'catalogs' must be a list of folders' paths, not {others!r}")
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
                         d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after,
-                        _path(models) if models else None)
+                        _path(models) if models else None, _path(d["units"]) if "units" in d else None,
+                        _path(d["recordings"]) if "recordings" in d else None, readers, catalog,
+                        tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)))
+
+
+def _port(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 65535
+
+
+def _readers(raw, bad) -> dict:
+    if not isinstance(raw, dict):
+        raise bad("'readers' must be an object of reader name: {host?, control, ws?, recordings?}")
+    out = {}
+    for name, r in raw.items():
+        where = f"readers.{name}"
+        if not READER_NAME.match(name):
+            raise bad(f"{where}: a reader's name is lower-case letters, digits and hyphens")
+        if not isinstance(r, dict) or "control" not in r:
+            raise bad(f"{where} must be an object with `control` and optionally `host`, `ws` and `recordings`, not {r!r}")
+        extra = set(r) - READER_KEYS
+        if extra:
+            raise bad(f"{where}: unknown keys {sorted(extra)} (known: {sorted(READER_KEYS)})")
+        for k in ("control", "ws", "recordings"):
+            if k in r and not _port(r[k]):
+                raise bad(f"{where}.{k} is a port from 1 to 65535, not {r[k]!r}")
+        host = r.get("host", "127.0.0.1")
+        if not (isinstance(host, str) and host):
+            raise bad(f"{where}.host must be a non-empty string, not {host!r}")
+        out[name] = Reader(name, r["control"], host, r.get("ws"), r.get("recordings"))
+    return out
 
 
 def _simulators(raw, bad) -> dict:
