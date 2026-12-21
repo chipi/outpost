@@ -382,28 +382,30 @@ device reports.
 ## 4. Steps
 
 Each step ends with `make test-workshop`, `make check-boundaries` and `make docs-validate`, plus the
-gates named. The order is the operator's: the OAK's stereo first, then the lidar, the ultrasonic,
-the IMU, the rest. No screen is built before UXS-003 settles; the data steps do not wait.
+gates named. The order is the operator's (2026-12-21, PRD-009 question 3): the OAK's stereo first,
+then the D435f's, then the lidar, then the iPhone, then the ultrasonic and the rest. No screen
+is built before UXS-003 settles; the data steps do not wait.
 
 | Step | What | Tests |
 | --- | --- | --- |
 | L-0 | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the seven checks, and a bad lesson of each kind refused |
-| L-1 | The stereo lesson for `oak`, three levels, nominal values only; the handbook's examples as `examples`; the question of the handbook's wording settled first (PRD-009, question 1) | the examples recompute; lint passes |
+| L-1 | The stereo lesson for `oak`, three levels, nominal values only; the handbook's examples as `examples`; its wording and figures may be reused (PRD-009, question 1, answered 2026-12-21) | the examples recompute; lint passes |
 | L-2 | `GET /lessons`, `/lessons/{id}`, `lessons` on `/sensors/{id}`, the physics checks (the EV3 ultrasonic's, the OAK's 2 % implication); the contract entry, additive | API tests over a temporary `sensors/` and `lessons/`; `make test-workshop-pages` after UXS-003 for the section |
 | L-3 | The unit's inputs: the OAK extraction from `calibration.read`; the pixel read (`stats.pixel` or the region); `GET /units/{label}/explain`; the stale rule. **Read the OAK calibration on a device first** (section 8) | `libs/sensor` tests with the fake device (give the fake a stereo calibration); explain over the made-up fixture, labelled as such; `make test-sensor` |
 | L-4 | The error plot and the experiment's guided steps, results kept with the unit (`lesson-results/`), the prediction and the measured points; one bench file for the depth bench with the `lesson` key | `test_lessons.py`, API tests for the results file's hash and its refusal when the unit is stale |
 | L-5 | The first run on a real OAK: steps at 1, 2 and 4 m against a tape | the run's results file is the evidence; not a CI test |
-| L-6 | The lidar lesson (direct time of flight, angular step, blind range, axial and radial): first read the lidar's scan rate from the maker as a fact on `sensors/lidar` | lint, examples; the viewer's scan panel is built |
-| L-7 | Echo ranging (the EV3 and NXT ultrasonic) and the inertial lesson (IMU, EV3 gyro, iPhone); drift is shown from a recorded or live `imu` stream where a reader has one | lint, examples, checks |
-| L-8 | The rest: zone time of flight, reflection and contact, the phone | lint, examples |
-| L-9 | Comparison: the route and the OAK against the D435f, once the D435 page has a sourced baseline fact | API tests, both pages |
+| L-6 | The D435f: first its baseline as a sourced fact on its sensor page (the maker's datasheet, with the quote); the stereo lesson's units for it; then the comparison, the route and the OAK against the D435f | lint, examples; API tests, both pages |
+| L-7 | The lidar lesson (direct time of flight, angular step, blind range, axial and radial): first read the lidar's scan rate from the maker as a fact on `sensors/lidar` | lint, examples; the viewer's scan panel is built |
+| L-8 | The iPhone: its LiDAR by measurement (it is not stereo: no Z² curve) and the inertial lesson (IMU, EV3 gyro, iPhone); drift is shown from a recorded or live `imu` stream where a reader has one | lint, examples, checks |
+| L-9 | The rest: echo ranging (the EV3 and NXT ultrasonic), zone time of flight, reflection and contact | lint, examples, checks |
 | L-10 | The notebook export | the exported script compiles, and the examples it prints equal the lesson's |
 | L-11 | With V5b and V8 (not this RFC): the experiment as a session, the Observatory link, evidence on a setting | named when those are built |
 
 ## 5. Open questions
 
-PRD-009 asks the operator four: the handbook's wording and figures, building the data before the
-screens, the sensor after the OAK, and the notebook's form. One more is the design's:
+PRD-009 asked the operator four; three were answered on 2026-12-21 (the handbook may be reused,
+the data before the screens, then the D435f, the lidar and the iPhone), and the notebook's form is
+open. One more is the design's:
 
 1. **Who computes a lesson's formulas.** Proposed in section 3.7: the Workshop's server, because it
    alone holds both the catalog and the reader's numbers, and pages compute nothing (ADR-0005).

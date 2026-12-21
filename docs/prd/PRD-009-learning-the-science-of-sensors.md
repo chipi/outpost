@@ -2,6 +2,7 @@
 
 **Status:** Proposed, 2026-12-21; nothing built. The two halves, lessons and deep integration into
 the Workshop, are the operator's ask; the scope below is a proposal for the operator to accept.
+Three of its four questions were answered the same day (see the end); the notebook's form is open.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (`apps/workshop`): the sensor page and the unit page. The Observatory
@@ -183,21 +184,23 @@ Each is a target, not a fact; none is measured.
 | A pixel's explanation appears after a click | under 1 s on the desk (to be measured) |
 | An experiment's measured error at 1, 2 and 4 m is shown against the prediction | for the OAK-D Lite on a real unit; not yet run |
 
-## Open questions for the operator
+## Questions answered by the operator (2026-12-21)
 
-1. **The handbook.** May the lesson reuse the handbook's wording and figures, or should it be
-   written afresh from the same equations? Recommendation: write the text afresh and draw new
-   figures; the equations are standard, and the repository is public, so the handbook's licence
-   and authorship are unknown to us.
-2. **When the screens are built.** Do the lesson files, the loader, the checks and the API come
-   first, with every screen waiting for UXS-003? Recommendation: yes. The data steps need no design
-   decision and the screens follow the design round.
-3. **Which sensor after the OAK.** After the OAK-D Lite's stereo lesson, is the next the lidar,
-   the ultrasonic or the D435f? Recommendation: the lidar, then the ultrasonic (the order you
-   named), with the D435f added once its page has a sourced baseline fact: it has none today.
-4. **The notebook's form.** A plain `.py` script with `# %%` cells, or an `.ipynb` file?
-   Recommendation: the `.py`. It reads in a diff and needs no tool to open; an `.ipynb` is a
-   second step.
+1. **The handbook.** It was written by an agent for the operator, from their questions and their
+   learning path, so a lesson may reuse its wording and figures. The figures are recomputed from
+   the lesson's own `examples` (RFC-0049 section 3.4), not copied as numbers.
+2. **When the screens are built.** The lesson files, the loader, the checks and the API come
+   first; every screen waits for UXS-003. ("yes")
+3. **Which sensor after the OAK.** The Intel RealSense D435f, then the lidar, then the iPhone.
+   The D435f's page needs a sourced baseline fact first; it has none today. The ultrasonic and the
+   rest follow.
+
+## Open question
+
+- **The notebook's form (question 4).** A plain `.py` script with `# %%` cells, or an `.ipynb`
+  file? The operator asked for an explanation and has not chosen. Recommendation: the `.py`: it
+  runs anywhere, VS Code shows its cells, and it reads in a diff; an `.ipynb` needs Jupyter. It is
+  the last step (RFC-0049 L-10), so it can wait.
 
 ## Not covered
 
