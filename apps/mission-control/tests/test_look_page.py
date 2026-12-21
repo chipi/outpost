@@ -192,12 +192,12 @@ with sync_playwright() as p:
     wait(page, "!!document.querySelector('header .ui-brand')")
     check("the top bar's brand is brand.js's link (the mark, named Mission Control)", page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return !!a && a.getAttribute('aria-label') === 'Mission Control'; })()"))
     brand = page.evaluate("""() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'), m = a && a.querySelector('.ui-brand-mark');
-        const p = document.createElement('i'); p.style.background = 'linear-gradient(135deg, var(--data-belief), var(--data-truth))'; document.body.append(p);
-        const want = getComputedStyle(p).backgroundImage; p.remove(); const c = m && getComputedStyle(m);
-        return {href: a && a.getAttribute('href'), mark: !!m, w: c && c.width, h: c && c.height, bg: c && c.backgroundImage, want}; }""")
+        const p = document.createElement('i'); p.style.color = 'var(--accent)'; document.body.append(p);
+        const accent = getComputedStyle(p).color; p.remove(); const c = m && getComputedStyle(m);
+        return {href: a && a.getAttribute('href'), mark: !!m, w: c && c.width, h: c && c.height, ring: c && c.borderTopColor, accent, bg: c && c.backgroundImage}; }""")
     check("on its own port the brand link goes to '/' (not /control/, which does not exist there)", brand["href"] == "/", brand)
-    check("the brand carries the kit's mark: 12 px, the belief-to-truth gradient (the same as the Observatory's)",
-          brand["mark"] and brand["w"] == "12px" and brand["h"] == "12px" and brand["bg"] == brand["want"] and "gradient" in brand["bg"], brand)
+    check("the brand carries the kit's mark (UXS-003): 16 px, a ring in --accent with a dot (the same as the Observatory's)",
+          brand["mark"] and brand["w"] == "16px" and brand["h"] == "16px" and brand["ring"] == brand["accent"] and brand["bg"].startswith("radial-gradient"), brand)
     check("the theme control sits in the theme slot and STOP stays outside every slot", page.evaluate(
         "!!document.querySelector('[data-slot=theme] #theme') && !document.querySelector('[data-slot] .stops, [data-slot] .stop') && !!document.querySelector('header > .stops #stop-robot')"))
     same = page.evaluate("""() => { const s = document.getElementById('stop-robot'), p = document.createElement('i'); p.style.background = 'var(--danger-solid)'; p.style.color = 'var(--text-on-solid)';

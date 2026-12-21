@@ -127,10 +127,63 @@ function slot(el, name) {
   return s;
 }
 
-export function mountTopBar(el, { app, nav = [], themeControl = null, observatory = null } = {}) {
+// The crumbs (UXS-003 rule 1): "<section ▾> / <thing> / ...". The section is a button that opens a menu of the app's sections; every later part is a
+// link when it has an href, and the last one is the page itself. A page with none passes none and needs no [data-slot="crumbs"].
+//   crumbs: { section: { label, items: [{label, href, current?}] }, path: [{label, href?}] }
+function crumbsOf({ section, path = [] }) {
+  const nav = document.createElement('nav');
+  nav.className = 'ui-crumbs'; nav.setAttribute('aria-label', 'Where you are');
+  const sep = () => Object.assign(document.createElement('span'), { className: 'ui-crumbs-sep', textContent: '/' });
+  if (section) {
+    const wrap = document.createElement('span');
+    wrap.className = 'ui-crumbs-section';
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'ui-crumbs-menu'; btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false');
+    btn.append(section.label, Object.assign(document.createElement('span'), { className: 'ui-switcher-caret', textContent: '▾' }));
+    btn.lastChild.setAttribute('aria-hidden', 'true');
+    const list = document.createElement('ul');
+    list.hidden = true;
+    for (const it of section.items || []) {
+      const li = document.createElement('li'), a = document.createElement('a');
+      a.textContent = it.label; a.href = it.href;
+      if (it.current) a.setAttribute('aria-current', 'page');
+      li.append(a); list.append(li);
+    }
+    const open = (on) => { btn.setAttribute('aria-expanded', String(on)); list.hidden = !on; };
+    btn.addEventListener('click', () => open(list.hidden));
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !list.hidden) { e.stopPropagation(); open(false); btn.focus(); } });
+    const away = (e) => { if (!wrap.isConnected) document.removeEventListener('click', away); else if (!wrap.contains(e.target)) open(false); };
+    document.addEventListener('click', away);
+    wrap.append(btn, list);
+    nav.append(wrap);
+  }
+  path.forEach((p, i) => {
+    if (section || i) nav.append(sep());
+    const last = i === path.length - 1;
+    const x = document.createElement(last ? 'b' : p.href ? 'a' : 'span');
+    x.textContent = p.label;
+    if (p.href && !last) x.href = p.href;
+    if (last) x.setAttribute('aria-current', 'page');
+    nav.append(x);
+  });
+  return nav;
+}
+
+// The Commands button (UXS-003 rule 2): its icon, the word and the key; the word goes under 1500 px and the key under 1000 px (ui.css). `commands` is the
+// page's opener, usually lazyOpen's open (lazy.js), which binds Ctrl/Cmd+K too.
+function commandsButton() {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'ui-cmd'; b.setAttribute('aria-label', 'Commands (Ctrl K)');
+  b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 5l3 3-3 3M8 11h5"/></svg>'
+    + '<span class="ui-cmd-word">Commands</span><kbd class="ui-kbd">Ctrl K</kbd>';
+  return b;
+}
+
+export function mountTopBar(el, { app, nav = [], themeControl = null, observatory = null, crumbs = null, commands = null } = {}) {
   const a = Object.hasOwn(APPS, app) ? APPS[app] : null;
   if (!a) throw new Error(`mountTopBar: unknown app ${app}`);
   const brand = slot(el, 'brand'), navSlot = slot(el, 'nav'), theme = themeControl ? slot(el, 'theme') : null;
+  const crumbSlot = crumbs ? slot(el, 'crumbs') : null, cmdSlot = commands ? slot(el, 'commands') : null;
   if (themeControl && (themeControl.matches(STOP) || themeControl.querySelector(STOP) || themeControl.closest(STOP))) throw new Error('mountTopBar: the theme control is or holds STOP');
 
   const link = (text, href, cls) => {
@@ -153,5 +206,12 @@ export function mountTopBar(el, { app, nav = [], themeControl = null, observator
     return x;
   }));
   if (theme) theme.replaceChildren(themeControl);
-  return { brand, nav: navSlot, theme: el.querySelector('[data-slot="theme"]'), switcher: sw.root, setObservatory: (base) => { sw.resolve(base); sw.fit(); } };
+  if (crumbSlot) crumbSlot.replaceChildren(crumbsOf(crumbs));
+  let cmd = null;
+  if (cmdSlot) { cmd = commandsButton(); cmd.addEventListener('click', () => commands()); cmdSlot.replaceChildren(cmd); }
+  return {
+    brand, nav: navSlot, theme: el.querySelector('[data-slot="theme"]'), switcher: sw.root, commands: cmd,
+    setObservatory: (base) => { sw.resolve(base); sw.fit(); },
+    setCrumbs: (c) => { slot(el, 'crumbs').replaceChildren(crumbsOf(c)); sw.fit(); },
+  };
 }

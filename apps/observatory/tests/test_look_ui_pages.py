@@ -201,11 +201,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     check("... and leaves the [data-stop] node as it was: the same node, same markup, same place, not hidden",
           res["same"] and res["html"] == before[0] and res["index"] == before[1] and res["visible"], [res["same"], res["index"], before[1], res["visible"]])
     mark = page.evaluate("""(() => { const m = document.querySelector('#bar [data-slot=brand] a.ui-brand .ui-brand-mark'); if (!m) return null; const c = getComputedStyle(m);
-      const p = document.createElement('i'); p.style.background = 'linear-gradient(135deg, var(--data-belief), var(--data-truth))'; p.style.width = p.style.height = '12px'; document.body.append(p);
-      const want = getComputedStyle(p).backgroundImage; p.remove();
-      return {w: c.width, h: c.height, bg: c.backgroundImage, want, hidden: m.getAttribute('aria-hidden')}; })()""")
-    check("the brand link carries the kit's mark: 12 px, the belief-to-truth gradient, hidden from a screen reader",
-          mark is not None and mark["w"] == "12px" and mark["h"] == "12px" and mark["bg"] == mark["want"] and "gradient" in mark["bg"] and mark["hidden"] == "true", mark)
+      const p = document.createElement('i'); p.style.color = 'var(--accent)'; document.body.append(p); const accent = getComputedStyle(p).color; p.remove();
+      return {w: c.width, h: c.height, ring: c.borderTopColor, accent, radius: c.borderRadius, bg: c.backgroundImage, hidden: m.getAttribute('aria-hidden')}; })()""")
+    check("the brand link carries the kit's mark (UXS-003): 16 px, a round ring in --accent with a dot, hidden from a screen reader",
+          mark is not None and mark["w"] == "16px" and mark["h"] == "16px" and mark["ring"] == mark["accent"] and mark["radius"] == "50%"
+          and mark["bg"].startswith("radial-gradient") and mark["hidden"] == "true", mark)
     hrefs = page.evaluate("""import('/lib/brand.js').then((m) => {
       const at = (p) => new URL(p, 'http://h/'), of = (key, where) => m.hrefOf(key, at(where));
       return [of('control', '/'), of('control', '/control/'), of('observatory', '/'), of('observatory', '/control/'),
@@ -274,6 +274,72 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
       const t = document.createElement('button'); m.mountTopBar(d, {app: 'control', themeControl: t}); return d.querySelector('[data-slot=theme]').firstChild === t;
     })""")
     check("a theme control the caller hands over goes into the theme slot", theme_ok is True)
+
+    # ---- UXS-003: the crumbs, the Commands button and the provenance footer --------------------------------------
+    chrome = page.evaluate("""import('/lib/brand.js').then((m) => {
+      const d = document.createElement('header'); d.className = 'ui-topbar'; d.id = 'bar3';
+      d.innerHTML = '<span data-slot="brand"></span><span data-slot="crumbs"></span><nav data-slot="nav"></nav><span data-slot="commands"></span>'
+        + '<span data-slot="theme"></span><span class="stops"><button data-stop>STOP</button></span>';
+      document.body.append(d);
+      let opened = 0;
+      const h = m.mountTopBar(d, {app: 'observatory', commands: () => { opened += 1; },
+        crumbs: {section: {label: 'Runs', items: [{label: 'Runs', href: '#runs', current: true}, {label: 'Robots', href: '#robots'}]},
+                 path: [{label: 'Microduck', href: '#robot/duck'}, {label: '<i>Exploration</i> of the apartment'}]}});
+      const c = d.querySelector('[data-slot=crumbs] nav.ui-crumbs'), btn = c && c.querySelector('.ui-crumbs-menu'), ul = c && c.querySelector('ul');
+      const parts = c ? [...c.children].map((x) => x.tagName + ':' + (x.classList.contains('ui-crumbs-section') ? x.querySelector('button').firstChild.textContent : x.textContent)) : [];
+      const last = c && c.lastElementChild;
+      const out = {parts, menuHidden: ul && ul.hidden, exp0: btn && btn.getAttribute('aria-expanded'), lastCur: last && last.getAttribute('aria-current'),
+                   lastHTML: last && last.innerHTML, linkHref: c && c.querySelector(':scope > a') && c.querySelector(':scope > a').getAttribute('href')};
+      btn.click(); out.open = !ul.hidden && btn.getAttribute('aria-expanded') === 'true';
+      out.items = [...ul.querySelectorAll('a')].map((a) => a.textContent + ':' + (a.getAttribute('aria-current') || ''));
+      btn.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); out.escClosed = ul.hidden && document.activeElement === btn;
+      btn.click(); document.body.click(); out.awayClosed = ul.hidden;
+      const cmd = d.querySelector('[data-slot=commands] button.ui-cmd');
+      out.cmd = cmd && [cmd.getAttribute('aria-label'), cmd.querySelector('.ui-cmd-word').textContent, cmd.querySelector('kbd').textContent, cmd === h.commands];
+      cmd.click(); out.opened = opened;
+      h.setCrumbs({path: [{label: 'Robots'}]}); out.after = [...d.querySelector('.ui-crumbs').children].map((x) => x.tagName + ':' + x.textContent);
+      out.stop = d.querySelector('[data-stop]').outerHTML;
+      return out;
+    })""")
+    check("crumbs (UXS-003 rule 1): the section is a menu button, then '/', a link, '/', and the page itself in <b> with aria-current",
+          chrome["parts"] == ["SPAN:Runs", "SPAN:/", "A:Microduck", "SPAN:/", "B:<i>Exploration</i> of the apartment"] and chrome["lastCur"] == "page"
+          and chrome["linkHref"] == "#robot/duck", chrome)
+    check("... a crumb is text, never markup", chrome["lastHTML"] == "&lt;i&gt;Exploration&lt;/i&gt; of the apartment", chrome["lastHTML"])
+    check("... the section's menu is closed at first, opens on a click with the app's sections (the current one marked), and closes on Escape (focus back) and on a click away",
+          chrome["menuHidden"] is True and chrome["exp0"] == "false" and chrome["open"] and chrome["items"] == ["Runs:page", "Robots:"]
+          and chrome["escClosed"] and chrome["awayClosed"], chrome)
+    check("... setCrumbs replaces them; with no section there is no menu and no leading '/'", chrome["after"] == ["B:Robots"], chrome["after"])
+    check("one Commands button (rule 2): named with its key, the word and Ctrl K, returned by mountTopBar, and a click calls the page's opener",
+          chrome["cmd"] == ["Commands (Ctrl K)", "Commands", "Ctrl K", True] and chrome["opened"] == 1, chrome["cmd"])
+    check("... and STOP is untouched", chrome["stop"] == "<button data-stop=\"\">STOP</button>", chrome["stop"])
+    widths = {}
+    for w in (1600, 1280, 900):
+        page.set_viewport_size({"width": w, "height": 800})
+        widths[w] = page.evaluate("""(() => { const b = document.querySelector('#bar3 .ui-cmd'), v = (s) => getComputedStyle(b.querySelector(s)).display !== 'none';
+          return [v('.ui-cmd-word'), v('kbd'), Math.round(b.getBoundingClientRect().height)]; })()""")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    check("... the word shows from 1500 px, the key from 1000 px, the icon always; 30 px tall",
+          widths == {1600: [True, True, 30], 1280: [False, True, 30], 900: [False, False, 30]}, widths)
+    no_opt = page.evaluate("""import('/lib/brand.js').then((m) => {
+      const d = document.createElement('div'); d.innerHTML = '<span data-slot="brand"></span><nav data-slot="nav"></nav>';
+      try { const h = m.mountTopBar(d, {app: 'control'}); return h.commands === null && !d.querySelector('.ui-crumbs, .ui-cmd'); } catch (e) { return e.message; } })""")
+    check("... both are optional: a bar with neither slot mounts as before", no_opt is True, no_opt)
+
+    prov = page.evaluate("""import('/lib/provenance.js').then((m) => {
+      const f = document.createElement('footer'); document.body.append(f);
+      const up = m.mountProvenance(f, {real: 'run find2, 21 Nov 2026', derived: 'belief from truth', notShown: 'clearance (no scene checksum)', keys: [['space', 'play']]});
+      const read = () => [...f.children].map((s) => s.dataset.prov ? s.dataset.prov + '=' + s.textContent : 'keys=' + s.textContent);
+      const out = {first: read(), cls: f.className, label: f.getAttribute('aria-label'), font: getComputedStyle(f).fontSize, bg: getComputedStyle(f).backgroundColor};
+      up({real: 'the duck now', live: true, example: '<b>made up</b>'}); out.second = read(); out.html = f.querySelector('[data-prov=example]').innerHTML;
+      out.words = m.WORDS.map((w) => w[1]); f.remove(); return out; })""")
+    check("the provenance footer: Real, Derived and Not shown in that order with their text, then the page's keys",
+          prov["first"] == ["real=Real: run find2, 21 Nov 2026", "derived=Derived: belief from truth", "notShown=Not shown: clearance (no scene checksum)", "keys=space play"]
+          and prov["cls"] == "ui-prov" and prov["label"] == "Where the numbers come from", prov)
+    check("... the four words are fixed (Real, Derived, Not shown, Example); live says Live; a value is text, never markup; an update replaces it all",
+          prov["words"] == ["Real", "Derived", "Not shown", "Example"] and prov["second"] == ["real=Live: the duck now", "example=Example: <b>made up</b>"]
+          and prov["html"] == "<b>Example:</b> &lt;b&gt;made up&lt;/b&gt;", prov)
+    s1 = page.evaluate("(() => { const p = document.createElement('i'); p.style.background = 'var(--surface-1)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })()")
+    check("... in --fs-2 on --surface-1", prov["font"] == "12px" and prov["bg"] == s1, [prov["font"], prov["bg"], s1])
 
     # ---- U10: the Observatory restyle -----------------------------------------------------------------------------
     css = SHELL_CSS.read_text()

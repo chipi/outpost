@@ -2,7 +2,7 @@
 
 - **Status**: Accepted by the operator (2026-12-21), in a dialogue over four mockups and three
   advisor reviews. Implementation started the same day: the foundation (this page's section 1)
-  is built on the `uxs3-tokens` branch; the pages are not.
+  is on `main` (4de298f8), the chrome's parts too (section 2); the pages are not.
 - **Builds on**: [UXS-002](UXS-002-design-concepts.md) (the concepts, components and writing
   rules, which stay) and [ADR-0021](../adr/ADR-0021-one-design-system-and-3d-stage.md) (the
   tokens, the status ladder, density, STOP). Where this page and UXS-002 differ, this page wins.
@@ -20,7 +20,7 @@ dark first with a light theme held to the same contrast rules, a raised bar, flu
 panes, and a footer on every page that says what is real, what is derived and what is not
 shown. The status ladder, the data colours, the ramps and the HUD keep today's values.
 
-## 1. Foundation (built on `uxs3-tokens`)
+## 1. Foundation (built)
 
 **Fonts.** IBM Plex replaces Inter and JetBrains Mono (`libs/web/fonts/`, OFL, latin and latin
 extended; Sans is one variable file per subset):
@@ -67,7 +67,13 @@ the 3D colours apart under deutan and protan simulation. New with this page: eve
 `-on` reaches 4.5:1 on every surface, because the mockups use it as the ink of a status word
 on a plain surface, not only on its `-soft`.
 
-## 2. The chrome: the same on every page (decided; in the mockups)
+## 2. The chrome: the same on every page (decided; its parts built, no page uses them yet)
+
+**Built** in `libs/web`, tested by `apps/observatory/tests/test_look_ui_pages.py`:
+`mountTopBar` takes `crumbs` and `commands` (both optional, each with its own slot) and
+returns `setCrumbs`; `provenance.js` has `mountProvenance` with the four words; `ui.css` has
+the crumbs, the Commands button, the footer and the ring-and-dot mark. No page passes crumbs,
+commands or a footer yet: each page does when it is rebuilt (section 3).
 
 The operator chose these four rules on 2026-12-21:
 

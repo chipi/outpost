@@ -93,10 +93,49 @@
 .ui-switcher[data-compact][data-open] ul { display: flex; }
 .ui-switcher[data-compact] li + li { border-left: 0; border-top: 1px solid var(--line); }
 .ui-switcher[data-compact] a { height: min(var(--ctl-h), 24px); }
-.ui-brand-mark { flex: none; width: 12px; height: 12px; border-radius: var(--radius-2); background: linear-gradient(135deg, var(--data-belief), var(--data-truth)); }
+/* the mark (UXS-003): a ring in the accent with a dot in the value colour */
+.ui-brand-mark { flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid var(--accent); border-radius: 50%;
+  background: radial-gradient(circle, var(--text-1) 0 2.2px, transparent 2.7px); }
 .ui-topbar [data-slot="nav"] a {
   display: inline-flex; align-items: center; height: var(--ctl-h); padding: 0 var(--pad); border-radius: var(--radius-2);
   color: var(--text-2); text-decoration: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .ui-topbar [data-slot="nav"] a:hover { background: var(--surface-hover); color: var(--text-1); }
 .ui-topbar [data-slot="nav"] a[aria-current="page"] { background: var(--surface-selected); color: var(--text-1); }
+
+/* The crumbs (UXS-003 rule 1): "<section ▾> / <thing>"; the section's menu lists the app's sections. */
+.ui-topbar [data-slot="crumbs"] { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; }
+.ui-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-2); white-space: nowrap; }
+.ui-crumbs a { color: var(--text-2); text-decoration: none; border-radius: var(--radius-1); }
+.ui-crumbs a:hover { color: var(--text-1); }
+.ui-crumbs b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); font-weight: 500; }
+.ui-crumbs-sep { flex: none; color: var(--text-3); }
+.ui-crumbs-section { position: relative; flex: none; }
+.ui-crumbs-menu { display: inline-flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 3px 6px; border: 0; border-radius: var(--radius-1);
+  background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.ui-crumbs-menu:hover, .ui-crumbs-menu[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-1); }
+.ui-crumbs-section ul { position: absolute; top: calc(100% + var(--sp-1)); left: -6px; z-index: var(--z-popover); min-width: 160px; margin: 0; padding: var(--sp-1);
+  list-style: none; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-2); box-shadow: var(--elev-2); }
+.ui-crumbs-section ul[hidden] { display: none; }
+.ui-crumbs-section ul a { display: block; padding: 4px var(--sp-2); color: var(--text-1); }
+.ui-crumbs-section ul a:hover { background: var(--surface-hover); }
+.ui-crumbs-section ul a[aria-current="page"] { background: var(--surface-selected); }
+.ui-crumbs a:focus-visible, .ui-crumbs-menu:focus-visible, .ui-cmd:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 1px; }
+
+/* One Commands button (UXS-003 rule 2): the word goes under 1500 px, the key under 1000 px. */
+.ui-topbar [data-slot="commands"] { display: flex; align-items: center; flex: none; }
+.ui-cmd { display: inline-flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-2);
+  background: var(--surface-0); color: var(--text-2); font: inherit; white-space: nowrap; cursor: pointer; }
+.ui-cmd:hover { background: var(--surface-hover); color: var(--text-1); }
+.ui-cmd svg { width: 15px; height: 15px; flex: none; }
+.ui-kbd { font: 500 var(--fs-1) var(--font-mono); color: var(--text-3); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px; }
+@media (max-width: 1500px) { .ui-cmd-word { display: none; } }
+@media (max-width: 1000px) { .ui-cmd .ui-kbd { display: none; } .ui-cmd { width: 30px; padding: 0; justify-content: center; } }
+
+/* The provenance footer (UXS-003): where every number on the page comes from, in four fixed words (provenance.js). */
+.ui-prov { display: flex; align-items: center; gap: var(--sp-5); min-width: 0; padding: 0 var(--sp-4); border-top: 1px solid var(--line); background: var(--surface-1);
+  color: var(--text-3); font-size: var(--fs-2); white-space: nowrap; overflow: hidden; }
+.ui-prov > span { overflow: hidden; text-overflow: ellipsis; }
+.ui-prov b { color: var(--text-2); font-weight: 500; }
+.ui-prov-keys { display: flex; align-items: center; gap: var(--sp-3); margin-left: auto; flex: none; }
+@media (max-width: 1000px) { .ui-prov { flex-wrap: wrap; white-space: normal; padding-block: var(--sp-2); } .ui-prov-keys { display: none; } }
