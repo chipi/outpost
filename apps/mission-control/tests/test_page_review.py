@@ -445,6 +445,7 @@ with sync_playwright() as p:
             const base = { online: false, lock: {}, status: { link: 'fake', flags: {} }, last_seen_age_s: 2, state_at: Date.now() - 62000, alarms: {}, guardrails: [], profile: null };
             return m.checks(base, []).find((c) => c.id === 'online').val; }""")
         check("item 9: 'has not answered for N s' counts from the last state, not from the last GET", re.search(r"for (6\d) s", got) is not None, got)
+        pg.unroute_all(behavior="wait")   # the page polls the robot; a handler still fetching when the context closes reads a disposed response
         pg.context.close()
 
     # --- 12: the body view disposes what a later finish would leak, and mounts in no hidden pane ------------------------------------------------
@@ -628,6 +629,7 @@ with sync_playwright() as p:
               and not [s for s in seen if s == ("POST", "/robots/duck-1/calibration")], [s for s in seen if s[0] == "POST"])
         pg.evaluate("document.getElementById('cal-start').click()")
         check("item 20: the second press starts it", until(pg, lambda: ("POST", "/robots/duck-1/calibration") in seen))
+        pg.unroute_all(behavior="wait")   # as item 9: let a polled robot's handler finish before the context closes
         pg.context.close()
 
     browser.close()

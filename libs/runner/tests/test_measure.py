@@ -295,6 +295,7 @@ class FakeGate:
 
     def __init__(self, path, holder=None):
         self.path, self.holder, self.log, self.connections = path, holder, [], 0
+        self.closed, self.clients = threading.Event(), []
         self.vx, self.x, self.t = 0.0, 0.0, 0.0
         self.server = socket.socket(socket.AF_UNIX)
         self.server.bind(str(path))
@@ -308,7 +309,19 @@ class FakeGate:
             except OSError:
                 return
             self.connections += 1
+            self.clients.append(c)
             threading.Thread(target=self._serve, args=(c,), daemon=True).start()
+
+    def close(self):
+        """Ends every thread before the test exits: a daemon thread still writing at interpreter shutdown can abort it (exit 134)."""
+        self.closed.set()
+        self.server.close()
+        for c in self.clients:
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            c.close()
 
     def _serve(self, c):
         f = c.makefile("rw")
@@ -320,7 +333,7 @@ class FakeGate:
                 f.flush()
 
         def stream():
-            while True:
+            while not self.closed.is_set():
                 self.t += 0.05
                 self.x += self.vx * 0.4 * 0.05
                 try:
@@ -384,6 +397,9 @@ sim_like = type("H", (), {"kind": "pollen-duck-sim", "truth_port": None, "socket
 code, out, err = run_main(["--gate", str(tmp / "sim-gate.sock"), "--speeds", "0.3"], host=sim_like)
 check("must fail: a host with no truth is not the simulator, so its own gate is refused without --real", isinstance(code, str) and "--real" in code, code)
 
+for g in (gate, held, gate2):
+    g.close()
+time.sleep(0.2)             # the stream threads see the flag within one 0.05 s tick
 print()
 if failures:
     print(f"FAIL: {len(failures)} check(s): " + "; ".join(failures))

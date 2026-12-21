@@ -215,6 +215,10 @@ class State:
 
     def close(self) -> None:
         self._stop.set()
+        try:
+            self._f.close()         # the socket's file too: left to the collector, it flushes into a closed socket at exit, under the reader thread
+        except (OSError, ValueError):
+            pass
         self._sock.close()
 
 
