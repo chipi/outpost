@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory() as tmp:
         page.wait_for_selector("#inspBody .decision")
         mv = page.evaluate("document.querySelector('#inspBody .decision').textContent")
         check("must fail: the Moment tab's last event reads the same, by count", "kitchen 3 · corridor 1" in mv and "[object" not in mv, mv)
+        rows = page.evaluate("""[...document.querySelectorAll('#inspBody .kv')].map((r) => { const v = r.querySelector('.v');
+          return [r.querySelector('.k').textContent, v.textContent, v.classList.contains('n'), getComputedStyle(v).fontFamily.split(',')[0]]; })""")
+        num = [r for r in rows if r[2]]
+        word = [r for r in rows if not r[2] and r[1].strip() and not any(ch.isdigit() for ch in r[1])]
+        check("label and value rows (UXS-003 rule 3): a number is marked .n and set in Plex Mono", num and all(r[3] == '"IBM Plex Mono"' for r in num), num[:4])
+        check("... a word is set in Plex Sans", word and all(r[3] == '"IBM Plex Sans"' for r in word), word[:4])
         # the caption over the map (UXS-003): the moment named by the last event, in the run's own words
         cap = lambda: page.evaluate("(() => { const c = document.getElementById('caption'); return [c.hidden, document.getElementById('capHead').textContent, document.getElementById('capLine').textContent, c.querySelector('em')?.textContent ?? null]; })()")
         page.evaluate("window.miniview.setTime(1.2)")
