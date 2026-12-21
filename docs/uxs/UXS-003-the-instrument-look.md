@@ -1,0 +1,121 @@
+# UXS-003: the instrument look — Plex, one type size, and one chrome for the three apps
+
+- **Status**: Accepted by the operator (2026-12-21), in a dialogue over four mockups and three
+  advisor reviews. Implementation started the same day: the foundation (this page's section 1)
+  is built on the `uxs3-tokens` branch; the pages are not.
+- **Builds on**: [UXS-002](UXS-002-design-concepts.md) (the concepts, components and writing
+  rules, which stay) and [ADR-0021](../adr/ADR-0021-one-design-system-and-3d-stage.md) (the
+  tokens, the status ladder, density, STOP). Where this page and UXS-002 differ, this page wins.
+- **Inspired by** Recce's mockups (the photogrammetry project's run and debrief pages): a pro
+  CAD or photo tool's restraint, a provenance footer, and a debrief written from evidence.
+- **Built and decided are kept apart.** "Built" names a file on a branch or on `main`.
+  "Mockup" is one of the four pages shown to the operator on 2026-12-21 (Mission Control, the
+  Observatory's run view and debrief by the robotics lab; the Workshop's live unit page by the
+  computer vision session). The mockups are not in the repository.
+
+## Summary
+
+The lab's three apps look like one instrument: IBM Plex in three cuts, one 13 px base size,
+dark first with a light theme held to the same contrast rules, a raised bar, flush hairline
+panes, and a footer on every page that says what is real, what is derived and what is not
+shown. The status ladder, the data colours, the ramps and the HUD keep today's values.
+
+## 1. Foundation (built on `uxs3-tokens`)
+
+**Fonts.** IBM Plex replaces Inter and JetBrains Mono (`libs/web/fonts/`, OFL, latin and latin
+extended; Sans is one variable file per subset):
+
+| Token | Face | Weights | Use |
+| --- | --- | --- | --- |
+| `--font-ui`, `--font-num` | IBM Plex Sans | 400, 500, 600 | everything; numbers with tabular figures |
+| `--font-mono` | IBM Plex Mono | 400, 500 | ids, numbers in label and value rows, code |
+| `--font-display` | IBM Plex Serif | 400, 500 | the debrief's headline and its sentences only |
+
+**One base size.** `--fs-base` is 13 px for every app. Density changes only the control height
+and the padding (`--ctl-h` 24 or 36 px, `--pad` 8 or 12 px). This changes Mission Control from
+14 px (UXS-002 section 2, "the operator's choice") and the Observatory from 12 px; the operator
+chose it on 2026-12-21 ("yes on one base").
+
+**Surfaces and text, both themes** (dark first; the light theme is held to the same tests):
+
+| Token | Dark | Light | Meaning |
+| --- | --- | --- | --- |
+| `--surface-0` | #0b0d10 | #eef0f3 | the app |
+| `--surface-1` | #111419 | #f8f9fb | a pane |
+| `--surface-2` | #161a21 | #ffffff | raised |
+| `--surface-3` | #262d3a | #e1e3e8 | the bar, a toast, the phone STOP bar: the lightest surface in dark, as before |
+| `--text-1`, `-2`, `-3` | #e6e9ef, #9aa1aa, #7a818b | #161a21, #4f5868, #68707f | value 4.5:1, label 4.5:1, hint 3:1 on every surface |
+| `--accent` | #7cc4ff | #1a6fc4 | selection, the primary button (its text 5.1:1 in light) |
+| `--danger-solid` | #c93a30 | #c0392b | STOP only (white on it 5.08:1 in dark) |
+| `--control-border` | #737c8e | #727b8b | a control's edge, 3:1 on every surface |
+
+**New roles** (all names of tokens v2 kept; 20 added):
+
+- `--now`, `-soft`, `-on`, `-ink`, `-line`: the Observatory's time cursor and the moment under
+  it. Orange. Used only in the Observatory.
+- `--status-live-line`, `--status-live-glow`, `--status-warn-line`: the borders and glow of a
+  live or warn element.
+- `--accent-ink`, `--danger-on`, `--danger-ink`: text in the accent or danger colour.
+- `--data-body`: the robot's body in a lane.
+- `--scene-wall`, `-box`, `-box-line`, `-room`, `-halo`, `--view-glow`, `--view-edge`,
+  `--grid-line`, `--veil-label`: the plan view's drawing.
+- `--seg-shadow`, `--track-faint`: a pressed segment, a faded track.
+
+**What the tests hold** (`libs/web/tests/test_tokens.py`, 88 checks): contrast of text,
+controls, STOP and the accent; live apart from warn; status never the value of a data colour;
+the 3D colours apart under deutan and protan simulation. New with this page: every status's
+`-on` reaches 4.5:1 on every surface, because the mockups use it as the ink of a status word
+on a plain surface, not only on its `-soft`.
+
+## 2. The chrome: the same on every page (decided; in the mockups)
+
+The operator chose these four rules on 2026-12-21:
+
+1. **Crumbs** are `<section ▾> / <thing>`: "Runs ▾ / Microduck / Exploration of the
+   apartment", "Robots ▾ / Microduck", "Inventory ▾ / OAK-1". The section opens a menu of the
+   app's sections.
+2. **One command affordance**: a "Commands" button with its `Ctrl K` key, in the bar before the
+   theme switch; under 1500 px only the icon and the key show, under 1000 px only the icon.
+3. **Label and value rows**: the value is in Sans; numbers, units and ids are in Mono (`.n`).
+4. **Pills put the number first**: "169.2 s ended", "3 up in the apartment", "15 fps".
+
+And with them:
+
+- **The bar** is `--surface-3`, 48 px (Mission Control 52 px for STOP): the brand mark, the
+  app switcher in every app, the crumbs, the page's own segments, the pills, Commands, the
+  theme switch, STOP.
+- **The footer** says where every number on the page comes from, in four words: **Real** (or
+  **Live** on a live page), **Derived**, **Not shown**, **Example**. A mockup lists every
+  invented part under Example.
+- **The caption** over a view: a 20 px Sans line in `--text-2` with its subject in `--text-1`
+  600; one sentence under it.
+- **Serif** only on the debrief, where a page is read as prose.
+- **Status by the ladder** (`libs/web/status.js`): a rule that stopped the robot is an error
+  with its glyph and word; a refusal is a warning; a reached goal is ok. A data colour never
+  marks a state (a frame drop is a warning, not the drop hazard's magenta).
+
+## 3. The pages (mockups; not built)
+
+- **The Observatory's run view**: the map in the middle under a caption that names the moment;
+  a strip under it with two views, **Moments** (cards for what a rule or the analysis marked)
+  and **Lanes** (World, Body, Senses, Mind against time); the moment's facts on the right.
+- **The Observatory's debrief** (a new page): the run in sentences, each with its numbers
+  underlined and its pin on the map; a sentence whose evidence rests on a scene the run did not
+  record is dashed and says so; "What held", "What was weak", "Try next run".
+- **Mission Control**: the robot list left, the map and its runs in the middle, the goal right;
+  every control of today's page kept, the rare ones folded with a summary; previews of STOP not
+  reaching the robot, a stale state and an offline robot.
+- **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
+  view in the middle, the moment and the settings right, the same strip and footer.
+
+## Not covered
+
+- The light theme's plan yellow (`--data-plan` #e6b400) and live yellow (#c9a800) are not apart
+  under colour-blind simulation (0.057, 0.046) and both are under 3:1 on white. Today's values;
+  a darker plan colour and its own test are open.
+- The Workshop is integrated with the other two apps in look only. Its recordings are not runs,
+  it reads its own installation file and there are no links to or from it; the decisions exist
+  (RFC-0042, RFC-0043, ADR-0042, RFC-0046) and the work is the computer vision session's, after
+  its science documents.
+- Phone layouts were checked for Mission Control's STOP banner only; 1920 px layouts were not
+  reviewed. No page was tested by a person with a screen reader.

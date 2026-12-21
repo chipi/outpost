@@ -607,8 +607,8 @@ finished run has nothing to follow, so its badge is disabled and hidden, and the
 room for the run info at 1440 px. `#exportBtn` ("Export") is enabled when the
 render service lists an available engine
 for the run's robot (its title says why when not); it opens a panel (engine, from, to, size, Start;
-then the job's status, a `<video>` and a download link). Fonts (Inter, JetBrains Mono; OFL, licences
-in `libs/web/fonts/`) are served by the service: no request leaves the machine.
+then the job's status, a `<video>` and a download link). Fonts (IBM Plex Sans, Mono and Serif;
+OFL, licences in `libs/web/fonts/`) are served by the service: no request leaves the machine.
 
 **The run store** (`web/shell/runstore.js`, shared by both renderers): the run's summary; then the
 window of ticks

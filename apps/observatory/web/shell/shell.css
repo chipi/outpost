@@ -22,7 +22,7 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 
 /* top bar: the kit's .ui-topbar (ui.css; brand.js fills the brand and nav slots). The pickers, switches and run info are this page's: none of them
    shrinks (a clipped or wrapped control was the 1440 px bug); the run info, which has no fixed width, shortens with an ellipsis instead */
-.top { grid-column: 1 / -1; gap: var(--sp-2); min-width: 0; }
+.top { grid-column: 1 / -1; gap: calc(var(--sp-1) * 1.5); min-width: 0; }   /* 6 px: Plex at 13 px (UXS-003) is wider than Inter at 12 */
 .top > *, .top > [data-slot="nav"] { flex: none; }
 .pick-btn { height: var(--ctl-h); display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--radius-2); white-space: nowrap;
   background: var(--surface-field); border: 1px solid var(--control-border); }

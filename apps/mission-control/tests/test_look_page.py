@@ -170,10 +170,10 @@ with sync_playwright() as p:
                 close_drawer()
 
     open_page()
-    loaded = page.evaluate("document.fonts.load('400 14px Inter').then(l => l.length)")
-    check("the page loads Inter from the shared /lib/fonts, not a system fallback", loaded > 0, loaded)
+    loaded = page.evaluate("document.fonts.load('400 14px \"IBM Plex Sans\"').then(l => l.length)")
+    check("the page loads IBM Plex Sans from the shared /lib/fonts, not a system fallback", loaded > 0, loaded)
     family = page.evaluate("getComputedStyle(document.body).fontFamily")
-    check("the body font-family starts with Inter", family.startswith("Inter"), family)
+    check("the body font-family starts with IBM Plex Sans", family.startswith("\"IBM Plex Sans\""), family)
     robots_words = page.evaluate("[...document.querySelectorAll('header.top *')].filter((e) => e.children.length === 0 && e.offsetParent && e.textContent.trim() === 'Robots').length")
     check("on the robot page the word Robots is in the top bar once (the nav item; the crumb is the way back and the robot's name)", robots_words == 1, robots_words)
 
@@ -188,7 +188,7 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 1440, "height": 900})
     boot(page, BASE + "/", "window.__mc && window.__mc.ready && document.getElementById('conn').textContent === 'live'")
     unfold_home(page)            # the lower panels are folded until opened (redesign step 7)
-    check("the page is density regular, 14 px base", page.evaluate("document.documentElement.dataset.density === 'regular' && getComputedStyle(document.body).fontSize === '14px'"))
+    check("the page is density regular, 13 px base (UXS-003)", page.evaluate("document.documentElement.dataset.density === 'regular' && getComputedStyle(document.body).fontSize === '13px'"))
     wait(page, "!!document.querySelector('header .ui-brand')")
     check("the top bar's brand is brand.js's link (the mark, named Mission Control)", page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return !!a && a.getAttribute('aria-label') === 'Mission Control'; })()"))
     brand = page.evaluate("""() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'), m = a && a.querySelector('.ui-brand-mark');

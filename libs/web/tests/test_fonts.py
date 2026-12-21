@@ -23,9 +23,14 @@ check("fonts.css names font files", len(urls) > 0, urls)
 for u in urls:
     check(f"url({u}) is a file in the folder", "/" not in u and (FONTS / u).is_file())
 families = set(re.findall(r"font-family:\s*'([^']+)'", css.read_text() if css.is_file() else ""))
-check("fonts.css declares Inter and JetBrains Mono", {"Inter", "JetBrains Mono"} <= families, sorted(families))
-for lic in ("OFL-Inter.txt", "OFL-JetBrainsMono.txt"):
-    check(f"the licence {lic} is kept with the fonts", (FONTS / lic).is_file())
+check("fonts.css declares IBM Plex Sans, Mono and Serif (UXS-003)", {"IBM Plex Sans", "IBM Plex Mono", "IBM Plex Serif"} <= families, sorted(families))
+faces = set(re.findall(r"font-family:\s*'([^']+)';[^}]*?font-weight:\s*(\d+)", css.read_text() if css.is_file() else ""))
+want = {("IBM Plex Sans", w) for w in ("400", "500", "600")} | {("IBM Plex Mono", w) for w in ("400", "500")} | {("IBM Plex Serif", w) for w in ("400", "500")}
+check("every weight the pages use has a face", want <= faces, sorted(want - faces))
+tokens = (FONTS.parent / "tokens.css").read_text()
+named = set(re.findall(r"--font-(?:ui|mono|num|display):\s*\"([^\"]+)\"", tokens))
+check("the first face of every --font-* token is one fonts.css serves", named and named <= families, sorted(named - families))
+check("the licence OFL-IBMPlex.txt is kept with the fonts", (FONTS / "OFL-IBMPlex.txt").is_file())
 
 print("test_fonts " + ("FAIL " + ", ".join(failures) if failures else "PASS"))
 sys.exit(1 if failures else 0)

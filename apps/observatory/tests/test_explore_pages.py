@@ -600,7 +600,7 @@ with sync_playwright() as p:
             empty_checks(page, "dark")
             ctx2, page2, logs2 = page_of(b, base, 390, 800, "light")
             call(page2, f"window.miniview.load('empty-floor', '{D_KEY}')")
-            check("the phone page is in the light theme (the viewport token is the light one)", token(page2, "--surface-1") == [246, 247, 249], token(page2, "--surface-1"))
+            check("the phone page is in the light theme (the viewport token is the light one)", token(page2, "--surface-1") == [248, 249, 251], token(page2, "--surface-1"))
             depth_checks(page2, "phone, light")
             map_checks(page2, "phone, light")
             over = page2.evaluate("[document.documentElement.scrollWidth, innerWidth, window.miniview.exploreView('map').canvas().getBoundingClientRect().right, window.miniview.exploreView('depth').canvas().getBoundingClientRect().right]")

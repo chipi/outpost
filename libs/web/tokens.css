@@ -10,9 +10,10 @@
   color-scheme: dark;
 
   /* invariants: fonts (the numeric face is the UI face with font-variant-numeric: tabular-nums), type, space, radius, elevation, z, motion, controls */
-  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-num: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: "IBM Plex Serif", Georgia, serif;
+  --font-num: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-1: 11px; --fs-2: 12px; --fs-3: 14px; --fs-4: 16px; --fs-5: 20px;
   --lh-tight: 1.25; --lh-body: 1.5;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-7: 32px; --sp-8: 40px;
@@ -26,23 +27,23 @@
   --ctl-h-touch: 56px; --tap-min: 44px; --stop-h: 40px;
 
   /* density default (regular); data-density="compact" and "regular" set the three */
-  --ctl-h: 36px; --fs-base: 14px; --pad: 12px;
+  --ctl-h: 36px; --fs-base: 13px; --pad: 12px;
 
   /* surfaces: app, viewport, panel, header, field, and the states */
-  --surface-0: #1b1c1f; --surface-1: #202125; --surface-2: #2a2b2f; --surface-3: #323338;
-  --surface-field: #1f2023; --surface-hover: #34363b; --surface-press: #3a3c42; --surface-selected: #2f4a72;
-  --surface-section: #2e2f34; --surface-section-hover: #33353a; --surface-tip: #101114;
+  --surface-0: #0b0d10; --surface-1: #111419; --surface-2: #161a21; --surface-3: #262d3a;
+  --surface-field: #1b2029; --surface-hover: #212734; --surface-press: #273042; --surface-selected: #16283d;
+  --surface-section: #141820; --surface-section-hover: #1a1f28; --surface-tip: #07080a;
   --surface-paper: #ffffff;       /* the paper a drawing is shown on, as the server reads it (a floor plan's transparency is flattened on white): white in every theme */
   /* lines: the control-* tokens, not these, are the boundaries of a control (3:1) */
-  --line-subtle: #303238; --line: #3b3d43; --line-strong: #4a4d55; --line-hover: #4f525a; --line-focus: #4a8bf0;
+  --line-subtle: #1a1f28; --line: #212733; --line-strong: #2c3442; --line-hover: #3a4354; --line-focus: #7cc4ff;
   --hairline-1: #ffffff08; --hairline-2: #ffffff12; --hairline-3: #ffffff1c; --hairline-4: #ffffff22; --hairline-5: #ffffff55;
-  --veil-1: rgba(27, 28, 31, .78); --veil-2: rgba(27, 28, 31, .75); --veil-scrim: #000a; --elev-shadow: #0009;
+  --veil-1: rgba(11, 13, 16, .78); --veil-2: rgba(11, 13, 16, .75); --veil-scrim: #000a; --elev-shadow: #0009;
   /* text: value, label (4.5:1), hint (3:1) on every surface; on-solid and on-light are the white and the black ink for a canvas cell filled with a data colour (the same in both themes) */
-  --text-1: #d8dadf; --text-2: #9a9da6; --text-3: #7b7e87; --text-on-solid: #ffffff; --text-on-light: #000000;
+  --text-1: #e6e9ef; --text-2: #9aa1aa; --text-3: #7a818b; --text-on-solid: #ffffff; --text-on-light: #000000;
   /* action: --accent-on and --accent-hover are the solid primary button (text on the fill, the fill under the pointer); --danger-solid is the STOP colour only */
-  --accent: #4a8bf0; --accent-soft: rgba(74, 139, 240, .18); --accent-ring: rgba(74, 139, 240, .55); --accent-text: #cfe0ff; --accent-on: #071428; --accent-hover: #6aa2f5;
-  --danger-solid: #cf3a2f;
-  /* status: solid, -soft (an opaque tint) and -on (text on -soft, 4.5:1); live is yellow and has its own glyph, a pulsing dot */
+  --accent: #7cc4ff; --accent-soft: rgba(124, 196, 255, .16); --accent-ring: rgba(124, 196, 255, .55); --accent-text: #cfe6ff; --accent-on: #06121f; --accent-hover: #9ad2ff;
+  --danger-solid: #c93a30;
+  /* status: solid, -soft (an opaque tint) and -on (a status word's ink, 4.5:1 on -soft and on every surface); live is yellow and has its own glyph, a pulsing dot */
   --status-ok: #3cc85a; --status-ok-soft: #2d4536; --status-ok-on: #59e071;
   --status-info: #4aa8e8; --status-info-soft: #2f404e; --status-info-on: #85cbff;
   --status-warn: #e0a030; --status-warn-soft: #493f2f; --status-warn-on: #fbba4f;
@@ -65,8 +66,8 @@
   --hud-bg: rgba(8, 20, 18, .82); --hud-line: #2c8a66; --hud-text: #9fd9c4; --hud-key: #6aa898; --hud-value: #e8fff6; --hud-warn: #e0a030;
   --hud-head: #5fe0a8; --hud-warn-text: #ffe2a8; --hud-error: #e05a4f; --hud-error-text: #ffd0cb; --hud-strong: #ffffff;
   /* the 3D scene: --scene-sky-k and --scene-sun-k are light intensities (numbers) */
-  --scene-bg: #1d1e22; --scene-floor: #25272c; --scene-grid: #3a3d45; --scene-grid-major: #575b66;
-  --scene-label: #8d90a0; --scene-rel: #d8dadf; --scene-select: #ffffff; --scene-box-fill: #8a8a9629; --scene-gap-hatch: #ffffff0f;
+  --scene-bg: #0e1116; --scene-floor: #151a22; --scene-grid: #3a3d45; --scene-grid-major: #4a4f5a;
+  --scene-label: #7a8496; --scene-rel: #d8dadf; --scene-select: #ffffff; --scene-box-fill: #8a8a9629; --scene-gap-hatch: #ffffff0f;
   --scene-sky: #c4cee0; --scene-ground: #2a2c31; --scene-sun: #fff4e2; --scene-shadow: #000000b3; --scene-sky-k: 1; --scene-sun-k: 1.4;
   /* ramps, uniform in OKLab and colour-blind-safe (the test measures them): seq low to high, div (blue, neutral, orange), cat (8 categories) */
   --ramp-seq-1: #282e38; --ramp-seq-2: #203f67; --ramp-seq-3: #055690; --ramp-seq-4: #0073a9; --ramp-seq-5: #0091c1;
@@ -76,19 +77,26 @@
   --ramp-cat-1: #4c94ec; --ramp-cat-2: #fed252; --ramp-cat-3: #df6a59; --ramp-cat-4: #00f4fe;
   --ramp-cat-5: #45c1b4; --ramp-cat-6: #d6a20a; --ramp-cat-7: #a9ebab; --ramp-cat-8: #c96bb6;
   /* controls: the border and the knob are UI boundaries (3:1) */
-  --control-track: #4a4d55; --control-knob: #8a8d96; --control-border: #7b7e87;
+  --control-track: #2c3442; --control-knob: #8a93a3; --control-border: #737c8e;
+  /* UXS-003: ink for text in a signal colour, the Observatory's time cursor (now), the plan view's drawing, the live line */
+  --accent-ink: #7cc4ff; --now: #ffb36b; --now-soft: rgba(255, 179, 107, .14); --now-on: #1a1206;
+  --now-ink: #ffb36b; --now-line: rgba(255, 179, 107, .5); --status-warn-line: rgba(224, 160, 48, .45); --status-live-line: rgba(245, 223, 46, .45);
+  --status-live-glow: rgba(245, 223, 46, .55); --danger-on: #ffffff; --danger-ink: #ff9b93; --data-body: #c58bff;
+  --scene-wall: #5c6678; --scene-box: #232a36; --scene-box-line: #3a4354; --scene-room: #0f1217;
+  --scene-halo: #0b0d10; --view-glow: #141a24; --view-edge: #0b0d10; --grid-line: rgba(255, 255, 255, .035);
+  --veil-label: rgba(12, 15, 20, .86); --seg-shadow: 0 1px 2px rgba(0, 0, 0, .3); --track-faint: .32;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --surface-0: #e4e6ea; --surface-1: #f6f7f9; --surface-2: #f0f1f4; --surface-3: #e1e3e8;
-  --surface-field: #ffffff; --surface-hover: #e6e8ed; --surface-press: #d6d9e0; --surface-selected: #cfe0fb;
-  --surface-section: #e8eaef; --surface-section-hover: #dfe2e8; --surface-tip: #ffffff;
+  --surface-0: #eef0f3; --surface-1: #f8f9fb; --surface-2: #ffffff; --surface-3: #e1e3e8;
+  --surface-field: #ffffff; --surface-hover: #e9ecf1; --surface-press: #dde2e9; --surface-selected: #e3eefb;
+  --surface-section: #f1f3f6; --surface-section-hover: #e9ecf1; --surface-tip: #ffffff;
   --surface-paper: #ffffff;
-  --line-subtle: #d8dbe1; --line: #c9ccd3; --line-strong: #b3b7c0; --line-hover: #aab0ba; --line-focus: #2f6fe0;
+  --line-subtle: #e6e9ee; --line: #dde1e7; --line-strong: #c9cfd8; --line-hover: #b9c0cb; --line-focus: #1a6fc4;
   --hairline-1: #0000000a; --hairline-2: #00000014; --hairline-3: #0000001c; --hairline-4: #00000026; --hairline-5: #00000055;
-  --veil-1: rgba(240, 241, 244, .86); --veil-2: rgba(240, 241, 244, .84); --veil-scrim: #0000006a; --elev-shadow: #00000033;
-  --text-1: #1d1f24; --text-2: #5a5e68; --text-3: #7b7f89; --text-on-solid: #ffffff; --text-on-light: #000000;
-  --accent: #2f6fe0; --accent-soft: rgba(47, 111, 224, .14); --accent-ring: rgba(47, 111, 224, .5); --accent-text: #1b4fb0; --accent-on: #ffffff; --accent-hover: #2a66d0;
+  --veil-1: rgba(248, 249, 251, .88); --veil-2: rgba(248, 249, 251, .86); --veil-scrim: #0000006a; --elev-shadow: #00000033;
+  --text-1: #161a21; --text-2: #4f5868; --text-3: #68707f; --text-on-solid: #ffffff; --text-on-light: #000000;
+  --accent: #1a6fc4; --accent-soft: rgba(26, 111, 196, .12); --accent-ring: rgba(26, 111, 196, .45); --accent-text: #134f8f; --accent-on: #ffffff; --accent-hover: #155ea8;
   --danger-solid: #c0392b;
   --status-ok: #1f8f3c; --status-ok-soft: #cde0d5; --status-ok-on: #005b1e;
   --status-info: #1c6fb8; --status-info-soft: #ccdbea; --status-info-on: #004f8b;
@@ -108,8 +116,8 @@
   --axis-x: #e03030; --axis-y: #30b030; --axis-z: #3060e0;
   --hud-bg: rgba(8, 20, 18, .82); --hud-line: #2c8a66; --hud-text: #9fd9c4; --hud-key: #6aa898; --hud-value: #e8fff6; --hud-warn: #e0a030;
   --hud-head: #5fe0a8; --hud-warn-text: #ffe2a8; --hud-error: #e05a4f; --hud-error-text: #ffd0cb; --hud-strong: #ffffff;
-  --scene-bg: #eceef2; --scene-floor: #e6e9ee; --scene-grid: #dadae0; --scene-grid-major: #b9bdc7;
-  --scene-label: #555a66; --scene-rel: #222222; --scene-select: #000000; --scene-box-fill: #6e708028; --scene-gap-hatch: #00000012;
+  --scene-bg: #f4f6f8; --scene-floor: #ffffff; --scene-grid: #e6e9ee; --scene-grid-major: #c9cfd8;
+  --scene-label: #5d6677; --scene-rel: #222222; --scene-select: #000000; --scene-box-fill: #6e708028; --scene-gap-hatch: #00000012;
   --scene-sky: #bcd4f2; --scene-ground: #c9ccd2; --scene-sun: #fff4d6; --scene-shadow: #00000047; --scene-sky-k: .7; --scene-sun-k: 1.1;
   --ramp-seq-1: #ebf2ff; --ramp-seq-2: #bfd9ff; --ramp-seq-3: #8cc2ff; --ramp-seq-4: #51abf8; --ramp-seq-5: #0091db;
   --ramp-seq-6: #0079ac; --ramp-seq-7: #006082; --ramp-seq-8: #00475d; --ramp-seq-9: #233035;
@@ -117,20 +125,27 @@
   --ramp-div-6: #dbbca8; --ramp-div-7: #be8864; --ramp-div-8: #9d551a; --ramp-div-9: #673200;
   --ramp-cat-1: #0256a9; --ramp-cat-2: #be7100; --ramp-cat-3: #992645; --ramp-cat-4: #00999f;
   --ramp-cat-5: #647ee0; --ramp-cat-6: #006470; --ramp-cat-7: #b5462b; --ramp-cat-8: #bf6971;
-  --control-track: #c3c7cf; --control-knob: #7b7f89; --control-border: #7b7f89;
+  --control-track: #c9cfd8; --control-knob: #6b7485; --control-border: #727b8b;
+  /* UXS-003: ink for text in a signal colour, the Observatory's time cursor (now), the plan view's drawing, the live line */
+  --accent-ink: #155ea8; --now: #d9711c; --now-soft: rgba(217, 113, 28, .12); --now-on: #1a1206;
+  --now-ink: #9a4a00; --now-line: rgba(217, 113, 28, .5); --status-warn-line: rgba(176, 106, 0, .45); --status-live-line: rgba(201, 168, 0, .5);
+  --status-live-glow: rgba(201, 168, 0, .45); --danger-on: #ffffff; --danger-ink: #b42323; --data-body: #8a4fd6;
+  --scene-wall: #5d6677; --scene-box: #e9ecf0; --scene-box-line: #b9c0cb; --scene-room: #ffffff;
+  --scene-halo: #ffffff; --view-glow: #ffffff; --view-edge: #eef0f3; --grid-line: rgba(0, 0, 0, .05);
+  --veil-label: rgba(255, 255, 255, .94); --seg-shadow: 0 1px 2px rgba(20, 24, 32, .12); --track-faint: .8;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
-    --surface-0: #e4e6ea; --surface-1: #f6f7f9; --surface-2: #f0f1f4; --surface-3: #e1e3e8;
-    --surface-field: #ffffff; --surface-hover: #e6e8ed; --surface-press: #d6d9e0; --surface-selected: #cfe0fb;
-    --surface-section: #e8eaef; --surface-section-hover: #dfe2e8; --surface-tip: #ffffff;
+    --surface-0: #eef0f3; --surface-1: #f8f9fb; --surface-2: #ffffff; --surface-3: #e1e3e8;
+    --surface-field: #ffffff; --surface-hover: #e9ecf1; --surface-press: #dde2e9; --surface-selected: #e3eefb;
+    --surface-section: #f1f3f6; --surface-section-hover: #e9ecf1; --surface-tip: #ffffff;
     --surface-paper: #ffffff;
-    --line-subtle: #d8dbe1; --line: #c9ccd3; --line-strong: #b3b7c0; --line-hover: #aab0ba; --line-focus: #2f6fe0;
+    --line-subtle: #e6e9ee; --line: #dde1e7; --line-strong: #c9cfd8; --line-hover: #b9c0cb; --line-focus: #1a6fc4;
     --hairline-1: #0000000a; --hairline-2: #00000014; --hairline-3: #0000001c; --hairline-4: #00000026; --hairline-5: #00000055;
-    --veil-1: rgba(240, 241, 244, .86); --veil-2: rgba(240, 241, 244, .84); --veil-scrim: #0000006a; --elev-shadow: #00000033;
-    --text-1: #1d1f24; --text-2: #5a5e68; --text-3: #7b7f89; --text-on-solid: #ffffff; --text-on-light: #000000;
-    --accent: #2f6fe0; --accent-soft: rgba(47, 111, 224, .14); --accent-ring: rgba(47, 111, 224, .5); --accent-text: #1b4fb0; --accent-on: #ffffff; --accent-hover: #2a66d0;
+    --veil-1: rgba(248, 249, 251, .88); --veil-2: rgba(248, 249, 251, .86); --veil-scrim: #0000006a; --elev-shadow: #00000033;
+    --text-1: #161a21; --text-2: #4f5868; --text-3: #68707f; --text-on-solid: #ffffff; --text-on-light: #000000;
+    --accent: #1a6fc4; --accent-soft: rgba(26, 111, 196, .12); --accent-ring: rgba(26, 111, 196, .45); --accent-text: #134f8f; --accent-on: #ffffff; --accent-hover: #155ea8;
     --danger-solid: #c0392b;
     --status-ok: #1f8f3c; --status-ok-soft: #cde0d5; --status-ok-on: #005b1e;
     --status-info: #1c6fb8; --status-info-soft: #ccdbea; --status-info-on: #004f8b;
@@ -150,8 +165,8 @@
     --axis-x: #e03030; --axis-y: #30b030; --axis-z: #3060e0;
     --hud-bg: rgba(8, 20, 18, .82); --hud-line: #2c8a66; --hud-text: #9fd9c4; --hud-key: #6aa898; --hud-value: #e8fff6; --hud-warn: #e0a030;
     --hud-head: #5fe0a8; --hud-warn-text: #ffe2a8; --hud-error: #e05a4f; --hud-error-text: #ffd0cb; --hud-strong: #ffffff;
-    --scene-bg: #eceef2; --scene-floor: #e6e9ee; --scene-grid: #dadae0; --scene-grid-major: #b9bdc7;
-    --scene-label: #555a66; --scene-rel: #222222; --scene-select: #000000; --scene-box-fill: #6e708028; --scene-gap-hatch: #00000012;
+    --scene-bg: #f4f6f8; --scene-floor: #ffffff; --scene-grid: #e6e9ee; --scene-grid-major: #c9cfd8;
+    --scene-label: #5d6677; --scene-rel: #222222; --scene-select: #000000; --scene-box-fill: #6e708028; --scene-gap-hatch: #00000012;
     --scene-sky: #bcd4f2; --scene-ground: #c9ccd2; --scene-sun: #fff4d6; --scene-shadow: #00000047; --scene-sky-k: .7; --scene-sun-k: 1.1;
     --ramp-seq-1: #ebf2ff; --ramp-seq-2: #bfd9ff; --ramp-seq-3: #8cc2ff; --ramp-seq-4: #51abf8; --ramp-seq-5: #0091db;
     --ramp-seq-6: #0079ac; --ramp-seq-7: #006082; --ramp-seq-8: #00475d; --ramp-seq-9: #233035;
@@ -159,13 +174,20 @@
     --ramp-div-6: #dbbca8; --ramp-div-7: #be8864; --ramp-div-8: #9d551a; --ramp-div-9: #673200;
     --ramp-cat-1: #0256a9; --ramp-cat-2: #be7100; --ramp-cat-3: #992645; --ramp-cat-4: #00999f;
     --ramp-cat-5: #647ee0; --ramp-cat-6: #006470; --ramp-cat-7: #b5462b; --ramp-cat-8: #bf6971;
-    --control-track: #c3c7cf; --control-knob: #7b7f89; --control-border: #7b7f89;
+    --control-track: #c9cfd8; --control-knob: #6b7485; --control-border: #727b8b;
+    /* UXS-003: ink for text in a signal colour, the Observatory's time cursor (now), the plan view's drawing, the live line */
+    --accent-ink: #155ea8; --now: #d9711c; --now-soft: rgba(217, 113, 28, .12); --now-on: #1a1206;
+    --now-ink: #9a4a00; --now-line: rgba(217, 113, 28, .5); --status-warn-line: rgba(176, 106, 0, .45); --status-live-line: rgba(201, 168, 0, .5);
+    --status-live-glow: rgba(201, 168, 0, .45); --danger-on: #ffffff; --danger-ink: #b42323; --data-body: #8a4fd6;
+    --scene-wall: #5d6677; --scene-box: #e9ecf0; --scene-box-line: #b9c0cb; --scene-room: #ffffff;
+    --scene-halo: #ffffff; --view-glow: #ffffff; --view-edge: #eef0f3; --grid-line: rgba(0, 0, 0, .05);
+    --veil-label: rgba(255, 255, 255, .94); --seg-shadow: 0 1px 2px rgba(20, 24, 32, .12); --track-faint: .8;
   }
 }
 
-/* density: the height of a control, the base type size and the padding; Mission Control uses regular, the Observatory compact */
-:root[data-density="compact"] { --ctl-h: 24px; --fs-base: 12px; --pad: 8px; }
-:root[data-density="regular"] { --ctl-h: 36px; --fs-base: 14px; --pad: 12px; }
+/* density: the height of a control and the padding (UXS-003: one base type size, 13px, for every app); Mission Control uses regular, the Observatory compact */
+:root[data-density="compact"] { --ctl-h: 24px; --fs-base: 13px; --pad: 8px; }
+:root[data-density="regular"] { --ctl-h: 36px; --fs-base: 13px; --pad: 12px; }
 
 /* motion is 0 under reduced motion: the system asks (unless the page chose full), or the page chose reduce (the two blocks are the same) */
 @media (prefers-reduced-motion: reduce) {

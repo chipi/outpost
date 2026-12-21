@@ -29,7 +29,7 @@ and lists the ones to move into `libs/web/`.
 | Status ladder: ten statuses, each with a glyph and a word | `libs/web/status.js` | yes |
 | Brand and top bar mount | `libs/web/brand.js` | yes |
 | Motion, confirm (`arm`), lazy import, sheet, evidence link | `motion.js`, `confirm.js`, `lazy.js`, `sheet.js`, `evidence.js` | yes |
-| Fonts (Inter, JetBrains Mono) | `libs/web/fonts/` | yes |
+| Fonts (IBM Plex Sans, Mono, Serif; [UXS-003](UXS-003-the-instrument-look.md)) | `libs/web/fonts/` | yes |
 | The 3D stage, time, layout store, palette | `libs/web/stage/`, `time/`, `layout/`, `palette/` | yes |
 | The device header and the live-panel grid | `libs/web/viewer/viewer.css` (`vw-` classes) | yes |
 
@@ -42,8 +42,9 @@ colour that is needed and missing is added to `tokens.css`, not to a page.
 
 ## 2. Foundations
 
-**Fonts.** Inter for text, JetBrains Mono for ids, numbers in tables and code. A number that
-changes is `.num` (Inter with tabular figures, `ui.css`) so a column does not jitter.
+**Fonts.** IBM Plex Sans for text, Plex Mono for ids, numbers in tables and code, Plex Serif for
+the debrief only ([UXS-003](UXS-003-the-instrument-look.md) replaced Inter and JetBrains Mono). A
+number that changes is `.num` (Plex Sans with tabular figures, `ui.css`) so a column does not jitter.
 
 **Token families** (`tokens.css`; the names are role-emphasis):
 
@@ -68,9 +69,9 @@ saved as `rl.theme`. Every page works in both.
 
 | App | Density | Control height | Base type | Padding | Built |
 | --- | --- | --- | --- | --- | --- |
-| Mission Control | regular (the operator's choice) | 36 px (44 px tap target on a phone) | 14 px | 12 px | yes |
-| Observatory | compact | 24 px | 12 px | 8 px | yes |
-| Workshop | compact (decided) | 24 px | 12 px | 8 px | **no: its pages set `regular`** |
+| Mission Control | regular (the operator's choice) | 36 px (44 px tap target on a phone) | 13 px (UXS-003) | 12 px | yes |
+| Observatory | compact | 24 px | 13 px (UXS-003) | 8 px | yes |
+| Workshop | compact (decided) | 24 px | 13 px (UXS-003) | 8 px | **no: its pages set `regular`** |
 
 The Workshop's six pages set `data-density="regular"` today; moving them to compact is a
 decision to take with them (a table of numbers gains most). The type scale is

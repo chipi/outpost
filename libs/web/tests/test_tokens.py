@@ -56,7 +56,7 @@ reduce_attr = decls(try_block(css, ':root[data-motion="reduce"] {'))
 phone = decls(try_block(try_block(css, "@media (max-width: 700px) {"), ":root {"))
 
 ALIAS = re.compile(r"var\((--[\w-]+)\)")
-INVARIANT = re.compile(r"--(font-(ui|mono|num)|fs-[1-5]|lh-(tight|body)|sp-[1-8]|radius-([1-3]|pill)|elev-[0-3]|z-(base|sticky|popover|drawer|palette|toast|stop)"
+INVARIANT = re.compile(r"--(font-(ui|mono|num|display)|fs-[1-5]|lh-(tight|body)|sp-[1-8]|radius-([1-3]|pill)|elev-[0-3]|z-(base|sticky|popover|drawer|palette|toast|stop)"
                        r"|dur-(fast|base|slow)|ease|ctl-h-touch|tap-min|stop-h)")
 DENSITY = {"--ctl-h", "--fs-base", "--pad"}
 MOTION = {"--dur-fast", "--dur-base", "--dur-slow", "--ease"}
@@ -142,6 +142,8 @@ for th in ("dark", "light"):
         if soft[1] != 1 or r < 4.5:
             low.append((s, round(r, 2)))
     check(f"{th}: every status -on reaches 4.5:1 on its opaque -soft", not low, low)
+    on_low = {s: f"{worst(f'--status-{s}-on')[0]:.2f} on {worst(f'--status-{s}-on')[1]}" for s in STATUSES if worst(f"--status-{s}-on")[0] < 4.5}
+    check(f"{th}: every status -on, the ink of a status word on a plain surface too (UXS-003), reaches 4.5:1 on surface-0..3 and the field", not on_low, on_low)
     for fg, bg in (("--accent-on", "--accent"), ("--accent-on", "--accent-hover")):
         c = contrast(rgb_of(th, fg)[0], rgb_of(th, bg)[0])
         check(f"{th}: the text of a solid primary button ({fg} on {bg}) reaches 4.5:1", c >= 4.5, f"{c:.2f}")

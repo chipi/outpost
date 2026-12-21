@@ -1,4 +1,4 @@
-"""The look-and-feel guards of the shared UI kit (step 4.5, units U2 and U3) in headless Chromium: the pages load Inter from the shared
+"""The look-and-feel guards of the shared UI kit (step 4.5, units U2 and U3) in headless Chromium: the pages load IBM Plex Sans from the shared
 /lib/fonts; every libs/web module (outside vendor/) imports clean; status.js maps what the plan says and every status has a glyph and a word; the
 badge shows glyph, word and the status colour; .num is tabular; a button is 24 px tall compact and 36 px regular; reduced motion zeroes the
 durations (and setMotion overrides the system); a stale value is dimmed and says its age; mountTopBar fills the brand and nav and leaves STOP alone.
@@ -74,10 +74,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.on("pageerror", lambda e: console.append(str(e)))
     for path in ("/web/three/",):
         page.goto(base + path)
-        loaded = page.evaluate("document.fonts.load('400 14px Inter').then(l => l.length)")
-        check(f"{path}: the page loads Inter from the shared /lib/fonts", loaded > 0, loaded)
+        loaded = page.evaluate("document.fonts.load('400 14px \"IBM Plex Sans\"').then(l => l.length)")
+        check(f"{path}: the page loads IBM Plex Sans from the shared /lib/fonts", loaded > 0, loaded)
         family = page.evaluate("getComputedStyle(document.body).fontFamily")
-        check(f"{path}: the body font-family starts with Inter", family.startswith("Inter"), family)
+        check(f"{path}: the body font-family starts with IBM Plex Sans", family.startswith("\"IBM Plex Sans\""), family)
 
     # every libs/web module outside vendor/ imports without an error (later units reuse this check, so a new module is covered by being there)
     mods = sorted(str(f.relative_to(LIB)) for f in LIB.rglob("*.js") if "vendor" not in f.relative_to(LIB).parts)
@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.evaluate("document.documentElement.dataset.theme = 'dark'")
 
     f = page.evaluate("(() => { const c = getComputedStyle(document.getElementById('num')); return [c.fontVariantNumeric, c.fontFamily]; })()")
-    check(".num computes tabular-nums and the --font-num face", "tabular-nums" in f[0] and f[1].startswith("Inter"), f)
+    check(".num computes tabular-nums and the --font-num face", "tabular-nums" in f[0] and f[1].startswith("\"IBM Plex Sans\""), f)
 
     # density: the control height is the token's
     for density, h in (("compact", 24), ("regular", 36)):

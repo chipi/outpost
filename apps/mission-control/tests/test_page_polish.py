@@ -279,7 +279,8 @@ with sync_playwright() as p:
         const hit = (id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e === b || b.contains(e); };
         const h = document.querySelector('header.top').getBoundingClientRect();
         return {stop: g('stop-robot'), all: g('stop-all'), bar: [Math.round(h.top), Math.round(h.height)], hit: hit('stop-robot') && hit('stop-all'),
-                compact: document.querySelector('.ui-switcher').hasAttribute('data-compact'), vw: innerWidth}; }""")
+                compact: document.querySelector('.ui-switcher').hasAttribute('data-compact'), vw: innerWidth,
+                fits: document.querySelector('header.top').scrollWidth <= document.querySelector('header.top').clientWidth}; }""")
     boot(pg, BASE + "/#robot/duck-1", "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
     wait(pg, "document.getElementById('stop-robot').textContent === 'STOP duck-1'")
     settle = lambda: pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
@@ -289,9 +290,11 @@ with sync_playwright() as p:
     settle()
     tight = geo()
     inside = lambda g: g["stop"][0] + g["stop"][2] <= g["vw"] and g["all"][0] + g["all"][2] <= g["stop"][0] and g["stop"][2] > 0
-    check("7: on a robot page at 1100 px STOP and STOP ALL are on the first row of the bar, in the viewport, uncovered, and as wide as at 1440 px, the switcher (name and caret) having given way",
+    # at 13 px (UXS-003) the bar fits at 1100 px with the switcher whole; when it does not fit the switcher gives way first (brand.js), so the rule held here
+    # is that STOP is whole and nothing overflows, not that the switcher collapsed
+    check("7: on a robot page at 1100 px STOP and STOP ALL are on the first row of the bar, in the viewport, uncovered, and as wide as at 1440 px; the bar does not overflow",
           inside(tight) and tight["hit"] and tight["stop"][1] < tight["bar"][0] + tight["bar"][1] and tight["stop"][2] == wide["stop"][2] and tight["all"][2] == wide["all"][2]
-          and tight["compact"], [wide, tight])
+          and tight["fits"], [wide, tight])
     check("7: the bar stays one row there (its height is the same as at 1440 px)", tight["bar"][1] == wide["bar"][1], [wide["bar"], tight["bar"]])
     pg.set_viewport_size({"width": 600, "height": 900})
     boot(pg, BASE + "/", "window.__mc && window.__mc.ready && !!document.querySelector('.ui-switcher')")

@@ -198,10 +198,10 @@ def run_page(b, base, rid, other):
           kin == str(st["tick"] + 1) and kn == f"of {nt}" and f"{st['tick'] + 1} of {nt}" in insp, (kin, kn, st["tick"]))
 
     # fonts: served by the service (no CDN): loaded when the page says it is ready, and no request leaves the machine
-    f = ev("""(async () => { await document.fonts.ready; return [document.fonts.check('12px Inter'), document.fonts.check('11px "JetBrains Mono"'),
-      [...document.fonts].some(f => f.family === 'Inter' && f.status === 'loaded'), [...document.fonts].some(f => f.family === 'JetBrains Mono' && f.status === 'loaded'),
+    f = ev("""(async () => { await document.fonts.ready; return [document.fonts.check('12px "IBM Plex Sans"'), document.fonts.check('11px "IBM Plex Mono"'),
+      [...document.fonts].some(f => f.family === 'IBM Plex Sans' && f.status === 'loaded'), [...document.fonts].some(f => f.family === 'IBM Plex Mono' && f.status === 'loaded'),
       getComputedStyle(document.body).fontFamily]; })()""")
-    check("Inter and JetBrains Mono are loaded from the service when the page says it is ready", f[:4] == [True, True, True, True], f)
+    check("IBM Plex Sans and Mono are loaded from the service when the page says it is ready", f[:4] == [True, True, True, True], f)
     check("no request left this machine (no CDN at runtime)", not EXTERNAL, EXTERNAL[:3])
 
     # outliner (its sections opened, as a viewer would)

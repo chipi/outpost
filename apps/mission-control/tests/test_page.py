@@ -392,14 +392,14 @@ with sync_playwright() as p:
     # --- light and dark -----------------------------------------------------------------------------
     def token():
         return page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface-0').trim()")
-    check("dark follows the system", token() == "#1b1c1f", token())
+    check("dark follows the system", token() == "#0b0d10", token())
     page.emulate_media(color_scheme="light")
-    check("light follows the system, with the Observatory's tokens", token() == "#e4e6ea", token())
+    check("light follows the system, with the Observatory's tokens", token() == "#eef0f3", token())
     page.click("#theme")
-    check("the switch overrides the system", token() == "#1b1c1f" and page.evaluate("document.documentElement.dataset.theme") == "dark")
+    check("the switch overrides the system", token() == "#0b0d10" and page.evaluate("document.documentElement.dataset.theme") == "dark")
     check("and is kept under rl.theme, the key both apps share, not under the old mc-theme", page.evaluate("[localStorage.getItem('rl.theme'), localStorage.getItem('mc-theme')]") == ["dark", None])
     page.click("#theme")
-    check("and back", token() == "#e4e6ea")
+    check("and back", token() == "#eef0f3")
     check("no sideways scrolling in light either", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
     page.screenshot(path=str(Path(tempfile.gettempdir()) / "mc-page-phone-light.png"), full_page=True)
 
