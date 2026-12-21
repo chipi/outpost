@@ -49,8 +49,7 @@ you want to keep to yourself go in a **private catalog**, a folder with the same
   listed until one is renamed or removed. To publish a private page, move its folder here in one
   reviewed commit.
 
-`catalog` and `catalogs` are the Workshop's own installation file's keys; `runfile`'s installation
-file does not hold them yet (they join it at integration, with the robotics lab).
+`catalog` and `catalogs` are keys of `runfile`'s installation file, the lab's one (built 2026-12-21).
 
 ## Status: draft, verified, retired
 

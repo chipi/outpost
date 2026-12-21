@@ -5,7 +5,10 @@ V4a, V4b, V5a and V6 of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-
 seam 21 of [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b
 added, and the number stays 1 because every change is additive:** the routes `/units/{label}/live`,
 `/discover`, `/presets` and the three POSTs below, the `--state` flag and the readers' `ws` and
-`recordings` ports in `--installation`. The Workshop writes three things and nothing else: the units
+`recordings` ports in `--installation`. **Integration step (a), built 2026-12-21, is additive too,
+and the number stays 1:** `--units`, `--state` and `--installation` are optional, and the
+installation file is the lab's one (`runfile.installation`, below). The Workshop writes three things
+and nothing else: the units
 file (a unit the operator accepts), presets in its state folder, and, when a person promotes a draft
 page (CAT-4, "Promote" below), that page's `status` and `verified` and the check file beside it, in
 the page's own catalog folder; it never writes a robot profile or any other part of a sensor
@@ -14,30 +17,36 @@ the file, in its own recordings folder), the Workshop passes the calls; the read
 itself (ADR-0042 decision 5), and the Workshop only gives the page the address. **Not built:** the
 Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
 agent), the confirmation of a unit by serial beyond the matching `live` and `discover` do, and the
-`/workshop/` mount behind the Observatory's origin and the installation file's `units` key
-(integration).
+`/workshop/` mount behind the Observatory's origin (integration).
 
 ## The process
 
 ```sh
-outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--catalog DIR] [--installation PATH] [--host 127.0.0.1]
+outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--catalog DIR] [--installation PATH] [--host 127.0.0.1]
 ```
 
-- Standard library only; it imports nothing of the repository's. It runs from a checkout: it finds
-  `libs/web` and the default `sensors/` from its own location.
+- It imports `runfile` (since 2026-12-21: it reads the lab's installation file through
+  `runfile.installation` and the layout through `runfile.layout`) and nothing else of the
+  repository's; `make check-boundaries` refuses `runfile.truthcopy`, `runfile.scenefile` and
+  `runfile.scenemap`. `apps/workshop` depends on `runfile` by path, which brings `mcap`, `protobuf`
+  and the Foxglove schemas: it is no longer standard library only. It runs from a checkout: it
+  finds `libs/web` and the default `sensors/` from its own location.
 - **Loopback only.** `--host` takes a loopback address and refuses any other with exit code 2; the
   readers it is told about are loopback too. **No default port:** `--port` is required, `0` asks the
   system for a free one, and the chosen one is printed as `workshop: http://127.0.0.1:<port>/`.
-- `--units` is the units file (RFC-0043 section 3.3). The installation file's `units` key replaces
-  the flag at integration, when `runfile` holds the schema. `--sensors` is the **shared** catalog's
+- `--units` is the units file (RFC-0043 section 3.3). Optional since 2026-12-21: without it the
+  units file is the installation file's `units` key, else `<data>/state/workshop/units.json`
+  (`runfile.layout.units`). A default units file that is missing is made empty when the Workshop
+  starts (`units: made an empty units file PATH`); a units file that is **named** (`--units` or the
+  installation's `units`) and missing is refused. `--sensors` is the **shared** catalog's
   sensor pages folder (default: the repository's `sensors/`); it keeps that name and meaning, and the
   other catalogs are named by the installation (below).
 - **Catalogs** (RFC-0046 amendment A2 and A3, CAT-3). The Workshop reads the shared catalog
   (`--sensors`), the private catalog (one folder) and other catalogs (a list of folders). The two
-  last are the **Workshop's own installation file's** keys (`--installation`): `catalog`, the private
-  folder, and `catalogs`, a list of other folders (`~` is the home, a relative path is relative to
-  the file's folder). `runfile`'s installation file does not know these keys yet: they join it at
-  integration, with the robotics lab (RFC-0046 A8). `--catalog DIR` overrides `catalog` for one run.
+  last are keys of the **lab's installation file** (`--installation`, below; built into `runfile.installation`
+  2026-12-21, RFC-0046 A8): `catalog`, the private folder, and `catalogs`, a list of other folders
+  (`~` is the home, a relative path is relative to the file's folder). `--catalog DIR` overrides
+  `catalog` for one run.
   A private or other catalog keeps its models at `<folder>/sensors/<id>/sensor.json`, as the
   repository does.
   - **The default private folder** (no `--catalog`, no `catalog`): macOS `~/Documents/Outpost/catalog`;
@@ -51,17 +60,26 @@ outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--cata
     A folder that was **set** (`--catalog`, `catalog`, an entry of `catalogs`) and is missing, or is
     there with no `sensors/` folder, is never created: it is a visible error (`problems` of
     `/sensors`, `/kinds` and `/catalogs`, and the Sensors page).
-- `--state` is the Workshop's state folder: required, no default, created on the first write. It
-  holds `presets/<sha256>.json`. The units file stays where `--units` says.
-- `--installation PATH`: the file that names the readers (ADR-0042 decision 3: addresses come from the
-  installation, not a flag). JSON, `{"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}},
-  "recordings"?: FOLDER}`. `control` is the reader's control seam, which the Workshop asks and
+- `--state` is the Workshop's state folder, created on the first write. Optional since 2026-12-21:
+  the default is `<data>/state/workshop` (`runfile.layout.workshop`). It holds `presets/<sha256>.json`.
+  The units file stays where `--units`, the installation's `units` or the layout says.
+- `--installation PATH`: the lab's one installation file, which names the readers (ADR-0042 decision
+  3:
+  addresses come from the installation, not a flag). Optional since 2026-12-21: without it the
+  Workshop reads `$OUTPOST_INSTALLATION`, else `~/.config/outpost/installation.json`, like every other
+  program; no file there means no readers, and a **named** file that is missing is an error. The file
+  is `runfile.installation`'s, JSON, `{"installation": 1, "readers": {NAME: {"host"?, "control", "ws"?,
+  "recordings"?}}, "recordings"?: FOLDER, "units"?: FILE, "catalog"?: DIR, "catalogs"?: [DIR]}`;
+  `runfile` checks
+  its shape. A Workshop file from before integration (no `"installation": 1`) is refused with the
+  line to add. `control` is the reader's control seam, which the Workshop asks and
   controls; `ws` its browser face (the Foxglove WebSocket) and `recordings` the port its own
   recordings server listens on (`outpost-sensor serve --recordings-port`), which **the page opens
   itself** (`ws://HOST:WS`, `http://HOST:RECORDINGS/`; ADR-0042 decision 5: no app forwards
   streams, and the Workshop forwards no recording). Without `ws` and `recordings` the page has no
-  stream and no replay for that reader. `host` defaults to `127.0.0.1` and must be loopback; a name
-  twice, a port out of range or an unknown key is refused. Other keys of the file are left alone.
+  stream and no replay for that reader. `host` defaults to `127.0.0.1`; `runfile` refuses a name
+  twice, a port out of
+  range or an unknown key, and the Workshop refuses a reader host that is not loopback.
   The flag `--reader` is **removed** and refused with a message that names this file.
 - `FOLDER` (the file's `recordings`) is the machine's one recordings folder (RFC-0042 section 3.5).
   The Workshop starts no reader, so it cannot hand the folder on: each reader's own `--recordings`
@@ -202,7 +220,8 @@ no column reads a page, so a draft raises none; a column that ever counts pages 
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `false`: no `sensors/benches/<kind>/` holds a bench file |
 
-**Readers** (`/drivers`, `live`, `/discover`): for each reader of `--installation` the
+**Readers** (`/drivers`, `live`, `/discover`): for each reader of the installation file's `readers`
+the
 Workshop opens a short connection to the reader's control seam
 ([`libs/sensor/CONTRACT.md`](../../libs/sensor/CONTRACT.md)), asks `hello`, `devices.list` and
 `streams.list` (and `calibration.read` for the hash), and closes it; these reads never take the
@@ -514,8 +533,11 @@ measured); a recording opened in Lichtblick (the files open with the `mcap` pack
 Lichtblick); a full disk (the minimum is tested with an injected free-space function); a recorded
 session in the run store (V5b).
 
-Several catalogs: the installation keys `catalog` and `catalogs` are the Workshop's own file's, not
-`runfile`'s (they join it at integration, with the robotics lab); publishing a page (moving it from
+Several catalogs: the installation keys `catalog` and `catalogs` are `runfile.installation`'s since
+2026-12-21 (integration step a); only the tests and one local start of the Workshop have used them:
+the
+real readers have not been run against the new file on the operator's machines. Publishing a page
+(moving it from
 the private catalog to the shared one) and taking one from another catalog with an `origin` (A2) are
 not built; Promote has not been run against a real device's report or on a page of the shared catalog
 in a real checkout (the tests use temporary catalogs and the fake's report), and a page with no driver

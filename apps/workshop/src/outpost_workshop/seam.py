@@ -1,17 +1,12 @@
 """A client of the sensor reader's control seam (libs/sensor/CONTRACT.md), written from that document: JSON-RPC 2.0 over TCP, one JSON
-object per line. The Workshop imports nothing of the repository's, so this speaks the wire and no more. Reads (`hello`, `devices.list`,
+object per line. The Workshop imports nothing of the reader's, so this speaks the wire and no more. Reads (`hello`, `devices.list`,
 `streams.list`, the calibration) each open their own short connection and take no controller. The Workshop's controls go through
 `ReaderLink`: one connection per reader that holds the controller for the Workshop, taken when the first control call comes and given up
 by `controller.release` or when the Workshop stops (the reader then puts back every setting the Workshop changed)."""
 import ipaddress
 import json
-import os
-import re
 import socket
 import threading
-from pathlib import Path
-
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 # what a page may ask of a reader through the Workshop: the reads, a connection's own region, and the controller's methods; the Workshop
 # takes the controller itself before the first of those (a page never acquires it by name)
@@ -24,7 +19,7 @@ class SeamError(Exception):
     """The reader could not be asked, or answered an error; the message says which."""
 
 
-# `require_loopback` below and `require_port` in server.py are copies of libs/sensor's (net.py): this app imports nothing of the repository,
+# `require_loopback` below and `require_port` in server.py are copies of libs/sensor's (net.py): this app imports nothing of the reader,
 # by design. Integration makes one copy (VIEWER-PLATFORM-PLAN step 7); libs/sensor/tests/test_copies_agree.py holds the copies to the same answers.
 def require_loopback(host: str) -> str:
     try:
@@ -36,74 +31,23 @@ def require_loopback(host: str) -> str:
     return host
 
 
-READER_KEYS = {"host", "control", "ws", "recordings"}
-
-
-def _port(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
-
-
-def load_installation(path) -> tuple[dict, dict, dict, str | None]:
-    """(readers, ws_ports, recordings_ports, recordings folder) of an installation-style file: JSON `{"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}}}`
-    (ADR-0042 decision 3: the Workshop's installation names the readers' addresses; the repository's own installation file is `runfile`'s, which this
-    app imports nothing of, so this is the same shape for the same key, read here). `control` is the reader's control seam, which the Workshop asks and
-    controls; `ws` its browser face (Foxglove) and `recordings` its own recordings server, which the page opens itself (decision 5: no app forwards a
-    stream). `recordings` beside `readers` is the machine's one recordings folder (RFC-0042 section 3.5): the Workshop does not start readers, so each reader's own
-    `--recordings` must be the same folder, and the Workshop checks it (api.py). A name twice, a port out of range, an unknown key or a host that is not
-    loopback is refused. Other top-level keys are left alone."""
-    try:
-        with open(path) as f:
-            doc = json.load(f)
-    except (OSError, ValueError) as e:
-        raise ValueError(f"--installation {path}: {e}") from None
-    readers = doc.get("readers", {}) if isinstance(doc, dict) else None
-    if not isinstance(readers, dict):
-        raise ValueError(f"--installation {path}: wants an object with a \"readers\" object of NAME: {{host?, control, ws?, recordings?}}")
-    folder = doc.get("recordings")
-    if folder is not None and not (isinstance(folder, str) and folder):
-        raise ValueError(f"--installation {path}: `recordings` is the recordings folder, a path, got {folder!r}")
-    out, ws, rec = {}, {}, {}
-    for name, entry in readers.items():
-        where = f"--installation {path}: reader {name!r}"
-        if not NAME.match(name):
-            raise ValueError(f"{where}: a name of lower-case letters, digits and hyphens")
-        if not isinstance(entry, dict) or not set(entry) <= READER_KEYS or "control" not in entry:
-            raise ValueError(f"{where}: wants an object with `control` and optionally `host`, `ws` and `recordings` (got {entry!r})")
-        for key in ("control", "ws", "recordings"):
-            if key in entry and not _port(entry[key]):
-                raise ValueError(f"{where}: `{key}` is a port from 1 to 65535, got {entry[key]!r}")
-        out[name] = (require_loopback(entry.get("host", "127.0.0.1")), entry["control"])
-        if "ws" in entry:
-            ws[name] = entry["ws"]
-        if "recordings" in entry:
-            rec[name] = entry["recordings"]
-    return out, ws, rec, folder
-
-
-def load_catalog_settings(path) -> tuple[str | None, list]:
-    """(catalog, catalogs) of the installation file: `catalog` is the private catalog's folder, `catalogs` a list of other people's folders (RFC-0046 A3).
-    `~` is the person's home and a relative path is relative to the installation file's folder. The Workshop's own installation holds them until `runfile`'s
-    does, with the robotics lab (RFC-0046 A8, CAT-3). Neither key is required."""
-    try:
-        with open(path) as f:
-            doc = json.load(f)
-    except (OSError, ValueError) as e:
-        raise ValueError(f"--installation {path}: {e}") from None
-    if not isinstance(doc, dict):
-        raise ValueError(f"--installation {path}: wants a JSON object")
-    base = Path(os.path.abspath(path)).parent
-
-    def folder(v, where):
-        if not (isinstance(v, str) and v):
-            raise ValueError(f"--installation {path}: `{where}` is a folder path, got {v!r}")
-        p = Path(v).expanduser()
-        return str(p if p.is_absolute() else base / p)
-
-    private = folder(doc["catalog"], "catalog") if "catalog" in doc else None
-    others = doc.get("catalogs", [])
-    if not isinstance(others, list):
-        raise ValueError(f"--installation {path}: `catalogs` is a list of folder paths, got {others!r}")
-    return private, [folder(v, f"catalogs[{i}]") for i, v in enumerate(others)]
+def from_installation(inst) -> tuple[dict, dict, dict, str | None, str | None, list]:
+    """(readers, ws_ports, recordings_ports, recordings folder, private catalog, other catalogs) of the lab's installation (`runfile.installation`, ADR-0042
+    decision 3), or of none. A reader's `control` is its control seam, which the Workshop asks and controls; `ws` its browser face (Foxglove) and `recordings`
+    its own recordings server, which the page opens itself (decision 5: no app forwards a stream). `recordings` is the machine's one recordings folder
+    (RFC-0042 section 3.5): the Workshop does not start readers, so each reader's own `--recordings` must be the same folder, and the Workshop checks it
+    (api.py); unset, nothing is checked. runfile checks the file's shape; a reader's host that is not loopback is refused here."""
+    if inst is None:
+        return {}, {}, {}, None, None, []
+    readers, ws, rec = {}, {}, {}
+    for name, r in inst.readers.items():
+        readers[name] = (require_loopback(r.host), r.control)
+        if r.ws is not None:
+            ws[name] = r.ws
+        if r.recordings is not None:
+            rec[name] = r.recordings
+    as_str = lambda p: None if p is None else str(p)  # noqa: E731
+    return readers, ws, rec, as_str(inst.recordings), as_str(inst.catalog), [str(p) for p in inst.catalogs]
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:

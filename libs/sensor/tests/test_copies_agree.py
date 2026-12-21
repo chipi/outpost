@@ -1,4 +1,4 @@
-"""The copies of `require_loopback` and `require_port` agree, and `parse_range` has one use. The Workshop imports nothing of the repository (apps/workshop/CONTRACT.md),
+"""The copies of `require_loopback` and `require_port` agree, and `parse_range` has one use. The Workshop imports nothing of the reader's (apps/workshop/CONTRACT.md),
 so `apps/workshop/seam.py` and `server.py` keep their own copies of what `libs/sensor` has in `net.py`; VIEWER-PLATFORM-PLAN step 7 makes them one. Until then this
 table, run through each copy, is what stops them drifting: the same inputs, the same answers (an exception counts by its type, the wording is each copy's own).
 `parse_range` is the reader's recordings server's alone (the Workshop no longer serves a recording, ADR-0042 decision 5): its table is kept, against `net.parse_range`."""

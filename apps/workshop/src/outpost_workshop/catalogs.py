@@ -4,8 +4,7 @@ refused with both named, never silently overridden.
 
 The layout of a private or other catalog is `<folder>/sensors/<id>/sensor.json`, as the repository's. The Workshop only reads them; the one write is
 `ensure_default`, which creates the DEFAULT private folder (never a folder that was set: a typo must show, not become a new empty catalog).
-`runfile`'s installation file does not know `catalog` or `catalogs` yet: they are the Workshop's own installation's (seam.load_catalog_settings), and join
-`runfile`'s at integration with the robotics lab (RFC-0046 A8, CAT-3).
+`catalog` and `catalogs` are keys of the lab's installation file (`runfile.installation`, RFC-0046 A8, CAT-3; seam.from_installation).
 """
 import os
 import platform
@@ -25,7 +24,7 @@ Nothing in it is shared. The Workshop reads it and lists each model here as "pri
 git checkout of a private repository, so the pages are kept somewhere; to share a page, move it into
 the shared catalog (the repository's `sensors/`) in a reviewed commit.
 
-To use another folder, set `catalog` in the Workshop's installation file or start it with `--catalog DIR`.
+To use another folder, set `catalog` in the lab's installation file or start it with `--catalog DIR`.
 """
 
 

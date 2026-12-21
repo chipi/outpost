@@ -1,4 +1,4 @@
-"""`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages, standard library only.
+"""`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
     GET /api/v1/sensors  /sensors/{id}  /catalogs  /units  /units/{label}  /units/{label}/live  /kinds  /drivers  /discover  /presets
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py

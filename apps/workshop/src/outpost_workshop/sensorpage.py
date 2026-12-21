@@ -13,7 +13,7 @@ SENSOR_VERSION = 1
 ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 # The one kind table (RFC-0046 section 3.2): a copy of libs/sensor/src/outpost_sensor/kinds.json, which libs/sensor/tests/test_kinds.py keeps byte-equal (this app
-# imports nothing of the repository's). It lists what each kind carries: its meaning, its message shape and channels, its viewer panel, its simulator adapter, its
+# imports nothing of the reader's). It lists what each kind carries: its meaning, its message shape and channels, its viewer panel, its simulator adapter, its
 # standard benches, its conformance test and its maturity. The kinds a sensor can provide are its keys: the ten of `runfile.profile.SENSOR_KINDS` and `touch` and
 # `detections`, which RFC-0046 section 3.2 lets this copy hold before runfile does (a page of those two is accepted here and runfile would refuse it).
 KIND_TABLE = json.loads(Path(__file__).with_name("kinds.json").read_text())["kinds"]

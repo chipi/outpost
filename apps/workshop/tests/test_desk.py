@@ -3,6 +3,7 @@
 controller rule, no camera, no browser."""
 import base64
 import hashlib
+import io
 import json
 import os
 import socketserver
@@ -11,6 +12,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from contextlib import redirect_stderr
 from unittest import mock
 
 from outpost_workshop import api, cli, desk, seam
@@ -174,41 +176,55 @@ class Desk(Base):
 
 
 class InstallationFile(unittest.TestCase):
-    """Readers are named by an installation file (ADR-0042 decision 3), not a flag."""
+    """Readers are named by the lab's installation file (ADR-0042 decision 3, runfile.installation), not a flag."""
 
-    def load(self, doc):
+    def path(self, doc):
         import tempfile
 
-        d = tempfile.mkdtemp(prefix="installation-", dir=__import__("os").environ.get("TMPDIR"))
+        d = tempfile.mkdtemp(prefix="installation-", dir=os.environ.get("TMPDIR"))
         self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
         path = os.path.join(d, "installation.json")
         with open(path, "w") as f:
             f.write(doc if isinstance(doc, str) else json.dumps(doc))
-        return seam.load_installation(path)
+        return path
+
+    def load(self, doc):
+        return seam.from_installation(cli.load(self.path(doc if isinstance(doc, str) else {"installation": 1, **doc})))
 
     def test_a_reader_carries_the_control_the_browser_and_the_recordings_port(self):
-        readers, ws, rec, folder = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}}, "units": "elsewhere",
-                                              "recordings": "/Volumes/Sensors/recordings"})
+        readers, ws, rec, folder, private, others = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}},
+                                                               "recordings": "/Volumes/Sensors/recordings"})
         self.assertEqual(readers, {"a": ("127.0.0.1", 5), "b-1": ("localhost", 7)})
-        self.assertEqual((ws, rec, folder), ({"a": 6}, {"a": 8}, "/Volumes/Sensors/recordings"))
-        self.assertEqual(self.load({}), ({}, {}, {}, None))
+        self.assertEqual((ws, rec, folder, private, others), ({"a": 6}, {"a": 8}, "/Volumes/Sensors/recordings", None, []))
+        self.assertEqual(self.load({}), ({}, {}, {}, None, None, []))
+        self.assertEqual(seam.from_installation(None), ({}, {}, {}, None, None, []))
 
     def test_a_bad_file_is_refused_with_its_reason(self):
-        for bad, why in (({"readers": {"A": {"control": 5}}}, "lower-case"), ({"readers": {"a": {"control": 0}}}, "`control`"), ({"readers": {"a": {"control": 5, "ws": 70000}}}, "`ws`"),
-                         ({"readers": {"a": {"control": 5, "recordings": "8"}}}, "`recordings`"), ({"readers": {"a": {"control": 5, "port": 9}}}, "wants an object"),
-                         ({"readers": {"a": {"ws": 6}}}, "wants an object"), ({"readers": {"a": {"host": "10.0.0.1", "control": 5}}}, "loopback"), ({"readers": []}, "readers"),
-                         ({"recordings": ""}, "recordings folder"), ({"recordings": 5}, "recordings folder"), ("not json", "--installation")):
+        for bad, why in (({"readers": {"A": {"control": 5}}}, "lower-case"), ({"readers": {"a": {"control": 0}}}, r"readers\.a\.control"), ({"readers": {"a": {"control": 5, "ws": 70000}}}, r"readers\.a\.ws"),
+                         ({"readers": {"a": {"control": 5, "recordings": "8"}}}, r"readers\.a\.recordings"), ({"readers": {"a": {"control": 5, "port": 9}}}, "unknown keys"),
+                         ({"readers": {"a": {"ws": 6}}}, "with `control`"), ({"readers": {"a": {"host": "10.0.0.1", "control": 5}}}, "loopback"), ({"readers": []}, "'readers'"),
+                         ({"recordings": ""}, "'recordings'"), ({"recordings": 5}, "'recordings'"), ("not json", "not JSON")):
             with self.subTest(bad), self.assertRaisesRegex(ValueError, why):
                 self.load(bad)
 
-    def test_a_missing_file_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "--installation"):
-            seam.load_installation("/nonexistent/installation.json")
+    def test_a_named_file_that_is_missing_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no installation file"):
+            cli.load("/nonexistent/installation.json")
 
-    def test_the_command_needs_a_state_folder_and_has_no_default(self):
-        with self.assertRaises(SystemExit) as e, mock.patch("sys.stderr"):
-            cli.main(["serve", "--port", "0", "--units", __file__])
-        self.assertEqual(e.exception.code, 2)
+    def test_no_file_named_and_none_there_is_no_installation(self):
+        with mock.patch.dict(os.environ, {"OUTPOST_INSTALLATION": "/nonexistent/installation.json"}):
+            self.assertIsNone(cli.load(None))
+
+    def test_the_workshops_file_of_before_integration_is_refused_saying_what_to_add(self):
+        path = self.path({"readers": {"a": {"control": 5}}, "recordings": "/r"})
+        with self.assertRaisesRegex(ValueError, r'add "installation": 1'):
+            cli.load(path)
+
+    def test_with_no_installation_the_command_needs_the_units_and_the_state(self):
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"OUTPOST_INSTALLATION": "/nonexistent/installation.json"}), redirect_stderr(err):
+            self.assertEqual(cli.main(["serve", "--port", "0", "--units", __file__]), 2)
+        self.assertIn("--state DIR", err.getvalue())
 
 
 class Proxy(Desk):

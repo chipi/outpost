@@ -221,7 +221,8 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
   Workshop's recordings now; a robot run's full stream on request later, ADR-0042 decision 9) writes
   them under **one per-machine setting, the recordings folder**: in the MVP the Workshop's own
   configuration, at integration a key of the installation file (`recordings`, beside `units`, added
-  to `runfile.installation`'s keys additively). Any folder on any disk; unset, it defaults to a
+  to `runfile.installation`'s keys additively; built 2026-12-21, below). Any folder on any disk;
+  unset, it defaults to a
   `recordings` folder in the machine's state folder, so a fresh checkout records with no setup. The
   operator points it at external disks on the Mac and the X3; that is configuration, not a rule. Two
   checks, at each recording's start: a folder that was set and does not exist is reported, not
@@ -353,7 +354,8 @@ The EV3 gyro's benches wait for this (PRD-007, success criteria).
    machine (RFC-0043 section 3.4).
 3. **Where units live.** Decided 2026-12-09: per machine, in a Workshop-owned file under the state
    folder that the installation file points to (`"units": "<path>"`); nothing private in the
-   repository.
+   repository. Built 2026-12-21: the installation's `units`, else `<data>/state/workshop/units.json`
+   (`runfile.layout.units`), made empty when the Workshop starts if it is missing.
 4. **Sessions in the run store.** Decided 2026-12-09: one run store (one reader, one format); the
    new fields are additive (section 3.5).
 5. **Live on a robot.** Decided 2026-12-09: every live session on a robot takes the lease and
@@ -424,17 +426,18 @@ the reader writes, not a session in the run store.
   the run store, and the Observatory does not list it (V5b).
 - **Where sensor streams are written:** the setting is each reader's `--recordings` flag, not one
   per-machine setting; unset, `<state>/recordings` (`--state`, else the platform's per-user
-  folder). The Workshop's own installation-style file (`--installation`, a stand-in: it is not
-  `runfile`'s installation) has a `recordings` key, the machine's one folder, and the Workshop
-  asks each reader's `record.status` and warns on the unit page when a reader records elsewhere;
-  it starts no reader, so it cannot pass the folder on. The installation's `recordings` key
-  (`runfile.installation`) is integration's, and so is the Workshop's pointer to it
+  folder). The lab's installation file (`--installation`; built 2026-12-21, integration step a: the
+  Workshop's
+  own stand-in file is retired) has a `recordings` key (`runfile.installation`), the machine's one
+  folder, and the Workshop asks each reader's `record.status` and warns on the unit page when a
+  reader records elsewhere; it starts no reader, so it cannot pass the folder on. The check applies
+  only when `recordings` is named. The installation's `recordings` also moves the layout's default
+  (`<data>/state/recordings`) for the programs that write there; the reader's own flag is unchanged
   ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 3).
 
 **Not built:** benches, adapters, sessions as runs, `lab-bench`, fitting and proposals,
 `libs/sensorsim`, stages 2 to 8, the SQLite index (the Workshop reads its files at each request),
-the Workshop's MCP server, the `/workshop/` mount, the installation's `units` and `recordings`
-keys (the Workshop takes `--units PATH`), the bench case, and the other fourteen of the sixteen
+the Workshop's MCP server, the `/workshop/` mount, the bench case, and the other fourteen of the sixteen
 sensor pages. In the viewer and the Workshop's unit page, from PRD-007 FR10 and section 3.8:
 
 - the driver's log channel (the SDK's errors and warnings with their times);

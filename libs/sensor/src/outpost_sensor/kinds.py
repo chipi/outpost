@@ -5,7 +5,7 @@ adapter, its standard benches, its conformance test, and its maturity (viewable 
 file there must contain: `needs`) or `not built` (with why). The maturity columns are a table of their own, which `tests/test_kinds.py` checks against what exists,
 so a kind cannot claim what is not there (RFC-0046 section 3.7).
 
-The Workshop imports nothing of the repository, so `apps/workshop/src/outpost_workshop/kinds.json` is a copy of this file that the same test keeps byte-equal."""
+The Workshop imports nothing of the reader's (it may import runfile only), so `apps/workshop/src/outpost_workshop/kinds.json` is a copy of this file that the same test keeps byte-equal."""
 
 import json
 from pathlib import Path

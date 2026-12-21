@@ -1,7 +1,10 @@
-"""`outpost-workshop serve --port P --units PATH --state DIR [--sensors DIR] [--catalog DIR] [--installation PATH]`"""
+"""`outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--catalog DIR] [--installation PATH]`"""
 import argparse
+import json
 import sys
 from pathlib import Path
+
+from runfile import installation, layout
 
 from . import api, catalogs, seam
 from .server import WorkshopServer
@@ -15,32 +18,39 @@ def main(argv=None) -> int:
     serve = sub.add_parser("serve", help="serve the API and the pages on loopback")
     serve.add_argument("--port", required=True, type=int, help="the port; 0 for a free one (printed)")
     serve.add_argument("--host", default="127.0.0.1", help="loopback only; any other address is refused")
-    serve.add_argument("--units", required=True, type=Path, help="the units file (RFC-0043 section 3.3)")
+    serve.add_argument("--units", type=Path, help="the units file (RFC-0043 section 3.3), over the installation's `units`; with neither, <data>/state/workshop/units.json (made empty when the Workshop starts)")
     serve.add_argument("--sensors", type=Path, default=DEFAULT_SENSORS, help="the SHARED catalog's sensor pages folder (default: the repository's sensors/); the private and other catalogs are the installation's `catalog` and `catalogs` (RFC-0046 A3)")
     serve.add_argument("--catalog", type=Path, help="the private catalog's folder for this run, over the installation's `catalog`; with neither, the default folder in your documents (created when the Workshop starts); a folder that is set and missing is reported, never created")
-    serve.add_argument("--state", required=True, type=Path, help="the Workshop's state folder, where presets are kept as presets/<sha256>.json (no default)")
-    serve.add_argument("--installation", type=Path, help='the installation file (JSON) that names the sensor readers: {"readers": {NAME: {"host"?, "control", "ws"?, "recordings"?}}, "recordings"?: FOLDER}: the control seam, and the browser face (Foxglove) and the recordings server the page opens itself; loopback only; FOLDER is the recordings folder every reader\'s own --recordings must be, checked against each one\'s. Without it no reader is configured')
+    serve.add_argument("--state", type=Path, help="the Workshop's state folder, where presets are kept as presets/<sha256>.json; default <data>/state/workshop")
+    serve.add_argument("--installation", type=Path, help=f"the lab's installation file (runfile.installation; default ${installation.ENV}, else {installation.DEFAULT}): its `readers` "
+                       '({NAME: {"host"?, "control", "ws"?, "recordings"?}}, loopback only), `recordings` (the folder every reader\'s own --recordings must be), `units`, `catalog` and `catalogs`. '
+                       "Without a file no reader is configured")
     serve.add_argument("--reader", help=argparse.SUPPRESS)  # removed: readers come from the installation (ADR-0042 decision 3); refused with a message below
     args = parser.parse_args(argv)
     try:
         if args.reader is not None:
-            raise ValueError("--reader is gone: readers are named in the installation file (--installation PATH, JSON {\"readers\": {NAME: {\"control\": P, \"ws\": P, \"recordings\": P}}}), which is where ADR-0042 decision 3 says their addresses come from")
-        if args.installation is not None and not args.installation.is_file():
-            raise ValueError(f"--installation {args.installation} is not a file")
-        readers, ws_ports, recordings_ports, recordings = seam.load_installation(args.installation) if args.installation else ({}, {}, {}, None)
-        private, others = seam.load_catalog_settings(args.installation) if args.installation else (None, [])
+            raise ValueError("--reader is gone: readers are named in the installation file (`readers`, {NAME: {\"control\": P, \"ws\": P, \"recordings\": P}}), which is where ADR-0042 decision 3 says their addresses come from")
+        inst = load(args.installation)
+        readers, ws_ports, recordings_ports, recordings, private, others = seam.from_installation(inst)
         if not args.sensors.is_dir():
             raise ValueError(f"--sensors {args.sensors} is not a folder")
-        if not args.units.is_file():
-            raise ValueError(f"--units {args.units} is not a file")
-        if args.state.exists() and not args.state.is_dir():
-            raise ValueError(f"--state {args.state} is not a folder")
+        units_default = args.units is None and (inst is None or inst.units is None)
+        units = args.units or need(layout.units, inst, "--units FILE")
+        state = args.state or need(layout.workshop, inst, "--state DIR")
+        if not units.is_file() and not (units_default and not units.exists()):
+            raise ValueError(f"{'--units ' if args.units else 'the units file '}{units} is not a file")
+        if state.exists() and not state.is_dir():
+            raise ValueError(f"--state {state} is not a folder")
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, args.units, readers, args.state, ws_ports, recordings_ports, recordings, cats)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, recordings, cats)
         server = WorkshopServer(args.port, workshop, args.host)
-        # last, so a refused start leaves nothing behind: the default private folder is made once the Workshop is going to run
+        # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():
             print(f"catalog: made the private catalog {cats.private.folder}", flush=True)
+        if not units.exists():
+            units.parent.mkdir(parents=True, exist_ok=True)
+            units.write_text("{}\n")
+            print(f"units: made an empty units file {units}", flush=True)
     except (ValueError, OSError) as e:
         print(f"outpost-workshop: {e}", file=sys.stderr)
         return 2
@@ -52,6 +62,30 @@ def main(argv=None) -> int:
     finally:
         server.server_close()
     return 0
+
+
+def load(path):
+    """The lab's installation (`--installation`, else $OUTPOST_INSTALLATION, else the default), or None when no file is there and none was named.
+    A file of the Workshop's own shape from before integration (no `installation` key) is refused with what to change."""
+    try:
+        return installation.load(path, required=path is not None)
+    except installation.InstallationError as e:
+        where = installation.where(path)
+        try:
+            doc = json.loads(where.read_text())
+        except (OSError, ValueError):
+            doc = None
+        if isinstance(doc, dict) and "installation" not in doc and set(doc) & {"readers", "recordings", "catalog", "catalogs", "units"}:
+            raise ValueError(f"{where} is a Workshop installation file of before integration: add \"installation\": 1 to it, and it is the lab's one "
+                             f"installation file (ADR-0042 decision 3)") from None
+        raise ValueError(str(e)) from None
+
+
+def need(folder, inst, flag) -> Path:
+    try:
+        return folder(inst)
+    except installation.NotNamed as e:
+        raise ValueError(f"{e}; or start the Workshop with {flag}") from None
 
 
 if __name__ == "__main__":

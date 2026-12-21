@@ -35,10 +35,11 @@ unit's numbers, each linked to where it came from.
 
 ### 2.1 The Workshop is a sibling of the lab
 
-`apps/workshop` and `libs/sensor` import nothing of the repository's (`scripts/check_boundaries.py`,
-`ALLOWED["outpost_workshop"]` and `ALLOWED["outpost_sensor"]` are empty sets). The Workshop is
-standard library only, reads its own installation-style file, and has no link to or from Mission
-Control or the Observatory. The decisions that would join them exist and are not built (RFC-0042
+`libs/sensor` imports nothing of the repository's (`scripts/check_boundaries.py`,
+`ALLOWED["outpost_sensor"]` is an empty set). `apps/workshop` imports `runfile` only, since 2026-12-21
+(`ALLOWED["outpost_workshop"]` is `{runfile}`, never its truth modules), to read the lab's one
+installation file; it has no link to or from Mission Control or the Observatory. The decisions that
+would join them exist and are not built (RFC-0042
 sections 3.5 and 3.8, ADR-0042 decisions 3, 5 and 9, RFC-0043 section 3.4, RFC-0046 CAT-3). A
 Workshop recording is an MCAP file in the reader's recordings folder, not a run: RFC-0042 step V5b
 is not built, so the Observatory does not list it.

@@ -279,13 +279,11 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   mapping to `camera.detect`'s `{wall_ns, detections}`
   ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 4). `libs/sensor/CONTRACT.md` does
   not yet list it as not built.
-- **Decision 3, the Workshop's readers.** The Workshop takes its readers from an installation-style
+- **Decision 3, the Workshop's readers.** The Workshop takes its readers from the lab's installation
   file (`outpost-workshop serve --installation`: `readers` with their `control`, `ws` and `recordings`
-  ports, and the machine's `recordings` folder); the flag `--reader` is removed. **That file is the
-  Workshop's own stand-in, not `runfile`'s installation**: `runfile.installation` has no `readers`,
-  `units` or `recordings` key (its keys are `installation`, `data`, `index`, `observatory`, `state`,
-  `robots`, `environments`, `simulators`, `telemetry` and `runs`), and the Workshop reads none of
-  it.
+  ports, and the machine's `recordings` folder); the flag `--reader` is removed. Until 2026-12-21
+  that file was the Workshop's own stand-in; it is now `runfile.installation`'s (the amendment of
+  2026-12-21, below).
 - **Decision 11, the boundary row.** `scripts/check_boundaries.py` has a `FORBIDDEN_MODULES` row for
   `outpost_sensor` (`runfile.truthcopy`, `runfile.scenefile`, `runfile.scenemap`), with a self-test.
   The allowed set stays empty (stricter than the decision's "`runfile` and `robotgate` only"). There
@@ -363,11 +361,14 @@ from a decision, found by the review of the Workshop MVP
 10. **Decision 10** implies no test name; `test-viewer` is taken by an alias until B2, and the
     target is `test-viewer-pages`.
 11. **Decision 11, as built: a departure.** It says `outpost_sensor` may import `runfile` and
-    `robotgate` only, with a `FORBIDDEN_MODULES` entry. `scripts/check_boundaries.py` gives both
-    `outpost_sensor` and `outpost_workshop` an **empty** allowed set (stricter than the decision),
+    `robotgate` only, with a `FORBIDDEN_MODULES` entry. `scripts/check_boundaries.py` gave both
+    `outpost_sensor` and `outpost_workshop` an **empty** allowed set (stricter than the decision; the
+    Workshop's is `{runfile}` since 2026-12-21, see the amendment of that day; the reader's is still
+    empty),
     has the `FORBIDDEN_MODULES` entry for `outpost_sensor` (`runfile.truthcopy`,
     `runfile.scenefile`, `runfile.scenemap`) with a self-test, and has no `check_test_stacks.py` row
-    for either. The MVP imports nothing of the repository. **No operator decision to import nothing
+    for either. The MVP imported nothing of the repository (the reader still imports nothing). **No
+    operator decision to import nothing
     is quoted in the documents** (`docs/architecture.md` calls the MVP "new code beside the core
     path": it imports nothing of the lab; that is a description, not a decision), so this is a
     departure from decision 11 until the operator accepts it or says otherwise. Integration widens `outpost_sensor`
@@ -416,3 +417,30 @@ Decision 8 gains a fourth channel for the iPhone, beside the three above; its ow
 
 Built 2026-12-20 (RFC-0046, step IP-2a, a follow-up): the reader publishes and records it for the
 `iphone` driver, against the phone simulator, and the viewer draws it as a card (`libs/web/viewer/CONTRACT.md`).
+
+## Amendment of 2026-12-21: the Workshop reads the lab's one installation file
+
+Decided by the operator on 2026-12-21: Observatory, Mission Control and the Workshop are lenses of one
+platform, so the Workshop reads the lab's one installation file. Decision 3's addresses and decision
+11's
+allowed set are changed as follows; the decisions' own text is unchanged.
+
+1. **The stand-in is retired.** The Workshop's own installation-style file is gone. `readers`
+   (`{NAME: {"host"?, "control", "ws"?, "recordings"?}}`), `recordings`, `units`, `catalog` and
+   `catalogs` are
+   optional keys of `runfile.installation`, and `runfile` checks their shape. The Workshop refuses a
+   reader
+   host that is not loopback. A Workshop file from before integration (no `"installation": 1`) is refused
+   with the line to add.
+2. **Decision 11's note.** The Workshop may import `runfile`, but not `runfile.truthcopy`,
+   `runfile.scenefile` or `runfile.scenemap` (`scripts/check_boundaries.py`: an allowed set of
+   `{runfile}` and a `FORBIDDEN_MODULES` entry). `apps/workshop` depends on `runfile` by path, which
+   brings `mcap`, `protobuf` and the Foxglove schemas: it is no longer standard library only. The reader
+   (`outpost_sensor`) is unchanged and imports nothing of the repository.
+3. **Defaults.** `runfile.layout` gives the Workshop's files a place: `<data>/state/workshop` (the units
+   file and `presets/`), `<data>/state/workshop/units.json` and `<data>/state/recordings`.
+
+Built 2026-12-21 (integration step a): the tests and one local start of `outpost-workshop serve`
+ran. Not
+built or not run: the real readers against the new file on the operator's machines; the `/workshop/`
+mount; the reader's widening to `{runfile, robotgate}`.

@@ -106,7 +106,7 @@ def open_page(browser, url, scheme="dark", width=1100, route=None):
 def installation(name, path, seen, folder):
     """The installation file that names a reader the test started, from the lines it printed."""
     port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
-    path.write_text(json.dumps({"readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}, "recordings": str(folder)}))
+    path.write_text(json.dumps({"installation": 1, "readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}, "recordings": str(folder)}))
     return str(path)
 
 

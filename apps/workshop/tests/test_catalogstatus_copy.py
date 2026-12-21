@@ -1,4 +1,4 @@
-"""The Workshop's `catalogstatus` is a byte-equal copy of `runfile.catalogstatus` (this app imports nothing of the repository's): a sensor page and a robot's
+"""The Workshop's `catalogstatus` is a byte-equal copy of `runfile.catalogstatus` (made when this app imported nothing of the repository's; it may import runfile since 2026-12-21, and the copy is not yet retired): a sensor page and a robot's
 registration are held to the same status rules (RFC-0046 amendment A4 and A5.6)."""
 
 import unittest

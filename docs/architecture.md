@@ -267,7 +267,8 @@ in the script today:
 
 | Unit | May import (besides itself) |
 | --- | --- |
-| `runfile`, `robotgate`, `missions`, `worldmodel`, `outpost_gate`, `outpost_sensor`, `outpost_workshop` | nothing of the lab |
+| `runfile`, `robotgate`, `missions`, `worldmodel`, `outpost_gate`, `outpost_sensor` | nothing of the lab |
+| `outpost_workshop` | `runfile` (its installation file, since 2026-12-21), never `runfile.truthcopy`, `runfile.scenefile` or `runfile.scenemap` |
 | `navcore` | `runfile`, `worldmodel`, `robotgate` |
 | `outpost_connect` | `runfile`, `robotgate` |
 | `outpost_mujoco` | `runfile` |

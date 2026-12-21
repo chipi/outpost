@@ -11,7 +11,9 @@ presets in its state folder, and a draft page made verified (Promote: the page's
 `verified` and the check file beside it, in the page's own catalog folder; you commit it): a
 recording is the reader's file, in the reader's recordings folder.
 
-Standard library only; `outpost_workshop` imports nothing of the repository's.
+`outpost_workshop` imports `runfile` (since 2026-12-21, to read the lab's one installation file) and
+nothing else of the repository's, and not `runfile`'s truth modules. It depends on `runfile` by
+path, which brings `mcap`, `protobuf` and the Foxglove schemas: it is no longer standard library only.
 
 ## Run it
 
@@ -23,10 +25,14 @@ uv run outpost-workshop serve --port 8765 --units tests/fixtures/units.json --st
 ```
 
 The sample units file is `tests/fixtures/units.json` (the D435f and the OAK-D Lite on the desk); a
-real one is the Workshop's, per machine, in the installation's state folder (RFC-0043 section 3.3).
+real one is the Workshop's, per machine: the installation's `units`, else
+`<data>/state/workshop/units.json` (RFC-0043 section 3.3).
 Open <http://127.0.0.1:8765/>. `--port 0` picks a free port and prints it. It listens on loopback
-only and has no default port. `--state DIR` is required and has no default: presets are kept there
-as `presets/<sha256>.json`. `--sensors DIR` names the **shared** catalog's folder of pages (default:
+only and has no default port. `--units` and `--state` are optional since 2026-12-21: without them
+the units file is the installation's `units`, else `<data>/state/workshop/units.json` (made empty
+when the Workshop starts if it is missing; a units file you name that is missing is refused), and
+presets are kept in `--state DIR`, default `<data>/state/workshop`, as `presets/<sha256>.json`.
+`--sensors DIR` names the **shared** catalog's folder of pages (default:
 the repository's `sensors/`); your own pages live in the private catalog (below). Accepting a unit
 in Discover rewrites the `--units` file, so give a copy of the fixture, not the checked-in one, if
 you try that.
@@ -37,9 +43,15 @@ you try that.
 # 1. the reader (libs/sensor): the browser face on 8788, the control seam on 8787, streams on at once
 cd libs/sensor && uv sync --frozen
 uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color
-# 2. the Workshop, told both of the reader's ports: NAME=HOST:CONTROL/WS
-cd apps/workshop && uv run outpost-workshop serve --port 8765 --units ~/workshop-state/units.json --state ~/workshop-state --installation ~/workshop-state/installation.json   # {"readers": {"desk": {"control": 8787, "ws": 8788, "recordings": 8789}}}
+# 2. the Workshop, told the reader's ports by the lab's installation file
+cd apps/workshop && uv run outpost-workshop serve --port 8765 --installation ~/workshop-state/installation.json   # {"installation": 1, "readers": {"desk": {"control": 8787, "ws": 8788, "recordings": 8789}}}
 ```
+
+Without `--installation` the Workshop reads `$OUTPOST_INSTALLATION`, else
+`~/.config/outpost/installation.json`, like every other program; no file there means no readers. A
+Workshop file from before integration (no `"installation": 1`) is refused with that line to add.
+Only the tests and one local start have run this against the new file; the real readers have not
+been run against it on the operator's machines.
 
 (`--device fake` gives a camera that needs no hardware: serial `FAKE0001`, model `FakeCam`.) Open
 Discover to have the camera offered: a new unit of a model the catalog knows is added with a label
@@ -74,7 +86,7 @@ amendment A2). The Workshop reads three kinds of catalog and marks every model w
 (`shared`, `private`, `other:<folder>`) on the Sensors and sensor pages:
 
 - **shared:** the repository's `sensors/` (`--sensors`). Public.
-- **private:** one folder, yours. Set it with `catalog` in the installation file (`--installation`)
+- **private:** one folder, yours. Set it with `catalog` in the lab's installation file (`--installation`)
   or `--catalog DIR` for one run. Unset, it is `~/Documents/Outpost/catalog` on macOS, the XDG documents
   folder plus `Outpost/catalog` on Linux (`xdg-user-dir DOCUMENTS`, else `XDG_DOCUMENTS_DIR`, else
   `~/Documents`) and `%USERPROFILE%\Documents\Outpost\catalog` on Windows. The Sensors page shows the
@@ -85,13 +97,13 @@ amendment A2). The Workshop reads three kinds of catalog and marks every model w
   catalog), read-only.
 
 ```json
-{"catalog": "~/work/my-sensor-pages", "catalogs": ["~/clones/their-catalog"], "readers": {}}
+{"installation": 1, "catalog": "~/work/my-sensor-pages", "catalogs": ["~/clones/their-catalog"], "readers": {}}
 ```
 
 A private or other catalog keeps its pages at `<folder>/sensors/<id>/sensor.json`. The same `id` in
-two catalogs is refused with both files named; neither is listed. `catalog` and `catalogs` are this
-Workshop's installation file's keys; `runfile`'s installation does not hold them yet (they join it at
-integration, with the robotics lab). Keeping the private catalog as a private git repository:
+two catalogs is refused with both files named; neither is listed. `catalog` and `catalogs` are keys
+of
+`runfile`'s installation file (built 2026-12-21). Keeping the private catalog as a private git repository:
 [`sensors/README.md`](../../sensors/README.md).
 
 ## What is in it

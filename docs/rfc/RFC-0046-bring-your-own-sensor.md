@@ -318,8 +318,9 @@ contracts. Both are tracked as C7 and D14 of
 
 **Status: Accepted by the operator, 2026-12-18. Built 2026-12-18: CAT-1, CAT-2, CAT-3 (the
 Workshop's side), CAT-4 and CAT-5 (the shared rules, and the robotics lab's part: registrations,
-registry, Mission Control's display, the verify run and the nightly). Not built: CAT-3's `runfile`
-installation keys.**
+registry, Mission Control's display, the verify run and the nightly). CAT-3's `runfile`
+installation keys built 2026-12-21 (integration step a of the Workshop; only the tests and one local
+start have run them, and the real readers have not been run against the new file).**
 Asked by the operator on 2026-12-18: keep a page for every sensor of the 2026-12-09 research as a
 draft and promote it when the hardware is checked; let a new user start from what we have, or add
 their own; share some robots and sensors with a small community and keep others private.
@@ -439,7 +440,7 @@ values (a step below).
 | --- | --- | --- |
 | CAT-1 | The fixtures' real serials and calibration replaced by made-up values | `apps/workshop`, `libs/sensor` tests |
 | CAT-2 | `status` and `verified` on a sensor page; the sixteen drafts; the Workshop shows the status; kind maturity counts verified pages | `sensors/`, the Workshop |
-| CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop (built 2026-12-18); `runfile`'s installation keys at integration, with the robotics lab (not built) |
+| CAT-3 | The installation's `catalog` and `catalogs`, the default folder, several catalogs read with their origin, duplicates refused | the Workshop (built 2026-12-18); `runfile`'s installation keys `catalog` and `catalogs` (built 2026-12-21) |
 | CAT-4 | Promote: the comparison of a page's facts with the device's report, the commit (built 2026-12-18: `outpost-sensor check --report`, `term` on a fact, the Workshop's compare and promote; see `apps/workshop/CONTRACT.md`, "Promote"; not run on a real device) | the Workshop, the reader |
 | CAT-5 | The statuses for robots (decided 2026-12-18, below) | the shared rules: `runfile.catalogstatus`; the registrations, the registry, Mission Control, the verify run and the nightly: the robotics lab (all built 2026-12-18, below) |
 
@@ -453,15 +454,18 @@ decision on the table. The Workshop shows the status beside every model (a draft
 badge, never `ok`). Kind maturity is the kind table's own and reads no page, so a draft raises
 none; a column that ever counts pages counts the verified ones.
 
-**CAT-3, built (2026-12-18), the Workshop's side:** `--catalog DIR` and the Workshop's installation
-file's `catalog` and `catalogs` (the file is the Workshop's own; `--sensors` keeps meaning the
+**CAT-3, built (2026-12-18), the Workshop's side:** `--catalog DIR` and the installation file's
+`catalog` and `catalogs` (the file was the Workshop's own until 2026-12-21; `--sensors` keeps
+meaning the
 shared catalog); the default private folder (macOS, Linux by `xdg-user-dir`, `XDG_DOCUMENTS_DIR`,
 `~/Documents`, and Windows), made with an empty `sensors/` and a README when the Workshop starts,
 never a folder that was set; every model carries `catalog` (`shared`, `private`, `other:<folder>`)
 and the Sensors and sensor pages show it; `GET /api/v1/catalogs` and the Sensors page show the path
 in use; the same id in two catalogs is refused with both files named; Discover's "new model" steps name
-the private catalog. **Not built:** `runfile`'s installation does not hold `catalog` or `catalogs`
-(they join it at integration, with the robotics lab); publishing and taking a page (A2); robots in
+the private catalog. **Built 2026-12-21:** `runfile`'s installation holds `catalog` and `catalogs`,
+and the
+Workshop reads the lab's one installation file (`apps/workshop/CONTRACT.md`). **Not built:**
+publishing and taking a page (A2); robots in
 a catalog. Run on Linux only: macOS and Windows paths are tested with the platform named, not run.
 
 **CAT-5, decided by the operator (2026-12-18), agreed with the robotics lab:**

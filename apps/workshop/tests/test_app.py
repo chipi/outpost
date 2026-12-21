@@ -392,7 +392,7 @@ class Rules(Base):
         with redirect_stderr(err):
             code = cli.main(["serve", "--port", "0", "--units", str(self.units_file), "--sensors", str(self.sensors), "--state", str(self.root / "st"), "--reader", "r=127.0.0.1:4/5/6"])
         self.assertEqual(code, 2)
-        self.assertIn("--installation", err.getvalue())
+        self.assertIn("installation file (`readers`", err.getvalue())
 
     def test_a_foreign_host_header_is_refused(self):
         status, _, body = self.get("/api/v1/sensors", {"Host": "evil.example:80"})
@@ -442,8 +442,8 @@ class Rules(Base):
 
 
 class Imports(unittest.TestCase):
-    def test_the_app_imports_only_the_standard_library_and_itself(self):
-        std = set(sys.stdlib_module_names)
+    def test_the_app_imports_only_the_standard_library_runfile_and_itself(self):
+        std = set(sys.stdlib_module_names) | {"runfile"}  # runfile: the lab's installation file (integration step a; scripts/check_boundaries.py keeps its truth modules out)
         for f in sorted((HERE.parent / "src" / "outpost_workshop").glob("*.py")):
             for node in ast.walk(ast.parse(f.read_text())):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []

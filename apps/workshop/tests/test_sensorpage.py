@@ -217,7 +217,7 @@ class Fields(unittest.TestCase):
                 sp.load_sensor(Path(d) / "tst" / "sensor.json")
 
     def test_kinds_match_runfile(self):
-        # read as text, not imported: the Workshop imports nothing of the repository's until integration (check_boundaries.py)
+        # read as text, not imported: written when the Workshop imported nothing of the repository's (it may import runfile since 2026-12-21)
         source = (Path(__file__).resolve().parents[3] / "libs/runfile/src/runfile/profile.py").read_text()
         tree = ast.parse(source)
         found = next(n.value for n in tree.body if isinstance(n, ast.Assign)

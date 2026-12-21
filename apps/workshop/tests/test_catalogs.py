@@ -209,17 +209,20 @@ class Settings(Tmp):
         p.write_text(json.dumps(doc))
         return p
 
+    def settings(self, doc):
+        return seam.from_installation(cli.load(self.installation({"installation": 1, **doc})))[4:]
+
     def test_the_installation_names_the_private_folder_and_the_others(self):
-        got = seam.load_catalog_settings(self.installation({"catalog": str(self.root / "p"), "catalogs": [str(self.root / "a"), "rel"], "readers": {}}))
+        got = self.settings({"catalog": str(self.root / "p"), "catalogs": [str(self.root / "a"), "rel"], "readers": {}})
         self.assertEqual(got, (str(self.root / "p"), [str(self.root / "a"), str(self.root / "rel")]))
 
     def test_neither_key_is_required(self):
-        self.assertEqual(seam.load_catalog_settings(self.installation({"readers": {}})), (None, []))
+        self.assertEqual(self.settings({"readers": {}}), (None, []))
 
     def test_a_bad_value_is_refused_naming_the_key(self):
         for doc, key in (({"catalog": 3}, "catalog"), ({"catalog": ""}, "catalog"), ({"catalogs": "x"}, "catalogs"), ({"catalogs": [1]}, "catalogs[0]")):
             with self.assertRaisesRegex(ValueError, key.replace("[", r"\[").replace("]", r"\]")):
-                seam.load_catalog_settings(self.installation(doc))
+                self.settings(doc)
 
 
 class Command(Tmp):
@@ -231,6 +234,21 @@ class Command(Tmp):
         self.shared.mkdir()
         self.units = self.root / "units.json"
         self.units.write_text("{}")
+
+    @staticmethod
+    def stop():
+        class Stop:
+            port = 1
+
+            def __init__(self, *a):
+                pass
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                pass
+        return Stop
 
     def run_cli(self, *extra, env=None):
         class Stop:
@@ -262,12 +280,34 @@ class Command(Tmp):
 
     def test_catalog_flag_over_the_installations_setting_made_by_neither_default(self):
         inst = self.root / "installation.json"
-        inst.write_text(json.dumps({"catalog": str(self.root / "from-file")}))
+        inst.write_text(json.dumps({"installation": 1, "catalog": str(self.root / "from-file")}))
         code, out, err = self.run_cli("--installation", str(inst), "--catalog", str(self.root / "from-flag"))
         self.assertEqual(code, 0)
         self.assertFalse((self.home / "Documents").exists())
         self.assertFalse((self.root / "from-file").exists() or (self.root / "from-flag").exists())  # set and missing: never created
         self.assertNotIn("made the private catalog", out)
+
+    def test_with_only_data_named_the_units_file_and_the_state_are_the_layouts_and_an_empty_units_file_is_made(self):
+        inst = self.root / "installation.json"
+        inst.write_text(json.dumps({"installation": 1, "data": str(self.root / "data"), "catalog": str(self.root / "cat")}))
+        (self.root / "cat" / "sensors").mkdir(parents=True)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"OUTPOST_INSTALLATION": str(inst)}), mock.patch.object(cli, "WorkshopServer", self.stop()), redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["serve", "--port", "0", "--sensors", str(self.shared)])
+        made = self.root / "data/state/workshop/units.json"
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        self.assertEqual(made.read_text(), "{}\n")
+        self.assertIn(f"units: made an empty units file {made}", out.getvalue())
+
+    def test_a_units_file_named_and_missing_is_refused_and_not_made(self):
+        inst = self.root / "installation.json"
+        inst.write_text(json.dumps({"installation": 1, "units": str(self.root / "gone/units.json")}))
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"OUTPOST_INSTALLATION": str(inst)}), mock.patch.object(cli, "WorkshopServer", self.stop()), redirect_stderr(err):
+            code = cli.main(["serve", "--port", "0", "--sensors", str(self.shared), "--state", str(self.root / "st")])
+        self.assertEqual(code, 2)
+        self.assertIn("is not a file", err.getvalue())
+        self.assertFalse((self.root / "gone").exists())
 
     def test_a_refused_start_makes_no_folder(self):
         code, out, err = self.run_cli("--installation", str(self.root / "nope.json"))
