@@ -66,6 +66,7 @@ export function verbSpecs(app) {
   if (run) {
     add(M.play.on ? { id: 'time.pause', title: 'Pause', section: 'Time', keywords: ['stop playing'], hotkey: 'Space' } : { id: 'time.play', title: 'Play', section: 'Time', keywords: ['start', 'resume'], hotkey: 'Space' }, () => app.play(!M.play.on));
     if (app.canLive()) add({ id: 'time.live', title: 'Return to live', section: 'Time', keywords: ['follow', 'edge', 'now'] }, () => app.goLive());
+    add({ id: 'time.loop', title: `Loop at the end: ${app.loop() ? 'off' : 'on'}`, section: 'Time', keywords: ['repeat', 'wrap', 'playback'] }, () => app.toggleLoop());
     // a time typed into the palette: its own row while what is typed reads as one (libs/web/palette `parse`)
     add({ id: 'time.go', title: 'Go to a time', section: 'Time', parse: (q) => {
       const t = typedTime(q);

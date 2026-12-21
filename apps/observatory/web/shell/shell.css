@@ -282,6 +282,24 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 /* the lanes under the scrubber (lanes.js): a header lane per section that folds to its summary lane, a lane per stream, the data drawn on one canvas. A tone per
    section from the categorical ramp tokens, mixed into the surface so it stays quiet; full colour is for a status, the selected lane and the playhead. */
 .lanes { grid-column: 1 / -1; grid-row: 7; max-height: calc(46vh - 72px); display: grid; grid-template-columns: var(--left) minmax(0, 1fr); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+/* the Moments view (UXS-003): the marked moments as cards, in the lanes' row; the current one in the time cursor's colour */
+.moments { grid-column: 1 / -1; grid-row: 7; display: flex; gap: var(--sp-2); overflow-x: auto; padding: var(--sp-2) var(--sp-3); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.moments[hidden] { display: none; }
+#tlView { flex: none; } #tlView button { padding: 0 6px; }
+.mo { flex: 0 0 172px; display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; text-align: left; border: 1px solid var(--line); border-radius: var(--radius-3);
+  background: var(--surface-0); color: var(--text-1); cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
+.mo:hover { border-color: var(--line-strong); }
+.mo:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 1px; }
+.mo .t { display: flex; align-items: center; gap: 6px; font: 500 var(--fs-1) var(--font-mono); color: var(--text-3); }
+.mo .t i { width: 7px; height: 7px; border-radius: 50%; background: var(--status-info); }
+.mo[data-status="error"] .t i { background: var(--status-error); } .mo[data-status="alert"] .t i { background: var(--status-alert); }
+.mo[data-status="warn"] .t i { background: var(--status-warn); } .mo[data-status="neutral"] .t i, .mo[data-status="ok"] .t i { background: var(--status-ok); }
+.mo b { font-weight: 500; font-size: var(--fs-2); }
+.mo p { margin: 0; font-size: var(--fs-2); line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mo[aria-current] { border-color: var(--now); background: linear-gradient(var(--now-soft), var(--now-soft)), var(--surface-0); }
+.mo[aria-current] .t { color: var(--now-ink); }
+.mo.past { opacity: .62; }
+.mo-none { color: var(--text-3); font-size: var(--fs-2); padding: var(--sp-2) 0; }
 .lanes[hidden] { display: none; }
 .lanes-l { border-right: 1px solid var(--line); }
 .lane-s, .lane-l, .lane-m { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: 30px; margin: 0; border: 0; border-top: 1px solid var(--hairline-2); border-radius: 0; background: none;
@@ -468,6 +486,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
   .cl-name { display: block; position: absolute; top: 1px; left: var(--sp-2); z-index: 2; padding: 1px var(--sp-1); border-radius: var(--radius-1); color: var(--text-1); font: 500 var(--fs-1) var(--font-ui); pointer-events: none;
     background: color-mix(in srgb, var(--surface-2) 80%, transparent); }
   .lanes { grid-column: 1; grid-row: 9; grid-template-columns: minmax(0, 1fr); max-height: 300px; } .lanes-l, .tlfill-l { display: none; }
+  .moments { grid-column: 1; grid-row: 9; }
   /* no label column on a phone: the names sit on the lanes, and are what a tap folds or selects */
   .dl { height: 34px; } .dl.sec { height: 38px; } .dl.spark { height: 48px; } .dl.miss { display: none; }
   .dl-name { display: flex; position: absolute; left: var(--sp-2); top: 50%; transform: translateY(-50%); z-index: 4; align-items: center; max-width: 60%; padding: 1px var(--sp-1); border-radius: var(--radius-1);

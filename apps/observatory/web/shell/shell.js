@@ -1582,6 +1582,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (ds) $('rbar').style.cssText = `left:${pct(ds[0])}%;width:${pct(ds[1]) - pct(ds[0])}%`;
   }
   function renderMarkers() {
+    renderMoments();      // the Events filter changes which moments have a card
     if (!M.run) return;
     $('mlane').innerHTML = M.run.events.map((e, i) => (M.kinds[e.kind] === false ? '' : `<span class="mk ${isStop(e.kind) ? 'stop' : ''}" style="left:${pct(e.t)}%;color:${kindColor(e.kind)}" data-ev="${i}" data-kind="${esc(e.kind)}" aria-label="${esc(e.kind)} at ${e.t.toFixed(2)} s"><i style="background:${isStop(e.kind) ? 'none' : kindColor(e.kind)}"></i></span>`)).join('');
     const n = M.run.events.filter((e) => M.kinds[e.kind] !== false).length;
@@ -1699,7 +1700,8 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   });
   function renderLanes() {
     $('lanes').hidden = !M.rows;
-    $('lanesBtn').setAttribute('aria-pressed', M.rows);
+    $('lanesBtn').setAttribute('aria-pressed', M.rows); $('momentsBtn').setAttribute('aria-pressed', !M.rows);
+    renderMoments();
     if (!M.run || !M.rows) { lanes.clear(); return; }
     lanes.render();
   }
@@ -1724,8 +1726,9 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   function renderTransport() {
     $('playBtn').innerHTML = svgI(M.play.on ? 'pause' : 'play', 12);
     $('playBtn').title = M.play.on ? 'Pause (Space)' : 'Play (Space)';
-    $('speedBtn').firstChild.textContent = M.play.speed + '×';
-    $('loopBtn').setAttribute('aria-pressed', M.play.loop);
+    $('speedBtn').firstChild.textContent = M.play.speed + '×' + (M.play.loop ? ' ↻' : '');      // Loop lives in the speed menu; its mark shows here
+    $('speedBtn').title = `Playback speed (Shift+↑/↓)${M.play.loop ? ', looping' : ''}`;
+    $('loopBtn')?.setAttribute('aria-pressed', M.play.loop);
   }
   function renderTimeline() { renderRuler(); renderMarkers(); renderLanes(); renderBand(); syncTime(); renderTransport(); }
 
@@ -1747,6 +1750,35 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const raw = String(ev.decision?.reason || ev.anomaly?.summary || '').trim(), why = raw && raw[0].toUpperCase() + raw.slice(1) + (/[.!?]$/.test(raw) ? '' : '.');
     $('capLine').innerHTML = (why ? esc(why) + ' ' : '') + (ago >= 0.05 ? `<span class="num">${ago.toFixed(1)} s</span> before this moment.` : (why ? '' : 'At this moment.'));
   }
+  // The Moments view of the timeline (UXS-003): a card for each moment a rule or the analysis marked (a decision, an anomaly, a notable
+  // event), in the caption's words; its dot is the status ladder's (a stop an error, an anomaly by its severity). The current card is the
+  // last one at or before the time; a click goes there. Hidden kinds (the Events filter) have no card.
+  const isMoment = (e) => M.kinds[e.kind] !== false && (e.decision || e.anomaly || e.notable);
+  const momentStatus = (e) => (e.anomaly?.severity ? statusOf('severity', e.anomaly.severity) : isStop(e.kind) ? 'error' : 'info');
+  let momentsKey = null;
+  function renderMoments() {
+    const el = $('moments');
+    el.hidden = !M.run || M.rows;
+    if (el.hidden) { momentsKey = null; return; }
+    const evs = M.run.events.filter(isMoment), key = M.runId + ':' + evs.length + ':' + Object.keys(M.kinds).filter((k) => M.kinds[k] === false).join(',');
+    if (key !== momentsKey) {
+      momentsKey = key;
+      el.innerHTML = evs.length ? evs.map((e) => {
+        const raw = String(e.decision?.reason || e.anomaly?.summary || e.text || '').trim();
+        return `<button type="button" class="mo" role="listitem" data-t="${e.t}" data-status="${momentStatus(e)}"><span class="t"><i></i><span class="num">${fx(e.t, 1)} s</span></span>`
+          + `<b>${esc(capWord(e))}</b>${raw ? `<p>${esc(raw[0].toUpperCase() + raw.slice(1))}</p>` : ''}</button>`;
+      }).join('') : '<div class="mo-none">No moment was marked in this run: no decision, anomaly or notable event.</div>';
+    }
+    paintMoments();
+  }
+  function paintMoments() {
+    const el = $('moments');
+    if (el.hidden) return;
+    let cur = null;
+    for (const c of el.children) if (c.dataset.t != null && +c.dataset.t <= M.t + 1e-9) cur = c;
+    for (const c of el.children) { if (c.dataset.t == null) continue; c.toggleAttribute('aria-current', c === cur); c.classList.toggle('past', c !== cur && +c.dataset.t < M.t); }
+    if (cur && M.play.on) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   let heavyAt = -Infinity;
   function syncTime() {
     if (!M.run) return;
@@ -1766,7 +1798,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (document.activeElement !== ki) ki.value = hasTicks() ? M.i + 1 : bySample ? Math.max(0, sampleIdx(M.t) + 1) : 0;
     $('kn').textContent = 'of ' + (hasTicks() ? M.run.ticks : bySample ? sampleN() : 0);
     renderBand();
-    paintAngles(); paintDecidedNow(); paintLinks(); paintCaption();
+    paintAngles(); paintDecidedNow(); paintLinks(); paintCaption(); paintMoments();
     if (M.tab === 'explore') explore?.pose();
     if (heavy && (M.tab === 'moment' || M.sel)) scheduleInsp();
   }
@@ -1996,10 +2028,15 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   // a decision in the list: seek to it
   $('inspBody').addEventListener('click', (e) => { const r = e.target.closest('.dec, .dc[data-ct], .dmeas[data-ct]'); if (r) setTime(+(r.dataset.t ?? r.dataset.ct)); });
   $('inspBody').addEventListener('keydown', (e) => { const r = e.target.closest('.dec, .dc[data-ct], .dmeas[data-ct]'); if (r && e.key === 'Enter') setTime(+(r.dataset.t ?? r.dataset.ct)); });
-  $('lanesBtn').onclick = () => { M.rows = !M.rows; renderLanes(); };
-  $('loopBtn').onclick = () => { M.play.loop = !M.play.loop; renderTransport(); };
-  $('speedBtn').onclick = (e) => popover(e.currentTarget, '<h6>Playback speed</h6>' + SPEEDS.map((s) => `<button class="item ${s === M.play.speed ? 'cur' : ''}" data-speed="${s}"><span>${s}×</span></button>`).join(''),
-    (p) => p.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => { M.play.speed = +b.dataset.speed; closePop(); renderTransport(); })));
+  $('lanesBtn').onclick = () => { M.rows = true; renderLanes(); };
+  $('momentsBtn').onclick = () => { M.rows = false; renderLanes(); };
+  $('moments').addEventListener('click', (e) => { const c = e.target.closest('.mo'); if (c) setTime(+c.dataset.t); });
+  const toggleLoop = () => { M.play.loop = !M.play.loop; renderTransport(); };
+  // the speed menu holds Loop too (UXS-003: the timeline's options give their room to the Moments | Lanes switch)
+  $('speedBtn').onclick = (e) => popover(e.currentTarget, '<h6>Playback speed</h6>' + SPEEDS.map((s) => `<button class="item ${s === M.play.speed ? 'cur' : ''}" data-speed="${s}"><span>${s}×</span></button>`).join('')
+    + `<h6>Playback</h6><button class="item" id="loopBtn" aria-pressed="${M.play.loop}"><span>${svgI('repeat', 12)} Loop at the end</span></button>`,
+    (p) => { p.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => { M.play.speed = +b.dataset.speed; closePop(); renderTransport(); }));
+      p.querySelector('#loopBtn').onclick = () => { toggleLoop(); closePop(); }; });
   $('kindsBtn').onclick = (e) => M.run && popover(e.currentTarget, '<h6>Event kinds</h6>' + Object.keys(M.kinds).map((k) =>
     `<label class="cb"><input type="checkbox" data-k="${esc(k)}" ${M.kinds[k] ? 'checked' : ''}><span style="width:8px;height:8px;background:${kindColor(k)};border-radius:1px;display:inline-block"></span>${esc(k)}<span class="mono faint" style="margin-left:auto">${M.run.events.filter((x) => x.kind === k).length}</span></label>`).join(''),
   (p) => p.querySelectorAll('[data-k]').forEach((c) => (c.onchange = () => { M.kinds[c.dataset.k] = c.checked; renderMarkers(); renderInsp(); })));
@@ -2181,7 +2218,8 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
       return m.mount({
         M, shown: (id) => shown(id), say: flash, play, fit, theme: () => applyTheme(M.theme === 'dark' ? 'light' : 'dark', true),
         views: () => [...$('layoutSeg').querySelectorAll('button')].map((b) => [b.dataset.view, b.textContent.trim()]),
-        canLive: () => !$('tm-golive').hidden, goLive: () => setFollow(true), layout: layoutApi?.act ?? null,
+        toggleLoop: () => toggleLoop(), loop: () => M.play.loop,
+    canLive: () => !$('tm-golive').hidden, goLive: () => setFollow(true), layout: layoutApi?.act ?? null,
         // the Moment tab's `copy JSON`: its JSON is made as the tab is drawn, so the tab is drawn first
         copyMoment: () => {
           M.tab = 'moment'; renderInsp();
@@ -2349,11 +2387,10 @@ const TEMPLATE = `
     </div>
     <div class="tlopts">
       <button class="mini" id="speedBtn" title="Playback speed (Shift+↑/↓)">1×<svg class="i" data-i="down" style="width:11px;height:11px"></svg></button>
-      <button class="mini" id="loopBtn" aria-pressed="false" title="Loop"><svg class="i" data-i="repeat" style="width:12px;height:12px"></svg></button>
       <button class="mini" id="detBtn" title="Which detectors the analysis runs (the Found lane)" aria-haspopup="dialog">Detectors <span class="mono" id="detN">–</span><svg class="i" data-i="down" style="width:11px;height:11px"></svg></button>
       <button class="mini" id="kindsBtn" title="Event kinds shown">Events <span class="mono" id="kindsN">0</span><svg class="i" data-i="down" style="width:11px;height:11px"></svg></button>
       <span class="grow"></span>
-      <button class="mini" id="lanesBtn" aria-pressed="true" title="Data rows, one per stream"><svg class="i" data-i="rows" style="width:12px;height:12px"></svg>Rows</button>
+      <div class="seg sm" role="group" aria-label="Timeline view" id="tlView"><button type="button" id="momentsBtn" aria-pressed="false" title="The moments a rule or the analysis marked, as cards">Moments</button><button type="button" id="lanesBtn" aria-pressed="true" title="Data rows, one per stream">Lanes</button></div>
     </div>
     <div class="ruler" id="ruler"></div>
     <div class="mlane" id="mlane"></div>
@@ -2366,6 +2403,7 @@ const TEMPLATE = `
     <div class="alabel clabel" id="clabel" hidden>Clearance</div>
     <div class="mlane clane" id="clane" hidden></div>
     <div class="lanes" id="lanes"><div class="lanes-l" id="lanesL"></div><div class="dlanes" id="dlanes"></div></div>
+    <div class="moments" id="moments" hidden role="list" aria-label="Moments"></div>
     <div class="tlfill-l"></div>
     <div class="range" id="range"><div class="bar" id="rbar"></div></div>
     <div class="overlay" id="overlay"><div class="ph" id="ph"><span class="head">0.00 s</span></div></div>
