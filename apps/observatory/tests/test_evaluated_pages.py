@@ -226,7 +226,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for run in ("stopped1", "stopped2", "refused0"):
             q = open_page(b, run)
             seen[run] = q.evaluate(BADGE)
-            seen[run + "-status"] = q.evaluate("document.querySelector('#st-live').textContent")
+            seen[run + "-status"] = q.evaluate("document.querySelector('#prov [data-prov=real]').textContent")
             q.context.close()
         check("must fail: a goal refused after it moved says how long it went, not `refused` (N7b: the contract's word stays, the page's is wording only)",
               seen["stopped1"][0].endswith("stopped after 2.4 s: no room to turn") and "no path" not in seen["stopped1"][0]

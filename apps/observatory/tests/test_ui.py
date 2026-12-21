@@ -616,7 +616,7 @@ def run_page(b, base, rid, other):
     page.click("#scenes-link")
     check("the wordmark opens the scenes page", ev("document.getElementById('app').classList.contains('scenes')"))
     check("on the scenes page the chrome says no run is open (no run chip, no layout or frame buttons)",
-          ev("document.getElementById('runName').textContent") == "choose a run" and ev("document.getElementById('st-run').textContent") == "no run open"
+          ev("document.getElementById('runName').textContent") == "choose a run" and ev("document.querySelector('#prov [data-prov=real]').textContent") == "Real: no run open"
           and all(ev(f"getComputedStyle(document.getElementById('{i}')).display") == "none" for i in ("layoutSeg", "frameSeg", "runinfo")))
     page.click(f"#scenespage tr[data-run='duck/apartment/{other}']")
     page.wait_for_function(f"window.__ready === true && location.hash.includes('{other}')", timeout=30000)

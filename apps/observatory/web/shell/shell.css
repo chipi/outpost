@@ -418,9 +418,8 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .tip b { font-family: var(--font-mono); font-weight: 500; }
 
 /* status bar */
-.status { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-3); background: var(--surface-3); color: var(--text-3); font-size: var(--fs-1); white-space: nowrap; overflow: hidden; }
+.status { grid-column: 1 / -1; }      /* the provenance footer (ui.css .ui-prov, UXS-003) in the shell's last row */
 .status .note { margin-left: auto; color: var(--status-warn); }
-.status .live { color: var(--status-live-on); }
 
 /* help overlay */
 .help { position: fixed; inset: 0; background: var(--veil-scrim); display: grid; place-items: center; z-index: var(--z-palette); }

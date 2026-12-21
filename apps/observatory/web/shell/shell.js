@@ -33,6 +33,7 @@ import { aboutT, problemSpans } from './problems.js';
 import { lowest, clearanceAt, segmentsOf, scaleOf } from './clearance.js';
 import { mountTopBar } from '../../lib/brand.js';
 import { lazyOpen } from '../../lib/lazy.js';
+import { mountProvenance } from '../../lib/provenance.js';
 import { createTimeMode } from './timemode.js';
 import { parseMoment, momentLink as buildLink, copyText } from './evidence.js';
 import { mountLayout, prefs, savePrefs } from './layout.js';
@@ -1461,6 +1462,19 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   }
 
   // ---- rendering: top bar, viewport chrome, legend, status ----------------------------------------------
+  // The footer (UXS-003): where the page's numbers come from. Real (Live while the run records) is the run itself and how it ended; Derived is
+  // what the page computes from it (the belief's distance from truth needs both); Not shown is what it could show and cannot, with the reason
+  const KEYS = [['Space', 'play'], ['← →', 'step'], [', .', 'events'], ['?', 'keys']];
+  let setProv = null;
+  function paintProv() {
+    const r = M.runId ? M.run : null, live = r?.status === 'live';
+    const real = r ? `${M.sceneId} / ${r.id}, ${live ? (M.follow ? 'recording, following its end' : 'recording') : `${r.status} · ${endWord(r)}`}` : 'no run open';
+    const truth = r && !stream('truth.pose')?.missing;
+    const parts = { real, live, keys: KEYS,
+      derived: truth ? 'the belief\'s distance from truth, from the two poses' : '',
+      notShown: [r && !truth ? 'truth (the run recorded none)' : '', M.clr && !M.clr.available ? `clearance (${plainWhy(M.clr.why)})` : ''].filter(Boolean).join('; ') };
+    if (setProv) setProv(parts); else setProv = mountProvenance($('prov'), parts);
+  }
   function renderChrome() {
     // the chrome follows the run that is open: on the scenes page (M.runId null) M.run is only the last one opened
     const r = M.runId ? M.run : null, sc = r && M.index?.scenes.find((s) => s.id === M.sceneId), live = r?.status === 'live';
@@ -1487,9 +1501,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const [name, ...note] = (signalsShown() ? 'Signals · time series, click or drag to seek' : VIEW_NOTE[M.view] || M.view).split(' · '), [word, ...more] = name.split(' ');
     const tail = [more.join(' '), ...note].filter(Boolean).join(' · ');
     $('vt').innerHTML = (signalsShown() ? `<b>${word}</b>` : `<b>${frameName()}</b> · ${word}`) + (tail ? `<span class="vnote">${more.length ? ' ' : ' · '}${tail}</span>` : '');
-    $('st-run').textContent = r ? `${M.sceneId} / ${r.id}` : 'no run open';
-    $('st-live').textContent = live ? (M.follow ? 'live · following' : 'live') : r ? `${r.status} · ${endWord(r)}` : '';
-    $('st-live').className = live ? 'live' : '';
+    paintProv();
     $('gizmo').style.display = M.ov.gizmo && M.view !== 'three' && !EYE_VIEWS.includes(M.view) ? '' : 'none';
     $('layoutSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === M.view));
     paintLinks();
@@ -1632,6 +1644,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   const CL_H = 56, CL_TOP = 5, CL_BOT = 5;
   function renderClearance() {
     const c = M.clr, lane = $('clane'), na = !!c && !c.available;
+    paintProv();
     lane.hidden = $('clabel').hidden = !c;
     lane.classList.toggle('na', na); $('clabel').classList.toggle('na', na);
     lane.removeAttribute('title');
@@ -2358,10 +2371,6 @@ const TEMPLATE = `
 
   <section class="scenespage" id="scenespage"></section>
 
-  <footer class="status">
-    <span>Space play · ←/→ step · , . events · H hide · / search · ? keys</span>
-    <span class="mono" id="st-run"></span>
-    <span id="st-live"></span>
-  </footer>
+  <footer class="status" id="prov"></footer>
 </div>
 <div class="tip" id="tip" hidden></div>`;

@@ -344,7 +344,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         live_rec.close()
         page.wait_for_function("window.miniview.state().status === 'ended'", timeout=15000)
         check("when the run ends the page says so and the follow switch goes away", eventually(page, "document.getElementById('tm-badge').disabled === true")
-              and page.evaluate("document.getElementById('st-live').textContent").startswith("ended"), page.evaluate("document.getElementById('st-live').textContent"))
+              and ", ended · " in page.evaluate("document.querySelector('#prov [data-prov=real]').textContent"), page.evaluate("document.querySelector('#prov [data-prov=real]').textContent"))
         check("the live page logged no error", not [m for m in logs if "favicon.ico" not in m], logs[:3])
         ctx.close()
 
