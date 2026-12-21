@@ -89,10 +89,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
 
     # ---- the opener, and loading only on first use
     check("no palette module or stylesheet is requested by the first paint", not any("/palette/" in u or "verbs.js" in u for u in reqs), [u for u in reqs if "palette" in u or "verbs" in u])
-    check("a palette button sits in the viewport header, not in the top bar",
-          pg.evaluate("!!document.querySelector('.vhead #paletteBtn') && !document.querySelector('#topbar #paletteBtn')"))
+    check("the palette's button is the bar's one Commands button (UXS-003 rule 2), not in the viewport header",
+          pg.evaluate("!!document.querySelector('#topbar [data-slot=commands] #paletteBtn') && !document.querySelector('.vhead #paletteBtn')"))
     check("the button names the palette and its shortcut for a screen reader",
-          pg.evaluate("(() => { const b = document.getElementById('paletteBtn'); return /command palette/i.test(b.getAttribute('aria-label')) && /Control\\+K/.test(b.getAttribute('aria-keyshortcuts') || ''); })()"))
+          pg.evaluate("(() => { const b = document.getElementById('paletteBtn'); return /commands/i.test(b.getAttribute('aria-label')) && /Control\\+K/.test(b.getAttribute('aria-keyshortcuts') || ''); })()"))
     pg.focus("#q")
     pg.keyboard.press("Control+k")
     check("Ctrl+K typed in the search input does not open it, and loads nothing", not pg.evaluate("!!document.querySelector('.pal')") and not any("verbs.js" in u for u in reqs))
@@ -355,8 +355,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     pg.wait_for_function("window.miniview !== undefined && window.__ready === true")
     pg.evaluate("window.miniview.load('empty-floor', 'duck/empty-floor/replay1')")
     ready()
-    bx = pg.evaluate("(() => { const r = document.getElementById('paletteBtn').getBoundingClientRect(), l = document.getElementById('layBtn').getBoundingClientRect(); return [r.width, r.height, r.left, r.right, l.width, l.height]; })()")
-    check("on a phone the button is on screen and the size of the header's other icon buttons", bx[2] >= 0 and bx[3] <= 390 and abs(bx[0] - bx[4]) < 1 and abs(bx[1] - bx[5]) < 1, bx)
+    bx = pg.evaluate("(() => { const r = document.getElementById('paletteBtn').getBoundingClientRect(); return [r.width, r.height, r.left, r.right]; })()")
+    check("on a phone the Commands button is on screen, the icon alone, 30 px square", bx[2] >= 0 and bx[3] <= 390 and bx[0] == 30 and bx[1] == 30, bx)
     check("(setup) the phone shot is on the light theme", pg.evaluate("document.documentElement.dataset.theme") == "light")
     pg.click("#paletteBtn")
     pg.wait_for_function(OPEN)

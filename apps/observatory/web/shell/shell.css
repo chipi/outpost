@@ -44,6 +44,19 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 .seg.sm { height: 22px; } .seg.sm button { padding: 0 var(--sp-2); }
 .grow { flex: 1; }
 .top > .grow { flex: 1 1 0; min-width: 0; }
+/* UXS-003: the crumbs hold the two pickers, drawn as crumbs (no box; the word Scene or Run stays for a screen reader); the pills put the number first */
+.top > [data-slot="crumbs"] { flex: 0 1 auto; min-width: 0; }
+.ui-crumbs .pick-btn { height: 26px; padding: 0 6px; margin: 0; border: 0; background: none; color: var(--text-2); min-width: 0; }
+.ui-crumbs .pick-btn:hover { background: var(--surface-hover); color: var(--text-1); border: 0; }
+.ui-crumbs #runBtn { color: var(--text-1); font-weight: 500; flex: 0 1 auto; }
+.ui-crumbs .pick-btn .k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ui-crumbs .pick-btn svg.i { width: 10px; height: 10px; color: var(--text-3); }
+.top > [data-slot="nav"]:not(:has(a:not([hidden]))) { display: none; }
+.pills { display: flex; align-items: center; gap: 6px; flex: 0 8 auto; min-width: 0; overflow: hidden; }
+.pill { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-pill);
+  color: var(--text-2); white-space: nowrap; }
+.pill .num, .pill b { color: var(--text-1); font-weight: 500; }
+.pill:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip { display: block; flex: 0 8 auto; min-width: 0; height: 22px; line-height: 20px; padding: 0 var(--sp-2); border-radius: var(--radius-pill); overflow: hidden; text-overflow: ellipsis;
   background: var(--surface-field); border: 1px solid var(--line); color: var(--text-2); white-space: nowrap; }
 .chip b { font-weight: 500; color: var(--text-1); }
@@ -458,6 +471,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
   .overlay { left: 0; top: 60px; }
 }
 @media (max-width: 600px) {
+  .vhead #layoutSeg, .vhead #frameSeg { display: none; }      /* a phone switches view and frame from Commands (and 1 2 3, W): the header keeps its title (UXS-003) */
   .readout { display: none; }
   .vhead .vnote { display: none; }
   .view { aspect-ratio: 1000 / 900; }       /* the map of a 390 px wide phone is 8:6; 760 left it 296 px high, under a 26 px header */

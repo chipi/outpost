@@ -324,6 +324,18 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
       const d = document.createElement('div'); d.innerHTML = '<span data-slot="brand"></span><nav data-slot="nav"></nav>';
       try { const h = m.mountTopBar(d, {app: 'control'}); return h.commands === null && !d.querySelector('.ui-crumbs, .ui-cmd'); } catch (e) { return e.message; } })""")
     check("... both are optional: a bar with neither slot mounts as before", no_opt is True, no_opt)
+    sr = page.evaluate("""import('/lib/brand.js').then(async (m) => {
+      const d = document.createElement('header'); d.className = 'ui-topbar'; d.style.width = '1200px';
+      d.innerHTML = '<span data-slot="brand"></span><span data-slot="crumbs"></span><nav data-slot="nav"></nav>';
+      document.body.append(d);
+      const b = document.createElement('button');
+      b.innerHTML = '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Scene</span>room';
+      m.mountTopBar(d, {app: 'observatory', crumbs: {path: [{label: 'Scenes', href: '#'}, {node: b}]}});
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const out = [d.querySelector('.ui-switcher').hasAttribute('data-compact'), d.querySelector('.ui-crumbs').lastElementChild === b];
+      d.remove(); return out; })""")
+    check("... a crumb may be the page's own element, placed as it is; text kept for a screen reader only (a 1 px clipped box) does not collapse the switcher",
+          sr == [False, True], sr)
 
     prov = page.evaluate("""import('/lib/provenance.js').then((m) => {
       const f = document.createElement('footer'); document.body.append(f);
@@ -410,13 +422,15 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         pg.wait_for_function("window.__ready === true", timeout=30000)
         bar = pg.evaluate("""(() => {
           const top = document.querySelector('header.top'), W = innerWidth, out = [];
-          for (const e of top.querySelectorAll('button, a, label, .chip, .seg, select')) {
+          for (const e of top.querySelectorAll('button, a, label, .pill, .seg, select')) {
             const r = e.getBoundingClientRect(); if (!r.width || e.closest('[hidden]') || getComputedStyle(e).display === 'none') continue;
-            out.push({id: e.id || e.textContent.trim().slice(0, 14), left: r.left, right: r.right, h: r.height, clipped: !e.classList.contains('chip') && e.scrollWidth > e.clientWidth + 1});
+            out.push({id: e.id || e.textContent.trim().slice(0, 14), left: r.left, right: r.right, h: r.height, clipped: !e.classList.contains('pill') && e.scrollWidth > e.clientWidth + 1});
           }
           return {W, bar: top.getBoundingClientRect().height, out}; })()""")
         bad = [o for o in bar["out"] if o["right"] > bar["W"] + 0.5 or o["left"] < -0.5 or o["h"] > 30 or o["clipped"]]
-        check("at 1440 px no top-bar control is clipped, off screen or wrapped, with long scene, run and robot names", not bad and len(bar["out"]) > 8 and bar["bar"] <= 40, [bad, bar["bar"]])
+        # UXS-003: the bar holds the brand, the switcher, the crumbs (Scenes / scene / run), the page switch, the pills, Commands and the theme; the layout
+        # and frame segments are in the map's tools
+        check("at 1440 px no top-bar control is clipped, off screen or wrapped, with long scene, run and robot names", not bad and len(bar["out"]) >= 10 and bar["bar"] <= 40, [bad, bar["bar"], len(bar["out"])])
         # 1100 px, the narrowest width before the bar wraps: the pickers give way (their names shorten) so Export, Help and the theme switch stay on screen
         pg.set_viewport_size({"width": 1100, "height": 900})
         pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
@@ -442,13 +456,15 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         # CI's Chromium measured 23.9 px before the app switcher, 0 px with the collapsed switcher beside the brand mark, 15.9 px with the mark hidden (4305053d)
         check("at 1440 px, with the longest real scene id and a recorder's run id, the run info shows in full (ticks and samples, no ellipsis) for a run of 700 ticks and 1400 samples, with 8 px or more to spare in the bar",
               "1400 samples" in info["text"] and info["scroll"] <= info["client"] and info["spare"] >= 8, info)
+        sw = pg.evaluate("[document.querySelector('.ui-switcher').hasAttribute('data-compact'), getComputedStyle(document.querySelector('.top .ui-brand')).display]")
+        check("... and the app switcher stays whole and the brand mark shows: nothing in the crumbs overflows its slot (UXS-003)", sw[0] is False and sw[1] != "none", sw)
         run_btn = pg.evaluate("[document.getElementById('runName').textContent, document.getElementById('runBtn').title, document.getElementById('timemode').hidden]")
         check("... the Run button reads a recorder's run id as its start (month-day hour:minute), the id in its tooltip; a finished run shows no time-mode badge",
               run_btn == ["12-03 22:32", "run-20261203-223207", True], run_btn)
         probe_tn = pg.evaluate("""(() => ['tin', 'kin'].map((id) => getComputedStyle(document.getElementById(id)).fontVariantNumeric.includes('tabular-nums')))()""")
         check("the time and tick readouts use tabular figures", all(probe_tn), probe_tn)
-        shell_btn = pg.evaluate("document.getElementById('exportBtn').getBoundingClientRect().height")
-        check("a top-bar button is a compact control tall (24 px)", shell_btn == 24, shell_btn)
+        shell_btn = pg.evaluate("[document.getElementById('paletteBtn').getBoundingClientRect().height, document.getElementById('exportBtn').hidden, document.getElementById('paletteBtn').closest('[data-slot=commands]') !== null]")
+        check("the bar's Commands button is the shared one (UXS-003 rule 2), 30 px tall, and Export lives behind it", shell_btn == [30, True, True], shell_btn)
 
         # the theme: the legacy key is read, rl.theme is written, and both keep working
         pg.evaluate("localStorage.clear(); localStorage.setItem('miniview.theme', 'light')")

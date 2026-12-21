@@ -22,6 +22,14 @@ KEY, ROVER ="duck/apartment/explore9", "rover/apartment/explore9"
 fails, lib = [], "?"
 
 
+
+def open_export(page):
+    """Export lives behind Commands (UXS-003): the palette's verb, as a user reaches it."""
+    page.click("#paletteBtn")
+    page.wait_for_selector(".pal input", state="visible")
+    page.keyboard.type("Export this run as a video")
+    page.keyboard.press("Enter")
+
 def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + f"[{lib}] " + name + (f"  [{detail}]" if detail else ""))
     if not cond:
@@ -91,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         disabled, title = settle_button(page)
         check("a render service with an engine for the robot: Export video is enabled", not disabled, (disabled, title))
         t0 = json.loads(page.evaluate("fetch('/api/v1/runs/" + KEY + "').then((r) => r.text())"))["t0"]
-        page.click("#exportBtn")
+        open_export(page)
         page.wait_for_selector("#xp")
         check("its panel offers the engines that can render the robot, from the run's start, to its end, and two sizes",
               page.evaluate("[...document.querySelectorAll('#xEngine option')].map((o) => o.value)") == ["mujoco"]
@@ -124,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         stub_engine(tmp, "fail")
         ctx, page, logs, posts = run_page(b, base, KEY)
         settle_button(page)
-        page.click("#exportBtn")
+        open_export(page)
         page.wait_for_selector("#xp")
         page.click("#xGo")
         wait_text(page, "#xStatus", "Failed")

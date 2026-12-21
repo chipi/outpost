@@ -231,9 +231,15 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   let busy = 0, laidOut = false;
 
   document.body.innerHTML = TEMPLATE;
-  mountTopBar($('topbar'), { app: 'observatory', nav: [{ label: 'Scenes', href: '#scenes' }], themeControl: $('themeBtn') });
-  const scenesLink = $('topbar').querySelector('[data-slot="nav"] a');
+  // the bar (UXS-003): the crumbs are Scenes / the scene's picker / the run's picker; the page switch is this run's views; one Commands button
+  const bar = mountTopBar($('topbar'), { app: 'observatory', themeControl: $('themeBtn'), commands: true,
+    crumbs: { path: [{ label: 'Scenes', href: '#scenes' }, { node: $('sceneBtn') }, { node: $('runBtn') }] } });
+  const scenesLink = $('topbar').querySelector('.ui-crumbs > a');
   scenesLink.id = 'scenes-link'; scenesLink.title = 'All scenes and runs';
+  bar.commands.id = 'paletteBtn';
+  const runPage = Object.assign(document.createElement('a'), { textContent: 'Run', id: 'runPage' });
+  runPage.setAttribute('aria-current', 'page');
+  bar.nav.append(runPage, $('exploreLink'), $('watchLink'));
   paintIcons();
   const stage = $('stage'), app = $('app');
   // the left panel's sections, the joint-angle switch and the columns' widths are the layout in use (layout.js); a layout loaded or reset re-reads the first two
@@ -1011,6 +1017,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     closePop();
     popEl = document.createElement('div'); popEl.className = 'pop'; popEl.innerHTML = html; document.body.appendChild(popEl); popFrom = anchor;
     paintIcons(popEl);
+    if (anchor.hidden) anchor = $('paletteBtn');      // a control that lives behind Commands (Export) opens its popover at the Commands button
     const r = anchor.getBoundingClientRect(), w = popEl.offsetWidth, h = popEl.offsetHeight;
     popEl.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
     popEl.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
@@ -1466,8 +1473,12 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     $('layoutSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === M.view));
     $('frameSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.frame === M.frame));
     $('beliefBtn').setAttribute('aria-pressed', M.belief || M.frame === 'map'); $('beliefBtn').disabled = M.frame === 'map';
-    $('runinfo').innerHTML = r ? `<b>${esc(r.robot.name)}</b> · ${esc(r.kind)} · <span class="num">${(r.t1 - r.t0).toFixed(1)} s</span> · ${r.ticks || !r.samples ? `<span class="num">${r.ticks}</span> ticks` : ''}${r.ticks && r.samples ? ' · ' : ''}${r.samples ? `<span class="num">${r.samples}</span> samples` : ''}` : 'no run open';
-    $('runinfo').title = $('runinfo').textContent;      // the chip shortens with an ellipsis in a narrow bar; the whole text stays in the tooltip. The verdict is not in it: the Run button beside it shows it
+    // the pills (UXS-003 rule 4): the number first. The robot's name has none, so it leads its own pill; the verdict is on the Run crumb, not here
+    const pill = (num, word) => `<span class="pill">${num == null ? '' : `<span class="num">${num}</span> `}${word}</span>`;
+    $('runinfo').innerHTML = r ? [pill(null, `<b>${esc(r.robot.name)}</b>`), pill(`${(r.t1 - r.t0).toFixed(1)} s`, esc(r.kind)),
+      r.ticks || !r.samples ? pill(r.ticks, 'ticks') : '', r.samples ? pill(r.samples, 'samples') : ''].filter(Boolean).join(' ') : '';
+    $('runinfo').title = $('runinfo').textContent;      // a pill shortens with an ellipsis in a narrow bar; the whole text stays in the tooltip
+    $('runPage').hidden = !r;
     app.classList.toggle('signals-only', signalsOnly());
     app.classList.toggle('signals-over', signalsAlso() && M.sigs);
     $('sigBtn').hidden = !signalsAlso();
@@ -2226,26 +2237,18 @@ const TEMPLATE = `
 <div class="app" id="app">
   <header class="top ui-topbar" id="topbar">
     <span data-slot="brand"></span>
-    <nav data-slot="nav" aria-label="Pages"></nav>
+    <span data-slot="crumbs"></span>
     <button class="pick-btn" id="sceneBtn" aria-haspopup="listbox"><span class="k">Scene</span><span id="sceneName">—</span><svg class="i" data-i="down"></svg></button>
     <button class="pick-btn" id="runBtn" aria-haspopup="listbox"><span class="k">Run</span><span id="runName">—</span><span id="runVerdict" class="verdict"></span><svg class="i" data-i="down"></svg></button>
-    <span class="sep"></span>
-    <div class="seg" role="group" aria-label="Layout" id="layoutSeg">
-      <button data-view="top" aria-pressed="true" title="One top view (1)">Top</button>
-      <button data-view="three" aria-pressed="false" title="Top, front and side (2)">Three</button>
-      <button data-view="3d" aria-pressed="false" title="3D (3)">3D</button>
-    </div>
-    <div class="seg" role="group" aria-label="Frame" id="frameSeg">
-      <button data-frame="world" aria-pressed="true" title="The scene's frame, where truth is (W)">World</button>
-      <button data-frame="map" aria-pressed="false" title="The robot's own map frame (W)">Map</button>
-    </div>
-    <span class="grow"></span>
-    <a class="tlink" id="watchLink" href="#" hidden title="Watch this run, at this moment (the eye, live)">Watch</a>
-    <a class="tlink" id="exploreLink" href="#" hidden title="Open this run, at this moment, in the explorer">Explorer</a>
+    <nav data-slot="nav" aria-label="Views of this run"></nav>
+    <a class="pagelink" id="watchLink" href="#" hidden title="Watch this run, at this moment (the eye, live)">Watch</a>
+    <a class="pagelink" id="exploreLink" href="#" hidden title="Open this run, at this moment, in the explorer">Explorer</a>
     <span class="timemode" id="timemode" data-mode="replay" hidden role="group" aria-label="Time mode"><button type="button" class="tm-badge" id="tm-badge" aria-pressed="false"></button><span class="num behind" id="tm-behind" aria-live="polite"></span><button class="mini" id="tm-golive" hidden title="Follow the run's edge again">Return to live</button></span>
-    <span class="chip" id="runinfo"></span>
-    <button class="pick-btn" id="exportBtn" disabled aria-haspopup="dialog">Export</button>
-    <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><svg class="i" data-i="key"></svg></button>
+    <span class="pills" id="runinfo"></span>
+    <span class="grow"></span>
+    <span data-slot="commands"></span>
+    <button hidden class="pick-btn" id="exportBtn" disabled aria-haspopup="dialog">Export</button>
+    <button hidden class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><svg class="i" data-i="key"></svg></button>
     <span data-slot="theme"><button class="icon-btn" id="themeBtn" title="Theme"></button></span>
   </header>
 
@@ -2267,10 +2270,18 @@ const TEMPLATE = `
     <div class="vhead">
       <span class="vt" id="vt"></span>
       <span class="grow"></span>
+      <div class="seg sm" role="group" aria-label="Layout" id="layoutSeg">
+        <button data-view="top" aria-pressed="true" title="One top view (1)">Top</button>
+        <button data-view="three" aria-pressed="false" title="Top, front and side (2)">Three</button>
+        <button data-view="3d" aria-pressed="false" title="3D (3)">3D</button>
+      </div>
+      <div class="seg sm" role="group" aria-label="Frame" id="frameSeg">
+        <button data-frame="world" aria-pressed="true" title="The scene's frame, where truth is (W)">World</button>
+        <button data-frame="map" aria-pressed="false" title="The robot's own map frame (W)">Map</button>
+      </div>
       <button type="button" class="vbtn" id="beliefBtn" aria-pressed="false" aria-label="Belief" aria-keyshortcuts="B" title="Show the robot's belief beside the truth: its pose, its track, the see-through body and the line between them (B). In the map frame the robot is the belief."><svg class="i" data-i="pose"></svg><span class="vbtn-t">Belief</span></button>
       <button type="button" class="vbtn" id="sigBtn" hidden aria-pressed="false" aria-label="Signals" title="Signals: the robot's values as charts, with the joints' limits, over the view"><svg class="i" data-i="signals"></svg><span class="vbtn-t">Signals</span></button>
       <span class="timemode jumps" id="jumps" hidden role="group" aria-label="Jump between events"><button class="mini" id="jprev" title="Previous event of the chosen kind (,)" aria-label="Previous event"><svg class="i" data-i="left" style="width:12px;height:12px"></svg></button><button class="mini" id="jkind" title="The kind of event , and . jump to" aria-haspopup="true">any</button><button class="mini" id="jnext" title="Next event of the chosen kind (.)" aria-label="Next event"><svg class="i" data-i="right" style="width:12px;height:12px"></svg></button></span>
-      <button class="icon-btn" id="paletteBtn" title="Command palette (Ctrl+K)" aria-label="Command palette" aria-keyshortcuts="Control+K Meta+K"><svg class="i" data-i="command"></svg></button>
       <button class="icon-btn" id="layBtn" title="Panels and layouts" aria-label="Layout" aria-haspopup="true" aria-expanded="false" aria-controls="lay-menu"><svg class="i" data-i="panels"></svg></button>
       <button class="icon-btn" id="ovBtn" title="Overlays"><svg class="i" data-i="layers"></svg></button>
       <button class="icon-btn" id="fitBtn" title="Fit the run (F)"><svg class="i" data-i="fit"></svg></button>

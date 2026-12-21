@@ -83,7 +83,8 @@ function switcher(bar, app, opts) {
   const pressed = () => {
     if (bar.scrollWidth > bar.clientWidth) return true;
     const kids = [...bar.children].filter((c) => c.getClientRects().length && getComputedStyle(c).position !== 'fixed');
-    if ([...bar.querySelectorAll('*')].some((c) => !root.contains(c) && c.clientWidth && c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).overflowX !== 'visible')) return true;
+    // a box 1 px wide or less is text kept for a screen reader only (clipped on purpose), not content the bar has squeezed
+    if ([...bar.querySelectorAll('*')].some((c) => !root.contains(c) && c.clientWidth > 1 && c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).overflowX !== 'visible')) return true;
     if (kids.some((c) => c.clientWidth && c.scrollWidth > c.clientWidth + 1)) return true;
     const rows = kids.map((c) => c.getBoundingClientRect());
     return rows.length > 1 && rows.some((r) => r.top >= rows[0].bottom - 1);
@@ -129,7 +130,8 @@ function slot(el, name) {
 
 // The crumbs (UXS-003 rule 1): "<section ▾> / <thing> / ...". The section is a button that opens a menu of the app's sections; every later part is a
 // link when it has an href, and the last one is the page itself. A page with none passes none and needs no [data-slot="crumbs"].
-//   crumbs: { section: { label, items: [{label, href, current?}] }, path: [{label, href?}] }
+// A part may be the page's own element instead (`node`, e.g. a picker button that opens a list): it is placed as it is, and the page keeps it up to date.
+//   crumbs: { section: { label, items: [{label, href, current?}] }, path: [{label, href?} | {node}] }
 function crumbsOf({ section, path = [] }) {
   const nav = document.createElement('nav');
   nav.className = 'ui-crumbs'; nav.setAttribute('aria-label', 'Where you are');
@@ -159,6 +161,7 @@ function crumbsOf({ section, path = [] }) {
   }
   path.forEach((p, i) => {
     if (section || i) nav.append(sep());
+    if (p.node) { nav.append(p.node); return; }
     const last = i === path.length - 1;
     const x = document.createElement(last ? 'b' : p.href ? 'a' : 'span');
     x.textContent = p.label;
@@ -170,10 +173,10 @@ function crumbsOf({ section, path = [] }) {
 }
 
 // The Commands button (UXS-003 rule 2): its icon, the word and the key; the word goes under 1500 px and the key under 1000 px (ui.css). `commands` is the
-// page's opener, usually lazyOpen's open (lazy.js), which binds Ctrl/Cmd+K too.
+// page's opener, or true when the page wires the button itself (lazyOpen({button}) in lazy.js, which binds Ctrl/Cmd+K too).
 function commandsButton() {
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'ui-cmd'; b.setAttribute('aria-label', 'Commands (Ctrl K)');
+  b.type = 'button'; b.className = 'ui-cmd'; b.setAttribute('aria-label', 'Commands (Ctrl K)'); b.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
   b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 5l3 3-3 3M8 11h5"/></svg>'
     + '<span class="ui-cmd-word">Commands</span><kbd class="ui-kbd">Ctrl K</kbd>';
   return b;
@@ -208,7 +211,11 @@ export function mountTopBar(el, { app, nav = [], themeControl = null, observator
   if (theme) theme.replaceChildren(themeControl);
   if (crumbSlot) crumbSlot.replaceChildren(crumbsOf(crumbs));
   let cmd = null;
-  if (cmdSlot) { cmd = commandsButton(); cmd.addEventListener('click', () => commands()); cmdSlot.replaceChildren(cmd); }
+  if (cmdSlot) {
+    cmd = commandsButton();
+    if (typeof commands === 'function') cmd.addEventListener('click', () => commands());
+    cmdSlot.replaceChildren(cmd);
+  }
   return {
     brand, nav: navSlot, theme: el.querySelector('[data-slot="theme"]'), switcher: sw.root, commands: cmd,
     setObservatory: (base) => { sw.resolve(base); sw.fit(); },

@@ -105,6 +105,13 @@ And with them:
 - **The Observatory's run view**: the map in the middle under a caption that names the moment;
   a strip under it with two views, **Moments** (cards for what a rule or the analysis marked)
   and **Lanes** (World, Body, Senses, Mind against time); the moment's facts on the right.
+  Every control of today's page stays (the operator, 2026-12-21): the scene and run pickers are
+  the crumbs (`Scenes / <scene ▾> / <run ▾>`); Explorer and Watch join a page switch beside
+  Run; the run's facts are number-first pills; Top, Three, 3D and World, Map are in the map's
+  tools (on a phone, under 600 px, in Commands and on their keys only); Export, Help, the
+  layouts and the overlays are behind Commands; the Streams tree becomes the Layers list with
+  its search; the right pane keeps its four tabs. **Built: the bar** (`shell.js`, `shell.css`);
+  the rest is not.
 - **The Observatory's debrief** (a new page): the run in sentences, each with its numbers
   underlined and its pin on the map; a sentence whose evidence rests on a scene the run did not
   record is dashed and says so; "What held", "What was weak", "Try next run".
