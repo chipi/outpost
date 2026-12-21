@@ -37,7 +37,9 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -57,12 +59,79 @@ RECORD = "up.json"              # in an entry's folder: written when its bring-u
 REFEREE_PROGRAM = "outpost-runner referee"      # what the referee's command line names; its pid file is `referee.pid` in the entry's folder
 
 
+SCENE_ID = re.compile(r"[a-z0-9][a-z0-9_-]*")       # a scene named by its id (scenes/<id>/scene.json), as Mission Control sends the world (RFC-0048)
+SCENES = Path(__file__).resolve().parents[4] / "scenes"
+
+
 class Refused(Exception):
     """An answer that is no: the HTTP status, a code a caller can match, the reason."""
 
     def __init__(self, status: int, code: str, message: str):
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+
+
+def scene_by_id(scene):
+    """A scene named by its id is the repository's scenes/<id>/scene.json (RFC-0048: the world is chosen at bring-up and sent by id, so a run keeps the
+    world's name); a path or a scene by content is left as it is. An id with no scene file is refused."""
+    if not isinstance(scene, str) or not SCENE_ID.fullmatch(scene):
+        return scene
+    path = SCENES / scene / "scene.json"
+    if not path.is_file():
+        raise Refused(404, "no_such_scene", f"no scene {scene!r}: the repository has no {path}")
+    return path
+
+
+def _scene_raw(scene) -> dict | None:
+    if isinstance(scene, dict):
+        return scene
+    p = Path(os.path.expanduser(str(scene)))
+    p = p if p.is_absolute() else SCENES.parent / p
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def scene_start(scene, robot: str) -> tuple | None:
+    """Where `robot` starts in a scene, a file or content (`runfile.scenefile.start_of`: its `starts`, or a content scene's single `start`), or None:
+    no scene, a file that is not there (refused later, where the scene is needed), or a scene that names none."""
+    from runfile import scenefile
+    raw = _scene_raw(scene) if scene is not None else None
+    if raw is None:
+        return None
+    try:
+        return scenefile.start_of(raw, robot)
+    except scenefile.SceneError as exc:
+        raise Refused(400, "bad_scene", str(exc)) from None
+
+
+def _world_id(job) -> str | None:
+    """The id of the scene a job runs in: a content scene's checksum id, a file's own id, the entry's scene's when the `up` named none; None, no scene."""
+    from runfile import scenefile
+    scene = job.scene if job.scene is not None else getattr(job.entry, "scene", None)
+    if isinstance(scene, dict):
+        return scenefile.content_id(scene)
+    raw = _scene_raw(scene) if scene is not None else None
+    return raw.get("id") if raw else None
+
+
+def start_of(robot: str, entry, scene) -> tuple | None:
+    """The start of an `up`: named a scene, that scene's start for the robot (RFC-0048 point 2); else the entry's `spawn`, then its scene's start. The entry's
+    `scene` and `spawn` are read until RFC-0048 step W5 removes them from the installation, with a line on stderr each time `spawn` is."""
+    if scene is not None:
+        start = scene_start(scene, robot)
+        if start is not None:
+            return start
+    elif entry.spawn is None:
+        start = scene_start(entry.scene, robot)
+        if start is not None:
+            return start
+    if entry.spawn is not None:
+        print(f"outpost-host: {robot}/{entry.environment} starts at its installation entry's spawn {list(entry.spawn)}: name the start in the scene's "
+              "`starts` instead (RFC-0048)", file=sys.stderr, flush=True)
+        return tuple(entry.spawn)
+    return None
 
 
 @dataclass
@@ -254,6 +323,9 @@ class Service:
                     if slot.running.host_json is not None:
                         row["host_json"] = slot.running.host_json
                     row["profile_version"] = slot.job.profile_version if slot.job is not None else None      # the stored version this `up` runs the robot on; None, the library profile
+                    if slot.job is not None:
+                        row["world"] = _world_id(slot.job)      # the scene this `up` runs in, by id (RFC-0048: Mission Control says which world runs)
+                        row["start"] = list(slot.job.spawn) if slot.job.spawn is not None else None
                     if slot.referee:
                         row["referee"] = slot.referee
                     if slot.sensors:
@@ -289,7 +361,9 @@ class Service:
             raise Refused(422, "not_supported", f"no host driver for environment {env!r} on this machine (it has: {sorted(self.drivers) or 'none'})")
         scene = body.get("scene")
         if scene is not None and not isinstance(scene, (dict, str)):
-            raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object) or the path of a scene file")
+            raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object), its id, or the path of a scene file")
+        scene = scene_by_id(scene)
+        start = start_of(robot, entry, scene)
         version = body.get("profile_version")
         if version is not None and (not isinstance(version, int) or isinstance(version, bool) or version < 1):
             raise Refused(400, "bad_request", "'profile_version' must be a stored version number (1 or more)")
@@ -306,7 +380,7 @@ class Service:
                 return 200, {"state": "up"}
             if slot.state in ("up", "placing"):
                 raise Refused(409, "up_elsewhere", f"{robot} is up in {slot.environment!r}: take it down first")
-            job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, tuple(entry.spawn) if entry.spawn else None, version)
+            job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, start, version)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
             slot.cancel, slot.progress, slot.truth_claimed, job.progress = False, None, False, self._reporter(slot)
         self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None)
@@ -338,7 +412,8 @@ class Service:
         start = _pose(body["start"], "start") if body.get("start") is not None else None
         scene = body.get("scene")
         if scene is not None and not isinstance(scene, (dict, str)):
-            raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object) or the path of a scene file")
+            raise Refused(400, "bad_request", "'scene' must be the scene's JSON (an object), its id, or the path of a scene file")
+        scene = scene_by_id(scene)
         if start is None and scene is None:
             raise Refused(400, "bad_request", "place needs a 'start' pose, a 'scene', or both")
         with self._mutex:

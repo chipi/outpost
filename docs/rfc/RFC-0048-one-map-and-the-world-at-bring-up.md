@@ -130,6 +130,20 @@ data folder holds it, and `provide` never replaces a copy, so the deployed Obser
 `starts` only after `observatory scene apartment` copies the file again (W3, with the operator's
 go: old runs of the apartment then read "changed since"). Nothing reads `starts` yet (W2).
 
+**Built:** W2 (2026-12-21): the host service takes a scene by id (`service.scene_by_id`:
+`scenes/<id>/scene.json`, 404 `no_such_scene` for an unknown one) in `up` and `place`; the start
+of an `up` is worked out once (`service.start_of`): a named scene's `starts`, else the entry's
+`spawn` (a line on stderr says to move it into the scene), else the entry's scene's `starts`;
+`/environments` gives an up robot's `world` (the scene's id) and `start`; the duck's dock is the
+job's start (`drivers._dock`, the entry's `spawn` for a job with none), and a scene that starts
+the duck away from Pollen's dock, the scene's origin, is refused 400 `bad_scene` before anything
+starts. Kept for W5: a duck brought up with no scene runs in Pollen's own world, the apartment,
+and the referee's `--scene apartment` default stays right for it; both go when the entries lose
+their scenes. Tested: `libs/simhost/tests/test_service.py`, `make ci-fast`, `make test-core-path`
+for the NXT (pass) and the duck: the first duck run failed one of about 170 checks (sim_duck's
+priming walk refused "no room to turn, 0.10 m", a goal with no placement and no host-service
+call), the rerun passed every check; the main branch was not run for comparison.
+
 ## 5. Open questions
 
 1. **Areas and objects in a simulated world.** Closed by point 4: a world's site, derived at

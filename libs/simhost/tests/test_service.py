@@ -864,6 +864,64 @@ check("a down takes it down with the kept record: the driver is asked to take do
 check("... and the referee was stopped by it", ("stop", "r1") in pref.calls, pref.calls)
 psvc.shutdown()
 
+# RFC-0048 W2: the world chosen at bring-up, by id; the start from the scene's `starts`; the entry's scene and spawn read until W5
+import contextlib
+import io
+from outpost_host.service import scene_by_id, scene_start, start_of
+check("a scene named by its id is the repository's scenes/<id>/scene.json", scene_by_id("apartment") == REPO_SCENE, scene_by_id("apartment"))
+check("a path and a scene by content are left as they are", scene_by_id("/s/scene.json") == "/s/scene.json" and scene_by_id({"id": "x"}) == {"id": "x"})
+try:
+    scene_by_id("nowhere")
+    said = None
+except service.Refused as e:
+    said = (e.status, e.code)
+check("an id with no scene file is 404 no_such_scene", said == (404, "no_such_scene"), said)
+check("the apartment starts the duck at its dock, any other robot in the corridor",
+      scene_start(REPO_SCENE, "duck") == (0.0, 0.0, 0.0) and scene_start(REPO_SCENE, "nxt-shooterbot") == (0.0, 2.3, 1.5708))
+check("a content scene's single start is every robot's (a challenge course's)", scene_start({"start": [0, 0, 0]}, "r1") == (0.0, 0.0, 0.0))
+try:
+    scene_start({"starts": {"r1": [0, 0]}}, "r1")
+    said = None
+except service.Refused as e:
+    said = (e.status, e.code)
+check("a scene whose start is not a pose is 400 bad_scene", said == (400, "bad_scene"), said)
+legacy = types.SimpleNamespace(environment="mujoco", scene=str(REPO_SCENE), spawn=(1.0, 2.0, 0.0))
+plain = types.SimpleNamespace(environment="mujoco", scene=None, spawn=None)
+err = io.StringIO()
+with contextlib.redirect_stderr(err):
+    named = start_of("nxt-shooterbot", legacy, REPO_SCENE)
+check("an up that names a scene starts where the scene says, over the entry's spawn, and says nothing", named == (0.0, 2.3, 1.5708) and err.getvalue() == "", (named, err.getvalue()))
+with contextlib.redirect_stderr(err):
+    kept = start_of("nxt-shooterbot", legacy, None)
+check("an up that names none keeps the entry's spawn, and says on stderr to move it into the scene", kept == (1.0, 2.0, 0.0) and "RFC-0048" in err.getvalue(), (kept, err.getvalue()))
+check("an entry with a scene and no spawn starts where its scene says", start_of("ev3-base", types.SimpleNamespace(environment="mujoco", scene=str(REPO_SCENE), spawn=None), None)
+      == (0.0, 2.3, 1.5708))
+check("no scene and no spawn: no start (the driver refuses no_spawn where it needs one)", start_of("r1", plain, None) is None)
+
+wdrv = FakeDriver()
+wsvc, wurl = start(wdrv, None, entries=(E2,))
+st, body = call(wurl + "/up", {"robot": "r2", "environment": "mujoco", "scene": "apartment", "referee": False})
+check("an up with a scene id is taken, and the driver gets the scene's file and the start the scene names", st == 202 and wait(lambda: state(wurl, "r2").get("state") == "up")
+      and wdrv.calls[0][4] == REPO_SCENE and wdrv.calls[0][3] == (0.0, 2.3, 1.5708), (st, body, wdrv.calls))
+row = next(r for r in call(wurl + "/environments")[1]["environments"] if r["robot"] == "r2")
+check("while it is up, its row names the world by id and the start", row.get("world") == "apartment" and row.get("start") == [0.0, 2.3, 1.5708], row)
+st, body = call(wurl + "/up", {"robot": "r2", "environment": "mujoco", "scene": "no-such-world"})
+check("an up with an unknown world is 404 no_such_scene", st == 404 and body["error"]["code"] == "no_such_scene", (st, body))
+wsvc.shutdown()
+
+# the duck: Pollen stands it at its dock, the scene's origin; a scene that starts it elsewhere is refused before the simulator restarts
+duck_job = service.Job("duck", "pollen", types.SimpleNamespace(scene=None, spawn=None), None, tmp / "duck-w2", {"id": "x", "starts": {"duck": [1.0, 0.0, 0.0]}})
+try:
+    drivers.Pollen().up(duck_job)
+    said = None
+except service.Refused as e:
+    said = (e.status, e.code, e.message)
+check("the duck's driver refuses a scene that starts the duck away from its dock, 400 bad_scene, before anything starts", said is not None and said[:2] == (400, "bad_scene")
+      and "dock" in said[2] and not (tmp / "duck-w2").exists(), said)
+check("the duck's dock is the job's start when it has one, else the entry's spawn",
+      drivers._dock(service.Job("duck", "pollen", types.SimpleNamespace(spawn=(9.0, 9.0, 0.0)), None, tmp, None, (0.0, 0.0, 0.0))) == (0.0, 0.0, 0.0)
+      and drivers._dock(service.Job("duck", "pollen", types.SimpleNamespace(spawn=(9.0, 9.0, 0.0)), None, tmp)) == (9.0, 9.0, 0.0))
+
 print()
 print("FAIL: " + ", ".join(failures) if failures else "all passed")
 raise SystemExit(1 if failures else 0)

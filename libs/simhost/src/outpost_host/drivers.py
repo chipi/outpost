@@ -26,7 +26,7 @@ from pathlib import Path
 from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host import lock, mujoco
-from outpost_host.service import REFEREE_PROGRAM, TOKEN_ENV, Job, Refused, Running
+from outpost_host.service import REFEREE_PROGRAM, TOKEN_ENV, Job, Refused, Running, scene_start
 from outpost_host.simulator import STAND_TRIES, command_of, own, terminate
 
 REPO = Path(__file__).resolve().parents[4]
@@ -96,15 +96,9 @@ def _scene_file(job: Job, scene, what: str = "scene.json") -> Path | str | None:
     return p if p.is_absolute() else REPO / p
 
 
-def _scene_start(scene) -> tuple | None:
-    """The pose a scene sent by content says the robot starts at (`start`: [x, y, yaw] in the scene's own frame; the challenge course's scenes have the robot at the
-    origin facing +x), or None: a scene file, or one that names none. A request's own start wins over it."""
-    if not isinstance(scene, dict) or scene.get("start") is None:
-        return None
-    v = scene["start"]
-    if not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)):
-        raise Refused(400, "bad_scene", f"the scene's 'start' must be [x, y, yaw] in metres and radians, not {v!r}")
-    return tuple(float(x) for x in v)
+def _dock(job: Job) -> tuple | None:
+    """The duck's dock: the start its `up` worked out (the scene's `starts`, RFC-0048), else the entry's `spawn` (a job made before W5, or restored)."""
+    return job.spawn if job.spawn is not None else getattr(job.entry, "spawn", None)
 
 
 def _profile(job: Job) -> Path:
@@ -158,9 +152,9 @@ class Mujoco:
 
     def _host(self, job: Job, scene, start, running: Running | None = None):
         if start is None:
-            raise Refused(409, "no_spawn", f"neither the entry for {job.robot}/{job.environment} nor the request names a spawn pose")
+            raise Refused(409, "no_spawn", f"no start for {job.robot}/{job.environment}: the scene names none in `starts` (RFC-0048), and neither does the request")
         if scene is None:
-            raise Refused(409, "no_scene", f"neither the entry for {job.robot}/{job.environment} nor the request names a scene")
+            raise Refused(409, "no_scene", f"no world for {job.robot}/{job.environment}: bring it up with a scene (its id, as Mission Control sends it)")
         if not Path(scene).is_file():
             raise Refused(404, "no_such_scene", f"{scene} is not a file")
         if running is not None:
@@ -189,7 +183,7 @@ class Mujoco:
         return Running({"gate": host.gate, "truth": f"{ghost}:{host.truth_port}", "sockets": socks}, host.as_json(), K.gate(host), host, truth_token=host.truth_token)
 
     def up(self, job: Job) -> Running:
-        host = self._host(job, _scene_file(job, job.scene), _scene_start(job.scene) or job.spawn)
+        host = self._host(job, _scene_file(job, job.scene), job.spawn if job.spawn is not None else scene_start(_scene_file(job, job.scene), job.robot))
         try:
             job.report("starting the gate program and the connector")
             K.reset(host)
@@ -210,7 +204,7 @@ class Mujoco:
 
     def place(self, job: Job, running: Running, start, scene) -> Running:
         sc = _scene_file(job, scene) if scene is not None else running.host.scene
-        host = self._host(job, sc, start or _scene_start(scene) or running.host.start, running)
+        host = self._host(job, sc, start or scene_start(scene, job.robot) or running.host.start, running)
         job.report("restarting the gate program and the connector at the start")
         K.reset(host)
         return self._running(host)
@@ -306,7 +300,7 @@ class Pollen:
         """The simulator restarted at its dock, and again until the truth reads the duck standing at the entry's spawn pose within STAND_TOL (ADR-0040 decision 3: with a
         placement the start pose is the truth at the start). Pollen's restart leaves the duck facing 0.02 to 0.29 rad off the dock's yaw, which frames a goal's map by a heading
         the duck does not have. An entry with no spawn names no dock to compare with: one restart. A duck that does not stand straight in STAND_TRIES restarts fails the up."""
-        dock = job.entry.spawn
+        dock = _dock(job)
         seen = None
         for n in range(1, STAND_TRIES + 1):
             job.report("restarting the simulator", n, STAND_TRIES)
@@ -321,6 +315,10 @@ class Pollen:
                            f"the truth read {[round(v, 3) for v in seen]} the last time")
 
     def up(self, job: Job, truth_port: int | None = None) -> Running:
+        named = scene_start(job.scene if job.scene is not None else getattr(job.entry, "scene", None), job.robot)
+        if named is not None and not (all(abs(v) <= t for v, t in zip(named[:2], DOCK_TOL[:2])) and abs(math.remainder(named[2], math.tau)) <= DOCK_TOL[2]):
+            raise Refused(400, "bad_scene", f"the scene starts {job.robot} at {[round(v, 3) for v in named]}; Pollen's simulator stands the duck at its dock, "
+                          "the scene's origin, and cannot place it: a scene's start for the duck is [0, 0, 0] (RFC-0048 point 2)")
         host = self._host(job, truth_port)
         scene = _scene_file(job, job.scene)
         arg = str(scene) if scene is not None else None
@@ -378,7 +376,7 @@ class Pollen:
         DOCK_TOL, the yaw modulo a turn."""
         if start is None:
             return None
-        dock = job.entry.spawn if job is not None else None
+        dock = _dock(job) if job is not None else None
         if dock is None:
             return ("Pollen's simulator cannot place the duck, and the entry for it names no spawn pose to compare the start with: it starts at its dock "
                     "(a scene alone restarts it)")
