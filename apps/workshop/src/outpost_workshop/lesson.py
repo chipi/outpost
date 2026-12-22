@@ -16,6 +16,7 @@ from . import _check as c
 LESSON_VERSION = 1
 CONSTANTS_VERSION = 1
 LEVELS = ("basics", "uncertainty", "3d")
+RESERVED_SLOTS = ("sources",)  # a slot the page fills with the lesson's sources list (check 8), never an input or a formula
 SOURCES = ("fact", "calibration", "stream", "live", "constant", "assumed")
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -311,7 +312,7 @@ def load_lesson(folder) -> dict:
     except (OSError, json.JSONDecodeError) as e:
         raise LessonError(f"{path}: {e}") from None
     w = str(path)
-    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"))
+    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources",))
     if raw["lesson_version"] != LESSON_VERSION or isinstance(raw["lesson_version"], bool):
         raise LessonError(f"{w}.lesson_version is {raw['lesson_version']!r}; this reader reads version {LESSON_VERSION} only")
     if not (isinstance(raw["id"], str) and ID.match(raw["id"])):
@@ -343,8 +344,8 @@ def load_lesson(folder) -> dict:
     if not isinstance(inputs, dict) or not isinstance(formulas, dict):
         raise LessonError(f"{w}: inputs and formulas must be objects")
     for name in (*inputs, *formulas):
-        if not NAME.match(name) or name in FUNCS:
-            raise LessonError(f"{w}: {name!r} cannot name an input or a formula (a name of letters, digits and underscores, not a function)")
+        if not NAME.match(name) or name in FUNCS or name in RESERVED_SLOTS:
+            raise LessonError(f"{w}: {name!r} cannot name an input or a formula (a name of letters, digits and underscores, not a function or a reserved slot)")
     if set(inputs) & set(formulas):
         raise LessonError(f"{w}: {sorted(set(inputs) & set(formulas))} names an input and a formula")
     for name, s in inputs.items():
@@ -365,6 +366,13 @@ def load_lesson(folder) -> dict:
         _number(ex["tolerance"], f"{ew}.tolerance")
         if ex["tolerance"] <= 0:
             raise LessonError(f"{ew}.tolerance must be above 0")
+    if "sources" in raw:
+        _wrap(c.array, raw["sources"], f"{w}.sources")
+        for i, src in enumerate(raw["sources"]):
+            sw = f"{w}.sources[{i}]"
+            if not isinstance(src, dict) or len(src) != 1 or next(iter(src)) not in ("input", "text"):
+                raise LessonError(f"{sw} must be an object with one field, `input` (the name of an input) or `text` (the credit of the lesson's text)")
+            _wrap(c.text, next(iter(src.values())), f"{sw}.{next(iter(src))}")
     _wrap(c.array, raw["checks"], f"{w}.checks")
     for i, ch in enumerate(raw["checks"]):
         cw = f"{w}.checks[{i}]"
@@ -538,7 +546,7 @@ def compute(lesson, given, constants=None) -> dict:
 
 class Problem(NamedTuple):
     lesson: str
-    check: int  # 1 to 7 of RFC-0049 section 3.3; 0 is a lesson or constants file that cannot be read at all
+    check: int  # 1 to 8 of RFC-0049 section 3.3; 0 is a lesson or constants file that cannot be read at all
     message: str
 
     def __str__(self):
@@ -557,7 +565,7 @@ def _static_env(inputs, constants, problems, lesson, where=""):
 
 
 def lint(lessons_dir, sensors_dir, robots_dir=None) -> list:
-    """Every problem of every lesson under `lessons_dir`, as the seven checks of RFC-0049 section 3.3 find them; an empty list is a clean folder.
+    """Every problem of every lesson under `lessons_dir`, as the eight checks of RFC-0049 section 3.3 find them; an empty list is a clean folder.
     The pages come from `sensors_dir`, the robots' names from `robots_dir` (default `<lessons_dir>/../robots`)."""
     lessons_dir = Path(lessons_dir)
     robots_dir = Path(robots_dir) if robots_dir is not None else lessons_dir.parent / "robots"
@@ -666,7 +674,7 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
         for slot in SLOT.findall(text):
             if slot in known:
                 slotted.add(slot)
-            else:
+            elif slot not in RESERVED_SLOTS:
                 p(3, f"level {lv!r}: the slot {{{{{slot}}}}} names no input or formula")
     used, todo = set(), list(slotted)
     while todo:
@@ -706,6 +714,21 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
                 err = abs(got[k] - want) / abs(want) if want else abs(got[k])
                 if not err <= ex["tolerance"]:
                     p(5, f"{w}: {k} recomputes to {got[k]:.6g}, the example says {want} (off by {err:.3g}, tolerance {ex['tolerance']})")
+
+    # 8
+    srcs = lesson.get("sources")
+    if not srcs:
+        p(8, "the lesson has no sources list: it must credit its text and every input it uses")
+    else:
+        named = [s["input"] for s in srcs if "input" in s]
+        if not any("text" in s for s in srcs):
+            p(8, "sources credit no text: add an entry {\"text\": ...} naming where the lesson's wording comes from")
+        for n in sorted(set(named) - set(inputs)):
+            p(8, f"sources names the input {n!r}, which the lesson does not have")
+        for n in sorted({n for n in named if named.count(n) > 1}):
+            p(8, f"sources names the input {n!r} twice")
+        for n in sorted(set(inputs) - set(named)):
+            p(8, f"input {n!r} has no entry in sources")
 
     # 6
     for i, ch in enumerate(lesson["checks"]):

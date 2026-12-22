@@ -1,4 +1,4 @@
-"""RFC-0049 step L-0: the lesson loader, its evaluator and the lint of section 3.3 (the seven checks, each with a bad lesson refused)."""
+"""RFC-0049 step L-0: the lesson loader, its evaluator and the lint of section 3.3 (the eight checks, each with a bad lesson refused)."""
 import copy
 import json
 import math
@@ -37,6 +37,7 @@ GOOD = {
         "w": {"expr": "2 * range_max * tan(radians(beam) / 2)", "unit": "cm"},
     },
     "examples": [{"given": {"range_max": 250, "beam": 90, "c": 343}, "expect": {"t": 14.577, "w": 500}, "tolerance": 0.001}],
+    "sources": [{"input": "range_max"}, {"input": "beam"}, {"input": "c"}, {"input": "k"}, {"text": "Written for the test, from the sensor page and the constants."}],
     "checks": [{"sensor": "ev3-us", "fact": "update_interval_ms_at_max_range",
                 "inputs": {"range_max": {"from": "fact", "key": "range_max_cm", "unit": "cm"},
                            "c": {"from": "constant", "key": "speed_of_sound_air_20c"}},
@@ -235,7 +236,7 @@ class Loading(Tree, unittest.TestCase):
         self.assertIn(0, self.checks())
 
 
-class TheSevenChecks(Tree, unittest.TestCase):
+class TheEightChecks(Tree, unittest.TestCase):
     def only(self, n, doc=None, basics=BASICS, extra=None):
         self.write(doc, basics, extra=extra)
         got = [p for p in self.lint()]
@@ -294,7 +295,7 @@ class TheSevenChecks(Tree, unittest.TestCase):
         self.only(3, basics=BASICS.replace(" is {{w}} across", " is wide"))
 
     def test_3_an_input_no_level_uses(self):
-        self.only(3, self.mutated(lambda d: d["inputs"].update(spare={"from": "assumed", "value": 1, "unit": "m", "why": "unused"})))
+        self.only(3, self.mutated(lambda d: (d["inputs"].update(spare={"from": "assumed", "value": 1, "unit": "m", "why": "unused"}), d["sources"].append({"input": "spare"}))))
 
     def test_3_an_input_used_only_inside_a_used_formula_is_used(self):
         self.write(basics=BASICS.replace("{{range_max}}", "the range").replace("{{beam}}", "the cone"))
@@ -352,6 +353,37 @@ class TheSevenChecks(Tree, unittest.TestCase):
 
     def test_7_a_robot_named_in_lesson_json(self):
         self.only(7, self.mutated(lambda d: d.update(title="Echo ranging on the duck")))
+
+    # 8
+    def test_8_a_lesson_without_a_sources_list(self):
+        self.only(8, self.mutated(lambda d: d.pop("sources")))
+
+    def test_8_an_empty_sources_list(self):
+        self.only(8, self.mutated(lambda d: d.update(sources=[])))
+
+    def test_8_an_input_with_no_entry(self):
+        got = self.only(8, self.mutated(lambda d: d["sources"].remove({"input": "beam"})))
+        self.assertIn("'beam'", got[0].message)
+
+    def test_8_an_entry_for_an_input_the_lesson_lacks(self):
+        self.only(8, self.mutated(lambda d: d["sources"].append({"input": "ghost"})))
+
+    def test_8_an_input_credited_twice(self):
+        self.only(8, self.mutated(lambda d: d["sources"].append({"input": "c"})))
+
+    def test_8_no_credit_for_the_text(self):
+        self.only(8, self.mutated(lambda d: d["sources"].remove({"text": "Written for the test, from the sensor page and the constants."})))
+
+    def test_8_a_malformed_entry_is_a_shape_problem(self):
+        for entry in ({"input": "c", "text": "x"}, {"note": "x"}, "c", {"text": ""}):
+            self.write(self.mutated(lambda d: d["sources"].append(entry)))
+            self.assertIn(0, self.checks(), entry)
+
+    def test_8_the_sources_slot_is_reserved_and_fills_nothing_else(self):
+        self.write(basics=BASICS + "\n{{sources}}\n")
+        self.assertEqual(self.lint(), [])
+        self.write(self.mutated(lambda d: d["inputs"].update(sources={"from": "assumed", "value": 1, "unit": "1", "why": "x"})))
+        self.assertIn(0, self.checks())
 
 
 class Serve(Tree, unittest.TestCase):
