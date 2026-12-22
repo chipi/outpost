@@ -120,6 +120,7 @@ class UnitRuns(Desk):
         self.assertEqual(o.paths, ["/api/v1/runs?robot=stand&unit=OAK+1&role=explore"])
         (r,) = body["runs"]
         self.assertEqual((r["key"], body["role"], body["observatory"], body["why"]), ("stand/unmapped/oak-1-20261222t101500z", "explore", o.url, None))
+        self.assertEqual(r["path"], "web/three/#scene=unmapped&run=stand%2Funmapped%2Foak-1-20261222t101500z&view=top")   # relative to the Observatory's root, for a page served under its mount
         self.assertEqual(r["href"], f"{o.url}/web/three/#scene=unmapped&run=stand%2Funmapped%2Foak-1-20261222t101500z&view=top")
 
     def test_role_snapshot_asks_for_snapshots_and_another_role_is_refused(self):

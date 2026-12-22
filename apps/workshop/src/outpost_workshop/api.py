@@ -319,16 +319,20 @@ class Workshop:
                 raise ValueError("it did not answer a list of runs")
         except (OSError, ValueError, urllib.error.URLError) as e:   # HTTPError is an OSError; a body that is not JSON is a ValueError
             raise ApiError(502, "observatory_unreachable", f"the Observatory at {self.observatory} did not give the runs: {e}") from None
-        out = [{**r, "href": self._run_href(r.get("key"))} for r in runs if isinstance(r, dict)]
+        out = [{**r, "href": self._run_href(r.get("key")), "path": self._run_path(r.get("key"))} for r in runs if isinstance(r, dict)]
         return {"label": label, "role": role, "observatory": self.observatory, "runs": out, "why": None}
 
-    def _run_href(self, key) -> str | None:
-        """The Observatory's page for a run: scene and key in the hash, as Mission Control's links and the Observatory's own pages have them."""
+    def _run_path(self, key) -> str | None:
+        """The Observatory's page for a run, relative to the Observatory's root: scene and key in the hash, as Mission Control's links and the Observatory's own pages have them."""
         try:
             scene = keys.split_key(key)[1]
         except ValueError:
             return None
-        return f"{self.observatory}/web/three/#scene={scene}&run={urllib.parse.quote(key, safe='')}&view=top"
+        return f"web/three/#scene={scene}&run={urllib.parse.quote(key, safe='')}&view=top"
+
+    def _run_href(self, key) -> str | None:
+        path = self._run_path(key)
+        return None if path is None else f"{self.observatory}/{path}"
 
     def _calibration(self, name: str) -> tuple[str | None, bool]:
         """(sha256, none): the reader's calibration hash, and whether the device has no calibration at all (the reader's calibration is empty, so its hash is that of

@@ -1360,9 +1360,8 @@ def remote_checks(p, workshop, scratch):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    (scratch / "obs-data").mkdir()
     os.environ.update(OBSERVATORY_WORKSHOP=workshop + "/", OBSERVATORY_HOSTS=f"lab.test:{port}", OBSERVATORY_INDEX=str(scratch / "obs-index.sqlite"))
-    obs, _ = start([str(REPO / "apps" / "observatory" / ".venv" / "bin" / "observatory"), "--data", str(scratch / "obs-data"), "serve", "--bind", f"127.0.0.1:{port}"], ["observatory at "])
+    obs, _ = start([str(REPO / "apps" / "observatory" / ".venv" / "bin" / "observatory"), "--data", str(LAB["data"]), "serve", "--bind", f"127.0.0.1:{port}"], ["observatory at "])
     browser = launch(p, "--host-resolver-rules=MAP lab.test 127.0.0.1")
     try:
         ctx, page, problems = open_page(browser, f"http://127.0.0.1:{port}/workshop/")
@@ -1390,6 +1389,17 @@ def remote_checks(p, workshop, scratch):
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
         check("remote: at lab.test a POST through the mount (Record) works from the page's own origin", True)
+        page.wait_for_selector("#recordings [data-open]", timeout=20000)
+        link = page.locator("#recordings [data-open]").first
+        href = link.get_attribute("href")
+        key = link.get_attribute("data-open")
+        check("remote: behind the mount a run's link is on the Observatory's own origin (not the installation's loopback URL) and names the run",
+              href == f"http://lab.test:{port}/web/three/#scene=unmapped&run={urllib.parse.quote(key, safe='')}&view=top" and LAB["observatory"] not in href, href)
+        ctx3, page3, problems3 = open_page(browser, href)
+        page3.wait_for_function("window.miniview !== undefined", timeout=30000)
+        page3.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
+        check("remote: the link opens the run's page there, with its sensor channels, and no console error or failed request", not problems3, problems3)
+        ctx3.close()
         page.wait_for_selector("[data-replay]", timeout=15000)
         page.click("[data-replay]")
         page.wait_for_selector("#replay #remote-gap")

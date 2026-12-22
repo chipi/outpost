@@ -105,6 +105,10 @@ function ownMachine(address) {
 const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-gap' },
   `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. Reaching it from another machine needs the remote entrance, which is not built yet. The controls below still work: they go through the Workshop.`);
 
+// Under the Observatory's /workshop/ mount the run's page is on this origin, at the Observatory's root (two levels up from /workshop/units/X); the installation's
+// URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
+const runHref = (x) => (x.path && location.pathname.startsWith('/workshop/') ? new URL(`../../${x.path}`, location.href).href : x.href);
+
 async function liveView(card, reader, unit) {
   const rpc = rpcTo(reader.rpc);
   const dev = reader.device.identity;
@@ -481,7 +485,7 @@ async function liveView(card, reader, unit) {
     const section = (title, id, answer) => [h('h4', null, title), answer.runs.length ? table(['Run', 'Status', 'Started', 'Length', ''], answer.runs.map((x) => [
       h('span', { class: 'mono', 'data-run': x.key }, x.key), x.status || '', x.started_at_ns ? new Date(x.started_at_ns / 1e6).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '',
       x.length_s === undefined || x.length_s === null ? '' : `${Number(x.length_s).toFixed(1)} s`,
-      x.href ? h('a', { class: 'ui-btn', href: x.href, target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory') : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unit.label} yet.`)];
+      x.href ? h('a', { class: 'ui-btn', href: runHref(x), target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory') : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unit.label} yet.`)];
     const listed = [...explore.runs, ...snaps.runs];
     if (tries > 0 && (listed.some((x) => x.status === 'live') || (expect && !listed.some((x) => x.key === expect)))) runsTimer = setTimeout(() => drawRuns(expect, tries - 1).catch(() => {}), 1500);
     put(recordingsBox, h('p', { class: 'muted' }, `Read from the Observatory at ${explore.observatory}; each run opens there.`), ...section('Recordings', 'no-recordings', explore), ...section('Snapshots', 'no-snapshots', snaps));
