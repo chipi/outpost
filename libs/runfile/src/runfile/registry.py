@@ -43,7 +43,7 @@ import types
 from importlib.metadata import entry_points
 from pathlib import Path
 
-from runfile import catalogstatus
+from runfile import catalogstatus, sensors
 
 GROUP = "outpost.robots"
 REGISTRATION = 1
@@ -73,6 +73,10 @@ def _registered(inst) -> dict:
     return {name: r.registration for name, r in inst.robots.items() if r.registration is not None}
 
 
+STAND_WHY = (f"{sensors.STAND!r} is not a robot's name: it is the first part of a Workshop recording's key (stand/<bench>/<run>), so a robot of that name "
+             "would share its runs' keys; the operator's stand is not a robot (RFC-0042's amendment, A1)")
+
+
 def load_registration(path: Path, name: str):
     """A registration file read as a robot (NAME, PROFILE, PAYLOAD, NAVIGATOR_API, SIM); RegistrationError naming the file and
     what is wrong, including a file that registers another name than the one it is named for."""
@@ -80,6 +84,9 @@ def load_registration(path: Path, name: str):
 
     def bad(why: str) -> RegistrationError:
         return RegistrationError(f"{path}: {why}")
+
+    if name == sensors.STAND:
+        raise bad(STAND_WHY)
 
     try:
         d = json.loads(path.read_text())
@@ -188,6 +195,8 @@ def names(inst=False) -> list:
 def module(name: str, inst=False):
     """A registered robot: its registration file when the installation names one (it wins over an entry point of the same name),
     else its package's module; LookupError naming the registered ones when there is none by that name."""
+    if name == sensors.STAND:
+        raise LookupError(STAND_WHY)
     inst = _inst(inst)
     reg = _registered(inst).get(name)
     if reg is not None:

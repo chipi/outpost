@@ -52,6 +52,13 @@ def _run(p):
         err = _parts(p["parts"])
         if err:
             return err
+    if p.get("session") is not None:
+        if p["kind"] != "bench":
+            return f"session is for kind bench only, not {p['kind']!r}"
+        if not isinstance(p["session"], dict):
+            return "session is not an object"
+    if p["kind"] == "bench" and p["robot"]["name"] != p["key"].split("/")[0]:       # a bench run's robot is its key's first part (RFC-0042's amendment, A1)
+        return f"a bench run's robot name {p['robot']['name']!r} is not its key's first part {p['key'].split('/')[0]!r}"
     return None
 
 

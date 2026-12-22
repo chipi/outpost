@@ -10,6 +10,7 @@ import re
 from typing import NamedTuple
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")         # libs/sensor's name rule (the Workshop's): a name it cannot hold is not a sensor here
+STAND = "stand"                                   # the Workshop's desk, the first part of a bench run's key; not a robot's name (registry and installation refuse it)
 RESERVED = ("belief", "truth", "depth", "map", "tf", "miniview")      # the run format's channel roots
 STREAMS = {                                       # stream -> the schema its messages carry (ADR-0042 decision 8)
     "depth": "foxglove.RawImage",                 # 16UC1, millimetres

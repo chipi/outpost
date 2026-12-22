@@ -53,10 +53,13 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   from the commit; an untracked one does not count). It is read at the run's start; a dirty tree is
   recorded, not refused. A part that could not be read is `unknown`, never a guess. A run written
   before it has no `build`, and every reader treats it as absent.
-  `session` (additive, kind `bench` only; decided 2026-12-22, not built; RFC-0042's amendment of that
-  day) is what produced a Workshop recording: its unit, preset, the reader's measured settings,
+  `session` (additive, kind `bench` only; built 2026-12-22, RFC-0042's amendment of that
+  day: `new_run(session=)`, `validate`, and `Store.apply` keeps it) is what produced a
+  Workshop recording: its unit, preset, the reader's measured settings,
   modes and calibration checksum; a run of another kind that carries one is refused, and a `bench`
-  run's `robot.name` must be its key's first part.
+  run's `robot.name` must be its key's first part (checked by `validate`; `stand`,
+  `runfile.sensors.STAND`, is reserved: no robot may be registered under it, by `registry`
+  or the installation's `robots`).
 - **Time**: `log_time = started_at_ns + t` (UTC nanoseconds; `t` is the run's time and only grows);
   `publish_time` is the source's own clock (each tick also keeps `t_src`).
 - **Writer**: one, with `writer.lock` (`{pid, host, started_at_ns}`) created exclusively; it refuses

@@ -65,6 +65,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from runfile import sensors
+
 VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
@@ -198,6 +200,8 @@ def parse(d, source: Path) -> Installation:
     for name, r in robots_raw.items():
         if not (isinstance(name, str) and name and "/" not in name):
             raise bad(f"robot name {name!r} must be a registered robot's name, like duck")
+        if name == sensors.STAND:
+            raise bad(f"robots.{name}: {name!r} is not a robot's name: it is the first part of a Workshop recording's key (RFC-0042's amendment, A1)")
         if not isinstance(r, dict):
             raise bad(f"robots.{name} must be an object")
         extra = set(r) - ROBOT_KEYS
