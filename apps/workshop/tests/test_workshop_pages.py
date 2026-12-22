@@ -86,8 +86,9 @@ def get_json(base, path):
 
 
 def settle(page):
-    """Layout is done when the fonts have loaded and two frames have been painted after it: a measurement of the page's width follows, not a guess in milliseconds."""
-    page.evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))")
+    """Layout is done when the fonts have loaded, two frames have been painted after it and the pictures that are loading have come: a measurement of the page's width follows, not a guess in milliseconds."""
+    page.evaluate("""document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        .then(() => Promise.all([...document.images].filter((i) => i.loading !== 'lazy' || i.getBoundingClientRect().top < innerHeight).map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))))""")  # a picture on screen is loaded, not cut off by the next page
 
 
 def open_page(browser, url, scheme="dark", width=1100, route=None):
@@ -224,6 +225,7 @@ def main():
                 checks(browser, base)
                 shell_checks(browser, base)
                 inventory_checks(browser, base, scratch)
+                sensors_checks(browser, scratch)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
                 remote_checks(p, base, scratch)
@@ -541,8 +543,8 @@ def checks(browser, base):
         check(f"{scheme}: Inventory has no console error or failed request", not problems, problems)
         ctx.close()
 
-    ctx, page, problems = open_page(browser, base + "/sensors")
-    # ---- Sensors
+    ctx, page, problems = open_page(browser, base + "/sensors?tab=kinds")
+    # ---- Sensors, the Kinds tab (the Models tab is `sensors_checks`)
     page.wait_for_selector("section[data-kind]")
     cards = page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)")
     with_models = [k["kind"] for k in kinds["kinds"] if k["models"]]
@@ -607,17 +609,23 @@ def checks(browser, base):
     check("Sensors has no console error or failed request", not problems, problems)
     ctx.close()
 
-    # ---- a sensor page
+    # ---- a sensor page: Facts, Documents, Settings, Units and Driver are its tabs; a fact's quote and source open on demand
     d435 = get_json(base, "/sensors/d435")["sensor"]
     ctx, page, problems = open_page(browser, base + "/sensors/d435", "light")
     page.wait_for_selector("#facts table.list tbody tr")
     check("a sensor page draws every fact the API holds", page.evaluate("document.querySelectorAll('#facts tbody tr').length") == len(d435["facts"]), len(d435["facts"]))
     name, fact = next(iter(d435["facts"].items()))
     row = page.inner_text("#facts tbody tr:first-child")
-    check("a fact shows its name, value, unit, quote and locator", name in row and str(fact["value"]) in row and (fact["unit"] or "") in row and fact["quote"] in row and fact.get("locator", "") in row, row)
+    check("a fact shows its name, value and unit, and keeps its quote and source closed", name in row and str(fact["value"]) in row and (fact["unit"] or "") in row and fact["quote"] not in row
+          and not page.evaluate("document.querySelector('#facts tbody tr:first-child details').open"), row)
+    page.click("#facts tbody tr:first-child summary")
+    row = page.inner_text("#facts tbody tr:first-child")
+    check("a fact's quote, source and locator show on demand", fact["quote"] in row and fact.get("locator", "") in row, row)
     check("a fact's source is a link to the maker's page", page.get_attribute("#facts tbody tr:first-child a", "href") == fact["source"])
+    page.click("#tab-driver")
     drv = page.inner_text("#driver")
     check("the driver and the match are the page's own", d435["driver"] in drv and d435["match"]["model"] in drv and d435["match"]["usb"]["pid"] in drv, drv)
+    page.click("#tab-units")
     check("the sensor page lists its unit", page.inner_text("#units") .find("D435F-1") >= 0)
     check("the sensor page says 'draft' in the unknown badge and says in words that nothing is known to work yet",
           page.inner_text("#status") .strip().endswith("draft") and page.get_attribute("#status .ui-badge", "data-status") == "unknown" and "known to work" in page.inner_text("#status-note"),
@@ -657,7 +665,7 @@ def checks(browser, base):
     ctx.close()
 
     # ---- a phone: no sideways scroll on any page
-    for path in ("/", "/sensors", "/sensors/d435", "/drivers", "/units/OAK-1", "/units/GHOST-1"):
+    for path in ("/", "/sensors", "/sensors?tab=kinds", "/sensors/d435", "/drivers", "/units/OAK-1", "/units/GHOST-1"):
         ctx, page, problems = open_page(browser, base + path, "dark", width=390)
         page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
         settle(page)
@@ -668,6 +676,211 @@ def checks(browser, base):
         check(f"phone width: {path} has no console error", not problems, problems)
         ctx.close()
 
+
+
+def sensors_checks(browser, scratch):
+    """The Sensors page and a sensor page of UXS-003, on a Workshop of their own so that the list has more than one page: a shared catalog of the d435, a verified page and 25 more,
+    a private page, a catalog of someone else's, and four units. Models (the default tab) is searched, sorted and paged by `GET /sensors`, each check beside the API with the same
+    query; Kinds is the page as it was. The sensor page has a picture with its credit, five tabs, the units of the model and the hidden place of "How it works". With
+    WORKSHOP_SHOTS, both tabs and the sensor page as draft, verified, in another catalog and not found are saved at 1440 and 390 px in both themes."""
+    folder = scratch / "sensors-pages"
+    sensors, private, other = folder / "sensors", folder / "private", folder / "other"
+    shutil.copytree(REPO / "sensors" / "d435", sensors / "d435")
+    ver = {**third_page("ver-cam"), "name": "Verified test camera", "status": "verified", "verified": {"at": "2026-12-20", "by": "Test Person", "check": "check-2026-12-20.json", "differences": []}}
+    (sensors / "ver-cam").mkdir()
+    (sensors / "ver-cam" / "sensor.json").write_text(json.dumps(ver))
+    (sensors / "ver-cam" / "check-2026-12-20.json").write_text(json.dumps({"pass": True}))
+    for i in range(25):
+        (sensors / f"bulk-{i:02d}").mkdir()
+        (sensors / f"bulk-{i:02d}" / "sensor.json").write_text(json.dumps({**third_page(f"bulk-{i:02d}"), "name": f"Test bulk range {i:02d}", "maker": "Bulk Maker"}))
+    for root, sid, name in ((private, "private-range", "Private test range finder"), (other, "their-range", "Their range finder")):
+        (root / "sensors" / sid).mkdir(parents=True)
+        (root / "sensors" / sid / "sensor.json").write_text(json.dumps({**third_page(sid), "name": name}))
+    base_unit = json.loads((WORKSHOP / "tests" / "fixtures" / "units.json").read_text())["D435F-1"]
+    units = {"D-1": {**base_unit, "serial": "1", "status": "ok"}, "D-2": {**base_unit, "serial": "2", "status": "unsure", "where": {"shelf": "left"}},
+             "D-3": {**base_unit, "serial": "3", "status": "broken", "where": "on_order"}, "V-1": {**base_unit, "sensor": "ver-cam", "serial": "4"}}
+    (folder / "units.json").write_text(json.dumps(units))
+    (folder / "installation.json").write_text(json.dumps({"installation": 1, "catalogs": [str(other)]}))
+    ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(folder / "units.json"), "--sensors", str(sensors), "--catalog", str(private),
+                       "--state", str(folder / "state"), "--installation", str(folder / "installation.json")], ["workshop: "])
+    try:
+        base = wport["workshop: "].rstrip("/")
+        api_sensors = lambda q="": get_json(base, "/sensors?" + q)  # noqa: E731
+        everything = api_sensors("sort=name&limit=20")
+        check("sensors fixture: 29 models in three catalogs, so the list has two pages of 20", everything["total"] == 29 and everything["pages"] == 2 and set(everything["facets"]["catalog"]) == {"shared", "private", f"other:{other}"},
+              [everything["total"], everything["pages"], everything["facets"]["catalog"]])
+
+        for scheme in ("dark", "light"):
+            ctx, page, problems = open_page(browser, base + "/sensors", scheme)
+            page.wait_for_selector("table.mod tbody tr")
+            names = lambda: page.evaluate("[...document.querySelectorAll('table.mod tbody tr')].map(r => r.dataset.sensor)")  # noqa: E731
+            check(f"{scheme}: Sensors opens on Models, the API's first page in the API's order", page.get_attribute("#tab-models", "aria-selected") == "true" and page.get_attribute("#tab-kinds", "aria-selected") == "false"
+                  and page.is_visible("#models-pane") and not page.is_visible("#kinds-pane") and names() == [s["id"] for s in everything["sensors"]], names())
+            check(f"{scheme}: the count and the pager are the API's", page.inner_text("#count") == "1\u201320 of 29 models" and page.locator("#pager [data-page]").count() == 2, page.inner_text("#count"))
+            first = page.locator("table.mod tbody tr").first
+            check(f"{scheme}: a model's name links to its page and the row says maker, status and catalog", first.locator("a").first.get_attribute("href") == "sensors/" + everything["sensors"][0]["id"]
+                  and everything["sensors"][0]["maker"] in first.inner_text() and everything["sensors"][0]["status"] in first.inner_text() and first.locator("[data-catalog]").count() == 1, first.inner_text())
+            # ---- search
+            page.fill("#q", "bulk")
+            page.wait_for_function("document.querySelector('#count').textContent.includes('of 25 models')")
+            want = api_sensors("q=bulk&sort=name&limit=20")
+            check(f"{scheme}: search is the API's: 'bulk' leaves the 25 bulk models, 20 on the first page", names() == [s["id"] for s in want["sensors"]] and page.inner_text("#count") == "1\u201320 of 25 models (29 listed)", page.inner_text("#count"))
+            check(f"{scheme}: the address keeps the search", "q=bulk" in page.evaluate("location.search"), page.evaluate("location.search"))
+            page.fill("#q", "")
+            page.wait_for_function("document.querySelector('#count').textContent === '1\\u201320 of 29 models'")
+            # ---- sort
+            page.click("th[data-col=name] button")
+            page.wait_for_function("document.querySelector('th[data-col=name]').getAttribute('aria-sort') === 'descending'")
+            want = api_sensors("sort=name&dir=desc&limit=20")
+            check(f"{scheme}: a click on the sorted header reverses the order, as the API orders it", names() == [s["id"] for s in want["sensors"]], names())
+            page.click("th[data-col=units] button")
+            page.wait_for_function("document.querySelector('th[data-col=units]').getAttribute('aria-sort') === 'ascending'")
+            want = api_sensors("sort=units&dir=asc&limit=20")
+            check(f"{scheme}: a click on another header sorts by it, ascending", names() == [s["id"] for s in want["sensors"]] and page.get_attribute("th[data-col=name]", "aria-sort") == "none", names())
+            page.click("th[data-col=units] button")
+            page.wait_for_function("document.querySelector('th[data-col=units]').getAttribute('aria-sort') === 'descending'")
+            check(f"{scheme}: the model with the most units is first when units run down", names()[0] == "d435" and page.inner_text("table.mod tbody tr:first-child .c-units") == "3 units", page.inner_text("table.mod tbody tr:first-child .c-units"))
+            page.click("th[data-col=name] button")
+            page.wait_for_function("document.querySelector('th[data-col=name]').getAttribute('aria-sort') === 'ascending'")
+            # ---- paging
+            page.click("#next")
+            page.wait_for_function("document.querySelector('#count').textContent.startsWith('21')")
+            want = api_sensors("sort=name&dir=asc&limit=20&offset=20")
+            check(f"{scheme}: Next draws the API's second page, 9 models", names() == [s["id"] for s in want["sensors"]] and page.inner_text("#count") == "21\u201329 of 29 models" and page.is_disabled("#next") and "page=2" in page.evaluate("location.search"),
+                  [page.inner_text("#count"), page.evaluate("location.search")])
+            page.select_option("#limit", "50")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 29")
+            check(f"{scheme}: 50 a page shows all 29 on one page and no pager", page.is_hidden("#pager"))
+            page.select_option("#limit", "20")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 20")
+            # ---- chips: the counts are the API's facets_matching
+            page.click("[data-fk='status=verified']")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
+            fm = api_sensors("status=verified&limit=20")["facets_matching"]
+            check(f"{scheme}: a status chip filters, and every kind chip counts what it would give", names() == ["ver-cam"] and page.inner_text("[data-fk='kind=range'] .n") == str(fm["kind"]["range"]) and page.get_attribute("[data-fk='status=verified']", "aria-pressed") == "true", fm["kind"])
+            page.click("#clear")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 20")
+            page.click("[data-fk='catalog=private']")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
+            check(f"{scheme}: the catalog line filters the list by catalog", names() == ["private-range"] and page.inner_text("#cat-line [data-fk='catalog=private']").startswith("private"), names())
+            page.click("#clear")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 20")
+            # ---- one model: its kinds and its picture
+            page.fill("#q", "d435")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
+            words = get_json(base, "/sensors")["kind_words"]
+            d435_row = page.locator("table.mod tbody tr[data-sensor=d435]")
+            check(f"{scheme}: a model's kinds are the kind table's short words with their icons, the id as the tooltip",
+                  d435_row.locator(".kind-tag svg").count() == len(api_sensors("q=d435")["sensors"][0]["kinds"]) > 0 and d435_row.locator(".kind-tag").first.get_attribute("title") in words
+                  and words[d435_row.locator(".kind-tag").first.get_attribute("title")]["short"] in d435_row.inner_text(), d435_row.inner_text())
+            pic = d435_row.locator(".thumb img")
+            check(f"{scheme}: a model with a picture has a small one, served by the picture route, and one without has none",
+                  pic.count() == 1 and pic.get_attribute("src") == api_sensors("q=d435")["sensors"][0]["pictures"][0])
+            # ---- units owned link to Inventory
+            link = page.locator("table.mod tbody tr[data-sensor=d435] .c-units a")
+            check(f"{scheme}: 'units owned' is a relative link to Inventory filtered to the model", link.get_attribute("href") == "./?sensor=d435" and link.inner_text() == "3 units", link.get_attribute("href"))
+            page.fill("#q", "")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 20")
+            check(f"{scheme}: a model with no unit says 0 and has no link", page.locator("table.mod tbody tr[data-sensor=bulk-00] .c-units a").count() == 0 and page.inner_text("table.mod tbody tr[data-sensor=bulk-00] .c-units") == "0"
+          and page.locator("table.mod tbody tr[data-sensor=bulk-00] .thumb img").count() == 0)
+            # ---- the catalogs line names the private folder
+            check(f"{scheme}: a line names the private catalog's folder, as the API gives it", page.inner_text("[data-catalog-path=private]") == get_json(base, "/catalogs")["catalogs"][1]["path"] and page.is_visible("[data-catalog-path=private]"))
+            closed = not page.is_visible("#catalogs table")
+            page.click("#cat-details-btn")
+            check(f"{scheme}: Details opens the catalogs table with the folder of each", closed and page.is_visible("#catalogs table") and page.locator("#catalogs tbody tr").count() == 3)
+            page.fill("#q", "d435")
+            page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
+            link = page.locator("table.mod tbody tr[data-sensor=d435] .c-units a")
+            link.click()
+            page.wait_for_selector("table.list.inv tbody tr")
+            check(f"{scheme}: the link opens Inventory with the model's three units and the filter chip", page.evaluate("location.pathname") == "/" and page.locator("table.list.inv tbody tr").count() == 3 and page.inner_text("#f-sensor b") == "d435",
+                  [page.evaluate("location.href"), page.locator("table.list.inv tbody tr").count()])
+            check(f"{scheme}: Sensors Models has no console error or failed request", not problems, problems)
+            ctx.close()
+
+        # ---- Kinds: a tab, in the address
+        ctx, page, problems = open_page(browser, base + "/sensors")
+        page.wait_for_selector("table.mod tbody tr")
+        page.click("#tab-kinds")
+        page.wait_for_selector("section[data-kind]")
+        check("Sensors: the Kinds tab shows the kinds and hides Models, and the address says tab=kinds", page.is_visible("#kinds-pane") and not page.is_visible("#models-pane") and page.get_attribute("#tab-kinds", "aria-selected") == "true"
+              and "tab=kinds" in page.evaluate("location.search"), page.evaluate("location.search"))
+        page.click("#tab-models")
+        page.wait_for_selector("table.mod tbody tr")
+        check("Sensors: back on Models, the address no longer names a tab", "tab=" not in page.evaluate("location.search") and page.is_visible("#models-pane"), page.evaluate("location.search"))
+        check("Sensors: tabs are not a console error", not problems, problems)
+        ctx.close()
+
+        # ---- a sensor page
+        d435 = get_json(base, "/sensors/d435")
+        pic = d435["sensor"]["pictures"][0]
+        for scheme in ("dark", "light"):
+            ctx, page, problems = open_page(browser, base + "/sensors/d435", scheme)
+            page.wait_for_selector("#facts table.list tbody tr")
+            check(f"{scheme}: the sensor page has the picture the page names, served by the picture route, with its credit under it and as the tooltip",
+                  page.get_attribute("#picture img", "src") == d435["pictures"][0] and pic["credit"] in page.inner_text("#picture figcaption") and page.get_attribute("#picture img", "title") == pic["credit"]
+                  and page.evaluate("document.querySelector('#picture img').naturalWidth") > 0, page.inner_text("#picture"))
+            tabs = page.evaluate("[...document.querySelectorAll('[role=tab]')].map(b => [b.textContent, b.getAttribute('aria-selected')])")
+            check(f"{scheme}: five tabs, Facts first and selected", tabs == [["Facts", "true"], ["Documents", "false"], ["Settings", "false"], ["Units", "false"], ["Driver", "false"]], tabs)
+            check(f"{scheme}: only the selected tab's panel is shown", [page.is_visible(f"#{n}") for n in ("facts", "documents", "settings", "units", "driver")] == [True, False, False, False, False])
+            page.click("#tab-documents")
+            check(f"{scheme}: Documents lists the page's documents with links out", page.is_visible("#documents") and not page.is_visible("#facts")
+                  and page.locator("#documents tbody tr").count() == len(d435["sensor"]["documents"]) and "tab=documents" in page.evaluate("location.search"), page.evaluate("location.search"))
+            page.click("#tab-settings")
+            check(f"{scheme}: Settings is its tab", page.is_visible("#settings"))
+            page.click("#tab-units")
+            listed = get_json(base, "/units?sensor=d435")["units"]
+            rows = page.evaluate("[...document.querySelectorAll('#units tbody tr')].map(r => [r.dataset.unit, r.querySelector('.c-where').innerText, r.querySelector('.c-status .ui-badge').dataset.status, r.querySelector('.c-status').innerText.trim()])")
+            check(f"{scheme}: Units lists the model's units with their place and status, as /units?sensor= says",
+                  [r[0] for r in rows] == [u["label"] for u in listed] == ["D-1", "D-2", "D-3"] and [r[1] for r in rows] == [u["where"] for u in listed] and [r[3].split()[-1] for r in rows] == ["ok", "unsure", "broken"]
+                  and page.get_attribute("#units tbody tr:first-child a", "href") == "units/D-1", rows)
+            check(f"{scheme}: Units links to Inventory for the model, relative", page.get_attribute("#units a[data-inventory]", "href") == "./?sensor=d435")
+            page.click("#tab-driver")
+            check(f"{scheme}: Driver is its tab", page.is_visible("#driver") and "realsense" in page.inner_text("#driver"))
+            how = page.evaluate("(() => { const e = document.getElementById('how'); return e && [e.tagName, e.hidden, e.childElementCount, e.textContent.trim(), e.getClientRects().length]; })()")
+            check(f"{scheme}: the place of 'How it works' is there, empty and hidden", how == ["SECTION", True, 0, "", 0], how)
+            page.goto(base + "/sensors/d435?tab=units")
+            page.wait_for_selector("#units tbody tr")
+            check(f"{scheme}: a tab in the address opens on it", page.get_attribute("#tab-units", "aria-selected") == "true" and page.is_visible("#units"))
+            check(f"{scheme}: the sensor page has no console error or failed request", not problems, problems)
+            ctx.close()
+
+        ctx, page, problems = open_page(browser, base + "/sensors/ver-cam", "dark")
+        page.wait_for_selector("#status-note")
+        check("a verified page has no picture and says so quietly, and no Promote", page.locator("#picture img").count() == 0 and page.locator("#promote").count() == 0 and "Verified on 2026-12-20 by Test Person" in page.inner_text("#status-note"), page.inner_text("#status-note"))
+        ctx.close()
+        ctx, page, problems = open_page(browser, base + "/sensors/their-range", "dark")
+        page.wait_for_selector("#promote")
+        check("a page of someone else's catalog says so in place of Promote", "someone else's catalog" in page.inner_text("#promote") and page.locator("#promote-compare").count() == 0, page.inner_text("#promote"))
+        ctx.close()
+
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            for name, path in (("sensors-models", "/sensors"), ("sensors-kinds", "/sensors?tab=kinds"), ("sensor-draft", "/sensors/d435"), ("sensor-verified", "/sensors/ver-cam"),
+                               ("sensor-other", "/sensors/their-range"), ("sensor-404", "/sensors/nope")):
+                for scheme in ("dark", "light"):
+                    for width in (1440, 390):
+                        ctx, page, problems = open_page(browser, base + path, scheme, width=width)
+                        page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+                        settle(page)
+                        page.screenshot(path=str(SHOTS / f"{name}-{scheme}-{width}.png"), full_page=True)
+                        ctx.close()
+        for width in (1440, 390):
+            for path in ("/sensors", "/sensors?tab=kinds", "/sensors/d435", "/sensors/d435?tab=units", "/sensors/ver-cam", "/sensors/their-range", "/sensors/nope"):
+                ctx, page, problems = open_page(browser, base + path, "dark", width=width)
+                page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+                settle(page)
+                w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+                if w[0] > w[1]:
+                    w.append(page.evaluate("[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map(e => e.tagName + '.' + e.className + '#' + e.id)"))
+                check(f"sensors pages at {width}: {path} does not scroll sideways", w[0] <= w[1], w)
+                ctx.close()
+    finally:
+        ws.terminate()
+        try:
+            ws.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            ws.kill()
 
 
 def promote_checks(browser, base, scratch, private):
@@ -698,10 +911,9 @@ def promote_checks(browser, base, scratch, private):
     check("a differing fact shows both values", "auto" in page.inner_text("tr:has([data-fact=colour_focus])") and "fixed" in page.inner_text("tr:has([data-fact=colour_focus])"), page.inner_text("tr:has([data-fact=colour_focus])"))
     w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     check("the comparison has no sideways scroll at desktop width", w[0] <= w[1], w)
-    page.click("#promote-go")
-    page.wait_for_selector("#promote-error")
-    check("Promote without a name is refused and writes nothing", "by is the name" in page.inner_text("#promote-error") and not list(folder.glob("check-*")), page.inner_text("#promote-error"))
+    check("Promote waits for a name: the button is disabled while the name is empty and writes nothing", page.is_disabled("#promote-go") and not list(folder.glob("check-*")))
     page.fill("#promote-by", "Test Person")
+    check("Promote is offered once the name is in", page.is_enabled("#promote-go"))
     page.click("#promote-go")
     page.wait_for_function("document.querySelector('#promote-error') && document.querySelector('#promote-error').textContent.includes('differences')")
     check("with a differing fact and no tick, Promote is refused naming the fact, and writes nothing",
@@ -1560,7 +1772,7 @@ def prefix_checks(browser, base):
         page.wait_for_selector("#facts table.list tbody tr")
         settle(page)
         check("behind /workshop/: the unit's sensor link goes to the sensor page under the prefix", page.url == root + "/sensors/oak", page.url)
-        for name, path, wait in (("Sensors", "/sensors", "section[data-kind]"), ("Discover", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
+        for name, path, wait in (("Sensors", "/sensors", "table.mod tbody tr"), ("Discover", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
                                  ("Inventory", "/", "table.list tbody tr")):
             page.click(".ui-crumbs-menu")
             page.click(f".ui-crumbs-section a:has-text('{name}')")
@@ -1569,7 +1781,7 @@ def prefix_checks(browser, base):
             settle(page)  # a font still loading when the page is left is a request that fails with the navigation
             check(f"behind /workshop/: the section menu's {name} link, from a page two levels down or one, goes to {path} under the prefix", page.url == root + path, page.url)
         page.wait_for_selector("table.list tbody tr")
-        for path, wait in (("/sensors", "section[data-kind]"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#record")):
+        for path, wait in (("/sensors", "table.mod tbody tr"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#record")):
             page.goto(root + path)
             page.wait_for_selector(wait)
             page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")

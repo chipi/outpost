@@ -173,3 +173,60 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
   table.list.inv .c-sensor { white-space: nowrap; overflow: hidden; }
 }
 .inv-bar [hidden], .inv-foot [hidden] { display: none; }  /* .ui-btn's display would otherwise show a hidden button */
+
+/* Sensors and a sensor page (UXS-003): the catalogs as a line of chips, two tabs, the models as a table like Inventory's, and a page's picture beside its name */
+.cat-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.cat-line .fchip[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-ring); }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding-bottom: 0 !important; }
+.tabs button { height: var(--ctl-h); padding: 0 var(--sp-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
+.tabs button:hover { color: var(--text-1); }
+.tabs button[aria-selected="true"] { color: var(--accent-text); border-bottom-color: var(--accent); }
+.page > [hidden] { display: none; }
+#kinds-pane:not([hidden]) { display: grid; }
+#kinds-pane > .toolbar, #kinds-pane > #kinds { padding: var(--sp-2) var(--sp-3); }
+#kinds-pane > #kinds { padding: 0; }
+table.mod { table-layout: fixed; }
+table.mod th { padding: 0; }
+table.mod .sort { display: block; width: 100%; padding: var(--sp-2) var(--sp-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+table.mod .sort:hover { color: var(--text-1); }
+table.mod .sort::after { content: ""; display: inline-block; margin-left: var(--sp-1); border: 4px solid transparent; vertical-align: middle; opacity: 0; }
+table.mod th[aria-sort="ascending"] .sort::after { border-top-width: 0; border-bottom-color: currentColor; opacity: 1; }
+table.mod th[aria-sort="descending"] .sort::after { border-bottom-width: 0; border-top-color: currentColor; opacity: 1; }
+table.mod th[aria-sort="ascending"], table.mod th[aria-sort="descending"] { color: var(--text-1); }
+table.mod th[data-col="maker"] { width: 13em; } table.mod th[data-col="kind"] { width: 17em; } table.mod th[data-col="status"] { width: 8em; } table.mod th[data-col="catalog"] { width: 8em; }
+table.mod th[data-col="units"] { width: 6.5em; } table.mod th[data-col="driver"] { width: 9em; } table.mod th[data-col="stage"] { width: 6em; }
+table.mod td { padding-block: var(--sp-1); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page > #models-pane, .page > #kinds-pane { padding: 0; }
+#models-pane:not([hidden]) { display: grid; }
+#models-pane > * { min-width: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); }
+#models-pane > #models, #models-pane > #refused:empty { padding: 0; }
+#models-pane > #refused:empty { display: none; }
+
+.sensor-head { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
+.sensor-id { display: grid; gap: var(--sp-2); min-width: 0; }
+.picture { margin: 0; display: grid; gap: var(--sp-1); width: 14rem; }
+.picture .frame { display: grid; place-items: center; box-sizing: border-box; height: 10rem; padding: var(--sp-2); border-radius: var(--radius-2); background: var(--surface-paper); }
+.picture img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.picture figcaption { overflow-wrap: anywhere; }
+.picture .views { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.fact-evidence > summary { font-size: var(--fs-2); }
+.fact-evidence > :not(summary) { margin-top: var(--sp-1); }
+.fact-evidence > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+
+@media (max-width: 719.98px) {
+  table.list.mod thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.list.mod { table-layout: auto; }
+  table.list.mod tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
+  table.list.mod td { display: block; width: auto; padding: 0; border: 0; overflow: visible; white-space: normal; }
+  table.list.mod td::before { content: none; }
+  table.list.mod .c-name { order: 1; flex: 1 1 0; min-width: 0; font-weight: 500; }
+  table.list.mod .c-status { order: 2; }
+  table.list.mod .c-kind { order: 3; flex: 1 0 100%; }
+  table.list.mod .c-catalog, table.list.mod .c-units, table.list.mod .c-driver { order: 4; color: var(--text-2); }
+  table.list.mod .c-maker, table.list.mod .c-stage { display: none; }
+  .sensor-head { grid-template-columns: minmax(0, 1fr); }
+  .picture { width: 100%; }
+  .tabs button { min-height: 44px; }
+}
+.catalog-tag { min-width: 0; max-width: 100%; }
+.catalog-tag .ui-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
