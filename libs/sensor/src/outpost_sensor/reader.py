@@ -48,7 +48,8 @@ class Region:
 
 class Reader:
     def __init__(self, device: Device, name: str, ws_port: int, host: str = LOOPBACK, *, recordings: Path | None = None, state: Path | None = None,
-                 min_free_bytes: int = DEFAULT_MIN_FREE_BYTES, disk_usage=shutil.disk_usage):
+                 min_free_bytes: int = DEFAULT_MIN_FREE_BYTES, disk_usage=shutil.disk_usage,
+                 runs: Path | None = None, runs_why: str = "", clock=time.monotonic):
         check_name(name)
         self.device = device
         self.name = name
@@ -83,7 +84,7 @@ class Reader:
             self._latest_ns: dict[str, int] = {}  # the host's wall clock when each of those arrived: the navigator's face stamps a detection set with it (CONTRACT.md, seam 7)
             self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
             self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
-            self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage)
+            self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage, clock, runs, runs_why)
         except BaseException:
             try:
                 if "face" in self.__dict__:  # made before the failure: its port is held until it is stopped

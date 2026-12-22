@@ -28,7 +28,10 @@ from foxglove.mcap import MCAPWriteOptions
 from mcap.exceptions import McapError
 from mcap.reader import make_reader
 
-from outpost_sensor import CONTRACT
+from runfile import keys, mcapio
+from runfile.sensors import part_entry
+
+from outpost_sensor import CONTRACT, runwriter
 from outpost_sensor.stream import PhoneStatusChannel, StatsChannel, camera_calibration, model_metadata, open_channels
 
 log = logging.getLogger("outpost_sensor")
@@ -109,14 +112,17 @@ class _Session:
     done: threading.Event = field(default_factory=threading.Event)
     stopping: threading.Event = field(default_factory=threading.Event)  # the writer finishes what is queued and ends: a stop that could not queue _STOP
     thread: threading.Thread | None = None
+    sink: runwriter.RunSink | None = None  # a run's writer (RFC-0042's amendment, A2); None for the plain file
     next_check: float = 0.0
     unflushed_ns: int | None = None  # the arrival of the oldest message written and not yet flushed to the file
 
 
 class Recorder:
     def __init__(self, reader, recordings: Path | None = None, state: Path | None = None, min_free: int = DEFAULT_MIN_FREE_BYTES,
-                 disk_usage=shutil.disk_usage, clock=time.monotonic):
+                 disk_usage=shutil.disk_usage, clock=time.monotonic, runs: Path | None = None, runs_why: str = ""):
         self.reader = reader
+        self.runs = Path(runs) if runs is not None else None  # `layout.runs` of the installation: where a recording with a `run` header goes
+        self.runs_why = runs_why
         self.configured = Path(recordings) if recordings is not None else None
         self.state = Path(state) if state is not None else None
         self.min_free = int(min_free)
@@ -125,6 +131,7 @@ class Recorder:
         self._lock = threading.Lock()
         self._session: _Session | None = None
         self._last: dict | None = None
+        self._compactor: threading.Thread | None = None  # the thread of the last run, which may still be compacting after its stop was answered
 
     # ---- where
     @property
@@ -201,18 +208,22 @@ class Recorder:
             writer.attach(log_time=ns, create_time=ns, name=dump.name, media_type=dump.media_type, data=dump.data)
 
     def _open(self, path: Path, streams: list, phone_status: bool = False):
-        name = self.reader.name
         ctx = foxglove.Context()
         writer = foxglove.open_mcap(str(path), context=ctx, writer_options=MCAPWriteOptions(compression=COMPRESSION))
         try:
-            channels = open_channels(name, [self.reader.modes[s] for s in streams], ctx, list(self.reader.modes.values()), model_metadata(self.reader.current_capabilities()))
-            calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=ctx)
-            stats = StatsChannel(name, ctx)
-            status = PhoneStatusChannel(name, ctx) if phone_status and self.reader.device.offers_status else None
+            channels, calibration, stats, status = self._channels(ctx, streams, phone_status)
         except BaseException:
             writer.close()
             raise
         return ctx, writer, channels, calibration, stats, status  # the Context must live as long as its channels do
+
+    def _channels(self, ctx, streams: list, phone_status: bool = False):
+        name = self.reader.name
+        channels = open_channels(name, [self.reader.modes[s] for s in streams], ctx, list(self.reader.modes.values()), model_metadata(self.reader.current_capabilities()))
+        calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=ctx)
+        stats = StatsChannel(name, ctx)
+        status = PhoneStatusChannel(name, ctx) if phone_status and self.reader.device.offers_status else None
+        return channels, calibration, stats, status
 
     def _streams(self, params_streams) -> list:
         if not isinstance(params_streams, list) or not params_streams or not all(isinstance(n, str) for n in params_streams):
@@ -228,7 +239,7 @@ class Recorder:
         return streams
 
     # ---- record
-    def start(self, streams, max_s=None, decimate_hz=None, note=None) -> dict:
+    def start(self, streams, max_s=None, decimate_hz=None, note=None, run=None) -> dict:
         streams = self._streams(streams)
         for key, v in (("max_s", max_s), ("decimate_hz", decimate_hz)):
             if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v != v or v < 0 or (key == "max_s" and v <= 0)):
@@ -239,34 +250,92 @@ class Recorder:
         decimate_hz = DEFAULT_DECIMATE_HZ if decimate_hz is None else float(decimate_hz)
         if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
             raise ValueError(f"param 'note' must be a string of at most {MAX_NOTE} characters")
+        if run is not None and note is not None:
+            raise ValueError("param 'note' is not given with 'run': the note is run.session.note")
+        header = runwriter.check_header(run, "explore", MAX_NOTE) if run is not None else None
         with self._lock:
             if self._session is not None:
                 raise Refused("already_recording", f"already recording {self._session.path.name}: stop it first")
-            folder = self._ready_folder()
-            free = self._check_space(folder)
-            now = _utc()
-            path = self._new_path(folder, now)
-            dump = self.reader.current_dump()
-            header = self._header("record", streams, decimate_hz, max_s, note or "", now, dump)
-            try:
-                ctx, writer, channels, calibration, stats, status = self._open(path, streams, phone_status=True)
-            except Exception as e:
-                raise Refused("write_failed", f"{path} cannot be written: {e}") from None
-            try:
-                writer.write_metadata("outpost.recording", header)
-                self._attach(writer, dump)
-                writer.flush()  # the answer to record.start is the signal that the file and its header are on disk (the runner writes its run record after it)
-            except Exception as e:
-                writer.close()
-                raise Refused("write_failed", f"{path} cannot be written: {e}") from None
-            s = _Session(path, ctx, writer, streams, channels, calibration, stats, status, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
-                         free=free)
+            if header is not None:
+                s = self._open_run(header, streams, max_s, decimate_hz, "explore")
+                path = s.path
+            else:
+                folder = self._ready_folder()
+                free = self._check_space(folder)
+                now = _utc()
+                path = self._new_path(folder, now)
+                dump = self.reader.current_dump()
+                plain = self._header("record", streams, decimate_hz, max_s, note or "", now, dump)
+                try:
+                    ctx, writer, channels, calibration, stats, status = self._open(path, streams, phone_status=True)
+                except Exception as e:
+                    raise Refused("write_failed", f"{path} cannot be written: {e}") from None
+                try:
+                    writer.write_metadata("outpost.recording", plain)
+                    self._attach(writer, dump)
+                    writer.flush()  # the answer to record.start is the signal that the file and its header are on disk (the runner writes its run record after it)
+                except Exception as e:
+                    writer.close()
+                    raise Refused("write_failed", f"{path} cannot be written: {e}") from None
+                s = _Session(path, ctx, writer, streams, channels, calibration, stats, status, max_s, decimate_hz, note or "", self._clock(), time.time_ns(), self.min_free,
+                             free=free)
             s.next_check = s.t0 + CHECK_S
             self._session, self._last = s, None
             s.thread = threading.Thread(target=self._work, args=(s,), name=f"recorder-{self.reader.name}", daemon=True)
             s.thread.start()
         self.on_tick(self.reader.stats_message(), self.reader.calibration_for(streams))  # the first frame of the file shows the numbers and the cloud's calibration
         return {**self.status(), "path": str(path.absolute())}
+
+    def _runs_folder(self) -> Path:
+        if self.runs is None:
+            raise Refused("no_runs_folder", self.runs_why or "this reader has no runs folder: start it with --installation (the installation's `data` names it)")
+        return self.runs
+
+    def _version(self) -> str:
+        try:
+            return version("outpost-sensor")
+        except PackageNotFoundError:
+            return ""
+
+    def _run_record(self, header: dict, streams: list, decimate_hz, max_s, dump, now: datetime, started_ns: int) -> dict:
+        """The run record of a desk recording: the Workshop's header, the reader's measured part of `session`, and one `parts` entry, from the same header
+        the plain file keeps (so `part_entry`'s digest is the one the runner's merge makes of a recording)."""
+        v = self._version()
+        plain = self._header("record", streams, decimate_hz, max_s, "", now, dump)
+        entry = part_entry(Path(mcapio.FINAL), {"outpost.recording": plain}, set())
+        mine = runwriter.reader_session(self.reader, streams, decimate_hz, max_s, dump, v, CONTRACT, platform.platform())
+        return runwriter.run_record(header, started_ns, {**header["session"], **mine}, [entry], v)
+
+    def _open_run(self, header: dict, streams: list, max_s: float, decimate_hz: float, role: str) -> _Session:
+        """A run opened under the recorder's lock: the folder and space checked, the record built and validated, the run's one writer made. A refusal
+        leaves nothing on disk."""
+        runs = self._runs_folder()
+        run_dir = runs.joinpath(*keys.split_key(header["key"]))
+        free = self._free_of(runs)
+        if free < self.min_free:
+            raise Refused("low_disk", f"{free} bytes are free on the disk of {runs}; the minimum to record is {self.min_free}")
+        ctx = foxglove.Context()
+        channels, _, stats, status = self._channels(ctx, streams, phone_status=True)
+        runwriter.check_streams(self.reader.name, channels)
+        now, started_ns = _utc(), time.time_ns()
+        dump = self.reader.current_dump()
+        record = self._run_record(header, streams, decimate_hz, max_s, dump, now, started_ns)
+        try:
+            sink = runwriter.RunSink(run_dir, record)
+        except mcapio.WriterBusy as e:
+            raise Refused("run_exists", str(e)) from None
+        except OSError as e:
+            raise Refused("write_failed", f"{run_dir} cannot be written: {e}") from None
+        try:
+            sink.write_dump(dump)
+        except OSError as e:
+            sink.abandon()
+            raise Refused("write_failed", f"{run_dir} cannot be written: {e}") from None
+        return _Session(run_dir, ctx, None, streams, channels, None, stats, status, max_s, decimate_hz, header["session"]["note"], self._clock(), started_ns,
+                        self.min_free, free=free, sink=sink)
+
+    def _free_of(self, folder: Path) -> int:
+        return self._free(runwriter.nearest_existing(folder))
 
     def recording_streams(self) -> set:
         """The streams of the recording now, or none."""
@@ -288,6 +357,9 @@ class Recorder:
         if s is not None:
             s.reason = "reader_closed"
             self._end(s)
+        c = self._compactor
+        if c is not None and c is not threading.current_thread():
+            c.join(runwriter.COMPACT_WAIT_S)
 
     def _end(self, s: _Session) -> None:
         """Ask the writer to finish and wait a bounded time. A blocking put on a full queue behind a stuck writer would hold the control handler,
@@ -339,7 +411,27 @@ class Recorder:
         except queue.Full:
             pass
 
+    def _write_run(self, s: _Session, item) -> None:
+        """An item as a sensor message of the run: the bytes the channel's message encodes to, at the item's arrival time."""
+        sink, name = s.sink, self.reader.name
+        if len(item) == 2:
+            frame, ns = item
+            ch = s.channels[frame.stream]
+            sink.sensor(ns, ch.topic, ch.schema, ch.metadata, ch.encode(frame))
+            s.frames[frame.stream] = s.frames.get(frame.stream, 0) + 1
+        elif item[0] == "phone_status":
+            _, status, ns = item
+            ch = s.phone_status
+            sink.sensor(ns, ch.topic, ch.schema, ch.metadata, ch.encode(status))
+        else:
+            _, stats, calibration, ns = item
+            for stream, k in calibration:
+                sink.sensor(ns, f"/{name}/calibration", "foxglove.CameraCalibration", {}, camera_calibration(name, stream, k).encode())
+            sink.sensor(ns, s.stats.topic, s.stats.schema, s.stats.metadata, s.stats.encode(stats))
+
     def _write(self, s: _Session, item) -> None:
+        if s.sink is not None:
+            return self._write_run(s, item)
         if len(item) == 2:
             frame, log_ns = item
             s.channels[frame.stream].log(frame, log_time=log_ns)
@@ -376,6 +468,8 @@ class Recorder:
 
     def _work(self, s: _Session) -> None:
         reason, error = s.reason, None
+        beat_every = mcapio.HEARTBEAT_S / 3  # the writer's own timer: a run with nothing arriving still grows, whatever else the reader does
+        next_beat = self._clock() + beat_every
         try:
             while True:
                 wait = 0.2 if s.unflushed_ns is None else min(0.2, max(0.0, FLUSH_S - (time.time_ns() - s.unflushed_ns) / 1e9))
@@ -393,6 +487,9 @@ class Recorder:
                     self._write(s, item)
                 self._flush_due(s)
                 now = self._clock()
+                if s.sink is not None and now >= next_beat:
+                    next_beat = now + beat_every
+                    s.sink.heartbeat(time.time_ns(), now)
                 if now - s.t0 >= s.max_s:
                     reason = "cap"
                     break
@@ -408,7 +505,46 @@ class Recorder:
         finally:
             self._finish(s, reason, error)
 
+    def _finish_run(self, s: _Session, reason: str, error: str | None) -> None:
+        """The run's end: `end` on disk and the stop answered first; the compaction, which holds the live file and its copy together, after, on this thread."""
+        s.open = False
+        sink, elapsed = s.sink, self._clock() - s.t0
+        why = REASONS.get(reason, reason)
+        skipped = None
+        if reason == "write_error":
+            sink.abandon()  # no end on a file that could not be written: `observatory repair` closes it as stopped
+        else:
+            try:
+                live = (sink.dir / mcapio.LIVE).stat().st_size
+                free = self._free(sink.dir)
+                skipped = f"not compacted: {free} bytes free is less than the live file's {live} bytes" if free < live else None
+                sink.end({"reason": reason, "why": why, "stopped_utc": _utc().isoformat(timespec="milliseconds"), "duration_s": round(elapsed, 3),
+                          "frames": dict(s.frames), "dropped_frames": s.dropped, **({"error": error} if error else {}), **({"compaction": skipped} if skipped else {})})
+            except Exception:
+                log.exception("run %s could not be ended cleanly", sink.key)
+                sink.abandon()
+                reason, error = "write_error", error or "the end record could not be written"
+        with self._lock:
+            self._last = {"name": sink.dir.name, "run": sink.key, "reason": reason, "why": REASONS.get(reason, reason), "error": error, "streams": s.streams,
+                          "frames": dict(s.frames), "dropped_frames": s.dropped, "duration_s": round(elapsed, 3), "reordered": sink.reordered, "bytes": None,
+                          "note": s.note, "compacting": reason != "write_error" and skipped is None}
+            last = self._last
+            self._session, self._compactor = None, threading.current_thread()
+        s.done.set()
+        if not last["compacting"]:
+            last["compaction"] = skipped
+            return
+        failed = sink.compact()
+        try:
+            size = sum(p.stat().st_size for p in sink.dir.glob("run*.mcap"))
+        except OSError:
+            size = None
+        with self._lock:
+            last.update(compacting=False, bytes=size, compaction=failed)
+
     def _finish(self, s: _Session, reason: str, error: str | None) -> None:
+        if s.sink is not None:
+            return self._finish_run(s, reason, error)
         s.open = False
         elapsed = self._clock() - s.t0
         try:
@@ -469,13 +605,16 @@ class Recorder:
         s = self._session
         folder = self.folder
         out = {"recording": s is not None, "folder": str(folder), "folder_set": self.configured is not None, "folder_exists": folder.is_dir(),
+               "runs_folder": str(self.runs) if self.runs is not None else None, "compacting": bool(self._last and self._last.get("compacting")),
                "min_free_bytes": self.min_free, "max_s": MAX_S, "default_decimate_hz": DEFAULT_DECIMATE_HZ, "last": self._last,
                "fault": self.reader.fault}
         if s is not None:
             try:
-                size = s.path.stat().st_size
+                size = (s.path / mcapio.LIVE if s.sink is not None else s.path).stat().st_size
             except OSError:
                 size = None
+            if s.sink is not None:
+                out["run"] = s.sink.key
             out.update(name=s.path.name, streams=s.streams, elapsed_s=round(self._clock() - s.t0, 3), cap_s=s.max_s, decimate_hz=s.decimate_hz,
                        frames=dict(s.frames), dropped_frames=s.dropped, bytes=size, free_bytes=s.free, note=s.note)
         return out

@@ -9,6 +9,8 @@ import threading
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
+from runfile import installation, layout
+
 from outpost_sensor import CONTRACT, conformance, registry, report
 from outpost_sensor.control import ControlServer
 from outpost_sensor.face import Face, FaceConfig
@@ -134,6 +136,18 @@ def _write_address_file(path: Path, doc: dict) -> None:
         raise
 
 
+def runs_folder(path: Path | None) -> tuple[Path | None, str]:
+    """(the runs folder, why none) for a recording that comes with a run header (RFC-0042's amendment, A2): `layout.runs` of the installation named by
+    --installation, or, with no flag, of the machine's own (`runfile.installation.where`). A named file that cannot be used is an error; the machine's own
+    that cannot is no folder, and a recording that asks for one is refused with why: a reader that records plain files needs none."""
+    try:
+        return layout.runs(installation.load(path, required=path is not None)), ""
+    except (installation.InstallationError, installation.NotNamed) as exc:
+        if path is not None:
+            raise
+        return None, f"no runs folder: {' '.join(str(exc).split())}"
+
+
 def cmd_serve(args) -> int:
     camera_socket, camera_config = getattr(args, "camera_socket", None), getattr(args, "camera_config", None)
     if (camera_socket is None) != (camera_config is None):
@@ -157,9 +171,10 @@ def cmd_serve(args) -> int:
         device = registry.find(args.device, args.serial)
         if args.min_free_gb < 0:
             raise ValueError("--min-free-gb must not be negative")
+        runs, runs_why = runs_folder(args.installation)
         reader = Reader(device, args.name, args.ws_port, LOOPBACK, recordings=args.recordings, state=args.state,
-                        min_free_bytes=int(args.min_free_gb * 1_000_000_000))
-    except (registry.DriverUnavailable, ValueError) as exc:
+                        min_free_bytes=int(args.min_free_gb * 1_000_000_000), runs=runs, runs_why=runs_why)
+    except (registry.DriverUnavailable, ValueError, installation.InstallationError, installation.NotNamed) as exc:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
     except Exception as exc:  # a device that will not open: one line, so a host service reading the log finds the reason at once
@@ -202,6 +217,7 @@ def cmd_serve(args) -> int:
                 rec.folder.mkdir(parents=True, exist_ok=True)
             except OSError as e:
                 print(f"outpost-sensor: the default recordings folder {rec.folder} cannot be created: {e}", file=sys.stderr)
+        print(f"runs folder: {runs if runs is not None else '(none: ' + runs_why + ')'}", flush=True)
         print(f"recordings folder: {rec.folder}" + ("" if args.recordings is None else " (set)") + ("" if rec.folder.is_dir() or args.recordings is None else " (does not exist: recording will be refused)"), flush=True)
         if address_file is not None:
             _write_address_file(address_file, {
@@ -273,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--start", help="streams to start at once, comma separated (else a controller starts them)")
     serve.add_argument("--recordings", type=Path, help="the folder recordings and snapshots are written to, on any disk (an external one too); it must exist, and one that is set and missing is reported, never created. Unset: <state>/recordings")
     serve.add_argument("--state", type=Path, help="the reader's state folder (default: the platform's per-user one, outpost/ under XDG_STATE_HOME or ~/.local/state, ~/Library/Application Support on macOS); recordings go to its recordings/ folder when --recordings is unset, and that folder is created")
+    serve.add_argument("--installation", type=Path, help="the installation file whose `data` folder the reader writes runs under (<data>/runs): a `record.start` with a `run` header writes a run there, from its first frame. Unset: this machine's own installation file, found when a run is asked for; a reader that records plain files needs none. A named file that cannot be read is exit 2")
     serve.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_BYTES / 1_000_000_000, help="a recording is refused, or stops cleanly, when the recordings disk has less than this many GB (10^9 bytes) free (default %(default)g)")
     serve.add_argument("--address-file", type=Path, help="written atomically as JSON once the three servers listen, the device is open and the --start streams run (contract, name, pid, the three addresses, the device's identity), for a host service that started this reader on port 0; removed on a clean stop. Its folder must exist (exit 2 if not)")
     serve.add_argument("--camera-socket", type=Path, help="serve the navigator's camera face (seam 7) on this Unix socket, removed on exit; goes with --camera-config. Its folder must exist (exit 2 if not)")

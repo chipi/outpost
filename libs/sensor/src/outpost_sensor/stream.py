@@ -37,10 +37,14 @@ class StatsChannel:
 
     def __init__(self, name: str, context):
         schema = foxglove.Schema(name=f"{statsproto.PACKAGE}.{statsproto.NAME}", encoding="protobuf", data=statsproto.descriptor_set())
+        self.topic, self.schema, self.metadata = f"/{name}/stats", schema.name, {}  # what a run's writer needs of a channel: its topic, schema name and metadata
         self._channel = foxglove.Channel(f"/{name}/stats", schema=schema, message_encoding="protobuf", context=context)
 
     def log(self, message: dict, log_time: int | None = None) -> None:
         self._channel.log(statsproto.encode(message), **({} if log_time is None else {"log_time": log_time}))
+
+    def encode(self, message: dict) -> bytes:
+        return statsproto.encode(message)
 
 
 class ImuChannel:
@@ -49,10 +53,14 @@ class ImuChannel:
     def __init__(self, name: str, mode: StreamMode, context):
         self.name, self.mode = name, mode
         schema = foxglove.Schema(name=f"{imuproto.PACKAGE}.{imuproto.NAME}", encoding="protobuf", data=imuproto.descriptor_set())
+        self.topic, self.schema, self.metadata = f"/{name}/{mode.name}", schema.name, {}
         self._channel = foxglove.Channel(f"/{name}/{mode.name}", schema=schema, message_encoding="protobuf", context=context)
 
+    def encode(self, sample: ImuSample) -> bytes:
+        return imuproto.encode(sample, f"{self.name}_{self.mode.name}")
+
     def log(self, sample: ImuSample, log_time: int | None = None) -> None:
-        self._channel.log(imuproto.encode(sample, f"{self.name}_{self.mode.name}"), **({} if log_time is None else {"log_time": log_time}))
+        self._channel.log(self.encode(sample), **({} if log_time is None else {"log_time": log_time}))
 
 
 class PhoneStatusChannel:
@@ -62,10 +70,14 @@ class PhoneStatusChannel:
     def __init__(self, name: str, context):
         self.name = name
         schema = foxglove.Schema(name=f"{phonestatusproto.PACKAGE}.{phonestatusproto.NAME}", encoding="protobuf", data=phonestatusproto.descriptor_set())
+        self.topic, self.schema, self.metadata = f"/{name}/phone_status", schema.name, {}
         self._channel = foxglove.Channel(f"/{name}/phone_status", schema=schema, message_encoding="protobuf", context=context)
 
+    def encode(self, status: dict) -> bytes:
+        return phonestatusproto.encode(status, f"{self.name}_phone")
+
     def log(self, status: dict, log_time: int | None = None) -> None:
-        self._channel.log(phonestatusproto.encode(status, f"{self.name}_phone"), **({} if log_time is None else {"log_time": log_time}))
+        self._channel.log(self.encode(status), **({} if log_time is None else {"log_time": log_time}))
 
 
 def rotation_quaternion(m: tuple[float, ...]) -> tuple[float, float, float, float]:
@@ -101,9 +113,13 @@ class PoseChannel:
 
     def __init__(self, name: str, mode: StreamMode, context):
         self.name, self.mode = name, mode
-        self._channel = fc.PoseInFrameChannel(f"/{name}/{mode.name}", context=context, metadata={
-            "frame_id": f"{name}_world", "tracking.published": "normal", "tracking.states": ",".join(TRACKING),
-            "pose": "the camera's pose in the device's own world frame, its origin where the device's session began"})
+        self.topic, self.schema = f"/{name}/{mode.name}", "foxglove.PoseInFrame"
+        self.metadata = {"frame_id": f"{name}_world", "tracking.published": "normal", "tracking.states": ",".join(TRACKING),
+                         "pose": "the camera's pose in the device's own world frame, its origin where the device's session began"}
+        self._channel = fc.PoseInFrameChannel(self.topic, context=context, metadata=self.metadata)
+
+    def encode(self, sample: PoseSample) -> bytes:
+        return pose_in_frame(self.name, sample).encode()
 
     def log(self, sample: PoseSample, log_time: int | None = None) -> None:
         self._channel.log(pose_in_frame(self.name, sample), **({} if log_time is None else {"log_time": log_time}))
@@ -183,7 +199,12 @@ class DetectionChannels:
 
     def __init__(self, name: str, mode: StreamMode, image: StreamMode, context, model: dict[str, str] | None = None):
         self.name, self.mode, self.image = name, mode, image
-        self._channel = fc.ImageAnnotationsChannel(f"/{name}/{mode.name}", context=context, metadata={k: v for k, v in (model or {}).items() if k.startswith("model.")})
+        self.topic, self.schema = f"/{name}/{mode.name}", "foxglove.ImageAnnotations"
+        self.metadata = {k: v for k, v in (model or {}).items() if k.startswith("model.")}
+        self._channel = fc.ImageAnnotationsChannel(self.topic, context=context, metadata=self.metadata)
+
+    def encode(self, d: DetectionSet) -> bytes:
+        return image_annotations(self.image, d).encode()
 
     def log(self, d: DetectionSet, log_time: int | None = None) -> None:
         self._channel.log(image_annotations(self.image, d), **({} if log_time is None else {"log_time": log_time}))
@@ -194,10 +215,14 @@ class ImageChannel:
 
     def __init__(self, name: str, mode: StreamMode, context):
         self.name, self.mode = name, mode
+        self.topic, self.metadata = f"/{name}/{mode.name}", {}
         if mode.kind in ("depth_image", "depth_confidence"):
-            self._channel, self._message = fc.RawImageChannel(f"/{name}/{mode.name}", context=context), raw_image
+            self._channel, self._message, self.schema = fc.RawImageChannel(self.topic, context=context), raw_image, "foxglove.RawImage"
         else:
-            self._channel, self._message = fc.CompressedImageChannel(f"/{name}/{mode.name}", context=context), compressed_image
+            self._channel, self._message, self.schema = fc.CompressedImageChannel(self.topic, context=context), compressed_image, "foxglove.CompressedImage"
+
+    def encode(self, frame: Frame) -> bytes:
+        return self._message(self.name, self.mode, frame).encode()
 
     def log(self, frame: Frame, log_time: int | None = None) -> None:
         self._channel.log(self._message(self.name, self.mode, frame), **({} if log_time is None else {"log_time": log_time}))
@@ -229,7 +254,12 @@ class ScanChannel:
 
     def __init__(self, name: str, mode: StreamMode, context, metadata: dict[str, str] | None = None):
         self.name, self.mode = name, mode
-        self._channel = fc.LaserScanChannel(f"/{name}/{mode.name}", context=context, metadata={k: v for k, v in (metadata or {}).items() if k.startswith("scan.")})
+        self.topic, self.schema = f"/{name}/{mode.name}", "foxglove.LaserScan"
+        self.metadata = {k: v for k, v in (metadata or {}).items() if k.startswith("scan.")}
+        self._channel = fc.LaserScanChannel(self.topic, context=context, metadata=self.metadata)
+
+    def encode(self, frame: Frame) -> bytes:
+        return laser_scan(self.name, self.mode, frame).encode()
 
     def log(self, frame: Frame, log_time: int | None = None) -> None:
         self._channel.log(laser_scan(self.name, self.mode, frame), **({} if log_time is None else {"log_time": log_time}))
