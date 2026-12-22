@@ -418,10 +418,11 @@ server takes none, and the LEGO kinds have no camera socket, so no face).
 reader's three addresses (the row's `sensors`: stream, control seam, recordings) beside those to the
 truth and to its own port, in `truth_connections`; expected 0. With no reader the addresses counted
 are the ones counted before.
-**Not built:** the real camera's face (`outpost_sensor` answers no seam 7: the mapping from a
-`DetectionSet` to `camera.detect` is the Computer vision session's, see the plan), the one contract
-test over both faces (there is one face), a face for the LEGO robots, the truth token for a face that
-needs one.
+**Not built:** a real camera's face on a robot (`outpost_sensor.face` answers seam 7 and
+`libs/sensor/tests/test_face.py` runs `check_face` over it with the fake device, but no launcher writes
+its config from a profile and it has not run over a camera; corrected 2026-12-23), the one contract
+test over both faces (each is checked by `check_face` in its own tests), a face for the LEGO robots,
+the truth token for a face that needs one.
 **Tests:** `libs/simhost/tests/test_face.py` (the service), `libs/runner/tests/test_navapi_face.py`
 (the referee), `robots/duck/tests/test_face_program.py` (the program, against a fake body server).
 

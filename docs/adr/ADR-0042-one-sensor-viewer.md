@@ -258,6 +258,12 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   aids (V6 `2b05a4d1`), detection (V7 `95101a7b`). Its import rule is `libs/web/tests/test_viewer_imports.py`,
   run by `make test-web`. Its page tests are `make test-viewer-pages` (and the Workshop's,
   `make test-workshop-pages`), in `ci` and the CI pages job since `03c4711a`.
+- **The navigator's face, the reader's side (decision 4, seam 7; corrected 2026-12-23).**
+  `outpost_sensor.face` (`7c1fb00f`, `3891b3e3`, `427b8c2f`): a reader started with
+  `--camera-socket` and `--camera-config` answers `hello` (`CAMERA_CONTRACT`), `camera.info` and
+  `camera.detect` on a Unix socket, mapping the latest `DetectionSet` (the model named by its
+  checksum). `libs/sensor/tests/test_face.py` runs `cameracontract.check_face` over it with the fake
+  device (16 tests, OK on 2026-12-23). The entry that said the face was not built was out of date.
 - **Decision 13.** A detections stream's device declares `model.sha256`; the detections channel's
   metadata and the recording's header name the model by the sha256 of its archive, and the reader
   refuses to publish or record a set that does not name it or names another; the OAK driver runs one
@@ -273,13 +279,12 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
 
 **Not built:**
 
-- **The navigator's face (decision 4, seam 7).** `outpost_sensor` does not answer `hello` with
-  `CAMERA_CONTRACT`, `camera.info` or `camera.detect`; nothing hands a real camera's detections
-  to a navigator. The simulated face stays `outpost_runner.camera`. Before it can be built, the
-  reader's `DetectionSet` (boxes as fractions of the image, `distance_m`, `model.sha256`) needs a
-  mapping to `camera.detect`'s `{wall_ns, detections}`
-  ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 4). `libs/sensor/CONTRACT.md` does
-  not yet list it as not built.
+- **The navigator's face on a real robot (decision 4, seam 7).** The reader's side is built (see
+  "Built" below, corrected 2026-12-23): `outpost_sensor.face` answers `hello`, `camera.info` and
+  `camera.detect`. Not built: the launcher that writes the face's config from the robot's profile (no
+  profile has a camera mount, a vertical field of view or a class-to-kind map), the class-to-kind map
+  (the operator's, per robot), and any run over a real camera. The simulated face stays
+  `outpost_runner.camera`.
 - **Decision 3, the Workshop's readers.** The Workshop takes its readers from the lab's installation
   file (`outpost-workshop serve --installation`: `readers` with their `control`, `ws` and `recordings`
   ports, and the machine's `recordings` folder); the flag `--reader` is removed. Until 2026-12-21
