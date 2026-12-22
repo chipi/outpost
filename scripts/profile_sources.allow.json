@@ -349,6 +349,12 @@
    "name": "SCALES",
    "class": "not_a_value",
    "reason": "a sweep of candidate scales"
+  },
+  {
+   "path": "apps/observatory/src/observatory/debrief.py",
+   "name": "WINDOW_S",
+   "class": "not_a_value",
+   "reason": "the span belief_drift reports over (\"the first 20 s\", \"the last 20 s\", RFC-0050 section 4.3), the same for every robot and no verdict made from it: a way to say a run, not a robot value; the name matches the profile's window_s leaves"
   }
  ]
 }
