@@ -2,6 +2,7 @@
   "order": [
     "stereo-depth",
     "scanning-lidar",
-    "echo-ranging"
+    "echo-ranging",
+    "tof-zones"
   ]
 }

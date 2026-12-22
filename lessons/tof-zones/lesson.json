@@ -1,0 +1,400 @@
+{
+  "lesson_version": 1,
+  "id": "tof-zones",
+  "title": "Time of flight in zones: what each cell of the grid sees",
+  "sensors": [
+    "tof",
+    "iphone15pro"
+  ],
+  "sources": [
+    {
+      "input": "c"
+    },
+    {
+      "input": "k"
+    },
+    {
+      "input": "range_max"
+    },
+    {
+      "input": "range_min"
+    },
+    {
+      "input": "acc_near"
+    },
+    {
+      "input": "acc_far"
+    },
+    {
+      "input": "fov"
+    },
+    {
+      "input": "zones"
+    },
+    {
+      "input": "rate8"
+    },
+    {
+      "input": "rate4"
+    },
+    {
+      "input": "range_white_dark"
+    },
+    {
+      "input": "range_white_amb"
+    },
+    {
+      "input": "range_gray_dark"
+    },
+    {
+      "input": "d1"
+    },
+    {
+      "input": "d3"
+    },
+    {
+      "input": "obj"
+    },
+    {
+      "input": "range_phone"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-8) from the sources listed here; the round-trip and footprint arithmetic is elementary and no outside text was adapted."
+    },
+    {
+      "text": "STMicroelectronics, \"VL53L8CX Datasheet: Low-power high-performance 8x8 multizone Time-of-Flight (ToF) sensor\", DS14161 Rev 12, July 2025, https://www.st.com/resource/en/datasheet/vl53l8cx.pdf, read 2026-12-22, pages 1 to 36 of 45. Words of the maker the prose rests on: \"Multitarget detection and distance measurement in each zone\" (Features, page 1); \"Histogram processing and algorithmic compensation to minimize or remove the impact of cover glass crosstalk\" (Features, page 1); \"The STMicroelectronics' histograms ensure a cover glass crosstalk immunity above 60 cm\" (Description, page 2, the apostrophe as the datasheet prints it); \"the VL53L8CX measures an absolute distance regardless of the target color and reflectance\" (Description, page 2); \"The detection volume depends on the following: environment and sensor configuration, target distance, reflectance, ambient light level, sensor resolution, sharpener, ranging mode, and integration time.\" (note under Table 2, page 4). The datasheet pages read give no figure for a shiny or mirror-like target and none for reflections between surfaces."
+    },
+    {
+      "text": "Apple, \"iPhone 15 Pro - Tech Specs - Apple Support\", https://support.apple.com/en-us/111829, read 2026-12-22. It lists \"LiDAR Scanner\" among the sensors and the camera feature \"Night mode portraits enabled by LiDAR Scanner\", and gives no LiDAR range, resolution, field of view, point count or accuracy. Apple's press release for the iPhone 12 Pro (2020-10-13, https://www.apple.com/newsroom/2020/10/apple-introduces-iphone-12-pro-and-iphone-12-pro-max-with-5g/, read 2026-12-22) says its LiDAR Scanner is \"offering the ability to measure light distance and use pixel depth information of a scene\"; that is another phone."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "3d",
+      "title": "Zones: a grid of distances",
+      "file": "zones.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "Limits: how wrong, and why",
+      "file": "limits.md"
+    }
+  ],
+  "inputs": {
+    "c": {
+      "from": "constant",
+      "key": "speed_of_light_vacuum"
+    },
+    "k": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "1",
+      "why": "the light goes to the target and comes back: twice the distance"
+    },
+    "range_max": {
+      "from": "fact",
+      "key": "range_max_cm",
+      "unit": "cm",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "range_min": {
+      "from": "fact",
+      "key": "range_min_cm",
+      "unit": "cm",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "acc_near": {
+      "from": "fact",
+      "key": "accuracy_8x8_near_mm",
+      "unit": "mm",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "acc_far": {
+      "from": "fact",
+      "key": "accuracy_8x8_far_pct",
+      "unit": "%",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "fov": {
+      "from": "fact",
+      "key": "fov_horizontal_deg",
+      "unit": "deg",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "zones": {
+      "from": "fact",
+      "key": "zones_8x8_total",
+      "unit": "1",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "rate8": {
+      "from": "fact",
+      "key": "frame_rate_8x8_hz",
+      "unit": "Hz",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "rate4": {
+      "from": "fact",
+      "key": "frame_rate_4x4_hz",
+      "unit": "Hz",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "range_white_dark": {
+      "from": "fact",
+      "key": "range_8x8_white_dark_mm",
+      "unit": "mm",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "range_white_amb": {
+      "from": "fact",
+      "key": "range_8x8_white_5klux_mm",
+      "unit": "mm",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "range_gray_dark": {
+      "from": "fact",
+      "key": "range_8x8_gray17_dark_mm",
+      "unit": "mm",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "d1": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "m",
+      "why": "the first distance of the zone-footprint table; a reader can try any",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "d3": {
+      "from": "assumed",
+      "value": 3,
+      "unit": "m",
+      "why": "the second distance of the zone-footprint table",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "obj": {
+      "from": "assumed",
+      "value": 50,
+      "unit": "mm",
+      "why": "the width of a small object, a thumb-sized square, to see how much of a zone it fills",
+      "sensors": [
+        "tof"
+      ]
+    },
+    "range_phone": {
+      "from": "assumed",
+      "value": 5,
+      "unit": "m",
+      "why": "the only distance Apple states for its LiDAR Scanner, and it is for the iPad Pro of 2020, not the iPhone 15 Pro: Apple's press release of 2020-03-18, 'The LiDAR Scanner measures the distance to surrounding objects up to 5 meters away' (https://www.apple.com/newsroom/2020/03/apple-unveils-new-ipad-pro-with-lidar-scanner-and-trackpad-support-in-ipados/, read 2026-12-22); Apple's page for the iPhone 15 Pro gives no range, so this is a scale for the arithmetic and not a fact of the phone",
+      "sensors": [
+        "iphone15pro"
+      ]
+    }
+  },
+  "formulas": {
+    "t_max": {
+      "expr": "k * range_max / c",
+      "unit": "ns"
+    },
+    "t_min": {
+      "expr": "k * range_min / c",
+      "unit": "ps"
+    },
+    "t_acc": {
+      "expr": "k * acc_near / c",
+      "unit": "ps"
+    },
+    "t_phone": {
+      "expr": "k * range_phone / c",
+      "unit": "ns"
+    },
+    "per_side": {
+      "expr": "sqrt(zones)",
+      "unit": "1"
+    },
+    "step": {
+      "expr": "fov / per_side",
+      "unit": "deg"
+    },
+    "foot1": {
+      "expr": "2 * d1 * tan(radians(fov) / 2) / per_side",
+      "unit": "mm"
+    },
+    "foot3": {
+      "expr": "2 * d3 * tan(radians(fov) / 2) / per_side",
+      "unit": "mm"
+    },
+    "foot_max": {
+      "expr": "2 * range_max * tan(radians(fov) / 2) / per_side",
+      "unit": "mm"
+    },
+    "fill": {
+      "expr": "obj * obj / (foot1 * foot1)",
+      "unit": "1"
+    },
+    "period8": {
+      "expr": "1 / rate8",
+      "unit": "ms"
+    },
+    "period4": {
+      "expr": "1 / rate4",
+      "unit": "ms"
+    },
+    "err_far": {
+      "expr": "acc_far * range_max",
+      "unit": "cm"
+    },
+    "keep_amb": {
+      "expr": "range_white_amb / range_white_dark",
+      "unit": "1"
+    },
+    "keep_dark": {
+      "expr": "range_gray_dark / range_white_dark",
+      "unit": "1"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "c": 299792458,
+        "k": 2,
+        "range_max": 400.0,
+        "range_min": 2.0,
+        "acc_near": 11.0,
+        "acc_far": 5.0,
+        "fov": 45.0,
+        "zones": 64.0,
+        "rate8": 15.0,
+        "rate4": 30.0,
+        "range_white_dark": 4000.0,
+        "range_white_amb": 1550.0,
+        "range_gray_dark": 2450.0,
+        "d1": 1,
+        "d3": 3,
+        "obj": 50,
+        "range_phone": 5
+      },
+      "expect": {
+        "t_max": 26.69,
+        "t_min": 133.4,
+        "t_acc": 73.38,
+        "t_phone": 33.36,
+        "per_side": 8,
+        "step": 5.625,
+        "foot1": 103.55,
+        "foot3": 310.66,
+        "foot_max": 414.21,
+        "fill": 0.2331,
+        "period8": 66.67,
+        "period4": 33.33,
+        "err_far": 20,
+        "keep_amb": 0.3875,
+        "keep_dark": 0.6125
+      },
+      "tolerance": 0.0015
+    },
+    {
+      "given": {
+        "c": 299792458.0,
+        "k": 2,
+        "range_max": 400.0,
+        "range_min": 2.0,
+        "acc_near": 11.0,
+        "acc_far": 5.0,
+        "fov": 45.0,
+        "zones": 64.0,
+        "rate8": 15.0,
+        "rate4": 30.0,
+        "range_white_dark": 4000.0,
+        "range_white_amb": 1550.0,
+        "range_gray_dark": 2450.0,
+        "d1": 1,
+        "d3": 3,
+        "obj": 50,
+        "range_phone": 5
+      },
+      "expect": {
+        "t_max": 26.68512761585216,
+        "t_min": 133.4256380792608,
+        "t_acc": 73.38410094359347,
+        "t_phone": 33.3564095198152,
+        "per_side": 8.0,
+        "step": 5.625,
+        "foot1": 103.55339059327376,
+        "foot3": 310.66017177982127,
+        "foot_max": 414.21356237309504,
+        "fill": 0.2331370849898476,
+        "period8": 66.66666666666667,
+        "period4": 33.333333333333336,
+        "err_far": 20.0,
+        "keep_amb": 0.3875,
+        "keep_dark": 0.6125
+      },
+      "tolerance": 1e-06
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "tof",
+      "fact": "fov_horizontal_deg",
+      "inputs": {
+        "diag": {
+          "from": "fact",
+          "key": "fov_diagonal_deg",
+          "unit": "deg"
+        }
+      },
+      "expr": "2 * degrees(atan(tan(radians(diag) / 2) / sqrt(2)))",
+      "unit": "deg",
+      "agree": "implication"
+    },
+    {
+      "sensor": "tof",
+      "fact": "accuracy_8x8_near_mm",
+      "inputs": {
+        "acc": {
+          "from": "fact",
+          "key": "accuracy_8x8_near_mm",
+          "unit": "mm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_light_vacuum"
+        }
+      },
+      "expr": "2 * acc / c",
+      "unit": "ps",
+      "agree": "implication"
+    }
+  ]
+}

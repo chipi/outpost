@@ -110,14 +110,14 @@
     },
     "zones_8x8_total": {
       "value": 64,
-      "unit": null,
+      "unit": "1",
       "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
       "quote": "There are 64 zones in total. They increment along a row first before starting a new row.",
       "locator": "section 8.1.2 Zone mapping 8x8, Figure 22, page 23 of 45",
       "read_at": "2026-12-22",
       "official": true
     },
-    "rate_8x8_continuous_hz": {
+    "frame_rate_8x8_hz": {
       "value": 15,
       "unit": "Hz",
       "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
@@ -126,7 +126,7 @@
       "read_at": "2026-12-22",
       "official": true
     },
-    "rate_4x4_continuous_hz": {
+    "frame_rate_4x4_hz": {
       "value": 30,
       "unit": "Hz",
       "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",

@@ -19,14 +19,14 @@ LESSONS, SENSORS = REPO / "lessons", REPO / "sensors"
 
 
 class Served(unittest.TestCase):
-    """The Workshop over copies of `oak`, `d435`, `ev3-us` and `lidar` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
+    """The Workshop over copies of `oak`, `d435`, `ev3-us`, `lidar`, `tof` and `iphone15pro` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
 
     def setUp(self):
         d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         self.sensors, self.lessons = self.root / "sensors", self.root / "lessons"
-        for sid in ("oak", "d435", "ev3-us", "lidar"):
+        for sid in ("oak", "d435", "ev3-us", "lidar", "tof", "iphone15pro"):
             shutil.copytree(SENSORS / sid, self.sensors / sid)
         shutil.copytree(LESSONS, self.lessons)
         (self.root / "units.json").write_text("{}")
@@ -63,8 +63,8 @@ class Listing(Served):
     def test_every_lesson_in_the_rfcs_order_with_its_levels_and_its_sensors(self):
         status, body = self.j("/api/v1/lessons")
         self.assertEqual(status, 200)
-        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "echo-ranging"])
-        stereo, lidar, echo = body["lessons"]
+        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"])
+        stereo, lidar, echo, _ = body["lessons"]
         self.assertEqual((lidar["title"], [lv["id"] for lv in lidar["levels"]], [s["id"] for s in lidar["sensors"]]),
                          ("Scanning lidar: from a pulse's flight to a ring of points", ["basics", "geometry", "uncertainty"], ["lidar"]))
         self.assertEqual(stereo["title"], "Stereo depth: from disparity to a point in space")
@@ -77,16 +77,16 @@ class Listing(Served):
 
     def test_the_list_follows_lessons_order_json(self):
         (self.lessons / "order.json").write_text(json.dumps({"order": ["echo-ranging", "stereo-depth"]}))
-        self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]], ["echo-ranging", "stereo-depth", "scanning-lidar"])
+        self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]], ["echo-ranging", "stereo-depth", "scanning-lidar", "tof-zones"])
 
     def test_a_lesson_the_order_forgot_follows_by_id_and_a_bad_order_is_a_problem(self):
         shutil.copytree(self.lessons / "echo-ranging", self.lessons / "aaa-first")
         self.edit_lesson("aaa-first", lambda d: d.update(id="aaa-first"))
         body = self.j("/api/v1/lessons")[1]
-        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "echo-ranging", "aaa-first"])
+        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "aaa-first"])
         (self.lessons / "order.json").write_text("{not json")
         body = self.j("/api/v1/lessons")[1]
-        self.assertEqual([x["id"] for x in body["lessons"]], ["aaa-first", "echo-ranging", "scanning-lidar", "stereo-depth"])
+        self.assertEqual([x["id"] for x in body["lessons"]], ["aaa-first", "echo-ranging", "scanning-lidar", "stereo-depth", "tof-zones"])
         self.assertEqual(body["problems"][0]["lesson"], "order.json")
 
     def test_a_sensor_with_no_page_is_named_and_marked_not_a_link(self):
@@ -97,7 +97,7 @@ class Listing(Served):
     def test_a_broken_lesson_is_reported_and_hides_no_other(self):
         (self.lessons / "echo-ranging" / "lesson.json").write_text("{not json")
         body = self.j("/api/v1/lessons")[1]
-        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar"])
+        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "tof-zones"])
         (problem,) = body["problems"]
         self.assertEqual(problem["lesson"], "echo-ranging")
         self.assertIn("lesson.json", problem["reason"])
