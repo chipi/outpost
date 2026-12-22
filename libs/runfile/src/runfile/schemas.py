@@ -68,6 +68,7 @@ MINIVIEW = {
     "memory": _obj(["obstacles", "drops"], obstacles=_POINTS, drops=_POINTS, raw=_RAW),
     "tick_extra": _obj(["t_src", "raw"], t_src=_NUM, raw=_RAW),
     "end": _obj(["verdict"], verdict=_STR, source_sha256=_STR),
+    "alive": _obj([]),
 }
 
 

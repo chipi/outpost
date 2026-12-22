@@ -85,6 +85,8 @@ class RunData:
         return None
 
     def apply(self, t: float, kind: str, p: dict) -> None:
+        if kind == "alive":                        # a writer's heartbeat (RFC-0042, A2): the file grew, which is all it says; no record, no seq
+            return
         r, f = self.run, self.frames
         if kind == "run":
             r.update({k: p[k] for k in ("key", "uuid", "scene", "kind", "robot", "started_at_ns", "started_at_source",

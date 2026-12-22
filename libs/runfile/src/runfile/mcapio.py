@@ -28,6 +28,7 @@ from runfile import keys, schemas, sensors, wire
 
 FORMAT = 2
 LIVE, FINAL, LOCK = "run.live.mcap", "run.mcap", "writer.lock"
+HEARTBEAT_S = 30.0           # a writer idle this long writes an `alive` record; catalog.STOPPED_AFTER_S / 2 at most (RFC-0042, A2)
 MAGIC = b"\x89MCAP0\r\n"
 PROFILE = "miniview"
 VERSION = "0.2"
@@ -131,6 +132,7 @@ class Recorder:
             (self.dir / LOCK).unlink()
             raise WriterBusy(f"{key} has a live file ({self.dir / LIVE})") from None
         self.base_ns = run["started_at_ns"]
+        self._wrote = time.monotonic()    # when anything was last written: the heartbeat's clock
         self.last_t = 0.0
         self.ended = False
         self._tick = None             # the tick being written in parts: {"t", "src", "next"}
@@ -152,6 +154,7 @@ class Recorder:
         return _channel(self._w, self._ch, self._sid, topic)
 
     def _write(self, messages) -> None:
+        self._wrote = time.monotonic()
         for topic, ns, pub, data in messages:
             self._w.add_message(self.channel(topic), ns, data, pub)
 
@@ -175,6 +178,7 @@ class Recorder:
             if sid is None:
                 sid = self._sensor_sid[(name, enc, data)] = self._w.register_schema(name, enc, data)
             self._sensor_ch[topic] = (self._w.register_channel(topic, "protobuf", sid, meta), (name, enc, data))
+        self._wrote = time.monotonic()
         self._w.add_message(self._sensor_ch[topic][0], ns, payload, pub)                      # once per record: a tick or a map is on disk whole or not at all
 
     # The tick protocol (ADR-0007), for a writer that has the parts of a tick one by one: begin_tick writes /belief/pose,
@@ -242,6 +246,17 @@ class Recorder:
         self.last_t = max(self.last_t, t)
         self._emit(t, kind, payload)
         self.ended = kind == "end"
+
+    def alive(self, t: float | None = None, now: float | None = None) -> bool:
+        """The heartbeat (RFC-0042, A2): writes one `alive` record at run time `t` (default: the last time written) when nothing was written for
+        HEARTBEAT_S, so the file grows for a reader that cannot believe the writer's PID. True when it wrote. Never inside a tick or after the
+        end: a tick that is open is a write about to happen. `now` is a monotonic clock reading (a test's)."""
+        if self.ended or self._tick is not None:
+            return False
+        if (time.monotonic() if now is None else now) - self._wrote < HEARTBEAT_S:
+            return False
+        self.add(self.last_t if t is None else max(t, self.last_t), "alive", {})
+        return True
 
     def flush(self) -> None:
         self._fh.flush()

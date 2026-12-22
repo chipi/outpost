@@ -16,7 +16,7 @@ from runfile import schemas, sensors
 from runfile.navcontract import stop_before
 from runfile.signals import SignalSet
 
-KINDS = ("run", "epoch", "tick", "signals", "plan", "world", "event", "depth_frame", "range_frame", "objects", "sighting", "segment", "end", "sensor")
+KINDS = ("run", "epoch", "tick", "signals", "plan", "world", "event", "depth_frame", "range_frame", "objects", "sighting", "segment", "end", "sensor", "alive")
 
 CHANNELS = {                          # topic -> schema
     "/miniview/run": "miniview.run",
@@ -39,6 +39,7 @@ CHANNELS = {                          # topic -> schema
     "/miniview/sighting": "miniview.sighting",
     "/miniview/segment": "miniview.segment",
     "/miniview/end": "miniview.end",
+    "/miniview/alive": "miniview.alive",
 }
 PART_FIELDS = ("x", "y", "hx", "hy", "yaw", "z0", "z1")     # an object's part: a box in plan (centre, half sizes, heading) with a bottom and a top
 POINT = struct.Struct("<fffB")
@@ -271,6 +272,8 @@ def to_messages(t: float, kind: str, p: dict, base_ns: int, sigs: SignalSet | No
         return [m("/miniview/segment", p)]
     if kind == "end":
         return [m("/miniview/end", p)]
+    if kind == "alive":
+        return [m("/miniview/alive", p)]
     if kind == "sensor":
         sensor_schema(p)
         return [(p["topic"], ns, ns, p["data"])]
@@ -532,6 +535,6 @@ class Assembler:
             if self.keep_raw:
                 d.update(t_src=o.get("t_src"), raw=o.get("raw", {}))
             return [(t, "sighting", d)]
-        if topic in ("/miniview/segment", "/miniview/end"):
+        if topic in ("/miniview/segment", "/miniview/end", "/miniview/alive"):
             return [(t, topic.rsplit("/", 1)[1], o)]
         raise ValueError(f"unknown topic {topic!r}")

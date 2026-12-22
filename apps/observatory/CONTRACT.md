@@ -62,10 +62,16 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   or the installation's `robots`).
 - **Time**: `log_time = started_at_ns + t` (UTC nanoseconds; `t` is the run's time and only grows);
   `publish_time` is the source's own clock (each tick also keeps `t_src`).
-- **Writer**: one, with `writer.lock` (`{pid, host, started_at_ns}`) created exclusively; it refuses
-  a run that exists. Decided 2026-12-22, not built: the lock also holds `boot_id` and `pid_ns`, and
-  a PID is believed only in the namespace that wrote it (RFC-0042's amendment, A3); a writer idle
-  for a while writes an `alive` record, so a live run is not read as stopped.
+- **Writer**: one, with `writer.lock` (`{pid, host, started_at_ns, boot_id, pid_ns}`) created
+  exclusively; it refuses a run that exists. Built (RFC-0042's amendment of 2026-12-22, A2 and A3):
+  a PID is believed only when `host`, `boot_id` (`/proc/sys/kernel/random/boot_id`) and `pid_ns`
+  (the inode of `/proc/self/ns/pid`) all equal the reader's, so a lock that holds them is not
+  believed by a reader without `/proc`, and a lock written before them (host only) keeps the old
+  rule; `lock_is_foreign` says when the PID is not believed. A writer idle for
+  `HEARTBEAT_S = 30` s writes an `alive` record (`{}` on `/miniview/alive`; `Recorder.alive()`),
+  so a live run whose PID is not believed (growth is all the Observatory has) is not read as
+  stopped after `STOPPED_AFTER_S`. The kind is additive (ADR-0034 decision 3): a reader from
+  before it counts each one as a rejected record (`unknown topic`) and reads the run otherwise.
   Every record is flushed when it is written; a crash loses at most the tick being written. At the
   end: `end`
   (`{verdict}`; a runner's run adds `truth_copy`,
@@ -114,6 +120,7 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   | `/miniview/plan` | `miniview.plan` | `{path, t_src, raw}` |
   | `/miniview/objects` | `miniview.objects` | the semantic map (ADR-0019): `{objects, changes, t_src, raw}`; an object `{id, kind, x, y, n, confirmed, landmark, permanence, first_t, last_t, confidence, sources, evidence, parts}` in the map frame, a part `{x, y, hx, hy, yaw, z0, z1}` (a list in the record), a change `{change: "new" or "confirmed", id}`; the whole map at that time. No Foxglove schema |
   | `/miniview/sighting` | `miniview.sighting` | a camera sighting (ADR-0019; `/miniview/look` in a file written before the rename is read as this): `{pose, hfov_deg, range_m, seen, t_src, raw}`; `pose` the belief `[x, y, yaw]` in the map frame, `seen` `{kind, x, y, radius, z0, z1, range_m, confidence, source}` relative to the robot (x ahead, y left). No Foxglove schema |
+  | `/miniview/alive` | `miniview.alive` | a writer's heartbeat, `{}`: written when nothing else was for `HEARTBEAT_S`; no record in the run's view, only the file's growth |
   | `/depth/raw` | `foxglove.RawImage` (frame `tof`, `16UC1`, one row per sensor row) | **a depth frame** (ADR-0014): the sensor's raw distances in mm, the first message of the frame; a negative distance is kept as the int16's 16 bits |
   | `/depth/status` | `foxglove.RawImage` (frame `tof`, `mono8`) | the frame's per-zone statuses (5 and 9 are "range valid") |
   | `/miniview/depth_frame` | `miniview.depth_frame` | `{rows, cols, frame_t_ns, seq?, state_t_ns?, pair_dt_ms?, t_src?, state?, pose?, derived?}`: **last** message of a depth frame. `frame_t_ns` is the sensor's own clock (CLOCK_MONOTONIC), `state_t_ns` the robot state the frame was paired with (the nearest by time among those received, as Pollen's `autod` does) and `pair_dt_ms` that state's time minus the frame's; `state` is what a replay needs of it (`quat`, `odom_z`, `tof: {pos, quat}`), `pose` the robot's map pose the frame's points were placed with, `derived` what the robot made of the frame (`points` as `{x, y, z, k}` in the map frame, `drop_points` as `{ahead, left, h}`, `block_m`) |

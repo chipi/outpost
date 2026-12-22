@@ -272,7 +272,7 @@ def _sensor(p):
 
 CHECKS = {"run": _run, "epoch": _epoch, "tick": _tick, "signals": _signals, "plan": _plan, "world": _world, "event": _event,
           "depth_frame": _depth_frame, "range_frame": _range_frame, "objects": _objects, "sighting": _sighting, "segment": _segment, "end": _end,
-          "sensor": _sensor}
+          "sensor": _sensor, "alive": lambda p: None}
 
 
 def check(t, kind: str, p, last_t: float) -> str | None:
