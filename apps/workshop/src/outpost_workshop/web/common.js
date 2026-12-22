@@ -143,3 +143,16 @@ export function pageButtons(r, go) {
 
 // a count with its noun, the noun in the singular for 1: plural(1, 'model') is "1 model", plural(2, 'model') "2 models"
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+// How a reader is started and named, for the first-run steps of Inventory and Drivers: the command with its placeholders (DRIVER, NAME and the three ports are the
+// operator's to choose), the installation file's `readers` entry that names it, and the docs. The Workshop serves no docs, so the link is the docs site's.
+const READER_COMMAND = 'outpost-sensor serve --device DRIVER --name NAME --control-port P --ws-port P --recordings-port P --installation FILE';
+const READER_ENTRY = '{"readers": {"NAME": {"control": P, "ws": P, "recordings": P}}}';
+export function readerStart() {
+  return h('div', { class: 'reader-start', 'data-reader-start': '' },
+    h('p', { class: 'why' }, 'Start a reader with the sensor plugged in; the driver, the name and the three free ports are yours to choose:'),
+    h('code', { class: 'mono cmd', 'data-cmd': 'start' }, READER_COMMAND),
+    h('p', { class: 'why' }, 'Then name it in the installation file the Workshop is started with (--installation), under "readers":'),
+    h('code', { class: 'mono cmd', 'data-cmd': 'entry' }, READER_ENTRY),
+    h('p', { class: 'why' }, link('The command-line guide', 'https://chipi.github.io/outpost/guides/command-line/', true), ' has every flag.'));
+}

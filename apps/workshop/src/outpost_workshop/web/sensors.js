@@ -209,7 +209,8 @@ async function loadCatalogs() {
     const cats = await api('catalogs');
     pills(cats.catalogs.map((c) => [c.models, catWord(c.catalog, cats.catalogs.map((x) => x.catalog))]));
     const priv = cats.catalogs.find((c) => c.catalog === 'private');
-    put(privateLine, priv ? ['Your private catalog is ', h('span', { class: 'mono', 'data-catalog-path': 'private' }, priv.path), ': a page you write goes there, and only you see it.'] : 'No private catalog is set.');
+    put(privateLine, priv ? ['Your private catalog is ', h('span', { class: 'mono', 'data-catalog-path': 'private' }, priv.path), priv.models ? ': a page you write goes there, and only you see it.'
+      : [' and holds no page yet: a page for a sensor the shared catalog lacks goes in ', h('span', { class: 'mono', 'data-catalog-sensors': 'private' }, priv.sensors + '/<id>/sensor.json'), ', and only you see it.']] : 'No private catalog is set.');
     put(catalogsBox, h('p', { class: 'muted' }, 'Where a page lives decides who sees it: the shared catalog is the repository\'s, the private one is yours alone.'), catalogsTable(cats));
   } catch (e) { fail(catalogsBox, e); catalogsBox.hidden = false; }
 }

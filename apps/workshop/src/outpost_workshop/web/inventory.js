@@ -1,6 +1,6 @@
 // Inventory (PRD-007 FR1): the units, searched, faceted, sorted and paged by the API (`GET /units`), drawn here. The counts on the chips, the order, the page and
 // the Live words are the API's; this file turns clicks into a query and the answer into elements. The view is kept in the address (history.replaceState).
-import { api, badge, chipOf, click, fail, h, icon, link, pageButtons, pills, plural, shell, sensorHref, unitHref, put } from './common.js';
+import { api, badge, chipOf, click, fail, h, icon, link, pageButtons, pills, plural, readerStart, shell, sensorHref, unitHref, put } from './common.js';
 
 const main = shell('Inventory', null, {
   real: 'the units file and the sensor pages, read at each request; the readers, asked every few seconds in the background',
@@ -124,11 +124,32 @@ function sortHeader([key, text]) {
     click(h('button', { type: 'button', class: 'sort', 'data-focus': 'sort-' + key }, text), () => change(on ? { dir: state.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: 'asc' })));
 }
 
+// First run: the installation is new while the units file holds no unit. Each step's mark is the API's: a reader is named when /drivers says it is configured, and a unit
+// is added when /units has one (so, here, never: the panel is the empty list's). The answer is asked once a page load; a reader is not probed at the poll's pace.
+let configured = null;
+
+function getStarted(slot) {
+  (configured ??= api('drivers')).then((d) => {
+    const steps = [
+      [d.configured, 'Name a reader in the installation', d.configured ? h('p', { class: 'why' }, link('Drivers', 'drivers'), ' lists it and what it offers.') : readerStart()],
+      [false, 'Add a unit', h('p', { class: 'why' }, link('Discover', 'discover'), ' lists what a reader sees: give a device a label and a place, and it is in the inventory.')],
+    ];
+    put(slot, h('h2', null, 'Get started'),
+      h('ol', { class: 'gs-steps' }, steps.map(([done, title, body], i) => h('li', { class: 'gs-step', 'data-step': String(i + 1), 'data-done': String(done) },
+        h('span', { class: 'gs-n', 'aria-hidden': 'true' }, done ? '\u2713' : String(i + 1)),
+        h('div', { class: 'gs-body' }, h('b', null, title, done ? h('span', { class: 'why' }, ' \u00b7 done') : null), body)))));
+  }).catch((e) => { configured = null; fail(slot, e); });
+}
+
 function drawTable(r) {
   if (!r.units.length) {
-    return put(list, h('div', { class: 'empty' }, h('p', { class: 'muted' }, r.total ? 'No unit matches.' : 'The units file holds no unit.'),
-      r.total ? h('p', { class: 'muted' }, 'Nothing has all of what is typed and chosen. ', click(h('button', { type: 'button', class: 'ui-btn' }, 'Clear filters'), () => clearAll.click()))
-        : h('p', { class: 'muted' }, 'A unit is added from ', link('Discover', 'discover'), ' when a reader sees a device.')));
+    if (r.total) {
+      return put(list, h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'No unit matches.'),
+        h('p', { class: 'muted' }, 'Nothing has all of what is typed and chosen. ', click(h('button', { type: 'button', class: 'ui-btn' }, 'Clear filters'), () => clearAll.click()))));
+    }
+    const slot = h('section', { class: 'gs', id: 'get-started', 'aria-label': 'Get started' });
+    put(list, h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'The units file holds no unit.')), slot);
+    return getStarted(slot);
   }
   put(list, h('table', { class: 'list inv' }, h('thead', null, h('tr', null, COLUMNS.map(sortHeader))), h('tbody', null, r.units.map((u) => row(u, r.kind_words)))));
 }
