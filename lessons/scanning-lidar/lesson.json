@@ -1,0 +1,313 @@
+{
+  "lesson_version": 1,
+  "id": "scanning-lidar",
+  "title": "Scanning lidar: from a pulse's flight to a ring of points",
+  "sensors": [
+    "lidar"
+  ],
+  "sources": [
+    {
+      "input": "range_max"
+    },
+    {
+      "input": "blind"
+    },
+    {
+      "input": "rate"
+    },
+    {
+      "input": "cover"
+    },
+    {
+      "input": "freq"
+    },
+    {
+      "input": "freq_min"
+    },
+    {
+      "input": "freq_max"
+    },
+    {
+      "input": "maker_step"
+    },
+    {
+      "input": "acc"
+    },
+    {
+      "input": "res"
+    },
+    {
+      "input": "c"
+    },
+    {
+      "input": "k"
+    },
+    {
+      "input": "d1"
+    },
+    {
+      "input": "d4"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-7); the round-trip and polar arithmetic is elementary and no outside text was adapted. The maker's figures are read from SLAMTEC's RPLIDAR C1 pages, each with its quote on the sensor's page."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "geometry",
+      "title": "The scan as points",
+      "file": "geometry.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "How wrong, and in which direction",
+      "file": "uncertainty.md"
+    }
+  ],
+  "inputs": {
+    "range_max": {
+      "from": "fact",
+      "key": "range_max_m",
+      "unit": "m"
+    },
+    "blind": {
+      "from": "fact",
+      "key": "blind_range_m",
+      "unit": "m"
+    },
+    "rate": {
+      "from": "fact",
+      "key": "sample_rate_hz",
+      "unit": "Hz"
+    },
+    "cover": {
+      "from": "fact",
+      "key": "scan_coverage_deg",
+      "unit": "deg"
+    },
+    "freq": {
+      "from": "fact",
+      "key": "scan_frequency_typ_hz",
+      "unit": "Hz"
+    },
+    "freq_min": {
+      "from": "fact",
+      "key": "scan_frequency_min_hz",
+      "unit": "Hz"
+    },
+    "freq_max": {
+      "from": "fact",
+      "key": "scan_frequency_max_hz",
+      "unit": "Hz"
+    },
+    "maker_step": {
+      "from": "fact",
+      "key": "angular_resolution_deg",
+      "unit": "deg"
+    },
+    "acc": {
+      "from": "fact",
+      "key": "range_accuracy_mm",
+      "unit": "mm"
+    },
+    "res": {
+      "from": "fact",
+      "key": "range_resolution_mm",
+      "unit": "mm"
+    },
+    "c": {
+      "from": "constant",
+      "key": "speed_of_light_vacuum"
+    },
+    "k": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "1",
+      "why": "the light goes to the object and comes back: twice the distance"
+    },
+    "d1": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "m",
+      "why": "a near wall for the gap between neighbouring points; a live reading replaces it (RFC-0049 L-3)"
+    },
+    "d4": {
+      "from": "assumed",
+      "value": 4,
+      "unit": "m",
+      "why": "a middle distance for the same gap; the farthest is the maker's range"
+    }
+  },
+  "formulas": {
+    "t_max": {
+      "expr": "k * range_max / c",
+      "unit": "ns"
+    },
+    "t_blind": {
+      "expr": "k * blind / c",
+      "unit": "ns"
+    },
+    "t_res": {
+      "expr": "k * res / c",
+      "unit": "ps"
+    },
+    "t_acc": {
+      "expr": "k * acc / c",
+      "unit": "ps"
+    },
+    "gap_sample": {
+      "expr": "1 / rate",
+      "unit": "us"
+    },
+    "points": {
+      "expr": "rate / freq",
+      "unit": "1"
+    },
+    "step": {
+      "expr": "cover / points",
+      "unit": "deg"
+    },
+    "points_slow": {
+      "expr": "rate / freq_min",
+      "unit": "1"
+    },
+    "step_slow": {
+      "expr": "cover / points_slow",
+      "unit": "deg"
+    },
+    "points_fast": {
+      "expr": "rate / freq_max",
+      "unit": "1"
+    },
+    "step_fast": {
+      "expr": "cover / points_fast",
+      "unit": "deg"
+    },
+    "gap1": {
+      "expr": "2 * d1 * tan(step / 2)",
+      "unit": "mm"
+    },
+    "gap4": {
+      "expr": "2 * d4 * tan(step / 2)",
+      "unit": "mm"
+    },
+    "gap12": {
+      "expr": "2 * range_max * tan(step / 2)",
+      "unit": "mm"
+    },
+    "radial1": {
+      "expr": "gap1 / 2",
+      "unit": "mm"
+    },
+    "radial4": {
+      "expr": "gap4 / 2",
+      "unit": "mm"
+    },
+    "radial12": {
+      "expr": "gap12 / 2",
+      "unit": "mm"
+    },
+    "cross": {
+      "expr": "acc / tan(step / 2)",
+      "unit": "m"
+    },
+    "radial_at_cross": {
+      "expr": "cross * tan(step / 2)",
+      "unit": "mm"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "range_max": 12,
+        "blind": 0.05,
+        "rate": 5000,
+        "cover": 360,
+        "freq": 10,
+        "freq_min": 8,
+        "freq_max": 12,
+        "maker_step": 0.72,
+        "acc": 30,
+        "res": 15,
+        "c": 299792458,
+        "k": 2,
+        "d1": 1,
+        "d4": 4
+      },
+      "expect": {
+        "t_max": 80.055383,
+        "t_blind": 0.3335641,
+        "t_res": 100.06923,
+        "gap_sample": 200.0,
+        "points": 500.0,
+        "step": 0.72,
+        "points_slow": 625.0,
+        "step_slow": 0.576,
+        "points_fast": 416.66667,
+        "step_fast": 0.864,
+        "gap1": 12.566536,
+        "gap4": 50.266144,
+        "gap12": 150.79843,
+        "radial12": 75.399216,
+        "cross": 4.7745855,
+        "radial_at_cross": 30.0
+      },
+      "tolerance": 1e-06
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "lidar",
+      "fact": "angular_resolution_deg",
+      "inputs": {
+        "cover": {
+          "from": "fact",
+          "key": "scan_coverage_deg",
+          "unit": "deg"
+        },
+        "freq": {
+          "from": "fact",
+          "key": "scan_frequency_typ_hz",
+          "unit": "Hz"
+        },
+        "rate": {
+          "from": "fact",
+          "key": "sample_rate_hz",
+          "unit": "Hz"
+        }
+      },
+      "expr": "cover * freq / rate",
+      "unit": "deg",
+      "agree": "fact_precision"
+    },
+    {
+      "sensor": "lidar",
+      "fact": "range_resolution_mm",
+      "inputs": {
+        "res": {
+          "from": "fact",
+          "key": "range_resolution_mm",
+          "unit": "mm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_light_vacuum"
+        },
+        "k": {
+          "from": "assumed",
+          "value": 2,
+          "unit": "1",
+          "why": "the light goes to the object and comes back: twice the distance"
+        }
+      },
+      "expr": "k * res / c",
+      "unit": "ps",
+      "agree": "implication"
+    }
+  ]
+}

@@ -82,6 +82,16 @@ class Tree:
         return doc
 
 
+class Units(unittest.TestCase):
+    def test_nanoseconds_and_picoseconds_convert_from_seconds(self):
+        self.assertAlmostEqual(L.convert(1e-9, "s", "ns"), 1.0)
+        self.assertAlmostEqual(L.convert(100, "ps", "ns"), 0.1)
+        self.assertAlmostEqual(L.convert(1, "ns", "us"), 0.001)
+
+    def test_the_levels_are_the_three_of_the_rfc_and_geometry(self):
+        self.assertEqual(L.LEVELS, ("basics", "geometry", "uncertainty", "3d"))
+
+
 class Constants(unittest.TestCase):
     def test_the_real_constants_have_a_source_and_a_quote_each(self):
         consts = L.load_constants(LESSONS / "constants.json")

@@ -1,0 +1,53 @@
+# The scan as points
+
+## The angular step
+
+The maker gives the sample rate as {{rate}}, the number of measurements each second, and the rate
+of turning as {{freq}}, the number of turns each second, which is its typical figure. (The maker's
+spec table calls the turning rate "Sample Frequency" and the measurements "Sample Rate"; the lesson
+reads them so, and the check below shows that the reading fits the maker's angular resolution.)
+In one turn the sensor makes
+
+`points = rate / freq`
+
+which is {{points}} measurements. Spread over the {{cover}} of a full turn, neighbouring
+measurements are
+
+`step = coverage / points`
+
+apart, which is {{step}}. The maker gives the angular resolution as {{maker_step}}. The Workshop
+computes the step from the page's own facts and says beside the maker's fact whether it agrees to
+the figures the maker gives.
+
+The maker does not give one turning rate but a range, from {{freq_min}} to {{freq_max}}. With the
+same measurements each second, a slower turn puts more points in a turn: at {{freq_min}} there are
+{{points_slow}} points and the step is {{step_slow}}; at {{freq_max}} there are {{points_fast}}
+points and the step is {{step_fast}}. The page's resolution holds at the typical speed only.
+
+## Points thin with distance
+
+The angle between neighbouring points is fixed. The space between them is not: the farther the
+wall, the wider the wedge of the scan that falls between two points. On a flat wall facing the
+sensor at a distance `d`, the gap between neighbouring points is
+
+`gap = 2 * d * tan(step / 2)`
+
+At {{d1}} it is {{gap1}}, at {{d4}} it is {{gap4}}, and at the maker's farthest distance, {{range_max}},
+it is {{gap12}}. Four times the distance is four times the gap: the gap grows in a straight line with
+the distance. Anything narrower than the gap can fall between two points and not be seen at all, and
+a thin chair leg {{range_max}} away may be hit by one beam or by none.
+
+## The blind range
+
+Nearer than {{blind}} the sensor gives no distance. The gap there is small, so the step is not what
+limits it; the maker gives no reason for the figure.
+
+## What this lesson ignores
+
+The turn is not perfectly steady and the measurements are not perfectly evenly spaced; the
+maker's {{maker_step}} is a nominal figure. A wall that is tilted to the sensor has wider gaps than
+one that faces it. The sensor's own mounting, and the little the beam itself spreads, are not here.
+
+## Sources
+
+{{sources}}

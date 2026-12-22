@@ -15,7 +15,7 @@ from . import _check as c
 
 LESSON_VERSION = 1
 CONSTANTS_VERSION = 1
-LEVELS = ("basics", "uncertainty", "3d")
+LEVELS = ("basics", "geometry", "uncertainty", "3d")
 AGREE = ("fact_precision", "implication")  # section 3.4: a check agrees or disagrees by the fact's figures, or only states what a fact implies
 COMPARE_INPUTS = ("distance", "disparity_error", "reading")  # the assumed inputs a comparison sets, the same for every sensor
 COMPARE_FORMULAS = ("focal", "disparity", "error", "depth")  # the formulas it reads
@@ -39,7 +39,7 @@ def _dim(**exp) -> tuple:
 _UNITS = {
     "1": (ZERO, 1.0), "%": (ZERO, 0.01),
     "m": (_dim(m=1), 1.0), "cm": (_dim(m=1), 1e-2), "mm": (_dim(m=1), 1e-3), "um": (_dim(m=1), 1e-6), "nm": (_dim(m=1), 1e-9), "km": (_dim(m=1), 1e3),
-    "s": (_dim(s=1), 1.0), "ms": (_dim(s=1), 1e-3), "us": (_dim(s=1), 1e-6),
+    "s": (_dim(s=1), 1.0), "ms": (_dim(s=1), 1e-3), "us": (_dim(s=1), 1e-6), "ns": (_dim(s=1), 1e-9), "ps": (_dim(s=1), 1e-12),
     "Hz": (_dim(s=-1), 1.0), "kHz": (_dim(s=-1), 1e3), "MHz": (_dim(s=-1), 1e6),
     "px": (_dim(px=1), 1.0),
     "rad": (RAD, 1.0), "deg": (RAD, math.pi / 180),

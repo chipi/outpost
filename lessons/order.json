@@ -1,6 +1,7 @@
 {
   "order": [
     "stereo-depth",
+    "scanning-lidar",
     "echo-ranging"
   ]
 }
