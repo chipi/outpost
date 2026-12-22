@@ -104,6 +104,12 @@ def _dock(job: Job) -> tuple | None:
     return job.spawn
 
 
+def _has_drive(profile_path: Path) -> bool:
+    """Whether the robot's profile, merged for the simulator, has a `locomotion` block: the one place a robot says it can be driven (RFC-0042's amendment of 2026-12-22)."""
+    from runfile import profile
+    return profile.load_profile(profile_path, "sim").get("locomotion") is not None
+
+
 def _profile(job: Job) -> Path:
     from runfile import installation, layout, registry
     from runfile.profilestore import Store
@@ -167,7 +173,10 @@ class Mujoco:
         gate, truth, page = free_port(), free_port(), free_port()
         d = {"host": H.VERSION, "kind": "mujoco", "robot": job.robot, "state": str(job.state), "gate_program": self._gate_program(job),
              "gate": f"127.0.0.1:{gate}", "truth_port": truth, "project": str(_repo_path("robots", "nxt-shooterbot")), "scene": str(scene),
-             "start": list(start), "connector": {"profile": str(_profile(job))}}
+             "start": list(start)}
+        profile = _profile(job)
+        if _has_drive(profile):
+            d["connector"] = {"profile": str(profile)}       # a robot with no drive (no `locomotion` in its profile, the bench rig) has no connector: nothing moves it, so no `odom` to wait for
         if d["gate_program"] == "nxt-web":
             d["page_port"] = page
         elif (model := self._robot_dir(job) / "robot.xml").is_file():
