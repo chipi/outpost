@@ -460,4 +460,16 @@ check("options: a non-boolean option is refused", ok, why)
 check("options: options carry no provenance (booleans, chosen by definition)", refused(with_options({"lateral": False, "provenance": {}}), "provenance")[0])
 check("options: a model with another key is still refused", refused({**with_options(None), "variants": {"sim": {**with_options(None)["variants"]["sim"], "models": {"local_controller": {"sha256": HEX, "path": "x"}}}}}, "models")[0])
 
+# `sensor`: a sensor page's id, beside `port` (RFC-0043 section 3.4; its amendment of 2026-12-22, d2): additive, no profile_version change
+NAMED = {"range": {"kind": "range", "sensor": "ev3-us", "port": "4", "source": "ev3-gate"}}
+NO_PAGE = {"range": {"kind": "range", "port": "4", "source": "ev3-gate"}}
+check("a sensor that names its page (`sensor`) validates, and keeps the name", validate_profile(with_sensors(NAMED))["sensors"]["range"]["sensor"] == "ev3-us")
+check("a depth image names its page too (every declared kind has it)", validate_profile(with_sensors({"cam": {"kind": "depth_image", "sensor": "d435", "port": "serial-1"}}))["sensors"]["cam"]["sensor"] == "d435")
+ok, why = refused(with_sensors({"range": {**NAMED["range"], "sensor": 4}}), "sensor")
+check("a `sensor` that is not text is refused, naming it", ok, why)
+check("the duck's tof8x8 has no `sensor` key: it names no page (ADR-0042 decision 2)", refused(with_sensors({"tof8x8": {**TOF, "sensor": "x"}}), "sensor")[0])
+check("the profile version did not change for it", validate_profile(with_sensors(NAMED))["profile_version"] == BASE["profile_version"])
+check("a profile that names no page has the checksum it had: `sensor` is not added by loading", checksum(validate_profile(with_sensors(NO_PAGE))) == checksum(with_sensors(NO_PAGE)))
+check("naming a page changes the checksum (a number or a name that is the profile's is its identity)", checksum(with_sensors(NAMED)) != checksum(with_sensors(NO_PAGE)))
+
 check.done()
