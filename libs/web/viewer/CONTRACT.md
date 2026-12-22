@@ -33,7 +33,8 @@ const seen = mount(element, { source: run('../api/v1', 'duck/office/20261217-101
   the controller and never starts a stream or applies a setting.
 - **What the page may read back (V6)**, from the object `mount` returns: `stats` (the latest
   `outpost.SensorStats` message), `region` (this connection's own region as the reader measured it:
-  `{id, stream, x0, y0, x1, y1, pixels, valid, fill, mean_mm, std_mm}`, or `null`), and
+  `{id, stream, x0, y0, x1, y1, pixels, valid, fill, mean_mm, std_mm, min_mm, min_x, min_y}`, or
+  `null`), and
   `onStats(fn)`, which calls `fn(message)` after each stats message is drawn and returns a function
   that stops it. The numbers are the reader's; the page does not compute them.
 - **`hold()` and `release()` (V6)**: `hold()` copies the depth frame on show and draws the copy in
@@ -326,13 +327,15 @@ mount(el, { source, views: { initial: 'depth' }, overlays: { grid: true, labels:
     larger than `detections`. With `views` or `overlays` off this observer does not exist.
   - **A held depth frame** (`hold()`) stays in the depth panel's own pair, which Wipe and Side by
     side leave behind.
-- **`overlays`** (`true` or `{boxes, labels, grid, region}` for the initial state; defaults boxes on,
-  labels on, grid off, region on): an **Overlays** button with a popover of four checkboxes
+- **`overlays`** (`true` or `{boxes, labels, grid, region, nearest}` for the initial state;
+  defaults boxes on,
+  labels on, grid off, region on, nearest off): an **Overlays** button with a popover of five checkboxes
   (Escape and a click outside close it). **Each toggles drawing only; nothing is sent to the
   reader.** Boxes: the outline of each box of the detections message (the floor still decides which
   are drawn). Labels: each box's label and its background. Grid: a third-and-third grid, one canvas
   (`vw-gridov`) on the colour stage, one path and one stroke. Region: hides the region's box on the
-  depth image; the region is still set at the reader and its stats row stays.
+  depth image; the region is still set at the reader and its stats row stays. Nearest: see "The
+  readouts" below.
 - **What the object gives back**, always present: `view` (the view showing; `'all'` without `views`),
   `setView(name)` (`colour`, `depth`, `cloud`, `wipe`, `sbs`; false when `views` is off or the name
   is not one), `wipe` and `setWipe(percent)`, `overlays` (the switches, a copy) and
@@ -341,19 +344,34 @@ mount(el, { source, views: { initial: 'depth' }, overlays: { grid: true, labels:
   depth upload and one `drawImage` for each colour upload in every view, no `fillRect`, one cloud
   geometry, and no console error.
 
-**Not built: the readouts and the Nearest overlay.** The mockup's "nearest 0.53 m, left" and "best
-box" are not in the viewer.
+### The readouts (built 2026-12-22)
 
-- **Nearest** is a minimum over the depth frame (and where it is). The reader's
-  `outpost.SensorStats` has only a region's `fill`, `mean_mm` and `std_mm`
-  (`libs/sensor/src/outpost_sensor/SensorStats.proto`, `stats.py`): no minimum and no position.
-  ADR-0042 decision 6 puts the computing in the reader, so the viewer does not take a minimum over
-  the frame. It would show a reader's additive optional field (proposed for the region and for the
-  whole frame: `min_mm` and the pixel it is at) the way it shows `mean_mm`.
-- **Best box** is the highest-confidence box of the detections message. The page already reads each
-  label's confidence from its text, but that is for a floor that hides boxes; naming the best of
-  them is choosing a value the device did not state, so it is left to the reader (an ordering or a
-  field on the detections channel). Not built.
+With `overlays` on, two rows join the Stats panel, and a third overlay is offered. All three are the
+reader's numbers drawn as received: the page computes nothing (ADR-0005, ADR-0042 decision 6). With
+`overlays` off none of them exists (no row, no canvas, no draw), whatever the stats carry.
+
+- **Nearest** (`data-readout="nearest"`): `nearest 0.53 m, left`. The metres are the depth stream's
+  `min_mm` from the stats message (`StreamStats` field 6, `min_x` 7, `min_y` 8), to two places. The
+  word is where the received pixel `min_x` lies across the depth image's width: the first third is
+  `left`, the middle `centre`, the last `right`: that is placing a received pixel, not measuring.
+  `nearest: no reading` when the reader sent no `min_mm` (no valid pixel in the frame); the word is
+  left off until the depth panel exists. The frame's nearest only: the region's `min_mm` (`Region`
+  12 to 14) is in the message and this viewer does not show it yet.
+- **Best box** (`data-readout="best"`): `best box block 0.94 · 1.00 m`, the first annotation's label
+  text of the latest detections message, as received. The reader's rule is that the boxes are
+  ordered by confidence, highest first, so the first is the best (libs/sensor CONTRACT.md
+  "Detections"); the page picks nothing, and the floor ("Show confidence from") does not change it.
+  `best box: none` for a message with no box.
+- **The Nearest overlay** (off by default; `setOverlay('nearest', true)`): one canvas (`vw-nearov`)
+  on the depth stage, a ring and a cross on pixel `min_x`, `min_y`, drawn again on each stats
+  message, a switch or a resize. It is one path and one stroke (no `fillRect`), and it moves with
+  the depth stage in Wipe and Side by side. Nothing is sent to the reader. The two readouts show
+  whatever the switch says.
+- Checked by `test_viewer_extras_page.py` (the readouts equal the stats message of the same instant,
+  the mark is at the received pixel, nothing exists with the option off). Not covered: the readouts
+  on a real camera's frames (the test runs on the fake's 64 x 48 depth), in a recording or a run
+  (the same code, no test mounts them there: an old recording has no `min_mm` and reads `nearest: no
+  reading`, by the code, not by a test), and the region's nearest, which the viewer does not draw.
 
 ## The draw rules
 

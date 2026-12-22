@@ -64,6 +64,8 @@ def default_checks(browser, url):
           page.locator(".vw-viewbar").count() == 0 and page.evaluate("document.querySelector('.vw').dataset.view") is None
           and all(page.evaluate(VISIBLE, s) for s in (COLOUR, DEPTH, CLOUD)) and page.evaluate("window.viewer.view") == "all")
     check("default: no overlay button, no grid canvas, no compose panel", page.locator(".vw-ov-btn, .vw-gridov, .vw-compose").count() == 0)
+    page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth && window.viewer.stats.streams.depth.min_mm > 0", timeout=30000)
+    check("default: no readouts and no nearest canvas, whatever the stats carry", page.locator("[data-readout], .vw-nearov").count() == 0)
     a = page.evaluate(SAMPLE)
     settle(page, 1500)
     b = page.evaluate(SAMPLE)
@@ -165,6 +167,40 @@ def sbs_checks(browser, url):
     ctx.close()
 
 
+NEAR_STATE = """() => { const s = window.viewer.stats.streams.depth, row = document.querySelector('[data-readout=nearest]'), w = document.querySelector('[data-topic="/cam/depth"] canvas.vw-canvas').width;
+  return { text: row && row.textContent, min_mm: s.min_mm, min_x: s.min_x, min_y: s.min_y, w }; }"""
+BEST_STATE = """() => { const row = document.querySelector('[data-readout=best]'), o = window.viewer.debug.overlay; return { text: row && row.textContent, labels: o && o.labels }; }"""
+MARK_STATE = """() => { const s = window.viewer.stats.streams.depth, c = document.querySelector('[data-topic="/cam/depth"] canvas.vw-nearov'), w = document.querySelector('[data-topic="/cam/depth"] canvas.vw-canvas');
+  if (!c || c.hidden) return { shown: false };
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+  const cx = Math.round((s.min_x + 0.5) / w.width * c.width), cy = Math.round((s.min_y + 0.5) / w.height * c.height);
+  let at = 0;
+  for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) if (x >= 0 && y >= 0 && x < c.width && y < c.height && d[(y * c.width + x) * 4 + 3]) at++;
+  return { shown: true, n, area: c.width * c.height, at, stage: c.parentElement.classList.contains('vw-stage') }; }"""
+
+
+def readout_checks(page, rpcs):
+    """The reader's nearest and best box, drawn as received (libs/web/viewer/CONTRACT.md "The readouts")."""
+    page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth && window.viewer.stats.streams.depth.min_mm !== undefined && document.querySelector('[data-readout=nearest]')", timeout=30000)
+    st = page.evaluate(NEAR_STATE)
+    side = "left" if st["min_x"] < st["w"] / 3 else "centre" if st["min_x"] < 2 * st["w"] / 3 else "right"
+    check("readouts: the nearest reads the reader's min_mm in metres and where min_x is across the image", st["text"] == f"nearest {st['min_mm'] / 1000:.2f} m, {side}", st)
+    page.wait_for_function("document.querySelector('[data-readout=best]') && window.viewer.debug.overlay", timeout=30000)
+    b = page.evaluate(BEST_STATE)
+    confs = [float(t.split(" ")[1]) for t in b["labels"]]
+    check("readouts: the best box is the first box's label as received, and it is the highest confidence", b["text"] == f"best box {b['labels'][0]}" and confs[0] == max(confs) and len(confs) == 3, b)
+    check("readouts: no mark on the depth image while Nearest is off", page.evaluate(MARK_STATE)["shown"] is False)
+    sent = len(rpcs)
+    page.evaluate("window.viewer.setOverlay('nearest', true)")
+    page.wait_for_function("(() => { const c = document.querySelector('[data-topic=\"/cam/depth\"] canvas.vw-nearov'); return c && !c.hidden && c.width > 0; })()")
+    m = page.evaluate(MARK_STATE)
+    check("readouts: Nearest marks the pixel on the depth stage: one canvas, a few lines, at the reader's min_x, min_y", m["shown"] and m["stage"] and 0 < m["n"] < m["area"] / 8 and m["at"] > 0, m)
+    page.evaluate("window.viewer.setOverlay('nearest', false)")
+    check("readouts: Nearest off takes the mark away", page.evaluate(MARK_STATE)["shown"] is False)
+    check("readouts: the nearest toggle sent nothing to the reader", len(rpcs) == sent, (sent, len(rpcs)))
+
+
 def overlay_checks(browser, url):
     ctx, page, problems, rpcs = mounted(browser, url, {"overlays": True}, controls=True)
     btn = ".vw-ov-btn"
@@ -172,7 +208,7 @@ def overlay_checks(browser, url):
           and not page.evaluate(VISIBLE, ".vw-pop"))
     page.click(btn)
     names = page.evaluate("[...document.querySelectorAll('.vw-pop label')].map(l => [l.textContent.trim(), l.querySelector('input').checked])")
-    check("overlays: Boxes, Labels, Grid and Region, the first, second and fourth on", names == [["Boxes", True], ["Labels", True], ["Grid", False], ["Region", True]]
+    check("overlays: Boxes, Labels, Grid, Region and Nearest, the first, second and fourth on", names == [["Boxes", True], ["Labels", True], ["Grid", False], ["Region", True], ["Nearest", False]]
           and page.get_attribute(btn, "aria-expanded") == "true", names)
     page.keyboard.press("Escape")
     check("overlays: Escape closes it", page.get_attribute(btn, "aria-expanded") == "false" and not page.evaluate(VISIBLE, ".vw-pop"))
@@ -196,7 +232,8 @@ def overlay_checks(browser, url):
     check("overlays: Labels off draws no label and the outlines stay", d["fillText"] == 0 and d["strokeRect"] > 0, d)
     page.check('.vw-pop >> text=Labels')
     check("overlays: the toggles change drawing and not the data: the page's floor and the boxes counted are as before",
-          page.evaluate("window.viewer.debug.overlay.total") == 3 and page.evaluate("window.viewer.overlays") == {"boxes": True, "labels": True, "grid": False, "region": True})
+          page.evaluate("window.viewer.debug.overlay.total") == 3 and page.evaluate("window.viewer.overlays") == {"boxes": True, "labels": True, "grid": False, "region": True, "nearest": False})
+    readout_checks(page, rpcs)
     check("overlays: no grid canvas until Grid is turned on", page.locator(".vw-gridov:not([hidden])").count() == 0)
     page.check('.vw-pop >> text=Grid')
     page.wait_for_selector('[data-topic="/cam/color"] canvas.vw-gridov:not([hidden])')
@@ -227,7 +264,7 @@ def overlay_checks(browser, url):
 
     # a source's own initial overlays
     ctx, page, problems, rpcs = mounted(browser, url, {"overlays": {"grid": True, "labels": False}})
-    check("overlays: an object gives the initial state", page.evaluate("window.viewer.overlays") == {"boxes": True, "labels": False, "grid": True, "region": True}
+    check("overlays: an object gives the initial state", page.evaluate("window.viewer.overlays") == {"boxes": True, "labels": False, "grid": True, "region": True, "nearest": False}
           and page.locator('.vw-pop input[data-ov=labels]:checked').count() == 0)
     check("overlays: no console error", not problems, problems)
     ctx.close()

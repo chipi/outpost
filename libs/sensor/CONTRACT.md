@@ -170,9 +170,9 @@ measured, on the first real camera run: record a still scene of about 60 s with 
 work out how much each number varies by itself over that minute, and set each tolerance from that
 spread. The recording holds the series in its `/<name>/stats` channel (`outpost.SensorStats`: each
 stream's `rate_hz`, `drops` and `fill`, and, only when a region was set on a connection while it
-recorded, that region's `fill`, `mean_mm` and `std_mm`), so a recording made with a region set is
-enough. Reading the series out of a file needs a small script that is not written: the project has
-the stats' encoder (`statsproto.py`) and no decoder, and no command that prints them.
+recorded, that region's `fill`, `mean_mm`, `std_mm` and nearest pixel), so a recording made with a
+region set is enough. Reading the series out of a file needs a small script that is not written:
+the project has the stats' encoder (`statsproto.py`) and no decoder, and no command that prints them.
 `tests/test_compare.py` holds this table to the code. Two tabs of one Workshop share its one
 connection to the reader, so they share one region and one hold.
 
@@ -253,9 +253,10 @@ carries no byte rates, so none follow.
 `outpost.SensorStats` is a **protobuf** message (ADR-0042 decision 4), its schema `SensorStats.proto`
 generated from the table in `statsproto.py` (a test holds the two equal) and advertised with the
 channel as a FileDescriptorSet, like the Foxglove ones; a viewer decodes it with the same reflection.
-`streams` is a repeated message on the wire (each with its `name`) and a map below; `fill`, and a
-region's `fill`, `mean_mm` and `std_mm`, are optional fields, off the wire when null. It is published
-about every 0.5 s while any stream runs, shown here as the reader's dict:
+`streams` is a repeated message on the wire (each with its `name`) and a map below; `fill`, the
+nearest pixel (below), and a region's `fill`, `mean_mm` and `std_mm`, are optional fields, off the
+wire when null. It is published about every 0.5 s while any stream runs, shown here as the reader's
+dict:
 
 ```json
 {"sensor": "cam", "time_ns": 1797405907000000000,
@@ -273,6 +274,17 @@ about every 0.5 s while any stream runs, shown here as the reader's dict:
   set one, `id` being the id its `stats.region` answered; `fill` is the valid share of the region,
   `mean_mm` and `std_mm` the mean and the population standard deviation (ddof 0) of the valid
   pixels. Everything is computed at the source; a page does not recompute it.
+- `min_mm`, `min_x`, `min_y` (optional; `StreamStats` fields 6, 7 and 8, `Region` fields 12, 13 and
+  14, added 2026-12-22, additive: a reader that does not know them skips them and a recording made
+  before them decodes without them): the nearest valid depth pixel, in millimetres and the pixel's
+  column and row **in the image's own pixels** (a region's too, not relative to the region); the
+  first in reading order (rows, then columns) on a tie; a depth stream's frame (the latest the
+  reader holds) and a region's area. Absent when no pixel is valid (depth zero is no reading). Never
+  present for a colour stream. Cost: it is taken where the region's mean is, in the stats message,
+  about every 0.5 s, from the latest frame, and not for each frame: one `>0` pass, one `where` and
+  one `argmin` over the frame (measured 0.1 ms on 640 x 400 and 0.34 ms on 1280 x 720, on the
+  development machine), that is about 0.2 to 0.7 ms a second at 2 messages a second; a region adds
+  the same over its own area. `fill`, which is per frame, is as it was.
 
 ## Recording and snapshots (V5a)
 
@@ -726,6 +738,14 @@ other Foxglove channels (`stream.image_annotations`):
   recorded; one that fails is dropped and the reason is kept in `streams.list`'s `refused` (the
   stream shows 0 frames). The checksum is the model's archive's, as the driver pins it (below).
   `DetectionSet.threshold` is the device's setting and is not in the message.
+- **The boxes are ordered by confidence, highest first** (2026-12-22): the first box of a message is
+  the best one, so a page that shows "the best box" shows the first and chooses nothing (ADR-0005).
+  A tie keeps the device's order. `device.check_detection_set` refuses a set whose boxes are not so
+  ordered (the reader then drops it and says why in `refused`, as for a missing checksum), and the
+  conformance kit fails a device that gives one ("the boxes are not ordered by confidence"). The
+  `fake` sorts its boxes; the `oak` driver sorts the ones it keeps (after the threshold), not
+  relying on the detector's own order. The sort is the driver's, not the page's and not the
+  reader's: no message goes out reordered and a driver that forgets is refused.
 - One detections stream a sensor.
 
 **The threshold** is a typed device setting, `detections.threshold`: `range`, 0 to 1, step 0.05,

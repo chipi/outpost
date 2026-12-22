@@ -81,14 +81,14 @@ function depthSamples(m) {
 
 // the viewer's extras (CONTRACT.md "The viewer's extras"): opt-in, both off unless a page asks, so a page that passes neither sees the viewer as before
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
-const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region']];
+const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
 export function mount(root, { source, controls, views = false, overlays = false } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, token), recorded(url) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
   const viewsOn = !!views, overlaysOn = !!overlays, extras = viewsOn || overlaysOn;
-  const ov = { boxes: true, labels: true, grid: false, region: true, ...(overlays && typeof overlays === 'object' ? overlays : {}) };
+  const ov = { boxes: true, labels: true, grid: false, region: true, nearest: false, ...(overlays && typeof overlays === 'object' ? overlays : {}) };
   let wanted = views && typeof views === 'object' && views.initial ? views.initial : null, wipePct = 50, composed = null;
   const controlUrl = !isRecorded && controls && controls.url ? controls.url : null;   // a recording has no device to ask and no region to set
   if (!document.querySelector('link[data-viewer-css]')) {
@@ -260,6 +260,7 @@ export function mount(root, { source, controls, views = false, overlays = false 
       readout.textContent = `x ${x}, y ${y}: ${u16[y * stride + x]} mm`;
     });
     if (controlUrl) regionUi(p, sec);
+    if (overlaysOn) resizeWatch.observe(wrap);
     return p;
   }
 
@@ -861,6 +862,58 @@ export function mount(root, { source, controls, views = false, overlays = false 
     cloud.redraw.invalidate();
   }
 
+  // ---- the readouts (the `overlays` option): the reader's nearest valid depth pixel and the first, best, box of its detections, drawn as received. A page computes nothing:
+  // `min_mm`, `min_x` and `min_y` are the reader's, and the box order is the reader's (highest confidence first); the left, centre or right word is where the received pixel lies
+  const readoutRows = new Map();
+  function readoutRow(key) {
+    let r = readoutRows.get(key);
+    if (!r) { r = el('div', { class: 'vw-stat vw-readout-stat', 'data-readout': key }); readoutRows.set(key, r); statsEl.append(r); }
+    return r;
+  }
+  const statsDepth = (s) => {
+    const name = depthPanel ? streamOf(depthPanel.topic) : null;
+    return (name && s.streams[name]) || Object.values(s.streams).find((v) => v.fill !== undefined) || null;
+  };
+  function paintNearest(s) {
+    const v = statsDepth(s);
+    if (!v) return;
+    const w = depthPanel ? depthPanel.canvas.width : 0;
+    const side = v.min_mm === undefined || !w ? '' : v.min_x < w / 3 ? 'left' : v.min_x < (2 * w) / 3 ? 'centre' : 'right';
+    readoutRow('nearest').textContent = v.min_mm === undefined ? 'nearest: no reading' : `nearest ${num(v.min_mm / 1000, 2)} m${side ? `, ${side}` : ''}`;
+    drawNearest();
+  }
+  function paintBest(m) {
+    readoutRow('best').textContent = m.texts.length ? `best box ${m.texts[0].text}` : 'best box: none';
+  }
+
+  // the nearest pixel's mark: one canvas on the depth stage, a ring and a cross on the received pixel, drawn again on a new stats message, a switch or a resize
+  function nearFor(p) {
+    if (p.near) return p.near;
+    const canvas = el('canvas', { class: 'vw-nearov', 'aria-hidden': 'true' });
+    p.wrap.append(canvas);
+    p.near = { canvas, ctx: canvas.getContext('2d') };
+    return p.near;
+  }
+  function drawNearest() {
+    const p = depthPanel;
+    if (!p) return;
+    if (!ov.nearest) { if (p.near) p.near.canvas.hidden = true; return; }
+    const v = statsMsg && statsDepth(statsMsg), n = nearFor(p);
+    const dpr = window.devicePixelRatio || 1, r = p.wrap.getBoundingClientRect();
+    n.canvas.hidden = !v || v.min_mm === undefined || !r.width;
+    if (n.canvas.hidden) return;
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (n.canvas.width !== w || n.canvas.height !== h) { n.canvas.width = w; n.canvas.height = h; } else n.ctx.clearRect(0, 0, w, h);
+    const x = ((v.min_x + 0.5) / p.canvas.width) * w, y = ((v.min_y + 0.5) / p.canvas.height) * h, rad = 7 * dpr;
+    n.ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || 'Highlight';
+    n.ctx.lineWidth = 2 * dpr;
+    n.ctx.beginPath();
+    n.ctx.arc(x, y, rad, 0, 2 * Math.PI);
+    n.ctx.moveTo(x - rad * 1.7, y); n.ctx.lineTo(x + rad * 1.7, y);
+    n.ctx.moveTo(x, y - rad * 1.7); n.ctx.lineTo(x, y + rad * 1.7);
+    n.ctx.stroke();
+  }
+
   // ---- stats
   const statRows = new Map();
   function paintStats(s) {
@@ -888,6 +941,7 @@ export function mount(root, { source, controls, views = false, overlays = false 
       if (!r) { r = el('div', { class: 'vw-stat vw-region-stat' }); statsEl.append(r); }
       r.textContent = `region ${mine.x0},${mine.y0} to ${mine.x1},${mine.y1}: valid ${num(mine.fill === null ? null : mine.fill * 100, 0)} %, depth ${num(mine.mean_mm)} mm, spread ${num(mine.std_mm, 2)} mm`;
     } else if (r) r.remove();
+    if (overlaysOn) paintNearest(s);
   }
   const pageRow = el('div', { class: 'vw-stat vw-page-stat', 'aria-label': 'This page' });
   statsEl.append(pageRow);
@@ -1010,6 +1064,7 @@ export function mount(root, { source, controls, views = false, overlays = false 
         det.prefix ??= topic.slice(0, topic.lastIndexOf('/') + 1);
         if (!Object.keys(det.model).length) det.model = channel.metadata || {};
         det.last = m;
+        if (overlaysOn) paintBest(m);
         drawOverlay();
         break;
       case 'outpost.SensorStats':
@@ -1171,7 +1226,7 @@ export function mount(root, { source, controls, views = false, overlays = false 
   }
 
   // a stage whose size changed (a view, a resize) draws its overlays again at the new size: these are page draws of the latest detections message, not new data
-  const resizeWatch = extras ? new ResizeObserver(() => { drawOverlay(); for (const p of panels.values()) if (p.grid) drawGrid(p); }) : null;   // only with an extra: the default path stays as it was
+  const resizeWatch = extras ? new ResizeObserver(() => { drawOverlay(); drawNearest(); for (const p of panels.values()) if (p.grid) drawGrid(p); }) : null;   // only with an extra: the default path stays as it was
 
   function gridFor(p) {
     if (p.grid) return p.grid;
@@ -1200,6 +1255,7 @@ export function mount(root, { source, controls, views = false, overlays = false 
     if (!OVERLAY_NAMES.some(([k]) => k === name)) return false;
     ov[name] = !!on;
     if (name === 'region') view.dataset.ovRegion = ov.region ? 'on' : 'off';
+    else if (name === 'nearest') drawNearest();
     else if (name === 'grid') { for (const p of panels.values()) if (p.kind === 'colour') { if (ov.grid) gridFor(p); drawGrid(p); } }
     else drawOverlay();
     const box = toolbar && toolbar.querySelector(`input[data-ov="${name}"]`);

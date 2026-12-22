@@ -76,4 +76,6 @@
 .vw-chip[data-side="l"] { left: var(--sp-1); } .vw-chip[data-side="r"] { right: var(--sp-1); }
 .vw-gridov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .vw-gridov[hidden] { display: none; }
+.vw-nearov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vw-nearov[hidden] { display: none; }
 .vw[data-ov-region="off"] .vw-region { display: none; }
