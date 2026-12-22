@@ -8,7 +8,7 @@
 // The unit's runs are the Workshop's own answer (`GET /units/{label}/runs`, read through the Observatory's API), each opened in the Observatory's page;
 // only a plain-file recording from before (the reader's own folder) is replayed here, from the reader's recordings address. The page writes nothing.
 // The page is UXS-003's: the unit left (badges and reasons, kinds, the streams, the details), the camera view in the middle (a caption from the stats numbers, the
-// viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs), the moment, the settings, the checks and the calibration right, and under them
+// viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs, closed until one is asked for), the moment, the settings, the checks and the calibration right, and under them
 // Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
 import { api, badge, fail, h, icon, link, post, sensorHref, shell, table, put } from './common.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
@@ -161,27 +161,36 @@ function makeStrip() {
   };
 }
 
-// a tab row: one panel shows at a time; the arrow keys move along the row (the WAI-ARIA tabs pattern)
-function makeTabs(items) {
+// a tab row: one panel shows at a time, none until one is asked for (the frame keeps the room); the open tab clicked again, or Escape on the row or in the panel, closes it; the arrow
+// keys move along the row (the WAI-ARIA tabs pattern)
+function makeTabs(items, onPick = () => {}) {
   const tabs = [], panels = [];
   const row = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Tools' });
-  const pick = (key, focus = false) => tabs.forEach((t, i) => {
-    const on = t.dataset.tab === key;
-    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; panels[i].hidden = !on;
-    if (on && focus) t.focus();
-  });
+  let open = null;
+  const pick = (key, focus = false) => {
+    open = key;
+    tabs.forEach((t, i) => {
+      const on = t.dataset.tab === key;
+      t.setAttribute('aria-selected', String(on)); t.tabIndex = on || (key === null && i === 0) ? 0 : -1; panels[i].hidden = !on;
+      if (on && focus) t.focus();
+    });
+    onPick(key);
+  };
+  const close = (back) => { const was = tabs.find((t) => t.dataset.tab === open); pick(null); if (back && was) was.focus(); };
   items.forEach(([key, name, panel], i) => {
-    const t = h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'data-tab': key, 'aria-controls': `panel-${key}`, 'aria-selected': 'false' }, name);
+    const t = h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'data-tab': key, 'aria-controls': `panel-${key}`, 'aria-selected': 'false', title: 'Click again to close' }, name);
     panel.classList.add('tabpanel');
     panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', t.id); panel.id = `panel-${key}`;
-    t.addEventListener('click', () => pick(key));
+    t.addEventListener('click', () => (open === key ? pick(null) : pick(key)));
     t.addEventListener('keydown', (e) => {
       const to = { ArrowRight: (i + 1) % items.length, ArrowLeft: (i + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
       if (to !== undefined) { e.preventDefault(); pick(items[to][0], true); }
     });
+    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(true); });
     tabs.push(t); panels.push(panel); row.append(t);
   });
-  pick(items[0][0]);
+  row.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) close(false); });
+  pick(null);
   return { row, panels, pick };
 }
 
@@ -363,16 +372,10 @@ async function liveView(view, right, parts, lv, unit) {
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else {
-    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true } });
+    // `chrome: false`: the page has its own caption, Details and moment, so the viewer draws no identity line, titles or Stats, and holds the depth and confidence controls in its popovers
+    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true }, chrome: false });
     const bar = viewerBox.querySelector('.vw-viewbar');   // the viewer makes its toolbar first in its own box; the unit page puts it under the frame
-    if (bar) {
-      viewModes.append(bar);
-      // the viewer closes its popover on Escape from inside its own box, which the toolbar has left: the same key, from where the toolbar is now
-      viewModes.addEventListener('keydown', (e) => {
-        const open = e.key === 'Escape' && viewModes.querySelector('.vw-ov-btn[aria-expanded="true"]');
-        if (open) { open.click(); open.focus(); }
-      });
-    }
+    if (bar) viewModes.append(bar);
   }
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
   let kinds = {};   // stream name -> its kind, from streams.list
@@ -464,6 +467,10 @@ async function liveView(view, right, parts, lv, unit) {
     paintFault(streams.fault);
     active = streams.active;
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
+    // the frame's own aspect, from the stream's width and height as the reader declares them: the picture a running colour stream gives, else depth, else the first that has one
+    const shaped = streams.offered.filter((o) => o.width > 0 && o.height > 0 && ['image', 'depth_image'].includes(o.kind));
+    const shape = ['image', 'depth_image'].map((k) => shaped.find((o) => o.kind === k && streams.active.includes(o.name))).find(Boolean) || shaped[0];
+    if (shape) view.style.setProperty('--frame-ar', (shape.width / shape.height).toFixed(4)); else view.style.removeProperty('--frame-ar');
     paintLive();
     hasSettings = settings.length > 0;
     depthless = !streams.offered.some((o) => o.kind === 'depth_image');
@@ -686,6 +693,19 @@ async function liveView(view, right, parts, lv, unit) {
   // caption and the best box in the moment, and writes nothing in them
   const readouts = {};
   const readout = (k) => (readouts[k] ??= viewerBox.querySelector(`[data-readout="${k}"]`));
+  // The caption's sentence is those received values, worded: the best box's label and distance ("A block 1.00 m ahead, the camera's best box"), else the nearest ("Nearest 0.99 m, centre").
+  // Nothing is computed. A readout is the viewer's last text for a stream, which stays when the stream is switched off, so it counts only while its stream is running.
+  // The label's shape is the viewer's own ("block 0.94 · 1.00 m": the reader writes the confidence and the distance into the text, there is no field for them).
+  const BOX = /^(.+) [01](?:\.\d+)?(?: · (\d+(?:\.\d+)?) m)?$/;
+  const NEAREST = /^nearest (\d+(?:\.\d+)? m)(?:, (left|centre|right))?$/;
+  const running = (kind) => (active || []).some((n) => kinds[n] === kind);
+  function sentence() {
+    const best = running('detections') && /^best box (.+)$/.exec(readout('best')?.textContent ?? '');
+    const box = best && (BOX.exec(best[1]) || [null, best[1]]);
+    if (box) return [h('em', null, `${/^[aeiou]/i.test(box[1]) ? 'An' : 'A'} ${box[1]}`), `${box[2] ? ` ${box[2]} m ahead` : ''}, the camera's best box`];
+    const near = running('depth_image') && NEAREST.exec(readout('nearest')?.textContent ?? '');
+    return near ? [h('em', null, `Nearest ${near[1]}`), near[2] ? `, ${near[2]}` : ''] : null;
+  }
   function paintLive() {
     const m = viewer && viewer.stats, names = m ? Object.keys(m.streams) : [];
     const idle = active !== null && active.length === 0;
@@ -694,7 +714,7 @@ async function liveView(view, right, parts, lv, unit) {
     const overlay = viewer && viewer.debug.overlay;
     const fill = typeof one.fill === 'number' ? one : null;
     const head = !viewer ? [h('em', null, 'No live view'), ' on this page'] : idle ? [h('em', null, 'Nothing is streaming')]
-      : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : [h('em', null, names.join(', ') || 'no stream'), ' running'];
+      : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : sentence() || [h('em', null, names.join(', ') || 'no stream'), ' running'];
     const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams, on the left.'
       : !m ? 'The reader sends its stats twice a second.'
         : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null, readout('nearest'),

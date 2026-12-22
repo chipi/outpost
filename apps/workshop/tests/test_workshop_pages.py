@@ -92,9 +92,18 @@ def settle(page):
 
 
 def tab(page, name):
-    """The unit page keeps Record, Presets, Learning the camera and Runs in tabs under the view: one panel shows at a time, so a test selects the one it uses."""
-    page.click(f"[role=tab][data-tab={name}]")
+    """The unit page keeps Record, Presets, Learning the camera and Runs in tabs under the view, all closed until one is asked for: one panel shows at a time, so a test opens the one it uses
+    (a tab clicked while its panel is open closes it, so an open one is left as it is)."""
+    if page.get_attribute(f"[role=tab][data-tab={name}]", "aria-selected") != "true":
+        page.click(f"[role=tab][data-tab={name}]")
     page.wait_for_selector(f"#panel-{name}:not([hidden])")
+
+
+def open_depth_controls(page):
+    """The depth range and the region form are in the viewer's Depth controls popover on the unit page (chrome: false), not stacked under the frame."""
+    if page.get_attribute(".vw-fold-btn", "aria-expanded") != "true":
+        page.click(".vw-fold-btn")
+    page.wait_for_selector(".vw-fold-pop #vw-region-x0", state="visible")
 
 
 def open_page(browser, url, scheme="dark", width=1100, route=None):
@@ -1354,9 +1363,9 @@ def lidar_checks(browser, scratch):
         d = page.evaluate("window.viewer.debug.scan")
         check("C1 unit page: the scan panel draws the revolutions the reader publishes, 360 beams, with the range limits from the reader", page.locator('.vw-panel[data-topic="/lidar/scan"] canvas.vw-scan').count() == 1
               and (d["min"], d["max"]) == (0.05, 12) and "360 beams" in page.inner_text('.vw-panel[data-topic="/lidar/scan"] output.vw-readout'), d)
-        header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
-        check("C1 unit page: the header's link is the USB serial port as the reader gives it (no speed made up), and the calibration says there is none",
-              header["link"].startswith("link USB serial, port /") and "-," not in header["link"] and header["calibration"] == "no calibration", header)
+        header = {"link": page.inner_text("#details dt:has-text('Link') + dd"), "calibration": page.inner_text("#calibration")}
+        check("C1 unit page: Details' link is the USB serial port as the reader gives it (no speed made up), and Calibration says there is none",
+              header["link"].startswith("USB serial, port /") and "-," not in header["link"] and "None recorded" in header["calibration"] and page.locator("#viewer .vw-header").count() == 0, header)
         check("C1 unit page: no console error or failed request while it draws", not problems, problems)
 
         # ---- record a few seconds: a run of the unit, read back through the Observatory
@@ -1560,9 +1569,9 @@ def iphone_checks(browser, scratch):
         tab(page, "learn")
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
-        header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
-        check("iPhone unit page: the header's link is the network address the reader reached the phone at, not a USB link, and the calibration says there is none",
-              header["link"] == f"link network, {address}" and "USB" not in header["link"] and header["calibration"] == "no calibration", header)
+        header = {"link": page.inner_text("#details dt:has-text('Link') + dd"), "calibration": page.inner_text("#calibration")}
+        check("iPhone unit page: Details' link is the network address the reader reached the phone at, not a USB link, and Calibration says there is none",
+              header["link"] == f"network, {address}" and "USB" not in header["link"] and "None recorded" in header["calibration"], header)
         plot_h = page.evaluate("document.querySelector('.vw-panel[data-topic=\"/phone/imu\"] canvas[data-plot=turn]').height")
         check("iPhone unit page: the IMU plots are at least 160 canvas pixels high (a strip of 150 shrunk to the panel's width was unreadable)", plot_h >= 160, plot_h)
         check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
@@ -1758,6 +1767,7 @@ def learn_before_after(page):
     page.wait_for_function("window.viewer.counters.heldUploads === 2", timeout=5000)
     check("a change of the colour range draws the held frame once more, not once a live frame", page.evaluate("window.viewer.counters.heldUploads") == 2)
     page.click('[data-view-button="depth"]')
+    open_depth_controls(page)
     page.fill("#vw-region-x0", "28"); page.fill("#vw-region-y0", "8"); page.fill("#vw-region-x1", "60"); page.fill("#vw-region-y1", "44")
     page.click("text=Set region")
     page.wait_for_function("document.querySelector('#numbers [data-key=spread] [data-k=verdict]').textContent.includes('different region')", timeout=15000)
@@ -2013,11 +2023,104 @@ def view_checks(page, tag):
     page.click(".vw-ov-btn")
     pop = page.evaluate("""(() => { const p = document.querySelector('.vw-pop'), r = p.getBoundingClientRect(), c = document.querySelector('.u-centre').getBoundingClientRect();
         return { shown: !p.hidden && getComputedStyle(p).display !== 'none', expanded: document.querySelector('.vw-ov-btn').getAttribute('aria-expanded'),
-                 inside: r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1, names: [...p.querySelectorAll('label')].map(l => l.textContent.trim()), nearestOn: p.querySelector('input[data-ov=nearest]').checked }; })()""")
+                 inside: r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1, names: [...p.querySelectorAll('label:has(input[data-ov])')].map(l => l.textContent.trim()), nearestOn: p.querySelector('input[data-ov=nearest]').checked }; })()""")
     check(f"{tag}: the Overlays popover opens inside the centre column with the five switches, Nearest on as the mockup has it", pop["shown"] and pop["expanded"] == "true" and pop["inside"]
           and pop["names"] == ["Boxes", "Labels", "Grid", "Region", "Nearest"] and pop["nearestOn"], pop)
     page.keyboard.press("Escape")
     check(f"{tag}: Escape closes the Overlays popover", page.get_attribute(".vw-ov-btn", "aria-expanded") == "false" and not page.is_visible(".vw-pop"))
+
+
+FRAME = """(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+    const shown = [...document.querySelectorAll('#viewer .vw-panels > .vw-panel')].find(p => getComputedStyle(p).display !== 'none'), canvas = shown && shown.querySelector('.vw-canvas');
+    const v = document.querySelector('#viewer'), cs = getComputedStyle(v), centre = document.querySelector('.u-centre');
+    const room = { w: v.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h: v.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) };
+    return { frame: canvas && r(canvas), room, ar: Number(getComputedStyle(centre).getPropertyValue('--frame-ar')), centre: r(centre), strip: r(document.querySelector('.u-strip')),
+             doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth] }; })()"""
+# the frame at 1440 x 900 for the fake's 64 x 48 (4:3): what the centre's 888 px of width and the height the bar, the caption, the toolbar, the tabs and the strip leave allow
+MIN_FRAME_W = 715
+
+
+def layout_checks(page, tag):
+    """UXS-003's centre at 1440 x 900: the camera's identity line, the viewer's panel title and its Stats panel are not in it, the frame has the stream's own aspect and takes the
+    centre's width or height, whichever binds, and the four tabs are in the first screen with their panels closed; each opens inside the centre, and the page still does not scroll."""
+    check(f"{tag}: the viewer draws no identity line, no panel title and no Stats panel over or under the frame", page.locator("#viewer .vw-header").count() == 0
+          and page.evaluate("[...document.querySelectorAll('#viewer .vw-panel > h3')].filter(h => h.getBoundingClientRect().width > 0).length") == 0
+          and not page.is_visible("#viewer .vw-stats"))
+    check(f"{tag}: the depth range and the region form are not stacked under the frame: they are in the Depth controls popover, in the view toolbar, closed",
+          all(page.locator(f".viewtools .vw-fold-pop {s}").count() == 1 and not page.is_visible(s) for s in ("#vw-near-0", "#vw-far-0", "#vw-region-x0", ".vw-region-form"))
+          and page.locator("#viewer #vw-near-0, #viewer #vw-region-x0").count() == 0)
+    f = page.evaluate(FRAME)
+    fr, room = f["frame"], f["room"]
+    check(f"{tag}: the frame has the stream's own aspect ratio (streams.list: width over height), not a fixed 4:3", f["ar"] > 0 and abs(fr["w"] / fr["h"] - f["ar"]) < 0.02, f)
+    check(f"{tag}: the frame takes the centre's width or its height, whichever binds", min(room["w"] - fr["w"], room["h"] - fr["h"]) < 3 and fr["w"] <= room["w"] + 1 and fr["h"] <= room["h"] + 1, f)
+    check(f"{tag}: the frame is at least {MIN_FRAME_W} px wide at 1440 x 900 (it was 530)", fr["w"] >= MIN_FRAME_W, f)
+    tabs = page.evaluate("""[...document.querySelectorAll('.tabs [role=tab]')].map(t => { const b = t.getBoundingClientRect(), s = document.querySelector('.u-strip').getBoundingClientRect(); return [t.textContent, b.top >= 0 && b.bottom <= s.top && b.bottom <= innerHeight, b.height > 0]; })""")
+    check(f"{tag}: Record, Presets, Learning the camera and Runs are in the first screen, above the strip, with no scrolling", [t[0] for t in tabs] == ["Record", "Presets", "Learning the camera", "Runs"]
+          and all(t[1] and t[2] for t in tabs) and page.evaluate("scrollY") == 0 and f["doc"][0] == f["doc"][1], tabs)
+    check(f"{tag}: every panel is closed to begin with", page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
+    for name in ("record", "presets", "learn", "runs"):
+        page.click(f"#tab-{name}")
+        page.wait_for_selector(f"#panel-{name}:not([hidden])")
+        g = page.evaluate("""(n) => { const b = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]; };
+            const p = document.querySelector('#panel-' + n), c = document.querySelector('.u-centre'), s = document.querySelector('.u-strip'), tb = document.querySelector('.tabs');
+            return { panel: b(p), centre: b(c), strip: b(s), tabs: b(tb), doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth], h: p.getBoundingClientRect().height }; }""", name)
+        check(f"{tag}: the {name} panel opens under the tabs inside the centre, above the strip, tall enough to use, and the page does not scroll",
+              g["panel"][0] >= g["tabs"][1] - 1 and g["panel"][1] <= g["strip"][0] + 1 and g["panel"][2] >= g["centre"][2] - 1 and g["panel"][3] <= g["centre"][3] + 1 and g["h"] >= 120
+              and g["doc"][0] == g["doc"][1] and g["doc"][2] <= g["doc"][3], g)
+        check(f"{tag}: with the {name} panel open the frame is still drawn and no smaller than 300 px", page.evaluate(FRAME)["frame"]["w"] >= 300)
+    page.click("#tab-record")
+    page.click("#tab-record")
+    shown = page.evaluate(FRAME)["frame"]
+    check(f"{tag}: Record, Stop and the rate are usable from the open Record panel and it closes with a second click, giving the frame back its size",
+          page.get_attribute("#tab-record", "aria-selected") == "false" and abs(shown["w"] - fr["w"]) < 2 and abs(shown["h"] - fr["h"]) < 2, [shown, fr])
+    page.click("#tab-record")
+    check(f"{tag}: Record and the rate are enabled and visible in the open panel, Stop is there (off until a recording)", page.is_enabled("#rec-start") and page.is_visible("#rec-start") and page.is_enabled("#rec-rate")
+          and page.is_visible("#rec-rate") and page.is_visible("#rec-stop") and page.is_disabled("#rec-stop"))
+    page.focus("#tab-record")
+    page.keyboard.press("Escape")
+    check(f"{tag}: Escape on a tab closes its panel", page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
+    # the depth controls
+    page.click('[data-view-button="depth"]')
+    check(f"{tag}: Depth controls is a button in the view toolbar, closed", page.is_visible(".viewtools .vw-fold-btn") and page.get_attribute(".vw-fold-btn", "aria-expanded") == "false" and not page.is_visible("#vw-near-0"))
+    open_depth_controls(page)
+    d = page.evaluate("""(() => { const c = document.querySelector('.u-centre').getBoundingClientRect(), p = document.querySelector('.vw-fold-pop').getBoundingClientRect();
+        return { inside: p.top >= c.top - 1 && p.bottom <= c.bottom + 1 && p.left >= c.left - 1 && p.right <= c.right + 1, doc: [document.documentElement.scrollHeight, innerHeight] }; })()""")
+    check(f"{tag}: Depth controls opens inside the centre with Near, Far, the four region fields, Set region and Clear region", d["inside"] and d["doc"][0] == d["doc"][1]
+          and all(page.is_visible(x) for x in ("#vw-near-0", "#vw-far-0", "#vw-region-x0", "#vw-region-y0", "#vw-region-x1", "#vw-region-y1", "text=Set region", "text=Clear region")), d)
+    page.keyboard.press("Escape")
+    check(f"{tag}: Escape closes Depth controls", page.get_attribute(".vw-fold-btn", "aria-expanded") == "false")
+    page.click('[data-view-button="colour"]')
+
+
+def caption_checks(page, tag):
+    """The caption's sentence is the viewer's received values, worded: the best box's label and distance when there is one, else the nearest readout, else the stream line.
+    The unit starts with the detections stream off, so it is the nearest first, then the best box with it on, then neither with depth and detections off."""
+    def head():
+        return " ".join(page.inner_text("#cap-h").split())
+    page.wait_for_selector("#cap-p [data-readout=nearest]", timeout=15000)
+    page.wait_for_function("/^Nearest/.test(document.querySelector('#cap-h').textContent)", timeout=15000)
+    nearest = page.inner_text("#cap-p [data-readout=nearest]")
+    check(f"{tag}: with no detections the caption is the nearest readout: 'Nearest 0.99 m, centre', and the stats line still has it", head() == nearest[0].upper() + nearest[1:]
+          and re.fullmatch(r"Nearest [0-9]+\.[0-9]{2} m(, (left|centre|right))?", head()) is not None and "fps" in page.inner_text("#cap-p"), [head(), nearest])
+    page.check("#stream-detections")
+    page.wait_for_function("document.querySelector('[data-readout=best]') && /^best box \\S/.test(document.querySelector('[data-readout=best]').textContent) && /camera's best box/.test(document.querySelector('#cap-h').textContent)", timeout=20000)
+    best = page.inner_text("[data-readout=best]")
+    m = re.fullmatch(r"best box (.+?) [01](?:\.[0-9]+)? · ([0-9]+\.[0-9]{2}) m", best)
+    label, dist = (m.group(1), m.group(2)) if m else (None, None)
+    article = "An" if label and label[0].lower() in "aeiou" else "A"
+    check(f"{tag}: with a best box the caption is its label and distance: 'A block 1.00 m ahead, the camera's best box'", m is not None and head() == f"{article} {label} {dist} m ahead, the camera's best box"
+          and page.inner_text("#cap-h em") == f"{article} {label}", [head(), best])
+    check(f"{tag}: the stats line under it is kept, with the nearest readout, the rate and the boxes shown", "fps" in page.inner_text("#cap-p") and page.locator("#cap-p [data-readout=nearest]").count() == 1
+          and "boxes shown" in page.inner_text("#cap-p"), page.inner_text("#cap-p"))
+    page.uncheck("#stream-depth")
+    page.wait_for_function("document.querySelector('#control-status').textContent.includes('Streams running')", timeout=20000)
+    page.wait_for_function("!/^Nearest/.test(document.querySelector('#cap-h').textContent)", timeout=10000)
+    check(f"{tag}: with detections and no depth the caption is still the best box, and never a nearest the depth stream no longer gives", "the camera's best box" in head() and "Nearest" not in head(), head())
+    page.uncheck("#stream-detections")
+    page.wait_for_function("document.querySelector('#cap-h').textContent.trim() === 'color running'", timeout=20000)
+    check(f"{tag}: with neither a best box nor a nearest the caption is the stream line as before: the streams running", re.fullmatch(r"color running", head()) is not None, head())
+    page.check("#stream-depth")
+    page.wait_for_function("document.querySelector('#control-status').textContent.includes('depth')", timeout=20000)
 
 
 def unit_page_checks(browser, base, scratch):
@@ -2036,6 +2139,7 @@ def unit_page_checks(browser, base, scratch):
             tag = f"unit {scheme} {width}"
             if width == 1440:
                 fits_screen(page, tag)
+                layout_checks(page, tag)
                 if scheme == "dark":
                     view_checks(page, tag)
                 geo = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
@@ -2051,8 +2155,8 @@ def unit_page_checks(browser, base, scratch):
                       pills["inBar"] and pills["state"] == "live" and pills["word"] == "live" and re.fullmatch(r"[0-9]+", pills["rate"]) and int(pills["rate"]) > 0 and re.fullmatch(r"[0-9]+", pills["drops"])
                       and "dropped since start" in pills["text"] and "fps" in pills["text"] and pills["of"] == ["depth ", "depth "] and pills["text"].startswith("live depth "), pills)
                 stats = page.evaluate("window.viewer.stats.streams")
-                check(f"{tag}: the caption and the moment are the stats numbers: the streams running, their rates, the frames and the drops",
-                      all(n in page.inner_text("#cap-h") for n in stats) and "fps" in page.inner_text("#cap-p") and "valid" in page.inner_text("#cap-p")
+                check(f"{tag}: the caption and the moment are the stats numbers: the stream's rate and fill in the line, every stream's rate, frames and drops in the moment",
+                      "fps" in page.inner_text("#cap-p") and "valid" in page.inner_text("#cap-p")
                       and all(n in page.inner_text("#moment") for n in stats) and "Hz" in page.inner_text("#moment") and "dropped" in page.inner_text("#moment"), [stats, page.inner_text("#cap-p")])
                 check(f"{tag}: Details has the model, serial, firmware, link, reader with its address, place, since, catalog and driver, from the record, the reader and the sensor page",
                       page.evaluate("[...document.querySelectorAll('#details dt')].map(d => d.textContent)")[:9] == ["Model", "Serial", "Firmware", "Link", "Reader", "Place", "Since", "Catalog", "Driver"]
@@ -2062,12 +2166,14 @@ def unit_page_checks(browser, base, scratch):
                 names = ["record", "presets", "learn", "runs"]
                 def shown():
                     return page.evaluate("[...document.querySelectorAll('.tabpanel')].filter(p => !p.hidden).map(p => p.id)")
-                check(f"{tag}: the tabs open on Record with the other three panels hidden", shown() == ["panel-record"] and page.get_attribute("#tab-record", "aria-selected") == "true")
+                check(f"{tag}: the tabs are in the first screen and all four panels are closed until one is asked for", shown() == [] and page.evaluate("document.querySelectorAll('.tabs [aria-selected=true]').length") == 0)
                 got = []
                 for n in names:
                     page.click(f"#tab-{n}")
                     got.append((shown(), page.get_attribute(f"#tab-{n}", "aria-selected")))
                 check(f"{tag}: each tab shows its own panel and no other", got == [([f"panel-{n}"], "true") for n in names], got)
+                page.click("#tab-runs")
+                check(f"{tag}: the open tab clicked again closes its panel", shown() == [] and page.get_attribute("#tab-runs", "aria-selected") == "false")
                 page.focus("#tab-runs")
                 page.keyboard.press("ArrowRight")
                 check(f"{tag}: the arrow keys move along the tabs (wrapping from Runs to Record)", shown() == ["panel-record"] and page.evaluate("document.activeElement.id") == "tab-record")
@@ -2119,6 +2225,16 @@ def unit_page_checks(browser, base, scratch):
             page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
             shot(page, "lanes", scheme, width)
             ctx.close()
+
+    # ---- the caption's sentences, in a page of their own: they switch streams, which the other checks count as session Moments
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440)
+    page.wait_for_selector("#controls [data-setting]", timeout=20000)
+    page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.stats", timeout=30000)
+    page.wait_for_function("document.querySelector('#moment dd')", timeout=15000)
+    settle(page)
+    caption_checks(page, "unit dark 1440")
+    check("unit dark 1440: the page has no console error or failed request through the caption and Fit to screen", not problems, problems)
+    ctx.close()
 
     # ---- no live view: the API's words drawn, nothing previewed; Moments still has what is stored
     states = {
@@ -2219,7 +2335,13 @@ def detection_checks(page, base):
     page.check("#stream-detections")
     page.wait_for_function("window.viewer.counters.detections > 3", timeout=20000)
     check("Detection: switching it on makes the viewer draw the boxes on one overlay over the colour image, with the model in its summary",
-          page.locator("#viewer .vw-overlay").count() == 1 and sha[:12] in page.inner_text("#viewer .vw-det-summary") and page.locator("#viewer .vw-det input").count() == 1)
+          page.locator("#viewer .vw-overlay").count() == 1 and sha[:12] in page.inner_text(".viewtools .vw-det-summary") and page.locator(".viewtools .vw-det input").count() == 1)
+    page.click(".vw-ov-btn")
+    check("Detection: the viewer's confidence floor is in the Overlays popover, under the five switches, and moving it still hides boxes in the page", page.is_visible(".vw-pop #vw-det-min") and page.is_visible(".vw-pop .vw-det-summary"))
+    page.evaluate("(() => { const i = document.querySelector('#vw-det-min'); i.value = 0.95; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    page.wait_for_function("window.viewer.debug.overlay && window.viewer.debug.overlay.min === 0.95 && window.viewer.debug.overlay.shown < window.viewer.debug.overlay.total", timeout=10000)
+    page.evaluate("(() => { const i = document.querySelector('#vw-det-min'); i.value = 0; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    page.keyboard.press("Escape")
     page.wait_for_selector("#moment [data-readout=best]", timeout=15000)
     best = page.inner_text("#moment [data-readout=best]")
     check("Detection: the moment has the viewer's own best box readout (its first box, as the reader ordered them), placed under the numbers, and the page wrote nothing in it",
@@ -2346,7 +2468,7 @@ def no_inference_checks(browser, scratch):
               and page.locator("[data-setting='detections.threshold']").count() == 0 and page.locator("#stream-detections").count() == 0, page.inner_text("#controls")[:300])
         check("No inference: it still draws the depth and the other controls", page.locator("#stream-depth").count() == 1 and page.locator("[data-setting='fake.noise_mm']").count() == 1)
         page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
-        check("No inference: the viewer has no overlay and no confidence control", page.locator("#viewer .vw-overlay").count() == 0 and page.locator("#viewer .vw-det").count() == 0)
+        check("No inference: the viewer has no overlay and no confidence control", page.locator("#viewer .vw-overlay").count() == 0 and page.locator(".vw-det").count() == 0)
         check("No inference: no console error or failed request", not problems, problems)
         ctx.close()
     finally:
@@ -2654,11 +2776,10 @@ def desk_checks(browser, base, scratch, recordings_url):
         ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme)
         page.wait_for_selector("#controls [data-setting]", timeout=20000)
         page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
-        check(f"{scheme}: the unit page draws the viewer's depth from the reader and the device's header", page.locator("#viewer .vw-panel").count() >= 2
-              and "FAKE0001" in page.inner_text("#viewer .vw-device"), page.inner_text("#viewer .vw-device"))
-        header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
-        check(f"{scheme}: the fake camera's header is unchanged: a USB link with its speed and port, and its calibration's hash", header["link"] == "link USB 3.2, port fake-1-2"
-              and re.fullmatch(r"calibration [0-9a-f]{12}", header["calibration"]), header)
+        check(f"{scheme}: the unit page draws the viewer's depth from the reader, and the camera's identity is in Details, not on a line over the frame", page.locator("#viewer .vw-panel").count() >= 2
+              and page.locator("#viewer .vw-header, #viewer .vw-device").count() == 0 and "FAKE0001" in page.inner_text("#details"), page.inner_text("#details"))
+        check(f"{scheme}: the fake camera's link is in Details with its speed and port, and its calibration's hash is under Calibration", "USB 3.2, port fake-1-2" in page.inner_text("#details")
+              and re.search(r"[0-9a-f]{12}", page.inner_text("#calibration")) is not None, [page.inner_text("#details"), page.inner_text("#calibration")])
         check(f"{scheme}: the unit is not stale and says so", "matches its record" in page.inner_text("#unit-chips") and page.locator("[data-stale-reason]").count() == 0, page.inner_text("#unit-chips"))
         shown = page.evaluate("[...document.querySelectorAll('[data-setting]')].map(e => e.dataset.setting)")
         check(f"{scheme}: one control for each setting the device declares, no more", shown == [s["name"] for s in declared], shown)
@@ -2683,6 +2804,7 @@ def desk_checks(browser, base, scratch, recordings_url):
 
         # ---- apply: the depth the viewer's stats show changes with the device's noise
         page.click('[data-view-button="depth"]')  # the unit page shows one frame at a time; the region is the depth panel's
+        open_depth_controls(page)
         page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
         page.click("text=Set region")
         page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
