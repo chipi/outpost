@@ -10,9 +10,11 @@ no robot value and never mentions a robot.
 `constants.json` holds physics only, each constant with its source, its quote and the date it was
 read. `stereo-depth` (the OAK's and the D435f's stereo, three levels, nominal values only) is the
 first lesson, step L-1, extended to the D435f at L-6. `scanning-lidar` (the RPLIDAR C1, three
-levels: `basics`, `geometry`, `uncertainty`) is step L-7. `echo-ranging` (the EV3 ultrasonic, one
-level) is the minimal lesson that holds that sensor's physics check, step L-2; the rest of the
-ultrasonic lesson is later (L-9). `tof-zones` (the VL53L8CX's zones and the iPhone's LiDAR by
+levels: `basics`, `geometry`, `uncertainty`) is step L-7. `echo-ranging` (the EV3 and NXT
+ultrasonic, three levels: `basics`, `geometry` and `uncertainty`) began as the minimal lesson that
+holds the EV3's physics check, step L-2, and was widened in place at L-9 (its id, its place in
+`order.json` and its check kept); its facts are LEGO's own, each with its quote, and it has no
+`compare` block, because the NXT has no beam to compare. `tof-zones` (the VL53L8CX's zones and the iPhone's LiDAR by
 measurement, three levels, step L-8) credits ST's datasheet and Apple's pages in its `sources`; it
 has no `compare` block, because the comparison is stereo-shaped, and its levels are `basics`,
 `geometry` (the zones) and `uncertainty` (the limits). `inertial` (the CEVA BNO085, the iPhone 15

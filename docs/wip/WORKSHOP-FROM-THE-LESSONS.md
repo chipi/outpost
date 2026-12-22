@@ -93,6 +93,18 @@ Nothing in this section is decided.
 | LEGO gives no spot size, beam angle or curve of reading against height for any of the three sensors | A measurement panel that slides an edge or a line under the sensor and records the reading against position, to write the first spot figure as a fact of the page, labelled measured | No: needs the reflected reading and a known motion (a tape or a rig) |
 | The NXT light sensor is read by the brick's analog input, 333 samples a second, one every 3 ms; its converter has 10 bits | The sample interval seen in a recording against the page's 3 ms; the number of distinct values a steady light gives | No: the NXT sensors are not in the reader |
 
+## Echo ranging: the EV3 and NXT ultrasonic sensors (`lessons/echo-ranging`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| The beam is a cone: about 2 m wide at 1 m and 5 m wide at 2.5 m for the EV3's 90 degrees (the receive angle only) | A cone drawn on a top-down view in front of the sensor, widening with the reading, so the operator sees what the sensor can hear beside the line it points along | No reader for either LEGO ultrasonic sensor in `libs/sensor` today (read from its contract, not run). No angle either: LEGO gives none for the NXT, and the EV3's is the maker's, not measured |
+| A narrow post fills about 2 % of the cone at 1 m and may not be heard; a wall behind it is | A "sweep" bench: a narrow target moved across the front while the reading is recorded, giving the measured cone and the smallest target seen | Not today: the reading is the robot's, through its gate, and the Workshop's reader has no driver for the LEGO sensors |
+| A wall turned 20 degrees reads 6 cm short at 1 m (the nearest point wins) | The reading plotted against the wall's turn angle, with the cosine curve over it | Not today (no reader for the sensor); the turn angle also needs the operator to enter it or a turntable |
+| The resolution (0.1 cm) is ten times finer than the accuracy (1 cm) | The reading shown to the accuracy and the last digit greyed, so the display does not claim more than the maker does | Not today (no reader); the display rule needs only the reading |
+| Warm air moves the reading: 3.5 % faster sound is 8.5 cm short at 2.5 m if the sensor does not correct | A temperature entry or a thermometer reading next to the distance, and the correction the lesson would apply | Not today (no reader); the temperature only if the operator types it. Whether the sensor corrects is not published |
+| Nothing nearer than about 3 cm is seen (EV3) | The dead zone drawn at the sensor's face, and a reading that jumps to the wall behind flagged as "inside the dead zone" | Not today (no reader); the 3 cm is the maker's |
+| Two sensors in one room interrupt each other; the EV3 has a listen mode that reports another sensor | A "who else is pinging" indicator from the listen mode, and a warning when two ultrasonic sensors are on the desk | Not today (no reader). The listen mode is a mode of the EV3 sensor; whether its gate offers it is not checked. LEGO's NXT page names none |
+
 ## The other way round
 
 A lesson's experiment (RFC-0049 L-4) and a Workshop bench (RFC-0042 V8) are the same thing: a
