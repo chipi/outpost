@@ -35,6 +35,8 @@ class WorldParams:
     # About what an NXT motor does unloaded; the same number FakeRobot uses.
     tacho_deg_s_per_power: float = 9.0
     step_s: float = 0.02              # integration step: the obstacle stop is tested at this grain
+    # False for a robot whose profile has no `locomotion` block (the bench rig, RFC-0042's amendment of 2026-12-22): from_profile sets it, nothing else does
+    drive: bool = True
 
     def validate(self) -> None:
         for name in ("speed_m_s", "body_radius_m", "body_height_m", "us_max_cm", "us_resolution_cm",
@@ -51,19 +53,22 @@ class WorldParams:
         """The world's numbers from a robot's profile (a `runfile.profile.Profile`, merged for the simulator): the range sensor's `fov_deg`, `range_m`
         and `mount` (`x_m`, and `z_m` when it has one: a model with a site of its own, the EV3's, places the sensor itself), the footprint's `radius_m` and
         `height_m`, and `locomotion.cruise_mps` (the NXT's track speed; a wheeled base's is its model's, which a test holds equal to the profile's).
-        ValueError, saying which, for a profile that has none of them."""
+        ValueError, saying which, for a profile that has none of them (a profile with no `locomotion` block has no drive and needs no speed)."""
         ranges = {name: s for name, s in (profile.get("sensors") or {}).items() if isinstance(s, dict) and s.get("kind") == "range"}
         if len(ranges) != 1:
             raise ValueError(f"the profile has {len(ranges)} range sensors ({sorted(ranges)}): the world's ultrasonic is the one, in `sensors`")
         (name, sensor), = ranges.items()
         wanted = {"us_cone_deg": sensor.get("fov_deg"), "us_max_cm": None if sensor.get("range_m") is None else round(sensor["range_m"] * 100),
                   "us_forward_m": (sensor.get("mount") or {}).get("x_m"), "body_radius_m": profile.get("footprint.radius_m"),
-                  "body_height_m": profile.get("footprint.height_m"), "speed_m_s": profile.get("locomotion.cruise_mps")}
+                  "body_height_m": profile.get("footprint.height_m")}
+        drive = profile.get("locomotion") is not None
+        if drive:
+            wanted["speed_m_s"] = profile.get("locomotion.cruise_mps")       # the NXT's track speed; a robot with no drive has no speed to ask
         missing = [key for key, value in wanted.items() if value is None]
         if missing:
             raise ValueError(f"the profile's sensors.{name}, footprint and locomotion do not give the world {missing}")
         height = (sensor.get("mount") or {}).get("z_m")
-        params = cls(**wanted, **({} if height is None else {"us_height_m": height}))
+        params = cls(**wanted, drive=drive, **({} if height is None else {"us_height_m": height}))
         params.validate()
         return params
 

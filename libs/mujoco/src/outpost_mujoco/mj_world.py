@@ -34,7 +34,7 @@ class MjWorld:
         self.scene_path, self.scene_checksum = scene_path, scene_checksum
         self.bounds = bounds
         robot = Path(robot or DEFAULT_ROBOT)
-        if not (robot.is_file() and (robot.parent / "meshes" / "chassis_collision.stl").is_file()):
+        if not (robot.is_file() and (not self.params.drive or (robot.parent / "meshes" / "chassis_collision.stl").is_file())):
             raise FileNotFoundError(f"{robot} or its meshes are missing: the MuJoCo world needs `make ldraw-fetch build-robot ROBOT=lego`")
         # a start pose inside a box or outside the bounds is refused here, in the same words as ever
         self._boxes = boxes
@@ -49,25 +49,30 @@ class MjWorld:
         self._carry = 0.0                 # physics time owed to MuJoCo's step, so odd-length steps lose nothing over a run
         self._jid = lambda name: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, name)
         self._free_qpos = self.model.jnt_qposadr[self._jid(f"{self._root_name()}_free")]
-        radius = float(self.model.numeric("wheel_radius_m").data[0])
         self._stand_z = float(self.model.numeric("stand_z_m").data[0])
-        # a row's actuators: the joint that is the side's name and the ones named for it (left, left_idler, left_w1 ...)
-        self._rows = {s: [a for a in range(self.model.nu)
-                          if (n := mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, a)) == s or n.startswith(s + "_")] for s in SIDES}
-        # a side's drive joint: the one called the side (the Shooterbot, the EV3 base), or `<side>_wheel` (the Track3r's, from its URDF)
-        self._drive = {s: next(j for j in (self._jid(s), self._jid(s + "_wheel")) if j >= 0) for s in SIDES}
-        self._sprocket = {s: self.model.jnt_qposadr[self._drive[s]] for s in SIDES}
-        no_load = [n for n in spec.numerics if n.name == "no_load_rad_s"]
-        if no_load:
-            # a wheeled base (robots/ev3-base): the wheel sits on the motor's shaft, so power 100 is the motor's no-load speed (the model's
-            # own number, not WorldParams.speed_m_s) and the tacho counts the wheel's degrees, the motor's own
-            self._rad_s_at_100 = float(no_load[0].data[0])
-            self._tacho_ratio = 1.0
+        self._rad_s_at_100, self._tacho_ratio, radius = 0.0, 1.0, 0.0
+        if not self.params.drive:
+            # no `locomotion` in the profile: no wheels, no motors, no tachos; the body stays where it is put
+            self._rows, self._drive, self._sprocket = {s: [] for s in SIDES}, {}, {}
         else:
-            self._rad_s_at_100 = self.params.speed_m_s / radius
-            # The tachos count the sprocket's degrees. The motor-to-track ratio is not known: it is taken so that full power reads
-            # WorldParams.tacho_deg_s_per_power, the rate FakeRobot's tachos run at too.
-            self._tacho_ratio = self.params.tacho_deg_s_per_power * 100.0 / math.degrees(self._rad_s_at_100)
+            radius = float(self.model.numeric("wheel_radius_m").data[0])
+            # a row's actuators: the joint that is the side's name and the ones named for it (left, left_idler, left_w1 ...)
+            self._rows = {s: [a for a in range(self.model.nu)
+                              if (n := mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, a)) == s or n.startswith(s + "_")] for s in SIDES}
+            # a side's drive joint: the one called the side (the Shooterbot, the EV3 base), or `<side>_wheel` (the Track3r's, from its URDF)
+            self._drive = {s: next(j for j in (self._jid(s), self._jid(s + "_wheel")) if j >= 0) for s in SIDES}
+            self._sprocket = {s: self.model.jnt_qposadr[self._drive[s]] for s in SIDES}
+            no_load = [n for n in spec.numerics if n.name == "no_load_rad_s"]
+            if no_load:
+                # a wheeled base (robots/ev3-base): the wheel sits on the motor's shaft, so power 100 is the motor's no-load speed (the model's
+                # own number, not WorldParams.speed_m_s) and the tacho counts the wheel's degrees, the motor's own
+                self._rad_s_at_100 = float(no_load[0].data[0])
+                self._tacho_ratio = 1.0
+            else:
+                self._rad_s_at_100 = self.params.speed_m_s / radius
+                # The tachos count the sprocket's degrees. The motor-to-track ratio is not known: it is taken so that full power reads
+                # WorldParams.tacho_deg_s_per_power, the rate FakeRobot's tachos run at too.
+                self._tacho_ratio = self.params.tacho_deg_s_per_power * 100.0 / math.degrees(self._rad_s_at_100)
         self._radius, self._robot, self._geometry = radius, robot, None
         self._rest_z = None
         self.start = start
@@ -84,6 +89,8 @@ class MjWorld:
 
     def drive_joint(self, side: str) -> int:
         """The id of the side's drive joint (the sprocket of a track, the wheel of a base)."""
+        if not self.params.drive:
+            raise ValueError("this robot has no drive (its profile has no locomotion): no joint of a side")
         return self._drive[side]
 
     def _root_name(self) -> str:
@@ -136,6 +143,8 @@ class MjWorld:
 
     def tacho_deg(self, side: str) -> float:
         """The side's sprocket angle in the tacho's degrees (positive going forward): counts what the wheels turn, which slips on the floor."""
+        if not self.params.drive:
+            raise ValueError("this robot has no drive (its profile has no locomotion): no tacho")
         return math.degrees(float(self.data.qpos[self._sprocket[side]])) * self._tacho_ratio
 
     def track_geometry(self) -> tuple:
@@ -146,6 +155,8 @@ class MjWorld:
         this world, so a change to the model's friction, mass or motor changes it with them. It is the protocol behind the profile's
         `localisation.odometry` of the simulated robots (`sim-measured`, RFC-0044 step 4a): nothing reads this at run time, the profile is the one
         home of the numbers and test_mj_odometry.py holds the two together."""
+        if not self.params.drive:
+            raise ValueError("this robot has no drive (its profile has no locomotion): no track geometry")
         if self._geometry is None:
             diameter = 2.0 * self._radius / self._tacho_ratio
             self._geometry = (diameter, self._measure_track_width(math.pi * diameter / 360.0))
@@ -169,7 +180,7 @@ class MjWorld:
 
     def step(self, left: int, right: int, dt: float) -> None:
         """Advance dt seconds on track powers (-100..100, forward as the robot sees it), in MuJoCo's own steps."""
-        for side, power in zip(SIDES, (left, right)):
+        for side, power in zip(SIDES, (left, right)) if self.params.drive else ():
             self.data.ctrl[self._rows[side]] = max(-100.0, min(100.0, power)) / 100.0 * self._rad_s_at_100
         self._carry += dt
         n = int(self._carry / self.model.opt.timestep + 1e-9)
