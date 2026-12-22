@@ -86,12 +86,12 @@ Every page below is a **draft**: none has been checked on hardware through `outp
 | `d435` | RealSense D435f | depth_image, image | RealSense (realsenseai.com) |
 | `iphone15pro` | Apple iPhone 15 Pro: LiDAR depth, cameras, IMU (driver `iphone`, read at an address, not run on a phone); the research's `iphone` | depth_image, image, imu | Apple |
 | `nxt-us` | LEGO MINDSTORMS NXT Ultrasonic Sensor | range | LEGO's archived product page (9846) |
-| `nxt-light` | LEGO MINDSTORMS NXT Light Sensor | colour | LEGO's archived product page (9844) |
+| `nxt-light` | LEGO MINDSTORMS NXT Light Sensor | colour | LEGO's archived product page (9844) and the archived NXT Hardware Developer Kit |
 | `nxt-touch` | LEGO MINDSTORMS NXT Touch Sensor | touch | LEGO's archived product page (9843) |
 | `nxt-col` | LEGO MINDSTORMS NXT Color Sensor | colour | LEGO's archived product page (10286) |
 | `ev3-us` | LEGO MINDSTORMS EV3 Ultrasonic Sensor | range | LEGO's EV3 Hardware Developer Kit and EV3 help |
 | `ev3-gyro` | LEGO MINDSTORMS EV3 Gyro Sensor | gyro | the same |
-| `ev3-col` | LEGO MINDSTORMS EV3 Color Sensor | colour | the same |
+| `ev3-col` | LEGO MINDSTORMS EV3 Color Sensor | colour | the same, and the EV3 help pages for the colour sensor and the raw value |
 | `ev3-touch` | LEGO MINDSTORMS EV3 Touch Sensor | touch | the same |
 | `ev3-ir` | LEGO MINDSTORMS EV3 Infrared Sensor | range (proximity) | the same |
 | `tof` | STMicroelectronics VL53L8CX 8x8 time-of-flight sensor (the chip, not the breakout board) | tof8x8 | ST's datasheet |

@@ -22,6 +22,13 @@ LEGO's kit and help page and Apple's page; its `basics` is what an accelerometer
 has two `implication` checks (the angle between two readings at the top of the range) and no
 `compare` block. Its bias and noise are `assumed` inputs, because no maker of the three states them.
 
+`light-and-colour` (the EV3 colour sensor, the NXT colour sensor and the NXT light sensor, three
+levels, step L-14) credits LEGO's EV3 and NXT hardware developer kits, the EV3 Help pages and the
+archived product pages; it has no `compare` block, and the NXT colour sensor's page gained no fact,
+because LEGO's product sentence is all the documents read give for it. Its inverse-square fall,
+cone of view, cosine of the tilt and two-reference rescale are the lesson's own idealisations and
+say so in its `sources`.
+
 `camera-image` (the OAK's and the D435f's colour cameras and the iPhone's main camera, three levels:
 `basics`, `geometry`, `uncertainty`, step L-13) credits the OAK's datasheet, RealSense's D400
 datasheet and Apple's page in its `sources`. It has no `compare` block (the comparison is
@@ -39,7 +46,7 @@ threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes 
 holds no model accuracy and types no checksum, and has no `compare` block.
 
 `order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial",
-"detections", "camera-image"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's
+"detections", "camera-image", "light-and-colour"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's
 stereo first). The lint refuses an order that names a lesson with no folder, a lesson folder it does
 not name, a name given twice and a file that is missing or malformed, so a new lesson step must add
 its id here.

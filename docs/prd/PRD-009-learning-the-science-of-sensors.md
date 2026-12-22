@@ -1,6 +1,8 @@
 # PRD-009: learning the science of sensors, in the Workshop
 
-**Status:** Proposed, 2026-12-21; nothing built. The two halves, lessons and deep integration into
+**Status:** Proposed, 2026-12-21; lessons built 2026-12-22 for the stereo depth, the lidar, the
+ultrasonic echo (one level), the time-of-flight zones and light and colour, with no screen (see
+RFC-0049). The two halves, lessons and deep integration into
 the Workshop, are the operator's ask; the scope below is a proposal for the operator to accept.
 Three of its four questions were answered the same day (see the end); the notebook's form is open.
 
@@ -94,7 +96,8 @@ and where it sits in 3D. A sensor page shows the lessons that apply to it beside
 | Zone time of flight | VL53L8CX | 940 nm pulses, a 65 degree field in 4x4 or 8x8 zones, ambient light |
 | Detections | OAK-D Lite | a detector on the camera: boxes, classes and a confidence, a box's size and distance, the confidence threshold |
 | Inertial | IMU, EV3 gyro, the iPhone's | turn rate, gravity, integration and drift, fusion on the chip |
-| Reflection and contact | EV3 colour, touch | reflected light, switch bounce |
+| Light and colour (built 2026-12-22, no screen) | EV3 colour, NXT colour, NXT light | reflected against ambient light, height, spot and tilt, calibration with a black and a white reference, colour mode's few names against the raw number |
+| Contact (not built) | EV3 and NXT touch | switch bounce |
 | The phone | iPhone 15 Pro | LiDAR, camera and motion fused into a pose |
 
 A lesson uses only values it can name: a catalog fact, this unit's calibration, a live reading or

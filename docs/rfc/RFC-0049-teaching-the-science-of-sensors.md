@@ -3,7 +3,7 @@
 **Status:** Proposed, 2026-12-21; steps L-0, L-1, L-2 and L-6 built 2026-12-22 (the loader, the lint,
 the constants, the stereo lesson for the OAK and the D435f, the lesson routes, the comparison and the
 two physics checks; no screen), the lidar lesson of L-7, the time-of-flight zones and inertial
-lessons of L-8 and the camera-image lesson of L-13 built 2026-12-22, the rest not built.
+lessons of L-8 the camera-image lesson of L-13 and the light and colour lesson of L-14 built 2026-12-22, the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -57,6 +57,7 @@ is not built, so the Observatory does not list it.
 | Lidar page: sampling rate, blind range, method | Built: `sample_rate_hz` 5000, `blind_range_m` 0.05 (term `scan.range_min_m`), `ranging_method` DTOF | `sensors/lidar/sensor.json` |
 | Lidar scan rate, angular resolution, range accuracy and resolution | Built 2026-12-22 (L-7), from the maker's Spec page: `scan_frequency_typ_hz` 10, `scan_frequency_min_hz` 8, `scan_frequency_max_hz` 12, `angular_resolution_deg` 0.72, `range_accuracy_mm` 30, `range_resolution_mm` 15; none names a vocabulary term, because the C1's reader reports none of them and Promote would count a named term the device lacks as `not_reported` | `sensors/lidar/sensor.json` |
 | The colour cameras' pixels, field of view, rate and shutter | Built 2026-12-22 (L-13), each with its quote and place: on `sensors/oak` the active pixels (4208 x 3120), the rate written with them (60 fps), the vertical field of view (54 deg, the product page) and the colour and mono shutters (rolling, global; the maker's datasheet, which is a second document of the page); on `sensors/d435` the colour field of view (69 deg horizontal, 42 vertical), the colour sensor (OV2740) and the largest colour stream (1920 x 1080 at 30 fps); on `sensors/iphone15pro` the focal length (24 mm) and the pixel count (48 million) of Apple's "48MP Main: 24 mm" line. None names a vocabulary term | `sensors/oak`, `sensors/d435`, `sensors/iphone15pro` |
+| EV3 colour and NXT light facts for a light lesson | Built 2026-12-22 (L-14), quoted from LEGO's documents: `sensors/ev3-col` (best distance in module distances, peak sensitivity 900 nm, backlight cancelling at 1000 Hz, the 100 top, 7 colours, the LEDs, the raw range 4095, calibration, the room's light) and `sensors/nxt-light` (the brick's 333 Hz, 10-bit converter and 3 ms, the schematic's labels); `sensors/nxt-col` has only its product sentence | `sensors/ev3-col/sensor.json`, `sensors/nxt-light/sensor.json` |
 | EV3 ultrasonic: maximum range, update interval, carrier, receive beam angle | Built: `range_max_cm` 250, `update_interval_ms_at_max_range` 15, `carrier_khz` 40, `receive_beam_angle_deg` 90 | `sensors/ev3-us/sensor.json` |
 | A physical constant (speed of sound) in the catalog | Not built. The lab's documents use 343 m/s in prose only | |
 | The unit's depth intrinsics `fx fy cx cy`, width and height | Built in the reader and the viewer; not run on a device | `Device.intrinsics(stream)` (`libs/sensor/src/outpost_sensor/device.py`), the `/<name>/calibration` channel (`foxglove.CameraCalibration`), `libs/web/viewer/viewer.js` (`calibrations`) |
@@ -477,6 +478,7 @@ is built before UXS-003 settles; the data steps do not wait.
 | L-11 | With V5b and V8 (not this RFC): the experiment as a session, the Observatory link, evidence on a setting | named when those are built |
 | L-12 (built 2026-12-22, no screen) | The detections lesson `detections` for `oak` (the camera's `detections` stream): what a detector gives, run on the camera's own processor, the model named by its checksum; a box's size in pixels from the colour camera's focal length (`f` from its field of view and the image's width), a distance by size and by depth inside the box; the confidence threshold's trade-off and what the confidence is not. Last in `order.json`. Seven facts were added to `sensors/oak`, each quoted from Luxonis' own pages (the OAK-D Lite page, the DepthAI pages for DetectionNetwork, ImgDetections and SpatialDetectionNetwork, and the model zoo's page of the YOLOv6 Nano): the RVC2's 4 TOPS and 1.4 TOPS for AI, the colour VFOV (54 deg), the model's 80 classes, the confidence's range (0 to 1), the rule that a box is kept when its confidence is greater than the threshold, and the median as the default depth method. What is sourced: those, the colour HFOV (69 deg) and the maker's 2 % depth claim. What is assumed: the colour image's width (640 px), the model input's width (512 px, the lab's pin), an object 0.5 m wide at 1, 2 and 4 m, a box edge 2 px off, an 80 px box, made-up confidences (0.87, 0.55), the thresholds 0.3, 0.5 (Luxonis' own example value) and 0.7, and 100 boxes. One implication, no verdict: the vertical field of view a 4:3 image implies (54.5 deg; the maker gives 54). No model accuracy figure and no checksum is typed: the checksum is the reader's pin, not a maker's fact. No `compare` block (see the amendment below). New with it: `TOPS` in the unit table, the only change to `lesson.py` | `test_lesson_detections.py` (the facts, the numbers, the render with its sources, the sensor page, the check, the 404 of `compare`); lint, examples |
 | L-13 (built 2026-12-22, no screen) | The camera lesson `camera-image` for `oak` (the colour stream), `d435` (the colour stream) and `iphone15pro` (the `main` stream), last in `order.json`: the pinhole model, the focal length in pixels from the field of view and the image width, what one pixel covers at 1, 2 and 4 m, the width the field of view covers, an object's size in pixels, motion blur (speed x exposure over what a pixel covers), the slant of a rolling shutter against a global one, and resolution against what can be told apart. Levels `basics`, `geometry`, `uncertainty`; no id and no unit was added. What is sourced: the horizontal field of view of the OAK (69 deg) and the D435f (69 deg), the OAK's and the D435f's pixel counts and top frame rates, the OAK's vertical view and shutters, the iPhone's focal length and pixel count. What is assumed: the distances 1, 2 and 4 m, a 100 mm object, a speed of 0.5 m/s, an exposure of 10 ms, 2 pixels to resolve a feature, one pixel as the unit of a footprint; and for the phone only a 4:3 still and a 36 mm frame that its 24 mm is an equivalent of. What no maker publishes on the pages read: an exposure or readout time, a pixel size, a focal length in millimetres for the OAK and the D435f, the D435f's shutter (only the D415's colour table gives one, for the same OV2740), and for the iPhone's main camera a field of view, a width and height, a sensor size and a shutter. Two physics checks (`fact_precision`): the vertical field of view from the horizontal one and the image shape, OAK 54.005 deg against 54, D435f 42.2 deg against 42, both agree. No `compare` block (see the amendment below) | `test_lesson_camera_facts.py` (the new facts and their quotes), `test_lesson_camera.py` (lint, the three renders and their numbers, the sources, the checks, the pages' lists, the order); lint and examples |
+| L-14 (built 2026-12-22, no screen) | `lessons/light-and-colour` for `ev3-col`, `nxt-col` and `nxt-light`: what a reflected-light reading is (lamp light that came back, not a distance), ambient against reflected, the best height, the spot, the tilt, the room's light, calibration with a black and a white reference, and colour mode's few named colours against the raw number. **What is sourced:** on `sensors/ev3-col`, from LEGO's EV3 Hardware Developer Kit (pages 24 and 25 of 31) and the EV3 Help pages: the best reading distance (0.5 to 1.5 "LEGO module distance"), the 900 nm peak sensitivity, the 1000 Hz backlight cancelling, the 100 top of the light scale, the 7 colours, the red and blue LEDs, the raw range 0 to 4095, the calibration modes, and two statements about the room's light that disagree; on `sensors/nxt-light`, from the NXT Hardware Developer Kit (archived): the brick's analog rate (333 Hz), its 10-bit converter, the 3 ms sampling of passive sensors, and the LED and transistor labels of the schematic (Red, SFH309-4). `sensors/nxt-col` gains nothing: LEGO's product page is all the documents read give for it. **What is assumed:** the length of a LEGO module (8 mm), two heights (4 and 12 mm), a 10 degree half angle, a 30 degree tilt, and a black, a white and a surface reading (8, 72, 40) with 10 of room light. **The lesson's own idealisations**, labelled as such: the inverse-square fall, the cone, the cosine of the tilt and the straight-line rescale. Two checks: the EV3's 1000 Hz implies a sample every 1 ms (`implication`), and the NXT's 333 Hz gives 3.003 ms against the page's 3 ms (`fact_precision`, agrees). No `compare` block. The ultrasonic lesson beyond `echo-ranging` and touch (switch bounce) stay in L-9 | `test_lesson_light.py`: the facts and their quotes, the three renders, the sources, the checks, the three pages list it; lint and examples |
 
 ## 5. Open questions
 
@@ -736,3 +738,38 @@ open. One more is the design's:
 - **Lists that were exact.** Three tests held the Learn list or a sensor page's lessons as an
   exact list (`test_lesson_api.py`, `test_lesson_tof.py`, `test_lesson_compare.py`); they now name
   the new lesson, and the tof test looks at the first four of the order.
+
+## Amendment, 2026-12-22: what the light and colour lesson showed
+
+- **LEGO's two documents disagree on the room's light.** The hardware developer kit says of the EV3
+  colour sensor's reflected mode that "The sensor automatically cancels out any backlight"; the EV3
+  Help page says the mode "measures the total amount of light entering the sensor. This includes the
+  reflection of the red LED, plus any lights in the room." The lesson quotes both and settles
+  neither; a unit can: read one surface with the room's lights on and off.
+- **The best distance is in a unit LEGO does not define.** "0.5 and 1.5 LEGO module distance" has
+  no length in any of the documents read. The page stores the numbers (unit `1`, keys ending
+  `_modules`) and the lesson takes 8 mm for a module as an assumed input that says the documents do
+  not give it. The unit table was not changed.
+- **No spot, no angle, no curve.** LEGO gives no spot size, beam angle or reading against height for
+  any of the three sensors, and prints the EV3's angular figure as an image. The lesson shows the
+  growth of the spot, the fall with height and the tilt with idealisations of its own
+  (a cone of an assumed half angle, the inverse square, the cosine), each labelled as the lesson's
+  and not LEGO's. No number is read from a figure.
+- **The NXT colour sensor has nothing but its product sentence.** The archived product page is the
+  only LEGO text read for it; the NXT Hardware Developer Kit has schematics for the light sensor and
+  none for the colour sensor. Its page gained no fact, and its lesson says what the page does not
+  give. The NXT light sensor's brick-side figures (333 Hz, a 10-bit converter, sampling every 3 ms)
+  belong to the brick's analog input and say so in their locators; its LED and transistor are
+  labels of a schematic, quoted as labels.
+- **A lesson cannot compute a power of a fact.** The evaluator's `**` takes a written number for the
+  exponent, so the number of steps of the NXT's 10-bit converter (2 to the power of 10) cannot be a
+  formula over the fact. The lesson says "two to the power of the bits" and gives no number; adding
+  a power function to `FUNCS` would let a later lesson state it. Not done: `lesson.py` is unchanged.
+- **The raw colour reading is one number.** The EV3 Help page gives the Raw Sensor Value block's range
+  (0 to 4095) and says the colour block converts "the raw values" to 0 to 7. It does not say what the
+  raw number holds in colour mode, and no document read gives the red, green and blue values apart,
+  so the lesson compares 4096 raw values with 8 colour numbers and no more.
+- **No new level id, unit or `compare` block.** The lesson uses `basics`, `geometry` and `uncertainty`;
+  a distance, a tilt and a calibration are not stereo-shaped, so `GET /lessons/light-and-colour/compare`
+  answers `404 no_comparison`.
+- **Order.** `light-and-colour` is appended to `lessons/order.json`.

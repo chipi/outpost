@@ -82,6 +82,17 @@ Nothing in this section is decided.
 | A rolling shutter slants a moving edge, up to about 13 px at 2 m for the OAK's colour camera (a bound from the frame time); the OAK's stereo pair is global | A "slant test" bench mode: a straight edge moved across the view, the slant measured against the bound | Colour image, yes; needs a target and a mover, and the readout time is in no document read |
 | Apple publishes no field of view, size or shutter for the main camera, so the phone's footprint rests on two assumptions | A measurement panel: a ruler at a known distance gives the field of view and the pixel footprint, kept as the first facts of the phone's page | The phone's image stream and its intrinsics, built and not run on a phone (RFC-0049 section 2.2) |
 
+## Light and colour: the EV3 and NXT colour sensors and the NXT light sensor (`lessons/light-and-colour`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| A reflected-light reading is the lamp's light that came back, not a distance; the same number comes from a near grey and a far white | A "same surface, two heights" step on the unit page: the reading at each height beside the idealised fall (a ratio of 3 in height is one part in 9 of the light, the lesson's own model) | No. The Workshop's reader has no `colour` channel; the LEGO sensors reach the lab only through the gate and the connector (RFC-0049 section 2.2) |
+| LEGO's kit says the EV3 sensor cancels the backlight; LEGO's help page says the reflected reading includes the room's light | A guided "lights on, lights off" step that reads one surface twice and shows the difference against each of the two statements, with the result kept on the unit | No, same as above. The step needs the reflected reading of a unit |
+| Calibrating with a black and a white reference rescales the reading, and goes wrong when the light changes (the lesson's example: 10 of room light moves a reading of 50 to 65.6) | A calibration panel: read black, read white, store both with the date and a note of the light; show the calibrated reading and flag a calibration older than a change in ambient reading | No: needs the reflected reading and, for the flag, the ambient one. The EV3 sensor has both modes; the page's units file holds no calibration of this kind |
+| The EV3's colour block names 7 colours and "no colour"; the raw reading has 4096 values and its content in colour mode is not documented | A sweep of surfaces drawn as the raw value against the colour number the block gave, so a reader sees where one name ends and the next starts | No: the raw block is the EV3 software's; the Workshop reads neither. A run recorded by the gate would be the first source |
+| LEGO gives no spot size, beam angle or curve of reading against height for any of the three sensors | A measurement panel that slides an edge or a line under the sensor and records the reading against position, to write the first spot figure as a fact of the page, labelled measured | No: needs the reflected reading and a known motion (a tape or a rig) |
+| The NXT light sensor is read by the brick's analog input, 333 samples a second, one every 3 ms; its converter has 10 bits | The sample interval seen in a recording against the page's 3 ms; the number of distinct values a steady light gives | No: the NXT sensors are not in the reader |
+
 ## The other way round
 
 A lesson's experiment (RFC-0049 L-4) and a Workshop bench (RFC-0042 V8) are the same thing: a
