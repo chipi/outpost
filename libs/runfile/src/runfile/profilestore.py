@@ -183,6 +183,14 @@ def describe(path: Path) -> dict:
     return {"path": str(path), "checksum": checksum(raw), "version": version_of(path), "profile_version": raw.get("profile_version")}
 
 
+def copy_of(path: Path, variant: str | None) -> dict:
+    """The profile a run was judged by, kept in the run (RFC-0050 section 4.1): {checksum, variant, profile}, `profile` the file as saved, so
+    its checksum is checked against the run's `evaluator_profile` and its variant merged when it is read (profile.merge_variant). A run
+    carries the thresholds it was judged by: a reader needs no profile store and no repository of that day."""
+    raw = json.loads(Path(path).read_text())
+    return {"checksum": checksum(raw), "variant": variant or "real", "profile": raw}
+
+
 def leaves(data, prefix: str = ""):
     """(path, value) of every leaf of a profile: objects by `a.b`, lists of objects by `a[i]`, a list of plain values as one
     leaf; `measured` and `why` included as text."""

@@ -204,6 +204,15 @@ with tempfile.TemporaryDirectory() as tmp:
     rec = mcapio.Recorder(keys.run_dir(data, live_run), run_record(live_run, started_at_ns=T0_NS + 10**12))
     rec.add(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]})
     rec.add(1.0, "event", {"kind": "plan_kept", "text": "", "notable": True, "t_src": 1.0, "raw": {"goal": [1.0, 0.0]}})
+    kept_run = "duck/apartment/kept1"
+    raw = json.loads((Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json").read_text())
+    from runfile.profile import checksum
+    rk = mcapio.Recorder(keys.run_dir(data, kept_run), {**run_record(kept_run, started_at_ns=T0_NS + 2 * 10**12),
+                                                       "evaluator_profile": {"path": "/elsewhere/1.json", "checksum": checksum(raw), "version": 1},
+                                                       "evaluator_profile_copy": {"checksum": checksum(raw), "variant": "sim", "profile": raw}})
+    rk.add(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]})
+    rk.add(1.0, "end", {"verdict": "ended"})
+    rk.close()
     cat = catalog(data)
     httpd, base = serve(cat, follow=True)
     try:
@@ -222,6 +231,10 @@ with tempfile.TemporaryDirectory() as tmp:
               json.dumps(body, sort_keys=True) == json.dumps({"available": True, **D.debrief(A.Run(mcapio.read(run_dir, keep_raw=True)))}, sort_keys=True))
         status, body = get(f"/api/v1/runs/{live_run}/debrief")
         check("a live run: 409, a debrief is of a finished run", status == 409 and "finished run" in body.get("error", ""), (status, body))
+        status, body = get(f"/api/v1/runs/{kept_run}")
+        check("a run that keeps its judged profile: the run route leaves the copy out (tens of KB, the readers' only), evaluator_profile stays",
+              status == 200 and "evaluator_profile_copy" not in body and body.get("evaluator_profile", {}).get("checksum") == checksum(raw), (status, sorted(body)))
+        check("and the store keeps it, for the analysis and the debrief to read", "evaluator_profile_copy" in cat.get(kept_run).data.run)
         status, body = get("/api/v1/runs/duck/apartment/no-such-run/debrief")
         check("no such run: 404", status == 404, (status, body))
     finally:

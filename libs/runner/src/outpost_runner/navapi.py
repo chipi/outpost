@@ -113,6 +113,7 @@ class GoalWatch:
         what its robot senses (nothing is added then: such a run is as it was)."""
         self.runner, self.key, self.map_record = runner, key, map_record
         self.evaluator, self.navigator_profile = evaluator.meta, navigator_profile
+        self.evaluator_copy = getattr(evaluator, "copy", None)      # the profile itself, kept in the official run only (not runner.json)
         _, _, name = keys.split_key(key)
         self.dir = runner.out / name
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -125,7 +126,8 @@ class GoalWatch:
         self.truth_log = TruthLog(self.dir / "truth.jsonl") if runner.has_truth else None
         self.copy = TruthCopy(keys.run_dir(runner.payload_data, key), keys.run_dir(runner.data, key), key,
                               self.truth_log.nearest if self.truth_log else no_truth,
-                              run={"evaluator_profile": self.evaluator, "evaluator_scene": runner.evaluator_scene,
+                              run={"evaluator_profile": self.evaluator, **({"evaluator_profile_copy": self.evaluator_copy} if self.evaluator_copy else {}),
+                                   "evaluator_scene": runner.evaluator_scene,
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
                                    **provenance_field(runner, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})

@@ -847,7 +847,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         run, n, seq = self._snapshot(ld)
         if what == "":
             changed = scenefile.changed_since(run.get("evaluator_scene"), cat.data / "scenes" / run["scene"] / "scene.json")
-            return self._json(dict(run, status=cat.status(ld), seq=seq, scene_changed=changed))
+            # the profile copy the run keeps (up to tens of KB) is the debrief's and the analysis's to read, not every page's: left out here
+            return self._json({**{k: v for k, v in run.items() if k != "evaluator_profile_copy"}, "status": cat.status(ld), "seq": seq, "scene_changed": changed})
         if what == "frames":
             t_from, t_to = number(q, "from"), number(q, "to")
             if t_from is not None and t_to is not None and t_from > t_to:

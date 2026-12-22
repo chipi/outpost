@@ -24,7 +24,7 @@ from outpost_runner.rpc import Rpc
 from runfile import build as runbuild
 from runfile import keys, parentwatch, scenefile
 from runfile.navcontract import ContractError, ENDS, check_hello, check_state
-from runfile.profilestore import describe
+from runfile.profilestore import copy_of, describe
 from runfile.truthcopy import TruthCopy
 
 STARTED_S = 60.0         # the payload process answers within this, or it is stopped
@@ -237,7 +237,8 @@ class Remote:
                                 "".join(f"-fix-{f}" for f in sorted(nav_fixes)) + ("" if clearance_m is None else f"-clearance-{clearance_m:g}"),
                                 sim_checkout=outpost_host.checkout(host) if variant == "sim" else None)
         self.clearance_m = clearance_m
-        run = {**(run or {}), "evaluator_profile": describe(robots.profile_file()), "evaluator_scene": evaluator_scene(scene, scene_file),
+        run = {**(run or {}), "evaluator_profile": describe(robots.profile_file()), "evaluator_profile_copy": copy_of(robots.profile_file(), variant),
+               "evaluator_scene": evaluator_scene(scene, scene_file),
                "evaluator_truth": evaluator_truth(host), "build": self.build}
         layout = evaluator_layout(Path(run["evaluator_scene"]["path"]) if run["evaluator_scene"] else None, Path(data))
         if layout:

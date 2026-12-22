@@ -52,11 +52,12 @@ ROBOT_VALUES = {
 }
 
 
-def robot_values(run: dict, robots_root: Path) -> tuple:
-    """(values, path, why) for a run record: ROBOT_VALUES read from the profile the run was judged by (its `evaluator_profile`, read only if
-    the file's checksum is still the recorded one), else the robot's profile file as it is now (robots_root/<robot>/profile.json, which may be
-    newer than the run); `path` is the file read (None: none), `why` says which and from where. A footprint without overhead_clear_m gives its
-    height_m: nothing above the robot's top is in its way."""
+def judged_profile(run: dict, robots_root: Path) -> dict:
+    """The profile a run was judged by, merged for its variant: {profile, path, why, exact}. In order: the copy the run keeps
+    (`evaluator_profile_copy`, RFC-0050 section 4.1), when its checksum is the recorded `evaluator_profile`'s; else the recorded file, when
+    it is still there with that checksum; else the robot's profile file as it is now (robots_root/<robot>/profile.json), `exact` only when
+    its checksum is still the recorded one. `profile` None: none at all. `path` is the file read (None for the copy). A run with no
+    `evaluator_profile` (not an official run) is judged by no profile: its robot's file is read as it is now, `exact` False."""
     def read(path):
         try:
             f = Path(path)
@@ -64,27 +65,45 @@ def robot_values(run: dict, robots_root: Path) -> tuple:
         except (OSError, ValueError):
             return None
 
-    ev = run.get("evaluator_profile") if isinstance(run.get("evaluator_profile"), dict) else {}
-    raw, path, why = None, None, None
-    if ev.get("path") and ev.get("checksum"):
-        got = read(ev["path"])
+    def same(raw, want):
         try:
-            if got is not None and profile_checksum(got) == ev["checksum"]:
-                raw, path, why = got, ev["path"], f"the run's evaluator_profile ({ev['path']}, version {ev.get('version')})"
+            return raw is not None and want is not None and profile_checksum(raw) == want
         except (ValueError, KeyError, TypeError):
-            pass
+            return False
+
+    ev = run.get("evaluator_profile") if isinstance(run.get("evaluator_profile"), dict) else {}
+    want = ev.get("checksum")
+    cp = run.get("evaluator_profile_copy") if isinstance(run.get("evaluator_profile_copy"), dict) else {}
+    raw, path, why, exact, variant = None, None, None, False, cp.get("variant") if isinstance(cp.get("variant"), str) else "sim"
+    if isinstance(cp.get("profile"), dict) and same(cp["profile"], want):
+        raw, why, exact = cp["profile"], f"the profile the run was judged by, kept in the run ({want}, {variant})", True
+    if raw is None and ev.get("path") and same(read(ev["path"]), want):
+        raw, path, why, exact = read(ev["path"]), ev["path"], f"the run's evaluator_profile ({ev['path']}, version {ev.get('version')})", True
     if raw is None and run.get("key"):
         name = keys.split_key(run["key"])[0]
         f = Path(robots_root) / name / "profile.json"
         raw = read(f)
         if raw is not None:
-            path, why = str(f), f"robots/{name}/profile.json, as it is now"
+            exact = same(raw, want)
+            path, why = str(f), f"robots/{name}/profile.json, as it is now" + (" (the checksum the run recorded)" if exact else "")
     if not isinstance(raw, dict):
-        return {}, None, "no profile: the run names none that still matches, and the robot has no profile file"
+        return {"profile": None, "path": None, "why": "no profile: the run names none that still matches, and the robot has no profile file", "exact": False}
     try:
-        prof = merge_variant(raw, "sim")
+        prof = merge_variant(raw, variant)
     except (ValueError, KeyError, TypeError, AttributeError):
         prof = raw
+    return {"profile": prof, "path": path, "why": why, "exact": exact}
+
+
+def robot_values(run: dict, robots_root: Path) -> tuple:
+    """(values, path, why) for a run record: ROBOT_VALUES read from the profile the run was judged by (judged_profile: the copy it keeps,
+    the recorded file, else the robot's profile file as it is now, which may be newer than the run); `path` is the file read (None: none,
+    or the run's own copy), `why` says which and from where. A footprint without overhead_clear_m gives its height_m: nothing above the
+    robot's top is in its way."""
+    j = judged_profile(run, robots_root)
+    prof, path, why = j["profile"], j["path"], j["why"]
+    if prof is None:
+        return {}, None, why
     out = {}
     for key, (section, name) in ROBOT_VALUES.items():
         v = (prof.get(section) or {}).get(name) if isinstance(prof.get(section), dict) else None

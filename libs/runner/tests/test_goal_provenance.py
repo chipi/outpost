@@ -14,6 +14,7 @@ from pathlib import Path
 from outpost_runner import navapi, robots
 from runfile import installation, provenance, registry
 from runfile.navcontract import CONTRACT
+from runfile.profile import checksum
 
 failures = []
 
@@ -120,6 +121,11 @@ try:
     sent = json.dumps([x for x in made["api"] if x[0] == "goal.start"]) + json.dumps([q.cmd for q in made["popen"]])
     check("the navigator is told nothing of it: not in its argv, not in goal.start", "provenance" not in sent and "US-2" not in sent and str(units) not in sent, sent)
     check("the other run fields are as they were (the evaluator's profile is still recorded)", "evaluator_profile" in run and "build" in run)
+    cp = run.get("evaluator_profile_copy") or {}
+    check("the official run keeps the profile it was judged by (RFC-0050 4.1): as saved, its checksum the recorded evaluator_profile's, and its variant",
+          cp.get("checksum") == run["evaluator_profile"]["checksum"] and checksum(cp.get("profile") or {}) == cp.get("checksum") and cp.get("variant") in ("sim", "real"),
+          {k: cp.get(k) for k in ("checksum", "variant")})
+    check("the navigator is told nothing of the copy either", "evaluator_profile_copy" not in sent)
 
     run = goal("inline")
     check("no sensor names a page: the record has no `provenance` at all", "provenance" not in run, run.get("provenance"))

@@ -253,6 +253,25 @@ data folder, then these rules from that recording. Nothing of the drone is built
   stands where "fridge" is). The mockup's "walking {m} m" needs the frames: D-1.
 - **Not cached**: the route reads the whole run on each request; the index cache is D-1's.
 
+### 4.2 D-1, the profile a run was judged by (built 2026-12-22)
+
+The operator's choice (2026-12-22), for section 5's open question: the run keeps a copy. The
+Observatory's container mounts the data folder and the repository's `robots/` only, not the
+installation's profile store, and a copy also serves a run read on another machine and the two
+sides of a before-and-after comparison.
+
+- The referee writes `evaluator_profile_copy` `{checksum, variant, profile}` (the profile as
+  saved, `runfile.profilestore.copy_of`) into every official run, beside `evaluator_profile`: the
+  goal runs (`GoalWatch`) and the batch courses (`remote.py`). The navigator is never given it.
+  Run format 2, additive; the store keeps it, and the run route leaves it out of its answer.
+- `anomalies.judged_profile(run, robots)` reads it, merged for its variant, in order: the copy
+  when its checksum is the recorded one; else the recorded file with that checksum; else the
+  robot's file as it is now, `exact` only when its checksum is still the recorded one. The found
+  anomalies' robot values read through it; a debrief rule with a threshold gives a verdict only
+  when `exact`, and states the fact otherwise.
+- Runs from before 2026-12-22 have no copy: their thresholds are exact only while the
+  repository's profile still has the checksum they recorded.
+
 ## 5. The open questions, answered (the operator, 2026-12-22)
 
 The operator asked an advisor to review this RFC and advise on its questions. The operator's go on

@@ -532,6 +532,23 @@ _, _, why = A.robot_values(stale, ROOT / "robots")
 check("an evaluator_profile whose checksum no longer matches is not read: the robot's file as it is now, and it says so", why.endswith("as it is now"), why)
 none_vals, none_path, none_why = A.robot_values(run_record("no-such-robot/x/y"), ROOT / "robots")
 check("a robot with no profile gives no values, and says why", none_vals == {} and none_path is None and "no profile" in none_why, none_why)
+# the profile the run was judged by, kept in the run (RFC-0050 4.1): read before any file, only when its checksum is the recorded one
+from runfile.profile import checksum as profile_sum  # noqa: E402
+duck_raw = json.loads((ROOT / "robots" / "duck" / "profile.json").read_text())
+older = json.loads(json.dumps(duck_raw))
+older["anomalies"]["near_miss_m"] = 0.123                                 # the run was judged by another version than the file today
+kept = {**run_record("duck/apartment/r1"), "evaluator_profile": {"path": "/elsewhere/2.json", "checksum": profile_sum(older), "version": 2},
+        "evaluator_profile_copy": {"checksum": profile_sum(older), "variant": "sim", "profile": older}}
+j = A.judged_profile(kept, ROOT / "robots")
+check("a run that keeps its profile is read from that copy (its own version, not the file of today), exactly, with no file read",
+      j["exact"] and j["path"] is None and j["profile"]["anomalies"]["near_miss_m"] == 0.123 and "kept in the run" in j["why"], {k: j[k] for k in ("exact", "path", "why")})
+check("and robot_values reads its values from it", A.robot_values(kept, ROOT / "robots")[0].get("near_miss_m") == 0.123)
+forged = {**kept, "evaluator_profile_copy": {**kept["evaluator_profile_copy"], "profile": duck_raw}}
+j = A.judged_profile(forged, ROOT / "robots")
+check("a copy whose content is not the recorded checksum is not read: the file of today, and not exact", j["path"] and j["path"].endswith("duck/profile.json") and not j["exact"], {k: j[k] for k in ("exact", "path")})
+same = {**run_record("duck/apartment/r1"), "evaluator_profile": {"path": "/elsewhere/3.json", "checksum": profile_sum(duck_raw), "version": 3}}
+check("no copy, the recorded file gone, the repository's file with the recorded checksum: exact", A.judged_profile(same, ROOT / "robots")["exact"])
+check("a run that records no evaluator_profile is judged by no profile: the file of today, not exact", not A.judged_profile(run_record("duck/apartment/r1"), ROOT / "robots")["exact"])
 shelf = {"geoms": [geom("shelf", "box", 1.0, 0.0, 0.25, [0.2, 0.2, 0.05])]}        # its underside at 0.20 m
 check("the overhead is the robot's: a shelf 0.20 m up is in the duck's way (0.30) and passes over the NXT (0.12)",
       len(A.Truth.from_layouts([shelf], overhead_m=DUCK["overhead_m"]).obstacles) == 1 and not A.Truth.from_layouts([shelf], overhead_m=NXT["overhead_m"]).obstacles)

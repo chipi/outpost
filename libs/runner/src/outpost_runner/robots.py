@@ -18,7 +18,7 @@ from pathlib import Path
 import outpost_host
 from runfile import registry
 from runfile.profile import load_profile
-from runfile.profilestore import describe
+from runfile.profilestore import copy_of, describe
 from runfile.registry import GROUP, ProfileSourceError, names, profile_source  # noqa: F401 - the runner's names for them
 
 _selected: str | None = None
@@ -147,9 +147,11 @@ def models_folder() -> Path | None:
 
 
 def read_profile(path, variant: str | None = "sim"):
-    """A profile file in one environment, with `meta` {path, checksum, version}: what a run records the evaluator evaluated by."""
+    """A profile file in one environment, with `meta` {path, checksum, version}: what a run records the evaluator evaluated by, and
+    `copy` (profilestore.copy_of): the profile itself, which the run keeps as `evaluator_profile_copy`."""
     p = load_profile(path, variant or "real")
     p.meta = describe(path)
+    p.copy = copy_of(path, variant)
     return p
 
 

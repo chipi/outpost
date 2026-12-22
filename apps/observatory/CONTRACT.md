@@ -430,6 +430,9 @@ fails when the two part).
   longer that one, `false` when it is, `null` when the run recorded none or there is no file.
   `evaluator_profile` and `evaluator_truth` (a runner's run): the profile it was evaluated by and
   the truth the evaluator had (`{available, reason, unenforced}`), as the run record has them.
+  The run record's `evaluator_profile_copy` (`{checksum, variant, profile}`, the profile as saved;
+  RFC-0050 section 4.1) is kept by the store for the analysis and the debrief, and left out of
+  this answer: it is tens of kilobytes, and no page reads it.
   `evaluator_layout` (additive; a run of a robot with its own simulator, the duck's, in a scene the
   repository describes; not a challenge's, not the NXT's): the layout its simulator ran,
   `{name, path, checksum}` (`runfile.scenefile.describe_layout`, from the robot's

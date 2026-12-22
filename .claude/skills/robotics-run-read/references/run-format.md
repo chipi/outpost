@@ -30,7 +30,9 @@ Ticks written since ebe0b8a carry `requested` and `applied` (`{vx, vyaw}`); `app
 
 `run.mcap` (zstd, indexed), `source/` (an import's original log). The first message `/miniview/run`
 is the run record:
-`key, kind, scene, official, build, evaluator_profile, evaluator_scene, evaluator_truth, goal_run`.
+`key, kind, scene, official, build, evaluator_profile, evaluator_profile_copy, evaluator_scene,
+evaluator_truth, goal_run` (`evaluator_profile_copy`: the profile it was judged by, as saved, from
+2026-12-22; RFC-0050 section 4.1).
 The last, `/miniview/end`, is `{verdict}`;
 `ended` for a run that closed normally, `stopped` when `observatory repair` closed a dead writer's run.
 

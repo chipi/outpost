@@ -181,8 +181,9 @@ try:
           "(it could up, down and place), while the runner has them", installation.ENV in os.environ and installation.ENV not in env
           and "OUTPOST_HOST_TOKEN" not in env and "PATH" in env, sorted(k for k in env if k.startswith("OUTPOST")))
     apartment = scenefile.describe(scenefile.REPOSITORY / "apartment" / "scene.json")
-    check("the official run records the evaluator's profile and the scene file it evaluates in beside the runner's own fields",
-          {k: v for k, v in (seen.get("run") or {}).items() if k != "build"} == {"kind": "go-to", "evaluator_profile": evaluated.meta, "evaluator_scene": apartment,
+    check("the official run records the evaluator's profile, a copy of it (as saved, its checksum the recorded one, its variant) and the scene file "
+          "it evaluates in beside the runner's own fields",
+          {k: v for k, v in (seen.get("run") or {}).items() if k != "build"} == {"kind": "go-to", "evaluator_profile": evaluated.meta, "evaluator_profile_copy": evaluated.copy, "evaluator_scene": apartment,
                                        "evaluator_truth": {"available": True, "reason": None, "unenforced": []}}
           and seen["run"]["build"]["id"].startswith("brain@"), seen.get("run"))
 
