@@ -284,24 +284,34 @@ def load_order(path) -> list:
 
 
 def _spec(name, s, where):
-    _wrap(c.obj, s, where, ("from",), ("unit", "key", "term", "path", "scale", "abs", "name", "value", "why", "unit_source"))
+    _wrap(c.obj, s, where, ("from",), ("unit", "key", "term", "path", "scale", "abs", "name", "value", "why", "unit_source", "keys", "sensors"))
     src = s["from"]
     if src not in SOURCES:
         raise LessonError(f"{where}.from is {src!r}; it is one of {', '.join(SOURCES)}")
     need = {"fact": ("unit",), "calibration": ("path", "unit"), "stream": ("name", "unit"), "live": ("name", "unit"), "constant": ("key",),
             "assumed": ("value", "unit", "why")}[src]
-    allowed = {"fact": ("key", "term", "unit_source"), "calibration": ("scale", "abs"), "stream": (), "live": (), "constant": (), "assumed": ()}[src]
+    allowed = {"fact": ("key", "term", "unit_source", "keys"), "calibration": ("scale", "abs"), "stream": (), "live": (), "constant": (), "assumed": ()}[src]
     for k in need:
         if k not in s:
             raise LessonError(f"{where}: {k} is required for from {src!r}")
     for k in s:
-        if k != "from" and k not in need and k not in allowed and k != "unit":
+        if k != "from" and k not in need and k not in allowed and k not in ("unit", "sensors"):
             raise LessonError(f"{where}: {k} does not belong to from {src!r}")
     if src == "fact" and (("key" in s) == ("term" in s)):
         raise LessonError(f"{where}: a fact input names its fact by `key` or by `term`, one of them")
     for k in ("key", "term", "path", "name", "why", "unit"):
         if k in s:
             _wrap(c.text, s[k], f"{where}.{k}")
+    if "keys" in s:  # the fact this input is for a sensor whose page names it otherwise (RFC-0049 L-6: the D435f's field of view is not the OAK's)
+        if not isinstance(s["keys"], dict) or not s["keys"]:
+            raise LessonError(f"{where}.keys must be an object of sensor ids and fact names")
+        for sid, key in s["keys"].items():
+            if not ID.match(sid):
+                raise LessonError(f"{where}.keys: {sid!r} is not a sensor id")
+            _wrap(c.text, key, f"{where}.keys.{sid}")
+    if "sensors" in s:
+        if not isinstance(s["sensors"], list) or not s["sensors"] or not all(isinstance(i, str) and ID.match(i) for i in s["sensors"]):
+            raise LessonError(f"{where}.sensors must list one or more sensor ids")
     for k in ("scale", "value"):
         if k in s:
             _number(s[k], f"{where}.{k}")
@@ -419,10 +429,11 @@ def sensor_pages(sensors_dir) -> dict:
 def find_fact(page, spec):
     """(key, fact) of the page's fact a `fact` input names, by key or by vocabulary term."""
     facts = page["facts"]
-    if "key" in spec:
-        if spec["key"] not in facts:
-            raise LessonError(f"sensor {page['id']!r} has no fact {spec['key']!r}")
-        key = spec["key"]
+    named = spec.get("keys", {}).get(page["id"], spec.get("key"))
+    if named is not None:
+        if named not in facts:
+            raise LessonError(f"sensor {page['id']!r} has no fact {named!r}")
+        key = named
     else:
         keys = [k for k, f in facts.items() if f.get("term") == spec["term"]]
         if not keys:
@@ -431,6 +442,56 @@ def find_fact(page, spec):
     if not _is_num(facts[key]["value"]):
         raise LessonError(f"sensor {page['id']!r} fact {key!r} has no number ({facts[key]['value']!r})")
     return key, facts[key]
+
+
+def applies(spec, sid) -> bool:
+    """Whether an input is for this sensor: one with no `sensors` list is for every sensor the lesson covers."""
+    return "sensors" not in spec or sid in spec["sensors"]
+
+
+def for_sensor(lesson, sid) -> dict:
+    """The lesson as one sensor sees it: the inputs not for it dropped, and every formula that builds on one (or on a dropped formula), and their entries in
+    `sources`. A copy; the lesson is not changed."""
+    inputs = {n: s for n, s in lesson["inputs"].items() if applies(s, sid)}
+    gone = set(lesson["inputs"]) - set(inputs)
+    formulas = dict(lesson["formulas"])
+    while True:
+        more = {n for n, f in formulas.items() if names_of(f["expr"]) & gone}
+        if not more:
+            break
+        gone |= more
+        formulas = {n: f for n, f in formulas.items() if n not in more}
+    out = {**lesson, "inputs": inputs, "formulas": formulas}
+    if "sources" in lesson:
+        out["sources"] = [x for x in lesson["sources"] if x.get("input") not in gone]
+    return out
+
+
+BLOCK = re.compile(r"^[ \t]*<!--\s*(only:\s*([A-Za-z0-9, -]+?)|end)\s*-->[ \t]*\n?", re.M)
+
+
+def select_blocks(md, sid) -> str:
+    """A level's Markdown for one sensor: a block between `<!-- only: a, b -->` and `<!-- end -->` stays, its markers removed, when the sensor is one it names, and
+    goes otherwise. A marker with no partner is refused."""
+    out, pos, keep = [], 0, None
+    for m in BLOCK.finditer(md):
+        if keep is None or keep:
+            out.append(md[pos:m.start()])
+        pos = m.end()
+        if m.group(2) is not None:
+            if keep is not None:
+                raise LessonError("a block `only:` opens inside another block")
+            keep = sid in [x.strip() for x in m.group(2).split(",")]
+        else:
+            if keep is None:
+                raise LessonError("`<!-- end -->` closes no block")
+            if not keep and md[pos:pos + 1] == "\n":
+                pos += 1  # the blank line that followed the block goes with it
+            keep = None
+    if keep is not None:
+        raise LessonError("a block `only:` is never closed with `<!-- end -->`")
+    out.append(md[pos:])
+    return "".join(out)
 
 
 def _walk_path(doc, path):
@@ -643,7 +704,7 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
         for name, spec in specs.items():
             if spec["from"] == "fact":
                 for sid in sensors:
-                    if sid in pages:
+                    if sid in pages and applies(spec, sid):
                         try:
                             find_fact(pages[sid], spec)
                         except LessonError as e:
@@ -661,7 +722,7 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
     for name, spec in inputs.items():
         if spec["from"] == "fact":
             for sid in lesson["sensors"]:
-                if sid in pages:
+                if sid in pages and applies(spec, sid):
                     try:
                         _, f = find_fact(pages[sid], spec)
                         convert(1, f["unit"], spec["unit"])
@@ -693,6 +754,13 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
 
     # 3
     texts = {lv["id"]: (folder / lv["file"]).read_text() for lv in lesson["levels"]}
+    for lv, text in texts.items():
+        for sid in lesson["sensors"]:
+            try:
+                select_blocks(text, sid)
+            except LessonError as e:
+                p(3, f"level {lv!r}: {e}")
+                break
     known = set(inputs) | set(formulas)
     slotted = set()
     for lv, text in texts.items():
