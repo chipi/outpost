@@ -149,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
     def _api(self, rest: list, query: dict):
         w = self.server.workshop
         if rest == ["sensors"]:
-            return w.sensors_list()
+            return w.sensors_list(query)
         if len(rest) == 2 and rest[0] == "sensors":
             return w.sensor(rest[1])
         if rest == ["lessons"]:

@@ -102,9 +102,23 @@ UNIT_SORTS = {
 LIVE_ORDER = {"live": 0, "stale": 1, "no_reader": 2, "offline": 3}
 
 
-def _ordered(rows: list, key, reverse: bool) -> list:
-    """The rows by `key`, equal ones in the label's order, and those with no value (None) last whichever way it runs."""
-    rows = sorted(rows, key=lambda r: r["label"])
+# the columns `GET /sensors` `sort` takes, the same way; a model with no driver is last
+SENSOR_SORTS = {
+    "name": lambda r: r["name"].lower(),
+    "maker": lambda r: r["maker"].lower(),
+    "kind": lambda r: ", ".join(sensorpage.KIND_TABLE[k]["short"] for k in r["kinds"]) or None,
+    "status": lambda r: PAGE_STATUS_ORDER.get(r["status"]),
+    "catalog": lambda r: r["catalog"],
+    "units": lambda r: r["units"],
+    "driver": lambda r: r["driver"] or None,
+    "stage": lambda r: r["stage"]["n"],
+}
+PAGE_STATUS_ORDER = {"verified": 0, "draft": 1, "retired": 2}
+
+
+def _ordered(rows: list, key, reverse: bool, tie: str = "label") -> list:
+    """The rows by `key`, equal ones in the `tie` field's order, and those with no value (None) last whichever way it runs."""
+    rows = sorted(rows, key=lambda r: r[tie])
     have = [r for r in rows if key(r) is not None]
     return sorted(have, key=key, reverse=reverse) + [r for r in rows if key(r) is None]
 
@@ -175,9 +189,63 @@ class Workshop:
                 "status": page["status"], "badge": PAGE_BADGE[page["status"]],
                 "pictures": self._picture_urls(page)}
 
-    def sensors_list(self) -> dict:
+    def _unit_counts(self) -> dict | None:
+        """{sensor id: units} of the units file, or None when it cannot be read: the list of models does not depend on the units file being sound."""
+        try:
+            raw = self._read_units()
+        except ApiError:
+            return None
+        counts: dict = {}
+        for u in raw.values():
+            sid = u.get("sensor") if isinstance(u, dict) else None
+            if isinstance(sid, str):
+                counts[sid] = counts.get(sid, 0) + 1
+        return counts
+
+    def sensors_list(self, query: dict | None = None) -> dict:
+        """The models, filtered by `q` (every word in the name, id, maker, driver, catalog or a kind's id or short word) and the facets `kind`, `status` and `catalog`; ordered by
+        `sort` and `dir`; paged by `limit` (20, 50 or 100) and `offset` when either is given, else all of them. `facets` count every model; `facets_matching` count each facet
+        with the OTHER filters applied, as `/units` does."""
+        q = query or {}
+        sort, direction = q.get("sort"), q.get("dir") or "asc"
+        if sort is not None and sort not in SENSOR_SORTS:
+            raise ApiError(400, "bad_request", f"sort is one of {', '.join(SENSOR_SORTS)}, not {sort!r}")
+        if direction not in ("asc", "desc"):
+            raise ApiError(400, "bad_request", f"dir is asc or desc, not {direction!r}")
+        paged = "limit" in q or "offset" in q
+        limit = _choice(q, "limit", 20, (20, 50, 100)) if paged else None
+        offset = _whole(q, "offset")
         pages, problems, labels = self._read()
-        return {"sensors": [self._summary(p, labels[p["id"]]) for p in pages.values()], "problems": problems}
+        counts = self._unit_counts()
+        rows = [{**self._summary(p, labels[p["id"]]), "units": None if counts is None else counts.get(p["id"], 0)} for p in pages.values()]
+        facets = {"kind": {}, "status": {}, "catalog": {}}
+        for r in rows:
+            for f, values in (("kind", r["kinds"]), ("status", [r["status"]]), ("catalog", [r["catalog"]])):
+                for v in values:
+                    facets[f][v] = facets[f].get(v, 0) + 1
+        words = (q.get("q") or "").lower().split()
+        tests = {
+            "q": lambda r: all(w in " ".join([r["id"], r["name"], r["maker"], r["driver"] or "", r["catalog"], *r["kinds"],
+                                              *(sensorpage.KIND_TABLE[k]["short"] for k in r["kinds"])]).lower() for w in words),
+            "kind": lambda r: not q.get("kind") or q["kind"] in r["kinds"],
+            "status": lambda r: not q.get("status") or q["status"] == r["status"],
+            "catalog": lambda r: not q.get("catalog") or q["catalog"] == r["catalog"],
+        }
+        keep = lambda r, skip=None: all(t(r) for n, t in tests.items() if n != skip)  # noqa: E731
+        matching = {k: {v: 0 for v in vs} for k, vs in facets.items()}
+        for r in rows:
+            for f, values in (("kind", r["kinds"]), ("status", [r["status"]]), ("catalog", [r["catalog"]])):
+                if keep(r, f):
+                    for v in values:
+                        matching[f][v] += 1
+        found = [r for r in rows if keep(r)]
+        if sort is not None:
+            found = _ordered(found, SENSOR_SORTS[sort], direction == "desc", tie="id")
+        shown = found if limit is None else found[offset:offset + limit]
+        return {"sensors": shown, "problems": problems, "total": len(rows), "matched": len(found), "limit": limit, "offset": offset,
+                "page": 1 if limit is None else offset // limit + 1, "pages": 1 if limit is None else max(1, -(-len(found) // limit)),
+                "facets": {k: dict(sorted(v.items())) for k, v in facets.items()}, "facets_matching": {k: dict(sorted(v.items())) for k, v in matching.items()},
+                "kind_words": {k: {"short": v["short"], "icon": v["icon"]} for k, v in sensorpage.KIND_TABLE.items()}}
 
     def sensor(self, sid: str) -> dict:
         pages, problems, labels = self._read()

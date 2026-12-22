@@ -270,6 +270,99 @@ class Units(Base):
         self.assertEqual(self.j("/api/v1/kinds")[1]["error"]["code"], "units_unreadable")
 
 
+class SensorsList(Base):
+    """GET /sensors: q, kind, status, catalog, sort, dir, limit and offset, the units each model has, the facets and the kind words (additive, contract 1); a call with
+    none of them is answered as before."""
+
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("cam", kind="depth_image", maker="Other", name="Camera", driver="fake"))
+        self.put_page(page("zed", kind="image", maker="Maker", name="Zed", status="retired"))
+        self.put_page(page("mid", kind="range", maker="Zeta", name="Middle", provides=[{"kind": "range", "id": "r"}, {"kind": "imu", "id": "i"}]))
+        self.put_units({"A-1": unit("tst", serial="a1"), "A-2": unit("tst", serial="a2"), "C-1": unit("cam", serial="c1"), "G-1": unit("gone", serial="g1")})
+
+    def ids(self, q=""):
+        return [s["id"] for s in self.j("/api/v1/sensors?" + q)[1]["sensors"]]
+
+    def test_a_call_with_none_of_the_new_parameters_lists_every_page_in_the_folders_order(self):
+        body = self.j("/api/v1/sensors")[1]
+        self.assertEqual(sorted(s["id"] for s in body["sensors"]), ["cam", "mid", "tst", "zed"])
+        self.assertEqual((body["total"], body["matched"], body["limit"], body["pages"], body["problems"]), (4, 4, None, 1, []))
+
+    def test_each_model_says_how_many_units_it_has_and_a_unit_of_no_page_counts_for_none(self):
+        owned = {s["id"]: s["units"] for s in self.j("/api/v1/sensors")[1]["sensors"]}
+        self.assertEqual(owned, {"tst": 2, "cam": 1, "zed": 0, "mid": 0})
+
+    def test_the_list_is_still_answered_when_the_units_file_cannot_be_read(self):
+        self.put_units("not json")
+        body = self.j("/api/v1/sensors")
+        self.assertEqual(body[0], 200)
+        self.assertEqual({s["units"] for s in body[1]["sensors"]}, {None})
+
+    def test_q_needs_every_word_in_the_name_maker_id_driver_catalog_or_kind(self):
+        self.assertEqual(self.ids("q=camera"), ["cam"])
+        self.assertEqual(self.ids("q=zeta+middle"), ["mid"])
+        self.assertEqual(self.ids("q=fake"), ["cam"])
+        self.assertEqual(self.ids("q=depth"), ["cam"])
+        self.assertEqual(self.ids("q=imu"), ["mid"])
+        self.assertEqual(sorted(self.ids("q=shared")), ["cam", "mid", "tst", "zed"])
+        self.assertEqual(self.ids("q=camera+zeta"), [])
+
+    def test_kind_status_and_catalog_filter_and_compose(self):
+        self.assertEqual(self.ids("kind=imu"), ["mid"])
+        self.assertEqual(sorted(self.ids("kind=range")), ["mid", "tst"])
+        self.assertEqual(self.ids("status=retired"), ["zed"])
+        self.assertEqual(self.ids("status=retired&kind=range"), [])
+        self.assertEqual(self.ids("catalog=private"), [])
+        self.assertEqual(len(self.ids("catalog=shared")), 4)
+
+    def test_sort_by_each_column_and_dir_with_no_value_last_either_way(self):
+        self.assertEqual(self.ids("sort=name"), ["cam", "mid", "tst", "zed"])
+        self.assertEqual(self.ids("sort=name&dir=desc"), ["zed", "tst", "mid", "cam"])
+        self.assertEqual(self.ids("sort=maker"), ["tst", "zed", "cam", "mid"])
+        self.assertEqual(self.ids("sort=units&dir=desc"), ["tst", "cam", "mid", "zed"])
+        self.assertEqual(self.ids("sort=status"), ["cam", "mid", "tst", "zed"])
+        self.assertEqual(self.ids("sort=driver")[0], "cam")
+        self.assertEqual(self.ids("sort=driver&dir=desc")[0], "cam")
+        self.assertEqual(sorted(self.ids("sort=kind")), ["cam", "mid", "tst", "zed"])
+        self.assertEqual(sorted(self.ids("sort=catalog")), ["cam", "mid", "tst", "zed"])
+        self.assertEqual(sorted(self.ids("sort=stage")), ["cam", "mid", "tst", "zed"])
+
+    def test_a_sort_or_dir_that_does_not_exist_is_a_400_naming_the_choices(self):
+        for q, word in (("sort=colour", "name"), ("sort=name&dir=up", "asc")):
+            status, body = self.j("/api/v1/sensors?" + q)
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), q)
+            self.assertIn(word, body["error"]["message"])
+
+    def test_limit_and_offset_page_the_sorted_list(self):
+        for i in range(25):
+            self.put_page(page(f"p{i:02d}", name=f"Page {i:02d}"))
+        body = self.j("/api/v1/sensors?sort=name&limit=20")[1]
+        self.assertEqual((len(body["sensors"]), body["total"], body["matched"], body["limit"], body["offset"], body["page"], body["pages"]), (20, 29, 29, 20, 0, 1, 2))
+        second = self.j("/api/v1/sensors?sort=name&limit=20&offset=20")[1]
+        self.assertEqual((len(second["sensors"]), second["page"], second["pages"]), (9, 2, 2))
+        self.assertEqual(len(self.j("/api/v1/sensors?offset=25")[1]["sensors"]), 4, "20 is the page when only an offset is given")
+        self.assertEqual(self.j("/api/v1/sensors?q=nothing&limit=50")[1]["pages"], 1)
+        for q in ("limit=10", "limit=abc", "offset=-1", "offset=x"):
+            self.assertEqual(self.j("/api/v1/sensors?" + q)[0], 400, q)
+
+    def test_facets_count_every_model_and_facets_matching_each_facet_with_the_other_filters_applied(self):
+        body = self.j("/api/v1/sensors")[1]
+        self.assertEqual(body["facets"]["status"], {"draft": 3, "retired": 1})
+        self.assertEqual(body["facets"]["catalog"], {"shared": 4})
+        self.assertEqual(body["facets"]["kind"], {"depth_image": 1, "image": 1, "imu": 1, "range": 2})
+        fm = lambda q: self.j("/api/v1/sensors?" + q)[1]["facets_matching"]  # noqa: E731
+        self.assertEqual(fm("kind=range")["status"], {"draft": 2, "retired": 0})
+        self.assertEqual(fm("kind=range")["kind"], {"depth_image": 1, "image": 1, "imu": 1, "range": 2}, "a facet ignores its own filter")
+        self.assertEqual(fm("status=retired")["kind"], {"depth_image": 0, "image": 1, "imu": 0, "range": 0})
+        self.assertEqual(fm("q=nothing")["catalog"], {"shared": 0})
+
+    def test_the_answer_names_each_kinds_short_word_and_icon(self):
+        words = self.j("/api/v1/sensors")[1]["kind_words"]
+        self.assertEqual(words["depth_image"]["short"], "depth")
+        self.assertEqual(set(words), set(api.sensorpage.KIND_TABLE))
+
+
 class Pictures(Base):
     """GET /sensors/{id}/pictures/{name}: a picture of a page's folder, only one the page names, and the first one's URL on the /units and /sensors rows."""
 
