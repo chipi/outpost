@@ -1,0 +1,32 @@
+{
+  "constants_version": 1,
+  "constants": {
+    "speed_of_sound_air_20c": {
+      "value": 343,
+      "unit": "m/s",
+      "conditions": "air at 20 degrees Celsius",
+      "source": "https://www.nde-ed.org/Physics/Sound/speedinmaterials.xhtml",
+      "quote": "Air at 20 o C 343 m/s",
+      "locator": "Nondestructive Evaluation Physics, \"The Speed of Sound in Other Materials\", the table \"Speeds of Sound\"",
+      "read_at": "2026-12-22"
+    },
+    "speed_of_sound_air_40c": {
+      "value": 355,
+      "unit": "m/s",
+      "conditions": "air at 40 degrees Celsius",
+      "source": "https://www.nde-ed.org/Physics/Sound/speedinmaterials.xhtml",
+      "quote": "Air at 40 o C 355 m/s",
+      "locator": "Nondestructive Evaluation Physics, \"The Speed of Sound in Other Materials\", the table \"Speeds of Sound\"",
+      "read_at": "2026-12-22"
+    },
+    "speed_of_light_vacuum": {
+      "value": 299792458,
+      "unit": "m/s",
+      "conditions": "in vacuum; exact by the definition of the metre",
+      "source": "https://physics.nist.gov/cgi-bin/cuu/Value?c",
+      "quote": "speed of light in vacuum Numerical value 299 792 458 m s-1 Standard uncertainty (exact)",
+      "locator": "NIST, CODATA Value: speed of light in vacuum",
+      "read_at": "2026-12-22"
+    }
+  }
+}
