@@ -223,6 +223,14 @@ operator's file, all six failed "which robot?".
   The counters' values at the timeout were not recorded. If it shows again, the test should print
   the four counters on timeout first, then compare: `imuDraws` and `poseDraws` count only when the
   panel has width (`libs/web/viewer/viewer.js`, `if (extras && !r.width) return`).
+- **Sighted, 2026-12-22 (not investigated):** `apps/mission-control/tests/test_page.py`'s 90 s wait
+  for the inventory goal timed out twice of three runs in the integ-f worktree (load 40 to 55) and
+  passed on the third and once in `main`, same code. And `sim_nxt.py`'s takeover check
+  ("operator-laptop is on it: the robot is stopped and the laptop holds the lock") failed once of
+  three `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` runs on integ-e; a baseline at
+  07ed8d7e could not be run (the base tree used the branch's venv and `nxt-web` refused its
+  arguments), so the branch is not cleared by comparison. Neither is diagnosed; a next sighting
+  should record the load and the run's logs.
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
   reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
   every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the
