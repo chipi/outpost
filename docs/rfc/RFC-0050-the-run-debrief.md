@@ -1,7 +1,7 @@
 # RFC-0050: The run debrief: a run told in sentences, each with its evidence
 
-**Status:** Proposed, 2026-12-22; revised the same day after an advisor's review, with its
-answers to section 5 proposed. Nothing here is built.
+**Status:** Accepted, 2026-12-22: revised the same day after an advisor's review, and the
+operator's go on section 5's answers. Built: D-0 (section 4.1); D-1 to D-3 are not.
 **Date:** 2026-12-22
 **From:** the operator's P3 (2026-12-22): "P3 as first thing after all UX work is done", the page
 shown as a mockup on 2026-12-21 and accepted with [UXS-003](../uxs/UXS-003-the-instrument-look.md)
@@ -200,20 +200,63 @@ data folder, then these rules from that recording. Nothing of the drone is built
 
 ## 4. Steps
 
-- **D-0**: `debrief.py` with three rules on events only (`goals_reached`, `refused_legs`,
-  `found_object`) and `headline`, the claim shape, thresholds read through `profilestore` from
-  the run's `evaluator_profile`, the API route, and its tests on a duck fixture and an NXT
-  fixture, so the rules are proven on two robots from the first step. No page.
+- **D-0** (built 2026-12-22): `debrief.py` with three rules on events only (`goals_reached`,
+  `refused_legs`, `found_object`) and `headline`, the claim shape, the API route
+  (`GET .../debrief`), and `tests/test_debrief.py` on the duck's fixture slices
+  (`tests/fixtures/anomalies`) and two NXT challenge runs in MuJoCo, kept whole
+  (`tests/fixtures/debrief`). No page. What it built differently from this list is in
+  section 4.1.
 - **D-1**: the truth and scene rules, `basis`, the dashed claim, the index cache.
 - **D-2**: the page: Serif sentences, underlined numbers, evidence rows, pins, the page switch
   (Run, Debrief, Watch; no Compare), the footer; Playwright tests at 1440 and 390 px, dark and
   light.
 - **D-3**: Try next run and Ready for, the MCP tool.
 
-## 5. The open questions, with the advisor's proposed answers (2026-12-22)
+### 4.1 D-0 as built
 
-The operator asked an advisor to review this RFC and advise on its questions. Proposed, for the
-operator's go:
+- **No threshold is read yet.** None of the three rules judges against a number: a place is
+  reached or not by the navigator's own word, a refusal is a refusal. So every claim's
+  `thresholds` is `{}`, and `how.judged_by` names the profile the run was judged by (its
+  `evaluator_profile` as recorded, or null). Reading a threshold from that profile through
+  `runfile.profilestore` comes with the first rule that has one (D-1's `hazard_margin`,
+  `error_budget.cliff_stop_m`), and the open question of section 5 is answered then.
+- **A place** is an explorer's leg when the run has legs, else each walk the navigator makes:
+  from the first event naming a goal (`clearance`, `plan`, `plan_kept`, `held_off`) to its last
+  word (`reached`, `refused`, `stalled`; a refusal that names no goal, "no room to turn", ends
+  the walk it was on). A walk is one place however its goal moves: the duck's goal moves a few
+  centimetres as its map is corrected. A place with no word by the end says how the run ended.
+  A refusal's reason is its `why`, else its decision's reason: the navigator's "no path on the
+  map" is kept only there.
+- **Checked against the evaluator** (2026-12-22): on the 940 runs of the data folder with an
+  outcome (574 duck, 186 EV3, 180 NXT challenge runs), `goals_reached` is held on all 891 passes
+  and weak on all 49 failures. A first definition (goals within 0.01 m are one place) was weak
+  on 177 of the duck's passes, its moving goal split into two places; that is why a place is a
+  walk. On the failures, the place's row gives the evaluator's own reason on 25 (no path, no
+  room to turn, 15 s without getting closer); on 24 the run was stopped by its guardrail (the
+  state stream went stale) and the row says so; on 4 the evaluator says "stuck", which the
+  navigator recorded as no word on the walk. The check reads `goals_reached` only.
+- **`found_object` has no "unreachable for long".** No profile key says how long is too long,
+  so (section 5, answer 1) the claim states the time the object was first known and the tries,
+  and is weak only when the run never stood at it. "Never saw" names no object: a `not_found`
+  record has none (the event's own name takes the `kind` field), so its row keeps the
+  navigator's reason ("no fridge: never seen").
+- **The headline** (`HEADLINE_VERSION` 1): the evaluator's outcome ("The evaluator failed it.")
+  or, with none, how the run ended ("It ended: timeout."), then the weak claim the rule list
+  ranks first, else the held one. The list ranks `found_object`, then `goals_reached`, then
+  `refused_legs`; it carries the chosen claim's numbers and evidence and names it in `from`.
+- **Words** today: "Reached {n} of the {of} places it set out for; {m} not reached.",
+  "Reached all {of} places it set out for.", "Reached the one place it set out for.", "Did not
+  reach the one place it set out for.", "Refused one leg.", "Refused {n} legs, all for one
+  reason.", "Refused {n} legs, for {r} reasons.", "No leg was refused.", "Stood at the fridge
+  at {t} s, on try {k}; it was known from {k0} s.", "Knew where the fridge was from {k0} s, but
+  never stood at it: {k} tries.", "Never saw the object it looked for." (the object's own kind
+  stands where "fridge" is). The mockup's "walking {m} m" needs the frames: D-1.
+- **Not cached**: the route reads the whole run on each request; the index cache is D-1's.
+
+## 5. The open questions, answered (the operator, 2026-12-22)
+
+The operator asked an advisor to review this RFC and advise on its questions. The operator's go on
+the four proposed answers, 2026-12-22: yes.
 
 1. **Thresholds.** From the profile the run was judged by, by its recorded checksum (section
    3.1); a rule with no profile key states the fact without a verdict. Why: AGENTS.md rule 1, and
@@ -224,7 +267,8 @@ operator's go:
 4. **The first other kind.** The DJI Mini 4 Pro (section 3.7); no arm is planned.
 
 Still open: whether the Observatory's container can read the installation's profile store. If it
-cannot, D-0 needs a mount of the store or a copy of the profile kept with the run.
+cannot, D-1 (the first rule with a threshold, section 4.1) needs a mount of the store or a copy of
+the profile kept with the run.
 
 ## Not covered
 

@@ -1,0 +1,231 @@
+"""The run debrief (RFC-0050 step D-0): the three rules on events only (found_object, goals_reached, refused_legs) and the headline rule
+on made-up runs, on the duck's (the analysis's fixture slices, tests/fixtures/anomalies) and on the NXT's (two MuJoCo challenge runs whole,
+tests/fixtures/debrief), the claim's shape, and the route (GET .../debrief: a finished run's answer, 409 while it is live).
+Run: cd apps/observatory && uv run python tests/test_debrief.py"""
+
+import json
+import re
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from helpers import T0_NS, Checks, catalog, import_fixture, run_record, serve
+from observatory import anomalies as A, debrief as D
+from runfile import keys, mcapio
+from runfile.adapters import duck
+
+FIX = Path(__file__).resolve().parent / "fixtures" / "anomalies"
+CLAIM_KEYS = {"rule", "version", "verdict", "words", "numbers", "at", "t", "basis", "evidence", "thresholds", "try"}
+NXT = Path(__file__).resolve().parent / "fixtures" / "debrief"
+check = Checks("DEBRIEF")
+
+
+def make(events=(), end=None, m2w=(0.0, 0.0, 0.0), name="syn"):
+    """A run of events (t, kind, raw, decision) only, the identity map-to-world unless m2w says; `end` its last verdict."""
+    recs = [(0.0, "epoch", {"map_to_world": list(m2w)})]
+    recs += [(e[0], "event", {"kind": e[1], "text": "", "notable": True, "t_src": e[0], "raw": e[2], **({"decision": e[3]} if len(e) > 3 else {})})
+             for e in events]
+    if end:
+        recs.append((max([e[0] for e in events] or [0.0]) + 0.5, "end", {"verdict": end}))
+    run = mcapio.new_run(f"duck/apartment/{name}", {"name": "duck", "radius": 0.083, "height": 0.272}, "apartment", "exploration", T0_NS, "writer")
+    return A.Run([(0.0, "run", run)] + sorted(recs, key=lambda r: r[0]))
+
+
+def sliced(name):
+    run = mcapio.new_run(f"duck/apartment/{name}", duck.ROBOT, "apartment", "exploration", T0_NS, "writer")
+    return A.Run([(0.0, "run", run)] + duck.records(FIX / name, "apartment"))
+
+
+def by_rule(out):
+    return {c["rule"]: c for c in out["held"] + out["weak"]}
+
+
+def filled(c):
+    return re.sub(r"\{(\w+)\}", lambda m: str(c["numbers"][m.group(1)]["v"]), c["words"])
+
+
+def shaped(c):
+    """Every claim has the RFC's keys, every named number is in its numbers and points at evidence rows that exist."""
+    names = set(re.findall(r"\{(\w+)\}", c["words"]))
+    return (set(c) == CLAIM_KEYS and c["basis"] == "recorded" and c["thresholds"] == {} and names == set(c["numbers"])
+            and (c["at"] is None or (c["at"]["frame"] == "world" and len(c["at"]["p"]) == 2))
+            and all(0 <= i < len(c["evidence"]) for n in c["numbers"].values() for i in n["ev"])
+            and all(set(r) == {"t", "words", "from"} for r in c["evidence"]))
+
+
+NO_PATH = {"rule": "refused", "reason": "no path on the map", "values": {}}
+
+# ---- an explorer: three legs, two reached, one refused (its reason only in the decision, as the navigator records it) ----
+legs = make([
+    (1.0, "plan_kept", {"goal": [1.0, 0.0]}),
+    (5.0, "reached", {"goal": [1.0, 0.0], "held_off_m": None}),
+    (5.0, "leg", {"n": 1, "target": [1.0, 0.0], "status": "reached", "why": None}),
+    (9.0, "refused", {"goal": [2.0, 1.0], "start_cost": 1.0, "goal_cost": 1e9}, NO_PATH),
+    (9.0, "leg", {"n": 2, "target": [2.0, 1.0], "status": "refused", "why": "no path on the map"}),
+    (14.0, "reached", {"goal": [0.5, 0.5], "held_off_m": None}),
+    (14.0, "leg", {"n": 3, "target": [0.5, 0.5], "status": "reached", "why": None}),
+], m2w=(10.0, 20.0, 0.0))
+out = D.debrief(legs)
+c = by_rule(out)
+g = c["goals_reached"]
+check("three legs, two reached: goals_reached is weak, 2 of the 3 places, 1 not reached, each number's rows the legs it counts",
+      g["verdict"] == "weak" and filled(g) == "Reached 2 of the 3 places it set out for; 1 not reached."
+      and g["numbers"]["n"]["ev"] == [0, 2] and g["numbers"]["of"]["ev"] == [0, 1, 2] and g["numbers"]["m"]["ev"] == [1], g)
+check("the pin is the first place not reached, in the world's frame (the run's map-to-world applied), at its time",
+      g["at"] == {"frame": "world", "p": [12.0, 21.0]} and g["t"] == 9.0, (g["at"], g["t"]))
+check("the leg not reached says why, from the leg's own record", g["evidence"][1] == {"t": 9.0, "words": "(2.00, 1.00): refused: no path on the map", "from": ["events · leg"]},
+      g["evidence"][1])
+r = c["refused_legs"]
+check("one refusal: refused_legs is weak, 'Refused one leg.', its row the decision's reason where the event has no why",
+      r["verdict"] == "weak" and r["words"] == "Refused one leg." and r["evidence"] == [{"t": 9.0, "words": "no path on the map at (2.00, 1.00)", "from": ["events · refused"]}], r)
+check("no found event: found_object is not applied, and says why", out["how"]["not_applied"] == {"found_object": D.WHY_NONE["found_object"]}, out["how"])
+check("every claim has the RFC's shape, its named numbers pointing at rows that exist", all(shaped(x) for x in out["held"] + out["weak"]))
+check("the answer's parts: Ready for not built yet (None), Try next run empty, how names what ran, what is not built, and no profile judged a run that records none",
+      out["ready"] is None and out["try"] == [] and out["how"]["ran"] == ["goals_reached", "refused_legs"] and out["how"]["judged_by"] is None
+      and "D-1" in out["how"]["not_built"] and set(out["how"]["rules"]) == set(D.RULES), out["how"])
+h = out["headline"]
+check("the headline: the outcome (a run with no end yet: 'It ended.'), then the weak claim the rule list ranks first, its numbers and rows with it",
+      h["words"] == "It ended. Reached {n} of the {of} places it set out for; {m} not reached." and h["from"] == "goals_reached"
+      and h["numbers"] == g["numbers"] and h["evidence"] == g["evidence"] and h["version"] == D.HEADLINE_VERSION, h)
+check("the same run gives the same words, numbers and evidence", json.dumps(D.debrief(legs), sort_keys=True) == json.dumps(out, sort_keys=True))
+
+# ---- a point goal: the navigator's goal, reached ----
+point = make([(0.5, "clearance", {"goal": [2.0, 0.0], "ring_m": 0.14}), (3.0, "plan_kept", {"goal": [2.0, 0.0]}),
+              (12.0, "reached", {"goal": [2.0, 0.0], "held_off_m": None})], end="ended")
+c = by_rule(D.debrief(point))
+check("a point goal reached: 'Reached the one place it set out for.', held, pinned at the goal when it was reached",
+      c["goals_reached"]["verdict"] == "held" and c["goals_reached"]["words"] == "Reached the one place it set out for." and c["goals_reached"]["at"] == {"frame": "world", "p": [2.0, 0.0]}
+      and c["goals_reached"]["t"] == 12.0 and c["goals_reached"]["evidence"] == [{"t": 12.0, "words": "(2.00, 0.00): reached", "from": ["events · reached"]}], c["goals_reached"])
+check("and no refusal: refused_legs is held, 'No leg was refused.', with no pin", c["refused_legs"]["verdict"] == "held"
+      and c["refused_legs"]["words"] == "No leg was refused." and c["refused_legs"]["at"] is None and c["refused_legs"]["evidence"] == [], c["refused_legs"])
+h = D.debrief(point)["headline"]
+check("all held: the headline is the outcome and the held claim the list ranks first", h["words"] == "It ended. Reached the one place it set out for."
+      and h["from"] == "goals_reached", h)
+
+# ---- a point goal the run ended before reaching ----
+cut = make([(3.0, "plan_kept", {"goal": [1.5, 0.5]}), (27.0, "stopped_by_guardrail", {"why": "guardrail contact"})], end="timeout")
+g = by_rule(D.debrief(cut))["goals_reached"]
+check("a goal with no word by the end: weak, 'Did not reach the one place it set out for.', its row naming the run's end",
+      g["verdict"] == "weak" and g["words"] == "Did not reach the one place it set out for." and g["evidence"][0]["words"] == "(1.50, 0.50): the run ended (timeout) with no word on it",
+      g)
+check("its headline says how it ended, in words", D.debrief(cut)["headline"]["words"] == "It ended: timeout. Did not reach the one place it set out for.")
+
+# ---- places: a walk is one place however its goal moves; its last word ends it ----
+moved = make([(1.0, "clearance", {"goal": [2.21, 0.28]}), (5.0, "plan_kept", {"goal": [2.215, 0.27]}), (34.0, "reached", {"goal": [2.205, 0.25]})], end="ended")
+ps = D.places(moved)
+check("a walk whose goal moved 3 cm on the way (the duck's map corrected) is one place, reached (ch1 seed 1 of 2026-12-20 counted two)",
+      [(p["status"], p["t"], p["goal"]) for p in ps] == [("reached", 34.0, [2.205, 0.25])], ps)
+two = make([(1.0, "plan_kept", {"goal": [1.0, 1.0]}), (2.0, "refused", {"goal": [1.0, 1.0]}, NO_PATH),
+            (7.0, "plan_kept", {"goal": [3.0, 1.0]}), (9.0, "reached", {"goal": [3.0, 1.0]})])
+ps = D.places(two)
+check("a refusal ends its walk, and the next goal is the next place", [(p["status"], p["t"]) for p in ps] == [("refused", 2.0), ("reached", 9.0)], ps)
+turn = make([(1.0, "plan_kept", {"goal": [1.0, 1.0]}), (4.0, "refused", {"why": "no room to turn", "room_m": 0.16})], end="ended")
+check("a refusal that names no goal (no room to turn) ends the walk it was on, with its reason (the evaluator's 'refused: no room to turn')",
+      [(p["status"], p["why"], p["t"]) for p in D.places(turn)] == [("refused", "no room to turn", 4.0)], D.places(turn))
+check("so one of two reached, and one refused", filled(by_rule(D.debrief(two))["goals_reached"]) == "Reached 1 of the 2 places it set out for; 1 not reached."
+      and by_rule(D.debrief(two))["refused_legs"]["words"] == "Refused one leg.")
+
+# ---- nothing set out for ----
+none = D.debrief(make([(1.0, "pace", {"pace": "caution"})], end="ended"))
+check("a run that set out for no place: no claim, and goals_reached and refused_legs say why they are not applied",
+      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == {"goals_reached", "refused_legs", "found_object"}, none["how"])
+check("and its headline is the outcome alone", none["headline"]["words"] == "It ended." and none["headline"]["from"] is None and none["headline"]["numbers"] == {})
+
+# ---- found_object ----
+FRIDGE = {"id": "fridge_1", "kind": "fridge", "x": -3.6, "y": 2.7, "n": 31, "confirmed": True}
+found = make([(29.0, "found", {"object": FRIDGE, "status": "refused", "why": "no way to any of 36 places to stand"}),
+              (77.0, "found", {"object": FRIDGE, "status": "refused", "why": "no way to any of 36 places to stand"}),
+              (169.2, "found", {"object": FRIDGE, "stand": [-3.2, 2.6, 3.1], "status": "reached", "why": None})])
+f = by_rule(D.debrief(found))["found_object"]
+check("the fridge reached on the third try: held, the time it stood there, the tries and when it was first known, pinned at the object",
+      f["verdict"] == "held" and filled(f) == "Stood at the fridge at 169.2 s, on try 3; it was known from 29.0 s." and f["at"] == {"frame": "world", "p": [-3.6, 2.7]}
+      and f["numbers"]["k"]["ev"] == [0, 1, 2] and f["numbers"]["k0"]["ev"] == [0] and shaped(f), f)
+once = make([(50.0, "found", {"object": FRIDGE, "status": "refused", "why": "no path on the map"})])
+f = by_rule(D.debrief(once))["found_object"]
+check("known, one try refused: weak, 'did not stand at it on its one try'", f["verdict"] == "weak"
+      and filled(f) == "Knew where the fridge was from 50.0 s, but did not stand at it on its one try." and f["evidence"][0]["words"] == "refused: no path on the map", f)
+never = make([(700.0, "found", {"status": "not_found", "why": "never seen"}, {"rule": "found", "reason": "no fridge: never seen", "values": {}})])
+f = by_rule(D.debrief(never))["found_object"]
+check("never seen: weak, 'Never saw the object it looked for.' (a not_found has no object), the navigator's own reason in its row",
+      f["verdict"] == "weak" and f["words"] == "Never saw the object it looked for." and f["at"] is None
+      and f["evidence"][0]["words"] == "not_found: never seen (no fridge: never seen)", f)
+lost = make([(10.0, "plan_kept", {"goal": [1.0, 0.0]}), (20.0, "reached", {"goal": [1.0, 0.0]}),
+             (700.0, "found", {"status": "not_found", "why": "never seen"})], end="ended")
+check("a run that reached its places but never saw its object: the headline is the object (the list ranks it first), not the places",
+      D.debrief(lost)["headline"]["from"] == "found_object" and D.debrief(lost)["headline"]["words"] == "It ended. Never saw the object it looked for.")
+
+# ---- a rule that raises is its own result ----
+bad = D.Rule("boom", 1, lambda rule, run: 1 / 0, ("events",), "raises")
+D.RULES["boom"] = bad
+try:
+    out = D.debrief(point)
+finally:
+    del D.RULES["boom"]
+check("a rule that raises is in how.failed, and the others still ran", out["how"]["failed"] == {"boom": "ZeroDivisionError: division by zero"}
+      and out["how"]["ran"] == ["goals_reached", "refused_legs"], out["how"])
+
+# ---- the analysis's fixtures: slices of real recordings ----
+c = by_rule(D.debrief(sliced("edge_b11_r2")))
+check("edge_b11_r2 (the stairwell's rim, then refusals, then trapped): ten places, none reached; ten refusals, for two reasons",
+      filled(c["goals_reached"]) == "Reached 0 of the 10 places it set out for; 10 not reached." and filled(c["refused_legs"]) == "Refused 10 legs, for 2 reasons."
+      and all(shaped(x) for x in c.values()), {k: filled(v) for k, v in c.items()})
+c = by_rule(D.debrief(sliced("graze_b10b_r2")))
+check("graze_b10b_r2: its one place reached, no refusal", c["goals_reached"]["words"] == "Reached the one place it set out for." and c["refused_legs"]["verdict"] == "held",
+      {k: filled(v) for k, v in c.items()})
+out = D.debrief(sliced("dock_b9_r2"))
+check("dock_b9_r2 (3 s of a run, no goal in it): no claim", out["held"] == [] and out["weak"] == [], out["how"])
+
+# ---- the NXT's: two MuJoCo challenge runs, whole ----
+def nxt(name):
+    return D.debrief(A.Run(mcapio.read(NXT / name, keep_raw=True)))
+
+
+out = nxt("nxt-ch2-s4-refused")
+c = by_rule(out)
+check("NXT ch2 seed 4 (failed): its one place refused 'no path on the map' (the reason from the navigator's decision), one leg refused",
+      c["goals_reached"]["words"] == "Did not reach the one place it set out for." and c["goals_reached"]["evidence"][0]["words"].endswith("refused: no path on the map")
+      and c["refused_legs"]["words"] == "Refused one leg." and all(shaped(x) for x in c.values()), {k: filled(v) for k, v in c.items()})
+check("its headline is the evaluator's verdict, then the claim", out["headline"]["words"] == "The evaluator failed it. Did not reach the one place it set out for."
+      and out["headline"]["outcome"] == "fail", out["headline"])
+check("how names the profile the run was judged by, as the run recorded it (path, checksum, version)",
+      set(out["how"]["judged_by"] or {}) >= {"path", "checksum"} and out["how"]["judged_by"]["checksum"].startswith("sha256:"), out["how"]["judged_by"])
+out = nxt("nxt-ch1-s5-reached")
+check("NXT ch1 seed 5 (passed): its place reached, no refusal, and the headline says the evaluator passed it",
+      [x["verdict"] for x in out["held"]] == ["held", "held"] and out["weak"] == []
+      and out["headline"]["words"] == "The evaluator passed it. Reached the one place it set out for.", out["headline"])
+
+# ---- the route ----
+with tempfile.TemporaryDirectory() as tmp:
+    data = Path(tmp) / "data"
+    run_dir = import_fixture(data, "explore9")
+    key = keys.make_key("duck", "apartment", "explore9")
+    live_run = "duck/apartment/live1"
+    rec = mcapio.Recorder(keys.run_dir(data, live_run), run_record(live_run, started_at_ns=T0_NS + 10**12))
+    rec.add(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]})
+    rec.add(1.0, "event", {"kind": "plan_kept", "text": "", "notable": True, "t_src": 1.0, "raw": {"goal": [1.0, 0.0]}})
+    cat = catalog(data)
+    httpd, base = serve(cat, follow=True)
+    try:
+        def get(path):
+            try:
+                with urllib.request.urlopen(base + path, timeout=60) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        status, body = get(f"/api/v1/runs/{key}/debrief")
+        claims = body.get("held", []) + body.get("weak", [])
+        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, try, ready, how}, its claims in the RFC's shape",
+              status == 200 and set(body) == {"available", "headline", "held", "weak", "try", "ready", "how"} and body["available"] is True
+              and claims and all(shaped(x) for x in claims), (status, list(body)))
+        check("explore9 over the route: the same claims as the rules give on the run's own file",
+              json.dumps(body, sort_keys=True) == json.dumps({"available": True, **D.debrief(A.Run(mcapio.read(run_dir, keep_raw=True)))}, sort_keys=True))
+        status, body = get(f"/api/v1/runs/{live_run}/debrief")
+        check("a live run: 409, a debrief is of a finished run", status == 409 and "finished run" in body.get("error", ""), (status, body))
+        status, body = get("/api/v1/runs/duck/apartment/no-such-run/debrief")
+        check("no such run: 404", status == 404, (status, body))
+    finally:
+        httpd.shutdown()
+        rec.close()
+
+check.done()

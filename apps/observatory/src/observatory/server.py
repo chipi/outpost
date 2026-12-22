@@ -20,6 +20,8 @@
         .../anomalies?on=&off=                        what the analysis found in the run (RFC-0019 section 3.2): the default track, with the
                                                       detectors named in `on` added and those in `off` left out; computed on request and kept
                                                       until the run, its layout, a detector or the choice changes
+        .../debrief                                   the run told in sentences, each from a rule with its evidence (RFC-0050): {headline,
+                                                      held, weak, try, ready, how}; a finished run only (409 while it is live)
         .../presence                                  when each stream has data (the timeline's rows)
         .../streams                                   the run's sensor channels: schema (as recorded), count, rate, and the run's `parts`;
                                                       read through the file's indexes
@@ -350,6 +352,19 @@ def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None =
     return out
 
 
+def run_debrief(run_dir: Path) -> dict:
+    """The debrief's route (RFC-0050 section 3.4): the rules of observatory.debrief over the finished run, read whole. Computed on request (the
+    index cache is step D-1). A run that cannot be read: {"available": false, "why"}."""
+    from observatory import anomalies, debrief
+    from runfile import mcapio
+    from runfile.validate import BrokenRun
+
+    try:
+        return {"available": True, **debrief.debrief(anomalies.Run(mcapio.read(run_dir, keep_raw=True)))}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
+        return {"available": False, "why": f"the run: {type(e).__name__}: {e}"}
+
+
 _tight: dict = {}               # run key -> (what it was computed from, the answer): the last FOUND_KEEP runs asked
 _tight_lock = threading.Lock()
 
@@ -630,7 +645,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError as e:
                 raise HttpError(400, str(e)) from None
             what = parts[4] if len(parts) > 4 else ""
-            if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "presence", "live", "streams", "stream"):
+            if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "debrief", "presence", "live", "streams", "stream"):
                 raise HttpError(404, "not found")
             ld = cat.get(key)
             if ld is None:
@@ -868,6 +883,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError as e:
                 raise HttpError(400, str(e)) from None
             return self._json(found_anomalies(cat.data, run, ld.dir, chosen))
+        if what == "debrief":
+            if run.get("status") == "live":
+                raise HttpError(409, "the run is live: a debrief is of a finished run")
+            return self._json(run_debrief(ld.dir))
         if what == "clearance":
             if n == 0:
                 return self._json({"available": False, "why": "the run has no ticks yet"})
