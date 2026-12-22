@@ -332,7 +332,7 @@ def shell_checks(browser, base):
                 if width == 1440:
                     check(f"shell {tag}: the app switcher is not collapsed", page.evaluate("!document.querySelector('.ui-switcher').hasAttribute('data-compact')"),
                           page.evaluate("[...document.querySelector('header.top').children].map(c => [c.dataset.slot || c.tagName, c.clientWidth, c.scrollWidth, Math.round(c.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().bottom)])"))
-                    check(f"shell {tag}: the bar is a single row", bar["rows"] == 1 and bar["height"] < 48, [bar["rows"], bar["height"]])
+                    check(f"shell {tag}: the bar is a single row", bar["rows"] == 1 and bar["height"] <= 48, [bar["rows"], bar["height"]])
                 check(f"shell {tag}: no console error or failed request", not problems, problems)
                 if SHOTS:
                     SHOTS.mkdir(parents=True, exist_ok=True)

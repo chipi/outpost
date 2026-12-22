@@ -137,6 +137,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.evaluate(f"document.documentElement.dataset.density = '{density}'")
         got = page.evaluate("[document.getElementById('btn').getBoundingClientRect().height, document.getElementById('inp').getBoundingClientRect().height]")
         check(f"density {density}: a button and an input are {h} px tall", got == [h, h], got)
+        bar = page.evaluate("Math.round(document.getElementById('bar').getBoundingClientRect().height)")
+        check(f"density {density}: the bar is 48 px tall (UXS-003), whatever the control height", bar == 48, bar)
     page.evaluate(settle)
     bc = page.evaluate("getComputedStyle(document.getElementById('inp')).borderTopColor")
     want_bc = page.evaluate("(() => { const d = document.createElement('i'); d.style.color = 'var(--control-border)'; document.body.append(d); return getComputedStyle(d).color; })()")
