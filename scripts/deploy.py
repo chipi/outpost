@@ -78,7 +78,7 @@ class Settings(dict):
             raise DeployError(f"{key} is not given (--{key.replace('_', '-')}) and the installation does not name it: {exc}") from None
         return self[key]
 
-ARCHIVE = ["compose.yml", "apps/observatory", "apps/mission-control", "apps/workshop", "libs", "sensors"]       # what the three Dockerfiles and compose files read (the Workshop's image holds sensors/)
+ARCHIVE = ["compose.yml", "apps/observatory", "apps/mission-control", "apps/workshop", "libs", "sensors", "lessons"]       # what the three Dockerfiles and compose files read (the Workshop's image holds sensors/ and lessons/)
 WAIT_S = 900        # the Observatory indexes every run on its first start (its image allows 600 s before it must answer)
 
 

@@ -3,7 +3,7 @@
 #   docker build -f apps/workshop/Dockerfile -t workshop:local .      # from the repository root: it installs libs/runfile too
 #
 # The run format is a path source in apps/workshop/pyproject.toml, so the folders sit side by side as they do in the repository: the Workshop finds libs/web
-# (server.py LIB) and the shared catalog's sensors/ (cli.py DEFAULT_SENSORS) four folders above its own place, here /app. The units file, the Workshop's state
+# (server.py LIB) the shared catalog's sensors/ (cli.py DEFAULT_SENSORS) and lessons/ (DEFAULT_LESSONS) four folders above its own place, here /app. The units file, the Workshop's state
 # and the private catalog come in by volumes (/state, /catalog) or by the installation file (OUTPOST_INSTALLATION), at the paths the installation names.
 # The Workshop serves on loopback only and checks that the Host is its own loopback address: the container must share the host's network (compose.yml,
 # scripts/deploy.py); a published port of a bridged container cannot reach it.
@@ -16,6 +16,7 @@ COPY libs/runfile/pyproject.toml ./libs/runfile/pyproject.toml
 COPY libs/runfile/src ./libs/runfile/src
 COPY libs/web ./libs/web
 COPY sensors ./sensors
+COPY lessons ./lessons
 COPY apps/workshop/pyproject.toml apps/workshop/uv.lock ./apps/workshop/
 WORKDIR /app/apps/workshop
 RUN uv sync --frozen --no-dev --no-install-project

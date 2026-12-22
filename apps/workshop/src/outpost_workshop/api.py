@@ -86,10 +86,11 @@ def where_of(v):
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
-                 observatory: str | None = None):
+                 observatory: str | None = None, lessons: Path | None = None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
+        self.lessons = Path(lessons) if lessons is not None else None  # RFC-0049 L-0: the folder is named and nothing reads it until the lesson routes (L-2)
         self.state = Path(state) if state is not None else None  # presets only; the units file is --units
         self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from the installation file's `readers`
         self.recordings_ports = dict(recordings_ports or {})  # the readers' own recordings servers: a page opens them, the Workshop forwards nothing

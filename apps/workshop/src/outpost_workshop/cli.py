@@ -1,4 +1,4 @@
-"""`outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--catalog DIR] [--installation PATH]`"""
+"""`outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--lessons DIR] [--catalog DIR] [--installation PATH]`"""
 import argparse
 import json
 import signal
@@ -11,6 +11,7 @@ from . import api, catalogs, seam
 from .server import WorkshopServer
 
 DEFAULT_SENSORS = Path(__file__).resolve().parents[4] / "sensors"
+DEFAULT_LESSONS = Path(__file__).resolve().parents[4] / "lessons"
 
 
 def main(argv=None) -> int:
@@ -21,6 +22,7 @@ def main(argv=None) -> int:
     serve.add_argument("--host", default="127.0.0.1", help="loopback only; any other address is refused")
     serve.add_argument("--units", type=Path, help="the units file (RFC-0043 section 3.3), over the installation's `units`; with neither, <data>/state/workshop/units.json (made empty when the Workshop starts)")
     serve.add_argument("--sensors", type=Path, default=DEFAULT_SENSORS, help="the SHARED catalog's sensor pages folder (default: the repository's sensors/); the private and other catalogs are the installation's `catalog` and `catalogs` (RFC-0046 A3)")
+    serve.add_argument("--lessons", type=Path, default=DEFAULT_LESSONS, help="the lessons folder (RFC-0049; default: the repository's lessons/): a folder per lesson and constants.json. Held for the lesson routes of step L-2; nothing serves it yet")
     serve.add_argument("--catalog", type=Path, help="the private catalog's folder for this run, over the installation's `catalog`; with neither, the default folder in your documents (created when the Workshop starts); a folder that is set and missing is reported, never created")
     serve.add_argument("--state", type=Path, help="the Workshop's state folder, where presets are kept as presets/<sha256>.json; default <data>/state/workshop")
     serve.add_argument("--installation", type=Path, help=f"the lab's installation file (runfile.installation; default ${installation.ENV}, else {installation.DEFAULT}): its `observatory` (the URL the unit page reads a unit's runs from), its `readers` "
@@ -35,6 +37,8 @@ def main(argv=None) -> int:
         readers, ws_ports, recordings_ports, private, others = seam.from_installation(inst)
         if not args.sensors.is_dir():
             raise ValueError(f"--sensors {args.sensors} is not a folder")
+        if not args.lessons.is_dir():
+            raise ValueError(f"--lessons {args.lessons} is not a folder")
         units_default = args.units is None and (inst is None or inst.units is None)
         units = args.units or need(layout.units, inst, "--units FILE")
         state = args.state or need(layout.workshop, inst, "--state DIR")
@@ -43,7 +47,7 @@ def main(argv=None) -> int:
         if state.exists() and not state.is_dir():
             raise ValueError(f"--state {state} is not a folder")
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons)
         server = WorkshopServer(args.port, workshop, args.host)
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():

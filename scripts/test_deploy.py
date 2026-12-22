@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # --- a repository with two commits, the working tree ahead of both ----------------------------------------------------
     repo = tmp / "repo"
     for rel, text in {"compose.yml": "name: x\n", "apps/observatory/Dockerfile": "FROM a\n", "apps/mission-control/Dockerfile": "FROM b\n",
-                      "apps/workshop/Dockerfile": "FROM w\n", "sensors/README.md": "shared catalog\n", "libs/web/tokens.css": "one\n", "docs/big.md": "not built\n"}.items():
+                      "apps/workshop/Dockerfile": "FROM w\n", "sensors/README.md": "shared catalog\n", "lessons/README.md": "lessons\n", "libs/web/tokens.css": "one\n", "docs/big.md": "not built\n"}.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
     sh("git", "init", "-q", "-b", "main", cwd=repo)
@@ -83,8 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a commit's tree holds that commit's files: not the working tree's, and not another commit's",
           (t1 / "libs/web/tokens.css").read_text() == "one\n" and (t2 / "libs/web/tokens.css").read_text() == "two\n", [(t1 / "libs/web/tokens.css").read_text(), (t2 / "libs/web/tokens.css").read_text()])
     check("only what the images and compose files read is exported", not (t1 / "docs").exists() and (t1 / "compose.yml").is_file() and (t1 / ".deployed-from").read_text().strip() == one)
-    check("... the Workshop's image reads apps/workshop and the shared catalog's sensors/, so both are exported", (t1 / "apps/workshop/Dockerfile").is_file() and (t1 / "sensors/README.md").is_file()
-          and {"apps/workshop", "sensors"} <= set(d.ARCHIVE), d.ARCHIVE)
+    check("... the Workshop's image reads apps/workshop, the shared catalog's sensors/ and lessons/, so all three are exported", (t1 / "apps/workshop/Dockerfile").is_file() and (t1 / "sensors/README.md").is_file() and (t1 / "lessons/README.md").is_file()
+          and {"apps/workshop", "sensors", "lessons"} <= set(d.ARCHIVE), d.ARCHIVE)
     (t1 / "libs/web/tokens.css").write_text("edited\n")
     check("an export that is there is reused as it is (a rollback builds what was built), under the sha's own folder", d.export_tree(S, one, repo) == t1
           and (t1 / "libs/web/tokens.css").read_text() == "edited\n" and t1.name == one[:12])
