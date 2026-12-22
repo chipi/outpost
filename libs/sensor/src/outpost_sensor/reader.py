@@ -6,7 +6,7 @@ import re
 import shutil
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from outpost_sensor import compare
@@ -344,6 +344,8 @@ class Reader:
                         log.error("detections stream %s refused: %s", frame.stream, e)
                     self.refused[frame.stream] = str(e)
                     return
+                if any(a.confidence < b.confidence for a, b in zip(frame.boxes, frame.boxes[1:])):
+                    frame = replace(frame, boxes=tuple(sorted(frame.boxes, key=lambda b: -b.confidence)))  # best first, whatever the device sent; stable, so ties keep its order
             # a model answers slower than the camera shoots, so its own numbers skip: counted by arrival, a detections stream has no gaps to call drops
             stats.record(stats.frames if isinstance(frame, DetectionSet) else frame.sequence, time.monotonic(), depth)
             if isinstance(frame, PoseSample):

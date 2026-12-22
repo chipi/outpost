@@ -271,6 +271,9 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
                     bad = f"stream {m.name}: {exc}"
                     break
             run.check(f"stream {m.name}: a message names its model and its boxes are inside the image", bad is None, bad or f"{[len(f.boxes) for f in messages]} boxes", bad)
+            unsorted = [f.sequence for f in messages if any(a.confidence < b.confidence for a, b in zip(f.boxes, f.boxes[1:]))]
+            if unsorted:  # a finding, not a failure: the reader sorts what it publishes, but a driver should send the best box first
+                run.fact(f"stream {m.name}: boxes not best first", {"sequences": unsorted[:5], "messages": len(unsorted)})
             shas = sorted({f.model_sha256 for f in messages})
             run.check(f"stream {m.name}: the messages name the capability's model", shas == [caps.get("model.sha256")], shas,
                       f"stream {m.name}: the messages name the model {shas[0] if shas else None}, the capability model.sha256 is {caps.get('model.sha256')}")

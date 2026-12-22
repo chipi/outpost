@@ -109,13 +109,9 @@ class TestConformanceRefusesAStreamThatDoesNotNameItsModel(unittest.TestCase):
             with self.subTest(why), self.assertRaisesRegex(ValueError, why):
                 check_detection_set(bad)
 
-    def test_the_boxes_are_ordered_by_confidence_and_the_first_is_the_best(self):
+    def test_the_order_of_the_boxes_is_no_reason_to_refuse_a_set(self):
         a, b = Box("a", 0.5, 0.1, 0.1, 0.2, 0.2, None), Box("b", 0.9, 0.5, 0.5, 0.2, 0.2, None)
-        base = DetectionSet("detections", 0, 0, 0, (b, a), "a" * 64, "m", 0.5)
-        check_detection_set(base)
-        check_detection_set(replace(base, boxes=(a, replace(a, label="c"))))  # a tie is in the device's order
-        with self.assertRaisesRegex(ValueError, "ordered by confidence"):
-            check_detection_set(replace(base, boxes=(a, b)))
+        check_detection_set(DetectionSet("detections", 0, 0, 0, (a, b), "a" * 64, "m", 0.5))
 
     def test_the_fake_orders_its_boxes_whatever_order_its_table_has(self):
         from outpost_sensor.drivers import fake
@@ -129,14 +125,21 @@ class TestConformanceRefusesAStreamThatDoesNotNameItsModel(unittest.TestCase):
             self.assertEqual(len(confidences), 3)
             self.assertEqual(confidences, sorted(confidences, reverse=True))
 
-    def test_a_device_that_gives_its_boxes_unordered_fails_the_kit(self):
+    def test_a_device_that_gives_its_boxes_unordered_is_flagged_by_the_kit_and_not_failed(self):
         class Unordered(FakeDevice):
             def read(self, timeout):
                 f = super().read(timeout)
                 return replace(f, boxes=tuple(reversed(f.boxes))) if isinstance(f, DetectionSet) else f
 
-        with self.assertRaisesRegex(AssertionError, "ordered by confidence"):
-            check_device(Unordered(), FakeDriver(), timeout=2.0)
+        facts = []
+        run = conformance.Run(on_fact=lambda label, value: facts.append((label, value)))
+        conformance.run_device_checks(Unordered(), FakeDriver(), timeout=2.0, run=run)
+        self.assertEqual([r.name for r in run.failed], [])
+        self.assertTrue([f for f in facts if "not best first" in f[0]], facts)
+        check_device(Unordered(), FakeDriver(), timeout=2.0)  # strict: nothing raised either
+        facts.clear()
+        conformance.run_device_checks(FakeDevice(), FakeDriver(), timeout=2.0, run=conformance.Run(on_fact=lambda label, value: facts.append(label)))
+        self.assertFalse([f for f in facts if "not best first" in f], facts)  # the fake sends them best first
 
     def test_a_detections_stream_needs_the_inference_capability(self):
         class Lies(FakeDevice):
@@ -158,6 +161,56 @@ class ReaderCase(unittest.TestCase):
         c = Rpc(self.server.port)
         self.clients.append(c)
         return c
+
+
+class TestTheReaderOrdersTheBoxes(ReaderCase):
+    def published(self, boxes, **fake):
+        """The texts of the first detections message the reader publishes for a device that sends `boxes` in that order."""
+        class Sends(FakeDevice):
+            def detections(self, sequence):
+                return tuple(boxes)
+
+        from outpost_sensor.control import ControlServer
+        from outpost_sensor.reader import Reader
+
+        reader = self.reader = Reader(Sends(**fake), "cam", 0)
+        self.server = ControlServer(reader, 0)
+        self.addCleanup(lambda: ([c.close() for c in self.clients], self.server.close(), self.reader.close()))
+        self.clients = []
+        ws = FoxgloveClient(reader.ws_port)
+        self.clients.append(ws)
+        ws.subscribe("/cam/detections")
+        rpc = self.rpc()
+        rpc.call("controller.acquire")
+        rpc.call("streams.start", names=["color", "detections"])
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            kind, *rest = ws.next(2.0)
+            if kind == "data":
+                return decode_image_annotations(rest[2])["texts"], reader
+
+    def test_an_unordered_set_is_published_sorted_and_not_refused(self):
+        low, mid, high = (Box("low", 0.30, 0.1, 0.1, 0.2, 0.2, None), Box("mid", 0.55, 0.4, 0.4, 0.2, 0.2, None), Box("high", 0.90, 0.6, 0.1, 0.2, 0.2, None))
+        texts, reader = self.published([low, high, mid])
+        self.assertEqual([t.split(" ")[0] for t in texts], ["high", "mid", "low"])
+        self.assertEqual(reader.refused, {})
+        self.assertEqual([b.label for b in reader._latest["detections"].boxes], ["high", "mid", "low"])  # what the navigator's face reads is the same set
+
+    def test_ties_keep_the_devices_order(self):
+        boxes = [Box(n, 0.5, 0.1 * i, 0.1, 0.05, 0.05, None) for i, n in enumerate("cab", 1)] + [Box("top", 0.9, 0.7, 0.7, 0.1, 0.1, None)]
+        texts, _ = self.published(boxes)
+        self.assertEqual([t.split(" ")[0] for t in texts], ["top", "c", "a", "b"])
+
+    def test_a_recording_holds_the_sorted_boxes(self):
+        low, high = Box("low", 0.30, 0.1, 0.1, 0.2, 0.2, None), Box("high", 0.90, 0.6, 0.1, 0.2, 0.2, None)
+        _, reader = self.published([low, high])
+        self.assertEqual([b.label for b in reader._latest["detections"].boxes], ["high", "low"])
+        sent = []
+        reader.recorder.on_frame = lambda frame: sent.append(frame) if isinstance(frame, DetectionSet) else None  # the frame the pump hands the recorder is the sorted one
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not sent:
+            time.sleep(0.02)
+        self.assertEqual([b.label for b in sent[0].boxes], ["high", "low"])
 
 
 class TestTheChannels(ReaderCase):

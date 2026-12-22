@@ -738,14 +738,15 @@ other Foxglove channels (`stream.image_annotations`):
   recorded; one that fails is dropped and the reason is kept in `streams.list`'s `refused` (the
   stream shows 0 frames). The checksum is the model's archive's, as the driver pins it (below).
   `DetectionSet.threshold` is the device's setting and is not in the message.
-- **The boxes are ordered by confidence, highest first** (2026-12-22): the first box of a message is
-  the best one, so a page that shows "the best box" shows the first and chooses nothing (ADR-0005).
-  A tie keeps the device's order. `device.check_detection_set` refuses a set whose boxes are not so
-  ordered (the reader then drops it and says why in `refused`, as for a missing checksum), and the
-  conformance kit fails a device that gives one ("the boxes are not ordered by confidence"). The
-  `fake` sorts its boxes; the `oak` driver sorts the ones it keeps (after the threshold), not
-  relying on the detector's own order. The sort is the driver's, not the page's and not the
-  reader's: no message goes out reordered and a driver that forgets is refused.
+- **The reader publishes the boxes best first, whatever order the device sends; drivers send them
+  best first** (2026-12-22). The first box of a message is the best one, so a page that shows "the
+  best box" shows the first and chooses nothing (ADR-0005). The reader sorts each set by confidence,
+  highest first, before it publishes and records it, and the sort is stable: ties keep the device's
+  order. A set is never refused for its order. A recording holds the boxes best first, not in the
+  device's order: a recorded order is not the device's (the sort is stable, so ties keep the
+  device's order). The `fake` and the `oak` driver sort what they send (the `oak` after its
+  threshold, not relying on the detector's own order); the conformance kit reports a device that
+  does not as a finding (`stream <name>: boxes not best first`, a fact), not a failure.
 - One detections stream a sensor.
 
 **The threshold** is a typed device setting, `detections.threshold`: `range`, 0 to 1, step 0.05,
