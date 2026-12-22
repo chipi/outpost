@@ -3,7 +3,8 @@
 **Status:** Proposed, 2026-12-21; steps L-0, L-1, L-2 and L-6 built 2026-12-22 (the loader, the lint,
 the constants, the stereo lesson for the OAK and the D435f, the lesson routes, the comparison and the
 two physics checks; no screen), the lidar lesson of L-7, the time-of-flight zones and inertial
-lessons of L-8 the camera-image lesson of L-13 and the light and colour lesson of L-14 built 2026-12-22, the rest not built.
+lessons of L-8, the camera-image lesson of L-13 and the light and colour lesson of L-14 built
+2026-12-22, the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able

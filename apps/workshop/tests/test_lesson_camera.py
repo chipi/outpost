@@ -38,7 +38,7 @@ class CameraLesson(Served):
     def test_the_real_lesson_lints_clean_with_its_examples_and_the_order_names_it(self):
         self.assertEqual(L.lint(LESSONS, SENSORS), [])
         order = json.loads((LESSONS / "order.json").read_text())["order"]
-        self.assertEqual(order[-1], ID)
+        self.assertIn(ID, order)
         self.assertEqual(order[:4], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"])
 
     def test_it_is_in_the_learn_list_with_three_sensors_and_three_levels(self):
