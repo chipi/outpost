@@ -112,6 +112,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     code, body, _ = api("/health")
     check("health", code == 200 and body["ok"] and body["runs"] == 5, body)
+    from runfile import wire
+    check("health lists the record kinds the Observatory reads, `alive` among them (a Workshop asks before its reader writes runs)",
+          body.get("record_kinds") == sorted(wire.KINDS) and "alive" in body["record_kinds"], body.get("record_kinds"))
     code, body, _ = api("/scenes")
     check("scenes with their runs, by key, newest first; the broken one is listed with its error",
           code == 200 and body["format"] == 2 and {r["key"] for s in body["scenes"] for r in s["runs"]} ==

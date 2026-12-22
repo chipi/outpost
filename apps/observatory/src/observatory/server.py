@@ -69,7 +69,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from runfile import env, keys, scenefile, sensors
+from runfile import env, keys, scenefile, sensors, wire
 from runfile.profile import checksum as profile_checksum, merge_variant
 from observatory import query, robots, seek
 from runfile.catalog import Catalog
@@ -599,7 +599,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _api(self, parts: list, q: dict) -> None:
         cat = self.catalog
         if parts == ["health"]:
-            return self._json({"ok": True, "runs": len(cat.paths), "data": str(cat.data), "cache_mb": round(cat.cache_used() / 1048576, 1)})
+            return self._json({"ok": True, "runs": len(cat.paths), "data": str(cat.data), "cache_mb": round(cat.cache_used() / 1048576, 1),
+                               "record_kinds": sorted(wire.KINDS)})
         if parts == ["scenes"]:
             return self._json(cat.scenes_with_runs())
         if len(parts) == 2 and parts[0] == "scenes":
