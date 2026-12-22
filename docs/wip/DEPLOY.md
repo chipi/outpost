@@ -53,7 +53,8 @@ the tag `local`.
    against what the deploy asked for, and the pages in headless Chromium (the Observatory's 3D page,
    Mission Control's page from `/control/` and from its own port, the robot page of each robot, the
    Workshop's inventory page at `/workshop/` and its app switcher's three links, the newest run's
-   watch page) with no console error and no failed request. The Workshop's part: `/workshop/` and
+   watch page) with no console error and no failed request. The Workshop's part (with the
+   Observatory's health listing `alive` in `record_kinds`, below): `/workshop/` and
    `/workshop/api/v1/sensors` through the Observatory once for each host name (below), sent to
    `127.0.0.1` with that name as the Host header, and a foreign Host on `/workshop/` refused with
    403. It ends `SMOKE PASS` or `SMOKE FAIL`, and the deploy `DEPLOY PASS` or `DEPLOY FAIL` (exit 0
@@ -167,9 +168,43 @@ a robot Mission Control cannot read is listed offline with the reason (`offline_
 registration it could not find) and the others are served, but it stays offline until `up` runs
 again.
 
+## The reader that writes runs (RFC-0042, V5b, step 9)
+
+**Not started by the deploy.** Nothing in `scripts/deploy.py`, the compose files or the Makefile starts
+a sensor reader (`grep` of the three, 2026-12-22): the Workshop's readers run on the host, started by
+hand, and the Workshop only asks them (the host service's per-robot readers, `libs/simhost`, have no
+runs folder and write plain files). Start one so that Record and Snapshot write runs:
+
+```bash
+cd libs/sensor && uv run --frozen outpost-sensor serve --device <driver> --name <name> \
+  --control-port <P> --ws-port <P> --recordings-port <P> \
+  --installation ~/.config/outpost/installation.json
+```
+
+`--device` is a registered driver (`outpost-sensor drivers`), `--name` the sensor's channel name
+(lower case, digits, hyphens), `--serial` picks one device when several are plugged in, and `--start`
+names streams to start at once. The three ports are required (`0` takes a free one, printed). Then name
+the reader under `readers` in the same installation file, with the ports it printed, and deploy (or
+restart) the Workshop's view of it: `"readers": {"<name>": {"control": P, "ws": P, "recordings": P}}`.
+`--installation` is how the reader finds `<data>/runs` (`layout.runs`): without it, the machine's own
+installation file is tried when a run is asked for.
+
+- **The reader needs write access to `<data>/runs`.** The Observatory mounts it read only; the reader,
+  on the host, is the one writer, so the user that starts it must own or be able to write the folder.
+- **The precondition.** An Observatory older than the heartbeat counts each `alive` record as a reject.
+  So a machine's reader writes runs only once that machine's Observatory lists `alive` in
+  `GET /api/v1/health`'s `record_kinds`: the Workshop refuses Record and Snapshot (the reader is not
+  asked) with "the Observatory at URL is older than this Workshop ... deploy it first", or with a
+  line saying none is named or it did not answer; and the smoke fails an Observatory without it when
+  the Workshop is in the stack. Deploy first, start the reader after.
+- **A slow first list.** The new index columns (`unit`, `serial`, `role`) are filled by re-reading
+  every run once, at the first Observatory start after the deploy: about 2662 runs on the X3's index,
+  so the first `GET /api/v1/runs` is slow once. Not measured; wait for it before judging the smoke.
+
 ## What it does not do
 
-- It does not start the gate, the navigator or the simulator; they run on the host.
+- It does not start the gate, the navigator, the simulator or a sensor reader; they run on the
+  host (the reader: below).
 - It does not make the profile store's first version (`runfile.profilestore.Store.seed`).
 - It does not give Mission Control robot files of its own: the default is the commit's
   `robots.example` (the fake robot). A robot with `environments` entries in the installation has
