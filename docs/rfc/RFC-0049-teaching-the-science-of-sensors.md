@@ -1,6 +1,7 @@
 # RFC-0049: Teaching the science of sensors: lessons, and their integration into the Workshop
 
-**Status:** Proposed, 2026-12-21; nothing built.
+**Status:** Proposed, 2026-12-21; step L-0 built 2026-12-22 (the loader, the lint and the
+constants; no route, no screen), the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -388,7 +389,7 @@ is built before UXS-003 settles; the data steps do not wait.
 
 | Step | What | Tests |
 | --- | --- | --- |
-| L-0 | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the seven checks, and a bad lesson of each kind refused |
+| L-0 (built 2026-12-22) | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the seven checks, and a bad lesson of each kind refused |
 | L-1 | The stereo lesson for `oak`, three levels, nominal values only; the handbook's examples as `examples`; its wording and figures may be reused (PRD-009, question 1, answered 2026-12-21) | the examples recompute; lint passes |
 | L-2 | `GET /lessons`, `/lessons/{id}`, `lessons` on `/sensors/{id}`, the physics checks (the EV3 ultrasonic's, the OAK's 2 % implication); the contract entry, additive | API tests over a temporary `sensors/` and `lessons/`; `make test-workshop-pages` after UXS-003 for the section |
 | L-3 | The unit's inputs: the OAK extraction from `calibration.read`; the pixel read (`stats.pixel` or the region); `GET /units/{label}/explain`; the stale rule. **Read the OAK calibration on a device first** (section 8) | `libs/sensor` tests with the fake device (give the fake a stereo calibration); explain over the made-up fixture, labelled as such; `make test-sensor` |
@@ -459,5 +460,8 @@ open. One more is the design's:
 - **The OAK's 0.162 px figure** is arithmetic on the page's facts and the handbook's 73 degrees and
   640 px, recomputed here with a script, not a statement about the device.
 - **The handbook's own figures** other than those recomputed in section 3.3 were not checked.
-- **The speed of sound's source:** the constants file does not exist; 343 m/s is the value the lab's
-  documents use in prose, and its source is to be read at L-0.
+- **The constants' sources** (read at L-0, 2026-12-22, `lessons/constants.json`): 343 m/s for air at
+  20 degrees Celsius is a row of the table "Speeds of Sound" on the NDT Resource Center's physics
+  pages (nde-ed.org), a teaching site and not a standards body; HyperPhysics's table gives 344 m/s for
+  the same air, so the figure is good to the third digit at most. The speed of light is NIST's CODATA
+  value. The temperature dependence is two rows, 20 and 40 degrees; no formula was read.

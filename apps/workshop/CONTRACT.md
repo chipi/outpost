@@ -48,7 +48,7 @@ stand-ins.
 ## The process
 
 ```sh
-outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--catalog DIR] [--installation PATH] [--host 127.0.0.1]
+outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--lessons DIR] [--catalog DIR] [--installation PATH] [--host 127.0.0.1]
 ```
 
 - It imports `runfile` (since 2026-12-21: it reads the lab's installation file through
@@ -66,7 +66,9 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
   starts (`units: made an empty units file PATH`); a units file that is **named** (`--units` or the
   installation's `units`) and missing is refused. `--sensors` is the **shared** catalog's
   sensor pages folder (default: the repository's `sensors/`); it keeps that name and meaning, and the
-  other catalogs are named by the installation (below).
+  other catalogs are named by the installation (below). `--lessons` is the lessons folder (RFC-0049;
+  default: the repository's `lessons/`); a folder that is not one is refused with exit code 2. No route
+  reads it yet.
 - **Catalogs** (RFC-0046 amendment A2 and A3, CAT-3). The Workshop reads the shared catalog
   (`--sensors`), the private catalog (one folder) and other catalogs (a list of folders). The two
   last are keys of the **lab's installation file** (`--installation`, below; built into `runfile.installation`
