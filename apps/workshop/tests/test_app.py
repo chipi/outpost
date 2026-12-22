@@ -383,7 +383,11 @@ class UnitsList(Base):
         self.put_units({f"U-{i:03d}": unit("tst", serial=str(i)) for i in range(45)})
         body = self.j("/api/v1/units?sort=label&offset=0")[1]
         self.assertEqual((len(body["units"]), body["matched"], body["limit"]), (20, 45, 20), "20 is the page when only an offset is given")
+        self.assertEqual((body["page"], body["pages"]), (1, 3), "45 units at 20 a page is three pages, drawn by the API's count")
         second = self.j("/api/v1/units?sort=label&limit=20&offset=20")[1]
+        self.assertEqual((second["page"], second["pages"]), (2, 3))
+        self.assertEqual(self.j("/api/v1/units?limit=50&where=nowhere")[1]["pages"], 1, "no match is one empty page")
+        self.assertEqual(self.j("/api/v1/units")[1]["pages"], 1)
         self.assertEqual([u["label"] for u in second["units"]][:2], ["U-020", "U-021"])
         last = self.j("/api/v1/units?sort=label&limit=20&offset=40")[1]
         self.assertEqual([u["label"] for u in last["units"]], [f"U-{i:03d}" for i in range(40, 45)])

@@ -63,6 +63,7 @@ def third_page(sid):
     page.update(id=sid, name="Third test range finder", maker="Test Maker", provides=[{"kind": "range", "id": "range"}])
     page.pop("driver", None)
     page.pop("match", None)
+    page["pictures"] = []  # the d435's pictures are files of its own folder
     for f in page["facts"].values():
         f.pop("term", None)  # the d435's terms are depth_image's: this page provides a range
     return page
@@ -222,6 +223,7 @@ def main():
             try:
                 checks(browser, base)
                 shell_checks(browser, base)
+                inventory_checks(browser, base, scratch)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
                 remote_checks(p, base, scratch)
@@ -282,6 +284,215 @@ def shell_checks(browser, base):
                 ctx.close()
 
 
+def inventory_checks(browser, base, scratch):
+    """The Inventory of UXS-003: the kinds and statuses as chips with the counts a click gives, a select each for maker and place, sortable headers, 20 a page, the view in the
+    address, the short kind words with their icons, a thumbnail, the Live column and the cards of a phone. Every count, order and page is the API's: each check puts the page
+    beside `GET /units` with the same query. The units file gets 25 more units and two that the fake reader has (one stale), and is put back when the checks are done."""
+    path = scratch / "units.json"
+    original = path.read_text()
+    units = json.loads(original)
+    proto = units["OAK-1"]
+    for i in range(25):
+        units[f"PG-{i + 1:02d}"] = {**proto, "serial": f"PG{i}", "since": f"2026-11-{i + 1:02d}", "where": {"shelf": f"box {i % 3}"}}
+    bare = {k: v for k, v in proto.items() if k != "factory_calibration"}  # nothing recorded that could differ from the device
+    units["LIVE-1"] = {**bare, "sensor": "d435", "serial": "FAKE0001"}
+    units["STALE-1"] = {**proto, "sensor": "d435", "serial": "FAKE0001", "firmware": "0.0.1"}
+    path.write_text(json.dumps(units))
+    try:
+        wait_live(base, "LIVE-1")
+        every = get_json(base, "/units")
+        total = every["total"]
+        check("inventory: the test units are 3 + 25 + 2 and the API pages them in twenties", total == 30 and get_json(base, "/units?limit=20")["pages"] == 2, total)
+        labels = lambda q: [u["label"] for u in get_json(base, "/units?" + q)["units"]]  # noqa: E731
+        rows_of = lambda page: page.evaluate("[...document.querySelectorAll('table.list tbody tr')].map(r => r.querySelector('td').innerText)")  # noqa: E731
+        for scheme in ("dark", "light"):
+            ctx, page, problems = open_page(browser, base + "/", scheme, width=1440)
+            page.wait_for_selector("table.list tbody tr")
+            settle(page)
+            tag = f"inventory {scheme}"
+            # ---- the default view: label order, the first twenty
+            check(f"{tag}: the first page is the API's first twenty by label, and the footer says which", rows_of(page) == labels("sort=label&dir=asc&limit=20&offset=0")
+                  and page.inner_text("#count") == f"1\u201320 of {total} units" and page.get_attribute("th[data-col=label]", "aria-sort") == "ascending", rows_of(page)[:3])
+            check(f"{tag}: the address of a default view is bare (nothing to remember)", page.evaluate("location.search") == "", page.evaluate("location.search"))
+            # ---- the kinds as chips with the counts a click gives
+            fm = get_json(base, "/units?limit=20")["facets_matching"]
+            chips = page.evaluate("[...document.querySelectorAll('#f-kind .fchip')].map(c => [c.dataset.fk, c.title, c.textContent, !!c.querySelector('svg path[d]'), c.classList.contains('zero')])")
+            kw = get_json(base, "/units")["kind_words"]
+            check(f"{tag}: each kind is a chip with its short word, its icon and its count (the kind's id is the tooltip), the API's; a kind that gives none is dimmed",
+                  chips[0][2] == "all kinds" and [c[0] for c in chips[1:]] == [f"kind={k}" for k in fm["kind"]]
+                  and all(c[2] == f"{kw[c[1]]['short']}{fm['kind'][c[1]]}" and c[3] and c[4] == (fm["kind"][c[1]] == 0) for c in chips[1:]), chips[:4])
+            check(f"{tag}: a depth_image unit's chip says depth, not depth_image", any(c[1] == "depth_image" and c[2].startswith("depth") and not c[2].startswith("depth_") for c in chips), chips)
+            check(f"{tag}: the statuses are a segmented control with the API's counts, problem among them", page.evaluate("[...document.querySelectorAll('#f-status .fchip')].map(c => c.textContent)")
+                  == ["any status"] + [f"{k}{n}" for k, n in sorted(fm["status"].items(), key=lambda kv: ["ok", "unsure", "broken", "problem"].index(kv[0]))], fm["status"])
+            check(f"{tag}: Maker and Where are selects with the API's counts, 'all makers' and 'anywhere' carrying none",
+                  page.evaluate("[...document.querySelectorAll('#f-maker option')].map(o => o.textContent)") == ["all makers"] + [f"{v} ({n})" for v, n in fm["maker"].items()]
+                  and page.evaluate("[...document.querySelectorAll('#f-where option')].map(o => o.textContent)") == ["anywhere"] + [f"{v.replace('_', ' ')} ({n})" for v, n in fm["where"].items()])
+            # ---- a click on a chip: the rows and every other chip's count follow, and the address says so
+            page.click("#f-kind .fchip[data-fk='kind=depth_image']")
+            page.wait_for_function("document.querySelector('#f-kind .fchip[aria-pressed=true]')?.dataset.fk === 'kind=depth_image' && !document.querySelector('#count').textContent.includes('30 units')")
+            api_rows = labels("kind=depth_image&sort=label&dir=asc&limit=20&offset=0")
+            fm2 = get_json(base, "/units?kind=depth_image")["facets_matching"]
+            check(f"{tag}: the kind chip filters (the API's rows), the address keeps it, and the status chips count what that gives",
+                  rows_of(page) == api_rows and page.evaluate("location.search") == "?kind=depth_image"
+                  and page.evaluate("[...document.querySelectorAll('#f-status .fchip')].map(c => c.textContent)")[1:] == [f"{k}{n}" for k, n in sorted(fm2["status"].items(), key=lambda kv: ["ok", "unsure", "broken", "problem"].index(kv[0]))],
+                  [rows_of(page), page.evaluate("location.search")])
+            page.click("#f-kind .fchip[data-fk='kind=depth_image']")  # a pressed chip again: the filter is off
+            page.wait_for_function("document.querySelector('#f-kind .fchip[aria-pressed=true]').dataset.fk === 'kind='")
+            page.click("#f-status .fchip[data-fk='status=problem']")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
+            check(f"{tag}: pressing a pressed chip drops the filter; the problem chip leaves the one unit with a problem and the address says so",
+                  rows_of(page) == ["GHOST-1"] and page.evaluate("location.search") == "?status=problem", [rows_of(page), page.evaluate("location.search")])
+            page.click("#clear")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
+            check(f"{tag}: Clear filters puts the bare address and the first page back", page.evaluate("location.search") == "" and page.is_hidden("#clear"), page.evaluate("location.search"))
+            page.select_option("#f-maker", "Luxonis")
+            page.wait_for_function("document.querySelector('#f-maker').value === 'Luxonis' && document.querySelector('#count').textContent.includes(' of 26 units')")
+            check(f"{tag}: the maker select filters by the API (and keeps its choice when the options are drawn again)", rows_of(page) == labels("maker=Luxonis&sort=label&dir=asc&limit=20&offset=0")
+                  and page.evaluate("document.querySelector('#f-maker').value") == "Luxonis" and "maker=Luxonis" in page.evaluate("location.search"), page.evaluate("location.search"))
+            page.select_option("#f-maker", "")
+            page.wait_for_function("document.querySelector('#count').textContent.includes(' of 30 units')")
+            # ---- sort
+            page.click("th[data-col=since] button")
+            page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'ascending'")
+            check(f"{tag}: a header sorts by the API (ascending), marks itself with aria-sort and writes it in the address", rows_of(page) == labels("sort=since&dir=asc&limit=20&offset=0")
+                  and page.get_attribute("th[data-col=label]", "aria-sort") == "none" and "sort=since" in page.evaluate("location.search"), [rows_of(page)[:3], page.evaluate("location.search")])
+            page.click("th[data-col=since] button")
+            page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'descending'")
+            check(f"{tag}: the same header again reverses it", rows_of(page) == labels("sort=since&dir=desc&limit=20&offset=0") and "dir=desc" in page.evaluate("location.search"), rows_of(page)[:3])
+            for col in ("label", "sensor", "maker", "kind", "where", "live", "status"):
+                page.click(f"th[data-col={col}] button")
+                page.wait_for_function(f"document.querySelector('th[data-col={col}]').getAttribute('aria-sort') === 'ascending'")
+                check(f"{tag}: sorting by {col} is the API's order", rows_of(page) == labels(f"sort={col}&dir=asc&limit=20&offset=0"), [rows_of(page)[:4], labels(f"sort={col}&dir=asc&limit=20&offset=0")[:4]])
+            # ---- paging
+            page.click("th[data-col=label] button")
+            page.wait_for_function("document.querySelector('th[data-col=label]').getAttribute('aria-sort') === 'ascending'")
+            page.click("#next")
+            page.wait_for_function("document.querySelector('#count').textContent.startsWith('21')")
+            check(f"{tag}: Next shows the API's second page (ten units), the footer's range follows and the address says page=2",
+                  rows_of(page) == labels("sort=label&dir=asc&limit=20&offset=20") and page.inner_text("#count") == f"21\u2013{total} of {total} units" and "page=2" in page.evaluate("location.search")
+                  and page.is_disabled("#next") and not page.is_disabled("#prev"), [page.inner_text("#count"), page.evaluate("location.search")])
+            page.reload()
+            page.wait_for_selector("table.list tbody tr")
+            check(f"{tag}: a reload of that address comes back to the same page, sort and rows", rows_of(page) == labels("sort=label&dir=asc&limit=20&offset=20") and page.evaluate("location.search") == "?page=2", page.evaluate("location.search"))
+            page.select_option("#limit", "50")
+            page.wait_for_function(f"document.querySelectorAll('table.list tbody tr').length === {total}")
+            check(f"{tag}: 50 a page puts all {total} on one page, the pager goes, the address says limit=50 and the page number is dropped",
+                  page.is_hidden("#pager") and "limit=50" in page.evaluate("location.search") and "page=" not in page.evaluate("location.search"), page.evaluate("location.search"))
+            page.select_option("#limit", "20")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
+            ctx.close()
+
+            # ---- the address is the view: open one with everything set
+            ctx, page, problems = open_page(browser, base + "/?kind=image&status=ok&sort=since&dir=desc&limit=50&q=oak", scheme, width=1440)
+            page.wait_for_selector(".empty, table.list tbody tr")
+            settle(page)
+            check(f"{tag}: an address with a view in it opens that view: the chips, the header and the search say so, and the rows are the API's",
+                  page.get_attribute("#f-kind [data-fk='kind=image']", "aria-pressed") == "true" and page.get_attribute("#f-status [data-fk='status=ok']", "aria-pressed") == "true"
+                  and page.input_value("#q") == "oak" and page.input_value("#limit") == "50" and page.get_attribute("th[data-col=since]", "aria-sort") in ("descending", None)
+                  and (rows_of(page) if page.locator("table.list").count() else []) == labels("kind=image&status=ok&q=oak&sort=since&dir=desc&limit=50&offset=0"), page.evaluate("location.search"))
+            ctx.close()
+
+            # ---- an empty answer
+            ctx, page, problems = open_page(browser, base + "/?q=nothing-has-this-word&kind=depth_image", scheme, width=1440)
+            page.wait_for_selector(".empty")
+            settle(page)
+            check(f"{tag}: nothing matching says 'No unit matches.' and offers Clear filters", "No unit matches." in page.inner_text(".empty") and page.is_visible(".empty button:has-text('Clear filters')")
+                  and page.inner_text("#count").startswith("0\u20130 of 0 units"), page.inner_text(".empty"))
+            if SHOTS:
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(SHOTS / f"inventory-nomatch-{scheme}-1440.png"), full_page=True)
+            check(f"{tag}: no unit matches: no console error or failed request", not problems, problems)
+            ctx.close()
+
+            # ---- the Live column, the thumbnail and a filtered view at a desk's width
+            ctx, page, problems = open_page(browser, base + "/?kind=depth_image&sort=live", scheme, width=1440)
+            page.wait_for_selector("table.list tbody tr")
+            settle(page)
+            api = {u["label"]: u for u in get_json(base, "/units?limit=100")["units"]}
+            live = page.evaluate("Object.fromEntries([...document.querySelectorAll('table.list tbody tr')].map(r => [r.dataset.unit, [r.querySelector('td.c-live').innerText.trim().split('\\n').pop(), r.querySelector('[data-live]').dataset.live]]))")
+            check(f"{tag}: the Live column says what the API says: live, stale and no reader, in words the status vocabulary draws",
+                  live["LIVE-1"] == ["live", "live"] and live["STALE-1"] == ["stale", "stale"] and live["D435F-1"] == ["no reader", "no_reader"] and all(v[1] == api[k]["live"] for k, v in live.items()), live)
+            check(f"{tag}: 'checked N s ago' is shown beside the count, from the API's age", re.fullmatch(r"Live: checked \d+ s ago", page.inner_text("#checked")) is not None, page.inner_text("#checked"))
+            check(f"{tag}: sorted by Live the live unit comes before the stale one and the one with no reader", rows_of(page)[:2] == ["LIVE-1", "STALE-1"] or rows_of(page).index("LIVE-1") < rows_of(page).index("STALE-1") < rows_of(page).index("D435F-1"), rows_of(page)[:4])
+            page.wait_for_function("(() => { const i = document.querySelector('tr[data-unit=D435F-1] img'); return i && i.complete && i.naturalWidth > 0; })()")
+            img = page.evaluate("(() => { const i = document.querySelector('tr[data-unit=\"D435F-1\"] img'); return i && [i.getAttribute('src'), i.naturalWidth, i.width, i.alt]; })()")
+            check(f"{tag}: a unit whose sensor page has a picture shows it as a thumbnail of at most 36 x 24 px, from the API's relative address, loaded", img and img[0] == api["D435F-1"]["pictures"][0] and img[1] > 0 and 0 < img[2] <= 36 and img[3] == ""
+                  and not img[0].startswith("/"), img)
+            check(f"{tag}: a unit whose sensor has no page has no thumbnail", page.locator("tr[data-unit=GHOST-1] img").count() == 0)
+            ctx.close()
+            if SHOTS:
+                ctx, page, problems = open_page(browser, base + "/?kind=depth_image&status=ok&sort=since&dir=desc", scheme, width=1440)
+                page.wait_for_selector("table.list tbody tr")
+                settle(page)
+                page.screenshot(path=str(SHOTS / f"inventory-filtered-{scheme}-1440.png"), full_page=True)
+                ctx.close()
+                ctx, page, problems = open_page(browser, base + "/", scheme, width=1440)
+                page.wait_for_selector("table.list tbody tr")
+                settle(page)
+                page.screenshot(path=str(SHOTS / f"inventory-default-{scheme}-1440.png"), full_page=True)
+                ctx.close()
+
+            # ---- a phone: cards, no sideways scroll, the order chosen in a select
+            ctx, page, problems = open_page(browser, base + "/?kind=depth_image", scheme, width=390)
+            page.wait_for_selector("table.list tbody tr")
+            settle(page)
+            card = page.evaluate("""(() => { const tr = document.querySelector('tr[data-unit=LIVE-1]'), cs = (el) => getComputedStyle(el);
+                return {tr: cs(tr).display, thead: document.querySelector('table.list thead').getBoundingClientRect().height, maker: cs(tr.querySelector('.c-maker')).display, sort: cs(document.querySelector('.sortbox')).display,
+                        scroll: document.documentElement.scrollWidth, width: innerWidth, h: tr.getBoundingClientRect().height, order: [...tr.children].map(c => c.className)}; })()""")
+            check(f"{tag}: at 390 px a unit is a card: a flex row of cells, the headers gone, the maker left out, the sort choice a select, and nothing scrolls sideways",
+                  card["tr"] == "flex" and card["thead"] <= 1 and card["maker"] == "none" and card["sort"] == "flex" and card["scroll"] <= card["width"], card)
+            page.select_option("#sort-select", "since")
+            page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'ascending'")
+            check(f"{tag}: the phone's sort select orders by the API (ascending first) and its button reverses it", rows_of(page) == labels("kind=depth_image&sort=since&dir=asc&limit=20&offset=0"), rows_of(page)[:3])
+            page.click("#sort-dir")
+            page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'descending'")
+            check(f"{tag}: the phone's reverse button reverses it", rows_of(page) == labels("kind=depth_image&sort=since&dir=desc&limit=20&offset=0"), rows_of(page)[:3])
+            check(f"{tag}: the card's chips and buttons are touch size: 32 px or more", page.evaluate("Math.min(...[...document.querySelectorAll('.fchip')].map(c => c.getBoundingClientRect().height))") >= 32)
+            check(f"{tag}: Inventory at 390 px has no console error or failed request", not problems, problems)
+            if SHOTS:
+                page.screenshot(path=str(SHOTS / f"inventory-filtered-{scheme}-390.png"), full_page=True)
+            ctx.close()
+            if SHOTS:
+                ctx, page, problems = open_page(browser, base + "/", scheme, width=390)
+                page.wait_for_selector("table.list tbody tr")
+                settle(page)
+                page.screenshot(path=str(SHOTS / f"inventory-default-{scheme}-390.png"), full_page=True)
+                page.goto(base + "/?q=nothing-has-this-word")
+                page.wait_for_selector(".empty")
+                settle(page)
+                page.screenshot(path=str(SHOTS / f"inventory-nomatch-{scheme}-390.png"), full_page=True)
+                ctx.close()
+
+        # ---- the Live words the test's readers cannot give: offline and not checked yet, patched into the API's answer
+        def patched(route):
+            body = route.fetch().json()
+            for i, u in enumerate(body["units"]):
+                u["live"] = "offline" if i == 0 else None
+            body["checked_at"], body["checked_age_s"] = None, None
+            route.fulfill(json=body)
+
+        ctx, page, problems = open_page(browser, base + "/", "dark", width=1440, route=("**/api/v1/units?*", patched))
+        page.wait_for_selector("table.list tbody tr")
+        settle(page)
+        cells = page.evaluate("[...document.querySelectorAll('td.c-live')].slice(0, 2).map(c => [c.innerText.trim().split('\\n').pop(), c.querySelector('[data-live]').dataset.live])")
+        check("inventory: a unit whose reader did not answer is 'offline' and one not yet checked is a dash, and the footer says 'not checked yet'",
+              cells == [["offline", "offline"], ["\u2013", "unchecked"]] and page.inner_text("#checked") == "Live: not checked yet", [cells, page.inner_text("#checked")])
+        ctx.close()
+    finally:
+        path.write_text(original)
+
+
+def wait_live(base, label, seconds=30):
+    """The Workshop's background check has asked the reader: `label` has a Live word."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        row = next((u for u in get_json(base, "/units?limit=100")["units"] if u["label"] == label), None)
+        if row and row["live"] is not None:
+            return row["live"]
+        time.sleep(0.25)
+    raise RuntimeError(f"the Live check never answered for {label}")
+
+
 def checks(browser, base):
     kinds = get_json(base, "/kinds")
     units = get_json(base, "/units")
@@ -299,25 +510,19 @@ def checks(browser, base):
         rows = page.evaluate("[...document.querySelectorAll('table.list tbody tr')].map(r => r.querySelector('td').innerText)")
         check(f"{scheme}: Inventory draws every unit the API lists, the one with no page too", sorted(rows) == sorted(u["label"] for u in units["units"]), rows)
         ghost = page.inner_text("table.list tbody tr:has-text('GHOST-1')")
-        check(f"{scheme}: the unit naming a removed sensor says problem and gives the API's reason", "problem" in ghost and units["units"][2]["problems"][0] in ghost, ghost)
+        ghost_why = page.get_attribute("table.list tbody tr:has-text('GHOST-1') td.c-status", "title")
+        check(f"{scheme}: the unit naming a removed sensor says problem, and the API's reason is the badge's tooltip", "problem" in ghost and ghost_why == units["units"][2]["problems"][0], [ghost, ghost_why])
         check(f"{scheme}: a unit's label links to /units/{{label}} and its sensor to the sensor page",
               page.get_attribute("table.list a:has-text('OAK-1')", "href") == "units/OAK-1" and page.get_attribute("table.list a:has-text('Luxonis')", "href") == "sensors/oak")
-        oak_status = page.evaluate("[...document.querySelectorAll('[data-sensor-status=oak]')].map(e => [e.innerText, e.querySelector('.ui-badge').dataset.status])")
-        check(f"{scheme}: Inventory shows the status of a unit's model page beside the model: a draft, in the unknown badge", len(oak_status) == 1 and "draft" in oak_status[0][0] and oak_status[0][1] == "unknown", oak_status)
+        check(f"{scheme}: Inventory does not repeat 'draft' on every row: a model page is named only when it is not a draft",
+              page.locator("[data-sensor-status]").count() == 0 and {u["sensor_status"] for u in units["units"]} == {"draft", None}, [u["sensor_status"] for u in units["units"]])
         check(f"{scheme}: a status is a badge with a glyph and a word",
               page.evaluate("!!document.querySelector('table.list .ui-badge[data-status=ok] .ui-glyph') && document.querySelector('table.list .ui-badge[data-status=ok]').innerText.includes('ok')"))
         page.fill("#q", "luxonis")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
-        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1 of 3 units", page.inner_text("#count"))
+        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1\u20131 of 1 units (3 in the file)", page.inner_text("#count"))
         page.fill("#q", "")
-        page.select_option("#f-status", "ok")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
-        page.select_option("#f-where", "desk")
-        page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
-        check(f"{scheme}: the facets offer the API's values with their counts", page.evaluate("[...document.querySelectorAll('#f-kind option')].map(o => o.textContent)") ==
-              ["all kinds"] + [f"{k} ({n})" for k, n in units["facets"]["kind"].items()])
-        firsts = page.evaluate("['kind', 'maker', 'where', 'status'].map(k => document.querySelector('#f-' + k + ' option').textContent)")
-        check(f"{scheme}: each facet says its own 'no filter' in words that read right, not a name made plural", firsts == ["all kinds", "all makers", "anywhere", "any status"], firsts)
         # ---- the brand and the theme
         brand = page.evaluate("(() => { const a = document.querySelector('header [data-slot=brand] a.ui-brand'); return a && [a.getAttribute('aria-label'), a.getAttribute('href')]; })()")
         check(f"{scheme}: the top bar's brand is brand.js's Workshop link (the mark, named Workshop)", brand == ["Workshop", "/"], brand)
@@ -534,7 +739,7 @@ def lidar_checks(browser, scratch):
     (sensors / "lidar").mkdir(parents=True)
     recordings.mkdir()
     (folder / "private" / "sensors").mkdir(parents=True)
-    shutil.copy(REPO / "sensors" / "lidar" / "sensor.json", sensors / "lidar" / "sensor.json")
+    shutil.copytree(REPO / "sensors" / "lidar", sensors / "lidar", dirs_exist_ok=True)  # the page and the pictures it names
     units_path = folder / "units.json"
     units_path.write_text("{}")
     procs = []
@@ -685,7 +890,7 @@ def iphone_checks(browser, scratch):
     (sensors / "iphone15pro").mkdir(parents=True)
     recordings.mkdir()
     (folder / "private" / "sensors").mkdir(parents=True)
-    shutil.copy(REPO / "sensors" / "iphone15pro" / "sensor.json", sensors / "iphone15pro" / "sensor.json")
+    shutil.copytree(REPO / "sensors" / "iphone15pro", sensors / "iphone15pro", dirs_exist_ok=True)  # the page and the pictures it names
     units_path = folder / "units.json"
     units_path.write_text("{}")
     sensor = str(SENSOR / ".venv" / "bin" / "outpost-sensor")
@@ -732,7 +937,8 @@ def iphone_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/")
         page.wait_for_selector("table.list tbody tr:has-text('PHONE-1')")
         row = page.inner_text("table.list tbody tr:has-text('PHONE-1')")
-        check("iPhone Inventory: the unit is listed with its model page, its maker and the kinds the page provides, a draft", all(w in row for w in ("Apple iPhone 15 Pro", "Apple", "depth_image", "imu", "draft")), row)
+        check("iPhone Inventory: the unit is listed with its model page, its maker and the kinds the page provides, in the short words (a draft is not repeated on the row)",
+              all(w in row for w in ("Apple iPhone 15 Pro", "Apple", "depth", "imu")) and "draft" not in row and "depth_image" not in row, row)
         ctx.close()
 
         # ---- the unit's page

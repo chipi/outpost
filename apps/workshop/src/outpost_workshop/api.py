@@ -453,6 +453,7 @@ class Workshop:
             found = _ordered(found, UNIT_SORTS[sort], direction == "desc")
         shown = found if limit is None else found[offset:offset + limit]
         return {"units": [{k: v for k, v in r.items() if k != "_record"} for r in shown], "total": len(rows), "matched": len(found), "limit": limit, "offset": offset,
+                "page": 1 if limit is None else offset // limit + 1, "pages": 1 if limit is None else max(1, -(-len(found) // limit)),
                 "facets": {k: dict(sorted(v.items())) for k, v in facets.items()}, "facets_matching": {k: dict(sorted(v.items())) for k, v in matching.items()},
                 "kind_words": {k: {"short": v["short"], "icon": v["icon"]} for k, v in sensorpage.KIND_TABLE.items()}, "checked_at": checked_at, "checked_age_s": age}
 

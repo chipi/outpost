@@ -98,3 +98,78 @@ ol { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
   #numbers td[data-label="Number"]::before { content: none; }
 }
 ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
+
+/* Inventory (UXS-003): the search and the selects on one line, the kinds as chips with the counts a click gives, the statuses as a segmented control, a table of twenty rows,
+   the page's footer; under 720 px each unit is a card */
+.page.wide { max-width: none; }
+.page > #units { padding: 0; }
+.inv-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: end; }
+.inv-bar label { display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
+.inv-bar .grow { flex: 1 1 24em; }
+.inv-bar select.ui-input { width: auto; min-width: 9em; }
+.inv-bar .sortbox { display: none; gap: var(--sp-2); align-items: end; }
+.sensor-filter { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.inv-facets { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
+.fgroup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.flabel { color: var(--text-2); font-size: var(--fs-2); }
+.fchips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.fchip { display: inline-flex; align-items: center; gap: var(--sp-1); height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-field); color: var(--text-1); font: inherit; font-size: var(--fs-2); white-space: nowrap; cursor: pointer; }
+.fchip:hover { background: var(--surface-hover); }
+.fchip[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-ring); }
+.fchip .n { color: var(--text-2); font-family: var(--font-mono); font-size: var(--fs-1); }
+.fchip.zero { opacity: .5; }
+.kind-icon { flex: none; }
+table.inv th { padding: 0; }
+table.inv .sort { display: block; width: 100%; padding: var(--sp-2) var(--sp-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+table.inv .sort:hover { color: var(--text-1); }
+table.inv .sort::after { content: ""; display: inline-block; margin-left: var(--sp-1); border: 4px solid transparent; vertical-align: middle; opacity: 0; }
+table.inv th[aria-sort="ascending"] .sort::after { border-top-width: 0; border-bottom-color: currentColor; opacity: 1; }
+table.inv th[aria-sort="descending"] .sort::after { border-bottom-width: 0; border-top-color: currentColor; opacity: 1; }
+table.inv th[aria-sort="ascending"], table.inv th[aria-sort="descending"] { color: var(--text-1); }
+table.inv { table-layout: fixed; }
+table.inv th[data-col="label"] { width: 9em; } table.inv th[data-col="maker"] { width: 14em; } table.inv th[data-col="kind"] { width: 25em; } table.inv th[data-col="where"] { width: 14em; }
+table.inv th[data-col="since"] { width: 9em; } table.inv th[data-col="live"] { width: 10em; } table.inv th[data-col="status"] { width: 8.5em; }
+table.inv td { padding-block: var(--sp-1); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sensor-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap; }
+.sensor-cell { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.thumb { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 40px; height: 28px; padding: 2px; border-radius: var(--radius-1); background: var(--surface-paper); }
+.thumb:empty { background: transparent; }
+.thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.kind-tag { display: inline-flex; align-items: center; gap: var(--sp-1); height: 20px; padding: 0 var(--sp-2); margin: 1px var(--sp-1) 1px 0; border: 1px solid var(--line-subtle); border-radius: var(--radius-pill); color: var(--text-2); font-size: var(--fs-2); }
+.empty { padding: var(--sp-2) var(--sp-3); display: grid; gap: var(--sp-1); }
+.empty p { margin: 0; }
+.inv-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.inv-foot .grow { flex: 1 1 0; }
+.inv-foot select.ui-input { width: auto; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.pager .ui-btn[aria-current="page"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-ring); }
+.pager .gap { color: var(--text-3); }
+.seg .fchip { height: 100%; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; }
+.seg .fchip:last-child { border-right: 0; }
+.seg .fchip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-ring); }
+
+@media (max-width: 1299.98px) { table.inv .c-maker, table.inv th[data-col="maker"] { display: none; } }  /* the sensor's name says the maker; the room goes to the other columns */
+@media (max-width: 719.98px) {
+  .inv-bar .sortbox { display: flex; }
+  .inv-bar .grow { flex-basis: 100%; }
+  .inv-bar label { flex: 1 1 8em; }
+  .fchip { min-height: 32px; }
+  .seg { height: auto; min-height: 32px; flex-wrap: wrap; }
+  table.list.inv thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.list.inv tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
+  table.list.inv { table-layout: auto; }
+  table.list.inv td { display: block; width: auto; padding: 0; border: 0; overflow: visible; white-space: normal; }
+  table.list.inv td::before { content: none; }
+  table.list.inv .c-label { flex: 1 1 0; font-weight: 500; font-size: var(--fs-base); }
+  table.list.inv .c-status { order: 1; }
+  table.list.inv .c-sensor { order: 2; flex: 1 0 100%; }
+  table.list.inv .c-kind { order: 3; }
+  table.list.inv .c-where { order: 4; color: var(--text-2); }
+  table.list.inv .c-since { order: 5; color: var(--text-2); }
+  table.list.inv .c-since:not(:empty)::before { content: "since "; }
+  table.list.inv .c-live { order: 6; }
+  table.list.inv .c-maker { display: none; }
+  table.list.inv .c-sensor { white-space: nowrap; overflow: hidden; }
+}
+.inv-bar [hidden], .inv-foot [hidden] { display: none; }  /* .ui-btn's display would otherwise show a hidden button */
