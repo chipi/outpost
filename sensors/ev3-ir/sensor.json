@@ -182,7 +182,16 @@
       "official": true
     }
   },
-  "pictures": [],
+  "pictures": [
+    {
+      "view": "front",
+      "file": "ev3-ir-front.webp",
+      "from": "https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html",
+      "source": "https://images.brickset.com/sets/large/45509-1.jpg",
+      "credit": "© LEGO; the manufacturer holds the copyright",
+      "read_at": "2026-12-21"
+    }
+  ],
   "sim": {},
   "settings": {
     "navigator": {},
