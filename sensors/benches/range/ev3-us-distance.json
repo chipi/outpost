@@ -1,0 +1,27 @@
+{
+  "bench_version": 1,
+  "id": "ev3-us-distance",
+  "kind": "range",
+  "sensor": "ev3-us",
+  "robot": "bench-rig",
+  "target": "wall",
+  "scene": {
+    "id": "bench-range-wall",
+    "bounds": [-0.5, 3.0, -1.5, 1.5],
+    "boxes": [
+      {"name": "wall", "cx": 2.55, "cy": 0.0, "z0": 0.0, "z1": 0.5, "hx": 0.05, "hy": 1.4, "yaw": 0.0}
+    ]
+  },
+  "steps": [
+    {"distance_m": 0.2, "n_readings": 5},
+    {"distance_m": 0.5, "n_readings": 5},
+    {"distance_m": 1.0, "n_readings": 5},
+    {"distance_m": 2.0, "n_readings": 5}
+  ],
+  "truth": {"source": "sim", "error_mm": 0},
+  "rules": {"range_error_mm": 10},
+  "score": {"penalty_mm": 50},
+  "needs_motion": false,
+  "needs_render": false,
+  "rate_hz_min": 2.0
+}
