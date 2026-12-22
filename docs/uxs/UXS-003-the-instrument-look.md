@@ -168,7 +168,15 @@ And with them:
   of Drivers, Sensors and Discover. Not built from the mockup there: a search and the groups'
   "Show more", "Start a draft page", place suggestions, a next-free label, the unreachable
   reader's "likeliest causes", the readers' count lines, and "step N of 10" (nothing in the
-  Workshop knows it). Not built: the unit page's contents in the mockup's layout.
+  Workshop knows it). **The unit page fits one screen (built 2026-12-22, steps 11 and
+  12):** at 1440 x 900 the page does not scroll (the bar, three columns, the strip at 168 px and the
+  footer have their heights, and a column that holds more scrolls inside itself), the centre shows
+  one frame at a time with the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side)
+  and Overlays button in the view toolbar under the frame, and every Workshop page was audited at
+  390 px for sideways scroll, 44 px targets and clipping. Not built from the mockup on that page:
+  the nearest and best-box readouts (the viewer's, not built); the frame's width is capped for a
+  4:3 picture whatever the camera's, so a wider picture is smaller than the mockup's; on a phone
+  the viewer's own stats panel sits between the frame and its toolbar.
 
 ## Not covered
 
@@ -179,5 +187,6 @@ And with them:
   it reads its own installation file and there are no links to or from it; the decisions exist
   (RFC-0042, RFC-0043, ADR-0042, RFC-0046) and the work is the computer vision session's, after
   its science documents.
-- Phone layouts were checked for Mission Control's STOP banner only; 1920 px layouts were not
+- Phone layouts were checked for Mission Control's STOP banner and, at 390 px, the Workshop's
+  pages; 1920 px layouts were not
   reviewed. No page was tested by a person with a screen reader.
