@@ -132,7 +132,7 @@ ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1)
 .fchip.zero { opacity: .5; }
 .kind-icon { flex: none; }
 table.inv th { padding: 0; }
-table.inv .sort { display: block; width: 100%; padding: var(--sp-2) var(--sp-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+table.inv .sort { display: block; width: 100%; padding: var(--sp-1) var(--sp-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 table.inv .sort:hover { color: var(--text-1); }
 table.inv .sort::after { content: ""; display: inline-block; margin-left: var(--sp-1); border: 4px solid transparent; vertical-align: middle; opacity: 0; }
 table.inv th[aria-sort="ascending"] .sort::after { border-top-width: 0; border-bottom-color: currentColor; opacity: 1; }
@@ -144,7 +144,7 @@ table.inv th[data-col="since"] { width: 9em; } table.inv th[data-col="live"] { w
 table.inv td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensor-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap; }
-.sensor-cell { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.sensor-cell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .thumb { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; padding: 2px; border-radius: var(--radius-1); background: var(--surface-paper); }
 .thumb:empty { background: transparent; border: 1px solid var(--line-subtle); }
 .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -588,3 +588,4 @@ dl.kvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gri
   dl.kvgrid { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
 }
 #all-kinds[hidden], .sensor-head ~ section[hidden] { display: none; }  /* a card's display would otherwise show it */
+
