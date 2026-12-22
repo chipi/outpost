@@ -200,6 +200,11 @@ operator's file, all six failed "which robot?".
   diagnosed: an I/O stall over 4.5 s in the other thread's commit (the kind measured below) would
   explain it, but none was measured in this run. Nothing changed; a second sighting is the time
   to sample it.
+- **Sighted once, 2026-12-22 (not investigated):** `apps/observatory/tests/test_server.py` failed
+  one full `make test-observatory` of four with "timed out after 3 s waiting for burst record 29",
+  on branch v5b-reader (step 6 of the V5b amendment, which touches no Observatory code); it passed
+  3 of 3 alone and on the next full run. No baseline was run. If it shows again, the robotics lab
+  session runs the interleaved A/B (test_server is theirs).
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
   reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
   every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the
