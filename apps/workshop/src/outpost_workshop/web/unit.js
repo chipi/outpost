@@ -339,6 +339,22 @@ const WORKSHOP_ROOT = new URL('.', document.baseURI);
 const underMount = (x) => Boolean(x.path) && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop';
 const runHref = (x) => (underMount(x) ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
 
+// Fit to screen (the mockup's): the centre, the view and its tools, takes the whole screen and the frame grows to it; the browser's full screen, or, where it refuses, a class that does the same
+function fitButton(view) {
+  const btn = h('button', { class: 'ui-btn ui-btn--icon', type: 'button', id: 'fit', 'aria-label': 'Fit to screen', title: 'Fit to screen', 'aria-pressed': 'false' });
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.4', 'aria-hidden': 'true' });
+  svg.append(svgEl('path', { d: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4' }));
+  btn.append(svg);
+  const paint = () => btn.setAttribute('aria-pressed', String(document.fullscreenElement === view || view.classList.contains('fit')));
+  document.addEventListener('fullscreenchange', paint);
+  btn.addEventListener('click', async () => {
+    if (document.fullscreenElement === view) { await document.exitFullscreen().catch(() => {}); return; }
+    if (view.classList.contains('fit')) { view.classList.remove('fit'); paint(); return; }
+    try { await view.requestFullscreen(); } catch (e) { view.classList.add('fit'); paint(); }
+  });
+  return btn;
+}
+
 async function liveView(view, right, parts, lv, unit) {
   const reader = lv.reader;
   const { streamsBox, streamCount, setPills, strip } = parts;
@@ -365,7 +381,7 @@ async function liveView(view, right, parts, lv, unit) {
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
   const viewModes = h('span', { 'data-slot': 'view-modes' });
   put(capHead, caption('', ''));
-  put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, snapBtn), tabs.row, tabs.panels);
+  put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
   put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox),
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
     parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);

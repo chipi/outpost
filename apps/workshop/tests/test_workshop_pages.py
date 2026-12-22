@@ -2123,6 +2123,26 @@ def caption_checks(page, tag):
     page.wait_for_function("document.querySelector('#control-status').textContent.includes('depth')", timeout=20000)
 
 
+def tool_checks(page, tag):
+    """The view toolbar's Fit to screen button (the mockup's): the centre goes full screen, the frame grows, and a second press puts it back."""
+    before = page.evaluate(FRAME)["frame"]
+    check(f"{tag}: the view toolbar has a Fit to screen button with a name and a state", page.is_visible(".viewtools #fit") and page.get_attribute("#fit", "aria-label") == "Fit to screen"
+          and page.get_attribute("#fit", "aria-pressed") == "false")
+    page.click("#fit")
+    page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'true'", timeout=5000)
+    page.wait_for_timeout(300)
+    full = page.evaluate("""(() => ({ fs: document.fullscreenElement ? document.fullscreenElement.className : null, cls: document.querySelector('.u-centre').classList.contains('fit'),
+        centre: Math.round(document.querySelector('.u-centre').getBoundingClientRect().width), vw: innerWidth }))()""")
+    after = page.evaluate(FRAME)["frame"]
+    check(f"{tag}: Fit to screen gives the centre the whole screen (full screen, or a class where the browser refuses it) and the frame is larger", (full["fs"] is not None and "u-centre" in full["fs"] or full["cls"])
+          and full["centre"] >= full["vw"] - 2 and after["w"] > before["w"] + 20, [full, before, after])
+    page.click("#fit")
+    page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'false'", timeout=5000)
+    page.wait_for_timeout(300)
+    back = page.evaluate(FRAME)["frame"]
+    check(f"{tag}: a second press puts the centre back, the frame at its size", abs(back["w"] - before["w"]) < 2 and not page.evaluate("document.fullscreenElement"), [back, before])
+
+
 def unit_page_checks(browser, base, scratch):
     """UXS-003's live unit page for FAKE-1 (a recording and a snapshot of it exist by now): three columns at 1440 and the strip under them, the pills in the bar, the tabs,
     Moments (the stored events and this session's own, marked) and Lanes (the stats numbers received since the page opened), and the states drawn from the API's words: the reader
@@ -2226,12 +2246,13 @@ def unit_page_checks(browser, base, scratch):
             shot(page, "lanes", scheme, width)
             ctx.close()
 
-    # ---- the caption's sentences, in a page of their own: they switch streams, which the other checks count as session Moments
+    # ---- Fit to screen and the caption's sentences, in a page of their own: they switch streams, which the other checks count as session Moments
     ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440)
     page.wait_for_selector("#controls [data-setting]", timeout=20000)
     page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.stats", timeout=30000)
     page.wait_for_function("document.querySelector('#moment dd')", timeout=15000)
     settle(page)
+    tool_checks(page, "unit dark 1440")
     caption_checks(page, "unit dark 1440")
     check("unit dark 1440: the page has no console error or failed request through the caption and Fit to screen", not problems, problems)
     ctx.close()

@@ -408,6 +408,8 @@ a.mo:hover { border-color: var(--line-strong); }
 }
 /* the frame's box has the stream's own shape before its first picture comes (a canvas is 2:1 until then) */
 #viewer .vw-canvas:not(.vw-scan):not(.vw-plot) { aspect-ratio: var(--frame-ar, auto); }
+.u-centre:fullscreen, .u-centre.fit { background: var(--surface-1); }
+.u-centre.fit { position: fixed; inset: 0; z-index: var(--z-modal, 50); height: auto; }
 @media (max-width: 1000px) {
   main.page.unit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "centre" "strip" "right" "left"; }
   .u-left, .u-right { border: 0; }
@@ -526,6 +528,7 @@ a.ui-btn { text-decoration: none; }
   .top .ui-crumbs b { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   #viewer .vw-btn, #viewer .vw-num, #viewer input[type="range"], .viewtools .vw-btn { min-height: var(--tap-min); }
   #viewer .vw-pop label { min-height: var(--tap-min); }
+  #fit { min-width: var(--tap-min); min-height: var(--tap-min); }
   .viewtools .vw-seg { flex-wrap: wrap; }
 }
 
