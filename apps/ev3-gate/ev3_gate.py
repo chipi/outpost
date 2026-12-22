@@ -634,16 +634,17 @@ class Gate(object):
         cm = r.get("range_cm")
         ports = getattr(self.hw, "ports", ("B", "C"))
         speeds = r.get("speeds") or [0.0, 0.0]
+        wheels = bool(r) and r.get("positions") is not None       # a robot with no drive (the simulated bench rig) reads no tachos
         out = {"connected": self.read_error is None, "error": self.read_error, "name": NAME, "fake": bool(getattr(self.hw, "fake", False)),
                 "simulated": bool(getattr(self.hw, "simulated", False)),
                 "left": self.duty[0], "right": self.duty[1],
-                "positions": {"left": r["positions"][0], "right": r["positions"][1]} if r else None,
-                "joints": {"left": round(math.radians(r["positions"][0]), 5), "right": round(math.radians(r["positions"][1]), 5)} if r else None,
+                "positions": {"left": r["positions"][0], "right": r["positions"][1]} if wheels else None,
+                "joints": {"left": round(math.radians(r["positions"][0]), 5), "right": round(math.radians(r["positions"][1]), 5)} if wheels else None,
                 "motors": {"left": ports[0], "right": ports[1]},
-                "tacho": {ports[0]: r["positions"][0], ports[1]: r["positions"][1]} if r else None,
+                "tacho": {ports[0]: r["positions"][0], ports[1]: r["positions"][1]} if wheels else None,
                 "powers": {"left": self.duty[0], "right": self.duty[1]},
-                "speeds": {"left": speeds[0], "right": speeds[1]} if r else None,
-                "joint_velocities": {"left": round(math.radians(speeds[0]), 5), "right": round(math.radians(speeds[1]), 5)} if r else None,
+                "speeds": {"left": speeds[0], "right": speeds[1]} if wheels else None,
+                "joint_velocities": {"left": round(math.radians(speeds[0]), 5), "right": round(math.radians(speeds[1]), 5)} if wheels else None,
                 "gyro": r.get("gyro"),
                 "range_m": None if cm is None else round(cm / 100.0, 3), "has_range": bool(r.get("has_range")),
                 "battery_mv": r.get("battery_mv"), "link": "local", "stops": dict(self.stops),

@@ -26,8 +26,8 @@ XML = """<mujoco model="rig">
   <option timestep="0.002" integrator="implicitfast"/>
   <custom><numeric name="stand_z_m" data="0.01"/></custom>
   <worldbody>
-    <body name="rig" pos="0 0 0.0105">
-      <freejoint name="rig_free"/>
+    <body name="chassis" pos="0 0 0.0105">
+      <freejoint name="chassis_free"/>
       <inertial pos="0 0 0" mass="0.3" diaginertia="0.001 0.001 0.001"/>
       <geom type="cylinder" size="0.05 0.01" pos="0 0 -0.0005" contype="2" conaffinity="1" group="3" density="0"/>
       <site name="ultrasonic" pos="0.02 0 0.1" zaxis="1 0 0" size="0.002" group="4"/>

@@ -64,7 +64,8 @@ class MujocoHardware(object):
             self.world = MjWorld([], None, params, tuple(start), robot=robot_xml)
         self.has_gyro, self.has_range = True, True
         self.ports = ["B", "C"]
-        self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world.drive_joint(side)]) for side in ("left", "right")]
+        self.drive = params.drive          # False when the profile has no `locomotion` (the bench rig): no wheels, no tachos, and `robot.move` is refused
+        self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world.drive_joint(side)]) for side in ("left", "right")] if self.drive else []
         self.duty = [0, 0]
         self.braked = 0
         self.start = tuple(start)
@@ -95,6 +96,8 @@ class MujocoHardware(object):
             self._yaw = yaw
 
     def set_duty(self, left, right):
+        if not self.drive:
+            raise RuntimeError("this robot has no drive: its profile has no locomotion, so robot.move is refused")
         with self.lock:
             self._advance()
             self.duty = [left, right]
@@ -110,6 +113,9 @@ class MujocoHardware(object):
             self._advance()
             cm = self.world.range_cm()
             rate = float(self.world.data.qvel[self._dof + 5])           # the body's z rate: the yaw rate, the model being level to a degree
+            if not self.drive:
+                return {"positions": None, "speeds": None, "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
+                        "range_cm": None if cm >= self.world.params.us_max_cm else float(cm), "has_range": True, "battery_mv": BATTERY_MV}
             speeds = [round(math.degrees(float(self.world.data.qvel[d])) * self.world._tacho_ratio, 1) for d in self._wheel_dof]
             return {"positions": [int(round(self.world.tacho_deg("left"))), int(round(self.world.tacho_deg("right")))], "speeds": speeds,
                     "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
