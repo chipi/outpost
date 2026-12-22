@@ -93,8 +93,7 @@
       "quote": "8~12Hz, 10Hz (Typical)",
       "locator": "Spec page, table \"Measurement Performance\", row \"Sample Frequency\"",
       "read_at": "2026-12-22",
-      "official": true,
-      "term": "scan.rotation_hz"
+      "official": true
     },
     "scan_frequency_min_hz": {
       "value": 8,
@@ -121,8 +120,7 @@
       "quote": "0.72°",
       "locator": "Spec page, table \"Measurement Performance\", row \"Angle Resolution\"",
       "read_at": "2026-12-22",
-      "official": true,
-      "term": "scan.angular_step_deg"
+      "official": true
     },
     "range_accuracy_mm": {
       "value": 30,

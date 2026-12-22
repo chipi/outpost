@@ -39,9 +39,9 @@ class LidarFacts(unittest.TestCase):
             self.assertIn(row, f["locator"], key)
             self.assertEqual(f["read_at"], "2026-12-22", key)
 
-    def test_the_rotation_and_the_step_name_the_vocabulary_terms(self):
-        self.assertEqual(self.facts["scan_frequency_typ_hz"]["term"], "scan.rotation_hz")
-        self.assertEqual(self.facts["angular_resolution_deg"]["term"], "scan.angular_step_deg")
+    def test_the_new_facts_name_no_term_so_that_promote_cannot_call_them_unreported(self):
+        for key in ("scan_frequency_typ_hz", "angular_resolution_deg", "range_accuracy_mm", "range_resolution_mm"):
+            self.assertNotIn("term", self.facts[key], key)
 
 
 class ScanningLidar(unittest.TestCase):
