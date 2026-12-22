@@ -68,6 +68,7 @@ differ on its axis are in hand.
 | A robot behind Mission Control | how it is driven | gate (3), NXT (15), Mission Control API (10) | the duck (robotd), the NXT (HTTP), `fake` | the Burger (ROS 2, v2) |
 | Recordings in | the format | run format (8) | our runs; the NXT's CSV | a ROS 2 bag (v2); the drone's flight log |
 | Views by what a run holds | what a run holds | Observatory API (9) | a 2D pose and a depth grid | a lidar scan (v2); height (v3 or the drone) |
+| The debrief's rules (RFC-0050) | the robot's kind of motion and task | Observatory API (9), run format (8) | ground robots on a floor (duck, the LEGO set); not built | a drone's flight; an arm's task |
 
 The row "a robot behind Mission Control" is the nearest to its gate: the Burger is a third robot
 that is driven differently, and RFC-0025 already plans the robot interface for it.

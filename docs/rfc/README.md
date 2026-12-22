@@ -151,5 +151,7 @@ the work was in use.
   (Proposed, 2026-12-21; the model accepted by the operator)
 - [RFC-0049 — Teaching the science of sensors: lessons and their integration into the
   Workshop](RFC-0049-teaching-the-science-of-sensors.md) (Proposed, 2026-12-21; step L-0 built 2026-12-22)
+- [RFC-0050 — The run debrief: a run told in sentences, each with its
+  evidence](RFC-0050-the-run-debrief.md) (Proposed, 2026-12-22; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
