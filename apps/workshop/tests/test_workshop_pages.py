@@ -232,6 +232,7 @@ def main():
                 shell_checks(browser, base)
                 inventory_checks(browser, base, scratch)
                 sensors_checks(browser, scratch)
+                first_run_checks(browser, scratch, procs)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
                 remote_checks(p, base, scratch)
@@ -254,6 +255,35 @@ def main():
 
 
 SHOTS = Path(os.environ["WORKSHOP_SHOTS"]) if os.environ.get("WORKSHOP_SHOTS") else None
+
+
+def snap(browser, url, name, act=None):
+    """A page state at 1440 and 390 px in both themes: no console error or failed request and no sideways scroll at either width, and, with WORKSHOP_SHOTS, a picture of it.
+    `act(page)` brings the page to the state (a click that opens a row's panel)."""
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            ctx, page, problems = open_page(browser, url, scheme, width=width)
+            page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+            if act:
+                act(page)
+            settle(page)
+            w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+            check(f"{name} {scheme} {width}: no sideways scroll, no console error or failed request", w[0] <= w[1] and not problems, [w, problems])
+            if SHOTS:
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(SHOTS / f"{name}-{scheme}-{width}.png"), full_page=True)
+            ctx.close()
+
+
+def discover_groups(page, base, what):
+    """Discover's groups and summary are the API's `counts`: a group is there when its count is not 0, says that count and has a row for each of its offers; the summary and the pill say the same numbers."""
+    c = get_json(base, "/discover")["counts"]
+    shown = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-group]')].map(g => [g.dataset.group, [g.querySelector('h2 .dv-cnt').textContent, g.querySelectorAll('[data-offer]').length]]))")
+    want = {k: [str(c[k]), c[k]] for k in ("new_unit", "known_unit", "new_model") if c[k]} | ({"nothing": [str(c["nothing"]), 0]} if c["nothing"] else {})
+    check(f"Discover ({what}): each group says the API's count and has a row for each offer, and a count of 0 shows no group", shown == want, [shown, want, c])
+    nums = page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)")
+    check(f"Discover ({what}): the summary says the API's numbers", nums == ([str(c["devices"])] + [str(c[k]) for k in ("new_unit", "known_unit", "new_model", "stale") if c[k]] if c["devices"] else []), [nums, c])
+    check(f"Discover ({what}): the pill says how many devices were seen", page.inner_text("[data-slot=pills] .num") == str(c["devices"]), page.inner_text("[data-slot=pills]"))
 
 
 def shell_checks(browser, base):
@@ -290,6 +320,139 @@ def shell_checks(browser, base):
                     SHOTS.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(SHOTS / f"{name}-{scheme}-{width}.png"), full_page=True)
                 ctx.close()
+
+
+def first_run_checks(browser, scratch, procs):
+    """UXS-003's first run, on installations of their own: no unit and no reader (Get started on Inventory with the reader's command, Drivers, Sensors naming the empty
+    private catalog and Discover saying nothing is seen), a reader and no unit (step 1 done), and two readers with one that does not answer (Drivers as a list and a
+    detail, the summary), with a unit that is stale (Discover's Known group)."""
+    sensors = scratch / "sensors"
+    (scratch / "private-empty" / "sensors").mkdir(parents=True)
+    empty = scratch / "empty-units.json"
+    empty.write_text("{}")
+    named = json.loads((scratch / "installation.json").read_text())
+    dead = free_port()
+    files = {"none": {"installation": 1}, "reader": named,
+             "gone": {**named, "readers": {**named["readers"], "gone": {"control": dead, "ws": dead, "recordings": dead}}}}
+    oak = json.loads((WORKSHOP / "tests" / "fixtures" / "units.json").read_text())["OAK-1"]
+    stale_units = scratch / "stale-units.json"
+    stale_units.write_text(json.dumps({"STALE-1": {**oak, "serial": "FAKE0001", "firmware": "0.0.1"}}))
+    bases = {}
+    for name, installation_file, units_file in (("none", "none", empty), ("reader", "reader", empty), ("gone", "gone", stale_units)):
+        path = scratch / f"installation-{name}.json"
+        path.write_text(json.dumps(files[installation_file]))
+        proc, seen = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_file), "--sensors", str(sensors),
+                            "--catalog", str(scratch / "private-empty"), "--state", str(scratch / f"state-{name}"), "--installation", str(path)], ["workshop: "])
+        procs.append(proc)
+        bases[name] = seen["workshop: "].rstrip("/")
+
+    # ---- no unit, no reader
+    base = bases["none"]
+    ctx, page, problems = open_page(browser, base + "/")
+    page.wait_for_selector("#get-started [data-step]")
+    drivers = get_json(base, "/drivers")
+    steps = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => [s.dataset.step, s.dataset.done])")
+    check("first run: Inventory with no unit says so, and Get started has two steps, neither done: no reader named, no unit", "The units file holds no unit." in page.inner_text("#units")
+          and steps == [["1", "false"], ["2", "false"]] and drivers["configured"] is False and get_json(base, "/units")["total"] == 0, [steps, drivers["configured"]])
+    cmd = page.inner_text("#get-started [data-cmd=start]")
+    docs = page.evaluate("[...document.querySelectorAll('#get-started a')].map(a => [a.getAttribute('href'), a.target])")
+    check("first run: step 1 shows the reader's command with placeholders, the installation entry that names it and a link to the docs",
+          cmd == "outpost-sensor serve --device DRIVER --name NAME --control-port P --ws-port P --recordings-port P --installation FILE" and '"readers"' in page.inner_text("#get-started [data-cmd=entry]")
+          and ["https://chipi.github.io/outpost/guides/command-line/", "_blank"] in docs, [cmd, docs])
+    check("first run: nothing says how far along it is, no 'step N of N'", not re.search(r"step \d+ of \d+", page.inner_text("main"), re.I), page.inner_text("main")[:300])
+    check("first run: Inventory has no console error or failed request", not problems, problems)
+    ctx.close()
+    snap(browser, base + "/", "first-run-inventory")
+    ctx, page, problems = open_page(browser, base + "/drivers")
+    page.wait_for_selector("#no-reader")
+    check("first run: Drivers with no reader says so with the API's note, the command and the entry, and has no list", "no reader configured" in page.inner_text("#no-reader")
+          and get_json(base, "/drivers")["note"] in page.inner_text("#no-reader") and "--device DRIVER" in page.inner_text("#no-reader [data-cmd=start]") and page.locator(".dr-split").count() == 0, page.inner_text("main")[:300])
+    ctx.close()
+    snap(browser, base + "/drivers", "drivers-none")
+    ctx, page, problems = open_page(browser, base + "/sensors")
+    page.wait_for_selector("#private-folder [data-catalog-sensors]")
+    private = {c["catalog"]: c for c in get_json(base, "/catalogs")["catalogs"]}["private"]
+    check("first run: Sensors names the private catalog's folder and says it holds no page, and where a page goes", private["models"] == 0 and private["path"] in page.inner_text("#private-folder")
+          and "holds no page yet" in page.inner_text("#private-folder") and page.inner_text("[data-catalog-sensors=private]") == private["sensors"] + "/<id>/sensor.json", page.inner_text("#private-folder"))
+    check("first run: Sensors has no console error or failed request", not problems, problems)
+    ctx.close()
+    snap(browser, base + "/sensors", "first-run-sensors")
+    ctx, page, problems = open_page(browser, base + "/discover")
+    page.wait_for_selector("[data-offer=nothing]")
+    discover_groups(page, base, "no reader")
+    how = get_json(base, "/discover")["offers"][0]["how"]
+    check("first run: Discover with no reader says nothing is seen and no reader is configured, with how to start one open and the API's words",
+          "no reader is configured" in page.inner_text("[data-group=nothing] h2") and page.get_attribute("#how-to-start", "open") is not None and how in page.inner_text("#how-to-start")
+          and "--device DRIVER" in how and "no device seen" in page.inner_text("#summary"), page.inner_text("main")[:400])
+    check("first run: Discover has no console error or failed request", not problems, problems)
+    ctx.close()
+    snap(browser, base + "/discover", "first-run-discover")
+
+    # ---- a reader, no unit: step 1 is done
+    base = bases["reader"]
+    ctx, page, problems = open_page(browser, base + "/")
+    page.wait_for_selector("#get-started [data-step]")
+    steps = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => [s.dataset.step, s.dataset.done])")
+    check("first run: with a reader named step 1 is done (the API's /drivers.configured) and step 2 is not (no unit), and the command is no longer shown",
+          get_json(base, "/drivers")["configured"] is True and steps == [["1", "true"], ["2", "false"]] and "done" in page.inner_text("[data-step='1']")
+          and page.locator("#get-started [data-reader-start]").count() == 0, [steps, page.inner_text("#get-started")])
+    ctx.close()
+    snap(browser, base + "/", "first-run-inventory-reader")
+    summary = get_json(base, "/drivers")["summary"]
+    ctx, page, problems = open_page(browser, base + "/drivers")
+    page.wait_for_selector("section[data-reader]")
+    check("Drivers: the summary says the readers, how many answered and how many did not, the API's numbers, and the pill the readers",
+          summary == {"readers": 1, "answered": 1, "not_answering": 0} and page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)") == ["1", "1", "0"]
+          and page.inner_text("[data-slot=pills] .num") == "1", page.inner_text("#summary"))
+    ctx.close()
+    snap(browser, base + "/drivers", "drivers-reachable")
+    snap(browser, base + "/discover", "discover-new-model-first")
+
+    # ---- two readers, one that does not answer
+    base = bases["gone"]
+    summary = get_json(base, "/drivers")["summary"]
+    ctx, page, problems = open_page(browser, base + "/drivers")
+    page.wait_for_selector("section[data-reader]")
+    names = [r["name"] for r in get_json(base, "/drivers")["readers"]]
+    check("Drivers: the readers are a list on the left, in the API's order, the first one chosen and its detail on the right",
+          page.evaluate("[...document.querySelectorAll('[data-reader-item]')].map(a => [a.dataset.readerItem, a.getAttribute('aria-current')])") == [[names[0], "true"], [names[1], "false"]]
+          and page.get_attribute("section[data-reader]", "data-reader") == names[0], names)
+    check("Drivers: the summary of two readers with one that does not answer is the API's", summary == {"readers": 2, "answered": 1, "not_answering": 1}
+          and page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)") == ["2", "1", "1"] and "not answering" in page.inner_text("#summary"), page.inner_text("#summary"))
+    gone = {r["name"]: r for r in get_json(base, "/drivers")["readers"]}["gone"]
+    check("Drivers: a reader that does not answer says so and why in the list", gone["why"] in page.inner_text("[data-reader-item=gone]") and "unreachable" in page.inner_text("[data-reader-item=gone]"), page.inner_text("[data-reader-item=gone]"))
+    page.click("[data-reader-item=gone]")
+    page.wait_for_selector("section[data-reader=gone]")
+    check("Drivers: choosing the reader that does not answer shows its reason, no tables and no invented cause, and keeps the choice in the address",
+          page.get_attribute("[data-reader-item=gone]", "aria-current") == "true" and page.locator("section[data-reader]").count() == 1 and gone["why"] in page.inner_text("section[data-reader=gone]")
+          and page.locator("section[data-reader=gone] table").count() == 0 and "likely" not in page.inner_text("section[data-reader=gone]").lower() and page.url.endswith("/drivers?reader=gone"), [page.url, page.inner_text("section[data-reader]")])
+    ctx.close()
+    ctx, page, problems = open_page(browser, base + "/drivers?reader=gone")
+    page.wait_for_selector("section[data-reader=gone]")
+    check("Drivers: an address that names a reader opens on it", page.get_attribute("[data-reader-item=gone]", "aria-current") == "true", page.url)
+    ctx.close()
+    for width in (1440, 390):
+        ctx, page, problems = open_page(browser, base + "/drivers", width=width)
+        page.wait_for_selector("section[data-reader]")
+        settle(page)
+        box = page.evaluate("(() => { const l = document.querySelector('.dr-list').getBoundingClientRect(), d = document.querySelector('.dr-detail').getBoundingClientRect(); return {l: [l.left, l.right, l.top, l.bottom], d: [d.left, d.right, d.top, d.bottom]}; })()")
+        if width == 1440:
+            check("Drivers at 1440 px: the list is left of the detail, side by side", box["l"][1] <= box["d"][0] + 1 and abs(box["l"][2] - box["d"][2]) < 2, box)
+        else:
+            check("Drivers at 390 px: the list is stacked over the detail", box["l"][3] <= box["d"][2] + 1 and box["l"][0] == box["d"][0], box)
+        ctx.close()
+    snap(browser, base + "/drivers", "drivers-two")
+    snap(browser, base + "/drivers?reader=gone", "drivers-unreachable")
+    ctx, page, problems = open_page(browser, base + "/discover")
+    page.wait_for_selector("[data-offer=known_unit]")
+    discover_groups(page, base, "a stale unit")
+    o = get_json(base, "/discover")["offers"][0]
+    check("Discover: a stale known unit says stale and the reasons the API gives, and links to the unit", o["offer"] == "known_unit" and o["stale"]["stale"]
+          and "stale" in page.inner_text("[data-offer=known_unit] .dv-state") and "; ".join(o["stale"]["reasons"]) in page.inner_text("[data-offer=known_unit]")
+          and page.get_attribute("[data-offer=known_unit] [data-k=open]", "href") == "units/STALE-1", page.inner_text("[data-offer=known_unit]"))
+    ctx.close()
+    snap(browser, base + "/discover", "discover-known-stale")
+
 
 
 def inventory_checks(browser, base, scratch):
@@ -984,11 +1147,13 @@ def lidar_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/discover")
         page.wait_for_selector("[data-offer]")
         offer = get_json(base, "/discover")["offers"][0]
+        page.click("[data-offer=new_unit] [data-k=det]")
         check("C1 Discover: the fake C1 behind a real reader is offered as a new unit of the lidar page", offer["offer"] == "new_unit" and offer["sensor"]["id"] == "lidar"
               and offer["device"]["identity"]["model"].startswith("RPLIDAR model 0x") and offer["device"]["identity"]["serial"] == "A0A1A2A3A4A5A6A7A8A9AAABACADAEAF", offer)
         check("C1 Discover: the offer says how the device was found (here a named port, not a USB-id candidate) and the page draws it",
               "named, not found by USB ids" in offer["found_by"] and "named, not found by USB ids" in page.inner_text("#found-by") and "how it was found" in offer["draft"]["notes"], page.inner_text("#found-by"))
         check("C1 Discover: the draft has no factory calibration (the device has none) and the page shows no hash", "factory_calibration" not in offer["draft"] and "not read" in page.inner_text("[data-offer=new_unit] dl"))
+        page.click("[data-offer=new_unit] [data-k=add]")
         page.fill("#new-label", "LIDAR-1")
         page.fill("#new-where", "the test desk")
         page.click("#accept")
@@ -1142,6 +1307,7 @@ def iphone_checks(browser, scratch):
         page.wait_for_selector("[data-offer]")
         offer = get_json(base, "/discover")["offers"][0]
         ident = offer["device"]["identity"]
+        page.click("[data-offer=new_unit] [data-k=det]")
         check("iPhone Discover: the phone behind a real reader is offered as a new unit of the iphone15pro page, its address as serial and its OS version as firmware",
               offer["offer"] == "new_unit" and offer["sensor"]["id"] == "iphone15pro" and ident["model"].startswith("iPhone16,1") and ident["serial"] == address and ident["firmware"] == "18.2"
               and ident["maker"] == "Apple", offer)
@@ -1149,6 +1315,7 @@ def iphone_checks(browser, scratch):
               page.inner_text("#found-by"))
         check("iPhone Discover: the app and wire version are in the draft's notes, the draft has no factory calibration and the page shows no hash",
               "phone wire 1" in offer["draft"]["notes"] and "factory_calibration" not in offer["draft"] and "not read" in page.inner_text("[data-offer=new_unit] dl"), offer["draft"]["notes"])
+        page.click("[data-offer=new_unit] [data-k=add]")
         page.fill("#new-label", "PHONE-1")
         page.fill("#new-where", "the test desk")
         page.click("#accept")
@@ -1161,6 +1328,7 @@ def iphone_checks(browser, scratch):
         ctx.close()
         ctx, page, problems = open_page(browser, base + "/discover")
         page.wait_for_selector("[data-offer]")
+        page.click("[data-offer] [data-k=det]")
         check("iPhone Discover: with the unit in the inventory the phone is a known unit, nothing to add", get_json(base, "/discover")["offers"][0]["offer"] == "known_unit"
               and "nothing to add" in page.inner_text("[data-offer]"), page.inner_text("[data-offer]"))
         ctx.close()
@@ -2115,6 +2283,9 @@ def desk_checks(browser, base, scratch, recordings_url):
     ctx, page, problems = open_page(browser, base + "/discover")
     page.wait_for_selector("[data-offer=new_model]")
     offer = get_json(base, "/discover")["offers"][0]
+    discover_groups(page, base, "FakeCam")
+    snap(browser, base + "/discover", "discover-new-model")
+    snap(browser, base + "/discover", "discover-new-model-steps", act=lambda pg: pg.click("[data-offer=new_model] [data-k=steps]"))
     links = page.evaluate("[...document.querySelectorAll('[data-new-model-links] a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel])")
     check("Discover: a model the catalog lacks links the sensors README, a page to copy and RFC-0043 section 3.2, from the API, opening in a new tab",
           offer["offer"] == "new_model" and [[x[1]] for x in links] == [[l["url"]] for l in offer["links"]] and len(links) == 3
@@ -2141,12 +2312,18 @@ def desk_checks(browser, base, scratch, recordings_url):
         page.wait_for_selector("[data-offer]")
         if scheme == "dark":
             offer = get_json(base, "/discover")["offers"][0]
+            discover_groups(page, base, "FAKE0001")
+            snap(browser, base + "/discover", "discover-new-unit")
+            snap(browser, base + "/discover", "discover-new-unit-add", act=lambda pg: pg.click("[data-offer=new_unit] [data-k=add]"))
+            snap(browser, base + "/discover", "discover-new-unit-details", act=lambda pg: pg.click("[data-offer=new_unit] [data-k=det]"))
+            page.click("[data-offer=new_unit] [data-k=det]")
             t = page.inner_text("[data-offer=new_unit]")
             check("Discover offers the reader's device as a new unit of the known model, from the device's own record", offer["offer"] == "new_unit" and offer["sensor"]["id"] == "fakecam"
                   and "FAKE0001" in t and "Fake camera" in t and offer["draft"]["factory_calibration"]["sha256"] in t, t[:300])
             check("Discover shows the status of the offered model's page, and a draft is said not to be known to work",
                   offer["sensor"]["status"] == "draft" and "draft" in page.inner_text("[data-sensor-status=fakecam]") and "not known to work" in page.inner_text("#status-note"), t[:300])
             check("the offer wrote nothing: FAKE-1 is not in the inventory yet", "FAKE-1" not in {u["label"] for u in get_json(base, "/units")["units"]})
+            page.click("[data-offer=new_unit] [data-k=add]")
             page.click("#accept")
             page.wait_for_function("document.querySelector('#accept-status').textContent.length > 0")
             check("accepting without a label or place says what is missing", "label" in page.inner_text("#accept-status"), page.inner_text("#accept-status"))
@@ -2154,6 +2331,9 @@ def desk_checks(browser, base, scratch, recordings_url):
             page.fill("#new-where", "the test bench")
             page.click("#accept")
             page.wait_for_selector("#accepted")
+            check("Discover: an accepted unit moves to the Known group at once, with a link to it, and the New unit group is gone",
+                  page.locator("[data-group=known_unit] [data-offer=known_unit]").count() == 1 and page.locator("[data-group=new_unit]").count() == 0
+                  and page.get_attribute("#dv-msg a", "href") == "units/FAKE-1", page.inner_text("main")[:300])
             u = {x["label"]: x for x in get_json(base, "/units")["units"]}["FAKE-1"]
             rec = get_json(base, "/units/FAKE-1")
             check("accepting adds the unit to the inventory with its serial, its place and a history entry by the operator",
@@ -2166,8 +2346,11 @@ def desk_checks(browser, base, scratch, recordings_url):
             check("the new unit's record has the modes the reader offers (RFC-0046 section 3.5)", "modes offered: depth 64 x 48 at 30 fps (16UC1) or 32 x 24 at 15 fps (16UC1); color" in rec["record"]["notes"], rec["record"]["notes"])
             page.goto(base + "/discover")
             page.wait_for_selector("[data-offer=known_unit]")
+            page.click("[data-offer=known_unit] [data-k=det]")
             known = page.inner_text("[data-offer=known_unit]")
             check("Discover now knows it: the offer is the unit, its stale check and nothing to add", "FAKE-1" in known and "nothing to add" in known and "matches its record" in known, known)
+            discover_groups(page, base, "FAKE0001")
+            snap(browser, base + "/discover", "discover-known")
             settle(page)  # a font still loading when the page is left is a request that fails with the navigation
             page.goto(base + "/")
             page.wait_for_selector("table.list tbody tr")
