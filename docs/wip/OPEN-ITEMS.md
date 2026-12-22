@@ -205,6 +205,15 @@ operator's file, all six failed "which robot?".
   on branch v5b-reader (step 6 of the V5b amendment, which touches no Observatory code); it passed
   3 of 3 alone and on the next full run. No baseline was run. If it shows again, the robotics lab
   session runs the interleaved A/B (test_server is theirs).
+- **Sighted once, 2026-12-22 (not investigated):** `make test-workshop-pages`, `iphone_checks`
+  (`apps/workshop/tests/test_workshop_pages.py`, the wait after the five iPhone streams are switched
+  on), timed out on CI at fed982cb (run 51116268057, job Observatory pages): `Page.wait_for_function`
+  waited 40 s for `window.viewer.counters` `depthUploads`, `colorUploads`, `imuDraws` and
+  `poseDraws` all to reach 3 and none of the earlier checks failed. The rerun of that job passed,
+  as did three local runs at the same commit (load 18 to 27) and one with the 48 px bar reverted.
+  The counters' values at the timeout were not recorded. If it shows again, the test should print
+  the four counters on timeout first, then compare: `imuDraws` and `poseDraws` count only when the
+  panel has width (`libs/web/viewer/viewer.js`, `if (extras && !r.width) return`).
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
   reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
   every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the
