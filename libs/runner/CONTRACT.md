@@ -368,12 +368,15 @@ and the runner's count of connections to the truth is not touched.
 
 ## The simulated camera's face (VIEWER-PLATFORM-PLAN step 4)
 
-**Built, 2026-12-19. Behind the registration's temporary `reader` switch, off for every robot of
-the repository: with no reader nothing here changes.** Seam 7 (`hello`, `camera.info`,
+**Built, 2026-12-19; its switch changed 2026-12-22 (integration step d, a default chosen by the
+agent, ADR-0042's second amendment of that date). For a robot whose profile, in the `sim` variant,
+names a sensor page that has a driver, and for no robot of the repository today (the
+registration's temporary `reader` switch is gone): with none nothing here changes.**
+Seam 7 (`hello`, `camera.info`,
 `camera.detect`, `CAMERA_CONTRACT` 1) is served by `outpost_runner.camera.CameraServer`. For a robot
-with no reader it is a thread of the referee's process (or of a batch course), as it always
+with no such sensor it is a thread of the referee's process (or of a batch course), as it always
 was. For a
-robot whose registration has the switch and whose host has a camera socket and a truth (the duck's),
+robot whose profile names one and whose host has a camera socket and a truth (the duck's),
 the host service starts it as `outpost-runner face --robot R --host-service URL` (a program of the
 service's, before the referee) on the same socket, with the same class and the same profile numbers;
 the row's `face: {socket}` tells the referee (`--camera` is then the face's socket and the referee

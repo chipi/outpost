@@ -630,6 +630,42 @@ What differs from the list above:
   the installation's `units` and `recordings` keys (item 9), ADR-0040 amendment 6, and the
   duck's own comparison (Pollen was not run).
 
+**As built, integration step d (2026-12-22, defaults chosen by the agent, open for the operator to
+change; [ADR-0042's second amendment of that date](../adr/ADR-0042-one-sensor-viewer.md)).** What
+differs from the list and the as-built text above:
+
+- **The temporary `reader` switch and the fake reader it started are gone.** A `real` entry gets
+  the reader when its robot's merged profile has a sensor that names a sensor page
+  (`sensors.<id>.sensor`, `SENSOR_COMMON`) whose page has a `driver`; the device is the driver, the
+  serial the unit's (`runfile.sensorreaders`: the catalogs, then the units file's `where {robot,
+  port}`). A simulated entry never gets one. A registration that still says `reader` is refused,
+  saying where it went. The simulated camera's face (step 4) reads the same lookup in the `sim`
+  variant (`outpost_host.reader.names_a_driver`).
+- **Item 5 is changed:** a reader that fails does not fail the robot. The robot is up and the row
+  says `{state: "failed", reason}`; the failure is kept in `up.json` and adopted as it was. This
+  replaces the operator's 2026-12-18 answer, which was about the fake stand-in; one branch in
+  `outpost_host.reader.Reader.start` restores it.
+- **Item 3 differs from the plan's reading of the code:** `Real` already had `restore` (it calls its
+  own `up`) and `programs` (an empty list); what blocked a real robot's reader from being adopted
+  was `Service.adopt`'s `programs` test, which a reader-only entry fails. The service now counts
+  the reader (and the face) as the entry's programs; `Real` itself is unchanged.
+- **One reader per robot is what is built.** A profile that names two sensors with a driver gets a
+  failed row saying so; none is picked by guess. The plan's amendment number was 6; amendments 6
+  and 7 of ADR-0040 exist, so the `real` driver's reader is its amendment 8.
+- **The lease rule** is libs/sensor's (`serve --gate`, its `CONTRACT.md`); the Workshop's client
+  name is `workshop`, defined once in `outpost_sensor.lease`. Nothing in the repository says it to a
+  gate yet.
+- **Rule 5, 2026-12-22:** `make test-core-path` passed (EXIT=0) for `nxt-shooterbot` and
+  `ev3-base` on MuJoCo and `duck` on Pollen (Pollen's checkouts from `/work/pollen`, at the
+  pins). The host service's `/environments` row of each, written by `corepath.Stack` to
+  `$CORE_PATH_ROW_OUT` after bring-up, is identical to the row of the same tree before the
+  change (ports and the scratch folder masked; the "before" runs used `ARGS="--only wall"` or
+  `stop`, the "after" runs the full suites). No robot of the repository names a sensor page, so
+  this shows the change moves nothing for them; it does not show a robot with a reader.
+  Not done: the D435f on the X3 under the service, then a restart of the service, which is the
+  operator's (AGENTS.md rule 6); the goal comparison with the stub reader on and off (no real
+  robot has a reader).
+
 ## 7. Step 4: the navigator's face
 
 Today (built):

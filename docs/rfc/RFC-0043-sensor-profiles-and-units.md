@@ -291,7 +291,8 @@ the provenance block in a run header (steps 3 and 4).
 
 ## Amendment of 2026-12-22: how the host finds a unit; the driver's settings left open
 
-**Status: a default chosen by the agent, 2026-12-22, open for the operator to change. Not built.**
+**Status: a default chosen by the agent, 2026-12-22, open for the operator to change. Built
+2026-12-22 (integration step d2 and d3).**
 It is not the operator's decision: the operator asked the agent to do what it can finish without
 hardware (integration step d, [ADR-0042's amendment of 2026-12-22 (second)](../adr/ADR-0042-one-sensor-viewer.md)).
 Sections 3.3 and 3.4 are unchanged; this says how the host service reads them.
@@ -316,4 +317,7 @@ Sections 3.3 and 3.4 are unchanged; this says how the host service reads them.
    the profile, and how they are named by checksum (AGENTS.md rule 7), is an open question for the
    operator, to be decided when a real camera goes on a robot.
 
-**Not built** (2026-12-22, d1).
+**Built** (2026-12-22): `SENSOR_COMMON`'s `sensor` (`libs/runfile/src/runfile/profile.py`; every
+robot profile's checksum unchanged) and `runfile.sensorreaders` (the catalogs, the units file, the
+answer per sensor), with `libs/runfile/tests/test_sensor_readers.py`. Point 4 (driver settings)
+stays open: nothing in the repository sets one.

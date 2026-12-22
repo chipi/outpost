@@ -23,10 +23,12 @@ required, `0` asks the system for a free one, and the chosen port is printed (`s
 ## Started by a host service (VIEWER-PLATFORM-PLAN step 3)
 
 **Written 2026-12-17 for step 3. Built: the reader's side, `--address-file` (7095b4e4). The host
-service's side (step 3, the robotics lab's) is built (VIEWER-PLATFORM-PLAN step 3, 3c198be0): a
-robot whose registration has `"reader": {"device": "fake", "temporary": true}` gets the fake
-reader, and no robot has it on (the operator, 2026-12-18: a temporary flag until a profile names a
-sensor page with a driver, RFC-0043).** It
+service's side (step 3, the robotics lab's) is built (VIEWER-PLATFORM-PLAN step 3, 3c198be0), and
+since 2026-12-22 (integration step d, defaults chosen by the agent, open for the operator to
+change; ADR-0042's second amendment of that date) a `real` robot whose profile names a sensor page
+with a `driver` gets the reader, with `--device` the page's driver, `--serial` the unit's and
+`--gate` the robot's gate; the registration's temporary fake-reader switch is gone, and a reader
+that fails to start no longer fails the robot (its row says so).** It
 follows how the host service already starts `outpost-connect` (`outpost_host/mujoco.py`): the
 service runs a program with every value on its command line, writes the pid file itself, judges
 readiness by asking the program's own socket, and stops it by its pid file.

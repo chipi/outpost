@@ -459,7 +459,7 @@ amendment 2's entry:
   `spawn` (the operator's go), the host service restarted on the new code, and the deployed
   Mission Control brought the duck, the NXT and the EV3 up in the apartment, each at its start.
 
-### Amendment 8 (a default chosen by the agent, 2026-12-22, open for the operator to change; not built): `real` starts one program, the sensor reader
+### Amendment 8 (a default chosen by the agent, 2026-12-22, open for the operator to change; built against stand-ins): `real` starts one program, the sensor reader
 
 The plan's number for this was "amendment 6"; amendments 6 and 7 exist, so it is 8. The operator did
 not decide this: it is the session default of integration step d
@@ -482,7 +482,11 @@ for one program.
 - **A reader that fails does not fail the robot.** The reader's start is a step after the robot's;
   its failure is `sensors.<name> = {state: "failed", reason}` in the row and the robot stays up.
 
-Not built: all of it (d1 is documents only). Hardware is not touched by this amendment.
+Built 2026-12-22 (integration step d5 and d6): `libs/simhost/tests/test_real.py` (the real driver
+with a stub reader program: up, row, adoption by the reader alone, down, a failing reader, a
+missing unit) and Mission Control's `tests/test_real_core_path.py` (libs/sensor's fake reader on a
+fake brick). `Real` itself is unchanged: it already had `restore` and `programs` (empty); the
+service's `adopt` now counts the reader as the entry's program. Not run: any real camera or robot.
 
 ## Consequences
 

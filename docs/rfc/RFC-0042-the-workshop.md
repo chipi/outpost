@@ -588,8 +588,9 @@ it owns the device, the arrival clock, the queue and the thread that writes (`re
 builds. A key that exists answers `Refused("run_exists")` (from `WriterBusy`); the Workshop mints
 the next key. A `record.start` with no `run` keeps today's behaviour: a plain MCAP file in the
 reader's own folder. That is the robot-part path (A7): the host service starts a reader per robot
-that has the registration's `reader` switch (`libs/simhost/src/outpost_host/reader.py:106`, with
-`--state` and no data folder), and that reader has no runs folder.
+whose profile names a sensor page with a driver
+(`libs/simhost/src/outpost_host/reader.py`, since 2026-12-22; the registration's `reader`
+switch it was started by is gone), with `--state` and no data folder, and that reader has no runs folder.
 
 **The boundary change.** `scripts/check_boundaries.py:106` gives `outpost_sensor` an empty allowed
 set; it becomes `{"runfile"}`. The `FORBIDDEN_MODULES` entry (`check_boundaries.py:135`:

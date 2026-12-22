@@ -509,7 +509,8 @@ plan's step 5b). **Not verified:** that the pinned SDK's `encode()` gives the by
 
 ## Amendment of 2026-12-22 (second): the lease rule, and four defaults for the host's reader
 
-**Status: decided as a default by the agent, 2026-12-22, open for the operator to change. Not built.**
+**Status: decided as a default by the agent, 2026-12-22, open for the operator to change. Built
+2026-12-22 (integration step d1 to d6) against stand-ins only: no real camera and no real gate ran.**
 The operator did not choose these and asked the agent to work on what it can finish without hardware
 (integration step d, [the platform plan](../wip/VIEWER-PLATFORM-PLAN.md) steps 3 and 7). Each is the
 plan's own recommendation, taken as a session default; none is the operator's decision, and each
@@ -555,7 +556,14 @@ kept, and where it differs this amendment wins.
    switch; if the operator wants the earlier rule back for a real camera, it is one branch in
    `outpost_host.reader`.
 
-**Not built** (2026-12-22, d1): everything above. **Not verified:** that the Workshop's client name
-is `workshop` on any wire (nothing sends it yet), the gate's `hello {client}` name rules for a
-Workshop session, and any device. Hardware steps (the D435f on the X3 under the service, then a
-restart of the service) are the operator's (AGENTS.md rule 6).
+**Built** (2026-12-22): points 1 to 5, each with its tests: libs/sensor's `--gate` and
+`lease.py` (a stub gate: held by another, free, held by `workshop`, unreachable, none), the
+reader's allowed set and its self-test, `runfile.sensorreaders`, `outpost_host.reader` and
+`service.py`. The lease rule ran once against a real gate program, `nxt-web --fake`'s (nobody
+holds it: `lease_not_held`). **Not built:** driver settings from the profile (point 4 is
+"none"); more than one reader per robot (a profile that names two sensors with a driver gets a
+failed row). **Not verified:** that the Workshop's client name is `workshop` on any wire (nothing
+sends it yet), the gate's `hello {client}` name rules for a Workshop session, a duck gate's Unix
+socket (the code takes a path; no test ran one against a real gate), and any device. Hardware
+steps (the D435f on the X3 under the service, then a restart of the service; a Workshop session
+that holds the lease and sets a setting) are the operator's (AGENTS.md rule 6).
