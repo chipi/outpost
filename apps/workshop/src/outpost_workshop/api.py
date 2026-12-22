@@ -212,7 +212,7 @@ class Workshop:
         return counts
 
     def sensors_list(self, query: dict | None = None) -> dict:
-        """The models, filtered by `q` (every word in the name, id, maker, driver, catalog or a kind's id or short word) and the facets `kind`, `status` and `catalog`; ordered by
+        """The models, filtered by `q` (every word in the name, id, maker, driver, catalog or a kind's id or short word) and the facets `kind`, `status`, `catalog` and `maker`; ordered by
         `sort` and `dir`; paged by `limit` (20, 50 or 100) and `offset` when either is given, else all of them. `facets` count every model; `facets_matching` count each facet
         with the OTHER filters applied, as `/units` does."""
         q = query or {}
@@ -227,9 +227,9 @@ class Workshop:
         pages, problems, labels = self._read()
         counts = self._unit_counts()
         rows = [{**self._summary(p, labels[p["id"]]), "units": None if counts is None else counts.get(p["id"], 0)} for p in pages.values()]
-        facets = {"kind": {}, "status": {}, "catalog": {}}
+        facets = {"kind": {}, "status": {}, "catalog": {}, "maker": {}}
         for r in rows:
-            for f, values in (("kind", r["kinds"]), ("status", [r["status"]]), ("catalog", [r["catalog"]])):
+            for f, values in (("kind", r["kinds"]), ("status", [r["status"]]), ("catalog", [r["catalog"]]), ("maker", [r["maker"]])):
                 for v in values:
                     facets[f][v] = facets[f].get(v, 0) + 1
         words = (q.get("q") or "").lower().split()
@@ -239,11 +239,12 @@ class Workshop:
             "kind": lambda r: not q.get("kind") or q["kind"] in r["kinds"],
             "status": lambda r: not q.get("status") or q["status"] == r["status"],
             "catalog": lambda r: not q.get("catalog") or q["catalog"] == r["catalog"],
+            "maker": lambda r: not q.get("maker") or q["maker"] == r["maker"],
         }
         keep = lambda r, skip=None: all(t(r) for n, t in tests.items() if n != skip)  # noqa: E731
         matching = {k: {v: 0 for v in vs} for k, vs in facets.items()}
         for r in rows:
-            for f, values in (("kind", r["kinds"]), ("status", [r["status"]]), ("catalog", [r["catalog"]])):
+            for f, values in (("kind", r["kinds"]), ("status", [r["status"]]), ("catalog", [r["catalog"]]), ("maker", [r["maker"]])):
                 if keep(r, f):
                     for v in values:
                         matching[f][v] += 1
@@ -263,7 +264,12 @@ class Workshop:
             raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if why else f" (the pages are {sorted(pages)})"))
         rows = [u["label"] for u in self._unit_rows(pages) if u["sensor"] == sid]
         lessons, checks = self._lessons_of(pages[sid])
-        return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "pictures": self._picture_urls(pages[sid]), "units": rows,
+        page = pages[sid]
+        settings = [s for block in page["settings"].values() for s in block.values()]
+        # what a tab's label says: a fact with a `term` is one the device can be checked on (Promote compares it), a setting with a value is set
+        counts = {"facts": len(page["facts"]), "facts_checkable": sum(1 for f in page["facts"].values() if "term" in f), "documents": len(page["documents"]),
+                  "settings": len(settings), "settings_set": sum(1 for s in settings if s["value"] is not None)}
+        return {"catalog": labels[sid], "counts": counts, "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "pictures": self._picture_urls(pages[sid]), "units": rows,
                 "lessons": lessons, "checks": checks}
 
     # ---- lessons (RFC-0049 section 3.4) ----
@@ -482,7 +488,7 @@ class Workshop:
         return ({r["label"]: self._live_of(r, snap) for r in rows}, snap and snap["wall"], snap and round(time.monotonic() - snap["at"], 1))
 
     def units_list(self, query: dict | None = None) -> dict:
-        """The units, filtered by `q` (a word of the label, sensor, maker, serial or place), the facets `kind`, `maker`, `where` (its kind) and `status`, and `sensor`
+        """The units, filtered by `q` (a word of the label, sensor, maker, serial or place), the facets `kind`, `maker`, `where` (its kind), `status` and `live` (the readers' last check, never asked here), and `sensor`
         (a sensor page's id); ordered by `sort` and `dir`; and paged by `limit` (20, 50 or 100) and `offset` when either is given, else all of them. `facets` count every
         unit; `facets_matching` count each facet with the OTHER filters applied, so a choice shows what choosing it gives, and a value that would give none is there with 0."""
         q = query or {}
@@ -500,11 +506,11 @@ class Workshop:
         for r in rows:
             r["live"], r["checked_at"] = live[r["label"]], checked_at
             r["pictures"] = self._picture_urls(pages.get(r["sensor"]))
-        facets = {"kind": {}, "maker": {}, "where": {}, "status": {}}
+        facets = {"kind": {}, "maker": {}, "where": {}, "status": {}, "live": {}}
         for r in rows:
             for k in r["kinds"]:
                 facets["kind"][k] = facets["kind"].get(k, 0) + 1
-            for f, v in (("maker", r["maker"]), ("where", r["where_kind"]), ("status", r["status"])):
+            for f, v in (("maker", r["maker"]), ("where", r["where_kind"]), ("status", r["status"]), ("live", r["live"])):
                 if v is not None:
                     facets[f][v] = facets[f].get(v, 0) + 1
         words = (q.get("q") or "").lower().split()
@@ -515,12 +521,13 @@ class Workshop:
             "maker": lambda r: not q.get("maker") or q["maker"] == r["maker"],
             "where": lambda r: not q.get("where") or q["where"] == r["where_kind"],
             "status": lambda r: not q.get("status") or (bool(r["problems"]) if q["status"] == "problem" else q["status"] == r["status"]),
+            "live": lambda r: not q.get("live") or q["live"] == r["live"],
         }
         keep = lambda r, skip=None: all(t(r) for n, t in tests.items() if n != skip)  # noqa: E731
         matching = {k: {v: 0 for v in vs} for k, vs in facets.items()}
         matching["status"]["problem"] = 0
         for r in rows:
-            for f, values in (("kind", r["kinds"]), ("maker", [r["maker"]]), ("where", [r["where_kind"]]), ("status", [r["status"], *(["problem"] if r["problems"] else [])])):
+            for f, values in (("kind", r["kinds"]), ("maker", [r["maker"]]), ("where", [r["where_kind"]]), ("status", [r["status"], *(["problem"] if r["problems"] else [])]), ("live", [r["live"]])):
                 if keep(r, f):
                     for v in values:
                         if v is not None:
@@ -1021,11 +1028,12 @@ class Workshop:
         out = []
         for kind in sorted(sensorpage.SENSOR_KINDS):
             mine = [r for r in rows if kind in r["kinds"]]
+            of_kind = [p for p in pages.values() if kind in kinds_of(p)]
             if owned and not mine:
                 continue
             table = sensorpage.KIND_TABLE[kind]
             out.append({
-                "kind": kind, "meaning": table["meaning"], "in_runfile": table["in_runfile"],
+                "kind": kind, "short": table["short"], "icon": table["icon"], "meaning": table["meaning"], "in_runfile": table["in_runfile"],
                 # the maturity is the kind table's own, set by what the repository carries for the kind: no column reads a page, so a draft raises none
                 # (RFC-0046 amendment A4; a column that ever counts pages counts the verified ones)
                 "maturity": table["maturity"], "offered_now": self._offered_now(kind, probes),
@@ -1033,7 +1041,8 @@ class Workshop:
                 **self._kind_drivers(kind, pages, listings),
                 "models": [{"catalog": labels[p["id"]], "id": p["id"], "name": p["name"], "maker": p["maker"], "driver": p.get("driver"), "stage": stage_of(p), "status": p["status"], "badge": PAGE_BADGE[p["status"]]}
                            for p in pages.values() if kind in kinds_of(p)],
-                "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine]})
+                "units": [{"label": r["label"], "sensor": r["sensor"], "status": r["status"], "badge": r["badge"]} for r in mine],
+                "counts": {"models": len(of_kind), "verified": sum(1 for p in of_kind if p["status"] == "verified"), "units": len(mine)}})
         return {"kinds": out, "owned_only": owned, "problems": problems}
 
 

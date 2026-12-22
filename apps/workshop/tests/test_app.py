@@ -124,6 +124,13 @@ class Sensors(Base):
         self.assertEqual(body["units"], ["T-1"])
         self.assertEqual(body["stage"]["name"], "listed")
 
+    def test_the_sensor_answer_counts_what_its_tabs_say(self):
+        self.put_page(page("cnt", facts={"a": page()["facts"]["f"], "b": {**page()["facts"]["f"], "value": "Maker", "unit": None, "term": "identity.maker"}},
+                           documents=page()["documents"] * 3, settings={"navigator": {"x": {"value": 0.1, "evidence": [], "why": "fitted"}, "y": {"value": None, "evidence": [], "why": "not set"}}, "driver": {}}))
+        counts = self.j("/api/v1/sensors/cnt")[1]["counts"]
+        self.assertEqual(counts, {"facts": 2, "facts_checkable": 1, "documents": 3, "settings": 2, "settings_set": 1})
+        self.assertEqual(self.j("/api/v1/sensors/tst")[1]["counts"], {"facts": 1, "facts_checkable": 0, "documents": 1, "settings": 0, "settings_set": 0})
+
     def test_unknown_sensor_is_a_404_naming_the_pages(self):
         status, body = self.j("/api/v1/sensors/nope")
         self.assertEqual((status, body["error"]["code"]), (404, "not_found"))
@@ -243,7 +250,7 @@ class Units(Base):
         self.put_page(page("cam", kind="depth_image", maker="Other"))
         self.put_units({"T-1": unit("tst"), "CAM-1": unit("cam", where="on_order", status="unsure", serial="XYZ9")})
         body = self.j("/api/v1/units")[1]
-        self.assertEqual(body["facets"], {"kind": {"depth_image": 1, "range": 1}, "maker": {"Maker": 1, "Other": 1}, "where": {"desk": 1, "on_order": 1}, "status": {"ok": 1, "unsure": 1}})
+        self.assertEqual(body["facets"], {"kind": {"depth_image": 1, "range": 1}, "maker": {"Maker": 1, "Other": 1}, "where": {"desk": 1, "on_order": 1}, "status": {"ok": 1, "unsure": 1}, "live": {"no_reader": 2}})
         labels = lambda q: [u["label"] for u in self.j("/api/v1/units?" + q)[1]["units"]]
         self.assertEqual(labels("q=xyz9"), ["CAM-1"])
         self.assertEqual(labels("kind=range"), ["T-1"])
@@ -356,6 +363,17 @@ class SensorsList(Base):
         self.assertEqual(fm("kind=range")["kind"], {"depth_image": 1, "image": 1, "imu": 1, "range": 2}, "a facet ignores its own filter")
         self.assertEqual(fm("status=retired")["kind"], {"depth_image": 0, "image": 1, "imu": 0, "range": 0})
         self.assertEqual(fm("q=nothing")["catalog"], {"shared": 0})
+
+    def test_the_maker_is_a_filter_and_a_facet_counted_like_the_others(self):
+        self.assertEqual(self.ids("maker=Other"), ["cam"])
+        self.assertEqual(sorted(self.ids("maker=Maker")), ["tst", "zed"])
+        self.assertEqual(self.ids("maker=Nobody"), [])
+        body = self.j("/api/v1/sensors")[1]
+        self.assertEqual(body["facets"]["maker"], {"Maker": 2, "Other": 1, "Zeta": 1})
+        fm = lambda q: self.j("/api/v1/sensors?" + q)[1]["facets_matching"]  # noqa: E731
+        self.assertEqual(fm("maker=Other")["maker"], {"Maker": 2, "Other": 1, "Zeta": 1}, "a facet ignores its own filter")
+        self.assertEqual(fm("maker=Other")["status"], {"draft": 1, "retired": 0})
+        self.assertEqual(fm("status=retired")["maker"], {"Maker": 1, "Other": 0, "Zeta": 0})
 
     def test_the_answer_names_each_kinds_short_word_and_icon(self):
         words = self.j("/api/v1/sensors")[1]["kind_words"]
@@ -524,6 +542,15 @@ class UnitsList(Base):
         self.assertEqual(self.labels("status=problem"), ["E-5"])
         self.assertEqual(self.j("/api/v1/units")[1]["facets_matching"]["status"]["problem"], 1)
 
+    def test_the_live_word_is_a_filter_and_a_count_from_the_cached_probe(self):
+        self.assertEqual(self.labels("live=no_reader"), ["B-2", "A-1", "C-3", "D-4", "E-5"])
+        self.assertEqual(self.labels("live=stale"), [])
+        body = self.j("/api/v1/units")[1]
+        self.assertEqual(body["facets"]["live"], {"no_reader": 5})
+        self.assertEqual(body["facets_matching"]["live"], {"no_reader": 5})
+        self.assertEqual(self.j("/api/v1/units?live=stale&kind=range")[1]["facets_matching"]["live"], {"no_reader": 2}, "the live facet ignores its own filter and takes the others")
+        self.assertEqual(self.j("/api/v1/units?kind=range")[1]["facets_matching"]["kind"], {"depth_image": 1, "image": 1, "range": 2})
+
     def test_the_answer_names_each_kinds_short_word_and_icon(self):
         words = self.j("/api/v1/units")[1]["kind_words"]
         self.assertEqual(words["depth_image"]["short"], "depth")
@@ -581,6 +608,18 @@ class LiveColumn(Base):
         self.assertRegex(body["checked_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         self.assertTrue(0 <= body["checked_age_s"] < 5)
         self.assertEqual({u["checked_at"] for u in body["units"]}, {body["checked_at"]})
+
+    def test_the_live_filter_and_the_live_counts_follow_the_last_check(self):
+        w = self.workshop({"up": ("127.0.0.1", self.up.port)})
+        self.assertEqual((w.units_list()["facets"]["live"], w.units_list({"live": "live"})["units"]), ({}, []), "nothing is counted before the first check")
+        w.live_check()
+        body = w.units_list()
+        self.assertEqual(body["facets"]["live"], {"live": 1, "stale": 1, "no_reader": 2})
+        self.assertEqual(body["facets_matching"]["live"], {"live": 1, "stale": 1, "no_reader": 2})
+        self.assertEqual([u["label"] for u in w.units_list({"live": "stale"})["units"]], ["OLD-1"])
+        self.assertEqual([u["label"] for u in w.units_list({"live": "no_reader"})["units"]], ["NONE-1", "BARE-1"])
+        narrowed = w.units_list({"live": "stale", "q": "nobody"})
+        self.assertEqual((narrowed["matched"], narrowed["facets_matching"]["live"]), (0, {"live": 0, "stale": 0, "no_reader": 1}))
 
     def test_a_reader_that_does_not_answer_makes_a_unit_no_other_reader_has_offline_not_no_reader(self):
         w = self.workshop({"up": ("127.0.0.1", self.up.port), "down": self.down})
@@ -655,6 +694,14 @@ class Kinds(Base):
                 self.assertTrue(col["why"])
             self.assertIs(k["maturity"]["recorded"]["value"], False)
             self.assertIs(k["maturity"]["simulated"]["value"], False)
+
+    def test_each_kind_has_its_short_word_icon_and_counts_of_models_verified_ones_and_units(self):
+        self.put_page(page("v1", status="verified", verified={"at": "2026-12-20", "by": "T", "check": "check.txt", "differences": []}))
+        (self.sensors / "v1" / "check.txt").write_text("{}")
+        by = {k["kind"]: k for k in self.j("/api/v1/kinds")[1]["kinds"]}
+        self.assertEqual((by["depth_image"]["short"], by["depth_image"]["icon"]), ("depth", api.sensorpage.KIND_TABLE["depth_image"]["icon"]))
+        self.assertEqual(by["range"]["counts"], {"models": 2, "verified": 1, "units": 1})
+        self.assertEqual(by["gyro"]["counts"], {"models": 0, "verified": 0, "units": 0})
 
     def test_owned_keeps_the_kinds_with_a_unit(self):
         self.assertEqual([k["kind"] for k in self.j("/api/v1/kinds?owned=1")[1]["kinds"]], ["range"])
