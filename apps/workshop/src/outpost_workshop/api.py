@@ -3,9 +3,12 @@ configured readers to JSON-ready values. Everything is read at the request, so a
 here is stored, and a page never recomputes any of it (ADR-0005)."""
 import base64
 import copy
+import datetime
 import json
+import logging
 import math
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -17,6 +20,7 @@ from . import catalogs as catalogs_mod, desk, lesson as lesson_mod, lessonview, 
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
+log = logging.getLogger("outpost_workshop")
 # RFC-0042 section 3.4: the eight onboarding stages. Only the first can be reached today: the rest need sessions, adapters and benches.
 STAGES = ("listed", "modelled", "sensitivity", "live baseline", "fitted", "confirmed", "settings", "in use")
 STATUS_BADGE = {"ok": "ok", "unsure": "warn", "broken": "error"}  # a unit's status as the shared status vocabulary (libs/web/status.js)
@@ -130,7 +134,7 @@ def _whole(q: dict, name: str) -> int:
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
-                 observatory: str | None = None, lessons: Path | None = None):
+                 observatory: str | None = None, lessons: Path | None = None, live_every: float | None = None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
@@ -141,6 +145,12 @@ class Workshop:
         self.observatory = observatory.rstrip("/") if observatory else None  # the installation's `observatory` URL: the unit's runs are read through its API (RFC-0042 A4)
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self._write_lock = threading.Lock()
+        # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
+        self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
+        self._live = None
+        self._live_lock = threading.Lock()
+        self._live_stop = threading.Event()
+        self._live_thread = None
 
     # ---- the catalog ----
     def _read(self):
@@ -340,9 +350,58 @@ class Workshop:
                 "problems": problems, "_record": u})
         return rows
 
+    # ---- the Live column: a background check of the readers ----
+    def live_check(self) -> None:
+        """Ask every reader once (the probe /drivers and /discover use, and each reader's calibration) and keep the answer with the time it was got."""
+        probes = self._probes()
+        calibrations = {p["name"]: self._calibration(p["name"]) for p in probes if p["reachable"] and p["devices"]}
+        with self._live_lock:
+            self._live = {"probes": probes, "calibrations": calibrations, "at": time.monotonic(), "wall": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+    def start_live(self) -> None:
+        """Begin checking the readers every `live_every` seconds, the first check at once. With no reader there is nothing to ask and no thread."""
+        if not self.readers or self.live_every is None or (self._live_thread is not None and self._live_thread.is_alive()):
+            return
+        self._live_stop.clear()
+        self._live_thread = threading.Thread(target=self._live_loop, name="workshop-live", daemon=True)
+        self._live_thread.start()
+
+    def _live_loop(self) -> None:
+        while not self._live_stop.is_set():
+            try:
+                self.live_check()
+            except Exception:  # a reader that answers nonsense must not end the check: the next round asks again
+                log.exception("the live check of the readers failed")
+            self._live_stop.wait(self.live_every)
+
+    def stop_live(self) -> None:
+        self._live_stop.set()
+        thread = self._live_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=10)  # a round in flight ends within the seam's connection timeouts
+
+    def _live_of(self, row: dict, snap: dict | None) -> str | None:
+        """`live` (its reader has its serial now), `stale` (it has it, and the record differs from the device: stale_check), `offline` (no answering reader has
+        it and one did not answer), `no_reader` (none has it, or the unit names no serial), `None` (the readers have not been checked yet)."""
+        if not self.readers:
+            return "no_reader"
+        if snap is None:
+            return None
+        serial = row["serial"]
+        record = row["_record"] if isinstance(row["_record"], dict) else {}
+        for p in snap["probes"]:
+            for d in p["devices"] if p["reachable"] else []:
+                ident = d.get("identity") or {}
+                if serial and ident.get("serial") == serial:
+                    sha, none = snap["calibrations"].get(p["name"], (None, False))
+                    return "stale" if stale_check(record, ident, sha, none)["stale"] else "live"
+        return "offline" if serial and not all(p["reachable"] for p in snap["probes"]) else "no_reader"
+
     def _live_state(self, rows: list) -> tuple[dict, str | None, float | None]:
-        """({label: live}, checked_at, age in seconds) of the units against the readers' last check; none is made here."""
-        return {r["label"]: None for r in rows}, None, None
+        """({label: live}, checked_at, seconds since) of the units against the readers' last check; none is made here."""
+        with self._live_lock:
+            snap = self._live
+        return ({r["label"]: self._live_of(r, snap) for r in rows}, snap and snap["wall"], snap and round(time.monotonic() - snap["at"], 1))
 
     def units_list(self, query: dict | None = None) -> dict:
         """The units, filtered by `q` (a word of the label, sensor, maker, serial or place), the facets `kind`, `maker`, `where` (its kind) and `status`, and `sensor`
@@ -788,6 +847,7 @@ class Workshop:
         return created, {"sha256": sha, "sensor": body["sensor"], "settings": body["settings"], "note": body.get("note"), "maker_dump": ref}
 
     def close(self) -> None:
+        self.stop_live()
         for link in self._links.values():
             link.close()
 

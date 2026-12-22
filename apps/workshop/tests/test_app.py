@@ -373,6 +373,114 @@ class UnitsList(Base):
         self.assertEqual(set(words), set(api.sensorpage.KIND_TABLE))
 
 
+class LiveColumn(Base):
+    """The Live column of /units: the readers are asked in the background, every few seconds, and a request reads the last answer (it never waits for a reader)."""
+
+    def setUp(self):
+        super().setUp()
+        self.up = FakeReader()  # its one device has the serial F1 and the firmware "1"
+        self.addCleanup(lambda: (self.up.shutdown(), self.up.server_close()))
+        self.down = ("127.0.0.1", self.closed_port())
+        self.put_units({"UP-1": unit("tst", serial="F1"), "OLD-1": unit("tst", serial="F1", firmware="0"), "NONE-1": unit("tst", serial="nobody"), "BARE-1": unit("tst", serial=None)})
+
+    @staticmethod
+    def closed_port():
+        import socket
+
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    def workshop(self, readers, every=0.05):
+        w = api.Workshop(self.sensors, self.units_file, readers, live_every=every)
+        self.addCleanup(w.close)
+        return w
+
+    def live(self, w):
+        return {u["label"]: u["live"] for u in w.units_list()["units"]}
+
+    def wait_for(self, w, want, seconds=5):
+        import time
+
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if self.live(w) == want:
+                return
+            time.sleep(0.02)
+        self.assertEqual(self.live(w), want)
+
+    def test_before_the_first_check_a_unit_is_not_checked_yet_and_says_so(self):
+        w = self.workshop({"up": ("127.0.0.1", self.up.port)})
+        body = w.units_list()
+        self.assertEqual({u["live"] for u in body["units"]}, {None})
+        self.assertEqual((body["checked_at"], body["checked_age_s"]), (None, None))
+
+    def test_a_reader_that_has_the_serial_is_live_and_a_record_that_differs_from_its_device_is_stale(self):
+        w = self.workshop({"up": ("127.0.0.1", self.up.port)})
+        w.live_check()
+        self.assertEqual(self.live(w), {"UP-1": "live", "OLD-1": "stale", "NONE-1": "no_reader", "BARE-1": "no_reader"})
+        body = w.units_list()
+        self.assertRegex(body["checked_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertTrue(0 <= body["checked_age_s"] < 5)
+        self.assertEqual({u["checked_at"] for u in body["units"]}, {body["checked_at"]})
+
+    def test_a_reader_that_does_not_answer_makes_a_unit_no_other_reader_has_offline_not_no_reader(self):
+        w = self.workshop({"up": ("127.0.0.1", self.up.port), "down": self.down})
+        w.live_check()
+        self.assertEqual(self.live(w), {"UP-1": "live", "OLD-1": "stale", "NONE-1": "offline", "BARE-1": "no_reader"})
+
+    def test_only_a_reader_that_is_down_is_offline_for_every_unit_with_a_serial(self):
+        w = self.workshop({"down": self.down})
+        w.live_check()
+        self.assertEqual(self.live(w), {"UP-1": "offline", "OLD-1": "offline", "NONE-1": "offline", "BARE-1": "no_reader"})
+
+    def test_with_no_reader_configured_every_unit_is_no_reader_and_nothing_is_checked(self):
+        w = self.workshop({})
+        self.assertEqual(set(self.live(w).values()), {"no_reader"})
+        self.assertIsNone(w.units_list()["checked_at"])
+        w.start_live()
+        self.assertIsNone(w._live_thread, "no reader, no thread")
+
+    def test_the_background_check_follows_a_reader_going_down_and_stops_with_the_workshop(self):
+        w = self.workshop({"up": ("127.0.0.1", self.up.port)})
+        w.start_live()
+        self.assertTrue(w._live_thread.is_alive())
+        self.wait_for(w, {"UP-1": "live", "OLD-1": "stale", "NONE-1": "no_reader", "BARE-1": "no_reader"})
+        self.up.shutdown()
+        self.up.server_close()
+        self.wait_for(w, {"UP-1": "offline", "OLD-1": "offline", "NONE-1": "offline", "BARE-1": "no_reader"})
+        thread = w._live_thread
+        w.close()
+        self.assertFalse(thread.is_alive())
+
+    def test_a_request_does_not_wait_for_a_reader(self):
+        import time
+
+        w = self.workshop({"slow": ("127.0.0.1", self.closed_port())}, every=60)
+        w.start_live()
+        started = time.monotonic()
+        w.units_list()
+        self.assertLess(time.monotonic() - started, 0.5)
+
+    def test_the_http_answer_has_it_and_the_server_starts_and_stops_the_check(self):
+        w = self.workshop({"up": ("127.0.0.1", self.up.port)})
+        server = WorkshopServer(0, w)
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close()))
+        import time
+
+        end = time.monotonic() + 5
+        while time.monotonic() < end and w.units_list()["checked_at"] is None:
+            time.sleep(0.02)
+        req = urllib.request.urlopen(f"http://127.0.0.1:{server.port}/api/v1/units?sort=live")
+        body = json.load(req)
+        self.assertEqual([u["live"] for u in body["units"]][:2], ["live", "stale"])
+        server.shutdown()
+        server.server_close()
+        self.assertFalse(w._live_thread.is_alive())
+
+
 class Kinds(Base):
     def test_every_kind_of_the_vocabulary_with_its_models_and_units(self):
         status, body = self.j("/api/v1/kinds")

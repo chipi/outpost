@@ -216,6 +216,10 @@ class WorkshopServer(ThreadingHTTPServer):
     def port(self) -> int:
         return self.server_address[1]
 
+    def serve_forever(self, poll_interval: float = 0.5) -> None:
+        self.workshop.start_live()  # the readers are asked in the background while the server runs; server_close stops it
+        super().serve_forever(poll_interval)
+
     def server_close(self) -> None:
         super().server_close()
         self.workshop.close()  # the readers' connections: the reader reverts what the Workshop set when they close

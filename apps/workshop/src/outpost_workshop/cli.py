@@ -13,6 +13,8 @@ from .server import WorkshopServer
 DEFAULT_SENSORS = Path(__file__).resolve().parents[4] / "sensors"
 DEFAULT_LESSONS = Path(__file__).resolve().parents[4] / "lessons"
 
+LIVE_EVERY_S = 5.0  # how often the Workshop asks the readers for the inventory's Live column
+
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="outpost-workshop", description=__doc__)
@@ -47,7 +49,7 @@ def main(argv=None) -> int:
         if state.exists() and not state.is_dir():
             raise ValueError(f"--state {state} is not a folder")
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S)
         server = WorkshopServer(args.port, workshop, args.host)
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():
@@ -60,8 +62,8 @@ def main(argv=None) -> int:
         print(f"outpost-workshop: {e}", file=sys.stderr)
         return 2
     signal.signal(signal.SIGTERM, _terminate)      # `docker stop`: as a container's first process it would otherwise ignore SIGTERM and be killed after the grace period
-    print(f"workshop: http://{args.host}:{server.port}/", flush=True)
     try:
+        print(f"workshop: http://{args.host}:{server.port}/", flush=True)  # inside the try: a SIGTERM sent as soon as this is read must not land outside it
         server.serve_forever()
     except KeyboardInterrupt:
         pass
