@@ -15,7 +15,8 @@ from foxglove import messages as fm
 from foxglove.mcap import MCAPWriteOptions
 from PIL import Image
 
-from outpost_sensor.stream import StatsChannel
+from outpost_sensor.device import ImuSample, PoseSample, StreamMode
+from outpost_sensor.stream import ImuChannel, PhoneStatusChannel, PoseChannel, StatsChannel
 
 SENSOR = "cam"
 T0 = 1_700_000_000 * 10**9
@@ -72,6 +73,14 @@ def main(out, streams):
         "foxglove.ImageAnnotations": (lambda t: fc.ImageAnnotationsChannel(t, context=ctx, metadata={"model.name": "fixture-detector", "model.sha256": "ab" * 32}), lambda s, ns, i: annotations(ns)),
         "foxglove.LaserScan": (lambda t: fc.LaserScanChannel(t, context=ctx), lambda s, ns, i: fm.LaserScan(
             timestamp=stamp(ns), frame_id=f"{SENSOR}_scan", start_angle=-1.0, end_angle=1.0, ranges=[1.0, 2.0, 3.0], intensities=[1.0, 2.0, 3.0])),
+        # the phone's three: written by the reader's own channel classes, so the schemas and topics are the ones it records
+        "outpost.Imu": (lambda t: ImuChannel(SENSOR, StreamMode(t.rsplit("/", 1)[1], "imu", 0, 0, 100, "outpost.Imu"), ctx),
+                        lambda s, ns, i: ImuSample(s, i, ns, (0.0, 0.0, 9.8 + i), (0.0, 0.0, 0.01 * i), None, None)),
+        "foxglove.PoseInFrame": (lambda t: PoseChannel(SENSOR, StreamMode(t.rsplit("/", 1)[1], "odometry", 0, 0, 30, "foxglove.PoseInFrame"), ctx),
+                                 lambda s, ns, i: PoseSample(s, i, ns, (1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0.1 * i, 0, 0, 1.0), "normal")),
+        "outpost.PhoneStatus": (lambda t: PhoneStatusChannel(SENSOR, ctx),
+                                lambda s, ns, i: {"t_ns": ns, "thermal": "nominal", "battery": 0.8, "charging": False, "cpu_pct": 20.0,
+                                                  "streams": {"depth": {"rate_hz": 30.0, "drops": 0}}, "tracking": "normal"}),
     }
     opened = {}
     for stream, schema in streams.items():

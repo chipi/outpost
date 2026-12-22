@@ -1090,7 +1090,10 @@ def run_every_checks(browser, stub, key, table):
     expect = {   # stream -> what shows it: a selector of what is drawn, or the text its note holds (the schema, or the image encoding)
         "depth": ('[data-topic="/cam/depth"] canvas', None), "color": ('[data-topic="/cam/color"] canvas', None), "calibration": ('.vw-panel[aria-label^="Point cloud"]', None),
         "detections": ('.vw-overlay', None), "stats": ('.vw-stat[data-stream="depth"]', None),
-        "infra1": (None, "mono8"), "infra2": (None, "mono8"), "video": (None, "foxglove.CompressedVideo"), "points": (None, "foxglove.PointCloud"), "scan": ('[data-topic="/cam/scan"] canvas.vw-scan', None)}
+        "infra1": (None, "mono8"), "infra2": (None, "mono8"), "video": (None, "foxglove.CompressedVideo"), "points": (None, "foxglove.PointCloud"), "scan": ('[data-topic="/cam/scan"] canvas.vw-scan', None),
+        # the phone's (runfile 2026-12-22): its imu, pose and status have panels; its depth confidence is a mono8 RawImage, refused by its encoding like infra1
+        "imu": ('[data-topic="/cam/imu"] .vw-imu-rows', None), "pose": ('[data-topic="/cam/pose"] canvas.vw-pose', None),
+        "phone_status": ('[data-topic="/cam/phone_status"] .vw-phone-rows', None), "depth_confidence": (None, "mono8")}
     check("every stream of runfile.sensors.STREAMS is accounted for, drawn or not drawn (a new stream fails here until it is decided)", set(expect) == set(table), sorted(set(expect) ^ set(table)))
     mark = len(stub.log)
     o = RunPage(browser, f"{stub.base}/?run={key}")
@@ -1107,8 +1110,8 @@ def run_every_checks(browser, stub, key, table):
         else:
             check(f"every stream: {stream} ({table[stream]}) is listed under 'Channels not drawn' with {reason}", any(n.startswith(topic + ":") and reason in n for n in notes), notes)
     asked = {r["topic"] for r in stub.log[mark:] if r["kind"] == "message"}
-    check("every stream: only the streams the page draws were asked for (infra1 and infra2 are RawImages: asked, and refused by their encoding); video and points never",
-          asked == {f"/cam/{s}" for s, (sel, _) in expect.items() if sel} | {"/cam/infra1", "/cam/infra2"}, sorted(asked))
+    check("every stream: only the streams the page draws were asked for (infra1, infra2 and depth_confidence are RawImages: asked, and refused by their encoding); video and points never",
+          asked == {f"/cam/{s}" for s, (sel, _) in expect.items() if sel} | {"/cam/infra1", "/cam/infra2", "/cam/depth_confidence"}, sorted(asked))
     check("every stream: nothing threw: no page error, no decode or draw failure, no 4xx", c["decodeErrors"] == 0 and not o.problems and not any("failed" in n for n in notes), (c["decodeErrors"], o.problems, notes))
     stats_row = page.inner_text('.vw-stat[data-stream="depth"]')
     check("every stream: the stats are shown as recorded (the fixture's 10.0 Hz and its frame count), not recomputed", "10.0 Hz" in stats_row and "1 frames" in stats_row, stats_row)
