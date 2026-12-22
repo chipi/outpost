@@ -18,6 +18,13 @@
       "url": "https://web.archive.org/web/20130507080906/http://mindstorms.lego.com:80/en-us/products/9844.aspx",
       "read_at": "2026-12-18",
       "archive": true
+    },
+    {
+      "title": "LEGO MINDSTORMS NXT Hardware Developer Kit (LEGO's download, archived by the Wayback Machine 2014-01-09)",
+      "kind": "developer-kit",
+      "url": "https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip",
+      "read_at": "2026-12-22",
+      "archive": true
     }
   ],
   "facts": {
@@ -28,6 +35,51 @@
       "quote": "it enables your robot to distinguish between light and dark, as well as determine the light intensity in a room or the light intensity of different colors",
       "locator": "the product text under the item's name",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "analog_sample_rate_hz": {
+      "value": 333,
+      "unit": "Hz",
+      "source": "https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip",
+      "quote": "The sampling rate used for all analog sensors is 333 Hz.",
+      "locator": "LEGO MINDSTORMS NXT Hardware Developer Kit.pdf, page 6, Input ports; the brick's analog input, not a figure of the sensor alone",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "analog_adc_bits": {
+      "value": 10,
+      "unit": "1",
+      "source": "https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip",
+      "quote": "The input pin (ANA) is the analog input pin that is connected to a 10-bit A/D converter within the AVR processor.",
+      "locator": "LEGO MINDSTORMS NXT Hardware Developer Kit.pdf, page 6, Input ports; the brick's converter, not a figure of the sensor alone",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "analog_sample_interval_ms": {
+      "value": 3,
+      "unit": "ms",
+      "source": "https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip",
+      "quote": "These sensors are also sampled every 3 mS because sampling using the A/D converter is simultaneous and therefore, must uphold the timing required by the active sensors.",
+      "locator": "LEGO MINDSTORMS NXT Hardware Developer Kit.pdf, page 7, Passive sensors (the sensors listed there include the light sensor supplied in the NXT sets)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "led_colour": {
+      "value": "red",
+      "unit": null,
+      "source": "https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip",
+      "quote": "Red",
+      "locator": "Appendix 3-LEGO MINDSTORMS NXT Light Sensor hardware schematic.pdf, the label of the LED D1",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "receiver_part": {
+      "value": "SFH309-4",
+      "unit": null,
+      "source": "https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip",
+      "quote": "SFH309-4",
+      "locator": "Appendix 3-LEGO MINDSTORMS NXT Light Sensor hardware schematic.pdf, the label of the transistor Q3, drawn with light arrows pointing at it",
+      "read_at": "2026-12-22",
       "official": true
     }
   },

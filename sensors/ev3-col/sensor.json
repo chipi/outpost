@@ -25,6 +25,20 @@
       "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/ColorSensor.html",
       "read_at": "2026-12-18",
       "archive": false
+    },
+    {
+      "title": "EV3 Help: Using the Color Sensor",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Color.html",
+      "read_at": "2026-12-22",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Raw Sensor Value Block",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/RawSensorValue.html",
+      "read_at": "2026-12-22",
+      "archive": false
     }
   ],
   "facts": {
@@ -94,6 +108,164 @@
       "quote": "Detected color number: 0 = No Color 1 = Black 2 = Blue 3 = Green 4 = Yellow 5 = Red 6 = White 7 = Brown",
       "locator": "Outputs table of the Color Sensor block; the list is in the order of the numbers 0 to 7",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "optimal_distance_min_modules": {
+      "value": 0.5,
+      "unit": "1",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The optimal reading distance is between 0.5 and 1.5 LEGO module distance.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, light sensor mode; the number is in LEGO module distances (the document does not give the length of one); colour sensor mode, page 25, gives the same 0.5 - 1.5",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "optimal_distance_max_modules": {
+      "value": 1.5,
+      "unit": "1",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The optimal reading distance is between 0.5 and 1.5 LEGO module distance.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, light sensor mode; the number is in LEGO module distances (the document does not give the length of one); colour sensor mode, page 25, gives the same 0.5 - 1.5",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "peak_sensitivity_nm": {
+      "value": 900,
+      "unit": "nm",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "As can be seen the sensor is most sensitive around 900 nm.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, the paragraph under the angular displacement diagram, about the relative wavelength sensitivity figure",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "angular_diagram": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The diagram to the right shows the color sensor angular displacement and relative sensitivity.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, the paragraph before the two diagrams (the diagram is a figure; no number of it is a fact of this page)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "reflected_mode_led": {
+      "value": "red",
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "Within this mode the sensor turns on the red led and measures the reflected light intensity.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, light sensor mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "ambient_mode_led": {
+      "value": "blue",
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The sensor turns on the blue led in this mode to visually indicate which mode it is in.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, ambient sensor mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "backlight_cancel_rate_hz": {
+      "value": 1000,
+      "unit": "Hz",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "This is continuously done 1000 times/sec in order to enable 1000 sample/sec.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, light sensor mode, after \"The sensor automatically cancels out any backlight. This is done by very quickly turning the red led off and measure the backlight which is then subtracted from the actual reflected reading.\"",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "colour_mode_reads": {
+      "value": [
+        "red",
+        "green",
+        "blue",
+        "backlight"
+      ],
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "the sensor automatically quickly reads the individual reflected light intensity for red, green, blue and the backlight.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 25 of 31, section 12 Color sensor, color sensor mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "colours_distinguished": {
+      "value": 7,
+      "unit": "1",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "Using these values the sensor is able to determine between 7 different colors and whether no object is observable.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 25 of 31, section 12 Color sensor, color sensor mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "reflected_light_max": {
+      "value": 100,
+      "unit": "1",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The output from the sensor within light sensor mode is a value between 0 – 100 where 0 equal no reflected light measured and 100 equals full light reflection.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, page 24 of 31, section 12 Color sensor, light sensor mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "reflected_includes_room_light": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Color.html",
+      "quote": "The Reflected Light Intensity mode measures the total amount of light entering the sensor. This includes the reflection of the red LED, plus any lights in the room.",
+      "locator": "Using the Color Sensor, Reflected Light Intensity Mode, the Tips and Tricks box",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "reflected_close_to_surface": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Color.html",
+      "quote": "The sensor should be positioned close to (but not touching) the surface being measured, to reduce the effect of outside light sources.",
+      "locator": "Using the Color Sensor, Reflected Light Intensity Mode, the Tips and Tricks box",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "darker_reflects_less": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Color.html",
+      "quote": "darker shades of color will reflect less of the red light back to the sensor.",
+      "locator": "Using the Color Sensor, Reflected Light Intensity Mode, first paragraph",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "unlisted_colour_reads_as_similar": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Color.html",
+      "quote": "An object that is not one of these colors may be detected as “No Color”, or it may be detected as a similar color.",
+      "locator": "Using the Color Sensor, Color Mode, the Tips and Tricks box",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "calibration_minimum_reports_zero": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/ColorSensor.html",
+      "quote": "After calibration, the Color Sensor will report this light intensity as 0 or the value specified.",
+      "locator": "Color Sensor Block, Calibrate Modes, Calibrate - Minimum",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "calibration_maximum_reports_full": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/ColorSensor.html",
+      "quote": "After calibration, the Color Sensor will report this light intensity as 100 or the value specified.",
+      "locator": "Color Sensor Block, Calibrate Modes, Calibrate - Maximum",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "raw_value_max": {
+      "value": 4095,
+      "unit": "1",
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/RawSensorValue.html",
+      "quote": "The Raw Sensor Value block outputs the unprocessed sensor reading, which is a value in the range 0 to 4095.",
+      "locator": "Raw Sensor Value Block, first paragraph; the block is for every sensor, and the page's example reads the Color Sensor with it",
+      "read_at": "2026-12-22",
       "official": true
     }
   },
