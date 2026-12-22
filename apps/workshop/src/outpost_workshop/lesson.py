@@ -44,7 +44,8 @@ _UNITS = {
     "px": (_dim(px=1), 1.0),
     "rad": (RAD, 1.0), "deg": (RAD, math.pi / 180),
     "m/s": (_dim(m=1, s=-1), 1.0), "cm/s": (_dim(m=1, s=-1), 1e-2), "mm/s": (_dim(m=1, s=-1), 1e-3),
-    "rad/s": (_dim(rad=1, s=-1), 1.0), "deg/s": (_dim(rad=1, s=-1), math.pi / 180),
+    "rad/s": (_dim(rad=1, s=-1), 1.0), "deg/s": (_dim(rad=1, s=-1), math.pi / 180), "deg/min": (_dim(rad=1, s=-1), math.pi / 180 / 60),
+    "m/s2": (_dim(m=1, s=-2), 1.0), "g": (_dim(m=1, s=-2), 9.80665),  # g: the standard acceleration of gravity, exact by definition (constants.json holds its source)
 }
 UNIT_TOKENS = tuple(u for u in _UNITS if u != "1")
 

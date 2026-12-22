@@ -27,6 +27,15 @@
       "quote": "speed of light in vacuum Numerical value 299 792 458 m s-1 Standard uncertainty (exact)",
       "locator": "NIST, CODATA Value: speed of light in vacuum",
       "read_at": "2026-12-22"
+    },
+    "standard_gravity": {
+      "value": 9.80665,
+      "unit": "m/s2",
+      "conditions": "the standard acceleration of gravity, exact by definition; the g of an accelerometer's range",
+      "source": "https://physics.nist.gov/cgi-bin/cuu/Value?gn",
+      "quote": "standard acceleration of gravity Numerical value 9.806 65 m s -2 Standard uncertainty (exact)",
+      "locator": "NIST, CODATA Value: standard acceleration of gravity",
+      "read_at": "2026-12-22"
     }
   }
 }

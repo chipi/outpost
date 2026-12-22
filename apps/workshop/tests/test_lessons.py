@@ -88,6 +88,14 @@ class Units(unittest.TestCase):
         self.assertAlmostEqual(L.convert(100, "ps", "ns"), 0.1)
         self.assertAlmostEqual(L.convert(1, "ns", "us"), 0.001)
 
+    def test_degrees_per_minute_g_and_metres_per_second_squared_convert_for_the_inertial_lesson(self):
+        self.assertAlmostEqual(L.convert(0.5, "deg/min", "deg/s"), 0.5 / 60)
+        self.assertAlmostEqual(L.convert(6, "deg/min", "deg/s"), 0.1)
+        self.assertAlmostEqual(L.convert(8, "g", "m/s2"), 8 * 9.80665)
+        self.assertAlmostEqual(L.convert(1, "m/s2", "g"), 1 / 9.80665)
+        with self.assertRaises(L.LessonError):
+            L.convert(1, "g", "m/s")
+
     def test_the_levels_are_the_three_of_the_rfc_and_geometry(self):
         self.assertEqual(L.LEVELS, ("basics", "geometry", "uncertainty", "3d"))
 
