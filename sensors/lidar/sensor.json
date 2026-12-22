@@ -20,6 +20,13 @@
       "url": "https://www.slamtec.com/en/C1",
       "read_at": "2026-12-18",
       "archive": false
+    },
+    {
+      "title": "RPLIDAR C1 Spec (SLAMTEC product page, Spec tab)",
+      "kind": "product-page",
+      "url": "https://www.slamtec.com/en/c1/spec",
+      "read_at": "2026-12-22",
+      "archive": false
     }
   ],
   "facts": {
@@ -77,6 +84,62 @@
       "quote": "It reaches Class 1 Laser Safety Standard",
       "locator": "Overview",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "scan_frequency_typ_hz": {
+      "value": 10,
+      "unit": "Hz",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "8~12Hz, 10Hz (Typical)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Sample Frequency\"",
+      "read_at": "2026-12-22",
+      "official": true,
+      "term": "scan.rotation_hz"
+    },
+    "scan_frequency_min_hz": {
+      "value": 8,
+      "unit": "Hz",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "8~12Hz, 10Hz (Typical)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Sample Frequency\"",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "scan_frequency_max_hz": {
+      "value": 12,
+      "unit": "Hz",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "8~12Hz, 10Hz (Typical)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Sample Frequency\"",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "angular_resolution_deg": {
+      "value": 0.72,
+      "unit": "deg",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "0.72°",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Angle Resolution\"",
+      "read_at": "2026-12-22",
+      "official": true,
+      "term": "scan.angular_step_deg"
+    },
+    "range_accuracy_mm": {
+      "value": 30,
+      "unit": "mm",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "±30mm",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Range Accuracy\"",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "range_resolution_mm": {
+      "value": 15,
+      "unit": "mm",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "15mm",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Ranging Resolution\"",
+      "read_at": "2026-12-22",
       "official": true
     }
   },
