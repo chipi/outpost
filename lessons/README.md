@@ -15,16 +15,22 @@ level) is the minimal lesson that holds that sensor's physics check, step L-2; t
 ultrasonic lesson is later (L-9). `tof-zones` (the VL53L8CX's zones and the iPhone's LiDAR by
 measurement, three levels, step L-8) credits ST's datasheet and Apple's pages in its `sources`; it
 has no `compare` block, because the comparison is stereo-shaped, and its levels are `basics`,
-`geometry` (the zones) and `uncertainty` (the limits).
+`geometry` (the zones) and `uncertainty` (the limits). `inertial` (the CEVA BNO085, the iPhone 15
+Pro's IMU and the EV3 gyro, three levels, the inertial part of step L-8) credits CEVA's datasheet,
+LEGO's kit and help page and Apple's page; its `basics` is what an accelerometer and a gyro measure,
+`geometry` is a bias integrated into an angle, `uncertainty` is noise against bias and fusion. It
+has two `implication` checks (the angle between two readings at the top of the range) and no
+`compare` block. Its bias and noise are `assumed` inputs, because no maker of the three states them.
 
-A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule `fact_precision`
-(agrees when the computed value, rounded to the fact's own figures, equals the fact) or `implication`
-(states what a fact implies and judges nothing). The Workshop shows the result beside the fact.
+A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule
+`fact_precision` (agrees when the computed value, rounded to the fact's own figures, equals the
+fact) or `implication` (states what a fact implies and judges nothing). The Workshop shows the
+result beside the fact.
 
-`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"]}`) is the
-order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The lint refuses an order
-that names a lesson with no folder, a lesson folder it does not name, a name given twice and a file
-that is missing or malformed, so a new lesson step must add its id here.
+`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones",
+"inertial"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The
+lint refuses an order that names a lesson with no folder, a lesson folder it does not name, a name
+given twice and a file that is missing or malformed, so a new lesson step must add its id here.
 
 A lesson that covers several sensors reads each one's page: a fact input's `keys` names another
 fact for a sensor (`hfov` is the OAK's `mono_hfov_deg` and the D435f's `depth_hfov_vga_deg`), an

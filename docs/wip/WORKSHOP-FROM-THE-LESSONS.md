@@ -45,6 +45,20 @@ it exists today. "Today" is the reader's streams as built (`libs/sensor/CONTRACT
 | Ambient light and dark targets cut the range (39 % of the dark range at 5 kLux) | A "range now" indicator against the maker's dark and bright figures | Per-zone status from the driver, if it reports one: not checked |
 | Apple publishes no range, resolution or field of view for the LiDAR | A measurement panel that records what the phone actually gives (range, resolution, rate) as the first facts on its page | The phone's depth stream, yes |
 
+## Inertial: the BNO085, the iPhone 15 Pro's IMU and the EV3 gyro (`lessons/inertial`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| A gyro reads a rate, not an angle: the angle is the rate added up, so a bias grows as bias times time (an assumed 0.1 deg/s is 1 deg in 10 s, 6 deg in a minute, 60 deg in ten minutes) | A drift plot: the integrated heading of a unit held still, a straight line from zero, with the maker's or the assumed slope drawn beside it | The phone's `imu` stream (`outpost.Imu`: acceleration, angular velocity, optional magnetic field and orientation, at the rate the phone's hello states), yes. The BNO085 has no driver in `libs/sensor` yet; the EV3 gyro comes through the gate and the connector, not the reader |
+| At rest the gyro's mean reading is its bias, and the spread around it is its noise | A bias estimate from a still period: the mean and the spread of the angular velocity over a chosen window, with the angle error it implies after one minute and ten | Phone, yes (the same stream). Needs the unit held still, which the Workshop cannot tell: the operator marks the window |
+| An accelerometer at rest reads gravity (9.81 m/s2), whatever its tilt | Gravity's magnitude as a sanity check: the length of the acceleration vector at rest against 9.80665, flagged when it is off, which also catches a wrong unit or a scale error | Phone, yes: the stream is in m/s2. The check says nothing about the direction until the orientation is known |
+| Noise grows as the square root of time, bias as time: after a minute the assumed bias does about 150 times the harm of noise of the same size | The two curves on one plot, fitted from a still recording: how long until the bias, and not the noise, is the error | Phone, yes, from a recording; fitting is not built |
+| Fusion keeps tilt from gravity and heading from the magnetometer, and the BNO08X does it on the chip (rotation vector 3.5 deg dynamic, game rotation vector drifting 0.5 deg/min, both from the maker's simulation) | The unit's orientation output beside the raw integration of its own gyro, so the operator watches the two come apart | The phone's `orientation` field when the phone sends one (`attitude_q`); what produced it is not stated on Apple's page. The BNO085's fused outputs: no driver |
+| The EV3 gyro's angle drifts and LEGO states no rate: only 3 deg within 90 deg, and a reset clears the error | A "time since reset" beside the angle and the error the assumed or measured bias has built since; a reset button on the bench | Needs the gyro's rate through the connector; the reader has no `gyro` driver today |
+| A rate past the range gives unreliable angles (440 deg/s on the EV3, 2000 on the BNO08X) | A warning on the plot when the rate reaches the range, so a saturated stretch is not integrated as if it were true | Range is a fact on each page; the rate, as above |
+
+Nothing in this section is decided.
+
 ## The other way round
 
 A lesson's experiment (RFC-0049 L-4) and a Workshop bench (RFC-0042 V8) are the same thing: a
@@ -54,6 +68,6 @@ bench mode on the unit page.
 ## Not covered
 
 - Nothing here is designed: no screen, no layout, no option names. UXS-003 decides those.
-- The lessons not yet written (inertial, camera image, detections, the LEGO sensors) add their
-  sections when they land.
+- The lessons not yet written (camera image, detections, the LEGO sensors) add their sections when
+  they land.
 - "Live data today" was read from the contracts, not checked on each device.
