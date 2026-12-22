@@ -77,18 +77,37 @@ def lock_info(run_dir: Path) -> dict | None:
         return None
 
 
+def host_identity() -> dict | None:
+    """Where this process's PIDs mean something: the boot and the PID namespace, from /proc. None where /proc has neither (macOS)."""
+    try:
+        return {"boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "pid_ns": os.stat("/proc/self/ns/pid").st_ino}
+    except OSError:
+        return None
+
+
+def _pid_believed(info: dict) -> bool:
+    """A lock's PID means something here: the same host and, when the lock records them, the same boot and PID namespace. A lock written before
+    those fields (neither present) keeps the host-only rule; a reader that cannot read its own identity does not believe a lock that has them."""
+    if info.get("host") != socket.gethostname():
+        return False
+    if "boot_id" not in info and "pid_ns" not in info:
+        return True
+    mine = host_identity()
+    return mine is not None and all(info.get(k) == mine[k] for k in mine)
+
+
 def writer_alive(run_dir: Path) -> bool:
-    """A lock whose PID is alive on this host. A lock from another host (a writer in another container or on
-    another machine) cannot be checked: it is unknown, not alive, and the file's growth decides (ADR-0009)."""
+    """A lock whose PID is alive in this host's boot and PID namespace. A lock from another host, boot or namespace (a writer in another container
+    or on another machine) cannot be checked: it is unknown, not alive, and the file's growth and heartbeat decide (ADR-0009)."""
     info = lock_info(run_dir)
-    if not info or info.get("host") != socket.gethostname():
+    if not info or not _pid_believed(info):
         return False
     return pid_alive(int(info.get("pid", 0)))
 
 
 def lock_is_foreign(run_dir: Path) -> bool:
     info = lock_info(run_dir)
-    return bool(info) and info.get("host") != socket.gethostname()
+    return bool(info) and not _pid_believed(info)
 
 
 class Recorder:
@@ -105,7 +124,7 @@ class Recorder:
         except FileExistsError:
             raise WriterBusy(f"{key} has a writer ({self.dir / LOCK})") from None
         with os.fdopen(fd, "w") as fh:
-            fh.write(json.dumps({"pid": os.getpid(), "host": socket.gethostname(), "started_at_ns": time.time_ns()}))
+            fh.write(json.dumps({"pid": os.getpid(), "host": socket.gethostname(), "started_at_ns": time.time_ns(), **(host_identity() or {})}))
         try:
             self._fh = open(self.dir / LIVE, "xb")
         except FileExistsError:
