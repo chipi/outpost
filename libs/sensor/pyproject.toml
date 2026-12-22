@@ -11,11 +11,14 @@ dependencies = [
     "websockets==17.4",
     "pyserial==3.5",
     "runfile",
+    "robotgate",
 ]
 
-# the run format's writer: a Workshop recording is a run from its first frame (RFC-0042, amendment of 2026-12-22, A2); a path source, so there is one copy
+# the run format's writer: a Workshop recording is a run from its first frame (RFC-0042, amendment of 2026-12-22, A2); a path source, so there is one copy.
+# robotgate: the lease rule's protocol number (ADR-0042's amendment of 2026-12-22 (second)), the repository's own library, standard library only
 [tool.uv.sources]
 runfile = { path = "../runfile", editable = true }
+robotgate = { path = "../gate", editable = true }
 
 [project.optional-dependencies]
 oak = ["depthai==3.13.0"]

@@ -101,8 +101,9 @@ ALLOWED = {
     "outpost_mujoco": {"runfile"},
     "duck_nav": {"runfile", "robotgate", "worldmodel", "navcore"},
     # the sensor reader (ADR-0042 decision 11, amended 2026-12-22): it writes a Workshop recording as a run, so it gains runfile (the writer, the keys,
-    # the installation's layout); runfile's truth modules stay forbidden to it (FORBIDDEN_MODULES), and robotgate waits for the lease check (decision 7)
-    "outpost_sensor": {"runfile"},
+    # the installation's layout); runfile's truth modules stay forbidden to it (FORBIDDEN_MODULES). robotgate is the lease check's (decision 7, the second
+    # amendment of 2026-12-22, a default chosen by the agent): the protocol number of the gate's reply, for `serve --gate`
+    "outpost_sensor": {"runfile", "robotgate"},
     # the Workshop reads the lab's one installation file through runfile (integration step a, the operator, 2026-12-21); the truth's modules stay out
     "outpost_workshop": {"runfile"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},

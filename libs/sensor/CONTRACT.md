@@ -31,7 +31,8 @@ follows how the host service already starts `outpost-connect` (`outpost_host/muj
 service runs a program with every value on its command line, writes the pid file itself, judges
 readiness by asking the program's own socket, and stops it by its pid file.
 
-- **The command.** `<repo>/libs/sensor/.venv/bin/outpost-sensor serve --device D [--serial S]
+- **The command.**
+  `<repo>/libs/sensor/.venv/bin/outpost-sensor serve --device D [--serial S] [--gate ADDRESS]
   --name N --ws-port 0 --control-port 0 --recordings-port 0 --state DIR --recordings DIR
   --address-file PATH [--start a,b]`. Every value comes from the caller; the reader reads no host
   file, installation or profile. `--name` follows the reader-name rule above `serve --help`
@@ -91,6 +92,7 @@ make, its reason in `error.data.code`:
 | --- | --- |
 | `held` | `controller.acquire` while another connection holds the controller |
 | `not_controller` | a controller method called without holding the controller |
+| `lease_held_by_other`, `lease_not_held`, `gate_unreachable` | a controller method on a reader started with `--gate` ("The lease rule on a robot" below): the gate's holder is not the Workshop's client, nobody holds it, or the gate cannot be asked |
 | `device_error` | the device refused: no such stream, a region on a non-depth stream, the SDK failed |
 | `no_such_folder` | `record.start`, `snapshot` or `record.list` with a `--recordings` folder that does not exist (never created) |
 | `low_disk` | `record.start` or `snapshot` with less free space than the minimum |
@@ -138,6 +140,31 @@ connection closes. Reads and a connection's own stats region need no controller.
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
 region is `[x0, x1) x [y0, y1)` in the depth image's pixels, clipped to the image; it is dropped when
 the connection closes.
+
+## The lease rule on a robot
+
+**A default chosen by the agent, 2026-12-22, open for the operator to change** (ADR-0042's second
+amendment of that date, decision 7 made concrete). `serve --gate ADDRESS`, `ADDRESS` being
+`HOST:PORT` (the LEGO gates' and the connector's) or a Unix socket's path (the duck's gate), makes
+the controller's methods ask the robot's gate before they act: `controller.acquire`,
+`streams.start`, `streams.stop`, `settings.apply`, `record.start`, `record.stop` and `snapshot`.
+The reader opens a connection of its own, says `hello {client: "outpost-sensor"}`, asks `gate.who`
+(a read: no lease is taken) and checks the protocol number with `robotgate.check_protocol`. The
+call goes on only when the answer's `holder` is **`workshop`**, the Workshop's client name,
+defined in `outpost_sensor.lease.WORKSHOP_CLIENT` and here, and nowhere else. Otherwise it is
+refused, `-32000` with `data.code`:
+
+| `data.code` | The gate said |
+| --- | --- |
+| `lease_held_by_other` | a holder that is not `workshop` (a goal, Mission Control, a takeover); the message names it |
+| `lease_not_held` | nobody holds the robot: the Workshop's session has no lease |
+| `gate_unreachable` | nothing: no answer within 3 s, an answer that is not `gate.who`, or a newer protocol; an unreachable gate means refuse |
+
+Each such call is checked, not only the first (a lease can end between two calls). Reads,
+`controller.release` and a connection's own stats region are never refused. With no `--gate` the
+reader behaves as before (the desk, a stand-in, a test). The host service passes `--gate` for a
+real robot's reader (VIEWER-PLATFORM-PLAN step 7). The Workshop does not hold a gate's lease yet:
+**no client in the repository says `workshop` to a gate today.** A bad `--gate` is exit 2.
 
 ## Comparing a held reading
 

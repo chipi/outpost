@@ -186,6 +186,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pillow" },
     { name = "pyserial" },
+    { name = "robotgate" },
     { name = "runfile" },
     { name = "websockets" },
 ]
@@ -207,6 +208,7 @@ requires-dist = [
     { name = "pillow", specifier = "==13.0.0" },
     { name = "pyrealsense2", marker = "sys_platform == 'linux' and extra == 'realsense'", specifier = "==2.59.2.11152" },
     { name = "pyserial", specifier = "==3.5" },
+    { name = "robotgate", editable = "../gate" },
     { name = "runfile", editable = "../runfile" },
     { name = "websockets", specifier = "==17.4" },
 ]
@@ -322,6 +324,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/1e/7d/ae3f0a63f41e4d2f6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/07/bc/587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/pyserial-3.5-py2.py3-none-any.whl", hash = "sha256:c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0", size = 90585, upload-time = "2020-11-23T03:59:13.41Z" },
 ]
+
+[[package]]
+name = "robotgate"
+version = "0.1.0"
+source = { editable = "../gate" }
 
 [[package]]
 name = "runfile"

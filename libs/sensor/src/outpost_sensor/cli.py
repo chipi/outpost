@@ -14,6 +14,7 @@ from runfile import installation, layout
 from outpost_sensor import CONTRACT, conformance, registry, report
 from outpost_sensor.control import ControlServer
 from outpost_sensor.face import Face, FaceConfig
+from outpost_sensor.lease import GateLease
 from outpost_sensor.net import LOOPBACK
 from outpost_sensor.reader import Reader
 from outpost_sensor.recordings import RecordingsServer
@@ -163,6 +164,13 @@ def cmd_serve(args) -> int:
         if not camera_socket.parent.is_dir():
             print(f"outpost-sensor: --camera-socket's folder {camera_socket.parent} does not exist", file=sys.stderr)
             return 2
+    lease = None
+    if getattr(args, "gate", None) is not None:
+        try:
+            lease = GateLease(args.gate)
+        except ValueError as exc:
+            print(f"outpost-sensor: {exc}", file=sys.stderr)
+            return 2
     address_file = args.address_file
     if address_file is not None and not address_file.parent.is_dir():
         print(f"outpost-sensor: --address-file's folder {address_file.parent} does not exist", file=sys.stderr)
@@ -181,7 +189,7 @@ def cmd_serve(args) -> int:
         print(f"outpost-sensor: cannot start the reader: {type(exc).__name__}: {' '.join(str(exc).split())}", file=sys.stderr)
         return 1
     try:
-        control = ControlServer(reader, args.control_port, LOOPBACK)
+        control = ControlServer(reader, args.control_port, LOOPBACK, lease)
     except (ValueError, OSError) as exc:
         reader.close()
         print(f"outpost-sensor: {exc}", file=sys.stderr)
@@ -294,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--address-file", type=Path, help="written atomically as JSON once the three servers listen, the device is open and the --start streams run (contract, name, pid, the three addresses, the device's identity), for a host service that started this reader on port 0; removed on a clean stop. Its folder must exist (exit 2 if not)")
     serve.add_argument("--camera-socket", type=Path, help="serve the navigator's camera face (seam 7) on this Unix socket, removed on exit; goes with --camera-config. Its folder must exist (exit 2 if not)")
     serve.add_argument("--camera-config", type=Path, help="the face's values as JSON (hfov_deg, vfov_deg, range_m, period_s, mount, kinds), every key required; generated from the robot's profile by the launcher, never written by hand (CONTRACT.md, \"The navigator's face\"). A bad file is exit 2")
+    serve.add_argument("--gate", help="the robot's gate, HOST:PORT or a Unix socket's path: the controller's methods (controller.acquire, streams.start and stop, settings.apply, record.start and stop, snapshot) are refused, -32000 with data.code lease_held_by_other, lease_not_held or gate_unreachable, unless `gate.who` says the lease is held by the Workshop's client (`workshop`). Reads stay free. Unset: the desk's rule, no gate asked (ADR-0042 decision 7)")
     serve.set_defaults(run=cmd_serve)
 
     view = sub.add_parser("view", help="the standalone viewer page on loopback: it reads a reader's browser face, and its control seam when given; it records nothing")

@@ -233,8 +233,13 @@ check("... and a reader that imports none of them passes", got == [], got)
 # the reader writes a Workshop recording as a run (RFC-0042's amendment of 2026-12-22, A2): the run writer, the keys, the installation's layout; robotgate waits
 got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "from runfile import installation, layout, keys, mcapio, sensors, validate\n"}), project(r, "libs/runfile", "runfile", {})))
 check("the reader may import runfile's writer, keys, sensors, validate, installation and layout", got == [], got)
-got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import robotgate\n"}), project(r, "libs/robotgate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
-check("... and still not robotgate", len(got) == 1 and "robotgate" in got[0], got)
+got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import robotgate\nfrom robotgate import check_protocol\n"}), project(r, "libs/robotgate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
+check("... and robotgate, for the lease check's protocol number (ADR-0042's amendment of 2026-12-22 (second))", got == [], got)
+for mod in ("outpost_host", "navcore", "mission_control", "outpost_runner"):
+    got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": f"import {mod}\n"}), project(r, "libs/runfile", "runfile", {}), project(r, "libs/robotgate", "robotgate", {}),
+                         project(r, "libs/simhost", "outpost_host", {}), project(r, "libs/navcore", "navcore", {}), project(r, "apps/mission-control", "mission_control", {}),
+                         project(r, "libs/runner", "outpost_runner", {})))
+    check(f"... but still not {mod}: the reader's allowed set is {{runfile, robotgate}} and nothing else", len(got) == 1 and mod in got[0], got)
 # the Workshop gained runfile (integration step a, 2026-12-21): the installation, yes; the truth's modules, no; and, as Mission Control, never the run store
 # (RFC-0042's amendment of 2026-12-22, A2 and A4): it builds a header and reads runs through the Observatory's API
 for mod in ("truthcopy", "scenefile", "scenemap", "catalog", "index", "mcapio", "store"):

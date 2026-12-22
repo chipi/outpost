@@ -13,6 +13,7 @@ from importlib.metadata import version
 
 from outpost_sensor import CONTRACT, PROTOCOL, registry
 from outpost_sensor.device import DeviceError, base_kind, canonical_bytes, canonical_hash
+from outpost_sensor.lease import CONTROLLER_METHODS, GateLease, LeaseRefused
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
 from outpost_sensor.recorder import Refused
@@ -51,10 +52,11 @@ class _Server(socketserver.ThreadingTCPServer):
 
 
 class ControlServer:
-    def __init__(self, reader: Reader, port: int, host: str = LOOPBACK):
+    def __init__(self, reader: Reader, port: int, host: str = LOOPBACK, lease: GateLease | None = None):
         require_loopback(host)
         require_port(port)
         self.reader = reader
+        self.lease = lease      # `serve --gate`: on a robot, the controller's methods need the Workshop to hold the gate's lease (lease.py); None: the desk's rule, as before
         self._controller: int | None = None
         self._lock = threading.Lock()
         self._next_id = 1
@@ -168,6 +170,11 @@ class ControlServer:
 
     def _call(self, method: str, params: dict, session: _Session):
         r = self.reader
+        if self.lease is not None and method in CONTROLLER_METHODS:
+            try:
+                self.lease.check()
+            except LeaseRefused as exc:
+                raise refusal(exc.code, str(exc)) from None
         if method == "hello":
             return {"protocol": PROTOCOL, "contract": CONTRACT, "version": version("outpost-sensor")}
         if method == "devices.list":
