@@ -9,7 +9,7 @@
   animation: pal-in var(--dur-base) var(--ease);
 }
 @keyframes pal-in { from { opacity: 0; transform: translateY(calc(-1 * var(--sp-2))); } to { opacity: 1; transform: none; } }
-.pal-input { width: 100%; box-sizing: border-box; border-radius: var(--radius-3) var(--radius-3) 0 0; border-width: 0 0 1px; height: var(--ctl-h-touch); padding: 0 var(--sp-4); font-size: var(--fs-4); }
+.pal-input { flex: none; width: 100%; box-sizing: border-box; border-radius: var(--radius-3) var(--radius-3) 0 0; border-width: 0 0 1px; height: var(--ctl-h-touch); padding: 0 var(--sp-4); font-size: var(--fs-4); }
 .pal-list { list-style: none; margin: 0; padding: var(--sp-1); overflow-y: auto; }
 .pal-row { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); padding: 0 var(--sp-3); border-radius: var(--radius-2); cursor: pointer; }
 .pal-row:hover { background: var(--surface-hover); }
@@ -19,4 +19,4 @@
 .pal-section { color: var(--text-2); font-size: var(--fs-2); }
 .pal-key { font-family: var(--font-mono); font-size: var(--fs-1); color: var(--text-2); border: 1px solid var(--line); border-radius: var(--radius-2); padding: 0 var(--sp-1); }
 .pal-confirm { font: inherit; font-size: var(--fs-1); color: var(--status-alert-on); background: transparent; border: 1px solid var(--status-alert); border-radius: var(--radius-2); padding: var(--sp-1) var(--sp-2); cursor: pointer; }
-.pal-status { padding: var(--sp-2) var(--sp-4); color: var(--text-2); font-size: var(--fs-1); border-top: 1px solid var(--line-subtle); }
+.pal-status { flex: none; padding: var(--sp-2) var(--sp-4); color: var(--text-2); font-size: var(--fs-1); border-top: 1px solid var(--line-subtle); }

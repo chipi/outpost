@@ -229,6 +229,16 @@ with sync_playwright() as p:
     check("what does not parse lists no row of it, and the other verbs as before", page.evaluate(OPTIONS) == ["theme.toggle"], page.evaluate(OPTIONS))
     page.keyboard.press("Escape")
 
+    # a long list (40 verbs, the Workshop's 27+ overflowed it) scrolls inside the box; the input and the status keep their height (flex: none)
+    page.evaluate("(() => { document.documentElement.dataset.density = 'compact'; for (let i = 0; i < 40; i++) reg.register({id: 'long.' + i, title: 'A long verb ' + i, run: () => {}}); })()")
+    page.focus("#opener")
+    page.keyboard.press("Control+k")
+    got = page.evaluate("""(() => { const i = document.querySelector('.pal-input'), t = document.createElement('div'); t.style.height = 'var(--ctl-h-touch)'; document.body.append(t);
+        const want = t.getBoundingClientRect().height; t.remove(); return [Math.round(i.getBoundingClientRect().height), Math.round(want)]; })()""")
+    check("with 40 verbs in compact density the input keeps its full height (it was squeezed under the list)", got[0] == got[1] and got[1] > 0, got)
+    page.keyboard.press("Escape")
+    page.evaluate("(() => { for (let i = 0; i < 40; i++) reg.unregister('long.' + i); delete document.documentElement.dataset.density; })()")
+
     page.evaluate("pal.dispose()")
     page.focus("#opener")
     page.keyboard.press("Control+k")
