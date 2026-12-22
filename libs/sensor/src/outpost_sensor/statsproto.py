@@ -31,6 +31,9 @@ MESSAGES = {
         ("drops", 3, INT64, None, False, False),
         ("rate_hz", 4, DOUBLE, None, False, False),
         ("fill", 5, DOUBLE, None, False, True),
+        ("min_mm", 6, DOUBLE, None, False, True),
+        ("min_x", 7, INT64, None, False, True),
+        ("min_y", 8, INT64, None, False, True),
     ],
     "Fault": [
         ("reason", 1, STRING, None, False, False),
@@ -46,6 +49,9 @@ MESSAGES = {
         ("fill", 9, DOUBLE, None, False, True),
         ("mean_mm", 10, DOUBLE, None, False, True),
         ("std_mm", 11, DOUBLE, None, False, True),
+        ("min_mm", 12, DOUBLE, None, False, True),
+        ("min_x", 13, INT64, None, False, True),
+        ("min_y", 14, INT64, None, False, True),
     ],
 }
 

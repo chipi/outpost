@@ -16,6 +16,9 @@ message StreamStats {
   int64 drops = 3;
   double rate_hz = 4;
   optional double fill = 5;
+  optional double min_mm = 6;
+  optional int64 min_x = 7;
+  optional int64 min_y = 8;
 }
 
 message Fault {
@@ -35,4 +38,7 @@ message Region {
   optional double fill = 9;
   optional double mean_mm = 10;
   optional double std_mm = 11;
+  optional double min_mm = 12;
+  optional int64 min_x = 13;
+  optional int64 min_y = 14;
 }

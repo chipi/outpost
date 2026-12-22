@@ -188,13 +188,16 @@ def validate_available_modes(offered: list[StreamMode], available) -> None:
 
 
 def check_detection_set(d: DetectionSet) -> None:
-    """Raise ValueError saying why a set may not be published or recorded: no model checksum, a threshold or a box out of bounds."""
+    """Raise ValueError saying why a set may not be published or recorded: no model checksum, a threshold or a box out of bounds, or boxes not ordered by confidence (highest first)."""
     if not (isinstance(d.model_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", d.model_sha256)):
         raise ValueError(f"detections #{d.sequence} do not name their model by a sha256 (model.sha256 is {d.model_sha256!r}): AGENTS.md rule 7")
     if not (isinstance(d.model_name, str) and d.model_name.strip()):
         raise ValueError(f"detections #{d.sequence}: the model has no name")
     if not (_is_number(d.threshold) and 0 <= d.threshold <= 1):
         raise ValueError(f"detections #{d.sequence}: threshold {d.threshold!r} is not a number from 0 to 1")
+    confidences = [b.confidence for b in d.boxes if _is_number(b.confidence)]
+    if any(a < b for a, b in zip(confidences, confidences[1:])):
+        raise ValueError(f"detections #{d.sequence}: the boxes are not ordered by confidence, highest first (the first is the best box, as the viewer shows it)")
     for b in d.boxes:
         if not (isinstance(b.label, str) and b.label and _is_number(b.confidence) and 0 <= b.confidence <= 1):
             raise ValueError(f"detections #{d.sequence}: a box has the class {b.label!r} and the confidence {b.confidence!r}")

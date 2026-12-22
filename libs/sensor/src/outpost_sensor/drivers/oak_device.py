@@ -434,7 +434,8 @@ class OakDevice(Device):
             label = d.labelName or (classes[d.label] if 0 <= d.label < len(classes) else str(d.label))
             boxes.append(Box(label, min(1.0, max(0.0, float(d.confidence))), x0, y0, x1 - x0, y1 - y0, round(z / 1000.0, 3) if z > 0 else None))
         seq = msg.getSequenceNum()  # CHECK: the colour output's frame of the same camera shot has the same number
-        return DetectionSet("detections", seq, msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, seq, tuple(boxes),
+        return DetectionSet("detections", seq, msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, seq,
+                            tuple(sorted(boxes, key=lambda b: -b.confidence)),  # the first is the best box; the detector's own order is not relied on
                             MODEL.sha256, MODEL.zoo_identifier, self._threshold)
 
     def read(self, timeout: float) -> Frame | DetectionSet | None:

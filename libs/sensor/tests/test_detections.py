@@ -109,6 +109,35 @@ class TestConformanceRefusesAStreamThatDoesNotNameItsModel(unittest.TestCase):
             with self.subTest(why), self.assertRaisesRegex(ValueError, why):
                 check_detection_set(bad)
 
+    def test_the_boxes_are_ordered_by_confidence_and_the_first_is_the_best(self):
+        a, b = Box("a", 0.5, 0.1, 0.1, 0.2, 0.2, None), Box("b", 0.9, 0.5, 0.5, 0.2, 0.2, None)
+        base = DetectionSet("detections", 0, 0, 0, (b, a), "a" * 64, "m", 0.5)
+        check_detection_set(base)
+        check_detection_set(replace(base, boxes=(a, replace(a, label="c"))))  # a tie is in the device's order
+        with self.assertRaisesRegex(ValueError, "ordered by confidence"):
+            check_detection_set(replace(base, boxes=(a, b)))
+
+    def test_the_fake_orders_its_boxes_whatever_order_its_table_has(self):
+        from outpost_sensor.drivers import fake
+
+        dev = FakeDevice(realtime=False, threshold=0.0)
+        saved = fake.FAKE_BOXES
+        self.addCleanup(lambda: setattr(fake, "FAKE_BOXES", saved))
+        fake.FAKE_BOXES = tuple(reversed(saved))
+        for seq in range(10):  # the first block's confidence wobbles with the sequence
+            confidences = [b.confidence for b in dev.detections(seq)]
+            self.assertEqual(len(confidences), 3)
+            self.assertEqual(confidences, sorted(confidences, reverse=True))
+
+    def test_a_device_that_gives_its_boxes_unordered_fails_the_kit(self):
+        class Unordered(FakeDevice):
+            def read(self, timeout):
+                f = super().read(timeout)
+                return replace(f, boxes=tuple(reversed(f.boxes))) if isinstance(f, DetectionSet) else f
+
+        with self.assertRaisesRegex(AssertionError, "ordered by confidence"):
+            check_device(Unordered(), FakeDriver(), timeout=2.0)
+
     def test_a_detections_stream_needs_the_inference_capability(self):
         class Lies(FakeDevice):
             def capabilities(self):

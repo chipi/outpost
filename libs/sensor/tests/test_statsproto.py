@@ -43,6 +43,25 @@ class TestStatsProto(unittest.TestCase):
         self.assertEqual(got["regions"][1]["mean_mm"], 1000.5)
         self.assertEqual(got["fault"], STATS["fault"])
 
+    def test_the_nearest_fields_are_additive_and_round_trip(self):
+        self.assertEqual({(m, n): num for m, fields in statsproto.MESSAGES.items() for n, num, *_ in fields if n.startswith("min_")},
+                         {("StreamStats", "min_mm"): 6, ("StreamStats", "min_x"): 7, ("StreamStats", "min_y"): 8,
+                          ("Region", "min_mm"): 12, ("Region", "min_x"): 13, ("Region", "min_y"): 14})
+        message = {"sensor": "cam", "time_ns": 1, "streams": {"depth": {"frames": 3, "drops": 0, "rate_hz": 30.0, "fill": 0.5, "min_mm": 530, "min_x": 12, "min_y": 7}},
+                   "regions": [{"id": 1, "stream": "depth", "x0": 0, "y0": 0, "x1": 4, "y1": 4, "pixels": 16, "valid": 3, "fill": 0.1875, "mean_mm": 600.0, "std_mm": 1.0,
+                                "min_mm": 540, "min_x": 2, "min_y": 3}]}
+        got = decode_sensor_stats(statsproto.encode(message))
+        self.assertEqual(got["streams"]["depth"], message["streams"]["depth"])
+        self.assertEqual(got["regions"][0], {k: v for k, v in message["regions"][0].items()})
+
+    def test_an_old_message_without_them_still_decodes(self):
+        old_table = {m: [f for f in fields if not f[0].startswith("min_")] for m, fields in statsproto.MESSAGES.items()}  # the table as it was
+        old = {"sensor": "cam", "time_ns": 1, "streams": [{"name": "depth", "frames": 3, "drops": 0, "rate_hz": 30.0, "fill": 0.5}],
+               "regions": [{"id": 1, "stream": "depth", "x0": 0, "y0": 0, "x1": 4, "y1": 4, "pixels": 16, "valid": 0, "fill": 0.0}]}
+        got = decode_sensor_stats(statsproto.encode_message(old_table, "SensorStats", old))
+        self.assertEqual(got["streams"]["depth"], {"frames": 3, "drops": 0, "rate_hz": 30.0, "fill": 0.5})
+        self.assertEqual(got["regions"][0], {"id": 1, "stream": "depth", "x0": 0, "y0": 0, "x1": 4, "y1": 4, "pixels": 16, "valid": 0, "fill": 0.0})
+
     def test_no_fault_and_no_streams_is_a_short_message(self):
         got = decode_sensor_stats(statsproto.encode({"sensor": "c", "time_ns": 1, "streams": {}, "regions": []}))
         self.assertEqual(got, {"sensor": "c", "time_ns": 1, "streams": {}, "regions": []})

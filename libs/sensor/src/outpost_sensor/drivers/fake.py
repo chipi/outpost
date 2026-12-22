@@ -273,7 +273,7 @@ class FakeDevice(Device):
             region = depth[y0:max(y0 + 1, int(np.ceil((y + h) * dh))), x0:max(x0 + 1, int(np.ceil((x + w) * dw)))]
             valid = region[region > 0]
             out.append(Box(label, confidence, x, y, w, h, round(float(np.median(valid)) / 1000, 3) if valid.size else None))
-        return tuple(out)
+        return tuple(sorted(out, key=lambda b: -b.confidence))  # the first is the best box (CONTRACT.md "Detections")
 
     def read(self, timeout: float) -> Frame | DetectionSet | None:
         if not self._names:

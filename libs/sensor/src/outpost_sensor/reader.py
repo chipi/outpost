@@ -323,7 +323,7 @@ class Reader:
             return {
                 "sensor": self.name,
                 "time_ns": time.time_ns(),
-                "streams": {n: s.snapshot() for n, s in self._stats.items()},
+                "streams": {n: s.snapshot(self._depth.get(n)) for n, s in self._stats.items()},
                 "regions": regions,
                 **({"fault": dict(self.fault)} if self.fault else {}),
             }

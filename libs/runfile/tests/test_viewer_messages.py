@@ -108,6 +108,17 @@ got = sensorstats.decode(stats_bytes)
 check("SensorStats: bytes the reader encodes decode by runfile's descriptor: streams, the optional fill, a region", got["sensor"] == "cam"
       and got["time_ns"] == STATS["time_ns"] and [s["name"] for s in got["streams"]] == ["depth", "color"] and got["streams"][0]["fill"] == 0.916667
       and "fill" not in got["streams"][1] and got["regions"][0]["x1"] == 24 and "mean_mm" not in got["regions"][0] and got["fault"]["reason"] == "gone", got)
+NEAR = {"sensor": "cam", "time_ns": 1, "streams": {"depth": {"frames": 3, "drops": 0, "rate_hz": 30.0, "fill": 0.5, "min_mm": 530.0, "min_x": 12, "min_y": 7}},
+        "regions": [{"id": 1, "stream": "depth", "x0": 0, "y0": 0, "x1": 4, "y1": 4, "pixels": 16, "valid": 3, "fill": 0.1875, "mean_mm": 600.0, "std_mm": 1.0,
+                     "min_mm": 540.0, "min_x": 2, "min_y": 3}]}
+near = sensorstats.decode(theirs.encode(NEAR))
+check("SensorStats: the nearest pixel (min_mm, min_x, min_y: fields 6 to 8 of a stream, 12 to 14 of a region) decodes by runfile's descriptor",
+      near["streams"][0]["min_mm"] == 530.0 and (near["streams"][0]["min_x"], near["streams"][0]["min_y"]) == (12, 7)
+      and (near["regions"][0]["min_mm"], near["regions"][0]["min_x"], near["regions"][0]["min_y"]) == (540.0, 2, 3), near)
+OLD_TABLE = {m: [f for f in fields if not f[0].startswith("min_")] for m, fields in theirs.MESSAGES.items()}   # the table before the nearest pixel
+old = sensorstats.decode(theirs.encode_message(OLD_TABLE, "SensorStats", {**STATS, "streams": [{"name": n, **v} for n, v in STATS["streams"].items()]}))
+check("SensorStats: bytes written before the nearest pixel existed still decode, with no min_mm", old["sensor"] == "cam" and old["streams"][0]["fill"] == 0.916667
+      and "min_mm" not in old["streams"][0] and "min_mm" not in old["regions"][0] and old["fault"]["reason"] == "gone", old)
 
 # ---- the per-sensor channel rule ---------------------------------------------------------------------------------------
 check("the stream table is ADR-0042 decision 8's", sensors.STREAMS == {
