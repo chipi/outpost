@@ -257,6 +257,15 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     wide = page.evaluate("""(() => { const sw = document.querySelector('#sw-a .ui-switcher'), ul = sw.querySelector('ul'), t = sw.querySelector('.ui-switcher-toggle');
       return {compact: sw.hasAttribute('data-compact'), list: ul.getBoundingClientRect().width > 0, toggle: t.getBoundingClientRect().width > 0, h: Math.round(ul.getBoundingClientRect().height)}; })()""")
     check("at 1100 px with room, the switcher is the segmented control, 24 px tall, and the toggle is hidden", not wide["compact"] and wide["list"] and not wide["toggle"] and wide["h"] <= 26, wide)
+    sect = page.evaluate("""import('/lib/brand.js').then(async (m) => {
+      const d = document.createElement('div'); d.className = 'ui-topbar'; d.id = 'sw-sect';
+      d.innerHTML = '<span data-slot="brand"></span><span data-slot="crumbs"></span><nav data-slot="nav"></nav>'; document.body.append(d);
+      m.mountTopBar(d, {app: 'workshop', crumbs: {section: {label: 'Inventory', items: [{label: 'Inventory', href: '#', current: true}, {label: 'Learn', href: '#learn'}]}}});
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const c = d.querySelector('[data-slot=crumbs]');
+      const out = {compact: d.querySelector('.ui-switcher').hasAttribute('data-compact'), sw: c.scrollWidth, cw: c.clientWidth}; d.remove(); return out; })""")
+    check("at 1100 px a bar whose crumbs hold only a section menu keeps the full switcher: the menu's hover margins do not overflow the crumbs (the Workshop's shell, 2026-12-22)",
+          not sect["compact"] and sect["sw"] <= sect["cw"], sect)
     page.set_viewport_size({"width": 600, "height": 300})
     page.wait_for_function("document.querySelector('#sw-a .ui-switcher').hasAttribute('data-compact')")
     page.evaluate("document.querySelector('#sw-a .ui-switcher-toggle').focus()")

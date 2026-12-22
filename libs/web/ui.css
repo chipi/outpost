@@ -110,7 +110,9 @@
 .ui-crumbs a:hover { color: var(--text-1); }
 .ui-crumbs b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); font-weight: 500; }
 .ui-crumbs-sep { flex: none; color: var(--text-3); }
-.ui-crumbs-section { position: relative; flex: none; }
+/* the menu's -6 px margins give its hover a pad without moving its word; the section's own 6 px hold them, so a bar of the section alone does not
+   overflow its crumbs (brand.js would read that as squeezed and fold the switcher) */
+.ui-crumbs-section { position: relative; flex: none; padding-inline: 6px; }
 .ui-crumbs-menu { display: inline-flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 3px 6px; border: 0; border-radius: var(--radius-1);
   background: none; color: var(--text-2); font: inherit; cursor: pointer; }
 .ui-crumbs-menu:hover, .ui-crumbs-menu[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-1); }
