@@ -64,8 +64,36 @@ def _run(p):
             return "session.units is not a list of objects"
         if p["session"].get("device") is not None and not isinstance(p["session"]["device"], dict):
             return "session.device is not an object"
+    if p.get("provenance") is not None:
+        err = provenance_error(p["provenance"])
+        if err:
+            return err
     if p["kind"] == "bench" and p["robot"]["name"] != p["key"].split("/")[0]:       # a bench run's robot is its key's first part (RFC-0042's amendment, A1)
         return f"a bench run's robot name {p['robot']['name']!r} is not its key's first part {p['key'].split('/')[0]!r}"
+    return None
+
+
+def provenance_error(p):
+    """The run record's `provenance` (RFC-0043 section 3.4): the pages and units behind the run, each an entry or an `error` entry, and an `error` of its own."""
+    def text(v):
+        return isinstance(v, str) and bool(v)
+
+    if not isinstance(p, dict):
+        return "provenance is not an object"
+    if set(p) - {"sensors", "units", "error"}:
+        return f"provenance has keys it may not: {sorted(set(p) - {'sensors', 'units', 'error'})}"
+    if "error" in p and not text(p["error"]):
+        return "provenance.error is not text"
+    for key, need in (("sensors", ("id", "blob")), ("units", ("label", "sha256"))):
+        rows = p.get(key, [])
+        if not (isinstance(rows, list) and all(isinstance(r, dict) for r in rows)):
+            return f"provenance.{key} is not a list of objects"
+        for r in rows:
+            if "error" in r:
+                if not text(r["error"]):
+                    return f"provenance.{key}: an error is not text"
+            elif not all(text(r.get(k)) for k in need) or (key == "sensors" and "revision" not in r):
+                return f"provenance.{key}: an entry has neither an error nor {', '.join(need)}" + (" and revision" if key == "sensors" else "")
     return None
 
 

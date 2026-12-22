@@ -57,7 +57,7 @@ from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
 from runfile import build as runbuild
-from runfile import gridfile, jsonrpc, keys, lag, registry, scenefile
+from runfile import gridfile, installation, jsonrpc, keys, lag, provenance, registry, scenefile
 from runfile.catalog import default_data
 from runfile.navcontract import CALIBRATION_ENDS, ContractError, ENDS, check_hello, check_state, speaks
 from runfile.truthcopy import TruthCopy, TruthLog
@@ -85,6 +85,23 @@ ROUTE_EVERY = 40         # truth samples between two looks at the navigator's co
 READS = ("map", "state", "objects", "inventory", "site_pose")   # what the navigator sees: answered on a connection of their own
 
 
+SHARED_SENSORS = Path(__file__).resolve().parents[4] / "sensors"      # the repository's sensor pages (RFC-0043 section 3.1)
+
+
+def provenance_field(robot: str, evaluator) -> dict:
+    """`{"provenance": block}` for the official run's record (RFC-0043 section 3.4, integration step e), or {} when no sensor of the evaluator's profile names a page. The referee writes it
+    and the navigator is never told: the installation and the units file are not the navigator's (ADR-0022). Whatever goes wrong here is said in the block, never raised: a goal still starts."""
+    try:
+        try:
+            inst = installation.load(required=False)
+        except installation.InstallationError:
+            inst = None            # an installation that does not parse is the host service's to refuse; here the units are simply not named
+        block = provenance.for_robot(inst, robot, evaluator, SHARED_SENSORS)
+    except Exception as exc:       # noqa: BLE001 - the run starts whatever the pages and the units are
+        return {"provenance": {"error": f"{type(exc).__name__}: {exc}"}}
+    return {"provenance": block} if block else {}
+
+
 class GoalWatch:
     """One goal run: its truth sampled, its truth guardrails checked, its run copied into the official one."""
 
@@ -110,6 +127,7 @@ class GoalWatch:
                               self.truth_log.nearest if self.truth_log else no_truth,
                               run={"evaluator_profile": self.evaluator, "evaluator_scene": runner.evaluator_scene,
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
+                                   **provenance_field(runner.robot_name, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})
         self.guard = TruthGuard(guardrails, profile=evaluator, scene=runner.scene) if runner.has_truth else None
         self.broken = None

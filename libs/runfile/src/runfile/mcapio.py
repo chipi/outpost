@@ -41,12 +41,14 @@ class WriterBusy(Exception):
 def new_run(key: str, robot: dict, scene: str, kind: str, started_at_ns: int, started_at_source: str = "writer",
             source: dict | None = None, run_uuid: str | None = None, signals: list | None = None,
             odometry: dict | None = None, no_pose: str | None = None, writer: dict | None = None,
-            goal_run: dict | None = None, parts: list | None = None, session: dict | None = None) -> dict:
+            goal_run: dict | None = None, parts: list | None = None, session: dict | None = None,
+            provenance: dict | None = None) -> dict:
     """The run record. `signals` declares the robot's named values (runfile.signals); `odometry` says how the pose was
     computed, `no_pose` why there is none (a robot with signals only); `writer` names the program that writes the run;
     `goal_run` says which goal run of Mission Control the run is, {id, name, kind, ...} (RFC-0014 §3.11 item 4); `parts` lists the source
     programs the run merged, one entry each (ADR-0042 decision 9: program, version, host, device, link, calibration_sha256, settings_sha256, rate_hz);
-    `session` is what produced a Workshop recording (RFC-0042's amendment of 2026-12-22, A1): kind `bench` only, which `validate` enforces."""
+    `session` is what produced a Workshop recording (RFC-0042's amendment of 2026-12-22, A1): kind `bench` only, which `validate` enforces.
+    `provenance` is the sensor pages and units behind the run (runfile.provenance, RFC-0043 section 3.4): additive, absent when no sensor names a page."""
     first = keys.split_key(key)[0]
     if kind == "bench" and robot.get("name") != first:
         raise ValueError(f"a bench run's robot name {robot.get('name')!r} is not its key's first part {first!r}")
@@ -55,7 +57,7 @@ def new_run(key: str, robot: dict, scene: str, kind: str, started_at_ns: int, st
     rec = {"format": FORMAT, "key": key, "uuid": run_uuid or str(uuidlib.uuid4()), "robot": robot, "scene": scene,
            "kind": kind, "started_at_ns": int(started_at_ns), "started_at_source": started_at_source,
            "writer": writer or {"program": "miniview", "version": VERSION}}
-    for k, v in (("source", source), ("signals", signals), ("odometry", odometry), ("no_pose", no_pose), ("goal_run", goal_run), ("parts", parts), ("session", session)):
+    for k, v in (("source", source), ("signals", signals), ("odometry", odometry), ("no_pose", no_pose), ("goal_run", goal_run), ("parts", parts), ("session", session), ("provenance", provenance)):
         if v:
             rec[k] = v
     return rec
