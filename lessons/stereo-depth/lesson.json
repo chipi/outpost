@@ -1,0 +1,305 @@
+{
+  "lesson_version": 1,
+  "id": "stereo-depth",
+  "title": "Stereo depth: from disparity to a point in space",
+  "sensors": [
+    "oak"
+  ],
+  "sources": [
+    {
+      "input": "B"
+    },
+    {
+      "input": "hfov"
+    },
+    {
+      "input": "maker_pct"
+    },
+    {
+      "input": "W"
+    },
+    {
+      "input": "H"
+    },
+    {
+      "input": "Z"
+    },
+    {
+      "input": "Z2"
+    },
+    {
+      "input": "Z4"
+    },
+    {
+      "input": "Z8"
+    },
+    {
+      "input": "Z_limit"
+    },
+    {
+      "input": "dd"
+    },
+    {
+      "input": "dd1"
+    },
+    {
+      "input": "u"
+    },
+    {
+      "input": "v"
+    },
+    {
+      "text": "Text adapted from \"Stereo vision: from first principles to 3D robotics\", a handbook written by an agent for the operator, 2026-12; wording reused with the operator's permission (PRD-009, question 1)."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "How wrong, and why",
+      "file": "uncertainty.md"
+    },
+    {
+      "id": "3d",
+      "title": "A pixel in space",
+      "file": "3d.md"
+    }
+  ],
+  "inputs": {
+    "B": {
+      "from": "fact",
+      "term": "depth.baseline_m",
+      "unit": "m"
+    },
+    "hfov": {
+      "from": "fact",
+      "key": "mono_hfov_deg",
+      "unit": "deg"
+    },
+    "maker_pct": {
+      "from": "fact",
+      "key": "depth_error_below_4m_pct",
+      "unit": "%"
+    },
+    "W": {
+      "from": "assumed",
+      "value": 640,
+      "unit": "px",
+      "why": "the width of the depth image the handbook draws its examples on; a unit's own stream replaces it (RFC-0049 L-3)"
+    },
+    "H": {
+      "from": "assumed",
+      "value": 480,
+      "unit": "px",
+      "why": "the height of the same image"
+    },
+    "Z": {
+      "from": "assumed",
+      "value": 1000,
+      "unit": "mm",
+      "why": "the worked distance of the handbook; a live reading replaces it (RFC-0049 L-3)"
+    },
+    "Z2": {
+      "from": "assumed",
+      "value": 2000,
+      "unit": "mm",
+      "why": "the second distance of the handbook's error table"
+    },
+    "Z4": {
+      "from": "assumed",
+      "value": 4000,
+      "unit": "mm",
+      "why": "the third distance of the handbook's error table"
+    },
+    "Z8": {
+      "from": "assumed",
+      "value": 8000,
+      "unit": "mm",
+      "why": "the last distance of the handbook's error table"
+    },
+    "Z_limit": {
+      "from": "assumed",
+      "value": 4000,
+      "unit": "mm",
+      "why": "the distance in the maker's sentence 'below 4m: below 2% absolute depth error'"
+    },
+    "dd": {
+      "from": "assumed",
+      "value": 0.125,
+      "unit": "px",
+      "why": "a subpixel matching error, an eighth of a pixel"
+    },
+    "dd1": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "px",
+      "why": "a whole-pixel matching error, the step the handbook plots against the tangent"
+    },
+    "u": {
+      "from": "assumed",
+      "value": 400,
+      "unit": "px",
+      "why": "the column of the handbook's example pixel"
+    },
+    "v": {
+      "from": "assumed",
+      "value": 200,
+      "unit": "px",
+      "why": "the row of the handbook's example pixel"
+    }
+  },
+  "formulas": {
+    "f": {
+      "expr": "W / (2 * tan(radians(hfov) / 2))",
+      "unit": "px"
+    },
+    "d": {
+      "expr": "f * B / Z",
+      "unit": "px"
+    },
+    "uL": {
+      "expr": "W / 2 + d / 2",
+      "unit": "px"
+    },
+    "uR": {
+      "expr": "W / 2 - d / 2",
+      "unit": "px"
+    },
+    "Z_back": {
+      "expr": "f * B / (uL - uR)",
+      "unit": "mm"
+    },
+    "slope": {
+      "expr": "f * B * dd1 / (d * d)",
+      "unit": "mm"
+    },
+    "Z_plus": {
+      "expr": "f * B / (d + dd1)",
+      "unit": "mm"
+    },
+    "Z_minus": {
+      "expr": "f * B / (d - dd1)",
+      "unit": "mm"
+    },
+    "dZ": {
+      "expr": "Z * Z * dd / (f * B)",
+      "unit": "mm"
+    },
+    "dZ2": {
+      "expr": "Z2 * Z2 * dd / (f * B)",
+      "unit": "mm"
+    },
+    "dZ4": {
+      "expr": "Z4 * Z4 * dd / (f * B)",
+      "unit": "mm"
+    },
+    "dZ8": {
+      "expr": "Z8 * Z8 * dd / (f * B)",
+      "unit": "mm"
+    },
+    "grow": {
+      "expr": "dZ2 / dZ",
+      "unit": "1"
+    },
+    "dd_maker": {
+      "expr": "maker_pct * f * B / Z_limit",
+      "unit": "px"
+    },
+    "cx": {
+      "expr": "W / 2",
+      "unit": "px"
+    },
+    "cy": {
+      "expr": "H / 2",
+      "unit": "px"
+    },
+    "du": {
+      "expr": "u - cx",
+      "unit": "px"
+    },
+    "dv": {
+      "expr": "v - cy",
+      "unit": "px"
+    },
+    "X": {
+      "expr": "(u - cx) * Z / f",
+      "unit": "mm"
+    },
+    "Y": {
+      "expr": "(v - cy) * Z / f",
+      "unit": "mm"
+    },
+    "range": {
+      "expr": "sqrt(X * X + Y * Y + Z * Z)",
+      "unit": "mm"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "B": 0.075,
+        "hfov": 73,
+        "maker_pct": 2
+      },
+      "expect": {
+        "f": 432.5,
+        "d": 32.4375,
+        "uL": 336.21875,
+        "uR": 303.78125,
+        "Z_back": 1000,
+        "slope": 30.83,
+        "Z_plus": 970.09,
+        "Z_minus": 1031.81,
+        "dZ": 3.85,
+        "dZ2": 15.41,
+        "dZ4": 61.66,
+        "dZ8": 246.63,
+        "grow": 4,
+        "cx": 320,
+        "cy": 240,
+        "du": 80,
+        "dv": -40,
+        "X": 184.97,
+        "Y": -92.49,
+        "range": 1021.16
+      },
+      "tolerance": 0.0015
+    },
+    {
+      "given": {
+        "B": 0.075,
+        "hfov": 73,
+        "maker_pct": 2
+      },
+      "expect": {
+        "f": 432.4552,
+        "d": 32.43414,
+        "uL": 336.2171,
+        "uR": 303.7829,
+        "Z_back": 1000.0,
+        "slope": 30.83171,
+        "Z_plus": 970.0905,
+        "Z_minus": 1031.813,
+        "dZ": 3.853964,
+        "dZ2": 15.41586,
+        "dZ4": 61.66342,
+        "dZ8": 246.6537,
+        "grow": 4.0,
+        "dd_maker": 0.1621707,
+        "cx": 320.0,
+        "cy": 240.0,
+        "du": 80.0,
+        "dv": -40.0,
+        "X": 184.9903,
+        "Y": -92.49513,
+        "range": 1021.164
+      },
+      "tolerance": 1e-06
+    }
+  ],
+  "checks": []
+}
