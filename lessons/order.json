@@ -6,6 +6,7 @@
     "tof-zones",
     "inertial",
     "detections",
-    "camera-image"
+    "camera-image",
+    "light-and-colour"
   ]
 }

@@ -1,0 +1,452 @@
+{
+  "lesson_version": 1,
+  "id": "light-and-colour",
+  "title": "Light and colour: what a reflected-light sensor reads",
+  "sensors": [
+    "ev3-col",
+    "nxt-col",
+    "nxt-light"
+  ],
+  "sources": [
+    {
+      "input": "rate"
+    },
+    {
+      "input": "backlight"
+    },
+    {
+      "input": "d_min"
+    },
+    {
+      "input": "d_max"
+    },
+    {
+      "input": "peak"
+    },
+    {
+      "input": "full"
+    },
+    {
+      "input": "ncol"
+    },
+    {
+      "input": "raw_max"
+    },
+    {
+      "input": "nrate"
+    },
+    {
+      "input": "nbits"
+    },
+    {
+      "input": "ninterval"
+    },
+    {
+      "input": "module"
+    },
+    {
+      "input": "h1"
+    },
+    {
+      "input": "h2"
+    },
+    {
+      "input": "half"
+    },
+    {
+      "input": "tilt"
+    },
+    {
+      "input": "black"
+    },
+    {
+      "input": "white"
+    },
+    {
+      "input": "reading"
+    },
+    {
+      "input": "amb"
+    },
+    {
+      "input": "scale"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-9) from the sources listed here. The inverse-square fall of light with height, the cone of view, the cosine of the tilt and the two-reference rescale are elementary physics and arithmetic that the lesson chose as idealisations: they are not LEGO's figures, no outside text was adapted, and the lesson states them as its own."
+    },
+    {
+      "text": "LEGO, \"LEGO MINDSTORMS EV3 Hardware Developer Kit\", 2013, https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip, read 2026-12-22, section 12 Color sensor, pages 24 and 25 of 31. Words of the maker the prose rests on: \"The color sensor enables three different functionalities. It can function as a light sensor measuring reflected light, measuring ambient light and measuring colors.\" (page 24); \"Within this mode the sensor turns on the red led and measures the reflected light intensity. The optimal reading distance is between 0.5 and 1.5 LEGO module distance.\" (light sensor mode, page 24); \"The sensor automatically cancels out any backlight. This is done by very quickly turning the red led off and measure the backlight which is then subtracted from the actual reflected reading.\" (page 24); \"The sensor turns on the blue led in this mode to visually indicate which mode it is in.\" (ambient sensor mode, page 24); \"the sensor automatically quickly reads the individual reflected light intensity for red, green, blue and the backlight.\" (color sensor mode, page 25). The document gives no length for a LEGO module distance, no wavelength of the LED, no spot size or beam angle, and no number for the angular figure it prints."
+    },
+    {
+      "text": "LEGO, \"EV3 Help: Using the Color Sensor\", https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Color.html, read 2026-12-22. \"The Reflected Light Intensity mode measures the total amount of light entering the sensor. This includes the reflection of the red LED, plus any lights in the room.\" (Reflected Light Intensity Mode); \"darker shades of color will reflect less of the red light back to the sensor.\" (the same); \"An object that is not one of these colors may be detected as “No Color”, or it may be detected as a similar color.\" (Color Mode). This page and the developer kit disagree on whether room light is in the reflected reading; the lesson shows both. LEGO, \"EV3 Help: Color Sensor Block\", https://ev3-help-online.api.education.lego.com/Retail/en-us/ColorSensor.html, read 2026-12-22: \"After calibration, the Color Sensor will report this light intensity as 0 or the value specified.\" (Calibrate - Minimum). LEGO, \"EV3 Help: Raw Sensor Value Block\", https://ev3-help-online.api.education.lego.com/Retail/en-us/RawSensorValue.html, read 2026-12-22: \"The Raw Sensor Value block outputs the unprocessed sensor reading, which is a value in the range 0 to 4095.\""
+    },
+    {
+      "text": "LEGO, \"LEGO MINDSTORMS NXT Hardware Developer Kit\", version 1.00, 2006, in LEGO's download archived by the Wayback Machine on 2014-01-09, https://web.archive.org/web/20140109101751/http://cache.lego.com/r/www/r/mindstorms/-/media/Franchises/Mindstorms/Retail/Downloads/NXT/ts.20131014T002144.HDK_Download1.zip, read 2026-12-22. Page 6 (Input ports): \"The sampling rate used for all analog sensors is 333 Hz.\" and \"The input pin (ANA) is the analog input pin that is connected to a 10-bit A/D converter within the AVR processor.\" Page 7 (Passive sensors): \"These sensors are also sampled every 3 mS because sampling using the A/D converter is simultaneous and therefore, must uphold the timing required by the active sensors.\" Appendix 3, the light sensor's hardware schematic, labels the LED D1 \"Red\" and the transistor Q3 \"SFH309-4\". These are the brick's input and the schematic's labels, not a figure of the sensor's own."
+    },
+    {
+      "text": "LEGO.com MINDSTORMS, \"Products: 9844 Light Sensor\", LEGO's page archived by the Wayback Machine on 2013-05-07, https://web.archive.org/web/20130507080906/http://mindstorms.lego.com:80/en-us/products/9844.aspx, read 2026-12-22: \"it enables your robot to distinguish between light and dark, as well as determine the light intensity in a room or the light intensity of different colors\". LEGO.com MINDSTORMS, \"Products: 10286 Color Sensor\", archived on 2013-08-19, https://web.archive.org/web/20130819021021/http://mindstorms.lego.com:80/en-us/Products/10286.aspx, read 2026-12-22: \"the Color Sensor enables your robot to distinguish not only between black and white, and also a range of bright and pastel colors\". The documents read give no figure for the NXT colour sensor's lamp, detector, number of colours, distance or rate, and none for the NXT light sensor's best height, spot or modes."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "geometry",
+      "title": "Distance and angle to the surface",
+      "file": "geometry.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "What else changes the number",
+      "file": "uncertainty.md"
+    }
+  ],
+  "inputs": {
+    "rate": {
+      "from": "fact",
+      "key": "sample_rate_hz",
+      "unit": "Hz",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "backlight": {
+      "from": "fact",
+      "key": "backlight_cancel_rate_hz",
+      "unit": "Hz",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "d_min": {
+      "from": "fact",
+      "key": "optimal_distance_min_modules",
+      "unit": "1",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "d_max": {
+      "from": "fact",
+      "key": "optimal_distance_max_modules",
+      "unit": "1",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "peak": {
+      "from": "fact",
+      "key": "peak_sensitivity_nm",
+      "unit": "nm",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "full": {
+      "from": "fact",
+      "key": "reflected_light_max",
+      "unit": "1",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "ncol": {
+      "from": "fact",
+      "key": "colours_distinguished",
+      "unit": "1",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "raw_max": {
+      "from": "fact",
+      "key": "raw_value_max",
+      "unit": "1",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "nrate": {
+      "from": "fact",
+      "key": "analog_sample_rate_hz",
+      "unit": "Hz",
+      "sensors": [
+        "nxt-light"
+      ]
+    },
+    "nbits": {
+      "from": "fact",
+      "key": "analog_adc_bits",
+      "unit": "1",
+      "sensors": [
+        "nxt-light"
+      ]
+    },
+    "ninterval": {
+      "from": "fact",
+      "key": "analog_sample_interval_ms",
+      "unit": "ms",
+      "sensors": [
+        "nxt-light"
+      ]
+    },
+    "module": {
+      "from": "assumed",
+      "value": 8,
+      "unit": "mm",
+      "why": "the length of one LEGO module distance, which the EV3 developer kit gives as the unit of the best reading distance and does not give in millimetres; 8 mm is the pitch of LEGO studs, general knowledge and not a figure of any LEGO document read here",
+      "sensors": [
+        "ev3-col"
+      ]
+    },
+    "h1": {
+      "from": "assumed",
+      "value": 4,
+      "unit": "mm",
+      "why": "a small height of the sensor above the surface, to see how the reading falls; a reader can try any"
+    },
+    "h2": {
+      "from": "assumed",
+      "value": 12,
+      "unit": "mm",
+      "why": "a larger height, three times the first; the fall is shown for the ratio, so any pair would do"
+    },
+    "half": {
+      "from": "assumed",
+      "value": 10,
+      "unit": "deg",
+      "why": "the half angle of an illustrative cone of view; LEGO gives none for these sensors, so this is a scale for the arithmetic and not a figure of any sensor"
+    },
+    "tilt": {
+      "from": "assumed",
+      "value": 30,
+      "unit": "deg",
+      "why": "a tilt of the sensor from facing the surface squarely, to see which way the reading goes; a reader can try any"
+    },
+    "black": {
+      "from": "assumed",
+      "value": 8,
+      "unit": "1",
+      "why": "what a sensor might read over a black reference, in the scale it reports; a reader replaces it with the reading of their own black"
+    },
+    "white": {
+      "from": "assumed",
+      "value": 72,
+      "unit": "1",
+      "why": "what the same sensor might read over a white reference, in the same scale and light; a reader replaces it with their own"
+    },
+    "reading": {
+      "from": "assumed",
+      "value": 40,
+      "unit": "1",
+      "why": "what the sensor reads over the surface being measured, between the two references; a reader replaces it with their own"
+    },
+    "amb": {
+      "from": "assumed",
+      "value": 10,
+      "unit": "1",
+      "why": "light of the room added to every reading, in the sensor's scale, to show what a stale calibration does; a reader can try any"
+    },
+    "scale": {
+      "from": "assumed",
+      "value": 100,
+      "unit": "1",
+      "why": "the top of the calibrated scale, the figure the EV3's own light scale also ends at; the lesson's choice, not a figure of every sensor"
+    }
+  },
+  "formulas": {
+    "period": {
+      "expr": "1 / rate",
+      "unit": "ms"
+    },
+    "backlight_period": {
+      "expr": "1 / backlight",
+      "unit": "ms"
+    },
+    "nperiod": {
+      "expr": "1 / nrate",
+      "unit": "ms"
+    },
+    "rec_min": {
+      "expr": "d_min * module",
+      "unit": "mm"
+    },
+    "rec_max": {
+      "expr": "d_max * module",
+      "unit": "mm"
+    },
+    "h_ratio": {
+      "expr": "h2 / h1",
+      "unit": "1"
+    },
+    "drop": {
+      "expr": "(h2 / h1) ** 2",
+      "unit": "1"
+    },
+    "keep": {
+      "expr": "(h1 / h2) ** 2",
+      "unit": "%"
+    },
+    "spot1": {
+      "expr": "2 * h1 * tan(radians(half))",
+      "unit": "mm"
+    },
+    "spot2": {
+      "expr": "2 * h2 * tan(radians(half))",
+      "unit": "mm"
+    },
+    "tilt_keep": {
+      "expr": "1 / sqrt(1 + tan(radians(tilt)) ** 2)",
+      "unit": "%"
+    },
+    "span": {
+      "expr": "white - black",
+      "unit": "1"
+    },
+    "cal": {
+      "expr": "(reading - black) / span * scale",
+      "unit": "1"
+    },
+    "cal_stale": {
+      "expr": "(reading + amb - black) / span * scale",
+      "unit": "1"
+    },
+    "cal_err": {
+      "expr": "cal_stale - cal",
+      "unit": "1"
+    },
+    "raw_levels": {
+      "expr": "raw_max + 1",
+      "unit": "1"
+    },
+    "outcomes": {
+      "expr": "ncol + 1",
+      "unit": "1"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "rate": 1000.0,
+        "backlight": 1000.0,
+        "d_min": 0.5,
+        "d_max": 1.5,
+        "peak": 900.0,
+        "full": 100.0,
+        "ncol": 7.0,
+        "raw_max": 4095.0,
+        "nrate": 333.0,
+        "nbits": 10.0,
+        "ninterval": 3.0,
+        "module": 8,
+        "h1": 4,
+        "h2": 12,
+        "half": 10,
+        "tilt": 30,
+        "black": 8,
+        "white": 72,
+        "reading": 40,
+        "amb": 10,
+        "scale": 100
+      },
+      "expect": {
+        "period": 1.0,
+        "backlight_period": 1.0,
+        "nperiod": 3.003,
+        "rec_min": 4.0,
+        "rec_max": 12.0,
+        "h_ratio": 3.0,
+        "drop": 9.0,
+        "keep": 11.1111,
+        "spot1": 1.4106,
+        "spot2": 4.2318,
+        "tilt_keep": 86.6025,
+        "span": 64.0,
+        "cal": 50.0,
+        "cal_stale": 65.625,
+        "cal_err": 15.625,
+        "raw_levels": 4096.0,
+        "outcomes": 8.0
+      },
+      "tolerance": 0.0015
+    },
+    {
+      "given": {
+        "rate": 1000.0,
+        "backlight": 1000.0,
+        "d_min": 0.5,
+        "d_max": 1.5,
+        "peak": 900.0,
+        "full": 100.0,
+        "ncol": 7.0,
+        "raw_max": 4095.0,
+        "nrate": 333.0,
+        "nbits": 10.0,
+        "ninterval": 3.0,
+        "module": 8,
+        "h1": 4,
+        "h2": 12,
+        "half": 10,
+        "tilt": 30,
+        "black": 8,
+        "white": 72,
+        "reading": 40,
+        "amb": 10,
+        "scale": 100
+      },
+      "expect": {
+        "period": 1.0,
+        "backlight_period": 1.0,
+        "nperiod": 3.003003003003003,
+        "rec_min": 4.0,
+        "rec_max": 12.0,
+        "h_ratio": 3.0,
+        "drop": 9.0,
+        "keep": 11.11111111111111,
+        "spot1": 1.4106158456677198,
+        "spot2": 4.231847537003159,
+        "tilt_keep": 86.60254037844388,
+        "span": 64.0,
+        "cal": 50.0,
+        "cal_stale": 65.625,
+        "cal_err": 15.625,
+        "raw_levels": 4096.0,
+        "outcomes": 8.0
+      },
+      "tolerance": 1e-06
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "ev3-col",
+      "fact": "sample_rate_hz",
+      "inputs": {
+        "rate": {
+          "from": "fact",
+          "key": "sample_rate_hz",
+          "unit": "Hz"
+        }
+      },
+      "expr": "1 / rate",
+      "unit": "ms",
+      "agree": "implication"
+    },
+    {
+      "sensor": "nxt-light",
+      "fact": "analog_sample_interval_ms",
+      "inputs": {
+        "rate": {
+          "from": "fact",
+          "key": "analog_sample_rate_hz",
+          "unit": "Hz"
+        }
+      },
+      "expr": "1 / rate",
+      "unit": "ms",
+      "agree": "fact_precision"
+    }
+  ]
+}
