@@ -1,6 +1,6 @@
 // Inventory (PRD-007 FR1): the units, searched, faceted, sorted and paged by the API (`GET /units`), drawn here. The counts on the chips, the order, the page and
 // the Live words are the API's; this file turns clicks into a query and the answer into elements. The view is kept in the address (history.replaceState).
-import { api, badge, chipOf, click, fail, h, icon, link, pageButtons, pills, shell, sensorHref, unitHref, put } from './common.js';
+import { api, badge, chipOf, click, fail, h, icon, link, pageButtons, pills, plural, shell, sensorHref, unitHref, put } from './common.js';
 
 const main = shell('Inventory', null, {
   real: 'the units file and the sensor pages, read at each request; the readers, asked every few seconds in the background',
@@ -134,7 +134,7 @@ function drawTable(r) {
 }
 
 function drawFoot(r) {
-  count.textContent = `${r.matched ? r.offset + 1 : 0}–${r.offset + r.units.length} of ${r.matched} units` + (r.matched < r.total ? ` (${r.total} in the file)` : '');
+  count.textContent = `${r.matched ? r.offset + 1 : 0}–${r.offset + r.units.length} of ${plural(r.matched, 'unit')}` + (r.matched < r.total ? ` (${r.total} in the file)` : '');
   put(pager, r.pages > 1 ? pageButtons(r, (p) => change({ page: String(p) }, true)) : null);
   pager.hidden = r.pages <= 1;
 }
@@ -153,7 +153,7 @@ function draw(r, quiet) {
   if (quiet && key === lastKey) return drawChecked();  // a poll that found nothing new leaves the table, and the focus in it, alone
   lastKey = key;
   const focus = document.activeElement?.getAttribute?.('data-focus');
-  pills([[r.total, 'units']]);
+  pills([[r.total, r.total === 1 ? 'unit' : 'units']]);
   drawFacets(r);
   drawTable(r);
   drawFoot(r);

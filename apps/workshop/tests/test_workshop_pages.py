@@ -522,7 +522,7 @@ def checks(browser, base):
               page.evaluate("!!document.querySelector('table.list .ui-badge[data-status=ok] .ui-glyph') && document.querySelector('table.list .ui-badge[data-status=ok]').innerText.includes('ok')"))
         page.fill("#q", "luxonis")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
-        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1\u20131 of 1 units (3 in the file)", page.inner_text("#count"))
+        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1\u20131 of 1 unit (3 in the file)", page.inner_text("#count"))
         page.fill("#q", "")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
         # ---- the brand and the theme
@@ -717,6 +717,11 @@ def sensors_checks(browser, scratch):
             check(f"{scheme}: Sensors opens on Models, the API's first page in the API's order", page.get_attribute("#tab-models", "aria-selected") == "true" and page.get_attribute("#tab-kinds", "aria-selected") == "false"
                   and page.is_visible("#models-pane") and not page.is_visible("#kinds-pane") and names() == [s["id"] for s in everything["sensors"]], names())
             check(f"{scheme}: the count and the pager are the API's", page.inner_text("#count") == "1\u201320 of 29 models" and page.locator("#pager [data-page]").count() == 2, page.inner_text("#count"))
+            cats = get_json(base, "/catalogs")["catalogs"]
+            pill_text = page.evaluate("[...document.querySelectorAll('[data-slot=pills] .pill')].map(p => p.textContent.trim().replace(/\\s+/g, ' '))")
+            check(f"{scheme}: the bar has one pill a catalog, the count and the short word, never a path", pill_text == [f"{c['models']} {c['catalog'].split(':')[0]}" for c in cats] and not any("/" in t for t in pill_text), pill_text)
+            chips = page.evaluate("[...document.querySelectorAll('#cat-line .fchip[data-fk]')].map(c => [c.dataset.fk.split(':')[0], c.childNodes[0].textContent])")
+            check(f"{scheme}: the catalog line names each catalog once, with its short word", chips == [["catalog=other", "other"], ["catalog=private", "private"], ["catalog=shared", "shared"]], chips)
             first = page.locator("table.mod tbody tr").first
             check(f"{scheme}: a model's name links to its page and the row says maker, status and catalog", first.locator("a").first.get_attribute("href") == "sensors/" + everything["sensors"][0]["id"]
                   and everything["sensors"][0]["maker"] in first.inner_text() and everything["sensors"][0]["status"] in first.inner_text() and first.locator("[data-catalog]").count() == 1, first.inner_text())
@@ -768,6 +773,7 @@ def sensors_checks(browser, scratch):
             # ---- one model: its kinds and its picture
             page.fill("#q", "d435")
             page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
+            check(f"{scheme}: one match says '1 model', not '1 models'", page.inner_text("#count") == "1\u20131 of 1 model (29 listed)", page.inner_text("#count"))
             words = get_json(base, "/sensors")["kind_words"]
             d435_row = page.locator("table.mod tbody tr[data-sensor=d435]")
             check(f"{scheme}: a model's kinds are the kind table's short words with their icons, the id as the tooltip",

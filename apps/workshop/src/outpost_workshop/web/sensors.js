@@ -1,7 +1,7 @@
 // Sensors (RFC-0046 section 3.7, UXS-003): two tabs. Models is the list of the pages, `GET /sensors`: searched, filtered, sorted and paged by the API, one row a model with its
 // picture, its kinds, its status and the units owned. Kinds is the catalog by kind, `GET /kinds`: the maturity columns, their reasons and the filter are the API's. A kind
 // with no model page is one line, not a card; a reason every kind shares (recorded, simulated) is said once at the top. The view is kept in the address (history.replaceState).
-import { api, badge, catalogTag, chipOf, click, fail, h, icon, link, pageButtons, pills, sensorHref, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, chipOf, click, fail, h, icon, link, pageButtons, pills, plural, sensorHref, shell, table, unitHref, put } from './common.js';
 
 const main = shell('Sensors', null, {
   real: 'the sensor pages of each catalog and the units file, read at each request',
@@ -53,7 +53,7 @@ function kindCard(k, columns) {
     ? table(['Model', 'Status', 'Catalog', 'Maker', 'Driver', 'Furthest stage'], k.models.map((m) => [link(m.name, sensorHref(m.id)), h('span', { 'data-model-status': m.id }, badge(m.badge, m.status)), catalogTag(m.catalog), m.maker, m.driver ?? 'none named', badge('info', `${m.stage.n} of ${m.stage.of}: ${m.stage.name}`)]))
     : h('p', { class: 'muted' }, 'No model page for this kind yet.');
   return h('section', { class: 'card', 'data-kind': k.kind },
-    h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${k.models.length} models (${k.models.filter((m) => m.status === 'verified').length} verified), ${k.units.length} units`)),
+    h('header', null, h('h2', null, k.kind), h('span', { class: 'muted' }, `${plural(k.models.length, 'model')} (${k.models.filter((m) => m.status === 'verified').length} verified), ${plural(k.units.length, 'unit')}`)),
     k.meaning ? h('p', { class: 'muted kind-meaning' }, k.meaning) : null,
     h('ul', { class: 'maturity', 'aria-label': `Maturity of ${k.kind}` }, columns.map((c) => line(c, k.maturity[c]))),
     h('p', { class: 'muted', 'data-offered-now': k.kind }, `Right now: ${k.offered_now.why}.`),
@@ -78,7 +78,8 @@ if (!/^[1-9][0-9]*$/.test(state.page)) state.page = DEFAULTS.page;
 let mseq = 0;
 
 const lab = (text, el, cls) => h('label', { class: cls }, h('span', null, text), el);
-const catWord = (c) => (c.startsWith('other:') ? 'other \u00b7 ' + c.slice(6).split('/').filter(Boolean).pop() : c);
+// the short word of a catalog for a chip or a pill; the folder is in Details and in the chip's tooltip. One other catalog is "other"; with several, each adds its folder's name
+const catWord = (c, all) => (!c.startsWith('other:') ? c : all.filter((x) => x.startsWith('other:')).length > 1 ? 'other \u00b7 ' + c.slice(6).split('/').filter(Boolean).pop() : 'other');
 
 const search = h('input', { class: 'ui-input', type: 'search', id: 'q', placeholder: 'name, maker, kind, driver', 'aria-label': 'Search models', autocomplete: 'off', value: state.q });
 const kindChips = h('div', { class: 'fchips', id: 'f-kind', role: 'group', 'aria-label': 'Kind' });
@@ -140,7 +141,7 @@ function drawFacets(r) {
   put(kindChips, chip('kind', '', 'all kinds', null), Object.entries(m.kind).map(([k, n]) => chip('kind', k, r.kind_words[k]?.short ?? k, n, { icon: r.kind_words[k] ? icon(r.kind_words[k].icon) : null, title: k })));
   const states = Object.keys(m.status).sort((a, b) => STATUSES.indexOf(a) - STATUSES.indexOf(b));
   put(statusSeg, chip('status', '', 'any status', null), states.map((s) => chip('status', s, s, m.status[s])));
-  put(catLine, h('span', { class: 'flabel' }, 'Catalogs'), Object.entries(m.catalog).map(([c, n]) => chip('catalog', c, catWord(c), n, { title: `Show only the ${c} catalog` })), detailsBtn);
+  put(catLine, h('span', { class: 'flabel' }, 'Catalogs'), Object.entries(m.catalog).map(([c, n]) => chip('catalog', c, catWord(c, Object.keys(m.catalog)), n, { title: `Show only the ${c} catalog` })), detailsBtn);
   clearAll.hidden = !(state.q || FILTERS.some((k) => state[k]));
 }
 
@@ -175,7 +176,7 @@ function drawList(r) {
 }
 
 function drawFoot(r) {
-  count.textContent = `${r.matched ? r.offset + 1 : 0}\u2013${r.offset + r.sensors.length} of ${r.matched} models` + (r.matched < r.total ? ` (${r.total} listed)` : '');
+  count.textContent = `${r.matched ? r.offset + 1 : 0}\u2013${r.offset + r.sensors.length} of ${plural(r.matched, 'model')}` + (r.matched < r.total ? ` (${r.total} listed)` : '');
   put(pager, r.pages > 1 ? pageButtons(r, (p) => change({ page: String(p) }, true)) : null);
   pager.hidden = r.pages <= 1;
 }
@@ -206,7 +207,7 @@ function catalogsTable(cats) {
 async function loadCatalogs() {
   try {
     const cats = await api('catalogs');
-    pills(cats.catalogs.map((c) => [c.models, `models, ${c.catalog}`]));
+    pills(cats.catalogs.map((c) => [c.models, catWord(c.catalog, cats.catalogs.map((x) => x.catalog))]));
     const priv = cats.catalogs.find((c) => c.catalog === 'private');
     put(privateLine, priv ? ['Your private catalog is ', h('span', { class: 'mono', 'data-catalog-path': 'private' }, priv.path), ': a page you write goes there, and only you see it.'] : 'No private catalog is set.');
     put(catalogsBox, h('p', { class: 'muted' }, 'Where a page lives decides who sees it: the shared catalog is the repository\'s, the private one is yours alone.'), catalogsTable(cats));

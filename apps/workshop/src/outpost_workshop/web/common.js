@@ -140,3 +140,6 @@ export function pageButtons(r, go) {
   return [click(h('button', { type: 'button', class: 'ui-btn', id: 'prev', 'data-focus': 'prev', disabled: cur <= 1 }, 'Previous'), () => go(cur - 1)), items,
     click(h('button', { type: 'button', class: 'ui-btn', id: 'next', 'data-focus': 'next', disabled: cur >= n }, 'Next'), () => go(cur + 1))];
 }
+
+// a count with its noun, the noun in the singular for 1: plural(1, 'model') is "1 model", plural(2, 'model') "2 models"
+export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
