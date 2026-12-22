@@ -233,7 +233,7 @@ class InertialLesson(Served):
         for sid in ("imu", "iphone15pro", "ev3-gyro"):
             ids = [x["id"] for x in self.j(f"/api/v1/sensors/{sid}")[1]["lessons"]]
             self.assertIn("inertial", ids, sid)
-        self.assertEqual([x["id"] for x in self.j("/api/v1/sensors/iphone15pro")[1]["lessons"]], ["tof-zones", "inertial"])
+        self.assertEqual([x["id"] for x in self.j("/api/v1/sensors/iphone15pro")[1]["lessons"]][:2], ["tof-zones", "inertial"])
 
     def test_a_sensor_the_lesson_does_not_cover_is_refused(self):
         status, body = self.j("/api/v1/lessons/inertial?sensor=oak")

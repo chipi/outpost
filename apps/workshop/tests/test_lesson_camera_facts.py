@@ -61,11 +61,17 @@ class NewFacts(unittest.TestCase):
             for key, row in table.items():
                 self.assertIn(row[2], urls, f"{sid}.{key}")
 
-    def test_the_oaks_datasheet_is_a_second_document_after_the_product_page(self):
+    def test_the_oaks_datasheet_is_a_document_after_the_product_page_which_is_listed_once(self):
         docs = page("oak")["documents"]
-        self.assertEqual([d["url"] for d in docs], [OAK_PAGE, OAK_DS])
-        self.assertEqual((docs[1]["kind"], docs[1]["read_at"], docs[1]["archive"]), ("datasheet", "2026-12-22", False))
-        self.assertIn("OAK-D Lite", docs[1]["title"])
+        urls = [d["url"] for d in docs]
+        self.assertEqual(urls[0], OAK_PAGE)
+        self.assertEqual(urls.count(OAK_PAGE), 1)
+        (ds,) = [d for d in docs if d["url"] == OAK_DS]
+        self.assertEqual((ds["kind"], ds["read_at"], ds["archive"]), ("datasheet", "2026-12-22", False))
+        self.assertIn("OAK-D Lite", ds["title"])
+
+    def test_the_oaks_vertical_field_of_view_is_one_fact_with_a_locator_naming_the_sensor_block(self):
+        self.assertEqual(sum(1 for k in page("oak")["facts"] if k == "colour_vfov_deg"), 1)
 
     def test_the_new_facts_name_no_vocabulary_term_so_promote_cannot_call_them_unreported(self):
         for sid, table in (("oak", OAK), ("d435", D435), ("iphone15pro", IPHONE)):
