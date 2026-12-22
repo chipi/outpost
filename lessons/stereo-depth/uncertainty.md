@@ -37,6 +37,7 @@ when it is smaller by that error. The tangent predicted {{slope}} each way, so t
 are asymmetric, and at long range with a whole-pixel error the approximation is much less
 accurate.
 
+<!-- only: oak -->
 ## What the maker says, as an implication
 
 The maker's page states a depth error below {{maker_pct}} for distances below {{Z_limit}}. Put in
@@ -44,6 +45,7 @@ the error law, an error of {{maker_pct}} of the distance at {{Z_limit}} needs a 
 `maker_pct * f * B / Z_limit`, which is {{dd_maker}}. This is an implication, not a verdict: the
 maker's figure holds only if the matching is finer than a fifth of a pixel, and the lesson does not
 test the maker's claim.
+<!-- end -->
 
 ## What subpixel does not guarantee
 

@@ -22,8 +22,8 @@ class StereoDepth(unittest.TestCase):
             "maker_pct": cls.facts["depth_error_below_4m_pct"]["value"],
         }, cls.constants)
 
-    def test_it_applies_to_the_oak_and_has_the_three_levels(self):
-        self.assertEqual(self.lesson["sensors"], ["oak"])
+    def test_it_applies_to_the_oak_and_the_d435_and_has_the_three_levels(self):
+        self.assertEqual(self.lesson["sensors"], ["oak", "d435"])
         self.assertEqual([lv["id"] for lv in self.lesson["levels"]], ["basics", "uncertainty", "3d"])
 
     def test_the_catalogs_facts_are_the_lessons_inputs_and_nothing_is_typed_in_the_lesson(self):

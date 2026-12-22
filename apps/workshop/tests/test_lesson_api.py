@@ -19,14 +19,14 @@ LESSONS, SENSORS = REPO / "lessons", REPO / "sensors"
 
 
 class Served(unittest.TestCase):
-    """The Workshop over copies of `oak`, `ev3-us` and `lidar` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
+    """The Workshop over copies of `oak`, `d435`, `ev3-us` and `lidar` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
 
     def setUp(self):
         d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         self.sensors, self.lessons = self.root / "sensors", self.root / "lessons"
-        for sid in ("oak", "ev3-us", "lidar"):
+        for sid in ("oak", "d435", "ev3-us", "lidar"):
             shutil.copytree(SENSORS / sid, self.sensors / sid)
         shutil.copytree(LESSONS, self.lessons)
         (self.root / "units.json").write_text("{}")
@@ -68,7 +68,8 @@ class Listing(Served):
         self.assertEqual(stereo["title"], "Stereo depth: from disparity to a point in space")
         self.assertEqual([lv["id"] for lv in stereo["levels"]], ["basics", "uncertainty", "3d"])
         self.assertEqual([lv["title"] for lv in stereo["levels"]][0], "Beginner")
-        self.assertEqual(stereo["sensors"], [{"id": "oak", "name": "Luxonis OAK-D Lite (OAK-D-LITE-AF)", "href": "sensors/oak"}])
+        self.assertEqual(stereo["sensors"], [{"id": "oak", "name": "Luxonis OAK-D Lite (OAK-D-LITE-AF)", "href": "sensors/oak"},
+                                            {"id": "d435", "name": "RealSense Depth Camera D435f", "href": "sensors/d435"}])
         self.assertEqual([s["id"] for s in echo["sensors"]], ["ev3-us"])
         self.assertEqual(body["problems"], [])
 

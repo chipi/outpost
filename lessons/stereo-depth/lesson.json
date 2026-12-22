@@ -3,7 +3,8 @@
   "id": "stereo-depth",
   "title": "Stereo depth: from disparity to a point in space",
   "sensors": [
-    "oak"
+    "oak",
+    "d435"
   ],
   "sources": [
     {
@@ -43,6 +44,9 @@
       "input": "dd1"
     },
     {
+      "input": "d_example"
+    },
+    {
       "input": "u"
     },
     {
@@ -78,12 +82,18 @@
     "hfov": {
       "from": "fact",
       "key": "mono_hfov_deg",
-      "unit": "deg"
+      "unit": "deg",
+      "keys": {
+        "d435": "depth_hfov_vga_deg"
+      }
     },
     "maker_pct": {
       "from": "fact",
       "key": "depth_error_below_4m_pct",
-      "unit": "%"
+      "unit": "%",
+      "sensors": [
+        "oak"
+      ]
     },
     "W": {
       "from": "assumed",
@@ -125,7 +135,10 @@
       "from": "assumed",
       "value": 4000,
       "unit": "mm",
-      "why": "the distance in the maker's sentence 'below 4m: below 2% absolute depth error'"
+      "why": "the distance in the maker's sentence 'below 4m: below 2% absolute depth error'",
+      "sensors": [
+        "oak"
+      ]
     },
     "dd": {
       "from": "assumed",
@@ -150,6 +163,12 @@
       "value": 200,
       "unit": "px",
       "why": "the row of the handbook's example pixel"
+    },
+    "d_example": {
+      "from": "assumed",
+      "value": 20,
+      "unit": "px",
+      "why": "a disparity to turn back into a depth, small enough to be a few metres on the sensors this lesson covers"
     }
   },
   "formulas": {
@@ -236,6 +255,10 @@
     "range": {
       "expr": "sqrt(X * X + Y * Y + Z * Z)",
       "unit": "mm"
+    },
+    "Z_example": {
+      "expr": "f * B / d_example",
+      "unit": "mm"
     }
   },
   "examples": [
@@ -265,7 +288,8 @@
         "dv": -40,
         "X": 184.97,
         "Y": -92.49,
-        "range": 1021.16
+        "range": 1021.16,
+        "Z_example": 1621.7
       },
       "tolerance": 0.0015
     },
@@ -296,7 +320,8 @@
         "dv": -40.0,
         "X": 184.9903,
         "Y": -92.49513,
-        "range": 1021.164
+        "range": 1021.164,
+        "Z_example": 1621.707
       },
       "tolerance": 1e-06
     }
@@ -338,5 +363,14 @@
       "unit": "px",
       "agree": "implication"
     }
-  ]
+  ],
+  "compare": {
+    "focal": "f",
+    "distance": "Z",
+    "disparity_error": "dd",
+    "disparity": "d",
+    "error": "dZ",
+    "reading": "d_example",
+    "depth": "Z_example"
+  }
 }

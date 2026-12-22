@@ -17,9 +17,10 @@ larger focal length in pixels means a larger image displacement for the same vie
 doubling the image resolution at the same field of view doubles `f` in pixels without changing the
 lens.
 
-The maker does not give `f` in pixels. It gives the horizontal field of view of the stereo
-cameras, {{hfov}}. Half of that angle and half of the image width `W` form a right triangle:
-`tan(hfov / 2) = (W / 2) / f`, so
+The maker does not give `f` in pixels. It gives a horizontal field of view for the stereo
+images, {{hfov}}; the quote in the sources below says which camera or mode it describes. Half of
+that angle and half of the image width `W` form a right triangle: `tan(hfov / 2) = (W / 2) / f`,
+so
 
 `f = W / (2 * tan(hfov / 2))`
 
@@ -40,9 +41,11 @@ Take an object at {{Z}}. With the baseline and focal length above, the disparity
 appears at `uL = {{uL}}` and `uR = {{uR}}`. Subtracting gives the disparity, and
 `Z = f * B / (uL - uR)` gives back {{Z_back}}.
 
+Turned round, a disparity of {{d_example}} is a depth of {{Z_example}}, `Z = f * B / d`.
+
 ## What this lesson ignores
 
-Lens distortion, the device's rectification, and the fact that this sensor aligns its depth image
+Lens distortion, the device's rectification, and the fact that a sensor may align its depth image
 to the colour camera are not part of these equations. The disparity of one pixel is therefore a
 number the lesson derives, not one the device reports. The numbers here are nominal and
 illustrative, not a measurement of any individual camera.

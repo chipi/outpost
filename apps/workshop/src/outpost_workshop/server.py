@@ -1,6 +1,6 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
-    GET /api/v1/sensors  /sensors/{id}  /lessons  /lessons/{id}  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /kinds  /drivers  /discover  /presets
+    GET /api/v1/sensors  /sensors/{id}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /kinds  /drivers  /discover  /presets
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -153,6 +153,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.lessons_list()
         if len(rest) == 2 and rest[0] == "lessons":
             return w.lesson(rest[1], query.get("sensor"))
+        if len(rest) == 3 and rest[0] == "lessons" and rest[2] == "compare":
+            return w.lesson_compare(rest[1], query)
         if rest == ["catalogs"]:
             return w.catalogs_list()
         if rest == ["units"]:

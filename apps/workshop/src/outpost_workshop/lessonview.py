@@ -103,13 +103,16 @@ def _working(expr, entries) -> str:
     return re.sub(r"[A-Za-z_]\w*", sub, expr)
 
 
-def _values(lid, lesson, page, constants) -> dict:
-    """{name: entry} of every input and formula, nominal: the sensor page's facts, the constants and the lesson's assumed values."""
+def _values(lid, lesson, page, constants, set_assumed=None) -> dict:
+    """{name: entry} of every input and formula, nominal: the sensor page's facts, the constants and the lesson's assumed values. `set_assumed` is {input: value
+    in its unit} for an assumed input a request sets (the comparison's distance); it stays `assumed`, and says it was set."""
     given, entries = {}, {}
     for name, spec in lesson["inputs"].items():
         if spec["from"] in NEEDS_A_UNIT:
             raise _unresolved(lid, f"the input {name!r} comes from a unit's {spec['from']}, which a lesson shown without a unit cannot give")
         r = L.resolve_input(name, spec, page=page, constants=constants)
+        if set_assumed and name in set_assumed:
+            r = {**r, "value": set_assumed[name], "evidence": {"kind": "assumed", "why": f"set by the request; the lesson's own: {r['evidence']['why']}"}}
         given[name] = r["value"]
         entries[name] = _input_entry(name, r, page, constants)
     computed = L.compute(lesson, given, constants)
@@ -163,16 +166,96 @@ def render(folder, lesson, page, constants, pages) -> dict:
     """The lesson with every slot filled from `page`'s facts (RFC-0049 section 3.4): `{lesson, sensor, levels, values, sources, checks}`. LessonError when a
     fact, a constant or a slot is missing."""
     lid = lesson["id"]
-    entries = _values(lid, lesson, page, constants)
-    srcs = _sources(lesson, entries)
+    mine = L.for_sensor(lesson, page["id"])
+    entries = _values(lid, mine, page, constants)
+    srcs = _sources(mine, entries)
     slots = {n: e["text"] for n, e in entries.items()}
     slots["sources"] = "\n".join(_source_line(s) for s in srcs)
     levels = []
     for lv in lesson["levels"]:
-        md, parts = _fill((Path(folder) / lv["file"]).read_text(), slots, lid, lv["id"])
+        md, parts = _fill(L.select_blocks((Path(folder) / lv["file"]).read_text(), page["id"]), slots, lid, lv["id"])
         levels.append({"id": lv["id"], "title": lv["title"], "markdown": md, "parts": parts})
     return {"lesson": {"id": lid, "title": lesson["title"], "sensors": [sensor_ref(s, pages) for s in lesson["sensors"]]}, "sensor": page["id"], "levels": levels,
             "values": entries, "sources": srcs, "checks": checks(lesson, page, constants)}
+
+
+# ---- the comparison of sensors ----
+
+def _positive(v) -> bool:
+    return isinstance(v, float) and v > 0 and v < float("inf")
+
+
+def _missing(lesson, page) -> list:
+    """What a sensor's page lacks of the facts the lesson needs: the term or key of each fact input that does not resolve."""
+    out = []
+    for spec in lesson["inputs"].values():
+        if spec["from"] == "fact" and L.applies(spec, page["id"]):
+            try:
+                L.find_fact(page, spec)
+            except L.LessonError:
+                out.append(spec.get("term") or spec.get("keys", {}).get(page["id"]) or spec["key"])
+    return out
+
+
+def _shown(entries, names) -> list:
+    return [{k: entries[n][k] for k in ("name", "value", "unit", "text", "label", "evidence", "href")} for n in names]
+
+
+def _needs(lesson, formulas) -> set:
+    """The inputs the named formulas build on, through the formulas they use."""
+    need, todo = set(), list(formulas)
+    while todo:
+        n = todo.pop()
+        for m in L.names_of(lesson["formulas"][n]["expr"]):
+            if m in lesson["formulas"]:
+                todo.append(m)
+            else:
+                need.add(m)
+    return need
+
+
+def compare(lesson, pages, constants, sensors, z_m, dd, d) -> dict:
+    """The lesson's formulas for several sensors side by side (RFC-0049 section 3.4), with the distances, the disparity error and the disparity the same for all:
+    each sensor's focal length, its error at each distance and the depth of one disparity, every number computed by the lesson's own formulas. A sensor whose
+    page lacks an input is `{id, name, href, sensor, missing}` and is not drawn."""
+    lid, cmp = lesson["id"], lesson["compare"]
+    out = []
+    for sid in sensors:
+        ref = {**sensor_ref(sid, pages), "sensor": sid}
+        page = pages.get(sid)
+        if page is None:
+            out.append({**ref, "missing": ["the sensor's page"]})
+            continue
+        mine = L.for_sensor(lesson, sid)
+        missing = _missing(mine, page)
+        if missing:
+            out.append({**ref, "missing": missing})
+            continue
+        fixed = {cmp["disparity_error"]: dd, cmp["reading"]: d}
+        try:
+            base = _values(lid, mine, page, constants, fixed)
+            rows = []
+            for z in z_m:
+                e = _values(lid, mine, page, constants, {**fixed, cmp["distance"]: z * 1000})
+                zq, err = e[cmp["distance"]], e[cmp["error"]]
+                rows.append({"z": _shown(e, [cmp["distance"]])[0], "disparity": _shown(e, [cmp["disparity"]])[0], "error": _shown(e, [cmp["error"]])[0],
+                             "error_pct": 100 * err["value"] / zq["value"]})
+        except L.LessonError as e:
+            raise _unresolved(lid, f"sensor {sid!r}: {e}") from None
+        need = _needs(mine, [cmp[k] for k in L.COMPARE_FORMULAS])
+        out.append({**ref, "focal_px": _shown(base, [cmp["focal"]])[0], "rows": rows,
+                    "depth_at_disparity": {"disparity": _shown(base, [cmp["reading"]])[0], "depth": _shown(base, [cmp["depth"]])[0]},
+                    "facts": _shown(base, [n for n, s in mine["inputs"].items() if s["from"] == "fact" and n in need]),
+                    "assumed": _shown(base, [n for n, s in mine["inputs"].items() if s["from"] == "assumed" and n in need and n != cmp["distance"]])})
+    drawn = [s for s in out if "rows" in s]
+    shared = {}
+    for n in dict.fromkeys(a["name"] for s in drawn for a in s["assumed"]):
+        got = [a for s in drawn for a in s["assumed"] if a["name"] == n]
+        if len(got) == len(drawn) and len({(a["value"], a["unit"]) for a in got}) == 1:
+            shared[n] = {"value": got[0]["value"], "unit": got[0]["unit"], "text": got[0]["text"], "why": got[0]["evidence"]["why"]}
+    return {"lesson": lid, "z": [{"value": z * 1000, "unit": "mm"} for z in z_m], "assumed": shared, "sensors": out,
+            "note": "The sensors share every assumed number named in `assumed`, so the difference in their errors comes from what each page's facts give. A fact is the maker's "
+                    "nominal figure with its quote; the lesson does not measure a unit."}
 
 
 # ---- the physics checks ----

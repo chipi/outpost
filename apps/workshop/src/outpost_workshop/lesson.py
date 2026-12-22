@@ -17,6 +17,8 @@ LESSON_VERSION = 1
 CONSTANTS_VERSION = 1
 LEVELS = ("basics", "uncertainty", "3d")
 AGREE = ("fact_precision", "implication")  # section 3.4: a check agrees or disagrees by the fact's figures, or only states what a fact implies
+COMPARE_INPUTS = ("distance", "disparity_error", "reading")  # the assumed inputs a comparison sets, the same for every sensor
+COMPARE_FORMULAS = ("focal", "disparity", "error", "depth")  # the formulas it reads
 RESERVED_SLOTS = ("sources",)  # a slot the page fills with the lesson's sources list (check 8), never an input or a formula
 SOURCES = ("fact", "calibration", "stream", "live", "constant", "assumed")
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -340,7 +342,7 @@ def load_lesson(folder) -> dict:
     except (OSError, json.JSONDecodeError) as e:
         raise LessonError(f"{path}: {e}") from None
     w = str(path)
-    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources",))
+    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources", "compare"))
     if raw["lesson_version"] != LESSON_VERSION or isinstance(raw["lesson_version"], bool):
         raise LessonError(f"{w}.lesson_version is {raw['lesson_version']!r}; this reader reads version {LESSON_VERSION} only")
     if not (isinstance(raw["id"], str) and ID.match(raw["id"])):
@@ -401,6 +403,16 @@ def load_lesson(folder) -> dict:
             if not isinstance(src, dict) or len(src) != 1 or next(iter(src)) not in ("input", "text"):
                 raise LessonError(f"{sw} must be an object with one field, `input` (the name of an input) or `text` (the credit of the lesson's text)")
             _wrap(c.text, next(iter(src.values())), f"{sw}.{next(iter(src))}")
+    if "compare" in raw:  # section 3.4: which inputs and formulas the comparison of sensors varies and reads
+        _wrap(c.obj, raw["compare"], f"{w}.compare", COMPARE_INPUTS + COMPARE_FORMULAS)
+        for k in COMPARE_INPUTS + COMPARE_FORMULAS:
+            _wrap(c.text, raw["compare"][k], f"{w}.compare.{k}")
+        for k in COMPARE_INPUTS:
+            if raw["compare"][k] not in inputs or inputs[raw["compare"][k]]["from"] != "assumed":
+                raise LessonError(f"{w}.compare.{k}: {raw['compare'][k]!r} is not an assumed input of the lesson")
+        for k in COMPARE_FORMULAS:
+            if raw["compare"][k] not in formulas:
+                raise LessonError(f"{w}.compare.{k}: {raw['compare'][k]!r} is not a formula of the lesson")
     _wrap(c.array, raw["checks"], f"{w}.checks")
     for i, ch in enumerate(raw["checks"]):
         cw = f"{w}.checks[{i}]"

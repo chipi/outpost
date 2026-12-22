@@ -4,6 +4,7 @@ here is stored, and a page never recomputes any of it (ADR-0005)."""
 import base64
 import copy
 import json
+import math
 import threading
 import urllib.error
 import urllib.parse
@@ -172,6 +173,38 @@ class Workshop:
             raise ApiError(422, "lesson_unresolved", f"the sensor {sid!r} of lesson {lid!r} has no page")
         try:
             return lessonview.render(self.lessons / lid, x, pages[sid], constants, pages)
+        except (lesson_mod.LessonError, OSError) as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    def lesson_compare(self, lid: str, query: dict) -> dict:
+        """GET /api/v1/lessons/{id}/compare?sensors=a,b&z=1,2,4&dd=PX&d=PX: the lesson's formulas for several sensors side by side (RFC-0049 section 3.4).
+        `z` is in metres; every sensor named must be one the lesson covers (default: all of them)."""
+        lessons, _, constants = self._lessons()
+        if lid not in lessons:
+            raise ApiError(404, "not_found", f"no lesson {lid!r} (the lessons are {list(lessons)})")
+        x = lessons[lid]
+        if "compare" not in x:
+            raise ApiError(404, "no_comparison", f"the lesson {lid!r} has no comparison")
+        sensors = [i.strip() for i in query["sensors"].split(",")] if "sensors" in query else list(x["sensors"])
+        if not sensors or len(set(sensors)) != len(sensors) or not all(i in x["sensors"] for i in sensors):
+            raise ApiError(400, "bad_request", f"sensors must name each sensor once, of the ones the lesson covers ({x['sensors']}), not {query.get('sensors')!r}")
+        cmp, inputs = x["compare"], x["inputs"]
+
+        def numbers(name, raw, default, limit=1):
+            try:
+                got = [float(v) for v in raw.split(",")] if raw is not None else default
+            except ValueError:
+                got = []
+            if not (limit >= len(got) >= 1 and all(math.isfinite(v) and v > 0 for v in got)):
+                raise ApiError(400, "bad_request", f"{name} must be {'a number' if limit == 1 else 'up to ' + str(limit) + ' numbers, comma-separated'}, above 0, not {raw!r}")
+            return got
+
+        z = numbers("z", query.get("z"), [1.0, 2.0, 4.0], 12)
+        dd = numbers("dd", query.get("dd"), [inputs[cmp["disparity_error"]]["value"]])[0]
+        d = numbers("d", query.get("d"), [inputs[cmp["reading"]]["value"]])[0]
+        pages, _ = self._pages()
+        try:
+            return lessonview.compare(x, pages, constants, sensors, z, dd, d)
         except (lesson_mod.LessonError, OSError) as e:
             raise ApiError(422, "lesson_unresolved", str(e)) from None
 
