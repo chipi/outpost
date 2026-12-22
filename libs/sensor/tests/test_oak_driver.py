@@ -143,10 +143,10 @@ class TestSettings(unittest.TestCase):
         box = lambda c: NS(xmin=0.1, ymin=0.1, xmax=0.4, ymax=0.5, label=0, labelName="person", confidence=c, spatialCoordinates=NS(z=1000.0))
         msg = NS(detections=[box(0.3), box(0.79), box(0.8), box(0.95)], getSequenceNum=lambda: 3, getTimestampDevice=lambda: __import__("datetime").timedelta(milliseconds=5))
         got = d._detection_set(msg)
-        self.assertEqual([b.confidence for b in got.boxes], [0.8, 0.95])
+        self.assertEqual([b.confidence for b in got.boxes], [0.95, 0.8])  # the first is the best box: highest confidence first, whatever order the detector gave
         self.assertEqual(got.threshold, 0.8)  # the set says the threshold it was filtered at
         d.apply({"detections.threshold": 0.2})
-        self.assertEqual([b.confidence for b in d._detection_set(msg).boxes], [0.3, 0.79, 0.8, 0.95])
+        self.assertEqual([b.confidence for b in d._detection_set(msg).boxes], [0.95, 0.8, 0.79, 0.3])
         self.assertEqual(self.dai.Pipeline.call_count, 1)
 
     def test_the_threshold_is_declared_from_the_floor_up(self):
