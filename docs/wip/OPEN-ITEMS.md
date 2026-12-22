@@ -509,6 +509,14 @@ day failed a different timing check; none reproduced alone.
   holds). The clean fix is the gate socket in a folder of its own (the Pollen driver), to be done
   with a Pollen run. Verified live 2026-12-17: the duck brought up after the deploy came online in
   10 s, and again after a down/up cycle; the read-only mount works.
+- `test_reading`'s "a broken run whose file was replaced by a good one is read again" (open, not
+  diagnosed): failed once in `make test-observatory` on the RFC-0050 D-0 branch (2026-12-22, load
+  about 100), then passed 10 of 10 alone (load 104 to 119) and in the whole target again (load
+  121). The branch does not touch the catalog or its reading (a module and a route). The re-read
+  rests on `Catalog._scan_one`: a loaded run's `check_changed`, else the file's inode, size and
+  mtime_ns against the index row; which path missed the replace is not known. The same day, two
+  Mission Control timeouts at load 51 to 69 (`test_ev3_adapter`, `test_duck_real`, each passing
+  alone) and the Workshop session's `test_page.py` inventory wait (90 s, 2 of 3 at load 40 to 55).
 - `test_duck_adapter` (a load flake, open) times out on `POST /goal-runs` (15 s) under load: in
   `ci-fast` on main
   (2026-12-15) and on B2 (2026-12-16); 3 of 3 alone pass. Diagnosed 2026-12-16, not reproduced: the
