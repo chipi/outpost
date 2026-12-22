@@ -11,7 +11,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-// mount(element, { source, controls?, views?, overlays?, chrome? }): `views` and `overlays` are opt-in and off by default, `chrome: false` is opt-in too, see "The viewer's extras"
+// mount(element, { source, controls?, views?, overlays?, transport?, chrome? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
 viewer.destroy();
@@ -440,6 +440,9 @@ viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
 - **`transport: false`** (a recorded source only) hides the viewer's own Play and slider, for a page
   that keeps its own clock and seeks the viewer to it (the Observatory's run page); the viewer is
   then moved by `player.seek` alone.
+- **`chrome: false`** (a live source with `views` or `overlays`) hides the device header, the panel
+  titles and the Stats panel and moves the depth and confidence controls into the tool bar's
+  popovers, for a page that draws its own; see "The viewer's extras".
 - **The transport** is a Play and Pause button, a position slider over the duration (from the first
   to the last message, from the summary) and the position read out. Playback is at the pace the
   messages were logged; **latest wins** applies as live (a message the page is too slow for is
