@@ -506,3 +506,56 @@ The Observatory's run page sensor panel stays the robotics lab session's step (t
 plan's step 5b). **Not verified:** that the pinned SDK's `encode()` gives the bytes
 `channel.log` writes, and that a run with no ticks and no signals opens in the Observatory's pages
 (RFC-0042's amendment, "Not covered / not verified"). No code was changed by this amendment.
+
+## Amendment of 2026-12-22 (second): the lease rule, and four defaults for the host's reader
+
+**Status: decided as a default by the agent, 2026-12-22, open for the operator to change. Not built.**
+The operator did not choose these and asked the agent to work on what it can finish without hardware
+(integration step d, [the platform plan](../wip/VIEWER-PLATFORM-PLAN.md) steps 3 and 7). Each is the
+plan's own recommendation, taken as a session default; none is the operator's decision, and each
+changes if the operator says so. Decisions 3, 7 and 11 are changed as follows; their own text
+above is
+kept, and where it differs this amendment wins.
+
+1. **The lease rule, decision 7 made concrete (a default).** The reader gains
+   `--gate HOST:PORT` (or a
+   Unix socket's path: the duck's gate is one). With it, the controller's methods
+   (`controller.acquire`, `streams.start`, `streams.stop`, `settings.apply`, `record.start`,
+   `record.stop` and `snapshot`) ask the gate `gate.who` and are refused, `-32000` with a named
+   `data.code`, unless the gate's holder is the Workshop's client, `workshop`. Reads stay free.
+   - `lease_held_by_other`: someone else holds the gate (a goal, Mission Control, a takeover).
+   - `lease_not_held`: nobody holds it, so the Workshop is not in a live session.
+   - `gate_unreachable`: the gate does not answer, or answers something that is not `gate.who`. An
+     unreachable gate means refuse: a reader that cannot see the gate cannot tell a goal from a
+     bench.
+   - With no `--gate` the reader behaves as before (the desk, a stand-in, a test).
+   - The name `workshop` is defined once, in `outpost_sensor.lease.WORKSHOP_CLIENT` and in the
+     reader's CONTRACT; the Workshop does not hold a gate's lease yet, so nothing in the repository
+     says it today, and the Workshop's own session code takes the name from the contract when it
+     does.
+2. **Decision 11, the reader gains `robotgate` (a default).** The reader's allowed set in
+   `scripts/check_boundaries.py` becomes `{runfile, robotgate}`; `FORBIDDEN_MODULES` stays. It
+   imports `robotgate` for the protocol number (`check_protocol`) and nothing else of it.
+3. **Decision 3, the host finds the reader's device from the profile (a default).** The host service
+   starts a reader for a `real` entry when the robot's merged profile names a sensor page
+   (`sensors.<id>.sensor`, RFC-0043) whose page has a `driver`; the device is the page's driver, the
+   serial is the unit's (the Workshop's units file, found by the unit's `where {robot, port}` against
+   the profile's `sensors.<id>.port`; see RFC-0043's amendment of the same day). The registration's
+   temporary `reader` switch is removed. A simulated environment never gets a real reader.
+4. **Driver settings on a robot (a default): none.** Until a real camera is on a robot the reader
+   starts with the maker's defaults and no setting. Decision 7's "the profile's `driver` settings" is
+   unchanged and waits for RFC-0043's `driver` settings to reach the profile (open there). A constant
+   in the host or in the reader would be a rule 1 bug, so there is none.
+5. **A reader that fails does not block bring-up (a default).** The plan's reading of decision 5
+   ("never stops Mission Control"; "the robot listed with the reason") becomes the rule: the robot
+   comes up, and the reader's row says `failed` with the reason. This **changes what was built on
+   2026-12-18** (the plan's step 3, "a reader that fails to start fails the robot's `up`", closed by
+   the operator then for the fake): the fake reader's behaviour and its tests change with it. The
+   operator's 2026-12-18 answer was about the fake stand-in, which this amendment removes with its
+   switch; if the operator wants the earlier rule back for a real camera, it is one branch in
+   `outpost_host.reader`.
+
+**Not built** (2026-12-22, d1): everything above. **Not verified:** that the Workshop's client name
+is `workshop` on any wire (nothing sends it yet), the gate's `hello {client}` name rules for a
+Workshop session, and any device. Hardware steps (the D435f on the X3 under the service, then a
+restart of the service) are the operator's (AGENTS.md rule 6).

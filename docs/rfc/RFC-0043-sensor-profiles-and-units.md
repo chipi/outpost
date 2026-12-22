@@ -288,3 +288,32 @@ follow-up that adds a worked example and the schemas (C7 and D14 of
 RFC-0033's register, marked as built with Python validation and no JSON Schema. Not built either:
 the `sensors` block's JSON Schema, the CI check of profiles against pages, the proposal writer and
 the provenance block in a run header (steps 3 and 4).
+
+## Amendment of 2026-12-22: how the host finds a unit; the driver's settings left open
+
+**Status: a default chosen by the agent, 2026-12-22, open for the operator to change. Not built.**
+It is not the operator's decision: the operator asked the agent to do what it can finish without
+hardware (integration step d, [ADR-0042's amendment of 2026-12-22 (second)](../adr/ADR-0042-one-sensor-viewer.md)).
+Sections 3.3 and 3.4 are unchanged; this says how the host service reads them.
+
+1. **The profile names a page.** `sensors.<id>.sensor` is a sensor page's id (section 3.4's example).
+   `SENSOR_COMMON` gains `"sensor"`; additive, no `profile_version` change, no existing profile's
+   checksum changes.
+2. **The host finds the page** in the installation's `catalog`, its `catalogs` and the repository's
+   `sensors/` (RFC-0046 A3), by id; the page's top-level `driver` is the reader's device. A page with
+   no `driver` gives no reader (the LEGO sensors, the duck's devices: ADR-0042 decision 2).
+3. **The host finds the unit** by matching a unit's `where {robot, port}` to the robot's name and the
+   profile's `sensors.<id>.port`, among the units of that page. The units file is the installation's
+   `units`, else `runfile.layout.units`; the host reads it through a small reader in `runfile`
+   (the Workshop's `units.py` is an app and the host may not import it, AGENTS.md rule 3)
+   that checks only
+   what the lookup needs: the Workshop validates the file. The unit's `serial` is the reader's
+   `--serial`. No unit on the port, two units on it, or a unit of another page: the sensor has a
+   reason and no reader (never a guess).
+4. **Driver settings on a robot are left open.** Section 3.2's `settings.driver` values do not yet
+   reach the robot's profile, and no camera is on a robot: the reader starts with the maker's
+   defaults and no setting (ADR-0042's amendment, point 4). Where a robot's driver settings live in
+   the profile, and how they are named by checksum (AGENTS.md rule 7), is an open question for the
+   operator, to be decided when a real camera goes on a robot.
+
+**Not built** (2026-12-22, d1).

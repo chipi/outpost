@@ -459,6 +459,31 @@ amendment 2's entry:
   `spawn` (the operator's go), the host service restarted on the new code, and the deployed
   Mission Control brought the duck, the NXT and the EV3 up in the apartment, each at its start.
 
+### Amendment 8 (a default chosen by the agent, 2026-12-22, open for the operator to change; not built): `real` starts one program, the sensor reader
+
+The plan's number for this was "amendment 6"; amendments 6 and 7 exist, so it is 8. The operator did
+not decide this: it is the session default of integration step d
+([ADR-0042's amendment of 2026-12-22 (second)](ADR-0042-one-sensor-viewer.md)), the plan's own
+recommendation. It changes amendment 6's "On `real` the service starts nothing in front of the robot"
+for one program.
+
+- **`real` starts the sensor reader, and only it, when the robot's profile names a sensor page whose
+  page has a `driver`.** The connector and the robot's gate stay the operator's, by hand. The reader
+  is `outpost-sensor serve` as a program (`start_daemon`, pid file `outpost-sensor-<robot>.pid`),
+  given `--device` (the page's driver), `--serial` (the unit's), `--gate` (the robot's gate address)
+  and free ports (`0`); its addresses join the entry's row as `sensors`.
+- **`Real` gets `restore` and `programs`.** `Service.adopt` skipped a driver with no
+  `restore`, and a
+  restart would orphan the reader and leave the USB device held. The reader is adopted by its pid
+  file and address file as the simulated entries' is (`outpost_host.reader`); `down` stops it by
+  `terminate`, which waits until every thread of the process is gone.
+- **No simulator lock.** `Real` keeps `starts_simulator = False`: the reader is outside the machine's
+  simulator lock. A simulated entry never starts a real reader.
+- **A reader that fails does not fail the robot.** The reader's start is a step after the robot's;
+  its failure is `sensors.<name> = {state: "failed", reason}` in the row and the robot stays up.
+
+Not built: all of it (d1 is documents only). Hardware is not touched by this amendment.
+
 ## Consequences
 
 ### Positive
