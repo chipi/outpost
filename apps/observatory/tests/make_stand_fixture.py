@@ -5,6 +5,7 @@ four channels), `end` on the finished one, and no ticks and no signals: a shape 
 Run: cd apps/observatory && uv run python tests/make_stand_fixture.py DATA_DIR      (writes both, holds the live one until Ctrl-C)"""
 
 import argparse
+import base64
 import random
 import signal
 import sys
@@ -12,12 +13,25 @@ from pathlib import Path
 
 from helpers import T0_NS
 from runfile import imumsg, keys, mcapio, phonestatus, schemas, sensors, sensorstats
-from seek_fixtures import calibration, image, raw_image, sensor, stats
+from seek_fixtures import DEVICE_S, calibration, raw_image, sensor, stats
 
 FINISHED = "stand/unmapped/fixture-oak-1"
 LIVE = "stand/unmapped/fixture-oak-1-live"
 SENSOR = "oak"
 FRAMES = 3                                       # a few frames of depth and colour: tiny, the point is the shape of the run
+# an 8 x 6 baseline JPEG (647 bytes, made once with Pillow, which this environment does not have): the viewer decodes colour frames in the browser, so a frame of random bytes
+# never counts as an upload
+JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAGAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCLTfDsHH3aKKKwrV6nNuXluJrewXvH/9k=")
+
+
+def image(i: int) -> bytes:
+    msg = schemas.message_class("CompressedImage")()
+    msg.timestamp.seconds, msg.timestamp.nanos = int(DEVICE_S) + i, 123
+    msg.frame_id, msg.format, msg.data = "cam", "jpeg", JPEG
+    return msg.SerializeToString()
+
+
 PHONE = "iphone"                                 # the iPhone's four channels are written under their own sensor name
 
 SESSION = {"role": "explore", "bench": None, "note": "a fixture", "units": [{"label": "OAK 1", "sensor": SENSOR}], "preset": None,
@@ -53,7 +67,7 @@ def records(phone: bool = True) -> list:
     for i in range(FRAMES):
         t = 0.2 * (i + 1)
         out.append((t, "sensor", sensor(f"/{SENSOR}/depth", "foxglove.RawImage", raw_image(i, rng, 8, 6), metadata={"sensor": SENSOR, "kind": "record"})))
-        out.append((t + 0.01, "sensor", sensor(f"/{SENSOR}/color", "foxglove.CompressedImage", image(i, rng, 200), metadata={"sensor": SENSOR, "kind": "record"})))
+        out.append((t + 0.01, "sensor", sensor(f"/{SENSOR}/color", "foxglove.CompressedImage", image(i), metadata={"sensor": SENSOR, "kind": "record"})))
         out.append((t + 0.02, "sensor", sensor(f"/{SENSOR}/calibration", "foxglove.CameraCalibration", calibration(i))))
         out.append((t + 0.03, "sensor", sensor(f"/{SENSOR}/stats", "outpost.SensorStats", stats(i))))
         if phone:

@@ -8,12 +8,33 @@ import urllib.request
 from pathlib import Path
 
 from helpers import T0_NS, Checks, catalog, get, serve
-from make_stand_fixture import FINISHED, LIVE, PART, SENSOR, SESSION, make_stand_fixture
-from runfile import keys, mcapio, sensors
+from make_stand_fixture import FINISHED, LIVE, PART, SENSOR, SESSION, make_stand_fixture, records
+from runfile import keys, mcapio, schemas, sensors
 
 check = Checks("STAND_FIXTURE")
 TOPICS = sorted([f"/{SENSOR}/{s}" for s in ("calibration", "color", "depth", "stats")] + [f"/iphone/{s}" for s in ("imu", "pose", "depth_confidence", "phone_status")])
 RUN = "/api/v1/runs/"
+
+
+
+def jpeg_size(data: bytes):
+    """(width, height) from a baseline JPEG's SOF0 marker, or None when the bytes are not a JPEG that has one: no image library in this environment."""
+    if data[:2] != b"\xff\xd8" or data[-2:] != b"\xff\xd9":
+        return None
+    i = 2
+    while i + 4 <= len(data):
+        if data[i] != 0xFF:
+            return None
+        marker, n = data[i + 1], int.from_bytes(data[i + 2:i + 4], "big")
+        if marker == 0xC0:
+            return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + n
+    return None
+
+
+colour = [schemas.message_class("CompressedImage").FromString(r["data"]) for _, _, r in records(phone=False) if r["topic"] == f"/{SENSOR}/color"]
+check("the colour frames are a real JPEG (a baseline file with a frame header, 8 x 6), so the viewer's decoder takes them and counts a colour upload",
+      len(colour) == 3 and all(m.format == "jpeg" and jpeg_size(m.data) == (8, 6) for m in colour), [(m.format, jpeg_size(m.data)) for m in colour])
 
 with tempfile.TemporaryDirectory(prefix="stand-fixture-") as tmp:
     data = Path(tmp) / "data"
