@@ -38,6 +38,7 @@ import { createTimeMode } from './timemode.js';
 import { parseMoment, momentLink as buildLink, copyText } from './evidence.js';
 import { mountLayout, prefs, savePrefs } from './layout.js';
 import { createLanes } from './lanes.js';
+import { sensorPane } from './sensors.js';
 
 const API = '../../api/v1/';
 const json = (u, o) => fetch(u, o).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
@@ -695,12 +696,29 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
       askRender();
       renderAll();
       loadClearance(); loadFound(); loadTightest();
+      openSensors(run);
       return state();
     } finally { M.loading = false; }
   }
 
+  // ---- the run's sensor channels (the sensor viewer, step 5b): a pane over the stage, open by itself for a bench run, which has nothing else to draw
+  const sensors = sensorPane($('sensorPane'), { api: API });
+  async function openSensors(run) {
+    const key = run.key;
+    M.sensorsOn = false; $('sensorsBtn').hidden = true; $('sensorsBtn').setAttribute('aria-pressed', 'false');
+    const ch = await sensors.open(run);
+    if (M.runId !== key) return;
+    $('sensorsBtn').hidden = !ch.length;
+    if (ch.length && run.kind === 'bench') showSensors(true);
+  }
+  async function showSensors(on) {
+    M.sensorsOn = !!on && sensors.channels.length > 0;
+    $('sensorsBtn').setAttribute('aria-pressed', String(M.sensorsOn));
+    if (M.sensorsOn) await sensors.show(M.t); else sensors.hide();
+  }
   function scenesPage() {
     play(false);
+    sensors.close(); M.sensorsOn = false;
     app.classList.add('scenes');
     M.runId = null; store.close(); built = false;
     writeHash();
@@ -1799,6 +1817,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     $('kn').textContent = 'of ' + (hasTicks() ? M.run.ticks : bySample ? sampleN() : 0);
     renderBand();
     paintAngles(); paintDecidedNow(); paintLinks(); paintCaption(); paintMoments();
+    if (M.sensorsOn) sensors.seek(M.t);
     if (M.tab === 'explore') explore?.pose();
     if (heavy && (M.tab === 'moment' || M.sel)) scheduleInsp();
   }
@@ -1871,6 +1890,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     } finally { end(); }
   };
   const api = {
+    showSensors: (on) => showSensors(on),
     load: (scene, run) => openRun(scene, run),
     scenes: () => scenesPage(),
     setTime: async (t, sync = false) => { if (M.run) await store.ensure(+t); return setTime(t, sync); },
@@ -1896,6 +1916,8 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   };
   window.miniview = Object.fromEntries(Object.entries(api).map(([k, f]) => [k, call(f)]));
   window.miniview.state = state;
+  // the Sensors pane read back at once (not settled like the calls above): the viewer draws on its own clock
+  window.miniview.sensors = () => ({ on: !!M.sensorsOn, channels: sensors.channels.map((c) => c.topic), position: sensors.viewer?.player?.position ?? null, counters: sensors.viewer ? { ...sensors.viewer.counters } : null });
   window.miniview.momentLink = momentLink;
   window.miniview.exploreState = () => (explore ? explore.state() : null);
   window.miniview.exploreView = (kind) => (explore ? explore.view(kind) : null);
@@ -1975,6 +1997,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   $('themeBtn').onclick = () => applyTheme(M.theme === 'dark' ? 'light' : 'dark', true);
   $('tm-badge').onclick = () => setFollow(!M.follow);
   $('sigBtn').onclick = () => { M.sigs = !M.sigs; renderChrome(); renderSignals(); };
+  $('sensorsBtn').onclick = () => showSensors(!M.sensorsOn);
   $('sceneBtn').onclick = (e) => ensureIndex().then(() => popover(e.currentTarget, '<h6>Scenes</h6>' + M.index.scenes.map((s) => `<button class="item ${s.id === M.sceneId ? 'cur' : ''}" data-scene="${esc(s.id)}"><span>${esc(s.id)}</span><span class="mono dim">${s.runs.length} runs</span><small>${esc(s.name)}</small></button>`).join(''),
     (p) => p.querySelectorAll('[data-scene]').forEach((b) => (b.onclick = () => { closePop(); window.miniview.load(b.dataset.scene); }))));
   $('runBtn').onclick = (e) => ensureIndex().then(() => {
@@ -2349,6 +2372,7 @@ const TEMPLATE = `
       </div>
       <button type="button" class="vbtn" id="beliefBtn" aria-pressed="false" aria-label="Belief" aria-keyshortcuts="B" title="Show the robot's belief beside the truth: its pose, its track, the see-through body and the line between them (B). In the map frame the robot is the belief."><svg class="i" data-i="pose"></svg><span class="vbtn-t">Belief</span></button>
       <button type="button" class="vbtn" id="sigBtn" hidden aria-pressed="false" aria-label="Signals" title="Signals: the robot's values as charts, with the joints' limits, over the view"><svg class="i" data-i="signals"></svg><span class="vbtn-t">Signals</span></button>
+      <button type="button" class="vbtn" id="sensorsBtn" hidden aria-pressed="false" aria-label="Sensors" title="Sensors: the run's camera and depth channels as recorded, at the playhead (the sensor viewer)"><svg class="i" data-i="camera"></svg><span class="vbtn-t">Sensors</span></button>
       <span class="timemode jumps" id="jumps" hidden role="group" aria-label="Jump between events"><button class="mini" id="jprev" title="Previous event of the chosen kind (,)" aria-label="Previous event"><svg class="i" data-i="left" style="width:12px;height:12px"></svg></button><button class="mini" id="jkind" title="The kind of event , and . jump to" aria-haspopup="true">any</button><button class="mini" id="jnext" title="Next event of the chosen kind (.)" aria-label="Next event"><svg class="i" data-i="right" style="width:12px;height:12px"></svg></button></span>
       <button class="icon-btn" id="layBtn" title="Panels and layouts" aria-label="Layout" aria-haspopup="true" aria-expanded="false" aria-controls="lay-menu"><svg class="i" data-i="panels"></svg></button>
       <button class="icon-btn" id="ovBtn" title="Overlays"><svg class="i" data-i="layers"></svg></button>
@@ -2361,6 +2385,7 @@ const TEMPLATE = `
     <div class="sigview" id="sigview" hidden aria-label="Signals"></div>
     <div class="eyecone" id="eyecone" hidden><i></i></div>
     <div class="eyehud" id="eyehud" hidden><div class="hudbox" id="hudtxt"></div><div class="hudraw">DEPTH 8×8 · mm<canvas id="hudcv" width="8" height="8"></canvas></div></div>
+    <div class="sensorpane" id="sensorPane" hidden role="region" aria-label="Sensors"></div>
   </main>
 
   <aside class="right region" id="insp">

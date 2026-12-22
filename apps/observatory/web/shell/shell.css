@@ -717,3 +717,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
   .hudraw { right: 8px; bottom: 8px; padding: var(--sp-1); }
   .hudraw canvas { width: 56px; height: 56px; }
 }
+
+/* the run's sensor channels (the sensor viewer, step 5b): over the stage, under its header */
+.sensorpane { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; z-index: 2; overflow: auto; background: var(--surface-1); }
+.sensorpane[hidden] { display: none; }

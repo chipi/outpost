@@ -702,7 +702,8 @@ PID is not believed, only the file's growth and the heartbeat decide, and `lock_
 process is not alive; one with this process's namespace is. A lock file's extra keys harm no
 reader: `lock_info` returns the JSON as is (`mcapio.py:68-72`).
 
-**The run page's sensor panel is the robotics lab session's step**, step 5b of
+**The run page's sensor panel is the robotics lab session's step** (its first part built 2026-12-22:
+`docs/wip/VIEWER-PLATFORM-PLAN.md`, step 5b, "Built"), step 5b of
 `docs/wip/VIEWER-PLATFORM-PLAN.md` ("the Observatory draws and inspects through the component";
 this RFC's "Built" lists the Observatory's viewer page and replay as not built). This amendment
 does not design it: it gives that session a run to draw (the fixture, step 3) and a place in the

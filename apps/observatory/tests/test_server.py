@@ -168,8 +168,9 @@ with tempfile.TemporaryDirectory() as tmp:
     conn.request("POST", "/api/v1/runs", body=b"{}")
     resp = conn.getresponse()
     check("a method that is not GET or HEAD is a 405 JSON", resp.status == 405 and json.loads(resp.read())["error"])
-    check("a run with no ticks yet: state is a 409", api("/runs/duck/empty-floor/empty1/state")[0] == 409
-          and api("/runs/duck/empty-floor/empty1/presence")[0] == 409 and api("/runs/duck/empty-floor/empty1")[0] == 200)
+    pres = api("/runs/duck/empty-floor/empty1/presence")
+    check("a run with no ticks yet: state is a 409; presence is 200, no tick stream has a span (nothing to show is not an error)", api("/runs/duck/empty-floor/empty1/state")[0] == 409
+          and pres[0] == 200 and not pres[1]["streams"]["belief.pose"]["spans"] and not pres[1]["streams"]["truth.pose"]["spans"] and api("/runs/duck/empty-floor/empty1")[0] == 200, pres[0])
     check("a broken run: its summary says so, its data is a 409 with the reason", api("/runs/duck/empty-floor/junk1")[1]["status"] == "broken"
           and api("/runs/duck/empty-floor/junk1/frames")[0] == 409 and "not an MCAP" in api("/runs/duck/empty-floor/junk1/frames")[1]["error"])
     logbuf = io.StringIO()

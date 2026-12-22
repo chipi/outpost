@@ -581,7 +581,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise HttpError(404, "not found")
         cache = ONE_DAY if ("vendor" in p.relative_to(root).parts or p.relative_to(root).parts[0] == "fonts") else "no-cache"
         ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-        if p.suffix == ".js":
+        if p.suffix == ".js" or p.name == "+esm":         # +esm: a vendored package's bundle as jsDelivr names it (libs/web/vendor/npm), which the sensor viewer imports
             ctype = "text/javascript"
         elif p.suffix == ".woff2":
             ctype = "font/woff2"
@@ -866,7 +866,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if n == 0:
                 return self._json({"available": False, "why": "the run has no ticks yet"})
             return self._json(clearance_line(cat.data, run, f["t"][:n], f["truth"][:n]))
-        if n == 0 and run["samples"] == 0:
+        if n == 0 and run["samples"] == 0 and what != "presence":       # presence of a run with no ticks is empty, not an error: a bench run has only sensor records
             raise HttpError(409, "the run has no ticks yet")
         frames = {k: (v[:n] if k in PER_TICK else list(v)) for k, v in f.items()}
         sig = {"t": ld.data.sig["t"][:run["samples"]], "v": {k: c[:run["samples"]] for k, c in ld.data.sig["v"].items()}}

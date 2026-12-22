@@ -97,7 +97,8 @@ class RunData:
                 self.sig_kinds[d["name"]] = d["kind"]
                 self.sig["v"][d["name"]] = []
                 self.sig_counts[d["name"]] = 0
-        elif kind in ("tick", "signals", "plan", "world", "event"):     # the span: what happened, not bookkeeping
+        elif kind in ("tick", "signals", "plan", "world", "event") or (kind == "sensor" and r["kind"] == "bench"):
+            # the span: what happened, not bookkeeping; a bench run (a Workshop recording, RFC-0042's amendment A1) has only its sensors' records
             r["t0"] = min(r["t0"], t) if self._spanned else t
             r["t1"] = max(r["t1"], t) if self._spanned else t
             self._spanned = True

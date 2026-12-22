@@ -41,9 +41,12 @@ with tempfile.TemporaryDirectory(prefix="stand-fixture-") as tmp:
             check(f"{status}: the run's info answers 200 with its session and parts, 0 ticks, no verdict from a goal", code == 200 and info.get("session") == SESSION
                   and info.get("parts") == [PART] and info.get("ticks") == 0 and info.get("status") == status and info["robot"] == {"name": "stand"}, str(info)[:300])
             code, body, _ = get(base, RUN + key + "/state?t=0.3")
+            check(f"{status}: a bench run's span is its sensor records' (the first at 0.2 s, the last at 0.64 s): a run with no ticks is not 0 s long",
+                  abs(info.get("t0", -1) - 0.2) < 1e-6 and abs(info.get("t1", -1) - 0.64) < 1e-6, (info.get("t0"), info.get("t1")))
             check(f"{status}: /state is 409 'the run has no ticks yet' (the server's answer for a run without ticks)", code == 409 and body == {"error": "the run has no ticks yet"}, (code, body))
             code, body, _ = get(base, RUN + key + "/presence")
-            check(f"{status}: /presence is 409 as well", code == 409, (code, body))
+            check(f"{status}: /presence answers 200 with the run's span and no data spans (a run with no ticks has nothing to show in the data rows, not an error)",
+                  code == 200 and not any(v.get("spans") or v.get("times") for v in body["streams"].values()) and abs(body["t1"] - 0.64) < 1e-6, (code, str(body)[:200]))
             for suffix in ("/events", "/frames", "/signals"):
                 check(f"{status}: {suffix} answers 200 and empty", get(base, RUN + key + suffix)[0] == 200)
             code, body, _ = get(base, RUN + key + "/streams")

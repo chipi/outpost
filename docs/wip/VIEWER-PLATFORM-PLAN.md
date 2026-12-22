@@ -823,6 +823,22 @@ built; the check has run over the real face only.
 
 ### Step 5b: the Observatory draws and inspects through the component
 
+**Built (2026-12-22), the first part: a run's sensor channels in the run page.** A **Sensors** button
+in the view's header opens a pane over the stage that mounts the one sensor viewer
+(`libs/web/viewer`) with the run source (`run('../../api/v1', key, playhead)`), reading the run
+through `/streams` and `/stream` (`apps/observatory/web/shell/sensors.js`). The button shows only
+when `/streams` lists a channel; a run without one fetches none of the viewer. A bench run (a
+Workshop recording, RFC-0042's amendment A1) opens on the pane, because it has nothing else to
+draw. The page's time is the clock: each change of it seeks the viewer (at most every 120 ms),
+log time `started_at_ns + t` against the file's `start_ns`. With it: a bench run's span is its
+sensor records' (`Store`, so it is not 0 s long), `/presence` of a run with no ticks answers 200
+and empty (it was 409), and the Observatory serves a vendored `+esm` bundle as JavaScript.
+Test: `tests/test_sensors_pages.py` (the stand fixture, finished and live; a robot run without
+channels). **Not built:** items 2 to 5 below (the raw-frame view, the inspector's recorded source
+line, deleting the replaced drawing); the sensor channels in the Layers tree; the viewer's own Play
+and slider stay beside the page's transport (`mount` has no option to leave them out), and the
+viewer's Play runs on its own clock.
+
 **Today (built):** section 4 above, and `Store.raw` (`store.py:144-146`) feeding `/sensor?t=`
 (`server.py:12, 741-748`; `query.sensor_at`, `query.py:39-47`). The page tests are
 `OBSERVATORY_PAGE_TESTS` (`Makefile:163`), 38 files. Those that mention depth or the eye (a

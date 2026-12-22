@@ -491,7 +491,8 @@ fails when the two part).
   `t` is the run's time,
   increasing (evaluation runs are laid end to end). Without `from` and `to` the window is the whole
   run. The frames of a run with no ticks yet are a
-  200 with empty lists (`state` and `presence` are a 409).
+  200 with empty lists (`state` is a 409; `presence` is a 200 with no tick spans, since
+  2026-12-22: a bench run has only sensor records, and nothing to show is not an error).
 - Depth kinds: `f` floor, `o` obstacle, `v` overhead, `b` below the floor (a hole).
 - Grid cells are row-major from the lowest y: `?` unknown, `.` free, `#` occupied; cell (i, j) has
   its

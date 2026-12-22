@@ -97,6 +97,8 @@ check("must fail: the shared design tokens are served at /lib/tokens.css", code 
 code, hdrs, _ = status("/lib/vendor/three.module.js")
 check("must fail: the one three.js is served from /lib/vendor/, cached for a day", code == 200 and "javascript" in hdrs["Content-Type"]
       and "max-age=86400" in hdrs["Cache-Control"], (code, hdrs.get("Cache-Control")))
+code, hdrs, body = status("/lib/vendor/npm/@mcap/core@2.4.0/+esm")
+check("must fail: a vendored package's bundle (a file named +esm, which the sensor viewer imports) is served as JavaScript", code == 200 and hdrs["Content-Type"].startswith("text/javascript") and len(body) > 0, (code, hdrs.get("Content-Type")))
 check("must fail: the body component is served from /lib/body/", status("/lib/body/body.js")[0] == 200 and status("/lib/body/robot.js")[0] == 200)
 check("must fail: the pages keep no second copy: the old vendor folder and the shell's body files are gone",
       status("/web/three/vendor/three.module.js")[0] == 404 and status("/web/shell/robotbody.js")[0] == 404 and status("/web/shell/robot.js")[0] == 404)
