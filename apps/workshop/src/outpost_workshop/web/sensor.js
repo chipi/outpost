@@ -1,6 +1,6 @@
 // A sensor page (PRD-007 FR2, UXS-003): the page as the API validated it, `GET /sensors/{id}`, in tabs: Facts, Documents, Settings, Units (`GET /units?sensor=`) and Driver. Every
 // fact shows its value and unit, and its quote, source and locator when asked. The tab is kept in the address (history.replaceState).
-import { api, badge, catalogTag, click, fail, h, link, post, setThing, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, click, fail, h, icon, link, plural, post, setThing, shell, table, unitHref, put } from './common.js';
 
 const id = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Sensors', id, {
@@ -10,17 +10,18 @@ const main = shell('Sensors', id, {
 });
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 
-function drawFacts(facts) {
+// "N facts · N the device can be checked on": a fact that names a `term` is one Promote compares with the device; the numbers are the API's `counts`
+function drawFacts(facts, counts) {
   const rows = Object.entries(facts);
   if (!rows.length) return h('p', { class: 'muted' }, 'The page holds no fact.');
-  return table(['Fact', 'Value', 'Read', 'Quote and source'], rows.map(([name, f]) => [
+  return h('div', { class: 'pane-stack' }, h('p', { class: 'muted', id: 'facts-summary' }, `${plural(counts.facts, 'fact')} \u00b7 ${counts.facts_checkable} the device can be checked on`), table(['Fact', 'Value', 'Read', 'Quote and source'], rows.map(([name, f]) => [
     h('span', { class: 'mono' }, name),
     h('span', { class: 'num' }, text(f.value), f.unit ? ' ' + f.unit : ''),
     f.read_at,
     h('details', { class: 'fact-evidence' }, h('summary', null, 'Quote and source'),
       h('q', { class: 'fact-quote' }, f.quote),
       h('div', null, link(new URL(f.source).host, f.source, true), f.locator ? h('div', { class: 'why' }, f.locator) : null, ' ', badge(f.official ? 'ok' : 'neutral', f.official ? 'official' : 'not official'))),
-  ]));
+  ])));
 }
 
 // RFC-0046 amendment A4: what the status says, in words; a draft is never offered as known to work
@@ -71,10 +72,10 @@ function drawPromote(p, catalog, reload) {
         h('p', null, h('label', null, 'Promoted by ', by), ' ', go, h('span', { class: 'why' }, ` Add your name to promote. Writes ${r.would_write.check} and sensor.json in ${r.would_write.folder}; you commit it.`)));
     } catch (e) { put(out, h('p', { class: 'error', role: 'alert', id: 'promote-error' }, badge('error', 'cannot compare'), ' ', e.message)); }
   });
-  return h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'),
+  return [
     h('p', { class: 'muted' }, 'After a unit passes ', h('span', { class: 'mono' }, 'outpost-sensor check --device ' + (p.driver || 'DRIVER') + ' --report FILE'),
       ' and a first session, give the report: the Workshop compares each fact that names a term with what the device reported, and on your confirmation marks this page verified in ', h('span', { class: 'mono' }, catalog), '.'),
-    h('p', null, h('label', null, 'Report ', report), ' ', compare), out, problem);
+    h('p', null, h('label', null, 'Report ', report), ' ', compare), out, problem];
 }
 
 function drawDriver(page) {
@@ -90,14 +91,16 @@ function drawSettings(settings) {
   return rows.length ? table(['Kind', 'Setting', 'Value', 'Evidence', 'Why'], rows) : h('p', { class: 'muted' }, 'The page holds no setting yet.');
 }
 
-const TABS = [['facts', 'Facts'], ['documents', 'Documents'], ['settings', 'Settings'], ['units', 'Units'], ['driver', 'Driver']];
+// the tabs, each with the summary the API's counts give (UXS-003): the Promote tab is a draft's alone, the thing that clears the draft
+const tabsOf = (p) => [['facts', 'Facts'], ['units', 'Units'], ['documents', 'Documents'], ['driver', 'Driver and match'], ['settings', 'Settings'], ...(p.status === 'draft' ? [['promote', 'Promote']] : [])];
 let tab = new URLSearchParams(location.search).get('tab');
-if (!TABS.some(([k]) => k === tab)) tab = 'facts';
+let TABS = [];
 
 function showTab(k) {
   tab = k;
   for (const [t] of TABS) {
     document.getElementById('tab-' + t)?.setAttribute('aria-selected', String(t === k));
+    document.getElementById('tab-' + t)?.setAttribute('tabindex', t === k ? '0' : '-1');
     const panel = document.getElementById(t);
     if (panel) panel.hidden = t !== k;
   }
@@ -133,29 +136,58 @@ function drawUnits(id, units) {
     h('p', { class: 'why' }, h('a', { href: './?sensor=' + encodeURIComponent(id), 'data-inventory': '' }, `${units.length} ${units.length === 1 ? 'unit' : 'units'} in Inventory`)));
 }
 
+const kv = (k, v, o = {}) => h('div', null, h('dt', null, k), h('dd', { class: o.mono ? 'mono' : null, title: o.title ?? null }, v));
+
 async function load(notice) {
   try {
     const [r, owned] = await Promise.all([api('sensors/' + encodeURIComponent(id)), api('units?sensor=' + encodeURIComponent(id)).catch((e) => e)]);
-    const p = r.sensor;
+    const p = r.sensor, c = r.counts;
     document.title = `${p.name} · Workshop`;
     setThing('Sensors', p.name);
+    TABS = tabsOf(p);
+    if (!TABS.some(([k]) => k === tab)) tab = 'facts';  // an address naming a tab this page has not (Promote on a verified page) opens on Facts
+    const ok = !(owned instanceof Error);
+    const stale = ok ? owned.facets_matching.live?.stale ?? 0 : 0;
+    const unitsSum = !ok ? '–' : owned.matched ? `${owned.matched}${stale ? ` · ${stale} stale` : ''}` : 'none';
+    const match = p.match ? `${p.match.model}${p.match.usb ? ' · USB ' + Object.entries(p.match.usb).map(([k, v]) => `${k} ${v}`).join(', ') : ''}` : 'none';
+    const summary = {
+      facts: String(c.facts), units: unitsSum, documents: String(c.documents), driver: p.driver || 'none',
+      settings: c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', promote: 'draft',
+    };
     const panel = (k, ...kids) => h('section', { class: 'card', id: k, role: 'tabpanel', 'aria-labelledby': 'tab-' + k, hidden: k !== tab }, kids);
+    const tabBtn = ([k, t], i) => click(h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': k, 'aria-selected': String(k === tab), tabindex: k === tab ? '0' : '-1', 'data-tab': k, class: k === 'promote' ? 'warn' : null },
+      t, ' ', h('small', null, summary[k])), () => showTab(k));
+    const promote = p.status !== 'draft' ? null
+      : !r.catalog.startsWith('other:') ? panel('promote', drawPromote(p, r.catalog, (n) => load(n)))
+        : panel('promote', h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`));
+    const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'The page' }, TABS.map(tabBtn));
+    tablist.addEventListener('keydown', (e) => {  // the arrow keys move between the tabs, as a tab strip does
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      const n = TABS[(TABS.findIndex(([k]) => k === tab) + d + TABS.length) % TABS.length][0];
+      showTab(n);
+      document.getElementById('tab-' + n).focus();
+      e.preventDefault();
+    });
     put(main,
       h('header', { class: 'card sensor-head' }, drawPicture(p, r.pictures),
-        h('div', { class: 'sensor-id' }, h('h1', null, p.name),
-          h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),
-            r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
-          drawStatus(p))),
+        h('div', { class: 'sensor-id' },
+          h('div', { class: 'sensor-title' }, h('h1', null, p.name), h('span', { class: 'muted' }, p.maker), h('span', { class: 'grow' }), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
+          h('div', { class: 'sensor-kinds', 'aria-label': 'Kinds' }, r.kinds.map((k) => h('span', { class: 'kind-tag', title: k, 'data-kind': k }, r.kind_words[k] ? icon(r.kind_words[k].icon, 12) : null, r.kind_words[k]?.short ?? k))),
+          drawStatus(p),
+          h('dl', { class: 'kvgrid', id: 'sensor-details' },
+            kv('Id', p.id, { mono: true }), kv('Driver', p.driver || 'none named', { mono: !!p.driver }), kv('Stage', `${r.stage.n} of ${r.stage.of}: ${r.stage.name}`, { title: 'The furthest of eight onboarding stages (RFC-0042), computed, never stored' }),
+            kv('Revision', String(p.revision)), kv('Match', match, { mono: !!p.match }), kv('Units', unitsSum === 'none' ? 'none yet' : unitsSum),
+            kv('Maker', p.maker), kv('Catalog', r.catalog), kv('Documents', String(c.documents))))),
       notice,
-      p.status === 'draft' && !r.catalog.startsWith('other:') ? drawPromote(p, r.catalog, (n) => load(n))
-        : p.status === 'draft' ? h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'), h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`)) : null,
-      h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'The page' }, TABS.map(([k, t]) => click(h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': k, 'aria-selected': String(k === tab) }, t), () => showTab(k)))),
-      panel('facts', drawFacts(p.facts)),
+      tablist,
+      panel('facts', drawFacts(p.facts, c)),
+      panel('units', owned instanceof Error ? h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message) : drawUnits(p.id, owned.units)),
       panel('documents', p.documents.length
         ? table(['Title', 'Kind', 'Read', 'Archived'], p.documents.map((d) => [link(d.title, d.url, true), d.kind, d.read_at, d.archive ? 'yes' : 'no'])) : h('p', { class: 'muted' }, 'None listed.')),
-      panel('settings', drawSettings(p.settings)),
-      panel('units', owned instanceof Error ? h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message) : drawUnits(p.id, owned.units)),
       panel('driver', drawDriver(p)),
+      panel('settings', drawSettings(p.settings)),
+      promote,
       // The place of "How it works" (RFC-0049: the lessons that cover this model, `lessons` in this answer). It lands after the UXS-003 rebuild, in the operator's order:
       // reserved here, empty and hidden, so nothing else takes the spot; the lessons API exists and is not drawn.
       h('section', { id: 'how', hidden: true }));

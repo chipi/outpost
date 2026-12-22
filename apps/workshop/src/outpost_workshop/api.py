@@ -269,7 +269,8 @@ class Workshop:
         # what a tab's label says: a fact with a `term` is one the device can be checked on (Promote compares it), a setting with a value is set
         counts = {"facts": len(page["facts"]), "facts_checkable": sum(1 for f in page["facts"].values() if "term" in f), "documents": len(page["documents"]),
                   "settings": len(settings), "settings_set": sum(1 for s in settings if s["value"] is not None)}
-        return {"catalog": labels[sid], "counts": counts, "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "pictures": self._picture_urls(pages[sid]), "units": rows,
+        words = {k: {"short": sensorpage.KIND_TABLE[k]["short"], "icon": sensorpage.KIND_TABLE[k]["icon"]} for k in kinds_of(page)}
+        return {"catalog": labels[sid], "counts": counts, "kind_words": words, "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "pictures": self._picture_urls(pages[sid]), "units": rows,
                 "lessons": lessons, "checks": checks}
 
     # ---- lessons (RFC-0049 section 3.4) ----

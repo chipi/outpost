@@ -109,6 +109,7 @@ ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1)
 .inv-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; }
 .inv-bar label { display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
 .inv-bar > .ui-input[type="search"] { flex: 1 1 16em; min-width: 12em; width: auto; }
+#models-pane .inv-bar > .ui-input[type="search"] { flex: 1 1 12em; }
 .inv-bar select.ui-input { width: auto; min-width: 9em; max-width: 14em; }
 .sumline button { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
 .sumline button:hover { color: var(--text-1); text-decoration: underline; }
@@ -145,7 +146,7 @@ table.inv td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-
 table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap; }
 .sensor-cell { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .thumb { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; padding: 2px; border-radius: var(--radius-1); background: var(--surface-paper); }
-.thumb:empty { background: transparent; }
+.thumb:empty { background: transparent; border: 1px solid var(--line-subtle); }
 .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .kind-tag { display: inline-flex; align-items: center; gap: var(--sp-1); height: 20px; padding: 0 var(--sp-2); margin: 1px var(--sp-1) 1px 0; border: 1px solid var(--line-subtle); border-radius: var(--radius-pill); color: var(--text-2); font-size: var(--fs-2); }
 .empty { padding: var(--sp-2) var(--sp-3); display: grid; gap: var(--sp-1); }
@@ -181,14 +182,14 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
   table.list.inv .c-kind { order: 4; flex: none; }
   table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); }
   table.list.inv .c-since { order: 6; flex: none; color: var(--text-2); }
-  .sumline button { min-height: var(--tap-min); }
+  .sumline button { min-height: var(--tap-min); min-width: var(--tap-min); }
   table.list.inv .c-maker { display: none; }
   table.list.inv .c-sensor { white-space: nowrap; overflow: hidden; }
 }
 .inv-bar [hidden], .inv-foot [hidden] { display: none; }  /* .ui-btn's display would otherwise show a hidden button */
 
 /* Sensors and a sensor page (UXS-003): the catalogs as a line of chips, two tabs, the models as a table like Inventory's, and a page's picture beside its name */
-.cat-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.cat-line, #cat-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .cat-line .fchip[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-ring); }
 .tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding-bottom: 0 !important; }
 .tabs button { height: var(--ctl-h); padding: 0 var(--sp-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
@@ -207,8 +208,8 @@ table.mod th[aria-sort="ascending"] .sort::after { border-top-width: 0; border-b
 table.mod th[aria-sort="descending"] .sort::after { border-bottom-width: 0; border-top-color: currentColor; opacity: 1; }
 table.mod th[aria-sort="ascending"], table.mod th[aria-sort="descending"] { color: var(--text-1); }
 table.mod th[data-col="maker"] { width: 13em; } table.mod th[data-col="kind"] { width: 17em; } table.mod th[data-col="status"] { width: 8em; } table.mod th[data-col="catalog"] { width: 8em; }
-table.mod th[data-col="units"] { width: 6.5em; } table.mod th[data-col="driver"] { width: 9em; } table.mod th[data-col="stage"] { width: 6em; }
-table.mod td { padding-block: var(--sp-1); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.mod th[data-col="units"] { width: 6.5em; } table.mod th[data-col="driver"] { width: 9em; }
+table.mod td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page > #models-pane, .page > #kinds-pane { padding: 0; }
 #models-pane:not([hidden]) { display: grid; }
 #models-pane > * { min-width: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); }
@@ -236,7 +237,7 @@ table.mod td { padding-block: var(--sp-1); vertical-align: middle; overflow: hid
   table.list.mod .c-status { order: 2; }
   table.list.mod .c-kind { order: 3; flex: 1 0 100%; }
   table.list.mod .c-catalog, table.list.mod .c-units, table.list.mod .c-driver { order: 4; color: var(--text-2); }
-  table.list.mod .c-maker, table.list.mod .c-stage { display: none; }
+  table.list.mod .c-maker { display: none; }
   .sensor-head { grid-template-columns: minmax(0, 1fr); }
   .picture { width: 100%; }
   .tabs button { min-height: 44px; }
@@ -532,3 +533,57 @@ a.ui-btn { text-decoration: none; }
 .caption .vw-readout-stat { display: inline; padding: 0; border: 0; font: inherit; color: var(--text-1); }
 .kv dd.wide { grid-column: 1 / -1; text-align: left; }
 .kv dd.wide .vw-readout-stat { padding: 0; border: 0; color: var(--text-1); }
+
+/* Sensors, Kinds (UXS-003): one row a kind, the card it had under the row that opens; the tabs carry their counts; a header with the two switches at its right */
+.tabs small { margin-left: var(--sp-1); color: var(--text-3); font-size: var(--fs-2); }
+.kinds-bar { align-items: center; }
+.kinds-bar h2 { font-size: var(--fs-3); }
+.kinds-bar .grow { flex: 1 1 0; }
+.help { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.help[aria-expanded="true"] { color: var(--accent-text); border-color: var(--accent-ring); }
+.help[hidden] { display: none; }
+#kinds-pane > #all-kinds { border-bottom: 1px solid var(--line-subtle); }
+table.kinds td { padding-block: 0; height: 28px; vertical-align: middle; white-space: nowrap; }
+table.kinds .c-kindname { font-weight: 500; }
+table.kinds td[colspan] { padding: var(--sp-2) var(--sp-3); height: auto; white-space: normal; background: var(--surface-2); }
+table.kinds tbody tr[hidden] { display: none; }
+table.kinds tbody tr:not(.kind-more):hover td { background: var(--surface-hover); }
+.kind-open { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0; border: 0; background: none; color: var(--text-1); font: inherit; font-weight: 500; cursor: pointer; }
+.kind-open::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2); transform: rotate(-45deg); transition: transform var(--dur-fast) var(--ease); }
+.kind-open[aria-expanded="true"]::before { transform: rotate(45deg); }
+.kind-open:hover { text-decoration: underline; }
+.kind-detail { display: grid; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; }
+.pad { padding: var(--sp-2) var(--sp-3); margin: 0; }
+@media (max-width: 719.98px) {
+  table.list.kinds thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.list.kinds tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); margin: 0; padding: var(--sp-1) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
+  table.list.kinds tbody tr[hidden] { display: none; }
+  table.list.kinds td { display: block; width: auto; padding: 0; border: 0; height: auto; white-space: normal; }
+  table.list.kinds td::before { content: attr(data-label) " "; color: var(--text-3); font-size: var(--fs-2); }
+  table.list.kinds td:first-child::before { content: none; }
+  table.list.kinds .c-kindname { flex: 1 0 100%; min-height: var(--tap-min); display: flex; align-items: center; }
+  table.list.kinds td[colspan] { flex: 1 0 100%; padding: var(--sp-2) 0; }
+  table.list.kinds td[colspan]::before { content: none; }
+  .kind-open { min-height: var(--tap-min); }
+  .help { min-width: var(--tap-min); min-height: var(--tap-min); border-radius: var(--radius-2); }
+  #models-pane .inv-bar select.ui-input { flex: 1 1 8em; max-width: none; }
+}
+
+/* A sensor page (UXS-003): the header says what and where, then stops: the title line, the kinds, the status sentence and a grid of the page's identity; the tabs carry their summaries */
+.sensor-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.sensor-title .grow { flex: 1 1 0; }
+.sensor-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.sensor-kinds .kind-tag { margin: 0; }
+dl.kvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: var(--sp-1) var(--sp-5); margin: 0; }
+.kvgrid > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
+.kvgrid dt { color: var(--text-2); }
+.kvgrid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sensor-head .sensor-id { align-content: start; }
+.tabs button.warn { color: var(--status-warn-on); }
+.tabs button.warn small { color: var(--status-warn-on); }
+.tabs button.warn[aria-selected="true"] { border-bottom-color: var(--status-warn); }
+.pane-stack { display: grid; gap: var(--sp-2); min-width: 0; }
+.pane-stack > p { margin: 0; }
+@media (max-width: 719.98px) {
+  dl.kvgrid { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
+}

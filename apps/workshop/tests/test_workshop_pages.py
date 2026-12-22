@@ -393,6 +393,7 @@ def first_run_checks(browser, scratch, procs):
     ctx.close()
     snap(browser, base + "/drivers", "drivers-none")
     ctx, page, problems = open_page(browser, base + "/sensors")
+    page.click("#cat-details-btn")
     page.wait_for_selector("#private-folder [data-catalog-sensors]")
     private = {c["catalog"]: c for c in get_json(base, "/catalogs")["catalogs"]}["private"]
     check("first run: Sensors names the private catalog's folder and says it holds no page, and where a page goes", private["models"] == 0 and private["path"] in page.inner_text("#private-folder")
@@ -808,67 +809,87 @@ def checks(browser, base):
 
     ctx, page, problems = open_page(browser, base + "/sensors?tab=kinds")
     # ---- Sensors, the Kinds tab (the Models tab is `sensors_checks`)
-    page.wait_for_selector("section[data-kind]")
-    cards = page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)")
+    page.wait_for_selector("tr[data-kind]")
+    cards = page.evaluate("[...document.querySelectorAll('tr[data-kind]')].map(s => s.dataset.kind)")
     with_models = [k["kind"] for k in kinds["kinds"] if k["models"]]
     empty = [k["kind"] for k in kinds["kinds"] if not k["models"]]
     check("Sensors shows a card for each kind that has a model page, and for no other", cards == with_models and empty and not set(cards) & set(empty), [cards, empty])
     cat_of = {s["id"]: s["catalog"] for s in sensors["sensors"]}
     check("the API marks each model with its catalog: the repository's copied pages shared in name only here, the private page 'private'",
           cat_of["private-range"] == "private" and cat_of["third-range"] == "shared" and cat_of["oak"] == "shared", cat_of)
-    range_row = page.inner_text("section[data-kind=range] tr:has-text('Private test range finder')")
+    range_row = page.inner_text("[data-kind-detail=range] tr:has-text('Private test range finder')")
     check("Sensors shows the catalog beside the status badge: the private page says 'private', a repository page 'shared'",
-          "private" in range_row and page.locator("section[data-kind=range] [data-catalog=private]").count() == 1
-          and page.locator("section[data-kind=depth_image] [data-catalog=shared]").count() >= 1, range_row)
+          "private" in range_row and page.locator("[data-kind-detail=range] [data-catalog=private]").count() == 1
+          and page.locator("[data-kind-detail=depth_image] [data-catalog=shared]").count() >= 1, range_row)
     check("Sensors shows the path of the catalog in use: the private folder as the API gives it",
           page.inner_text("[data-catalog-path=private]") == get_json(base, "/catalogs")["catalogs"][1]["path"] and page.locator("#catalogs").count() == 1)
     check("Sensors lists the kinds with no model page in one line, by name", page.inner_text("#empty-kinds") == f"No model page yet for: {', '.join(empty)}.", page.inner_text("#empty-kinds"))
     depth = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("depth_image")]
-    text = page.inner_text("section[data-kind=depth_image]")
+    text = page.inner_text("[data-kind-detail=depth_image]")
     check("Sensors: a kind's models and units are the API's", all(m["name"] in text for m in depth["models"]) and all(u["label"] in text for u in depth["units"]), text[:300])
-    check("Sensors: each kind says what it is, in the API's one line", all(page.inner_text(f"section[data-kind={k['kind']}] .kind-meaning") == k["meaning"] for k in kinds["kinds"] if k["models"]))
-    check("Sensors: the live column is 'yes' for a kind the reader offers, with the API's reason", "yes" in page.inner_text("section[data-kind=depth_image] [data-column=live]")
+    check("Sensors: each kind says what it is, in the API's one line", all(page.inner_text(f"[data-kind-detail={k['kind']}] .kind-meaning") == k["meaning"] for k in kinds["kinds"] if k["models"]))
+    check("Sensors: the live column is 'yes' for a kind the reader offers, with the API's reason", "yes" in page.inner_text("[data-kind-detail=depth_image] [data-column=live]")
           and depth["maturity"]["live"]["why"] in text)
-    parts = page.evaluate("[...document.querySelectorAll('section[data-kind=depth_image] [data-part]')].map(d => [d.dataset.part, d.dataset.state])")
+    parts = page.evaluate("[...document.querySelectorAll('[data-kind-detail=depth_image] [data-part]')].map(d => [d.dataset.part, d.dataset.state])")
     check("Sensors: a kind says what it carries, from the kind table: the message and the viewer panel built, the simulator adapter, benches not",
           parts == [["message", "built"], ["viewer_panel", "built"], ["simulator_adapter", "not built"], ["benches", "not built"], ["conformance_test", "built"]]
           and [p["state"] for p in depth["parts"].values()] == [x[1] for x in parts], parts)
     check("Sensors: the twelve kinds of the table are the API's, touch and detections among them", len(kinds["kinds"]) == 12 and {"touch", "detections"} <= {k["kind"] for k in kinds["kinds"]})
     drv = {d["name"]: d for d in depth["drivers"]}
-    shown = page.inner_text("section[data-kind=depth_image] [data-drivers-of=depth_image]")
+    shown = page.inner_text("[data-kind-detail=depth_image] [data-drivers-of=depth_image]")
     check("Sensors: a kind lists the drivers that read it, installed or not, its SDK present or not, as the running reader's own drivers.list says (RFC-0046 section 3.7)",
           drv["fake"]["status"] == "ok" and all(n in shown for n in drv) and "installed, SDK present" in shown and any(d["status"] != "ok" for d in drv.values()) and "sdk missing" in shown
           and {r["reader"] for d in drv.values() for r in d["readers"]} == {"fake"}, shown[:300])
-    rng = page.inner_text("section[data-kind=range]")
+    rng = page.inner_text("[data-kind-detail=range]")
     check("Sensors: the third page, added with no code change, is listed under range", "Third test range finder" in rng, rng[:200])
     rng_m = kinds["kinds"][[k["kind"] for k in kinds["kinds"]].index("range")]["maturity"]
     top = page.inner_text("#all-kinds")
     check("Sensors: what no kind has (recorded, simulated) is said once at the top with the API's reasons, not under each card",
           "recorded" in top and "simulated" in top and rng_m["recorded"]["why"] in top and rng_m["simulated"]["why"] in top and "not yet" in top
-          and page.locator("section[data-kind] [data-column=recorded]").count() == 0 and page.locator("section[data-kind] [data-column=simulated]").count() == 0
+          and page.locator("[data-kind-detail] [data-column=recorded]").count() == 0 and page.locator("[data-kind-detail] [data-column=simulated]").count() == 0
           and page.locator("#all-kinds [data-column]").count() == 2, top[:300])
-    check("Sensors: each card keeps its own live and benched lines, with the API's reasons", all(page.locator(f"section[data-kind={c}] [data-column=live]").count() == 1
-          and page.locator(f"section[data-kind={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "not yet" in page.inner_text("section[data-kind=range] [data-column=benched]"))
+    check("Sensors: each card keeps its own live and benched lines, with the API's reasons", all(page.locator(f"[data-kind-detail={c}] [data-column=live]").count() == 1
+          and page.locator(f"[data-kind-detail={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "not yet" in page.inner_text("[data-kind-detail=range] [data-column=benched]"))
     shown = page.evaluate("[...document.querySelectorAll('[data-model-status]')].map(e => [e.dataset.modelStatus, e.innerText, e.querySelector('.ui-badge').dataset.status])")
     listed = {m["id"]: m["status"] for k in kinds["kinds"] for m in k["models"]}
     check("Sensors: every model shows the status of its page beside it, a draft as 'draft' in the unknown badge and none as ok",
           shown and all(sid in listed and "draft" in text and badge == "unknown" for sid, text, badge in shown) and {sid for sid, _, _ in shown} == set(listed)
           and set(listed.values()) == {"draft"}, shown[:5])
-    check("Sensors: a kind's header counts only its verified models (none yet)", "(0 verified)" in page.inner_text("section[data-kind=imu] header"), page.inner_text("section[data-kind=imu] header"))
+    check("Sensors: a kind's header counts only its verified models (none yet)", "(0 verified)" in page.inner_text("tr[data-kind=imu]"), page.inner_text("tr[data-kind=imu]"))
     page.check("#every-kind")
     idle = next(k for k in kinds["kinds"] if not k["models"] and not k["maturity"]["live"]["value"])  # a kind no page of the repository provides and no panel draws
-    page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(kinds['kinds'])}")
+    page.wait_for_function(f"document.querySelectorAll('tr[data-kind]').length === {len(kinds['kinds'])}")
     check("Sensors: 'Show every kind' draws the kinds with no model page too, and the one-line list goes", page.locator("#empty-kinds").count() == 0
-          and "No model page for this kind yet." in page.inner_text(f"section[data-kind={idle['kind']}]"))
-    live_col = page.inner_text(f"section[data-kind={idle['kind']}] [data-column=live]")
+          and "No model page for this kind yet." in page.inner_text(f"[data-kind-detail={idle['kind']}]"))
+    live_col = page.inner_text(f"[data-kind-detail={idle['kind']}] [data-column=live]")
     check("Sensors: live for a kind with no channel is 'not yet', with the kind table's reason, and what a running reader offers now is its own line",
           "not yet" in live_col and idle["maturity"]["live"]["why"] in live_col
-          and idle["offered_now"]["why"] in page.inner_text(f"section[data-kind={idle['kind']}] [data-offered-now]"), live_col)
+          and idle["offered_now"]["why"] in page.inner_text(f"[data-kind-detail={idle['kind']}] [data-offered-now]"), live_col)
     page.uncheck("#every-kind")
     page.check("#owned")
     owned = [k["kind"] for k in get_json(base, "/kinds?owned=1")["kinds"] if k["models"]]
-    page.wait_for_function(f"document.querySelectorAll('section[data-kind]').length === {len(owned)}")
-    check("Sensors: 'Kinds I own' keeps the kinds with a unit", page.evaluate("[...document.querySelectorAll('section[data-kind]')].map(s => s.dataset.kind)") == owned, owned)
+    page.wait_for_function(f"document.querySelectorAll('tr[data-kind]').length === {len(owned)}")
+    check("Sensors: 'Kinds I own' keeps the kinds with a unit", page.evaluate("[...document.querySelectorAll('tr[data-kind]')].map(s => s.dataset.kind)") == owned, owned)
+    # ---- the Kinds tab is one compact table: a row a kind, the API's counts and lights, a chevron that opens the card
+    page.uncheck("#owned")
+    page.wait_for_function(f"document.querySelectorAll('tr[data-kind]').length === {len(with_models)}")
+    check("Sensors Kinds: one table, with the columns Kind, Models, Units, Live, Recorded, Simulated, Benched and Drivers",
+          page.locator("table.kinds").count() == 1 and page.evaluate("[...document.querySelectorAll('table.kinds > thead th')].map(t => t.textContent)") == ["Kind", "Models", "Units", "Live", "Recorded", "Simulated", "Benched", "Drivers"])
+    cells = lambda kind: page.evaluate(f"[...document.querySelector('tr[data-kind={kind}]').children].map(c => c.innerText.trim())")  # noqa: E731
+    want = lambda k: [k["short"], f"{k['counts']['models']} {'model' if k['counts']['models'] == 1 else 'models'} ({k['counts']['verified']} verified)", f"{k['counts']['units']} {'unit' if k['counts']['units'] == 1 else 'units'}",
+                      *("yes" if k["maturity"][c]["value"] else "not yet" for c in ("live", "recorded", "simulated", "benched")), ", ".join(d["name"] for d in k["drivers"]) or "none named"]  # noqa: E731
+    check("Sensors Kinds: a row says the short word, 'N models (N verified)', 'N units', a dot word for each light and the drivers, all the API's",
+          all(cells(k["kind"]) == want(k) for k in kinds["kinds"] if k["models"]), [cells("depth_image"), want(depth)])
+    check("Sensors Kinds: a row is closed until its chevron opens it, and opens into the kind's card", not page.is_visible("[data-kind-detail=range]") and page.get_attribute("tr[data-kind=range] .kind-open", "aria-expanded") == "false")
+    page.click("tr[data-kind=range] .kind-open")
+    check("Sensors Kinds: the chevron opens the row's detail (what it means, the lights' reasons, what it carries, drivers, models)",
+          page.is_visible("[data-kind-detail=range] .kind-meaning") and page.get_attribute("tr[data-kind=range] .kind-open", "aria-expanded") == "true" and page.is_visible("[data-kind-detail=range] [data-drivers-of]"))
+    right = page.evaluate("(() => { const bar = document.querySelector('.kinds-bar').getBoundingClientRect(), l = document.querySelector('#every-kind').closest('label').getBoundingClientRect(), o = document.querySelector('#owned').closest('label').getBoundingClientRect(); return [bar.right - l.right, o.left > bar.left + bar.width / 2]; })()")
+    check("Sensors Kinds: 'Kinds I own' and 'Show every kind' are right-aligned in the header", right[0] <= 20 and right[1], right)
+    page.click("[data-go-models=range]")
+    page.wait_for_function("document.querySelector('#f-kind').value === 'range' && document.querySelectorAll('table.mod tbody tr').length > 0")
+    check("Sensors Kinds: a kind's models count opens Models filtered to the kind", page.is_visible("#models-pane") and "kind=range" in page.evaluate("location.search")
+          and page.evaluate("[...document.querySelectorAll('table.mod tbody tr')].map(r => r.dataset.sensor)") == [s["id"] for s in get_json(base, "/sensors?kind=range&sort=name&dir=asc&limit=20")["sensors"]])
     check("Sensors has no console error or failed request", not problems, problems)
     ctx.close()
 
@@ -983,11 +1004,31 @@ def sensors_checks(browser, scratch):
             cats = get_json(base, "/catalogs")["catalogs"]
             pill_text = page.evaluate("[...document.querySelectorAll('[data-slot=pills] .pill')].map(p => p.textContent.trim().replace(/\\s+/g, ' '))")
             check(f"{scheme}: the bar has one pill a catalog, the count and the short word, never a path", pill_text == [f"{c['models']} {c['catalog'].split(':')[0]}" for c in cats] and not any("/" in t for t in pill_text), pill_text)
-            chips = page.evaluate("[...document.querySelectorAll('#cat-line .fchip[data-fk]')].map(c => [c.dataset.fk.split(':')[0], c.childNodes[0].textContent])")
-            check(f"{scheme}: the catalog line names each catalog once, with its short word", chips == [["catalog=other", "other"], ["catalog=private", "private"], ["catalog=shared", "shared"]], chips)
+            chips = page.evaluate("[...document.querySelectorAll('#cat-line button[data-fk]')].map(c => [c.dataset.fk.split(':')[0], c.childNodes[0].textContent.trim()])")
+            check(f"{scheme}: the catalog line names each catalog once, with its short word", chips == [["catalog=shared", "shared"], ["catalog=private", "private"], ["catalog=other", "other"]], chips)
+            check(f"{scheme}: the title line reads 'Catalogs: shared N · private N · other N · Details', the API's counts",
+                  re.sub(r"\s+", " ", page.inner_text("#cat-line")) == "Catalogs: " + " \u00b7 ".join(f"{c['catalog'].split(':')[0]} {c['models']}" for c in cats) + " \u00b7 Details", page.inner_text("#cat-line"))
+            check(f"{scheme}: the private folder's sentence is not on the page until Details is open", not page.is_visible("[data-catalog-path=private]"))
+            check(f"{scheme}: the tabs carry counts: 'Models 29' and 'Kinds 12', the API's", re.sub(r"\s+", " ", page.inner_text("#tab-models")) == f"Models {everything['total']}"
+                  and re.sub(r"\s+", " ", page.inner_text("#tab-kinds")) == f"Kinds {len(everything['kind_words'])}", [page.inner_text("#tab-models"), page.inner_text("#tab-kinds")])
+            tops = page.evaluate("[...document.querySelectorAll('#q, #f-kind, #f-catalog, #f-maker, #f-status')].map(e => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2 / 8))")
+            check(f"{scheme}: Search, Kind, Catalog, Maker and the Status segment are on one line at 1440 px", len(set(tops)) == 1 and len(tops) == 5, tops)
+            sm = get_json(base, "/sensors?limit=20")["facets_matching"]
+            check(f"{scheme}: Kind, Catalog and Maker are selects with the API's counts",
+                  page.evaluate("[...document.querySelectorAll('#f-maker option')].map(o => o.textContent)") == ["all makers"] + [f"{v} ({n})" for v, n in sm["maker"].items()]
+                  and page.evaluate("[...document.querySelectorAll('#f-catalog option')].map(o => o.textContent)")[0] == "any catalog" and page.evaluate("[...document.querySelectorAll('#f-kind option')].map(o => o.textContent)")[0] == "all kinds"
+                  and page.locator("#f-kind option").count() == 1 + len(sm["kind"]), sm["maker"])
+            page.select_option("#f-maker", "Bulk Maker")
+            page.wait_for_function("document.querySelector('#count').textContent.includes('of 25 models')")
+            check(f"{scheme}: the Maker select filters by the API's maker=", names() == [s["id"] for s in api_sensors("maker=Bulk%20Maker&sort=name&limit=20")["sensors"]] and "maker=Bulk+Maker" in page.evaluate("location.search"), page.evaluate("location.search"))
+            page.click("#clear")
+            page.wait_for_function("document.querySelector('#count').textContent === '1\\u201320 of 29 models'")
+            dots = page.evaluate("[...document.querySelectorAll('table.mod tbody tr')].slice(0, 3).map(r => [r.querySelector('.c-status .dotw')?.dataset.status, r.querySelector('.c-status').innerText.trim(), !!r.querySelector('.c-status .ui-badge'), r.querySelector('.c-catalog .dotw')?.innerText.trim(), !!r.querySelector('.c-catalog .ui-badge')])")
+            check(f"{scheme}: Status and Catalog are a dot and a word, none a badge: a draft in the warn colour", all(d[0] == "warn" and d[1] == "draft" and d[2] is False and d[4] is False and d[3] in ("shared", "private", "other") for d in dots), dots)
+            check(f"{scheme}: there is no Stage column", page.locator("th[data-col=stage]").count() == 0 and page.evaluate("[...document.querySelectorAll('table.mod th')].map(t => t.textContent)") == ["Model", "Maker", "Kinds", "Status", "Catalog", "Units", "Driver"])
             first = page.locator("table.mod tbody tr").first
             check(f"{scheme}: a model's name links to its page and the row says maker, status and catalog", first.locator("a").first.get_attribute("href") == "sensors/" + everything["sensors"][0]["id"]
-                  and everything["sensors"][0]["maker"] in first.inner_text() and everything["sensors"][0]["status"] in first.inner_text() and first.locator("[data-catalog]").count() == 1, first.inner_text())
+                  and everything["sensors"][0]["maker"] in first.inner_text() and everything["sensors"][0]["status"] in first.inner_text() and first.locator("[data-catalog]").count() == 1, [first.locator("a").first.get_attribute("href"), first.locator("[data-catalog]").count(), first.inner_text()])
             # ---- search
             page.fill("#q", "bulk")
             page.wait_for_function("document.querySelector('#count').textContent.includes('of 25 models')")
@@ -1025,7 +1066,7 @@ def sensors_checks(browser, scratch):
             page.click("[data-fk='status=verified']")
             page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
             fm = api_sensors("status=verified&limit=20")["facets_matching"]
-            check(f"{scheme}: a status chip filters, and every kind chip counts what it would give", names() == ["ver-cam"] and page.inner_text("[data-fk='kind=range'] .n") == str(fm["kind"]["range"]) and page.get_attribute("[data-fk='status=verified']", "aria-pressed") == "true", fm["kind"])
+            check(f"{scheme}: a status chip filters, and every kind option counts what it would give", names() == ["ver-cam"] and page.inner_text("#f-kind option[value=range]") == f"range ({fm['kind']['range']})" and page.get_attribute("[data-fk='status=verified']", "aria-pressed") == "true", fm["kind"])
             page.click("#clear")
             page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 20")
             page.click("[data-fk='catalog=private']")
@@ -1050,13 +1091,15 @@ def sensors_checks(browser, scratch):
             check(f"{scheme}: 'units owned' is a relative link to Inventory filtered to the model", link.get_attribute("href") == "./?sensor=d435" and link.inner_text() == "3 units", link.get_attribute("href"))
             page.fill("#q", "")
             page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 20")
-            check(f"{scheme}: a model with no unit says 0 and has no link", page.locator("table.mod tbody tr[data-sensor=bulk-00] .c-units a").count() == 0 and page.inner_text("table.mod tbody tr[data-sensor=bulk-00] .c-units") == "0"
-          and page.locator("table.mod tbody tr[data-sensor=bulk-00] .thumb img").count() == 0)
+            check(f"{scheme}: a model with no unit says a dash and has no link; one with no picture has an empty frame, not a gap",
+                  page.locator("table.mod tbody tr[data-sensor=bulk-00] .c-units a").count() == 0 and page.inner_text("table.mod tbody tr[data-sensor=bulk-00] .c-units") == "\u2013"
+                  and page.locator("table.mod tbody tr[data-sensor=bulk-00] .thumb img").count() == 0 and page.evaluate("(() => { const r = document.querySelector('tr[data-sensor=bulk-00] .thumb').getBoundingClientRect(); return [r.width, r.height]; })()") == [28, 28])
             # ---- the catalogs line names the private folder
-            check(f"{scheme}: a line names the private catalog's folder, as the API gives it", page.inner_text("[data-catalog-path=private]") == get_json(base, "/catalogs")["catalogs"][1]["path"] and page.is_visible("[data-catalog-path=private]"))
             closed = not page.is_visible("#catalogs table")
             page.click("#cat-details-btn")
-            check(f"{scheme}: Details opens the catalogs table with the folder of each", closed and page.is_visible("#catalogs table") and page.locator("#catalogs tbody tr").count() == 3)
+            check(f"{scheme}: Details opens the catalogs table with the folder of each, and the sentence naming the private catalog's folder as the API gives it",
+                  closed and page.is_visible("#catalogs table") and page.locator("#catalogs tbody tr").count() == 3
+                  and page.inner_text("[data-catalog-path=private]") == get_json(base, "/catalogs")["catalogs"][1]["path"] and page.is_visible("[data-catalog-path=private]"))
             page.fill("#q", "d435")
             page.wait_for_function("document.querySelectorAll('table.mod tbody tr').length === 1")
             link = page.locator("table.mod tbody tr[data-sensor=d435] .c-units a")
@@ -1071,7 +1114,7 @@ def sensors_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/sensors")
         page.wait_for_selector("table.mod tbody tr")
         page.click("#tab-kinds")
-        page.wait_for_selector("section[data-kind]")
+        page.wait_for_selector("tr[data-kind]")
         check("Sensors: the Kinds tab shows the kinds and hides Models, and the address says tab=kinds", page.is_visible("#kinds-pane") and not page.is_visible("#models-pane") and page.get_attribute("#tab-kinds", "aria-selected") == "true"
               and "tab=kinds" in page.evaluate("location.search"), page.evaluate("location.search"))
         page.click("#tab-models")
@@ -1091,9 +1134,27 @@ def sensors_checks(browser, scratch):
             check(f"{scheme}: the sensor page has the picture the page names, served by the picture route, with its credit under it and as the tooltip",
                   page.get_attribute("#picture img", "src") == d435["pictures"][0] and pic["credit"] in page.inner_text("#picture figcaption") and page.get_attribute("#picture img", "title") == pic["credit"]
                   and page.evaluate("document.querySelector('#picture img').naturalWidth") > 0, page.inner_text("#picture"))
-            tabs = page.evaluate("[...document.querySelectorAll('[role=tab]')].map(b => [b.textContent, b.getAttribute('aria-selected')])")
-            check(f"{scheme}: five tabs, Facts first and selected", tabs == [["Facts", "true"], ["Documents", "false"], ["Settings", "false"], ["Units", "false"], ["Driver", "false"]], tabs)
-            check(f"{scheme}: only the selected tab's panel is shown", [page.is_visible(f"#{n}") for n in ("facts", "documents", "settings", "units", "driver")] == [True, False, False, False, False])
+            tabs = page.evaluate("[...document.querySelectorAll('[role=tab]')].map(b => [b.textContent.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-selected')])")
+            c = d435["counts"]
+            check(f"{scheme}: six tabs on a draft, Facts first and selected, each with the API's count: Facts, Units, Documents, Driver and match, Settings, Promote draft",
+                  tabs == [[f"Facts {c['facts']}", "true"], ["Units 3", "false"], [f"Documents {c['documents']}", "false"], [f"Driver and match {d435['sensor']['driver']}", "false"],
+                           [f"Settings {c['settings_set']} of {c['settings']} set" if c["settings"] else "Settings none", "false"], ["Promote draft", "false"]], tabs)
+            check(f"{scheme}: the facts tab says 'N facts · N the device can be checked on', the API's counts, and the counts are the pages' own terms",
+                  page.inner_text("#facts-summary") == f"{c['facts']} facts \u00b7 {c['facts_checkable']} the device can be checked on"
+                  and c["facts_checkable"] == sum(1 for f in d435["sensor"]["facts"].values() if "term" in f), page.inner_text("#facts-summary"))
+            grid = page.evaluate("[...document.querySelectorAll('#sensor-details > div')].map(d => [d.children[0].textContent, d.children[1].textContent])")
+            check(f"{scheme}: a grid under the header: Id, Driver, Stage, Revision, Match, Units, Maker, Catalog, Documents",
+                  [g[0] for g in grid] == ["Id", "Driver", "Stage", "Revision", "Match", "Units", "Maker", "Catalog", "Documents"]
+                  and dict(grid)["Id"] == "d435" and dict(grid)["Driver"] == d435["sensor"]["driver"] and dict(grid)["Stage"] == "1 of 8: listed" and dict(grid)["Units"] == "3"
+                  and dict(grid)["Documents"] == str(c["documents"]) and dict(grid)["Catalog"] == "shared" and d435["sensor"]["match"]["model"] in dict(grid)["Match"], grid)
+            check(f"{scheme}: the kinds are tags with an icon and the short word, the id as the tooltip",
+                  page.evaluate("[...document.querySelectorAll('.sensor-kinds .kind-tag')].map(t => [t.title, t.textContent.trim(), !!t.querySelector('svg path[d]')])") == [[k, d435["kind_words"][k]["short"], True] for k in d435["kinds"]])
+            check(f"{scheme}: Promote is a tab of a draft, not a card above the tabs", page.locator("#tab-promote").count() == 1 and page.evaluate("document.querySelector('#promote').closest('.tabs') === null && document.querySelector('#promote').compareDocumentPosition(document.querySelector('.tabs')) & Node.DOCUMENT_POSITION_PRECEDING") != 0
+                  and not page.is_visible("#promote"))
+            page.click("#tab-promote")
+            check(f"{scheme}: the Promote tab opens the report form", page.is_visible("#promote-compare") and page.is_visible("#promote") and "tab=promote" in page.evaluate("location.search"))
+            page.click("#tab-facts")
+            check(f"{scheme}: only the selected tab's panel is shown", [page.is_visible(f"#{n}") for n in ("facts", "documents", "settings", "units", "driver", "promote")] == [True, False, False, False, False, False])
             page.click("#tab-documents")
             check(f"{scheme}: Documents lists the page's documents with links out", page.is_visible("#documents") and not page.is_visible("#facts")
                   and page.locator("#documents tbody tr").count() == len(d435["sensor"]["documents"]) and "tab=documents" in page.evaluate("location.search"), page.evaluate("location.search"))
@@ -1118,10 +1179,11 @@ def sensors_checks(browser, scratch):
 
         ctx, page, problems = open_page(browser, base + "/sensors/ver-cam", "dark")
         page.wait_for_selector("#status-note")
-        check("a verified page has no picture and says so quietly, and no Promote", page.locator("#picture img").count() == 0 and page.locator("#promote").count() == 0 and "Verified on 2026-12-20 by Test Person" in page.inner_text("#status-note"), page.inner_text("#status-note"))
+        check("a verified page has no picture and says so quietly, and no Promote", page.locator("#picture img").count() == 0 and page.locator("#promote").count() == 0 and page.locator("#tab-promote").count() == 0 and "Verified on 2026-12-20 by Test Person" in page.inner_text("#status-note"), page.inner_text("#status-note"))
         ctx.close()
         ctx, page, problems = open_page(browser, base + "/sensors/their-range", "dark")
-        page.wait_for_selector("#promote")
+        page.click("#tab-promote")
+        page.wait_for_selector("#promote:not([hidden])")
         check("a page of someone else's catalog says so in place of Promote", "someone else's catalog" in page.inner_text("#promote") and page.locator("#promote-compare").count() == 0, page.inner_text("#promote"))
         ctx.close()
 
@@ -1166,7 +1228,8 @@ def promote_checks(browser, base, scratch, private):
           done.returncode == 0 and "FAKE0001" in done.stdout and "FAKE0001" not in report.read_text() and json.loads(report.read_text())["pass"] is True, done.stdout[-300:] + done.stderr[-300:])
     date = json.loads(report.read_text())["date"]
     ctx, page, problems = open_page(browser, base + "/sensors/private-cam", "dark")
-    page.wait_for_selector("#promote")
+    page.click("#tab-promote")
+    page.wait_for_selector("#promote:not([hidden])")
     check("a draft page in the private catalog has a Promote panel", page.locator("#promote-compare").count() == 1 and page.locator("[data-catalog=private]").count() == 1)
     page.fill("#promote-report", str(scratch / "none.json"))
     page.click("#promote-compare")
@@ -1349,7 +1412,8 @@ def lidar_checks(browser, scratch):
         before = json.loads((sensors / "lidar" / "sensor.json").read_text())
         date = json.loads(report.read_text())["date"]
         ctx, page, problems = open_page(browser, base + "/sensors/lidar", "dark")
-        page.wait_for_selector("#promote")
+        page.click("#tab-promote")
+        page.wait_for_selector("#promote:not([hidden])")
         page.fill("#promote-report", str(report))
         page.click("#promote-compare")
         page.wait_for_selector("#promote-summary")
@@ -1550,7 +1614,8 @@ def iphone_checks(browser, scratch):
         before = json.loads((sensors / "iphone15pro" / "sensor.json").read_text())
         date = json.loads(report.read_text())["date"]
         ctx, page, problems = open_page(browser, base + "/sensors/iphone15pro", "dark")
-        page.wait_for_selector("#promote")
+        page.click("#tab-promote")
+        page.wait_for_selector("#promote:not([hidden])")
         page.fill("#promote-report", str(report))
         page.click("#promote-compare")
         page.wait_for_selector("#promote-summary")

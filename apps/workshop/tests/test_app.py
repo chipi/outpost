@@ -129,6 +129,7 @@ class Sensors(Base):
                            documents=page()["documents"] * 3, settings={"navigator": {"x": {"value": 0.1, "evidence": [], "why": "fitted"}, "y": {"value": None, "evidence": [], "why": "not set"}}, "driver": {}}))
         counts = self.j("/api/v1/sensors/cnt")[1]["counts"]
         self.assertEqual(counts, {"facts": 2, "facts_checkable": 1, "documents": 3, "settings": 2, "settings_set": 1})
+        self.assertEqual(self.j("/api/v1/sensors/tst")[1]["kind_words"], {"range": {"short": "range", "icon": api.sensorpage.KIND_TABLE["range"]["icon"]}})
         self.assertEqual(self.j("/api/v1/sensors/tst")[1]["counts"], {"facts": 1, "facts_checkable": 0, "documents": 1, "settings": 0, "settings_set": 0})
 
     def test_unknown_sensor_is_a_404_naming_the_pages(self):
