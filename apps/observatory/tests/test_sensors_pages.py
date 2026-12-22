@@ -50,6 +50,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 check(f"{key}: a bench run opens on the Sensors pane, the button pressed, the viewer drawing its depth from the seek API",
                       s["on"] and page.evaluate("!document.getElementById('sensorPane').hidden && document.getElementById('sensorsBtn').getAttribute('aria-pressed') === 'true'")
                       and s["counters"]["depthUploads"] > 0, s)
+                page.wait_for_function("window.miniview.sensors().counters?.colorUploads > 0", timeout=15000)
+                check(f"{key}: the viewer draws the colour channel too (the fixture's frames are a real JPEG)", page.evaluate("window.miniview.sensors().counters.colorUploads") > 0)
                 check(f"{key}: the pane lists the run's eight sensor channels, the camera's and the phone's", len(s["channels"]) == 8
                       and "/oak/depth" in s["channels"] and "/iphone/imu" in s["channels"], s["channels"])
                 check(f"{key}: the viewer's header names the unit from the run's parts", "Luxonis OAK-D" in page.inner_text("#sensorPane"))
