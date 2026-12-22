@@ -277,10 +277,22 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .caption h1 em { font-style: normal; font-weight: 600; color: var(--text-1); }
 .caption p { margin: var(--sp-1) 0 0; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caption p b { color: var(--text-1); font-weight: 500; }
-.viewtools { display: flex; align-items: center; flex: none; gap: var(--sp-2); }
+/* the view's toolbar under the frame: the viewer's own switch and Overlays button in the slot, then Snapshot; the viewer makes its toolbar first in its box and the unit page moves it here */
+.viewtools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); background: var(--surface-1); }
+.viewtools [data-slot="view-modes"] { flex: 0 1 auto; min-width: 0; display: flex; }
 .viewtools [data-slot="view-modes"]:empty { display: none; }
+.viewtools [data-slot="view-modes"] + * { margin-left: auto; }
+.viewtools .vw-viewbar { padding: 0; border: 0; background: none; border-radius: 0; flex-wrap: wrap; }
+.viewtools .vw-seg { display: inline-flex; flex-wrap: nowrap; gap: 0; border: 1px solid var(--control-border); border-radius: var(--radius-2); overflow: hidden; background: var(--surface-field); }
+.viewtools .vw-seg .vw-btn { border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--text-2); white-space: nowrap; }
+.viewtools .vw-seg .vw-btn:last-child { border-right: 0; }
+.viewtools .vw-seg .vw-btn:hover:not(:disabled) { color: var(--text-1); background: var(--surface-hover); }
+.viewtools .vw-seg .vw-btn[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-ring); }
+.viewtools .vw-ov { margin-left: 0; }
+.viewtools .vw-ov-btn[aria-expanded="true"] { color: var(--accent-text); }
+.viewtools .vw-pop { right: auto; left: 0; top: auto; bottom: calc(100% + var(--sp-1)); }
 #viewer { padding: 0 var(--sp-4) var(--sp-3); }
-.view-empty { display: grid; justify-items: center; gap: var(--sp-2); margin: var(--sp-2) var(--sp-4) var(--sp-4); padding: var(--sp-7) var(--sp-4); text-align: center; border: 1px solid var(--line); border-radius: var(--radius-3);
+.view-empty { display: grid; align-content: center; justify-items: center; gap: var(--sp-2); margin: var(--sp-2) var(--sp-4) var(--sp-4); padding: var(--sp-7) var(--sp-4); text-align: center; border: 1px solid var(--line); border-radius: var(--radius-3);
   background-color: var(--surface-0); background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: 32px 32px; }
 .view-empty b { font-size: var(--fs-4); font-weight: 500; }
 .view-empty .why { max-width: 52ch; margin: 0; user-select: text; }
@@ -358,6 +370,30 @@ a.mo:hover { border-color: var(--line-strong); }
 .la { fill: color-mix(in oklab, var(--data-belief) 16%, transparent); stroke: none; }
 .ldrop { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--status-warn); border: 1px solid var(--surface-1); }
 
+/* On a desk the page is one screen, as the mockup's grid: the bar, a row of three columns, the strip at 168 px and the footer have their heights, and a column that holds more than fits scrolls
+   inside itself. The page is the container (`cqh` is the height of main), so the view's zone, the box of the viewer, has the height the first screen leaves it after the caption, the view's
+   toolbar (under the frame) and the tabs; in it the frame's width is capped at the narrowest picture a camera gives, 4:3, so one frame and its controls are in view. A view's own controls
+   (the depth range, the region, the stats) scroll in the zone, the tab panels in the column. */
+@media (min-width: 1001px) {
+  body:has(main.page.unit) { height: 100vh; min-height: 0; overflow: hidden; }
+  main.page.unit { grid-template-rows: minmax(0, 1fr) 168px; min-height: 0; overflow: hidden; container-type: size;
+    --zone-h: max(240px, calc(100cqh - 168px - 69px - 42px - 28px)); --frame-h: calc(var(--zone-h) - 134px); }
+  .u-pane { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  .u-centre { display: flex; flex-direction: column; }
+  .u-centre > * { flex: none; }
+  .u-centre > .view-empty { flex: 1 1 auto; min-height: 0; }
+  main.page.unit > .u-strip { min-height: 0; overflow: hidden; grid-template-rows: auto minmax(0, 1fr); padding-block: var(--sp-2); }
+  .u-strip .moments { min-height: 0; }
+  .u-strip .lanes { min-height: 0; grid-template-rows: repeat(var(--lanes, 2), minmax(0, 1fr)) 16px; }
+  #viewer { box-sizing: border-box; height: var(--zone-h); overflow-y: auto; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  #viewer > .vw { margin-block: auto; flex: none; }
+  #viewer > p { margin-block: auto; }
+  #viewer .vw-header { flex-wrap: nowrap; padding-block: var(--sp-1); overflow: hidden; }
+  #viewer .vw-device { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  #viewer .vw-panels > .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="-1"]) { box-sizing: border-box; width: 100%; max-width: calc(var(--frame-h) * 4 / 3); justify-self: center; padding: 0; border: 0; background: none; }
+  #viewer .vw-panels > .vw-panel > h3 { margin-bottom: var(--sp-1); }
+  #viewer .vw-panels > .vw-compose[data-mode="sbs"] { max-width: calc(var(--frame-h) * 8 / 3 + var(--sp-2)); }
+}
 @media (max-width: 1000px) {
   main.page.unit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "centre" "strip" "right" "left"; }
   .u-left, .u-right { border: 0; }

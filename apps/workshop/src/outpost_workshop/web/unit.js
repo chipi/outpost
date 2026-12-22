@@ -353,15 +353,27 @@ async function liveView(view, right, parts, lv, unit) {
     ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
     ['learn', 'Learning the camera', h('div', null, learnBox)],
     ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)]]);
-  // the view's toolbar: Snapshot, and a slot for the view modes, the overlays and the readouts of the viewer (libs/web/viewer; not built here)
-  put(capHead, caption('', ''), h('div', { class: 'viewtools' }, snapStatus, h('span', { 'data-slot': 'view-modes' }), snapBtn));
-  put(view, capHead, faultNote, viewerBox, tabs.row, tabs.panels);
+  // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
+  const viewModes = h('span', { 'data-slot': 'view-modes' });
+  put(capHead, caption('', ''));
+  put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, snapBtn), tabs.row, tabs.panels);
   put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox),
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
     parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
-  else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
+  else {
+    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: true });
+    const bar = viewerBox.querySelector('.vw-viewbar');   // the viewer makes its toolbar first in its own box; the unit page puts it under the frame
+    if (bar) {
+      viewModes.append(bar);
+      // the viewer closes its popover on Escape from inside its own box, which the toolbar has left: the same key, from where the toolbar is now
+      viewModes.addEventListener('keydown', (e) => {
+        const open = e.key === 'Escape' && viewModes.querySelector('.vw-ov-btn[aria-expanded="true"]');
+        if (open) { open.click(); open.focus(); }
+      });
+    }
+  }
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
   let kinds = {};   // stream name -> its kind, from streams.list
   let active = null;   // the streams the reader has running now (streams.list), for the pill and the caption

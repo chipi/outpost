@@ -1587,6 +1587,7 @@ def learn_before_after(page):
     page.evaluate("(() => { const i = document.querySelector('.vw-range:not(.vw-det) input'); i.value = 1500; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
     page.wait_for_function("window.viewer.counters.heldUploads === 2", timeout=5000)
     check("a change of the colour range draws the held frame once more, not once a live frame", page.evaluate("window.viewer.counters.heldUploads") == 2)
+    page.click('[data-view-button="depth"]')
     page.fill("#vw-region-x0", "28"); page.fill("#vw-region-y0", "8"); page.fill("#vw-region-x1", "60"); page.fill("#vw-region-y1", "44")
     page.click("text=Set region")
     page.wait_for_function("document.querySelector('#numbers [data-key=spread] [data-k=verdict]').textContent.includes('different region')", timeout=15000)
@@ -1751,6 +1752,92 @@ def answer_live(**over):
     return handler
 
 
+PHONE_AUDIT = """(() => {
+    const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none' && !e.closest('[hidden]'); };
+    const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/).join('.') : '') + ((e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) ? ' "' + (e.textContent || e.getAttribute('aria-label')).trim().slice(0, 24) + '"' : '');
+    const small = [], clipped = [], out = [];
+    const taps = 'button, select, input:not([type=hidden]), textarea, summary, [role=tab], [role=switch], a.ui-btn, .ui-switcher a, .ui-crumbs-menu';
+    for (const e of document.querySelectorAll(taps)) {
+      if (!vis(e) || e.closest('.vw-panels canvas')) continue;
+      const box = (e.matches('input[type=checkbox], input[type=radio]') && e.closest('label')) || e;
+      const r = box.getBoundingClientRect();
+      if (r.height < 43.5 || (r.width < 43.5 && !e.matches('select, input[type=range], input[type=text], input[type=search], input[type=number], textarea'))) small.push(name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    }
+    for (const e of document.querySelectorAll('header.top *, main *, footer *')) {
+      if (!vis(e)) continue;
+      const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+      if (r.right > innerWidth + 1 || r.left < -1) { if (!e.closest('.scrolls, .moments, .tabs, pre, table')) out.push(name(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); continue; }
+      const cuts = c.overflowX === 'hidden' || c.overflowX === 'clip' || c.textOverflow === 'ellipsis';
+      if (cuts && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.matches('canvas, svg, img, .vw-stage, .photo, .thumb, .frame, .lanes .ch')) clipped.push(name(e) + ' ' + e.scrollWidth + '>' + e.clientWidth);
+    }
+    const sw = document.querySelector('.ui-switcher');
+    return { scroll: [document.documentElement.scrollWidth, innerWidth], small, clipped, out, compact: !!sw && sw.hasAttribute('data-compact'), density: document.documentElement.dataset.density };
+})()"""
+
+
+def phone_audit(page, tag):
+    """UXS-003 on a phone (390 px): no sideways scroll, the bar collapsed as the shell does (the app switcher compact, density regular), every control a 44 px tap target, and nothing
+    clipped (no element beyond the window's edge, no text cut by its box)."""
+    a = page.evaluate(PHONE_AUDIT)
+    check(f"{tag}: at 390 px there is no sideways scroll, the bar is collapsed and the density regular", a["scroll"][0] <= a["scroll"][1] and a["compact"] and a["density"] == "regular", a)
+    check(f"{tag}: at 390 px every control is a 44 px tap target", not a["small"], a["small"][:8])
+    check(f"{tag}: at 390 px nothing is clipped or beyond the window's edge", not a["clipped"] and not a["out"], [a["clipped"][:6], a["out"][:6]])
+
+
+def fits_screen(page, tag):
+    """UXS-003's unit page on a desk is one screen, as the mockup's grid: the bar, three columns, the strip and the footer have fixed heights, so at 1440 x 900 the page does not
+    scroll (its height is the window's), the strip is 168 px, and a column that holds more than fits scrolls inside itself."""
+    d = page.evaluate("""(() => { const col = (s) => { const e = document.querySelector(s), c = getComputedStyle(e); return [c.overflowY, Math.round(e.getBoundingClientRect().bottom)]; };
+        const strip = document.querySelector('.u-strip').getBoundingClientRect();
+        return { doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth], body: document.body.scrollHeight,
+                 cols: ['.u-left', '.u-centre', '.u-right'].map(col), strip: Math.round(strip.height), stripTop: Math.round(strip.top), foot: Math.round(document.querySelector('footer#prov').getBoundingClientRect().bottom) }; })()""")
+    check(f"{tag}: at 1440 x 900 the page does not scroll: its height is the window's, and it does not scroll sideways", d["doc"][0] == d["doc"][1] and d["doc"][2] <= d["doc"][3] and d["body"] <= d["doc"][1], d)
+    check(f"{tag}: the three columns scroll inside themselves and end where the strip starts, the strip is 168 px, and the footer ends with the window",
+          all(c[0] in ("auto", "scroll") and c[1] <= d["stripTop"] + 1 for c in d["cols"]) and d["strip"] == 168 and d["foot"] == d["doc"][1], d)
+
+
+VISIBLE_PANELS = "[...document.querySelectorAll('#viewer .vw-panels > .vw-panel')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.rank)"
+
+
+def view_checks(page, tag):
+    """The viewer's `views` and `overlays` on the unit page: the switch and the Overlays button are in the view toolbar's `view-modes` slot, under the frame; the centre shows
+    one frame at a time, each view is a click away, Wipe shows, and the Overlays popover opens inside the page and closes on Escape."""
+    where = page.evaluate("""(() => { const slot = document.querySelector('[data-slot=view-modes]'), bar = slot && slot.querySelector('.vw-viewbar');
+        const shown = [...document.querySelectorAll('#viewer .vw-panels > .vw-panel')].find(p => getComputedStyle(p).display !== 'none');
+        const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.left), Math.round(b.right)]; };
+        return { inSlot: !!bar, labels: bar ? [...bar.querySelectorAll('[data-view-button]')].map(b => b.textContent) : null, ov: bar ? !!bar.querySelector('.vw-ov-btn') : false,
+                 notInViewer: !document.querySelector('#viewer .vw-viewbar'), bar: bar ? r(bar) : null, frame: r(shown.querySelector('.vw-canvas')), centre: r(document.querySelector('.u-centre')),
+                 next: document.querySelector('#viewer').nextElementSibling.className, after: document.querySelector('.viewtools').nextElementSibling.className }; })()""")
+    check(f"{tag}: the view switch (Colour, Depth, Point cloud, Wipe, Side by side) and the Overlays button are in the view toolbar's slot, under the frame, inside the centre column",
+          where["inSlot"] and where["labels"] == ["Colour", "Depth", "Point cloud", "Wipe", "Side by side"] and where["ov"] and where["notInViewer"]
+          and where["bar"][0] >= where["frame"][1] - 1 and where["bar"][3] <= where["centre"][3] and where["bar"][1] <= where["centre"][1] and where["next"] == "viewtools" and where["after"] == "tabs", where)
+    check(f"{tag}: the centre shows one frame at a time: only the colour panel to begin with", page.evaluate(VISIBLE_PANELS) == ["1"], page.evaluate(VISIBLE_PANELS))
+    page.wait_for_function("[...document.querySelectorAll('[data-view-button]')].every(b => !b.disabled)", timeout=20000)
+    for name, rank in (("depth", "0"), ("cloud", "2"), ("colour", "1")):
+        page.click(f'[data-view-button="{name}"]')
+        check(f"{tag}: {name} shows alone, the switch says so, and the page still does not scroll", page.evaluate("window.viewer.view") == name and page.evaluate(VISIBLE_PANELS) == [rank]
+              and page.get_attribute(f'[data-view-button="{name}"]', "aria-pressed") == "true" and page.evaluate("document.documentElement.scrollHeight") == page.evaluate("innerHeight"), page.evaluate(VISIBLE_PANELS))
+    page.click('[data-view-button="wipe"]')
+    page.wait_for_selector(".vw-compose[data-mode=wipe] .vw-wipe-line", state="visible")
+    w = page.evaluate("""(() => { const b = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)]; };
+        return { box: b('.vw-compose'), line: b('.vw-wipe-line'), centre: b('.u-centre'), bar: b('[data-slot=view-modes]'), role: document.querySelector('.vw-wipe-line').getAttribute('role') }; })()""")
+    check(f"{tag}: Wipe shows: depth over colour with a divider (a slider) inside the centre column, and the view switch still reachable", w["role"] == "slider" and w["box"][1] - w["box"][0] > 200
+          and w["line"][0] >= w["box"][0] - 10 and w["line"][1] <= w["box"][1] + 10 and w["box"][1] <= w["centre"][1] and w["bar"][3] <= w["centre"][3] and page.is_visible('[data-view-button="wipe"]'), w)
+    page.click('[data-view-button="sbs"]')
+    page.wait_for_selector(".vw-compose[data-mode=sbs]", state="visible")
+    check(f"{tag}: Side by side shows both frames inside the centre column, and the page does not scroll",
+          page.evaluate("[...document.querySelectorAll('.vw-compose .vw-stage')].map(s => Math.round(s.getBoundingClientRect().right) <= document.querySelector('.u-centre').getBoundingClientRect().right)") == [True, True]
+          and page.evaluate("document.documentElement.scrollHeight") == page.evaluate("innerHeight"))
+    page.click('[data-view-button="colour"]')
+    page.click(".vw-ov-btn")
+    pop = page.evaluate("""(() => { const p = document.querySelector('.vw-pop'), r = p.getBoundingClientRect(), c = document.querySelector('.u-centre').getBoundingClientRect();
+        return { shown: !p.hidden && getComputedStyle(p).display !== 'none', expanded: document.querySelector('.vw-ov-btn').getAttribute('aria-expanded'),
+                 inside: r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1, names: [...p.querySelectorAll('label')].map(l => l.textContent.trim()) }; })()""")
+    check(f"{tag}: the Overlays popover opens inside the centre column with the four switches", pop["shown"] and pop["expanded"] == "true" and pop["inside"] and pop["names"] == ["Boxes", "Labels", "Grid", "Region"], pop)
+    page.keyboard.press("Escape")
+    check(f"{tag}: Escape closes the Overlays popover", page.get_attribute(".vw-ov-btn", "aria-expanded") == "false" and not page.is_visible(".vw-pop"))
+
+
 def unit_page_checks(browser, base, scratch):
     """UXS-003's live unit page for FAKE-1 (a recording and a snapshot of it exist by now): three columns at 1440 and the strip under them, the pills in the bar, the tabs,
     Moments (the stored events and this session's own, marked) and Lanes (the stats numbers received since the page opened), and the states drawn from the API's words: the reader
@@ -1766,6 +1853,9 @@ def unit_page_checks(browser, base, scratch):
             settle(page)
             tag = f"unit {scheme} {width}"
             if width == 1440:
+                fits_screen(page, tag)
+                if scheme == "dark":
+                    view_checks(page, tag)
                 geo = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
                     return { left: r('.u-left'), centre: r('.u-centre'), right: r('.u-right'), strip: r('.u-strip'), page: r('main'), scroll: [document.documentElement.scrollWidth, innerWidth] }; })()""")
                 lo, ce, ri, st = geo["left"], geo["centre"], geo["right"], geo["strip"]
@@ -1863,6 +1953,7 @@ def unit_page_checks(browser, base, scratch):
                 if state == "no_reader":
                     check(f"{tag}: the API's state for a unit no reader has is no_reader, with its words", get_json(base, "/units/GHOST-1/live")["state"] == "no_reader" and why.startswith("no reader has a device with serial G1"), why)
                 if width == 1440:
+                    fits_screen(page, tag)
                     d = page.evaluate("""(() => ({ state: document.querySelector('main').dataset.state, pill: [document.querySelector('#p-live').dataset.state, document.querySelector('#p-livet').textContent],
                         rate: document.querySelector('#p-rate').textContent, why: document.querySelector('#live-why').textContent, head: document.querySelector('#cap-h').textContent,
                         canvases: document.querySelectorAll('canvas, .vw-panel').length, controls: document.querySelectorAll('#streams, #controls, .tabs, #snapshot, #checks').length,
@@ -1898,6 +1989,7 @@ def unit_page_checks(browser, base, scratch):
                 settle(page)
                 tag = f"stale {scheme} {width}"
                 if width == 1440:
+                    fits_screen(page, tag)
                     d = page.evaluate("""(() => ({ state: document.querySelector('main').dataset.state, pill: document.querySelector('#p-live').dataset.state, badge: !!document.querySelector('#unit-chips .ui-badge[data-status=stale]'),
                         reasons: [...document.querySelectorAll('[data-stale-reason]')].map(r => r.textContent), checks: [...document.querySelectorAll('#checks .chk')].map(c => c.innerText.replace(/\\s+/g, ' ')),
                         rerecord: !!document.querySelector('#checks #rerecord'), checksFirst: document.querySelector('.u-right').firstElementChild.id === 'checks' || getComputedStyle(document.querySelector('#checks')).order === '-1',
@@ -1917,6 +2009,7 @@ def detection_checks(page, base):
     """V7: the unit page's Detection section for a device that declares compute.inference: the model by name and checksum (twelve characters, the whole
     one on demand), its classes, and the threshold as the device's own setting, drawn like the others; the detections stream is a switch, and the
     viewer draws its boxes."""
+    page.click('[data-view-button="colour"]')  # the boxes are on the colour frame, which the unit page shows alone when it is the view
     caps = rpc(base, "device.capabilities")
     sha = caps["model.sha256"]
     check("Detection: the section is there for a device that declares compute.inference", caps["compute.inference"] is True and page.locator("#controls #detection").count() == 1)
@@ -2385,7 +2478,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         check(f"{scheme}: the unit page has Streams and Details left, the moment, Settings, Checks and Calibration right, and Moments under them",
               heads == ["Streams", "Details", "The moment", "Settings", "Checks against the record", "Calibration", "Moments"], heads)
         check(f"{scheme}: the viewer sits in the centre column with the tabs under it (Record, Presets, Learning the camera, Runs) and Snapshot in the view's toolbar",
-              page.evaluate("document.querySelector('#viewer').nextElementSibling.className") == "tabs" and page.evaluate("document.querySelector('#viewer').closest('.u-centre') !== null")
+              page.evaluate("document.querySelector('#viewer').nextElementSibling.nextElementSibling.className") == "tabs" and page.evaluate("document.querySelector('#viewer').closest('.u-centre') !== null")
               and page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs"]
               and page.locator(".viewtools #snapshot").count() == 1 and page.locator("#details").inner_text().lower().startswith("details"))
         check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)
@@ -2394,6 +2487,7 @@ def desk_checks(browser, base, scratch, recordings_url):
             break
 
         # ---- apply: the depth the viewer's stats show changes with the device's noise
+        page.click('[data-view-button="depth"]')  # the unit page shows one frame at a time; the region is the depth panel's
         page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
         page.click("text=Set region")
         page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
