@@ -26,8 +26,9 @@ it never writes a robot profile or any other part of a sensor page. **V5a adds n
 own:** Record and Snapshot are the reader's (since V5b it writes a run under the data folder, with
 the header the Workshop builds; before, a file in its own recordings folder), the Workshop passes
 the calls; the reader serves its older plain files itself (ADR-0042 decision 5), and the Workshop
-only gives the page the address. The unit's runs are read through the Observatory's API. **Not
-built:** the Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps
+only gives the page the address. The unit's runs are read through the Observatory's API. **The
+MCP server (2026-12-23) is built, read only** ("The MCP server" below). **Not
+built:** proposals, a drafted catalog page (discovery shows the steps
 and calls no agent), and the confirmation of a unit by serial beyond the matching `live` and
 `discover` do. The `/workshop/` mount behind the Observatory's origin is built (2026-12-21: the
 Observatory forwards it and checks Host and Origin, `apps/observatory/CONTRACT.md`). **Starting the
@@ -781,3 +782,27 @@ report. A depth confidence panel is not built. The `match` pattern `iPhone16,1*`
 app sends (the app is not built); the model identifier of the 15 Pro is not in a document of this
 repository (only the wire's examples and the simulator use it). The pose's four conditions are not
 the Workshop's and are not checked here.
+
+## The MCP server
+
+**Built 2026-12-23, the operator's decision (RFC-0042's amendment of that date): read only, no
+write tools.** `outpost-workshop mcp --url URL` (or `OUTPOST_WORKSHOP_URL`; **no default address**:
+without either the command exits 2) serves MCP over stdio and is a client of a running
+`outpost-workshop serve`, through `apps/workshop/src/outpost_workshop/mcp_server.py`, as the
+Observatory's is. It depends on `mcp>=2.3.0`, imported only by this command.
+
+- **The allow-list.** `Api.call` makes GET requests only, and only to `ALLOWED`: `/units`,
+  `/units/{label}`, `/sensors`, `/sensors/{id}`, `/lessons` and `/lessons/{id}`. Anything else (a
+  POST, a route that asks a reader such as `/units/{label}/live`, `/discover`, `/drivers`,
+  `/presets`, `/kinds`, `/catalogs`, a picture, a lesson's compare, or a path with `..`) raises
+  `Refused` before any request is made.
+- **Tools.** `get_inventory` (`/units`; `q`, `kind`, `maker`, `where`, `status`, `live`, `sensor`,
+  `sort`, `dir`, `limit`, `offset`), `get_unit(label)`, `list_sensors` (`/sensors`; `q`, `kind`,
+  `status`, `catalog`, `maker`, `sort`, `dir`, `limit`, `offset`), `get_sensor(id)`,
+  `list_lessons` and `get_lesson(id, sensor?)`. Each answers the route's JSON as the pages read it
+  (the Inventory, Sensors and sensor pages read the first four; no page reads the lessons yet).
+  An API error comes back as a tool error with its status and message; a Workshop that does not
+  answer is `unreachable`.
+- **Not tools:** a unit's live state and runs, discovery, drivers, kinds, catalogs and presets.
+- **Tests:** `apps/workshop/tests/test_mcp.py`, in the process and over stdio, a spy upstream that
+  sees only GETs on listed routes, and the refusals of a POST and of every unlisted path.

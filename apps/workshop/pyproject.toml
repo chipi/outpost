@@ -3,7 +3,7 @@ name = "outpost-workshop"
 version = "0.1.0"
 description = "The Workshop (RFC-0042): its sensor page and units schemas (RFC-0043), its API and its pages; the lab's installation through runfile"
 requires-python = ">=3.12"
-dependencies = ["runfile"]
+dependencies = ["runfile", "mcp>=2.3.0"]
 
 # the lab's one installation file is runfile's (integration step a): a path source, so there is one copy
 [tool.uv.sources]

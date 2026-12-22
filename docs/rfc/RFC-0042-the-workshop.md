@@ -454,7 +454,7 @@ the reader writes, not a session in the run store.
 sessions](#amendment-of-2026-12-22-bench-sessions-on-the-bench-rig-w1b-first-slice) builds the
 first benches and sessions as runs, for one range bench in MuJoCo): benches, adapters, sessions as
 runs, `lab-bench`, fitting and proposals, `libs/sensorsim`, stages 2 to 8, the SQLite index (the
-Workshop reads its files at each request), the Workshop's MCP server, the Workshop in a deploy
+Workshop reads its files at each request), the Workshop in a deploy
 (the `/workshop/` mount is built, 2026-12-21: the Observatory forwards it; `scripts/deploy.py`
 starts the Workshop as the third container in code, 2026-12-21, **not run**: no image built, no
 deploy), the bench case, and the other fourteen of the sixteen sensor pages. In the viewer and the
@@ -1041,3 +1041,17 @@ rig), the bench case from the Observatory, `libs/sensorsim` (the fan stays in `l
 a run of the command against the operator's own host service on 8050. **Not verified:** that the
 hand-written model matches any real post; that the free body's pose is the site's frame origin to
 better than the 1 mm the test holds; the simulated sensor on a brick.
+
+## Amendment of 2026-12-23: the Workshop's MCP server is built, read only
+
+The operator, 2026-12-23: the Workshop may depend on `mcp>=2.3.0` for a **read-only** MCP server:
+the inventory, the units, the sensors and the lessons, **no write tools**. Seam 21's "an MCP server
+like the Observatory's" (section 3.3, W0b) is built that way: `outpost_workshop.mcp_server`, started
+by `outpost-workshop mcp --url U` (or `OUTPOST_WORKSHOP_URL`; there is no default address), over
+stdio, a client of the HTTP API through an allow-list of GET routes. Its six tools are
+`get_inventory` (`/units`), `get_unit`, `list_sensors`, `get_sensor`, `list_lessons` and
+`get_lesson`. It cannot accept a unit, save a preset, promote a page, re-record a unit or call a
+reader, and the live state, a unit's runs, discovery, the drivers and the kinds are not tools.
+Tests: `apps/workshop/tests/test_mcp.py` (in `make test-workshop`). Not run: no agent has used it
+against a real Workshop, and the deploy's image does not start it (an agent starts the command
+beside a running Workshop).

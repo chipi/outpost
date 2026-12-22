@@ -906,7 +906,8 @@ class Imports(unittest.TestCase):
             for node in ast.walk(ast.parse(f.read_text())):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
                 for n in names:
-                    self.assertIn(n.split(".")[0], std, f"{f.name} imports {n}")
+                    # mcp: the read-only MCP server's SDK (the operator's decision of 2026-12-23), in its one file and imported by no other
+                    self.assertIn(n.split(".")[0], std | ({"mcp"} if f.name == "mcp_server.py" else set()), f"{f.name} imports {n}")
 
 
 if __name__ == "__main__":

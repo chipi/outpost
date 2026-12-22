@@ -1,6 +1,8 @@
-"""`outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--lessons DIR] [--catalog DIR] [--installation PATH]`"""
+"""`outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--lessons DIR] [--catalog DIR] [--installation PATH]`
+`outpost-workshop mcp --url U`: the read-only MCP server over stdio, a client of a running `serve` (OUTPOST_WORKSHOP_URL)"""
 import argparse
 import json
+import os
 import signal
 import sys
 from pathlib import Path
@@ -31,7 +33,16 @@ def main(argv=None) -> int:
                        '({NAME: {"host"?, "control", "ws"?, "recordings"?}}, loopback only), `units`, `catalog` and `catalogs`. '
                        "Without a file no reader is configured")
     serve.add_argument("--reader", help=argparse.SUPPRESS)  # removed: readers come from the installation (ADR-0042 decision 3); refused with a message below
+    mcp = sub.add_parser("mcp", help="the read-only MCP server for an agent, over stdio, a client of a running Workshop (RFC-0042 seam 21)")
+    mcp.add_argument("--url", default=os.environ.get("OUTPOST_WORKSHOP_URL"), help="the Workshop's address (OUTPOST_WORKSHOP_URL); there is no default")
     args = parser.parse_args(argv)
+    if args.cmd == "mcp":
+        if not args.url:
+            parser.error("mcp needs the Workshop's address: --url URL or OUTPOST_WORKSHOP_URL (there is no default)")
+        from .mcp_server import build_server  # the MCP SDK is only needed here
+
+        build_server(args.url).run("stdio")
+        return 0
     try:
         if args.reader is not None:
             raise ValueError("--reader is gone: readers are named in the installation file (`readers`, {NAME: {\"control\": P, \"ws\": P, \"recordings\": P}}), which is where ADR-0042 decision 3 says their addresses come from")
