@@ -5,6 +5,7 @@
     "echo-ranging",
     "tof-zones",
     "inertial",
-    "detections"
+    "detections",
+    "camera-image"
   ]
 }

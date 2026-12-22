@@ -1,0 +1,495 @@
+{
+  "lesson_version": 1,
+  "id": "camera-image",
+  "title": "Camera image: how a camera forms a picture",
+  "sensors": [
+    "oak",
+    "d435",
+    "iphone15pro"
+  ],
+  "sources": [
+    {
+      "input": "hfov"
+    },
+    {
+      "input": "vfov"
+    },
+    {
+      "input": "W"
+    },
+    {
+      "input": "H"
+    },
+    {
+      "input": "fps"
+    },
+    {
+      "input": "focal"
+    },
+    {
+      "input": "pixels"
+    },
+    {
+      "input": "shape"
+    },
+    {
+      "input": "frame"
+    },
+    {
+      "input": "one"
+    },
+    {
+      "input": "d1"
+    },
+    {
+      "input": "d2"
+    },
+    {
+      "input": "d4"
+    },
+    {
+      "input": "obj"
+    },
+    {
+      "input": "speed"
+    },
+    {
+      "input": "exposure"
+    },
+    {
+      "input": "across"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049, the camera-image lesson) from the sources listed here; the pinhole, footprint, blur and sampling arithmetic is elementary and no outside text was adapted."
+    },
+    {
+      "text": "Luxonis, \"OAK-D Lite (default USB boot)\" datasheet, Dec 2021, 5 pages, https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf, read 2026-12-22, pages 1 and 4. The words of the maker the prose rests on: \"1x center 4-lane MIPI connects IMX214 13.1 MP color rolling shutter camera\" and \"2x 1-lane MIPI connects OV7251 0.31MP global shutter cameras with no IR filter\" (section 1, Features, page 1); \"Active pixels 4208x3120 @60fps\" (section 5.1, Center Color Camera, page 4, the table's row Active pixels). Luxonis, \"OAK-D Lite, Luxonis hardware documentation\", https://docs.luxonis.com/hardware/products/OAK-D%20Lite, read 2026-12-16 and 2026-12-22, the block Sensor 2 - IMX214 of the camera sensors: \"IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°\" (the horizontal and the vertical figure are the lesson's). The datasheet and the page give no focal length in millimetres, no pixel size and no exposure or readout time for the colour camera."
+    },
+    {
+      "text": "Intel RealSense, \"RealSense D400 Series Product Family Datasheet, March 2026 (337029-017)\", https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf, read 2026-12-22. \"Color Camera FOV H:69 /V:42 /D:77\" (Table 3-49, Depth Camera SKU Properties, section 3.8, page 65, the row Color Camera FOV, the column headed RealSense Depth Camera D435/D435i/D435f/D435if /D436; H is horizontal and V vertical, note 1; note 3 says the fields of view can vary by about 3 degrees from module to module); \"Color Sensor OV2740\" (the same table, the row Color Sensor, the same column); \"1920 x 1080 6, 15, 30\" (Table 4-2, Image Formats, section 4.2, page 74, the first row of the YUY2 group, whose comment reads Color Stream from RGB camera (Camera D415 & D435/D435i/D435f/D435if)); \"Shutter Type Rolling Shutter\" (Table 3-18, Color Sensor Properties - D415, section 3.6.3, page 43: the D415's table, for the OmniVision OV2740, the sensor Table 3-49 names for the D435f; the datasheet gives no shutter type in a table of the D435f's own, so the lesson does not claim one for the D435f)."
+    },
+    {
+      "text": "Apple, \"iPhone 15 Pro - Tech Specs - Apple Support\", https://support.apple.com/en-us/111829, read 2026-12-22, Camera, Pro camera system, the first line: \"48MP Main: 24 mm, ƒ/1.78 aperture, second‑generation sensor‑shift optical image stabilization, 100% Focus Pixels, support for super‑high‑resolution photos (24MP and 48MP)\". Apple's page gives no field of view for the main camera (it gives \"120° field of view\" for the Ultra Wide), no width and height in pixels, no sensor size, no shutter type and no readout time."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "geometry",
+      "title": "What a pixel covers",
+      "file": "geometry.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "Blur, shutters and what you can resolve",
+      "file": "uncertainty.md"
+    }
+  ],
+  "inputs": {
+    "hfov": {
+      "from": "fact",
+      "key": "colour_hfov_deg",
+      "unit": "deg",
+      "sensors": [
+        "oak",
+        "d435"
+      ]
+    },
+    "vfov": {
+      "from": "fact",
+      "key": "colour_vfov_deg",
+      "unit": "deg",
+      "sensors": [
+        "oak",
+        "d435"
+      ]
+    },
+    "W": {
+      "from": "fact",
+      "key": "colour_width_px",
+      "unit": "px",
+      "sensors": [
+        "oak",
+        "d435"
+      ]
+    },
+    "H": {
+      "from": "fact",
+      "key": "colour_height_px",
+      "unit": "px",
+      "sensors": [
+        "oak",
+        "d435"
+      ]
+    },
+    "fps": {
+      "from": "fact",
+      "key": "colour_fps_at_max_res",
+      "unit": "Hz",
+      "sensors": [
+        "oak",
+        "d435"
+      ]
+    },
+    "focal": {
+      "from": "fact",
+      "key": "main_camera_focal_length_mm",
+      "unit": "mm",
+      "sensors": [
+        "iphone15pro"
+      ]
+    },
+    "pixels": {
+      "from": "fact",
+      "key": "main_camera_pixels",
+      "unit": "1",
+      "sensors": [
+        "iphone15pro"
+      ]
+    },
+    "shape": {
+      "from": "assumed",
+      "value": 1.3333333333333333,
+      "unit": "1",
+      "why": "the width over the height of the still: Apple's page gives the megapixels and not the width and height, and a still photo is usually 4:3, so this is a guess that sets the scale (the page's 24MP and 48MP are not given a shape)",
+      "sensors": [
+        "iphone15pro"
+      ]
+    },
+    "frame": {
+      "from": "assumed",
+      "value": 36,
+      "unit": "mm",
+      "why": "the width of a frame of 35 millimetre film, the reference that an equivalent focal length is quoted against; Apple's page says '24 mm' and does not say it is an equivalent, so reading it as one is an assumption",
+      "sensors": [
+        "iphone15pro"
+      ]
+    },
+    "one": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "px",
+      "why": "one pixel, so that the patch of scene a pixel sees is a length and the blur and the smear are counted in pixels"
+    },
+    "d1": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "m",
+      "why": "the near distance of the footprint table; a reader can try any"
+    },
+    "d2": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "m",
+      "why": "the middle distance of the table"
+    },
+    "d4": {
+      "from": "assumed",
+      "value": 4,
+      "unit": "m",
+      "why": "the far distance of the table"
+    },
+    "obj": {
+      "from": "assumed",
+      "value": 100,
+      "unit": "mm",
+      "why": "the width of a small object, about a palm, to see how many pixels it covers"
+    },
+    "speed": {
+      "from": "assumed",
+      "value": 0.5,
+      "unit": "m/s",
+      "why": "a speed across the view to try; the lesson is about a camera, so the mover is no one's in particular"
+    },
+    "exposure": {
+      "from": "assumed",
+      "value": 10,
+      "unit": "ms",
+      "why": "an exposure time to try; the pages read give no exposure time for any of the three cameras, and the camera sets its own to the light"
+    },
+    "across": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "px",
+      "why": "the pixels a feature needs across it to be told from its neighbour: the sampling theorem asks two samples for the smallest period, so this is a rule of thumb and no maker's figure"
+    }
+  },
+  "formulas": {
+    "f": {
+      "expr": "W / (2 * tan(radians(hfov) / 2))",
+      "unit": "px"
+    },
+    "vfov_calc": {
+      "expr": "2 * degrees(atan(tan(radians(hfov) / 2) * H / W))",
+      "unit": "deg"
+    },
+    "scene1": {
+      "expr": "2 * d1 * tan(radians(hfov) / 2)",
+      "unit": "m"
+    },
+    "foot1": {
+      "expr": "d1 * one / f",
+      "unit": "mm"
+    },
+    "scene2": {
+      "expr": "2 * d2 * tan(radians(hfov) / 2)",
+      "unit": "m"
+    },
+    "foot2": {
+      "expr": "d2 * one / f",
+      "unit": "mm"
+    },
+    "scene4": {
+      "expr": "2 * d4 * tan(radians(hfov) / 2)",
+      "unit": "m"
+    },
+    "foot4": {
+      "expr": "d4 * one / f",
+      "unit": "mm"
+    },
+    "size1": {
+      "expr": "f * obj / d1",
+      "unit": "px"
+    },
+    "size4": {
+      "expr": "f * obj / d4",
+      "unit": "px"
+    },
+    "blur1": {
+      "expr": "speed * exposure * one / foot1",
+      "unit": "px"
+    },
+    "blur4": {
+      "expr": "speed * exposure * one / foot4",
+      "unit": "px"
+    },
+    "frame_t": {
+      "expr": "1 / fps",
+      "unit": "ms"
+    },
+    "skew2": {
+      "expr": "speed * frame_t * one / foot2",
+      "unit": "px"
+    },
+    "res1": {
+      "expr": "across * foot1 / one",
+      "unit": "mm"
+    },
+    "res4": {
+      "expr": "across * foot4 / one",
+      "unit": "mm"
+    },
+    "W_p": {
+      "expr": "sqrt(pixels * shape) * one",
+      "unit": "px"
+    },
+    "H_p": {
+      "expr": "W_p / shape",
+      "unit": "px"
+    },
+    "hfov_p": {
+      "expr": "2 * degrees(atan(frame / (2 * focal)))",
+      "unit": "deg"
+    },
+    "f_p": {
+      "expr": "W_p * focal / frame",
+      "unit": "px"
+    },
+    "scene1_p": {
+      "expr": "2 * d1 * tan(radians(hfov_p) / 2)",
+      "unit": "m"
+    },
+    "foot1_p": {
+      "expr": "d1 * one / f_p",
+      "unit": "mm"
+    },
+    "scene2_p": {
+      "expr": "2 * d2 * tan(radians(hfov_p) / 2)",
+      "unit": "m"
+    },
+    "foot2_p": {
+      "expr": "d2 * one / f_p",
+      "unit": "mm"
+    },
+    "scene4_p": {
+      "expr": "2 * d4 * tan(radians(hfov_p) / 2)",
+      "unit": "m"
+    },
+    "foot4_p": {
+      "expr": "d4 * one / f_p",
+      "unit": "mm"
+    },
+    "size1_p": {
+      "expr": "f_p * obj / d1",
+      "unit": "px"
+    },
+    "size4_p": {
+      "expr": "f_p * obj / d4",
+      "unit": "px"
+    },
+    "blur1_p": {
+      "expr": "speed * exposure * one / foot1_p",
+      "unit": "px"
+    },
+    "blur4_p": {
+      "expr": "speed * exposure * one / foot4_p",
+      "unit": "px"
+    },
+    "res1_p": {
+      "expr": "across * foot1_p / one",
+      "unit": "mm"
+    },
+    "res4_p": {
+      "expr": "across * foot4_p / one",
+      "unit": "mm"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "hfov": 69,
+        "vfov": 54,
+        "W": 4208,
+        "H": 3120,
+        "fps": 60,
+        "focal": 24,
+        "pixels": 48000000
+      },
+      "expect": {
+        "f": 3061.339,
+        "vfov_calc": 54.00505,
+        "scene1": 1.374562,
+        "foot1": 0.3266544,
+        "scene2": 2.749124,
+        "foot2": 0.6533089,
+        "scene4": 5.498248,
+        "foot4": 1.306618,
+        "size1": 306.1339,
+        "size4": 76.53347,
+        "blur1": 15.30669,
+        "blur4": 3.826674,
+        "frame_t": 16.66667,
+        "skew2": 12.75558,
+        "res1": 0.6533089,
+        "res4": 2.613236,
+        "W_p": 8000.0,
+        "H_p": 6000.0,
+        "hfov_p": 73.7398,
+        "f_p": 5333.333,
+        "scene1_p": 1.5,
+        "foot1_p": 0.1875,
+        "scene2_p": 3.0,
+        "foot2_p": 0.375,
+        "scene4_p": 6.0,
+        "foot4_p": 0.75,
+        "size1_p": 533.3333,
+        "size4_p": 133.3333,
+        "blur1_p": 26.66667,
+        "blur4_p": 6.666667,
+        "res1_p": 0.375,
+        "res4_p": 1.5
+      },
+      "tolerance": 1e-06
+    },
+    {
+      "given": {
+        "hfov": 69,
+        "vfov": 42,
+        "W": 1920,
+        "H": 1080,
+        "fps": 30,
+        "focal": 24,
+        "pixels": 48000000
+      },
+      "expect": {
+        "f": 1396.809,
+        "vfov_calc": 42.27256,
+        "scene1": 1.374562,
+        "foot1": 0.7159177,
+        "scene2": 2.749124,
+        "foot2": 1.431835,
+        "scene4": 5.498248,
+        "foot4": 2.863671,
+        "size1": 139.6809,
+        "size4": 34.92022,
+        "blur1": 6.984043,
+        "blur4": 1.746011,
+        "frame_t": 33.33333,
+        "skew2": 11.64007,
+        "res1": 1.431835,
+        "res4": 5.727341,
+        "W_p": 8000.0,
+        "H_p": 6000.0,
+        "hfov_p": 73.7398,
+        "f_p": 5333.333,
+        "scene1_p": 1.5,
+        "foot1_p": 0.1875,
+        "scene2_p": 3.0,
+        "foot2_p": 0.375,
+        "scene4_p": 6.0,
+        "foot4_p": 0.75,
+        "size1_p": 533.3333,
+        "size4_p": 133.3333,
+        "blur1_p": 26.66667,
+        "blur4_p": 6.666667,
+        "res1_p": 0.375,
+        "res4_p": 1.5
+      },
+      "tolerance": 1e-06
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "oak",
+      "fact": "colour_vfov_deg",
+      "inputs": {
+        "hfov": {
+          "from": "fact",
+          "key": "colour_hfov_deg",
+          "unit": "deg"
+        },
+        "W": {
+          "from": "fact",
+          "key": "colour_width_px",
+          "unit": "px"
+        },
+        "H": {
+          "from": "fact",
+          "key": "colour_height_px",
+          "unit": "px"
+        }
+      },
+      "expr": "2 * degrees(atan(tan(radians(hfov) / 2) * H / W))",
+      "unit": "deg",
+      "agree": "fact_precision"
+    },
+    {
+      "sensor": "d435",
+      "fact": "colour_vfov_deg",
+      "inputs": {
+        "hfov": {
+          "from": "fact",
+          "key": "colour_hfov_deg",
+          "unit": "deg"
+        },
+        "W": {
+          "from": "fact",
+          "key": "colour_width_px",
+          "unit": "px"
+        },
+        "H": {
+          "from": "fact",
+          "key": "colour_height_px",
+          "unit": "px"
+        }
+      },
+      "expr": "2 * degrees(atan(tan(radians(hfov) / 2) * H / W))",
+      "unit": "deg",
+      "agree": "fact_precision"
+    }
+  ]
+}

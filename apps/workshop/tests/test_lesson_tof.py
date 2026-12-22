@@ -168,7 +168,7 @@ class TofLesson(Served):
         self.assertEqual(self.lesson("iphone15pro")["checks"], [])
 
     def test_both_sensor_pages_list_the_lesson(self):
-        for sid in ("tof", "iphone15pro"):
+        for sid, ids in (("tof", ["tof-zones"]), ("iphone15pro", ["tof-zones", "camera-image"])):
             page = self.j(f"/api/v1/sensors/{sid}")[1]
             self.assertIn("tof-zones", [x["id"] for x in page["lessons"]], sid)
         self.assertEqual(len(self.j("/api/v1/sensors/tof")[1]["checks"]), 2)
