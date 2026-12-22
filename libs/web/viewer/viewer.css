@@ -30,6 +30,7 @@
 .vw-notes:empty { display: none; }
 .vw :is(button, input, canvas, [tabindex]):focus-visible { outline: 2px solid var(--line-focus); outline-offset: 1px; box-shadow: 0 0 0 var(--sp-1) var(--accent-ring); }
 .vw-transport { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); }
+.vw-transport[hidden] { display: none; }
 .vw-position { flex: 1 1 12em; min-width: 0; accent-color: var(--accent); }
 .vw-time { font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); min-width: 11ch; text-align: right; }
 .vw-btn:disabled { opacity: 0.5; cursor: default; }

@@ -31,7 +31,7 @@ export function sensorPane(host, { api }) {
     const g = gen;
     mod ||= await import(VIEWER);
     if (g !== gen) return false;
-    viewer = mod.mount(host, { source: mod.run(api.replace(/\/+$/, ''), key, Math.max(0, t * 1000 + offsetMs)) });
+    viewer = mod.mount(host, { source: mod.run(api.replace(/\/+$/, ''), key, Math.max(0, t * 1000 + offsetMs)), transport: false });
     return true;
   }
 

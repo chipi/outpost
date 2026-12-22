@@ -420,6 +420,9 @@ viewer reads the recorder's files, not every MCAP file; Lichtblick reads any.
 - **The header** is the file's `outpost.recording` metadata: unit (maker, model, serial, firmware),
   link, the first 12 characters of the calibration hash (the whole one in the tooltip), the
   settings in force when it was made, the rate, and the note.
+- **`transport: false`** (a recorded source only) hides the viewer's own Play and slider, for a page
+  that keeps its own clock and seeks the viewer to it (the Observatory's run page); the viewer is
+  then moved by `player.seek` alone.
 - **The transport** is a Play and Pause button, a position slider over the duration (from the first
   to the last message, from the summary) and the position read out. Playback is at the pace the
   messages were logged; **latest wins** applies as live (a message the page is too slow for is

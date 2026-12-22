@@ -83,7 +83,7 @@ function depthSamples(m) {
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
-export function mount(root, { source, controls, views = false, overlays = false } = {}) {
+export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, token), recorded(url) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
@@ -126,6 +126,8 @@ export function mount(root, { source, controls, views = false, overlays = false 
   const notesEl = el('ul', { class: 'vw-notes', 'aria-label': 'Channels not drawn' });
   const statsEl = el('section', { class: 'vw-panel vw-stats', 'aria-label': 'Stats' }, el('h3', { text: 'Stats' }));
   const transport = isRecorded ? el('div', { class: 'vw-transport', role: 'group', 'aria-label': 'Playback' }) : null;
+  // a page that keeps its own clock (the Observatory's run page seeks the viewer to its time) hides the viewer's Play and slider: two transports would disagree
+  if (transport && ownTransport === false) transport.hidden = true;
   const toolbar = extras ? el('div', { class: 'vw-viewbar', role: 'toolbar', 'aria-label': 'View' }) : null;
   const view = el('div', { class: 'vw', 'data-viewer': '' }, el('header', { class: 'vw-header' }, headerEl, linkEl), ...(transport ? [transport] : []), ...(toolbar ? [toolbar] : []), panelsEl, statsEl, notesEl);
   root.append(view);

@@ -55,6 +55,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 check(f"{key}: the pane lists the run's eight sensor channels, the camera's and the phone's", len(s["channels"]) == 8
                       and "/oak/depth" in s["channels"] and "/iphone/imu" in s["channels"], s["channels"])
                 check(f"{key}: the viewer's header names the unit from the run's parts", "Luxonis OAK-D" in page.inner_text("#sensorPane"))
+                check(f"{key}: the viewer shows no Play or slider of its own: the page's transport is the one clock",
+                      page.evaluate("[...document.querySelectorAll('#sensorPane .vw-transport')].every((t) => t.hidden || !t.offsetParent)"))
                 if key == FINISHED:
                     page.evaluate("window.miniview.setTime(0.6)")
                     page.wait_for_function("Math.abs(window.miniview.sensors().position - 600) < 1", timeout=10000)
