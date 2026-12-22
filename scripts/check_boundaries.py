@@ -100,10 +100,9 @@ ALLOWED = {
     # the LEGO robots' MuJoCo world (ADR-0041 decision 2): the scene reader and nothing else; both simulator wrappers import it
     "outpost_mujoco": {"runfile"},
     "duck_nav": {"runfile", "robotgate", "worldmodel", "navcore"},
-    # the sensor reader (ADR-0042): built in parallel with B2, D and E as new code that imports nothing of the repository's (the operator,
-    # 2026-12-16); at integration it gains runfile and robotgate (decision 11), and runfile's truth modules are already forbidden to it
-    # (FORBIDDEN_MODULES). The empty set is stricter than the decision's "runfile and robotgate only", which it satisfies
-    "outpost_sensor": set(),
+    # the sensor reader (ADR-0042 decision 11, amended 2026-12-22): it writes a Workshop recording as a run, so it gains runfile (the writer, the keys,
+    # the installation's layout); runfile's truth modules stay forbidden to it (FORBIDDEN_MODULES), and robotgate waits for the lease check (decision 7)
+    "outpost_sensor": {"runfile"},
     # the Workshop reads the lab's one installation file through runfile (integration step a, the operator, 2026-12-21); the truth's modules stay out
     "outpost_workshop": {"runfile"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
@@ -130,8 +129,8 @@ FORBIDDEN_MODULES = {
     # Mission Control reads runs only through the Observatory's API, never the files (RFC-0024 question 5, the operator's rule of 2026-11-23):
     # nothing that opens the data folder, the index or a run's record. Its container mounts no data folder either (compose).
     "mission_control": ("runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store", "runfile.truthcopy", "runfile.signals"),
-    # the sensor reader (ADR-0042 decision 11): the truth's modules stay out of it, since `runfile` itself holds them and the allowed set alone would let
-    # them in at integration, when the reader gains `runfile`: the copy of the simulator's truth into a run, and the scene file and its converter
+    # the sensor reader (ADR-0042 decision 11): the truth's modules stay out of it, since `runfile` itself holds them and the allowed set alone lets
+    # them in now that the reader has `runfile`: the copy of the simulator's truth into a run, and the scene file and its converter
     "outpost_sensor": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
     # the Workshop, for the same reason: a bench reads a sensor as a real robot gives it, never the simulator's truth or the scene
     "outpost_workshop": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),

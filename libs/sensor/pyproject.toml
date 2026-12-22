@@ -10,7 +10,12 @@ dependencies = [
     "pillow==13.0.0",
     "websockets==17.4",
     "pyserial==3.5",
+    "runfile",
 ]
+
+# the run format's writer: a Workshop recording is a run from its first frame (RFC-0042, amendment of 2026-12-22, A2); a path source, so there is one copy
+[tool.uv.sources]
+runfile = { path = "../runfile", editable = true }
 
 [project.optional-dependencies]
 oak = ["depthai==3.13.0"]

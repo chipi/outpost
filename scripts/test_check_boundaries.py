@@ -230,6 +230,11 @@ for mod in ("truthcopy", "scenefile", "scenemap"):
               any("FORBIDDEN_MODULES" in g and f"runfile.{mod}" in g and "libs/sensor/src/outpost_sensor/a.py" in g for g in got), got)
 got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import json\n"}), project(r, "libs/runfile", "runfile", {})))
 check("... and a reader that imports none of them passes", got == [], got)
+# the reader writes a Workshop recording as a run (RFC-0042's amendment of 2026-12-22, A2): the run writer, the keys, the installation's layout; robotgate waits
+got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "from runfile import installation, layout, keys, mcapio, sensors, validate\n"}), project(r, "libs/runfile", "runfile", {})))
+check("the reader may import runfile's writer, keys, sensors, validate, installation and layout", got == [], got)
+got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import robotgate\n"}), project(r, "libs/robotgate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
+check("... and still not robotgate", len(got) == 1 and "robotgate" in got[0], got)
 # the Workshop gained runfile (integration step a, 2026-12-21): the installation, yes; the truth's modules, no
 for mod in ("truthcopy", "scenefile", "scenemap"):
     got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": f"from runfile import {mod}\n"}), project(r, "libs/runfile", "runfile", {})))
