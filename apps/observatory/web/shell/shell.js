@@ -156,7 +156,7 @@ const SECTION_SUB = { 'sec.world': 'what was really there', 'sec.body': 'what th
 // A robot with one range sensor (the NXT's ultrasonic, RFC-0038 step 9c) writes range frames and no depth frame: the run's own streams say
 // so, and for it Senses lists what it has, not the 8 x 8 sensor's absent streams.
 const isRangeRobot = (streams) => { const by = Object.fromEntries((streams || []).map((s) => [s.id, s])); return by['sensors.range']?.missing === false && by['sensors.raw']?.missing !== false; };
-function buildTree(run, desc = null) {
+function buildTree(run, desc = null, channels = []) {
   const S = run.streams || [], taken = new Set(), byId = Object.fromEntries(S.map((s) => [s.id, s]));
   const absent = (s) => isRangeRobot(S) && s.group === 'Sensors' && s.missing;
   S.filter(absent).forEach((s) => taken.add(s.id));
@@ -189,7 +189,9 @@ function buildTree(run, desc = null) {
     section('sec.world', 'World', [grp('g.scene', 'Scene', ofGroup(['Scene'])), grp('g.truth', 'Truth', ofGroup(['Truth']), 'world · sim only')]),
     section('sec.body', 'Body', [model, ...chainGroups], run.robot?.name || ''),
     section('sec.senses', 'Senses', [...ids(['sensors.range', 'sensors.depth', 'sensors.raw']),
-      grp('g.imu', 'IMU', [...ids(['sensors.tilt']), ...ids(IMU_SIGNALS.map(sig))], '')]),
+      grp('g.imu', 'IMU', [...ids(['sensors.tilt']), ...ids(IMU_SIGNALS.map(sig))], ''),
+      // the run's sensor channels (a camera's, a phone's), which the Sensors pane draws: rows of their own, not streams of the run's ticks
+      grp('g.channels', 'Sensor channels', channels.map((c) => ({ id: 'chan:' + c.topic, name: c.topic, leaf: true, chan: c.topic })), `${channels.length}`, 'camera')]),
     section('sec.mind', 'Mind', [grp('g.belief', 'Belief', ofGroup(['Robot (belief)'])), grp('g.world', 'World model', ofGroup(['World model'])),
       grp('g.semantic', 'Semantic map', ofGroup(['Semantic map'])), ...ids(['plan.path', 'anomalies', 'events'])]),
   ].filter(Boolean);
@@ -685,7 +687,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
       M.sceneId = sc.id; M.runId = r0.key;
       M.on = {}; M.vv = {}; M.size = {}; M.sel = null; M.kinds = {}; M.sigs = false;
       M.robot = run.robot?.name ? await robotDesc(run.robot.name) : null;
-      T = buildTree(run, M.robot);
+      T = buildTree(run, M.robot, sensors.channels);
       const live0 = (id) => T.nodes[id]?.leaf && T.nodes[id].s && !T.nodes[id].s.missing;
       M.selNode = live0('belief.pose') || !run.signals?.length ? (T.nodes['belief.pose'] ? 'belief.pose' : T.order[0] || null) : T.order.find((id) => id.startsWith('signals.') && live0(id)) || 'sec.other';
       // sections closed until the viewer opens them (remembered); the groups inside open
@@ -722,12 +724,14 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const ch = await sensors.open(run);
     if (M.runId !== key) return;
     $('sensorsBtn').hidden = !ch.length;
+    if (ch.length) { T = buildTree(M.run, M.robot, ch); M.open['g.channels'] ??= true; renderTree(); }
     if (ch.length && run.kind === 'bench') showSensors(true);
   }
   async function showSensors(on) {
     M.sensorsOn = !!on && sensors.channels.length > 0;
     $('sensorsBtn').setAttribute('aria-pressed', String(M.sensorsOn));
     if (M.sensorsOn) await sensors.show(M.t); else sensors.hide();
+    if (T?.nodes['g.channels']) renderTree();       // the channel rows say whether the pane shows them
   }
   function scenesPage() {
     play(false);
@@ -786,7 +790,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
       M.i = hasTicks() ? tickAt(M.t) : 0;
       TM.range(M.run, M.t, M.follow && live);
       for (const sx of M.run.streams || []) M.modes[sx.id] ||= { mode: sx.default_mode || 'at', n: 2 };
-      T = buildTree(M.run, M.robot);
+      T = buildTree(M.run, M.robot, sensors.channels);
       // a group new in this tree (a stream that arrived) opens as at load: a section as the viewer left it, a group open
       const open = prefs().open || {};
       for (const id of T.order) if (T.nodes[id].kids && !(id in M.open)) M.open[id] = T.nodes[id].section ? !!open[id] : true;
@@ -1160,6 +1164,12 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
       // a row hidden by a group above it, or by the Belief switch, reads dimmed: the list says what the picture shows
       const st = triState(n), inh = !ps.every((x) => M.on[x] !== false) || beliefHidden(n.id), sty = styleOf(n.id);
       if (n.section) return sectionRow(n, opened, st);
+      if (n.chan) {
+        h += `<div class="row chan" role="treeitem" data-id="${esc(n.id)}" aria-level="${d + 1}" aria-selected="${M.selNode === n.id}" title="${esc(n.chan)}: drawn in the Sensors pane" style="padding-left:${4 + d * 14}px">`
+          + `<span class="caret"></span><span class="ti" style="color:var(--accent)">${svgI('camera', 13)}</span><span class="name mono">${esc(n.chan)}</span>`
+          + `<span class="extra"><button class="mini" data-sensors="1" aria-pressed="${!!M.sensorsOn}">${M.sensorsOn ? 'Shown' : 'Show'}</button></span></div>`;
+        return;
+      }
       if (n.model) {
         h += `<div class="row model" role="treeitem" data-id="${esc(n.id)}" aria-level="${d + 1}" aria-selected="${M.selNode === n.id}" title="Explore the robot's body (the Explore tab)" style="padding-left:${4 + d * 14}px">`
           + `<span class="caret"></span><span class="ti" style="color:var(--accent)">${svgI('robot', 13)}</span><span class="name">${esc(n.name)}</span><span class="sfx">${esc(n.sfx)}</span>`
@@ -1295,6 +1305,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const n = T.nodes[M.selNode];
     if (!n) { el.innerHTML = '<div class="empty">Select a stream in the list.</div>'; return; }
     if (n.model) { el.innerHTML = '<div class="empty">The robot’s 3D model: open it in the Explore tab.</div>'; return; }
+    if (n.chan) { el.innerHTML = `<div class="empty">The sensor channel <span class="mono">${esc(n.chan)}</span>, recorded with the run: the Sensors pane draws it at the page's time.</div>`; return; }
     const s = n.s, sty = s ? styleOf(n.id) : null, group = !!n.kids;
     const leafIds = group ? T.leaves(n.id) : [n.id], live = leafIds.filter((l) => !isMissing(stream(l)));
     let h;
@@ -2062,6 +2073,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const row = e.target.closest('.row'); if (!row) return;
     const id = row.dataset.id, n = T.nodes[id];
     if (n.model || e.target.closest('[data-explore]')) { openExplore(); return; }
+    if (n.chan) { M.selNode = id; showSensors(true).then(() => { renderTree(); renderProps(); }); return; }
     if (n.section || (e.target.closest('.caret') && n.kids)) { toggleOpen(id); if (!n.section) return; }
     M.selNode = id; renderTree(); renderProps(); renderLanesSel();
   };

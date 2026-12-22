@@ -66,6 +66,15 @@ with tempfile.TemporaryDirectory() as tmp:
                     check("the Sensors button hides the pane and the map is the view again", page.evaluate("document.getElementById('sensorPane').hidden && !window.miniview.sensors().on"))
                     page.click("#sensorsBtn")
                     check("and shows it again", page.evaluate("!document.getElementById('sensorPane').hidden && window.miniview.sensors().on"))
+                rows = page.evaluate("(() => { document.querySelector('[data-id=\"sec.senses\"]')?.click(); return [...document.querySelectorAll('#tree .row.chan')].map((r) => r.textContent.trim()); })()")
+                check(f"{key}: the Layers tree lists the run's sensor channels under Senses, one row each", len(rows) == 8 and any("/oak/depth" in r for r in rows), rows)
+                if key == FINISHED:
+                    page.click("#sensorsBtn")
+                    page.wait_for_function("!window.miniview.sensors().on")
+                    page.click("#tree .row.chan >> nth=0")
+                    page.wait_for_function("window.miniview.sensors().on", timeout=10000)
+                    check("clicking a channel's row shows the Sensors pane and the properties say what the row is",
+                          page.evaluate("!document.getElementById('sensorPane').hidden") and "Sensors pane" in page.inner_text("#props"))
                 check(f"{key}: no console error, no page error, no failed request", not errs, errs)
                 page.context.close()
 
@@ -75,6 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.on("request", lambda r: "/lib/viewer/" in r.url and viewer_reqs.append(r.url))
             opened(page, ROBOT_RUN, "empty-floor")
             page.wait_for_timeout(800)
+            check("a robot run without sensor channels has no Sensor channels group in the Layers tree", page.locator("#tree .row.chan").count() == 0 and page.locator('[data-id="g.channels"]').count() == 0)
             check("a robot run without sensor channels has no Sensors button and fetches none of the viewer",
                   page.evaluate("document.getElementById('sensorsBtn').hidden && document.getElementById('sensorPane').hidden") and not viewer_reqs, viewer_reqs)
             page.context.close()
