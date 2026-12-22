@@ -2790,6 +2790,15 @@ def pal_verbs(page):
     return page.evaluate(f"[...document.querySelectorAll('{PAL_ROWS}')].map(r => r.dataset.verb)")
 
 
+def pal_field_check(page, tag):
+    """The open palette's field keeps its height: a long list must not squeeze it (a flex child shrinks under the box's max-height), so it is at least its line plus 8 px and the
+    placeholder, which sits in it, is whole inside its box."""
+    page.wait_for_function("getComputedStyle(document.querySelector('.pal')).position === 'fixed'")  # palette.css is linked when the palette is first built
+    f = page.evaluate("""(() => { const e = document.querySelector('.pal-input'), c = getComputedStyle(e), r = e.getBoundingClientRect(), box = document.querySelector('.pal-box').getBoundingClientRect();
+        return { h: r.height, line: parseFloat(c.lineHeight) || 1.25 * parseFloat(c.fontSize), top: r.top - box.top, scrollH: e.scrollHeight, clientH: e.clientHeight, scrollW: e.scrollWidth, clientW: e.clientWidth, placeholder: e.placeholder }; })()""")
+    check(f"{tag}: the palette's field is at least its line height plus 8 px tall and its placeholder is not clipped", f["h"] >= f["line"] + 8 and f["scrollH"] <= f["clientH"] and f["scrollW"] <= f["clientW"] and f["placeholder"], f)
+
+
 def palette_shell_checks(browser, base):
     """The Commands button (UXS-003 point 2) and the palette's opening: the button is in the bar of every page before the theme switch, its word and key follow the width, the palette
     is not asked for by the first paint but by the button or Ctrl K, Escape closes it and gives the focus back, and a Ctrl K typed in a field opens nothing."""
@@ -2865,6 +2874,7 @@ def palette_list_checks(browser, base):
               and sorted(t for t in titles if t.startswith("Open unit ")) == sorted(f"Open unit {u}" for u in units)
               and sorted(t for t in titles if t.startswith("Open sensor ")) == sorted(f"Open sensor {s['name']}" for s in sensors), titles)
         check(f"palette {scheme}: no verb that needs a unit page or a Discover page is listed on Inventory", not [v for v in verbs if v.startswith(("stream.", "rec.", "tab.", "unit.", "discover."))], verbs)
+        pal_field_check(page, f"palette inventory {scheme} 1440")
         if PALETTE_SHOTS:
             PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
             page.wait_for_timeout(500)  # the box fades in
@@ -2916,6 +2926,7 @@ def palette_list_checks(browser, base):
         box = page.evaluate("(() => { const b = document.querySelector('.pal-box').getBoundingClientRect(); return [b.left, b.right]; })()")
         check(f"palette {scheme} 390: the box is inside the window", box[0] >= 0 and box[1] <= 390, box)
         phone_audit(page, f"phone palette inventory {scheme}")
+        pal_field_check(page, f"palette inventory {scheme} 390")
         if PALETTE_SHOTS:
             page.wait_for_timeout(500)  # the box fades in
             page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-390.png"))
@@ -2956,6 +2967,7 @@ def palette_unit_checks(browser, base):
             check(f"palette unit {scheme} {width}: the page's own verbs are listed: a switch for each stream, Record, Snapshot, Fit and the four tabs, and no Stop (nothing is recording) or Re-record (the unit matches)",
                   bool(names) and all(f"stream.{n}" in verbs for n in names) and all(v in verbs for v in ("rec.start", "unit.snapshot", "unit.fit", "tab.record", "tab.presets", "tab.learn", "tab.runs", "go.inventory"))
                   and "rec.stop" not in verbs and "unit.rerecord" not in verbs, verbs)
+            pal_field_check(page, f"palette unit {scheme} {width}")
             if PALETTE_SHOTS:
                 PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
                 page.wait_for_timeout(500)  # the box fades in
