@@ -430,7 +430,7 @@ class Rules(Base):
             self.assertEqual(status, 200, path)
             self.assertIn(needle, body)
             self.assertIn(b'href="lib/tokens.css"', body)
-        for path in ("/web/common.js", "/web/style.css", "/lib/tokens.css", "/lib/ui.css", "/lib/status.js", "/lib/brand.js", "/lib/fonts/fonts.css"):
+        for path in ("/web/common.js", "/web/style.css", "/lib/tokens.css", "/lib/ui.css", "/lib/status.js", "/lib/brand.js", "/lib/provenance.js", "/lib/fonts/fonts.css"):
             self.assertEqual(self.get(path)[0], 200, path)
 
     def test_lib_serves_the_extensions_a_page_needs_and_not_the_readmes_and_licences_beside_them(self):
