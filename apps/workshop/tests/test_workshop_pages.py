@@ -1604,10 +1604,10 @@ def unit_page_checks(browser, base, scratch):
                 check(f"{tag}: the strip is under all three, the width of the page, and the page does not scroll sideways",
                       st[2] >= max(lo[3], ce[3], ri[3]) - 1 and st[0] == geo["page"][0] + 1 and abs(st[1] - st[0] - (geo["page"][1] - geo["page"][0] - 2)) <= 2 and geo["scroll"][0] <= geo["scroll"][1], geo)
                 pills = page.evaluate("""(() => { const q = (s) => document.querySelector(s); return { inBar: !!q('header.top [data-slot=pills] #p-live'), state: q('#p-live').dataset.state, word: q('#p-livet').textContent,
-                    rate: q('#p-rate').textContent, drops: q('#p-drop').textContent, text: q('[data-slot=pills]').innerText.replace(/\\s+/g, ' ') }; })()""")
-                check(f"{tag}: the bar's pills say live, the slowest stream's fps and the dropped count since start, the reader's numbers",
+                    rate: q('#p-rate').textContent, drops: q('#p-drop').textContent, of: [q('#p-rate-of').textContent, q('#p-drop-of').textContent], text: q('[data-slot=pills]').innerText.replace(/\\s+/g, ' ') }; })()""")
+                check(f"{tag}: the bar's pills say live, then the depth stream's own fps and dropped count since start (the stream named, no aggregate)",
                       pills["inBar"] and pills["state"] == "live" and pills["word"] == "live" and re.fullmatch(r"[0-9]+", pills["rate"]) and int(pills["rate"]) > 0 and re.fullmatch(r"[0-9]+", pills["drops"])
-                      and "dropped since start" in pills["text"] and "fps" in pills["text"], pills)
+                      and "dropped since start" in pills["text"] and "fps" in pills["text"] and pills["of"] == ["depth ", "depth "] and pills["text"].startswith("live depth "), pills)
                 stats = page.evaluate("window.viewer.stats.streams")
                 check(f"{tag}: the caption and the moment are the stats numbers: the streams running, their rates, the frames and the drops",
                       all(n in page.inner_text("#cap-h") for n in stats) and "fps" in page.inner_text("#cap-p") and "valid" in page.inner_text("#cap-p")

@@ -54,15 +54,17 @@ function kindIcon(d, size = 14) {
 // the words the bar and the empty view say for a unit no reader has (`live.state`, the Live column's words and `unplugged`)
 const DOWN = { offline: 'reader offline', unplugged: 'unit unplugged', no_reader: 'no reader' };
 
-// the bar's pills: live (or why not), the slowest stream's rate and the reader's dropped count; the numbers are the reader's stats, set by `setPills`
+// the bar's pills: live (or why not), and one stream's rate and dropped count, named; the numbers are the reader's stats, set by `setPills`
 function makePills() {
   const dot = h('span', { class: 'dot', 'aria-hidden': 'true' }), word = h('span', { id: 'p-livet' }, 'waiting');
   const live = h('span', { class: 'pill', id: 'p-live', 'data-state': 'idle' }, dot, word);
   const rate = h('b', { class: 'num', id: 'p-rate' }, '-'), drops = h('b', { class: 'num', id: 'p-drop' }, '-');
+  const of1 = h('span', { id: 'p-rate-of' }), of2 = h('span', { id: 'p-drop-of' });
   document.querySelector('[data-slot="pills"]').replaceChildren(live,
-    h('span', { class: 'pill', title: 'The slowest stream that is on' }, rate, ' fps'),
-    h('span', { class: 'pill', title: 'Frames the reader has counted as missing since the stream started: a running total, not a rate' }, drops, ' dropped since start'));
-  return ({ state, fps = null, dropped = null }) => {
+    h('span', { class: 'pill', title: 'The rate the reader gives for this stream: the first depth stream that is on, else the first stream' }, of1, rate, ' fps'),
+    h('span', { class: 'pill', title: 'Frames the reader has counted as missing on this stream since it started: a running total, not a rate' }, of2, drops, ' dropped since start'));
+  return ({ state, stream = null, fps = null, dropped = null }) => {
+    of1.textContent = of2.textContent = stream ? `${stream} ` : '';
     live.dataset.state = state;
     word.textContent = DOWN[state] || state;
     rate.textContent = fps === null ? '-' : String(fps);
@@ -72,7 +74,7 @@ function makePills() {
 
 // The strip under the columns. Moments are real events only: the unit's runs (recordings and snapshots, from the Observatory through the Workshop), its re-records (from
 // its history), and this page session's own events (a stream switched, a preset saved or applied, a setting changed), which say so. Lanes draw the stats numbers the
-// reader has sent since this page opened: nothing is computed here but where a number sits on the page and whether the dropped count rose between two of them.
+// reader has sent since this page opened: one stream's numbers as received, drawn; the only comparison is whether its dropped count rose between two of them.
 const WINDOW_MS = 60000;
 function makeStrip() {
   const stored = { explore: [], snapshots: [], history: [], why: null }, session = [];
@@ -120,13 +122,13 @@ function makeStrip() {
       svg.append(svgEl('path', { class: 'la', d: `${line}L${X(shown.at(-1).t).toFixed(1)},${H}L${X(shown[0].t).toFixed(1)},${H}Z` }), svgEl('path', { class: 'lc', d: line }));
     }
     chart.append(svg);
-    if (mark) shown.forEach((p, i) => { if (i && p.drops > shown[i - 1].drops) chart.append(h('i', { class: 'ldrop', title: 'dropped frames: the count rose', style: `left:${(X(p.t) / W * 100).toFixed(2)}%;top:${Y(p.v) / H * 100}%` })); });
+    if (mark) shown.forEach((p, i) => { if (i && p.stream === shown[i - 1].stream && p.drops > shown[i - 1].drops) chart.append(h('i', { class: 'ldrop', title: 'dropped frames: the count rose', style: `left:${(X(p.t) / W * 100).toFixed(2)}%;top:${Y(p.v) / H * 100}%` })); });
     const last = rows.at(-1);
     return [h('div', { class: 'ln', style: at }, name, h('small', null, unit)), chart, h('div', { class: 'lv', style: at }, last ? String(last.v) : '-', h('small', null, unit.split(' ')[0]))];
   }
   function drawLanes() {
     if (level !== 'lanes' || lanesEl.hidden) return;
-    const rate = samples.filter((p) => p.rate !== null).map((p) => ({ t: p.t, v: Math.round(p.rate), drops: p.drops }));
+    const rate = samples.filter((p) => p.rate !== null).map((p) => ({ t: p.t, v: Math.round(p.rate), drops: p.drops, stream: p.stream }));
     const fill = samples.filter((p) => p.fill !== null).map((p) => ({ t: p.t, v: Math.round(p.fill * 100) }));
     const t0 = Date.now() - WINDOW_MS;
     const ticks = events().filter((m) => !m.day && m.t >= t0).map((m) => h('div', { class: 'tk', 'data-moment': m.kind, style: `left:${((m.t - t0) / WINDOW_MS * 100).toFixed(2)}%`, title: `${utc(m.t)} ${m.title}` }));
@@ -155,11 +157,10 @@ function makeStrip() {
     // `why` is null once a reader is giving numbers, else the sentence for the empty Lanes
     setLanes(why) { lanesWhy = why; paint(); },
     addSession(titleText, text) { session.push({ t: Date.now(), title: titleText, text }); if (level === 'moments') drawMoments(); },
-    // one stats message: the slowest stream's rate, a stream's fill, the reader's dropped counts as they are
-    addStats(m) {
-      const all = Object.values(m.streams);
-      const rates = all.map((s) => s.rate_hz).filter((x) => typeof x === 'number'), fills = all.map((s) => s.fill).filter((x) => typeof x === 'number');
-      samples.push({ t: Date.now(), rate: rates.length ? Math.min(...rates) : null, fill: fills.length ? fills[0] : null, drops: all.reduce((n, s) => n + (s.drops || 0), 0) });
+    // one stats message: one stream's own numbers as the reader sent them (`name`, chosen by the caller)
+    addStats(m, name) {
+      const s = m.streams[name] || {};
+      samples.push({ t: Date.now(), stream: name, rate: typeof s.rate_hz === 'number' ? s.rate_hz : null, fill: typeof s.fill === 'number' ? s.fill : null, drops: s.drops || 0 });
       if (samples.length > 400) samples = samples.filter((p) => p.t >= Date.now() - WINDOW_MS);
       drawLanes();
     },
@@ -369,6 +370,7 @@ async function liveView(view, right, parts, lv, unit) {
   else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
+  let kinds = {};   // stream name -> its kind, from streams.list
   let active = null;   // the streams the reader has running now (streams.list), for the pill and the caption
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
@@ -455,6 +457,7 @@ async function liveView(view, right, parts, lv, unit) {
   function drawControls(settings, streams, caps, origins = {}, dump = null) {
     paintFault(streams.fault);
     active = streams.active;
+    kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
     paintLive();
     hasSettings = settings.length > 0;
     depthless = !streams.offered.some((o) => o.kind === 'depth_image');
@@ -671,21 +674,22 @@ async function liveView(view, right, parts, lv, unit) {
   // ---- what the stats numbers say: the caption, the moment (right), the pills and the lanes. The numbers are the reader's; the words are put around them here.
   const num = (v, d = 0) => (typeof v === 'number' ? v.toFixed(d) : '-');
   const b = (v) => h('b', null, v);
+  // the one stream the pills, the caption and the lanes show: the first depth stream the reader is sending, else the first stream; its numbers as received
+  const focus = (m) => { const n = Object.keys(m.streams); return n.find((x) => kinds[x] === 'depth_image') ?? n[0] ?? null; };
   function paintLive() {
     const m = viewer && viewer.stats, names = m ? Object.keys(m.streams) : [];
     const idle = active !== null && active.length === 0;
-    const sums = m ? Object.values(m.streams) : [];
-    const rates = sums.map((x) => x.rate_hz).filter((x) => typeof x === 'number');
-    setPills({ state: idle ? 'idle' : m ? 'live' : 'waiting', fps: !idle && rates.length ? Math.round(Math.min(...rates)) : null, dropped: !idle && m ? sums.reduce((n, x) => n + (x.drops || 0), 0) : null });
+    const name = m ? focus(m) : null, one = (name && m.streams[name]) || {};
+    setPills({ state: idle ? 'idle' : m ? 'live' : 'waiting', stream: !idle ? name : null, fps: !idle && typeof one.rate_hz === 'number' ? Math.round(one.rate_hz) : null, dropped: !idle && m && name ? one.drops || 0 : null });
     const overlay = viewer && viewer.debug.overlay;
-    const fill = sums.find((x) => typeof x.fill === 'number');
+    const fill = typeof one.fill === 'number' ? one : null;
     const head = !viewer ? [h('em', null, 'No live view'), ' on this page'] : idle ? [h('em', null, 'Nothing is streaming')]
       : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : [h('em', null, names.join(', ') || 'no stream'), ' running'];
     const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams, on the left.'
       : !m ? 'The reader sends its stats twice a second.'
-        : [rates.length ? [b(num(Math.min(...rates))), ' fps'] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null,
+        : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null,
           overlay ? [b(overlay.shown), ` of ${overlay.total} boxes shown (confidence from ${overlay.min})`] : null,
-          [b(sums.reduce((n, x) => n + (x.drops || 0), 0)), ' dropped since start']].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
+          [b(one.drops || 0), ' dropped since start']].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
     put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, line));
     const dl = (k, v) => [h('dt', null, k), h('dd', { class: 'n' }, v)];
     put(momentBox, !m ? h('p', { class: 'muted' }, 'Waiting for the reader\'s numbers.') : [
@@ -693,7 +697,7 @@ async function liveView(view, right, parts, lv, unit) {
       Object.entries(m.streams).map(([n, x]) => [dl(n, `${num(x.rate_hz, 1)} Hz`), dl(`${n} frames`, String(x.frames)), dl(`${n} dropped`, String(x.drops)), typeof x.fill === 'number' ? dl(`${n} valid`, `${num(x.fill * 100)} %`) : null]),
       overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null]);
   }
-  if (viewer) viewer.onStats((m) => { strip.addStats(m); paintLive(); });
+  if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); });
   strip.setLanes(viewer ? null : 'Nothing to show: this page draws no live view, so it receives no numbers.');
   paintLive();
 
