@@ -3,9 +3,10 @@
 A topic `/<sensor>/<stream>` with `<stream>` in STREAMS is a sensor channel: its messages are written as the reader made them (the device's clock
 is a field of the message, never the log time) and read as the `sensor` record kind. `<sensor>` is one path segment, as libs/sensor names it, and
 the roots the run format already owns (RESERVED) can never be one, so a sensor cannot shadow `/depth/raw`. This module is in `runfile`, which
-imports nothing, because the reader that writes these channels and the Observatory that reads them both need the table.
+imports no other module of the lab (json and re only), because the reader that writes these channels and the Observatory that reads them both need the table.
 """
 
+import json
 import re
 from typing import NamedTuple
 
@@ -80,3 +81,25 @@ OLD_CHANNELS = {
 
 def old_channel(topic) -> OldChannel | None:
     return OLD_CHANNELS.get(topic)
+
+
+def part_entry(path, meta: dict, names: set) -> dict:
+    """One of the run record's `parts`, from a recording's file `path` and its MCAP metadata `meta` (its `outpost.recording` record), refusing a file that
+    is not a reader's recording. `names` holds the sensors already merged and gains this one: a sensor is merged once. The reader and the runner's
+    merge both need it, so it is here and not in truthcopy."""
+    m = meta.get("outpost.recording")
+    if m is None:
+        raise ValueError(f"{path}: no outpost.recording metadata: not a reader's recording, or it began after the run did")
+    if m.get("kind") != "record":
+        raise ValueError(f"{path}: a {m.get('kind')!r}, not a recording")
+    if not valid_name(m.get("sensor")) or m["sensor"] in names or not m.get("reader.version"):
+        raise ValueError(f"{path}: the recording has no usable sensor name and reader version, or its sensor is merged twice ({m.get('sensor')!r})")
+    names.add(m["sensor"])
+    device = {k: m[f"unit.{k}"] for k in ("maker", "model", "serial", "firmware", "hardware_revision", "sdk") if m.get(f"unit.{k}")}
+    rate = m.get("decimate_hz")
+    entry = {"program": "outpost-sensor", "version": m["reader.version"], "host": m.get("host.os"), "sensor": m["sensor"],
+             "recording": path.name, "device": device or None, "link": m.get("link.usb_speed"),
+             "calibration_sha256": m.get("calibration.sha256"), "settings_sha256": m.get("settings_dump.sha256"),
+             "rate_hz": None if rate in (None, "", "full") else float(rate),
+             "streams": json.loads(m["streams"]) if m.get("streams") else None}
+    return {k: v for k, v in entry.items() if v is not None}

@@ -295,22 +295,7 @@ class TruthCopy:
         """The run record's `parts`, one per recording, from its `outpost.recording` metadata (read before the run record is written)."""
         out, names = [], set()
         for pf in self.parts:
-            m = pf.meta.get("outpost.recording")
-            if m is None:
-                raise ValueError(f"{pf.path}: no outpost.recording metadata: not a reader's recording, or it began after the run did")
-            if m.get("kind") != "record":
-                raise ValueError(f"{pf.path}: a {m.get('kind')!r}, not a recording")
-            if not sensors.valid_name(m.get("sensor")) or m["sensor"] in names or not m.get("reader.version"):
-                raise ValueError(f"{pf.path}: the recording has no usable sensor name and reader version, or its sensor is merged twice ({m.get('sensor')!r})")
-            names.add(m["sensor"])
-            device = {k: m[f"unit.{k}"] for k in ("maker", "model", "serial", "firmware", "hardware_revision", "sdk") if m.get(f"unit.{k}")}
-            rate = m.get("decimate_hz")
-            entry = {"program": "outpost-sensor", "version": m["reader.version"], "host": m.get("host.os"), "sensor": m["sensor"],
-                     "recording": pf.path.name, "device": device or None, "link": m.get("link.usb_speed"),
-                     "calibration_sha256": m.get("calibration.sha256"), "settings_sha256": m.get("settings_dump.sha256"),
-                     "rate_hz": None if rate in (None, "", "full") else float(rate),
-                     "streams": json.loads(m["streams"]) if m.get("streams") else None}
-            out.append({k: v for k, v in entry.items() if v is not None})
+            out.append(sensors.part_entry(pf.path, pf.meta, names))
         return out
 
     def _hold(self, recs: list, final: bool) -> list:
