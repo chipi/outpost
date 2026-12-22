@@ -169,9 +169,19 @@ And with them:
   view in the middle, the moment and the settings right, the same strip and footer.
 - **The Workshop's shell** (built 2026-12-22, step 1 of its rebuild): on every Workshop page the
   bar (the brand and switcher, the crumbs `<section ▾> / <thing>` with the menu of Inventory,
-  Sensors, Discover and Drivers, number-first pills, the theme as an icon; no Commands button, the
-  Workshop has no palette yet), the provenance footer (Live, Derived, Not shown; no Example), flush
-  hairline panes, and compact density on a desk, regular under 720 px. **Discover, Drivers and the
+  Sensors, Discover and Drivers, number-first pills, the Commands button with its `Ctrl K` before
+  the theme icon: the word under 1500 px gone, the key under 1000 px gone), the provenance footer
+  (Live, Derived, Not shown; no Example), flush hairline panes, and compact density on a desk,
+  regular under 720 px. **The Commands palette
+  (built 2026-12-22, the last of the mockup's list):** libs/web's palette, loaded the first time the
+  button or Ctrl/Cmd+K asks for it and never by a first paint; its verbs go to Inventory, Sensors,
+  Discover and Drivers, open a unit or a sensor page from the API's lists (asked for at each
+  opening), switch the theme, and on a unit page press the page's own controls (each stream's
+  switch, Record and Stop, Snapshot, Fit to screen, the four tabs, Re-record from the device, which
+  asks for a second Enter) and on Discover "Look again"; a verb is listed only while its control
+  can be pressed. Not built: Learn and Kinds verbs (the Workshop has no page of either at its own
+  route: Kinds is a tab of Sensors, and the lessons have an API but no page yet), and the mockup's
+  palette had no verbs of its own to carry over. **Discover, Drivers and the
   first run built (2026-12-22, steps 8 to 10):** Discover as four groups of rows with the API's
   counts, Drivers as a list of readers and the chosen reader's detail with the API's summary, a
   "Get started" panel on an empty Inventory with the reader's start command, and the empty states

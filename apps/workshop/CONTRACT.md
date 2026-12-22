@@ -506,11 +506,25 @@ Every error is `{"error": {"code", "message"}}`:
 
 ## The pages
 
-Every page has the same shell (UXS-003, built 2026-12-22): the top bar (the app switcher, the crumbs
-`<section ▾> / <thing>` where the section menu lists Inventory, Sensors, Discover and Drivers and the
-thing is a unit's label or a sensor's name, pills with the number first, the theme as an icon) and the
-provenance footer, which says Live, Derived and Not shown for that page. The density is compact on a
-desk and regular under 720 px. A page computes nothing for either: the pills carry the API's numbers.
+Every page has the same shell (UXS-003, built 2026-12-22): the top bar (the app switcher, the
+crumbs `<section ▾> / <thing>` where the section menu lists Inventory, Sensors, Discover and
+Drivers and the thing is a unit's label or a sensor's name, pills with the number first, the
+Commands button with its `Ctrl K` before the theme icon, the theme as an icon) and the provenance
+footer, which says Live, Derived and Not shown for that page. The density is compact on a desk and
+regular under 720 px. A page computes nothing for either: the pills carry the API's numbers.
+
+**The Commands palette** (`web/commands.js`, with `libs/web/palette`, `lazy.js`, `confirm.js` and
+`sheet.js` under `/lib/`): `common.js` wires the bar's button and Ctrl/Cmd+K with `lazyOpen`, so
+the first paint asks for no palette module and the module, its styles and `commands.js` load the
+first time it is asked for. A Ctrl K typed in a field opens nothing. Each opening asks the API for
+`units` and `sensors` (a failed answer leaves that list out). The verbs, each listed only while it
+can be used: `go.inventory`, `go.sensors`, `go.discover`, `go.drivers`; `open.unit.<label>` and
+`open.sensor.<id>` from those lists; `theme.toggle`; on a unit page `stream.<name>` (a switch),
+`rec.start`, `rec.stop`, `unit.snapshot`, `unit.fit`, `tab.<record|presets|learn|runs>` and
+`unit.rerecord` (danger `confirm`: the palette asks for a second Enter); on Discover
+`discover.rescan`. A verb presses the page's own control, so it takes the page's own path and
+words; the palette computes and writes nothing. There is no verb for Learn or Kinds: neither is a
+route.
 
 **First run** (built 2026-12-22): an installation with no unit shows, on Inventory, a "Get
 started" panel, above the filter bar, with three numbered steps whose marks are the API's: a reader
@@ -536,7 +550,7 @@ give.
 | `/discover` | Discover (UXS-003): four groups (New unit, Known unit, New model, Nothing seen), each with the API's `counts`, a heading band for each (its title and count in capitals, then what to do), a "Looked at HH:MM:SS, N of M readers answered" line (from `checked_at`, `readers_answered`, `readers_total`) linking to Drivers, a row for each device with a tag from `found_by_kind` (USB, named; the reader's sentence on hover), its model's picture where the sensor page has one, and the Add form (with Cancel), the details and the steps by hand opening under the row; a new unit is given a label and a place and added to the inventory, and moves to Known. A stale known unit has a Re-record button beside "Open LABEL", the same `POST /units/{label}/record` as the unit page, and the row says what was recorded. Not built: a search, "Start a draft page", place suggestions and a next-free label |
 | `/units/{label}` | the unit page (UXS-003), three columns and a strip. **Left:** the label, the model, the status badges and the stale reasons (`#unit-chips`), the kinds, **Streams** (the reader's streams as switches with their modes), **Details** (model, serial, firmware, link, reader with its address in the tooltip, place, since, catalog, driver and SDK; only what the record, the reader and the sensor page give) and the unit's History. **Centre:** a caption (a sentence from the received values: the best box's label and distance, "A block 1.00 m ahead, the camera's best box"; with no box the nearest, "Nearest 0.99 m, centre"; with neither the streams running; under it the stats line), the viewer (`libs/web/viewer`, which opens the reader's browser face itself; mounted with `views`, `overlays` and `chrome: false`, so it draws no identity line, titles or Stats, and its depth range and region form are in a Depth controls popover and its confidence floor in the Overlays popover) with a toolbar under the frame holding the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side), Overlays and Depth controls buttons (moved into the `data-slot="view-modes"` slot), Fit to screen (the view's full screen) and Snapshot; the frame has the stream's own aspect ratio (`--frame-ar`, from `streams.list`) and takes the centre's width or height, whichever binds; the page is one screen on a desk (no page scroll at 1440 x 900, the columns scroll inside themselves); the viewer's nearest readout (`overlays`) is placed in the stats line and its best box readout under the moment's numbers, the viewer's own elements, and under the toolbar a row of tabs, all closed until one is asked for (a second click, or Escape, closes it; the open panel takes at most 40 % of the centre from the frame): **Record** (a rate, Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Presets**, **Learning the camera** (the reader's numbers, Hold, a note) and **Runs** (the Observatory's recordings and snapshots of the unit, the older plain files, Replay). **Right:** the moment (the latest stats numbers), **Settings** (each setting's sentence with its source and, on demand, its full words, the id in the tooltip; Save as preset and Release), **Checks against the record** (first when the unit is stale, with Re-record from the device) and **Calibration**. **Under all three:** **Moments** (the unit's recordings and snapshots from `/units/{label}/runs`, its re-records from its history, and this page session's own events (a stream switched, a preset saved or applied, a setting changed) marked "this session"; nothing else) or **Lanes** (Rate and Fill over the last 60 s, drawn from the stats numbers the page has received since it opened, a dot where the dropped count rose between two of them). The bar's pills are live (or the state's word), the slowest stream's fps and the dropped count since start. With no reader the view says why (`why`, `state`: reader offline, unit unplugged, no reader) and draws no controls, tabs or lanes; Moments still lists what is stored. On a phone the view comes first, then the strip, the right pane and the unit. |
 | `/web/{file}` | the pages' own files |
-| `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `provenance.js`, `motion.js`, and for the viewer `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`; of those only the files a page loads (`.js`, `.mjs`, `.css`, `.json`, `.woff2`, `.woff`, `.png`, `.svg`, `.jpg`, `.webp`, and a file named `+esm`, served as JavaScript): the READMEs and licence texts beside them are `404` |
+| `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `provenance.js`, `motion.js`, `lazy.js`, `sheet.js`, `confirm.js`, `confirm.css`, `palette/`, and for the viewer `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`; of those only the files a page loads (`.js`, `.mjs`, `.css`, `.json`, `.woff2`, `.woff`, `.png`, `.svg`, `.jpg`, `.webp`, and a file named `+esm`, served as JavaScript): the READMEs and licence texts beside them are `404` |
 
 **The controls are drawn from the reader's declaration, with no code for a maker or a model**
 (RFC-0046 section 3.4a): a setting of type `bool` is a switch, `enum` a select of its `values`,
