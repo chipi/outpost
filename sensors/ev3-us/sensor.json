@@ -25,6 +25,13 @@
       "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UltrasonicSensor.html",
       "read_at": "2026-12-18",
       "archive": false
+    },
+    {
+      "title": "EV3 Help: Using the Ultrasonic Sensor",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html",
+      "read_at": "2026-12-22",
+      "archive": false
     }
   ],
   "facts": {
@@ -83,6 +90,87 @@
       "quote": "Distance in centimeters (0-255 cm).",
       "locator": "Outputs table of the Ultrasonic Sensor block: the range of the programming block's output, not the sensor's own specification",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "resolution_cm": {
+      "value": 0.1,
+      "unit": "cm",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "Within this mode the sensor continuously measures the distance to the nearest object and returns the value with a 0.1 resolution and with an accuracy of 1 cm.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor, page 28 of 31, \"Distance measurement, centimeter mode\"; the sentence gives the resolution as \"0.1\" with no unit, in the mode that reports centimeters",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "reports_nearest_object": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "Within this mode the sensor continuously measures the distance to the nearest object",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor, page 28 of 31, \"Distance measurement, centimeter mode\"",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "burst_pulses": {
+      "value": 12,
+      "unit": "1",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "by sending out an ultrasonic sound signal, 12 sound burst at 40 KHz",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor, page 28 of 31, the paragraph after the one on the micro-controller",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "listen_mode": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "It also enables a listen mode where the ultrasonic sensor is measuring whether other ultrasonic sensor are active within its surroundings.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor, page 28 of 31, the first paragraph",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "min_range_cm": {
+      "value": 3,
+      "unit": "cm",
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html",
+      "quote": "The sensor cannot detect objects that are very close to the sensor (closer than about 3 cm or 1.5 inches).",
+      "locator": "EV3 Help: Using the Ultrasonic Sensor, Tips and Tricks, the second bullet",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "hard_surfaces_work_best": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html",
+      "quote": "The Ultrasonic Sensor works best to detect objects with hard surfaces that reflect sound well.",
+      "locator": "EV3 Help: Using the Ultrasonic Sensor, Tips and Tricks, the first bullet",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "soft_targets_may_be_missed": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html",
+      "quote": "Soft objects, such as cloth, may absorb the sound waves and not be detected.",
+      "locator": "EV3 Help: Using the Ultrasonic Sensor, Tips and Tricks, the first bullet",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rounded_or_angled_targets_harder": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html",
+      "quote": "Objects with rounded or angled surfaces are also harder to detect.",
+      "locator": "EV3 Help: Using the Ultrasonic Sensor, Tips and Tricks, the first bullet",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "wide_field_of_view": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html",
+      "quote": "The sensor has a wide “field of view” and may detect a closer object off to the side instead of a farther object straight ahead.",
+      "locator": "EV3 Help: Using the Ultrasonic Sensor, Tips and Tricks, the third bullet",
+      "read_at": "2026-12-22",
       "official": true
     }
   },

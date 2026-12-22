@@ -19,14 +19,14 @@ LESSONS, SENSORS = REPO / "lessons", REPO / "sensors"
 
 
 class Served(unittest.TestCase):
-    """The Workshop over copies of `oak`, `d435`, `ev3-us`, `lidar`, `tof`, `iphone15pro`, `imu` and `ev3-gyro` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
+    """The Workshop over copies of `oak`, `d435`, `ev3-us`, `nxt-us`, `lidar`, `tof`, `iphone15pro`, `imu` and `ev3-gyro` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
 
     def setUp(self):
         d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         self.sensors, self.lessons = self.root / "sensors", self.root / "lessons"
-        for sid in ("oak", "d435", "ev3-us", "lidar", "tof", "iphone15pro", "imu", "ev3-gyro"):
+        for sid in ("oak", "d435", "ev3-us", "nxt-us", "lidar", "tof", "iphone15pro", "imu", "ev3-gyro"):
             shutil.copytree(SENSORS / sid, self.sensors / sid)
         shutil.copytree(LESSONS, self.lessons)
         (self.root / "units.json").write_text("{}")

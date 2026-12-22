@@ -18,6 +18,13 @@
       "url": "https://web.archive.org/web/20130902225422/http://mindstorms.lego.com:80/en-us/Products/9846.aspx",
       "read_at": "2026-12-18",
       "archive": true
+    },
+    {
+      "title": "LEGO.com MINDSTORMS, Overview: Ultrasonic Sensor (LEGO's page, archived by the Wayback Machine 2009-10-05)",
+      "kind": "product-page",
+      "url": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "read_at": "2026-12-22",
+      "archive": true
     }
   ],
   "facts": {
@@ -31,6 +38,60 @@
       "quote": "the Ultrasonic Sensor is able to detect an object and measure its proximity in inches or centimeters",
       "locator": "the product text under the item's name",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "range_max_cm": {
+      "value": 255,
+      "unit": "cm",
+      "source": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "quote": "It is able to measure distances from 0 to 255 centimeters with a precision of +/- 3 cm.",
+      "locator": "LEGO's Overview page of the NXT Ultrasonic Sensor (a 2009 page), the second paragraph; the 2013 product page of item 9846 gives no figure",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "precision_cm": {
+      "value": 3,
+      "unit": "cm",
+      "source": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "quote": "with a precision of +/- 3 cm",
+      "locator": "LEGO's Overview page of the NXT Ultrasonic Sensor (a 2009 page), the second paragraph; the maker's word is \"precision\" and the figure is plus or minus",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "measures_echo_time": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "quote": "it measures distance by calculating the time it takes for a sound wave to hit an object and return",
+      "locator": "LEGO's Overview page of the NXT Ultrasonic Sensor (a 2009 page), the third paragraph",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "large_hard_targets_read_best": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "quote": "Large sized objects with hard surfaces return the best readings.",
+      "locator": "LEGO's Overview page of the NXT Ultrasonic Sensor (a 2009 page), the fourth paragraph",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "soft_curved_thin_small_targets_difficult": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "quote": "Objects made of soft fabric or that are curved [like a ball] or are very thin or small can be difficult for the sensor to detect.",
+      "locator": "LEGO's Overview page of the NXT Ultrasonic Sensor (a 2009 page), the fourth paragraph",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "sensors_in_one_room_interrupt": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx",
+      "quote": "Note that two or more Ultrasonic Sensors operating in the same room may interrupt each other’s readings.",
+      "locator": "LEGO's Overview page of the NXT Ultrasonic Sensor (a 2009 page), the note after the fourth paragraph",
+      "read_at": "2026-12-22",
       "official": true
     }
   },
