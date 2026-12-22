@@ -1,5 +1,6 @@
-// A sensor page (PRD-007 FR2): the page as the API validated it, `GET /sensors/{id}`. Every fact shows its value, unit, quote, source and locator.
-import { api, badge, catalogTag, fail, h, link, post, setThing, shell, table, unitHref, put } from './common.js';
+// A sensor page (PRD-007 FR2, UXS-003): the page as the API validated it, `GET /sensors/{id}`, in tabs: Facts, Documents, Settings, Units (`GET /units?sensor=`) and Driver. Every
+// fact shows its value and unit, and its quote, source and locator when asked. The tab is kept in the address (history.replaceState).
+import { api, badge, catalogTag, click, fail, h, link, post, setThing, shell, table, unitHref, put } from './common.js';
 
 const id = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Sensors', id, {
@@ -12,12 +13,13 @@ const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 function drawFacts(facts) {
   const rows = Object.entries(facts);
   if (!rows.length) return h('p', { class: 'muted' }, 'The page holds no fact.');
-  return table(['Fact', 'Value', 'Quote', 'Source', 'Read'], rows.map(([name, f]) => [
+  return table(['Fact', 'Value', 'Read', 'Quote and source'], rows.map(([name, f]) => [
     h('span', { class: 'mono' }, name),
     h('span', { class: 'num' }, text(f.value), f.unit ? ' ' + f.unit : ''),
-    h('q', { class: 'fact-quote' }, f.quote),
-    h('span', null, link(new URL(f.source).host, f.source, true), f.locator ? h('div', { class: 'why' }, f.locator) : null, ' ', badge(f.official ? 'ok' : 'neutral', f.official ? 'official' : 'not official')),
     f.read_at,
+    h('details', { class: 'fact-evidence' }, h('summary', null, 'Quote and source'),
+      h('q', { class: 'fact-quote' }, f.quote),
+      h('div', null, link(new URL(f.source).host, f.source, true), f.locator ? h('div', { class: 'why' }, f.locator) : null, ' ', badge(f.official ? 'ok' : 'neutral', f.official ? 'official' : 'not official'))),
   ]));
 }
 
@@ -49,7 +51,8 @@ function drawPromote(p, catalog, reload) {
     try {
       const r = await post('sensors/' + encodeURIComponent(p.id) + '/compare', body({}));
       const accept = h('input', { type: 'checkbox', id: 'promote-accept' });
-      const go = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'promote-go' }, 'Promote to verified');
+      const go = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'promote-go', disabled: !by.value.trim() }, 'Promote to verified');
+      by.addEventListener('input', () => { go.disabled = !by.value.trim(); });
       go.addEventListener('click', async () => {
         put(problem);
         try {
@@ -65,7 +68,7 @@ function drawPromote(p, catalog, reload) {
           x.device === null ? '' : h('span', { class: 'num' }, text(x.device)), h('span', { 'data-fact': x.fact, 'data-result': x.status }, badge(...STATE[x.status]))])),
         r.differences.length ? h('p', { class: 'why' }, 'A fact that differs is not changed here: correct it with evidence in the page, or promote and record it in the page\'s verified block. ',
           h('label', null, accept, ' Record the differences and promote anyway')) : null,
-        h('p', null, h('label', null, 'Promoted by ', by), ' ', go, h('span', { class: 'why' }, ` Writes ${r.would_write.check} and sensor.json in ${r.would_write.folder}; you commit it.`)));
+        h('p', null, h('label', null, 'Promoted by ', by), ' ', go, h('span', { class: 'why' }, ` Add your name to promote. Writes ${r.would_write.check} and sensor.json in ${r.would_write.folder}; you commit it.`)));
     } catch (e) { put(out, h('p', { class: 'error', role: 'alert', id: 'promote-error' }, badge('error', 'cannot compare'), ' ', e.message)); }
   });
   return h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'),
@@ -87,27 +90,75 @@ function drawSettings(settings) {
   return rows.length ? table(['Kind', 'Setting', 'Value', 'Evidence', 'Why'], rows) : h('p', { class: 'muted' }, 'The page holds no setting yet.');
 }
 
+const TABS = [['facts', 'Facts'], ['documents', 'Documents'], ['settings', 'Settings'], ['units', 'Units'], ['driver', 'Driver']];
+let tab = new URLSearchParams(location.search).get('tab');
+if (!TABS.some(([k]) => k === tab)) tab = 'facts';
+
+function showTab(k) {
+  tab = k;
+  for (const [t] of TABS) {
+    document.getElementById('tab-' + t)?.setAttribute('aria-selected', String(t === k));
+    const panel = document.getElementById(t);
+    if (panel) panel.hidden = t !== k;
+  }
+  history.replaceState(null, '', location.pathname + (k === 'facts' ? '' : '?tab=' + k));
+}
+
+// the maker's own product picture, credited in the page (`pictures[].credit`): the credit is under it and its tooltip; more than one, a button each
+function drawPicture(p, urls) {
+  if (!urls.length) return null;
+  const img = h('img', { src: urls[0], alt: `${p.name}, ${p.pictures[0].view} view`, title: p.pictures[0].credit, decoding: 'async' });
+  const credit = h('figcaption', { class: 'why' }, p.pictures[0].credit);
+  const pick = (i) => {
+    img.setAttribute('src', urls[i]);
+    img.setAttribute('alt', `${p.name}, ${p.pictures[i].view} view`);
+    img.setAttribute('title', p.pictures[i].credit);
+    credit.textContent = p.pictures[i].credit;
+  };
+  return h('figure', { class: 'picture', id: 'picture' }, h('div', { class: 'frame' }, img),
+    urls.length > 1 ? h('div', { class: 'views' }, p.pictures.map((x, i) => click(h('button', { type: 'button', class: 'fchip', 'data-view': x.view }, x.view), () => pick(i)))) : null, credit);
+}
+
+// the units of this model, as the Inventory lists them (`GET /units?sensor=`): the place and the status each has
+function drawUnits(id, units) {
+  if (!units.length) return h('p', { class: 'muted' }, 'No unit of this model in the units file.');
+  const heads = ['Unit', 'Place', 'Status', 'Since'];
+  return h('div', null,
+    h('table', { class: 'list' }, h('thead', null, h('tr', null, heads.map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', null, units.map((u) => h('tr', { 'data-unit': u.label },
+        h('td', { 'data-label': 'Unit', class: 'c-label' }, link(u.label, unitHref(u.label))),
+        h('td', { 'data-label': 'Place', class: 'c-where' }, u.where),
+        h('td', { 'data-label': 'Status', class: 'c-status', title: u.problems.join('\n') || null }, badge(u.badge, u.problems.length ? 'problem' : u.status)),
+        h('td', { 'data-label': 'Since', class: 'c-since' }, u.since ?? ''))))),
+    h('p', { class: 'why' }, h('a', { href: './?sensor=' + encodeURIComponent(id), 'data-inventory': '' }, `${units.length} ${units.length === 1 ? 'unit' : 'units'} in Inventory`)));
+}
+
 async function load(notice) {
   try {
-    const r = await api('sensors/' + encodeURIComponent(id));
+    const [r, owned] = await Promise.all([api('sensors/' + encodeURIComponent(id)), api('units?sensor=' + encodeURIComponent(id)).catch((e) => e)]);
     const p = r.sensor;
     document.title = `${p.name} · Workshop`;
     setThing('Sensors', p.name);
-    put(main, 
-      h('header', { class: 'card' }, h('h1', null, p.name),
-        h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),
-          r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
-        drawStatus(p)),
+    const panel = (k, ...kids) => h('section', { class: 'card', id: k, role: 'tabpanel', 'aria-labelledby': 'tab-' + k, hidden: k !== tab }, kids);
+    put(main,
+      h('header', { class: 'card sensor-head' }, drawPicture(p, r.pictures),
+        h('div', { class: 'sensor-id' }, h('h1', null, p.name),
+          h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),
+            r.kinds.map((k) => h('span', { class: 'mono' }, k)), badge('info', `stage ${r.stage.n} of ${r.stage.of}: ${r.stage.name}`), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
+          drawStatus(p))),
       notice,
       p.status === 'draft' && !r.catalog.startsWith('other:') ? drawPromote(p, r.catalog, (n) => load(n))
         : p.status === 'draft' ? h('section', { class: 'card', id: 'promote' }, h('h2', null, 'Promote'), h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`)) : null,
-      h('section', { class: 'card', id: 'driver' }, h('h2', null, 'Driver and match'), drawDriver(p)),
-      h('section', { class: 'card', id: 'facts' }, h('h2', null, 'Facts'), drawFacts(p.facts)),
-      h('section', { class: 'card' }, h('h2', null, 'Documents'), p.documents.length
+      h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'The page' }, TABS.map(([k, t]) => click(h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': k, 'aria-selected': String(k === tab) }, t), () => showTab(k)))),
+      panel('facts', drawFacts(p.facts)),
+      panel('documents', p.documents.length
         ? table(['Title', 'Kind', 'Read', 'Archived'], p.documents.map((d) => [link(d.title, d.url, true), d.kind, d.read_at, d.archive ? 'yes' : 'no'])) : h('p', { class: 'muted' }, 'None listed.')),
-      h('section', { class: 'card' }, h('h2', null, 'Settings'), drawSettings(p.settings)),
-      h('section', { class: 'card', id: 'units' }, h('h2', null, 'Units'), r.units.length
-        ? h('div', { class: 'chips' }, r.units.map((u) => link(u, unitHref(u)))) : h('p', { class: 'muted' }, 'No unit of this model in the units file.')));
+      panel('settings', drawSettings(p.settings)),
+      panel('units', owned instanceof Error ? h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message) : drawUnits(p.id, owned.units)),
+      panel('driver', drawDriver(p)),
+      // The place of "How it works" (RFC-0049: the lessons that cover this model, `lessons` in this answer). It lands after the UXS-003 rebuild, in the operator's order:
+      // reserved here, empty and hidden, so nothing else takes the spot; the lessons API exists and is not drawn.
+      h('section', { id: 'how', hidden: true }));
   } catch (e) { fail(main, e); }
 }
 load(null);
