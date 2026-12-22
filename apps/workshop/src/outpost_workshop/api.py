@@ -172,7 +172,8 @@ class Workshop:
     def _summary(self, page: dict, label: str) -> dict:
         return {"catalog": label, "id": page["id"], "name": page["name"], "maker": page["maker"], "kinds": kinds_of(page), "driver": page.get("driver"),
                 "match": page.get("match"), "stage": stage_of(page), "revision": page["revision"], "facts": len(page["facts"]),
-                "status": page["status"], "badge": PAGE_BADGE[page["status"]]}
+                "status": page["status"], "badge": PAGE_BADGE[page["status"]],
+                "pictures": self._picture_urls(page)}
 
     def sensors_list(self) -> dict:
         pages, problems, labels = self._read()
@@ -185,7 +186,7 @@ class Workshop:
             raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if why else f" (the pages are {sorted(pages)})"))
         rows = [u["label"] for u in self._unit_rows(pages) if u["sensor"] == sid]
         lessons, checks = self._lessons_of(pages[sid])
-        return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows,
+        return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "pictures": self._picture_urls(pages[sid]), "units": rows,
                 "lessons": lessons, "checks": checks}
 
     # ---- lessons (RFC-0049 section 3.4) ----
@@ -377,7 +378,7 @@ class Workshop:
     def stop_live(self) -> None:
         self._live_stop.set()
         thread = self._live_thread
-        if thread is not None and thread is not threading.current_thread():
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():  # a SIGTERM can land between Thread() and start(): then there is nothing to join
             thread.join(timeout=10)  # a round in flight ends within the seam's connection timeouts
 
     def _live_of(self, row: dict, snap: dict | None) -> str | None:
@@ -454,6 +455,19 @@ class Workshop:
         return {"units": [{k: v for k, v in r.items() if k != "_record"} for r in shown], "total": len(rows), "matched": len(found), "limit": limit, "offset": offset,
                 "facets": {k: dict(sorted(v.items())) for k, v in facets.items()}, "facets_matching": {k: dict(sorted(v.items())) for k, v in matching.items()},
                 "kind_words": {k: {"short": v["short"], "icon": v["icon"]} for k, v in sensorpage.KIND_TABLE.items()}, "checked_at": checked_at, "checked_age_s": age}
+
+    def picture(self, sid: str, name: str) -> Path:
+        """The file of a picture the page names: the name must be one the page lists and one plain file name, and the file must stay in the page's folder
+        (a link that points out of it is not followed), so a path in the request reaches nothing."""
+        pages, _, labels = self._read()
+        page = pages.get(sid)
+        folder = page and self.catalogs.folder_of(labels[sid], sid)
+        if not (page and sensorpage.PICTURE_FILE.fullmatch(name) and any(p["file"] == name for p in page["pictures"])):
+            raise ApiError(404, "not_found", f"sensor page {sid!r} has no picture {name!r}")
+        target = (folder / name).resolve()
+        if target.parent != folder.resolve() or not target.is_file():
+            raise ApiError(404, "not_found", f"sensor page {sid!r} has no picture {name!r}")
+        return target
 
     def _picture_urls(self, page: dict | None) -> list:
         return [f"api/v1/sensors/{urllib.parse.quote(page['id'])}/pictures/{urllib.parse.quote(p['file'])}" for p in page["pictures"]] if page else []

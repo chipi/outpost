@@ -84,6 +84,11 @@ class Catalogs:
             return cls(shared_sensors, chosen, others)
         return cls(shared_sensors, default_private_folder(**default_args), others, private_default=True)
 
+    def folder_of(self, label: str, sid: str) -> Path | None:
+        """The folder of model `sid` in the catalog called `label` (where its page and its pictures are)."""
+        c = next((c for c in self.catalogs if c.label == label), None)
+        return c.sensors / sid if c else None
+
     @property
     def private(self) -> Catalog | None:
         return next((c for c in self.catalogs if c.label == PRIVATE), None)

@@ -32,6 +32,7 @@ OPTIONAL = ("driver", "match", "verified")  # RFC-0046 section 3.4: the driver t
 # copy of `runfile.catalogstatus`, which a robot's registration uses too
 STATUSES = catalogstatus.SENSOR_STATUSES
 HTTPS = re.compile(r"https://[^\s/?#]+\S*")  # a page shows these as links: only https, so a link can never be javascript: or data:
+PICTURE_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:png|jpg|webp)")
 USB_ID = re.compile(r"^[0-9A-Fa-f]{4}$")
 
 
@@ -169,12 +170,19 @@ def _facts(v, where: str, kinds=()) -> None:
 
 
 def _pictures(v, where: str) -> None:
+    """A picture is the maker's own product image, kept in the page's folder and credited: `from` the page it was read on, `source` the image's own address, `credit` whose
+    it is, `read_at` the day. `dims_mm` is optional. `file` is one plain name with a type the Workshop serves, never a path."""
     c.array(v, where)
     for i, p in enumerate(v):
         w = f"{where}[{i}]"
-        c.obj(p, w, ("view", "file", "from", "dims_mm"))
-        for k in ("view", "file", "from"):
+        c.obj(p, w, ("view", "file", "from", "source", "credit", "read_at"), ("dims_mm",))
+        for k in ("view", "file", "from", "source", "credit"):
             c.text(p[k], f"{w}.{k}")
+        if not PICTURE_FILE.fullmatch(p["file"]):
+            raise ValueError(f"{w}.file must be one plain file name ending in .png, .jpg or .webp (no path), not {p['file']!r}")
+        _https(p["from"], f"{w}.from")
+        _https(p["source"], f"{w}.source")
+        c.date(p["read_at"], f"{w}.read_at")
 
 
 def _settings(v, where: str) -> None:
@@ -206,6 +214,9 @@ def load_sensor(path) -> dict:
     validate_sensor(raw, _where(path))
     if "verified" in raw and not (path.parent / raw["verified"]["check"]).is_file():
         raise ValueError(f"{path}: verified.check names {raw['verified']['check']!r}, which is not a file in the page's folder")
+    for i, pic in enumerate(raw["pictures"]):
+        if not (path.parent / pic["file"]).is_file():
+            raise ValueError(f"{path}: pictures[{i}].file names {pic['file']!r}, which is not a file in the page's folder")
     return raw
 
 

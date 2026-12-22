@@ -169,7 +169,16 @@
       "read_at": "2026-12-16", "official": true
     }
   },
-  "pictures": [],
+  "pictures": [
+    {
+      "view": "front",
+      "file": "oak-front.webp",
+      "from": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "source": "https://shop.luxonis.com/cdn/shop/files/f_beb639a7-3c06-40e7-80e9-eb72b4be76bc.png?v=1683804105",
+      "credit": "© Luxonis; the manufacturer holds the copyright",
+      "read_at": "2026-12-21"
+    }
+  ],
   "sim": {},
   "settings": {
     "navigator": {"range_min_m": {"value": null, "evidence": [], "why": "not set"}},

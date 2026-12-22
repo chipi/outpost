@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -128,11 +129,9 @@ class AgainstTheCatalog(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
             root = Path(d)
             for sid in ("oak", "d435"):
-                (root / sid).mkdir()
-                (root / sid / "sensor.json").write_text((SENSORS / sid / "sensor.json").read_text())
+                shutil.copytree(SENSORS / sid, root / sid)  # the page and the pictures it names
             units.validate_units(raw, sensor_ids=set(sensorpage.catalog(root)))
-            (root / "oak" / "sensor.json").unlink()
-            (root / "oak").rmdir()
+            shutil.rmtree(root / "oak")
             with self.assertRaisesRegex(ValueError, r"OAK-1.*'oak'.*no page"):
                 units.validate_units(raw, sensor_ids=set(sensorpage.catalog(root)))
 

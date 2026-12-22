@@ -1,6 +1,7 @@
 """The iPhone at the Workshop's desk, against a stand-in for a reader over a phone: five streams (colour, depth, depth confidence, IMU, pose), no settings, an empty calibration,
 a device named by its address. The same flow against a real reader over the phone simulator is `test_workshop_pages.py`. Standard library only."""
 import json
+import shutil
 import unittest
 
 from outpost_workshop import desk
@@ -38,6 +39,7 @@ class IPhone(test_desk.Desk):
     def setUp(self):
         super().setUp()
         self.put_page(json.loads((REPO_SENSORS / "iphone15pro" / "sensor.json").read_text()))
+        shutil.copytree(REPO_SENSORS / "iphone15pro", self.sensors / "iphone15pro", dirs_exist_ok=True)  # the page's pictures are files of its folder
         self.units_file.write_text(json.dumps({"T-1": unit("tst")}))
 
     def offers(self):

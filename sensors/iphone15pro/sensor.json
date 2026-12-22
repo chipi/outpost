@@ -130,7 +130,16 @@
       "official": true
     }
   },
-  "pictures": [],
+  "pictures": [
+    {
+      "view": "back",
+      "file": "iphone15pro-back.webp",
+      "from": "https://support.apple.com/en-us/111829",
+      "source": "https://cdsassets.apple.com/live/7WUAS350/images/tech-specs/iphone_15_pro.png",
+      "credit": "© Apple; the manufacturer holds the copyright",
+      "read_at": "2026-12-21"
+    }
+  ],
   "sim": {},
   "settings": {
     "navigator": {

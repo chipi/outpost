@@ -190,7 +190,16 @@
       "official": true
     }
   },
-  "pictures": [],
+  "pictures": [
+    {
+      "view": "three-quarter",
+      "file": "tof-three-quarter.webp",
+      "from": "https://www.st.com/en/imaging-and-photonics-solutions/vl53l8cx.html",
+      "source": "https://www.st.com/bin/ecommerce/api/image.PF271429.en.feature-description-include-personalized-no-cpn-large.jpg",
+      "credit": "© STMicroelectronics; the manufacturer holds the copyright",
+      "read_at": "2026-12-21"
+    }
+  ],
   "sim": {},
   "settings": {
     "navigator": {},

@@ -83,7 +83,16 @@
       "official": true
     }
   },
-  "pictures": [],
+  "pictures": [
+    {
+      "view": "three-quarter",
+      "file": "nxt-light-three-quarter.webp",
+      "from": "https://web.archive.org/web/20130507080906/http://mindstorms.lego.com:80/en-us/products/9844.aspx",
+      "source": "https://web.archive.org/web/20130507080906im_/http://cache.lego.com/upload/contentTemplating/Mindstorms2Products/otherfiles/download5E5F0131D6E1642499204ADF3429031C.jpg",
+      "credit": "© LEGO; the manufacturer holds the copyright",
+      "read_at": "2026-12-21"
+    }
+  ],
   "sim": {},
   "settings": {
     "navigator": {},

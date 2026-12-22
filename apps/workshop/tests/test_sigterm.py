@@ -57,7 +57,8 @@ class Sigterm(unittest.TestCase):
                     while "workshop: http://" not in (proc.stdout.readline() or "workshop: http://"):
                         pass
                     proc.send_signal(signal.SIGTERM)
-                    self.assertEqual(proc.wait(timeout=10), 0)
+                    code = proc.wait(timeout=10)
+                    self.assertEqual(code, 0, proc.stdout.read())
                 finally:
                     if proc.poll() is None:
                         proc.kill()

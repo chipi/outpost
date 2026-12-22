@@ -1,6 +1,7 @@
 """The RPLIDAR C1 at the Workshop's desk, against a stand-in for a reader over a C1: a scan stream, no settings, no calibration, a device that says how it was found. The
 same flow against a reader over the fake C1 on a pseudo-terminal is `test_workshop_pages.py`. Standard library only."""
 import json
+import shutil
 import unittest
 from pathlib import Path
 
@@ -37,6 +38,7 @@ class Lidar(test_desk.Desk):
         super().setUp()
         raw = json.loads((REPO_SENSORS / "lidar" / "sensor.json").read_text())
         self.put_page(raw)
+        shutil.copytree(REPO_SENSORS / "lidar", self.sensors / "lidar", dirs_exist_ok=True)  # the page's pictures are files of its folder
         self.units_file.write_text(json.dumps({"T-1": unit("tst")}))
 
     def offers(self):

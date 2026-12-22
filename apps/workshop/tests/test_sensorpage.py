@@ -2,6 +2,7 @@ import ast
 import copy
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,6 +48,51 @@ class RealPages(unittest.TestCase):
         for raw in sp.catalog(SENSORS).values():
             for name, f in raw["facts"].items():
                 self.assertTrue(f["source"].startswith("https://") and f["quote"] and f["official"] is True, name)
+
+
+def picture(**over):
+    p = {"view": "front", "file": "tst-front.webp", "from": "https://example.org/product", "source": "https://example.org/product.webp",
+         "credit": "© Maker; the manufacturer holds the copyright", "read_at": "2026-12-21"}
+    p.update(over)
+    return p
+
+
+class Pictures(unittest.TestCase):
+    """A picture is the maker's own product image, credited: where it was read, the image's own URL, whose it is and when it was read (additive to RFC-0043's `pictures`)."""
+
+    def test_a_picture_with_its_source_credit_and_date_validates_and_dims_are_optional(self):
+        sp.validate_sensor(page(pictures=[picture(), picture(file="b.png", dims_mm=[10, 20])]))
+
+    def test_each_part_of_a_picture_is_named_when_missing_or_wrong(self):
+        for k in ("view", "file", "from", "source", "credit", "read_at"):
+            raw = picture()
+            del raw[k]
+            with self.assertRaisesRegex(ValueError, rf"sensor.pictures\[0\]: {k} is required"):
+                sp.validate_sensor(page(pictures=[raw]))
+        for k, bad, text in (("source", "http://example.org/x.webp", "https"), ("source", "javascript:alert(1)", "https"), ("from", "data:text/html,x", "https"),
+                             ("read_at", "yesterday", "read_at"), ("credit", "", "credit"), ("file", "", "file")):
+            with self.subTest(k=k, bad=bad), self.assertRaisesRegex(ValueError, text):
+                sp.validate_sensor(page(pictures=[picture(**{k: bad})]))
+
+    def test_a_file_name_is_one_plain_name_never_a_path(self):
+        for bad in ("../x.webp", "a/b.webp", ".hidden.webp", "x.exe", "x.svg", "x y.webp", "..", "x.webp/"):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, "file"):
+                sp.validate_sensor(page(pictures=[picture(file=bad)]))
+
+    def test_load_wants_the_file_in_the_pages_folder_and_a_credit_that_names_the_copyright(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+            root = Path(d)
+            write(root, "tst", page(pictures=[picture()]))
+            with self.assertRaisesRegex(ValueError, r"pictures\[0\]\.file.*tst-front.webp.*not a file"):
+                sp.load_sensor(root / "tst" / "sensor.json")
+            (root / "tst" / "tst-front.webp").write_bytes(b"RIFF")
+            self.assertEqual(sp.load_sensor(root / "tst" / "sensor.json")["pictures"][0]["file"], "tst-front.webp")
+
+    def test_every_picture_of_the_repositorys_pages_is_credited_and_small(self):
+        for sid, raw in sp.catalog(SENSORS).items():
+            for pic in raw["pictures"]:
+                self.assertTrue(pic["credit"].startswith("©") and "holds the copyright" in pic["credit"], (sid, pic["credit"]))
+                self.assertLess((SENSORS / sid / pic["file"]).stat().st_size, 40_000, f"{sid}/{pic['file']} is a thumbnail, not a download")
 
 
 class Fields(unittest.TestCase):
@@ -243,8 +289,7 @@ class Catalog(unittest.TestCase):
 
     def test_a_new_page_beside_the_real_ones(self):
         for sid in ("oak", "d435"):
-            (self.root / sid).mkdir()
-            (self.root / sid / "sensor.json").write_text((SENSORS / sid / "sensor.json").read_text())
+            shutil.copytree(SENSORS / sid, self.root / sid)  # the page and the pictures it names
         write(self.root, "newcomer", page(id="newcomer"))
         self.assertEqual(set(sp.catalog(self.root)), {"oak", "d435", "newcomer"})
 

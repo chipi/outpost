@@ -270,6 +270,67 @@ class Units(Base):
         self.assertEqual(self.j("/api/v1/kinds")[1]["error"]["code"], "units_unreadable")
 
 
+class Pictures(Base):
+    """GET /sensors/{id}/pictures/{name}: a picture of a page's folder, only one the page names, and the first one's URL on the /units and /sensors rows."""
+
+    PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+
+    def setUp(self):
+        super().setUp()
+        pic = lambda f: {"view": "front", "file": f, "from": "https://example.org/p", "source": f"https://example.org/{f}", "credit": "© Maker; the manufacturer holds the copyright", "read_at": "2026-12-21"}  # noqa: E731
+        self.put_page(page("tst", pictures=[pic("tst-front.png"), pic("tst-back.webp"), pic("tst-top.jpg")]))
+        for name, body in (("tst-front.png", self.PNG), ("tst-back.webp", b"RIFF1234WEBP"), ("tst-top.jpg", b"\xff\xd8\xff"), ("secret.png", b"not named by the page")):
+            (self.sensors / "tst" / name).write_bytes(body)
+        (self.sensors / "outside.png").write_bytes(b"beside the folder")
+
+    def test_a_named_picture_is_served_with_its_type_and_the_pages_extra_files_are_not(self):
+        status, headers, body = self.get("/api/v1/sensors/tst/pictures/tst-front.png")
+        self.assertEqual((status, headers["Content-Type"], body), (200, "image/png", self.PNG))
+        self.assertEqual(self.get("/api/v1/sensors/tst/pictures/tst-back.webp")[1]["Content-Type"], "image/webp")
+        self.assertEqual(self.get("/api/v1/sensors/tst/pictures/tst-top.jpg")[1]["Content-Type"], "image/jpeg")
+        self.assertEqual(self.get("/api/v1/sensors/tst/pictures/secret.png")[0], 404, "a file the page does not name is not served")
+
+    def test_a_path_never_leaves_the_pages_folder(self):
+        for path in ("..%2Foutside.png", "%2e%2e%2foutside.png", "..", "tst-front.png%2f..%2f..%2foutside.png", "%2fetc%2fpasswd", "tst-front.png%00.png", "sensor.json", ".hidden"):
+            status, _, body = self.get(f"/api/v1/sensors/tst/pictures/{path}")
+            self.assertEqual(status, 404, path)
+            self.assertEqual(json.loads(body)["error"]["code"], "not_found")
+        self.assertEqual(self.get("/api/v1/sensors/..%2f/pictures/outside.png")[0], 404)
+        self.assertEqual(self.get("/api/v1/sensors/nope/pictures/tst-front.png")[0], 404)
+
+    def test_a_symlink_that_leaves_the_folder_is_not_followed(self):
+        (self.sensors / "tst" / "tst-front.png").unlink()
+        (self.sensors / "tst" / "tst-front.png").symlink_to(self.sensors / "outside.png")
+        self.assertEqual(self.get("/api/v1/sensors/tst/pictures/tst-front.png")[0], 404)
+
+    def test_a_named_picture_whose_file_is_gone_is_a_404(self):
+        (self.sensors / "tst" / "tst-top.jpg").unlink()
+        self.assertEqual(self.get("/api/v1/sensors/tst/pictures/tst-top.jpg")[0], 404)
+
+    def test_a_picture_is_read_with_a_get_only(self):
+        req = urllib.request.Request(self.base + "/api/v1/sensors/tst/pictures/tst-front.png", data=b"{}", headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code, 405)
+
+    def test_the_rows_carry_the_urls_relative_to_the_workshops_root_first_one_first(self):
+        want = ["api/v1/sensors/tst/pictures/tst-front.png", "api/v1/sensors/tst/pictures/tst-back.webp", "api/v1/sensors/tst/pictures/tst-top.jpg"]
+        self.assertEqual(self.j("/api/v1/sensors")[1]["sensors"][0]["pictures"], want)
+        self.assertEqual(self.j("/api/v1/units")[1]["units"][0]["pictures"], want)
+        self.assertEqual(self.get(self.base_of(want[0]))[0], 200)
+        self.assertEqual(self.j("/api/v1/sensors/tst")[1]["pictures"], want)
+
+    def base_of(self, relative):
+        return "/" + relative
+
+    def test_a_page_without_pictures_has_an_empty_list_and_a_unit_without_a_page_too(self):
+        self.put_page(page("bare"))
+        self.put_units({"T-1": unit("tst"), "B-1": unit("bare"), "G-1": unit("gone")})
+        rows = {u["label"]: u["pictures"] for u in self.j("/api/v1/units")[1]["units"]}
+        self.assertEqual((len(rows["T-1"]), rows["B-1"], rows["G-1"]), (3, [], []))
+        self.assertEqual({s["id"]: s["pictures"] for s in self.j("/api/v1/sensors")[1]["sensors"]}["bare"], [])
+
+
 class UnitsList(Base):
     """GET /units: sort, dir, limit, offset, matched, facets_matching and the sensor filter (additive, contract 1); a call with none of them is answered as before."""
 
