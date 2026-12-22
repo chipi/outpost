@@ -1,0 +1,164 @@
+{
+  "lesson_version": 1,
+  "id": "touch",
+  "title": "Touch: a switch, its bounce and how often you look",
+  "sensors": [
+    "ev3-touch",
+    "nxt-touch"
+  ],
+  "sources": [
+    {
+      "input": "t_bounce"
+    },
+    {
+      "input": "n_make"
+    },
+    {
+      "input": "t_press"
+    },
+    {
+      "input": "t_fast"
+    },
+    {
+      "input": "t_slow"
+    },
+    {
+      "input": "window"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-14) from the sources listed here. That a mechanical switch's contacts bounce, and that a debounce window trades delay for a clean edge, is general knowledge of switches and is not from LEGO; no LEGO page read states a bounce, a debounce or a sample rate, so every number of the second level is assumed. The arithmetic is elementary and no outside text was adapted."
+    },
+    {
+      "text": "LEGO, \"LEGO MINDSTORMS EV3 Hardware Developer Kit\", https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip, LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 11 Touch sensor, page 23 of 31, read 2026-12-22. Words of the maker the prose rests on: \"The sensor consists of a basic mechanical switch which can either be pressed or released. Given the simplicity of the sensor, this sensor is also implemented as a pure analog sensor.\"; \"The EV3 P-brick continuously reads the AD-value on pin 6 and through evaluating this value it is able to determined if the touch sensor is activated or not.\" (as the kit prints it). The kit gives no sample rate and no bounce time. The kit's \"3. Appendix LEGO MINDSTORMS EV3 touch sensor hardware schematics.pdf\" (sheet 95649_20B, 2011/11/09, read 2026-12-22) prints SW1, R1 2.2K and R2 910R and no other part."
+    },
+    {
+      "text": "LEGO, \"EV3 Help: Using the Touch Sensor\", https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Touch.html, read 2026-12-22. Words of the maker the prose rests on: \"It cannot measure how far or how hard the button is pressed in.\" (the opening); \"Bumped Logic True if the button has been pressed and released in the past. The next Bumped occurrence will then require a new press and release.\" (Touch Sensor Data); \"This is because the loop tests the sensor only briefly after the two Move blocks have completed. If you press and release the sensor while the Move blocks are running, the Pressed state will not be seen.\" and \"Using Bumped, the Touch Sensor remembers that it was pressed and released in the past.\" (Example 7, Tips and Tricks). LEGO, \"EV3 Help: Touch Sensor Block\", https://ev3-help-online.api.education.lego.com/Retail/en-us/TouchSensor.html, read 2026-12-22, the Inputs table: \"0 = Released 1 = Pressed 2 = Bumped\"."
+    },
+    {
+      "text": "LEGO, \"LEGO.com MINDSTORMS, Products: 9843 Touch Sensor\" (LEGO's page, archived by the Wayback Machine 2013-09-13), https://web.archive.org/web/20130913202448/http://mindstorms.lego.com:80/en-us/products/9843.aspx, read 2026-12-22, the product text under the item's name: \"The Touch Sensor reacts to touch and release, enabling your LEGO® MINDSTORMS® NXT robotic creation to \\\"feel\\\" like never before! It can detect single or multiple button presses, and reports back to the NXT Intelligent Brick (sold separately).\" The page gives no bounce time, sample rate or state names."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "Bounce, sampling and counting presses",
+      "file": "uncertainty.md"
+    }
+  ],
+  "inputs": {
+    "t_bounce": {
+      "from": "assumed",
+      "value": 5,
+      "unit": "ms",
+      "why": "LEGO gives no figure for this, in the pages read; a round number for the time a small mechanical switch's contacts take to settle, to show the effect; not a measurement of either sensor"
+    },
+    "n_make": {
+      "from": "assumed",
+      "value": 3,
+      "unit": "1",
+      "why": "LEGO gives no figure for this, in the pages read; how many times the contacts close during one press, to show a count going wrong; not a measurement"
+    },
+    "t_press": {
+      "from": "assumed",
+      "value": 80,
+      "unit": "ms",
+      "why": "LEGO gives no figure for this, in the pages read; how long a quick tap holds the button down, a round number; not a measurement"
+    },
+    "t_fast": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "ms",
+      "why": "LEGO gives no figure for this, in the pages read; how often a fast program loop looks at the sensor; the sample rate of neither sensor is stated"
+    },
+    "t_slow": {
+      "from": "assumed",
+      "value": 500,
+      "unit": "ms",
+      "why": "LEGO gives no figure for this, in the pages read; how often a slow program loop, busy with other blocks, looks at the sensor; the sample rate of neither sensor is stated"
+    },
+    "window": {
+      "from": "assumed",
+      "value": 10,
+      "unit": "ms",
+      "why": "LEGO gives no figure for this, in the pages read; a debounce window of twice the assumed bounce, so that it covers all of it; LEGO states none"
+    }
+  },
+  "formulas": {
+    "gap": {
+      "expr": "t_bounce / (2 * n_make - 1)",
+      "unit": "ms"
+    },
+    "extra": {
+      "expr": "n_make - 1",
+      "unit": "1"
+    },
+    "in_fast": {
+      "expr": "t_bounce / t_fast",
+      "unit": "1"
+    },
+    "in_slow": {
+      "expr": "t_bounce / t_slow",
+      "unit": "%"
+    },
+    "seen_fast": {
+      "expr": "min(1, t_press / t_fast)",
+      "unit": "%"
+    },
+    "seen_slow": {
+      "expr": "min(1, t_press / t_slow)",
+      "unit": "%"
+    },
+    "max_cycles": {
+      "expr": "1 / (2 * window)",
+      "unit": "Hz"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "t_bounce": 5,
+        "n_make": 3,
+        "t_press": 80,
+        "t_fast": 1,
+        "t_slow": 500,
+        "window": 10
+      },
+      "expect": {
+        "gap": 1,
+        "extra": 2,
+        "in_fast": 5,
+        "in_slow": 1,
+        "seen_fast": 100,
+        "seen_slow": 16,
+        "max_cycles": 50
+      },
+      "tolerance": 1e-09
+    },
+    {
+      "given": {
+        "t_bounce": 5,
+        "n_make": 2,
+        "t_press": 50.0,
+        "t_fast": 1,
+        "t_slow": 250.0,
+        "window": 10
+      },
+      "expect": {
+        "gap": 1.6666666666666667,
+        "extra": 1,
+        "in_fast": 5,
+        "in_slow": 2,
+        "seen_fast": 100,
+        "seen_slow": 20,
+        "max_cycles": 50
+      },
+      "tolerance": 1e-09
+    }
+  ],
+  "checks": []
+}

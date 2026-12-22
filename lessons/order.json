@@ -7,6 +7,8 @@
     "inertial",
     "detections",
     "camera-image",
-    "light-and-colour"
+    "light-and-colour",
+    "ir-proximity",
+    "touch"
   ]
 }

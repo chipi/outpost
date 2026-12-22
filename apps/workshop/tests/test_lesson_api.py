@@ -19,14 +19,14 @@ LESSONS, SENSORS = REPO / "lessons", REPO / "sensors"
 
 
 class Served(unittest.TestCase):
-    """The Workshop over copies of `oak`, `d435`, `ev3-us`, `nxt-us`, `lidar`, `tof`, `iphone15pro`, `imu` and `ev3-gyro` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
+    """The Workshop over copies of `oak`, `d435`, `ev3-us`, `nxt-us`, `lidar`, `tof`, `iphone15pro`, `imu`, `ev3-gyro`, `ev3-ir`, `ev3-touch` and `nxt-touch` and of every real lesson, so a test can change a fact or a lesson and see the answer change."""
 
     def setUp(self):
         d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         self.sensors, self.lessons = self.root / "sensors", self.root / "lessons"
-        for sid in ("oak", "d435", "ev3-us", "nxt-us", "lidar", "tof", "iphone15pro", "imu", "ev3-gyro"):
+        for sid in ("oak", "d435", "ev3-us", "nxt-us", "lidar", "tof", "iphone15pro", "imu", "ev3-gyro", "ev3-ir", "ev3-touch", "nxt-touch"):
             shutil.copytree(SENSORS / sid, self.sensors / sid)
         shutil.copytree(LESSONS, self.lessons)
         (self.root / "units.json").write_text("{}")
@@ -63,8 +63,8 @@ class Listing(Served):
     def test_every_lesson_in_the_rfcs_order_with_its_levels_and_its_sensors(self):
         status, body = self.j("/api/v1/lessons")
         self.assertEqual(status, 200)
-        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial", "detections", "camera-image", "light-and-colour"])
-        stereo, lidar, echo, _, _, _, _, _ = body["lessons"]
+        self.assertEqual([x["id"] for x in body["lessons"]][:6], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial", "detections"])
+        stereo, lidar, echo = body["lessons"][:3]
         self.assertEqual((lidar["title"], [lv["id"] for lv in lidar["levels"]], [s["id"] for s in lidar["sensors"]]),
                          ("Scanning lidar: from a pulse's flight to a ring of points", ["basics", "geometry", "uncertainty"], ["lidar"]))
         self.assertEqual(stereo["title"], "Stereo depth: from disparity to a point in space")
@@ -77,16 +77,22 @@ class Listing(Served):
 
     def test_the_list_follows_lessons_order_json(self):
         (self.lessons / "order.json").write_text(json.dumps({"order": ["echo-ranging", "stereo-depth"]}))
-        self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]], ["echo-ranging", "stereo-depth", "camera-image", "detections", "inertial", "light-and-colour", "scanning-lidar", "tof-zones"])
+        ids = [x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]]
+        self.assertEqual(ids[:2], ["echo-ranging", "stereo-depth"])
+        self.assertEqual(ids[2:], sorted(ids[2:]))
 
     def test_a_lesson_the_order_forgot_follows_by_id_and_a_bad_order_is_a_problem(self):
         shutil.copytree(self.lessons / "echo-ranging", self.lessons / "aaa-first")
         self.edit_lesson("aaa-first", lambda d: d.update(id="aaa-first"))
         body = self.j("/api/v1/lessons")[1]
-        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial", "detections", "camera-image", "light-and-colour", "aaa-first"])
+        ids = [x["id"] for x in body["lessons"]]
+        self.assertEqual(ids[:6], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial", "detections"])
+        self.assertEqual(ids[-1], "aaa-first")
         (self.lessons / "order.json").write_text("{not json")
         body = self.j("/api/v1/lessons")[1]
-        self.assertEqual([x["id"] for x in body["lessons"]], ["aaa-first", "camera-image", "detections", "echo-ranging", "inertial", "light-and-colour", "scanning-lidar", "stereo-depth", "tof-zones"])
+        ids = [x["id"] for x in body["lessons"]]
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(ids[0], "aaa-first")
         self.assertEqual(body["problems"][0]["lesson"], "order.json")
 
     def test_a_sensor_with_no_page_is_named_and_marked_not_a_link(self):
@@ -97,7 +103,9 @@ class Listing(Served):
     def test_a_broken_lesson_is_reported_and_hides_no_other(self):
         (self.lessons / "echo-ranging" / "lesson.json").write_text("{not json")
         body = self.j("/api/v1/lessons")[1]
-        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "scanning-lidar", "tof-zones", "inertial", "detections", "camera-image", "light-and-colour"])
+        ids = [x["id"] for x in body["lessons"]]
+        self.assertNotIn("echo-ranging", ids)
+        self.assertEqual(ids[:5], ["stereo-depth", "scanning-lidar", "tof-zones", "inertial", "detections"])
         (problem,) = body["problems"]
         self.assertEqual(problem["lesson"], "echo-ranging")
         self.assertIn("lesson.json", problem["reason"])

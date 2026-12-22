@@ -1,0 +1,284 @@
+{
+  "lesson_version": 1,
+  "id": "ir-proximity",
+  "title": "Infrared proximity: a reflected level, not a distance",
+  "sensors": [
+    "ev3-ir"
+  ],
+  "sources": [
+    {
+      "input": "c"
+    },
+    {
+      "input": "k"
+    },
+    {
+      "input": "d_t"
+    },
+    {
+      "input": "interval"
+    },
+    {
+      "input": "angle"
+    },
+    {
+      "input": "peak"
+    },
+    {
+      "input": "blind"
+    },
+    {
+      "input": "far"
+    },
+    {
+      "input": "v"
+    },
+    {
+      "input": "d_ref"
+    },
+    {
+      "input": "d_far"
+    },
+    {
+      "input": "rho_light"
+    },
+    {
+      "input": "rho_dark"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-13) from the sources listed here. The round-trip, the sideways-offset and the falling-level arithmetic is elementary; the model that the reflected level is proportional to reflectance over the distance squared is the lesson's own, for a large flat matt surface, and is not LEGO's. No outside text was adapted."
+    },
+    {
+      "text": "LEGO, \"LEGO MINDSTORMS EV3 Hardware Developer Kit\", https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip, LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 13 Infrared seeker sensor, page 26 of 31, read 2026-12-22. Words of the maker the prose rests on: \"The sensor sends out an IR burst at different levels. Following the burst the sensor evaluates the reflected level of IR and translates this into a relative distance.\" (Proximity mode); \"The diagram to the right shows the angular displacement and relative sensitivity for the two individual IR components place each with a 30 degree outwards turn angle. These two IR components therefore overlap each other right in front of the IR sensor\" (as the kit prints it); \"As can be seen the sensor is most sensitive around 900 nm.\"; \"The IR sensor determines the relative distance by evaluating the amplitude of the received IR and the angle by evaluating the difference in amplitude between the two turned IR receivers in the front of the sensor.\" (IR seeker mode); \"In the proximity mode a new measurement are conducted every 50 mS.\" (as the kit prints it). The kit gives no maximum range in a length and no figure for a reading at any distance."
+    },
+    {
+      "text": "LEGO, the kit's \"5. Appendix LEGO MINDSTORMS EV3 infrared seeker sensor hardware schematics.pdf\" (in the same archive, sheet 95655_20I, 2011-11-28), read 2026-12-22, page 1. The lesson uses only the labels the sheet prints: the lines `IRTX` and `IRRX`, the lines `L_EYE` and `R_EYE`, and a table headed \"IR-seeker Mode/Beacon mode\" with the rows \"Long distance\", \"Medium distance\" and \"Short distance\". It takes no part number or circuit detail from the sheet."
+    },
+    {
+      "text": "LEGO, \"EV3 Help: Using the Infrared Sensor Proximity Mode\", https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Proximity.html, read 2026-12-22, Tips and Tricks and Example 1: \"The Proximity value does not correspond directly to a specific distance. The value will depend on the color and material of the object in front of the sensor, and other factors.\"; \"The Infrared Sensor cannot detect Proximity to an object that is very close to the sensor (closer than about 1 cm or half an inch).\"; \"The Beacon mode of the Infrared Sensor also provides Proximity data, but only for detecting proximity to the IR Beacon.\"; \"The distance that the robot stops before reaching an object will depend a lot on the color of the object. This is because light colored objects reflect (infrared) light better than dark objects.\" LEGO, \"EV3 Help: Using the Infrared Sensor\", https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared.html, read 2026-12-22, Tips and Tricks: \"Sunlight can also interfere with the infrared signals, although normal room light should not affect it.\" LEGO, \"EV3 Help: Using the Infrared Sensor Beacon Mode\", https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Beacon.html, read 2026-12-22, Tips and Tricks: \"The values for Proximity and Heading do not correspond directly to specific distances and angles. The values will depend on the strength of the signal and other factors.\" LEGO, \"EV3 Help: Infrared Sensor Block\", https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html, read 2026-12-22, the Outputs table: \"Proximity Numeric 0 to 100 The beacon or object proximity. 0 means very close, and 100 means far away. The Proximity will be 100 if the beacon or object is not detected at all.\" None of the pages read gives a maximum range in a length, a reflectance, or a figure for sunlight."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "geometry",
+      "title": "Where it looks, and how the level falls",
+      "file": "geometry.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "Colour, light and the beacon",
+      "file": "uncertainty.md"
+    }
+  ],
+  "inputs": {
+    "c": {
+      "from": "constant",
+      "key": "speed_of_light_vacuum"
+    },
+    "k": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "1",
+      "why": "the light goes to the object and comes back: twice the distance"
+    },
+    "d_t": {
+      "from": "assumed",
+      "value": 0.5,
+      "unit": "m",
+      "why": "a distance to set the scale of a round-trip time; LEGO's pages read give no distance in a length for any reading, so this is a round number"
+    },
+    "interval": {
+      "from": "fact",
+      "key": "proximity_update_interval_ms",
+      "unit": "ms",
+      "sensors": [
+        "ev3-ir"
+      ]
+    },
+    "angle": {
+      "from": "fact",
+      "key": "emitter_angle_deg",
+      "unit": "deg",
+      "sensors": [
+        "ev3-ir"
+      ]
+    },
+    "peak": {
+      "from": "fact",
+      "key": "peak_sensitivity_nm",
+      "unit": "nm",
+      "sensors": [
+        "ev3-ir"
+      ]
+    },
+    "blind": {
+      "from": "fact",
+      "key": "blind_range_cm",
+      "unit": "cm",
+      "sensors": [
+        "ev3-ir"
+      ]
+    },
+    "far": {
+      "from": "fact",
+      "key": "proximity_undetected_value",
+      "unit": "1",
+      "sensors": [
+        "ev3-ir"
+      ]
+    },
+    "v": {
+      "from": "assumed",
+      "value": 0.3,
+      "unit": "m/s",
+      "why": "the speed of an object approaching the sensor, a round number to show how far it moves between two readings; LEGO states none, and it is no robot's value"
+    },
+    "d_ref": {
+      "from": "assumed",
+      "value": 10,
+      "unit": "cm",
+      "why": "a reference distance for the lesson's model of the reflected level; LEGO's pages read give no length for any reading, so it is a round number"
+    },
+    "d_far": {
+      "from": "assumed",
+      "value": 30,
+      "unit": "cm",
+      "why": "a second distance, three times the first, to show how fast the level falls in the lesson's model"
+    },
+    "rho_light": {
+      "from": "assumed",
+      "value": 0.8,
+      "unit": "1",
+      "why": "the reflectance of a light surface in the lesson's model only: LEGO gives no reflectance for any colour or material, only that light coloured objects reflect infrared light better than dark ones"
+    },
+    "rho_dark": {
+      "from": "assumed",
+      "value": 0.1,
+      "unit": "1",
+      "why": "the reflectance of a dark surface in the lesson's model only: LEGO gives no reflectance for any colour or material, only that light coloured objects reflect infrared light better than dark ones, so the ratio of the two is the lesson's illustration and not LEGO's figure"
+    }
+  },
+  "formulas": {
+    "t_rt": {
+      "expr": "k * d_t / c",
+      "unit": "ns"
+    },
+    "rate": {
+      "expr": "1 / interval",
+      "unit": "Hz"
+    },
+    "travel": {
+      "expr": "v * interval",
+      "unit": "mm"
+    },
+    "off1": {
+      "expr": "d_ref * tan(radians(angle))",
+      "unit": "cm"
+    },
+    "off2": {
+      "expr": "d_far * tan(radians(angle))",
+      "unit": "cm"
+    },
+    "fall": {
+      "expr": "(d_ref / d_far) ** 2",
+      "unit": "1"
+    },
+    "keep": {
+      "expr": "rho_dark / rho_light",
+      "unit": "1"
+    },
+    "reach": {
+      "expr": "sqrt(keep)",
+      "unit": "1"
+    },
+    "dark_d": {
+      "expr": "d_ref * sqrt(keep)",
+      "unit": "cm"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "c": 299792458,
+        "k": 2,
+        "d_t": 0.5,
+        "interval": 50,
+        "angle": 30,
+        "peak": 900,
+        "blind": 1,
+        "far": 100,
+        "v": 0.3,
+        "d_ref": 10,
+        "d_far": 30,
+        "rho_light": 0.8,
+        "rho_dark": 0.1
+      },
+      "expect": {
+        "t_rt": 3.335641,
+        "rate": 20,
+        "travel": 15,
+        "off1": 5.773503,
+        "off2": 17.320508,
+        "fall": 0.111111,
+        "keep": 0.125,
+        "reach": 0.353553,
+        "dark_d": 3.535534
+      },
+      "tolerance": 0.0001
+    },
+    {
+      "given": {
+        "c": 299792458.0,
+        "k": 2,
+        "d_t": 0.5,
+        "interval": 50,
+        "angle": 30,
+        "peak": 900,
+        "blind": 1,
+        "far": 100,
+        "v": 0.3,
+        "d_ref": 10,
+        "d_far": 30,
+        "rho_light": 0.8,
+        "rho_dark": 0.1
+      },
+      "expect": {
+        "t_rt": 3.3356409519815204,
+        "rate": 20,
+        "travel": 15,
+        "off1": 5.773502691896257,
+        "off2": 17.32050807568877,
+        "fall": 0.1111111111111111,
+        "keep": 0.125,
+        "reach": 0.3535533905932738,
+        "dark_d": 3.5355339059327378
+      },
+      "tolerance": 1e-09
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "ev3-ir",
+      "fact": "blind_range_cm",
+      "inputs": {
+        "blind": {
+          "from": "fact",
+          "key": "blind_range_cm",
+          "unit": "cm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_light_vacuum"
+        }
+      },
+      "expr": "2 * blind / c",
+      "unit": "ps",
+      "agree": "implication"
+    }
+  ]
+}
