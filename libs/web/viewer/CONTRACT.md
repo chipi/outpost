@@ -11,6 +11,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
+// mount(element, { source, controls?, views?, overlays? }): `views` and `overlays` are opt-in and off by default, see "The viewer's extras"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
 viewer.destroy();
@@ -56,7 +57,8 @@ const seen = mount(element, { source: run('../api/v1', 'duck/office/20261217-101
   (both themes, from `data-theme` or the system) and the viewer loads its own `viewer.css`. The
   server must serve a file named `+esm` as JavaScript.
 
-- **Returns** `{counters, debug, stats, player, destroy()}`; `player` is the recorded or run source's
+- **Returns** `{counters, debug, stats, player, destroy()}` and the extras' `view`, `setView`, `wipe`,
+  `setWipe`, `overlays`, `setOverlay` (below); `player` is the recorded or run source's
   playhead (below) and `null` for a live one. `counters` (`received`, `replaced`, `drawn`,
   `images`, `depthUploads`, `colorUploads`, `cloudGeometries`, `cloudUpdates`, `decodeErrors`,
   `reconnects`) is what the page tests read; `debug` holds the cloud's geometry and renderer for
@@ -285,6 +287,74 @@ nodes not growing. A **run** reads it through the seek API as any drawn stream (
 is in the schemas asked for), but the run format does not name the stream, so a run holds none.
 The Workshop's unit page shows it through the viewer and adds nothing.
 
+## The viewer's extras: `views` and `overlays` (built 2026-12-22)
+
+Two **opt-in options of `mount`, both off unless a page passes them**, for the Workshop's UXS-003
+rebuild (the operator, 2026-12-22; the robotics lab agreed on the condition that the Observatory and
+Mission Control see no change). A page that passes neither gets the viewer as it was: no tool bar, no
+`data-view` on the viewer, every panel shown, no extra draw and no extra observer
+(`test_viewer_extras_page.py` checks it, and the Observatory's `test_sensors_pages.py` runs the
+default through its own call, `mount(host, {source: run(...)})`).
+
+```js
+mount(el, { source, controls, views: true, overlays: true });
+mount(el, { source, views: { initial: 'depth' }, overlays: { grid: true, labels: false } });
+```
+
+- **`views`** (`true` or `{initial}`): a tool bar with **Colour, Depth, Point cloud, Wipe, Side by
+  side**. One of the three image panels shows at a time: the others get `display: none` (a CSS rule
+  on `data-view`), so nothing is built or drawn for the switch. Panels of other kinds (scan, IMU,
+  pose, phone) and the stats stay. A button is disabled until its panel exists (Wipe and Side by side
+  need both a depth and a colour panel; the colour is the depth's sensor's, else the first). Without
+  `initial` the view is the first of colour, depth, point cloud that exists; a view the user chose
+  stays, and falls back to that order while its panels are missing.
+  - **Wipe** and **Side by side** move the two **existing** stages (the colour stage with its
+    boxes, the depth canvas with its region box) into one panel at the top. They are the same
+    canvases the frames are drawn on, so there is no extra upload, no extra decode, no `fillRect` and
+    no new canvas: the switch is layout. Leaving puts each stage back where it was. The colour and
+    depth panels stay below with their controls (range, region, confidence floor).
+  - **Wipe**: depth lies over colour at the colour's size, cut by `clip-path` at a **divider** that
+    is a slider (`role="slider"`, 0 to 100 %, drag it, or ArrowLeft/Right by 5, Home and End);
+    colour is on its left, depth on its right; the pointer reaches the depth canvas where it shows,
+    so a region is still dragged there. It is a view only: **depth is stretched to the colour's
+    frame and the two are not registered** (different sensors, no extrinsics here), so it shows what
+    the two pictures look like, not which depth pixel belongs to which colour pixel. The boxes
+    belong to the colour image: the depth side covers them.
+  - **Side by side**: two columns at one size (the colour image's aspect ratio for both).
+  - A stage whose size changes (a view, a resize of the page) draws the boxes and the grid again at
+    the new size, from the latest detections message the page has: `overlayDraws` can then be
+    larger than `detections`. With `views` or `overlays` off this observer does not exist.
+  - **A held depth frame** (`hold()`) stays in the depth panel's own pair, which Wipe and Side by
+    side leave behind.
+- **`overlays`** (`true` or `{boxes, labels, grid, region}` for the initial state; defaults boxes on,
+  labels on, grid off, region on): an **Overlays** button with a popover of four checkboxes
+  (Escape and a click outside close it). **Each toggles drawing only; nothing is sent to the
+  reader.** Boxes: the outline of each box of the detections message (the floor still decides which
+  are drawn). Labels: each box's label and its background. Grid: a third-and-third grid, one canvas
+  (`vw-gridov`) on the colour stage, one path and one stroke. Region: hides the region's box on the
+  depth image; the region is still set at the reader and its stats row stays.
+- **What the object gives back**, always present: `view` (the view showing; `'all'` without `views`),
+  `setView(name)` (`colour`, `depth`, `cloud`, `wipe`, `sbs`; false when `views` is off or the name
+  is not one), `wipe` and `setWipe(percent)`, `overlays` (the switches, a copy) and
+  `setOverlay(name, on)`.
+- **Draw rules for all of it**: those below, unchanged; the test counts one `putImageData` for each
+  depth upload and one `drawImage` for each colour upload in every view, no `fillRect`, one cloud
+  geometry, and no console error.
+
+**Not built: the readouts and the Nearest overlay.** The mockup's "nearest 0.53 m, left" and "best
+box" are not in the viewer.
+
+- **Nearest** is a minimum over the depth frame (and where it is). The reader's
+  `outpost.SensorStats` has only a region's `fill`, `mean_mm` and `std_mm`
+  (`libs/sensor/src/outpost_sensor/SensorStats.proto`, `stats.py`): no minimum and no position.
+  ADR-0042 decision 6 puts the computing in the reader, so the viewer does not take a minimum over
+  the frame. It would show a reader's additive optional field (proposed for the region and for the
+  whole frame: `min_mm` and the pixel it is at) the way it shows `mean_mm`.
+- **Best box** is the highest-confidence box of the detections message. The page already reads each
+  label's confidence from its text, but that is for a floor that hides boxes; naming the best of
+  them is choosing a value the device did not state, so it is left to the reader (an ordering or a
+  field on the detections channel). Not built.
+
 ## The draw rules
 
 They are part of the contract: the Observatory's `fillRect` per cell would be about 400 000 calls at
@@ -483,6 +553,11 @@ client is Foxglove's own
 the client checks none) and adds the reconnect, which the client does not have.
 
 ## Not covered
+
+The extras on a real camera's frames (the page test runs on the fake's 64 x 48 colour and depth: Wipe's
+stretch of a 848 x 480 depth over a 1920 x 1080 colour is not looked at), in a recording or a run
+(the options are the same code, no test mounts them on those sources), on a phone's width, with
+two cameras on one page, and with `hold()`; the Overlays popover's focus order by a screen reader.
 
 The scan panel on a real lidar's scans (the page test runs on a stub's 360 beams: the look at 500
 or 3000 beams, a scan at 10 Hz from a real C1, and a view range past the ring labels' room are not
