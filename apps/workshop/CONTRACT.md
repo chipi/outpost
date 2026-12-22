@@ -2,28 +2,31 @@
 
 **Contract number: 1** (the `X-Workshop-Contract` header on every answer). Status: built in steps
 V4a, V4b, V5a and V6 of the [Workshop build plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md). This is
-seam 21 of [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only; **V4b
-added, and the number stays 1 because every change is additive:** the routes `/units/{label}/live`,
-`/discover`, `/presets` and the three POSTs below, the `--state` flag and the readers' `ws` and
-`recordings` ports in `--installation`. **Integration step (a), built 2026-12-21, is additive too,
-and the number stays 1:** `--units`, `--state` and `--installation` are optional, and the
-installation file is the lab's one (`runfile.installation`, below). The Workshop writes three things
-and nothing else: the units
-file (a unit the operator accepts), presets in its state folder, and, when a person promotes a draft
-page (CAT-4, "Promote" below), that page's `status` and `verified` and the check file beside it, in
-the page's own catalog folder; it never writes a robot profile or any other part of a sensor
-page. **V5a adds no write of its own:** Record and Snapshot are the reader's (since V5b it writes
-a run under the data folder, with the header the Workshop builds; before, a file in its own
-recordings folder), the Workshop passes the calls; the reader serves its older plain files itself
-(ADR-0042 decision 5), and the Workshop only gives the page the address. The unit's runs are read
-through the Observatory's API. **Not built:** the
-Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
-agent), and the confirmation of a unit by serial beyond the matching `live` and `discover` do. The
-`/workshop/` mount behind the Observatory's origin is built (2026-12-21: the Observatory forwards
-it and checks Host and Origin, `apps/observatory/CONTRACT.md`). **Starting the Workshop in a deploy
-is built in code, not run (2026-12-21):** `scripts/deploy.py` lays it over the repository's compose
-files as the third container, with the Observatory's `OBSERVATORY_WORKSHOP` and
-`OBSERVATORY_HOSTS`; no image has been built or run and no deploy has happened (below).
+seam 21 of [RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md) section 3.3. V4a was read-only;
+**V4b added, and the number stays 1 because every change is additive:** the routes
+`/units/{label}/live`, `/discover`, `/presets` and the three POSTs below, the `--state` flag and
+the readers' `ws` and `recordings` ports in `--installation`. **Integration step (a), built
+2026-12-21, is additive too, and the number stays 1:** `--units`, `--state` and `--installation`
+are optional, and the installation file is the lab's one (`runfile.installation`, below). **The
+Inventory step (2026-12-22) is additive too, and the number stays 1:** `/units` takes `sort`,
+`dir`, `limit`, `offset` and `sensor` and answers `matched`, `facets_matching`, `kind_words`, a
+`live` word per unit and `checked_at`; a sensor's `pictures` are served by
+`/sensors/{id}/pictures/{name}`; the kind table gives each kind a `short` word and an `icon`. The
+Workshop writes three things and nothing else: the units file (a unit the operator accepts),
+presets in its state folder, and, when a person promotes a draft page (CAT-4, "Promote" below),
+that page's `status` and `verified` and the check file beside it, in the page's own catalog folder;
+it never writes a robot profile or any other part of a sensor page. **V5a adds no write of its
+own:** Record and Snapshot are the reader's (since V5b it writes a run under the data folder, with
+the header the Workshop builds; before, a file in its own recordings folder), the Workshop passes
+the calls; the reader serves its older plain files itself (ADR-0042 decision 5), and the Workshop
+only gives the page the address. The unit's runs are read through the Observatory's API. **Not
+built:** the Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps
+and calls no agent), and the confirmation of a unit by serial beyond the matching `live` and
+`discover` do. The `/workshop/` mount behind the Observatory's origin is built (2026-12-21: the
+Observatory forwards it and checks Host and Origin, `apps/observatory/CONTRACT.md`). **Starting the
+Workshop in a deploy is built in code, not run (2026-12-21):** `scripts/deploy.py` lays it over the
+repository's compose files as the third container, with the Observatory's `OBSERVATORY_WORKSHOP`
+and `OBSERVATORY_HOSTS`; no image has been built or run and no deploy has happened (below).
 
 ## How it is deployed
 
@@ -133,12 +136,13 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | Route | Answer |
 | --- | --- |
 | `/catalogs` | `{catalogs: [{catalog, path, sensors, default, error, models}], problems}`: each catalog read (`shared`, `private`, `other:<folder>`), its folder, its sensors folder, whether it is the default private folder, why it cannot be read (`error`, else `null`) and how many models it gives. This is where the private catalog's path in use is shown, on the Sensors page too |
-| `/sensors` | `{sensors: [{catalog, id, name, maker, kinds, driver, match, stage, revision, facts, status, badge}], problems: [{folder, reason, catalog}]}`. `catalog` is the catalog the page was read from. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
-| `/sensors/{id}` | `{catalog, sensor, stage, kinds, status, badge, units, lessons, checks}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `lessons` (RFC-0049, additive 2026-12-22) are the lessons that cover the sensor, `[{id, title, levels: [{id, title}]}]`, its "How it works" (`[]` with none, or with no lessons folder); `checks` are the physics checks of its facts ("Lessons", below). `404` for an id without a valid page (the reason, when its page is refused) |
+| `/sensors` | `{sensors: [{catalog, id, name, maker, kinds, driver, match, stage, revision, facts, status, badge, pictures}], problems: [{folder, reason, catalog}]}`. `pictures` is the URLs of the page's pictures (below), `[]` with none. `catalog` is the catalog the page was read from. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
+| `/sensors/{id}` | `{catalog, sensor, stage, kinds, status, badge, pictures, units, lessons, checks}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `lessons` (RFC-0049, additive 2026-12-22) are the lessons that cover the sensor, `[{id, title, levels: [{id, title}]}]`, its "How it works" (`[]` with none, or with no lessons folder); `checks` are the physics checks of its facts ("Lessons", below). `404` for an id without a valid page (the reason, when its page is refused) |
 | `/lessons` (RFC-0049 L-2) | `{lessons: [{id, title, levels: [{id, title}], sensors: [{id, name, href}]}], problems: [{lesson, reason}]}`: every lesson of the lessons folder in the order of `lessons/order.json` (`{"order": [id, ...]}`; a lesson it does not name follows, by id; an order that cannot be read is in `problems`), each sensor it covers with the page's name and its route `href` relative to the Workshop's root (`sensors/oak`; `name` and `href` are `null` for a sensor with no page). A lesson that cannot be read is in `problems` and hides no other. `503 no_lessons_folder` when the Workshop was started with none (a library use) |
 | `/lessons/{id}?sensor=ID` (RFC-0049 L-2) | the lesson rendered with **nominal values** ("Lessons", below). `sensor` is one the lesson covers (default: the first), `400` for another. `404` for an unknown lesson, `422 lesson_unresolved` when a fact, a constant or a slot the lesson names is missing (the reason), or when an input needs a unit's calibration, stream or reading (step L-3), `503` as above |
 | `/lessons/{id}/compare?sensors=a,b&z=1,2,4&dd=PX&d=PX` (RFC-0049 L-6) | the lesson's formulas for several sensors side by side ("Lessons", below). `sensors` is a comma-separated list of ids the lesson covers, each once (default: all of them); `z` the distances in metres (default `1,2,4`, up to 12); `dd` the disparity error and `d` the disparity to turn into a depth, in pixels (default: the lesson's own assumed values). `400 bad_request` for any other value, `404 no_comparison` for a lesson with no `compare` block (`echo-ranging`, `tof-zones`, `inertial`), `404 not_found`, `422 lesson_unresolved`, `503` as above. A GET route only |
-| `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, sensor_status, sensor_badge, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
+| `/units?q=&kind=&maker=&where=&status=&sensor=&sort=&dir=&limit=&offset=` | `{units, total, matched, limit, offset, page, pages, facets, facets_matching, kind_words, checked_at, checked_age_s}`. A unit: `{label, sensor, sensor_name, sensor_status, sensor_badge, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems, live, checked_at, pictures}`. `q` words must all appear in the label, sensor, maker, serial or place; `kind`, `maker`, `where` (the unit's `where_kind`), `status` and `sensor` (a sensor page's id) filter; `status=problem` keeps the units that have a problem. **Order and paging (additive):** `sort` is `label`, `sensor`, `maker`, `kind` (by the short word), `where`, `since`, `status` (ok, unsure, broken, problem) or `live` (live, stale, no_reader, offline, not checked); `dir` is `asc` (default) or `desc`; a unit with no value is last either way, equal ones in the label's order; `400 bad_request` for another. With neither `limit` nor `offset` the answer holds every unit, in the file's order unless `sort` is given (as before); with either, `limit` is 20, 50 or 100 (default 20) and `offset` a whole number, `400` for another; `limit` is `null` when not paged. `matched` is the units the filters keep, before the page; `total` all of them; `page` (from 1) and `pages` (at least 1) are the API's count. `facets` count all the units, by `kind`, `maker`, `where` and `status`. `facets_matching` counts each facet with every OTHER filter applied (so a chip shows what choosing it gives), lists every value of `facets` with 0 where none would match, and its `status` also has `problem` (a unit with a problem counts under `problem` and under its own status). `kind_words` is `{kind: {short, icon}}` for every kind of the kind table (below), what a list draws for a kind id. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`). `pictures` is the URLs of the unit's sensor page pictures, relative to the Workshop's root, `[]` with none. **`live`** is the readers' last background check ("The Live column", below) |
+| `/sensors/{id}/pictures/{name}` | the picture file, with its image type (`image/png`, `image/jpeg` or `image/webp`). `name` must be one plain file name that the page lists in `pictures[].file`, and the file must be in the page's folder (a link out of it is not followed): `404 not_found` for any other, a path, or a page with no such picture. GET only |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
@@ -302,6 +306,11 @@ panel both built), so a kind cannot claim what is not there. The Workshop comput
 a folder of bench files in a `--sensors` folder does not change it. What a running reader offers
 at this moment is a line of its own, `offered_now` (`value` `true` with the reader, or `null`:
 unknown, not false, and `why` says which reader or that none is configured or answered).
+**Each kind also has a `short` word and an `icon`** (additive, 2026-12-22): the word a list shows
+in place of the id (`depth` for `depth_image`, `lidar` for `scan2d`, `tof` for `tof8x8`) and the
+`d` of one SVG path drawn in a 16 px box, stroked in the text colour. `/units` gives both as
+`kind_words`; the id stays the tooltip.
+
 **A page's status does not move a kind's maturity:** the four columns are the kind table's, set by
 what the repository carries for the kind (a message, a viewer panel, an adapter, bench files), and
 no column reads a page, so a draft raises none; a column that ever counts pages counts the
@@ -442,6 +451,26 @@ A preset is applied by the page as a `settings.apply` of its values, which the r
 the device's declaration; **a preset is never written into a profile or a sensor page** (AGENTS.md
 rule 1: the profile is the only source of a robot value, and the Workshop never writes one).
 
+### The Live column (`/units`)
+
+`outpost-workshop serve` starts one background thread that, every 5 seconds, asks every reader of
+the installation what `/drivers` and `/discover` ask (`hello`, `devices.list`, `streams.list`) and
+each reader's `calibration.read`, and keeps the answer with its time. `/units` reads that answer
+and never waits for a reader (a Workshop built by a test has no thread). A unit's `live` is:
+
+| `live` | Meaning |
+| --- | --- |
+| `live` | a reader that answered has a device with the unit's serial now |
+| `stale` | the same, and the unit record's firmware or factory calibration differs from the device (the stale check, below) |
+| `offline` | no answering reader has the serial, and a reader did not answer, so the device may be behind it |
+| `no_reader` | no reader has the serial (or the unit has none, or no reader is configured) |
+| `null` | the readers have not been checked yet (the first check is made as the server starts) |
+
+`checked_at` is the time of the check (UTC, `...Z`) and `checked_age_s` the seconds since, both
+`null` before the first check and with no reader configured; each unit row carries `checked_at`
+too. The thread is a daemon that takes no controller of a reader, and it stops with the server, on
+Ctrl-C and on SIGTERM.
+
 ### Errors
 
 Every error is `{"error": {"code", "message"}}`:
@@ -478,7 +507,7 @@ desk and regular under 720 px. A page computes nothing for either: the pills car
 
 | Path | Page |
 | --- | --- |
-| `/` | Inventory: the units, searched and faceted by `/units` |
+| `/` | Inventory: the units, searched, faceted, sorted and paged by `/units` (a search, kind and status chips with the counts a click gives, maker and place selects, sortable headers, 20 a page, the view in the address, a thumbnail, the Live column, cards under 720 px) |
 | `/sensors` | Sensors: a Catalogs card (each catalog's folder and why it cannot be read, from `/catalogs`) and the catalog by kind, from `/kinds`, each model with its catalog label beside its status badge. A card for each kind that has a model page (with its one-line `meaning`) and one line naming those that have none; what holds for every kind (recorded, simulated: the same answer and reason) is said once at the top, not under each card; "Show every kind" draws the empty ones in full; "Kinds I own" asks `?owned=1` |
 | `/sensors/{id}` | a sensor page (its catalog label beside the status badge): the Promote panel on a draft (above), driver and match, the facts (value, unit, quote, source, locator), documents, settings, units |
 | `/drivers` | Drivers: the readers, what they say, and each reader's own drivers |

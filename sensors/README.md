@@ -104,6 +104,26 @@ imu, lidar. Fifteen have a page. **`nxt-sound` has none:** the kind table has no
 page must provide a kind in it (RFC-0046 section 3.4a leaves sound's vocabulary until a first
 device is in hand); adding a kind is a decision for the kind table, not for a page.
 
+## Pictures and credit
+
+A page's `pictures` hold the maker's own product images, kept small (at most 320 px, WebP) in the
+page's folder and shown by the Workshop (the Inventory's thumbnail, served by
+`/api/v1/sensors/{id}/pictures/{name}`). The copyright stays with the manufacturer, so each picture
+says whose it is and where it came from:
+
+```json
+{"view": "front", "file": "oak-front.webp",
+ "from": "https://docs.luxonis.com/...", "source": "https://shop.luxonis.com/.../f_beb6.png",
+ "credit": "© Luxonis; the manufacturer holds the copyright", "read_at": "2026-12-21"}
+```
+
+`from` is the page it was seen on and `source` the image's own address (both `https`), `credit`
+names the holder, `read_at` is the day; `dims_mm` is optional. `file` is one plain name ending in
+`.png`, `.jpg` or `.webp`, and must be a file of the folder. A picture whose original address you
+do not know is not added, and neither is one of a third party's product (a breakout board is not
+the chip a page describes: the `imu` page has none for that reason). The EV3 pictures and those of
+`nxt-col` and `nxt-us` are Brickset's copies of LEGO's set photos, credited to LEGO.
+
 ## Adding a draft
 
 1. Make `sensors/<id>/sensor.json` (the id is the folder's name) with `"status": "draft"`, no
