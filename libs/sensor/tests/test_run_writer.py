@@ -305,6 +305,60 @@ class TestRunMode(RunCase):
         self.assertTrue((d / mcapio.FINAL).exists())
 
 
+SNAP = "stand/unmapped/cam-20261222t101500z-snap"
+
+
+def snap_header(**over) -> dict:
+    h = header(SNAP)
+    h["session"] = {**h["session"], "role": "snapshot", "note": ""}
+    h.update(over)
+    return h
+
+
+class TestSnapshotRun(RunCase):
+    def test_a_snapshot_with_a_run_header_is_a_finished_run_of_role_snapshot(self):
+        c = self.build()
+        time.sleep(0.5)
+        reply = c.call("snapshot", streams=["depth", "color"], run=snap_header())["result"]
+        self.assertEqual((reply["run"], reply["compaction"], reply["folder"]), (SNAP, None, str(self.runs)))
+        d = self.run_dir(SNAP)
+        self.assertEqual(sorted(p.name for p in d.iterdir()), sorted([mcapio.FINAL, "settings-dump"]))
+        kinds = [(k, p) for _t, k, p in mcapio.read(d)]
+        self.assertEqual([k for k, _ in kinds if k != "sensor"], ["run", "end"])
+        run, end = kinds[0][1], kinds[-1][1]
+        self.assertEqual((run["session"]["role"], run["kind"], run["robot"]), ("snapshot", "bench", {"name": "stand"}))
+        self.assertEqual((end["verdict"], end["reason"], end["frames"]), ("ended", "snapshot", {"depth": 1, "color": 1}))
+        topics = sorted(p["topic"] for k, p in kinds if k == "sensor")
+        self.assertEqual(topics, ["/cam/calibration", "/cam/calibration", "/cam/color", "/cam/depth", "/cam/stats"])
+        with open(d / mcapio.FINAL, "rb") as f:
+            times = {m.log_time for _, ch, m in make_reader(f).iter_messages() if ch.topic.startswith("/cam/")}
+        self.assertEqual(len(times), 1, "one record time")
+        cat = self.catalog()
+        cat.scan()
+        (listed,) = cat.list_runs()
+        self.assertEqual((listed["status"], listed["role"], listed["unit"]), ("ended", "snapshot", "Cam"))
+        self.assertEqual(cat.list_runs(role="explore"), [])  # the unit's list of recordings has none of it
+
+    def test_a_snapshot_header_must_say_snapshot_and_a_snapshot_is_not_overwritten(self):
+        c = self.build()
+        time.sleep(0.5)
+        bad = c.call("snapshot", streams=["depth"], run=header(SNAP))  # role explore
+        self.assertEqual(bad["error"]["code"], -32602)
+        self.assertIn("role", bad["error"]["message"])
+        self.assertFalse(self.runs.exists() and any(self.runs.rglob("*")))
+        c.call("snapshot", streams=["depth"], run=snap_header())
+        again = c.call("snapshot", streams=["depth"], run=snap_header())
+        self.assertEqual(again["error"]["data"]["code"], "run_exists")
+
+    def test_a_snapshot_without_run_is_the_plain_file_still(self):
+        c = self.build()
+        time.sleep(0.5)
+        reply = c.call("snapshot", streams=["depth"])["result"]
+        self.assertNotIn("run", reply)
+        self.assertTrue((self.rec_folder / reply["name"]).is_file())
+        self.assertFalse(self.runs.exists())
+
+
 class TestPlainMode(RunCase):
     def test_a_start_without_run_writes_the_plain_file_and_no_run(self):
         c = self.build()

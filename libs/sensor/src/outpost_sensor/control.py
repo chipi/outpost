@@ -159,7 +159,7 @@ class ControlServer:
             if method == "record.stop":
                 return rec.stop()
             if method == "snapshot":
-                return rec.snapshot(params.get("streams"))
+                return rec.snapshot(params.get("streams"), params.get("run"))
             return rec.start(params.get("streams"), params.get("max_s"), params.get("decimate_hz"), params.get("note"), params.get("run"))
         except ValueError as exc:
             raise RpcError(-32602, str(exc)) from None

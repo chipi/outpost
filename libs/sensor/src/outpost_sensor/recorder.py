@@ -567,9 +567,12 @@ class Recorder:
         s.done.set()
 
     # ---- snapshot
-    def snapshot(self, streams) -> dict:
-        """The current frame of each named stream, one message per channel, in a file of its own: the same folder, rules and metadata."""
+    def snapshot(self, streams, run=None) -> dict:
+        """The current frame of each named stream, one message per channel, in a file of its own: the same folder, rules and metadata. With a `run` header
+        (role `snapshot`, RFC-0042's amendment, A5) the file is a run instead."""
         streams = self._streams(streams)
+        if run is not None:
+            return self._snapshot_run(streams, runwriter.check_header(run, "snapshot", MAX_NOTE))
         with self._lock:
             folder = self._ready_folder()
             self._check_space(folder)
@@ -601,6 +604,58 @@ class Recorder:
         finally:
             writer.close()
         return {"name": path.name, "bytes": path.stat().st_size, "streams": streams, "folder": str(folder)}
+
+    def _snapshot_run(self, streams: list, header: dict) -> dict:
+        """A snapshot as a run: one record time, one message per channel plus the calibration and the stats, `end`, compacted at once (it is a few
+        megabytes, and the compaction holds no more than twice that)."""
+        with self._lock:
+            runs = self._runs_folder()
+            run_dir = runs.joinpath(*keys.split_key(header["key"]))
+            free = self._free_of(runs)
+            if free < self.min_free:
+                raise Refused("low_disk", f"{free} bytes are free on the disk of {runs}; the minimum to record is {self.min_free}")
+            frames = {}
+            for n in streams:
+                f = self.reader.latest_frame(n)
+                if f is None:
+                    raise Refused("no_frame", f"stream {n!r} has not delivered a frame yet")
+                frames[n] = f
+            name, ctx = self.reader.name, foxglove.Context()
+            channels, _, stats, _ = self._channels(ctx, streams)
+            runwriter.check_streams(name, channels)
+            now, ns = _utc(), time.time_ns()
+            dump = self.reader.current_dump()
+            record = self._run_record(header, streams, 0, None, dump, now, ns)
+            calibration = self.reader.calibration_for(streams)
+            message = self.reader.stats_message()
+            try:
+                sink = runwriter.RunSink(run_dir, record)
+            except mcapio.WriterBusy as e:
+                raise Refused("run_exists", str(e)) from None
+            except OSError as e:
+                raise Refused("write_failed", f"{run_dir} cannot be written: {e}") from None
+            try:
+                sink.write_dump(dump)
+                for n, f in frames.items():
+                    ch = channels[n]
+                    sink.sensor(ns, ch.topic, ch.schema, ch.metadata, ch.encode(f))
+                for stream, k in calibration:
+                    sink.sensor(ns, f"/{name}/calibration", "foxglove.CameraCalibration", {}, camera_calibration(name, stream, k).encode())
+                sink.sensor(ns, stats.topic, stats.schema, stats.metadata, stats.encode(message))
+                live = (sink.dir / mcapio.LIVE).stat().st_size
+                free = self._free(run_dir)
+                skipped = f"not compacted: {free} bytes free is less than the live file's {live} bytes" if free < live else None
+                sink.end({"reason": "snapshot", "why": "a snapshot", "stopped_utc": _utc().isoformat(timespec="milliseconds"), "frames": {n: 1 for n in streams},
+                          "dropped_frames": 0, **({"compaction": skipped} if skipped else {})})
+            except Exception as e:
+                sink.abandon()  # no end: `observatory repair` closes it as stopped
+                raise Refused("write_failed", f"{run_dir} cannot be written: {e}") from None
+            if skipped:
+                sink.release()
+            else:
+                skipped = sink.compact()
+            size = sum(p.stat().st_size for p in sink.dir.glob("run*.mcap"))
+        return {"name": sink.dir.name, "run": sink.key, "bytes": size, "streams": streams, "folder": str(runs), "compaction": skipped}
 
     # ---- what is there
     def status(self) -> dict:
