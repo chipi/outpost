@@ -620,8 +620,9 @@ real difference is how the Workshop learns it exists. What differs from a depth 
 **Current choices** (the documents do not make them): the `match` pattern above; the address as the
 phone's serial; no form to add a phone (the reader and the installation file are the way, as for
 every reader); no `term` on any fact of `sensors/iphone15pro`: the page's facts are Apple's
-product-page claims (`lidar_scanner`, `main_camera_mp`, `ultra_wide_fov_deg`, `video_4k_fps`,
-`gyro`, `accelerometer`, `barometer`, `usb_gbps`) and the vocabulary has no term that names one
+product-page claims (`lidar_scanner`, `main_camera_mp`, `main_camera_focal_length_mm`,
+`main_camera_pixels`, `ultra_wide_fov_deg`, `video_4k_fps`, `gyro`, `accelerometer`, `barometer`,
+`usb_gbps`) and the vocabulary has no term that names one
 clearly (`imu.axes` is a list of the sensors a chip has, `depth.confidence` says the device gives a
 confidence and the page has no fact of that), so none was added and Promote's verdict for the phone
 is "the check passed, nothing compared"; the app and wire version recorded in the notes and not in the

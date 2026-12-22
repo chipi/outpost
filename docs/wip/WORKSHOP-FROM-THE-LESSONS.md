@@ -72,6 +72,16 @@ Nothing in this section is decided.
 | The distance is the median of the depth in a scaled copy of the box; a thin object reads the background | The depth region the camera used, drawn on the depth image, and the fraction of it that is the object | No: the scale factor and method the pipeline sets are not in the contract, and the region is not published |
 | The confidence is a score, not shown to be a probability | A panel that keeps the operator's own right-or-wrong calls on boxes and plots them against the confidence | No live data: needs a labelled bench (RFC-0049 L-4 shape) |
 
+## Camera image: the colour cameras of the OAK-D Lite and the D435f, and the iPhone's main camera (`lessons/camera-image`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| One pixel covers more of the scene with distance (0.65 mm at 2 m on the OAK, 1.4 mm on the D435f, 0.38 mm on the phone if its two assumptions hold) | Hover a pixel of the colour image: "this pixel covers 1.4 mm here", using the depth under the cursor | Colour and depth, yes, on the OAK and the D435f (the OAK's depth is aligned to the colour camera). The `f` is the nominal one until the unit's calibration is read (L-3) |
+| Two cameras with the same 69 degree view differ in pixels across it (4208 against 1920): the OAK resolves detail 2.2 times finer in the pixel count alone | The two cameras' images of one scene side by side, with the smallest feature each can tell apart at the distance shown | Both colour streams, yes. The compare route is stereo-shaped, so none exists for this lesson |
+| Motion blur is speed x exposure over what a pixel covers (15 px at 1 m, 0.5 m/s, 10 ms, OAK) | A blur estimate on the live image from the frame's exposure time and the measured motion | The images, yes. The exposure time of a frame is not in the reader's streams as the contract lists them: not checked on a device |
+| A rolling shutter slants a moving edge, up to about 13 px at 2 m for the OAK's colour camera (a bound from the frame time); the OAK's stereo pair is global | A "slant test" bench mode: a straight edge moved across the view, the slant measured against the bound | Colour image, yes; needs a target and a mover, and the readout time is in no document read |
+| Apple publishes no field of view, size or shutter for the main camera, so the phone's footprint rests on two assumptions | A measurement panel: a ruler at a known distance gives the field of view and the pixel footprint, kept as the first facts of the phone's page | The phone's image stream and its intrinsics, built and not run on a phone (RFC-0049 section 2.2) |
+
 ## The other way round
 
 A lesson's experiment (RFC-0049 L-4) and a Workshop bench (RFC-0042 V8) are the same thing: a
@@ -81,9 +91,5 @@ bench mode on the unit page.
 ## Not covered
 
 - Nothing here is designed: no screen, no layout, no option names. UXS-003 decides those.
-- The lessons not yet written (camera image, detections, the LEGO sensors) add their sections when
-  they land.
-
-- The lessons not yet written (inertial, camera image, the LEGO sensors) add their
-  sections when they land.
+- The lessons not yet written (the LEGO sensors) add their sections when they land.
 - "Live data today" was read from the contracts, not checked on each device.

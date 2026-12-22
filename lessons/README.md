@@ -22,6 +22,13 @@ LEGO's kit and help page and Apple's page; its `basics` is what an accelerometer
 has two `implication` checks (the angle between two readings at the top of the range) and no
 `compare` block. Its bias and noise are `assumed` inputs, because no maker of the three states them.
 
+`camera-image` (the OAK's and the D435f's colour cameras and the iPhone's main camera, three levels:
+`basics`, `geometry`, `uncertainty`, step L-13) credits the OAK's datasheet, RealSense's D400
+datasheet and Apple's page in its `sources`. It has no `compare` block (the comparison is
+stereo-shaped), two `fact_precision` checks (the vertical field of view of the OAK and of the D435f),
+and, for the phone alone, a parallel set of formulas ending in `_p`: Apple gives a pixel count and a
+focal length, not a field of view, so its chain starts from two assumed inputs.
+
 A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule
 `fact_precision` (agrees when the computed value, rounded to the fact's own figures, equals the
 fact) or `implication` (states what a fact implies and judges nothing). The Workshop shows the
@@ -32,9 +39,10 @@ threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes 
 holds no model accuracy and types no checksum, and has no `compare` block.
 
 `order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial",
-"detections"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The
-lint refuses an order that names a lesson with no folder, a lesson folder it does not name, a name
-given twice and a file that is missing or malformed, so a new lesson step must add its id here.
+"detections", "camera-image"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's
+stereo first). The lint refuses an order that names a lesson with no folder, a lesson folder it does
+not name, a name given twice and a file that is missing or malformed, so a new lesson step must add
+its id here.
 
 A lesson that covers several sensors reads each one's page: a fact input's `keys` names another
 fact for a sensor (`hfov` is the OAK's `mono_hfov_deg` and the D435f's `depth_hfov_vga_deg`), an

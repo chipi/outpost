@@ -2,8 +2,8 @@
 
 **Status:** Proposed, 2026-12-21; steps L-0, L-1, L-2 and L-6 built 2026-12-22 (the loader, the lint,
 the constants, the stereo lesson for the OAK and the D435f, the lesson routes, the comparison and the
-two physics checks; no screen), the lidar lesson of L-7 and the time-of-flight zones and inertial
-lessons of L-8 built 2026-12-22, the rest not built.
+two physics checks; no screen), the lidar lesson of L-7, the time-of-flight zones and inertial
+lessons of L-8 and the camera-image lesson of L-13 built 2026-12-22, the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -56,6 +56,7 @@ is not built, so the Observatory does not list it.
 | D435 page baseline fact | Not built: the page has none | `sensors/d435/sensor.json` |
 | Lidar page: sampling rate, blind range, method | Built: `sample_rate_hz` 5000, `blind_range_m` 0.05 (term `scan.range_min_m`), `ranging_method` DTOF | `sensors/lidar/sensor.json` |
 | Lidar scan rate, angular resolution, range accuracy and resolution | Built 2026-12-22 (L-7), from the maker's Spec page: `scan_frequency_typ_hz` 10, `scan_frequency_min_hz` 8, `scan_frequency_max_hz` 12, `angular_resolution_deg` 0.72, `range_accuracy_mm` 30, `range_resolution_mm` 15; none names a vocabulary term, because the C1's reader reports none of them and Promote would count a named term the device lacks as `not_reported` | `sensors/lidar/sensor.json` |
+| The colour cameras' pixels, field of view, rate and shutter | Built 2026-12-22 (L-13), each with its quote and place: on `sensors/oak` the active pixels (4208 x 3120), the rate written with them (60 fps), the vertical field of view (54 deg, the product page) and the colour and mono shutters (rolling, global; the maker's datasheet, which is a second document of the page); on `sensors/d435` the colour field of view (69 deg horizontal, 42 vertical), the colour sensor (OV2740) and the largest colour stream (1920 x 1080 at 30 fps); on `sensors/iphone15pro` the focal length (24 mm) and the pixel count (48 million) of Apple's "48MP Main: 24 mm" line. None names a vocabulary term | `sensors/oak`, `sensors/d435`, `sensors/iphone15pro` |
 | EV3 ultrasonic: maximum range, update interval, carrier, receive beam angle | Built: `range_max_cm` 250, `update_interval_ms_at_max_range` 15, `carrier_khz` 40, `receive_beam_angle_deg` 90 | `sensors/ev3-us/sensor.json` |
 | A physical constant (speed of sound) in the catalog | Not built. The lab's documents use 343 m/s in prose only | |
 | The unit's depth intrinsics `fx fy cx cy`, width and height | Built in the reader and the viewer; not run on a device | `Device.intrinsics(stream)` (`libs/sensor/src/outpost_sensor/device.py`), the `/<name>/calibration` channel (`foxglove.CameraCalibration`), `libs/web/viewer/viewer.js` (`calibrations`) |
@@ -475,6 +476,7 @@ is built before UXS-003 settles; the data steps do not wait.
 | L-10 | The notebook export | the exported script compiles, and the examples it prints equal the lesson's |
 | L-11 | With V5b and V8 (not this RFC): the experiment as a session, the Observatory link, evidence on a setting | named when those are built |
 | L-12 (built 2026-12-22, no screen) | The detections lesson `detections` for `oak` (the camera's `detections` stream): what a detector gives, run on the camera's own processor, the model named by its checksum; a box's size in pixels from the colour camera's focal length (`f` from its field of view and the image's width), a distance by size and by depth inside the box; the confidence threshold's trade-off and what the confidence is not. Last in `order.json`. Seven facts were added to `sensors/oak`, each quoted from Luxonis' own pages (the OAK-D Lite page, the DepthAI pages for DetectionNetwork, ImgDetections and SpatialDetectionNetwork, and the model zoo's page of the YOLOv6 Nano): the RVC2's 4 TOPS and 1.4 TOPS for AI, the colour VFOV (54 deg), the model's 80 classes, the confidence's range (0 to 1), the rule that a box is kept when its confidence is greater than the threshold, and the median as the default depth method. What is sourced: those, the colour HFOV (69 deg) and the maker's 2 % depth claim. What is assumed: the colour image's width (640 px), the model input's width (512 px, the lab's pin), an object 0.5 m wide at 1, 2 and 4 m, a box edge 2 px off, an 80 px box, made-up confidences (0.87, 0.55), the thresholds 0.3, 0.5 (Luxonis' own example value) and 0.7, and 100 boxes. One implication, no verdict: the vertical field of view a 4:3 image implies (54.5 deg; the maker gives 54). No model accuracy figure and no checksum is typed: the checksum is the reader's pin, not a maker's fact. No `compare` block (see the amendment below). New with it: `TOPS` in the unit table, the only change to `lesson.py` | `test_lesson_detections.py` (the facts, the numbers, the render with its sources, the sensor page, the check, the 404 of `compare`); lint, examples |
+| L-13 (built 2026-12-22, no screen) | The camera lesson `camera-image` for `oak` (the colour stream), `d435` (the colour stream) and `iphone15pro` (the `main` stream), last in `order.json`: the pinhole model, the focal length in pixels from the field of view and the image width, what one pixel covers at 1, 2 and 4 m, the width the field of view covers, an object's size in pixels, motion blur (speed x exposure over what a pixel covers), the slant of a rolling shutter against a global one, and resolution against what can be told apart. Levels `basics`, `geometry`, `uncertainty`; no id and no unit was added. What is sourced: the horizontal field of view of the OAK (69 deg) and the D435f (69 deg), the OAK's and the D435f's pixel counts and top frame rates, the OAK's vertical view and shutters, the iPhone's focal length and pixel count. What is assumed: the distances 1, 2 and 4 m, a 100 mm object, a speed of 0.5 m/s, an exposure of 10 ms, 2 pixels to resolve a feature, one pixel as the unit of a footprint; and for the phone only a 4:3 still and a 36 mm frame that its 24 mm is an equivalent of. What no maker publishes on the pages read: an exposure or readout time, a pixel size, a focal length in millimetres for the OAK and the D435f, the D435f's shutter (only the D415's colour table gives one, for the same OV2740), and for the iPhone's main camera a field of view, a width and height, a sensor size and a shutter. Two physics checks (`fact_precision`): the vertical field of view from the horizontal one and the image shape, OAK 54.005 deg against 54, D435f 42.2 deg against 42, both agree. No `compare` block (see the amendment below) | `test_lesson_camera_facts.py` (the new facts and their quotes), `test_lesson_camera.py` (lint, the three renders and their numbers, the sources, the checks, the pages' lists, the order); lint and examples |
 
 ## 5. Open questions
 
@@ -683,3 +685,54 @@ open. One more is the design's:
 - **Colour width is the reader's choice.** Luxonis' OAK-D Lite page gives no colour stream size for
   this pipeline; 640 px is the width the reader asks for, an `assumed` input that a unit's own stream
   replaces at L-3.
+
+## Amendment, 2026-12-22: what the camera-image lesson showed
+
+- **A formula has one expression for every sensor, so the iPhone has its own set.** The OAK and
+  the D435f give a field of view and a pixel count; Apple gives a pixel count and a focal length,
+  and a field of view follows only from two assumptions (the shape of the still, the frame an
+  equivalent focal length is quoted against). `sensors` on an input drops the formulas that build
+  on it, but a formula cannot be written twice under one name, so the lesson holds the phone's
+  chain as `W_p`, `H_p`, `hfov_p`, `f_p` and a `_p` twin of each formula that needs `f`. A per-sensor
+  `expr` (as `keys` is per-sensor for a fact) would remove the twelve twins; not built.
+- **Text sources are not per sensor.** `sources` entries of kind `text` are shown on every
+  sensor's render, so the phone's render credits Luxonis and RealSense too, and the OAK's credits
+  Apple. Only input entries follow `sensors`. The prose before each Sources heading is the sensor's
+  own; the test reads that part only.
+- **"Size on the sensor" is counted in pixels.** In millimetres it needs the pixel size, and none
+  of the three pages read gives one (Luxonis gives a lens size of 1/3.1 inch in its datasheet and
+  1/3.06 on the product page, which differ and are not a pixel pitch). A footprint in pixels
+  needs only the field of view and the width. The lesson says so.
+- **A unit-less count is the only way in for "48MP".** `MP` is not in the lesson unit table, and
+  the table was not changed; the page holds `main_camera_pixels` (48 million, unit `1`) beside
+  the existing `main_camera_mp`, both from the same quote.
+- **The OAK's product page has the field of view and the shutter but not the resolution.** The
+  pixel count is in the maker's 5-page datasheet (Dec 2021, linked from the product page), now a
+  second document of the page. The datasheet says the colour camera is a "rolling shutter" camera
+  in its Features and lists "Electronic shutter" in the table of section 5.1; the product page says
+  Rolling. The lesson quotes the Features bullet. The datasheet's date is 2021 and the product
+  page's field of view agrees with the datasheet's.
+- **The D435f's shutter is not stated.** The D400 datasheet's colour sensor table (Table 3-18)
+  is the D415's: OmniVision OV2740, "Rolling Shutter". Table 3-49 names the same OV2740 for the
+  D435f's column, but the datasheet states no shutter for the D435f, so the lesson says so and
+  gives its slant as "if it is rolling". Its field of view varies about 3 degrees from module to
+  module (note 3).
+- **A rolling shutter's slant is bounded, not measured.** No page gives a readout time; the
+  lesson uses the frame time at the highest listed rate (16.7 ms for the OAK at its full size,
+  33.3 ms for the D435f at 1080p) as an upper bound, and says so.
+- **The vertical field of view is a physics check that agrees.** The maker's 54 deg (OAK) and
+  42 deg (D435f) follow from the 69 deg horizontal and the image shapes, 4208 x 3120 and 1920 x
+  1080: 54.005 and 42.2 deg (the detections amendment's 54.5 is for an exact 4:3
+  image; the sensor's 4208 x 3120 is a little wider). That also says the OAK's figure is for the sensor's full 4:3 frame,
+  not for a 1080p crop of it. The diagonal (81 and 77 deg) was not made a fact: the D435f's
+  computes to 76.5, on the edge of the rounding.
+- **Apple's page gives the main camera no field of view and does not say its 24 mm is an
+  equivalent.** The only field of view on the page is the Ultra Wide's 120 deg. The lesson holds
+  the equivalent frame (36 mm) and the 4:3 shape as assumptions with their why, and shows no
+  check for the phone.
+- **The comparison block does not fit.** `compare` names a disparity error and a disparity read;
+  the footprint at 1, 2 and 4 m is a different quantity, as for `tof-zones`. `GET
+  /lessons/camera-image/compare` answers `404 no_comparison`.
+- **Lists that were exact.** Three tests held the Learn list or a sensor page's lessons as an
+  exact list (`test_lesson_api.py`, `test_lesson_tof.py`, `test_lesson_compare.py`); they now name
+  the new lesson, and the tof test looks at the first four of the order.
