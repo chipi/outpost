@@ -124,9 +124,9 @@ with sync_playwright() as p:
         check("each tab is a real button that names its panel", page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.every((e) => e.tagName === 'BUTTON' && document.getElementById(e.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === e.id)"))
         check("must fail: the page names the robot and goes back", "Microduck" in page.locator("#rp-title").inner_text() and page.locator("#rp-back").count() == 1)
         check("STOP is still the robot's: it names the robot whose page is open", page.locator("#stop-robot").inner_text() == "STOP duck-1")
-        check("must fail: on a phone STOP and STOP ALL are pinned at the bottom, 56 px tall, and STOP is first", page.evaluate("""() => {
+        check("must fail: on a phone STOP and STOP ALL are pinned at the bottom, 56 px tall, STOP ALL left and the robot's STOP right and wider (the operator, 2026-12-22)", page.evaluate("""() => {
             const a = document.getElementById('stop-robot').getBoundingClientRect(), b = document.getElementById('stop-all').getBoundingClientRect();
-            return a.height === 56 && b.height === 56 && a.bottom <= window.innerHeight && b.bottom <= window.innerHeight && a.left < b.left && a.top > window.innerHeight - 100; }"""))
+            return a.height === 56 && b.height === 56 && a.bottom <= window.innerHeight && b.bottom <= window.innerHeight && b.left < a.left && a.width > b.width && a.top > window.innerHeight - 100; }"""))
         check("touch targets are at least 44 px on the phone: the tabs, the section heads, the back button, the picker", page.evaluate(
             "() => ['.tab', '#rp-readiness-head', '#rp-back', '#rp-picker', '#theme'].every((s) => [...document.querySelectorAll(s)].every((e) => e.getBoundingClientRect().height >= 44 || !e.offsetParent))"))
         check("no sideways scrolling on the robot page at 390 px", no_scroll())
