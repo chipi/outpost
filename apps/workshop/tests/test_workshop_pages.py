@@ -848,6 +848,10 @@ def checks(browser, base):
           "recorded" in top and "simulated" in top and rng_m["recorded"]["why"] in top and rng_m["simulated"]["why"] in top and "not yet" in top
           and page.locator("[data-kind-detail] [data-column=recorded]").count() == 0 and page.locator("[data-kind-detail] [data-column=simulated]").count() == 0
           and page.locator("#all-kinds [data-column]").count() == 2, top[:300])
+    shut = not page.is_visible("#all-kinds")
+    page.click("button.help")
+    check("Sensors Kinds: what holds for every kind is behind the '?' of the header: shut until it is pressed", shut and page.is_visible("#all-kinds") and page.get_attribute("button.help", "aria-expanded") == "true")
+    page.click("button.help")
     check("Sensors: each card keeps its own live and benched lines, with the API's reasons", all(page.locator(f"[data-kind-detail={c}] [data-column=live]").count() == 1
           and page.locator(f"[data-kind-detail={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "not yet" in page.inner_text("[data-kind-detail=range] [data-column=benched]"))
     shown = page.evaluate("[...document.querySelectorAll('[data-model-status]')].map(e => [e.dataset.modelStatus, e.innerText, e.querySelector('.ui-badge').dataset.status])")
