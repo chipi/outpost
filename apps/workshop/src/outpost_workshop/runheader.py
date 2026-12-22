@@ -16,9 +16,11 @@ def part(label: str) -> str:
     return safe or "unit"
 
 
-def build(label: str, sensor: str, role: str, note: str, preset: dict | None, now: datetime | None = None) -> dict:
-    """{key, robot, scene, kind, session} for a recording (`role` explore) or a snapshot (`role` snapshot, key ending `-snap`)."""
+def build(label: str, sensor: str, role: str, note: str, preset: dict | None, now: datetime | None = None, provenance: dict | None = None) -> dict:
+    """{key, robot, scene, kind, session} for a recording (`role` explore) or a snapshot (`role` snapshot, key ending `-snap`), and `provenance` (runfile.provenance.for_unit: the unit's
+    page and the unit as stored, RFC-0043 section 3.4) when given."""
     utc = (now or datetime.now(timezone.utc)).strftime("%Y%m%dt%H%M%Sz")
     run = f"{part(label)}-{utc}" + ("-snap" if role == "snapshot" else "")
     return {"key": keys.make_key(STAND, SCENE, run), "robot": {"name": STAND}, "scene": SCENE, "kind": "bench",
-            "session": {"role": role, "bench": None, "note": note, "units": [{"label": label, "sensor": sensor}], "preset": preset}}
+            "session": {"role": role, "bench": None, "note": note, "units": [{"label": label, "sensor": sensor}], "preset": preset},
+            **({"provenance": provenance} if provenance else {})}

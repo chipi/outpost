@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from runfile import keys
+from runfile import keys, provenance
 
 from . import catalogs as catalogs_mod, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
@@ -603,7 +603,8 @@ class Workshop:
         label = params.pop("unit", None)
         if not isinstance(label, str) or not label:
             raise ApiError(400, "bad_request", f"{method} needs `unit`, the label of the unit it records: a recording is a run of that unit")
-        sensor = self.unit(label)["unit"]["sensor"]
+        mine = self.unit(label)
+        sensor = mine["unit"]["sensor"]
         note = params.pop("note", "")
         if not isinstance(note, str):
             raise ApiError(400, "bad_request", "note must be text")
@@ -615,7 +616,8 @@ class Workshop:
                 raise ApiError(422, "invalid_preset", f"no saved preset {str(sha)[:12]!r}: save it first, or record without one")
             preset = {"name": found["note"] or sha[:12], "sha256": sha}
         self._require_observatory_knows_alive()
-        return {**params, "run": runheader.build(label, sensor, "snapshot" if method == "snapshot" else "explore", note, preset)}
+        prov = provenance.for_unit(label, mine["record"], [c.sensors for c in self.catalogs.catalogs])
+        return {**params, "run": runheader.build(label, sensor, "snapshot" if method == "snapshot" else "explore", note, preset, provenance=prov)}
 
     def _require_observatory_knows_alive(self) -> None:
         """A reader that writes runs writes `alive` records (the heartbeat, runfile.mcapio.HEARTBEAT_S), and an Observatory older than that counts each as a rejected

@@ -7,7 +7,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from runfile import keys, sensors
+from runfile import keys, mcapio, provenance, sensors, validate
 
 from test_desk import Desk, StandInObservatory
 from test_app import page, unit
@@ -38,7 +38,25 @@ class Header(Desk):
         keys.split_key(run["key"])
         self.assertEqual({k: run[k] for k in ("robot", "scene", "kind")}, {"robot": {"name": sensors.STAND}, "scene": "unmapped", "kind": "bench"})
         self.assertEqual(run["session"], {"role": "explore", "bench": None, "note": "a wall", "units": [{"label": "OAK 1", "sensor": "tst"}], "preset": None})
-        self.assertEqual(set(run), {"key", "robot", "scene", "kind", "session"})
+        self.assertEqual(set(run), {"key", "robot", "scene", "kind", "session", "provenance"})
+
+    def test_the_header_names_the_page_and_the_unit_it_stood_on_as_stored(self):
+        """RFC-0043 section 3.4 (integration step e): the Workshop knows the unit and its page, so the provenance is the header's, and the reader writes it as given."""
+        run = self.sent()["run"]
+        page_file = self.sensors / "tst" / "sensor.json"
+        record = json.loads(self.units_file.read_text())["OAK 1"]
+        self.assertEqual(run["provenance"], {"sensors": [{"id": "tst", "revision": 1, "blob": provenance.blob_id(page_file)}],
+                                             "units": [{"label": "OAK 1", "sensor": "tst", "serial": "SER-1", "hardware_revision": None, "firmware": None,
+                                                        "sha256": provenance.record_sha256(record)}]})
+        self.assertEqual(validate.check(0.0, "run", {**mcapio.new_run(run["key"], run["robot"], run["scene"], "bench", 1, provenance=run["provenance"]),
+                                                     "session": run["session"]}, 0.0), None)
+
+    def test_a_snapshot_has_it_too_and_a_page_edit_changes_the_blob(self):
+        before = self.rpc("r1", "snapshot", streams=["depth"], unit="OAK 1")[1]["result"]["params"]["run"]["provenance"]["sensors"][0]["blob"]
+        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}, revision=2))
+        after = self.rpc("r1", "snapshot", streams=["depth"], unit="OAK 1")[1]["result"]["params"]["run"]["provenance"]["sensors"][0]
+        self.assertNotEqual(after["blob"], before)
+        self.assertEqual(after["revision"], 2)
 
     def test_a_snapshot_is_a_run_of_role_snapshot_with_a_snap_key(self):
         run = self.rpc("r1", "snapshot", streams=["depth"], unit="OAK 1")[1]["result"]["params"]["run"]

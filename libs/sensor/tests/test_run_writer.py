@@ -160,6 +160,24 @@ class TestRunMode(RunCase):
         depth = next(m for m in s["modes"].values() if m["name"] == "depth")
         self.assertEqual((img.width, img.height, img.encoding), (depth["width"], depth["height"], depth["encoding"]), mode)
 
+    def test_the_workshops_provenance_is_the_runs(self):
+        """RFC-0043 section 3.4 (integration step e): the Workshop knows the unit and its page and gives their provenance in the header; the reader writes it as given."""
+        prov = {"sensors": [{"id": "fake", "revision": 2, "blob": "a" * 40}], "units": [{"label": "Cam", "sensor": "fake", "serial": "S1", "hardware_revision": None, "firmware": "1", "sha256": "b" * 64}]}
+        c = self.build()
+        self.assertTrue(c.call("record.start", streams=["depth", "color"], run=header(provenance=prov))["result"]["recording"])
+        c.call("record.stop")
+        self.settled(c)
+        run = next(p for _t, kind, p in mcapio.read(self.run_dir()) if kind == "run")
+        self.assertEqual(run["provenance"], prov)
+
+    def test_a_header_with_no_provenance_gives_a_run_with_none(self):
+        c = self.build()
+        c.call("record.start", streams=["depth", "color"], run=header())
+        c.call("record.stop")
+        self.settled(c)
+        run = next(p for _t, kind, p in mcapio.read(self.run_dir()) if kind == "run")
+        self.assertNotIn("provenance", run)
+
     def test_the_sdk_writes_the_messages_and_fields_the_run_format_names(self):
         """RFC-0042's "not verified": the SDK's descriptor bytes are not the run format's (it is a different build of the same .proto), so the test compares
         what a reader of the message needs, every message type's fields by name, number and type, and parses the SDK's bytes with the run format's schema."""
@@ -407,6 +425,12 @@ class TestBadHeader(RunCase):
         no_kind = header()
         del no_kind["kind"]
         self.refused(c, no_kind, text="'kind' is missing")
+
+    def test_a_provenance_that_is_not_the_run_formats_is_refused(self):
+        c = self.build()
+        self.refused(c, header(provenance="x"), text="run.provenance")
+        self.refused(c, header(provenance={"sensors": [{"id": "fake"}]}), text="run.provenance")
+        self.refused(c, header(provenance={"extra": 1}), text="run.provenance")
 
     def test_a_session_that_is_not_the_workshops_part_is_refused(self):
         c = self.build()

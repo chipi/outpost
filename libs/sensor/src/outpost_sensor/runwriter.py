@@ -12,6 +12,7 @@ from pathlib import Path
 from runfile import keys, mcapio, sensors, validate
 
 HEADER_KEYS = ("key", "robot", "scene", "kind", "session")
+HEADER_OPTIONAL = ("provenance",)       # the Workshop knows the unit and its page, so it gives their provenance (RFC-0043 section 3.4); the reader writes it as given
 WORKSHOP_SESSION = ("role", "bench", "note", "units", "preset")
 READER_SESSION = ("device", "link", "settings", "settings_dump", "modes", "capabilities", "capability_origins", "calibration_sha256", "model", "reader", "recording")
 ROLES = ("explore", "snapshot")
@@ -25,9 +26,9 @@ def check_header(run, role: str, max_note: int) -> dict:
     other from the caller."""
     if not isinstance(run, dict):
         raise ValueError("param 'run' must be an object: {key, robot, scene, kind, session}")
-    extra = sorted(set(run) - set(HEADER_KEYS))
+    extra = sorted(set(run) - set(HEADER_KEYS) - set(HEADER_OPTIONAL))
     if extra:
-        raise ValueError(f"run: {extra} are the reader's to give (uuid, started_at_ns, writer, parts) or not a run record's field; the header holds {list(HEADER_KEYS)}")
+        raise ValueError(f"run: {extra} are the reader's to give (uuid, started_at_ns, writer, parts) or not a run record's field; the header holds {list(HEADER_KEYS)} and, optionally, {list(HEADER_OPTIONAL)}")
     for k in ("key", "robot", "scene", "kind"):
         if k not in run:
             raise ValueError(f"run: {k!r} is missing")
@@ -67,8 +68,13 @@ def check_header(run, role: str, max_note: int) -> dict:
     preset = s.get("preset")
     if preset is not None and not (isinstance(preset, dict) and isinstance(preset.get("name"), str) and isinstance(preset.get("sha256"), str)):
         raise ValueError("run.session.preset must be null or {name, sha256}, both text")
+    prov = run.get("provenance")
+    if prov is not None:
+        why = validate.provenance_error(prov)
+        if why:
+            raise ValueError(f"run.{why}")
     return {"key": run["key"], "robot": dict(robot), "scene": run["scene"], "kind": "bench",
-            "session": {"role": role, "bench": s.get("bench"), "note": note, "units": units, "preset": preset}}
+            "session": {"role": role, "bench": s.get("bench"), "note": note, "units": units, "preset": preset}, **({"provenance": prov} if prov is not None else {})}
 
 
 def reader_session(reader, streams: list, decimate_hz, max_s, dump, version: str, contract: int, host_os: str) -> dict:
@@ -104,7 +110,7 @@ def check_streams(name: str, channels: dict) -> None:
 def run_record(header: dict, started_at_ns: int, session: dict, parts: list, version: str) -> dict:
     """The run record, checked by `runfile.validate` as the Observatory will check it. ValueError when it is not good."""
     rec = mcapio.new_run(header["key"], header["robot"], header["scene"], header["kind"], started_at_ns, "writer",
-                         writer={"program": "outpost-sensor", "version": version}, parts=parts, session=session)
+                         writer={"program": "outpost-sensor", "version": version}, parts=parts, session=session, provenance=header.get("provenance"))
     why = validate.check(0.0, "run", rec, 0.0)
     if why:
         raise ValueError(f"the run record is not valid: {why}")
