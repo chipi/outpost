@@ -1,5 +1,5 @@
 """The host service starts the simulated camera's face (VIEWER-PLATFORM-PLAN step 4): seam 7 served by `outpost-runner face`, a program of the service's, for a robot whose
-registration has the TEMPORARY `reader` switch on, and by nothing of the service's for every other robot (the referee serves it from a thread, as it always has). Real
+profile (in the simulator's variant) names a sensor page that has a driver (ADR-0042's amendment of 2026-12-22 (second): the registration's temporary `reader` switch is gone), and by nothing of the service's for every other robot (the referee serves it from a thread, as it always has). Real
 processes and real HTTP on free loopback ports, a stand-in driver and a stand-in `outpost-runner` that answers seam 7's hello on the host's camera socket: no simulator,
 no duck. What the real program serves is robots/duck/tests/test_face_program.py's.
 Run: cd libs/simhost && uv run python tests/test_face.py"""
@@ -58,21 +58,29 @@ atexit.register(cleanup)
 
 robots = tmp / "robots"
 REG = {"registration": 1, "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}}
+REPO = Path(__file__).resolve().parents[3]
+BASE = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_text())
+page = tmp / "catalog" / "sensors" / "fakecam"
+page.mkdir(parents=True)
+(page / "sensor.json").write_text(json.dumps({"sensor_version": 1, "id": "fakecam", "driver": "fake"}))
 
 
-def register(name: str, **extra) -> str:
+def register(name: str, camera: bool) -> str:
+    """The NXT's profile, with a camera that names the page `fakecam` (its driver is `fake`) or without one."""
     folder = robots / name
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "profile.json").write_text("{}")
-    (folder / "registration.json").write_text(json.dumps({**REG, "name": name, **extra}))
+    profile = json.loads(json.dumps(BASE))
+    if camera:
+        profile["sensors"]["cam"] = {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}
+    (folder / "profile.json").write_text(json.dumps(profile))
+    (folder / "registration.json").write_text(json.dumps({**REG, "name": name}))
     return str(folder / "registration.json")
 
 
-ON = {"device": "fake", "temporary": True}
-# f1 switch on; f2 switch off; f3 on but its entry's referee reads no truth; f4 on, a host with no truth port; f5 on, its face fails to start; f6 on, its face never answers
+# f1 has a camera (a profile sensor naming a page with a driver); f2 has none; f3 has one but its entry's referee reads no truth; f4 on, a host with no truth port; f5 on, its face fails to start; f6 on, its face never answers
 NAMES = ("f1", "f2", "f3", "f4", "f5", "f6")
-d = {"installation": 1, "state": str(tmp / "state"),
-     "robots": {n: {"registration": register(n, **({"reader": ON} if n != "f2" else {}))} for n in NAMES},
+d = {"installation": 1, "state": str(tmp / "state"), "catalog": str(tmp / "catalog"),
+     "robots": {n: {"registration": register(n, n != "f2")} for n in NAMES},
      "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050",
                        **({"referee": {"truth": False}} if r == "f3" else {})} for r in NAMES]}
 inst = installation.parse(d, tmp / "installation.json")
@@ -253,7 +261,7 @@ def pid_of(robot: str) -> int:
     return int((folder(robot) / "face.pid").read_text())
 
 
-# ---- no reader switch: nothing is started, and every answer is what a service with no face gives, byte for byte -----------------------------------------------------
+# ---- no camera in the profile: nothing is started, and every answer is what a service with no face gives, byte for byte -----------------------------------------------------
 plain, plain_url = start(None)
 with_face, with_url = start(Face(program=OK))
 for robot in ("f2", "f3", "f4"):         # off; on with a referee that reads no truth; on with no truth port: no face is the navigator's path for each
@@ -273,11 +281,11 @@ job = Job("f1", "real", inst.environments[0], inst, folder("f1"))
 check("a `real` entry is never given a face, whatever its registration says", Face(program=OK).start(job, Running({"gate": "x"}, host_json("f1"))) is None
       and not list(folder("f1").glob("face*")))
 
-# ---- switch on: up starts the face before the referee, down stops it ----------------------------------------------------------------------------------------------
+# ---- a camera in the profile: up starts the face before the referee, down stops it ----------------------------------------------------------------------------------------------
 drv, said, ref = Driver(), [], Referee()
 svc, url = start(Face(program=OK), drv, ref, said.append)
 st = up(url, "f1")
-check("switch on: up brings the robot up", st["state"] == "up", st)
+check("a camera in the profile: up brings the robot up", st["state"] == "up", st)
 r = row(url, "f1")
 check("/environments gives the face: the camera socket the host names", r.get("face") == {"socket": str(camera_socket("f1"))}, r)
 check("... and the referee, started after it, reads it in its row and finds the socket answering seam 7's hello (contract 1)", ref.seen.get("f1") == ({"socket": str(camera_socket("f1"))}, 1), ref.seen)

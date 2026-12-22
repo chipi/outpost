@@ -135,23 +135,17 @@ for why, bad in (("a tool that is not a list", {"record": "rover-record"}), ("a 
 d2 = registry.module("duck", inst({"duck": {"registration": str(REPO / "robots/duck/registration.json")}}))
 check("the duck registers the five tools the Observatory's verbs run", sorted(d2.TOOLS) == ["picture", "record", "replay", "rerun", "world"], d2.TOOLS)
 
-# the temporary fake reader's switch (VIEWER-PLATFORM-PLAN step 3, the operator's decision of 2026-12-18): off by default, the fake only, `temporary` stated
-check("a registration with no `reader` has none: off by default", registry.module("rover", inst({"rover": {"registration": str(reg(GOOD))}})).READER is None)
-on = registry.module("rover", inst({"rover": {"registration": str(reg(dict(GOOD, reader={"device": "fake", "temporary": True}), "r5.json"))}}))
-check("`reader: {device: fake, temporary: true}` switches the temporary fake reader on", on.READER == {"device": "fake", "start": []}, on.READER)
-started = registry.module("rover", inst({"rover": {"registration": str(reg(dict(GOOD, reader={"device": "fake", "temporary": True, "start": ["depth", "color"]}), "r6.json"))}}))
-check("... with the streams to start at once, when it names them", started.READER == {"device": "fake", "start": ["depth", "color"]}, started.READER)
-for why, bad in (("a device that is not the fake", {"device": "oak", "temporary": True}), ("no `temporary: true` (the flag is not a robot value; it says so)", {"device": "fake"}),
-                 ("`temporary` false", {"device": "fake", "temporary": False}), ("a reader that is not an object", "fake"), ("an unknown key", {"device": "fake", "temporary": True, "serial": "1"}),
-                 ("streams that are not names", {"device": "fake", "temporary": True, "start": "depth"})):
+# the temporary fake reader's switch is gone (integration step d5, ADR-0042's amendment of 2026-12-22 (second)): a robot gets a reader from its profile's sensors
+for why, bad in (("the old temporary fake reader's switch", {"device": "fake", "temporary": True}), ("a reader of any other shape", {"device": "oak"})):
     try:
         registry.module("rover", inst({"rover": {"registration": str(reg(dict(GOOD, reader=bad), "r7.json"))}}))
         said = "accepted"
     except RegistrationError as exc:
         said = str(exc)
-    check(f"refused: {why}", "reader" in said and "accepted" not in said, said)
+    check(f"refused, and says where it went: {why}", "reader" in said and "sensors" in said and "accepted" not in said, said)
+check("a registration no longer reads as having a READER", not hasattr(registry.module("rover", inst({"rover": {"registration": str(reg(GOOD))}})), "READER"))
 names = {json.loads(p.read_text())["name"]: p for p in sorted(REPO.glob("robots/*/registration.json"))}
-check("no robot of the repository switches it on", all(registry.module(n, inst({n: {"registration": str(p)}})).READER is None for n, p in names.items()), sorted(names))
+check("no registration of the repository has a `reader` key", all("reader" not in json.loads(p.read_text()) for p in names.values()), sorted(names))
 
 (rover / "robot.png").write_bytes(b"\x89PNG\r\n\x1a\n")
 pic = registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, "image": "robot.png"}, "pic.json"))}}))

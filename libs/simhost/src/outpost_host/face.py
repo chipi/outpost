@@ -1,8 +1,8 @@
 """The simulated camera's face as a program the host service starts (VIEWER-PLATFORM-PLAN step 4, ADR-0042 decision 4): `outpost-runner face`, started with
 `start_daemon` from the runner's venv, never imported (this library imports nothing of the runner), its pid file `face.pid` and log `face.log` in the entry's folder.
 
-It is started for a robot whose registration has the (temporary, the operator's 2026-12-18) `reader` switch (outpost_host.reader._flag), the one switch the sensor reader has:
-a robot with no reader has no face of the service's, nothing is started or written, and the referee, or the batch course, serves the camera from a thread as it always did.
+It is started for a robot whose profile, in the simulator's variant, names a sensor page that has a driver (outpost_host.reader.names_a_driver; the registration's temporary `reader`
+switch is gone, ADR-0042's amendment of 2026-12-22 (second)): a robot with no such camera has no face of the service's, nothing is started or written, and the referee, or the batch course, serves the camera from a thread as it always did.
 Not for a `real` entry (no simulator, no truth), not for an entry whose referee reads no truth (`referee: {truth: false}`: a camera made from the truth would give the
 navigator what a real robot could not), and not for a host kind with no camera socket (the LEGO kinds: no face yet) or no truth.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 from outpost_host import host as H
 from outpost_host import kinds as K
 from outpost_host.drivers import HOST_SOURCE, _repo_path, start_daemon, stop_daemon
-from outpost_host.reader import _flag
+from outpost_host.reader import names_a_driver
 from outpost_host.simulator import command_of
 from runfile.navcontract import CAMERA_CONTRACT
 
@@ -59,7 +59,7 @@ class Face:
 
     def start(self, job, running) -> dict | None:
         """`{"socket": path}` of the face this entry's `up` started, or None when this entry has none (see the module: nothing is then started or written)."""
-        if job.environment == "real" or _flag(job) is None or (getattr(job.entry, "referee", None) or {}).get("truth") is False:
+        if job.environment == "real" or not names_a_driver(job) or (getattr(job.entry, "referee", None) or {}).get("truth") is False:
             return None
         path = _socket_of(job, running)
         if path is None:

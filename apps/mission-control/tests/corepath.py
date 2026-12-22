@@ -425,6 +425,9 @@ class Stack:
             raise Stop("the environment did not come up")
         online = bool(wait_for(lambda: self.robot_view().get("online"), 90, 1.0))
         check(f"2. Mission Control sees {self.robot} online through the gate", online, self.robot_view() if not online else None)
+        out = os.environ.get("CORE_PATH_ROW_OUT")       # rule 5's before and after (AGENTS.md): the host service's row for this robot, written for a diff against another checkout's
+        if out:
+            Path(out).write_text(json.dumps(self.env_row(), sort_keys=True, indent=1))
 
     def down(self) -> None:
         """Stage 5: the host service's /down; its /status says the robot is `down`."""

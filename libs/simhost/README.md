@@ -109,30 +109,36 @@ Routes, JSON over HTTP:
   referee restored, taken down or placed as any other. Anything else it left, a half-started entry
   or an up one with a program gone, is **stopped**; a pid file whose process is not its program is
   never signalled, and its record goes. Both are said in the service's log.
-- **The sensor reader (TEMPORARY).** A robot whose registration says `"reader": {"device": "fake",
-  "temporary": true}` (optionally `"start": ["depth", "color"]`; off when omitted, on for no robot
-  of the repository) has libs/sensor's **fake** reader started beside its gate by `up`
-  (`outpost-sensor serve --device fake --name <robot> --ws-port 0 --control-port 0
-  --recordings-port 0 --state <entry>/reader --address-file <entry>/outpost-sensor.address.json`,
-  its pid and log `outpost-sensor-<robot>.pid` and `.log` in the entry's folder; a program, never an
-  import; no simulator lock). `up` waits up to 30 s for the address file and the control seam
-  (`hello` contract 1, `streams.list`), and fails at once, with the reader's own stderr line, when
-  the process exits first. The row and `/status` then carry
-  `sensors: {<robot>: {<name>: {name, ws, control,
-  recordings, recordings_dir, device: {maker, model, serial}, contract}}}`; a robot with no switch has
-  no `sensors` and its answers are
-  byte for byte what they were. `down` stops the reader (SIGTERM, SIGKILL after the grace, only if
-  its command line names `outpost-sensor` and this entry's address file) and removes the address
-  file. `up.json` gains `reader` only when one runs: a restarted service adopts the entry only if
-  that reader is still the pid file's process, its address file names that pid and its control seam
-  answers `hello`; otherwise it stops the entry whole. **This switch is temporary** (the operator,
-  2026-12-18, option b): it is a registration switch for a stand-in, not a robot value (AGENTS.md
-  rule 1), and is replaced by option (a), a robot getting a reader when its profile's
-  `sensors.<id>` names a sensor page with a `driver` (RFC-0043). Not built: the reader's recording
-  handed to the runner (`TruthCopy.add_part`), a reader on `real` entries, a reader that fails
-  without failing the robot (plan step 3, item 5).
-- **The simulated camera's face (TEMPORARY, with the reader's switch).** For the same robots (a
-  registration with the `reader` switch on) and only for a host kind that has a camera socket and
+- **The sensor reader.** A `real` entry whose robot's merged profile (the `real` variant) has a
+  sensor that names a sensor page (`sensors.<id>.sensor`, RFC-0043) whose page has a `driver` has
+  libs/sensor's reader started beside its gate by `up` (`outpost-sensor serve --device <the page's
+  driver> [--serial <the unit's>] --gate <the robot's gate> --name <robot> --ws-port 0
+  --control-port 0 --recordings-port 0 --state <entry>/reader --address-file
+  <entry>/outpost-sensor.address.json`; its pid and log `outpost-sensor-<robot>.pid` and `.log` in
+  the entry's folder; a program, never an import; no simulator lock, and no setting: the maker's
+  defaults). The page and the unit are found by `runfile.sensorreaders` (the catalogs and the
+  installation's `units`); the reader's controller then needs the Workshop to hold the robot's
+  gate lease (libs/sensor `CONTRACT.md`, "The lease rule on a robot"). `up` waits up to 30 s for the
+  address file and the control seam (`hello` contract 1, `streams.list`). **A reader that cannot
+  start does not fail the robot** (a default chosen by the agent, 2026-12-22, ADR-0042's second
+  amendment of that date): the robot is up and its row says `sensors: {<robot>: {<name>: {name,
+  state: "failed", reason}}}`, also for a profile whose sensors name no unit on their port, a
+  page in no catalog or in two, or more than one sensor with a driver (one reader per robot is
+  built; none is picked by guess). A started reader's row is `{name, ws, control, recordings,
+  recordings_dir, device: {maker, model, serial}, contract}`; a robot with no such sensor has no
+  `sensors` and its answers are byte for byte what they were. A simulated entry never gets a real
+  reader. `down` stops the reader (SIGTERM, SIGKILL after the grace, only if its command line
+  names `outpost-sensor` and this entry's address file) and removes the address file. `up.json`
+  gains `reader` only when one runs (or failed): a restarted service adopts the entry if that
+  reader is still the pid file's process, its address file names that pid and its control seam
+  answers `hello`, **even when the driver lists no program of its own** (`Real` lists none), and
+  otherwise stops the entry whole; a failed reader's row is kept in the record and adopted as it
+  was. The registration's old temporary `reader` switch and the fake it started are gone (it is
+  refused, saying where it went). Not built: the reader's recording handed to the runner
+  (`TruthCopy.add_part`); more than one reader per robot; the profile's `driver` settings (open,
+  RFC-0043's amendment of 2026-12-22).
+- **The simulated camera's face.** For a simulated robot whose profile (the `sim` variant) names a
+  sensor page that has a driver, and only for a host kind that has a camera socket and
   a truth (the duck's), `up` also starts `outpost-runner face --robot <robot> --host-service <this
   service>` (the runner's venv; a program, never an import; pid and log `face.pid` and `face.log` in
   the entry's folder; `OUTPOST_INSTALLATION` like the referee's; no truth token, none is needed) after
@@ -141,7 +147,7 @@ Routes, JSON over HTTP:
   the process exits first. The row then has `face: {socket}`; the referee and a batch course read
   it and serve no camera of their own (`runner.hostsession.face_of`), the navigator being handed the
   face's socket. Not started for a `real` entry, for an entry whose `referee` says `truth: false`,
-  or for a robot with no switch: its row has no `face`, no file is written, and the referee serves
+  or for a robot with no such sensor: its row has no `face`, no file is written, and the referee serves
   the camera from a thread as it always did. `up.json` gains `face` only when one runs; a
   restarted service adopts the entry only if that face is still the pid file's process and its
   socket answers `hello`. A `place` leaves the face running (it reads the truth again after the

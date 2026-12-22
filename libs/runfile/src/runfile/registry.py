@@ -24,11 +24,6 @@ them, or an environment without a status, is refused. `environment_states` reads
 the profile of the variant the environment runs, `sim` for a simulator and `real` for `real`). `check` is a file beside the registration, written by
 `make test-core-path VERIFY=1` (`runfile.verifyrun`); `python -m runfile.registry states <registration.json>...` prints the readings.
 
-`reader` is TEMPORARY (VIEWER-PLATFORM-PLAN step 3, the operator's decision of 2026-12-18, option b): `{"device": "fake", "temporary": true[, "start": ["depth", "color"]]}` makes the
-host service start libs/sensor's FAKE reader beside the robot's gate when it brings the robot up. It is a switch for the temporary fake, off when omitted, and no robot of the repository
-sets it; it is not a robot value (AGENTS.md rule 1). It is replaced by option (a): a robot gets a reader when its profile's `sensors.<id>` names a sensor page with a `driver`
-(RFC-0043), and then this key is removed. Read as `READER`: None, or {"device": "fake", "start": [names]}.
-
 `image` is optional: a PNG beside the registration that pictures the robot (a still of its model, rendered once by scripts/robot_image.py), what Mission
 Control shows in its robot list and on the robot's page. It is what the robot looks like, not a robot value (rule 1). Read as `IMAGE`: the path, or
 None (no `image`, or its file is not there: a missing picture never refuses the robot)."""
@@ -47,7 +42,7 @@ from runfile import catalogstatus, sensors
 
 GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "reader", "image"}
+REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "image"}
 ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]+")
 
 
@@ -96,6 +91,8 @@ def load_registration(path: Path, name: str):
         raise bad(f"not JSON ({e})") from None
     if not isinstance(d, dict):
         raise bad("not a JSON object")
+    if "reader" in d:
+        raise bad("'reader' is gone: a robot gets a sensor reader when its profile's `sensors.<id>` names a sensor page with a `driver` (RFC-0043's amendment of 2026-12-22, ADR-0042's second amendment of that date)")
     extra = set(d) - REG_KEYS
     if extra:
         raise bad(f"unknown keys {sorted(extra)} (known: {sorted(REG_KEYS)})")
@@ -144,7 +141,7 @@ def load_registration(path: Path, name: str):
         if not image.is_file():
             image = None        # a picture is what the robot looks like, never a reason to refuse it: a copy of the file without its picture still runs
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
-                                 SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path, READER=_reader(d.get("reader"), bad),
+                                 SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path,
                                  STATUS=status, ENVIRONMENTS=environments, IMAGE=image)
 
 
@@ -170,21 +167,6 @@ def _status(d: dict, here: Path, bad) -> tuple:
         if "verified" in raw and not (here / raw["verified"]["check"]).is_file():
             raise bad(f"environments.{env}.verified.check is {raw['verified']['check']!r}, which is not beside the registration")
     return d["status"], copy.deepcopy(envs)
-
-
-def _reader(v, bad):
-    """The temporary fake reader's switch (see the module's text): None when absent; else {"device": "fake", "start": [...]}. Anything but the fake, or without
-    `"temporary": true` (the flag says what it is), is refused."""
-    if v is None:
-        return None
-    if not (isinstance(v, dict) and set(v) <= {"device", "temporary", "start"}):
-        raise bad("'reader' must be {\"device\": \"fake\", \"temporary\": true} (and optionally \"start\": [stream names]): the temporary fake reader's switch, nothing else")
-    if v.get("device") != "fake" or v.get("temporary") is not True:
-        raise bad(f"'reader' is {v!r}: only the fake reader, and only with \"temporary\": true, is switched on here (a robot's real reader comes from its profile's sensors, RFC-0043)")
-    start = v.get("start", [])
-    if not (isinstance(start, list) and all(isinstance(x, str) and x for x in start)):
-        raise bad("'reader.start' must be a list of stream names, like depth")
-    return {"device": "fake", "start": start}
 
 
 def names(inst=False) -> list:

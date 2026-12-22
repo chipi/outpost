@@ -10,8 +10,8 @@ it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.
     POST /place          {robot, start?, scene?, force?}                            202 {"state": "placing"}; 409 as /down; 422 cannot_place
     POST /truth-token    {robot}                                                    200 {"truth_token"}: once per `up`, to the caller of an `up` with `referee: false` (ADR-0040 amendment 5)
     GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?, "sensors"?}}, "lock": {held, holder}}
-                         `sensors` ({R: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}) is there only when a sensor reader runs: the registration's TEMPORARY `reader` switch (outpost_host.reader);
-                         the /environments row alone has `face` ({socket}), only when the simulated camera's face runs as the service's program (outpost_host.face, with the same switch, for a host with a camera socket and a truth)
+                         `sensors` ({R: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}) is there only for a `real` robot whose profile names a sensor page with a driver (outpost_host.reader); a reader that could not start is `{name, state: "failed", reason}` and the robot is up;
+                         the /environments row alone has `face` ({socket}), only when the simulated camera's face runs as the service's program (outpost_host.face, for a robot whose profile names a sensor page with a driver, on a host with a camera socket and a truth)
 
 `up` and `place` answer at once and work in a thread; `/status` is how a caller waits. `op` is there while a thread works (`down` is one: the state
 stays `up` until it is done). `scene` is the scene's own JSON by content (the service writes the world file under the entry's folder) or the path of
@@ -163,8 +163,8 @@ class Slot:
     progress: dict | None = None        # the step the driver told last (`Job.report`) while `up` or `place` works: {phase, try?, of?, step}
     steps: int = 0                      # how many it has told: `progress.step`, which moves with every report
     truth_claimed: bool = False         # the truth token was given to its one reader (`truth_token`): for the life of this `up`; an adopted entry's is, so a restarted service never gives it out
-    face: dict | None = None            # the simulated camera's face this `up` started (outpost_host.face, with the reader's switch): {socket}; the row says it, a referee and a course serve no camera of their own then
-    sensors: dict | None = None         # the sensor reader this `up` started (outpost_host.reader, the registration's temporary `reader` switch): {robot: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}
+    face: dict | None = None            # the simulated camera's face this `up` started (outpost_host.face, for a robot whose profile names a sensor page with a driver): {socket}; the row says it, a referee and a course serve no camera of their own then
+    sensors: dict | None = None         # the sensor reader this `up` started (outpost_host.reader, a `real` robot whose profile names a sensor page with a driver): {robot: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}, or {robot: {name: {name, state: "failed", reason}}}
 
 
 def referee_goal_running(address: str, timeout: float = 3.0) -> bool:
@@ -235,7 +235,7 @@ class Service:
                  say=lambda m: print(m, flush=True), reader=None, face=None):
         """`drivers`: environment name -> a driver (`starts_simulator` False when it starts none: it takes no simulator lock; `up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
         `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all. `reader`: the sensor reader
-        (outpost_host.reader.Reader: `start(job, running) -> sensors | None`, `stop(job)`, `record(job)`, `adopt(job, record) -> sensors | None`); None: none is ever started. `face`: the simulated camera's face
+        (outpost_host.reader.Reader: `start(job, running) -> sensors | None`, `stop(job)`, `record(job, sensors)`, `adopt(job, record) -> sensors | None`); None: none is ever started. `face`: the simulated camera's face
         (outpost_host.face.Face: `start(job, running) -> {socket} | None`, `stop(job)`, `adopt(job, record) -> {socket} | None`); None: none is ever started."""
         self.inst, self.drivers, self.referee, self.ask, self.say, self.reader, self.face = installation, drivers, referee, ask, say, reader, face
         self.host, self.port = split_bind(bind)
@@ -471,7 +471,7 @@ class Service:
             (job.state / RECORD).write_text(json.dumps({"environment": slot.environment, "referee": slot.referee, "scene": None if scene is None else str(scene),
                                                         "start": None if job.spawn is None else list(job.spawn),
                                                         "profile_version": job.profile_version,
-                                                        **({"reader": self.reader.record(job)} if slot.sensors and self.reader is not None else {}),      # the key only when one runs: no reader, the record is as it was
+                                                        **({"reader": self.reader.record(job, slot.sensors)} if slot.sensors and self.reader is not None else {}),      # the key only when one runs: no reader, the record is as it was
                                                         **({"face": slot.face} if slot.face and self.face is not None else {})}))
         except OSError as exc:
             self.say(f"outpost-host: {job.robot}: the record that lets a restarted service adopt it could not be written: {exc}")
@@ -534,7 +534,10 @@ class Service:
                     cancelled = slot.cancel
                 if cancelled:
                     raise _Cancelled()
-                sensors = self.reader.start(job, running) if self.reader is not None else None      # beside the gate, before the referee: a reader that fails fails the `up`
+                sensors = self.reader.start(job, running) if self.reader is not None else None      # beside the gate, before the referee: a reader that fails is a row that says so, the robot is up
+                why = self.reader.failure(sensors) if self.reader is not None else None
+                if why:
+                    self.say(f"outpost-host: {job.robot}: its sensor reader failed, and the robot is up without it: {why}")
                 with self._mutex:
                     slot.sensors = sensors
                     cancelled = slot.cancel
@@ -642,7 +645,7 @@ class Service:
                     gone.append("outpost-runner face")
             with self._mutex:
                 taken = self.slots.get(e.robot)
-            if up and running is not None and programs and not gone and not (taken and taken.state != "down"):
+            if up and running is not None and (programs or sensors) and not gone and not (taken and taken.state != "down"):      # a real robot's reader is a program of the entry that no driver lists
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
                 job.spawn = tuple(up["start"]) if up.get("start") else None
                 with self._mutex:

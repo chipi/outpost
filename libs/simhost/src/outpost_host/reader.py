@@ -1,17 +1,19 @@
-"""The sensor reader as a program the host service starts (VIEWER-PLATFORM-PLAN step 3; the reader's start contract is libs/sensor/CONTRACT.md, "Started by a host
+"""The sensor reader as a program the host service starts (VIEWER-PLATFORM-PLAN steps 3 and 7; the reader's start contract is libs/sensor/CONTRACT.md, "Started by a host
 service"). Programs, never imports: `libs/sensor/.venv/bin/outpost-sensor serve` is started with `start_daemon`, its pid file `outpost-sensor-<robot>.pid` and log
 `outpost-sensor-<robot>.log` in the entry's folder, and nothing of `outpost_sensor` is imported (check_boundaries).
 
-TEMPORARY, the operator's decision of 2026-12-18 (option b): only libs/sensor's FAKE device, and only for a robot whose registration says so
-(`"reader": {"device": "fake", "temporary": true}`, runfile.registry; off by default, on for no robot of the repository). That switch is not a robot value (AGENTS.md
-rule 1): it starts a stand-in. It is replaced by option (a): a robot gets a reader when its profile's `sensors.<id>` names a sensor page with a `driver` (RFC-0043),
-the settings then being the profile's and the device the page's, and then this module's `_flag` reads the profile and the registration key goes.
+Who gets a reader (ADR-0042's amendment of 2026-12-22 (second), RFC-0043's amendment of the same day: defaults chosen by the agent, open for the operator to change): a `real`
+entry whose robot's merged profile (the `real` variant) has a sensor that names a sensor page (`sensors.<id>.sensor`) whose page has a `driver` (runfile.sensorreaders). The device is
+the page's driver, the serial the unit's on the sensor's port, and `--gate` is the robot's gate address, so the reader's controller needs the Workshop to hold the gate's lease
+(libs/sensor's lease rule). No setting is passed: the maker's defaults (no real camera is on a robot yet; the profile's `driver` settings are open, RFC-0043). A simulated entry never
+gets a real reader (it may get the simulated camera's face, `outpost_host.face`, which asks `names_a_driver`). The registration's temporary `reader` switch, and the fake reader it
+started, are gone.
 
-What `up` does with it: starts the reader beside the gate, waits for its address file and its control seam (hello contract 1, `streams.list`, and the `--start` streams
-active) within READY_S, and fails the `up` at once, with the reader's own stderr line, when the process exits first. `down` stops it: SIGTERM, then SIGKILL after the
-grace, only when the pid file's command line names `outpost-sensor` and this entry's address file (a pid can be reused), and removes the address file a hard kill leaves.
-A restarted service adopts a running reader: the pid file's process is still it, its address file names that pid, and its control seam answers hello (`adopt`).
-It takes no simulator lock and is given no claim to it."""
+A reader that cannot start does not fail the robot: the robot is up and the reader's row says `{state: "failed", reason}` (also for a profile that names more than one sensor with a
+driver: one reader per robot is built, and none is picked by guess). `up` waits for the reader's address file and its control seam (hello contract 1, `streams.list`) within READY_S;
+a process that exits first is the reason, with its own stderr line. `down` stops it: SIGTERM, then SIGKILL after the grace, only when the pid file's command line names
+`outpost-sensor` and this entry's address file (a pid can be reused), and removes the address file a hard kill leaves. A restarted service adopts a running reader: the pid
+file's process is still it, its address file names that pid, and its control seam answers hello (`adopt`). It takes no simulator lock and is given no claim to it."""
 
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ import socket
 import time
 from pathlib import Path
 
-from outpost_host.drivers import _repo_path, start_daemon
+from outpost_host.drivers import _profile, _repo_path, start_daemon
 from outpost_host.simulator import command_of, terminate
 
 PROGRAM = "outpost-sensor"
@@ -50,17 +52,40 @@ def _rpc(address: str, method: str, timeout: float = 3.0):
         return None
 
 
-def _flag(job) -> dict | None:
-    """The temporary switch: the robot's registration's `reader` (runfile.registry), None when it has none or is registered by entry point. A registration that is
-    malformed is an error, not an off switch."""
-    from runfile import registry
+def _sensors_of(job, variant: str) -> dict:
+    """runfile.sensorreaders' answer for the robot's merged profile in `variant`: {sensor id: {sensor, page, driver, serial} or {sensor, page, reason}}; {} for a robot with no
+    registration or no profile of its own (LookupError: the fake, a robot that is registered by nothing). A profile that is malformed is an error, not an empty answer."""
+    from runfile import profile, registry, sensorreaders
     try:
-        reg = registry.module(job.robot, job.installation)
+        path = _profile(job)
     except registry.RegistrationError:
         raise
     except LookupError:
+        return {}
+    return sensorreaders.for_robot(job.installation, job.robot, profile.load_profile(path, variant), _repo_path("sensors"))
+
+
+def names_a_driver(job) -> bool:
+    """Whether the robot's profile, in the simulator's variant, names a sensor page that has a driver: a robot with a camera on the real machine gets the simulated camera's face
+    (outpost_host.face) in a simulator. Nothing is read for a `real` entry."""
+    return job.environment != "real" and bool(_sensors_of(job, "sim"))
+
+
+def _plan(job) -> dict | None:
+    """None: this entry has no reader. `{"device", "serial"}` to start one, or `{"reason"}` when the profile names one that cannot be started."""
+    if job.environment != "real":
         return None
-    return getattr(reg, "READER", None)
+    found = _sensors_of(job, "real")
+    if not found:
+        return None
+    if len(found) > 1:
+        return {"reason": f"the profile names {len(found)} sensors with a driver ({', '.join(sorted(found))}); one reader per robot is built, and none is picked by guess"}
+    (row,) = found.values()
+    return {"reason": f"sensors.{row['sensor']}: {row['reason']}"} if "reason" in row else {"device": row["driver"], "serial": row["serial"]}
+
+
+def _failed(job, reason: str) -> dict:
+    return {job.robot: {job.robot: {"name": job.robot, "state": "failed", "reason": " ".join(str(reason).split())[:500]}}}
 
 
 def _read_address(job) -> dict | None:
@@ -86,26 +111,42 @@ def _is_reader(job, pid: int) -> bool:
 
 
 class Reader:
-    """`start(job, running)`, `stop(job)`, `record(job)` and `adopt(job, record)` as the service calls them. `program`: the reader's executable (default: libs/sensor's
+    """`start(job, running)`, `stop(job)`, `record(job, sensors)` and `adopt(job, record)` as the service calls them. `program`: the reader's executable (default: libs/sensor's
     own venv's); a test names a stub."""
 
     def __init__(self, program: str | Path | None = None, ready_s: float = READY_S):
         self.program, self.ready_s = program, ready_s
 
     def start(self, job, running) -> dict | None:
-        """The reader started for this entry, its sensors (see `_sensors`), or None when the robot's registration does not switch it on (nothing is started, nothing
-        is written) or the entry is a real robot's (a fake beside the real one would be a lie)."""
-        flag = _flag(job) if job.environment != "real" else None
-        if flag is None:
+        """The reader started for this entry, its sensors (see `_sensors`); None when the entry has no reader (nothing is started, nothing is written); or the failed row
+        (`{state: "failed", reason}`) when its profile names one that cannot be started: the robot is up all the same (ADR-0042's amendment of 2026-12-22 (second), point 5)."""
+        plan = _plan(job)
+        if plan is None:
             return None
+        if "reason" in plan:
+            job.report("the sensor reader cannot be started")
+            return _failed(job, plan["reason"])
+        try:
+            return self._start(job, running, plan)
+        except Exception as exc:        # a camera that will not open, a program that is not built, a gate address that is missing: the robot stays up
+            try:
+                self.stop(job)
+            except Exception:
+                pass
+            return _failed(job, str(exc))
+
+    def _start(self, job, running, plan: dict) -> dict:
+        gate = running.addresses.get("gate") if running is not None else None
+        if not gate:
+            raise RuntimeError("the robot's gate has no address, so the reader's lease rule has no gate to ask")
         program = Path(self.program) if self.program else _repo_path("libs", "sensor", ".venv", "bin", PROGRAM)
         self.stop(job)
         address = address_file(job)
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
-        argv = [str(program), "serve", "--device", flag["device"], "--name", job.robot, "--ws-port", "0", "--control-port", "0", "--recordings-port", "0",
-                "--state", str(state), "--address-file", str(address)] + (["--start", ",".join(flag["start"])] if flag["start"] else [])
-        job.report("starting the temporary fake reader")
+        argv = [str(program), "serve", "--device", plan["device"], *(["--serial", plan["serial"]] if plan["serial"] else []), "--gate", str(gate), "--name", job.robot,
+                "--ws-port", "0", "--control-port", "0", "--recordings-port", "0", "--state", str(state), "--address-file", str(address)]
+        job.report("starting the sensor reader")
         proc = start_daemon(argv, job.state, _name(job), program=str(address))
         end = time.monotonic() + self.ready_s
         while time.monotonic() < end:
@@ -113,19 +154,18 @@ class Reader:
             if code is not None:
                 raise RuntimeError(f"{PROGRAM} exited {code}: {self._line(job)}")
             doc = _read_address(job)
-            if doc is not None and doc.get("pid") == proc.pid and self._ready(doc, flag["start"]):
+            if doc is not None and doc.get("pid") == proc.pid and self._ready(doc):
                 return _sensors(job, doc)
             time.sleep(0.2)
         raise RuntimeError(f"{PROGRAM} did not answer within {self.ready_s:g} s (its address file {address}): {self._line(job)}")
 
     @staticmethod
-    def _ready(doc: dict, start: list) -> bool:
-        """The control seam answers: hello gives contract 1 and `streams.list` answers, with every `--start` stream active."""
+    def _ready(doc: dict) -> bool:
+        """The control seam answers: hello gives contract 1 and `streams.list` answers (the device is open)."""
         hello = _rpc(doc["control"], "hello")
         if not (isinstance(hello, dict) and hello.get("protocol") == PROGRAM and hello.get("contract") == CONTRACT):
             return False
-        listed = _rpc(doc["control"], "streams.list")
-        return isinstance(listed, dict) and set(start) <= set(listed.get("active") or [])
+        return isinstance(_rpc(doc["control"], "streams.list"), dict)
 
     @staticmethod
     def _line(job) -> str:
@@ -137,9 +177,16 @@ class Reader:
         said = [ln for ln in lines if ln.startswith(f"{PROGRAM}:")]
         return (said[-1] if said else " | ".join(lines)[-400:]) or "no output"
 
-    def record(self, job) -> dict:
-        """What up.json keeps so that a later service looks for this reader: no address (the address file has them), no secret."""
-        return {"name": job.robot, "address_file": str(address_file(job))}
+    @staticmethod
+    def failure(sensors) -> str | None:
+        """The reason of the first failed reader row in `sensors` (as `start` returns them), or None when every reader runs (or there is none)."""
+        return next((r.get("reason") or "failed" for rows in (sensors or {}).values() for r in rows.values() if isinstance(r, dict) and r.get("state") == "failed"), None)
+
+    def record(self, job, sensors: dict | None = None) -> dict:
+        """What up.json keeps so that a later service looks for this reader: no address (the address file has them), no secret. A reader that failed to start is kept as the failure
+        (`failed`), so the row survives a restart of the service and nothing is looked for."""
+        reason = self.failure(sensors)
+        return {"name": job.robot, "failed": reason} if reason else {"name": job.robot, "address_file": str(address_file(job))}
 
     def stop(self, job) -> None:
         """The entry's reader stopped, whether or not the registration switches it on now (the pid file says there is one): SIGTERM, SIGKILL after the grace, reaped; only
@@ -158,7 +205,9 @@ class Reader:
 
     def adopt(self, job, record) -> dict | None:
         """The sensors of the reader an earlier service left running, or None when it is not (still) that reader: the pid file's process is outpost-sensor for this
-        entry, its address file names the same pid, and its control seam answers hello. Nothing is signalled here."""
+        entry, its address file names the same pid, and its control seam answers hello. Nothing is signalled here. A record of a failure adopts the failed row."""
+        if isinstance(record, dict) and record.get("failed"):
+            return _failed(job, record["failed"])
         try:
             pid = int((job.state / f"{_name(job)}.pid").read_text().strip() or 0)
         except (OSError, ValueError):
