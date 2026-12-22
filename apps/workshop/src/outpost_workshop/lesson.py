@@ -41,6 +41,7 @@ _UNITS = {
     "m": (_dim(m=1), 1.0), "cm": (_dim(m=1), 1e-2), "mm": (_dim(m=1), 1e-3), "um": (_dim(m=1), 1e-6), "nm": (_dim(m=1), 1e-9), "km": (_dim(m=1), 1e3),
     "s": (_dim(s=1), 1.0), "ms": (_dim(s=1), 1e-3), "us": (_dim(s=1), 1e-6), "ns": (_dim(s=1), 1e-9), "ps": (_dim(s=1), 1e-12),
     "Hz": (_dim(s=-1), 1.0), "kHz": (_dim(s=-1), 1e3), "MHz": (_dim(s=-1), 1e6),
+    "TOPS": (_dim(s=-1), 1e12),  # tera operations per second, the maker's rating of a neural engine; a rate like Hz
     "px": (_dim(px=1), 1.0),
     "rad": (RAD, 1.0), "deg": (RAD, math.pi / 180),
     "m/s": (_dim(m=1, s=-1), 1.0), "cm/s": (_dim(m=1, s=-1), 1e-2), "mm/s": (_dim(m=1, s=-1), 1e-3),

@@ -14,7 +14,15 @@
   ],
   "documents": [
     {"title": "OAK-D Lite, Luxonis hardware documentation", "kind": "product-page",
-     "url": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite", "read_at": "2026-12-16", "archive": false}
+     "url": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite", "read_at": "2026-12-16", "archive": false},
+    {"title": "DetectionNetwork, DepthAI documentation", "kind": "help-page",
+     "url": "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/detection_network/", "read_at": "2026-12-22", "archive": false},
+    {"title": "ImgDetections, DepthAI documentation", "kind": "help-page",
+     "url": "https://docs.luxonis.com/software-v3/depthai/depthai-components/messages/img_detections/", "read_at": "2026-12-22", "archive": false},
+    {"title": "SpatialDetectionNetwork, DepthAI documentation", "kind": "help-page",
+     "url": "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/", "read_at": "2026-12-22", "archive": false},
+    {"title": "YOLOv6 Nano, Luxonis model zoo", "kind": "product-page",
+     "url": "https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm", "read_at": "2026-12-22", "archive": false}
   ],
   "facts": {
     "stereo_baseline_m": {
@@ -60,6 +68,55 @@
       "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
       "quote": "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°",
       "read_at": "2026-12-16", "official": true
+    },
+    "colour_vfov_deg": {
+      "value": 54, "unit": "deg",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°",
+      "locator": "Camera sensors table, \"Sensor 2 - IMX214\", the VFOV figure of DFOV / HFOV / VFOV",
+      "read_at": "2026-12-22", "official": true
+    },
+    "rvc2_tops_total": {
+      "value": 4, "unit": "TOPS",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "4 TOPS of processing power (1.4 TOPS for AI)",
+      "locator": "section \"RVC2 inside\", the first feature: the total",
+      "read_at": "2026-12-22", "official": true
+    },
+    "rvc2_tops_ai": {
+      "value": 1.4, "unit": "TOPS",
+      "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
+      "quote": "4 TOPS of processing power (1.4 TOPS for AI)",
+      "locator": "section \"RVC2 inside\", the first feature: the part for AI, in the brackets",
+      "read_at": "2026-12-22", "official": true
+    },
+    "detection_model_classes": {
+      "value": 80, "unit": "1",
+      "source": "https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm",
+      "quote": "It was trained on the COCO data set. It is capable of detecting objects of 80 classes.",
+      "locator": "the model page of YOLOv6 Nano, \"Model Description\": the model, not one input-size variant of it",
+      "read_at": "2026-12-22", "official": true
+    },
+    "detection_confidence_range": {
+      "value": [0, 1], "unit": "1",
+      "source": "https://docs.luxonis.com/software-v3/depthai/depthai-components/messages/img_detections/",
+      "quote": "Score of the detection, from 0 to 1.",
+      "locator": "ImgDetections, table \"What ImgDetections stores\", the row Confidence",
+      "read_at": "2026-12-22", "official": true
+    },
+    "detection_threshold_rule": {
+      "value": "greater than", "unit": null,
+      "source": "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/detection_network/",
+      "quote": "Detection confidence must be greater than specified threshold to be added to the list",
+      "locator": "DetectionNetwork, Reference, setConfidenceThreshold(float thresh), parameter thresh",
+      "read_at": "2026-12-22", "official": true
+    },
+    "detection_depth_method": {
+      "value": "median", "unit": null,
+      "source": "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/",
+      "quote": "This gives us a set of depth values, which are then combined with the selected method (Median by default) to get the final depth value.",
+      "locator": "SpatialDetectionNetwork, \"Configuring Spatial Detection\", the bullet on Z",
+      "read_at": "2026-12-22", "official": true
     },
     "dynamic_calibration": {
       "value": true, "unit": null,
