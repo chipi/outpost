@@ -46,6 +46,12 @@ check("VERIFY_OUT=<dir> sends verify_write.py's records there", code == 0 and 'v
 code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco", VERIFY=1, ARGS="--only wall")
 check("VERIFY=1 with ARGS (a subset of the suite) is refused: a subset verifies nothing", code != 0 and "whole default suite" in err and "test_core_path" not in out, (code, err[-200:]))
 
+code, out, err = core_path(ROBOT="bench-rig", ENV="mujoco")
+check("test-core-path ROBOT=bench-rig is refused by the Makefile itself, with a sentence that points to make test-bench-rig, planning nothing (the rig has no navigator, goal or scenario suite; it did run sim_nxt.py)",
+      code != 0 and "test-bench-rig" in err and "test_core_path" not in out and "sim_nxt.py" not in out, (code, err[-300:]))
+code, out, err = core_path(ROBOT="ev3-base", ENV="mujoco")
+check("another robot is planned as it was", code == 0 and "sim_ev3.py" in out, (code, err[-200:]))
+
 if failures:
     sys.exit(f"FAIL: {failures}")
 print("test_makefile_robots PASS")

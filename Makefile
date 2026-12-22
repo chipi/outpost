@@ -475,6 +475,12 @@ sim-gate-scenarios: sync-robots sync-libs ## NOT in CI: RFC-0017 step 3 on the r
 # (the operator verifies it after a goal driven on the real robot, AGENTS.md rule 6), and never for a subset of the suite or another suite.
 # VERIFY_OUT=<dir> (an absolute folder) keeps the records out of the checkout: the nightly's
 VERIFYING := $(filter 1,$(VERIFY))
+# the bench rig has no navigator, no goal and no scenario suite (RFC-0042's amendment of 2026-12-22): without this, an unknown ROBOT silently ran sim_nxt.py (the operator approved this gate change, 2026-12-22)
+ifneq ($(filter test-core-path,$(MAKECMDGOALS)),)
+ifneq ($(filter bench-rig,$(ROBOT)),)
+$(error test-core-path is refused for ROBOT=bench-rig: the rig has no navigator, no goal and no scenario suite to run; its session is `make test-bench-rig`)
+endif
+endif
 ifneq ($(and $(VERIFYING),$(filter real,$(ENV))),)
 $(error VERIFY=1 is refused for ENV=real: real is verified only by the operator, after a goal driven on the real robot from Mission Control, never by a script or an agent)
 endif
