@@ -127,7 +127,7 @@ class TestStates(Rover):
 
 
 class TestRepositoryRegistrations(unittest.TestCase):
-    EXPECTED = {"nxt-shooterbot": {"mujoco", "real"}, "ev3-base": {"mujoco", "real"}, "ev3-track3r": {"mujoco", "real"}, "duck": {"pollen", "real"}}
+    EXPECTED = {"nxt-shooterbot": {"mujoco", "real"}, "ev3-base": {"mujoco", "real"}, "ev3-track3r": {"mujoco", "real"}, "duck": {"pollen", "real"}, "bench-rig": {"mujoco", "real"}}
 
     def test_every_registration_has_its_status_and_environments(self):
         found = {p.parent.name: p for p in sorted((REPO / "robots").glob("*/registration.json"))}
