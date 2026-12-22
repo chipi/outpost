@@ -545,6 +545,8 @@ with tempfile.TemporaryDirectory() as tmp:
         def do_GET(self):
             host, path = self.headers.get("Host"), self.path
             code, body = 200, {"ok": True, "service": "mission-control", "required": False}
+            if path.endswith("/api/v1/health") and Standin.mode != "old-observatory":
+                body["record_kinds"] = ["alive", "end", "run"]        # the one stand-in is both services: the Observatory's health has the kinds (an older one has none), and what it gives for /control/ must equal Mission Control's
             if path.startswith("/workshop/"):
                 if host not in own_names | {f"127.0.0.1:{self.server.server_address[1]}", f"localhost:{self.server.server_address[1]}"} and Standin.mode != "open":
                     code, body = 403, {"error": "bad host"}
@@ -588,7 +590,15 @@ with tempfile.TemporaryDirectory() as tmp:
     Standin.mode = "no-workshop"
     ok_s, out_s = smoke_out(hosts=[X3])
     check("a Workshop that does not answer fails the smoke", not ok_s and "FAIL the Workshop is healthy" in out_s, out_s[-400:])
+    Standin.mode = "old-observatory"
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("an Observatory whose health does not list `alive` fails the smoke when the Workshop is in the stack (its reader's heartbeat would count as rejects)",
+          not ok_s and "FAIL the Observatory reads the `alive` record" in out_s and "SMOKE FAIL" in out_s, out_s[-500:])
+    ok_s, out_s = smoke_out()
+    check("... and a stack with no Workshop does not ask (a rollback to a commit before it)", ok_s and "`alive`" not in out_s, out_s)
     Standin.mode = "good"
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("an Observatory that lists `alive` passes that line", ok_s and "PASS the Observatory reads the `alive` record" in out_s, out_s[-500:])
     ok_s, out_s = smoke_out()
     check("hosts None (no Workshop in this stack): none of its checks run, every other one still does", ok_s and "orkshop" not in out_s and "PASS the Observatory is healthy" in out_s, out_s)
     cmds = []

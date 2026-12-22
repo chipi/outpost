@@ -474,7 +474,7 @@ def _get(url: str, timeout: float = 10.0, headers: dict | None = None):
 def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: bool = True, expect_scope: str | None = None, hosts: list | None = None) -> bool:
     """Health of both (and of Mission Control through the Observatory's origin), /lib/ served from both, the pages in headless Chromium with no console
     error and no failed request. `hosts` (the names the Observatory's /workshop/ answers to beyond loopback; None: the stack has no Workshop, a rollback to a commit
-    before it) adds the Workshop: its own route, /workshop/ and /workshop/api/v1/sensors through the Observatory once per name (sent to 127.0.0.1 with that Host), a foreign
+    before it) adds the Workshop (and needs `alive` in the Observatory's health `record_kinds`: the Workshop's reader writes runs only on an Observatory that reads the heartbeat): its own route, /workshop/ and /workshop/api/v1/sensors through the Observatory once per name (sent to 127.0.0.1 with that Host), a foreign
     Host refused with 403, and its inventory page in Chromium with the app switcher's three links. Every line says PASS or FAIL; the last says SMOKE PASS or SMOKE FAIL. `one_origin` False (a rollback to a commit that has
     no proxy) leaves out what needs /control/; `expect_scope` (what the deploy asked of Mission Control) must be what the server reports: an older one
     that does not know `actions` would start with no tokens at all, and that must not pass."""
@@ -494,6 +494,7 @@ def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: 
             return st, body[:80]
 
     st, h = js(viewer + "/api/v1/health")
+    h_obs = h
     check("the Observatory is healthy", st == 200 and isinstance(h, dict) and h.get("ok") is True, h)
     st, h = js(control + "/api/v1/health")
     check("Mission Control is healthy", st == 200 and isinstance(h, dict) and h.get("ok") is True and h.get("service") == "mission-control", h)
@@ -510,6 +511,10 @@ def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: 
             st, _ = _get(f"{base}/lib/{path}")
             check(f"/lib/{path} ({what}) is served by {who}", st == 200, st)
     if hosts is not None:
+        # RFC-0042's amendment of 2026-12-22, step 9: the Workshop's reader writes `alive` records, which an Observatory older than the heartbeat counts as rejects
+        kinds = h_obs.get("record_kinds") if isinstance(h_obs, dict) else None
+        check("the Observatory reads the `alive` record (its health lists it in record_kinds; the Workshop's reader writes runs only then)", isinstance(kinds, list) and "alive" in kinds,
+              f"record_kinds: {kinds}")
         st, c = js(f"http://127.0.0.1:{s['workshop_port']}/api/v1/catalogs")
         check("the Workshop is healthy (it has no health route: /api/v1/catalogs answers)", st == 200 and isinstance(c, dict) and "catalogs" in c, c)
         for name in [loopback_names(s["viewer_port"])[0], *hosts]:
