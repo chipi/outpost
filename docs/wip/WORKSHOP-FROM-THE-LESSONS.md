@@ -105,6 +105,29 @@ Nothing in this section is decided.
 | Nothing nearer than about 3 cm is seen (EV3) | The dead zone drawn at the sensor's face, and a reading that jumps to the wall behind flagged as "inside the dead zone" | Not today (no reader); the 3 cm is the maker's |
 | Two sensors in one room interrupt each other; the EV3 has a listen mode that reports another sensor | A "who else is pinging" indicator from the listen mode, and a warning when two ultrasonic sensors are on the desk | Not today (no reader). The listen mode is a mode of the EV3 sensor; whether its gate offers it is not checked. LEGO's NXT page names none |
 
+## Infrared proximity: the EV3 infrared sensor (`lessons/ir-proximity`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| The proximity value is a reflected level on a scale of 0 to 100, not a distance, and 100 also means "not detected" | The raw value with a plain note that it is relative, and 100 drawn as "far or absent" rather than as a far distance | The EV3 reaches the Workshop through the gate and the connector, not the reader; no driver for the infrared sensor in `libs/sensor` today: not checked on a brick |
+| The same wall reads differently by colour: in the lesson's model a dark surface at 0.1 reflectance reads like a light one at 0.8 from a third of the distance | A bench with two targets, a light and a dark, at marked distances, plotting the readings so the operator sees the curves part | No: needs a bench and the readings; the reflectances are assumed |
+| A new reading arrives every 50 ms (20 Hz), so an approaching object moves 15 mm between two readings at an assumed 0.3 m/s | The reading rate seen on the stream beside the maker's 50 ms, and the distance an object could cover between readings at a speed the operator enters | The rate is a fact on the page; the stream's own rate: no source today |
+| LEGO gives no maximum range in a length, only a nearer limit of about 1 cm | A measured range, from a recording against a tape, as the first range fact on the page, beside LEGO's "none stated" | No live data; a bench of the L-4 shape |
+| Beacon mode is a level of the beacon's own signal, with a heading of -25 to 25 | The mode on the unit page, and a heading and proximity plot for a beacon moved around the sensor | Same as the first row: no reader driver |
+
+Nothing in this section is decided.
+
+## Touch: the EV3 and NXT touch sensors (`lessons/touch`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| LEGO gives no bounce time, debounce or sample rate, so any count of presses depends on both | A raw edge log of a press with the timestamps of every change, so the operator sees the bounce of that unit and its length | The EV3's touch state comes through the gate; the raw voltage and its timing: not in the reader or the gate today |
+| A press shorter than the program's loop is missed by Pressed and kept by Bumped (an assumed 80 ms tap against a 500 ms loop: seen 16 % of the time) | A presses-and-Bumped counter side by side with a count from the raw edges, so a miss shows as a difference | The state, yes through the gate; the Bumped memory is the EV3 software's, not read today |
+| A debounce window trades delay for a clean edge (10 ms: at most 50 press cycles a second) | A debounce window setting on a bench, with the count it gives for a recorded press | No: needs the raw edges and a recording |
+| The NXT page gives "single or multiple button presses" and no more | A page note that the NXT's states and rate are not stated by LEGO, and a measured count as a first fact | No NXT touch reader; the NXT's brick program has its own path: not checked |
+
+Nothing in this section is decided.
+
 ## The other way round
 
 A lesson's experiment (RFC-0049 L-4) and a Workshop bench (RFC-0042 V8) are the same thing: a
@@ -114,5 +137,5 @@ bench mode on the unit page.
 ## Not covered
 
 - Nothing here is designed: no screen, no layout, no option names. UXS-003 decides those.
-- The lessons not yet written (the LEGO sensors) add their sections when they land.
+- The lessons not yet written add their sections when they land.
 - "Live data today" was read from the contracts, not checked on each device.

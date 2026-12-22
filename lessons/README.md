@@ -48,11 +48,19 @@ result beside the fact.
 threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes only Luxonis' own
 pages, holds no model accuracy and types no checksum, and has no `compare` block.
 
-`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones",
-"inertial", "detections", "camera-image", "light-and-colour"]}`) is the order the Learn list
-follows (RFC-0049 section 4: the OAK's stereo first). The lint refuses an order that names a lesson
-with no folder, a lesson folder it does not name, a name given twice and a file that is missing or
-malformed, so a new lesson step must add its id here.
+`ir-proximity` (the EV3 infrared sensor: a reflected level and not a distance, two parts turned
+outward, colour and sunlight, beacon mode as another thing; three levels, step L-15) and `touch`
+(the EV3 and NXT touch sensors: a switch, bounce and debounce, how often a program looks, Bumped as
+a count of presses; two levels, `basics` and `uncertainty`, step L-16) quote only LEGO's kit, its
+Help pages and its archived NXT page. LEGO gives no maximum range for the infrared sensor and no
+bounce time or sample rate for a touch sensor, so the first types no range and every number of the
+second is `assumed`. Neither has a `compare` block.
+
+`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial",
+"detections", "camera-image", "light-and-colour", "ir-proximity", "touch"]}`) is the order the Learn
+list follows (RFC-0049 section 4: the OAK's stereo first). The lint refuses an order that names a
+lesson with no folder, a lesson folder it does not name, a name given twice and a file that is
+missing or malformed, so a new lesson step must add its id here.
 
 A lesson that covers several sensors reads each one's page: a fact input's `keys` names another
 fact for a sensor (`hfov` is the OAK's `mono_hfov_deg` and the D435f's `depth_hfov_vga_deg`), an

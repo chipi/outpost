@@ -97,7 +97,8 @@ and where it sits in 3D. A sensor page shows the lessons that apply to it beside
 | Detections | OAK-D Lite | a detector on the camera: boxes, classes and a confidence, a box's size and distance, the confidence threshold |
 | Inertial | IMU, EV3 gyro, the iPhone's | turn rate, gravity, integration and drift, fusion on the chip |
 | Light and colour (built 2026-12-22, no screen) | EV3 colour, NXT colour, NXT light | reflected against ambient light, height, spot and tilt, calibration with a black and a white reference, colour mode's few names against the raw number |
-| Contact (not built) | EV3 and NXT touch | switch bounce |
+| Infrared proximity | EV3 infrared | a reflected level and not a distance, two parts turned outward, colour and sunlight, beacon mode |
+| Touch | EV3 and NXT touch | a switch, bounce and debounce, how often a program looks, Bumped as a count of presses |
 | The phone | iPhone 15 Pro | LiDAR, camera and motion fused into a pose |
 
 A lesson uses only values it can name: a catalog fact, this unit's calibration, a live reading or

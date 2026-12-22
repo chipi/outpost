@@ -1,4 +1,4 @@
-"""RFC-0049 step L-13 and L-14 (the LEGO infrared and touch sensors): the EV3 infrared and the two touch pages carry the facts the lessons need, each quoted
+"""RFC-0049 step L-15 and L-16 (the LEGO infrared and touch sensors): the EV3 infrared and the two touch pages carry the facts the lessons need, each quoted
 from LEGO's own documents; the `ir-proximity` lesson over `ev3-ir`, the `touch` lesson over `ev3-touch` and `nxt-touch`."""
 import json
 import math
