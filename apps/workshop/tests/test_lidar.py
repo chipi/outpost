@@ -58,6 +58,7 @@ class Lidar(test_desk.Desk):
         (o,) = self.offers()
         self.assertEqual((o["offer"], o["sensor"]["id"], o["needs"]), ("new_unit", "lidar", ["label", "where"]))
         self.assertEqual(o["found_by"], FOUND)  # the USB ids are a candidate filter, and the offer says so
+        self.assertEqual(o["found_by_kind"], "usb")  # the one word the page puts beside the device, so it parses no sentence
         self.assertIn(f"how it was found: {FOUND}", o["draft"]["notes"])
         self.assertNotIn("factory_calibration", o["draft"])
         self.assertEqual((o["draft"]["serial"], o["draft"]["firmware"]), ("A0A1A2A3", "1.02"))
@@ -97,6 +98,7 @@ class Lidar(test_desk.Desk):
         self.start_with(C1Fake(found_by=None))
         (o,) = self.offers()
         self.assertNotIn("found_by", o)
+        self.assertNotIn("found_by_kind", o)  # a device nothing said how it was found is not given a word for it
 
 
 if __name__ == "__main__":

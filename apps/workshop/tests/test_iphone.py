@@ -60,6 +60,7 @@ class IPhone(test_desk.Desk):
         (o,) = self.offers()
         self.assertEqual((o["offer"], o["sensor"]["id"], o["needs"]), ("new_unit", "iphone15pro", ["label", "where"]))
         self.assertEqual(o["found_by"], FOUND)
+        self.assertEqual(o["found_by_kind"], "named")
         self.assertEqual((o["draft"]["serial"], o["draft"]["firmware"]), (ADDRESS, "18.2"))
         self.assertNotIn("factory_calibration", o["draft"])
         self.assertIn("modes offered: color 64 x 48", o["draft"]["notes"])

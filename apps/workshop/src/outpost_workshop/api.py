@@ -145,6 +145,15 @@ def _whole(q: dict, name: str) -> int:
     return v
 
 
+def found_by_kind(text: str) -> str:
+    """The one word for a reader's own sentence on how it found a device (`devices.list`'s `found_by`): `usb` (a candidate by its USB ids), `named` (the operator
+    named its port or address), `other` for any wording this does not know, so a page never claims more than the reader said."""
+    t = text.lstrip().lower()
+    if t.startswith("found as a candidate") and "usb" in t:
+        return "usb"
+    return "named" if t.startswith(("named", "its port was named")) else "other"
+
+
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
@@ -719,7 +728,7 @@ class Workshop:
         for p in probes:
             for d in p["devices"] if p["reachable"] else []:
                 ident = d.get("identity") or {}
-                base = {"reader": p["name"], "device": d, **({"found_by": d["found_by"]} if d.get("found_by") else {})}
+                base = {"reader": p["name"], "device": d, **({"found_by": d["found_by"], "found_by_kind": found_by_kind(d["found_by"])} if d.get("found_by") else {})}
                 row = by_serial.get(ident.get("serial"))
                 if row is not None:
                     sha, none = self._calibration(p["name"])
@@ -753,7 +762,8 @@ class Workshop:
         counts = {o: sum(1 for x in offers if x["offer"] == o) for o in ("known_unit", "new_unit", "new_model", "nothing")}
         counts["devices"] = counts["known_unit"] + counts["new_unit"] + counts["new_model"]
         counts["stale"] = sum(1 for x in offers if x["offer"] == "known_unit" and x["stale"]["stale"])
-        return {"offers": offers, "counts": counts, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
+        return {"offers": offers, "counts": counts, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes],
+                "checked_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "readers_answered": sum(1 for p in probes if p["reachable"]), "readers_total": len(probes)}
 
     def _private_path(self) -> str | None:
         p = self.catalogs.private
@@ -952,7 +962,8 @@ class Workshop:
         for p in readers:
             p["drivers"], p["drivers_why"] = self._drivers_of(p)
         answered = sum(1 for p in readers if p["reachable"])
-        return {"configured": bool(readers), "readers": readers, "summary": {"readers": len(readers), "answered": answered, "not_answering": len(readers) - answered},
+        return {"configured": bool(readers), "readers": readers, "kind_words": {k: {"short": v["short"], "icon": v["icon"]} for k, v in sensorpage.KIND_TABLE.items()},
+                "summary": {"readers": len(readers), "answered": answered, "not_answering": len(readers) - answered},
                 "note": None if readers else "no reader configured: the drivers are the reader's, not the Workshop's; start a reader and name it under `readers` in the installation file to see them"}
 
     def _drivers_of(self, probe: dict):

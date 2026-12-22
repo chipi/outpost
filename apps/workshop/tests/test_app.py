@@ -691,6 +691,28 @@ class Kinds(Base):
             self.assertEqual(set(k["maturity"]), {"live", "recorded", "simulated", "benched"})
 
 
+class Discover(Base):
+    def test_it_says_when_it_looked_and_how_many_readers_answered(self):
+        body = self.j("/api/v1/discover")[1]
+        self.assertRegex(body["checked_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual((body["readers_answered"], body["readers_total"]), (0, 0))
+        up, down = FakeReader(), FakeReader()
+        port = down.port
+        down.shutdown()
+        down.server_close()
+        self.addCleanup(up.server_close)
+        self.addCleanup(up.shutdown)
+        self.start({"up": ("127.0.0.1", up.port), "gone": ("127.0.0.1", port)})
+        body = self.j("/api/v1/discover")[1]
+        self.assertEqual((body["readers_answered"], body["readers_total"]), (1, 2))
+        self.assertEqual(sum(r["reachable"] for r in body["readers"]), body["readers_answered"])
+
+    def test_found_by_kind_is_one_word_from_the_readers_own_sentence(self):
+        for text, word in (("found as a candidate because its USB-serial bridge has the ids 10C4:EA60: a filter", "usb"), ("its port was named, not found by USB ids: what it is", "named"),
+                           ("named by the address it was started with (--serial)", "named"), ("something a later driver says", "other")):
+            self.assertEqual(api.found_by_kind(text), word, text)
+
+
 class Drivers(Base):
     def test_no_reader_is_said_so(self):
         body = self.j("/api/v1/drivers")[1]
@@ -731,6 +753,11 @@ class Drivers(Base):
         (r,) = self.j("/api/v1/drivers")[1]["readers"]
         self.assertEqual((r["name"], r["reachable"]), ("gone", False))
         self.assertTrue(r["why"])
+
+    def test_the_kinds_have_their_short_words_and_icons_as_inventory_has_them(self):
+        body = self.j("/api/v1/drivers")[1]
+        self.assertEqual(body["kind_words"], self.j("/api/v1/units")[1]["kind_words"])
+        self.assertTrue(all(set(w) == {"short", "icon"} for w in body["kind_words"].values()) and body["kind_words"])
 
     def test_the_workshop_never_imports_outpost_sensor(self):
         self.j("/api/v1/drivers")
