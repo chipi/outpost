@@ -82,8 +82,23 @@ def _serial(robot: str, port: str, page: str, units) -> tuple:
     return serial, None
 
 
+def pages(sensors, roots) -> dict:
+    """The page half of `readers`, for a robot that is not on its real hardware (a simulated one has no units): `{sensor id: {sensor, page, driver}}` for each sensor that names a page
+    with a driver, or `{sensor, page, reason}` when the page cannot be read (in no catalog or two, a bad driver id, not JSON). A sensor that names no page, or a page with no driver, gives nothing."""
+    out: dict = {}
+    for sid, s in (sensors or {}).items():
+        page = s.get("sensor") if isinstance(s, dict) else None
+        if not isinstance(page, str):
+            continue
+        driver, why = _page(page, roots)
+        if why is None and driver is None:
+            continue
+        out[sid] = {"sensor": sid, "page": page, **({"reason": why} if why else {"driver": driver})}
+    return out
+
+
 def readers(robot: str, sensors, roots, units) -> dict:
-    """`{sensor id: {sensor, page, driver, serial}}`, or `{sensor, page, reason}` where the reader cannot be named, for each sensor of the merged profile's `sensors` that names a
+    """`{sensor id: {sensor, page, driver, serial, port}}`, or `{sensor, page, reason}` where the reader cannot be named, for each sensor of the merged profile's `sensors` that names a
     page with a driver. `roots`: the catalogs' sensor folders (`catalog_roots`); `units`: the units file's path, or None when none is named."""
     out: dict = {}
     table = None
@@ -109,7 +124,7 @@ def readers(robot: str, sensors, roots, units) -> dict:
                 why = table[0]
             else:
                 serial, why = _serial(robot, port, page, table[1])
-        out[sid] = {**row, "reason": why} if why else {**row, "driver": driver, "serial": serial}
+        out[sid] = {**row, "reason": why} if why else {**row, "driver": driver, "serial": serial, "port": port}
     return out
 
 

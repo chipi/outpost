@@ -132,6 +132,13 @@ HOST["status"][NXT]["sensors"] = "nonsense"
 st, b = call(f"/robots/{NXT}/readers")
 check("a `sensors` that is not a map is no reader", st == 200 and b["readers"] == [], b)
 
+say(NXT, "mujoco", "up", {NXT: {NXT: {"name": NXT, "state": "failed", "reason": "outpost-sensor exited 1: no device"}}})
+st, b = call(f"/robots/{NXT}/readers")
+check("a reader the host service says failed is given as {name, state, reason} with no address, so the page can say why",
+      st == 200 and b["readers"] == [{"name": NXT, "state": "failed", "reason": "outpost-sensor exited 1: no device"}], b)
+HOST["status"][NXT]["sensors"] = {NXT: {NXT: {"name": NXT, "state": "failed"}}}
+check("... a failed row with no reason is given with an empty one, not dropped", call(f"/robots/{NXT}/readers")[1]["readers"] == [{"name": NXT, "state": "failed", "reason": ""}], call(f"/robots/{NXT}/readers")[1])
+
 say(EV3, "mujoco", "up")
 st, b = call(f"/robots/{EV3}/readers")
 check("a robot with no reader: 200, none", st == 200 and b["readers"] == [], b)

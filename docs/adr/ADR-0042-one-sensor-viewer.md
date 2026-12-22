@@ -81,8 +81,9 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
      the face is not `outpost_sensor`'s**: it is `outpost_runner.camera`, which reads the simulator
      and so may not live in `outpost_sensor` (decision 11). Today it runs in the referee's process;
      it becomes a program the host service starts (the platform plan's step 4). (Built 2026-12-19,
-     behind the reader's temporary registration switch: a robot with no reader still has it in the
-     referee's process; [the plan's step 4](../wip/VIEWER-PLATFORM-PLAN.md).) The duck's body
+     for a robot whose profile names a sensor page with a driver, since 2026-12-22 (the temporary
+     registration switch is gone): any other robot still has it in the referee's process;
+     [the plan's step 4](../wip/VIEWER-PLATFORM-PLAN.md).) The duck's body
      server takes no token (ADR-0040 amendment 3) and the LEGO kinds have no camera socket yet, so
      no truth token applies to it today. A simulated sensor never runs in the payload. One reader
      program per real device; one simulated face per simulated robot; no second path to the
@@ -521,9 +522,11 @@ kept, and where it differs this amendment wins.
 1. **The lease rule, decision 7 made concrete (a default).** The reader gains
    `--gate HOST:PORT` (or a
    Unix socket's path: the duck's gate is one). With it, the controller's methods
-   (`controller.acquire`, `streams.start`, `streams.stop`, `settings.apply`, `record.start`,
-   `record.stop` and `snapshot`) ask the gate `gate.who` and are refused, `-32000` with a named
-   `data.code`, unless the gate's holder is the Workshop's client, `workshop`. Reads stay free.
+   (`controller.acquire`, `streams.start`, `settings.apply`, `record.start` and `snapshot`) ask
+   the gate `gate.who` and are refused, `-32000` with a named `data.code`, unless the gate's
+   holder is the Workshop's client, `workshop`. Reads stay free, and so are `controller.release`,
+   `streams.stop` and `record.stop` (they still need the controller): a goal that takes the gate
+   must never trap a stream or a recording.
    - `lease_held_by_other`: someone else holds the gate (a goal, Mission Control, a takeover).
    - `lease_not_held`: nobody holds it, so the Workshop is not in a live session.
    - `gate_unreachable`: the gate does not answer, or answers something that is not `gate.who`. An

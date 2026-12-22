@@ -886,7 +886,7 @@ function actionsCard(ab) {
 $("rp-robotfacts-refresh").addEventListener("click", guard(async () => { if (routeId()) await loadAbilities(routeId(), true); }));
 
 // The camera panel (VIEWER-PLATFORM-PLAN step 6, ADR-0042 decision 5): the sensor viewer (libs/web/viewer), VIEW ONLY, for the readers the robot's host service says
-// run in its chosen environment (`GET /robots/{id}/readers`: name, ws, device, contract, and no control or recordings address). The viewer and three.js are loaded
+// run in its chosen environment (`GET /robots/{id}/readers`: name, ws, device, contract, and no control or recordings address; a failed reader is {name, state, reason}). The viewer and three.js are loaded
 // when the panel is first opened, never at first paint. The page is not the camera's controller: it never passes `controls` to the viewer, and a recorded run is
 // replayed through the Observatory's seek API, not the reader. The reader's ws address is loopback, so off loopback the panel says so instead of a broken view
 // (the remote entrance is the operator's, not built).
@@ -935,14 +935,15 @@ function paintCamera(r) {
   if (card.hidden) { closeCamera(); body.hidden = true; return; }
   head.setAttribute("aria-expanded", String(CAM.open));
   body.hidden = !CAM.open;
-  syncKids($("rp-camera-sum"), CAM.readers.map(cameraName).join(", "));
+  syncKids($("rp-camera-sum"), CAM.readers.map((rd) => cameraName(rd) + (rd.state === "failed" ? " (failed)" : "")).join(", "));
   if (!CAM.open) { closeCamera(); return; }
-  const sig = JSON.stringify(CAM.readers.map((rd) => [rd.name, rd.ws, rd.contract]));
+  const sig = JSON.stringify(CAM.readers.map((rd) => [rd.name, rd.ws, rd.contract, rd.state, rd.reason]));
   if (CAM.sig === sig) return;               // built already: a state event is not a reason to touch a live view
   closeCamera();
   CAM.sig = sig;
   const targets = [];
   const parts = onLoopback() ? CAM.readers.map((rd) => {
+    if (rd.state === "failed") return h("div", { class: "empty", "data-reader": rd.name }, `${cameraName(rd)} failed to start: ${rd.reason || "no reason given"}. The robot is up without it.`);
     if (rd.contract !== 1) return h("div", { class: "empty", "data-reader": rd.name }, `${cameraName(rd)} speaks contract ${rd.contract}; this page draws contract 1 only, so it draws nothing.`);
     const box = h("div", { class: "cam-reader", "data-reader": rd.name });
     targets.push([rd, box]);

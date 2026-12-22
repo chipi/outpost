@@ -122,8 +122,9 @@ Routes, JSON over HTTP:
   address file and the control seam (`hello` contract 1, `streams.list`). **A reader that cannot
   start does not fail the robot** (a default chosen by the agent, 2026-12-22, ADR-0042's second
   amendment of that date): the robot is up and its row says `sensors: {<robot>: {<name>: {name,
-  state: "failed", reason}}}`, also for a profile whose sensors name no unit on their port, a
-  page in no catalog or in two, or more than one sensor with a driver (one reader per robot is
+  state: "failed", reason}}}`, also for a profile whose sensors name no unit on their port, a unit with
+  no serial (the reader would guess the device), a page in no catalog or in two, or more than
+  one sensor with a driver (one reader per robot is
   built; none is picked by guess). A started reader's row is `{name, ws, control, recordings,
   recordings_dir, device: {maker, model, serial}, contract}`; a robot with no such sensor has no
   `sensors` and its answers are byte for byte what they were. A simulated entry never gets a real

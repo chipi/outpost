@@ -149,7 +149,9 @@ the connection closes.
 amendment of that date, decision 7 made concrete). `serve --gate ADDRESS`, `ADDRESS` being
 `HOST:PORT` (the LEGO gates' and the connector's) or a Unix socket's path (the duck's gate), makes
 the controller's methods ask the robot's gate before they act: `controller.acquire`,
-`streams.start`, `streams.stop`, `settings.apply`, `record.start`, `record.stop` and `snapshot`.
+`streams.start`, `settings.apply`, `record.start` and `snapshot`. **`streams.stop` and
+`record.stop` are exempt, as `controller.release` is** (they still need the controller): a goal
+that takes the gate must never trap a running stream or a recording.
 The reader opens a connection of its own, says `hello {client: "outpost-sensor"}`, asks `gate.who`
 (a read: no lease is taken) and checks the protocol number with `robotgate.check_protocol`. The
 call goes on only when the answer's `holder` is **`workshop`**, the Workshop's client name,
@@ -160,10 +162,11 @@ refused, `-32000` with `data.code`:
 | --- | --- |
 | `lease_held_by_other` | a holder that is not `workshop` (a goal, Mission Control, a takeover); the message names it |
 | `lease_not_held` | nobody holds the robot: the Workshop's session has no lease |
-| `gate_unreachable` | nothing: no answer within 3 s, an answer that is not `gate.who`, or a newer protocol; an unreachable gate means refuse |
+| `gate_unreachable` | nothing: no answer within 3 s in all (one deadline for the whole question, not for each read), an answer that is not `gate.who`, or a newer protocol; an unreachable gate means refuse |
 
 Each such call is checked, not only the first (a lease can end between two calls). Reads,
-`controller.release` and a connection's own stats region are never refused. With no `--gate` the
+`controller.release`, the two stops and a connection's own stats region are never refused.
+With no `--gate` the
 reader behaves as before (the desk, a stand-in, a test). The host service passes `--gate` for a
 real robot's reader (VIEWER-PLATFORM-PLAN step 7). The Workshop does not hold a gate's lease yet:
 **no client in the repository says `workshop` to a gate today.** A bad `--gate` is exit 2.

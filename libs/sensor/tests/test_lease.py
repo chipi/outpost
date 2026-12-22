@@ -7,6 +7,7 @@ import socket
 import socketserver
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -16,8 +17,8 @@ from outpost_sensor.lease import WORKSHOP_CLIENT, GateLease
 
 from helpers import Rpc, free_reader
 
-CONTROLLER = (("controller.acquire", {}), ("streams.start", {"names": ["depth"]}), ("streams.stop", {}), ("settings.apply", {"settings": {}}),
-              ("record.start", {}), ("record.stop", {}), ("snapshot", {}))
+CONTROLLER = (("controller.acquire", {}), ("streams.start", {"names": ["depth"]}), ("settings.apply", {"settings": {}}), ("record.start", {}), ("snapshot", {}))
+STOPS = (("streams.stop", {}), ("record.stop", {}))      # never refused by the lease: a goal that takes the gate must not trap a stream or a recording
 READS = ("hello", "devices.list", "device.settings", "streams.list", "record.status", "record.list", "stats.compare")
 
 
@@ -101,8 +102,46 @@ class TestTheLeaseRule(LeaseCase):
         self.assertIn("settings", c.call("settings.apply", settings={})["result"])
         self.assertEqual(c.call("controller.release")["result"], {"controller": False})
         asked = [m for m, _ in g.asked]
-        self.assertEqual(asked.count("gate.who"), 4, asked)       # once per controller call, not per connection: a lease can end between two calls
+        self.assertEqual(asked.count("gate.who"), 3, asked)       # once per controller call, not per connection: a lease can end between two calls
         self.assertEqual(g.asked[0], ("hello", {"client": "outpost-sensor"}))
+
+    def test_the_stops_are_exempt_from_the_lease_like_controller_release(self):
+        g = self.gate(holder=WORKSHOP_CLIENT)
+        c = self.serve(g.address)
+        self.assertEqual(c.call("controller.acquire")["result"], {"controller": True})
+        c.call("streams.start", names=["depth"])
+        g.holder = "outpost-runner"          # a goal took the gate
+        before = len(g.asked)
+        self.assertEqual(c.call("streams.stop", names=["depth"])["result"]["active"], [])
+        reply = c.call("record.stop")
+        self.assertNotEqual(reply.get("error", {}).get("data", {}).get("code", "").startswith("lease_"), True, reply)      # not_recording: the recorder's own answer, not the lease's
+        self.assertEqual(len(g.asked), before, "a stop asks the gate nothing")
+        self.refused(c.call("streams.start", names=["depth"]), "lease_held_by_other")
+
+    def test_a_stop_still_needs_the_controller(self):
+        c = self.serve(self.gate(holder="x").address)
+        for method, params in STOPS:
+            with self.subTest(method):
+                self.assertEqual(c.call(method, **params)["error"]["data"]["code"], "not_controller")
+
+    def test_the_timeout_is_a_deadline_for_the_whole_question_not_for_each_read(self):
+        class Dribble(socketserver.StreamRequestHandler):
+            def handle(self):
+                self.rfile.readline()
+                for byte in b'{"jsonrpc": "2.0", "id": 1, "result": {}}\n':      # a byte every 0.15 s: no single read waits longer than the timeout
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+                    time.sleep(0.15)
+
+        slow = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Dribble)
+        threading.Thread(target=slow.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (slow.shutdown(), slow.server_close()))
+        check = GateLease(f"127.0.0.1:{slow.server_address[1]}", timeout=1.0)
+        t0 = time.monotonic()
+        with self.assertRaises(lease.LeaseRefused) as raised:
+            check.check()
+        self.assertEqual(raised.exception.code, "gate_unreachable")
+        self.assertLess(time.monotonic() - t0, 2.0)
 
     def test_a_lease_that_ends_between_two_calls_refuses_the_second(self):
         g = self.gate(holder=WORKSHOP_CLIENT)

@@ -500,7 +500,7 @@ class Service:
         except Exception as exc:
             self.say(f"outpost-host: stopping {slot.job.robot}'s camera face: {exc}")
         try:
-            if self.reader is not None:     # by its pid file, whether or not the registration switches it on now
+            if self.reader is not None:     # by its pid file, whether or not the profile names a camera now
                 self.reader.stop(slot.job)
         except Exception as exc:
             self.say(f"outpost-host: stopping {slot.job.robot}'s sensor reader: {exc}")

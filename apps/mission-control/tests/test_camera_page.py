@@ -166,6 +166,18 @@ with sync_playwright() as p:
     check("... and loads no viewer and opens no socket", not asked(s, "/lib/viewer/") and not s["sockets"], (asked(s, "/lib/viewer/"), s["sockets"]))
     s["ctx"].close()
 
+    # ---- a reader that failed to start: the robot is up, the card says so with the reason, and nothing is mounted or opened
+    say({NXT: {NXT: {"name": NXT, "state": "failed", "reason": "outpost-sensor exited 1: no device"}}})
+    s = session()
+    page = s["page"]
+    page.wait_for_selector("#rp-camera:not([hidden])")
+    page.click("#rp-camera-head")
+    page.wait_for_function("document.querySelector('#rp-camera-body').textContent.includes('no device')")
+    text = page.locator("#rp-camera-body").inner_text()
+    check("a failed reader: the panel says it failed and why, draws nothing, and loads no viewer and opens no socket", "failed" in text and "outpost-sensor exited 1: no device" in text
+          and page.locator("[data-viewer]").count() == 0 and not asked(s, "/lib/viewer/") and not s["sockets"], (text, s["sockets"]))
+    s["ctx"].close()
+
     # ---- a page that is not on loopback
     say(reader())
     s = session("127.0.0.2")

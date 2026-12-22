@@ -76,7 +76,7 @@ def unit(robot: str, port: str, serial: str | None) -> dict:
             "status": "ok", "history": [], "calibration": {}, "notes": ""}
 
 
-(tmp / "units.json").write_text(json.dumps({"U-r2": unit("r2", "usb1", FAKE_SERIAL), "U-r4": unit("r4", "usb1", None), "U-depth": unit("depth", "usb1", None),
+(tmp / "units.json").write_text(json.dumps({"U-r2": unit("r2", "usb1", FAKE_SERIAL), "U-r4": unit("r4", "usb1", "SN-R4"), "U-depth": unit("depth", "usb1", "SN-D"), "U-r10": unit("r10", "usb1", None), "U-r8": unit("r8", "usb1", "SN-8"), "U-r9": unit("r9", "usb1", "SN-9"),
                                             "U-r6a": unit("r6", "usb1", None), "U-r6b": unit("r6", "usb2", None)}))
 BASE = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_text())
 CAM = {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}
@@ -84,23 +84,26 @@ robots = tmp / "robots"
 REG = {"registration": 1, "profile": "profile.json", "status": "active", "environments": {"real": {"status": "draft"}, "mujoco": {"status": "draft"}}}
 
 
-def register(name: str, sensors: dict) -> str:
+def register(name: str, sensors: dict, profile_text: str | None = None, reg_extra: dict | None = None) -> str:
     folder_ = robots / name
     folder_.mkdir(parents=True, exist_ok=True)
     profile = json.loads(json.dumps(BASE))
     profile["sensors"].update(sensors)
-    (folder_ / "profile.json").write_text(json.dumps(profile))
-    (folder_ / "registration.json").write_text(json.dumps({**REG, "name": name}))
+    (folder_ / "profile.json").write_text(profile_text if profile_text is not None else json.dumps(profile))
+    (folder_ / "registration.json").write_text(json.dumps({**REG, "name": name, **(reg_extra or {})}))
     return str(folder_ / "registration.json")
 
 
 # r1 is registered by nothing; r3's profile names a page with no driver (the NXT's ultrasonic: the gate's); r2 a camera with its unit; r4 a camera, its unit with no serial; `depth` a camera
 # of a name the reader refuses; r5 a camera on a port no unit is on; r6 two cameras; r2 also has a simulated entry, which never gets a reader
-NAMES = ("r1", "r2", "r3", "r4", "r5", "r6", "depth")
+NAMES = ("r1", "r2", "r3", "r4", "r5", "r6", "depth", "r8", "r9", "r10")
 d = {"installation": 1, "state": str(tmp / "state"), "units": str(tmp / "units.json"), "catalog": str(tmp / "catalog"),
      "robots": {"r1": {}, "r2": {"registration": register("r2", {"cam": CAM})}, "r3": {"registration": register("r3", {"ultrasonic": {**BASE["sensors"]["ultrasonic"], "sensor": "nxt-us"}})},
                 "r4": {"registration": register("r4", {"cam": CAM})}, "r5": {"registration": register("r5", {"cam": {**CAM, "port": "usb9"}})},
-                "r6": {"registration": register("r6", {"cam": CAM, "cam2": {**CAM, "port": "usb2"}})}, "depth": {"registration": register("depth", {"cam": CAM})}},
+                "r6": {"registration": register("r6", {"cam": CAM, "cam2": {**CAM, "port": "usb2"}})}, "depth": {"registration": register("depth", {"cam": CAM})},
+                # r8 a profile that is not one, r9 a registration that is malformed, r10 a camera whose unit reports no serial: none of them stops the robot coming up
+                "r8": {"registration": register("r8", {}, profile_text='{"not": "a profile"}')}, "r9": {"registration": register("r9", {"cam": CAM}, reg_extra={"bogus": 1})},
+                "r10": {"registration": register("r10", {"cam": CAM})}},
      "environments": [{"robot": r, "environment": "real", "host": "http://127.0.0.1:8050"} for r in NAMES] + [{"robot": "r2", "environment": "mujoco", "host": "http://127.0.0.1:8050"}]}
 inst = installation.parse(d, tmp / "installation.json")
 
@@ -340,6 +343,19 @@ st = up(url2, "r6")
 f = failed_row(row(url2, "r6"), "r6")
 check("a profile that names two sensors with a driver: the robot is up, the row says one reader per robot is built, and none is picked", st["state"] == "up" and f.get("state") == "failed"
       and "cam" in f.get("reason", "") and "cam2" in f["reason"] and "one reader per robot" in f["reason"] and untouched("r6"), (st, f))
+svc2.shutdown()
+
+svc2, url2 = start(Reader())
+st = up(url2, "r10")
+f = failed_row(row(url2, "r10"), "r10")
+check("a unit with no serial on a robot: no reader is started on the first device it finds; the robot is up and the row says the unit has no serial", st["state"] == "up" and f.get("state") == "failed"
+      and "has no serial" in f.get("reason", "") and "guess" in f["reason"] and "usb1" in f["reason"] and untouched("r10"), (st, f))
+st = up(url2, "r8")
+f = failed_row(row(url2, "r8"), "r8")
+check("a profile that cannot be read does not fail the up: the robot is up and the reader's row says why", st["state"] == "up" and row(url2, "r8")["up"] is True and f.get("state") == "failed" and f.get("reason"), (st, f))
+st = up(url2, "r9")
+f = failed_row(row(url2, "r9"), "r9")
+check("a malformed registration does not fail the up either: the robot is up and the reader's row names the registration", st["state"] == "up" and f.get("state") == "failed" and "bogus" in f.get("reason", ""), (st, f))
 svc2.shutdown()
 
 # ---- adoption: a service killed while the reader runs; the next one adopts it, or stops everything -------------------------------------------------------------------

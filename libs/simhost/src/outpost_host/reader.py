@@ -52,8 +52,8 @@ def _rpc(address: str, method: str, timeout: float = 3.0):
         return None
 
 
-def _sensors_of(job, variant: str) -> dict:
-    """runfile.sensorreaders' answer for the robot's merged profile in `variant`: {sensor id: {sensor, page, driver, serial} or {sensor, page, reason}}; {} for a robot with no
+def _sensors_of(job, variant: str, units: bool = True) -> dict:
+    """runfile.sensorreaders' answer for the robot's merged profile in `variant` ({sensor id: {sensor, page, driver, serial, port} or {sensor, page, reason}}; with `units` False the pages alone, no serial); {} for a robot with no
     registration or no profile of its own (LookupError: the fake, a robot that is registered by nothing). A profile that is malformed is an error, not an empty answer."""
     from runfile import profile, registry, sensorreaders
     try:
@@ -62,13 +62,21 @@ def _sensors_of(job, variant: str) -> dict:
         raise
     except LookupError:
         return {}
-    return sensorreaders.for_robot(job.installation, job.robot, profile.load_profile(path, variant), _repo_path("sensors"))
+    merged = profile.load_profile(path, variant).data
+    if not units:       # a simulated robot has no units: only whether its pages are known and have a driver
+        return sensorreaders.pages(merged.get("sensors"), sensorreaders.catalog_roots(job.installation, _repo_path("sensors")))
+    return sensorreaders.for_robot(job.installation, job.robot, merged, _repo_path("sensors"))
 
 
 def names_a_driver(job) -> bool:
     """Whether the robot's profile, in the simulator's variant, names a sensor page that has a driver: a robot with a camera on the real machine gets the simulated camera's face
     (outpost_host.face) in a simulator. Nothing is read for a `real` entry."""
-    return job.environment != "real" and bool(_sensors_of(job, "sim"))
+    if job.environment == "real":
+        return False
+    try:
+        return any("reason" not in row for row in _sensors_of(job, "sim", units=False).values())        # a row with a reason (a page-id typo, a page in two catalogs) is no camera we know
+    except Exception:       # a profile or registration that cannot be read does not fail the up (it is the simulator's and the referee's to say): no face
+        return False
 
 
 def _plan(job) -> dict | None:
@@ -81,7 +89,11 @@ def _plan(job) -> dict | None:
     if len(found) > 1:
         return {"reason": f"the profile names {len(found)} sensors with a driver ({', '.join(sorted(found))}); one reader per robot is built, and none is picked by guess"}
     (row,) = found.values()
-    return {"reason": f"sensors.{row['sensor']}: {row['reason']}"} if "reason" in row else {"device": row["driver"], "serial": row["serial"]}
+    if "reason" in row:
+        return {"reason": f"sensors.{row['sensor']}: {row['reason']}"}
+    if not row["serial"]:      # no guessing on a robot: the first device found may be another one (the desk, with no --gate, keeps that)
+        return {"reason": f"the unit at port {row['port']!r} has no serial: the reader would guess the device"}
+    return {"device": row["driver"], "serial": row["serial"]}
 
 
 def _failed(job, reason: str) -> dict:
@@ -99,7 +111,7 @@ def _read_address(job) -> dict | None:
 def _sensors(job, doc: dict) -> dict:
     """What the row and /status give for the robot's readers: `{<robot>: {<reader name>: {...}}}`, the reader's addresses, the folder its recordings go to (what the run's
     merge, TruthCopy.add_part, reads a recording from: the service and the runner are on one machine), and its device and contract as its address file states them. One
-    reader per robot is all the temporary switch allows; the shape holds several, and the folder here is then per reader."""
+    reader per robot is all that is built (`_plan` refuses more); the shape holds several, and the folder here is then per reader."""
     return {job.robot: {doc["name"]: {"name": doc["name"], "ws": doc["ws"], "control": doc["control"], "recordings": doc["recordings"],
                                       "recordings_dir": str(job.state / STATE / "recordings"), "device": doc.get("device"), "contract": doc["contract"]}}}
 
@@ -120,7 +132,10 @@ class Reader:
     def start(self, job, running) -> dict | None:
         """The reader started for this entry, its sensors (see `_sensors`); None when the entry has no reader (nothing is started, nothing is written); or the failed row
         (`{state: "failed", reason}`) when its profile names one that cannot be started: the robot is up all the same (ADR-0042's amendment of 2026-12-22 (second), point 5)."""
-        plan = _plan(job)
+        try:
+            plan = _plan(job)
+        except Exception as exc:        # a profile or a registration that cannot be read is the reader's row too: the robot's own up says its own errors
+            return _failed(job, f"{type(exc).__name__}: {exc}")
         if plan is None:
             return None
         if "reason" in plan:
@@ -189,7 +204,7 @@ class Reader:
         return {"name": job.robot, "failed": reason} if reason else {"name": job.robot, "address_file": str(address_file(job))}
 
     def stop(self, job) -> None:
-        """The entry's reader stopped, whether or not the registration switches it on now (the pid file says there is one): SIGTERM, SIGKILL after the grace, reaped; only
+        """The entry's reader stopped, whether or not the profile names a camera now (the pid file says there is one): SIGTERM, SIGKILL after the grace, reaped; only
         a process that is outpost-sensor for this entry is signalled. Its address file goes with it (a killed reader leaves it); a reader that would not go keeps it."""
         pid_file = job.state / f"{_name(job)}.pid"
         if pid_file.exists():

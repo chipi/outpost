@@ -91,7 +91,7 @@ class Face:
         return (said[-1] if said else " | ".join(lines)[-400:]) or "no output"
 
     def stop(self, job) -> None:
-        """The entry's face stopped, whether or not the registration switches it on now (the pid file says there is one): SIGTERM, SIGKILL after the grace, only for a
+        """The entry's face stopped, whether or not the profile names a camera now (the pid file says there is one): SIGTERM, SIGKILL after the grace, only for a
         process that is still `outpost-runner face`."""
         stop_daemon(job.state, NAME, program=PROGRAM)
 

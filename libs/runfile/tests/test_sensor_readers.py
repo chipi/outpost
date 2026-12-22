@@ -1,6 +1,6 @@
 """Which sensors of a robot get a reader, from the merged profile, the catalogs and the units file (RFC-0043's amendment of 2026-12-22, integration step d3).
 A profile's `sensors.<id>.sensor` names a page; a page with a `driver` names the reader's device; the unit on the sensor's port (the units file's `where {robot, port}`)
-gives the serial. A sensor that names a page with a driver gives {sensor, page, driver, serial} or {sensor, page, reason}; one that names none, or a page with no
+gives the serial. A sensor that names a page with a driver gives {sensor, page, driver, serial, port} or {sensor, page, reason}; one that names none, or a page with no
 driver, gives nothing. Files in a temporary folder, no installation, no host.
 Run: cd libs/runfile && uv run python tests/test_sensor_readers.py"""
 
@@ -62,9 +62,9 @@ SENSORS = {
 }
 got = sensorreaders.readers("rover", SENSORS, roots, units)
 
-check("a sensor that names a page with a driver: the page, the driver, the serial of the unit on its port", got["front"] == {"sensor": "front", "page": "d435", "driver": "realsense", "serial": "123456"}, got.get("front"))
+check("a sensor that names a page with a driver: the page, the driver, the serial of the unit on its port", got["front"] == {"sensor": "front", "page": "d435", "driver": "realsense", "serial": "123456", "port": "usb1"}, got.get("front"))
 check("a unit that is on a shelf is not on the port: CAM-2's serial is not used", got["front"]["serial"] == "123456")
-check("a unit with no serial gives serial None (the reader takes the first device)", got["tof"] == {"sensor": "tof", "page": "tof", "driver": "vl53", "serial": None}, got.get("tof"))
+check("a unit with no serial gives serial None (the reader takes the first device)", got["tof"] == {"sensor": "tof", "page": "tof", "driver": "vl53", "serial": None, "port": "i2c"}, got.get("tof"))
 check("a sensor whose page has no driver gives nothing (the gate's LEGO sensors)", "range" not in got)
 check("a sensor that names no page gives nothing (inline values stay valid)", "inline" not in got)
 check("a sensor with no port has a reason", set(got["noport"]) == {"sensor", "page", "reason"} and "port" in got["noport"]["reason"], got["noport"])
@@ -88,6 +88,12 @@ check("a page whose `driver` is not a driver id: a reason", "driver" in sensorre
 check("a page that is not JSON: a reason", "unreadable" in sensorreaders.readers("rover", {"u": {"kind": "range", "sensor": "unreadable", "port": "1"}}, roots, units)["u"]["reason"])
 check("a sensor id that would climb out of the catalog is not a page: a reason", "reason" in sensorreaders.readers("rover", {"u": {"kind": "range", "sensor": "../x", "port": "1"}}, roots, units)["u"])
 check("a profile with no sensors gives none", sensorreaders.readers("rover", {}, roots, units) == {} and sensorreaders.readers("rover", None, roots, units) == {})
+
+# the page half alone, for a simulated robot: no units, so no unit reason
+pg = sensorreaders.pages(SENSORS, roots)
+check("pages: the sensors that name a page with a driver, with the driver and no serial or unit reason", pg["front"] == {"sensor": "front", "page": "d435", "driver": "realsense"}
+      and "nounit" in pg and "reason" not in pg["nounit"] and "range" not in pg and "inline" not in pg, pg)
+check("pages: a page that no catalog has, or two do, is a row with a reason (a page-id typo)", "nothing" in pg["nopage"]["reason"] and "more than one catalog" in pg["twopages"]["reason"], (pg["nopage"], pg["twopages"]))
 
 # the catalogs of an installation, and the units path
 inst = installation.parse({"installation": 1, "catalog": str(tmp / "private"), "catalogs": [str(tmp / "other")], "units": str(units)}, tmp / "installation.json")

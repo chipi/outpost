@@ -1,12 +1,13 @@
 """The lease rule on a robot (ADR-0042 decision 7, its amendment of 2026-12-22 (second): a default chosen by the agent, open for the operator to change).
 
-With `serve --gate ADDRESS` the controller's methods are refused unless the robot's gate says its lease holder is the Workshop's client: the reader asks `gate.who` (a read,
+With `serve --gate ADDRESS` the controller's methods (not the two stops, which a goal taking the gate must never trap) are refused unless the robot's gate says its lease holder is the Workshop's client: the reader asks `gate.who` (a read,
 no lease taken) before each such call, so a goal, Mission Control or a takeover holding the robot refuses a setting, a stream change, a recording or a snapshot, and the
 reader never learns who "the other" is: any holder that is not the Workshop is another. A gate that cannot be asked is a refusal too (a reader that cannot see the gate cannot tell a
 goal from a bench). `ADDRESS` is HOST:PORT (the LEGO gates' and connector's) or a Unix socket's path (the duck's gate). Standard library and `robotgate` (the protocol number)."""
 
 import json
 import socket
+import time
 
 from robotgate import ProtocolError, check_protocol
 
@@ -15,7 +16,8 @@ PROBE_CLIENT = "outpost-sensor"     # the name this reader says to the gate; it 
 TIMEOUT_S = 3.0
 
 # the control seam's methods that change what a robot's reader does (the controller's), by the gate's rule; `controller.release` is not here: letting go is never refused
-CONTROLLER_METHODS = frozenset({"controller.acquire", "streams.start", "streams.stop", "settings.apply", "record.start", "record.stop", "snapshot"})
+# `streams.stop` and `record.stop` are not here either: a goal that takes the gate must never trap a running stream or a recording (they still need the controller)
+CONTROLLER_METHODS = frozenset({"controller.acquire", "streams.start", "settings.apply", "record.start", "snapshot"})
 
 
 class LeaseRefused(Exception):
@@ -45,23 +47,33 @@ class GateLease:
 
     def _who(self) -> dict:
         """`gate.who`'s result on a connection of its own; OSError or ValueError when the gate cannot be asked or answers what is not a gate's."""
+        end = time.monotonic() + self.timeout        # one deadline for connecting, writing and reading together, not a timeout for each read
+
+        def left() -> float:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"no answer within {self.timeout:g} s")
+            return remaining
+
         if self.kind == "unix":
             sock = socket.socket(socket.AF_UNIX)
-            sock.settimeout(self.timeout)
+            sock.settimeout(left())
             sock.connect(self.target)
         else:
-            sock = socket.create_connection(self.target, timeout=self.timeout)
+            sock = socket.create_connection(self.target, timeout=left())
         with sock:
-            sock.settimeout(self.timeout)
-            f = sock.makefile("rwb")
+            sock.settimeout(left())
             for ident, method, params in ((1, "hello", {"client": PROBE_CLIENT}), (2, "gate.who", {})):
-                f.write((json.dumps({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}) + "\n").encode())
-            f.flush()
-            replies = {}
+                sock.sendall((json.dumps({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}) + "\n").encode())
+            replies, buffer = {}, b""
             while 2 not in replies:
-                line = f.readline()
-                if not line:
-                    raise ValueError("the gate closed the connection before it answered gate.who")
+                while b"\n" not in buffer:
+                    sock.settimeout(left())
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        raise ValueError("the gate closed the connection before it answered gate.who")
+                    buffer += chunk
+                line, _, buffer = buffer.partition(b"\n")
                 reply = json.loads(line)
                 if isinstance(reply, dict):
                     replies[reply.get("id")] = reply

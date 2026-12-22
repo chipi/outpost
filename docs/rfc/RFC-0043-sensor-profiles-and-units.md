@@ -309,7 +309,9 @@ Sections 3.3 and 3.4 are unchanged; this says how the host service reads them.
    (the Workshop's `units.py` is an app and the host may not import it, AGENTS.md rule 3)
    that checks only
    what the lookup needs: the Workshop validates the file. The unit's `serial` is the reader's
-   `--serial`. No unit on the port, two units on it, or a unit of another page: the sensor has a
+   `--serial`. **A unit with no serial on a robot is a failed row**, not a reader started on the first
+   device ("the reader would guess the device"; the desk, with no `--gate`, keeps that). No unit
+   on the port, two units on it, or a unit of another page: the sensor has a
    reason and no reader (never a guess).
 4. **Driver settings on a robot are left open.** Section 3.2's `settings.driver` values do not yet
    reach the robot's profile, and no camera is on a robot: the reader starts with the maker's

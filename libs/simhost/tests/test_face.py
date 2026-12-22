@@ -71,16 +71,16 @@ def register(name: str, camera: bool) -> str:
     folder.mkdir(parents=True, exist_ok=True)
     profile = json.loads(json.dumps(BASE))
     if camera:
-        profile["sensors"]["cam"] = {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}
-    (folder / "profile.json").write_text(json.dumps(profile))
+        profile["sensors"]["cam"] = {"kind": "depth_image", "sensor": camera if isinstance(camera, str) else "fakecam", "port": "usb1"}
+    (folder / "profile.json").write_text('{"not": "a profile"}' if name == "f7" else json.dumps(profile))
     (folder / "registration.json").write_text(json.dumps({**REG, "name": name}))
     return str(folder / "registration.json")
 
 
 # f1 has a camera (a profile sensor naming a page with a driver); f2 has none; f3 has one but its entry's referee reads no truth; f4 on, a host with no truth port; f5 on, its face fails to start; f6 on, its face never answers
-NAMES = ("f1", "f2", "f3", "f4", "f5", "f6")
+NAMES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8")      # f7: a profile that cannot be read; f8: a camera whose page id is a typo (a row with a reason, no driver known)
 d = {"installation": 1, "state": str(tmp / "state"), "catalog": str(tmp / "catalog"),
-     "robots": {n: {"registration": register(n, n != "f2")} for n in NAMES},
+     "robots": {n: {"registration": register(n, "nosuchpage" if n == "f8" else n not in ("f2", "f7"))} for n in NAMES},
      "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050",
                        **({"referee": {"truth": False}} if r == "f3" else {})} for r in NAMES]}
 inst = installation.parse(d, tmp / "installation.json")
@@ -264,7 +264,7 @@ def pid_of(robot: str) -> int:
 # ---- no camera in the profile: nothing is started, and every answer is what a service with no face gives, byte for byte -----------------------------------------------------
 plain, plain_url = start(None)
 with_face, with_url = start(Face(program=OK))
-for robot in ("f2", "f3", "f4"):         # off; on with a referee that reads no truth; on with no truth port: no face is the navigator's path for each
+for robot in ("f2", "f3", "f4", "f7", "f8"):         # off; on with a referee that reads no truth; on with no truth port; a profile that cannot be read (the up goes on); a page-id typo (a row with a reason is no camera): no face is the navigator's path for each
     a, b = up(plain_url, robot), up(with_url, robot)
     check(f"{robot}: its /status row is the one a service with no face gives, byte for byte", json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True), (a, b))
     check(f"{robot}: ... and so is its /environments row (no `face` key)", json.dumps(row(plain_url, robot), sort_keys=True) == json.dumps(row(with_url, robot), sort_keys=True)

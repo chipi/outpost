@@ -93,7 +93,7 @@ def reader_stage(folder: Path, connections: dict, brick: dict) -> None:
               row.get("up") is True and row.get("gate") == brick["gate"] and mine.get("state") == "failed" and "usb1" in mine.get("reason", "")
               and not list(s.entry_folder.glob("outpost-sensor*")), (row.get("up"), mine))
         st, body = s.api("GET", f"/robots/{ROBOT}/readers")
-        check("6. ... and Mission Control lists no reader for it", st == 200 and body.get("readers") == [], (st, body))
+        check("6. ... and Mission Control lists it as failed, with the reason and no address", st == 200 and [(r.get("name"), r.get("state"), "usb1" in r.get("reason", ""), "ws" in r) for r in body.get("readers", [])] == [(ROBOT, "failed", True, False)], (st, body))
         s.down()
 
 

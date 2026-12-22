@@ -169,6 +169,15 @@ operator's file, all six failed "which robot?".
 - ~~A leftover duck `mapd` (pid 3421410) and an `nxt-web --fake` (pid 2872985).~~ Stopped
   2026-12-13 (W10).
 
+- **The Workshop never sends the client name `workshop` (2026-12-22, integration step d).** The
+  sensor reader's lease rule (`serve --gate`, libs/sensor `CONTRACT.md`, "The lease rule on a
+  robot", ADR-0042's second amendment of that date) lets a controller method through only when the
+  gate's lease holder is the client `workshop`. The Workshop holds no gate lease and says no
+  `hello {client}` to any gate, so on a real robot every controller call is refused today
+  (`lease_not_held`). Needs: a Workshop session that takes the gate's lease under that name
+  (`outpost_sensor.lease.WORKSHOP_CLIENT`), and the operator's decision on the rule itself (a
+  default chosen by the agent). Belongs to ADR-0042 decision 7; d7 and d8 of the integration plan.
+
 ## 4. Accepted, but we are not happy with it
 
 - A navigator outlived its run (seen once in 12 goal-item runs through the host service, at a load
