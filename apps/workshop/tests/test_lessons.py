@@ -342,6 +342,18 @@ class TheEightChecks(Tree, unittest.TestCase):
     def test_6_a_checks_entry_whose_sensor_has_no_page(self):
         self.only(6, self.mutated(lambda d: d["checks"][0].update(sensor="ghost")))
 
+    def test_6_a_checks_entry_whose_fact_has_no_number(self):
+        got = self.only(6, self.mutated(lambda d: d["checks"][0].update(fact="block_output_cm")))
+        self.assertIn("block_output_cm", got[0].message)
+
+    def test_an_implication_check_is_a_rule_the_loader_accepts(self):
+        self.write(self.mutated(lambda d: d["checks"][0].update(agree="implication")))
+        self.assertEqual(self.lint(), [])
+
+    def test_a_checks_rule_the_loader_does_not_know_is_refused(self):
+        self.write(self.mutated(lambda d: d["checks"][0].update(agree="close_enough")))
+        self.assertEqual(self.checks(), [0])
+
     # 7
     def test_7_a_robot_named_in_a_level(self):
         self.only(7, basics=BASICS + "\nThe duck uses it.\n")

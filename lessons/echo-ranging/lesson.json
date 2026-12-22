@@ -1,0 +1,94 @@
+{
+  "lesson_version": 1,
+  "id": "echo-ranging",
+  "title": "Echo ranging: how a pulse measures distance",
+  "sensors": [
+    "ev3-us"
+  ],
+  "sources": [
+    {
+      "input": "range_max"
+    },
+    {
+      "input": "update"
+    },
+    {
+      "input": "c"
+    },
+    {
+      "input": "k"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-2) as the minimal lesson that holds the ultrasonic's physics check; the out-and-back arithmetic is elementary and no outside text was adapted."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    }
+  ],
+  "inputs": {
+    "range_max": {
+      "from": "fact",
+      "key": "range_max_cm",
+      "unit": "cm"
+    },
+    "update": {
+      "from": "fact",
+      "key": "update_interval_ms_at_max_range",
+      "unit": "ms"
+    },
+    "c": {
+      "from": "constant",
+      "key": "speed_of_sound_air_20c"
+    },
+    "k": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "1",
+      "why": "the sound goes to the object and comes back: twice the distance"
+    }
+  },
+  "formulas": {
+    "t": {
+      "expr": "k * range_max / c",
+      "unit": "ms"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "range_max": 250,
+        "update": 15,
+        "c": 343,
+        "k": 2
+      },
+      "expect": {
+        "t": 14.5773
+      },
+      "tolerance": 0.0001
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "ev3-us",
+      "fact": "update_interval_ms_at_max_range",
+      "inputs": {
+        "range_max": {
+          "from": "fact",
+          "key": "range_max_cm",
+          "unit": "cm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_sound_air_20c"
+        }
+      },
+      "expr": "2 * range_max / c",
+      "unit": "ms",
+      "agree": "fact_precision"
+    }
+  ]
+}

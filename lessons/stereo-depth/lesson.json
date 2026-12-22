@@ -301,5 +301,42 @@
       "tolerance": 1e-06
     }
   ],
-  "checks": []
+  "checks": [
+    {
+      "sensor": "oak",
+      "fact": "depth_error_below_4m_pct",
+      "inputs": {
+        "pct": {
+          "from": "fact",
+          "key": "depth_error_below_4m_pct",
+          "unit": "%"
+        },
+        "hfov": {
+          "from": "fact",
+          "key": "mono_hfov_deg",
+          "unit": "deg"
+        },
+        "B": {
+          "from": "fact",
+          "term": "depth.baseline_m",
+          "unit": "m"
+        },
+        "W": {
+          "from": "assumed",
+          "value": 640,
+          "unit": "px",
+          "why": "the width of the depth image the handbook draws its examples on"
+        },
+        "Z": {
+          "from": "assumed",
+          "value": 4000,
+          "unit": "mm",
+          "why": "the distance in the maker's sentence 'below 4m: below 2% absolute depth error'"
+        }
+      },
+      "expr": "pct * (W / (2 * tan(radians(hfov) / 2))) * B / Z",
+      "unit": "px",
+      "agree": "implication"
+    }
+  ]
 }

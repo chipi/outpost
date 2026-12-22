@@ -12,7 +12,7 @@ from pathlib import Path
 
 from runfile import keys
 
-from . import catalogs as catalogs_mod, desk, promote as promote_mod, runheader, seam, sensorpage, units
+from . import catalogs as catalogs_mod, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -90,7 +90,7 @@ class Workshop:
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
-        self.lessons = Path(lessons) if lessons is not None else None  # RFC-0049 L-0: the folder is named and nothing reads it until the lesson routes (L-2)
+        self.lessons = Path(lessons) if lessons is not None else None  # RFC-0049: read at the request by the lesson routes and by a sensor's answer
         self.state = Path(state) if state is not None else None  # presets only; the units file is --units
         self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from the installation file's `readers`
         self.recordings_ports = dict(recordings_ports or {})  # the readers' own recordings servers: a page opens them, the Workshop forwards nothing
@@ -130,7 +130,50 @@ class Workshop:
             why = next((p["reason"] for p in problems if p["folder"] == sid), None)
             raise ApiError(404, "not_found", f"no sensor page {sid!r}" + (f": its page is refused: {why}" if why else f" (the pages are {sorted(pages)})"))
         rows = [u["label"] for u in self._unit_rows(pages) if u["sensor"] == sid]
-        return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows}
+        lessons, checks = self._lessons_of(pages[sid])
+        return {"catalog": labels[sid], "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "units": rows,
+                "lessons": lessons, "checks": checks}
+
+    # ---- lessons (RFC-0049 section 3.4) ----
+    def _lessons(self):
+        """(lessons, problems, constants) of the lessons folder; 503 when the Workshop was started with none (a library use: the command always has one)."""
+        if self.lessons is None or not self.lessons.is_dir():
+            raise ApiError(503, "no_lessons_folder", "the Workshop has no lessons folder (--lessons)")
+        return lessonview.read(self.lessons)
+
+    def _lessons_of(self, page: dict) -> tuple:
+        """([{id, title, levels}], checks) of the lessons that cover this page: its "How it works", and the physics checks of its facts. A lesson that cannot be read
+        is in `/lessons`' problems and leaves the page whole."""
+        try:
+            lessons, _, constants = self._lessons()
+        except (ApiError, OSError):
+            return [], []
+        covering = [x for x in lessons.values() if page["id"] in x["sensors"]]
+        return ([{"id": x["id"], "title": x["title"], "levels": [{"id": lv["id"], "title": lv["title"]} for lv in x["levels"]]} for x in covering],
+                [c for x in covering for c in lessonview.checks(x, page, constants)])
+
+    def lessons_list(self) -> dict:
+        """GET /api/v1/lessons: every lesson, in the RFC's order, with its levels and the sensors it covers (each with its page, to link back)."""
+        lessons, problems, _ = self._lessons()
+        pages, _ = self._pages()
+        return {"lessons": lessonview.listing(lessons, pages), "problems": problems}
+
+    def lesson(self, lid: str, sensor: str | None = None) -> dict:
+        """GET /api/v1/lessons/{id}?sensor=ID: the lesson with every slot filled from that sensor's page (default: the first it covers), nominal values only."""
+        lessons, _, constants = self._lessons()
+        if lid not in lessons:
+            raise ApiError(404, "not_found", f"no lesson {lid!r} (the lessons are {list(lessons)})")
+        x = lessons[lid]
+        if sensor is not None and sensor not in x["sensors"]:
+            raise ApiError(400, "bad_request", f"the lesson {lid!r} does not cover the sensor {sensor!r} (it covers {x['sensors']})")
+        sid = sensor or x["sensors"][0]
+        pages, _ = self._pages()
+        if sid not in pages:
+            raise ApiError(422, "lesson_unresolved", f"the sensor {sid!r} of lesson {lid!r} has no page")
+        try:
+            return lessonview.render(self.lessons / lid, x, pages[sid], constants, pages)
+        except (lesson_mod.LessonError, OSError) as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
 
     # ---- promote: a draft page compared with a unit's report, then made verified (RFC-0046 A4, A5 step 3) ----
     def _promotion(self, sid: str, body, keys: set):

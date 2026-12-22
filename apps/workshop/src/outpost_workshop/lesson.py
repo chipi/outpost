@@ -16,6 +16,7 @@ from . import _check as c
 LESSON_VERSION = 1
 CONSTANTS_VERSION = 1
 LEVELS = ("basics", "uncertainty", "3d")
+AGREE = ("fact_precision", "implication")  # section 3.4: a check agrees or disagrees by the fact's figures, or only states what a fact implies
 RESERVED_SLOTS = ("sources",)  # a slot the page fills with the lesson's sources list (check 8), never an input or a formula
 SOURCES = ("fact", "calibration", "stream", "live", "constant", "assumed")
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -379,8 +380,8 @@ def load_lesson(folder) -> dict:
         _wrap(c.obj, ch, cw, ("sensor", "fact", "inputs", "expr", "unit", "agree"))
         for k in ("sensor", "fact", "expr", "unit"):
             _wrap(c.text, ch[k], f"{cw}.{k}")
-        if ch["agree"] != "fact_precision":
-            raise LessonError(f"{cw}.agree is {ch['agree']!r}; the one rule is 'fact_precision'")
+        if ch["agree"] not in AGREE:
+            raise LessonError(f"{cw}.agree is {ch['agree']!r}; it is one of {', '.join(AGREE)}")
         if not isinstance(ch["inputs"], dict):
             raise LessonError(f"{cw}.inputs must be an object")
         for name, s in ch["inputs"].items():
@@ -737,4 +738,6 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
             p(6, f"checks[{i}]: the sensor {ch['sensor']!r} has no page")
         elif ch["fact"] not in page["facts"]:
             p(6, f"checks[{i}]: the page of {ch['sensor']!r} has no fact {ch['fact']!r}")
+        elif not _is_num(page["facts"][ch["fact"]]["value"]):
+            p(6, f"checks[{i}]: the fact {ch['fact']!r} of {ch['sensor']!r} has no number to check ({page['facts'][ch['fact']]['value']!r})")
     return out
