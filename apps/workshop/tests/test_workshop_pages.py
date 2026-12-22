@@ -2143,6 +2143,14 @@ def tool_checks(page, tag):
     check(f"{tag}: a second press puts the centre back, the frame at its size", abs(back["w"] - before["w"]) < 2 and not page.evaluate("document.fullscreenElement"), [back, before])
 
 
+def footer_checks(page, tag):
+    """The footer's sentences wrap, as the mockup accepted: two lines at 1440, nothing cut with an ellipsis."""
+    f = page.evaluate("""(() => { const e = document.querySelector('footer#prov'), spans = [...e.querySelectorAll(':scope > span')];
+        return { h: e.getBoundingClientRect().height, cut: spans.filter(s => s.scrollWidth > s.clientWidth + 1 || getComputedStyle(s).textOverflow === 'ellipsis').map(s => s.dataset.prov), n: spans.length,
+                 lines: spans.map(s => Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight))) }; })()""")
+    check(f"{tag}: the footer wraps to at most two lines at 1440, and no sentence is cut with an ellipsis", not f["cut"] and f["n"] == 3 and max(f["lines"]) <= 2 and f["h"] <= 56, f)
+
+
 def moments_checks(page, tag):
     """The Moments strip as the mockup draws it: the newest card is the current one (highlighted, aria-current) and says 'now' while it is a minute old or less."""
     cards = page.evaluate("""[...document.querySelectorAll('#moments .mo')].map(c => [c.getAttribute('aria-current'), !!c.querySelector('.now'), c.querySelector('.now') ? c.querySelector('.now').textContent : null])""")
@@ -2169,6 +2177,7 @@ def unit_page_checks(browser, base, scratch):
             if width == 1440:
                 fits_screen(page, tag)
                 layout_checks(page, tag)
+                footer_checks(page, tag)
                 if scheme == "dark":
                     view_checks(page, tag)
                 geo = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
