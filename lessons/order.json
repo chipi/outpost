@@ -3,6 +3,7 @@
     "stereo-depth",
     "scanning-lidar",
     "echo-ranging",
-    "tof-zones"
+    "tof-zones",
+    "inertial"
   ]
 }

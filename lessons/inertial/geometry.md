@@ -1,0 +1,61 @@
+# Integrating a rate into an angle
+
+## Adding up the readings
+
+A gyroscope gives a rate. To get an angle, add up the rate over time: each reading, times the time
+since the last one, added to the angle so far.
+
+`angle = angle + rate * dt`
+
+<!-- only: imu, ev3-gyro -->
+The sensor's own rate sets `dt`. The maker gives {{gyro_rate}}, a reading every {{period}} at the
+most. At the top of the sensor's range the angle can change by at most {{step_max}} between two
+readings.
+<!-- end -->
+
+<!-- only: ev3-gyro -->
+This is what the EV3's gyro does in its angle mode, and LEGO says so: the angle is the rate readings
+added up over time (the sources at the end of the Beginner level).
+<!-- end -->
+
+## A constant bias becomes a growing angle
+
+Suppose the gyroscope at rest does not read zero but a small constant {{bias}}, which is
+{{bias_min}}. That is its bias. Every reading adds the same small error, and the sum of equal
+errors grows in a straight line:
+
+`error = bias * t`
+
+After {{t1}} the angle is wrong by {{err1}}. After {{t2}} it is wrong by {{err2}}, and after {{t3}}
+by {{err3}}. Ten times the time is ten times the error, however good the sensor is in every other
+way. The bias here is an assumed number, a round one to show the arithmetic, and not any maker's
+figure: none of the makers read for this lesson publishes a gyroscope's zero rate offset.
+
+<!-- only: imu -->
+## What the maker states for the BNO08X
+
+CEVA does not give the raw gyroscope's bias. It does give a figure for the output of its game
+rotation vector, an orientation the chip computes from the accelerometer and the gyroscope: a
+heading drift of {{drift_fused}}, dynamic, with nominal calibration. At that rate the heading is
+off by {{fused1}} after {{t1}}, by {{fused2}} after {{t2}} and by {{fused3}} after {{t3}}: still a
+straight line, with a far shallower slope than the assumed bias above. The datasheet says the
+figures in its table come from simulation (the sources at the end of the Beginner level).
+<!-- end -->
+
+<!-- only: ev3-gyro -->
+## What LEGO states for the EV3
+
+LEGO gives no drift rate. It gives an accuracy: plus or minus {{acc_deg}} within {{acc_span}}. As
+a fraction of the angle turned that is {{acc_frac}}. If the assumed bias above were the whole
+story, the {{acc_deg}} would be used up after {{t_budget}} of standing still. LEGO also says what
+to do about it: resetting the angle to zero clears the error and defines a new starting point (the
+sources at the end of the Beginner level).
+<!-- end -->
+
+<!-- only: iphone15pro -->
+## The phone
+
+Apple does not publish a bias or a drift for the phone, so the assumed bias above is the only
+figure here, and it says what a gyroscope of that bias would do, not what the phone does. The
+phone's own figure waits for a measurement.
+<!-- end -->

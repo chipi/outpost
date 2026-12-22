@@ -85,9 +85,10 @@ class TofLesson(Served):
 
     def test_it_follows_echo_ranging_in_the_learn_order(self):
         order = json.loads((LESSONS / "order.json").read_text())["order"]
-        self.assertEqual(order, ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"])
-        self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]][-1], "tof-zones")
-        x = self.j("/api/v1/lessons")[1]["lessons"][-1]
+        self.assertEqual(order[:4], ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"])
+        listed = [x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]]
+        self.assertEqual(listed[3], "tof-zones")
+        x = self.j("/api/v1/lessons")[1]["lessons"][3]
         self.assertEqual([s["id"] for s in x["sensors"]], ["tof", "iphone15pro"])
         self.assertEqual([lv["id"] for lv in x["levels"]], ["basics", "geometry", "uncertainty"])
 
@@ -169,7 +170,7 @@ class TofLesson(Served):
     def test_both_sensor_pages_list_the_lesson(self):
         for sid in ("tof", "iphone15pro"):
             page = self.j(f"/api/v1/sensors/{sid}")[1]
-            self.assertEqual([x["id"] for x in page["lessons"]], ["tof-zones"], sid)
+            self.assertIn("tof-zones", [x["id"] for x in page["lessons"]], sid)
         self.assertEqual(len(self.j("/api/v1/sensors/tof")[1]["checks"]), 2)
 
     def test_a_sensor_the_lesson_does_not_cover_is_refused(self):
