@@ -1,7 +1,8 @@
 # RFC-0049: Teaching the science of sensors: lessons, and their integration into the Workshop
 
-**Status:** Proposed, 2026-12-21; steps L-0 and L-1 built 2026-12-22 (the loader, the lint, the
-constants and the stereo lesson; no route, no screen), the rest not built.
+**Status:** Proposed, 2026-12-21; steps L-0, L-1 and L-2 built 2026-12-22 (the loader, the lint,
+the constants, the stereo lesson, the lesson routes and the two physics checks; no screen), the
+rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -252,16 +253,20 @@ in the sentence are slots, so a changed fact changes the sentence and the exampl
 
 ### 3.4 Where it shows in the Workshop
 
-Every route is **not built**. They are additive to the Workshop's contract, which stays number 1.
-All derived numbers are computed by `apps/workshop/src/outpost_workshop/lesson.py` (standard library
-only) and drawn by the pages.
+Built at L-2 (2026-12-22), additive to the Workshop's contract, which stays number 1: the two
+lesson routes, `lessons` and `checks` on `/sensors/{id}`, and the physics checks below. Every other
+route of this section (explain, compare, notebook, results) is **not built**, and no screen is: they
+wait for UXS-003. The shape of what the built routes answer is in `apps/workshop/CONTRACT.md`,
+"Lessons". All derived numbers are computed by `apps/workshop/src/outpost_workshop/lesson.py` and
+`lessonview.py` (standard library only) and drawn by the pages.
 
 **Lessons are seen in context first, and also together** (operator, 2026-12-22): a lesson shows on
 each sensor page that lists it ("How it works"), and a learning section lists every lesson stacked,
 each pointing back to the sensors it covers (its `sensors`). The routes and screens are L-2 and the
 design's; this decision only fixes the data each lesson must carry.
 
-**The sensor page, "How it works".** `GET /api/v1/lessons` lists each lesson with its sensors.
+**The sensor page, "How it works" (routes built at L-2).** `GET /api/v1/lessons` lists each lesson
+with its sensors.
 `GET /api/v1/lessons/{id}?sensor=ID` answers the lesson with every slot resolved from the page's
 facts: nominal values only, each with its handle. The sensor page gets a section for each lesson
 that lists the sensor, offering its levels. No unit, no live reader and no simulator are needed,
@@ -273,7 +278,7 @@ page's own answer (`/sensors/{id}`) gains `lessons`: the ids that apply.
 ```json
 {"sensor": "ev3-us", "fact": "update_interval_ms_at_max_range",
  "inputs": {"range_max": {"from": "fact", "key": "range_max_cm", "unit": "cm"},
-            "c": {"from": "constant", "key": "speed_of_sound_mps"}},
+            "c": {"from": "constant", "key": "speed_of_sound_air_20c"}},
  "expr": "2 * range_max / c", "unit": "ms", "agree": "fact_precision"}
 ```
 
@@ -284,7 +289,17 @@ answer carries, for each checked fact, `{computed, unit, working, verdict}` with
 and is never applied: the page's fact stands, with its quote, until a person changes it by the
 catalog's reviewed path.
 
-Two checks are worked now, and neither has been run:
+Built at L-2 (2026-12-22), and run against the catalog's pages: the check entry is `sensor`,
+`fact`, `inputs`, `expr`, `unit` and `agree`, and `agree` is `fact_precision` or `implication`. The
+sensor's answer carries `checks` (not nested under the fact) with `{lesson, fact, fact_value,
+fact_unit, computed, unit, working, rule, inputs, verdict}`, and `compared` for `fact_precision`;
+the verdict is `agrees`, `disagrees` or, for an implication, `implies`. The significant figures of
+a fact are the digits of its value without the trailing zeros of a whole number (15 has two, 250
+has two, 14.6 has three), and halves round up. Results: the EV3 ultrasonic's update interval
+**agrees** (14.58 ms computed, the fact 15 ms), and the OAK's 2 % **implies** a disparity error of
+0.1622 px, as worked below. The ultrasonic's check lives in the minimal lesson
+`lessons/echo-ranging/` (one level, the round trip), and the OAK's in `stereo-depth`, beside the
+formula `dd_maker` that gives the same number. Two checks are worked, as follows:
 
 - the EV3 ultrasonic, above: agrees;
 - the OAK's `depth_error_below_4m_pct`: 2 % of 4 m is 80 mm, and the error law gives that at a
@@ -431,7 +446,7 @@ is built before UXS-003 settles; the data steps do not wait.
 | --- | --- | --- |
 | L-0 (built 2026-12-22) | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the checks, and a bad lesson of each kind refused |
 | L-1 (built 2026-12-22) | The stereo lesson for `oak` (`lessons/stereo-depth/`), three levels, nominal values only; the handbook's examples as `examples`; its wording may be reused (PRD-009, question 1, answered 2026-12-21; its figures are images and are not carried: a lesson file has no place for one). Check 8 and the `sources` list were added with it | `apps/workshop/tests/test_lesson_stereo.py`: the examples recompute; lint passes |
-| L-2 | `GET /lessons`, `/lessons/{id}`, `lessons` on `/sensors/{id}`, the physics checks (the EV3 ultrasonic's, the OAK's 2 % implication); the contract entry, additive | API tests over a temporary `sensors/` and `lessons/`; `make test-workshop-pages` after UXS-003 for the section |
+| L-2 (built 2026-12-22, no screen) | `GET /lessons`, `/lessons/{id}?sensor=ID`, `lessons` and `checks` on `/sensors/{id}`, the physics checks (the EV3 ultrasonic's, the OAK's 2 % implication), the minimal `echo-ranging` lesson; the contract entry, additive; the deploy smoke asks `/api/v1/lessons` for at least one lesson | `apps/workshop/tests/test_lesson_api.py`, over a temporary copy of `sensors/` and `lessons/`; `scripts/test_deploy.py`; `make test-workshop-pages` after UXS-003 for the section |
 | L-3 | The unit's inputs: the OAK extraction from `calibration.read`; the pixel read (`stats.pixel` or the region); `GET /units/{label}/explain`; the stale rule. **Read the OAK calibration on a device first** (section 8) | `libs/sensor` tests with the fake device (give the fake a stereo calibration); explain over the made-up fixture, labelled as such; `make test-sensor` |
 | L-4 | The error plot and the experiment's guided steps, results kept with the unit (`lesson-results/`), the prediction and the measured points; one bench file for the depth bench with the `lesson` key | `test_lessons.py`, API tests for the results file's hash and its refusal when the unit is stale |
 | L-5 | The first run on a real OAK: steps at 1, 2 and 4 m against a tape | the run's results file is the evidence; not a CI test |
@@ -509,6 +524,17 @@ open. One more is the design's:
 - **That a 1 by 1 `stats.region` set by the Workshop's own connection is returned and does not
   disturb a viewer's region.** Not tried.
 - **That the Observatory opens a run keyed `workshop/<bench>/<run>`** (RFC-0042 section 8).
+- **What L-2 did not run.** No screen exists, so no page draws a lesson or a check. A lesson with
+  an input from a unit (`calibration`, `stream`, `live`) is refused by `GET /lessons/{id}` until
+  L-3; the stereo lesson has none. The deployed image's `lessons/` is checked by the deploy smoke,
+  not run here (Docker is the operator's). A fact's significant figures are read from its value,
+  not from its quote, so a fact the maker rounds differently (a "15 mS" that means 15.0) is judged
+  by the digits the page stores.
+- **Where the sample of section 3.4 differed from what was built:** the constant's key is
+  `speed_of_sound_air_20c` (the first draft of this sample named `speed_of_sound_mps`, which does
+  not exist); a `constant` input carries no `unit` and takes the constant's own, so the evaluator
+  converts 250 cm and 343 m/s as the lesson writes them; and `agree` gained `implication`, because
+  the RFC asked for a check that gives no `agrees` and the sample's one rule could not say that.
 - **The OAK's 0.162 px figure** is arithmetic on the page's facts and the handbook's 73 degrees and
   640 px, recomputed here with a script, not a statement about the device.
 - **The handbook's own figures** other than those recomputed in section 3.3 were not checked.

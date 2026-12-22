@@ -67,8 +67,8 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
   installation's `units`) and missing is refused. `--sensors` is the **shared** catalog's
   sensor pages folder (default: the repository's `sensors/`); it keeps that name and meaning, and the
   other catalogs are named by the installation (below). `--lessons` is the lessons folder (RFC-0049;
-  default: the repository's `lessons/`); a folder that is not one is refused with exit code 2. No route
-  reads it yet.
+  default: the repository's `lessons/`); a folder that is not one is refused with exit code 2. The
+  lesson routes and a sensor's `lessons` and `checks` read it at the request (below).
 - **Catalogs** (RFC-0046 amendment A2 and A3, CAT-3). The Workshop reads the shared catalog
   (`--sensors`), the private catalog (one folder) and other catalogs (a list of folders). The two
   last are keys of the **lab's installation file** (`--installation`, below; built into `runfile.installation`
@@ -134,7 +134,9 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | --- | --- |
 | `/catalogs` | `{catalogs: [{catalog, path, sensors, default, error, models}], problems}`: each catalog read (`shared`, `private`, `other:<folder>`), its folder, its sensors folder, whether it is the default private folder, why it cannot be read (`error`, else `null`) and how many models it gives. This is where the private catalog's path in use is shown, on the Sensors page too |
 | `/sensors` | `{sensors: [{catalog, id, name, maker, kinds, driver, match, stage, revision, facts, status, badge}], problems: [{folder, reason, catalog}]}`. `catalog` is the catalog the page was read from. `stage` is `{n, name, of}`: the furthest of RFC-0042's eight onboarding stages, **computed, never stored**; `1` "listed" for every valid page today, the rest needing sessions that do not exist. A folder that is not a valid page is in `problems`, with the reason, and does not hide the others. `sensors/benches` is not a model |
-| `/sensors/{id}` | `{catalog, sensor, stage, kinds, status, badge, units}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `404` for an id without a valid page (the reason, when its page is refused) |
+| `/sensors/{id}` | `{catalog, sensor, stage, kinds, status, badge, units, lessons, checks}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `lessons` (RFC-0049, additive 2026-12-22) are the lessons that cover the sensor, `[{id, title, levels: [{id, title}]}]`, its "How it works" (`[]` with none, or with no lessons folder); `checks` are the physics checks of its facts ("Lessons", below). `404` for an id without a valid page (the reason, when its page is refused) |
+| `/lessons` (RFC-0049 L-2) | `{lessons: [{id, title, levels: [{id, title}], sensors: [{id, name, href}]}], problems: [{lesson, reason}]}`: every lesson of the lessons folder in the RFC's order (`outpost_workshop.lessonview.ORDER`, the rest by id), each sensor it covers with the page's name and its route `href` relative to the Workshop's root (`sensors/oak`; `name` and `href` are `null` for a sensor with no page). A lesson that cannot be read is in `problems` and hides no other. `503 no_lessons_folder` when the Workshop was started with none (a library use) |
+| `/lessons/{id}?sensor=ID` (RFC-0049 L-2) | the lesson rendered with **nominal values** ("Lessons", below). `sensor` is one the lesson covers (default: the first), `400` for another. `404` for an unknown lesson, `422 lesson_unresolved` when a fact, a constant or a slot the lesson names is missing (the reason), or when an input needs a unit's calibration, stream or reading (step L-3), `503` as above |
 | `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, sensor_status, sensor_badge, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
@@ -150,6 +152,39 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `POST /sensors/{id}/promote` (CAT-4) | body `{report, by, accept_differences?}`: the person's act of making a draft page verified (below). `200 {promoted, sensor, catalog, verified, written, next, page}` where `next` is `commit this change in <catalog folder>`; `400 bad_request` (no `by`), `403 read_only_catalog`, `409 not_a_draft`, `409 differences` (a fact differs and `accept_differences` was not `true`), `409 check_exists`, `422` `bad_report`, `report_failed`, `wrong_device`, `layout`, `invalid_page`, `404` |
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
+
+**Lessons** (RFC-0049 L-2, built 2026-12-22; no screen yet, those wait for UXS-003). Pages draw and
+compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` answers `{lesson:
+{id, title, sensors}, sensor, levels, values, sources, checks}`:
+
+- `levels`: `[{id, title, markdown, parts}]`. `markdown` is the level file with every `{{slot}}`
+  replaced by the slot's `text` (a number in four significant figures and its unit, `432.5 px`);
+  `{{sources}}` becomes the Markdown list of `sources`. `parts` is the same text cut at the slots,
+  `[{text}]` and `[{slot, text}]`, so a page can link each number.
+- `values`: `{name: entry}` for every input and formula. An entry is `{name, kind (input|formula),
+  value, unit, text, label, evidence, href, inputs}`. `label` is `nominal` (a fact of the sensor
+  page), `constant`, `assumed` or `derived`. `evidence` is the handle: for a fact `{kind: "fact",
+  sensor, key, value, unit, quote, source, read_at, locator?, page, document}` (`document` is the
+  title of the page's document at `source`), for a constant `{kind: "constant", key, source, quote,
+  read_at, locator?, conditions?}`, for an assumed value `{kind: "assumed", why}`, for a formula
+  `{kind: "derived", expr, from}`. `href` links the number to where it came from: the sensor page
+  (relative route) for a fact, the constant's source URL, `null` for an assumed value and a
+  formula. A formula's `inputs` is `[{name, label}]`, the entries of `values` it was computed from.
+- `sources`: the lesson's `sources` list in its own order, each an `{kind: "input", ...entry}` or
+  `{kind: "text", text}` (the credit of the wording).
+- `checks`: the physics checks of the chosen sensor's facts, the same as on `/sensors/{id}`.
+
+A **physics check** (RFC-0049 section 3.4) is a lesson's `checks` entry computed from the sensor
+page's facts and the constants, shown beside the fact it names: `{lesson, fact, fact_value,
+fact_unit, computed, unit, working, rule, inputs, verdict}`. `working` is the expression with its
+numbers (`2 * range_max / c = 2 * 250 cm / 343 m/s = 14.58 ms`). With the rule `fact_precision` the
+computed value is converted to the fact's unit and rounded to the fact's own significant figures
+(`compared`; a whole number's trailing zeros are not counted, so 250 has two) and the verdict is
+`agrees` when it equals the fact, `disagrees` otherwise. With the rule `implication` the verdict is
+`implies` and a `note` says it tests nothing: the OAK's "below 2 %" gives a disparity error of
+0.1622 px, which the lesson states and does not judge. A `disagrees` is shown with its working and
+is never applied: the page's fact stands until a person changes it by the catalog's reviewed path.
+A check that cannot be computed is `{lesson, fact, verdict: "not_computed", error}`, never dropped.
 
 **A unit is never dropped.** A unit that names a sensor with no page, or that fails the units
 schema, is listed with `problems` (the reasons, each naming the unit) and `badge: "alert"`; the
@@ -576,6 +611,11 @@ read with the `mcap` package (the five channels and `/phone/phone_status`), the 
 check and Re-record, Promote in a temporary catalog, and a second phone whose tracking is `limited`.
 
 ## Not covered
+
+The lesson screens (the sensor page's "How it works" and the stacked Learn list: they wait for
+UXS-003, RFC-0049 section 3.4), and every lesson input that needs a unit (`calibration`, `stream`,
+`live`: step L-3; a lesson with one is refused `422` by `/lessons/{id}`). No lesson route or
+physics check has been run against a real sensor.
 
 The Detection section on a real camera: the oak driver's model, its pin and its pipeline have not
 run on hardware (`libs/sensor/CONTRACT.md`, "Detections"), so what the section shows for it (the

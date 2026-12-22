@@ -9,4 +9,9 @@ no robot value and never mentions a robot.
 
 `constants.json` holds physics only, each constant with its source, its quote and the date it was
 read. `stereo-depth` (the OAK's stereo, three levels, nominal values only) is the first lesson,
-step L-1.
+step L-1. `echo-ranging` (the EV3 ultrasonic, one level) is the minimal lesson that holds that
+sensor's physics check, step L-2; the rest of the ultrasonic lesson is later (L-9).
+
+A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule `fact_precision`
+(agrees when the computed value, rounded to the fact's own figures, equals the fact) or `implication`
+(states what a fact implies and judges nothing). The Workshop shows the result beside the fact.
