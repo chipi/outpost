@@ -97,10 +97,11 @@ function makeStrip() {
   function drawMoments() {
     const list = events();
     put(momentsEl, list.length ? list.map((m, i) => {
-      const when = m.day ? new Date(m.t).toISOString().slice(0, 10) : utc(m.t);
+      // today's events are a time of day, as the mockup has them (the whole date is the tooltip); an older one keeps its date
+      const when = m.day ? new Date(m.t).toISOString().slice(0, 10) : utc(m.t).slice(0, 10) === new Date().toISOString().slice(0, 10) ? utc(m.t).slice(11) : utc(m.t);
       // the newest is the current card; it says "now" for a minute, which the timer below takes away
       const now = i === 0 && !m.day && Date.now() - m.t < NOW_MS ? h('span', { class: 'now', 'data-t': String(m.t) }, 'now') : null;
-      const body = [h('span', { class: 't' }, h('i', { 'aria-hidden': 'true' }), when, now, m.kind === 'session' ? h('span', { class: 'tag' }, 'this session') : null), h('b', null, m.title), h('p', { title: m.text }, m.text)];
+      const body = [h('span', { class: 't', title: m.day ? null : `${utc(m.t)} UTC` }, h('i', { 'aria-hidden': 'true' }), when, now, m.kind === 'session' ? h('span', { class: 'tag' }, 'this session') : null), h('b', null, m.title), h('p', { title: m.text }, m.text)];
       const at = { class: 'mo', 'data-moment': m.kind, ...(i === 0 ? { 'aria-current': 'true' } : {}) };
       return m.href ? h('a', { ...at, href: m.href, target: '_blank', rel: 'noopener' }, body) : h('div', at, body);
     }) : h('p', { class: 'nodata', id: 'moments-empty' }, stored.why ? `${stored.why} ` : '', 'Nothing has happened to show: no recording or snapshot of this unit, no re-record, and nothing done on this page yet.'));

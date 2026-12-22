@@ -362,11 +362,11 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .moments { display: flex; gap: var(--sp-2); overflow-x: auto; padding-bottom: var(--sp-1); }
 .mo { flex: 0 0 200px; display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface-0); color: inherit; text-decoration: none; overflow: hidden; }
 a.mo:hover { border-color: var(--line-strong); }
-.mo .t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-1); color: var(--text-3); }
+.mo .t { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-1); color: var(--text-3); }
 .mo .t i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .mo .tag { margin-left: auto; padding: 0 var(--sp-1); border: 1px solid var(--line-strong); border-radius: var(--radius-1); font-family: var(--font-ui); color: var(--text-2); white-space: nowrap; }
 .mo b { font-weight: 500; }
-.mo .now::before { content: "\00b7  "; }
+.mo .now { color: var(--accent-ink); }
 .mo[aria-current="true"] { border-color: var(--accent); background: linear-gradient(var(--surface-selected), var(--surface-selected)), var(--surface-0); }
 .mo[aria-current="true"] .t { color: var(--accent-ink); }
 .mo[aria-current="true"] .t i { background: var(--accent); }
