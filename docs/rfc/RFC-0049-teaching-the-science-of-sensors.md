@@ -1,7 +1,7 @@
 # RFC-0049: Teaching the science of sensors: lessons, and their integration into the Workshop
 
-**Status:** Proposed, 2026-12-21; step L-0 built 2026-12-22 (the loader, the lint and the
-constants; no route, no screen), the rest not built.
+**Status:** Proposed, 2026-12-21; steps L-0 and L-1 built 2026-12-22 (the loader, the lint, the
+constants and the stereo lesson; no route, no screen), the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -137,6 +137,8 @@ iPhone's LiDAR is also a `depth_image` that stereo's formulas do not describe. `
     "d": {"expr": "f * B / Z", "unit": "px"},
     "dZ": {"expr": "Z * Z * dd / (f * B)", "unit": "mm"}
   },
+  "sources": [{"input": "B"}, {"input": "hfov"}, {"input": "W"}, {"input": "Z"}, {"input": "dd"},
+              {"text": "Text adapted from the handbook ..."}],
   "examples": [{"given": {"B": 0.075, "hfov": 73, "W": 640, "Z": 4000, "dd": 0.125},
                 "expect": {"f": 432.46, "dZ": 61.66}, "tolerance": 0.005}],
   "checks": []
@@ -149,8 +151,18 @@ The calibration path is the depthai file's `cameraData`, a list of `[socket, rec
 addressed by socket; the scale 0.01 assumes the file holds centimetres, which the fixture suggests
 and a device must confirm (section 8).
 
-- **Applies to** is an explicit list of sensor ids in the shared catalog; a private model adopting
-  a lesson by its terms is later.
+- **Applies to** is an explicit list of sensor ids in the shared catalog (`"sensors": ["oak"]`; the
+  D435 joins the stereo lesson at L-6); a private model adopting a lesson by its terms is later.
+  A lesson must name at least one, so that a sensor page lists its lessons and a Learn page links
+  each lesson back to its sensors.
+- **Sources** (decided 2026-12-22, section 3.3 check 8): a top-level `sources` list credits where
+  the lesson's data and words come from. An entry is `{"input": "B"}`, naming an input, or
+  `{"text": "..."}`, crediting the lesson's wording. Every input has exactly one entry and at least
+  one `text` entry exists. The entry holds no source of its own: the page renders it from the
+  input (a fact's page, key, source and quote; a constant's source and quote from
+  `constants.json`; an assumed value labelled assumed, with its `why`), so a quote is never copied
+  and cannot drift from its page. Each level file may end with the reserved slot `{{sources}}`,
+  which the page fills with that list; `sources` therefore cannot name an input or a formula.
 - **Levels** are Markdown files. The three the handbook has: basics (the idea and the basic
   formula), uncertainty (the derivative and the error law), 3D (deprojection, `K`, range, point
   clouds). A lesson may have fewer, never other names, so the pages can offer the same three.
@@ -215,7 +227,9 @@ Workshop's other tests read `sensors/`, and fails when:
    0.125 px error (recomputed here: 3.854, 15.416, 61.663 and 246.654 mm for `f` = 432.455 px; the
    handbook's last figure, 246.63, uses 432.5);
 6. a `checks` entry (section 3.4) names a fact the page lacks;
-7. any lesson file mentions a robot, `profile.json` or a path under `robots/`.
+7. any lesson file mentions a robot, `profile.json` or a path under `robots/`;
+8. the lesson has no `sources` list, the list names an input the lesson lacks or names one twice,
+   an input has no entry, or no entry credits the text (added 2026-12-22, section 3.1).
 
 **Decided at L-0 (2026-12-22), how the checks above are read:**
 
@@ -227,6 +241,12 @@ Workshop's other tests read `sensors/`, and fails when:
   fails unless its value equals a number in some example's `given` or `expect`.
 - Check 5 runs only on a lesson whose checks 1 and 2 passed, so one fault gives one finding.
 
+**Decided at L-1 (2026-12-22), on the operator's rule that every lesson credits where its data comes
+from so it can be trusted:** check 8 and the `sources` list of section 3.1. The check reads the
+shape of the list and its coverage of the lesson's own `inputs`; the inputs of a `checks` entry are
+credited by the check itself and are not in `sources`. A fact's own `source` and `quote` are
+required by the sensor page's loader, so check 8 does not test them again.
+
 The check that a lesson's prose agrees with its formulas is the example: the numbers a reader sees
 in the sentence are slots, so a changed fact changes the sentence and the example fails loudly.
 
@@ -235,6 +255,11 @@ in the sentence are slots, so a changed fact changes the sentence and the exampl
 Every route is **not built**. They are additive to the Workshop's contract, which stays number 1.
 All derived numbers are computed by `apps/workshop/src/outpost_workshop/lesson.py` (standard library
 only) and drawn by the pages.
+
+**Lessons are seen in context first, and also together** (operator, 2026-12-22): a lesson shows on
+each sensor page that lists it ("How it works"), and a learning section lists every lesson stacked,
+each pointing back to the sensors it covers (its `sensors`). The routes and screens are L-2 and the
+design's; this decision only fixes the data each lesson must carry.
 
 **The sensor page, "How it works".** `GET /api/v1/lessons` lists each lesson with its sensors.
 `GET /api/v1/lessons/{id}?sensor=ID` answers the lesson with every slot resolved from the page's
@@ -404,8 +429,8 @@ is built before UXS-003 settles; the data steps do not wait.
 
 | Step | What | Tests |
 | --- | --- | --- |
-| L-0 (built 2026-12-22) | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the seven checks, and a bad lesson of each kind refused |
-| L-1 | The stereo lesson for `oak`, three levels, nominal values only; the handbook's examples as `examples`; its wording and figures may be reused (PRD-009, question 1, answered 2026-12-21) | the examples recompute; lint passes |
+| L-0 (built 2026-12-22) | `lessons/`, the loader and evaluator (`lesson.py`), `constants.json` with the speed of sound read from a source, the lint of section 3.3; `--lessons DIR` beside `--sensors`. No route, no screen | `apps/workshop/tests/test_lessons.py`: the checks, and a bad lesson of each kind refused |
+| L-1 (built 2026-12-22) | The stereo lesson for `oak` (`lessons/stereo-depth/`), three levels, nominal values only; the handbook's examples as `examples`; its wording may be reused (PRD-009, question 1, answered 2026-12-21; its figures are images and are not carried: a lesson file has no place for one). Check 8 and the `sources` list were added with it | `apps/workshop/tests/test_lesson_stereo.py`: the examples recompute; lint passes |
 | L-2 | `GET /lessons`, `/lessons/{id}`, `lessons` on `/sensors/{id}`, the physics checks (the EV3 ultrasonic's, the OAK's 2 % implication); the contract entry, additive | API tests over a temporary `sensors/` and `lessons/`; `make test-workshop-pages` after UXS-003 for the section |
 | L-3 | The unit's inputs: the OAK extraction from `calibration.read`; the pixel read (`stats.pixel` or the region); `GET /units/{label}/explain`; the stale rule. **Read the OAK calibration on a device first** (section 8) | `libs/sensor` tests with the fake device (give the fake a stereo calibration); explain over the made-up fixture, labelled as such; `make test-sensor` |
 | L-4 | The error plot and the experiment's guided steps, results kept with the unit (`lesson-results/`), the prediction and the measured points; one bench file for the depth bench with the `lesson` key | `test_lessons.py`, API tests for the results file's hash and its refusal when the unit is stale |
@@ -460,6 +485,18 @@ open. One more is the design's:
 
 ## 8. Not verified
 
+- **What the stereo lesson (L-1, `lessons/stereo-depth/`) takes from the catalog and what it assumes.**
+  Nominal and from the OAK page: `B` (term `depth.baseline_m`, 0.075 m), `hfov` (`mono_hfov_deg`, 73
+  deg) and `maker_pct` (`depth_error_below_4m_pct`, 2 %). Assumed, each with its `why`: the image
+  size (640 by 480 px), the worked distances (1000, 2000, 4000 and 8000 mm), the distance of the maker's
+  sentence (4000 mm), the disparity errors (0.125 and 1 px) and the example pixel (400, 200). `W`
+  is assumed and not a `stream` input because a `stream` input has no value without a unit; L-3
+  replaces it. The principal point is the image centre (`W / 2`, `H / 2`), an assumption of the
+  nominal case, and `fx = fy = f` from the mono field of view, although the page says the depth
+  image is aligned to the colour camera. No unit's calibration enters; the lesson says so. The
+  catalog has the baseline, so no fact was added.
+- **The point-cloud count is not a slot.** `W * H` is in `px^2`, which the unit table lacks, so
+  the lesson says "every valid pixel" and types no count. The handbook's 307,200 is not used.
 - **Nothing in this RFC was run on a real sensor.** No OAK, D435f, lidar or phone was read.
 - **The OAK calibration's layout on a device.** The saved fixture is made up. That `cameraData`
   holds `[socket, record]` pairs, that the extrinsics translation is in centimetres, that the pair's
