@@ -1002,6 +1002,8 @@ def record_checks(page, base, recordings, state, recordings_url):
     href = link.get_attribute("href")
     check("the link is the Observatory's page for the run, opening in a new tab", href == f"{LAB['observatory']}/web/three/#scene=unmapped&run={urllib.parse.quote(key, safe='')}&view=top"
           and link.get_attribute("target") == "_blank" and "noopener" in link.get_attribute("rel"), href)
+    check("the installation's absolute link says where it opens: the lab's machine (a link under the mount does not)",
+          page.locator(f"#recordings tr:has([data-run='{key}']) [data-open-note]").inner_text() == "opens on the lab's machine")
     ctx2, page2, problems2 = open_page(page.context.browser, href)
     page2.wait_for_function("window.miniview !== undefined", timeout=30000)
     page2.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
@@ -1395,6 +1397,7 @@ def remote_checks(p, workshop, scratch):
         key = link.get_attribute("data-open")
         check("remote: behind the mount a run's link is on the Observatory's own origin (not the installation's loopback URL) and names the run",
               href == f"http://lab.test:{port}/web/three/#scene=unmapped&run={urllib.parse.quote(key, safe='')}&view=top" and LAB["observatory"] not in href, href)
+        check("remote: behind the mount the link is on this origin and carries no \"opens on the lab's machine\" note", page.locator("#recordings [data-open-note]").count() == 0)
         ctx3, page3, problems3 = open_page(browser, href)
         page3.wait_for_function("window.miniview !== undefined", timeout=30000)
         page3.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)

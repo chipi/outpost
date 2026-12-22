@@ -108,7 +108,8 @@ const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-
 // Under the Observatory's workshop mount the run's page is on this origin, at the Observatory's root (one level above the Workshop's root, the page's base);
 // the installation's URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
 const WORKSHOP_ROOT = new URL('.', document.baseURI);
-const runHref = (x) => (x.path && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop' ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
+const underMount = (x) => Boolean(x.path) && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop';
+const runHref = (x) => (underMount(x) ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
 
 async function liveView(card, reader, unit) {
   const rpc = rpcTo(reader.rpc);
@@ -486,7 +487,8 @@ async function liveView(card, reader, unit) {
     const section = (title, id, answer) => [h('h4', null, title), answer.runs.length ? table(['Run', 'Status', 'Started', 'Length', ''], answer.runs.map((x) => [
       h('span', { class: 'mono', 'data-run': x.key }, x.key), x.status || '', x.started_at_ns ? new Date(x.started_at_ns / 1e6).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '',
       x.length_s === undefined || x.length_s === null ? '' : `${Number(x.length_s).toFixed(1)} s`,
-      x.href ? h('a', { class: 'ui-btn', href: runHref(x), target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory') : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unit.label} yet.`)];
+      x.href ? h('span', null, h('a', { class: 'ui-btn', href: runHref(x), target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory'),
+        underMount(x) ? '' : [' ', h('small', { class: 'muted', 'data-open-note': x.key }, "opens on the lab's machine")]) : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unit.label} yet.`)];
     const listed = [...explore.runs, ...snaps.runs];
     if (tries > 0 && (listed.some((x) => x.status === 'live') || (expect && !listed.some((x) => x.key === expect)))) runsTimer = setTimeout(() => drawRuns(expect, tries - 1).catch(() => {}), 1500);
     put(recordingsBox, h('p', { class: 'muted' }, `Read from the Observatory at ${explore.observatory}; each run opens there.`), ...section('Recordings', 'no-recordings', explore), ...section('Snapshots', 'no-snapshots', snaps));
