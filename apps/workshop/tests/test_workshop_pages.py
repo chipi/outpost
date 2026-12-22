@@ -2015,11 +2015,14 @@ def view_checks(page, tag):
           page.evaluate("[...document.querySelectorAll('.vw-compose .vw-stage')].map(s => Math.round(s.getBoundingClientRect().right) <= document.querySelector('.u-centre').getBoundingClientRect().right)") == [True, True]
           and page.evaluate("document.documentElement.scrollHeight") == page.evaluate("innerHeight"))
     page.click('[data-view-button="colour"]')
-    page.wait_for_selector("#cap-p [data-readout=nearest]", timeout=15000)
-    r = page.evaluate("""(() => ({ cap: document.querySelector('#cap-p [data-readout=nearest]').textContent, viewerClass: document.querySelector('#cap-p [data-readout=nearest]').classList.contains('vw-readout-stat'),
-        once: document.querySelectorAll('[data-readout=nearest]').length, inStats: !!document.querySelector('#viewer .vw-stats [data-readout=nearest]'), mark: document.querySelectorAll('#viewer canvas.vw-nearov').length }))()""")
-    check(f"{tag}: the caption has the viewer's own nearest readout, as the viewer wrote it, placed by the page (one element, out of the viewer's Stats), and the Nearest mark is on the depth frame",
-          re.fullmatch(r"nearest ([0-9]+\.[0-9]{2} m(, (left|centre|right))?|: no reading)", r["cap"]) is not None and r["viewerClass"] and r["once"] == 1 and not r["inStats"] and r["mark"] == 1, r)
+    page.wait_for_selector("#moment dt[data-k=nearest-row]", timeout=15000)
+    r = page.evaluate("""(() => { const e = document.querySelector('[data-readout=nearest]');
+        return { cap: e.textContent, viewerClass: e.classList.contains('vw-readout-stat'), once: document.querySelectorAll('[data-readout=nearest]').length, inLine: !!document.querySelector('#cap-p [data-readout=nearest]'),
+        head: document.querySelector('#cap-h').textContent, line: document.querySelector('#cap-p').textContent, mark: document.querySelectorAll('#viewer canvas.vw-nearov').length,
+        row: (() => { const t = document.querySelector('#moment dt[data-k=nearest-row]'); return t.textContent + ' ' + t.nextElementSibling.textContent; })() }; })()""")
+    check(f"{tag}: the viewer's nearest readout is one element, as the viewer wrote it; the caption's sentence says it, so the stats line does not repeat it, the moment has it as a Nearest row, and the Nearest mark is on the depth frame",
+          re.fullmatch(r"nearest ([0-9]+\.[0-9]{2} m(, (left|centre|right))?|: no reading)", r["cap"]) is not None and r["viewerClass"] and r["once"] == 1 and not r["inLine"]
+          and r["head"].startswith("Nearest ") and "nearest" not in r["line"].lower() and re.fullmatch(r"Nearest derived [0-9]+\.[0-9]{2} m(, (left|centre|right))?", " ".join(r["row"].split())) is not None and r["mark"] == 1, r)
     page.click(".vw-ov-btn")
     pop = page.evaluate("""(() => { const p = document.querySelector('.vw-pop'), r = p.getBoundingClientRect(), c = document.querySelector('.u-centre').getBoundingClientRect();
         return { shown: !p.hidden && getComputedStyle(p).display !== 'none', expanded: document.querySelector('.vw-ov-btn').getAttribute('aria-expanded'),
@@ -2097,11 +2100,12 @@ def caption_checks(page, tag):
     The unit starts with the detections stream off, so it is the nearest first, then the best box with it on, then neither with depth and detections off."""
     def head():
         return " ".join(page.inner_text("#cap-h").split())
-    page.wait_for_selector("#cap-p [data-readout=nearest]", timeout=15000)
+    page.wait_for_selector("[data-readout=nearest]", state="attached", timeout=15000)
     page.wait_for_function("/^Nearest/.test(document.querySelector('#cap-h').textContent)", timeout=15000)
-    nearest = page.inner_text("#cap-p [data-readout=nearest]")
-    check(f"{tag}: with no detections the caption is the nearest readout: 'Nearest 0.99 m, centre', and the stats line still has it", head() == nearest[0].upper() + nearest[1:]
-          and re.fullmatch(r"Nearest [0-9]+\.[0-9]{2} m(, (left|centre|right))?", head()) is not None and "fps" in page.inner_text("#cap-p"), [head(), nearest])
+    nearest = page.inner_text("[data-readout=nearest]")
+    check(f"{tag}: with no detections the caption is the nearest readout: 'Nearest 0.99 m, centre', and the stats line under it does not say it again", head() == nearest[0].upper() + nearest[1:]
+          and re.fullmatch(r"Nearest [0-9]+\.[0-9]{2} m(, (left|centre|right))?", head()) is not None and "fps" in page.inner_text("#cap-p")
+          and page.locator("#cap-p [data-readout=nearest]").count() == 0 and "nearest" not in page.inner_text("#cap-p"), [head(), nearest])
     page.check("#stream-detections")
     page.wait_for_function("document.querySelector('[data-readout=best]') && /^best box \\S/.test(document.querySelector('[data-readout=best]').textContent) && /camera's best box/.test(document.querySelector('#cap-h').textContent)", timeout=20000)
     best = page.inner_text("[data-readout=best]")
@@ -2160,11 +2164,44 @@ def moments_checks(page, tag):
     check(f"{tag}: the current card is highlighted (border and ground differ from the others')", hl == [True, True], hl)
 
 
+def gap_checks(page, tag):
+    """The unit page against the mockup, side by side (2026-12-22): a setting has its name in words with its control on the right and its sentence under it, the streams are round
+    switches with names in words and a note where the stream has one, the moment names each stream in words with its size and encoding and has a frame number and a derived Nearest."""
+    names = [x["name"] for x in rpc_settings()]
+    rows = page.evaluate("""[...document.querySelectorAll('#controls .setting')].map(e => { const r = (x) => x.getBoundingClientRect(), row = e.querySelector('.srow'), snm = row.querySelector('.snm'), ctl = row.lastElementChild, sentence = e.querySelector('.why-line');
+        return { name: e.dataset.setting, type: e.dataset.type, title: snm.textContent, ctlRight: r(ctl).left > r(snm).left, sentenceBelow: r(sentence).top >= r(row).bottom - 1,
+                 sliderBelow: e.dataset.type === 'range' ? r(e.querySelector('input[type=range]')).top >= r(row).bottom - 1 : null, tip: e.title }; })""")
+    want = {n: re.sub(r"[._]+", " ", n).capitalize() for n in names}
+    check(f"{tag}: each setting is a name in words (the reader's name with the dots and underscores as spaces), the control on its right, the sentence under it", rows
+          and all(r["title"] == want[r["name"]] and r["ctlRight"] and r["sentenceBelow"] and r["tip"] == r["name"] and (r["sliderBelow"] is not False) for r in rows), rows)
+    check(f"{tag}: the detection threshold is drawn once", page.locator("[data-setting='detections.threshold']").count() == 1)
+    st = page.evaluate("""[...document.querySelectorAll('#streams .stream')].map(e => { const sw = e.querySelector('input[role=switch]'), c = getComputedStyle(sw);
+        return { name: e.dataset.stream, title: e.querySelector('.nm').textContent, tip: e.querySelector('.nm').title, appearance: c.appearance, radius: parseFloat(c.borderTopLeftRadius), w: sw.getBoundingClientRect().width,
+                 note: e.querySelector('.why.mode') ? e.querySelector('.why.mode').textContent : null }; })""")
+    by = {x["name"]: x for x in st}
+    check(f"{tag}: the streams are round switches with the kind table's word for a name (Depth, Image, Detections) and the reader's name in the tooltip",
+          [x["title"] for x in st] == ["Depth", "Image", "Detections"] and all(x["appearance"] == "none" and x["radius"] >= 9 and 28 <= x["w"] <= 32 and x["tip"] == x["name"] for x in st), st)
+    check(f"{tag}: the detections stream has its note line (the picture its boxes are over)", by["detections"]["note"] is not None and "boxes over the color picture" in by["detections"]["note"], by["detections"])
+    mo = page.evaluate("""(() => { const dts = [...document.querySelectorAll('#moment dt')].map(t => [t.textContent.replace(/\\s+/g, ' ').trim(), t.nextElementSibling.textContent.replace(/\\s+/g, ' ').trim()]); return dts; })()""")
+    d = dict(mo)
+    check(f"{tag}: the moment has a frame number, and names each stream in words with its size and encoding as the reader gave them", re.fullmatch(r"#[0-9,]+", d.get("Frame", "")) is not None
+          and d.get("Depth") == "64 \u00d7 48 16UC1" and d.get("Image") == "64 \u00d7 48 rgb8" and "Depth rate" in d and "Image dropped" in d and "depth" not in d and "color" not in d, mo)
+    check(f"{tag}: Valid and Nearest carry a derived tag", "Depth valid derived" in d and "Nearest derived" in d and page.locator("#moment .derived").count() == 2, list(d))
+
+
+def rpc_settings():
+    return rpc(BASE_FOR_GAPS[0], "device.settings")
+
+
+BASE_FOR_GAPS = [None]
+
+
 def unit_page_checks(browser, base, scratch):
     """UXS-003's live unit page for FAKE-1 (a recording and a snapshot of it exist by now): three columns at 1440 and the strip under them, the pills in the bar, the tabs,
     Moments (the stored events and this session's own, marked) and Lanes (the stats numbers received since the page opened), and the states drawn from the API's words: the reader
     offline, the unit unplugged, no reader, and a stale record. With WORKSHOP_SHOTS=<folder> each is saved at 1440 and 390 px in both themes."""
     units_path = scratch / "units.json"
+    BASE_FOR_GAPS[0] = base
     for scheme in ("dark", "light"):
         for width in (1440, 390):
             ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width)
@@ -2177,6 +2214,7 @@ def unit_page_checks(browser, base, scratch):
             if width == 1440:
                 fits_screen(page, tag)
                 layout_checks(page, tag)
+                gap_checks(page, tag)
                 footer_checks(page, tag)
                 if scheme == "dark":
                     view_checks(page, tag)
@@ -2195,7 +2233,7 @@ def unit_page_checks(browser, base, scratch):
                 stats = page.evaluate("window.viewer.stats.streams")
                 check(f"{tag}: the caption and the moment are the stats numbers: the stream's rate and fill in the line, every stream's rate, frames and drops in the moment",
                       "fps" in page.inner_text("#cap-p") and "valid" in page.inner_text("#cap-p")
-                      and all(n in page.inner_text("#moment") for n in stats) and "Hz" in page.inner_text("#moment") and "dropped" in page.inner_text("#moment"), [stats, page.inner_text("#cap-p")])
+                      and all(n.replace("depth", "Depth").replace("color", "Image") in page.inner_text("#moment") for n in stats) and "Hz" in page.inner_text("#moment") and "dropped" in page.inner_text("#moment"), [stats, page.inner_text("#cap-p")])
                 check(f"{tag}: Details has the model, serial, firmware, link, reader with its address, place, since, catalog and driver, from the record, the reader and the sensor page",
                       page.evaluate("[...document.querySelectorAll('#details dt')].map(d => d.textContent)")[:9] == ["Model", "Serial", "Firmware", "Link", "Reader", "Place", "Since", "Catalog", "Driver"]
                       and "FAKE0001" in page.inner_text("#details") and "USB 3.2, port fake-1-2" in page.inner_text("#details") and page.get_attribute("#details dt:has-text('Reader') + dd", "title").startswith("ws://")
@@ -2221,13 +2259,15 @@ def unit_page_checks(browser, base, scratch):
                 rec_cards = [c for c in cards if c[0] == "recording"]
                 check(f"{tag}: Moments has a card for each recording and each snapshot of the unit, newest first, a recording opening in the Observatory's page, no session card yet",
                       len(rec_cards) == len(runs[0]) and len([c for c in cards if c[0] == "snapshot"]) == len(runs[1]) and not [c for c in cards if c[0] == "session"]
-                      and all(c[1] == "A" and c[2] for c in rec_cards) and {c[2] for c in rec_cards} == {r["href"] for r in runs[0]} and all(r["key"] in " ".join(c[3] for c in cards) for r in runs[0] + runs[1]), cards[:3])
+                      and all(c[1] == "A" and c[2] for c in rec_cards) and {c[2] for c in rec_cards} == {r["href"] for r in runs[0]} and all(r["key"] in page.evaluate("[...document.querySelectorAll('#moments a.mo')].map(a => a.title).join(' ')") for r in runs[0] + runs[1]), cards[:3])
                 # a session event, marked as this session's
                 page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "3")
                 page.wait_for_selector("#moments [data-moment=session]", timeout=15000)
                 ev = page.evaluate("(() => { const c = document.querySelector('#moments [data-moment=session]'); return [c.querySelector('b').textContent, c.querySelector('.tag').textContent, c.querySelector('p').textContent, c === document.querySelector('#moments').firstElementChild]; })()")
                 check(f"{tag}: a setting changed on the page is a Moment, marked 'this session', named with the setting and its value, and the newest", ev == ["Setting changed", "this session", "fake.noise_mm = 3", True], ev)
                 moments_checks(page, tag)
+                body = page.evaluate("[...document.querySelectorAll('#moments a.mo')].map(a => [a.querySelector('b').textContent, a.querySelector('p').textContent, a.title])")
+                check(f"{tag}: a run's Moment is its kind and a short line (status and length), with the run's key only in the tooltip", body and all(re.fullmatch(r"(Recording|Snapshot)", x[0]) and re.fullmatch(r"[a-z]+ \u00b7 [0-9.]+ s", x[1]) and x[2].count("/") == 2 for x in body), body[:3])
                 # Lanes, from the stats numbers received since the page opened
                 page.click("[data-level=lanes]")
                 page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
@@ -2259,6 +2299,8 @@ def unit_page_checks(browser, base, scratch):
             if width == 390:
                 phone_audit(page, f"phone {tag}")
                 phone_order(page, f"phone {tag}")
+                pills = page.evaluate("""[...document.querySelectorAll('[data-slot=pills] .pill')].map(p => { const r = p.getBoundingClientRect(); return [p.textContent.replace(/\\s+/g, ' ').trim(), r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })""")
+                check(f"phone {tag}: the live, fps and dropped pills are in the first screen at 390 px, under the bar's title", len(pills) == 3 and all(p[1] for p in pills) and pills[0][0].startswith("live"), pills)
             shot(page, "live", scheme, width)
             page.click("[data-level=lanes]")
             page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
@@ -2302,6 +2344,11 @@ def unit_page_checks(browser, base, scratch):
                     check(f"{tag}: the page draws the API's state: the pill, the empty view with the reader's own sentence, no viewer, no controls, no tabs, and Lanes say nothing arrives",
                           d["state"] == state and d["pill"] == [state, words[state]] and d["rate"] == "-" and d["why"] == (why or d["why"]) and d["why"].startswith("no reader has a device with serial")
                           and d["head"] == "No live view" and d["canvases"] == 0 and d["controls"] == 0, d)
+                    if state != "no_reader":
+                        off = page.evaluate("""(() => ({ items: [...document.querySelectorAll('#streams-offline .stream')].map(e => [e.querySelector('.nm').textContent, e.querySelector('input').disabled, e.querySelector('input').checked]),
+                            text: document.querySelector('main').innerText }))()""")
+                        check(f"{tag}: the Streams list stays, from the model's page, with the switches off and disabled", off["items"] == [["Depth", True, False], ["Image", True, False]], off["items"])
+                        check(f"{tag}: the reason is said once (under the view), not in the caption as well", off["text"].count("no reader has a device with serial") == 1, off["text"].count("no reader has a device with serial"))
                     page.click("[data-level=lanes]")
                     check(f"{tag}: Lanes has nothing to draw and says so", not page.locator("#nodata").is_hidden() and "no frames are coming from the reader" in page.inner_text("#nodata") and page.locator("#lanes").is_hidden())
                     page.click("[data-level=moments]")

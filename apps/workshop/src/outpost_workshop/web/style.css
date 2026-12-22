@@ -55,7 +55,10 @@ q { quotes: "\201C" "\201D"; }
 
 /* a phone: a table's rows become cards, each cell labelled by its column, so nothing scrolls sideways */
 @media (max-width: 700px) {
-  .top [data-slot="pills"] { display: none; }
+  /* the pills (live, rate, dropped) are a row of their own under the bar's title, not left out */
+  .top { flex-wrap: wrap; }
+  .top [data-slot="pills"] { order: 9; flex: 1 0 100%; flex-wrap: wrap; padding-bottom: var(--sp-2); }
+  .top [data-slot="pills"]:empty { display: none; }
   .top [data-slot="theme"] { margin-left: auto; }
   .page { border-inline: 0; }
   table.list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -283,7 +286,6 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .stream .fmt { font-family: var(--font-mono); font-size: var(--fs-1); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stream .mode { grid-column: 2; min-width: 0; }
 .stream .mode select { width: 100%; }
-.stream .mode + .why.mode { display: none; }
 .stream.off .nm { color: var(--text-3); }
 #history table.list td, #history table.list th { padding: var(--sp-1) var(--sp-2); }
 
@@ -336,9 +338,22 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .setting { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--line-subtle); }
 .setting:first-child { border-top: 0; padding-top: 0; }
 .setting select.ui-input { width: 100%; }
+.stream .why.mode.dup { display: none; }
+.srow { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-width: 0; }
+.srow .snm { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.srow select.ui-input { width: auto; max-width: 60%; flex: 0 1 auto; }
+.srow output { flex: none; }
+.derived { margin-left: var(--sp-1); padding: 0 var(--sp-1); border: 1px solid var(--line-strong); border-radius: var(--radius-1); font-size: var(--fs-1); color: var(--text-2); }
+/* a switch is a round track with a knob, as the mockup draws it */
+input[role="switch"] { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 30px; height: 18px; margin: 0; padding: 0; border: 1px solid var(--control-border); border-radius: var(--radius-pill); background: var(--control-track); cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+input[role="switch"]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--control-knob); transition: transform var(--dur-fast) var(--ease); }
+input[role="switch"]:checked { background: var(--accent); border-color: var(--accent); }
+input[role="switch"]:checked::before { transform: translateX(12px); background: var(--accent-on); }
+input[role="switch"]:disabled { opacity: .5; cursor: not-allowed; }
+input[role="switch"]:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
 .setting input[type="checkbox"], .setting input[type="range"] { accent-color: var(--accent); margin: 0; }
 .setting input[type="range"] { width: 100%; }
-.setting .ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.setting .ctl { display: block; }
 .setting output { font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; }
 .u-right dl.facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .u-right dl.facts dd { margin-bottom: var(--sp-1); }

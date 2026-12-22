@@ -194,13 +194,22 @@ And with them:
   (at most 40 % of the centre) from the frame; the caption is a sentence from the received values
   (the best box's label and distance, else the nearest, else the stream line); Fit to screen is
   the view's full screen; the newest Moment is the current card and says "now" for a minute; the
-  footer wraps to two lines. Not built from the mockup on that page: the viewer makes one
-  element for each readout, so the nearest is in the stats line and, with no box, the caption
-  only and the moment has the best box but no Nearest row (and no "derived" tag); the caption is
-  not laid over the frame and the legend and scale row are not drawn; the bar is the shared
-  shell's 33 px (`libs/web/ui.css` `.ui-topbar`, `--ctl-h` 24 px plus 8 px plus the hairline),
-  not the mockup's 48 px; the tabs are the Workshop's, which the mockup has no place for; on a
-  phone the frame is the page's width and the tabs open below it.
+  footer wraps to two lines. A side-by-side review added (2026-12-22): a setting is its name in
+  words (the reader's name, the vocabulary has no label), the control on the right and the
+  sentence under it; the streams are round switches named from the kind table (the reader's name
+  in the tooltip) with a note where the stream has one; the moment has the frame number, each
+  stream's size and encoding as received, rows named in words and a Nearest row tagged
+  "derived"; a unit with no reader keeps its Streams list, switches off and disabled, and says
+  why once; a run's Moment is its kind and a short line, the run's key in the tooltip; on a phone
+  the live, rate and dropped pills are a row under the bar's title. Not built from the mockup on
+  that page: the viewer makes one element for each readout, so the nearest is in the stats line
+  unless the caption already says it; the caption is not laid over the frame and the legend and
+  scale row are not drawn; the Moment cards do not list a run's streams (the Observatory's run
+  list does not give them); a setting's title is the reader's name made readable, so "Fake
+  noise mm" where the mockup has "Depth preset" from a hand-written label; the bar is the
+  shared shell's 33 px (`libs/web/ui.css` `.ui-topbar`, `--ctl-h` 24 px plus 8 px plus the
+  hairline), not the mockup's 48 px; the tabs are the Workshop's, which the mockup has no place
+  for; on a phone the frame is the page's width and the tabs open below it.
 
 ## Not covered
 

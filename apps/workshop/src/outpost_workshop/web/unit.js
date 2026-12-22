@@ -44,6 +44,16 @@ const short = (v) => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v.slic
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
+// a stream's name in words: the kind table's short word for its kind (capitalised), or the reader's own stream name when the kind has none; two streams of one kind keep the reader's name too
+let KIND_WORDS = {};
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+function streamTitle(kind, name, sameKind = 1) {
+  const short = KIND_WORDS[kind] && KIND_WORDS[kind].short;
+  return short ? (sameKind > 1 ? `${cap(short)} ${name}` : cap(short)) : name;
+}
+// a setting's name in words: the vocabulary's label when it has one (it has none today), else the reader's own name with its dots and underscores as spaces
+const settingTitle = (s, defs) => (defs.find((d) => d.label) || {}).label || cap(s.name.replace(/[._]+/g, ' '));
+
 // the words the bar and the empty view say for a unit no reader has (`live.state`, the Live column's words and `unplugged`)
 const DOWN = { offline: 'reader offline', unplugged: 'unit unplugged', no_reader: 'no reader' };
 
@@ -86,8 +96,8 @@ function makeStrip() {
     for (const [rows, what] of [[stored.explore, 'Recording'], [stored.snapshots, 'Snapshot']]) {
       for (const x of rows) {
         if (!x.started_at_ns) continue;
-        const bits = [x.key, x.status, x.length_s === undefined || x.length_s === null ? null : `${Number(x.length_s).toFixed(1)} s`].filter(Boolean);
-        out.push({ t: x.started_at_ns / 1e6, kind: what.toLowerCase(), title: what, text: bits.join(', '), href: x.href ? runHref(x) : null });
+        const bits = [x.status, x.length_s === undefined || x.length_s === null ? null : `${Number(x.length_s).toFixed(1)} s`].filter(Boolean);
+        out.push({ t: x.started_at_ns / 1e6, kind: what.toLowerCase(), title: what, text: bits.join(' · '), href: x.href ? runHref(x) : null, key: x.key });
       }
     }
     for (const x of stored.history) if (/re-recorded from the device/.test(x.by || '') && Date.parse(x.at)) out.push({ t: Date.parse(x.at), day: true, kind: 'rerecord', title: 'Re-recorded', text: x.by });
@@ -103,7 +113,7 @@ function makeStrip() {
       const now = i === 0 && !m.day && Date.now() - m.t < NOW_MS ? h('span', { class: 'now', 'data-t': String(m.t) }, 'now') : null;
       const body = [h('span', { class: 't', title: m.day ? null : `${utc(m.t)} UTC` }, h('i', { 'aria-hidden': 'true' }), when, now, m.kind === 'session' ? h('span', { class: 'tag' }, 'this session') : null), h('b', null, m.title), h('p', { title: m.text }, m.text)];
       const at = { class: 'mo', 'data-moment': m.kind, ...(i === 0 ? { 'aria-current': 'true' } : {}) };
-      return m.href ? h('a', { ...at, href: m.href, target: '_blank', rel: 'noopener' }, body) : h('div', at, body);
+      return m.href ? h('a', { ...at, href: m.href, target: '_blank', rel: 'noopener', title: m.key }, body) : h('div', at, body);
     }) : h('p', { class: 'nodata', id: 'moments-empty' }, stored.why ? `${stored.why} ` : '', 'Nothing has happened to show: no recording or snapshot of this unit, no re-record, and nothing done on this page yet.'));
   }
 
@@ -227,6 +237,7 @@ async function load() {
     const photo = (row.pictures || [])[0];
     const dev = lv.reader ? lv.reader.device : null, ident = dev ? dev.identity || {} : {};
     const kindWords = all.kind_words || {};
+    KIND_WORDS = kindWords;
     const streamsBox = h('div', { id: 'streams' });
     const streamCount = h('small', { id: 'stream-count' });
     const left = h('aside', { class: 'u-left u-pane', 'aria-label': 'The unit' },
@@ -235,7 +246,8 @@ async function load() {
         h('h1', null, u.label), h('div', { class: 'model' }, [u.maker, u.sensor_name || u.sensor].filter(Boolean).join(' ')),
         h('div', { class: 'chips', id: 'unit-chips' }, chips),
         h('div', { class: 'u-kinds', id: 'unit-kinds' }, u.kinds.map((k) => h('span', { 'data-kind': k, title: k }, kindWords[k] ? icon(kindWords[k].icon) : null, kindWords[k] ? kindWords[k].short : k)))),
-      lv.reader ? h('section', { class: 'u-sec', id: 'streams-section' }, h('h2', null, 'Streams ', streamCount), streamsBox) : null,
+      lv.reader ? h('section', { class: 'u-sec', id: 'streams-section' }, h('h2', null, 'Streams ', streamCount), streamsBox)
+        : offeredStreams(page, lv),
       h('section', { class: 'u-sec', id: 'details' }, h('h2', null, 'Details'), h('dl', { class: 'kv' },
         fact('Model', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)),
         fact('Serial', h('span', { class: 'n' }, text(u.serial))), fact('Firmware', h('span', { class: 'n' }, text(u.firmware))),
@@ -267,7 +279,7 @@ async function load() {
     if (!lv.reader) {
       setPills({ state: lv.state });
       strip.setLanes('Nothing to show: no frames are coming from the reader.');
-      put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), lv.why)),
+      put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), null)),
         h('div', { class: 'view-empty', id: 'live-empty', 'data-state': lv.state }, h('b', null, DOWN[lv.state] || 'no live view'), h('p', { class: 'why', id: 'live-why' }, lv.why)),
         notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null);
       put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment'), h('p', { class: 'muted' }, 'No reader has this unit, so there are no numbers.')), checks, calibration);
@@ -276,6 +288,17 @@ async function load() {
     }
     await liveView(view, right, { streamsBox, streamCount, checks, calibration, notice, setPills, strip }, lv, u);
   } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
+}
+
+// a unit no reader has still lists the streams its model provides, as the mockup does, with their switches off and disabled: there is nothing to switch (the reason is under the view, once)
+function offeredStreams(page, lv) {
+  const provides = (page && page.sensor && page.sensor.provides) || [];
+  const shown = provides;
+  if (!shown.length) return null;
+  return h('section', { class: 'u-sec', id: 'streams-offline', 'data-state': lv.state }, h('h2', null, 'Streams ', h('small', null, 'none on')),
+    h('div', null, shown.map((p) => h('div', { class: 'stream off', 'data-stream': p.id },
+      h('input', { type: 'checkbox', role: 'switch', id: `off-${p.id}`, disabled: true, 'aria-label': `${p.id}, ${DOWN[lv.state] || 'no reader'}` }),
+      h('label', { for: `off-${p.id}`, class: 'sname' }, h('span', { class: 'nm', title: p.id }, streamTitle(p.kind, p.id, shown.filter((q) => q.kind === p.kind).length)), h('span', { class: 'fmt' }, p.kind))))));
 }
 
 // what a device's link is, as it says it: a driver names the kind and the page never guesses USB
@@ -401,6 +424,8 @@ async function liveView(view, right, parts, lv, unit) {
   }
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
   let kinds = {};   // stream name -> its kind, from streams.list
+  let offered = [];   // the streams the reader offers, with their size and encoding, from streams.list
+  const titleOf = (n) => streamTitle(kinds[n], n, Object.values(kinds).filter((k) => k === kinds[n]).length);
   let active = null;   // the streams the reader has running now (streams.list), for the pill and the caption
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
@@ -451,14 +476,16 @@ async function liveView(view, right, parts, lv, unit) {
 
   function setting(s) {
     const id = 'set-' + s.name.replace(/[^A-Za-z0-9_-]/g, '_');
-    let input;
+    let input, aside;
     if (s.type === 'bool') {
       const box = h('input', { type: 'checkbox', role: 'switch', id, 'aria-label': s.what });
       box.checked = !!s.value;
       box.addEventListener('change', guarded(() => apply({ [s.name]: box.checked })));
       input = h('label', { class: 'tap' }, box);   // the label is the target a finger finds: 44 px on a phone
+      aside = input;
     } else if (s.type === 'enum') {
       input = h('select', { class: 'ui-input', id, 'aria-label': s.what }, s.values.map((v) => h('option', { value: v }, v)));
+      aside = input;
       input.value = s.value;
       input.addEventListener('change', guarded(() => apply({ [s.name]: input.value })));
     } else {
@@ -467,9 +494,13 @@ async function liveView(view, right, parts, lv, unit) {
       const out = h('output', { for: id }, `${s.value} ${s.unit}`);
       slider.addEventListener('input', () => { out.textContent = `${slider.value} ${s.unit}`; });
       slider.addEventListener('change', guarded(() => apply({ [s.name]: Number(slider.value) })));
-      input = h('span', { class: 'ctl' }, slider, out);
+      input = h('span', { class: 'ctl' }, slider);
+      aside = out;
     }
-    return h('div', { class: 'setting', 'data-setting': s.name, 'data-type': s.type, title: s.name }, help(s), input);
+    // as the mockup has a setting: its name in words with the control (or, for a range, its value) on the right, the slider under it, then its sentence and source
+    const defs = (vocabulary[s.term] || []).filter((d) => FITS[s.type].includes(d.type));
+    return h('div', { class: 'setting', 'data-setting': s.name, 'data-type': s.type, title: s.name },
+      h('div', { class: 'srow' }, h('span', { class: 'snm' }, settingTitle(s, defs)), aside), s.type === 'range' ? input : null, help(s));
   }
 
   // a short line (the sentence, which the stylesheet cuts to one line, and the source) and the rest on demand
@@ -489,6 +520,7 @@ async function liveView(view, right, parts, lv, unit) {
     paintFault(streams.fault);
     active = streams.active;
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
+    offered = streams.offered;
     // the frame's own aspect, from the stream's width and height as the reader declares them: the picture a running colour stream gives, else depth, else the first that has one
     const shaped = streams.offered.filter((o) => o.width > 0 && o.height > 0 && ['image', 'depth_image'].includes(o.kind));
     const shape = ['image', 'depth_image'].map((k) => shaped.find((o) => o.kind === k && streams.active.includes(o.name))).find(Boolean) || shaped[0];
@@ -541,9 +573,11 @@ async function liveView(view, right, parts, lv, unit) {
           if (running.has(m.name)) await start(wantedNames(m.name, true));   // a running stream is restarted in its new mode: the others restart with it
         }));
       }
+      // the note line: what a stream is made of when the mode select does not say it (a detections stream: the picture its boxes are over)
+      const note = m.image ? `boxes over the ${m.image} picture, ${m.width} x ${m.height}, ${m.fps} fps` : `${m.width} x ${m.height}, ${m.fps} fps`;   // under a mode select the select says it already
       return h('div', { class: `stream${running.has(m.name) ? '' : ' off'}`, 'data-stream': m.name }, box,
-        h('label', { for: id, class: 'sname' }, h('span', { class: 'nm' }, m.name), h('span', { class: 'fmt', title: `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}` }, `${m.kind}, ${m.encoding}`)), pick ? h('div', { class: 'mode' }, pick) : null,
-        h('span', { class: 'why mode' }, `${m.width} x ${m.height}, ${m.fps} fps`), refused ? h('span', { class: 'error mode', 'data-refused': m.name }, `refused: ${refused}`) : null);
+        h('label', { for: id, class: 'sname' }, h('span', { class: 'nm', title: m.name }, titleOf(m.name)), h('span', { class: 'fmt', title: `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}` }, `${m.kind}, ${m.encoding}`)), pick ? h('div', { class: 'mode' }, pick) : null,
+        h('span', { class: `why mode${pick && !m.image ? ' dup' : ''}` }, note), refused ? h('span', { class: 'error mode', 'data-refused': m.name }, `refused: ${refused}`) : null);
     });
     // Detection (FR10): only for a device that declares it runs a model; its threshold is the device's own setting, drawn like any other, here and not in the list
     const inference = caps['compute.inference'] === true;
@@ -724,10 +758,12 @@ async function liveView(view, right, parts, lv, unit) {
   function sentence() {
     const best = running('detections') && /^best box (.+)$/.exec(readout('best')?.textContent ?? '');
     const box = best && (BOX.exec(best[1]) || [null, best[1]]);
-    if (box) return [h('em', null, `${/^[aeiou]/i.test(box[1]) ? 'An' : 'A'} ${box[1]}`), `${box[2] ? ` ${box[2]} m ahead` : ''}, the camera's best box`];
-    const near = running('depth_image') && NEAREST.exec(readout('nearest')?.textContent ?? '');
-    return near ? [h('em', null, `Nearest ${near[1]}`), near[2] ? `, ${near[2]}` : ''] : null;
+    if (box) return { nodes: [h('em', null, `${/^[aeiou]/i.test(box[1]) ? 'An' : 'A'} ${box[1]}`), `${box[2] ? ` ${box[2]} m ahead` : ''}, the camera's best box`] };
+    const near = nearest();
+    return near ? { nodes: [h('em', null, `Nearest ${near[1]}`), near[2] ? `, ${near[2]}` : ''], nearest: true } : null;
   }
+  // the viewer's nearest readout as words: its metres and where, only while the depth stream it is from is running
+  const nearest = () => running('depth_image') && NEAREST.exec(readout('nearest')?.textContent ?? '');
   function paintLive() {
     const m = viewer && viewer.stats, names = m ? Object.keys(m.streams) : [];
     const idle = active !== null && active.length === 0;
@@ -735,18 +771,31 @@ async function liveView(view, right, parts, lv, unit) {
     setPills({ state: idle ? 'idle' : m ? 'live' : 'waiting', stream: !idle ? name : null, fps: !idle && typeof one.rate_hz === 'number' ? Math.round(one.rate_hz) : null, dropped: !idle && m && name ? one.drops || 0 : null });
     const overlay = viewer && viewer.debug.overlay;
     const fill = typeof one.fill === 'number' ? one : null;
+    const said = viewer && !idle && m ? sentence() : null;
     const head = !viewer ? [h('em', null, 'No live view'), ' on this page'] : idle ? [h('em', null, 'Nothing is streaming')]
-      : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : sentence() || [h('em', null, names.join(', ') || 'no stream'), ' running'];
+      : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : said ? said.nodes : [h('em', null, names.join(', ') || 'no stream'), ' running'];
+    // the viewer makes one nearest element: in the stats line unless the headline already says it, else parked in its own (hidden) Stats panel, where the page does not repeat it
+    const nearEl = readout('nearest');
+    const nearInLine = nearEl && !(said && said.nearest) ? nearEl : null;
+    if (nearEl && !nearInLine && !nearEl.isConnected) viewerBox.querySelector('.vw-stats').append(nearEl);
     const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams, on the left.'
       : !m ? 'The reader sends its stats twice a second.'
-        : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null, readout('nearest'),
+        : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null, nearInLine,
           overlay ? [b(overlay.shown), ` of ${overlay.total} boxes shown (confidence from ${overlay.min})`] : null,
           [b(one.drops || 0), ' dropped since start']].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
     put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, line));
     const dl = (k, v) => [h('dt', null, k), h('dd', { class: 'n' }, v)];
+    const derived = (k, v, key) => [h('dt', key ? { 'data-k': key } : null, k, ' ', h('span', { class: 'derived', title: 'worked out by the reader from the picture, not a reading' }, 'derived')), h('dd', { class: 'n' }, v)];
+    const near = nearest();
     put(momentBox, !m ? h('p', { class: 'muted' }, 'Waiting for the reader\'s numbers.') : [
+      name ? dl('Frame', `#${Number(one.frames || 0).toLocaleString('en')}`) : null,
       dl('Time', m.time_ns ? new Date(m.time_ns / 1e6).toISOString().slice(11, 23) : '-'),
-      Object.entries(m.streams).map(([n, x]) => [dl(n, `${num(x.rate_hz, 1)} Hz`), dl(`${n} frames`, String(x.frames)), dl(`${n} dropped`, String(x.drops)), typeof x.fill === 'number' ? dl(`${n} valid`, `${num(x.fill * 100)} %`) : null]),
+      Object.entries(m.streams).map(([n, x]) => {
+        const o = offered.find((q) => q.name === n), t = titleOf(n);
+        return [o && o.kind !== 'detections' ? dl(t, `${o.width} \u00d7 ${o.height} ${o.encoding}`) : null, dl(`${t} rate`, `${num(x.rate_hz, 1)} Hz`), dl(`${t} dropped`, String(x.drops)),
+          typeof x.fill === 'number' ? derived(`${t} valid`, `${num(x.fill * 100)} %`) : null];
+      }),
+      near ? derived('Nearest', `${near[1]}${near[2] ? `, ${near[2]}` : ''}`, 'nearest-row') : null,
       overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null, readout('best') ? h('dd', { class: 'wide' }, readout('best')) : null]);
   }
   if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); });
