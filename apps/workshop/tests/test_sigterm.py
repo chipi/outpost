@@ -68,5 +68,42 @@ class Sigterm(unittest.TestCase):
             reader.server_close()
 
 
+    def test_a_sigterm_while_the_address_is_printed_still_exits_0(self):
+        # the race the subprocess test can hit under load (once in four runs on 2026-12-22, exit -2: an uncaught KeyboardInterrupt): the handler turns
+        # SIGTERM into KeyboardInterrupt, and one that arrives while the address line is printed must be caught like one in serve_forever
+        import builtins
+        from unittest import mock
+
+        from outpost_workshop import cli
+
+        real_print = builtins.print
+
+        def interrupted(*a, **k):
+            if a and str(a[0]).startswith("workshop: http://"):
+                raise KeyboardInterrupt
+            return real_print(*a, **k)
+
+        class Server:
+            port = 1
+
+            def __init__(self, *a):
+                pass
+
+            def serve_forever(self):
+                raise AssertionError("not reached")
+
+            def server_close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "catalog" / "sensors").mkdir(parents=True)
+            (tmp / "units.json").write_text("{}\n")
+            with mock.patch.dict(os.environ, {"OUTPOST_INSTALLATION": str(tmp / "none.json")}), mock.patch.object(cli, "WorkshopServer", Server), \
+                    mock.patch("builtins.print", interrupted), mock.patch("signal.signal"):
+                code = cli.main(["serve", "--port", "0", "--units", str(tmp / "units.json"), "--state", str(tmp / "state"), "--catalog", str(tmp / "catalog")])
+        self.assertEqual(code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
