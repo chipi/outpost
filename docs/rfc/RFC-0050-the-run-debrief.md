@@ -1,6 +1,7 @@
 # RFC-0050: The run debrief: a run told in sentences, each with its evidence
 
-**Status:** Proposed, 2026-12-22. Nothing here is built.
+**Status:** Proposed, 2026-12-22; revised the same day after an advisor's review, with its
+answers to section 5 proposed. Nothing here is built.
 **Date:** 2026-12-22
 **From:** the operator's P3 (2026-12-22): "P3 as first thing after all UX work is done", the page
 shown as a mockup on 2026-12-21 and accepted with [UXS-003](../uxs/UXS-003-the-instrument-look.md)
@@ -33,7 +34,9 @@ truth or on a scene file that may not be the one the run ran in.
 
 ## 2. What the page shows (the mockup, 2026-12-21)
 
-- **The headline**: one sentence, Serif, the run's outcome and its largest fact.
+- **The headline**: one sentence, Serif, the run's outcome and its largest fact, chosen by a rule
+  (`headline`, versioned like the others: the outcome, then the weak claim with the highest
+  severity, else the held claim the rule list ranks first), never written freehand.
 - **What held** and **What was weak**: a sentence each, numbers underlined, a status mark (held is
   ok, weak is warn, by the status ladder), a pin. Clicking a sentence flies the map to its pin and
   lists its evidence: each record with its time, its words and its source (`events · refused`,
@@ -44,7 +47,9 @@ truth or on a scene file that may not be the one the run ran in.
 - **How this was written**: the records read, the rules that ran and the ones that could not, with
   why.
 - The map: the scene, the truth track, the pins. The bar's page switch gains **Debrief** beside
-  Run (and Watch); the mockup's **Compare** is not in this RFC.
+  Run (and Watch); the mockup's **Compare** is not on the bar: a before-and-after page is its own
+  RFC, and Ready for's "a before-and-after comparison" is the hand-off to it (the claims, keyed by
+  rule id and version, can be compared).
 - The footer: Real (the run, its date, its source and ticks), Derived (what the rules computed),
   Not shown (each skipped rule's input).
 
@@ -60,10 +65,16 @@ detectors do) and, when it needs them, the truth track and the scene, and return
 - its **words**: a template with named numbers, `"Reached {n} of the {of} places it set out for,
   walking {m} m."`, written once, in the lab's writing rules (UXS-002);
 - its **needs**: `events`, `truth`, `belief`, `scene`, `scene.rooms`, `anomalies`;
-- its **verdict**: `held`, `weak`, or none (a fact with no judgement goes only in the headline's
-  pool);
-- its **thresholds**, each with its source in a comment, as `anomalies.DEFAULTS` does
-  (a comment naming the profile key, the evaluator constant or the runs it was read from).
+- its **verdict**: `held`, `weak`, or none (a fact with no judgement);
+- its **thresholds**, each a key of the **profile the run was judged by**: an official run records
+  `evaluator_profile` (`{path, checksum, version}`, `outpost_runner/remote.py`), and the rule reads
+  that version through `runfile.profilestore`, never a constant in `debrief.py` (AGENTS.md rule
+  1). The keys exist today: `evaluator.reached_m`, `error_budget.cliff_stop_m` (the mockup's
+  0.60 m), `footprint.radius_m`, the profile's `anomalies` block. A rule whose key the profile
+  lacks (a belief tolerance, a share of standing still) states the fact without a verdict; a
+  verdict is wanted by adding the key to the profile, with its provenance. `anomalies.DEFAULTS`
+  is not the model here: it holds the duck's values in Observatory code (`robot_radius_m`,
+  `near_miss_m`), the rule-1 problem this RFC must not copy.
 
 No language model writes or rewrites a sentence. A sentence is the rule's template filled with the
 run's numbers; the same run and the same rule version give the same words.
@@ -74,15 +85,21 @@ run's numbers; the same run and the same rule version give the same words.
 {"rule": "belief_drift", "version": 1, "verdict": "weak",
  "words": "Belief drifted: from {a} cm to {b} cm (median) in the last 20 s, {c} cm at worst.",
  "numbers": {"a": {"v": 2.0, "ev": [0]}, "b": {"v": 8.6, "ev": [0]}, "c": {"v": 11.2, "ev": [0]}},
- "at": [-2.9, 2.2], "t": 168.3,
+ "at": {"frame": "world", "p": [-2.9, 2.2]}, "t": 168.3,
  "basis": "recorded",
  "evidence": [{"t": [150.0, 169.2], "words": "median 8.6 cm, max 11.2 cm at 168.3 s", "from": ["frames.belief", "frames.truth"]}],
+ "thresholds": {"belief_tolerance_m": {"v": 0.05, "profile": "sha256:..."}},
  "try": null}
 ```
 
 - `numbers` are filled into `words` by the page, each as an underlined `.num` that opens its
   evidence rows (`ev` indexes `evidence`).
-- `at` is a world point or null (no pin); `t` a time or a span, or null.
+- `at` is a place in a named frame, `{frame, p}`, with as many coordinates as the run's pose has
+  (two for a robot on a floor, three for a drone), or null (no pin); `t` a time or a span, or null.
+- `evidence[].from` is a list of record names; the page writes them ("frames · truth").
+- `thresholds` names each threshold the verdict used, its value and the checksum of the profile it
+  came from; the cache key holds that checksum, since the same rule version with another profile
+  can give other words.
 - `basis` is `recorded` (only the run's own records) or `scene-unrecorded` (it uses a scene file
   the run recorded no checksum of, or one changed since: `scenefile.changed_since`, the test
   `anomalies._scene_boxes_layout` already makes). A `scene-unrecorded` claim is drawn dashed with
@@ -148,36 +165,65 @@ not as a general framework first:
 
 | Kind | What its debrief would ask (not designed) | Its gate |
 | --- | --- | --- |
-| A multirotor drone | flight time against the battery; the altitude and geofence envelope held; drift while holding position; where it landed against where it was sent; link losses | the operator's drone: one recorded flight opens the pose's axis (ADR-0031 decision 5) |
+| A multirotor drone | flight time against the battery; the altitude and geofence envelope held; drift while holding position; where it landed against where it was sent; link losses | the operator's DJI Mini 4 Pro: one recorded flight opens the pose's axis (ADR-0031 decision 5); section 3.7 |
 | A fixed-wing drone, a boat, an underwater robot | the same envelope questions, with their own limits (stall speed, depth) | no case recorded or planned |
 | A robotic arm | tasks done of tasks set (picks, places); cycle time; joint limits and singularities come near; contacts and force over a limit; the end effector against truth | no case recorded or planned |
 
 The platform ledger (`docs/wip/PLATFORM-ROADMAP.md`) gains a row for the debrief's rules, so a
 review of a generalising change finds it.
 
+### 3.7 The first drone: the operator's DJI Mini 4 Pro (not verified; to check before its importer)
+
+The advisor's account of what the drone can give, from memory, not checked against DJI's pages
+today:
+
+- **Its records.** The DJI Fly app's flight records (`.txt`) are encrypted from format 13 on;
+  decoding needs a DJI developer key (DJI's FlightRecordParsingLib or `dji-log-parser` with a key;
+  Airdata decodes on its servers). The video's caption track (SRT, "video captions" on) has time,
+  latitude, longitude, relative altitude and the camera's settings with no key, at a lower rate:
+  the cheapest first case. The Mobile SDK v5 may list the Mini 4 Pro (Android, an app key, the
+  RC-N2 controller); to check at developer.dji.com before any plan rests on it.
+- **The first case.** Time, latitude, longitude and altitude, a pose in a local east-north-up
+  frame with its origin at the home point (the raw latitude and longitude kept beside it),
+  velocity, attitude, the gimbal, battery percent and voltage, satellites, the link's quality, the
+  flight mode, the sticks, the app's warnings as events. A six-degree-of-freedom pose.
+- **Truth.** None: GPS is the drone's own estimate. The run is `real`, `truth_connections` 0, and
+  every truth rule skips. An outside reference (a measured landing mark) is a later case.
+- **Its first rules**, from telemetry and events only: `flight_envelope` (the highest altitude and
+  the farthest distance against the limits set in the app, which are the drone's profile values),
+  `landed_near_home`, `battery_budget` (percent per minute, percent at landing), `link_and_gps`
+  (link losses, satellite dips).
+
+The order is the ledger's: an importer for its flight log ("Recordings in"), one flight into the
+data folder, then these rules from that recording. Nothing of the drone is built before D-0.
+
 ## 4. Steps
 
 - **D-0**: `debrief.py` with three rules on events only (`goals_reached`, `refused_legs`,
-  `found_object`), the claim shape, the API route and its tests on the fixtures the analysis
-  uses. No page.
+  `found_object`) and `headline`, the claim shape, thresholds read through `profilestore` from
+  the run's `evaluator_profile`, the API route, and its tests on a duck fixture and an NXT
+  fixture, so the rules are proven on two robots from the first step. No page.
 - **D-1**: the truth and scene rules, `basis`, the dashed claim, the index cache.
-- **D-2**: the page: Serif sentences, underlined numbers, evidence rows, pins, the page switch, the
-  footer; Playwright tests at 1440 and 390 px, dark and light.
+- **D-2**: the page: Serif sentences, underlined numbers, evidence rows, pins, the page switch
+  (Run, Debrief, Watch; no Compare), the footer; Playwright tests at 1440 and 390 px, dark and
+  light.
 - **D-3**: Try next run and Ready for, the MCP tool.
 
-## 5. Open questions for the operator
+## 5. The open questions, with the advisor's proposed answers (2026-12-22)
 
-1. **Thresholds.** Which numbers make a sentence weak (belief tolerance, standing still, a hazard
-   margin)? Proposed: each rule takes its threshold from an existing source (the profile, the
-   evaluator, a detector's `DEFAULTS`) and a rule with no defensible source states the fact without
-   a verdict.
-2. **Which runs.** Challenge runs and scenario sets have their own pass and fail; is the debrief
-   for every finished run, or for explorations and Mission Control goals first?
-3. **Compare.** The mockup's bar has Compare; a before-and-after page is its own RFC (rule 5 of
-   AGENTS.md already asks for the comparison). Defer?
-4. **The first other kind.** The drone is the nearest (it can fly now): which drone, and can its
-   flight log be recorded into the data folder? That one flight opens the pose's axis and lets
-   the drone's debrief rules be written from it. An arm has no case: is one planned?
+The operator asked an advisor to review this RFC and advise on its questions. Proposed, for the
+operator's go:
+
+1. **Thresholds.** From the profile the run was judged by, by its recorded checksum (section
+   3.1); a rule with no profile key states the fact without a verdict. Why: AGENTS.md rule 1, and
+   a before-and-after comparison must know which profile judged each side.
+2. **Which runs.** Every finished run with goals: explorations, goal runs and challenges (a
+   challenge's own verdict is its headline); bench runs out. Why: one path, the core model's.
+3. **Compare.** Its own RFC; off the bar (section 2).
+4. **The first other kind.** The DJI Mini 4 Pro (section 3.7); no arm is planned.
+
+Still open: whether the Observatory's container can read the installation's profile store. If it
+cannot, D-0 needs a mount of the store or a copy of the profile kept with the run.
 
 ## Not covered
 
@@ -185,5 +231,7 @@ review of a generalising change finds it.
 - Sentences in another language than English.
 - The Workshop's recordings (bench runs have no goals and no truth; no rule here applies).
 - Rules for drones, arms or any kind with no recorded run (section 3.6): named, not designed.
+- The DJI facts of section 3.7: from the advisor's memory, not checked against DJI's pages.
+- `anomalies.DEFAULTS`'s duck values in Observatory code (section 3.1): named here, not fixed.
 - Whether a person reading the page trusts a template sentence as much as the lanes: not tested
   with anyone.

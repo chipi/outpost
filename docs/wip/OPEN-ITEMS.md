@@ -517,6 +517,12 @@ redesign (a caption and a footer repainted with the robot list) is not ruled out
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag~~. Gone from the code with B2
 (921c4c43); the names guard finds them only in `docs/wip` and its own self-test.
 
+**`anomalies.DEFAULTS` holds robot values in code (found 2026-12-22, an advisor's review of
+RFC-0050):** `robot_radius_m` 0.083, `near_miss_m` 0.090 and `overhead_m` 0.30 are the duck's, in
+`apps/observatory/src/observatory/anomalies.py`, against AGENTS.md rule 1 (a robot value only from
+its profile). A run's robot record wins where it has one; the defaults apply to any other robot.
+Open: read them from the run's `evaluator_profile` as RFC-0050 section 3.1 does.
+
 ## 5. The plan to close sections 3 and 4, before Gate C
 
 The operator, 2026-12-13: Gate C comes only after phase C's leftovers (section 3, its first part)
