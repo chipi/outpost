@@ -400,7 +400,7 @@ class Live(Desk):
         self.start_with(ControlFake(), ControlFake(serial="OTHER"), ws={"r1": 9999})
         body = self.j("/api/v1/units/T-1/live")[1]
         self.assertEqual((body["reader"]["name"], body["reader"]["ws"], body["reader"]["rpc"]), ("r1", "ws://127.0.0.1:9999", "api/v1/readers/r1/rpc"))
-        self.assertEqual(body["stale"]["stale"], False)
+        self.assertEqual((body["stale"]["stale"], body["state"]), (False, "live"))
 
     def test_the_browser_address_falls_back_to_the_one_the_reader_reports(self):
         self.put_units({"T-1": unit("tst", serial="SER-1")})
@@ -412,19 +412,33 @@ class Live(Desk):
         self.start_with(ControlFake())
         body = self.j("/api/v1/units/T-1/live")[1]
         self.assertTrue(body["stale"]["stale"])
-        self.assertEqual(len(body["stale"]["reasons"]), 2)
+        self.assertEqual((body["state"], len(body["stale"]["reasons"])), ("stale", 2))
         self.assertIsNotNone(body["reader"])
         self.assertEqual(self.rpc("r1", "streams.list")[0], 200)  # not refused
 
     def test_no_reader_has_it_and_why(self):
         self.put_units({"T-1": unit("tst", serial="SER-1"), "T-2": unit("tst", serial=None)})
         self.assertIn("no reader configured", self.j("/api/v1/units/T-1/live")[1]["why"])
+        self.assertEqual(self.j("/api/v1/units/T-1/live")[1]["state"], "no_reader")
         self.start_with(ControlFake(serial="OTHER"))
         body = self.j("/api/v1/units/T-1/live")[1]
-        self.assertEqual((body["reader"], body["stale"]), (None, None))
+        self.assertEqual((body["reader"], body["stale"], body["state"]), (None, None, "no_reader"))
         self.assertIn("OTHER", body["why"])
         self.assertIn("no serial", self.j("/api/v1/units/T-2/live")[1]["why"])
+        self.assertEqual(self.j("/api/v1/units/T-2/live")[1]["state"], "no_reader")
         self.assertEqual(self.j("/api/v1/units/nope/live")[0], 404)
+
+    def test_the_state_says_unplugged_when_the_reader_answers_with_no_device_and_offline_when_one_does_not_answer(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1")})
+        empty = ControlFake()
+        empty.no_device = True
+        self.start_with(empty)
+        self.assertEqual(self.j("/api/v1/units/T-1/live")[1]["state"], "unplugged")
+        gone = ControlFake()
+        gone.server_close()
+        self.start({"r1": ("127.0.0.1", empty.port), "r2": ("127.0.0.1", gone.port)})
+        body = self.j("/api/v1/units/T-1/live")[1]
+        self.assertEqual((body["state"], body["reader"]), ("offline", None))
 
 
 class Discover(Desk):

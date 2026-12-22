@@ -677,7 +677,8 @@ class Workshop:
         record = self.unit(label)["record"]
         serial = record.get("serial") if isinstance(record, dict) else None
         seen = []
-        for p in self._probes():
+        probes = self._probes()
+        for p in probes:
             if not p["reachable"]:
                 seen.append(f"reader {p['name']}: {p['why']}")
                 continue
@@ -687,7 +688,7 @@ class Workshop:
                     sha, none = self._calibration(p["name"])
                     return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"api/v1/readers/{p['name']}/rpc",
                                                        "recordings": self._recordings_url(p["name"]), "device": d},
-                            "why": None, "stale": stale_check(record, ident, sha, none)}
+                            "why": None, "state": "stale" if (check := stale_check(record, ident, sha, none))["stale"] else "live", "stale": check}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
         if not serial:
             why = "the unit record has no serial, so no device can be matched to it"
@@ -695,7 +696,10 @@ class Workshop:
             why = "no reader configured (name it under `readers` in the installation file)"
         else:
             why = f"no reader has a device with serial {serial}: " + "; ".join(seen)
-        return {"label": label, "reader": None, "why": why, "stale": None}
+        # the Live column's words (_live_of), and `unplugged` for a unit no reader has where every reader answered and one has no device at all
+        state = ("no_reader" if not serial or not probes else "offline" if not all(p["reachable"] for p in probes)
+                 else "unplugged" if any(not p["devices"] for p in probes) else "no_reader")
+        return {"label": label, "reader": None, "why": why, "state": state, "stale": None}
 
     def _available_modes(self, name: str) -> dict | None:
         try:
