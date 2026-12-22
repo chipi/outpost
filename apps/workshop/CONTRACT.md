@@ -38,7 +38,8 @@ loopback only and answers only a loopback `Host`, so it cannot sit behind a publ
 same paths: the installation file (read only), the state folder (`layout.workshop`), the folder of a
 `units` file outside it, the private catalog (the installation's `catalog`, else the Workshop's own
 default folder, worked out by the deploy on the host) and each of `catalogs` (read only); no
-recordings folder. It has no health route: its container's health check is `GET /api/v1/catalogs`,
+recordings folder and no data folder (it reads runs through the Observatory). It has no health
+route: its container's health check is `GET /api/v1/catalogs`,
 which reads the catalogs' files and asks no reader. It ends cleanly on SIGTERM. The Observatory
 forwards `/workshop/` and answers it only to its own Host names (the deploy's `--host-name`). **Not
 run:** no image built, no container started, no deploy; the unit tests and `make test-deploy` use
@@ -94,7 +95,7 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
   Workshop reads `$OUTPOST_INSTALLATION`, else `~/.config/outpost/installation.json`, like every other
   program; no file there means no readers, and a **named** file that is missing is an error. The file
   is `runfile.installation`'s, JSON, `{"installation": 1, "readers": {NAME: {"host"?, "control", "ws"?,
-  "recordings"?}}, "observatory"?: URL, "recordings"?: FOLDER, "units"?: FILE, "catalog"?: DIR,
+  "recordings"?}}, "observatory"?: URL, "units"?: FILE, "catalog"?: DIR,
   "catalogs"?: [DIR]}`;
   `runfile` checks
   its shape. A Workshop file from before integration (no `"installation": 1`) is refused with the
@@ -110,11 +111,11 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
 - `URL` (the file's `observatory`) is the Observatory the unit page reads a unit's runs from
   (`/units/{label}/runs`, below): in the deploy `http://127.0.0.1:8070`, which the Workshop's
   container reaches on the host's network. Unset, the route says no Observatory is named.
-- `FOLDER` (the file's `recordings`) is the machine's one recordings folder (RFC-0042 section 3.5).
-  The Workshop starts no reader, so it cannot hand the folder on: each reader's own `--recordings`
-  must be the same, and `live`'s `reader.recordings_folder` says what the reader reports
-  (`record.status`) against the configured one, with a `warning` when they differ, which the unit
-  page draws. Unset, nothing is checked.
+- The file has **no top-level `recordings` key** (removed 2026-12-22, RFC-0042's amendment A6): a
+  sensor recording is a run, written under the data folder's `runs`. A file that still has it is
+  refused by every app with the line to delete, and `readers.<name>.recordings` (a port) stays. The
+  Workshop no longer compares a recordings folder with each reader's own: `live`'s `reader` has no
+  `recordings_folder`.
 - Everything is read at the request: a page added to the folder or a unit added to the file shows
   without a restart. Nothing is cached.
 - A `Host` header that is not this server's own address is refused `403` (DNS rebinding).

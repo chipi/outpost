@@ -4,8 +4,8 @@ other folder has a fixed name under it unless the installation names that folder
     <data>/runs/  scenes/  evaluations/  models/       the records and artifacts (the unit to back up)
     <data>/index/index.sqlite                          the Observatory's index (a local disk: sqlite with WAL)
     <data>/state/observatory/  control/  deploy/       the state of this checkout's programs: videos and backups, Mission Control's store,
-    <data>/state/workshop/  recordings/                 the deployed stack's trees and copies, the Workshop's units file and presets, and
-                                                        the machine's sensor recordings (the installation's `units` and `recordings` move them)
+    <data>/state/workshop/                             the deployed stack's trees and copies, the Workshop's units file and presets (the installation's
+                                                        `units` moves the file); a sensor recording is a run, under <data>/runs
     <data>/nightly/                                    the nightly's output (its scratch is not here)
     <state>/profiles/  <state>/host/<robot>-<env>/     the profile store and the host service's files; <state> is the installation's `state`,
                                                         else <data>/state (the host service's Unix sockets live here: keep the path short)
@@ -114,11 +114,6 @@ def units(inst) -> Path:
     return inst.units if inst is not None and inst.units is not None else workshop(inst) / "units.json"
 
 
-def recordings(inst) -> Path:
-    """The installation's `recordings`, else <data>/state/recordings: where every program that writes sensor streams writes them (RFC-0042 section 3.5)."""
-    return inst.recordings if inst is not None and inst.recordings is not None else lab_state(inst) / "recordings"
-
-
 def profiles(inst) -> Path:
     return state(inst) / "profiles"
 
@@ -128,7 +123,7 @@ def host(inst) -> Path:
 
 
 FOLDERS = ("data", "runs", "scenes", "evaluations", "models", "index", "index_dir", "lab_state", "state", "observatory", "control", "deploy",
-           "nightly", "profiles", "host", "workshop", "units", "recordings")
+           "nightly", "profiles", "host", "workshop", "units")
 
 
 def resolve(inst) -> dict:

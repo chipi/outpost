@@ -965,7 +965,7 @@ def record_checks(page, base, recordings, state, recordings_url):
     (preset,) = get_json(base, "/presets")["presets"]
 
     check("the unit has no run yet and the list says so; the Observatory is named by the installation", "No recordings of FAKE-1 yet" in page.inner_text("#recordings")
-          and "No snapshots of FAKE-1 yet" in page.inner_text("#recordings") and LAB["observatory"] in page.inner_text("#recordings") and page.locator("#recordings-folder-warning").count() == 0,
+          and "No snapshots of FAKE-1 yet" in page.inner_text("#recordings") and LAB["observatory"] in page.inner_text("#recordings"),
           page.inner_text("#recordings"))
     check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
           and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))

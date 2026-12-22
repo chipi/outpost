@@ -363,6 +363,7 @@ against the reader or a recording.
   coloured by the colour image (it is coloured by depth); named presets (a preset is a file named by
   the sha256 of its settings, with a note); Record as a session in the run store, opened in the
   Observatory (V5b: a recording is an MCAP file in the reader's recordings folder); the
-  Workshop's mount (`runfile`'s installation holds the Workshop's keys, `units`, `recordings`, `readers`,
-  `catalog` and `catalogs`, since 2026-12-21), the SQLite
+  Workshop's mount (`runfile`'s installation holds the Workshop's keys, `units`, `readers`,
+  `catalog` and `catalogs`, since 2026-12-21; its `recordings` key is gone, RFC-0042's
+  amendment of 2026-12-22), the SQLite
   index and the Workshop's MCP server; the viewer in Mission Control and in the Observatory.

@@ -31,14 +31,14 @@ def require_loopback(host: str) -> str:
     return host
 
 
-def from_installation(inst) -> tuple[dict, dict, dict, str | None, str | None, list]:
-    """(readers, ws_ports, recordings_ports, recordings folder, private catalog, other catalogs) of the lab's installation (`runfile.installation`, ADR-0042
-    decision 3), or of none. A reader's `control` is its control seam, which the Workshop asks and controls; `ws` its browser face (Foxglove) and `recordings`
-    its own recordings server, which the page opens itself (decision 5: no app forwards a stream). `recordings` is the machine's one recordings folder
-    (RFC-0042 section 3.5): the Workshop does not start readers, so each reader's own `--recordings` must be the same folder, and the Workshop checks it
-    (api.py); unset, nothing is checked. runfile checks the file's shape; a reader's host that is not loopback is refused here."""
+def from_installation(inst) -> tuple[dict, dict, dict, str | None, list]:
+    """(readers, ws_ports, recordings_ports, private catalog, other catalogs) of the lab's installation (`runfile.installation`, ADR-0042 decision 3), or of none.
+    A reader's `control` is its control seam, which the Workshop asks and controls; `ws` its browser face (Foxglove) and `recordings` its own recordings server,
+    which the page opens itself (decision 5: no app forwards a stream) to replay a plain file made before recordings were runs. There is no recordings folder
+    any more: a recording is a run under the data folder (RFC-0042's amendment of 2026-12-22, A6). runfile checks the file's shape; a reader's host that is
+    not loopback is refused here."""
     if inst is None:
-        return {}, {}, {}, None, None, []
+        return {}, {}, {}, None, []
     readers, ws, rec = {}, {}, {}
     for name, r in inst.readers.items():
         readers[name] = (require_loopback(r.host), r.control)
@@ -47,7 +47,7 @@ def from_installation(inst) -> tuple[dict, dict, dict, str | None, str | None, l
         if r.recordings is not None:
             rec[name] = r.recordings
     as_str = lambda p: None if p is None else str(p)  # noqa: E731
-    return readers, ws, rec, as_str(inst.recordings), as_str(inst.catalog), [str(p) for p in inst.catalogs]
+    return readers, ws, rec, as_str(inst.catalog), [str(p) for p in inst.catalogs]
 
 
 def ask(address, methods, timeout: float = 1.5) -> dict:

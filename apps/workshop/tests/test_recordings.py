@@ -1,5 +1,5 @@
-"""V5a in the Workshop: the control proxy passes record.start, record.stop and snapshot to the controller's connection and record.status and
-record.list as reads; `record.read` is gone from the seam and the proxy passes nothing of the kind, and the Workshop has no recordings route: the
+"""V5a in the Workshop: the control proxy passes record.start, record.stop and snapshot to the controller's connection (with the run header the Workshop
+builds, test_runs.py) and record.status and record.list as reads; `record.read` is gone from the seam and the proxy passes nothing of the kind, and the Workshop has no recordings route: the
 reader serves its own recordings (ADR-0042 decision 5) and the Workshop only tells a page where. A fake reader on the control seam holds the answers.
 Standard library only."""
 import threading
@@ -78,39 +78,6 @@ class NoRecordingsRoute(Desk):
         self.assertEqual(fake.methods(), [])  # nothing was asked of the reader
 
 
-class RecordingsFolder(Desk):
-    """RFC-0042 section 3.5: one recordings folder per machine, the Workshop's configuration; it starts no reader, so it checks the reader's own against it."""
-
-    def setUp(self):
-        super().setUp()
-        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
-        self.put_units({"T-1": unit("tst", serial="SER-1")})
-
-    def live(self, configured, reader_folder="/x"):
-        fake = RecFake()
-        fake.folder = reader_folder
-        self.addCleanup(fake.server_close)
-        self.addCleanup(fake.shutdown)
-        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, __import__("outpost_workshop.api", fromlist=["x"]).Workshop(
-            self.sensors, self.units_file, {"r1": ("127.0.0.1", fake.port)}, None, {}, {}, configured))
-        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
-        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
-        self.base = f"http://127.0.0.1:{self.server.port}"
-        return self.j("/api/v1/units/T-1/live")[1]["reader"]["recordings_folder"]
-
-    def test_a_reader_recording_to_the_configured_folder_has_no_warning(self):
-        got = self.live("/Volumes/Sensors/recordings", "/Volumes/Sensors/recordings")
-        self.assertEqual((got["configured"], got["reader"], got["warning"]), ("/Volumes/Sensors/recordings", "/Volumes/Sensors/recordings", None))
-
-    def test_a_reader_recording_elsewhere_is_warned_about_with_the_flag_that_fixes_it(self):
-        got = self.live("/Volumes/Sensors/recordings", "/home/me/.local/state/outpost/recordings")
-        self.assertIn("/home/me/.local/state/outpost/recordings", got["warning"])
-        self.assertIn("--recordings /Volumes/Sensors/recordings", got["warning"])
-
-    def test_with_no_folder_configured_nothing_is_checked(self):
-        self.assertEqual(self.live(None), {"configured": None, "reader": None, "warning": None})
-
-
 class LiveCarriesTheRecordingsAddress(Desk):
     def setUp(self):
         super().setUp()
@@ -122,6 +89,14 @@ class LiveCarriesTheRecordingsAddress(Desk):
         reader = self.j("/api/v1/units/T-1/live")[1]["reader"]
         self.assertEqual((reader["recordings"], reader["ws"]), ("http://127.0.0.1:7/", "ws://127.0.0.1:6"))
         self.assertNotIn("api/v1", reader["recordings"])  # not a route of the Workshop
+
+    def test_the_live_answer_has_no_recordings_folder_check_any_more(self):
+        fake = RecFake()
+        fake.folder = "/somewhere/else"
+        self.start_with(fake, recordings={"r1": 7})
+        reader = self.j("/api/v1/units/T-1/live")[1]["reader"]
+        self.assertNotIn("recordings_folder", reader)   # RFC-0042's amendment of 2026-12-22, A6: a recording is a run under the data folder
+        self.assertNotIn("record.status", fake.methods())   # and the Workshop asks the reader nothing to compare folders
 
     def test_a_reader_given_no_recordings_port_has_no_recordings_address(self):
         self.start_with(ControlFake())

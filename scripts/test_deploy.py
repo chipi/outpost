@@ -231,7 +231,7 @@ with tempfile.TemporaryDirectory() as tmp:
         f_.mkdir(parents=True)
     w_file = tmp / "w-installation.json"
     w_doc = {"installation": 1, "data": str(tmp / "data"), "observatory": f"https://{X3}", "state": str(state), "units": str(units_dir / "units.json"), "catalog": str(cat_dir),
-             "catalogs": [str(other_cat), str(tmp / "missing-catalog")], "recordings": str(tmp / "recordings"),
+             "catalogs": [str(other_cat), str(tmp / "missing-catalog")],
              "readers": {"cam": {"control": 18100, "recordings": 18101}}}
     w_file.write_text(json.dumps(w_doc))
     winst = d.inst_mod.load(w_file)
@@ -243,8 +243,16 @@ with tempfile.TemporaryDirectory() as tmp:
           "(read write) and each catalog of `catalogs` (read only), at the same paths",
           all(f'source: "{p_}", target: "{p_}"' in wt for p_ in (w_file, wstate, units_dir, cat_dir, other_cat)) and wro[w_file] and wro[other_cat]
           and not wro[wstate] and not wro[units_dir] and not wro[cat_dir] and wst == wstate and wcat == cat_dir, wm)
-    check("... no recordings folder (it only compares paths), no data folder, no robot's folder, no socket", str(tmp / "recordings") not in wt and str(tmp / "data") not in wt.replace(str(wstate), "")
+    check("... no data folder (so no runs folder: it reads runs through the Observatory), no robot's folder, no socket", str(tmp / "data") not in wt.replace(str(wstate), "")
           and "duck" not in wt and ".sock" not in wt, wt)
+    stale_file = tmp / "w-old-recordings.json"
+    stale_file.write_text(json.dumps({**w_doc, "recordings": str(tmp / "recordings")}))
+    try:
+        d.inst_mod.load(stale_file)
+        said = "accepted"
+    except d.inst_mod.InstallationError as exc:
+        said = str(exc)
+    check("an installation file that still has the top-level `recordings` is refused for the deploy as for every app, saying to delete the line (RFC-0042 A6)", "Delete the line" in said, said)
     check("... a catalog folder that is not there is not mounted and is said; a look makes no folder", str(tmp / "missing-catalog") not in wt and any("catalogs[1]" in n_ and "not there" in n_ for n_ in wn)
           and not wstate.exists(), wn)
     d.workshop_mounts(winst, create=True)

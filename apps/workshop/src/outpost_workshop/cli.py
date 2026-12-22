@@ -24,7 +24,7 @@ def main(argv=None) -> int:
     serve.add_argument("--catalog", type=Path, help="the private catalog's folder for this run, over the installation's `catalog`; with neither, the default folder in your documents (created when the Workshop starts); a folder that is set and missing is reported, never created")
     serve.add_argument("--state", type=Path, help="the Workshop's state folder, where presets are kept as presets/<sha256>.json; default <data>/state/workshop")
     serve.add_argument("--installation", type=Path, help=f"the lab's installation file (runfile.installation; default ${installation.ENV}, else {installation.DEFAULT}): its `observatory` (the URL the unit page reads a unit's runs from), its `readers` "
-                       '({NAME: {"host"?, "control", "ws"?, "recordings"?}}, loopback only), `recordings` (the folder every reader\'s own --recordings must be), `units`, `catalog` and `catalogs`. '
+                       '({NAME: {"host"?, "control", "ws"?, "recordings"?}}, loopback only), `units`, `catalog` and `catalogs`. '
                        "Without a file no reader is configured")
     serve.add_argument("--reader", help=argparse.SUPPRESS)  # removed: readers come from the installation (ADR-0042 decision 3); refused with a message below
     args = parser.parse_args(argv)
@@ -32,7 +32,7 @@ def main(argv=None) -> int:
         if args.reader is not None:
             raise ValueError("--reader is gone: readers are named in the installation file (`readers`, {NAME: {\"control\": P, \"ws\": P, \"recordings\": P}}), which is where ADR-0042 decision 3 says their addresses come from")
         inst = load(args.installation)
-        readers, ws_ports, recordings_ports, recordings, private, others = seam.from_installation(inst)
+        readers, ws_ports, recordings_ports, private, others = seam.from_installation(inst)
         if not args.sensors.is_dir():
             raise ValueError(f"--sensors {args.sensors} is not a folder")
         units_default = args.units is None and (inst is None or inst.units is None)
@@ -43,7 +43,7 @@ def main(argv=None) -> int:
         if state.exists() and not state.is_dir():
             raise ValueError(f"--state {state} is not a folder")
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, recordings, cats, observatory=inst.observatory if inst is not None else None)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None)
         server = WorkshopServer(args.port, workshop, args.host)
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():

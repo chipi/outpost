@@ -192,18 +192,17 @@ class InstallationFile(unittest.TestCase):
         return seam.from_installation(cli.load(self.path(doc if isinstance(doc, str) else {"installation": 1, **doc})))
 
     def test_a_reader_carries_the_control_the_browser_and_the_recordings_port(self):
-        readers, ws, rec, folder, private, others = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}},
-                                                               "recordings": "/Volumes/Sensors/recordings"})
+        readers, ws, rec, private, others = self.load({"readers": {"a": {"control": 5, "ws": 6, "recordings": 8}, "b-1": {"host": "localhost", "control": 7}}})
         self.assertEqual(readers, {"a": ("127.0.0.1", 5), "b-1": ("localhost", 7)})
-        self.assertEqual((ws, rec, folder, private, others), ({"a": 6}, {"a": 8}, "/Volumes/Sensors/recordings", None, []))
-        self.assertEqual(self.load({}), ({}, {}, {}, None, None, []))
-        self.assertEqual(seam.from_installation(None), ({}, {}, {}, None, None, []))
+        self.assertEqual((ws, rec, private, others), ({"a": 6}, {"a": 8}, None, []))
+        self.assertEqual(self.load({}), ({}, {}, {}, None, []))
+        self.assertEqual(seam.from_installation(None), ({}, {}, {}, None, []))
 
     def test_a_bad_file_is_refused_with_its_reason(self):
         for bad, why in (({"readers": {"A": {"control": 5}}}, "lower-case"), ({"readers": {"a": {"control": 0}}}, r"readers\.a\.control"), ({"readers": {"a": {"control": 5, "ws": 70000}}}, r"readers\.a\.ws"),
                          ({"readers": {"a": {"control": 5, "recordings": "8"}}}, r"readers\.a\.recordings"), ({"readers": {"a": {"control": 5, "port": 9}}}, "unknown keys"),
                          ({"readers": {"a": {"ws": 6}}}, "with `control`"), ({"readers": {"a": {"host": "10.0.0.1", "control": 5}}}, "loopback"), ({"readers": []}, "'readers'"),
-                         ({"recordings": ""}, "'recordings'"), ({"recordings": 5}, "'recordings'"), ("not json", "not JSON")):
+                         ({"recordings": ""}, "Delete the line"), ({"recordings": 5}, "Delete the line"), ({"recordings": "/Volumes/Sensors/recordings"}, "Delete the line"), ("not json", "not JSON")):
             with self.subTest(bad), self.assertRaisesRegex(ValueError, why):
                 self.load(bad)
 

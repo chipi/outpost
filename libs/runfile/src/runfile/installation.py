@@ -40,10 +40,10 @@ simulator checks the keys it needs when it brings an entry up.
 `models` (absent: `<data>/models`) is the folder of learned models, each `<sha256>.onnx` with its record `<sha256>.onnx.json` (RFC-0044 section 4.3;
 `outpost-runner model import` fills it): the runner hands it to the navigator as `--models DIR`, because the navigator never reads the installation.
 
-`units`, `recordings`, `readers`, `catalog` and `catalogs` are the Workshop's (ADR-0042 decision 3, RFC-0046 A3; they were its own
-installation-style file until 2026-12-21). `units` is the units file (RFC-0043 section 3.3; absent: `<data>/state/workshop/units.json`), `recordings` the
-machine's one recordings folder, which every program that writes sensor streams writes under (RFC-0042 section 3.5; absent: `<data>/state/recordings`).
-`readers` names each sensor reader the Workshop asks: {NAME: {"host"?: "127.0.0.1", "control": PORT, "ws"?: PORT, "recordings"?: PORT}}, its control
+`units`, `readers`, `catalog` and `catalogs` are the Workshop's (ADR-0042 decision 3, RFC-0046 A3; they were its own
+installation-style file until 2026-12-21). `units` is the units file (RFC-0043 section 3.3; absent: `<data>/state/workshop/units.json`).
+There is no `recordings` folder key: a sensor recording is a run, written under `<data>/runs` (RFC-0042's amendment of 2026-12-22, A6), and a file that still
+has the key at the top level is refused with the line to delete. `readers` names each sensor reader the Workshop asks: {NAME: {"host"?: "127.0.0.1", "control": PORT, "ws"?: PORT, "recordings"?: PORT}}, its control
 seam, its browser face (Foxglove) and its recordings server. This reader checks the shape only; the Workshop also refuses a host that is not loopback.
 `catalog` is the private sensor catalog's folder and `catalogs` a list of other people's (RFC-0046 A3); a relative one is relative to this file's folder.
 
@@ -71,7 +71,7 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
-        "units", "recordings", "readers", "catalog", "catalogs"}
+        "units", "readers", "catalog", "catalogs"}
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
 WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
 REFEREE_KEYS = {"rtf_low", "truth"}
@@ -80,6 +80,10 @@ SIGNALS = ("traces", "metrics", "logs")
 RUNS_KEYS = {"archive_after_days"}
 ARCHIVE_AFTER_DAYS = 30
 METRICS_INTERVAL_S = 15
+RECORDINGS_GONE = ("the key `recordings` is gone (RFC-0042's amendment of 2026-12-22). Sensor recordings are now runs, written under the data folder's `runs`. "
+                   "Delete the line `\"recordings\": ...` at the top level of this file. Mission Control, the Observatory and the Workshop all read this file and "
+                   "each refuses to start until it is deleted. Do not delete `recordings` inside a reader's entry under `readers`: that is a port, and stays. "
+                   "Recordings made before are left where they are.")
 READER_KEYS = {"host", "control", "ws", "recordings"}
 READER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ROBOT_KEYS = {"navigator", "gate", "profile", "registration", "variant", "placement", "connections"}
@@ -158,7 +162,6 @@ class Installation:
     archive_after_days: int = ARCHIVE_AFTER_DAYS        # `observatory archive`: runs younger than this stay
     models: Path | None = None                          # the folder of learned models, `<sha256>.onnx` and its record `<sha256>.onnx.json` (RFC-0044 section 4.3); None: none
     units: Path | None = None                           # the Workshop's units file; None: runfile.layout's default
-    recordings: Path | None = None                      # the machine's recordings folder; None: runfile.layout's default
     readers: dict = field(default_factory=dict)         # name -> Reader
     catalog: Path | None = None                         # the private sensor catalog's folder; None: the Workshop's default
     catalogs: tuple = ()                                # other people's catalogs' folders
@@ -183,6 +186,8 @@ def parse(d, source: Path) -> Installation:
 
     if not isinstance(d, dict):
         raise bad("not a JSON object")
+    if "recordings" in d:       # before the unknown-keys error: it was a key, and the message says what to delete (RFC-0042's amendment of 2026-12-22, A6)
+        raise bad(RECORDINGS_GONE)
     extra = set(d) - KEYS
     if extra:
         raise bad(f"unknown keys {sorted(extra)} (known: {sorted(KEYS)})")
@@ -260,9 +265,8 @@ def parse(d, source: Path) -> Installation:
             raise bad("'models' must be the path of the folder holding the learned models")
         if _path(models).exists() and not _path(models).is_dir():
             raise bad(f"'models' {models!r} is a file, not a folder")
-    for k in ("units", "recordings"):
-        if k in d and not (isinstance(d[k], str) and d[k]):
-            raise bad(f"'{k}' must be a non-empty string, a path")
+    if "units" in d and not (isinstance(d["units"], str) and d["units"]):
+        raise bad("'units' must be a non-empty string, a path")
     readers = _readers(d["readers"], bad) if "readers" in d else {}
 
     def folder(v, key):
@@ -278,7 +282,7 @@ def parse(d, source: Path) -> Installation:
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
                         d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after,
                         _path(models) if models else None, _path(d["units"]) if "units" in d else None,
-                        _path(d["recordings"]) if "recordings" in d else None, readers, catalog,
+                        readers, catalog,
                         tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)))
 
 

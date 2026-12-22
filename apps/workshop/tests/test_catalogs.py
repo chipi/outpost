@@ -210,7 +210,7 @@ class Settings(Tmp):
         return p
 
     def settings(self, doc):
-        return seam.from_installation(cli.load(self.installation({"installation": 1, **doc})))[4:]
+        return seam.from_installation(cli.load(self.installation({"installation": 1, **doc})))[3:]
 
     def test_the_installation_names_the_private_folder_and_the_others(self):
         got = self.settings({"catalog": str(self.root / "p"), "catalogs": [str(self.root / "a"), "rel"], "readers": {}})
