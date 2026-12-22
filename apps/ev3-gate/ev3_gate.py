@@ -600,6 +600,8 @@ class Gate(object):
 
     def _move(self, conn, params):
         self.lease.check(conn.session)
+        if getattr(self.hw, "drive", True) is False:       # a robot with no drive (the simulated bench rig): refused before anything is reset
+            raise GateError("no_drive", "this robot has no drive: its profile declares body.drive none, so robot.move is refused")
         try:
             left, right = (max(-FULL, min(FULL, int(params.get(k, 0)))) for k in ("left", "right"))
         except (TypeError, ValueError):

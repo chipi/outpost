@@ -37,13 +37,13 @@ XML = """<mujoco model="rig">
 """
 (tmp / "robot.xml").write_text(XML)
 rig = {"profile_version": 4, "id": "rig", "label": "rig", "kind": "rig", "factsheet": {"typeSpecification": {"seriesName": "rig", "mobileRobotKinematics": "DIFFERENTIAL"}},
-       "control": {"deadman_s": 0.5, "lease_s": 20.0, "takeover": []}, "footprint": {"radius_m": 0.05, "height_m": 0.12}, "plugins": {"range_sensing": "range1d@1"},
+       "control": {"deadman_s": 0.5, "lease_s": 20.0, "takeover": []}, "body": {"drive": "none"}, "footprint": {"radius_m": 0.05, "height_m": 0.12}, "plugins": {"range_sensing": "range1d@1"},
        "sensors": {"range": {"kind": "range", "range_m": 2.55, "fov_deg": 30, "mount": {"x_m": 0.02, "y_m": 0.0}}}, "variants": {"sim": {}, "real": {}}}
 (tmp / "profile.json").write_text(json.dumps(rig))
 merged = profile.load_profile(tmp / "profile.json", "sim")
 params = WorldParams.from_profile(merged)
-check("from_profile asks for no cruise_mps of a profile with no locomotion, and says the robot has no drive", params.drive is False and params.us_max_cm == 255 and params.us_cone_deg == 30.0)
-withloco = dict(rig, locomotion={"cruise_mps": 0.3}, plugins={"range_sensing": "range1d@1", "locomotion": "diffdrive@1"})
+check("from_profile asks for no cruise_mps of a profile that declares body.drive none, says the robot has no drive, and gives it no speed", params.drive is False and params.speed_m_s is None and params.us_max_cm == 255 and params.us_cone_deg == 30.0)
+withloco = dict({k: v for k, v in rig.items() if k != "body"}, locomotion={"cruise_mps": 0.3}, plugins={"range_sensing": "range1d@1", "locomotion": "diffdrive@1"})
 (tmp / "with.json").write_text(json.dumps(withloco))
 check("a profile with locomotion has a drive, as it was", WorldParams.from_profile(profile.load_profile(tmp / "with.json", "sim")).drive is True)
 nospeed = dict(withloco, locomotion={"yaw_max_rad_s": 1.0})

@@ -32,6 +32,8 @@ from typing import Callable
 from robotgate import PROTOCOL, GateError, ProtocolError
 from runfile import installation
 
+from runfile.profile import NO_DRIVE
+
 from .battery import BatteryRule
 from .errors import ApiError
 from .wire import CALL_TIMEOUT_S, NavigatorClient, TOKEN_ENV, Wire
@@ -350,7 +352,7 @@ class LegoAdapter:
         options = cfg.adapter
         self.program: Program | None = None        # the gate's own, from its `hello` (`connect`); a gate that has not answered yet has none
         locomotion = cfg.profile.data.get("locomotion", {}) if cfg.profile is not None else {}
-        self.drive = not (cfg.profile is not None and "locomotion" not in cfg.profile.data)      # a profile with no `locomotion` block is a robot with no drive (the bench rig): nothing to turn a speed into
+        self.drive = not (cfg.profile is not None and (cfg.profile.data.get("body") or {}).get("drive") == NO_DRIVE)      # body.drive none is a robot with no drive (the bench rig), declared in its profile: nothing to turn a speed into
         if "url" in options:
             raise ConfigError(f"{cfg.id}: the LEGO adapter reaches the gate socket, not nxt-web's HTTP API (RFC-0033 gap 4): name "
                               f"\"gate\": \"host:port\" in the adapter block instead of \"url\"")
@@ -527,7 +529,7 @@ class LegoAdapter:
 
     def tracks(self, vx: float, vyaw: float) -> tuple:
         if not self.drive:
-            raise ApiError(409, "no_drive", f"{self._robot} has no drive: its profile has no locomotion")
+            raise ApiError(409, "no_drive", f"{self._robot} has no drive: its profile declares body.drive none")
         fwd = max(-1.0, min(1.0, float(vx) / self.max_vx)) * FULL
         turn = max(-1.0, min(1.0, float(vyaw) / self.max_vyaw)) * FULL / 2
         return _clamp(fwd - turn), _clamp(fwd + turn)

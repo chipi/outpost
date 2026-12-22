@@ -36,7 +36,7 @@ tmp = Path(tempfile.mkdtemp(prefix="gate-nodrive-"))
 """)
 (tmp / "profile.json").write_text(json.dumps({
     "profile_version": 4, "id": "rig", "label": "rig", "kind": "rig", "factsheet": {"typeSpecification": {"seriesName": "rig", "mobileRobotKinematics": "DIFFERENTIAL"}},
-    "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "footprint": {"radius_m": 0.05, "height_m": 0.12}, "plugins": {"range_sensing": "range1d@1"},
+    "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "body": {"drive": "none"}, "footprint": {"radius_m": 0.05, "height_m": 0.12}, "plugins": {"range_sensing": "range1d@1"},
     "sensors": {"range": {"kind": "range", "range_m": 2.55, "fov_deg": 30, "mount": {"x_m": 0.02, "y_m": 0.0}}}, "variants": {"sim": {}, "real": {}}}))
 (tmp / "scene.json").write_text(json.dumps({"id": "wall", "name": "wall", "kind": "bench", "frame": "world", "bounds": [-1, 3, -1, 1], "boxes": [
     {"name": "wall", "cx": 1.55, "cy": 0.0, "z0": 0.0, "z1": 0.5, "hx": 0.05, "hy": 0.9, "yaw": 0.0}], "rooms": [], "hazards": []}))
@@ -60,8 +60,10 @@ try:
     check("the ultrasonic reads from the model's site: the wall's face at 1.5 m, the site 0.12 m from the body: 1.38 m", st["range_m"] == 1.38, st["range_m"])
     w.call("gate.acquire")
     refused = w.send("robot.move", {"left": 50, "right": 50})
-    msg = refused.get("error", {}).get("message", "")
-    check("robot.move is refused, saying the robot has no drive", "error" in refused and "no drive" in msg, refused)
+    err = refused.get("error", {})
+    check("robot.move is refused with the gate's typed error `no_drive` (-32000, data.gate), not an internal error, and says why", err.get("code") == -32000 and (err.get("data") or {}).get("gate") == "no_drive"
+          and "no drive" in err.get("message", ""), refused)
+    check("the refusal changed nothing: no stop is latched, the lease is still the client's", w.call("robot.state")["stops"] == {"deadman_stop": False, "obstacle_stop": False} and w.call("gate.keepalive") is not None)
     check("a stop is not refused", w.call("robot.stop").get("ok") is True)
     with urllib.request.urlopen("http://127.0.0.1:{}/api/sim/truth".format(ports["truth on "]), timeout=30) as r:
         t = json.loads(r.read())

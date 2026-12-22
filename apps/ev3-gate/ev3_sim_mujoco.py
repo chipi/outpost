@@ -64,7 +64,7 @@ class MujocoHardware(object):
             self.world = MjWorld([], None, params, tuple(start), robot=robot_xml)
         self.has_gyro, self.has_range = True, True
         self.ports = ["B", "C"]
-        self.drive = params.drive          # False when the profile has no `locomotion` (the bench rig): no wheels, no tachos, and `robot.move` is refused
+        self.drive = params.drive          # False when the profile declares body.drive none (the bench rig): no wheels, no tachos, and the gate refuses `robot.move` (`no_drive`)
         self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world.drive_joint(side)]) for side in ("left", "right")] if self.drive else []
         self.duty = [0, 0]
         self.braked = 0
@@ -97,7 +97,7 @@ class MujocoHardware(object):
 
     def set_duty(self, left, right):
         if not self.drive:
-            raise RuntimeError("this robot has no drive: its profile has no locomotion, so robot.move is refused")
+            raise RuntimeError("this robot has no drive: its profile declares body.drive none")
         with self.lock:
             self._advance()
             self.duty = [left, right]

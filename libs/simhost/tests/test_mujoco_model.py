@@ -66,6 +66,7 @@ for k in ("locomotion", "localisation", "joints", "subsystems", "capabilities", 
 rig["plugins"] = {"range_sensing": rig["plugins"]["range_sensing"]}
 rig["variants"] = {"sim": {}, "real": {}}
 rig["id"] = "no-drive"
+rig["body"] = {"drive": "none"}
 (nod / "profile.json").write_text(json.dumps(rig))
 (nod / "robot.json").write_text(json.dumps({"backend": "ev3-gate"}))
 reg = json.loads((REPO / "robots" / "ev3-base" / "registration.json").read_text())

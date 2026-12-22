@@ -31,6 +31,7 @@ rig.mkdir(parents=True)
 prof = json.loads((REPO / "robots" / "ev3-base" / "profile.json").read_text())
 for k in ("locomotion", "localisation", "joints", "subsystems", "capabilities", "rates", "battery", "evaluator"):
     prof.pop(k, None)
+prof["body"] = {"drive": "none"}
 prof.update(id="no-drive", label="No drive", plugins={"range_sensing": prof["plugins"]["range_sensing"]}, variants={"sim": {}, "real": {}})
 (rig / "profile.json").write_text(json.dumps(prof))
 (rig / "robot.json").write_text(json.dumps({"backend": "ev3-gate"}))
@@ -63,6 +64,7 @@ check("a robot with locomotion has a drive, as it was", make_adapter(by["ev3-bas
 
 # a locomotion block with no cruise_mps is still refused: the check is for a robot that says it drives
 has = json.loads((rig / "profile.json").read_text())
+has.pop("body")                  # a profile that does not declare body.drive none is a driving one, and needs its locomotion
 has.update(locomotion={"yaw_max_rad_s": 1.0}, plugins={**has["plugins"], "locomotion": "diffdrive@1"})
 (rig / "profile.json").write_text(json.dumps(has))
 try:
@@ -82,6 +84,15 @@ try:
 except ApiError as exc:
     why = (exc.status, exc.code)
 check("a goal on it is refused `no_drive`, not `robot_offline`", why == (409, "no_drive"), why)
+before = len(mc.list_runs()) if hasattr(mc, "list_runs") else None
+for robots in (["no-drive", "ev3-base"], ["ev3-base", "no-drive"]):
+    try:
+        mc.run_adhoc({"goal": {"kind": "point", "params": {"x": 1.0, "y": 0.0}, "name": "g"}, "robots": robots, "target": "sim"})
+        why = None
+    except ApiError as exc:
+        why = (exc.status, exc.code, exc.data.get("robot") if hasattr(exc, "data") and isinstance(exc.data, dict) else None)
+    check(f"a group {robots} that has the rig in it is refused `no_drive` too, naming it, and no run is made", why is not None and why[:2] == (409, "no_drive") and why[2] in (None, "no-drive")
+          and (before is None or len(mc.list_runs()) == before), why)
 rows = mc.robot_environments("no-drive")
 check("its environments are still listed, so the host service can be asked to bring it up", [r["environment"] for r in rows] == ["mujoco"], rows)
 finish("test_no_drive")

@@ -937,31 +937,33 @@ bench's rule**, never a real sensor.
 **Planned, not built (the operator, 2026-12-22):** several sensors on one rig, to bench
 interference between them; the bench file and the session have one sensor today.
 
-### B1. A robot with no drive is a profile with no locomotion
+### B1. A robot with no drive is a profile that says so: `body.drive` is "none"
 
-No new registration field, and nothing in `robot.json` besides `backend`. The one place a robot
-says it can be driven is its merged profile's `locomotion` block (`runfile.profile.NEEDS`: the
-block needs a `locomotion` plugin). **Built:**
+No new registration field, and nothing in `robot.json` besides `backend`. The profile **declares**
+it, and nothing infers it from a missing block (the lab's review, 2026-12-22): `body.drive` is
+`"none"` (`runfile.profile.NO_DRIVE`, one of `DRIVES`). Any other robot still needs its
+`locomotion` block and plugin; a robot that declares `none` has neither, and is refused if it
+names one. Every reader decides from `body.drive`. **Built:**
 
-| Where | What it does with no `locomotion` |
+| Where | What it does with `body.drive` "none" |
 | --- | --- |
-| `runfile.profile` | `locomotion` is no longer required; a block that is there still needs its plugin, and the speed checks read an absent block as empty |
-| `libs/mujoco` | `WorldParams.from_profile` sets `drive` false and asks for no `cruise_mps`; `MjWorld` needs no wheel joints, wheel radius or chassis mesh, and refuses a tacho or track geometry in a sentence |
-| `apps/ev3-gate` | the simulated brick assumes no wheels or tachos: its `robot.state` has `None` for positions, joints, tacho, speeds and joint velocities, and `robot.move` is refused with "this robot has no drive" |
+| `runfile.profile` | `none` is a drive; `locomotion` (block and plugin) is required unless the profile declares it, and refused if it does; no existing profile's checksum changes |
+| `libs/mujoco` | `WorldParams.from_profile` sets `drive` false and `speed_m_s` None, and asks for no `cruise_mps`; `MjWorld` needs no wheel joints, wheel radius or chassis mesh, and refuses a tacho or track geometry in a sentence |
+| `apps/ev3-gate` | the simulated brick assumes no wheels or tachos: its `robot.state` has `None` for positions, joints, tacho, speeds and joint velocities, and `robot.move` is refused with the gate's typed error `no_drive` (-32000, `data.gate`), before it resets any stop; STOP is unchanged |
 | `libs/simhost` | the host has no `connector` block, so no outpost-connect starts and nothing waits for its `odom` |
-| Mission Control | the lego adapter stays up with no `cruise_mps` (a profile that declares locomotion without one is still refused), the list says `driveable: false`, a goal is refused `409 no_drive` before `robot_offline`, and `/robots/<r>/environments` still lists it |
+| Mission Control | the lego adapter stays up with no `cruise_mps` (a profile that declares locomotion without one is still refused), the list says `driveable: false`, a goal, alone or in a group that has the rig in it, is refused `409 no_drive` before `robot_offline`, and `/robots/<r>/environments` still lists it |
 
 `robots/bench-rig/`: a registration with no `payload` and no `navigator_api` (`mujoco` draft,
 `real` draft, placements `workstation`); `robot.json` `{"backend": "ev3-gate"}`; a
 **hand-written** `robot.xml` (a free body `chassis`, a base disc that collides as the EV3's wheels
-do, a post, and the `ultrasonic` site); a profile with no `locomotion` and `sensors.range {kind,
-sensor: "ev3-us", range_m 2.55, fov_deg 30, mount {0, 0, 0.10}}`, its values **assumed** as the
-EV3's are, with `page_why` for the fov (the page's 90 degree receive angle against the simulator's
-30 degree cone) and for the range (the page's 250 cm against the simulator's 255). A test holds
-the xml's site equal to the profile's mount. The rig's size and mass are assumed, not weighed.
-`make test-core-path ROBOT=bench-rig` is **refused** by the Makefile, pointing to `make
-test-bench-rig` (the operator approved this change of a gate; before it an unknown `ROBOT` ran
-`sim_nxt.py` silently).
+do, a post, and the `ultrasonic` site); a profile that declares `body.drive` "none", has no
+`locomotion` and `sensors.range {kind, sensor: "ev3-us", range_m 2.55, fov_deg 30, mount {0, 0,
+0.10}}`, its values **assumed** as the EV3's are, with `page_why` for the fov (the page's 90
+degree receive angle against the simulator's 30 degree cone) and for the range (the page's 250 cm
+against the simulator's 255). A test holds the xml's site equal to the profile's mount. The rig's
+size and mass are assumed, not weighed. `make test-core-path ROBOT=bench-rig` is **refused** by
+the Makefile, pointing to `make test-bench-rig` (the operator approved this change of a gate;
+before it an unknown `ROBOT` ran `sim_nxt.py` silently).
 
 ### B2. The bench file (default chosen by the agent, open for the operator to change)
 

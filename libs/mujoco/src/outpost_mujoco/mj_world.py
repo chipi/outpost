@@ -52,7 +52,7 @@ class MjWorld:
         self._stand_z = float(self.model.numeric("stand_z_m").data[0])
         self._rad_s_at_100, self._tacho_ratio, radius = 0.0, 1.0, 0.0
         if not self.params.drive:
-            # no `locomotion` in the profile: no wheels, no motors, no tachos; the body stays where it is put
+            # body.drive none in the profile: no wheels, no motors, no tachos; the body stays where it is put
             self._rows, self._drive, self._sprocket = {s: [] for s in SIDES}, {}, {}
         else:
             radius = float(self.model.numeric("wheel_radius_m").data[0])
@@ -90,7 +90,7 @@ class MjWorld:
     def drive_joint(self, side: str) -> int:
         """The id of the side's drive joint (the sprocket of a track, the wheel of a base)."""
         if not self.params.drive:
-            raise ValueError("this robot has no drive (its profile has no locomotion): no joint of a side")
+            raise ValueError("this robot has no drive (its profile declares body.drive none): no joint of a side")
         return self._drive[side]
 
     def _root_name(self) -> str:
@@ -144,7 +144,7 @@ class MjWorld:
     def tacho_deg(self, side: str) -> float:
         """The side's sprocket angle in the tacho's degrees (positive going forward): counts what the wheels turn, which slips on the floor."""
         if not self.params.drive:
-            raise ValueError("this robot has no drive (its profile has no locomotion): no tacho")
+            raise ValueError("this robot has no drive (its profile declares body.drive none): no tacho")
         return math.degrees(float(self.data.qpos[self._sprocket[side]])) * self._tacho_ratio
 
     def track_geometry(self) -> tuple:
@@ -156,7 +156,7 @@ class MjWorld:
         `localisation.odometry` of the simulated robots (`sim-measured`, RFC-0044 step 4a): nothing reads this at run time, the profile is the one
         home of the numbers and test_mj_odometry.py holds the two together."""
         if not self.params.drive:
-            raise ValueError("this robot has no drive (its profile has no locomotion): no track geometry")
+            raise ValueError("this robot has no drive (its profile declares body.drive none): no track geometry")
         if self._geometry is None:
             diameter = 2.0 * self._radius / self._tacho_ratio
             self._geometry = (diameter, self._measure_track_width(math.pi * diameter / 360.0))
