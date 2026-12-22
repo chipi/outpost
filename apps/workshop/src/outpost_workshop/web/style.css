@@ -4,8 +4,6 @@ body { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-tem
 /* the bar (UXS-003): brand, the crumbs, the pills that take the room, the theme icon; one row on a desk. The nav slot stays empty: the section is the crumbs' menu. */
 .top { flex-wrap: nowrap; position: sticky; top: 0; z-index: var(--z-sticky); }
 .top [data-slot="nav"] { display: none; }
-/* the section button has a -6 px margin each side (ui.css); without this room a bar with the section alone reads as squeezed to brand.js and collapses the app switcher */
-.top [data-slot="crumbs"] { padding-inline: var(--sp-2); }
 .top [data-slot="pills"] { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 0; min-width: 0; }
 .pill { display: inline-flex; align-items: center; gap: var(--sp-1); height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--text-2); white-space: nowrap; }
 .pill .num { color: var(--text-1); font-weight: 500; font-family: var(--font-mono); font-size: var(--fs-2); }
