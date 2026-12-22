@@ -129,7 +129,7 @@ check("so one of two reached, and one refused", filled(by_rule(D.debrief(two))["
 # ---- nothing set out for ----
 none = D.debrief(make([(1.0, "pace", {"pace": "caution"})], end="ended"))
 check("a run that set out for no place: no claim, and goals_reached and refused_legs say why they are not applied",
-      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == {"goals_reached", "refused_legs", "found_object", "hazard_margin"}, none["how"])
+      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == {"goals_reached", "refused_legs", "found_object", "hazard_margin", "rooms_entered"}, none["how"])
 check("and its headline is the outcome alone", none["headline"]["words"] == "It ended." and none["headline"]["from"] is None and none["headline"]["numbers"] == {})
 
 # ---- found_object ----
@@ -217,6 +217,24 @@ check("inside twice: the count is a number of its own, its rows the two spans", 
 check("no truth (a real run): not applied, and says so", "no truth" in D.debrief(make([(1.0, "pace", {})]), scene=STAIRS, judged=judged())["how"]["not_applied"]["hazard_margin"])
 check("a scene with no drop: not applied, and says so", D.debrief(near, scene={"id": "x", "hazards": []}, judged=judged())["how"]["not_applied"]["hazard_margin"] == "the run's scene has no drop")
 check("no scene file: not applied, and says so", "no scene file" in D.debrief(near, judged=judged())["how"]["not_applied"]["hazard_margin"])
+
+# ---- rooms_entered: in an exploration, which rooms the truth entered ----
+ROOMS = {"id": "apartment", "rooms": [{"name": "kitchen", "x0": -4.0, "x1": -1.0, "y0": 0.5, "y1": 3.0}, {"name": "corridor", "x0": -1.0, "x1": 0.5, "y0": -3.0, "y1": 3.0},
+                                      {"name": "office", "x0": 0.5, "x1": 4.0, "y0": -1.0, "y1": 1.0}]}
+r = by_rule(D.debrief(walked([0.0, 0.5, 1.0]), scene=ROOMS, scene_basis="recorded"))["rooms_entered"]
+check("an exploration that stayed in the corridor: weak, 1 of 3, the rooms never entered named, pinned at the first of them",
+      r["verdict"] == "weak" and filled(r) == "Entered 1 of the 3 rooms; never the kitchen, office." and r["at"] == {"frame": "world", "p": [-2.5, 1.75]}
+      and [x["words"] for x in r["evidence"]] == ["kitchen: never entered", "corridor: first entered at 0.0 s", "office: never entered"] and shaped(r), r)
+tour = A.Run([(0.0, "run", mcapio.new_run("duck/apartment/tour", {"name": "duck", "radius": 0.083, "height": 0.272}, "apartment", "exploration", T0_NS, "writer")),
+              (0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]})]
+             + [(t, "tick", {"belief": p, "truth": p, "tilt": None, "cmd": [0.2, 0.0], "depth": None, "t_src": t, "raw": {}})
+                for t, p in ((0.0, [0.0, 0.0, 0.0]), (5.0, [-2.0, 1.0, 0.0]), (9.0, [1.0, 0.0, 0.0]))])
+check("every room entered: held", by_rule(D.debrief(tour, scene=ROOMS))["rooms_entered"]["words"] == "Entered all {of} rooms.")
+to_place = walked([0.0, 0.5], name="mc1")
+to_place.run.update(kind="goal-run", goal_run={"id": 1, "name": "a point", "kind": "point"})
+check("a run to a place (a goal run of kind point) is not judged by rooms: not applied",
+      "not an exploration" in D.debrief(to_place, scene=ROOMS)["how"]["not_applied"]["rooms_entered"], D.debrief(to_place, scene=ROOMS)["how"]["not_applied"])
+check("a scene with no rooms: not applied", D.debrief(walked([0.0]), scene={"id": "x"})["how"]["not_applied"]["rooms_entered"] == "the run's scene has no rooms")
 
 # ---- the NXT's: two MuJoCo challenge runs, whole ----
 def nxt(name):

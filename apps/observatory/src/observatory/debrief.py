@@ -221,11 +221,55 @@ def hazard_margin(rule: Rule, run: Run, ctx=None):
     return c
 
 
+EXPLORING = ("explore", "inventory")            # goal kinds that set out to see the rooms (runfile.navcontract.GOAL_KINDS)
+
+
+def rooms_entered(rule: Rule, run: Run, ctx=None):
+    """Which of the scene's rooms the true position entered, in an exploration: held when every room, weak when some were never entered.
+    A room is entered at the first truth inside its rectangle: no threshold. Only explorations (the run's kind, or its goal run's) set out
+    to see the rooms; a run to a place is not judged by the rooms it did not pass through."""
+    ctx = ctx or {}
+    exploring = run.run.get("kind") == "exploration" or (run.run.get("goal_run") or {}).get("kind") in EXPLORING
+    if not exploring:
+        return "not an exploration: a run to a place is not judged by the rooms it did not pass"
+    if not run.has_truth:
+        return "no truth: a real run, or a recording without the simulator's"
+    scene = ctx.get("scene")
+    rooms = [r for r in (scene or {}).get("rooms") or () if all(isinstance(r.get(k), (int, float)) for k in ("x0", "x1", "y0", "y1"))]
+    if not scene:
+        return "no scene file for the run's scene in the data folder"
+    if not rooms:
+        return "the run's scene has no rooms"
+    first = {}
+    for i, p in enumerate(run.truth):
+        if p is None:
+            continue
+        for r in rooms:
+            if r["name"] not in first and r["x0"] <= p[0] <= r["x1"] and r["y0"] <= p[1] <= r["y1"]:
+                first[r["name"]] = (run.t[i], [round(p[0], 3), round(p[1], 3)])
+    names = [r["name"] for r in rooms]
+    rows = [{"t": round(first[n][0], 3) if n in first else None, "words": f"{n}: first entered at {first[n][0]:.1f} s" if n in first else f"{n}: never entered",
+             "from": ["frames.truth", "scene.rooms"]} for n in names]
+    hit = [i for i, n in enumerate(names) if n in first]
+    miss = [i for i, n in enumerate(names) if n not in first]
+    if not miss:
+        c = claim(rule, "held", "Entered all {of} rooms.", {"of": {"v": len(names), "ev": hit}}, rows)
+    else:
+        never = ", ".join(names[i] for i in miss)
+        c = claim(rule, "weak", f"Entered {{n}} of the {{of}} rooms; never the {never}.",
+                  {"n": {"v": len(hit), "ev": hit}, "of": {"v": len(names), "ev": list(range(len(names)))}}, rows)
+        r = next(r for r in rooms if r["name"] == names[miss[0]])
+        c["at"] = {"frame": "world", "p": [round((r["x0"] + r["x1"]) / 2, 3), round((r["y0"] + r["y1"]) / 2, 3)]}
+    c["basis"] = ctx.get("scene_basis") or "scene-unrecorded"
+    return c
+
+
 # the list's order is the rank the headline chooses by (RFC-0050 section 2): the object a run looked for before the places it walked to on the
 # way, the places before the refusals that explain them
 RULES = {r.id: r for r in (
     Rule("found_object", 1, found_object, ("events",), "the object it looked for: whether it stood at it, and when it was first known"),
     Rule("goals_reached", 1, goals_reached, ("events",), "the places it set out for (an explorer's legs, else the navigator's goals) and which it reached"),
+    Rule("rooms_entered", 1, rooms_entered, ("truth", "scene.rooms"), "in an exploration, which of the scene's rooms the true position entered"),
     Rule("hazard_margin", 1, hazard_margin, ("truth", "scene"), "the true position's closest approach to the scene's drops, against the profile's drop_lethal_m"),
     Rule("refused_legs", 1, refused_legs, ("events",), "the navigator's refusals, with their reasons"),
 )}
