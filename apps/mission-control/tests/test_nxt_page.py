@@ -170,7 +170,9 @@ with sync_playwright() as p:
                 wait("document.querySelectorAll('#rp-parts [data-part]').length > 0")
                 check(f"[{variant}] the page names the robot and its variant", "NXT Shooterbot" in page.locator("#rp-title").inner_text() and variant in page.locator("#rp-facts").inner_text(),
                       (page.locator("#rp-title").inner_text(), page.locator("#rp-facts").inner_text()))
-                check(f"[{variant}] STOP names the NXT", page.locator("#stop-robot").inner_text() == f"STOP {rid}")
+                label = page.evaluate(f"window.__mc.S.robots.find((r) => r.id === {rid!r}).label")
+                check(f"[{variant}] STOP names the NXT by the label the robot list shows", label and page.locator("#stop-robot").inner_text() == f"STOP {label}",
+                      (label, page.locator("#stop-robot").inner_text()))
 
                 # --- Parts: the profile's subsystems, which differ by variant ---------------------------------------------------------
                 parts = page.eval_on_selector_all("#rp-parts [data-part]", "(els) => els.map((e) => e.dataset.part)")
