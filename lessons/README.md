@@ -27,8 +27,12 @@ A lesson's `checks` entry says which fact of a sensor page it can compute, by th
 fact) or `implication` (states what a fact implies and judges nothing). The Workshop shows the
 result beside the fact.
 
-`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones",
-"inertial"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The
+`detections` (the OAK-D Lite's on-camera detector: boxes, a box's size and distance, the confidence
+threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes only Luxonis' own pages,
+holds no model accuracy and types no checksum, and has no `compare` block.
+
+`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial",
+"detections"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The
 lint refuses an order that names a lesson with no folder, a lesson folder it does not name, a name
 given twice and a file that is missing or malformed, so a new lesson step must add its id here.
 

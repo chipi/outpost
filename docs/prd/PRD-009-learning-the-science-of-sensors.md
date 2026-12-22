@@ -92,6 +92,7 @@ and where it sits in 3D. A sensor page shows the lessons that apply to it beside
 | Lidar | RPLIDAR C1 | direct time of flight, angular step, blind range, axial against radial range |
 | Echo ranging | EV3 and NXT ultrasonic | echo timing at the speed of sound, the beam, the round trip |
 | Zone time of flight | VL53L8CX | 940 nm pulses, a 65 degree field in 4x4 or 8x8 zones, ambient light |
+| Detections | OAK-D Lite | a detector on the camera: boxes, classes and a confidence, a box's size and distance, the confidence threshold |
 | Inertial | IMU, EV3 gyro, the iPhone's | turn rate, gravity, integration and drift, fusion on the chip |
 | Reflection and contact | EV3 colour, touch | reflected light, switch bounce |
 | The phone | iPhone 15 Pro | LiDAR, camera and motion fused into a pose |

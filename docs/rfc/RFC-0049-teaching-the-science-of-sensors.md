@@ -474,6 +474,7 @@ is built before UXS-003 settles; the data steps do not wait.
 | L-9 | The rest: echo ranging (the EV3 and NXT ultrasonic), reflection and contact (the zone time of flight is built, in L-8) | lint, examples, checks |
 | L-10 | The notebook export | the exported script compiles, and the examples it prints equal the lesson's |
 | L-11 | With V5b and V8 (not this RFC): the experiment as a session, the Observatory link, evidence on a setting | named when those are built |
+| L-12 (built 2026-12-22, no screen) | The detections lesson `detections` for `oak` (the camera's `detections` stream): what a detector gives, run on the camera's own processor, the model named by its checksum; a box's size in pixels from the colour camera's focal length (`f` from its field of view and the image's width), a distance by size and by depth inside the box; the confidence threshold's trade-off and what the confidence is not. Last in `order.json`. Seven facts were added to `sensors/oak`, each quoted from Luxonis' own pages (the OAK-D Lite page, the DepthAI pages for DetectionNetwork, ImgDetections and SpatialDetectionNetwork, and the model zoo's page of the YOLOv6 Nano): the RVC2's 4 TOPS and 1.4 TOPS for AI, the colour VFOV (54 deg), the model's 80 classes, the confidence's range (0 to 1), the rule that a box is kept when its confidence is greater than the threshold, and the median as the default depth method. What is sourced: those, the colour HFOV (69 deg) and the maker's 2 % depth claim. What is assumed: the colour image's width (640 px), the model input's width (512 px, the lab's pin), an object 0.5 m wide at 1, 2 and 4 m, a box edge 2 px off, an 80 px box, made-up confidences (0.87, 0.55), the thresholds 0.3, 0.5 (Luxonis' own example value) and 0.7, and 100 boxes. One implication, no verdict: the vertical field of view a 4:3 image implies (54.5 deg; the maker gives 54). No model accuracy figure and no checksum is typed: the checksum is the reader's pin, not a maker's fact. No `compare` block (see the amendment below). New with it: `TOPS` in the unit table, the only change to `lesson.py` | `test_lesson_detections.py` (the facts, the numbers, the render with its sources, the sensor page, the check, the 404 of `compare`); lint, examples |
 
 ## 5. Open questions
 
@@ -651,3 +652,34 @@ open. One more is the design's:
   every lesson.
 - **No `compare` block.** The comparison is stereo-shaped (the same finding as for the zones
   lesson); `GET /lessons/inertial/compare` answers `404 no_comparison`.
+
+## Amendment, 2026-12-22: what the detections lesson showed
+
+- **The model's checksum is the reader's, not a maker's fact.** The sensor page holds only what a
+  maker publishes, each fact with its quote. The model's sha256 is the lab's own pin
+  (`libs/sensor/CONTRACT.md`, "Detections (V7)"), so the lesson explains why a model is named by its
+  checksum and types none; a lesson input that named it would have no quote to carry. Luxonis'
+  model page names the model and its 80 classes; it says nothing of the archive's hash.
+- **Luxonis publishes an accuracy and a throughput for other input sizes only.** The model page's mAP
+  is for 640 by 640 on COCO, from the model's own repository, and its throughput is for the 512 by
+  288 variant; the lab pins 512 by 384. The lesson uses neither and gives no accuracy: the
+  confidence's calibration waits for a measurement with known answers. The pages read say "score",
+  not "probability".
+- **The comparison block is stereo-shaped, again.** The lesson has one sensor and no quantity two
+  sensors would set side by side, so it has no `compare` block and `GET /lessons/detections/compare`
+  answers `404 no_comparison`.
+- **The levels are `basics`, `geometry` and `uncertainty`.** No id was added to `LEVELS`. The unit
+  `TOPS` was added to the unit table (dimension s^-1, a rate like `Hz`, scale 1e12): a fact quoted in
+  TOPS could not otherwise be a lesson input.
+- **The vertical field of view agrees to the maker's rounding.** A 4:3 image with a 69 degree
+  horizontal field implies 54.5 degrees vertical (pinhole); the maker's page gives 54. The lesson
+  states the implication and judges nothing. That the camera keeps the full field at 640 by 480 has
+  not been run on a camera.
+- **The depth method is the node's default.** The camera's distance for a box is the median of the
+  depth readings in a scaled copy of the box (DepthAI's SpatialDetectionNetwork page). The reader's
+  contract says the distance is the network's spatial `z`; whether the lab's pipeline leaves the
+  scale factor and the method at their defaults is not stated there and not run (`CHECK` in the
+  driver), so the lesson states the maker's default only.
+- **Colour width is the reader's choice.** Luxonis' OAK-D Lite page gives no colour stream size for
+  this pipeline; 640 px is the width the reader asks for, an `assumed` input that a unit's own stream
+  replaces at L-3.

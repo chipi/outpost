@@ -59,6 +59,19 @@ it exists today. "Today" is the reader's streams as built (`libs/sensor/CONTRACT
 
 Nothing in this section is decided.
 
+## On-camera detections: the OAK-D Lite (`lessons/detections`)
+
+| The lesson's finding | What the Workshop could show | Live data today |
+| --- | --- | --- |
+| A box's width falls as one over the distance (233 px at 1 m, 58 px at 4 m for a 0.5 m object) | For a box with a known object width, the width it should have at the box's measured distance, drawn dashed beside the real box | Boxes in colour pixels and, where depth is aligned, a distance: the `detections` stream. The unit's own `f` is not read yet (L-3), so the nominal one |
+| The size gives a distance only for an object of known size; the depth image needs none, and the two errors cross near 2.3 m | Two distance readings on a box, by size and by depth, with each one's error band, and where they part | Both inputs exist; the object width is the operator's to enter, and no live reading of it exists |
+| The camera's threshold decides which boxes exist at all; a box 0.05 over it is one frame from vanishing | Each box's margin over the camera's threshold, a flicker count for boxes near it, and a plain note that the viewer's floor only hides | The confidence is in each box's label, the threshold is a reader setting (`detections.threshold`); both read from the contract, not run on a camera |
+| The message does not say what the threshold was, so dropped boxes cannot be recovered | A recording mode that sets the camera's threshold low and filters at view time, with the camera's setting written beside the run | The setting exists; whether a recording keeps the value used is not in the contract |
+| The model is named by its checksum, and the same checksum means the same network | The model's name and checksum on the unit page and beside every run, a change flagged between two runs | The channel's metadata and the recording header carry them (the contract); not run on a camera |
+| The network sees a shrunk picture (0.8 of the colour image for the lab's pin) | The model-size image beside the colour one, the box drawn on both, and the box's size in each | No: the driver asks for the model-size image only for the network and does not publish it |
+| The distance is the median of the depth in a scaled copy of the box; a thin object reads the background | The depth region the camera used, drawn on the depth image, and the fraction of it that is the object | No: the scale factor and method the pipeline sets are not in the contract, and the region is not published |
+| The confidence is a score, not shown to be a probability | A panel that keeps the operator's own right-or-wrong calls on boxes and plots them against the confidence | No live data: needs a labelled bench (RFC-0049 L-4 shape) |
+
 ## The other way round
 
 A lesson's experiment (RFC-0049 L-4) and a Workshop bench (RFC-0042 V8) are the same thing: a
@@ -70,4 +83,7 @@ bench mode on the unit page.
 - Nothing here is designed: no screen, no layout, no option names. UXS-003 decides those.
 - The lessons not yet written (camera image, detections, the LEGO sensors) add their sections when
   they land.
+
+- The lessons not yet written (inertial, camera image, the LEGO sensors) add their
+  sections when they land.
 - "Live data today" was read from the contracts, not checked on each device.

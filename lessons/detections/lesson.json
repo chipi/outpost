@@ -64,7 +64,7 @@
       "input": "n"
     },
     {
-      "text": "Written for the Workshop (RFC-0049 step L-9) from the sources listed here; the pinhole and error arithmetic is elementary and no outside text was adapted. Luxonis, \"OAK-D Lite\" hardware page, https://docs.luxonis.com/hardware/products/OAK-D%20Lite, read 2026-12-22: the chip is rated \"4 TOPS of processing power (1.4 TOPS for AI)\" (section \"RVC2 inside\"), and the colour camera's field of view is \"IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°\" (camera sensors table)."
+      "text": "Written for the Workshop (RFC-0049 step L-12) from the sources listed here; the pinhole and error arithmetic is elementary and no outside text was adapted. Luxonis, \"OAK-D Lite\" hardware page, https://docs.luxonis.com/hardware/products/OAK-D%20Lite, read 2026-12-22: the chip is rated \"4 TOPS of processing power (1.4 TOPS for AI)\" (section \"RVC2 inside\"), and the colour camera's field of view is \"IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°\" (camera sensors table)."
     },
     {
       "text": "Luxonis, \"DetectionNetwork\", https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/detection_network/, read 2026-12-22: the node \"extends the NeuralNetwork by also performing on-camera parsing (decoding) step, which parses the NN output (byte array) into bounding boxes, labels, and confidence values\"; and, of the threshold, \"Detection confidence must be greater than specified threshold to be added to the list\" (Reference, setConfidenceThreshold)."

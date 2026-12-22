@@ -1,4 +1,4 @@
-"""RFC-0049 step L-9 (detections): the OAK-D Lite's page carries the on-camera detection facts the lesson needs, each quoted from Luxonis' own pages; the
+"""RFC-0049 step L-12 (detections): the OAK-D Lite's page carries the on-camera detection facts the lesson needs, each quoted from Luxonis' own pages; the
 `detections` lesson recomputes the box geometry, the two ways to a distance and the confidence threshold's trade-off. Standard library only."""
 import json
 import math
