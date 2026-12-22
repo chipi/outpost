@@ -164,6 +164,9 @@ lint: ## Byte-compile every Python file of every project
 	@log=$$(mktemp); $(PYTHON) scripts/test_check_profile_sources.py >$$log 2>&1 \
 	  && rm -f $$log || { cat $$log; rm -f $$log; echo "lint FAIL: the profile-sources guard's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_profile_sources.py || { echo "lint FAIL: a robot value is named outside its profile and scripts/profile_sources.allow.json does not list it (AGENTS.md rule 1; fix it, or add an entry with a reason: RFC-0044 decision 20), or a listed one is stale or incomplete"; exit 1; }
+	@log=$$(mktemp); $(PYTHON) scripts/test_check_profile_pages.py >$$log 2>&1 \
+	  && rm -f $$log || { cat $$log; rm -f $$log; echo "lint FAIL: the profile-against-sensor-pages check's self-test"; exit 1; }
+	@$(PYTHON) scripts/check_profile_pages.py || { echo "lint FAIL: a robot profile's sensor disagrees with the sensor page it names (settings.navigator) and gives no page_why for the field, or names a page the shared catalog lacks (RFC-0043 section 3.4)"; exit 1; }
 	@log=$$(mktemp); $(PYTHON) scripts/test_check_notice_pins.py >$$log 2>&1 \
 	  && rm -f $$log || { cat $$log; rm -f $$log; echo "lint FAIL: the duck NOTICE-against-pins check's self-test"; exit 1; }
 	@$(PYTHON) scripts/check_notice_pins.py || { echo "lint FAIL: robots/duck/NOTICE.md names a Pollen commit that robots/duck/sim/pollen-pins.json does not pin (or not the pinned one)"; exit 1; }

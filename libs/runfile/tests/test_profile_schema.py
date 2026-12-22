@@ -472,4 +472,13 @@ check("the profile version did not change for it", validate_profile(with_sensors
 check("a profile that names no page has the checksum it had: `sensor` is not added by loading", checksum(validate_profile(with_sensors(NO_PAGE))) == checksum(with_sensors(NO_PAGE)))
 check("naming a page changes the checksum (a number or a name that is the profile's is its identity)", checksum(with_sensors(NAMED)) != checksum(with_sensors(NO_PAGE)))
 
+# `page_why` (RFC-0043 section 3.4, integration step e): why a sensor's value differs from its page's, per field; scripts/check_profile_pages.py reads it
+WHY = {"range": {**NAMED["range"], "range_m": 2.55, "page_why": {"range_m": "the profile's number stays until a bench settles it"}}}
+check("a sensor's `page_why` (a field's name to a sentence) validates, and is kept", validate_profile(with_sensors(WHY))["sensors"]["range"]["page_why"] == WHY["range"]["page_why"])
+check("`page_why` does not make the sensor's numbers need a kind", validate_profile(with_sensors(WHY)) is not None)
+for bad, label in (("a sentence", "text"), ({}, "an empty object"), ({"range_m": ""}, "an empty sentence"), ({"range_m": 3}, "a number for a sentence"), ({"": "x"}, "an empty field name")):
+    ok, why = refused(with_sensors({"range": {**WHY["range"], "page_why": bad}}), "page_why")
+    check(f"a `page_why` that is {label} is refused, naming it", ok, why)
+check("naming no page, `page_why` is still accepted (the check reads it only beside a page)", validate_profile(with_sensors({"range": {**NO_PAGE["range"], "page_why": {"range_m": "x"}}})) is not None)
+
 check.done()

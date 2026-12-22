@@ -208,8 +208,10 @@ MODEL_OPTIONS = ("lateral", "floor", "pivot")
 # a TurtleBot's lidar, IMU, odometry and cameras (RFC-0025 section 3.9) fit under ids of the robot's own. A variant gives a sensor
 # `null` for "not in this environment" (the NXT sim has no colour sensor). Adding a kind or a field is additive: no new profile version.
 # `sensor` is a sensor page's id (RFC-0043 section 3.4): the catalog's page for this model, which the host service reads for the reader's driver (its amendment of 2026-12-22).
+# `page_why` is {field: sentence}: why this sensor's value of a field differs from its page's `settings.navigator` (scripts/check_profile_pages.py; the amendment of 2026-12-22, step e).
+# Not `why`: a block's `why` is META, one text for the whole block.
 SENSOR_ID = {"kind": "str", "source": "str", "frame": "str", "latency_ms": "nonneg", "latency_measured": "str"}
-SENSOR_COMMON = {**SENSOR_ID, "port": "str", "sensor": "str", "rate_hz": "pos", "range_m": "pos", "fov_deg": "pos", "noise": "num_map",
+SENSOR_COMMON = {**SENSOR_ID, "port": "str", "sensor": "str", "page_why": "str_map", "rate_hz": "pos", "range_m": "pos", "fov_deg": "pos", "noise": "num_map",
                  "mount": {"x_m": "num", "y_m": "num", "z_m": "num", "roll_deg": "num", "pitch_deg": "num", "yaw_deg": "num"}}
 SENSOR_IMAGE = {"width_px": "int", "height_px": "int", "hfov_deg": "pos", "encoding": "str"}
 SENSOR_KINDS = {
@@ -288,7 +290,7 @@ def _check_terms(raw, schema: Terms, where: str) -> None:
 
 # A field's kind: "pos" (a number above 0), "opt_pos" (a number above 0, or null: not checked, and said so), "num" (any number),
 # "nonneg", "int" (an integer above 0), "str", "bool", "strs", "ints",
-# "pos_map" (an object of numbers above 0: a leaf, as a table of values), "num_map", or a nested dict. Every dict may also carry
+# "pos_map" (an object of numbers above 0: a leaf, as a table of values), "num_map", "str_map" (an object of non-empty texts), or a nested dict. Every dict may also carry
 # `measured` and `why`.
 SCHEMA = {
     # `drive` (additive, ADR-0034 decision 3): what a wheeled robot rolls on, for what the Body tab calls its parts ("Left track" or "Left wheel")
@@ -394,6 +396,8 @@ def _leaf(v, kind: str, where: str) -> None:
     elif kind in ("pos_map", "num_map"):
         ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and _is_number(x) and (kind == "num_map" or x > 0)
                                                      for k, x in v.items())
+    elif kind == "str_map":
+        ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and k and isinstance(x, str) and x.strip() for k, x in v.items())
     else:
         raise AssertionError(f"{where}: kind {kind!r}")
     if not ok:
@@ -403,7 +407,7 @@ def _leaf(v, kind: str, where: str) -> None:
                 "opt_str": "a non-empty string or null",
                 "nonneg": "a number, 0 or more", "num": "a number", "strs": "a list of strings", "ints": "a list of whole numbers",
                 "nums": "a list of numbers above 0", "pos_map": "an object of numbers above 0",
-                "num_map": "an object of numbers"}[kind]
+                "num_map": "an object of numbers", "str_map": "an object of field names to non-empty texts"}[kind]
         raise FormatError(f"{where} must be {want}, not {v!r}")
 
 
