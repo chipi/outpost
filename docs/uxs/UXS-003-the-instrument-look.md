@@ -183,11 +183,24 @@ And with them:
   footer have their heights, and a column that holds more scrolls inside itself), the centre shows
   one frame at a time with the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side)
   and Overlays button in the view toolbar under the frame, and every Workshop page was audited at
-  390 px for sideways scroll, 44 px targets and clipping. Not built from the mockup on that page:
-  the viewer makes one element for each readout, so the nearest is in the caption only and the
-  moment has the best box but no Nearest row (and no "derived" tag); the frame's width is capped
-  for a 4:3 picture whatever the camera's, so a wider picture is smaller than the mockup's; on a
-  phone the viewer's own stats panel sits between the frame and its toolbar.
+  390 px for sideways scroll, 44 px targets and clipping. **The unit page's centre polished
+  (built 2026-12-22):** the viewer is mounted with `chrome: false`, so the centre has no identity
+  line (the Details column has those facts), no panel title and no Stats panel, and the depth
+  range, the region form and the confidence floor are in the viewer's Depth controls and Overlays
+  popovers; the frame has the stream's own aspect ratio and takes the centre's width or height,
+  whichever binds (719 x 539 px for the fake's 4:3 at 1440 x 900, 854 px wide for a 16:10 camera,
+  from 530 x 397); the tabs (Record, Presets, Learning the camera, Runs) are a compact row under
+  the view toolbar, all closed until one is asked for, and the open one takes the room it needs
+  (at most 40 % of the centre) from the frame; the caption is a sentence from the received values
+  (the best box's label and distance, else the nearest, else the stream line); Fit to screen is
+  the view's full screen; the newest Moment is the current card and says "now" for a minute; the
+  footer wraps to two lines. Not built from the mockup on that page: the viewer makes one
+  element for each readout, so the nearest is in the stats line and, with no box, the caption
+  only and the moment has the best box but no Nearest row (and no "derived" tag); the caption is
+  not laid over the frame and the legend and scale row are not drawn; the bar is the shared
+  shell's 33 px (`libs/web/ui.css` `.ui-topbar`, `--ctl-h` 24 px plus 8 px plus the hairline),
+  not the mockup's 48 px; the tabs are the Workshop's, which the mockup has no place for; on a
+  phone the frame is the page's width and the tabs open below it.
 
 ## Not covered
 
