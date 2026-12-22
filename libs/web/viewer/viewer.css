@@ -44,3 +44,36 @@
 .vw-plot { image-rendering: auto; cursor: default; }
 .vw-readout[data-stale="true"] { color: var(--status-warn-on); }
 .vw-stat[data-level="warn"] { color: var(--status-warn-on); }
+
+/* the extras (viewer.js, CONTRACT.md "The viewer's extras"): none of this applies unless a page passes `views` or `overlays` */
+.vw-viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); }
+.vw-seg { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.vw-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.vw-ov { position: relative; margin-left: auto; }
+.vw-pop { position: absolute; right: 0; top: calc(100% + var(--sp-1)); z-index: var(--z-popover, 10); min-width: 11rem; display: grid; gap: var(--sp-1); padding: var(--sp-2); background: var(--surface-2); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-3); box-shadow: var(--elev-3, none); }
+.vw-pop[hidden] { display: none; }
+.vw-pop label { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-h, 36px); color: var(--text-1); cursor: pointer; }
+/* one image panel at a time; panels of other kinds (scan, imu, pose, phone) and the stats stay */
+.vw[data-view="colour"] .vw-panels > [data-rank="0"], .vw[data-view="colour"] .vw-panels > [data-rank="2"],
+.vw[data-view="depth"] .vw-panels > [data-rank="1"], .vw[data-view="depth"] .vw-panels > [data-rank="2"],
+.vw[data-view="cloud"] .vw-panels > [data-rank="0"], .vw[data-view="cloud"] .vw-panels > [data-rank="1"],
+.vw[data-view="wipe"] .vw-panels > [data-rank="2"], .vw[data-view="sbs"] .vw-panels > [data-rank="2"] { display: none; }
+.vw-panels > .vw-compose { grid-column: 1 / -1; }
+.vw-compose-stage { position: relative; line-height: 0; display: grid; gap: var(--sp-2); }
+.vw-compose-stage[data-mode="sbs"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vw-compose-stage[data-mode="sbs"] > .vw-stage { aspect-ratio: var(--vw-aspect, 4 / 3); }
+.vw-compose-stage[data-mode="sbs"] .vw-canvas { height: 100%; }
+/* Wipe: depth lies over colour at the colour's size, cut at the divider by clip-path (hit testing follows it, so the region is still dragged on the depth side) */
+.vw-compose-stage[data-mode="wipe"] { display: block; }
+.vw-wipe-top { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--wx, 50%)); }
+.vw-wipe-top .vw-canvas { height: 100%; }
+.vw-wipe-line { position: absolute; top: 0; bottom: 0; width: 20px; margin-left: -10px; cursor: ew-resize; touch-action: none; z-index: 2; }
+.vw-wipe-line::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: var(--text-1); box-shadow: 0 0 0 1px var(--surface-0); }
+.vw-wipe-knob { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--surface-2); border: 2px solid var(--text-1); box-sizing: border-box; }
+.vw-wipe-line:focus-visible { outline: none; }
+.vw-wipe-line:focus-visible .vw-wipe-knob { outline: 2px solid var(--line-focus); outline-offset: 2px; }
+.vw-chip { position: absolute; top: var(--sp-1); z-index: 1; padding: 0 var(--sp-2); line-height: var(--lh-body); font-size: var(--fs-2); border-radius: var(--radius-pill); background: var(--status-neutral-soft); color: var(--status-neutral-on); pointer-events: none; }
+.vw-chip[data-side="l"] { left: var(--sp-1); } .vw-chip[data-side="r"] { right: var(--sp-1); }
+.vw-gridov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vw-gridov[hidden] { display: none; }
+.vw[data-ov-region="off"] .vw-region { display: none; }

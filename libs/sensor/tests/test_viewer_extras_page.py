@@ -1,0 +1,272 @@
+"""The viewer's opt-in extras in headless Chromium (libs/web/viewer/CONTRACT.md "The viewer's extras", built 2026-12-22): `mount(el, {source, views, overlays})`. A reader over the
+fake device with its detections stream on, and `outpost-sensor view` over it, both started as programs; the standalone page's own viewer is destroyed and a second one mounted by
+the test with the options. Checked: the view switch (one image panel at a time), Wipe composited from the existing canvases, Side by side at one size, the overlay toggles (drawing
+only: nothing is sent to the reader), the DRAW RULES unchanged (one upload per image, no fillRect, one cloud geometry), the default (no options) unchanged, no console error.
+
+Run with the Observatory's venv (it has Playwright) after `uv sync` in libs/sensor, like test_viewer_page.py:
+  cd apps/observatory && uv run --frozen python ../../libs/sensor/tests/test_viewer_extras_page.py
+Not a unittest module. `make test-viewer-pages` runs it."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_viewer_page import SENSOR, VENV_BIN, check, failures, launch, open_page, start  # noqa: E402
+
+MOUNT = """async ([opts, withControls]) => {
+  const m = await import('./lib/viewer/viewer.js');
+  const cfg = await (await fetch('config.json')).json();
+  if (window.viewer) window.viewer.destroy();
+  document.getElementById('app').replaceChildren();
+  window.viewer = m.mount(document.getElementById('app'), { source: m.live(cfg.ws), ...(withControls ? { controls: { url: 'rpc' } } : {}), ...opts });
+}"""
+
+VISIBLE = """(sel) => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none'; }"""
+RECT = """(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }"""
+SAMPLE = """() => ({ calls: { ...window.__calls }, c: { ...window.viewer.counters } })"""
+
+COLOUR, DEPTH, CLOUD = '[data-topic="/cam/color"]', '[data-topic="/cam/depth"]', '[data-topic="points"]'
+
+
+def settle(page, ms=700):
+    page.evaluate("(ms) => new Promise((r) => setTimeout(r, ms))", ms)
+
+
+def mounted(browser, url, opts, controls=False):
+    ctx, page, problems, rpcs = open_page(browser, url)
+    page.wait_for_function("window.viewer", timeout=30000)
+    page.evaluate(MOUNT, [opts, controls])
+    page.wait_for_selector(f"{COLOUR} canvas", state="attached", timeout=30000)
+    page.wait_for_selector(f"{DEPTH} canvas", state="attached", timeout=30000)
+    page.wait_for_function("window.viewer.counters.cloudUpdates > 1 && window.viewer.counters.overlayDraws > 1", timeout=30000)
+    return ctx, page, problems, rpcs
+
+
+def rules_held(page, label, before):
+    """The draw rules over the window since `before`: one putImageData for each depth upload, one drawImage for each colour upload, no fillRect, one cloud geometry."""
+    after = page.evaluate(SAMPLE)
+    d = {k: after["calls"][k] - before["calls"][k] for k in after["calls"]}
+    c = {k: after["c"][k] - before["c"][k] for k in ("depthUploads", "colorUploads")}
+    check(f"{label}: one putImageData for each depth upload and one drawImage for each colour upload, and uploads happened",
+          d["putImageData"] == c["depthUploads"] > 0 and d["drawImage"] == c["colorUploads"] > 0, (d, c))
+    check(f"{label}: no fillRect, and one cloud geometry", after["calls"]["fillRect"] == 0 and after["c"]["cloudGeometries"] == 1, (after["calls"]["fillRect"], after["c"]["cloudGeometries"]))
+    return after
+
+
+def default_checks(browser, url):
+    ctx, page, problems, rpcs = mounted(browser, url, {})
+    check("default: no view bar, no view on the viewer, every image panel shown",
+          page.locator(".vw-viewbar").count() == 0 and page.evaluate("document.querySelector('.vw').dataset.view") is None
+          and all(page.evaluate(VISIBLE, s) for s in (COLOUR, DEPTH, CLOUD)) and page.evaluate("window.viewer.view") == "all")
+    check("default: no overlay button, no grid canvas, no compose panel", page.locator(".vw-ov-btn, .vw-gridov, .vw-compose").count() == 0)
+    a = page.evaluate(SAMPLE)
+    settle(page, 1500)
+    b = page.evaluate(SAMPLE)
+    check("default: overlayDraws equals detections over a window, as before the extras (no draw from a resize or a view)",
+          b["c"]["overlayDraws"] - a["c"]["overlayDraws"] == b["c"]["detections"] - a["c"]["detections"] > 0, (a["c"], b["c"]))
+    rules_held(page, "default", a)
+    check("default: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
+def views_checks(browser, url):
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True})
+    labels = page.evaluate("[...document.querySelectorAll('.vw-viewbar [data-view-button]')].map(b => b.textContent)")
+    check("views: the switch is Colour, Depth, Point cloud, Wipe, Side by side", labels == ["Colour", "Depth", "Point cloud", "Wipe", "Side by side"], labels)
+    pressed = page.evaluate("[...document.querySelectorAll('[data-view-button][aria-pressed=true]')].map(b => b.dataset.viewButton)")
+    check("views: opens on Colour, the only image panel shown", pressed == ["colour"] and page.evaluate(VISIBLE, COLOUR) and not page.evaluate(VISIBLE, DEPTH) and not page.evaluate(VISIBLE, CLOUD), pressed)
+    check("views: the stats are not an image panel and stay", page.evaluate(VISIBLE, ".vw-stats"))
+    before = page.evaluate(SAMPLE)
+    for name, shown, hidden in (("depth", DEPTH, (COLOUR, CLOUD)), ("cloud", CLOUD, (COLOUR, DEPTH)), ("colour", COLOUR, (DEPTH, CLOUD))):
+        page.click(f'[data-view-button="{name}"]')
+        page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        check(f"views: {name} shows that panel only", page.evaluate(VISIBLE, shown) and not any(page.evaluate(VISIBLE, h) for h in hidden)
+              and page.evaluate("window.viewer.view") == name and page.get_attribute(f'[data-view-button="{name}"]', "aria-pressed") == "true")
+    settle(page, 500)
+    # the cloud was hidden and shown again: it must draw (a hidden ResizeObserver size of 0 must not leave it blank) from its one geometry
+    page.click('[data-view-button="cloud"]')
+    page.wait_for_function("(n) => window.viewer.counters.cloudUpdates > n", arg=page.evaluate("window.viewer.counters.cloudUpdates"), timeout=15000)
+    cloud = page.evaluate("document.querySelector('[data-topic=points] canvas').getBoundingClientRect().width")
+    check("views: the point cloud, shown again, has its width", cloud > 100, cloud)
+    page.click('[data-view-button="colour"]')
+    rules_held(page, "views", before)
+    check("views: the switch sent nothing to the reader", not rpcs, rpcs)
+    check("views: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
+def wipe_checks(browser, url):
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True})
+    page.evaluate("""() => { window.__colour = document.querySelector('[data-topic="/cam/color"] canvas.vw-canvas'); window.__depth = document.querySelector('[data-topic="/cam/depth"] canvas.vw-canvas');
+        window.__nCanvas = document.querySelectorAll('.vw canvas').length; }""")
+    before = page.evaluate(SAMPLE)
+    page.click('[data-view-button="wipe"]')
+    page.wait_for_selector(".vw-compose[data-mode=wipe] .vw-wipe-line")
+    settle(page, 200)
+    same = page.evaluate("""() => { const s = document.querySelector('.vw-compose-stage'); return { colour: s.contains(window.__colour), depth: s.contains(window.__depth),
+        canvases: document.querySelectorAll('.vw canvas').length === window.__nCanvas }; }""")
+    check("wipe: composites the existing canvases (the same two nodes, moved; no canvas added)", same == {"colour": True, "depth": True, "canvases": True}, same)
+    c, d = page.evaluate(RECT, ".vw-compose-stage .vw-canvas:not(.vw-overlay)"), page.evaluate("(() => { const r = window.__depth.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()")
+    cr = page.evaluate("(() => { const r = window.__colour.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()")
+    check("wipe: depth lies over colour at the same place and size", all(abs(cr[k] - d[k]) < 1.5 for k in cr) and cr["w"] > 100, (cr, d))
+    line = page.evaluate(RECT, ".vw-wipe-line")
+    check("wipe: the divider starts in the middle", page.evaluate("window.viewer.wipe") == 50 and abs(line["x"] + line["w"] / 2 - (cr["x"] + cr["w"] / 2)) < 2, (line, cr))
+    left = page.evaluate("([x, y]) => document.elementFromPoint(x, y) === window.__colour", [cr["x"] + cr["w"] * 0.25, cr["y"] + cr["h"] / 2])
+    right = page.evaluate("([x, y]) => document.elementFromPoint(x, y) === window.__depth", [cr["x"] + cr["w"] * 0.75, cr["y"] + cr["h"] / 2])
+    check("wipe: colour is what shows left of the divider and depth right of it", left and right, (left, right))
+    # drag the divider to a quarter
+    page.mouse.move(line["x"] + line["w"] / 2, cr["y"] + cr["h"] / 2)
+    page.mouse.down()
+    page.mouse.move(cr["x"] + cr["w"] * 0.25, cr["y"] + cr["h"] / 2, steps=6)
+    page.mouse.up()
+    w = page.evaluate("window.viewer.wipe")
+    check("wipe: dragging the divider moves it (a quarter of the width, give or take a pixel)", 22 < w < 28, w)
+    now_depth = page.evaluate("([x, y]) => document.elementFromPoint(x, y) === window.__depth", [cr["x"] + cr["w"] * 0.4, cr["y"] + cr["h"] / 2])
+    check("wipe: depth now shows from the divider, so at 40 %", now_depth)
+    page.focus(".vw-wipe-line")
+    page.keyboard.press("ArrowRight")
+    k = page.evaluate("window.viewer.wipe")
+    check("wipe: the divider is a slider the keyboard moves (ArrowRight adds 5)", abs(k - (w + 5)) < 0.5 and page.get_attribute(".vw-wipe-line", "role") == "slider"
+          and abs(float(page.get_attribute(".vw-wipe-line", "aria-valuenow")) - k) < 0.5, (w, k))
+    # region on depth still works through the clip: the depth canvas takes the pointer where it shows
+    rules_held(page, "wipe", before)
+    page.click('[data-view-button="depth"]')
+    back = page.evaluate("""() => ({ depth: document.querySelector('[data-topic="/cam/depth"] .vw-pair').contains(window.__depth.parentElement), colour: document.querySelector('[data-topic="/cam/color"]').contains(window.__colour),
+        compose: document.querySelectorAll('.vw-compose').length, canvases: document.querySelectorAll('.vw canvas').length === window.__nCanvas })""")
+    check("wipe: leaving it puts both canvases back in their own panels and removes the compose panel", back == {"depth": True, "colour": True, "compose": 0, "canvases": True}, back)
+    check("wipe: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
+def sbs_checks(browser, url):
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True})
+    before = page.evaluate(SAMPLE)
+    page.click('[data-view-button="sbs"]')
+    page.wait_for_selector(".vw-compose[data-mode=sbs]")
+    settle(page, 300)
+    c, d = page.evaluate(RECT, ".vw-compose-stage .vw-stage:nth-child(1) canvas.vw-canvas"), page.evaluate(RECT, ".vw-compose-stage .vw-stage:nth-child(2) canvas.vw-canvas")
+    check("side by side: colour and depth are the same size (within a pixel), on one row, colour left", abs(c["w"] - d["w"]) < 1.5 and abs(c["h"] - d["h"]) < 1.5 and c["w"] > 100
+          and abs(c["y"] - d["y"]) < 1.5 and d["x"] >= c["x"] + c["w"] - 1.5, (c, d))
+    page.set_viewport_size({"width": 700, "height": 900})
+    settle(page, 300)
+    c2, d2 = page.evaluate(RECT, ".vw-compose-stage .vw-stage:nth-child(1) canvas.vw-canvas"), page.evaluate(RECT, ".vw-compose-stage .vw-stage:nth-child(2) canvas.vw-canvas")
+    check("side by side: still one size after the page is resized", abs(c2["w"] - d2["w"]) < 1.5 and abs(c2["h"] - d2["h"]) < 1.5 and c2["w"] < c["w"], (c2, d2))
+    box = page.evaluate("document.querySelector('.vw-compose-stage').children.length")
+    check("side by side: the compose stage holds the two stages and no divider", box == 2 and page.locator(".vw-wipe-line").count() == 0, box)
+    ov = page.evaluate("(() => { const o = document.querySelector('.vw-compose-stage .vw-overlay'), s = o.parentElement.getBoundingClientRect(); return [o.width > 0, Math.abs(o.getBoundingClientRect().width - s.width) < 1.5]; })()")
+    check("side by side: the boxes' canvas follows the colour stage to its new size", ov == [True, True], ov)
+    rules_held(page, "side by side", before)
+    check("side by side: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
+def overlay_checks(browser, url):
+    ctx, page, problems, rpcs = mounted(browser, url, {"overlays": True}, controls=True)
+    btn = ".vw-ov-btn"
+    check("overlays: a button, closed, that names its popover", page.get_attribute(btn, "aria-expanded") == "false" and page.get_attribute(btn, "aria-haspopup") == "true"
+          and not page.evaluate(VISIBLE, ".vw-pop"))
+    page.click(btn)
+    names = page.evaluate("[...document.querySelectorAll('.vw-pop label')].map(l => [l.textContent.trim(), l.querySelector('input').checked])")
+    check("overlays: Boxes, Labels, Grid and Region, the first, second and fourth on", names == [["Boxes", True], ["Labels", True], ["Grid", False], ["Region", True]]
+          and page.get_attribute(btn, "aria-expanded") == "true", names)
+    page.keyboard.press("Escape")
+    check("overlays: Escape closes it", page.get_attribute(btn, "aria-expanded") == "false" and not page.evaluate(VISIBLE, ".vw-pop"))
+    page.click(btn)
+    before = page.evaluate(SAMPLE)
+
+    def window_delta(ms=1200):
+        a = page.evaluate(SAMPLE)
+        settle(page, ms)
+        b = page.evaluate(SAMPLE)
+        return {k: b["calls"][k] - a["calls"][k] for k in ("strokeRect", "fillText")} | {"det": b["c"]["detections"] - a["c"]["detections"], "boxes": b["c"]["overlayBoxes"] - a["c"]["overlayBoxes"]}
+
+    d = window_delta()
+    check("overlays: with all on, one strokeRect and one label for each box drawn", d["det"] > 0 and d["strokeRect"] == d["fillText"] == d["boxes"] > 0, d)
+    page.uncheck('.vw-pop >> text=Boxes')
+    d = window_delta()
+    check("overlays: Boxes off draws no outline and the labels stay, detections still arrive", d["strokeRect"] == 0 and d["fillText"] > 0 and d["det"] > 0, d)
+    page.check('.vw-pop >> text=Boxes')
+    page.uncheck('.vw-pop >> text=Labels')
+    d = window_delta()
+    check("overlays: Labels off draws no label and the outlines stay", d["fillText"] == 0 and d["strokeRect"] > 0, d)
+    page.check('.vw-pop >> text=Labels')
+    check("overlays: the toggles change drawing and not the data: the page's floor and the boxes counted are as before",
+          page.evaluate("window.viewer.debug.overlay.total") == 3 and page.evaluate("window.viewer.overlays") == {"boxes": True, "labels": True, "grid": False, "region": True})
+    check("overlays: no grid canvas until Grid is turned on", page.locator(".vw-gridov:not([hidden])").count() == 0)
+    page.check('.vw-pop >> text=Grid')
+    page.wait_for_selector('[data-topic="/cam/color"] canvas.vw-gridov:not([hidden])')
+    grid = page.evaluate("""() => { const c = document.querySelector('canvas.vw-gridov'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { n, w: c.width, h: c.height, over: c.parentElement.classList.contains('vw-stage') }; }""")
+    check("overlays: Grid is one canvas on the colour stage with lines drawn on it (a few lines, not the picture)", grid["over"] and 50 < grid["n"] < grid["w"] * grid["h"] / 4, grid)
+    page.uncheck('.vw-pop >> text=Grid')
+    check("overlays: Grid off hides it", not page.evaluate(VISIBLE, "canvas.vw-gridov"))
+    # the region: set one with the form, then hide it with the toggle: the reader is not told
+    page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
+    page.click("text=Set region")
+    page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
+    sent = len(rpcs)
+    check("overlays: the region box shows", page.evaluate(VISIBLE, ".vw-region"))
+    page.click(btn)   # the click on Set region closed the popover
+    page.uncheck('.vw-pop >> text=Region')
+    check("overlays: Region off hides the box and the reader's region is still set (its stats row stays)", not page.evaluate(VISIBLE, ".vw-region") and page.locator(".vw-region-stat").count() == 1)
+    page.check('.vw-pop >> text=Region')
+    check("overlays: Region on shows it again", page.evaluate(VISIBLE, ".vw-region"))
+    check("overlays: no toggle sent anything to the reader", len(rpcs) == sent, (sent, len(rpcs)))
+    page.click("h1")
+    check("overlays: a click outside closes the popover", page.get_attribute(btn, "aria-expanded") == "false")
+    page.evaluate("window.viewer.setOverlay('grid', true)")
+    check("overlays: setOverlay is the same as the checkbox", page.evaluate("window.viewer.overlays.grid") is True and page.locator('.vw-pop input[data-ov=grid]:checked').count() == 1)
+    rules_held(page, "overlays", before)
+    check("overlays: no console error or failed request", not problems, problems)
+    ctx.close()
+
+    # a source's own initial overlays
+    ctx, page, problems, rpcs = mounted(browser, url, {"overlays": {"grid": True, "labels": False}})
+    check("overlays: an object gives the initial state", page.evaluate("window.viewer.overlays") == {"boxes": True, "labels": False, "grid": True, "region": True}
+          and page.locator('.vw-pop input[data-ov=labels]:checked').count() == 0)
+    check("overlays: no console error", not problems, problems)
+    ctx.close()
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+
+    procs = []
+    recordings = Path(tempfile.mkdtemp(prefix="viewer-extras-", dir=os.environ.get("TMPDIR")))
+    try:
+        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "detections"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(reader)
+        view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", seen["browser face: "], "--control", seen["control seam: "], "--recordings", seen["recordings: "]], ["viewer: "])
+        procs.append(view)
+        url = v["viewer: "]
+        print("reader", seen["browser face: "], "page", url)
+        with sync_playwright() as p:
+            browser = launch(p)
+            try:
+                default_checks(browser, url)
+                views_checks(browser, url)
+                wipe_checks(browser, url)
+                sbs_checks(browser, url)
+                overlay_checks(browser, url)
+            finally:
+                browser.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        shutil.rmtree(recordings, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
+    print("FAILED: " + ", ".join(failures) if failures else "ALL PASS")
+    sys.exit(1 if failures else 0)

@@ -79,10 +79,17 @@ function depthSamples(m) {
   return { u16: new Uint16Array(b.buffer, b.byteOffset, b.byteLength >> 1), stride: (m.step || m.width * 2) >> 1 };
 }
 
-export function mount(root, { source, controls } = {}) {
+// the viewer's extras (CONTRACT.md "The viewer's extras"): opt-in, both off unless a page asks, so a page that passes neither sees the viewer as before
+const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
+const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region']];
+
+export function mount(root, { source, controls, views = false, overlays = false } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, token), recorded(url) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
+  const viewsOn = !!views, overlaysOn = !!overlays, extras = viewsOn || overlaysOn;
+  const ov = { boxes: true, labels: true, grid: false, region: true, ...(overlays && typeof overlays === 'object' ? overlays : {}) };
+  let wanted = views && typeof views === 'object' && views.initial ? views.initial : null, wipePct = 50, composed = null;
   const controlUrl = !isRecorded && controls && controls.url ? controls.url : null;   // a recording has no device to ask and no region to set
   if (!document.querySelector('link[data-viewer-css]')) {
     const l = el('link', { rel: 'stylesheet', href: new URL('./viewer.css', import.meta.url).href });
@@ -109,6 +116,7 @@ export function mount(root, { source, controls } = {}) {
   let range = { near: 0, far: 3000 };
   let regionId = null, rafId = null, destroyed = false, statsMsg = null, busy = false;
   const statsListeners = new Set();
+  let closeOutside = null;
   let held = null;                 // { panel, frame, canvas, ... } while a depth frame is held beside the live one
 
   // ---- the DOM
@@ -118,7 +126,8 @@ export function mount(root, { source, controls } = {}) {
   const notesEl = el('ul', { class: 'vw-notes', 'aria-label': 'Channels not drawn' });
   const statsEl = el('section', { class: 'vw-panel vw-stats', 'aria-label': 'Stats' }, el('h3', { text: 'Stats' }));
   const transport = isRecorded ? el('div', { class: 'vw-transport', role: 'group', 'aria-label': 'Playback' }) : null;
-  const view = el('div', { class: 'vw', 'data-viewer': '' }, el('header', { class: 'vw-header' }, headerEl, linkEl), ...(transport ? [transport] : []), panelsEl, statsEl, notesEl);
+  const toolbar = extras ? el('div', { class: 'vw-viewbar', role: 'toolbar', 'aria-label': 'View' }) : null;
+  const view = el('div', { class: 'vw', 'data-viewer': '' }, el('header', { class: 'vw-header' }, headerEl, linkEl), ...(transport ? [transport] : []), ...(toolbar ? [toolbar] : []), panelsEl, statsEl, notesEl);
   root.append(view);
 
   // ---- the control seam, through the page's own origin (a browser cannot open raw TCP)
@@ -316,6 +325,7 @@ export function mount(root, { source, controls } = {}) {
     sec.append(stage);
     const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), shown: false, sec, stage, overlay: null };
     if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
+    if (extras) { resizeWatch.observe(stage); if (ov.grid) gridFor(p); }
     return p;
   }
 
@@ -644,6 +654,7 @@ export function mount(root, { source, controls } = {}) {
     const o = overlayFor(p);
     m.drawn = true;
     const dpr = window.devicePixelRatio || 1, r = p.stage.getBoundingClientRect();
+    if (extras && !r.width) return;   // the panel is hidden by the view switch: drawn again when it is shown (the stage's resize)
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (o.canvas.width !== w || o.canvas.height !== h) { o.canvas.width = w; o.canvas.height = h; }
     const sx = w / p.canvas.width, sy = h / p.canvas.height;   // the annotation is in the image's pixels
@@ -664,8 +675,8 @@ export function mount(root, { source, controls } = {}) {
       const xs = box.points.map((q) => q.x * sx), ys = box.points.map((q) => q.y * sy);
       const x = Math.min(...xs), y = Math.min(...ys);
       ctx.strokeStyle = ink;
-      ctx.strokeRect(x, y, Math.max(...xs) - x, Math.max(...ys) - y);
-      if (!label) return;
+      if (ov.boxes) ctx.strokeRect(x, y, Math.max(...xs) - x, Math.max(...ys) - y);
+      if (!label || !ov.labels) return;
       const tw = ctx.measureText(label).width + 6 * dpr, th = 16 * dpr, ty = y - th >= 0 ? y - th : y;   // above the box, or inside its top edge at the image's top
       ctx.fillStyle = ink;
       ctx.beginPath(); ctx.rect(x, ty, tw, th); ctx.fill();
@@ -764,7 +775,7 @@ export function mount(root, { source, controls } = {}) {
   async function paintColour(p, m) {
     const bitmap = await createImageBitmap(new Blob([m.data], { type: `image/${m.format || 'jpeg'}` }));
     if (destroyed) { bitmap.close(); return; }
-    if (p.canvas.width !== bitmap.width || p.canvas.height !== bitmap.height) { p.canvas.width = bitmap.width; p.canvas.height = bitmap.height; }
+    if (p.canvas.width !== bitmap.width || p.canvas.height !== bitmap.height) { p.canvas.width = bitmap.width; p.canvas.height = bitmap.height; if (composed) setAspect(); }
     p.ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
     p.shown = true;
@@ -815,6 +826,7 @@ export function mount(root, { source, controls } = {}) {
     theme(); resize();
     cloud = { sec, theme, redraw, geometry, points, renderer, scene, camera, controls: controlsOrbit, ro, count: 0 };
     debug.cloud = cloud;
+    applyView();
     if (depthPanel && depthPanel.last) updateCloud(depthPanel);   // a paused recording sends no next frame: the cloud takes the one it has
   }
 
@@ -941,7 +953,7 @@ export function mount(root, { source, controls } = {}) {
       case 'foxglove.RawImage': {
         if (m.encoding === '16UC1') {
           let p = panels.get(topic);
-          if (!p) { p = depthPanelFor(topic); panels.set(topic, p); depthPanel ??= p; debug.panels.push(topic); }
+          if (!p) { p = depthPanelFor(topic); panels.set(topic, p); depthPanel ??= p; debug.panels.push(topic); applyView(); }
           counters.images++;
           p.last = { m, samples: depthSamples(m) };
           paintDepth(p, p.last);
@@ -954,7 +966,7 @@ export function mount(root, { source, controls } = {}) {
       }
       case 'foxglove.CompressedImage': {
         let p = panels.get(topic);
-        if (!p) { p = colourPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
+        if (!p) { p = colourPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); applyView(); }
         await paintColour(p, m);
         counters.images++;   // after the decode: an image still decoding is not yet drawn
         if (det.last && !det.last.drawn && p === overlayPanel()) drawOverlay();   // boxes that came before their image
@@ -1080,11 +1092,158 @@ export function mount(root, { source, controls } = {}) {
     held = null;
   }
 
+  // ---- the extras. Views: which image panel shows (colour, depth, the cloud), and Wipe and Side by side, which move the two EXISTING stages (the canvases the frames are
+  // already drawn on) into one panel, so no frame is uploaded or decoded for them: the switch is layout, never a draw. Overlays: what the colour panel's boxes show; a toggle changes
+  // what is drawn on the page and sends nothing anywhere.
+  const colourFor = (d) => { let first = null; for (const p of panels.values()) if (p.kind === 'colour') { first ??= p; if (d && p.topic.startsWith(d.topic.slice(0, d.topic.lastIndexOf('/') + 1))) return p; } return first; };
+  const firstColour = () => colourFor(null);
+  const available = (v) => v === 'colour' ? !!firstColour() : v === 'depth' ? !!depthPanel : v === 'cloud' ? !!cloud : !!(depthPanel && colourFor(depthPanel));
+  const effectiveView = () => (wanted && available(wanted) ? wanted : ['colour', 'depth', 'cloud'].find(available) || 'colour');
+
+  function setAspect() {
+    const c = composed && composed.colour.canvas;
+    if (c && c.width && c.height) composed.stage.style.setProperty('--vw-aspect', `${c.width} / ${c.height}`);
+  }
+  function setWipe(pct) {
+    wipePct = Math.max(0, Math.min(100, +pct));
+    if (!composed) return;
+    composed.stage.style.setProperty('--wx', `${wipePct}%`);
+    if (composed.line) { composed.line.setAttribute('aria-valuenow', String(Math.round(wipePct * 10) / 10)); composed.line.style.left = `${wipePct}%`; }
+  }
+  function leaveCompose() {
+    if (!composed) return;
+    for (const { node, parent, next } of composed.moved) { node.classList.remove('vw-wipe-top'); parent.insertBefore(node, next && next.parentNode === parent ? next : null); }
+    composed.box.remove();
+    composed = null;
+  }
+  function enterCompose(mode) {
+    const d = depthPanel, c = colourFor(d);
+    if (composed && composed.depth === d && composed.colour === c) { composed.box.dataset.mode = mode; composed.stage.dataset.mode = mode; if (mode === 'wipe' && !composed.line) addWipeLine(); if (mode !== 'wipe' && composed.line) removeWipeLine(); return; }
+    leaveCompose();
+    const stage = el('div', { class: 'vw-compose-stage', 'data-mode': mode });
+    const box = el('section', { class: 'vw-panel vw-compose', 'aria-label': 'Colour and depth', 'data-rank': '-1', 'data-mode': mode }, stage);
+    const moved = [c.stage, d.wrap].map((node) => ({ node, parent: node.parentNode, next: node.nextSibling }));
+    stage.append(c.stage, d.wrap);
+    panelsEl.prepend(box);
+    composed = { box, stage, colour: c, depth: d, moved, line: null };
+    setAspect();
+    if (mode === 'wipe') addWipeLine();
+    setWipe(wipePct);
+  }
+  function addWipeLine() {
+    const { stage, depth } = composed;
+    depth.wrap.classList.add('vw-wipe-top');
+    const chips = [el('span', { class: 'vw-chip', 'data-side': 'l', text: 'Colour' }), el('span', { class: 'vw-chip', 'data-side': 'r', text: 'Depth' })];
+    const line = el('div', { class: 'vw-wipe-line', role: 'slider', tabindex: '0', 'aria-label': 'Wipe: colour on the left, depth on the right', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(wipePct) }, el('span', { class: 'vw-wipe-knob' }));
+    stage.append(...chips, line);
+    composed.line = line; composed.chips = chips;
+    const at = (e) => { const r = stage.getBoundingClientRect(); return r.width ? ((e.clientX - r.left) / r.width) * 100 : wipePct; };
+    let drag = false;
+    line.addEventListener('pointerdown', (e) => { drag = true; line.setPointerCapture(e.pointerId); e.preventDefault(); });
+    line.addEventListener('pointermove', (e) => { if (drag) setWipe(at(e)); });
+    const end = () => { drag = false; };
+    line.addEventListener('pointerup', end); line.addEventListener('pointercancel', end);
+    line.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : null;
+      if (step !== null) setWipe(wipePct + step); else if (e.key === 'Home') setWipe(0); else if (e.key === 'End') setWipe(100); else return;
+      e.preventDefault();
+    });
+  }
+  function removeWipeLine() {
+    composed.depth.wrap.classList.remove('vw-wipe-top');
+    composed.line.remove(); for (const c of composed.chips) c.remove();
+    composed.line = null; composed.chips = null;
+  }
+
+  const viewButtons = new Map();
+  function applyView() {
+    if (!viewsOn) return;
+    const v = effectiveView();
+    if (v === 'wipe' || v === 'sbs') enterCompose(v); else leaveCompose();
+    view.dataset.view = v;
+    for (const [name, b] of viewButtons) { b.setAttribute('aria-pressed', String(name === v)); b.disabled = !available(name); }
+  }
+  function setView(name) {
+    if (!viewsOn || !VIEW_NAMES.some(([k]) => k === name)) return false;
+    wanted = name;
+    applyView();
+    return true;
+  }
+
+  // a stage whose size changed (a view, a resize) draws its overlays again at the new size: these are page draws of the latest detections message, not new data
+  const resizeWatch = new ResizeObserver(() => { drawOverlay(); for (const p of panels.values()) if (p.grid) drawGrid(p); });
+
+  function gridFor(p) {
+    if (p.grid) return p.grid;
+    const canvas = el('canvas', { class: 'vw-gridov', 'aria-hidden': 'true' });
+    p.stage.append(canvas);
+    p.grid = { canvas, ctx: canvas.getContext('2d') };
+    return p.grid;
+  }
+  // thirds, as the camera apps draw them: one path, one stroke
+  function drawGrid(p) {
+    const g = p.grid;
+    if (!g) return;
+    g.canvas.hidden = !ov.grid;
+    const dpr = window.devicePixelRatio || 1, r = p.stage.getBoundingClientRect();
+    if (!ov.grid || !r.width) return;
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (g.canvas.width !== w || g.canvas.height !== h) { g.canvas.width = w; g.canvas.height = h; } else g.ctx.clearRect(0, 0, w, h);
+    g.ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-1').trim() || 'CanvasText';
+    g.ctx.globalAlpha = 0.5;
+    g.ctx.lineWidth = dpr;
+    g.ctx.beginPath();
+    for (const f of [1 / 3, 2 / 3]) { g.ctx.moveTo(Math.round(w * f) + 0.5, 0); g.ctx.lineTo(Math.round(w * f) + 0.5, h); g.ctx.moveTo(0, Math.round(h * f) + 0.5); g.ctx.lineTo(w, Math.round(h * f) + 0.5); }
+    g.ctx.stroke();
+  }
+  function setOverlay(name, on) {
+    if (!OVERLAY_NAMES.some(([k]) => k === name)) return false;
+    ov[name] = !!on;
+    if (name === 'region') view.dataset.ovRegion = ov.region ? 'on' : 'off';
+    else if (name === 'grid') { for (const p of panels.values()) if (p.kind === 'colour') { if (ov.grid) gridFor(p); drawGrid(p); } }
+    else drawOverlay();
+    const box = toolbar && toolbar.querySelector(`input[data-ov="${name}"]`);
+    if (box) box.checked = ov[name];
+    return true;
+  }
+
+  if (toolbar) {
+    if (viewsOn) {
+      const seg = el('div', { class: 'vw-seg', role: 'group', 'aria-label': 'View' });
+      for (const [k, name] of VIEW_NAMES) {
+        const b = el('button', { type: 'button', class: 'vw-btn', 'data-view-button': k, 'aria-pressed': 'false', text: name, disabled: '' });
+        b.addEventListener('click', () => setView(k));
+        viewButtons.set(k, b); seg.append(b);
+      }
+      toolbar.append(seg);
+    }
+    if (overlaysOn) {
+      const btn = el('button', { type: 'button', class: 'vw-btn vw-ov-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', text: 'Overlays' });
+      const pop = el('div', { class: 'vw-pop', role: 'group', 'aria-label': 'Overlays', hidden: '' },
+        ...OVERLAY_NAMES.map(([k, name]) => {
+          const input = el('input', { type: 'checkbox', 'data-ov': k });
+          input.checked = ov[k];
+          input.addEventListener('change', () => setOverlay(k, input.checked));
+          return el('label', {}, input, name);
+        }));
+      const open = (on) => { pop.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+      btn.addEventListener('click', () => open(pop.hidden));
+      view.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { open(false); btn.focus(); } });
+      const outside = (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) open(false); };
+      document.addEventListener('pointerdown', outside);
+      closeOutside = () => document.removeEventListener('pointerdown', outside);
+      toolbar.append(el('div', { class: 'vw-ov' }, btn, pop));
+      view.dataset.ovRegion = ov.region ? 'on' : 'off';
+    }
+    applyView();
+  }
+
   const rebuildTheme = () => {
     lut = buildLut(document.documentElement);
     if (depthPanel && depthPanel.last) paintDepth(depthPanel, depthPanel.last);
     paintHeld();
     for (const p of panels.values()) {
+      if (p.grid) drawGrid(p);
       if (p.kind === 'scan' && p.last) paintScan(p, p.last);
       else if (p.kind === 'imu') paintImu(p);
       else if (p.kind === 'pose' && p.last) paintPose(p);
@@ -1108,11 +1267,21 @@ export function mount(root, { source, controls } = {}) {
     onStats(fn) { statsListeners.add(fn); return () => statsListeners.delete(fn); },
     hold,
     release,
+    // the extras (null/false-y when the option is off): the view showing ('all' without `views`), setView(name) -> whether it was taken, the divider's place in percent,
+    // the overlay switches, setOverlay(name, on)
+    get view() { return viewsOn ? view.dataset.view : 'all'; },
+    setView,
+    get wipe() { return wipePct; },
+    setWipe,
+    get overlays() { return { ...ov }; },
+    setOverlay,
     get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
       destroyed = true;
       clearInterval(staleTimer);
       statsListeners.clear();
+      if (closeOutside) closeOutside();
+      if (extras) resizeWatch.disconnect();
       client.close(); mo.disconnect(); mq.removeEventListener('change', rebuildTheme);
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (cloud) { cloud.ro.disconnect(); cloud.renderer.dispose(); cloud.geometry.dispose(); }

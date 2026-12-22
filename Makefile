@@ -126,7 +126,7 @@ test-workshop: ## The Workshop (apps/workshop, PRD-007): the sensor pages in sen
 
 .PHONY: test-viewer-pages
 test-viewer-pages: sync-observatory ## The sensor viewer's page (libs/web/viewer, ADR-0042) in headless Chromium: a reader over the fake device and `outpost-sensor view`, the draw rules counted; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in `ci`, run by the pages job
-	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_page.py) >$$log 2>&1 && uv run --frozen python $(abspath libs/sensor/tests/test_viewer_scan_page.py) >>$$log 2>&1 && uv run --frozen python $(abspath libs/sensor/tests/test_viewer_imu_pose_page.py) >>$$log 2>&1; \
+	@cd libs/sensor && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if uv run --frozen python $(abspath libs/sensor/tests/test_viewer_page.py) >$$log 2>&1 && uv run --frozen python $(abspath libs/sensor/tests/test_viewer_scan_page.py) >>$$log 2>&1 && uv run --frozen python $(abspath libs/sensor/tests/test_viewer_imu_pose_page.py) >>$$log 2>&1 && uv run --frozen python $(abspath libs/sensor/tests/test_viewer_extras_page.py) >>$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-viewer-pages PASS"; else cat $$log; rm -f $$log; echo "test-viewer-pages FAIL"; exit 1; fi
 
 .PHONY: test-viewer-run-real
