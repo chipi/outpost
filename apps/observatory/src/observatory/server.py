@@ -370,7 +370,9 @@ def run_debrief(data: Path, run_dir: Path) -> dict:
             scene = None
         basis = "recorded" if scene is not None and scenefile.changed_since(run.run.get("evaluator_scene"), path) is False else "scene-unrecorded"
         judged = anomalies.judged_profile(run.run, robots.ROOT)
-        return {"available": True, **debrief.debrief(run, scene=scene if isinstance(scene, dict) else None, scene_basis=basis, judged=judged)}
+        found = found_anomalies(data, run.run, run_dir)               # the found anomalies' own answer, kept by their cache
+        return {"available": True, **debrief.debrief(run, scene=scene if isinstance(scene, dict) else None, scene_basis=basis, judged=judged,
+                                                    findings=found)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
         return {"available": False, "why": f"the run: {type(e).__name__}: {e}"}
 

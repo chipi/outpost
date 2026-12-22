@@ -5,13 +5,14 @@ Run: cd apps/observatory && uv run python tests/test_debrief.py"""
 
 import json
 import re
+import shutil
 import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 from helpers import T0_NS, Checks, catalog, import_fixture, run_record, serve
-from observatory import anomalies as A, debrief as D
+from observatory import anomalies as A, debrief as D, server
 from runfile import keys, mcapio
 from runfile.adapters import duck
 
@@ -46,9 +47,12 @@ def filled(c):
 
 
 def shaped(c):
-    """Every claim has the RFC's keys, every named number is in its numbers and points at evidence rows that exist."""
+    """Every claim has the RFC's keys, a basis, thresholds only with a verdict, every named number in its numbers pointing at evidence rows
+    that exist."""
     names = set(re.findall(r"\{(\w+)\}", c["words"]))
-    return (set(c) == CLAIM_KEYS and c["basis"] == "recorded" and c["thresholds"] == {} and names == set(c["numbers"])
+    return (set(c) == CLAIM_KEYS and c["basis"] in ("recorded", "scene-unrecorded") and isinstance(c["thresholds"], dict)
+            and all(isinstance(v.get("v"), (int, float)) for v in c["thresholds"].values()) and (c["verdict"] is not None or c["thresholds"] == {})
+            and names == set(c["numbers"])
             and (c["at"] is None or (c["at"]["frame"] == "world" and len(c["at"]["p"]) == 2))
             and all(0 <= i < len(c["evidence"]) for n in c["numbers"].values() for i in n["ev"])
             and all(set(r) == {"t", "words", "from"} for r in c["evidence"]))
@@ -129,7 +133,7 @@ check("so one of two reached, and one refused", filled(by_rule(D.debrief(two))["
 # ---- nothing set out for ----
 none = D.debrief(make([(1.0, "pace", {"pace": "caution"})], end="ended"))
 check("a run that set out for no place: no claim, and goals_reached and refused_legs say why they are not applied",
-      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == {"goals_reached", "refused_legs", "found_object", "hazard_margin", "rooms_entered"}, none["how"])
+      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == set(D.RULES), none["how"])
 check("and its headline is the outcome alone", none["headline"]["words"] == "It ended." and none["headline"]["from"] is None and none["headline"]["numbers"] == {})
 
 # ---- found_object ----
@@ -236,6 +240,38 @@ check("a run to a place (a goal run of kind point) is not judged by rooms: not a
       "not an exploration" in D.debrief(to_place, scene=ROOMS)["how"]["not_applied"]["rooms_entered"], D.debrief(to_place, scene=ROOMS)["how"]["not_applied"])
 check("a scene with no rooms: not applied", D.debrief(walked([0.0]), scene={"id": "x"})["how"]["not_applied"]["rooms_entered"] == "the run's scene has no rooms")
 
+# ---- the facts: belief_drift and stood_still (no profile key: no verdict), and analysis_clean ----
+def ticked(rows):
+    """A run of ticks (t, belief, truth, cmd)."""
+    recs = [(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]})]
+    recs += [(t, "tick", {"belief": b, "truth": tr, "tilt": None, "cmd": c, "depth": None, "t_src": t, "raw": {}}) for t, b, tr, c in rows]
+    return A.Run([(0.0, "run", mcapio.new_run("duck/apartment/ticks", {"name": "duck", "radius": 0.083, "height": 0.272}, "apartment", "exploration", T0_NS, "writer"))] + recs)
+
+
+drift = ticked([(0.0, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.2, 0.0]), (10.0, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0]),
+                (40.0, [2.0, 0.0, 0.0], [2.0, 0.1, 0.0], [0.0, 0.0]), (50.0, [3.0, 0.0, 0.0], [3.0, 0.2, 0.0], [0.2, 0.0])])
+out = D.debrief(drift)
+facts = {c["rule"]: c for c in out["facts"]}
+check("belief_drift: the median early and late and the worst, in cm, as a fact with no verdict, pinned where it was worst",
+      filled(facts["belief_drift"]) == "Its belief was 0.0 cm from the truth (median) in the first 20 s and 20.0 cm in the last 20 s, 20.0 cm at worst."
+      and facts["belief_drift"]["verdict"] is None and facts["belief_drift"]["at"] == {"frame": "world", "p": [3.0, 0.2]} and shaped(facts["belief_drift"]), facts.get("belief_drift"))
+check("stood_still: the share of the run with no speed and no turn commanded (40 of 50 s), a fact",
+      filled(facts["stood_still"]) == "Stood still for 80 % of the run, 40.0 s." and facts["stood_still"]["verdict"] is None, facts.get("stood_still"))
+check("and neither is the headline's pick", out["headline"]["from"] not in ("belief_drift", "stood_still"), out["headline"])
+ac = lambda answer: D.debrief(drift, findings=answer)
+c = by_rule(ac({"available": True, "found": [], "ran": ["a", "b"], "not_applied": {}}))["analysis_clean"]
+check("analysis_clean: nothing found and every detector ran: held", c["verdict"] == "held" and filled(c) == "The analysis found nothing; all 2 of its detectors ran.", c)
+c = by_rule(ac({"available": True, "found": [], "ran": ["a"], "not_applied": {"b": "no depth"}}))["analysis_clean"]
+check("nothing found, but a detector could not run: held, and says how many ran", filled(c) == "The analysis found nothing, but only 1 of its 2 detectors could run."
+      and "b: could not run: no depth" in [r["words"] for r in c["evidence"]], c)
+c = by_rule(ac({"available": True, "ran": ["a", "b"], "not_applied": {}, "found": [
+    {"anomaly": "dithering", "severity": "minor", "detector": "a", "t": 1.0, "t_end": 2.0, "summary": "back and forth", "where": {}},
+    {"anomaly": "fell", "severity": "major", "detector": "b", "t": 3.0, "t_end": 3.5, "summary": "", "where": {"truth": [1.0, 2.0]}}]}))["analysis_clean"]
+check("two things found: weak, the worst severity named and pinned where it was", c["verdict"] == "weak" and filled(c) == "The analysis found 2 things, the worst major."
+      and c["at"] == {"frame": "world", "p": [1.0, 2.0]} and shaped(c), c)
+check("the analysis not readable: not applied, with its why", ac({"available": False, "why": "no layout"})["how"]["not_applied"]["analysis_clean"]
+      == "the analysis could not be read on this run: no layout")
+
 # ---- the NXT's: two MuJoCo challenge runs, whole ----
 def nxt(name):
     return D.debrief(A.Run(mcapio.read(NXT / name, keep_raw=True)))
@@ -256,9 +292,17 @@ check("NXT ch1 seed 5 (passed): its place reached, no refusal, and the headline 
       and out["headline"]["words"] == "The evaluator passed it. Reached the one place it set out for.", out["headline"])
 
 # ---- the route ----
+def body_run_scene(run_dir):
+    """Whether the run recorded the scene file it ran in (evaluator_scene with a checksum)."""
+    return bool((A.Run(mcapio.read(run_dir, keep_raw=True)).run.get("evaluator_scene") or {}).get("checksum"))
+
+
+
 with tempfile.TemporaryDirectory() as tmp:
     data = Path(tmp) / "data"
     run_dir = import_fixture(data, "explore9")
+    (data / "scenes" / "apartment").mkdir(parents=True, exist_ok=True)
+    shutil.copy(Path(__file__).resolve().parents[3] / "scenes" / "apartment" / "scene.json", data / "scenes" / "apartment" / "scene.json")
     key = keys.make_key("duck", "apartment", "explore9")
     live_run = "duck/apartment/live1"
     rec = mcapio.Recorder(keys.run_dir(data, live_run), run_record(live_run, started_at_ns=T0_NS + 10**12))
@@ -283,12 +327,18 @@ with tempfile.TemporaryDirectory() as tmp:
             except urllib.error.HTTPError as e:
                 return e.code, json.loads(e.read())
         status, body = get(f"/api/v1/runs/{key}/debrief")
-        claims = body.get("held", []) + body.get("weak", [])
+        claims = body.get("held", []) + body.get("weak", []) + body.get("facts", [])
         check("GET .../debrief of a finished run: 200, {available, headline, held, weak, facts, try, ready, how}, its claims in the RFC's shape",
               status == 200 and set(body) == {"available", "headline", "held", "weak", "facts", "try", "ready", "how"} and body["available"] is True
               and claims and all(shaped(x) for x in claims), (status, list(body)))
-        check("explore9 over the route: the same claims as the rules give on the run's own file",
-              json.dumps(body, sort_keys=True) == json.dumps({"available": True, **D.debrief(A.Run(mcapio.read(run_dir, keep_raw=True)))}, sort_keys=True))
+        check("explore9 over the route: the answer run_debrief gives for the run's own folder",
+              json.dumps(body, sort_keys=True) == json.dumps(server.run_debrief(data, run_dir), sort_keys=True))
+        mine = {c["rule"]: c for c in body["held"] + body["weak"] + body["facts"]}
+        check("the route reads the data folder's scene file: rooms_entered and hazard_margin applied, dashed when the run did not record its scene",
+              {"rooms_entered", "hazard_margin"} <= set(mine) and mine["hazard_margin"]["basis"] == ("recorded" if body_run_scene(run_dir) else "scene-unrecorded"),
+              {k: (v["verdict"], v.get("basis")) for k, v in mine.items()})
+        check("the route gives the analysis's own answer to analysis_clean, and the facts rules run on truth",
+              {"analysis_clean", "belief_drift", "stood_still"} <= set(mine) and mine["belief_drift"]["verdict"] is None, sorted(mine))
         status, body = get(f"/api/v1/runs/{live_run}/debrief")
         check("a live run: 409, a debrief is of a finished run", status == 409 and "finished run" in body.get("error", ""), (status, body))
         status, body = get(f"/api/v1/runs/{kept_run}")

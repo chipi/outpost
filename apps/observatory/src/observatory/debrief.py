@@ -264,6 +264,83 @@ def rooms_entered(rule: Rule, run: Run, ctx=None):
     return c
 
 
+WINDOW_S = 20.0     # the belief's first and last stretch the sentence compares (the mockup's "in the last 20 s"): a span to report, not a verdict
+
+
+def belief_drift(rule: Rule, run: Run, ctx=None):
+    """How far the belief was from the truth: the median over the first and the last WINDOW_S seconds, and the worst. No profile key says
+    how far is too far, so (RFC-0050 section 5, answer 1) the claim is a fact with no verdict."""
+    if not run.has_truth:
+        return "no truth: a real run, or a recording without the simulator's"
+    errs = []
+    for i, tr in enumerate(run.truth):
+        b = run.belief[i] if i < len(run.belief) else None
+        if tr is None or b is None:
+            continue
+        bw = run.belief_world(i)
+        errs.append((run.t[i], math.hypot(bw[0] - tr[0], bw[1] - tr[1]), [round(tr[0], 3), round(tr[1], 3)]))
+    if len(errs) < 2:
+        return "the run has under two ticks with both a belief and a truth"
+    t0, t1 = errs[0][0], errs[-1][0]
+    early = sorted(e[1] for e in errs if e[0] <= t0 + WINDOW_S)
+    late = sorted(e[1] for e in errs if e[0] >= t1 - WINDOW_S)
+    worst = max(errs, key=lambda e: e[1])
+    med = lambda xs: xs[len(xs) // 2]
+    rows = [{"t": [round(t0, 3), round(min(t0 + WINDOW_S, t1), 3)], "words": f"median {med(early) * 100:.1f} cm over the first {WINDOW_S:.0f} s", "from": ["frames.belief", "frames.truth"]},
+            {"t": [round(max(t1 - WINDOW_S, t0), 3), round(t1, 3)], "words": f"median {med(late) * 100:.1f} cm over the last {WINDOW_S:.0f} s", "from": ["frames.belief", "frames.truth"]},
+            {"t": round(worst[0], 3), "words": f"{worst[1] * 100:.1f} cm at {worst[0]:.1f} s, the worst", "from": ["frames.belief", "frames.truth"]}]
+    numbers = {"a": {"v": round(med(early) * 100, 1), "ev": [0]}, "b": {"v": round(med(late) * 100, 1), "ev": [1]}, "c": {"v": round(worst[1] * 100, 1), "ev": [2]}}
+    return claim(rule, None, "Its belief was {a} cm from the truth (median) in the first 20 s and {b} cm in the last 20 s, {c} cm at worst.",
+                 numbers, rows, at=worst[2], t=round(worst[0], 3))
+
+
+def stood_still(rule: Rule, run: Run, ctx=None):
+    """The share of the run its commands stood still (no speed, no turn). No profile key gives a share that is too much: a fact, no verdict."""
+    cmds = [(run.t[i], c) for i, c in enumerate(run.cmd) if c is not None and i < len(run.t)]
+    if len(cmds) < 2:
+        return "the run has under two ticks with a command"
+    still, total = 0.0, 0.0
+    for (ta, ca), (tb, _) in zip(cmds, cmds[1:]):
+        dt = max(0.0, tb - ta)
+        total += dt
+        if abs(ca[0]) < 1e-9 and abs(ca[1] if len(ca) > 1 else 0.0) < 1e-9:
+            still += dt
+    if total <= 0:
+        return "the run's commands span no time"
+    rows = [{"t": [round(cmds[0][0], 3), round(cmds[-1][0], 3)], "words": f"{still:.1f} s of {total:.1f} s with no speed and no turn", "from": ["frames.cmd"]}]
+    return claim(rule, None, "Stood still for {p} % of the run, {s} s.", {"p": {"v": round(100 * still / total), "ev": [0]}, "s": {"v": round(still, 1), "ev": [0]}}, rows)
+
+
+def analysis_clean(rule: Rule, run: Run, ctx=None):
+    """What the analysis's default detectors found in the run (RFC-0019; server.found_anomalies): held when nothing, weak when anything, the
+    worst severity named. The detectors carry their own thresholds; this rule adds none."""
+    answer = (ctx or {}).get("findings")
+    if not isinstance(answer, dict) or not answer.get("available"):
+        return "the analysis could not be read on this run" + (f": {answer['why']}" if isinstance(answer, dict) and answer.get("why") else "")
+    found, ran, skipped = answer.get("found") or [], answer.get("ran") or [], answer.get("not_applied") or {}
+    if not ran:
+        return "none of the analysis's detectors could run on this run"
+    if not found:
+        rows = [{"t": None, "words": f"{d}: ran", "from": ["anomalies · " + d]} for d in ran]
+        rows += [{"t": None, "words": f"{d}: could not run: {why}", "from": ["anomalies · " + d]} for d, why in skipped.items()]
+        every = len(ran) + len(skipped)
+        if not skipped:
+            return claim(rule, "held", "The analysis found nothing; all {k} of its detectors ran.", {"k": {"v": every, "ev": list(range(len(rows)))}}, rows)
+        return claim(rule, "held", "The analysis found nothing, but only {r} of its {k} detectors could run.",
+                     {"r": {"v": len(ran), "ev": list(range(len(ran)))}, "k": {"v": every, "ev": list(range(len(rows)))}}, rows)
+    order = ("info", "minor", "major", "critical")
+    worst = max(found, key=lambda a: order.index(a.get("severity")) if a.get("severity") in order else 0)
+    rows = [{"t": [a.get("t"), a.get("t_end")], "words": f"{a.get('severity')}: {a.get('anomaly')}: {a.get('summary') or ''}".rstrip(": "),
+             "from": ["anomalies · " + str(a.get("detector"))]} for a in found]
+    where = worst.get("where") or {}
+    p = where.get("truth") or where.get("belief")
+    at = [round(p[0], 3), round(p[1], 3)] if _pt(p) else None
+    words = "The analysis found one thing, {sev}." if len(found) == 1 else "The analysis found {n} things, the worst {sev}."
+    words = words.replace("{sev}", str(worst.get("severity")))
+    numbers = {} if len(found) == 1 else {"n": {"v": len(found), "ev": list(range(len(found)))}}
+    return claim(rule, "weak", words, numbers, rows, at=at, t=worst.get("t"))
+
+
 # the list's order is the rank the headline chooses by (RFC-0050 section 2): the object a run looked for before the places it walked to on the
 # way, the places before the refusals that explain them
 RULES = {r.id: r for r in (
@@ -272,6 +349,9 @@ RULES = {r.id: r for r in (
     Rule("rooms_entered", 1, rooms_entered, ("truth", "scene.rooms"), "in an exploration, which of the scene's rooms the true position entered"),
     Rule("hazard_margin", 1, hazard_margin, ("truth", "scene"), "the true position's closest approach to the scene's drops, against the profile's drop_lethal_m"),
     Rule("refused_legs", 1, refused_legs, ("events",), "the navigator's refusals, with their reasons"),
+    Rule("analysis_clean", 1, analysis_clean, ("anomalies",), "what the analysis's default detectors found"),
+    Rule("belief_drift", 1, belief_drift, ("belief", "truth"), "the belief's distance from the truth, early, late and at worst (a fact)"),
+    Rule("stood_still", 1, stood_still, ("frames.cmd",), "the share of the run with no speed and no turn commanded (a fact)"),
 )}
 
 WHY_NONE = {
@@ -310,13 +390,13 @@ def headline(run: Run, held: list, weak: list) -> dict:
             "from": pick["rule"], "outcome": run.run.get("outcome")}
 
 
-def debrief(run: Run, scene: dict | None = None, scene_basis: str | None = None, judged: dict | None = None) -> dict:
+def debrief(run: Run, scene: dict | None = None, scene_basis: str | None = None, judged: dict | None = None, findings: dict | None = None) -> dict:
     """The debrief of one finished run (RFC-0050 section 3.4): {headline, held, weak, facts, try, ready, how}. `scene`: the run's scene file
     (the data folder's), `scene_basis` "recorded" when it is the one the run recorded, else "scene-unrecorded"; `judged`: the profile the run
     was judged by (anomalies.judged_profile), whose thresholds give a verdict only when `exact`. A rule that raises is in `how.failed`, and the
     others still run; a rule with nothing to say of this run is in `how.not_applied` with why; a claim with no verdict is in `facts`."""
     ev = run.run.get("evaluator_profile") if isinstance(run.run.get("evaluator_profile"), dict) else None
-    ctx = {"scene": scene, "scene_basis": scene_basis, "judged": judged, "judged_checksum": (ev or {}).get("checksum")}
+    ctx = {"scene": scene, "scene_basis": scene_basis, "judged": judged, "judged_checksum": (ev or {}).get("checksum"), "findings": findings}
     held, weak, facts, ran, skipped, failed = [], [], [], [], {}, {}
     for r in RULES.values():
         try:
@@ -334,5 +414,4 @@ def debrief(run: Run, scene: dict | None = None, scene_basis: str | None = None,
             "how": {"read": reads, "ran": ran, "not_applied": skipped, "failed": failed,
                     "rules": {r.id: {"version": r.version, "needs": list(r.needs), "rule": r.rule} for r in RULES.values()},
                     "judged_by": ev, "thresholds_from": (judged or {}).get("why") if (judged or {}).get("exact") else None,
-                    "not_built": "Try next run and Ready for (RFC-0050 step D-3); belief_drift, rooms_entered, stood_still and analysis_clean, "
-                                 "and the index cache (D-1)"}}
+                    "not_built": "Try next run and Ready for (RFC-0050 step D-3); the index cache (D-1)"}}
