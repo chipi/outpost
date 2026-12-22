@@ -1,51 +1,20 @@
 """RFC-0042's amendment of 2026-12-22, step 8: Record and Snapshot build the run header (the Workshop gives the key, the stand, the unit and its
 sensor, the role, the note and the preset; the reader is the one writer), and the unit's runs are read through the Observatory's API, never a folder.
 A fake reader on the control seam keeps what it was asked; a stand-in Observatory keeps the requests it got. Standard library only."""
-import http.server
 import json
 import re
-import threading
 import unittest
 import urllib.error
 import urllib.request
 
 from runfile import keys, sensors
 
-from test_desk import Desk
+from test_desk import Desk, StandInObservatory
 from test_app import page, unit
 from test_recordings import RecFake
 
 KEY = re.compile(r"stand/unmapped/[a-z0-9_-]+-\d{8}t\d{6}z(-snap)?")
 SHA = "c" * 64
-
-
-class StandInObservatory(http.server.ThreadingHTTPServer):
-    """GET /api/v1/runs only: answers `runs` for any query and keeps the paths it was asked."""
-    daemon_threads = True
-
-    def __init__(self, runs=None, status=200):
-        self.paths, self.runs, self.status = [], runs if runs is not None else [], status
-        outer = self
-
-        class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-            def do_GET(self):
-                outer.paths.append(self.path)
-                body = json.dumps(outer.runs if outer.status == 200 else {"error": "boom"}).encode()
-                self.send_response(outer.status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        super().__init__(("127.0.0.1", 0), H)
-        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
-
-    @property
-    def url(self):
-        return f"http://127.0.0.1:{self.server_address[1]}"
 
 
 class Header(Desk):
@@ -54,7 +23,8 @@ class Header(Desk):
         self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
         self.put_units({"OAK 1": unit("tst", serial="SER-1"), "T-2": unit("tst", serial="OTHER")})
         self.fake = RecFake()
-        self.start_with(self.fake, state=self.root / "state")
+        self.obs = self.new_observatory()
+        self.start_with(self.fake, state=self.root / "state", observatory=self.obs.url)
 
     def sent(self):
         return self.rpc("r1", "record.start", streams=["depth"], decimate_hz=5, unit="OAK 1", note="a wall")[1]["result"]["params"]
@@ -98,6 +68,66 @@ class Header(Desk):
         self.assertEqual(self.rpc("r1", "record.start", streams=["depth"], unit="OAK 1", run={"key": "x/y/z"})[0], 400)
         self.assertEqual(self.rpc("r1", "record.start", streams=["depth"], unit=3)[0], 400)
         self.assertEqual(len(self.fake.methods()), n)   # none reached the reader
+
+
+class Precondition(Desk):
+    """A machine's reader writes runs only once that machine's Observatory knows the `alive` record (its health lists it): an older one counts each heartbeat as a
+    rejected record. The Workshop asks before it hands the reader a `run`, and the reader is not asked when the answer is no."""
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
+        self.put_units({"OAK 1": unit("tst", serial="SER-1")})
+        self.fake = RecFake()
+
+    def refused(self, method, observatory, code, *words):
+        self.start_with(self.fake, state=self.root / "state", observatory=observatory)
+        status, body = self.rpc("r1", method, streams=["depth"], unit="OAK 1")
+        self.assertEqual((status, body["error"]["code"]), (409 if code != "observatory_unreachable" else 502, code))
+        for w in words:
+            self.assertIn(w, body["error"]["message"])
+        self.assertEqual(self.fake.methods(), [])   # the reader was not asked: not even for the controller
+
+    def test_an_observatory_without_alive_refuses_record_and_snapshot_and_names_what_to_do(self):
+        o = self.new_observatory(kinds=["run", "tick", "end"])
+        self.start_with(self.fake, state=self.root / "state", observatory=o.url)
+        for method in ("record.start", "snapshot"):
+            status, body = self.rpc("r1", method, streams=["depth"], unit="OAK 1")
+            self.assertEqual((status, body["error"]["code"]), (409, "observatory_older"))
+            self.assertEqual(body["error"]["message"], f"the Observatory at {o.url} is older than this Workshop: it would count each heartbeat as a broken record; deploy it first")
+        self.assertEqual(self.fake.methods(), [])
+        self.assertEqual(o.paths, ["/api/v1/health"] * 2)
+
+    def test_an_observatory_whose_health_has_no_record_kinds_at_all_is_older_still(self):
+        self.refused("record.start", self.new_observatory(kinds=None).url, "observatory_older", "older than this Workshop")
+
+    def test_a_new_observatory_lets_both_through_to_the_reader_with_the_run(self):
+        o = self.new_observatory()
+        self.start_with(self.fake, state=self.root / "state", observatory=o.url + "/")
+        for method in ("record.start", "snapshot"):
+            status, body = self.rpc("r1", method, streams=["depth"], unit="OAK 1")
+            self.assertEqual(status, 200)
+            self.assertIn("run", body["result"]["params"])
+        self.assertIn("record.start", self.fake.methods())
+
+    def test_no_observatory_named_refuses_and_says_where_to_name_it(self):
+        self.refused("record.start", None, "no_observatory", "no Observatory named", "`observatory`")
+
+    def test_an_observatory_nobody_listens_on_refuses_and_says_so(self):
+        o = StandInObservatory()
+        url = o.url
+        o.shutdown()
+        o.server_close()
+        self.refused("snapshot", url, "observatory_unreachable", url, "did not answer")
+
+    def test_a_health_that_is_not_json_is_unreachable_not_a_crash(self):
+        o = self.new_observatory(health_status=500)
+        self.refused("record.start", o.url, "observatory_unreachable", o.url)
+
+    def test_a_request_the_workshop_would_refuse_anyway_does_not_ask_the_observatory(self):
+        o = self.new_observatory()
+        self.start_with(self.fake, state=self.root / "state", observatory=o.url)
+        self.assertEqual(self.rpc("r1", "record.start", streams=["depth"])[0], 400)
+        self.assertEqual(o.paths, [])
 
 
 class UnitRuns(Desk):

@@ -49,7 +49,7 @@ class Proxy(Desk):
 
     def test_record_methods_pass_with_the_controller_taken_by_the_workshop_and_the_reads_without_it(self):
         fake = RecFake()
-        self.start_with(fake)
+        self.start_with(fake, observatory=self.new_observatory().url)
         self.assertEqual(self.rpc("r1", "record.status")[1]["result"], {"recording": False, "folder": "/x"})
         self.assertEqual(self.rpc("r1", "record.list")[1]["result"]["recordings"], [])
         self.assertEqual(fake.methods(), ["record.status", "record.list"])

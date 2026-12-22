@@ -3,6 +3,7 @@
 controller rule, no camera, no browser."""
 import base64
 import hashlib
+import http.server
 import io
 import json
 import os
@@ -27,6 +28,7 @@ def wait_until(cond, what, timeout=5.0):
     raise AssertionError(f"not within {timeout} s: {what}")
 
 
+NEW_KINDS = ["alive", "end", "run", "sensor", "tick"]
 SHA_A = "a" * 64
 SHA_B = "b" * 64
 SETTINGS = [{"name": "x.mode", "type": "enum", "value": "one", "what": "A mode.", "source": "https://x", "values": ["one", "two"], "term": None},
@@ -125,7 +127,48 @@ class ControlFake(socketserver.ThreadingTCPServer):
         return [m for c, m in self.log if me in (None, c)]
 
 
+class StandInObservatory(http.server.ThreadingHTTPServer):
+    """A stand-in Observatory: GET /api/v1/runs answers `runs` for any query (`status` is its HTTP status), GET /api/v1/health answers `ok` and, unless `kinds` is None,
+    `record_kinds` (an older Observatory has no such field; `health_status` makes the health fail). Keeps the paths it was asked."""
+    daemon_threads = True
+
+    def __init__(self, runs=None, status=200, kinds=NEW_KINDS, health_status=200):
+        self.paths, self.runs, self.status, self.kinds, self.health_status = [], runs if runs is not None else [], status, kinds, health_status
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                outer.paths.append(self.path)
+                if self.path == "/api/v1/health":
+                    code, doc = outer.health_status, ({"ok": True, **({"record_kinds": outer.kinds} if outer.kinds is not None else {})} if outer.health_status == 200 else {"error": "boom"})
+                else:
+                    code, doc = outer.status, outer.runs if outer.status == 200 else {"error": "boom"}
+                body = json.dumps(doc).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        super().__init__(("127.0.0.1", 0), H)
+        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+
 class Desk(Base):
+    def new_observatory(self, **kw):
+        """A stand-in Observatory that knows the `alive` record unless `kinds` says otherwise; stopped with the test."""
+        o = StandInObservatory(**kw)
+        self.addCleanup(o.server_close)
+        self.addCleanup(o.shutdown)
+        return o
+
     def start_with(self, *readers, state=None, ws=None, recordings=None, observatory=None):
         """A Workshop over these ControlFakes, named r1, r2 ..."""
         fakes = {f"r{i}": r for i, r in enumerate(readers, 1)}

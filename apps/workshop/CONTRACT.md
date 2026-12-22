@@ -281,7 +281,13 @@ appended for a snapshot), robot `{name: stand}`, scene `unmapped`, kind `bench`,
 Workshop's part of `session`: `role` (`explore`, or `snapshot`), `bench` null, `note`, `units`
 `[{label, sensor}]` and `preset` (`{name, sha256}`, the preset's note or its first twelve hash
 characters as the name, or null). A page that sends a `run` is refused `400`; `unit` and `preset`
-never reach the reader. The Workshop imports no module that opens the run store
+never reach the reader. **Before it hands the reader a `run`, the Workshop asks the Observatory it names
+(the installation's `observatory`) for `GET /api/v1/health` and needs `alive` in `record_kinds`**: an
+Observatory older than the heartbeat counts each `alive` record as a rejected one. Without it the
+request is refused and the reader is not asked: `409 observatory_older` (no `alive`, or no
+`record_kinds` at all), `409 no_observatory` (none named), `502 observatory_unreachable` (no answer,
+or an answer that is not a health). Asked at each request, after the request's own `400`/`404`/`422`.
+The Workshop imports no module that opens the run store
 (`scripts/check_boundaries.py`). A `record.start` or `snapshot` with no `run` (a plain file in the
 reader's own folder) is no longer passed; `record.list` still is, for plain files made before.
 `record.read`
@@ -385,6 +391,8 @@ Every error is `{"error": {"code", "message"}}`:
 | 404 | `not_found` | no such API route, sensor, unit, reader or file |
 | 405 | `method_not_allowed` | a method the route does not take |
 | 409 | `duplicate_label`, `duplicate_serial`, `calibration_changed` | `POST /units` for a label or a serial the file has, or whose calibration is no longer the device's |
+| 409 | `observatory_older`, `no_observatory` | `record.start` or `snapshot` while the Observatory's health lacks `alive` among its `record_kinds`, or none is named |
+| 502 | `observatory_unreachable` | `record.start` or `snapshot`: the Observatory did not answer its health (also the unit's runs) |
 | 403 | `read_only_catalog` | promote or compare for a page of someone else's catalog (`other:`) |
 | 409 | `not_a_draft`, `differences`, `check_exists` | promote: the page is not a draft; a fact differs and `accept_differences` is not `true`; the check file is there with other bytes |
 | 422 | `bad_report`, `report_failed`, `wrong_device`, `layout`, `invalid_page` | promote or compare: the report is not a report (or keeps a serial), did not pass, is of another device; the page's text cannot be edited in place |

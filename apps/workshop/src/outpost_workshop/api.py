@@ -299,7 +299,27 @@ class Workshop:
             if found is None:
                 raise ApiError(422, "invalid_preset", f"no saved preset {str(sha)[:12]!r}: save it first, or record without one")
             preset = {"name": found["note"] or sha[:12], "sha256": sha}
+        self._require_observatory_knows_alive()
         return {**params, "run": runheader.build(label, sensor, "snapshot" if method == "snapshot" else "explore", note, preset)}
+
+    def _require_observatory_knows_alive(self) -> None:
+        """A reader that writes runs writes `alive` records (the heartbeat, runfile.mcapio.HEARTBEAT_S), and an Observatory older than that counts each as a rejected
+        record. So before a `run` is handed to a reader, this machine's Observatory (the installation's `observatory`) must list `alive` among the record kinds its
+        health gives (`record_kinds`; an older one has no such field). Asked at each Record and Snapshot, not cached: the Observatory may be deployed between two."""
+        if self.observatory is None:
+            raise ApiError(409, "no_observatory", "no Observatory named: set `observatory` (a URL, e.g. http://127.0.0.1:8070) in the installation file; a recording is a run, "
+                                                  "and the Workshop cannot tell that the Observatory would read its heartbeat records")
+        try:
+            with urllib.request.urlopen(f"{self.observatory}/api/v1/health", timeout=5) as r:
+                health = json.load(r)
+            if not isinstance(health, dict):
+                raise ValueError("its health is not an object")
+        except (OSError, ValueError, urllib.error.URLError) as e:
+            raise ApiError(502, "observatory_unreachable", f"the Observatory at {self.observatory} did not answer its health, so the Workshop cannot tell that it would read the "
+                                                           f"heartbeat records: {e}") from None
+        kinds = health.get("record_kinds")
+        if not isinstance(kinds, list) or "alive" not in kinds:
+            raise ApiError(409, "observatory_older", f"the Observatory at {self.observatory} is older than this Workshop: it would count each heartbeat as a broken record; deploy it first")
 
     # ---- the unit's runs, through the Observatory's API (RFC-0042 A4): never the data folder ----
     def unit_runs(self, label: str, role: str = "explore") -> dict:
