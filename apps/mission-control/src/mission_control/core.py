@@ -227,6 +227,7 @@ class MissionControl:
                 "lock": lock, "last_seen_age_s": self._age(rt), "driven_by": rt.driven_by(lock.get("holder")),
                 **({} if online else {"offline_reason": rt.link.last_error}),      # a robot that never answered says why, not only that
                 **({"image": True} if description.image_file(rt.cfg.robot) else {}),
+                **({} if getattr(rt.adapter, "drive", True) else {"driveable": False}),        # a profile with no locomotion (the bench rig): it can be brought up and read, not driven
                 **self._environment_brief(rt)}
 
     def _environment_brief(self, rt: RobotRuntime) -> dict:
@@ -510,6 +511,8 @@ class MissionControl:
         if body.get("share") is not None:
             raise invalid("share says how several robots share a goal: name several robots or a team")
         rt = self.robot(robots[0])
+        if not getattr(rt.adapter, "drive", True):
+            raise conflict("no_drive", f"{rt.cfg.id} has no drive: its profile has no locomotion, so no goal runs on it", robot=rt.cfg.id)
         target = body.get("target", "sim")
         if target not in ("sim", "real"):
             raise invalid("target is 'sim' or 'real'")

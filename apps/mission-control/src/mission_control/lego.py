@@ -350,6 +350,7 @@ class LegoAdapter:
         options = cfg.adapter
         self.program: Program | None = None        # the gate's own, from its `hello` (`connect`); a gate that has not answered yet has none
         locomotion = cfg.profile.data.get("locomotion", {}) if cfg.profile is not None else {}
+        self.drive = not (cfg.profile is not None and "locomotion" not in cfg.profile.data)      # a profile with no `locomotion` block is a robot with no drive (the bench rig): nothing to turn a speed into
         if "url" in options:
             raise ConfigError(f"{cfg.id}: the LEGO adapter reaches the gate socket, not nxt-web's HTTP API (RFC-0033 gap 4): name "
                               f"\"gate\": \"host:port\" in the adapter block instead of \"url\"")
@@ -373,12 +374,12 @@ class LegoAdapter:
         self.navigator_declared = bool(cfg.capabilities.get("navigator"))
         self.max_vx = locomotion.get("cruise_mps")
         self.max_vyaw = locomotion.get("yaw_max_rad_s")
-        if not self.max_vx or not self.max_vyaw:
+        if self.drive and (not self.max_vx or not self.max_vyaw):
             missing = [k for k, v in (("cruise_mps", self.max_vx), ("yaw_max_rad_s", self.max_vyaw)) if not v]
             raise ConfigError(f"{cfg.id}: the LEGO adapter needs the profile's locomotion.{' and '.join(missing)} to turn a speed into a track command; "
                               f"{'robot ' + repr(cfg.robot) + ' declares none (its profile says why)' if cfg.profile is not None else 'the robot file points at no profile'}: "
                               f"the factsheet's maximumSpeed and maximumAngularSpeed are no source of them (RFC-0044 step 4c)")
-        self.max_vx, self.max_vyaw = float(self.max_vx), float(self.max_vyaw)
+        self.max_vx, self.max_vyaw = (float(self.max_vx), float(self.max_vyaw)) if self.drive else (None, None)
         # the brick's battery in millivolts, as a percent of the profile's span (battery.empty_mv, full_mv; assumed, not measured); a robot with no
         # profile has no span, so no percent
         battery = cfg.profile.data.get("battery") if cfg.profile is not None else None
@@ -525,6 +526,8 @@ class LegoAdapter:
         return None
 
     def tracks(self, vx: float, vyaw: float) -> tuple:
+        if not self.drive:
+            raise ApiError(409, "no_drive", f"{self._robot} has no drive: its profile has no locomotion")
         fwd = max(-1.0, min(1.0, float(vx) / self.max_vx)) * FULL
         turn = max(-1.0, min(1.0, float(vyaw) / self.max_vyaw)) * FULL / 2
         return _clamp(fwd - turn), _clamp(fwd + turn)
@@ -578,8 +581,8 @@ class LegoAdapter:
         # the tracks the gate last commanded; a brick that stopped itself (the obstacle, the deadman) is not moving, whatever was asked
         halted = bool(stops.get("deadman_stop") or stops.get("obstacle_stop"))
         left, right = st.get("left", 0), st.get("right", 0)
-        vx = 0.0 if halted else (left + right) / 2 / FULL * self.max_vx
-        vyaw = 0.0 if halted else (right - left) / FULL * self.max_vyaw
+        vx = 0.0 if halted or not self.drive else (left + right) / 2 / FULL * self.max_vx
+        vyaw = 0.0 if halted or not self.drive else (right - left) / FULL * self.max_vyaw
         number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)         # noqa: E731
         joints = {n: a for n, a in (st.get("joints") or {}).items() if number(a)}     # the angles the gate measures: the tracks' (and nxt-web's shooter's) motors
         velocities = {n: v for n, v in (st.get("joint_velocities") or {}).items() if number(v)}        # their measured speeds, rad/s
