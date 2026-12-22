@@ -3,9 +3,22 @@
   "id": "echo-ranging",
   "title": "Echo ranging: how a pulse measures distance",
   "sensors": [
-    "ev3-us"
+    "ev3-us",
+    "nxt-us"
   ],
   "sources": [
+    {
+      "input": "c"
+    },
+    {
+      "input": "c40"
+    },
+    {
+      "input": "k"
+    },
+    {
+      "input": "c_set"
+    },
     {
       "input": "range_max"
     },
@@ -13,13 +26,46 @@
       "input": "update"
     },
     {
-      "input": "c"
+      "input": "acc"
     },
     {
-      "input": "k"
+      "input": "res"
     },
     {
-      "text": "Written for the Workshop (RFC-0049 step L-2) as the minimal lesson that holds the ultrasonic's physics check; the out-and-back arithmetic is elementary and no outside text was adapted."
+      "input": "minr"
+    },
+    {
+      "input": "beam"
+    },
+    {
+      "input": "carrier"
+    },
+    {
+      "input": "pulses"
+    },
+    {
+      "input": "d1"
+    },
+    {
+      "input": "post"
+    },
+    {
+      "input": "alpha"
+    },
+    {
+      "input": "apart"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-9, widening the minimal lesson of step L-2) from the sources listed here; the round-trip, cone and tilt arithmetic is elementary and no outside text was adapted. The facts of each sensor are read from LEGO's own documents, each with its quote on the sensor's page."
+    },
+    {
+      "text": "For the EV3 sensor. LEGO, \"LEGO MINDSTORMS EV3 Hardware Developer Kit\", file LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 14 Ultrasonic sensor, page 28 of 31, https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip, read 2026-12-22. Words of the maker the prose rests on: \"Within this mode the sensor continuously measures the distance to the nearest object and returns the value with a 0.1 resolution and with an accuracy of 1 cm.\" (\"Distance measurement, centimeter mode\", page 28; the sentence gives no unit for the 0.1); \"It also enables a listen mode where the ultrasonic sensor is measuring whether other ultrasonic sensor are active within its surroundings.\" (page 28); \"The receive transducer is most sensitive at 40 KHz and has a beam angle of approximately 90 degree.\" (page 28; only the receive transducer's angle is given, and the document does not say whether it is the full angle). The pages read give no beam angle for the sent sound and no smallest target."
+    },
+    {
+      "text": "For the EV3 sensor. LEGO, \"EV3 Help: Using the Ultrasonic Sensor\", https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Ultrasonic.html, section Tips and Tricks, read 2026-12-22. Words of the maker the prose rests on: \"The Ultrasonic Sensor works best to detect objects with hard surfaces that reflect sound well. Soft objects, such as cloth, may absorb the sound waves and not be detected.  Objects with rounded or angled surfaces are also harder to detect.\" (the first bullet, the double space as the page prints it); \"The sensor cannot detect objects that are very close to the sensor (closer than about 3 cm or 1.5 inches).\" (the second bullet); \"The sensor has a wide “field of view” and may detect a closer object off to the side instead of a farther object straight ahead.\" (the third bullet). The page gives no figure for how much sound a soft object absorbs, at what angle a surface is no longer seen, or what sets the minimum distance."
+    },
+    {
+      "text": "For the NXT sensor. LEGO, \"LEGO.com MINDSTORMS, Overview: Ultrasonic Sensor\" (a 2009 page, archived by the Wayback Machine 2009-10-05), https://web.archive.org/web/20091005083351/http://mindstorms.lego.com:80/Overview/Ultrasonic_Sensor.aspx, read 2026-12-22. Words of the maker the prose rests on: \"The Ultrasonic Sensor uses the same scientific principle as bats: it measures distance by calculating the time it takes for a sound wave to hit an object and return – just like an echo.\" (the third paragraph); \"Large sized objects with hard surfaces return the best readings. Objects made of soft fabric or that are curved [like a ball] or are very thin or small can be difficult for the sensor to detect.\" (the fourth paragraph); \"Note that two or more Ultrasonic Sensors operating in the same room may interrupt each other’s readings.\" (the note after it, which the page marks with an asterisk). The page gives no beam angle, no resolution and no minimum distance, and its range figure starts at zero."
     }
   ],
   "levels": [
@@ -27,9 +73,39 @@
       "id": "basics",
       "title": "Beginner",
       "file": "basics.md"
+    },
+    {
+      "id": "geometry",
+      "title": "The beam: a cone, not a line",
+      "file": "geometry.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "How wrong, and why",
+      "file": "uncertainty.md"
     }
   ],
   "inputs": {
+    "c": {
+      "from": "constant",
+      "key": "speed_of_sound_air_20c"
+    },
+    "c40": {
+      "from": "constant",
+      "key": "speed_of_sound_air_40c"
+    },
+    "k": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "1",
+      "why": "the sound goes to the object and comes back: twice the distance"
+    },
+    "c_set": {
+      "from": "assumed",
+      "value": 343,
+      "unit": "m/s",
+      "why": "LEGO does not publish the speed of sound the sensors divide by, nor whether they correct for the air's temperature; this takes the speed at 20 degrees Celsius to show the size of the effect, and is not a fact of either sensor"
+    },
     "range_max": {
       "from": "fact",
       "key": "range_max_cm",
@@ -38,37 +114,222 @@
     "update": {
       "from": "fact",
       "key": "update_interval_ms_at_max_range",
-      "unit": "ms"
+      "unit": "ms",
+      "sensors": [
+        "ev3-us"
+      ]
     },
-    "c": {
-      "from": "constant",
-      "key": "speed_of_sound_air_20c"
+    "acc": {
+      "from": "fact",
+      "key": "accuracy_cm",
+      "unit": "cm",
+      "keys": {
+        "nxt-us": "precision_cm"
+      }
     },
-    "k": {
-      "from": "assumed",
-      "value": 2,
+    "res": {
+      "from": "fact",
+      "key": "resolution_cm",
+      "unit": "cm",
+      "sensors": [
+        "ev3-us"
+      ]
+    },
+    "minr": {
+      "from": "fact",
+      "key": "min_range_cm",
+      "unit": "cm",
+      "sensors": [
+        "ev3-us"
+      ]
+    },
+    "beam": {
+      "from": "fact",
+      "key": "receive_beam_angle_deg",
+      "unit": "deg",
+      "sensors": [
+        "ev3-us"
+      ]
+    },
+    "carrier": {
+      "from": "fact",
+      "key": "carrier_khz",
+      "unit": "kHz",
+      "sensors": [
+        "ev3-us"
+      ]
+    },
+    "pulses": {
+      "from": "fact",
+      "key": "burst_pulses",
       "unit": "1",
-      "why": "the sound goes to the object and comes back: twice the distance"
+      "sensors": [
+        "ev3-us"
+      ]
+    },
+    "d1": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "m",
+      "why": "a near distance for the width of the cone and for the tilted wall; a reader can try any"
+    },
+    "post": {
+      "from": "assumed",
+      "value": 30,
+      "unit": "mm",
+      "why": "the width of a narrow post, a chair leg or a broom handle, to see how little of the cone it fills",
+      "sensors": [
+        "ev3-us"
+      ]
+    },
+    "alpha": {
+      "from": "assumed",
+      "value": 20,
+      "unit": "deg",
+      "why": "how far the wall is turned from square to the sensor's axis; a reader can try any"
+    },
+    "apart": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "m",
+      "why": "the gap between two sensors that face each other; a reader can try any"
     }
   },
   "formulas": {
     "t": {
       "expr": "k * range_max / c",
       "unit": "ms"
+    },
+    "t40": {
+      "expr": "k * range_max / c40",
+      "unit": "ms"
+    },
+    "shift": {
+      "expr": "(c40 - c) / c",
+      "unit": "%"
+    },
+    "read40": {
+      "expr": "range_max * c_set / c40",
+      "unit": "cm"
+    },
+    "err40": {
+      "expr": "range_max - read40",
+      "unit": "cm"
+    },
+    "lam": {
+      "expr": "c / carrier",
+      "unit": "mm"
+    },
+    "burst": {
+      "expr": "pulses / carrier",
+      "unit": "ms"
+    },
+    "t_min": {
+      "expr": "k * minr / c",
+      "unit": "us"
+    },
+    "t_res": {
+      "expr": "k * res / c",
+      "unit": "us"
+    },
+    "t_acc": {
+      "expr": "k * acc / c",
+      "unit": "us"
+    },
+    "acc_steps": {
+      "expr": "acc / res",
+      "unit": "1"
+    },
+    "steps": {
+      "expr": "range_max / res",
+      "unit": "1"
+    },
+    "half": {
+      "expr": "beam / 2",
+      "unit": "deg"
+    },
+    "spot1": {
+      "expr": "2 * d1 * tan(radians(beam) / 2)",
+      "unit": "m"
+    },
+    "spot_max": {
+      "expr": "2 * range_max * tan(radians(beam) / 2)",
+      "unit": "m"
+    },
+    "post_angle": {
+      "expr": "2 * degrees(atan(post / (2 * d1)))",
+      "unit": "deg"
+    },
+    "post_angle_far": {
+      "expr": "2 * degrees(atan(post / (2 * range_max)))",
+      "unit": "deg"
+    },
+    "post_share": {
+      "expr": "post_angle / beam",
+      "unit": "%"
+    },
+    "post_lam": {
+      "expr": "post / lam",
+      "unit": "1"
+    },
+    "read_tilt": {
+      "expr": "d1 / sqrt(1 + tan(radians(alpha)) ** 2)",
+      "unit": "m"
+    },
+    "tilt_err": {
+      "expr": "d1 - read_tilt",
+      "unit": "mm"
+    },
+    "fake": {
+      "expr": "apart / k",
+      "unit": "m"
     }
   },
   "examples": [
     {
       "given": {
+        "c": 343,
+        "c40": 355,
+        "k": 2,
+        "c_set": 343,
         "range_max": 250,
         "update": 15,
-        "c": 343,
-        "k": 2
+        "acc": 1,
+        "res": 0.1,
+        "minr": 3,
+        "beam": 90,
+        "carrier": 40,
+        "pulses": 12,
+        "d1": 1,
+        "post": 30,
+        "alpha": 20,
+        "apart": 1
       },
       "expect": {
-        "t": 14.5773
+        "t": 14.577259475218657,
+        "t40": 14.08450704225352,
+        "shift": 3.498542274052478,
+        "read40": 241.5492957746479,
+        "err40": 8.450704225352098,
+        "lam": 8.575,
+        "burst": 0.3,
+        "t_min": 174.92711370262393,
+        "t_res": 5.830903790087464,
+        "t_acc": 58.30903790087464,
+        "acc_steps": 10.0,
+        "steps": 2500.0,
+        "half": 45.0,
+        "spot1": 1.9999999999999998,
+        "spot_max": 4.999999999999999,
+        "post_angle": 1.7187444872893616,
+        "post_angle_far": 0.6875411037429462,
+        "post_share": 1.9097160969881795,
+        "post_lam": 3.4985422740524785,
+        "read_tilt": 0.9396926207859084,
+        "tilt_err": 60.30737921409157,
+        "fake": 0.5
       },
-      "tolerance": 0.0001
+      "tolerance": 1e-06
     }
   ],
   "checks": [
@@ -89,6 +350,60 @@
       "expr": "2 * range_max / c",
       "unit": "ms",
       "agree": "fact_precision"
+    },
+    {
+      "sensor": "ev3-us",
+      "fact": "resolution_cm",
+      "inputs": {
+        "res": {
+          "from": "fact",
+          "key": "resolution_cm",
+          "unit": "cm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_sound_air_20c"
+        }
+      },
+      "expr": "2 * res / c",
+      "unit": "us",
+      "agree": "implication"
+    },
+    {
+      "sensor": "ev3-us",
+      "fact": "min_range_cm",
+      "inputs": {
+        "minr": {
+          "from": "fact",
+          "key": "min_range_cm",
+          "unit": "cm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_sound_air_20c"
+        }
+      },
+      "expr": "2 * minr / c",
+      "unit": "us",
+      "agree": "implication"
+    },
+    {
+      "sensor": "nxt-us",
+      "fact": "precision_cm",
+      "inputs": {
+        "acc": {
+          "from": "fact",
+          "key": "precision_cm",
+          "unit": "cm"
+        },
+        "c": {
+          "from": "constant",
+          "key": "speed_of_sound_air_20c"
+        }
+      },
+      "expr": "2 * acc / c",
+      "unit": "us",
+      "agree": "implication"
     }
   ]
 }

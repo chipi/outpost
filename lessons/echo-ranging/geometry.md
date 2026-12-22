@@ -1,0 +1,82 @@
+# The beam: a cone, not a line
+
+## A cone from the sensor
+
+The sensor does not look along a line. Sound leaves the transducer in a cone, and the reading is
+the time of an echo from anywhere in that cone: the nearest object that returns enough sound, not
+the object straight ahead. The EV3 sensor's own help page says it has a wide field of view and may
+detect a closer object off to the side instead of a farther one straight ahead (the sources
+below).
+
+<!-- only: ev3-us -->
+## How wide the cone is
+
+The maker gives the receive transducer a beam angle of {{beam}}, approximately. The Hardware
+Developer Kit does not say whether that is the full angle across the cone or the angle to each
+side of the axis, and this lesson reads it as the full angle across. It gives only the receive
+transducer's angle: how the sent sound is spread is not published.
+
+A cone of full angle `beam` is `2 * d * tan(beam / 2)` wide at the distance `d`. At {{d1}} the
+cone is {{spot1}} across, and at the farthest distance the maker gives, {{range_max}}, it is
+{{spot_max}} across: the width grows in proportion to the distance. With an angle as wide as this
+one, the width of the cone is about twice the distance, and a sensor moving toward a wall can have a
+chair, a table leg or a doorframe inside the cone long before it is in front of the sensor.
+
+## How small a thing the sound can see
+
+The sensor sends {{carrier}}, so one wavelength of it is `c / frequency`, {{lam}} in air at 20
+degrees Celsius. A wave is hardly reflected by something much narrower than itself, and the
+wave bends around it. That is general acoustics and not a figure of LEGO's; the Developer Kit gives
+no smallest target.
+
+Take a post {{post}} wide, a chair leg or a broom handle. Seen from the sensor it covers an angle
+of `2 * atan(width / (2 * d))`: {{post_angle}} at {{d1}}, and {{post_angle_far}} at {{range_max}}.
+At the near distance that is {{post_share}} of the beam angle. The post is also {{post_lam}}
+wavelengths wide. So a narrow post can fill very little of the cone and return very little of
+the sound, while a wall behind it fills the rest. The Developer Kit says the sensor measures the
+nearest object, but an object that returns too little to be heard is not the nearest as far as the
+sensor can tell. This lesson does not model how much sound comes back, so it does not say at which
+distance a post of a given width is missed: only an experiment can, and that is for the Workshop's
+later steps.
+<!-- end -->
+
+<!-- only: nxt-us -->
+## The cone's width, which the page does not give
+
+LEGO's pages for the NXT sensor, as read for this lesson, do not publish a beam angle, so this
+lesson does not publish a width of the cone for it and does not borrow the EV3 sensor's. To find
+it, put a wide flat target square to the sensor at a fixed distance, then move a narrow target
+across the front of the sensor and mark where the reading falls back to the wall. Repeat at two
+distances; the marks should lie on a cone, and the angle between them is the beam angle.
+
+LEGO's page does say that objects that are very thin or small can be difficult for the sensor to
+detect (the sources below).
+<!-- end -->
+
+## A wall seen at an angle
+
+A wide flat wall that is turned away from square to the sensor's axis does not give the distance
+along the axis. The sound reaches the wall everywhere in the cone, and the nearest point of the
+wall is the foot of the perpendicular from the sensor, which is turned from the axis by the same
+angle as the wall. If that foot is inside the cone and the sound that gets there is strong
+enough, the first echo comes from it and the reading is the perpendicular distance:
+
+`reading = d * cos(turn)`
+
+for a wall whose point on the axis is `d` away. With `d` of {{d1}} and a turn of {{alpha}} the
+reading is {{read_tilt}}, shorter by {{tilt_err}}. A wall at an angle is therefore read as
+nearer than it is along the axis, and the more the wall is turned the more it is read short.
+
+<!-- only: ev3-us -->
+The foot of the perpendicular is inside the cone while the turn is less than half the beam angle,
+{{half}} for this sensor. Beyond it, the lesson's geometry has nothing to say about the reading.
+<!-- end -->
+
+<!-- only: nxt-us -->
+How far the wall can be turned before the foot leaves the cone depends on the beam angle, which
+LEGO does not publish for this sensor.
+<!-- end -->
+
+## Sources
+
+{{sources}}

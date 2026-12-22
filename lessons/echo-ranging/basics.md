@@ -9,21 +9,42 @@ distance is
 
 `t = 2 * distance / c`
 
-where `c` is the speed of sound. Here it is {{c}}, the speed of sound in air at 20 degrees
-Celsius; it changes with the air's temperature, and the lesson does not correct for that.
+where `c` is the speed of sound. The sensor cannot measure the distance directly; it measures the
+time and the distance follows from `c`. Both LEGO ultrasonic sensors work this way: the NXT's page
+says so in its own words (the sources below), and the EV3's page names the burst it sends.
 
-## The farthest echo
+## The speed of sound changes with the air
 
-On this sensor's page the maker gives the farthest distance it reads as {{range_max}}. One echo
-from that distance takes {{t}}. The maker also says that at that range a new value comes about
-every {{update}}. The Workshop compares the two beside that fact on the sensor's page and says
-whether they agree to the figures the maker gives.
+`c` is not a property of the sensor, it is a property of the air. This lesson uses two values, each
+read from a source: {{c}} in air at 20 degrees Celsius, and {{c40}} in air at 40 degrees Celsius.
+Warmer air carries sound faster, here by {{shift}}.
 
-## What this lesson ignores
+One echo from the farthest distance the maker gives, {{range_max}}, takes {{t}} in the cooler air
+and {{t40}} in the warmer. The distance is the same, the time is not, and a sensor that turns time
+into distance has to use some speed of sound for it: the uncertainty level shows what that costs.
 
-The beam's width, echoes from more than one object, the burst's own length, and the sensor's
-blind range are not in these equations. This is the first part of the ultrasonic lesson, written
-so that the page's physics check has a lesson to stand in.
+<!-- only: ev3-us -->
+## The farthest echo, against the maker's rate
+
+The maker also says that at that range a new value comes about every {{update}}. The Workshop
+compares that with the round trip beside the fact on the sensor's page, and says whether the two
+agree to the figures the maker gives. The echo itself takes less than the interval, and the
+maker does not say what fills the rest.
+<!-- end -->
+
+<!-- only: nxt-us -->
+## The farthest echo, and what the page does not say
+
+LEGO's page for the NXT sensor gives its range, {{range_max}}, and its precision, but no time
+between new values. So this lesson computes the round trip and has nothing of the maker's to set
+it against.
+<!-- end -->
+
+## What comes next
+
+The geometry level treats the beam as a cone and asks what a narrow post or a tilted wall does to
+the reading. The uncertainty level takes the maker's error figures, the temperature, soft and
+angled targets, the minimum range and two sensors in one room.
 
 ## Sources
 

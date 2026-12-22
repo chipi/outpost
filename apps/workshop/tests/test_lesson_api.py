@@ -72,7 +72,7 @@ class Listing(Served):
         self.assertEqual([lv["title"] for lv in stereo["levels"]][0], "Beginner")
         self.assertEqual(stereo["sensors"], [{"id": "oak", "name": "Luxonis OAK-D Lite (OAK-D-LITE-AF)", "href": "sensors/oak"},
                                             {"id": "d435", "name": "RealSense Depth Camera D435f", "href": "sensors/d435"}])
-        self.assertEqual([s["id"] for s in echo["sensors"]], ["ev3-us"])
+        self.assertEqual([s["id"] for s in echo["sensors"]], ["ev3-us", "nxt-us"])
         self.assertEqual(body["problems"], [])
 
     def test_the_list_follows_lessons_order_json(self):
@@ -246,8 +246,12 @@ class Checks(Served):
         self.assertEqual(status, 200)
         return body
 
+    def update_check(self):
+        (c,) = [x for x in self.check_of("ev3-us")["checks"] if x["fact"] == "update_interval_ms_at_max_range"]
+        return c
+
     def test_the_ev3_ultrasonics_update_interval_agrees_with_the_round_trip(self):
-        (c,) = self.check_of("ev3-us")["checks"]
+        c = self.update_check()
         self.assertEqual((c["lesson"], c["fact"], c["verdict"], c["unit"]), ("echo-ranging", "update_interval_ms_at_max_range", "agrees", "ms"))
         self.assertAlmostEqual(c["computed"], 14.5773, places=3)
         self.assertEqual(c["working"], "2 * range_max / c = 2 * 250 cm / 343 m/s = 14.58 ms")
@@ -256,7 +260,7 @@ class Checks(Served):
 
     def test_a_fact_that_the_formula_does_not_give_disagrees_with_its_numbers_and_is_not_applied(self):
         self.edit_page("ev3-us", lambda d: d["facts"]["update_interval_ms_at_max_range"].update(value=30))
-        (c,) = self.check_of("ev3-us")["checks"]
+        c = self.update_check()
         self.assertEqual(c["verdict"], "disagrees")
         self.assertAlmostEqual(c["computed"], 14.5773, places=3)
         self.assertEqual((c["fact_value"], c["compared"]), (30, 10))  # 30 states one figure: 14.58 ms rounds to 10
@@ -264,9 +268,9 @@ class Checks(Served):
 
     def test_the_facts_own_figures_set_the_rounding(self):
         self.edit_page("ev3-us", lambda d: d["facts"]["update_interval_ms_at_max_range"].update(value=14.6))
-        self.assertEqual(self.check_of("ev3-us")["checks"][0]["verdict"], "agrees")
+        self.assertEqual(self.update_check()["verdict"], "agrees")
         self.edit_page("ev3-us", lambda d: d["facts"]["update_interval_ms_at_max_range"].update(value=14.5))
-        self.assertEqual(self.check_of("ev3-us")["checks"][0]["verdict"], "disagrees")
+        self.assertEqual(self.update_check()["verdict"], "disagrees")
 
     def test_the_oaks_two_percent_is_an_implication_not_a_verdict(self):
         c = [x for x in self.check_of("oak")["checks"] if x["fact"] == "depth_error_below_4m_pct"]
@@ -285,7 +289,7 @@ class Checks(Served):
         self.assertAlmostEqual(c["computed"], body["values"]["dd_maker"]["value"], places=9)
 
     def test_the_lessons_answer_carries_its_checks_for_the_sensor(self):
-        self.assertEqual([c["verdict"] for c in self.j("/api/v1/lessons/echo-ranging")[1]["checks"]], ["agrees"])
+        self.assertEqual([c["verdict"] for c in self.j("/api/v1/lessons/echo-ranging")[1]["checks"]], ["agrees", "implies", "implies"])
 
     def test_a_sensor_no_lesson_covers_has_none(self):
         shutil.copytree(SENSORS / "ev3-us", self.sensors / "ghost-page")
@@ -303,7 +307,7 @@ class Checks(Served):
     def test_a_check_that_cannot_be_computed_says_so_and_does_not_break_the_page(self):
         self.edit_lesson("echo-ranging", lambda d: d["checks"][0]["inputs"]["c"].update(key="no_such_constant"))
         body = self.check_of("ev3-us")
-        (c,) = body["checks"]
+        c = body["checks"][0]
         self.assertEqual((c["verdict"], c["fact"]), ("not_computed", "update_interval_ms_at_max_range"))
         self.assertIn("no_such_constant", c["error"])
         self.assertEqual(body["sensor"]["id"], "ev3-us")
@@ -338,9 +342,9 @@ class Figures(unittest.TestCase):
 
     def test_the_echo_lessons_example_recomputes_the_ev3_figure(self):
         lesson = L.load_lesson(LESSONS / "echo-ranging")
-        got = L.compute(lesson, {"range_max": 250, "update": 15}, L.load_constants(LESSONS / "constants.json"))
+        got = L.compute(lesson, lesson["examples"][0]["given"], L.load_constants(LESSONS / "constants.json"))
         self.assertAlmostEqual(got["t"], 2 * 2.5 / 343 * 1000, places=9)
-        self.assertEqual(lesson["sensors"], ["ev3-us"])
+        self.assertEqual(lesson["sensors"], ["ev3-us", "nxt-us"])
         self.assertEqual(copy.deepcopy(lesson["checks"][0])["agree"], "fact_precision")
 
 
