@@ -535,7 +535,7 @@ a.ui-btn { text-decoration: none; }
 /* a phone (regular density, UXS-003): every control is a 44 px target, the one-line sentences wrap, and the viewer's switch wraps to rows */
 .tap { display: flex; align-items: center; }
 @media (max-width: 719.98px) {
-  .top .ui-switcher-toggle, .top .ui-crumbs-menu, .top .ui-btn--icon { min-height: var(--tap-min); min-width: var(--tap-min); }
+  .top .ui-switcher-toggle, .top .ui-crumbs-menu, .top .ui-btn--icon, .top .ui-cmd { min-height: var(--tap-min); min-width: var(--tap-min); }
   .seg button, .tabs [role="tab"], .more > summary, details > summary { min-height: var(--tap-min); }
   details > summary { display: list-item; box-sizing: border-box; padding-block: var(--sp-3); }
   .tap { min-height: var(--tap-min); min-width: var(--tap-min); }

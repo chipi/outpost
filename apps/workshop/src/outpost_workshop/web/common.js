@@ -3,6 +3,7 @@
 import { mountTopBar } from '../lib/brand.js';
 import { mountProvenance } from '../lib/provenance.js';
 import { glyph, label } from '../lib/status.js';
+import { lazyOpen } from '../lib/lazy.js';
 
 // an API path has no leading slash: it is appended to `api/v1/`, which is relative to the page's <base>
 export async function api(path) {
@@ -46,7 +47,7 @@ export const sensorHref = (id) => 'sensors/' + encodeURIComponent(id);
 
 // every address in the Workshop is relative to the page's <base> (the Workshop's root: `./` on a page at one level, `../` on /units/x and /sensors/x), so it can be
 // mounted under a prefix; a module's own imports are relative to the module
-const SECTIONS = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers']];
+export const SECTIONS = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers']];
 
 // the theme control is an icon (UXS-003): the sun on a dark page, the moon on a light one, both stroked in the text colour
 const ICONS = {
@@ -79,9 +80,22 @@ export function shell(section, thing = null, parts = {}) {
     paint();
   });
   paint();
-  bar = mountTopBar(document.querySelector('header.top'), { app: 'workshop', themeControl: theme, nav: [], crumbs: crumbsOf(section, thing) });
+  bar = mountTopBar(document.querySelector('header.top'), { app: 'workshop', themeControl: theme, nav: [], crumbs: crumbsOf(section, thing), commands: true });
+  wireCommands(theme, effective);
   mountProvenance(document.getElementById('prov'), { live: true, ...parts });
   return document.getElementById('app');
+}
+
+// The Commands palette (commands.js, with libs/web/palette): loaded the first time it is asked for, by the bar's button or Ctrl/Cmd+K, never by the first paint
+// (lazy.js is small and has no import). The units and the sensor pages it offers are asked for each time it opens, from the API.
+function wireCommands(theme, themeNow) {
+  const module = () => import('./commands.js');
+  lazyOpen({
+    button: bar.commands,
+    before: async () => (await module()).refresh(),
+    load: async () => (await module()).mount({ theme: () => theme.click(), themeNow }),
+    onError: (message) => document.getElementById('app').prepend(h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', message)),
+  });
 }
 
 const crumbsOf = (section, thing) => ({

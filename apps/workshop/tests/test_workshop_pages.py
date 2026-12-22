@@ -2979,6 +2979,7 @@ def palette_unit_checks(browser, base):
     page.wait_for_function("() => !document.querySelector('#stream-depth').disabled", timeout=20000)
     page.click("#stream-depth")
     page.wait_for_function("(on) => document.querySelector('#stream-depth').checked === on", arg=on, timeout=20000)
+    page.evaluate("document.activeElement.blur()")  # a switch is a field to the palette's key: Ctrl K there is the field's
     # Fit runs
     pal_open(page)
     page.keyboard.type("fit to screen")

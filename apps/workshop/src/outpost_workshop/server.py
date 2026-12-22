@@ -21,7 +21,7 @@ log = logging.getLogger("outpost_workshop")
 WEB = Path(__file__).resolve().parent / "web"
 LIB = Path(__file__).resolve().parents[4] / "libs" / "web"
 # what /lib/ serves of libs/web: what the pages import and the viewer with what it imports (three.js, the decoder), no other app's files
-LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "provenance.js", "motion.js", "viewer", "stage", "vendor/three.module.js", "vendor/three.core.js",
+LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "provenance.js", "motion.js", "lazy.js", "sheet.js", "confirm.js", "confirm.css", "palette", "viewer", "stage", "vendor/three.module.js", "vendor/three.core.js",
                "vendor/controls", "vendor/npm")
 # what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
