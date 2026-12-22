@@ -153,8 +153,9 @@ And with them:
   `--text-2` and their values right, regular, numbers in Mono; "Set it yourself" is folded under
   Plan, now the pane's primary, and a map tap, a start-pose tap or an object's "use" opens it; on a
   phone STOP ALL is left and the robot's STOP right, as on a desktop and in the mockup (the
-  operator, 2026-12-22). Not done: one fold style in the goal column, STOP named by the robot's
-  label rather than its id.
+  operator, 2026-12-22); STOP, its answers and an alarm's STOP name the robot by its label, with
+  its id when two robots share one ("STOP Microduck", "STOP Fake robot (fake-2)"), the id in the
+  tooltip. Not done: one fold style in the goal column.
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 - **The Workshop's shell** (built 2026-12-22, step 1 of its rebuild): on every Workshop page the

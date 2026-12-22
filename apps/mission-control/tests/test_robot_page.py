@@ -123,7 +123,7 @@ with sync_playwright() as p:
               and page.eval_on_selector_all("section[role=tabpanel]", "(els) => els.map((e) => e.hidden)") == [False, True, True, True, True, True])
         check("each tab is a real button that names its panel", page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.every((e) => e.tagName === 'BUTTON' && document.getElementById(e.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === e.id)"))
         check("must fail: the page names the robot and goes back", "Microduck" in page.locator("#rp-title").inner_text() and page.locator("#rp-back").count() == 1)
-        check("STOP is still the robot's: it names the robot whose page is open", page.locator("#stop-robot").inner_text() == "STOP duck-1")
+        check("STOP is still the robot's: it names the robot whose page is open", page.locator("#stop-robot").inner_text() == "STOP Microduck")
         check("must fail: on a phone STOP and STOP ALL are pinned at the bottom, 56 px tall, STOP ALL left and the robot's STOP right and wider (the operator, 2026-12-22)", page.evaluate("""() => {
             const a = document.getElementById('stop-robot').getBoundingClientRect(), b = document.getElementById('stop-all').getBoundingClientRect();
             return a.height === 56 && b.height === 56 && a.bottom <= window.innerHeight && b.bottom <= window.innerHeight && b.left < a.left && a.width > b.width && a.top > window.innerHeight - 100; }"""))
@@ -357,9 +357,9 @@ with sync_playwright() as p:
         check("desktop: no sideways scrolling, and Overview and Parts sit side by side", no_scroll() and page.evaluate(
             "() => { const a = document.getElementById('rp-readiness-head').closest('.card').getBoundingClientRect(), b = document.getElementById('rp-parts').getBoundingClientRect(); return a.right <= b.left + 1; }"))
         page.screenshot(path=str(SHOTS / "mc-robot-page-desktop-dark.png"), full_page=True)
-        check("desktop: STOP ALL (outlined) and STOP duck-1 (solid) are in the top bar, always visible, with the picker and the live chip", page.evaluate(
+        check("desktop: STOP ALL (outlined) and STOP Microduck (solid) are in the top bar, always visible, with the picker and the live chip", page.evaluate(
             "() => { const t = document.querySelector('header.top').getBoundingClientRect(), ids = ['stop-all', 'stop-robot', 'rp-picker', 'conn']; return ids.every((i) => { const r = document.getElementById(i).getBoundingClientRect(); return r.top >= t.top - 1 && r.bottom <= t.bottom + 1; }); }")
-              and page.locator("#stop-robot").inner_text() == "STOP duck-1")
+              and page.locator("#stop-robot").inner_text() == "STOP Microduck")
         page.set_viewport_size({"width": 1440, "height": 960})
         page.screenshot(path=str(SHOTS / "rp-overview-desktop-dark.png"))
         page.emulate_media(color_scheme="light")

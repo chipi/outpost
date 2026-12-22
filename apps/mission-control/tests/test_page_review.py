@@ -209,7 +209,7 @@ with sync_playwright() as p:
     if want('14'):
         pg = newpage()
         go(pg)
-        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP fake-1'")
+        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP Fake robot (fake-1)'")
         held = []
         pg.route("**/api/v1/robots/fake-1/stop", lambda r: held.append(r))
         pg.evaluate("document.getElementById('stop-robot').click()")
@@ -229,11 +229,11 @@ with sync_playwright() as p:
     if want('14b'):
         pg = newpage()
         go(pg)
-        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP fake-1'")
+        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP Fake robot (fake-1)'")
         pg.route("**/api/v1/robots/fake-1/stop", lambda r: r.fulfill(status=200, content_type="application/json", body='{"ok": true, "stop": {"robot": "fake-1", "confirmed": false}}'))
         pg.evaluate("document.getElementById('stop-robot').click()")
-        check("item 14b: a STOP sent but not confirmed shows 'STOP NOT CONFIRMED: fake-1' in the persistent alert",
-              holds(pg, "!document.getElementById('stop-fail').hidden") and pg.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: fake-1"),
+        check("item 14b: a STOP sent but not confirmed shows 'STOP NOT CONFIRMED: Fake robot (fake-1)' in the persistent alert",
+              holds(pg, "!document.getElementById('stop-fail').hidden") and pg.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: Fake robot (fake-1)"),
               pg.locator("#stop-fail").inner_text()[:80])
         wait(pg, "document.getElementById('toast').hidden", 12000)
         check("item 14b: it is still there after the toast went", pg.locator("#stop-fail").is_visible())
@@ -243,7 +243,7 @@ with sync_playwright() as p:
                  body='{"ok": true, "stop": {"robots": [{"robot": "fake-1", "confirmed": false}, {"robot": "fake-2", "confirmed": true}]}}'))
         pg.evaluate("document.getElementById('stop-all').click()")
         check("item 14b: STOP ALL with a robot not confirmed names it in the persistent alert",
-              holds(pg, "!document.getElementById('stop-fail').hidden") and pg.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: fake-1"),
+              holds(pg, "!document.getElementById('stop-fail').hidden") and pg.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: Fake robot (fake-1)"),
               pg.locator("#stop-fail").inner_text()[:80])
         pg.context.close()
 
@@ -251,7 +251,7 @@ with sync_playwright() as p:
     if want('4', '11', '16', '5'):
         pg = newpage()
         go(pg)
-        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP fake-1'")
+        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP Fake robot (fake-1)'")
         call("POST", "/sites", {"name": "lab", "kind": "room"})
         pg.evaluate("window.__mc.loadAll()")
         wait(pg, "document.querySelectorAll('#site-sel option').length > 1")
@@ -280,7 +280,8 @@ with sync_playwright() as p:
         pg.route("**/api/v1/robots/fake-2/map", lambda r: mapheld.append(r))
         pg.evaluate("document.getElementById('robot-fake-2').click()")
         wait(pg, "window.__mc.S.robot === 'fake-2'")
-        check("item 4: the label follows the robot at once, while selectRobot still awaits", pg.locator("#stop-robot").inner_text() == "STOP fake-2", pg.locator("#stop-robot").inner_text())
+        check("item 4: the label follows the robot at once, while selectRobot still awaits; two robots share the label, so it names the id too",
+              pg.locator("#stop-robot").inner_text() == "STOP Fake robot (fake-2)", pg.locator("#stop-robot").inner_text())
         mapheld[0].continue_()
         pg.unroute("**/api/v1/robots/fake-2/map")
         wait(pg, "document.querySelector('#robot-fake-2').getAttribute('aria-pressed') === 'true'")

@@ -286,7 +286,7 @@ with sync_playwright() as p:
                 compact: document.querySelector('.ui-switcher').hasAttribute('data-compact'), vw: innerWidth,
                 fits: document.querySelector('header.top').scrollWidth <= document.querySelector('header.top').clientWidth}; }""")
     boot(pg, BASE + "/#robot/duck-1", "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
-    wait(pg, "document.getElementById('stop-robot').textContent === 'STOP duck-1'")
+    wait(pg, "document.getElementById('stop-robot').textContent === 'STOP Microduck'")
     settle = lambda: pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
     settle()
     wide = geo()

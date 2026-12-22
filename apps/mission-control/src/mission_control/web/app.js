@@ -177,10 +177,17 @@ async function sendStop(button, what, send) {
   catch (e) { stopFailed(`${what}: ${e.message}`); return null; }
   finally { button.removeAttribute("aria-busy"); }
 }
-// The per-robot STOP names the robot it stops; with no robot loaded it is STOP ALL and says so, so a press never does nothing.
+// A robot as the page names it: its label, else its id; a label two robots share gets the id too, so a STOP never names two robots.
+const labelOf = (id) => {
+  const r = S.robots.find((x) => x.id === id);
+  if (!r || !r.label) return id;
+  return S.robots.some((x) => x.id !== id && x.label === r.label) ? `${r.label} (${id})` : r.label;
+};
+// The per-robot STOP names the robot it stops (its id in the tooltip); with no robot loaded it is STOP ALL and says so, so a press never does nothing.
 function paintStop() {
-  const r = robot(), text = r ? "STOP " + r.id : "STOP ALL (no robot)", b = $("stop-robot");
+  const r = robot(), text = r ? "STOP " + labelOf(r.id) : "STOP ALL (no robot)", b = $("stop-robot"), tip = r ? `Stop ${r.id} now` : "Stop every robot now";
   if (b.textContent !== text) b.textContent = text;
+  if (b.title !== tip) b.title = tip;
   b.disabled = false;
 }
 
@@ -1653,11 +1660,12 @@ function renderRunDetail() {
 // --- STOP ------------------------------------------------------------------------------------------------
 // STOP and STOP ALL are never disabled for a stale robot, never confirmed, and never silent: a press that cannot be sent says so (stopFailed) and stays said.
 function stopAnswered(id, j) {
-  if (j.stop.confirmed) toast(`${id} stopped.`);
-  else stopFailed(`${id}: sent, but the robot did not answer, so it may still be moving. Press STOP again.`, "STOP NOT CONFIRMED");
+  const name = labelOf(id);
+  if (j.stop.confirmed) toast(`${name} stopped.`);
+  else stopFailed(`${name}: sent, but the robot did not answer, so it may still be moving. Press STOP again.`, "STOP NOT CONFIRMED");
 }
 async function stopOne(button, r) {
-  const j = await sendStop(button, r.id, () => api("POST", `/robots/${r.id}/stop`, { client: "page" }));
+  const j = await sendStop(button, labelOf(r.id), () => api("POST", `/robots/${r.id}/stop`, { client: "page" }));
   if (!j) return;
   stopAnswered(r.id, j);
   await Promise.all([refreshRobot(r.id), loadRuns()]).catch(() => {});
@@ -1665,7 +1673,7 @@ async function stopOne(button, r) {
 async function stopEvery(button) {
   const j = await sendStop(button, "STOP ALL", () => api("POST", "/stop", { client: "page" }));
   if (!j) return;
-  const bad = j.stop.robots.filter((r) => !r.confirmed).map((r) => r.robot);
+  const bad = j.stop.robots.filter((r) => !r.confirmed).map((r) => labelOf(r.robot));
   if (bad.length) stopFailed(`${bad.join(", ")}: sent to all, but ${bad.length === 1 ? "this robot" : "these robots"} did not answer, so may still be moving. Press STOP ALL again.`, "STOP NOT CONFIRMED");
   else toast("All robots stopped.");
   await Promise.all([loadRobots(), loadRuns()]).catch(() => {});   // the stop is done; a refresh a token refuses must not hide it
@@ -2035,9 +2043,9 @@ function renderAlarmInspector() {
       row("values", values.join("; "))),
     h("div", { class: "row" },
       h("button", { class: "btn danger", type: "button", id: "alarm-stop", onclick: guard(async () => {
-        const j = await sendStop($("alarm-stop"), x.robot, () => api("POST", `/robots/${x.robot}/stop`, { client: "page" }));
+        const j = await sendStop($("alarm-stop"), labelOf(x.robot), () => api("POST", `/robots/${x.robot}/stop`, { client: "page" }));
         if (j) stopAnswered(x.robot, j);
-      }) }, `STOP ${x.robot}`),
+      }) }, `STOP ${labelOf(x.robot)}`),
       x.goal_run != null ? h("button", { class: "btn", type: "button", onclick: guard(async () => { S.run = x.goal_run; renderRuns(); await loadRunDetail(x.goal_run); }) }, "Show the run") : null,
       momentLink(runKeyOf(x.watch), a.t, x.watch ? h("a", { class: "btn", href: x.watch, target: "_blank", rel: "noopener" }, "Open in the Observatory at this moment") : null)));
 }

@@ -107,7 +107,8 @@ with sync_playwright() as p:
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     check("and still after scrolling to the end", stop_visible())
     page.evaluate("window.scrollTo(0, 0)")
-    check("STOP names the robot it stops", page.locator("#stop-robot").inner_text() == "STOP fake-1")
+    check("STOP names the robot it stops by its label, the id in its tooltip", page.locator("#stop-robot").inner_text() == "STOP Fake robot"
+          and page.locator("#stop-robot").get_attribute("title") == "Stop fake-1 now", (page.locator("#stop-robot").inner_text(), page.locator("#stop-robot").get_attribute("title")))
 
     # --- the map -----------------------------------------------------------------------------------
     wait(page, "window.__mc.S.map !== null")
@@ -376,7 +377,7 @@ with sync_playwright() as p:
     wait_state(page, ["running"], 10000)
     page.click("#stop-robot")
     wait_state(page, ["cancelled"], 10000, new=False)
-    check("and STOP on the one robot", get("/goal-runs")["runs"][0]["state"] == "cancelled" and "fake-1 stopped" in page.locator("#toast").inner_text())
+    check("and STOP on the one robot", get("/goal-runs")["runs"][0]["state"] == "cancelled" and "Fake robot stopped" in page.locator("#toast").inner_text())
     check("STOP is still on screen", stop_visible())
 
     # --- an offline robot ---------------------------------------------------------------------------
@@ -385,7 +386,7 @@ with sync_playwright() as p:
     check("an offline robot says so on its card", page.locator("#robot-fake-1 .online").inner_text() == "offline")
     page.click("#stop-robot")
     wait(page, "!document.getElementById('stop-fail').hidden")
-    check("STOP to it is sent and says, in the alert that stays, that it is not confirmed", page.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: fake-1"), page.locator("#stop-fail").inner_text()[:80])
+    check("STOP to it is sent and says, in the alert that stays, that it is not confirmed", page.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: Fake robot"), page.locator("#stop-fail").inner_text()[:80])
     page.click("#stop-fail-x")
     mc.robots["fake-1"].adapter.robot.set_offline(False)
     wait(page, "document.getElementById('robot-fake-1').dataset.online === 'true'", 15000)
@@ -421,8 +422,9 @@ with sync_playwright() as p:
     check("must fail: it opens the Observatory at the alarm's moment",
           page.locator("#alarm-insp a", has_text="Observatory").get_attribute("href") == "http://127.0.0.1:8070/watch/fake/s/r#t=3.5")
     page.click("#alarm-stop")
-    wait(page, "document.getElementById('toast').textContent.includes('fake-1')")
-    check("must fail: its STOP stops the robot it is about", "fake-1" in page.locator("#toast").inner_text(), page.locator("#toast").inner_text())
+    wait(page, "document.getElementById('toast').textContent.includes('Fake robot')")
+    check("must fail: its STOP stops the robot it is about, named by its label", "Fake robot stopped" in page.locator("#toast").inner_text()
+          and page.locator("#alarm-stop").inner_text() == "STOP Fake robot", (page.locator("#toast").inner_text(), page.locator("#alarm-stop").inner_text()))
     check("no sideways scrolling with the alarms open", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
     page.screenshot(path=str(Path(tempfile.gettempdir()) / "mc-page-alarm-phone.png"), full_page=True)
     page.click("#alarm")

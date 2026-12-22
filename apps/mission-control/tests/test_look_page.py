@@ -112,7 +112,7 @@ with sync_playwright() as p:
 
     def open_page():
         boot(page, BASE + "/#robot/duck-1", "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
-        wait(page, "document.getElementById('stop-robot').textContent === 'STOP duck-1'")
+        wait(page, "document.getElementById('stop-robot').textContent === 'STOP Microduck'")       # the label from the duck's profile, the robot list's name
 
     def tab(name):
         page.click(f"#tab-{name}")
@@ -445,7 +445,7 @@ with sync_playwright() as p:
 
         def lopen(tab_name="overview"):
             boot(lp, BASE + "/#robot/duck-1" + ("" if tab_name == "overview" else "/" + tab_name), "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
-            wait(lp, "document.getElementById('stop-robot').textContent === 'STOP duck-1'")
+            wait(lp, "document.getElementById('stop-robot').textContent === 'STOP Microduck'")
             wait(lp, "!!document.querySelector('#rp-layout-menu')")      # layout.js is mounted
 
         def shown():
@@ -658,7 +658,7 @@ with sync_playwright() as p:
 
         def popen_page(hash_=""):
             boot(pp, BASE + "/" + hash_, "window.__mc && window.__mc.ready")
-            wait(pp, "document.getElementById('stop-robot').textContent === 'STOP duck-1'")
+            wait(pp, "document.getElementById('stop-robot').textContent === 'STOP Microduck'")
 
         def rows():
             return pp.evaluate("[...document.querySelectorAll('.pal-row')].map((r) => [r.dataset.verb, r.dataset.danger, r.querySelector('.pal-title').textContent])")
@@ -965,7 +965,7 @@ with sync_playwright() as p:
                 ep.click("#alarm")      # close the panel again
 
             with soft(f"{view}, {where}: evidence on the robot page"):
-                boot(ep, root + "#robot/duck-1", "!document.getElementById('robot-page').hidden && document.getElementById('stop-robot').textContent === 'STOP duck-1'")
+                boot(ep, root + "#robot/duck-1", "!document.getElementById('robot-page').hidden && document.getElementById('stop-robot').textContent === 'STOP Microduck'")
                 wait(ep, "!!document.querySelector('#rp-alarms-body .alarmrows li')")
                 wait(ep, "!!document.querySelector('#readiness-checks li')")
                 if under:

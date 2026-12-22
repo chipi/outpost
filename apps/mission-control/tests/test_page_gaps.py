@@ -382,7 +382,7 @@ with sync_playwright() as p:
         wait(pg, "!document.getElementById('stop-fail').hidden")
         fits("the STOP NOT SENT banner", "#stop-fail")
         fits("its Dismiss button", "#stop-fail-x")
-        check("phone: the banner says STOP NOT SENT and the reason", pg.locator("#stop-fail").inner_text().startswith("STOP NOT SENT: fake-1"), pg.locator("#stop-fail").inner_text()[:60])
+        check("phone: the banner says STOP NOT SENT and the reason", pg.locator("#stop-fail").inner_text().startswith("STOP NOT SENT: Fake robot"), pg.locator("#stop-fail").inner_text()[:60])
         pg.evaluate("document.getElementById('stop-fail-x').click()")
 
         pg.evaluate("location.hash = '#robot/fake-1'")
