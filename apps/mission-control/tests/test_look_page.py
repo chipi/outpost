@@ -352,6 +352,15 @@ with sync_playwright() as p:
         check(f"{view}: armed, the button says so and the polite region announces it",
               del_btn().inner_text() == "Sure?" and arm_page.evaluate("document.querySelector('.ui-confirm-live')?.textContent") == "Sure?")
         check(f"{view}: the first press made no DELETE call and deleted nothing", not [c for c in calls if c[0] == "DELETE"] and n_areas() == 2, calls)
+        arm_page.evaluate("(() => { const b = document.createElement('button'); b.id = 'armprobe'; b.className = 'btn primary'; b.type = 'button'; b.textContent = 'Run'; b.dataset.armed = '';"
+                          " b.style.cssText = 'position:fixed;left:40px;top:120px;z-index:99'; document.body.append(b); })()")
+        arm_page.hover("#armprobe")
+        fill = arm_page.evaluate("""() => { const p = document.createElement('i'); document.body.append(p);
+            const of = (v) => { p.style.background = `var(${v})`; return getComputedStyle(p).backgroundColor; };
+            const r = { armed: getComputedStyle(document.getElementById('armprobe')).backgroundColor, alert: of('--status-alert-soft'), stop: of('--danger-solid'), accent: of('--accent-hover') };
+            p.remove(); document.getElementById('armprobe').remove(); return r; }""")
+        check(f"{view}: an armed primary button under the pointer keeps the armed fill (--status-alert-soft), not the primary's hover nor STOP's red",
+              fill["armed"] == fill["alert"] and fill["armed"] not in (fill["stop"], fill["accent"]), fill)
         arm_page.evaluate("window.__mc.renderAreas()")
         check(f"{view}: a redraw of the list does not disarm it", del_btn().get_attribute("data-armed") is not None)
         with arm_page.expect_request(is_del, timeout=4000):

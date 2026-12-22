@@ -318,8 +318,9 @@ state"). RFC-0025 §3.12 and [ADR-0023](../adr/ADR-0023-the-layer-model.md) chan
   move is refused until it acquires the lock again), and there is no flag to refuse it. A failing
   robot is reported and the others still stop. [ADR-0024](../adr/ADR-0024-who-can-stop-or-act.md)
   decision 2, RFC-0017 (`libs/gate/src/robotgate/__init__.py`, the STOP that "latches").
-- **FR6.3 [Built]** When a robot does not answer a STOP, the page says "STOP sent, but the robot
-  did not answer, so it cannot be confirmed" (`web/app.js`); a robot whose state is missing or
+- **FR6.3 [Built]** When a robot does not answer a STOP, the page says "STOP NOT CONFIRMED" in
+  the alert that stays until it is dismissed, as a STOP not sent does (`web/app.js`, `stopAnswered`;
+  a toast that faded until 2026-12-22); a robot whose state is missing or
   stale cannot start a goal, and STOP still works. RFC-0014 §3.8.
 - **FR6.4 [Built]** Takeover is by name and recorded; peers cannot eject each other
   (`api.py`, `POST /robots/{id}/lock/takeover`; `libs/gate`). The page does not offer it today.

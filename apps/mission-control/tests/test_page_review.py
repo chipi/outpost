@@ -225,6 +225,28 @@ with sync_playwright() as p:
         check("item 14: Dismiss hides it", pg.locator("#stop-fail").count() > 0 and pg.locator("#stop-fail").is_hidden())
         pg.context.close()
 
+    # --- 14b: a STOP the robot did not confirm stays said too (the advisor's review of 2026-12-22: it was a toast gone in 7 s) -------------
+    if want('14b'):
+        pg = newpage()
+        go(pg)
+        wait(pg, "document.getElementById('stop-robot').textContent === 'STOP fake-1'")
+        pg.route("**/api/v1/robots/fake-1/stop", lambda r: r.fulfill(status=200, content_type="application/json", body='{"ok": true, "stop": {"robot": "fake-1", "confirmed": false}}'))
+        pg.evaluate("document.getElementById('stop-robot').click()")
+        check("item 14b: a STOP sent but not confirmed shows 'STOP NOT CONFIRMED: fake-1' in the persistent alert",
+              holds(pg, "!document.getElementById('stop-fail').hidden") and pg.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: fake-1"),
+              pg.locator("#stop-fail").inner_text()[:80])
+        wait(pg, "document.getElementById('toast').hidden", 12000)
+        check("item 14b: it is still there after the toast went", pg.locator("#stop-fail").is_visible())
+        pg.click("#stop-fail-x")
+        pg.unroute("**/api/v1/robots/fake-1/stop")
+        pg.route("**/api/v1/stop", lambda r: r.fulfill(status=200, content_type="application/json",
+                 body='{"ok": true, "stop": {"robots": [{"robot": "fake-1", "confirmed": false}, {"robot": "fake-2", "confirmed": true}]}}'))
+        pg.evaluate("document.getElementById('stop-all').click()")
+        check("item 14b: STOP ALL with a robot not confirmed names it in the persistent alert",
+              holds(pg, "!document.getElementById('stop-fail').hidden") and pg.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: fake-1"),
+              pg.locator("#stop-fail").inner_text()[:80])
+        pg.context.close()
+
     # --- 4, 11, 16, 5: a robot switch --------------------------------------------------------------------------------------------------
     if want('4', '11', '16', '5'):
         pg = newpage()

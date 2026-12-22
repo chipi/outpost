@@ -166,8 +166,9 @@ function pressTwiceIf(button, needs, run, armedLabel = "Press again: this moves 
   return button;
 }
 
-// STOP is one press and never confirmed, and its failure is the one error that must not fade: "STOP NOT SENT" stays until it is dismissed.
-function stopFailed(reason) { $("stop-fail-text").textContent = "STOP NOT SENT: " + reason; $("stop-fail").hidden = false; }
+// STOP is one press and never confirmed, and its failure is the one error that must not fade: "STOP NOT SENT", or "STOP NOT CONFIRMED" when it
+// was sent and the robot did not answer, stays until it is dismissed.
+function stopFailed(reason, head = "STOP NOT SENT") { $("stop-fail-text").textContent = `${head}: ${reason}`; $("stop-fail").hidden = false; }
 $("stop-fail-x").addEventListener("click", () => { $("stop-fail").hidden = true; });
 // While the request is out the button says so (aria-busy); a second press is not refused, a second STOP is harmless.
 async function sendStop(button, what, send) {
@@ -593,7 +594,7 @@ function robotCard(r) {
     h("div", { class: "kv rmore" + (fr === "fresh" ? "" : " ui-stale"), "data-fresh": fr },
       kvRow("state", h("b", { class: "online" }, r.online ? "online" : "offline"), st.mode ? h("span", { class: dim }, " · mode " + st.mode) : null),
       kvRow("lock", h("b", { class: "lock" }, lockText(r))),
-      kvRow("battery", h("b", { class: dim }, st.battery_pct != null ? Math.round(st.battery_pct) + "%" : "-")),
+      kvRow("battery", h("b", { class: "mono " + dim }, st.battery_pct != null ? Math.round(st.battery_pct) + " %" : "-")),
       kvRow("pose", h("b", { class: "mono " + dim, ...(p ? {} : { title: "The robot reports no pose" }) }, p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : noPoseWhy(r)),
         !(st.pose) && p ? h("span", { class: "faint", title: "The navigator's belief while its goal runs: the robot reports no pose" }, " (belief)") : null),
       kvRow("site", h("b", {}, r.site || "none")),
@@ -623,6 +624,7 @@ function paintProv() {
 }
 // The caption over the map (UXS-003): the chosen robot named and what it is doing, in one line, and one sentence of its state under it
 function paintMapCaption() {
+  paintHere();
   const r = robot(), box = $("mapcap");
   box.hidden = !r;
   if (!r) return;
@@ -720,11 +722,19 @@ function paintFacts(r) {
     ageEl(r));
 }
 
+// the overview's crumbs name the chosen robot (UXS-003 rule 1, "Robots / Microduck"); its page has the picker instead
+function paintHere() {
+  const r = !route() && robot();
+  $("rp-here").hidden = !r;
+  if (r && $("rp-here-name").textContent !== r.label) $("rp-here-name").textContent = r.label;
+}
+
 function renderRobotPage() {
   const rt = route(), id = rt && rt.id;
   $("robot-page").hidden = !rt;
   document.querySelector("main.page").hidden = !!rt;
   $("rp-crumbs").hidden = !rt;
+  paintHere();
   document.body.classList.toggle("on-robot", !!rt);
   paintBar();
   if (!rt) { closeBody(); closeCamera(); stCloseDrawers(); requestDraw(); return; }
@@ -1639,17 +1649,22 @@ function renderRunDetail() {
 
 // --- STOP ------------------------------------------------------------------------------------------------
 // STOP and STOP ALL are never disabled for a stale robot, never confirmed, and never silent: a press that cannot be sent says so (stopFailed) and stays said.
+function stopAnswered(id, j) {
+  if (j.stop.confirmed) toast(`${id} stopped.`);
+  else stopFailed(`${id}: sent, but the robot did not answer, so it may still be moving. Press STOP again.`, "STOP NOT CONFIRMED");
+}
 async function stopOne(button, r) {
   const j = await sendStop(button, r.id, () => api("POST", `/robots/${r.id}/stop`, { client: "page" }));
   if (!j) return;
-  toast(j.stop.confirmed ? `${r.id} stopped.` : `${r.id}: STOP sent, but the robot did not answer, so it cannot be confirmed.`, !j.stop.confirmed);
+  stopAnswered(r.id, j);
   await Promise.all([refreshRobot(r.id), loadRuns()]).catch(() => {});
 }
 async function stopEvery(button) {
   const j = await sendStop(button, "STOP ALL", () => api("POST", "/stop", { client: "page" }));
   if (!j) return;
   const bad = j.stop.robots.filter((r) => !r.confirmed).map((r) => r.robot);
-  toast(bad.length ? `STOP sent to all. Not confirmed: ${bad.join(", ")}.` : "All robots stopped.", bad.length > 0);
+  if (bad.length) stopFailed(`${bad.join(", ")}: sent to all, but ${bad.length === 1 ? "this robot" : "these robots"} did not answer, so may still be moving. Press STOP ALL again.`, "STOP NOT CONFIRMED");
+  else toast("All robots stopped.");
   await Promise.all([loadRobots(), loadRuns()]).catch(() => {});   // the stop is done; a refresh a token refuses must not hide it
 }
 $("stop-robot").addEventListener("click", guard(async () => {
@@ -2017,7 +2032,7 @@ function renderAlarmInspector() {
     h("div", { class: "row" },
       h("button", { class: "btn danger", type: "button", id: "alarm-stop", onclick: guard(async () => {
         const j = await sendStop($("alarm-stop"), x.robot, () => api("POST", `/robots/${x.robot}/stop`, { client: "page" }));
-        if (j) toast(j.stop.confirmed ? `${x.robot} stopped.` : `${x.robot}: STOP sent, but the robot did not answer, so it cannot be confirmed.`, !j.stop.confirmed);
+        if (j) stopAnswered(x.robot, j);
       }) }, `STOP ${x.robot}`),
       x.goal_run != null ? h("button", { class: "btn", type: "button", onclick: guard(async () => { S.run = x.goal_run; renderRuns(); await loadRunDetail(x.goal_run); }) }, "Show the run") : null,
       momentLink(runKeyOf(x.watch), a.t, x.watch ? h("a", { class: "btn", href: x.watch, target: "_blank", rel: "noopener" }, "Open in the Observatory at this moment") : null)));

@@ -143,6 +143,16 @@ And with them:
   cards and **the provenance footer** (Live: the robots from this machine's gates; Not shown: an
   offline robot's state now, or the runs when no Observatory is named). The right column's folds
   were built before this page. Not built: the mockup's preview switch of the failure states.
+  **An advisor's review against the mockup (2026-12-22) and its fixes, built:** a STOP the robot
+  did not confirm says "STOP NOT CONFIRMED" in the alert that stays until dismissed, as a STOP
+  not sent does (it was a toast gone in 7 s; the per-robot STOP, STOP ALL and an alarm's STOP); an
+  armed button is `--status-alert` under the pointer too (it took `--danger-solid`, STOP's red);
+  the overview's crumbs are "Robots / Microduck"; on a desktop the map and goal lose their section
+  bars (the caption and the question head them), empty hints take no room, the map leaves the
+  first screen to the robot's runs and the footer stays at the bottom; the robot rows' labels are
+  `--text-2` and their values right, regular, numbers in Mono. Not done: "Set it yourself" folded
+  (the mockup's; tapping the map fills it), one fold style in the goal column, STOP named by the
+  robot's label rather than its id.
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 

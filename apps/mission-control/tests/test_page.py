@@ -384,8 +384,9 @@ with sync_playwright() as p:
     wait(page, "document.getElementById('robot-fake-1').dataset.online === 'false'", 15000)
     check("an offline robot says so on its card", page.locator("#robot-fake-1 .online").inner_text() == "offline")
     page.click("#stop-robot")
-    wait(page, "document.getElementById('toast').textContent.includes('cannot be confirmed')")
-    check("STOP to it is sent and says it cannot be confirmed", "cannot be confirmed" in page.locator("#toast").inner_text())
+    wait(page, "!document.getElementById('stop-fail').hidden")
+    check("STOP to it is sent and says, in the alert that stays, that it is not confirmed", page.locator("#stop-fail").inner_text().startswith("STOP NOT CONFIRMED: fake-1"), page.locator("#stop-fail").inner_text()[:80])
+    page.click("#stop-fail-x")
     mc.robots["fake-1"].adapter.robot.set_offline(False)
     wait(page, "document.getElementById('robot-fake-1').dataset.online === 'true'", 15000)
 
