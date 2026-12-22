@@ -1,0 +1,22 @@
+<mujoco model="bench-rig">
+  <!-- HAND-WRITTEN, not generated (robots/ldraw/from_ldraw.py has no part of it): the bench rig of RFC-0042's amendment of 2026-12-22, a rig with no drive that holds
+       a sensor still for a bench. One free body: a base disc that rests on the floor (collides with the scene's boxes: contype 2 conaffinity 1, as the EV3's wheels
+       do), a post, and the `ultrasonic` site where the sensor sits. No joints but the free one, no motors, no wheels: its profile has no `locomotion`, and the
+       world is built with no drive (libs/mujoco). The size and the mass are ASSUMED, not weighed: a 100 mm disc 20 mm thick, a 100 mm post, 0.3 kg. The site's
+       position is the profile's sensors.range.mount (x_m, y_m, z_m): a test holds the two equal. The body is called chassis, as the LEGO models' root is. -->
+  <compiler angle="radian"/>
+  <option timestep="0.002" integrator="implicitfast"/>
+  <custom>
+    <numeric name="mass_kg" data="0.3"/>
+    <numeric name="stand_z_m" data="0.01"/>
+  </custom>
+  <worldbody>
+    <body name="chassis" pos="0 0 0.0105">
+      <freejoint name="chassis_free"/>
+      <inertial pos="0 0 0.03" mass="0.3" diaginertia="0.0009 0.0009 0.0004"/>
+      <geom name="base" type="cylinder" size="0.05 0.01" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" density="0"/>
+      <geom name="post" type="capsule" fromto="0 0 0.01 0 0 0.09" size="0.008" contype="0" conaffinity="0" group="2" density="0"/>
+      <site name="ultrasonic" pos="0 0 0.1" zaxis="1 0 0" size="0.002" group="4"/>
+    </body>
+  </worldbody>
+</mujoco>

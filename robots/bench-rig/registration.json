@@ -1,0 +1,11 @@
+{
+  "registration": 1,
+  "name": "bench-rig",
+  "profile": "profile.json",
+  "status": "active",
+  "environments": {
+    "mujoco": {"status": "draft"},
+    "real": {"status": "draft"}
+  },
+  "placements": ["workstation"]
+}
