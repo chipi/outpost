@@ -171,7 +171,7 @@ def cmd_serve(args) -> int:
         device = registry.find(args.device, args.serial)
         if args.min_free_gb < 0:
             raise ValueError("--min-free-gb must not be negative")
-        runs, runs_why = runs_folder(args.installation)
+        runs, runs_why = runs_folder(getattr(args, "installation", None))
         reader = Reader(device, args.name, args.ws_port, LOOPBACK, recordings=args.recordings, state=args.state,
                         min_free_bytes=int(args.min_free_gb * 1_000_000_000), runs=runs, runs_why=runs_why)
     except (registry.DriverUnavailable, ValueError, installation.InstallationError, installation.NotNamed) as exc:

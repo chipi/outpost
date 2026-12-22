@@ -8,7 +8,8 @@ below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. **V7 added,
 checksum; "Detections" below), and
 `refused` in `streams.list`. Not built here: TLS and a token
 (ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot, a recording
-as a run in the run store (V5b), and the navigator's face (seam 7: `camera.info`, `camera.detect`,
+as a run in the run store (V5b: built against the fake device only, "A recording as a run" below),
+and the navigator's face (seam 7: `camera.info`, `camera.detect`,
 ADR-0042 decision 4): the reader serves none of it, and a `DetectionSet` has no mapping yet to
 `camera.detect`'s records (in a simulator the face is `outpost_runner.camera`).
 
@@ -97,6 +98,8 @@ make, its reason in `error.data.code`:
 | `not_running` | `record.start` or `snapshot` naming a stream that is not running |
 | `no_frame` | `snapshot` of a stream that has delivered no frame yet |
 | `write_failed` | the recordings folder or the file cannot be written |
+| `no_runs_folder` | `record.start` or `snapshot` with `run` on a reader with no runs folder (no `--installation`, and the machine's own names no `data`); the message says why |
+| `run_exists` | `record.start` or `snapshot` with a `run` whose key already has a folder with a run or a writer: the Workshop mints the next key |
 | `no_such_recording`, `recording_in_progress` | the recordings server (below) asked for a name that is not in the folder, or the file being written (HTTP `404`, `409`) |
 
 One connection at a time holds the **controller**. It is released by `controller.release` or when its
@@ -126,10 +129,10 @@ connection closes. Reads and a connection's own stats region need no controller.
 | `streams.start` | `{names: [..], modes?: {stream: {width, height, fps, encoding?}}}` | `{active}`: runs exactly these streams, counting from zero (only what is named runs), each in the mode `modes` names for it, an exact one of its `available` modes, or the device's default. A request that is no available mode, for a stream not named, or for a detections stream (its size is its image's) is `device_error` saying which modes there are; a mode change while a recording runs on the stream is `device_error` too | yes |
 | `streams.stop` | `{names?: [..]}` | `{active}`: stops these, or all when `names` is absent | yes |
 | `settings.apply` | `{settings: {name: value}}` | `-32602` naming the setting (`error.data.setting`) and why when a name is not declared or a value is not one of its values, off its step or outside its bounds; otherwise applied to the device, and answers `{settings}`: the settings as the device has them now (the same list as `device.settings`) | yes |
-| `record.start` | `{streams: [..], max_s?, decimate_hz?, note?}` | `record.status`'s answer, recording (below) | yes |
+| `record.start` | `{streams: [..], max_s?, decimate_hz?, note?, run?}` | `record.status`'s answer, recording (below) | yes |
 | `record.stop` | none | `record.status`'s answer, after the file is finished (the wait is bounded, 5 s: a stuck writer is logged and the answer says `recording: true` still, never a hung call) | yes |
-| `snapshot` | `{streams: [..]}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own (below) | yes |
-| `record.status` | none | `{recording, folder, folder_set, folder_exists, min_free_bytes, max_s, default_decimate_hz, last, fault, ...}`: what is recording now, and `last`, how the previous one ended | no |
+| `snapshot` | `{streams: [..], run?}` | `{name, bytes, streams, folder}`: the current frame of each stream in a file of its own, or, with `run`, a run (below; then also `run` and `compaction`) | yes |
+| `record.status` | none | `{recording, folder, folder_set, folder_exists, runs_folder, compacting, min_free_bytes, max_s, default_decimate_hz, last, fault, ...}`: what is recording now, and `last`, how the previous one ended | no |
 | `record.list` | none | `{folder, recordings: [{name, bytes, kind, created, duration_s, streams, note, serial, settings_dump, reason}]}`, newest first; a file that is not a finished recording is `{name, bytes, error}`; the one being written is `{name, bytes, recording: true, created}` | no |
 
 `stats.region` is a view parameter of the connection (ADR-0042 decision 6), not a device setting. The
@@ -354,6 +357,67 @@ and the `mcap` package read the files. Two metadata records, the MCAP metadata k
 **`snapshot {streams}`** (controller only) writes the latest frame of each named stream, the
 calibration and the current stats, one message per channel, to a file of its own in the same
 folder with the same metadata (`kind: "snapshot"`). It may be taken during a recording.
+
+### A recording as a run (RFC-0042's amendment of 2026-12-22, A1, A2, A5)
+
+**`record.start {streams, max_s?, decimate_hz?, run}`** and **`snapshot {streams, run}`**. `run`
+is the run record's header as the Workshop gives it, and the reader is that run's **one writer**:
+`{key, robot, scene, kind, session}`, with `key` `stand/<bench>/<run>` (lower case letters,
+digits, `-` and `_`, as `runfile.keys` has it), `robot` `{"name": "stand"}`, `kind` `"bench"`, a
+non-empty `scene` (`unmapped`), and `session` the Workshop's part only: `role` (`explore` for
+`record.start`, `snapshot` for `snapshot`; the other is refused), `bench` (text or null), `note`
+(up to 500 characters), `units` (a list of `{label, sensor}`) and `preset` (null or `{name,
+sha256}`). A missing Workshop key takes its default. The reader refuses, `-32602` saying which, a
+header with any other top-level key (the reader gives `uuid`, `started_at_ns`, `writer` and
+`parts`), a `session` key that is the reader's own (below) or unknown, a robot that is not
+`stand`, a kind that is not `bench` (a session belongs to kind `bench` only), a key that is not
+`robot/scene/run`, and a `note` param beside `run` (the note is `run.session.note`). The run
+record is checked by `runfile.validate` before anything is opened, and a refusal leaves nothing on
+disk. A key that exists answers `run_exists`.
+
+The reader adds its measured part of `session`: `device` (the identity), `link`, `settings`,
+`settings_dump` (`{sha256, format, name}` or null), `modes`, `capabilities`, `capability_origins`,
+`calibration_sha256`, `model` (null unless a detections stream is recorded), `reader` (`version`,
+`contract`, `host_os`) and `recording` (`decimate_hz`, `max_s`, `streams`): what the plain file
+keeps as `outpost.recording` metadata, as values. Its `parts` is one `runfile.sensors.part_entry`
+of the same header. The channels are the sensor channels of the run format
+(`runfile.sensors.STREAMS`), the bytes the SDK's own `encode()` of the message the browser face
+publishes; a stream the run format does not name is refused before the run exists. The maker's
+settings dump is a file at `<run>/settings-dump/<name>` (the name's folders dropped), its sha256
+in `session.settings_dump`.
+
+**Where.** `<data>/runs/<key>/` of the installation: `serve --installation FILE`, or, with no
+flag, this machine's own installation file (`runfile.installation.where`), found when a run is
+asked for. A reader that has neither, as the host service's readers have none, records plain files
+and answers `record.start` with a `run` by `no_runs_folder`. `record.status` says the folder as
+`runs_folder`. The free-space minimum is checked against that disk, at the start and every second.
+
+**The writer.** One thread owns the run's `runfile` Recorder, which is not thread-safe. A
+message's time is its arrival time on the host, never before the last written (three threads take
+the arrival time before it is queued): each clamp is counted in `end` as `reordered`. The device's
+clock stays in the message. The caps are the plain recording's: `max_s` (300 s at most),
+`decimate_hz`, the free-space minimum, the queue of 16 frames (`dropped_frames`). The thread has
+its own timer, at most every `HEARTBEAT_S / 3`, and an `alive` record when nothing was written for
+`HEARTBEAT_S`, so a reader with nothing arriving still grows the file: the Observatory in a
+container cannot believe the reader's PID.
+
+**Stop.** `end` has the `verdict` `ended` for every reason the reader ends cleanly, and `reason`,
+`why`, `stopped_utc`, `duration_s`, `frames`, `dropped_frames`, `reordered` and, when set, `error`
+and `compaction`. `record.stop` answers when `end` is on disk; `record.status` says `compacting:
+true` while `run.live.mcap` becomes `run.mcap` (zstd chunks) on the writer's thread, and `last`
+holds the result. The compaction holds the live file and its copy together, so it runs only when
+the disk has at least the live file's size free; otherwise the run stays a closed `run.live.mcap`
+with its `end` and no lock (the Observatory reads it as ended; `observatory compact` finishes it
+later) and `end.compaction` and `last.compaction` say why. A write error leaves the run with no
+`end` and no lock, for `observatory repair`. A closing reader waits at most 30 s for a compaction
+already running.
+
+**A snapshot** with `run` is a run of role `snapshot` (key `stand/<bench>/<unit>-<utc>-snap` by
+the Workshop's choice): one record time, one message for each stream, the calibration and the
+stats, `end`, compacted before the answer.
+
+**Not run:** a real camera, a USB device or the X3: everything above ran against the fake device.
+How long a compaction takes, how large a run is, and what zstd does on depth are not measured.
 
 **The recordings server** (ADR-0042 decision 5: no app forwards a stream, a recording is the stream's
 bytes). `serve --recordings-port P` (required; `0` is a free one) opens an HTTP server of the reader's
