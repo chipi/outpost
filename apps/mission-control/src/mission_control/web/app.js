@@ -895,6 +895,17 @@ let viewerMod = null;
 const onLoopback = () => ["127.0.0.1", "localhost", "::1", "[::1]"].includes(location.hostname);
 const cameraName = (rd) => (rd.device && rd.device.maker ? `${rd.device.maker} ${rd.device.model || ""}`.trim() : rd.name);
 
+// The unit behind a reader (RFC-0042 W3): one read-only line, "OAK-1 · serial 1844… · Luxonis OAK-D Lite" (the page's id when the page has no name), as the host service names it.
+// It links to the Workshop's unit page only when the Workshop's base is known: behind the Observatory that is the folder above (workshop/), else the installation's Observatory
+// address (S.observatory) + workshop/. No base, no link: nothing here guesses a host.
+function unitLine(rd) {
+  const u = rd.unit;
+  if (!u || typeof u.label !== "string") return null;
+  const text = `${u.label} \u00b7 ${u.serial ? "serial " + u.serial : "no serial"} \u00b7 ${u.model || u.page || "unknown model"}`;
+  const href = obsHref(S.observatory, `workshop/units/${encodeURIComponent(u.label)}`);
+  return h("div", { class: "cam-unit", "data-reader": rd.name }, text, ...(href ? [" ", h("a", { href }, "unit page")] : []));
+}
+
 function closeCamera() {
   for (const v of CAM.views.splice(0)) { try { v.destroy(); } catch (e) { /* a viewer already gone */ } }
   CAM.sig = null;
@@ -935,6 +946,7 @@ function paintCamera(r) {
   if (card.hidden) { closeCamera(); body.hidden = true; return; }
   head.setAttribute("aria-expanded", String(CAM.open));
   body.hidden = !CAM.open;
+  $("rp-camera-units").replaceChildren(...CAM.readers.map(unitLine).filter(Boolean));
   syncKids($("rp-camera-sum"), CAM.readers.map((rd) => cameraName(rd) + (rd.state === "failed" ? " (failed)" : "")).join(", "));
   if (!CAM.open) { closeCamera(); return; }
   const sig = JSON.stringify(CAM.readers.map((rd) => [rd.name, rd.ws, rd.contract, rd.state, rd.reason]));

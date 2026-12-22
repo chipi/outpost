@@ -110,6 +110,17 @@ st, b = call("/robots")
 gone = {READER["ws"], READER["control"], READER["recordings"], READER["recordings_dir"]}      # a robot's own answer has a `control` key of its own: the addresses are what must not appear
 check("... the robot list and the robot's own answer carry no reader address either", not gone & set(walk(b)) and not gone & set(walk(call(f"/robots/{NXT}")[1])), b)
 
+UNIT = {"label": "OAK-1", "serial": "1844301021", "model": "Luxonis OAK-D Lite", "page": "oak-d-lite"}
+say(NXT, "mujoco", "up", {NXT: {NXT: {**READER, "unit": UNIT}}})
+st, b = call(f"/robots/{NXT}/readers")
+check("a reader row's `unit` ({label, serial, model, page}) is passed through unchanged", b["readers"][0].get("unit") == UNIT, b)
+say(NXT, "mujoco", "up", {NXT: {NXT: READER}})
+check("a reader with no unit has no `unit` key", "unit" not in call(f"/robots/{NXT}/readers")[1]["readers"][0], call(f"/robots/{NXT}/readers")[1])
+say(NXT, "mujoco", "up", {NXT: {NXT: {**READER, "unit": "nonsense"}}})
+check("a `unit` that is not an object is dropped, not passed", "unit" not in call(f"/robots/{NXT}/readers")[1]["readers"][0], call(f"/robots/{NXT}/readers")[1])
+say(NXT, "mujoco", "up", {NXT: {NXT: {"name": NXT, "state": "failed", "reason": "no serial", "unit": UNIT}}})
+check("a failed row that carries a unit passes it too", call(f"/robots/{NXT}/readers")[1]["readers"] == [{"name": NXT, "state": "failed", "reason": "no serial", "unit": UNIT}], call(f"/robots/{NXT}/readers")[1])
+
 say(NXT, "mujoco", "up", {NXT: {"depth": {**READER, "name": "depth", "ws": "ws://127.0.0.1:41011"}, "color": {**READER, "name": "color", "ws": "ws://127.0.0.1:41021", "contract": 2}}})
 st, b = call(f"/robots/{NXT}/readers")
 check("the shape holds several readers, in the service's order, each with its own contract (a contract other than 1 is given as it is: the page says why it draws nothing)",

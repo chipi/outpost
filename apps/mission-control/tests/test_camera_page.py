@@ -178,6 +178,62 @@ with sync_playwright() as p:
           and page.locator("[data-viewer]").count() == 0 and not asked(s, "/lib/viewer/") and not s["sockets"], (text, s["sockets"]))
     s["ctx"].close()
 
+    # ---- the unit behind the reader (RFC-0042 W3): a read-only line per reader, with no Workshop base no link; with one, a link to the Workshop's unit page
+    UNIT = {"label": "OAK-1", "serial": "1844301021", "model": "Luxonis OAK-D Lite", "page": "oak-d-lite"}
+    LINE = "OAK-1 \u00b7 serial 1844301021 \u00b7 Luxonis OAK-D Lite"
+    rows = reader()
+    rows[NXT][NXT]["unit"] = UNIT
+    say(rows)
+    s = session()
+    page = s["page"]
+    page.wait_for_selector("#rp-camera:not([hidden])")
+    page.wait_for_selector("#rp-camera-units .cam-unit")
+    check("a reader with a unit: a read-only line names it (label, serial, model), with the panel closed", page.locator("#rp-camera-units .cam-unit").inner_text().strip() == LINE
+          and page.locator("#rp-camera-head").get_attribute("aria-expanded") == "false", page.locator("#rp-camera-units").inner_text())
+    check("... and with no Workshop named there is no link and no control in it", page.locator("#rp-camera-units a").count() == 0 and page.locator("#rp-camera-units button, #rp-camera-units input").count() == 0,
+          page.locator("#rp-camera-units").inner_html())
+    page.set_viewport_size({"width": 390, "height": 800})
+    check("the unit's line does not make the page scroll sideways at phone width", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]"))
+    s["ctx"].close()
+
+    rows[NXT][NXT]["unit"] = {"label": "OAK-2", "serial": None, "model": None, "page": "oak-d-lite"}
+    say(rows)
+    s = session()
+    page = s["page"]
+    page.wait_for_selector("#rp-camera-units .cam-unit")
+    check("a unit with no model shows the page's id, and one with no serial says so", page.locator("#rp-camera-units .cam-unit").inner_text().strip() == "OAK-2 \u00b7 no serial \u00b7 oak-d-lite",
+          page.locator("#rp-camera-units").inner_text())
+    s["ctx"].close()
+
+    say({NXT: {NXT: {"name": NXT, "state": "failed", "reason": "outpost-sensor exited 1: no device", "unit": UNIT}}})
+    s = session()
+    page = s["page"]
+    page.wait_for_selector("#rp-camera-units .cam-unit")
+    check("a failed reader that carries its unit shows the line too", page.locator("#rp-camera-units .cam-unit").inner_text().strip() == LINE, page.locator("#rp-camera-units").inner_text())
+    s["ctx"].close()
+
+    say(reader())
+    s = session()
+    page = s["page"]
+    page.wait_for_selector("#rp-camera:not([hidden])")
+    page.wait_for_timeout(300)
+    check("a reader with no unit: no line", page.locator("#rp-camera-units .cam-unit").count() == 0, page.locator("#rp-camera-units").inner_html())
+    s["ctx"].close()
+
+    WORKSHOP = "http://127.0.0.1:9"
+    base_doc = json.loads(path.read_text())
+    path.write_text(json.dumps({**base_doc, "observatory": WORKSHOP}))        # the installation names the Observatory, whose workshop/ is the Workshop (libs/web/brand.js APPS)
+    say(rows)
+    rows[NXT][NXT]["unit"] = UNIT
+    say(rows)
+    s = session()
+    page = s["page"]
+    page.wait_for_selector("#rp-camera-units .cam-unit a")
+    check("with a Workshop base the line links to the Workshop's unit page, built on that base and never a host of the page's own",
+          page.locator("#rp-camera-units .cam-unit a").get_attribute("href") == f"{WORKSHOP}/workshop/units/OAK-1" and page.locator("#rp-camera-units .cam-unit").inner_text().strip().startswith(LINE), page.locator("#rp-camera-units").inner_html())
+    s["ctx"].close()
+    path.write_text(json.dumps(base_doc))
+
     # ---- a page that is not on loopback
     say(reader())
     s = session("127.0.0.2")

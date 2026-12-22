@@ -266,7 +266,7 @@ class Environments:
         return None
 
     def readers(self, robot: str) -> list:
-        """The sensor readers the host service says run for the robot in its chosen environment (VIEWER-PLATFORM-PLAN step 6): `[{name, ws, device, contract}]` (a reader that failed to start: `{name, state: "failed", reason}`, no address), from its
+        """The sensor readers the host service says run for the robot in its chosen environment (VIEWER-PLATFORM-PLAN step 6): `[{name, ws, device, contract, unit?}]` (a reader that failed to start: `{name, state: "failed", reason, unit?}`, no address; `unit` is `{label, serial, model, page}`), from its
         `/status` (`sensors: {<robot>: {<name>: {...}}}`), only while the environment is up. The reader's `control` and `recordings` addresses and its recordings folder are
         not given: the page that shows the camera is view only, the control seam is the Workshop's or a person's, and a goal run never changes a camera's settings."""
         env = self.chosen(robot)
@@ -282,10 +282,11 @@ class Environments:
         for r in (mine.values() if isinstance(mine, dict) else ()):
             if not (isinstance(r, dict) and isinstance(r.get("name"), str)):
                 continue
+            unit = {"unit": r["unit"]} if isinstance(r.get("unit"), dict) else {}        # the Workshop's unit behind the reader, as the service names it (absent: none was found); passed through, never looked up here
             if r.get("state") == "failed":      # a reader the service could not start: the robot is up, and the page says why (no address to give)
-                out.append({"name": r["name"], "state": "failed", "reason": r["reason"] if isinstance(r.get("reason"), str) else ""})
+                out.append({"name": r["name"], "state": "failed", "reason": r["reason"] if isinstance(r.get("reason"), str) else "", **unit})
             elif isinstance(r.get("ws"), str):
-                out.append({"name": r["name"], "ws": r["ws"], "device": r.get("device"), "contract": r.get("contract")})
+                out.append({"name": r["name"], "ws": r["ws"], "device": r.get("device"), "contract": r.get("contract"), **unit})
         return out
 
     def why_not(self, robot: str) -> str:
