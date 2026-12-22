@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from helpers import Checks, catalog, get, run_record, serve, tick
-from observatory import anomalies as A, server
+from observatory import anomalies as A, robots, server
 from runfile import keys, mcapio, scenefile
 
 check = Checks("FOUND_ROUTE")
@@ -52,7 +52,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # ---- the answer: what the command finds, the analysis' records only ------------------------------------------------------------
     near = api("duck/ch-syn/near/anomalies")
-    ref = A.analyse(A.Run(mcapio.read(keys.run_dir(data, "duck/ch-syn/near"), keep_raw=True)), A.Truth.from_layouts([WALL]))
+    near_run = A.Run(mcapio.read(keys.run_dir(data, "duck/ch-syn/near"), keep_raw=True))
+    vals, _, _ = A.robot_values(near_run.run, robots.ROOT)          # the duck's values, from its profile, as the route and the command read them
+    ref = A.analyse(near_run, A.Truth.from_layouts([WALL], overhead_m=vals.get("overhead_m"), ceiling_m=vals.get("mapd_ceiling_m")), cfg=vals)
     check("the route answers for a run with its scene file, read against it", near.get("available") is True and near.get("layouts") == [str(path)]
           and near.get("why_no_layout") is None, near)
     check("must fail: it found the near miss: 0.086 m from the wall at 1.2 s, minor (no contact), by near_miss version 1, with the truth's place",

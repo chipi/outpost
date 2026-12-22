@@ -18,19 +18,17 @@ import statistics
 from collections import deque
 from pathlib import Path
 
-from runfile import scenefile
+from runfile import keys, scenefile
+from runfile.profile import checksum as profile_checksum, merge_variant
 from runfile.se2 import compose, inverse
 from runfile.store import build
 
 SEVERITIES = ("info", "minor", "major", "critical")
 
-# the rules' numbers, each from the runs it was read from (PHASE3-PREP B2); `cfg` overrides them per call
+# the rules' numbers, each from the runs it was read from (PHASE3-PREP B2); `cfg` overrides them per call. The robot's own values are not
+# here (AGENTS.md rule 1): ROBOT_VALUES reads them from the profile the run was judged by
 DEFAULTS = {
-    "near_miss_m": 0.090,          # truth clearance under this without contact (quiet on b9 r2, b10b r1/r3, b11 r1)
-    "robot_radius_m": 0.083,       # clearance under this is a contact (the evaluator's FOOTPRINT_M), a run's robot record wins
-    "overhead_m": 0.30,            # an obstacle whose underside is higher than this passes over the duck's head
-    "mapd_ceiling_m": 0.40,        # mapd's own ceiling: a return higher than this is overhead
-    "dither_window_s": 3.0, "dither_net_m": 0.12, "walking_vx": 0.1,
+    "dither_window_s": 3.0, "dither_net_m": 0.12,
     "odom_low": 0.95, "odom_high": 1.05, "odom_min_walk_m": 2.0, "odom_leg_min_m": 0.5,
     "odom_legs_out": None,         # legs outside the band that fire it alone: off (3 fired on b10b r1, a clean run: mapd's fixes inflate legs)
     "odom_jump_m": 0.15,           # a belief step this long in one tick is a fix, not odometry
@@ -41,6 +39,60 @@ DEFAULTS = {
     "cover_min": 0.5, "cover_step_m": 0.1,
     "raster_m": 0.025,
 }
+
+
+# the robot's values the detectors use, each a key of the robot's profile (merged for the simulator, as the runner evaluated the run):
+# `cfg` key -> (profile section, key). A value the profile lacks is not assumed: a detector that needs it is not applied, and says which key.
+ROBOT_VALUES = {
+    "robot_radius_m": ("footprint", "radius_m"),           # clearance under this is a contact; a run's robot record wins
+    "overhead_m": ("footprint", "overhead_clear_m"),       # an obstacle whose underside is higher than this passes over the robot
+    "near_miss_m": ("anomalies", "near_miss_m"),           # truth clearance under this without contact
+    "walking_vx": ("anomalies", "walking_vx"),             # a commanded forward speed at or over this is walking
+    "mapd_ceiling_m": ("anomalies", "mapd_ceiling_m"),     # the robot's mapper's ceiling: a return higher than this is overhead
+}
+
+
+def robot_values(run: dict, robots_root: Path) -> tuple:
+    """(values, path, why) for a run record: ROBOT_VALUES read from the profile the run was judged by (its `evaluator_profile`, read only if
+    the file's checksum is still the recorded one), else the robot's profile file as it is now (robots_root/<robot>/profile.json, which may be
+    newer than the run); `path` is the file read (None: none), `why` says which and from where. A footprint without overhead_clear_m gives its
+    height_m: nothing above the robot's top is in its way."""
+    def read(path):
+        try:
+            f = Path(path)
+            return json.loads(f.read_text()) if f.is_file() and f.stat().st_size <= 1 << 20 else None
+        except (OSError, ValueError):
+            return None
+
+    ev = run.get("evaluator_profile") if isinstance(run.get("evaluator_profile"), dict) else {}
+    raw, path, why = None, None, None
+    if ev.get("path") and ev.get("checksum"):
+        got = read(ev["path"])
+        try:
+            if got is not None and profile_checksum(got) == ev["checksum"]:
+                raw, path, why = got, ev["path"], f"the run's evaluator_profile ({ev['path']}, version {ev.get('version')})"
+        except (ValueError, KeyError, TypeError):
+            pass
+    if raw is None and run.get("key"):
+        name = keys.split_key(run["key"])[0]
+        f = Path(robots_root) / name / "profile.json"
+        raw = read(f)
+        if raw is not None:
+            path, why = str(f), f"robots/{name}/profile.json, as it is now"
+    if not isinstance(raw, dict):
+        return {}, None, "no profile: the run names none that still matches, and the robot has no profile file"
+    try:
+        prof = merge_variant(raw, "sim")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        prof = raw
+    out = {}
+    for key, (section, name) in ROBOT_VALUES.items():
+        v = (prof.get(section) or {}).get(name) if isinstance(prof.get(section), dict) else None
+        if v is None and key == "overhead_m":
+            v = (prof.get("footprint") or {}).get("height_m") if isinstance(prof.get("footprint"), dict) else None
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            out[key] = v
+    return out, path, why
 
 
 # ---- the real world: the simulator's layout as data ------------------------------------------------------------------
@@ -89,7 +141,10 @@ class Truth:
     """The simulator's layout: geoms with type, pos, size, yaw, collides (sim/apartment_layout.json, which holds the free
     bodies too). Several layouts merge into one."""
 
-    def __init__(self, layouts: list, overhead_m: float = DEFAULTS["overhead_m"], ceiling_m: float = DEFAULTS["mapd_ceiling_m"]):
+    def __init__(self, layouts: list, overhead_m: float | None = None, ceiling_m: float | None = None):
+        # the robot's height and its mapper's ceiling (robot_values); None: not known, so nothing passes over it and no return is too high
+        overhead_m = math.inf if overhead_m is None else overhead_m
+        ceiling_m = math.inf if ceiling_m is None else ceiling_m
         self.geoms = [g for lay in layouts for g in lay["geoms"]]
         # what the duck can walk into (the evaluator's rule): not the floors, not the stairs' treads, markers included
         self.obstacles = [g for g in self.geoms if self._solid(g) and underside(g) <= overhead_m]
@@ -219,7 +274,7 @@ class Run:
         self.epochs = d.run["epochs"]
         self.has_truth = any(p is not None for p in self.truth)
         radius = (d.run.get("robot") or {}).get("radius")
-        self.radius = radius if isinstance(radius, (int, float)) and radius > 0 else DEFAULTS["robot_radius_m"]
+        self.radius = radius if isinstance(radius, (int, float)) and radius > 0 else None   # else the profile's (analyse: cfg robot_radius_m)
         self.events = []
         for _seq, t, kind, p in d.log:
             if kind == "event":
@@ -654,10 +709,11 @@ class Detector:
     def __init__(self, id: str, version: int, fn, rule: str, needs: tuple, default: bool, note: str = ""):
         self.id, self.version, self.fn, self.rule, self.needs, self.default, self.note = id, version, fn, rule, needs, default, note
 
-    def applies(self, run: Run, truth) -> str | None:
+    def applies(self, run: Run, truth, cfg: dict | None = None) -> str | None:
         """None when it can run on this run with this truth; otherwise why not. `needs`: "truth" (the simulator's pose in the
         run), "layout" (the simulator's layout, passed in), "worlds" (the map snapshots), "floors" (a layout with floors: a
-        challenge scene's is its boxes only, so where the duck can stand is not known)."""
+        challenge scene's is its boxes only, so where the duck can stand is not known), "radius" (the robot's radius), "cfg:<key>" (a robot
+        value of ROBOT_VALUES, in `cfg`)."""
         if "truth" in self.needs and not run.has_truth:
             return "the run has no truth pose (a real robot's, or a recording without the simulator's)"
         if "layout" in self.needs and truth is None:
@@ -666,21 +722,28 @@ class Detector:
             return "the run has no map snapshots"
         if "floors" in self.needs and truth is not None and not truth.floors:
             return "the layout has no floor (a challenge scene's is its boxes), so where the duck can stand is not known"
+        if "radius" in self.needs and run.radius is None:
+            return "the robot's radius is not known: the run records none and its profile has no footprint.radius_m"
+        for need in self.needs:
+            if need.startswith("cfg:") and (cfg or {}).get(need[4:]) is None:
+                section, key = ROBOT_VALUES[need[4:]]
+                return f"the robot's profile has no {section}.{key}: this detector's threshold is the robot's own"
         return None
 
 
 # `default`: quiet on the clean runs (PHASE3-PREP B2); `quiet`: what was measured, for the documentation and the footer
 DETECTORS = {d.id: d for d in (
-    Detector("near_miss", 1, near_miss, "truth clearance under 0.090 m (the contact line is the robot's radius)", ("truth", "layout"), True),
-    Detector("dithering", 1, dithering, "walking with a net belief displacement under 0.12 m in 3 s", (), True),
-    Detector("odometry_scale", 1, odometry_scale, "walking belief/truth path ratio outside 0.95-1.05 over the run", ("truth",), True),
+    Detector("near_miss", 1, near_miss, "truth clearance under the profile's anomalies.near_miss_m (the contact line is the robot's radius)",
+             ("truth", "layout", "radius", "cfg:near_miss_m"), True),
+    Detector("dithering", 1, dithering, "walking (anomalies.walking_vx) with a net belief displacement under 0.12 m in 3 s", ("cfg:walking_vx",), True),
+    Detector("odometry_scale", 1, odometry_scale, "walking belief/truth path ratio outside 0.95-1.05 over the run", ("truth", "cfg:walking_vx"), True),
     Detector("phantom_obstacle", 1, phantom_obstacle, "an occupied cluster of 3+ map cells, all over 0.30 m from any real outline", ("layout", "worlds"), True),
     Detector("misplaced_edge", 1, misplaced_edge, "a glance's rim median over 0.25 m from the stairwell, a refusal or trap within 5 s", ("layout",), True),
     Detector("belief_vs_truth", 2, belief_vs_truth, "the belief's offset from the truth changing by 0.30 m or more within 10 s; p95 of its distance over 0.35 m (major over 0.50 m), of heading error over 20 degrees",
              ("truth",), True),
     Detector("missed_obstacle", 2, missed_obstacle, "3+ outline samples in sight of a truth pose within 1.0 m, in known cells, no occupied cell within 0.15 m of where the belief puts them; nothing under 5 cm across", ("layout", "worlds"), False,
              "not quiet: 0, 17, 18 and 12 on the four clean runs (was 8, 21, 34 and 17): the map wanders 0.15-0.45 m from the belief, and the free bodies' poses are their reset positions"),
-    Detector("wrong_refusal", 1, wrong_refusal, "a refused leg whose goal a path reached by truth", ("truth", "layout", "floors"), False,
+    Detector("wrong_refusal", 1, wrong_refusal, "a refused leg whose goal a path reached by truth", ("truth", "layout", "floors", "radius"), False,
              "not quiet: fires on the clean runs; with the planner's own margins on truth it still does (b11 r1: 12 of 17 no-path legs), because a refusal is about the map, not about the floor"),
     Detector("area_uncovered", 1, area_uncovered, "'nothing left to explore' with a room of the layout under 50 % covered", ("layout", "worlds"), False,
              "fires on b11 r1, a clean run: a true positive (kitchen, bedroom)"),
@@ -742,6 +805,8 @@ def analyse(run: Run, truth, detectors=None, min_severity: str = "info", cfg: di
     robot tagged itself (all of it, or the kinds named). {"anomalies": [...sorted by time...], "ran": [ids], "not_applied": {id: why},
     "failed": {id: the error}, "not_run": {id: why it was not run}}. A detector that raises is `failed`, and the others still run."""
     cfg = {**DEFAULTS, **(cfg or {})}
+    if run.radius is None and cfg.get("robot_radius_m"):
+        run.radius = cfg["robot_radius_m"]
     asked = list(detectors) if detectors else [d.id for d in DETECTORS.values() if d.default or experimental]
     unknown = [d for d in asked if d not in DETECTORS and d not in ROBOT_KINDS]
     if unknown:
@@ -754,7 +819,7 @@ def analyse(run: Run, truth, detectors=None, min_severity: str = "info", cfg: di
     found, ran, skipped, failed = [], [], {}, {}
     for id_ in asked:
         det = DETECTORS[id_]
-        why = det.applies(run, truth)
+        why = det.applies(run, truth, cfg)
         if why:
             skipped[id_] = why
             continue

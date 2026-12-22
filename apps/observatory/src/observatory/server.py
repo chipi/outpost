@@ -212,7 +212,8 @@ def clearance_line(data: Path, run: dict, ts: list, truths: list) -> dict:
 
     try:
         paths, layouts, why = truth_layouts(data, run)
-        truth = anomalies.Truth.from_layouts(layouts) if layouts else None
+        values, _, _ = anomalies.robot_values(run, robots.ROOT)
+        truth = anomalies.Truth.from_layouts(layouts, overhead_m=values.get("overhead_m"), ceiling_m=values.get("mapd_ceiling_m")) if layouts else None
         line = None if truth is None else clearance.series(types.SimpleNamespace(t=ts, truth=truths), truth)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:   # a geom short of a field fails in the series, not the load
         return {"available": False, "why": f"the layout: {type(e).__name__}: {e}"}
@@ -316,7 +317,9 @@ def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None =
     own = Path(data) / "scenes" / str(run.get("scene") or "") / "scene.json"
     versions = tuple((d.id, d.version) for d in anomalies.DETECTORS.values())
     chosen = tuple(chosen) if chosen is not None else tuple(d.id for d in anomalies.DETECTORS.values() if d.default)
-    made = (_stamp(files), _stamp([*paths, own]), versions)
+    # the robot's values come from its profile: a profile that changed (or one put in place) is read again
+    values, profile_path, _ = anomalies.robot_values(run, robots.ROOT)
+    made = (_stamp(files), _stamp([*paths, own, *([profile_path] if profile_path else [])]), versions, tuple(sorted(values.items())))
     slot = (run["key"], chosen)        # a switch turned back, or two viewers with different switches, each keep their answer
     with _found_lock:
         kept = _found.pop(slot, None)
@@ -325,9 +328,9 @@ def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None =
             if kept[0] == made:
                 return kept[1]
     try:
-        truth = anomalies.Truth.from_layouts(layouts) if layouts else None
+        truth = anomalies.Truth.from_layouts(layouts, overhead_m=values.get("overhead_m"), ceiling_m=values.get("mapd_ceiling_m")) if layouts else None
         if chosen:
-            res = anomalies.analyse(anomalies.Run(mcapio.read(run_dir, keep_raw=True)), truth, list(chosen))
+            res = anomalies.analyse(anomalies.Run(mcapio.read(run_dir, keep_raw=True)), truth, list(chosen), cfg=values)
         else:                           # every detector switched off: nothing to read
             res = {"anomalies": [], "ran": [], "not_applied": {}, "failed": {}, "not_run": {}}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
@@ -378,7 +381,9 @@ def tightest_point(data: Path, run: dict, run_dir: Path) -> dict:
         out = {"available": False, "why": why}
     else:
         try:
-            res = clearance.measure(anomalies.Run(mcapio.read(run_dir, keep_raw=True)), anomalies.Truth.from_layouts(layouts))
+            values, _, _ = anomalies.robot_values(run, robots.ROOT)
+            truth = anomalies.Truth.from_layouts(layouts, overhead_m=values.get("overhead_m"), ceiling_m=values.get("mapd_ceiling_m"))
+            res = clearance.measure(anomalies.Run(mcapio.read(run_dir, keep_raw=True)), truth)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
             return {"available": False, "why": f"the measure: {type(e).__name__}: {e}"}
         out = ({"available": False, "why": res["why"]} if res["tightest"] is None

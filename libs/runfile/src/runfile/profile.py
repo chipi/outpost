@@ -336,7 +336,9 @@ SCHEMA = {
                   "depth_stale_s": "pos", "room_disagrees_window_s": "pos", "room_disagrees_look_deg": "pos",
                   "room_disagrees_near_m": "pos", "room_disagrees_see_m": "pos", "room_disagrees_agree_m": "pos",
                   "room_disagrees_floor_slack_m": "pos", "unexplained_clear_m": "pos",
-                  "refusal_burst_n": "int", "refusal_burst_moved_m": "pos", "same_place_moved_m": "pos", "same_place_gap_s": "pos"},
+                  "refusal_burst_n": "int", "refusal_burst_moved_m": "pos", "same_place_moved_m": "pos", "same_place_gap_s": "pos",
+                  # the Observatory's found anomalies (apps/observatory anomalies.ROBOT_VALUES): the robot's own thresholds
+                  "near_miss_m": "pos", "walking_vx": "pos", "mapd_ceiling_m": "pos"},
     "capabilities": "any",
     "guardrails": "any",
     "rates": {"state_hz": "pos", "map_hz": "pos", "max_state_hz": "pos"},

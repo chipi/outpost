@@ -297,15 +297,16 @@ def _truth_layouts(args, run) -> tuple:
 
 
 def cmd_anomalies(args) -> None:
-    from observatory import anomalies
+    from observatory import anomalies, robots
 
     key, folder = _run_folder(args, args.run)
     detectors = [d for chunk in args.detector for d in chunk.split(",") if d] or None
     try:
         run = anomalies.Run(mcapio.read(folder, keep_raw=True))
         paths, layouts, why = _truth_layouts(args, run)
-        truth = anomalies.Truth.from_layouts(layouts) if layouts else None
-        res = anomalies.analyse(run, truth, detectors, args.min_severity, experimental=args.experimental)
+        values, _, _ = anomalies.robot_values(run.run, robots.ROOT)
+        truth = anomalies.Truth.from_layouts(layouts, overhead_m=values.get("overhead_m"), ceiling_m=values.get("mapd_ceiling_m")) if layouts else None
+        res = anomalies.analyse(run, truth, detectors, args.min_severity, cfg=values, experimental=args.experimental)
     except (ValueError, BrokenRun) as e:
         raise SystemExit(f"{key}: {e}") from None
     if args.json:
@@ -342,7 +343,7 @@ def cmd_anomalies(args) -> None:
 def cmd_clearance(args) -> None:
     """Each run's tightest point and the localization and cross-track errors there and near obstacles, and those errors pooled over
     every run's near ticks (observatory.clearance)."""
-    from observatory import anomalies, clearance
+    from observatory import anomalies, clearance, robots
 
     out = []
     for name in args.runs:
@@ -353,7 +354,9 @@ def cmd_clearance(args) -> None:
             if not layouts:
                 out.append({"run": key, "tightest": None, "why": why})
                 continue
-            out.append({"run": key, **clearance.measure(run, anomalies.Truth.from_layouts(layouts), args.near, keep=True)})
+            values, _, _ = anomalies.robot_values(run.run, robots.ROOT)
+            truth = anomalies.Truth.from_layouts(layouts, overhead_m=values.get("overhead_m"), ceiling_m=values.get("mapd_ceiling_m"))
+            out.append({"run": key, **clearance.measure(run, truth, args.near, keep=True)})
         except (ValueError, BrokenRun) as e:
             raise SystemExit(f"{key}: {e}") from None
     pool = {**clearance.pooled(out), "within_m": args.near, "no_tightest_point": sum(r["tightest"] is None for r in out)}

@@ -72,9 +72,10 @@ detectors do) and, when it needs them, the truth track and the scene, and return
   1). The keys exist today: `evaluator.reached_m`, `error_budget.cliff_stop_m` (the mockup's
   0.60 m), `footprint.radius_m`, the profile's `anomalies` block. A rule whose key the profile
   lacks (a belief tolerance, a share of standing still) states the fact without a verdict; a
-  verdict is wanted by adding the key to the profile, with its provenance. `anomalies.DEFAULTS`
-  is not the model here: it holds the duck's values in Observatory code (`robot_radius_m`,
-  `near_miss_m`), the rule-1 problem this RFC must not copy.
+  verdict is wanted by adding the key to the profile, with its provenance. The found anomalies
+  read their robot values the same way since 2026-12-22 (`anomalies.robot_values`: the run's
+  `evaluator_profile` if its checksum still matches, else the robot's profile file as it is now);
+  `anomalies.DEFAULTS` held the duck's in Observatory code until then.
 
 No language model writes or rewrites a sentence. A sentence is the rule's template filled with the
 run's numbers; the same run and the same rule version give the same words.
@@ -232,6 +233,5 @@ cannot, D-0 needs a mount of the store or a copy of the profile kept with the ru
 - The Workshop's recordings (bench runs have no goals and no truth; no rule here applies).
 - Rules for drones, arms or any kind with no recorded run (section 3.6): named, not designed.
 - The DJI facts of section 3.7: from the advisor's memory, not checked against DJI's pages.
-- `anomalies.DEFAULTS`'s duck values in Observatory code (section 3.1): named here, not fixed.
 - Whether a person reading the page trusts a template sentence as much as the lanes: not tested
   with anyone.

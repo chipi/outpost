@@ -539,11 +539,17 @@ day failed a different timing check; none reproduced alone.
 `robotics_lab.robots`; `NXT_LAB_DATA`; the `nxt-lab-nbc` image tag~~. Gone from the code with B2
 (921c4c43); the names guard finds them only in `docs/wip` and its own self-test.
 
-**`anomalies.DEFAULTS` holds robot values in code (found 2026-12-22, an advisor's review of
-RFC-0050):** `robot_radius_m` 0.083, `near_miss_m` 0.090 and `overhead_m` 0.30 are the duck's, in
-`apps/observatory/src/observatory/anomalies.py`, against AGENTS.md rule 1 (a robot value only from
-its profile). A run's robot record wins where it has one; the defaults apply to any other robot.
-Open: read them from the run's `evaluator_profile` as RFC-0050 section 3.1 does.
+**`anomalies.DEFAULTS` held robot values in code (found 2026-12-22, closed 2026-12-22):** the
+duck's radius, near miss, overhead, walking speed and mapper ceiling were in
+`apps/observatory/src/observatory/anomalies.py`, against AGENTS.md rule 1, and judged every
+robot. They are now read from the profile the run was judged by (`anomalies.robot_values`): the
+footprint's `radius_m` and `overhead_clear_m` (else `height_m`), and the profile's `anomalies`
+block for `near_miss_m`, `walking_vx` and `mapd_ceiling_m` (the duck's, with provenance). A robot
+whose profile lacks one is not judged by that detector, and the run's answer says which key.
+Not covered: the NXT and EV3 have no `near_miss_m` or `walking_vx`, so near_miss, dithering and
+odometry_scale no longer run on their runs until values are chosen for them; the other
+thresholds in `DEFAULTS` (windows, the odometry band, the belief tolerances) were read from duck
+runs and are still held for every robot.
 
 ## 5. The plan to close sections 3 and 4, before Gate C
 

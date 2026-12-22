@@ -3,6 +3,12 @@
  "tracked_max": 0,
  "entries": [
   {
+   "path": "apps/observatory/src/observatory/anomalies.py",
+   "name": "ROBOT_VALUES",
+   "class": "not_a_value",
+   "reason": "a map from the detectors' cfg keys to the profile key each is read from (footprint.radius_m, anomalies.near_miss_m, ...): it names where a robot value is read and holds none; the name matches the profile's `value` leaves (error_budget.terms.*.value) by the five-letter rule only (2026-12-22, the robot values moved out of anomalies.DEFAULTS)"
+  },
+  {
    "path": "libs/navcore/src/navcore/generic.py",
    "name": "--depth-impairment",
    "class": "not_a_value",

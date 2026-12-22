@@ -10,7 +10,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from helpers import T0_NS, Checks, import_fixture  # noqa: F401  (helpers sets the test index)
+from helpers import T0_NS, Checks, import_fixture, run_record  # noqa: F401  (helpers sets the test index)
 
 from observatory import anomalies as A, cli
 from runfile import mcapio
@@ -20,6 +20,8 @@ from observatory.importer import import_duck
 ROOT = Path(__file__).resolve().parents[3]
 SIM = ROOT / "robots" / "duck" / "sim"
 FIX = Path(__file__).resolve().parent / "fixtures" / "anomalies"
+# the robots' own values, from their profiles (AGENTS.md rule 1): the tests' runs are the duck's
+DUCK, DUCK_FROM, _ = A.robot_values(run_record("duck/apartment/r1"), ROOT / "robots")
 check = Checks("ANOMALIES")
 
 
@@ -64,7 +66,7 @@ def grid(res, origin, w, h, cells):
 
 
 def found(run, id_, truth=TRUTH, **cfg):
-    return A.analyse(run, truth, detectors=[id_], cfg=cfg)["anomalies"]
+    return A.analyse(run, truth, detectors=[id_], cfg={**DUCK, **cfg})["anomalies"]
 
 
 # near miss: footprint distance = the distance from the duck to box1's side minus nothing (the box's half size 0.1 at x = 1)
@@ -93,7 +95,7 @@ pivot = [(i * 0.1, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.8]) for i in range(
 check("dithering: a pivot is not walking", not found(make(pivot), "dithering"))
 slow = [(i * 0.1, [0.003 * i, 0.0, 0.0], [0.003 * i, 0.0, 0.0], [0.3, 0.0]) for i in range(80)]
 check("dithering: 0.03 m/s of progress is under 0.12 m in 3 s", len(found(make(slow), "dithering")) == 1)
-check("dithering: needs neither truth nor layout", not A.analyse(make(walk_still), None, detectors=["dithering"])["not_applied"])
+check("dithering: needs neither truth nor layout", not A.analyse(make(walk_still), None, detectors=["dithering"], cfg=DUCK)["not_applied"])
 
 # odometry scale
 def odo(ratio, jump=False):
@@ -221,25 +223,25 @@ check("area uncovered: without that word it says nothing", not found(make(worlds
 
 # the track and what did not apply
 r = make(still(30, [0.0, 0.0, 0.0]))
-res = A.analyse(r, None)
+res = A.analyse(r, None, cfg=DUCK)
 check("analyse: without a layout the layout detectors say they did not apply", set(res["not_applied"]) == {"near_miss", "phantom_obstacle", "misplaced_edge"}
       and all("layout" in v for v in res["not_applied"].values()), res["not_applied"])
 default = {d.id for d in A.DETECTORS.values() if d.default}
 check("analyse: the default track is the quiet detectors, the rest are named as not run", set(res["ran"]) | set(res["not_applied"]) == default
       and set(res["not_run"]) == set(A.DETECTORS) - default, (res["ran"], res["not_run"]))
-res = A.analyse(r, TRUTH, experimental=True)
+res = A.analyse(r, TRUTH, experimental=True, cfg=DUCK)
 check("analyse: experimental adds the others (a run with no map snapshots says so for the map's)",
       set(res["ran"]) | set(res["not_applied"]) == set(A.DETECTORS) and not res["not_run"] and set(res["not_applied"]) == {"phantom_obstacle", "missed_obstacle", "area_uncovered"},
       res["not_applied"])
 nopose = make([(i * 0.1, [0.0, 0.0, 0.0], None, [0.0, 0.0]) for i in range(30)])
-res = A.analyse(nopose, TRUTH, experimental=True)
+res = A.analyse(nopose, TRUTH, experimental=True, cfg=DUCK)
 check("analyse: a run with no truth says so for the detectors that need it", "truth" in res["not_applied"]["odometry_scale"] and "dithering" in res["ran"], res["not_applied"])
-res = A.analyse(make(still(20, [1.0, 0.1 + 0.07, 0.0])), TRUTH, detectors=["near_miss"], min_severity="major")
+res = A.analyse(make(still(20, [1.0, 0.1 + 0.07, 0.0])), TRUTH, detectors=["near_miss"], min_severity="major", cfg=DUCK)
 check("analyse: --min-severity keeps the critical, drops the minor", len(res["anomalies"]) == 1)
-res = A.analyse(make(still(20, [1.0, 0.1 + 0.089, 0.0])), TRUTH, detectors=["near_miss"], min_severity="major")
+res = A.analyse(make(still(20, [1.0, 0.1 + 0.089, 0.0])), TRUTH, detectors=["near_miss"], min_severity="major", cfg=DUCK)
 check("analyse: ... and drops a minor one", not res["anomalies"])
 try:
-    A.analyse(r, TRUTH, detectors=["nope"])
+    A.analyse(r, TRUTH, detectors=["nope"], cfg=DUCK)
     check("analyse: an unknown detector is refused", False)
 except ValueError as e:
     check("analyse: an unknown detector is refused, naming the ones there are", "near_miss" in str(e), str(e))
@@ -257,7 +259,7 @@ def robot_event(kind="stuck", severity="major", belief=(1.0, 2.0), truth=(1.3, 2
 
 r = make(still(30, [1.0, 1.0, 0.0]), events=[(1.5, "anomaly", robot_event()), (2.0, "anomaly", robot_event("room_disagrees", "info", duration=0.0, margin=320))],
          m2w=(1.0, 2.0, 0.0))
-out = A.analyse(r, None, detectors=["dithering"] + ["stuck"])
+out = A.analyse(r, None, detectors=["dithering"] + ["stuck"], cfg=DUCK)
 rec = [a for a in out["anomalies"] if a["source"] == "robot"]
 check("a robot-tagged anomaly is read from the run's events as a record: the fields of RFC-0019 section 2.1, source robot",
       len(rec) == 1 and {"anomaly", "source", "module", "severity", "detector", "version", "t", "t_end", "where", "summary", "values", "margin",
@@ -266,23 +268,23 @@ check("a robot-tagged anomaly is read from the run's events as a record: the fie
 check("... t and t_end: the event's time and the duration the raise point knew", rec[0]["t"] == 1.5 and abs(rec[0]["t_end"] - 4.2) < 1e-9, (rec[0]["t"], rec[0]["t_end"]))
 check("... where: the belief placed in the world by the epoch in force, the truth from the event's own row, both in the world frame",
       rec[0]["where"] == {"frame": "world", "belief": [2.0, 4.0], "truth": [1.3, 2.4]}, rec[0]["where"])
-out = A.analyse(r, None)
+out = A.analyse(r, None, cfg=DUCK)
 check("analyse with no detector named: the robot's own are all there, beside the found detectors' run", sorted(a["anomaly"] for a in out["anomalies"]
       if a["source"] == "robot") == ["room_disagrees", "stuck"] and "dithering" in out["ran"], out["ran"])
-out = A.analyse(r, None, detectors=["room_disagrees"])
+out = A.analyse(r, None, detectors=["room_disagrees"], cfg=DUCK)
 check("analyse --detector names a robot kind: only that kind, no found detector runs", [a["anomaly"] for a in out["anomalies"]] == ["room_disagrees"]
       and out["ran"] == [], out["anomalies"])
-out = A.analyse(r, None, detectors=["dithering"])
+out = A.analyse(r, None, detectors=["dithering"], cfg=DUCK)
 check("analyse --detector names only a found detector: the robot's are not shown", [a for a in out["anomalies"] if a["source"] == "robot"] == [])
-check("analyse --min-severity: the robot's are filtered like the others", [a["anomaly"] for a in A.analyse(r, None, min_severity="major")["anomalies"]
+check("analyse --min-severity: the robot's are filtered like the others", [a["anomaly"] for a in A.analyse(r, None, min_severity="major", cfg=DUCK)["anomalies"]
                                                                           if a["source"] == "robot"] == ["stuck"])
-nobody = A.analyse(make(still(10, [1.0, 1.0, 0.0])), None)
+nobody = A.analyse(make(still(10, [1.0, 1.0, 0.0])), None, cfg=DUCK)
 check("a run that carries none: no robot record", not [a for a in nobody["anomalies"] if a["source"] == "robot"])
 real = make(still(10, [1.0, 1.0, 0.0]), events=[(1.0, "anomaly", {"anomaly": "stuck", "severity": "major"}), (1.1, "leg", {"status": "reached"})])
-check("an anomaly event that does not say it is the robot's (source robot) is not read as one", not [a for a in A.analyse(real, None)["anomalies"]
+check("an anomaly event that does not say it is the robot's (source robot) is not read as one", not [a for a in A.analyse(real, None, cfg=DUCK)["anomalies"]
                                                                                                                      if a["source"] == "robot"])
 harness = {**robot_event("guardrail_broken", "critical", duration=0.0, margin=None, module="runner", detector="truth_guard"), "source": "harness"}
-h = [a for a in A.analyse(make(still(10, [1.0, 1.0, 0.0]), events=[(2.0, "anomaly", harness)]), None)["anomalies"] if a["anomaly"] == "guardrail_broken"]
+h = [a for a in A.analyse(make(still(10, [1.0, 1.0, 0.0]), events=[(2.0, "anomaly", harness)]), None, cfg=DUCK)["anomalies"] if a["anomaly"] == "guardrail_broken"]
 check("must fail: the harness's (the runner's truth guard, recorded by the navigator) is read too, keeping its source",
       [(a["source"], a["severity"], a["module"]) for a in h] == [("harness", "critical", "runner")], h)
 check("the robot's kinds are the RFC's vocabulary, each named once", len(set(A.ROBOT_KINDS)) == len(A.ROBOT_KINDS) == 23 and "robot_guard" in A.ROBOT_KINDS and "guardrail_unenforced" in A.ROBOT_KINDS and "rtf_low" in A.ROBOT_KINDS)
@@ -294,7 +296,7 @@ ALERT = {"anomaly": "proximity_alert", "source": "harness", "module": "runner", 
 OUT = {**ALERT, "severity": "info", "summary": "out of the alert; the tightest was 0.071 m from wall_n", "margin": 0.059,
        "values": {**ALERT["values"], "phase": "exit", "clearance_m": 0.14, "min_clearance_m": 0.071, "truth_t": 4.0}}
 pa = make(still(30, [1.0, 1.0, 0.0]), events=[(3.1, "anomaly", ALERT), (4.1, "anomaly", OUT)])
-got = [a for a in A.analyse(pa, None)["anomalies"] if a["anomaly"] == "proximity_alert"]
+got = [a for a in A.analyse(pa, None, cfg=DUCK)["anomalies"] if a["anomaly"] == "proximity_alert"]
 # must fail: one alert is one record (STABILIZE-E, E6: the command listed every alert twice, its enter and its exit, in 11 of 32 runs of ab-a1 rep1)
 check("must fail: the runner's proximity alert is read from the run as one record of the harness, from its enter to its exit, with the truth "
       "place, the margin and the tightest distance the exit names",
@@ -307,22 +309,22 @@ check("must fail: ... its margin and summary say how deep it went (the exit's, f
 check("... and the run's own enter event is left as it was (the record takes a copy of its values)",
       "min_clearance_m" not in [e for e in pa.events if e.get("kind") == "anomaly"][0].get("values", {}) and "min_clearance_m" not in ALERT["values"], [e for e in pa.events if e.get("kind") == "anomaly"][0])
 two = make(still(60, [1.0, 1.0, 0.0]), events=[(3.1, "anomaly", ALERT), (4.1, "anomaly", OUT), (5.0, "anomaly", {**ALERT, "values": {**ALERT["values"], "obstacle": "box_a"}})])
-got = [a for a in A.analyse(two, None)["anomalies"] if a["anomaly"] == "proximity_alert"]
+got = [a for a in A.analyse(two, None, cfg=DUCK)["anomalies"] if a["anomaly"] == "proximity_alert"]
 check("... a second alert with no exit yet (still inside at the end) is its own record, lasting to its own time",
       [(a["t"], a["t_end"], a["values"]["obstacle"]) for a in got] == [(3.1, 4.1, "wall_n"), (5.0, 5.0, "box_a")], got)
-orphan = [a for a in A.analyse(make(still(30, [1.0, 1.0, 0.0]), events=[(4.1, "anomaly", OUT)]), None)["anomalies"] if a["anomaly"] == "proximity_alert"]
+orphan = [a for a in A.analyse(make(still(30, [1.0, 1.0, 0.0]), events=[(4.1, "anomaly", OUT)]), None, cfg=DUCK)["anomalies"] if a["anomaly"] == "proximity_alert"]
 nested = make(still(60, [1.0, 1.0, 0.0]), events=[(3.1, "anomaly", ALERT), (3.5, "anomaly", {**ALERT, "values": {**ALERT["values"], "obstacle": "box_a"}}),
                                                   (4.1, "anomaly", OUT)])
-got = [a for a in A.analyse(nested, None)["anomalies"] if a["anomaly"] == "proximity_alert"]
+got = [a for a in A.analyse(nested, None, cfg=DUCK)["anomalies"] if a["anomaly"] == "proximity_alert"]
 check("... an enter while one is open (the evaluator keeps one ring, so a broken record): the first stays as it began, the exit closes the second",
       [(a["t"], a["t_end"], a["values"]["obstacle"]) for a in got] == [(3.1, 3.1, "wall_n"), (3.5, 4.1, "box_a")], got)
 check("... an exit with no enter before it (the run file began inside the ring) is kept, as its own record",
       [(a["t"], a["values"]["phase"]) for a in orphan] == [(4.1, "exit")], orphan)
 check("... `--detector proximity_alert` asks for them, and another detector does not bring them",
-      len(A.analyse(pa, None, ["proximity_alert"])["anomalies"]) == 1
-      and not [a for a in A.analyse(pa, None, ["stuck"])["anomalies"] if a["anomaly"] == "proximity_alert"])
+      len(A.analyse(pa, None, ["proximity_alert"], cfg=DUCK)["anomalies"]) == 1
+      and not [a for a in A.analyse(pa, None, ["stuck"], cfg=DUCK)["anomalies"] if a["anomaly"] == "proximity_alert"])
 check("must fail: a proximity alert that does not say it is the harness's or the robot's is not read",
-      not [a for a in A.analyse(make(still(30, [1.0, 1.0, 0.0]), events=[(3.1, "anomaly", {**ALERT, "source": "analysis"})]), None)["anomalies"]
+      not [a for a in A.analyse(make(still(30, [1.0, 1.0, 0.0]), events=[(3.1, "anomaly", {**ALERT, "source": "analysis"})]), None, cfg=DUCK)["anomalies"]
            if a["anomaly"] == "proximity_alert"])
 
 
@@ -374,7 +376,7 @@ rooms = {a["values"]["room"]: a["values"]["covered"] for a in out}
 check("b11 r1's 'nothing left': the kitchen and the bedroom under half covered", set(rooms) >= {"kitchen", "bedroom"} and rooms["kitchen"] < 0.3, rooms)
 
 # the robot's own tags, from a real simulator run: mapd's pose shifted 0.9 m from 30 s on, so every fix is held and the frames part
-tagged = A.analyse(sliced("robot_tagged_fault"), None)["anomalies"]
+tagged = A.analyse(sliced("robot_tagged_fault"), None, cfg=DUCK)["anomalies"]
 kinds = [a["anomaly"] for a in tagged if a["source"] == "robot"]
 check("robot_tagged_fault: the navigator's own tags are read back: four held fixes and the frames parting, all robot, all major",
       sorted(kinds) == ["fix_jump_held"] * 4 + ["frames_parted"] and all(a["severity"] == "major" and a["source"] == "robot" for a in tagged), kinds)
@@ -492,18 +494,18 @@ check("events: the robot's anomalies are in the run's event list, one line each 
 refused = make(still(5, [0.0, 0.0, 0.0]), [(0.3, "leg", {"event": "leg", "status": "refused", "why": "no path", "target": [1.5, 0.0], "truth": [0.0, 0.0, 0.0]})])
 boxes_only = A.Truth.from_layouts([{"geoms": [geom("box1", "box", 1.0, 0.0, 0.1, [0.1, 0.1, 0.1])]}])
 try:
-    res = A.analyse(refused, boxes_only, ["wrong_refusal"])
+    res = A.analyse(refused, boxes_only, ["wrong_refusal"], cfg=DUCK)
 except ValueError as e:                     # min() of no floors, before the fix
     res = {"error": str(e)}
 check("must fail: wrong_refusal on a layout with no floor is not applied, and says why (it raised `min() iterable argument is empty` on every challenge run)",
       res.get("ran") == [] and "floor" in (res.get("not_applied") or {}).get("wrong_refusal", ""), res)
-check("... and on a layout with floors it still runs", A.analyse(refused, TRUTH, ["wrong_refusal"])["ran"] == ["wrong_refusal"])
+check("... and on a layout with floors it still runs", A.analyse(refused, TRUTH, ["wrong_refusal"], cfg=DUCK)["ran"] == ["wrong_refusal"])
 
 # ---- a detector that raises is its own result: the others still run -------------------------------------------------------------
 broken = A.DETECTORS["dithering"].fn
 A.DETECTORS["dithering"].fn = lambda *a: [][0]
 try:
-    res = A.analyse(make(still(40, [0.0, 0.3, 0.0])), TRUTH)
+    res = A.analyse(make(still(40, [0.0, 0.3, 0.0])), TRUTH, cfg=DUCK)
 except IndexError as e:
     res = {"error": str(e)}
 finally:
@@ -513,5 +515,25 @@ check("must fail: a detector that raises is `failed` with its error, and the res
 
 scripts = tomllib.loads((ROOT / "apps" / "observatory" / "pyproject.toml").read_text())["project"]["scripts"]
 check("the command is `observatory`, and the old `miniview` name is gone (ADR-0041)", scripts.get("observatory") == "observatory.cli:main" and "miniview" not in scripts, scripts)
+
+# ---- the robot's values come from its profile (AGENTS.md rule 1), not from the Observatory's code ----
+check("the duck's values are its profile's: radius, overhead, near miss, walking, the mapper's ceiling",
+      DUCK == {"robot_radius_m": 0.083, "overhead_m": 0.3, "near_miss_m": 0.09, "walking_vx": 0.1, "mapd_ceiling_m": 0.4} and DUCK_FROM.endswith("robots/duck/profile.json"), DUCK)
+NXT, _, nxt_why = A.robot_values(run_record("nxt-shooterbot/c2/r1"), ROOT / "robots")
+check("an NXT run gets the NXT's radius and height, and no near miss or walking threshold its profile does not give",
+      NXT == {"robot_radius_m": 0.10, "overhead_m": 0.12}, NXT)
+check("no robot value is left in the Observatory's DEFAULTS", not set(A.DEFAULTS) & set(A.ROBOT_VALUES), sorted(set(A.DEFAULTS) & set(A.ROBOT_VALUES)))
+near = make(still(20, [1.0, 0.1 + 0.07, 0.0]))
+res = A.analyse(near, TRUTH, detectors=["near_miss", "dithering"], cfg=NXT)
+check("a robot whose profile has no anomalies.near_miss_m is not judged by the duck's: near_miss and dithering are not applied, and say which key",
+      not res["anomalies"] and "anomalies.near_miss_m" in res["not_applied"].get("near_miss", "") and "anomalies.walking_vx" in res["not_applied"].get("dithering", ""), res["not_applied"])
+stale = {**run_record("duck/apartment/r1"), "evaluator_profile": {"path": str(ROOT / "robots" / "duck" / "profile.json"), "checksum": "sha256:not-this-one", "version": 3}}
+_, _, why = A.robot_values(stale, ROOT / "robots")
+check("an evaluator_profile whose checksum no longer matches is not read: the robot's file as it is now, and it says so", why.endswith("as it is now"), why)
+none_vals, none_path, none_why = A.robot_values(run_record("no-such-robot/x/y"), ROOT / "robots")
+check("a robot with no profile gives no values, and says why", none_vals == {} and none_path is None and "no profile" in none_why, none_why)
+shelf = {"geoms": [geom("shelf", "box", 1.0, 0.0, 0.25, [0.2, 0.2, 0.05])]}        # its underside at 0.20 m
+check("the overhead is the robot's: a shelf 0.20 m up is in the duck's way (0.30) and passes over the NXT (0.12)",
+      len(A.Truth.from_layouts([shelf], overhead_m=DUCK["overhead_m"]).obstacles) == 1 and not A.Truth.from_layouts([shelf], overhead_m=NXT["overhead_m"]).obstacles)
 
 check.done()
