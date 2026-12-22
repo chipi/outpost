@@ -270,7 +270,9 @@ with sync_playwright() as p:
     check("an offline robot's age is the offline status: its own glyph (not stale's clock) and word", off["status"] == "offline" and (off["text"] or "").startswith(glyphs[0])
           and glyphs[0] != glyphs[1] and "stale" not in (off["text"] or ""), [off, glyphs])
     check("a robot silent for 30 s or more is offline, its Run disabled", off["fresh"] == "offline" and off["run"], off)
-    agree = page.evaluate("""() => { const row = document.querySelector('#robot-duck-1'); return {light: row.querySelector('.rlight').dataset.light,
+    # the same one step as above: back-dated and read together, or a state landing in between makes the row fresh again (CI, 5e26e7cf)
+    agree = page.evaluate("""() => { const mc = window.__mc; mc.S.robots[0].state_at = Date.now() - 40000; mc.tickFreshness();
+        const row = document.querySelector('#robot-duck-1'); return {light: row.querySelector('.rlight').dataset.light,
         dot: row.querySelector('.dot').classList.contains('on'), line: row.querySelector('.rstate').textContent, count: document.getElementById('p-online-n').textContent,
         total: window.__mc.S.robots.length, cap: document.getElementById('mapcap-h').textContent}; }""")
     check("offline everywhere: the light, the dot, the row's line, the bar's count and the caption say what the age says (UXS-003's failure states)",
