@@ -29,7 +29,7 @@ def unit(sensor: str, where, serial=None) -> dict:
 shared, private, other = tmp / "shared", tmp / "private" / "sensors", tmp / "other" / "sensors"
 for r in (shared, private, other):
     r.mkdir(parents=True)
-page(shared, "d435", driver="realsense")
+page(shared, "d435", driver="realsense", name="Intel RealSense D435")
 page(shared, "ev3-us")                                   # no driver: a LEGO sensor, the gate's
 page(shared, "oak", driver="oak")
 page(private, "oak", driver="oak")                       # the same id in two catalogs: refused, never guessed
@@ -62,9 +62,13 @@ SENSORS = {
 }
 got = sensorreaders.readers("rover", SENSORS, roots, units)
 
-check("a sensor that names a page with a driver: the page, the driver, the serial of the unit on its port", got["front"] == {"sensor": "front", "page": "d435", "driver": "realsense", "serial": "123456", "port": "usb1"}, got.get("front"))
+check("a sensor that names a page with a driver: the page, the driver, the serial of the unit on its port", got["front"] == {"sensor": "front", "page": "d435", "driver": "realsense", "serial": "123456", "port": "usb1",
+                                                                                                                                                             "unit": {"label": "CAM-1", "serial": "123456", "model": "Intel RealSense D435", "page": "d435"}}, got.get("front"))
 check("a unit that is on a shelf is not on the port: CAM-2's serial is not used", got["front"]["serial"] == "123456")
-check("a unit with no serial gives serial None (the reader takes the first device)", got["tof"] == {"sensor": "tof", "page": "tof", "driver": "vl53", "serial": None, "port": "i2c"}, got.get("tof"))
+check("a unit with no serial gives serial None (the reader takes the first device)", got["tof"] == {"sensor": "tof", "page": "tof", "driver": "vl53", "serial": None, "port": "i2c",
+                                                                                          "unit": {"label": "T-1", "serial": None, "model": None, "page": "tof"}}, got.get("tof"))
+check("the unit's `model` is the page's name, and None (not a guess) when the page has none", got["front"]["unit"]["model"] == "Intel RealSense D435" and got["tof"]["unit"]["model"] is None)
+check("a row that has a reason has no unit (the unit was not found)", all("unit" not in got[k] for k in ("noport", "nounit", "twounits", "nopage", "twopages")), got["nounit"])
 check("a sensor whose page has no driver gives nothing (the gate's LEGO sensors)", "range" not in got)
 check("a sensor that names no page gives nothing (inline values stay valid)", "inline" not in got)
 check("a sensor with no port has a reason", set(got["noport"]) == {"sensor", "page", "reason"} and "port" in got["noport"]["reason"], got["noport"])

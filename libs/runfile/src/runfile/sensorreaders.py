@@ -46,40 +46,42 @@ def _read(path: Path):
 
 
 def _page(sid: str, roots) -> tuple:
-    """(driver or None, reason or None) of page `sid`: the one catalog that has it. None, None: the page has no driver."""
+    """(driver or None, reason or None, name or None) of page `sid`: the one catalog that has it. None, None: the page has no driver. `name` is the page's own `name` (the unit's model
+    for a person to read), None when the page has none."""
     if not ID.match(sid):
-        return None, f"{sid!r} is not a sensor page's id"
+        return None, f"{sid!r} is not a sensor page's id", None
     found = [r / sid / "sensor.json" for r in roots if (r / sid / "sensor.json").is_file()]
     if not found:
-        return None, f"no catalog has a page for sensor {sid!r} (looked in {', '.join(str(r) for r in roots)})"
+        return None, f"no catalog has a page for sensor {sid!r} (looked in {', '.join(str(r) for r in roots)})", None
     if len(found) > 1:
-        return None, f"sensor {sid!r} is in more than one catalog ({', '.join(str(p.parent) for p in found)}): which one is meant is not guessed"
+        return None, f"sensor {sid!r} is in more than one catalog ({', '.join(str(p.parent) for p in found)}): which one is meant is not guessed", None
     raw, why = _read(found[0])
     if why:
-        return None, why
+        return None, why, None
     if not isinstance(raw, dict):
-        return None, f"{found[0]} is not a JSON object"
+        return None, f"{found[0]} is not a JSON object", None
+    name = raw.get("name") if isinstance(raw.get("name"), str) and raw["name"].strip() else None
     driver = raw.get("driver")
     if driver is None:
-        return None, None
+        return None, None, name
     if not (isinstance(driver, str) and ID.match(driver)):
-        return None, f"{found[0]}: `driver` must be a driver id (lower-case letters, digits and hyphens), not {driver!r}"
-    return driver, None
+        return None, f"{found[0]}: `driver` must be a driver id (lower-case letters, digits and hyphens), not {driver!r}", name
+    return driver, None, name
 
 
 def _serial(robot: str, port: str, page: str, units) -> tuple:
-    """(serial, reason): the unit of `page` on `robot`'s `port`; serial None is a unit that reports none (the reader takes the first device)."""
+    """(serial, reason, label): the unit of `page` on `robot`'s `port`; serial None is a unit that reports none (the reader takes the first device)."""
     here = [(label, u) for label, u in units.items()
             if isinstance(u, dict) and u.get("sensor") == page and isinstance(u.get("where"), dict) and set(u["where"]) == {"robot", "port"}
             and u["where"]["robot"] == robot and str(u["where"]["port"]) == port]
     if not here:
-        return None, f"no unit of {page!r} is on {robot}'s port {port!r} (the units file's `where`)"
+        return None, f"no unit of {page!r} is on {robot}'s port {port!r} (the units file's `where`)", None
     if len(here) > 1:
-        return None, f"{len(here)} units of {page!r} are on {robot}'s port {port!r}: {', '.join(sorted(label for label, _ in here))}"
+        return None, f"{len(here)} units of {page!r} are on {robot}'s port {port!r}: {', '.join(sorted(label for label, _ in here))}", None
     serial = here[0][1].get("serial")
     if serial is not None and not (isinstance(serial, str) and serial):
-        return None, f"unit {here[0][0]!r} has a serial that is not text: {serial!r}"
-    return serial, None
+        return None, f"unit {here[0][0]!r} has a serial that is not text: {serial!r}", None
+    return serial, None, here[0][0]
 
 
 def pages(sensors, roots) -> dict:
@@ -90,7 +92,7 @@ def pages(sensors, roots) -> dict:
         page = s.get("sensor") if isinstance(s, dict) else None
         if not isinstance(page, str):
             continue
-        driver, why = _page(page, roots)
+        driver, why, _ = _page(page, roots)
         if why is None and driver is None:
             continue
         out[sid] = {"sensor": sid, "page": page, **({"reason": why} if why else {"driver": driver})}
@@ -98,7 +100,7 @@ def pages(sensors, roots) -> dict:
 
 
 def readers(robot: str, sensors, roots, units) -> dict:
-    """`{sensor id: {sensor, page, driver, serial, port}}`, or `{sensor, page, reason}` where the reader cannot be named, for each sensor of the merged profile's `sensors` that names a
+    """`{sensor id: {sensor, page, driver, serial, port, unit}}` (`unit`: `{label, serial, model, page}`, the unit that was found and the page's name as its model, or None), or `{sensor, page, reason}` where the reader cannot be named, for each sensor of the merged profile's `sensors` that names a
     page with a driver. `roots`: the catalogs' sensor folders (`catalog_roots`); `units`: the units file's path, or None when none is named."""
     out: dict = {}
     table = None
@@ -106,10 +108,11 @@ def readers(robot: str, sensors, roots, units) -> dict:
         page = s.get("sensor") if isinstance(s, dict) else None
         if not isinstance(page, str):
             continue
-        driver, why = _page(page, roots)
+        driver, why, name = _page(page, roots)
         if why is None and driver is None:
             continue
         row = {"sensor": sid, "page": page}
+        label = None
         port = s.get("port")
         if why is None and not (isinstance(port, str) and port):
             why = f"the profile's sensors.{sid} names no `port`, so no unit can be found for it"
@@ -123,8 +126,8 @@ def readers(robot: str, sensors, roots, units) -> dict:
             if table[0]:
                 why = table[0]
             else:
-                serial, why = _serial(robot, port, page, table[1])
-        out[sid] = {**row, "reason": why} if why else {**row, "driver": driver, "serial": serial, "port": port}
+                serial, why, label = _serial(robot, port, page, table[1])
+        out[sid] = {**row, "reason": why} if why else {**row, "driver": driver, "serial": serial, "port": port, "unit": {"label": label, "serial": serial, "model": name, "page": page}}
     return out
 
 
