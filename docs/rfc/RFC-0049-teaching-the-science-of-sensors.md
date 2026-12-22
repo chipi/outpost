@@ -1,8 +1,8 @@
 # RFC-0049: Teaching the science of sensors: lessons, and their integration into the Workshop
 
-**Status:** Proposed, 2026-12-21; steps L-0, L-1 and L-2 built 2026-12-22 (the loader, the lint,
-the constants, the stereo lesson, the lesson routes and the two physics checks; no screen), the
-rest not built.
+**Status:** Proposed, 2026-12-21; steps L-0, L-1, L-2 and L-6 built 2026-12-22 (the loader, the lint,
+the constants, the stereo lesson for the OAK and the D435f, the lesson routes, the comparison and the
+two physics checks; no screen), the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -153,7 +153,8 @@ addressed by socket; the scale 0.01 assumes the file holds centimetres, which th
 and a device must confirm (section 8).
 
 - **Applies to** is an explicit list of sensor ids in the shared catalog (`"sensors": ["oak"]`; the
-  D435 joins the stereo lesson at L-6); a private model adopting a lesson by its terms is later.
+  D435 joined the stereo lesson at L-6, 2026-12-22); a private model adopting a lesson by its
+  terms is later.
   A lesson must name at least one, so that a sensor page lists its lessons and a Learn page links
   each lesson back to its sensors.
 - **Sources** (decided 2026-12-22, section 3.3 check 8): a top-level `sources` list credits where
@@ -343,6 +344,17 @@ lacks an input answers `{"missing": ["depth.baseline_m"]}` and is not drawn. A m
 added from experiment results (section 3.5) or sessions. The lesson keeps two distances apart:
 `Z` is along the optical axis, the range is along the ray to the point.
 
+**Built at L-6 (2026-12-22): the comparison.** `GET /api/v1/lessons/{id}/compare?sensors=oak,d435&z=1,2,4&dd=PX&d=PX`
+answers, for each sensor in the order asked, the focal length in pixels, the depth error at each
+distance for one `dd`, the disparity of a point at each distance and the depth of one disparity
+(`d`), each from the lesson's own formulas, and names which numbers are the page's facts (with their
+quote and source) and which are assumed and shared. The distances are in metres in the query and in
+millimetres in the answer; the default is 1, 2 and 4 m, not the sketch's five. The lesson says which
+inputs and formulas it varies and reads in a `compare` block, so the route knows no formula by
+name. A sensor whose page lacks an input is `{missing: [...]}` (the fact's term or key) and is not
+drawn. The measured curve is not built (it waits for experiment results, L-4). The full shape is in
+`apps/workshop/CONTRACT.md`, "Lessons".
+
 **The notebook.** `GET /api/v1/units/{label}/notebook?lesson=ID` answers `text/x-python`: the
 lesson's formulas as Python, `K` and the baseline filled in with a comment on every number giving
 its label and handle, the `dd` it assumed, and, if the reader has a snapshot
@@ -455,7 +467,7 @@ is built before UXS-003 settles; the data steps do not wait.
 | L-3 | The unit's inputs: the OAK extraction from `calibration.read`; the pixel read (`stats.pixel` or the region); `GET /units/{label}/explain`; the stale rule. **Read the OAK calibration on a device first** (section 8) | `libs/sensor` tests with the fake device (give the fake a stereo calibration); explain over the made-up fixture, labelled as such; `make test-sensor` |
 | L-4 | The error plot and the experiment's guided steps, results kept with the unit (`lesson-results/`), the prediction and the measured points; one bench file for the depth bench with the `lesson` key | `test_lessons.py`, API tests for the results file's hash and its refusal when the unit is stale |
 | L-5 | The first run on a real OAK: steps at 1, 2 and 4 m against a tape | the run's results file is the evidence; not a CI test |
-| L-6 | The D435f: first its baseline as a sourced fact on its sensor page (the maker's datasheet, with the quote); the stereo lesson's units for it; then the comparison, the route and the OAK against the D435f | lint, examples; API tests, both pages |
+| L-6 (built 2026-12-22, no screen) | The D435f: its baseline and its VGA depth field of view are facts on `sensors/d435`, quoted from the maker's datasheet (Table 3-49, the D435/D435i/D435f/D435if/D436 column); the stereo lesson covers `d435` (`sensors`, a fact input's `keys`, an input's `sensors`, a level's `only` block); `GET /lessons/{id}/compare` and the lesson's `compare` block. What is sourced: `B` 0.05 m, `hfov` 75 deg (VGA, at 2 m). What is assumed, the same for both sensors: the image width 640 px, the disparity error 0.125 px, the disparity read 20 px, and the distances | `test_lesson_d435.py` (the facts), `test_lesson_sensors.py` (the lesson over several sensors), `test_lesson_compare.py` (the D435f's render and the comparison); lint and examples for both sensors |
 | L-7 | The lidar lesson (direct time of flight, angular step, blind range, axial and radial): first read the lidar's scan rate from the maker as a fact on `sensors/lidar` | lint, examples; the viewer's scan panel is built |
 | L-8 | The iPhone: its LiDAR by measurement (it is not stereo: no Z² curve) and the inertial lesson (IMU, EV3 gyro, iPhone); drift is shown from a recorded or live `imu` stream where a reader has one | lint, examples, checks |
 | L-9 | The rest: echo ranging (the EV3 and NXT ultrasonic), zone time of flight, reflection and contact | lint, examples, checks |
@@ -548,3 +560,21 @@ open. One more is the design's:
   pages (nde-ed.org), a teaching site and not a standards body; HyperPhysics's table gives 344 m/s for
   the same air, so the figure is good to the third digit at most. The speed of light is NIST's CODATA
   value. The temperature dependence is two rows, 20 and 40 degrees; no formula was read.
+
+## Amendment, 2026-12-22: what L-6 showed
+
+- **The OAK's maker percentage is not the D435f's.** The stereo lesson's last uncertainty section
+  turns the OAK's "below 4 m: below 2 % absolute depth error" into the disparity error it implies.
+  The D435f's datasheet has a different claim (Table 4-15: Z-accuracy +/- 2 % for the D43x at
+  2 m or less, at HD resolution, within 80 % of the field of view), which is not that sentence and
+  is for another image width than the lesson's 640 px. Putting it in the same inputs would give an
+  implication for the wrong resolution. The section is therefore for the OAK only (`sensors` on its
+  inputs, an `only` block in the level) and the D435f's claim is not a fact of the page yet.
+- **The datasheet's field of view is not an imager's.** For the lesson's 640 by 480 image the page
+  carries the "Depth FOV VGA (4:3)" row (75 deg horizontal, specified at 2 m, +/- 3 deg module to
+  module), not the imagers' own 90 deg of Table 3-13, which goes with their 1280 px width. The focal
+  length that follows (417.0 px) is the lesson's nominal figure and has not been compared with a
+  unit's calibrated intrinsics.
+- **One lesson, one `hfov`, two fact keys.** The vocabulary term `lens.hfov_deg` belongs to the
+  `image` kind (a colour lens), so it could not name both depth fields of view; a fact input's
+  `keys` does.

@@ -8,9 +8,10 @@ section 3.3 (the eighth: a `sources` list that credits the text and every input)
 no robot value and never mentions a robot.
 
 `constants.json` holds physics only, each constant with its source, its quote and the date it was
-read. `stereo-depth` (the OAK's stereo, three levels, nominal values only) is the first lesson,
-step L-1. `echo-ranging` (the EV3 ultrasonic, one level) is the minimal lesson that holds that
-sensor's physics check, step L-2; the rest of the ultrasonic lesson is later (L-9).
+read. `stereo-depth` (the OAK's and the D435f's stereo, three levels, nominal values only) is the
+first lesson, step L-1, extended to the D435f at L-6. `echo-ranging` (the EV3 ultrasonic, one
+level) is the minimal lesson that holds that sensor's physics check, step L-2; the rest of the
+ultrasonic lesson is later (L-9).
 
 A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule `fact_precision`
 (agrees when the computed value, rounded to the fact's own figures, equals the fact) or `implication`
@@ -20,3 +21,10 @@ A lesson's `checks` entry says which fact of a sensor page it can compute, by th
 section 4: the OAK's stereo first). The lint refuses an order that names a lesson with no folder, a
 lesson folder it does not name, a name given twice and a file that is missing or malformed, so a new
 lesson step must add its id here.
+
+A lesson that covers several sensors reads each one's page: a fact input's `keys` names another
+fact for a sensor (`hfov` is the OAK's `mono_hfov_deg` and the D435f's `depth_hfov_vga_deg`), an
+input's `sensors` makes it apply to those sensors only (a formula that builds on it goes with it),
+and a level may hold a block `<!-- only: oak -->` ... `<!-- end -->`. A `compare` block says which
+assumed inputs and formulas `GET /api/v1/lessons/{id}/compare` sets and reads (the distance, the
+disparity error, the disparity read, and the focal length, disparity, error and depth).

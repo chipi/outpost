@@ -137,6 +137,7 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/sensors/{id}` | `{catalog, sensor, stage, kinds, status, badge, units, lessons, checks}`: `sensor` is the page as validated (RFC-0043 section 3.2, with RFC-0046's `driver` and `match`), `units` the labels of that model's units. `lessons` (RFC-0049, additive 2026-12-22) are the lessons that cover the sensor, `[{id, title, levels: [{id, title}]}]`, its "How it works" (`[]` with none, or with no lessons folder); `checks` are the physics checks of its facts ("Lessons", below). `404` for an id without a valid page (the reason, when its page is refused) |
 | `/lessons` (RFC-0049 L-2) | `{lessons: [{id, title, levels: [{id, title}], sensors: [{id, name, href}]}], problems: [{lesson, reason}]}`: every lesson of the lessons folder in the order of `lessons/order.json` (`{"order": [id, ...]}`; a lesson it does not name follows, by id; an order that cannot be read is in `problems`), each sensor it covers with the page's name and its route `href` relative to the Workshop's root (`sensors/oak`; `name` and `href` are `null` for a sensor with no page). A lesson that cannot be read is in `problems` and hides no other. `503 no_lessons_folder` when the Workshop was started with none (a library use) |
 | `/lessons/{id}?sensor=ID` (RFC-0049 L-2) | the lesson rendered with **nominal values** ("Lessons", below). `sensor` is one the lesson covers (default: the first), `400` for another. `404` for an unknown lesson, `422 lesson_unresolved` when a fact, a constant or a slot the lesson names is missing (the reason), or when an input needs a unit's calibration, stream or reading (step L-3), `503` as above |
+| `/lessons/{id}/compare?sensors=a,b&z=1,2,4&dd=PX&d=PX` (RFC-0049 L-6) | the lesson's formulas for several sensors side by side ("Lessons", below). `sensors` is a comma-separated list of ids the lesson covers, each once (default: all of them); `z` the distances in metres (default `1,2,4`, up to 12); `dd` the disparity error and `d` the disparity to turn into a depth, in pixels (default: the lesson's own assumed values). `400 bad_request` for any other value, `404 no_comparison` for a lesson with no `compare` block (`echo-ranging`), `404 not_found`, `422 lesson_unresolved`, `503` as above. A GET route only |
 | `/units?q=&kind=&maker=&where=&status=` | `{units, total, facets}`. A unit: `{label, sensor, sensor_name, sensor_status, sensor_badge, maker, kinds, where_kind, where, since, status, badge, serial, firmware, problems}`. `q` words must all appear in the label, sensor, maker, serial or place; the facets filter on `kind`, `maker`, `where_kind` and the unit's `status`. `facets` counts all the units, by `kind`, `maker`, `where` and `status`. `badge` is the shared status vocabulary's word for it (`libs/web/status.js`) |
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
@@ -153,8 +154,8 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
-**Lessons** (RFC-0049 L-2, built 2026-12-22; no screen yet, those wait for UXS-003). Pages draw and
-compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` answers `{lesson:
+**Lessons** (RFC-0049 L-2 and L-6, built 2026-12-22; no screen yet, those wait for UXS-003). Pages
+draw and compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` answers `{lesson:
 {id, title, sensors}, sensor, levels, values, sources, checks}`:
 
 - `levels`: `[{id, title, markdown, parts}]`. `markdown` is the level file with every `{{slot}}`
@@ -173,6 +174,31 @@ compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` 
 - `sources`: the lesson's `sources` list in its own order, each an `{kind: "input", ...entry}` or
   `{kind: "text", text}` (the credit of the wording).
 - `checks`: the physics checks of the chosen sensor's facts, the same as on `/sensors/{id}`.
+
+A lesson covers several sensors (`sensors`, RFC-0049 L-6). Three optional keys of `lesson.json`
+let one lesson read them differently: a fact input's `keys` (`{sensor id: fact key}`) names
+another fact for a sensor whose page keys it otherwise (`hfov`: the OAK's `mono_hfov_deg`, the
+D435f's `depth_hfov_vga_deg`); an input's `sensors` makes it apply to those sensors only (the
+OAK's maker percentage), and a formula that builds on it is left out for the others; a level file
+may hold a block `<!-- only: oak -->` ... `<!-- end -->` shown for the named sensors.
+`/lessons/{id}?sensor=ID` answers the lesson as that sensor sees it: no entry, source or paragraph
+for what is not its own.
+
+`/lessons/{id}/compare` answers `{lesson, z, assumed, sensors, note}`. `z` is the distances as
+`{value, unit: "mm"}`. `assumed` is `{name: {value, unit, text, why}}` for each assumed number every
+drawn sensor uses at the same value (the image width, the disparity error, the disparity read), so
+the difference between the sensors comes from what their pages say. `sensors` is, in the order asked,
+for each sensor `{id, sensor, name, href, focal_px, rows, depth_at_disparity, facts, assumed}`:
+`focal_px` the focal length in pixels, `rows` one `{z, disparity, error, error_pct}` for each
+distance (`disparity` the disparity of a point at `z`, `error` the depth error that disparity error
+`dd` makes, `error_pct` its share of `z`), `depth_at_disparity` `{disparity, depth}`, `facts` the
+page's own figures the numbers used, `assumed` the assumed ones. Every number is an entry as in
+`values` (`{name, value, unit, text, label, evidence, href}`, `label` `nominal` for a fact and
+`assumed` for an assumed one) except `error_pct`, a plain number. A sensor whose page lacks an
+input is `{id, sensor, name, href, missing}` (`missing` the fact terms or keys, or `the sensor's
+page`) and is not drawn. The lesson says which of its inputs and formulas the comparison sets and
+reads in its `compare` block (`distance`, `disparity_error`, `reading`, `focal`, `disparity`,
+`error`, `depth`). A page draws it and computes nothing.
 
 A **physics check** (RFC-0049 section 3.4) is a lesson's `checks` entry computed from the sensor
 page's facts and the constants, shown beside the fact it names: `{lesson, fact, fact_value,
@@ -613,9 +639,10 @@ check and Re-record, Promote in a temporary catalog, and a second phone whose tr
 ## Not covered
 
 The lesson screens (the sensor page's "How it works" and the stacked Learn list: they wait for
-UXS-003, RFC-0049 section 3.4), and every lesson input that needs a unit (`calibration`, `stream`,
-`live`: step L-3; a lesson with one is refused `422` by `/lessons/{id}`). No lesson route or
-physics check has been run against a real sensor.
+UXS-003, RFC-0049 section 3.4, and the comparison's drawing), and every lesson input that needs a
+unit (`calibration`, `stream`, `live`: step L-3; a lesson with one is refused `422` by
+`/lessons/{id}`). No lesson route or physics check has been run against a real sensor. The
+D435f's facts are read from the maker's datasheet and have not been compared with a unit.
 
 The Detection section on a real camera: the oak driver's model, its pin and its pipeline have not
 run on hardware (`libs/sensor/CONTRACT.md`, "Detections"), so what the section shows for it (the
