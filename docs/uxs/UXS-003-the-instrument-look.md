@@ -161,8 +161,14 @@ And with them:
   bar (the brand and switcher, the crumbs `<section ▾> / <thing>` with the menu of Inventory,
   Sensors, Discover and Drivers, number-first pills, the theme as an icon; no Commands button, the
   Workshop has no palette yet), the provenance footer (Live, Derived, Not shown; no Example), flush
-  hairline panes, and compact density on a desk, regular under 720 px. Not built: the pages'
-  contents in the mockup's layout, which come after the shell.
+  hairline panes, and compact density on a desk, regular under 720 px. **Discover, Drivers and the
+  first run built (2026-12-22, steps 8 to 10):** Discover as four groups of rows with the API's
+  counts, Drivers as a list of readers and the chosen reader's detail with the API's summary, a
+  "Get started" panel on an empty Inventory with the reader's start command, and the empty states
+  of Drivers, Sensors and Discover. Not built from the mockup there: a search and the groups'
+  "Show more", "Start a draft page", place suggestions, a next-free label, the unreachable
+  reader's "likeliest causes", the readers' count lines, and "step N of 10" (nothing in the
+  Workshop knows it). Not built: the unit page's contents in the mockup's layout.
 
 ## Not covered
 
