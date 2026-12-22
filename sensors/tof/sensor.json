@@ -80,6 +80,114 @@
       "locator": "Features",
       "read_at": "2026-12-18",
       "official": true
+    },
+    "range_min_cm": {
+      "value": 2,
+      "unit": "cm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "2 to 400 cm per zone",
+      "locator": "Table 1. Technical specifications, row Ranging, section 2.1, page 4 of 45",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "fov_horizontal_deg": {
+      "value": 45,
+      "unit": "deg",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Detection volume 45° 45° 65°",
+      "locator": "Table 2. FoV angles, row Detection volume (columns Horizontal, Vertical, Diagonal), section 2.2 Field of view, page 4 of 45; measured with a white 88% target at 1 m, in the dark, 8x8, 15 Hz (note under Table 2, page 5)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "fov_vertical_deg": {
+      "value": 45,
+      "unit": "deg",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Detection volume 45° 45° 65°",
+      "locator": "Table 2. FoV angles, row Detection volume (columns Horizontal, Vertical, Diagonal), section 2.2 Field of view, page 4 of 45",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "zones_8x8_total": {
+      "value": 64,
+      "unit": null,
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "There are 64 zones in total. They increment along a row first before starting a new row.",
+      "locator": "section 8.1.2 Zone mapping 8x8, Figure 22, page 23 of 45",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rate_8x8_continuous_hz": {
+      "value": 15,
+      "unit": "Hz",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Maximum ranging capabilities when ranging continuously at 15 Hz",
+      "locator": "Table 19 (the 8x8 table), section 8.2.3, page 25 of 45; the rate at which the datasheet characterises 8x8 continuous ranging, not its limit (Table 1: sample rate up to 60 Hz)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rate_4x4_continuous_hz": {
+      "value": 30,
+      "unit": "Hz",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Maximum ranging capabilities when ranging continuously at 30 Hz",
+      "locator": "Table 18 (the 4x4 table), section 8.2.2, page 25 of 45; the rate at which the datasheet characterises 4x4 continuous ranging, not its limit (Table 1: sample rate up to 60 Hz)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "accuracy_8x8_near_mm": {
+      "value": 11,
+      "unit": "mm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "White target (88%) ±11 mm ±10 mm",
+      "locator": "Table 20. Range accuracy in continuous mode, mode 8x8 at 15 Hz, section 8.2.4, page 26 of 45 (columns Dark (0 kLux) and Ambient light (5 kLux); based on 2.7 sigma), distance 20-200 mm, row White target (88%): the first figure is Dark, the second Ambient light",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "accuracy_8x8_far_pct": {
+      "value": 5,
+      "unit": "%",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "White target (88%) ±5% ±5%",
+      "locator": "Table 20. Range accuracy in continuous mode, mode 8x8 at 15 Hz, section 8.2.4, page 26 of 45 (columns Dark (0 kLux) and Ambient light (5 kLux); based on 2.7 sigma), distance 200-4000 mm, row White target (88%): the first figure is Dark, the second Ambient light",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "range_8x8_white_dark_mm": {
+      "value": 4000,
+      "unit": "mm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "White target (88%) Inner Typical 4000 mm Minimum 4000 mm Typical 1550 mm Minimum 1100 mm",
+      "locator": "Table 19. Maximum ranging capabilities when ranging continuously at 15 Hz, section 8.2.3 Maximum ranging distance 8x8, page 25 of 45 (conditions in section 8.2.1, page 24: the ambient column is 5 kLux, a 2 W/m2 target irradiance at 940 nm; Dark is no ambient light); row White target (88%), zone Inner, column Dark, the typical figure",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "range_8x8_white_5klux_mm": {
+      "value": 1550,
+      "unit": "mm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "White target (88%) Inner Typical 4000 mm Minimum 4000 mm Typical 1550 mm Minimum 1100 mm",
+      "locator": "Table 19. Maximum ranging capabilities when ranging continuously at 15 Hz, section 8.2.3 Maximum ranging distance 8x8, page 25 of 45 (conditions in section 8.2.1, page 24: the ambient column is 5 kLux, a 2 W/m2 target irradiance at 940 nm; Dark is no ambient light); row White target (88%), zone Inner, column Ambient light (5 kLux), the typical figure",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "range_8x8_gray17_dark_mm": {
+      "value": 2450,
+      "unit": "mm",
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Gray target (17%) Inner Typical 2450 mm Minimum 1500 mm Typical 1150 mm Minimum 900 mm",
+      "locator": "Table 19. Maximum ranging capabilities when ranging continuously at 15 Hz, section 8.2.3 Maximum ranging distance 8x8, page 25 of 45 (conditions in section 8.2.1, page 24: the ambient column is 5 kLux, a 2 W/m2 target irradiance at 940 nm; Dark is no ambient light); row Gray target (17%), zone Inner, column Dark, the typical figure",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "spad_receiver": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.st.com/resource/en/datasheet/vl53l8cx.pdf",
+      "quote": "Receiving array of SPADS (single photon avalanche diodes)",
+      "locator": "Features, second group, page 1 of 45",
+      "read_at": "2026-12-22",
+      "official": true
     }
   },
   "pictures": [],

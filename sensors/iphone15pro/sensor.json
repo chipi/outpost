@@ -101,6 +101,15 @@
       "quote": "USB 3 (up to 10Gb/s)",
       "read_at": "2026-12-17",
       "official": true
+    },
+    "lidar_night_mode_portraits": {
+      "value": true,
+      "unit": null,
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "Night mode portraits enabled by LiDAR Scanner",
+      "locator": "Camera, the rear camera features list, between Night mode and Panorama",
+      "read_at": "2026-12-22",
+      "official": true
     }
   },
   "pictures": [],
