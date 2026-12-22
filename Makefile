@@ -210,6 +210,7 @@ CONTROL_TESTS       := tests/test_site_cli.py tests/test_robot_runs.py tests/tes
 
 .PHONY: test-mission-control test-observatory test-observatory-pages
 test-mission-control: sync-mission-control sync-gate sync-libs ## Mission Control against the fake robot: rules, store, core, the HTTP API and its event stream
+	@(cd libs/sensor && uv sync --frozen --quiet) || exit 1
 	$(call run_tests,$(MISSION_CONTROL_DIR),$(CONTROL_TESTS),)
 	@echo "test-mission-control PASS"
 

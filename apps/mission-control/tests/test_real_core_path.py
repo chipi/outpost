@@ -6,10 +6,14 @@ placement (the operator's word), no truth connection, and a run in the Observato
 
 Nothing here talks to a real robot. The brick is `nxt-web --fake` and the connector in front of it is an operator's `outpost-connect` (tests/standin.py, the one place a Mission Control
 test starts such a program); the installation names their addresses in the robot's `connections`, as an operator names a real NXT's. The host service's `real` driver starts nothing of
-them. Not in `make test-core-path` (ADR-0040 decision 11: a stack of processes); `make test-mission-control` runs it."""
+them. The sensor reader (ADR-0042's amendment of 2026-12-22 (second), integration step d6): the host service's `real` driver starts libs/sensor's own reader (`--device fake`, no camera) for a robot whose
+profile names a sensor page with a driver, gives it the brick's gate, and publishes its addresses in the row; a unit that is not there leaves the robot up with a failed reader row.
+Not in `make test-core-path` (ADR-0040 decision 11: a stack of processes); `make test-mission-control` runs it."""
 
 import argparse
 import json
+import os
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -22,9 +26,75 @@ ROBOT = "nxt-shooterbot"
 RUN_WITHIN_S = 120
 GOAL = (0.5, 0.0)       # inside the fake brick's wall, 1 m away all round (standin.py fixes its range: the clock's 20 to 100 cm walled the robot in)
 
+REPO = Path(__file__).resolve().parents[3]
+READER = REPO / "libs" / "sensor" / ".venv" / "bin" / "outpost-sensor"
+FAKE_SERIAL = "FAKE0001"       # libs/sensor's fake device's own serial
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--keep", action="store_true")
 ARGS = ap.parse_args()
+
+
+def rpc(address: str, method: str, **params) -> dict:
+    host, _, port = address.rpartition(":")
+    with socket.create_connection((host, int(port)), timeout=5) as s:
+        s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode())
+        return json.loads(s.makefile().readline())
+
+
+def reader_world(folder: Path, connections: dict, with_unit: bool) -> dict:
+    """`robots` and `top` for a Stack: the NXT's profile with a camera that names the page `fakecam` (its driver is `fake`), a private catalog with that page, and a units file that has
+    the unit on the camera's port, or none."""
+    page = folder / "catalog" / "sensors" / "fakecam"
+    page.mkdir(parents=True, exist_ok=True)
+    (page / "sensor.json").write_text(json.dumps({"sensor_version": 1, "id": "fakecam", "driver": "fake"}))
+    unit = {"sensor": "fakecam", "serial": FAKE_SERIAL, "hardware_revision": None, "firmware": None, "where": {"robot": ROBOT, "port": "usb1"}, "since": "2026-12-01", "acquired": None,
+            "status": "ok", "history": [], "calibration": {}, "notes": ""}
+    units = folder / ("units.json" if with_unit else "units-none.json")
+    units.write_text(json.dumps({"U-1": unit} if with_unit else {}))
+    profile = json.loads((REPO / "robots" / ROBOT / "profile.json").read_text())
+    profile["sensors"]["cam"] = {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}
+    (folder / "profile.json").write_text(json.dumps(profile))
+    return {"robots": {"connections": connections, "profile": str(folder / "profile.json")}, "top": {"catalog": str(folder / "catalog"), "units": str(units)}}
+
+
+def reader_stage(folder: Path, connections: dict, brick: dict) -> None:
+    if not READER.exists():
+        raise Stop(f"{READER} is not built: cd libs/sensor && uv sync --frozen")
+    world = reader_world(folder, connections, True)
+    with Stack(ROBOT, "real", entry={"allow_real_runs": True}, keep=ARGS.keep, prefix="rr-", **world) as s:
+        s.bring_up()
+        row = s.env_row()
+        mine = ((row.get("sensors") or {}).get(ROBOT) or {}).get(ROBOT) or {}
+        check("6. the real robot is up and its row publishes the reader the profile's page names: ws, control, recordings and a device that has the unit's serial",
+              row.get("up") is True and mine.get("ws", "").startswith("ws://127.0.0.1:") and (mine.get("device") or {}).get("serial") == FAKE_SERIAL, row)
+        pid_file = s.entry_folder / f"outpost-sensor-{ROBOT}.pid"
+        pid = int(pid_file.read_text()) if pid_file.is_file() else 0
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace") if pid else ""
+        check("6. the reader was started with the page's driver, the unit's serial, the brick's gate and free ports", "--device fake" in cmd and f"--serial {FAKE_SERIAL}" in cmd
+              and f"--gate {brick['gate']}" in cmd and "--ws-port 0" in cmd, cmd)
+        st, body = s.api("GET", f"/robots/{ROBOT}/readers")
+        check("6. Mission Control lists the reader from the host service's status, view only (name, ws, device, contract)", st == 200 and [r.get("name") for r in body.get("readers", [])] == [ROBOT]
+              and body["readers"][0].get("ws") == mine.get("ws"), (st, body))
+        read = rpc(mine["control"], "device.identity")
+        refused = rpc(mine["control"], "streams.start", names=["depth"])
+        check("6. a read answers, and a controller method is refused with `lease_not_held`: the reader asked the brick's gate, which nobody holds, and the Workshop does not",
+              "result" in read and refused.get("error", {}).get("data", {}).get("code") == "lease_not_held", (read, refused))
+        s.down()
+        gone = bool(wait_for(lambda: not Path(f"/proc/{pid}").exists() or "outpost-sensor" not in Path(f"/proc/{pid}/cmdline").read_text(), 30, 0.5))
+        check("6. down stops the reader: no process, no pid file, no address file", gone and not pid_file.exists() and not (s.entry_folder / "outpost-sensor.address.json").exists(),
+              sorted(p.name for p in s.entry_folder.iterdir()))
+    world = reader_world(folder, connections, False)
+    with Stack(ROBOT, "real", entry={"allow_real_runs": True}, keep=ARGS.keep, prefix="rn-", **world) as s:
+        s.bring_up()
+        row = s.env_row()
+        mine = ((row.get("sensors") or {}).get(ROBOT) or {}).get(ROBOT) or {}
+        check("6. a camera with no unit on its port does not stop the robot: it is up with its gate, its reader row says failed and which port, and no reader was started",
+              row.get("up") is True and row.get("gate") == brick["gate"] and mine.get("state") == "failed" and "usb1" in mine.get("reason", "")
+              and not list(s.entry_folder.glob("outpost-sensor*")), (row.get("up"), mine))
+        st, body = s.api("GET", f"/robots/{ROBOT}/readers")
+        check("6. ... and Mission Control lists no reader for it", st == 200 and body.get("readers") == [], (st, body))
+        s.down()
 
 
 def main() -> None:
@@ -79,6 +149,7 @@ def main() -> None:
             check("4. truth_connections is 0: none of the navigator's connections to the referee's own port (the one route a real host has) was found, in as many checks as the goal ran",
                   (mine.get("truth_connections") or {}).get("max") in (0, None) and mine.get("truth_samples") == 0 and mine.get("truth_checked") == [], mine.get("truth_connections"))
             s.down()
+        reader_stage(folder, connections, brick)
     except Stop as why:
         check("the session stopped at the first stage that cannot proceed", False, str(why))
     finally:
