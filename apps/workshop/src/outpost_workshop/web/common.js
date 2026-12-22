@@ -154,5 +154,5 @@ export function readerStart() {
     h('code', { class: 'mono cmd', 'data-cmd': 'start' }, READER_COMMAND),
     h('p', { class: 'why' }, 'Then name it in the installation file the Workshop is started with (--installation), under "readers":'),
     h('code', { class: 'mono cmd', 'data-cmd': 'entry' }, READER_ENTRY),
-    h('p', { class: 'why' }, link('The command-line guide', 'https://chipi.github.io/outpost/guides/command-line/', true), ' has every flag.'));
+    h('p', { class: 'why' }, link('The command-line guide', 'https://chipi.github.io/outpost/guides/command-line/', true), ' (the lab\'s docs site) has every flag.'));
 }
