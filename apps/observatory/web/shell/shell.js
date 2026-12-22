@@ -612,10 +612,23 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   function paintLinks() {
     if (!M.runId) return;
     const t = M.t.toFixed(2);
-    $('watchLink').hidden = !eye || M.watch;
-    $('exploreLink').hidden = !M.watch;
     $('watchLink').href = `../../watch/${M.runId}#${new URLSearchParams({ t })}`;
     $('exploreLink').href = `./#${new URLSearchParams({ scene: M.sceneId, run: M.runId, view: M.view === 'watch' ? 'eye' : M.view, frame: 'world', t })}`;
+    // the page switch (UXS-003): Run is this run in the explorer, Watch the eye; the page the viewer is on is current, the other a link at this moment
+    $('exploreLink').hidden = true;
+    $('watchLink').hidden = !eye;
+    const runPage = $('runPage');
+    if (M.watch) { runPage.setAttribute('href', $('exploreLink').getAttribute('href')); runPage.removeAttribute('aria-current'); $('watchLink').setAttribute('aria-current', 'page'); }
+    else { runPage.removeAttribute('href'); runPage.setAttribute('aria-current', 'page'); $('watchLink').removeAttribute('aria-current'); }
+    // the watch page cannot change its run, so its crumbs are words beside the hidden pickers: Scenes / the scene / the run
+    if (M.watch) {
+      for (const [id, word] of [['sceneBtn', M.sceneId], ['runBtn', M.runId.split('/').pop()]]) {
+        const btn = $(id);
+        let w = btn.nextElementSibling?.classList.contains('watchcrumb') ? btn.nextElementSibling : null;
+        if (!w) { w = Object.assign(document.createElement('span'), { className: 'watchcrumb' }); btn.after(w); }
+        w.textContent = word;
+      }
+    }
   }
 
   // ---- loading (ADR-0011): the run store loads by window, then by record; the renderers take appends ----------
@@ -1758,13 +1771,20 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   // ago that was. Nothing is written that the run did not record; with no event yet, there is no caption.
   const capWord = (ev) => String(ev.decision?.rule || ev.anomaly?.anomaly || ev.kind || '').replace(/[_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   let capKey = null;
+  function placeCaption() {
+    const el = $('caption'), cam = $('camCtl'), hud = $('eyehud');
+    el.classList.toggle('under-hud', !!hud && !hud.hidden);
+    el.style.top = cam && !cam.hidden ? `${cam.offsetTop + cam.offsetHeight + 8}px` : '';
+  }
   function paintCaption() {
     const el = $('caption'), ev = M.run && !signalsOnly() ? lastEvent() : null;
     const ago = ev ? Math.max(0, M.t - ev.t) : 0, key = ev ? `${M.runId}:${M.run.events.indexOf(ev)}:${ago >= 0.05 ? ago.toFixed(1) : ''}` : null;
     if (key === capKey) return;
     capKey = key; el.hidden = !ev;
     if (!ev) return;
-    $('capHead').innerHTML = `<em>${esc(capWord(ev))}</em> at <span class="num">${fx(ev.t, 2)} s</span>`;
+    const st = momentStatus(ev);
+    el.dataset.status = st;
+    $('capHead').innerHTML = `<span class="ui-glyph" aria-hidden="true">${esc(glyph(st))}</span> <em>${esc(capWord(ev))}</em> at <span class="num">${fx(ev.t, 2)} s</span>`;
     const raw = String(ev.decision?.reason || ev.anomaly?.summary || '').trim(), why = raw && raw[0].toUpperCase() + raw.slice(1) + (/[.!?]$/.test(raw) ? '' : '.');
     $('capLine').innerHTML = (why ? esc(why) + ' ' : '') + (ago >= 0.05 ? `<span class="num">${ago.toFixed(1)} s</span> before this moment.` : (why ? '' : 'At this moment.'));
   }
@@ -1772,7 +1792,9 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   // event), in the caption's words; its dot is the status ladder's (a stop an error, an anomaly by its severity). The current card is the
   // last one at or before the time; a click goes there. Hidden kinds (the Events filter) have no card.
   const isMoment = (e) => M.kinds[e.kind] !== false && (e.decision || e.anomaly || e.notable);
-  const momentStatus = (e) => (e.anomaly?.severity ? statusOf('severity', e.anomaly.severity) : isStop(e.kind) ? 'error' : 'info');
+  // a stop by its own status (KINDS: a cliff stop an error, a reflex stop or a trap an alert, a refusal a warning; UXS-003 section 2), any other stop an error
+  const stopStatus = (k) => (KINDS[k]?.[1] ? KINDS[k][0].replace('--status-', '') : PROBLEM[statusOf('event', k)] ? statusOf('event', k) : 'error');
+  const momentStatus = (e) => (e.anomaly?.severity ? statusOf('severity', e.anomaly.severity) : isStop(e.kind) ? stopStatus(e.kind) : 'info');
   let momentsKey = null;
   function renderMoments() {
     const el = $('moments');
@@ -1816,7 +1838,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (document.activeElement !== ki) ki.value = hasTicks() ? M.i + 1 : bySample ? Math.max(0, sampleIdx(M.t) + 1) : 0;
     $('kn').textContent = 'of ' + (hasTicks() ? M.run.ticks : bySample ? sampleN() : 0);
     renderBand();
-    paintAngles(); paintDecidedNow(); paintLinks(); paintCaption(); paintMoments();
+    paintAngles(); paintDecidedNow(); paintLinks(); if (heavy) placeCaption(); paintCaption(); paintMoments();
     if (M.sensorsOn) sensors.seek(M.t);
     if (M.tab === 'explore') explore?.pose();
     if (heavy && (M.tab === 'moment' || M.sel)) scheduleInsp();

@@ -412,6 +412,13 @@ def run_page(b, base, rid, other):
     check("Moments (the timeline's other view, UXS-003) -> no data rows, the moments as cards", ev("document.getElementById('lanes').hidden") and ev("document.querySelectorAll('#dlanes .gap').length") == 0
           and not ev("document.getElementById('moments').hidden"))
     page.click("#lanesBtn")
+    st = {}
+    for k in ("reflex_stop", "cliff_stop", "refused"):
+        page.click(f"#mlane .mk[data-kind={k}]")
+        page.wait_for_timeout(150)
+        st[k] = ev("document.getElementById('caption').hidden ? null : document.getElementById('caption').dataset.status")
+    check("the caption gives each stop its own status (UXS-003 section 2): the cliff stop an error, the reflex stop an alert, the refusal a warning",
+          st == {"reflex_stop": "alert", "cliff_stop": "error", "refused": "warn"}, repr(st))
     check("markers by kind (triangles for stops)", ev("document.querySelectorAll('#mlane .mk.stop').length") > 0 and ev("document.querySelectorAll('#mlane .mk:not(.stop)').length") > 0)
     n_before = ev("document.querySelectorAll('#mlane .mk').length")
     page.click("#kindsBtn")

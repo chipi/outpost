@@ -212,12 +212,22 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
   background: var(--veil-1); border-bottom: 1px solid var(--hairline-1); backdrop-filter: blur(4px); z-index: 3; }
 .vhead .vt b { font-weight: 600; } .vhead .vt { color: var(--text-2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vhead .icon-btn { flex: none; }
+/* the title gives way first, so the segments keep their words; they shrink only once the title is gone (1100 px) */
+.vhead .vt { flex-shrink: 1000; }
 /* the caption over the map (UXS-003): the moment in the run's own words; it never takes a pointer from the map */
 .caption { position: absolute; top: 34px; left: var(--sp-3); max-width: min(62%, 640px); pointer-events: none; z-index: 2; }
 .caption h1 { margin: 0; font: 400 var(--fs-5)/1.25 var(--font-ui); color: var(--text-2); letter-spacing: -0.005em; }
 .caption h1 em { font-style: normal; font-weight: 600; color: var(--text-1); }
 .caption p { margin: 4px 0 0; color: var(--text-2); line-height: 1.45; }
 .caption .num { color: var(--text-1); }
+.caption.under-hud { display: none; }
+.watchcrumb { display: none; } .app.watch .watchcrumb { display: inline; color: var(--text-1); }
+.app.watch #topbar .ui-crumbs > .watchcrumb:last-child { font-weight: 600; }
+.caption .ui-glyph { font-size: var(--fs-4); vertical-align: 1px; }
+.caption[data-status="error"] h1 em, .caption[data-status="error"] .ui-glyph { color: var(--status-error-on); }
+.caption[data-status="warn"] h1 em, .caption[data-status="warn"] .ui-glyph { color: var(--status-warn-on); }
+.caption[data-status="alert"] h1 em, .caption[data-status="alert"] .ui-glyph { color: var(--status-alert-on); }
+.caption[data-status="info"] .ui-glyph { color: var(--status-info-on); }
 .vbtn { flex: none; height: 20px; padding: 0 var(--sp-2); border-radius: var(--radius-2); background: var(--surface-field); border: 1px solid var(--line); color: var(--text-1); }
 .vbtn:hover { background: var(--surface-hover); }
 .vbtn[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-ring); }
@@ -428,8 +438,8 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .range .bar::before { left: -1px; } .range .bar::after { right: -1px; }
 .tlfill-l { grid-column: 1; grid-row: 8; border-right: 1px solid var(--line); border-top: 1px solid var(--line); background: var(--surface-0); }
 .overlay { position: absolute; top: 0; bottom: 0; left: var(--left); right: 0; pointer-events: none; overflow: hidden; }
-.ph { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; z-index: 4; }
-.ph .head { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--text-on-solid); font: 500 var(--fs-1) var(--font-mono);
+.ph { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--now); pointer-events: none; z-index: 4; }
+.ph .head { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); background: var(--now); color: var(--now-on); font: 500 var(--fs-1) var(--font-mono);
   padding: 2px var(--sp-1); border-radius: var(--radius-1); white-space: nowrap; }
 .wband { position: absolute; top: 34px; bottom: 12px; background: var(--accent-soft); border-left: 1px dashed var(--accent-ring); z-index: 1; pointer-events: none; }
 .tip { position: fixed; z-index: var(--z-toast); background: var(--surface-tip); border: 1px solid var(--line-strong); border-radius: var(--radius-2); padding: var(--sp-1) var(--sp-2); font-size: var(--fs-1); pointer-events: none;

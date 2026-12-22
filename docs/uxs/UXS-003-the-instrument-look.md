@@ -119,6 +119,15 @@ And with them:
   the timeline opens on Moments, the operator's choice of 2026-12-22, and the choice is not
   remembered; Loop moved into the speed menu to give the switch its room); the
   bar is 48 px and the footer 30 px. The rest is not.
+  **An advisor's review against the mockup (2026-12-22) and its fixes, built:** the caption
+  carries its moment's status, the ladder's glyph and the rule word in the status's ink, each
+  stop by its own status (a cliff stop an error, a reflex stop or a trap an alert, a refusal a
+  warning; the moments' dots were calling every stop an error); it sits under the 3D view's
+  camera toolbar and gives way to the eye's HUD, which says the same moment; the time cursor is
+  `--now`, as the current moment is; the view header's title gives way before its segments; the
+  watch page's bar names the scene and the run as words and its switch has Watch current, Run
+  the link back at the same moment. Kept as differences: the Layers tree for the mockup's flat
+  rows, the right pane's four tabs, the pills without the mockup's derived counts (not built).
   The mockup's "Timeline follows" choices (decisions only, furthest from truth) are new
   features, not today's controls: not built, not decided.
 - **The Observatory's debrief** (a new page): the run in sentences, each with its numbers

@@ -362,12 +362,14 @@ with tempfile.TemporaryDirectory() as tmp:
         check("the timeline marks the events", w.evaluate("document.querySelectorAll('#mlane .mk').length") == 3)
         w.wait_for_function("(() => { const e = window.miniview.state().eye; return e && e.source === 'recorded' && Math.abs(e.frame_t - 2.01) < 1e-6; })()", timeout=15000)
         check("the eye of the watch page is the recorded sensor pose too", near(w.evaluate("window.miniview.state().eye")["position"], expected_eye(10)[0], 2e-3))
-        el = w.evaluate("document.getElementById('exploreLink').getAttribute('href')")
-        check("the watch page links to the explorer at the same moment, on the eye",
-              el == "./#scene=pit-floor&run=duck%2Fpit-floor%2Feye1&view=eye&frame=world&t=2.05" and w.evaluate("!document.getElementById('exploreLink').hidden")
-              and w.evaluate("document.getElementById('watchLink').hidden"), el)
+        el = w.evaluate("document.getElementById('runPage').getAttribute('href')")
+        check("the watch page's switch (UXS-003): Run links to the explorer at the same moment, on the eye; Watch is the current page",
+              el == "./#scene=pit-floor&run=duck%2Fpit-floor%2Feye1&view=eye&frame=world&t=2.05" and not w.evaluate("document.getElementById('runPage').hasAttribute('aria-current')")
+              and w.evaluate("document.getElementById('watchLink').getAttribute('aria-current')") == "page", el)
+        crumbs = w.evaluate("[...document.querySelectorAll('#topbar .ui-crumbs > *')].filter((e) => !e.classList.contains('ui-crumbs-sep') && e.checkVisibility()).map((e) => e.textContent.trim())")
+        check("... and its crumbs are words, Scenes / the scene / the run, with no empty crumb", crumbs == ["Scenes", "pit-floor", "eye1"], crumbs)
         shot(w, "watch")
-        back = open_page(b, w.evaluate("document.getElementById('exploreLink').href"), whole=False)
+        back = open_page(b, w.evaluate("document.getElementById('runPage').href"), whole=False)
         back.wait_for_function("Math.abs(window.miniview.state().t - 2.05) < 1e-6", timeout=15000)
         check("... and the explorer opens there: the same run, the eye, the same time", back.evaluate("window.miniview.state().view") == "eye"
               and back.evaluate("window.miniview.state().run") == "duck/pit-floor/eye1" and back.evaluate("document.querySelector('.app').classList.contains('watch')") is False)

@@ -63,7 +63,9 @@ with tempfile.TemporaryDirectory() as tmp:
         page.wait_for_function("!document.getElementById('caption').hidden")
         c = cap()
         check("the caption names the moment by its rule and its time, the rule as the subject",
-              c[0] is False and c[1].replace("\xa0", " ") == "Area type at 1.40 s" and c[3] == "Area type", c)
+              c[0] is False and c[1].replace("\xa0", " ") == "\u24d8 Area type at 1.40 s" and c[3] == "Area type", c)
+        check("... with its status, the ladder's (UXS-003 section 2): a glance is info, its glyph before the rule",
+              page.evaluate("document.getElementById('caption').dataset.status") == "info")
         check("... and under it the run's own reason as a sentence, and how long before this moment",
               c[2].replace("\xa0", " ") == "The objects near look like: living. 0.1 s before this moment.", c)
         st = page.evaluate("(() => { const h = getComputedStyle(document.getElementById('capHead')), e = getComputedStyle(document.querySelector('#capHead em')); return [h.fontSize, h.fontFamily.split(',')[0], e.fontWeight, getComputedStyle(document.getElementById('caption')).pointerEvents]; })()")
