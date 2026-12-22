@@ -84,6 +84,49 @@ def where_of(v):
     return "unknown", "not understood"
 
 
+# the columns `sort` takes, each the value a row is ordered by: a row with none is last in either direction. Kinds sort by the short word the list shows
+UNIT_SORTS = {
+    "label": lambda r: r["label"].lower(),
+    "sensor": lambda r: r["sensor_name"] and r["sensor_name"].lower(),
+    "maker": lambda r: r["maker"] and r["maker"].lower(),
+    "kind": lambda r: ", ".join(sensorpage.KIND_TABLE[k]["short"] for k in r["kinds"]) or None,
+    "where": lambda r: r["where"].lower(),
+    "since": lambda r: r["since"],
+    "status": lambda r: 3 if r["problems"] else {"ok": 0, "unsure": 1, "broken": 2}.get(r["status"]),
+    "live": lambda r: LIVE_ORDER.get(r["live"], len(LIVE_ORDER)),
+}
+LIVE_ORDER = {"live": 0, "stale": 1, "no_reader": 2, "offline": 3}
+
+
+def _ordered(rows: list, key, reverse: bool) -> list:
+    """The rows by `key`, equal ones in the label's order, and those with no value (None) last whichever way it runs."""
+    rows = sorted(rows, key=lambda r: r["label"])
+    have = [r for r in rows if key(r) is not None]
+    return sorted(have, key=key, reverse=reverse) + [r for r in rows if key(r) is None]
+
+
+def _choice(q: dict, name: str, default: int, allowed: tuple) -> int:
+    if name not in q:
+        return default
+    try:
+        v = int(q[name])
+    except ValueError:
+        v = None
+    if v not in allowed:
+        raise ApiError(400, "bad_request", f"{name} is one of {', '.join(map(str, allowed))}, not {q[name]!r}")
+    return v
+
+
+def _whole(q: dict, name: str) -> int:
+    try:
+        v = int(q.get(name, 0))
+    except ValueError:
+        v = -1
+    if v < 0:
+        raise ApiError(400, "bad_request", f"{name} is a whole number, 0 or more, not {q[name]!r}")
+    return v
+
+
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
@@ -297,12 +340,29 @@ class Workshop:
                 "problems": problems, "_record": u})
         return rows
 
+    def _live_state(self, rows: list) -> tuple[dict, str | None, float | None]:
+        """({label: live}, checked_at, age in seconds) of the units against the readers' last check; none is made here."""
+        return {r["label"]: None for r in rows}, None, None
+
     def units_list(self, query: dict | None = None) -> dict:
-        """The units, filtered by `q` (a word of the label, sensor, maker, serial or place) and the facets `kind`, `maker`, `where` (its kind)
-        and `status`; the facet counts are over all the units, so a facet that would empty the list still shows what it would hold."""
+        """The units, filtered by `q` (a word of the label, sensor, maker, serial or place), the facets `kind`, `maker`, `where` (its kind) and `status`, and `sensor`
+        (a sensor page's id); ordered by `sort` and `dir`; and paged by `limit` (20, 50 or 100) and `offset` when either is given, else all of them. `facets` count every
+        unit; `facets_matching` count each facet with the OTHER filters applied, so a choice shows what choosing it gives, and a value that would give none is there with 0."""
         q = query or {}
+        sort, direction = q.get("sort"), q.get("dir") or "asc"
+        if sort is not None and sort not in UNIT_SORTS:
+            raise ApiError(400, "bad_request", f"sort is one of {', '.join(UNIT_SORTS)}, not {sort!r}")
+        if direction not in ("asc", "desc"):
+            raise ApiError(400, "bad_request", f"dir is asc or desc, not {direction!r}")
+        paged = "limit" in q or "offset" in q
+        limit = _choice(q, "limit", 20, (20, 50, 100)) if paged else None
+        offset = _whole(q, "offset")
         pages, _ = self._pages()
         rows = self._unit_rows(pages)
+        live, checked_at, age = self._live_state(rows)
+        for r in rows:
+            r["live"], r["checked_at"] = live[r["label"]], checked_at
+            r["pictures"] = self._picture_urls(pages.get(r["sensor"]))
         facets = {"kind": {}, "maker": {}, "where": {}, "status": {}}
         for r in rows:
             for k in r["kinds"]:
@@ -311,14 +371,33 @@ class Workshop:
                 if v is not None:
                     facets[f][v] = facets[f].get(v, 0) + 1
         words = (q.get("q") or "").lower().split()
+        tests = {
+            "q": lambda r: all(w in " ".join(str(r[k] or "") for k in ("label", "sensor", "sensor_name", "maker", "serial", "where")).lower() for w in words),
+            "sensor": lambda r: not q.get("sensor") or q["sensor"] == r["sensor"],
+            "kind": lambda r: not q.get("kind") or q["kind"] in r["kinds"],
+            "maker": lambda r: not q.get("maker") or q["maker"] == r["maker"],
+            "where": lambda r: not q.get("where") or q["where"] == r["where_kind"],
+            "status": lambda r: not q.get("status") or (bool(r["problems"]) if q["status"] == "problem" else q["status"] == r["status"]),
+        }
+        keep = lambda r, skip=None: all(t(r) for n, t in tests.items() if n != skip)  # noqa: E731
+        matching = {k: {v: 0 for v in vs} for k, vs in facets.items()}
+        matching["status"]["problem"] = 0
+        for r in rows:
+            for f, values in (("kind", r["kinds"]), ("maker", [r["maker"]]), ("where", [r["where_kind"]]), ("status", [r["status"], *(["problem"] if r["problems"] else [])])):
+                if keep(r, f):
+                    for v in values:
+                        if v is not None:
+                            matching[f][v] += 1
+        found = [r for r in rows if keep(r)]
+        if sort is not None:
+            found = _ordered(found, UNIT_SORTS[sort], direction == "desc")
+        shown = found if limit is None else found[offset:offset + limit]
+        return {"units": [{k: v for k, v in r.items() if k != "_record"} for r in shown], "total": len(rows), "matched": len(found), "limit": limit, "offset": offset,
+                "facets": {k: dict(sorted(v.items())) for k, v in facets.items()}, "facets_matching": {k: dict(sorted(v.items())) for k, v in matching.items()},
+                "kind_words": {k: {"short": v["short"], "icon": v["icon"]} for k, v in sensorpage.KIND_TABLE.items()}, "checked_at": checked_at, "checked_age_s": age}
 
-        def keep(r):
-            hay = " ".join(str(r[k] or "") for k in ("label", "sensor", "sensor_name", "maker", "serial", "where")).lower()
-            return (all(w in hay for w in words) and (not q.get("kind") or q["kind"] in r["kinds"]) and (not q.get("maker") or q["maker"] == r["maker"])
-                    and (not q.get("where") or q["where"] == r["where_kind"]) and (not q.get("status") or q["status"] == r["status"]))
-
-        shown = [{k: v for k, v in r.items() if k != "_record"} for r in rows if keep(r)]
-        return {"units": shown, "total": len(rows), "facets": {k: dict(sorted(v.items())) for k, v in facets.items()}}
+    def _picture_urls(self, page: dict | None) -> list:
+        return [f"api/v1/sensors/{urllib.parse.quote(page['id'])}/pictures/{urllib.parse.quote(p['file'])}" for p in page["pictures"]] if page else []
 
     def unit(self, label: str) -> dict:
         pages, _ = self._pages()

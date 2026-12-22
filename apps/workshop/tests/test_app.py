@@ -270,6 +270,109 @@ class Units(Base):
         self.assertEqual(self.j("/api/v1/kinds")[1]["error"]["code"], "units_unreadable")
 
 
+class UnitsList(Base):
+    """GET /units: sort, dir, limit, offset, matched, facets_matching and the sensor filter (additive, contract 1); a call with none of them is answered as before."""
+
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("cam", kind="depth_image", maker="Other", name="Camera"))
+        self.put_page(page("zed", kind="image", maker="Maker", name="Zed"))
+        self.put_units({
+            "B-2": unit("cam", serial="b2", where={"shelf": "left"}, since="2026-12-10", status="unsure"),
+            "A-1": unit("tst", serial="a1", where={"desk": "mine"}, since="2026-12-12"),
+            "C-3": unit("zed", serial="c3", where={"desk": "mine"}, since="2026-12-11", status="broken"),
+            "D-4": unit("tst", serial="d4", where="on_order", since="2026-12-13"),
+            "E-5": unit("gone", serial="e5", where={"desk": "mine"}, since="2026-12-14"),
+        })
+
+    def labels(self, q=""):
+        return [u["label"] for u in self.j("/api/v1/units?" + q)[1]["units"]]
+
+    def test_a_call_with_none_of_the_new_parameters_answers_as_before_in_the_files_order(self):
+        body = self.j("/api/v1/units")[1]
+        self.assertEqual([u["label"] for u in body["units"]], ["B-2", "A-1", "C-3", "D-4", "E-5"])
+        self.assertEqual(body["total"], 5)
+        self.assertEqual(body["facets"]["status"], {"broken": 1, "ok": 3, "unsure": 1})
+
+    def test_sort_by_each_column_and_dir(self):
+        self.assertEqual(self.labels("sort=label"), ["A-1", "B-2", "C-3", "D-4", "E-5"])
+        self.assertEqual(self.labels("sort=label&dir=desc"), ["E-5", "D-4", "C-3", "B-2", "A-1"])
+        self.assertEqual(self.labels("sort=since"), ["B-2", "C-3", "A-1", "D-4", "E-5"])
+        self.assertEqual(self.labels("sort=maker&dir=desc")[:2], ["B-2", "A-1"])  # Other before Maker; the unit with no maker last
+        self.assertEqual(self.labels("sort=maker&dir=desc")[-1], "E-5")
+        self.assertEqual(self.labels("sort=maker&dir=asc")[-1], "E-5", "a unit with no value is last in both directions")
+        self.assertEqual(self.labels("sort=kind")[:2], ["B-2", "C-3"])
+        self.assertEqual(self.labels("sort=where")[0], "A-1")
+        self.assertEqual(self.labels("sort=status"), ["A-1", "D-4", "B-2", "C-3", "E-5"])  # ok, ok, unsure, broken, problem
+        self.assertEqual(self.labels("sort=status&dir=desc")[0], "E-5")
+        self.assertEqual(sorted(self.labels("sort=live")), ["A-1", "B-2", "C-3", "D-4", "E-5"])
+
+    def test_sensor_sort_is_the_sensors_name_and_ties_keep_the_label_order(self):
+        self.assertEqual(self.labels("sort=sensor"), ["B-2", "A-1", "D-4", "C-3", "E-5"])
+
+    def test_a_sort_or_dir_that_does_not_exist_is_a_400_naming_the_choices(self):
+        for q, word in (("sort=colour", "label"), ("sort=label&dir=up", "asc")):
+            status, body = self.j("/api/v1/units?" + q)
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), q)
+            self.assertIn(word, body["error"]["message"])
+
+    def test_limit_and_offset_page_the_sorted_list_and_total_and_matched_stay_whole(self):
+        body = self.j("/api/v1/units?sort=label&limit=20&offset=0")[1]
+        self.assertEqual((len(body["units"]), body["total"], body["matched"], body["limit"], body["offset"]), (5, 5, 5, 20, 0))
+        self.put_units({f"U-{i:03d}": unit("tst", serial=str(i)) for i in range(45)})
+        body = self.j("/api/v1/units?sort=label&offset=0")[1]
+        self.assertEqual((len(body["units"]), body["matched"], body["limit"]), (20, 45, 20), "20 is the page when only an offset is given")
+        second = self.j("/api/v1/units?sort=label&limit=20&offset=20")[1]
+        self.assertEqual([u["label"] for u in second["units"]][:2], ["U-020", "U-021"])
+        last = self.j("/api/v1/units?sort=label&limit=20&offset=40")[1]
+        self.assertEqual([u["label"] for u in last["units"]], [f"U-{i:03d}" for i in range(40, 45)])
+        self.assertEqual(len(self.j("/api/v1/units?limit=50")[1]["units"]), 45)
+        self.assertEqual(self.j("/api/v1/units?limit=100&offset=50")[1]["units"], [])
+        self.assertEqual(self.j("/api/v1/units?offset=44&sort=label")[1]["units"][0]["label"], "U-044")
+
+    def test_limit_is_20_50_or_100_and_offset_a_number_not_below_0(self):
+        for q in ("limit=10", "limit=abc", "limit=101", "offset=-1", "offset=x", "limit=-20"):
+            status, body = self.j("/api/v1/units?" + q)
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), q)
+
+    def test_matched_is_the_count_after_the_filters_and_before_the_page(self):
+        self.assertEqual(self.j("/api/v1/units")[1]["matched"], 5)
+        self.assertEqual(self.j("/api/v1/units?where=desk")[1]["matched"], 3)
+        body = self.j("/api/v1/units?where=desk&limit=20&offset=2")[1]
+        self.assertEqual((body["matched"], body["total"], len(body["units"])), (3, 5, 1))
+        self.assertEqual(self.j("/api/v1/units?q=nothing")[1]["matched"], 0)
+
+    def test_the_sensor_filter_keeps_the_units_of_one_sensor_and_composes_with_the_others(self):
+        self.assertEqual(self.labels("sensor=tst"), ["A-1", "D-4"])
+        self.assertEqual(self.labels("sensor=tst&where=desk"), ["A-1"])
+        self.assertEqual(self.labels("sensor=gone"), ["E-5"])
+        self.assertEqual(self.labels("sensor=nope"), [])
+        self.assertEqual(self.j("/api/v1/units?sensor=tst")[1]["facets"]["status"], {"broken": 1, "ok": 3, "unsure": 1}, "facets count every unit, as before")
+
+    def test_facets_matching_counts_each_facet_with_the_other_filters_applied(self):
+        fm = lambda q="": self.j("/api/v1/units?" + q)[1]["facets_matching"]
+        self.assertEqual(fm()["where"], {"desk": 3, "on_order": 1, "shelf": 1})
+        # the kind facet ignores the kind filter, so a chip shows what clicking it gives; the others narrow it
+        self.assertEqual(fm("kind=range&where=desk")["kind"], {"depth_image": 0, "image": 1, "range": 1})
+        self.assertEqual(fm("kind=range&where=desk")["where"], {"desk": 1, "on_order": 1, "shelf": 0})
+        self.assertEqual(fm("status=ok")["maker"], {"Maker": 2, "Other": 0})
+        self.assertEqual(fm("q=a-1")["status"], {"broken": 0, "ok": 1, "problem": 0, "unsure": 0})
+        self.assertEqual(fm("sensor=tst")["kind"], {"depth_image": 0, "image": 0, "range": 2})
+
+    def test_a_value_that_would_give_none_is_still_listed_with_a_count_of_0(self):
+        self.assertEqual(set(self.j("/api/v1/units?q=nothing")[1]["facets_matching"]["kind"]), {"depth_image", "image", "range"})
+
+    def test_the_problem_status_is_a_filter_and_a_count_of_units_that_have_one(self):
+        self.assertEqual(self.labels("status=problem"), ["E-5"])
+        self.assertEqual(self.j("/api/v1/units")[1]["facets_matching"]["status"]["problem"], 1)
+
+    def test_the_answer_names_each_kinds_short_word_and_icon(self):
+        words = self.j("/api/v1/units")[1]["kind_words"]
+        self.assertEqual(words["depth_image"]["short"], "depth")
+        self.assertTrue(words["scan2d"]["icon"].startswith("M"))
+        self.assertEqual(set(words), set(api.sensorpage.KIND_TABLE))
+
+
 class Kinds(Base):
     def test_every_kind_of_the_vocabulary_with_its_models_and_units(self):
         status, body = self.j("/api/v1/kinds")
