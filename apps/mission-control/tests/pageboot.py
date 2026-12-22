@@ -27,6 +27,12 @@ def unfold_home(page) -> None:
     """Open the home page's folded lower panels (Library, Areas and objects, Events), as the operator does before using them."""
     page.evaluate("for (const b of document.querySelectorAll('button.panelhead[aria-expanded=false]')) b.click()")
     open_map_more(page)
+    open_manual(page)
+
+
+def open_manual(page) -> None:
+    """Open the Goal pane's "Set it yourself" fold (UXS-003): the goal's kind, its fields, the limits and Run now, folded under Plan."""
+    page.evaluate("document.getElementById('g-manual').open = true")
 
 
 def open_map_more(page) -> None:
@@ -35,5 +41,6 @@ def open_map_more(page) -> None:
 
 
 def open_limits(page) -> None:
-    """Open the Goal pane's "Expect and limits" fold, which holds the map a run plans on (RFC-0048 W4)."""
+    """Open the Goal pane's "Expect and limits" fold, which holds the map a run plans on (RFC-0048 W4), inside "Set it yourself"."""
+    open_manual(page)
     page.evaluate("document.getElementById('g-limits').open = true")

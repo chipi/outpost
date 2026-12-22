@@ -60,7 +60,7 @@ from playwright.sync_api import sync_playwright
 import standin
 from common import FAKE_FILE, NXT_POINTER, check, finish
 from corepath import Stack, Stop
-from pageboot import boot, open_limits, open_map_more
+from pageboot import boot, open_limits, open_manual, open_map_more
 
 from observatory.shots import launch
 from mission_control import description
@@ -376,6 +376,7 @@ with sync_playwright() as p:
                     check("[sim] STOP clears the flag: no longer not ready, and the holder is nobody", "not ready" not in page.locator("#verdict").inner_text().lower()
                           and page.locator("#rp-holder").inner_text() == "nobody", (page.locator("#verdict").inner_text(), page.locator("#rp-holder").inner_text()))
 
+                    open_manual(page)               # "Set it yourself" is folded (UXS-003)
                     # --- N1: the Goal panel names the map. The NXT has no live map, and no navigator answers here, so none says it senses drops ---------------
                     def shown(selector):
                         """Wait for `selector` visible; on a timeout say what the page showed instead (CI on 67a8b679 and 795af115 timed out after the

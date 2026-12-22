@@ -1266,7 +1266,10 @@ async function nameObject(o, text) {
   delete objDrafts[o.id];
   renderObjects();
 }
+// "Set it yourself" is folded (UXS-003, the mockup); whatever fills it from elsewhere (a map tap, an object) opens it, so the goal it set is seen
+function openManual() { $("g-manual").open = true; }
 function useObject(o) {
+  openManual();
   $("g-kind").value = "go_to_object"; renderGoalFields();
   $("g-objby").value = "label"; $("g-obj").value = o.label; paintObjSuggest();
   $("g-fields").scrollIntoView({ block: "nearest" });
@@ -1921,9 +1924,10 @@ $("map").addEventListener("click", (ev) => {
   const rect = $("map").getBoundingClientRect();
   const [x, y] = toWorld(ev.clientX - rect.left, ev.clientY - rect.top).map((v) => Math.round(v * 100) / 100);
   if (S.mode === "draw") { S.draft.push([x, y]); renderHint(); }
-  else if (S.mode === "place") { $("g-px").value = x; $("g-py").value = y; $("maphint").textContent = `Start pose at (${x}, ${y}), facing ${$("g-pyaw").value || 0} deg.`; }
+  else if (S.mode === "place") { openManual(); $("g-px").value = x; $("g-py").value = y; $("maphint").textContent = `Start pose at (${x}, ${y}), facing ${$("g-pyaw").value || 0} deg.`; }
   else {
     S.target = [x, y];
+    openManual();
     if ($("g-kind").value !== "point") { $("g-kind").value = "point"; renderGoalFields(); }
     $("g-x").value = x; $("g-y").value = y;
     $("maphint").textContent = `Point goal at (${x}, ${y}). Press Run now.`;

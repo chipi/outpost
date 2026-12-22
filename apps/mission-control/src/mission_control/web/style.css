@@ -418,7 +418,7 @@ fieldset.stgroup legend { padding: 0 6px; font-family: var(--font-mono); font-si
   .top { padding: var(--sp-1) var(--sp-3); }
   .stops { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-stop); gap: var(--sp-2); padding: 10px var(--sp-3) calc(14px + env(safe-area-inset-bottom)); background: var(--surface-3); border-top: 1px solid var(--line-strong); }
   .stop { flex: 1; min-height: var(--stop-h); border-radius: var(--radius-3); font-size: var(--fs-4); }
-  #stop-robot { order: -1; }
+  /* STOP ALL left, the robot's STOP right and wider, under the thumb, as on a desktop and in the mockup (UXS-003) */
   .stop.all { flex: 0 0 116px; font-size: var(--fs-3); white-space: nowrap; padding: 0 var(--sp-2); }
   .top [data-slot="nav"] { display: none; }
   /* on a robot page the nav's Robots link is the way back: a 44 px chevron, its word kept for a screen reader; the picker takes the row */
@@ -604,8 +604,6 @@ li[data-status="error"] .val { color: var(--status-error-on); }
   color: var(--text-1); background: var(--surface-field, var(--surface-0)); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-2, 6px); }
 .goalform textarea#say:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
 .goalform .small { font-size: var(--fs-2); }
-.goalform .orset { display: flex; align-items: center; gap: var(--sp-3); color: var(--text-3); font-size: var(--fs-2); }
-.goalform .orset::before, .goalform .orset::after { content: ""; flex: 1; border-top: 1px solid var(--line-subtle, var(--line)); }
 .goalform details.fold, #mapcard details.fold { border: 1px solid var(--line-subtle, var(--line)); border-radius: var(--radius-2, 6px); }
 .goalform details.fold > summary, #mapcard details.fold > summary { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; min-height: 36px; }
 .goalform details.fold > summary .sum, #mapcard details.fold > summary .sum { color: var(--text-2); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

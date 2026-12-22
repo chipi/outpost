@@ -150,9 +150,11 @@ And with them:
   the overview's crumbs are "Robots / Microduck"; on a desktop the map and goal lose their section
   bars (the caption and the question head them), empty hints take no room, the map leaves the
   first screen to the robot's runs and the footer stays at the bottom; the robot rows' labels are
-  `--text-2` and their values right, regular, numbers in Mono. Not done: "Set it yourself" folded
-  (the mockup's; tapping the map fills it), one fold style in the goal column, STOP named by the
-  robot's label rather than its id.
+  `--text-2` and their values right, regular, numbers in Mono; "Set it yourself" is folded under
+  Plan, now the pane's primary, and a map tap, a start-pose tap or an object's "use" opens it; on a
+  phone STOP ALL is left and the robot's STOP right, as on a desktop and in the mockup (the
+  operator, 2026-12-22). Not done: one fold style in the goal column, STOP named by the robot's
+  label rather than its id.
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 

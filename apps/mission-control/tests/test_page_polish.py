@@ -124,7 +124,7 @@ with sync_playwright() as p:
     pg.locator("#robot-duck-1").click()          # a row opens on its details when the robot is chosen
     wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen')")
     card = pg.locator("#robot-duck-1 .kv").inner_text()
-    check("3: the overview card prints the battery as a whole percent", "battery 99%" in card.replace("\n", " ") and "98.7" not in card, card)
+    check("3: the overview card prints the battery as a whole percent, the number and its unit apart (UXS-003, the mockup)", "battery 99 %" in card.replace("\n", " ") and "98.7" not in card, card)
     # the robot list's rows: a picture from the registration, else initials; only the chosen robot's row shows its details
     wait(pg, "(() => { const i = document.querySelector('#robot-duck-1 .thumb img'); return !!i && i.complete && i.naturalWidth > 0; })()")
     check("rows: the duck's row shows its registration's picture", True)
@@ -156,6 +156,10 @@ with sync_playwright() as p:
     asks, label = pg.locator("label[for=say]").inner_text(), pg.evaluate("window.__mc.S.robots.find((r) => r.id === 'duck-1').label")
     check("goal: the words box is a textarea at least 90 px tall, asking what the chosen robot should do", pg.evaluate("document.getElementById('say').tagName") == "TEXTAREA"
           and box["height"] >= 90 and asks == f"What should {label} do?", (box, asks, label))
+    check("goal: 'Set it yourself' is folded under Plan, saying what it holds (UXS-003, the mockup), and Plan is the pane's primary",
+          not pg.locator("#g-kind").is_visible() and pg.locator("#g-manual > summary").inner_text().replace("\n", " ").startswith("Set it yourself")
+          and "point, area, object" in pg.locator("#g-manual-sum").inner_text() and "primary" in pg.get_attribute("#say-go", "class"))
+    pg.click("#g-manual > summary")
     check("goal: the limits and the name are folded, and say what they hold", not pg.locator("#g-maxspeed").is_visible() and not pg.locator("#g-name").is_visible()
           and pg.locator("#g-limits-sum").inner_text() == "expect it to reach", pg.locator("#g-limits-sum").inner_text())
     pg.click("#g-limits > summary")

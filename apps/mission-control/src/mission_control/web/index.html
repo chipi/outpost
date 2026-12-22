@@ -173,12 +173,14 @@
         <label class="big" for="say">What should <span class="goal-robot">the robot</span> do?</label>
         <textarea id="say" rows="3" placeholder="Go to the kitchen and stop by the fridge. Stay clear of the stairs." aria-describedby="say-hint"></textarea>
         <div class="row">
-          <button id="say-go" class="btn" type="button">Plan</button>
+          <button id="say-go" class="btn primary" type="button">Plan</button>
           <span id="say-hint" class="dim small">Nothing runs until you read the plan back and press its Run. Ctrl+Enter plans.</span>
         </div>
         <div id="plan-out" aria-live="polite"></div>
       </div>
-      <div class="orset"><span>or set it yourself</span></div>
+      <details id="g-manual" class="fold">
+        <summary><b>Set it yourself</b><span id="g-manual-sum" class="sum">point, area, object</span></summary>
+        <div class="foldbody stack">
       <div class="row">
         <label class="inline" for="g-kind">Kind</label>
         <select id="g-kind" aria-label="Goal kind">
@@ -237,6 +239,8 @@
         <label class="inline" title="On: the goal runs on the real robot only after a passing run in the simulator. Off: it runs unrehearsed"><input type="checkbox" id="g-simfirst" checked>Simulator first</label>
       </div>
       <div id="goal-fresh" class="needs-fresh" role="status" hidden></div>
+        </div>
+      </details>
     </div>
   </section>
 
