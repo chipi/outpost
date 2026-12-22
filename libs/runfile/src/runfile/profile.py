@@ -28,7 +28,8 @@ from pathlib import Path
 
 KINEMATICS = {"DIFFERENTIAL", "OMNIDIRECTIONAL", "THREE_WHEEL", "LEGGED"}   # LEGGED is ours: the duck
 LOCALIZATION_TYPES = {"NATURAL", "REFLECTOR", "RFID", "DMC", "SPOT", "GRID"}
-DRIVES = {"tracks", "wheels"}
+NO_DRIVE = "none"      # body.drive of a robot that cannot be driven (the bench rig, RFC-0042 amendment of 2026-12-22): declared, never inferred from a missing `locomotion`
+DRIVES = {"tracks", "wheels", NO_DRIVE}
 ACTION_SCOPES = {"INSTANT", "NODE", "EDGE"}
 BLOCKING_TYPES = {"NONE", "SOFT", "HARD"}
 TYPE_FIELDS = {"seriesName", "seriesDescription", "mobileRobotKinematics", "localizationTypes", "navigationTypes"}
@@ -359,8 +360,7 @@ SCHEMA = {
     "subsystems": "any",
 }
 TOP = {"profile_version", "id", "label", "kind", "factsheet", "control", "plugins", "models", "variants", *SCHEMA}
-# `locomotion` is not required: a robot with no drive (the bench rig, RFC-0042 amendment of 2026-12-22) has none, and NEEDS still gives a block that is there its plugin
-REQUIRED = ("profile_version", "id", "label", "kind", "factsheet", "footprint", "plugins", "control")
+REQUIRED = ("profile_version", "id", "label", "kind", "factsheet", "footprint", "locomotion", "plugins", "control")
 
 
 def _is_number(v) -> bool:
@@ -738,8 +738,11 @@ def _check_one(p: dict, where: str) -> None:
     extra = set(p) - TOP
     if extra:
         raise FormatError(f"{where}: unknown fields {sorted(extra)} (the fields are {sorted(TOP)})")
+    no_drive = (p.get("body") or {}).get("drive") == NO_DRIVE
+    if no_drive and ("locomotion" in p or "locomotion" in (p.get("plugins") or {})):
+        raise FormatError(f"{where}: body.drive is {NO_DRIVE!r} (a robot that cannot be driven), so it has no locomotion block and no locomotion plugin")
     for k in REQUIRED:
-        if k not in p:
+        if k not in p and not (no_drive and k == "locomotion"):
             raise FormatError(f"{where}: {k} is required")
     if p["profile_version"] != PROFILE_VERSION:
         raise FormatError(f"{where}.profile_version is {p['profile_version']!r}; this reader knows version {PROFILE_VERSION}")
