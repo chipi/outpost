@@ -10,6 +10,8 @@ from playwright.sync_api import sync_playwright
 
 from helpers import Checks, boot, catalog, make_run, scene, serve, tick
 from observatory.shots import launch
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 check = Checks("EVENT LANES PAGES")
 

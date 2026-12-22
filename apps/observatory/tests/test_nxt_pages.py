@@ -21,6 +21,8 @@ from runfile import keys
 from runfile.adapters import nxt
 from runfile.mcapio import Recorder
 from observatory.shots import launch
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "nxt"
 CSV_A, CSV_B = "run-20261114-094243", "run-20261114-145402"

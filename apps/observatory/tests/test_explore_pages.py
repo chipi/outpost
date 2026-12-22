@@ -27,6 +27,8 @@ from helpers import T0_NS, boot, catalog, make_run, open_lanes, scene, serve  # 
 from runfile import keys, mcapio
 from observatory import kinematics  # noqa: E402
 from observatory.shots import launch  # noqa: E402
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 REPO = Path(__file__).resolve().parents[3]
 SHOTS = Path(tempfile.gettempdir()) / "explore-pages" if os.environ.get("EXPLORE_SHOTS", "1") != "0" else None

@@ -21,6 +21,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from helpers import Checks, boot, catalog, make_run, scene, serve, tick  # noqa: E402
 from observatory.shots import launch  # noqa: E402
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 check = Checks("LOOK LANES PAGES")
 SHOTS = Path(os.environ["LANES_SHOTS"]) if os.environ.get("LANES_SHOTS") else None
@@ -193,6 +195,7 @@ with sync_playwright() as p:
     check("a header says whether it is open (aria-expanded) and a click flips it back", pg.evaluate("document.querySelector('#lanesL .lane-s[data-fold=\"sec.senses\"]').getAttribute('aria-expanded')") == "true")
     pg.reload()
     pg.wait_for_function("window.miniview !== undefined && window.__ready === true")
+    pg.evaluate("document.getElementById('lanesBtn').click()")         # a reload opens on Moments again (the default; the choice is not stored)
     pg.evaluate("window.__ready = false; window.miniview.load('empty-floor', 'arm/empty-floor/r1')")
     pg.wait_for_function("window.__ready === true && document.querySelectorAll('#lanesL .lane-s').length > 0")
     exp = pg.evaluate("Object.fromEntries([...document.querySelectorAll('#lanesL .lane-s')].map((h) => [h.dataset.fold, h.getAttribute('aria-expanded')]))")

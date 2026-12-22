@@ -18,6 +18,8 @@ from helpers import OPEN_SECTIONS, T0_NS, boot, catalog, import_fixture, make_ru
 from runfile import keys
 from runfile.mcapio import Recorder
 from observatory.shots import launch
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 SHOTS = Path(tempfile.gettempdir()) / "replay" if os.environ.get("REPLAY_SHOTS", "1") != "0" else None
 KEY = "duck/apartment/native1"

@@ -141,6 +141,13 @@ def boot(page, url, ready="window.miniview !== undefined && window.__ready === t
             page.wait_for_function(ready, timeout=timeout)
     finally:
         page.remove_listener("requestfailed", on_fail)
+    if TIMELINE == "lanes":
+        page.evaluate("document.getElementById('lanesBtn')?.click()")
+
+
+# The timeline opens on Moments (the operator's choice, 2026-12-22); a test of the lanes, or one whose geometry was measured with them, sets this to
+# "lanes" and boot chooses Lanes as a viewer would, once the page is up
+TIMELINE = "moments"
 
 
 def open_lanes(page, missing=False, shut=False):

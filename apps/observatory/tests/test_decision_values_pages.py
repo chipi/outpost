@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as tmp:
         check("... in 20 px Sans with the subject at 600, and it never takes a pointer from the map", st == ["20px", '"IBM Plex Sans"', "600", "none"], st)
         # the timeline's two views (UXS-003): Lanes as today, Moments the marked moments as cards
         st0 = page.evaluate("[document.getElementById('lanesBtn').getAttribute('aria-pressed'), document.getElementById('momentsBtn').getAttribute('aria-pressed'), document.getElementById('moments').hidden, document.getElementById('lanes').hidden]")
-        check("the timeline opens on Lanes, the Moments strip hidden", st0 == ["true", "false", True, False], st0)
+        check("the timeline opens on Moments (the operator's choice, 2026-12-22), the lanes hidden", st0 == ["false", "true", False, True], st0)
         fit = page.evaluate("(() => { const v = document.getElementById('tlView'), o = v.parentElement; return [v.scrollWidth <= v.clientWidth, [...v.children].every((b) => b.scrollWidth <= b.clientWidth), v.getBoundingClientRect().right <= o.getBoundingClientRect().right + 0.5]; })()")
         check("... the Moments | Lanes switch is whole in the timeline's options (Loop is in the speed menu)", fit == [True, True, True], fit)
         page.click("#momentsBtn")

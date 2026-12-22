@@ -23,6 +23,8 @@ from observatory.importer import import_duck
 from runfile import scenefile
 from observatory.server import make_server
 from observatory.shots import launch
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 GAP = (40.0, 44.0)         # no ticks between these run times
 T0, T1, DT = 10.0, 70.0, 0.125

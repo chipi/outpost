@@ -116,7 +116,8 @@ And with them:
   each layer keeps its data-coloured icon, richer than the mockup's swatch) and **the right
   pane's rows** (a value in Sans, a number and its unit in Mono, `.kv .v.n`) and **the timeline's
   Moments | Lanes switch** (a card for each decision, anomaly or notable event, in the run's words;
-  Lanes is still the default; Loop moved into the speed menu to give the switch its room); the
+  the timeline opens on Moments, the operator's choice of 2026-12-22, and the choice is not
+  remembered; Loop moved into the speed menu to give the switch its room); the
   bar is 48 px and the footer 30 px. The rest is not.
   The mockup's "Timeline follows" choices (decisions only, furthest from truth) are new
   features, not today's controls: not built, not decided.

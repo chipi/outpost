@@ -224,7 +224,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     index: null, robotFilter: new URLSearchParams(location.search).get('robot') || '', sceneId: null, runId: null, scene: null, run: null, fr: null, pres: null, clr: null, bw: [],
     t: 0, i: 0, view: 'top', frame: 'world', on: {}, vv: {}, modes: {}, rel: { belief_truth: true, depth_pose: false },
     size: {}, sel: null, selNode: null, ov: { coords: !watch, gizmo: true, legend: true, hazards_top: watch }, open: {}, query: '', hideMissing: false,
-    tab: watch ? 'decided' : 'moment', secOpen: {}, kinds: {}, rows: !watch, play: { on: false, speed: 1, loop: false }, loading: false, theme: 'dark', follow: true, sigs: false,
+    tab: watch ? 'decided' : 'moment', secOpen: {}, kinds: {}, rows: false, play: { on: false, speed: 1, loop: false }, loading: false, theme: 'dark', follow: true, sigs: false,
     angles: prefs().angles !== false, robot: null, watch, belief: beliefStored(), det: detStored(),
   };
   const knownViews = () => (eye ? [...VIEWS, ...EYE_VIEWS] : VIEWS);

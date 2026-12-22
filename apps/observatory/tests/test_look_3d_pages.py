@@ -27,6 +27,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from helpers import Checks, boot, catalog, make_run, open_lanes, scene, serve, tick  # noqa: E402
 from observatory.shots import launch  # noqa: E402
+import helpers
+helpers.TIMELINE = "lanes"       # the lanes, or geometry measured with them (the timeline opens on Moments)
 
 # a one-link robot with a box mesh, for the page section: the body the contact shadow goes under
 _v = [(x, y, z) for x in (-0.06, 0.06) for y in (-0.06, 0.06) for z in (0.0, 0.1)]
