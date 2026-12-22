@@ -64,6 +64,60 @@
       "locator": "Tips and Tricks of the Gyro Sensor block",
       "read_at": "2026-12-18",
       "official": true
+    },
+    "angle_accuracy_span_deg": {
+      "value": 90,
+      "unit": "deg",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The gyro sensor support up to 440 degrees/sec with a accuracy at plus/minus 3 degrees within 90 degrees.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor, page 29 of 31: within 90 degrees",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "angle_accumulates_rate": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "Within this mode the sensor continuously measures and accumulates the angle speed and translates this into a relative angle.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor, page 29 of 31, Gyro angle mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "angle_unreliable_beyond_range": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "To slow a rotation or faster rotation than 440 degree/sec will result unreliable angle readings.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor, page 29 of 31, Gyro angle mode (the sentence is as the kit prints it)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rate_zero_at_rest": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "When the sensor is not rotating this value will be zero.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 15 Gyro sensor, page 29 of 31, Gyro mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "angle_is_sum_of_rates": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/Gyro.html",
+      "quote": "The rotation angle is computed by repeatedly adding rotation rate readings over time.",
+      "locator": "Tips and Tricks of the Gyro Sensor block",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "reset_clears_drift": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/Gyro.html",
+      "quote": "Resetting the rotation angle to 0 clears the error and defines a new starting point for future angle measurements.",
+      "locator": "Tips and Tricks of the Gyro Sensor block",
+      "read_at": "2026-12-22",
+      "official": true
     }
   },
   "pictures": [],

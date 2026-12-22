@@ -60,6 +60,150 @@
       "locator": "pin descriptions, VDD",
       "read_at": "2026-12-18",
       "official": true
+    },
+    "accelerometer_measures_gravity": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "note that the accelerometer will measure gravity as acceleration",
+      "locator": "section 2.1.1 Acceleration Outputs, page 30",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "gyroscope_measures_angular_velocity": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "The 3-axis gyroscope measures the angular velocity of the device.",
+      "locator": "section 2.1.2 Angular Velocity Outputs, page 31",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "gyroscope_zero_rate_offset_causes_drift": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "ZRO errors can manifest as drifts",
+      "locator": "section 3.1.3 Gyroscope, page 38: a gyroscope at rest should report zero, and any deviation is the zero rate offset (ZRO)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "gyroscope_max_rate_hz": {
+      "value": 400,
+      "unit": "Hz",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Gyroscope 400",
+      "locator": "section 6.9 Report Rates, Figure 6-16 Maximum sensor rates, Maximum Data rates (Hz), page 50",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "accelerometer_max_rate_hz": {
+      "value": 500,
+      "unit": "Hz",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Accelerometer 500",
+      "locator": "section 6.9 Report Rates, Figure 6-16 Maximum sensor rates, Maximum Data rates (Hz), page 50",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rotation_vector_max_rate_hz": {
+      "value": 400,
+      "unit": "Hz",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Rotation Vector 400",
+      "locator": "section 6.9 Report Rates, Figure 6-16 Maximum sensor rates, Maximum Data rates (Hz), page 50",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "gyro_rotation_vector_max_rate_hz": {
+      "value": 1000,
+      "unit": "Hz",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Gyro rotation Vector 1000",
+      "locator": "section 6.9 Report Rates, Figure 6-16 Maximum sensor rates, Maximum Data rates (Hz), page 50",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rotation_vector_error_dynamic_deg": {
+      "value": 3.5,
+      "unit": "deg",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Rotation Vector Nominal Dynamic Rotation Error 3.5°",
+      "locator": "section 6.7 Performance Characteristics, Figure 6-14 BNO08X Performance (page 49), Rotation Vector, Nominal calibration, Dynamic",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rotation_vector_error_static_deg": {
+      "value": 2.0,
+      "unit": "deg",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Static Rotation Error 2.0°",
+      "locator": "section 6.7 Performance Characteristics, Figure 6-14 BNO08X Performance (page 49), Rotation Vector, Nominal calibration, Static",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "game_rotation_vector_non_heading_error_dynamic_deg": {
+      "value": 2.5,
+      "unit": "deg",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Gaming Rotation Vector Nominal Dynamic Non-heading Error 2.5°",
+      "locator": "section 6.7 Performance Characteristics, Figure 6-14 BNO08X Performance (page 49), Gaming Rotation Vector, Nominal calibration, Dynamic",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "game_rotation_vector_heading_drift_dpm": {
+      "value": 0.5,
+      "unit": "deg/min",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Dynamic Heading Drift 0.5°/min",
+      "locator": "section 6.7 Performance Characteristics, Figure 6-14 BNO08X Performance (page 49), Gaming Rotation Vector, Nominal calibration, Dynamic, Heading Drift",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "gyroscope_accuracy_dynamic_dps": {
+      "value": 3.1,
+      "unit": "deg/s",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Gyroscope Nominal Dynamic Accuracy 3.1°/s",
+      "locator": "section 6.7 Performance Characteristics, Figure 6-14 BNO08X Performance (page 49), Gyroscope, Nominal calibration, Dynamic",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rotation_vector_typical_accuracy_deg": {
+      "value": 5,
+      "unit": "deg",
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "In practice the rotation vector is typically accurate to 5",
+      "locator": "section 6.7 Performance Characteristics, the text under Figure 6-14, page 49 (the sentence goes on: and the geomagnetic rotation vector to 10)",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "performance_figures_simulated": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "The results above were generated by simulation.",
+      "locator": "section 6.7 Performance Characteristics, the text under Figure 6-14, page 49: 210 physical devices were characterized and each of these models was subjected to simulated motion",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "rotation_vector_corrects_yaw_drift": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "The magnetometer provides correction in yaw to reduce drift and the gyroscope enables the most responsive performance.",
+      "locator": "section 2.2.4 Rotation Vector, page 32",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "game_rotation_vector_drifts_in_yaw": {
+      "value": true,
+      "unit": null,
+      "source": "https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf",
+      "quote": "Long term the output will likely drift in yaw due to the characteristics of gyroscopes",
+      "locator": "section 2.2.2 Game Rotation Vector, pages 31 to 32: the game rotation vector does not use the magnetometer",
+      "read_at": "2026-12-22",
+      "official": true
     }
   },
   "pictures": [],
