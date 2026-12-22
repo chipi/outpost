@@ -83,11 +83,15 @@ function depthSamples(m) {
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
-export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true } = {}) {
+export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, token), recorded(url) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
   const viewsOn = !!views, overlaysOn = !!overlays, extras = viewsOn || overlaysOn;
+  // `chrome: false` (opt-in; the default draws everything as before) is for a page that has its own title, identity line and numbers: no device header, no panel titles, the Stats panel hidden (its
+  // readouts stay in it for the page to place), and the controls that stood under the frames (depth range, region form, confidence floor) go into the tool bar's popovers. It needs the tool bar
+  // (`views` or `overlays`) to hold them, so without either it changes nothing.
+  const bare = chrome === false && extras;
   const ov = { boxes: true, labels: true, grid: false, region: true, nearest: false, ...(overlays && typeof overlays === 'object' ? overlays : {}) };
   let wanted = views && typeof views === 'object' && views.initial ? views.initial : null, wipePct = 50, composed = null;
   const controlUrl = !isRecorded && controls && controls.url ? controls.url : null;   // a recording has no device to ask and no region to set
@@ -124,12 +128,17 @@ export function mount(root, { source, controls, views = false, overlays = false,
   const headerEl = el('div', { class: 'vw-device', 'aria-label': 'Device' });
   const panelsEl = el('div', { class: 'vw-panels' });
   const notesEl = el('ul', { class: 'vw-notes', 'aria-label': 'Channels not drawn' });
-  const statsEl = el('section', { class: 'vw-panel vw-stats', 'aria-label': 'Stats' }, el('h3', { text: 'Stats' }));
+  const statsEl = el('section', { class: 'vw-panel vw-stats', 'aria-label': 'Stats' }, ...(bare ? [] : [el('h3', { text: 'Stats' })]));
+  if (bare) statsEl.hidden = true;
+  const depthFold = bare ? el('div', { class: 'vw-fold-body' }) : null;   // the depth panel's range and region controls, in the tool bar's "Depth controls" popover
+  const foldBtn = bare ? el('button', { type: 'button', class: 'vw-btn vw-fold-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', hidden: '' }) : null;   // shown once a depth panel has controls to hold
+  const overlayFold = bare && overlaysOn ? el('div', { class: 'vw-ov-extra' }) : null;   // the detections' confidence floor and count, in the Overlays popover
   const transport = isRecorded ? el('div', { class: 'vw-transport', role: 'group', 'aria-label': 'Playback' }) : null;
   // a page that keeps its own clock (the Observatory's run page seeks the viewer to its time) hides the viewer's Play and slider: two transports would disagree
   if (transport && ownTransport === false) transport.hidden = true;
   const toolbar = extras ? el('div', { class: 'vw-viewbar', role: 'toolbar', 'aria-label': 'View' }) : null;
-  const view = el('div', { class: 'vw', 'data-viewer': '' }, el('header', { class: 'vw-header' }, headerEl, linkEl), ...(transport ? [transport] : []), ...(toolbar ? [toolbar] : []), panelsEl, statsEl, notesEl);
+  const view = el('div', { class: 'vw', 'data-viewer': '' }, ...(bare ? [] : [el('header', { class: 'vw-header' }, headerEl, linkEl)]), ...(transport ? [transport] : []), ...(toolbar ? [toolbar] : []), panelsEl, statsEl, notesEl);
+  if (bare) view.dataset.chrome = 'off';
   root.append(view);
 
   // ---- the control seam, through the page's own origin (a browser cannot open raw TCP)
@@ -152,6 +161,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   const calibrationText = (sha, json) => (!sha || json === '{}' ? 'no calibration' : `calibration ${sha.slice(0, 12)}`);
 
   async function loadHeader() {
+    if (bare) return;   // no header is drawn: nothing to ask the reader for
     if (!controlUrl) { headerEl.textContent = 'view only'; return; }
     try {
       const [id, link, cal] = await Promise.all([rpc('device.identity'), rpc('device.link'), rpc('calibration.read')]);
@@ -224,7 +234,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   // layout the same every time (depth, colour, the cloud, the scan, the imu, the pose, the phone's status), panels of one rank in the order they came
   const RANK = { depth: 0, colour: 1, points: 2, scan: 3, imu: 4, pose: 5, phone: 6 };
   function panelShell(topic, title, kind) {
-    const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, el('h3', { text: title }));
+    const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, ...(bare ? [] : [el('h3', { text: title })]));
     const after = [...panelsEl.children].find((s) => +s.dataset.rank > RANK[kind]);
     panelsEl.insertBefore(sec, after || null);
     return sec;
@@ -235,17 +245,18 @@ export function mount(root, { source, controls, views = false, overlays = false,
   function depthPanelFor(topic) {
     const sec = panelShell(topic, `Depth ${topic}`, 'depth');
     const canvas = el('canvas', { class: 'vw-canvas', role: 'img', 'aria-label': `Depth image from ${topic}` });
-    const readout = el('output', { class: 'vw-readout', text: ' ' });
+    const readout = el('output', { class: 'vw-readout', text: bare ? '' : ' ' });
     const n = depthPanels++;
     const near = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.near, id: idPrefix + 'near-' + n });
     const far = el('input', { type: 'range', min: 0, max: DEPTH_MAX_MM, step: 50, value: range.far, id: idPrefix + 'far-' + n });
     const nearOut = el('output', { text: `${range.near} mm` }), farOut = el('output', { text: `${range.far} mm` });
     const wrap = el('div', { class: 'vw-stage' }, canvas);
     const pair = el('div', { class: 'vw-pair' }, wrap);
-    sec.append(pair, readout,
-      el('div', { class: 'vw-range' },
-        el('label', { for: near.id, text: 'Near' }), near, nearOut,
-        el('label', { for: far.id, text: 'Far' }), far, farOut));
+    const rangeEl = el('div', { class: 'vw-range' },
+      el('label', { for: near.id, text: 'Near' }), near, nearOut,
+      el('label', { for: far.id, text: 'Far' }), far, farOut);
+    sec.append(pair);
+    if (bare) { wrap.append(readout); depthFold.append(rangeEl); foldBtn.hidden = false; } else sec.append(readout, rangeEl);   // bare: the pixel readout is a chip on the frame
     const p = { kind: 'depth', topic, canvas, ctx: canvas.getContext('2d'), img: null, u32: null, last: null, readout, sec, wrap, pair };
     const redraw = () => {
       range = { near: +near.value, far: Math.max(+far.value, +near.value + 50) };
@@ -261,7 +272,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       const { u16, stride } = p.last.samples;
       readout.textContent = `x ${x}, y ${y}: ${u16[y * stride + x]} mm`;
     });
-    if (controlUrl) regionUi(p, sec);
+    if (controlUrl) regionUi(p, bare ? depthFold : sec);
     if (overlaysOn) resizeWatch.observe(wrap);
     return p;
   }
@@ -636,7 +647,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     const input = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: det.min, id });
     const out = el('output', { for: id, text: det.min.toFixed(2) });
     const summary = el('output', { class: 'vw-det-summary', role: 'status', text: 'no detections yet' });
-    p.sec.append(el('div', { class: 'vw-range vw-det', 'data-detections': '' }, el('label', { for: id, text: 'Show confidence from' }), input, out), summary);
+    (overlayFold || p.sec).append(el('div', { class: 'vw-range vw-det', 'data-detections': '' }, el('label', { for: id, text: 'Show confidence from' }), input, out), summary);
     input.addEventListener('input', () => { det.min = +input.value; out.textContent = det.min.toFixed(2); drawOverlay(); });
     p.overlay = { canvas, ctx: canvas.getContext('2d'), input, out, summary };
     return p.overlay;
@@ -1275,6 +1286,16 @@ export function mount(root, { source, controls, views = false, overlays = false,
       }
       toolbar.append(seg);
     }
+    // a popover: its button, the open state, Escape (from anywhere in the tool bar, so it works where a page has moved the bar out of the viewer's box) and a pointer outside close it
+    const popover = (btn, pop) => {
+      const open = (on) => { pop.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+      btn.addEventListener('click', () => open(pop.hidden));
+      for (const where of new Set([toolbar, view])) where.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { open(false); btn.focus(); } });
+      const outside = (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) open(false); };
+      document.addEventListener('pointerdown', outside);
+      const was = closeOutside;
+      closeOutside = () => { if (was) was(); document.removeEventListener('pointerdown', outside); };
+    };
     if (overlaysOn) {
       const btn = el('button', { type: 'button', class: 'vw-btn vw-ov-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', text: 'Overlays' });
       const pop = el('div', { class: 'vw-pop', role: 'group', 'aria-label': 'Overlays', hidden: '' },
@@ -1283,15 +1304,16 @@ export function mount(root, { source, controls, views = false, overlays = false,
           input.checked = ov[k];
           input.addEventListener('change', () => setOverlay(k, input.checked));
           return el('label', {}, input, name);
-        }));
-      const open = (on) => { pop.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
-      btn.addEventListener('click', () => open(pop.hidden));
-      view.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { open(false); btn.focus(); } });
-      const outside = (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) open(false); };
-      document.addEventListener('pointerdown', outside);
-      closeOutside = () => document.removeEventListener('pointerdown', outside);
+        }), ...(overlayFold ? [overlayFold] : []));
+      popover(btn, pop);
       toolbar.append(el('div', { class: 'vw-ov' }, btn, pop));
       view.dataset.ovRegion = ov.region ? 'on' : 'off';
+    }
+    if (bare) {
+      foldBtn.append('Depth controls');
+      const pop = el('div', { class: 'vw-pop vw-fold-pop', role: 'group', 'aria-label': 'Depth controls', hidden: '' }, depthFold);
+      popover(foldBtn, pop);
+      toolbar.append(el('div', { class: 'vw-ov' }, foldBtn, pop));
     }
     applyView();
   }

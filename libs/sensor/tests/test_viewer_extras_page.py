@@ -64,6 +64,8 @@ def default_checks(browser, url):
           page.locator(".vw-viewbar").count() == 0 and page.evaluate("document.querySelector('.vw').dataset.view") is None
           and all(page.evaluate(VISIBLE, s) for s in (COLOUR, DEPTH, CLOUD)) and page.evaluate("window.viewer.view") == "all")
     check("default: no overlay button, no grid canvas, no compose panel", page.locator(".vw-ov-btn, .vw-gridov, .vw-compose").count() == 0)
+    check("default: the device header, the panel titles, the Stats panel, the depth range and the confidence floor are all in the panels, as before",
+          all(page.evaluate(VISIBLE, s) for s in (".vw-header", ".vw-panel > h3", ".vw-stats", "#vw-near-0", ".vw-det")) and page.locator(".vw-fold-btn").count() == 0)
     page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth && window.viewer.stats.streams.depth.min_mm > 0", timeout=30000)
     check("default: no readouts and no nearest canvas, whatever the stats carry", page.locator("[data-readout], .vw-nearov").count() == 0)
     a = page.evaluate(SAMPLE)
@@ -270,6 +272,47 @@ def overlay_checks(browser, url):
     ctx.close()
 
 
+def chrome_checks(browser, url):
+    """`chrome: false` (a page that draws its own title, identity and numbers): no device header, no panel titles, a hidden Stats panel that still holds the readouts, the depth range and
+    the region form in a "Depth controls" popover, the confidence floor in the Overlays popover. Every control keeps working. With the option off (the default) the viewer is as it was."""
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False}, controls=True)
+    page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth && document.querySelector('[data-readout=nearest]') && window.viewer.debug.overlay", timeout=30000)
+    check("chrome off: no device header and no identity asked of the reader", page.locator(".vw-header, .vw-device").count() == 0
+          and not any("device.identity" in (r or "") for r in rpcs), [r for r in rpcs if r and "identity" in r])
+    check("chrome off: no panel title is shown", page.evaluate("[...document.querySelectorAll('.vw-panel > h3')].filter(h => h.getBoundingClientRect().width > 0).length") == 0)
+    check("chrome off: the Stats panel is hidden and still holds the readouts for the page to place",
+          not page.evaluate(VISIBLE, ".vw-stats") and page.locator(".vw-stats [data-readout=nearest]").count() == 1 and page.locator(".vw-stats [data-readout=best]").count() == 1)
+    check("chrome off: the depth range, the region form and the confidence floor are not stacked under the frame",
+          not any(page.evaluate(VISIBLE, s) for s in ("#vw-near-0", "#vw-far-0", "#vw-region-x0", ".vw-region-form", ".vw-det", ".vw-det-summary")))
+    btn = ".vw-fold-btn"
+    check("chrome off: a Depth controls button, closed, names its popover", page.get_attribute(btn, "aria-expanded") == "false" and page.get_attribute(btn, "aria-haspopup") == "true"
+          and page.inner_text(btn) == "Depth controls" and not page.evaluate(VISIBLE, ".vw-fold-pop"))
+    page.click(btn)
+    check("chrome off: Depth controls opens the near and far sliders, the region fields and Set and Clear region",
+          all(page.evaluate(VISIBLE, s) for s in ("#vw-near-0", "#vw-far-0", "#vw-region-x0", "#vw-region-y1", ".vw-region-form")) and page.get_attribute(btn, "aria-expanded") == "true")
+    page.evaluate("(() => { const i = document.querySelector('#vw-far-0'); i.value = 2000; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    check("chrome off: the far slider still sets the colour range", page.evaluate("document.querySelector('#vw-far-0').nextElementSibling.textContent") == "2000 mm")
+    page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
+    page.click("text=Set region")
+    page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
+    check("chrome off: Set region sends the region and the reader answers with its numbers", page.evaluate("window.viewer.region") is not None)
+    page.keyboard.press("Escape")
+    check("chrome off: Escape closes Depth controls", page.get_attribute(btn, "aria-expanded") == "false" and not page.evaluate(VISIBLE, ".vw-fold-pop"))
+    page.click(".vw-ov-btn")
+    check("chrome off: the confidence floor and the boxes shown are in the Overlays popover, with the five switches",
+          page.evaluate(VISIBLE, ".vw-pop #vw-det-min") and "boxes shown" in page.inner_text(".vw-pop .vw-det-summary")
+          and page.evaluate("[...document.querySelectorAll('.vw-pop label:has(input[data-ov])')].map(l => l.textContent.trim())") == ["Boxes", "Labels", "Grid", "Region", "Nearest"])
+    page.evaluate("(() => { const i = document.querySelector('#vw-det-min'); i.value = 0.9; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    check("chrome off: the confidence floor still hides boxes in the page", page.evaluate("window.viewer.debug.overlay.min") == 0.9 and page.evaluate("window.viewer.debug.overlay.shown") < 3)
+    check("chrome off: no console error or failed request", not problems, problems)
+    ctx.close()
+
+    ctx, page, problems, rpcs = mounted(browser, url, {"chrome": False}, controls=True)
+    check("chrome off without views or overlays has no tool bar to hold the controls, so the viewer is as it was",
+          page.locator(".vw-header").count() == 1 and page.locator(".vw-fold-btn").count() == 0 and page.evaluate(VISIBLE, "#vw-near-0") and page.evaluate(VISIBLE, ".vw-stats"))
+    ctx.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -290,6 +333,7 @@ def main():
                 wipe_checks(browser, url)
                 sbs_checks(browser, url)
                 overlay_checks(browser, url)
+                chrome_checks(browser, url)
             finally:
                 browser.close()
     finally:

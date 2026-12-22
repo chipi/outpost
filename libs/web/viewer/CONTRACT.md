@@ -11,7 +11,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-// mount(element, { source, controls?, views?, overlays? }): `views` and `overlays` are opt-in and off by default, see "The viewer's extras"
+// mount(element, { source, controls?, views?, overlays?, chrome? }): `views` and `overlays` are opt-in and off by default, `chrome: false` is opt-in too, see "The viewer's extras"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
 viewer.destroy();
@@ -336,6 +336,23 @@ mount(el, { source, views: { initial: 'depth' }, overlays: { grid: true, labels:
   (`vw-gridov`) on the colour stage, one path and one stroke. Region: hides the region's box on the
   depth image; the region is still set at the reader and its stats row stays. Nearest: see "The
   readouts" below.
+- **`chrome`** (`true` by default; `false` is the opt-in, for a page that draws its own title,
+  identity line and numbers; built 2026-12-22 for the Workshop's unit page). It needs the tool bar
+  (`views` or `overlays`) to hold what it moves, so with neither it changes nothing. With
+  `chrome: false`:
+  - **No device header**: the identity line and the link pill are not drawn, and `device.identity`,
+    `device.link` and `calibration.read` are not asked.
+  - **No panel titles** (the sections keep their `aria-label`).
+  - **The Stats panel is hidden** (`hidden`, still in the box): the readouts are in it for a page to
+    place, and so is the region's stats row.
+  - **The controls that stood under the frames go into the tool bar**: the depth range (Near, Far)
+    and the region form (four corners, Set region, Clear region) into a **Depth controls** popover
+    (`vw-fold-btn`, shown once a depth panel exists); the detections' confidence floor and its
+    "n of m boxes shown" line into the Overlays popover, under the five switches.
+  - The depth image's pixel readout is a chip on the frame.
+  - Every control is the same element with the same id and does the same thing. Escape (from the
+    tool bar or the viewer) and a click outside close a popover. Dragging a region on the image
+    still works.
 - **What the object gives back**, always present: `view` (the view showing; `'all'` without `views`),
   `setView(name)` (`colour`, `depth`, `cloud`, `wipe`, `sbs`; false when `views` is off or the name
   is not one), `wipe` and `setWipe(percent)`, `overlays` (the switches, a copy) and
