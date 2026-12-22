@@ -1171,7 +1171,7 @@ export function mount(root, { source, controls, views = false, overlays = false 
   }
 
   // a stage whose size changed (a view, a resize) draws its overlays again at the new size: these are page draws of the latest detections message, not new data
-  const resizeWatch = new ResizeObserver(() => { drawOverlay(); for (const p of panels.values()) if (p.grid) drawGrid(p); });
+  const resizeWatch = extras ? new ResizeObserver(() => { drawOverlay(); for (const p of panels.values()) if (p.grid) drawGrid(p); }) : null;   // only with an extra: the default path stays as it was
 
   function gridFor(p) {
     if (p.grid) return p.grid;
