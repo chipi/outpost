@@ -619,3 +619,21 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 #mapcard .mapline b { font-weight: 600; color: var(--text-1); }
 #mapcard .mapline span { color: var(--text-2); }
 #mapcard #map-more { margin-top: var(--sp-2); }
+
+/* UXS-003: the robot's runs under the map, as a row of cards (newest first, from the Observatory); a phone keeps the list */
+@media (min-width: 900px) {
+  #robot-runs .rrlist { display: flex; gap: var(--sp-2); margin: 0; overflow-x: auto; padding-bottom: var(--sp-1); }
+  #robot-runs .rrlist > li { flex: 0 0 220px; min-width: 0; }
+  #robot-runs .rrun { height: 100%; border: 1px solid var(--line); border-radius: var(--radius-2); border-bottom-width: 1px; }
+}
+
+/* UXS-003: the caption over the map, 20 px Sans in the label colour with its subject in the value colour at 600, one sentence under it */
+.mapcap { margin: 0 0 var(--sp-2); }
+.mapcap[hidden] { display: none; }
+.mapcap h1 { margin: 0; font: 400 20px / 1.25 var(--font-ui); color: var(--text-2); }
+.mapcap h1 em { font-style: normal; font-weight: 600; color: var(--text-1); }
+.mapcap p { margin: 2px 0 0; color: var(--text-2); font-size: var(--fs-base); }
+@media (max-width: 700px) { .mapcap h1 { font-size: 17px; } }
+
+/* UXS-003: the provenance footer, at the end of the page (on a phone above the fixed STOP bar, which the body's bottom padding leaves room for) */
+footer.status { border-top: 1px solid var(--line); }

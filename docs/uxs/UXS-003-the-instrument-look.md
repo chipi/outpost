@@ -138,7 +138,11 @@ And with them:
   reaching the robot, a stale state and an offline robot.
   **Built: the bar** (`Robots / <robot ▾>` crumbs, the nav's link and the picker; pills for the
   connection, how many robots are online and the alarms; the one Commands button; STOP
-  unchanged; on a phone a back chevron and no online pill). The rest is not.
+  unchanged; on a phone a back chevron and no online pill), **the caption over the map** (the
+  chosen robot and what it does, one sentence of its state), **the robot's runs under the map** as
+  cards and **the provenance footer** (Live: the robots from this machine's gates; Not shown: an
+  offline robot's state now, or the runs when no Observatory is named). The right column's folds
+  were built before this page. Not built: the mockup's preview switch of the failure states.
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 

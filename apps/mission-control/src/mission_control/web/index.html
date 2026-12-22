@@ -53,17 +53,12 @@
     <div id="robot-list"></div>
   </section>
 
-  <section id="robot-runs" class="panel" aria-label="The robot's runs">
-    <h2>Runs <span id="rr-of" class="rr-of"></span></h2>
-    <ul id="rr-list" class="rrlist"></ul>
-    <div id="rr-why" class="hint" aria-live="polite"></div>
-    <a id="rr-all" class="open" target="_blank" rel="noopener" hidden>All runs in the Observatory</a>
-  </section>
 
   </div>
   <div class="col col-center">
   <section id="mapcard" class="panel" aria-label="Map">
     <h2>Map</h2>
+    <div class="mapcap" id="mapcap" hidden aria-live="polite"><h1 id="mapcap-h"></h1><p id="mapcap-p"></p></div>
     <div id="mapline" class="mapline" aria-live="polite"><b id="mapline-drawn"></b><span id="mapline-plans"></span></div>
     <div class="mapwrap"><canvas id="map" tabindex="0" aria-label="The map: tap to set a point goal"></canvas></div>
     <div id="maphint" class="hint"></div>
@@ -97,6 +92,12 @@
         </details>
       </div>
     </details>
+  </section>
+  <section id="robot-runs" class="panel" aria-label="The robot's runs">
+    <h2>Runs <span id="rr-of" class="rr-of"></span></h2>
+    <ul id="rr-list" class="rrlist"></ul>
+    <div id="rr-why" class="hint" aria-live="polite"></div>
+    <a id="rr-all" class="open" target="_blank" rel="noopener" hidden>All runs in the Observatory</a>
   </section>
 
   <section id="maps" class="panel" aria-label="Maps">
@@ -373,6 +374,7 @@
 <div id="drawer-root"></div>
 
 <div id="toast" role="status" hidden></div>
+<footer class="status" id="prov"></footer>
 <script src="web/settings.js"></script>
 <script src="web/maps.js"></script>
 <script src="web/app.js"></script>

@@ -59,7 +59,7 @@ function noteServerTime(t) {
 const KIT = {};
 function loadKit() {
   const one = (key, url) => import(url).then((m) => { KIT[key] = m; }).catch((e) => { KIT[key + "Error"] = e.message; });
-  return Promise.all([one("status", "../lib/status.js"), one("brand", "../lib/brand.js"), one("motion", "../lib/motion.js"), one("lazy", "../lib/lazy.js")]).then(() => { if (KIT.lazy) wirePalette(); paintKit(); });
+  return Promise.all([one("status", "../lib/status.js"), one("brand", "../lib/brand.js"), one("motion", "../lib/motion.js"), one("lazy", "../lib/lazy.js"), one("prov", "../lib/provenance.js")]).then(() => { if (KIT.lazy) wirePalette(); paintKit(); });
 }
 
 // A freshness check with the signature of libs/web/time/freshness.js (U6, built at the same time): replace this with an import of it.
@@ -343,6 +343,7 @@ async function selectRobot(id, quiet) {
   const changed = S.robot !== id;
   S.robot = id;
   paintStop();            // at once: the button and the robot it stops must agree while the replies below are out
+  paintMapCaption();
   if (changed) resetForm();
   S.runs = []; S.run = null;
   const r = robot();
@@ -608,10 +609,37 @@ function robotCard(r) {
 
 // A card is built once per robot and then updated in place: the repaint a state event causes (several a second) must not take the focus, a selection or a
 // click in progress from the card. Only a robot added, removed or moved rebuilds the list.
+// The provenance footer (UXS-003): what is live (the robots, from this machine's gates), where the runs come from, and what is not shown
+let provUpdate = null;
+function paintProv() {
+  if (!KIT.prov) return;
+  const n = S.robots.length, on = S.robots.filter((r) => r.online).length, off = n - on, obs = !!S.observatory || behindObservatory();
+  const hidden = [off ? `the state of ${plural(off, "offline robot")} now (the last report is shown)` : null, obs ? null : "the runs (no Observatory is named)"].filter(Boolean);
+  const parts = { live: true,
+    real: `${plural(n, "robot")} from this machine's gates, ${on} online${obs ? "; the runs and the worlds from the Observatory" : ""}`,
+    notShown: hidden.join("; ") || null,
+    keys: [["Ctrl K", "commands"]] };
+  if (provUpdate) provUpdate(parts); else provUpdate = KIT.prov.mountProvenance($("prov"), parts);
+}
+// The caption over the map (UXS-003): the chosen robot named and what it is doing, in one line, and one sentence of its state under it
+function paintMapCaption() {
+  const r = robot(), box = $("mapcap");
+  box.hidden = !r;
+  if (!r) return;
+  const holder = (r.lock || {}).holder;
+  const doing = !r.online ? "is offline" : r.goal_run ? `is running goal #${r.goal_run}` : holder ? `is held by ${holder}` : "is idle";
+  const where = r.real ? ", the real robot" : r.environment ? ` in ${r.environment}` : "";
+  syncKids($("mapcap-h"), h("em", {}, r.label), ` ${doing}${where}`);
+  const tail = !r.online ? "Its last state is shown; nothing can be sent to it." : r.goal_run ? "Its goal runs below; STOP is in the bar."
+    : "Tap the map for a point goal, or say what it should do.";
+  $("mapcap-p").textContent = `${robotStateLine(r)}; lock ${lockText(r)}. ${tail}`;
+}
 function renderRobots() {
   // the bar's pill (UXS-003 rule 4, the number first): how many robots answer now
   const on = S.robots.filter((r) => r.online).length;
   $("p-online").hidden = !S.robots.length; $("p-online-n").textContent = String(on);
+  paintMapCaption();
+  paintProv();
   const box = $("robot-list"), have = new Map([...box.children].map((c) => [c.dataset.card, c]));
   const cards = S.robots.map((r) => {
     const nu = robotCard(r), old = have.get(r.id);

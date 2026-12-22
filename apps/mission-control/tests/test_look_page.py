@@ -676,6 +676,10 @@ with sync_playwright() as p:
             popen_page()
             pp.wait_for_timeout(600)
             check(f"{view}: the overview fetches no palette module and no palette style before it is used", not [u for u in preqs if "palette" in u], [u for u in preqs if "palette" in u])
+            check(f"{view}: the caption over the map names the chosen robot and what it does (UXS-003)", pp.evaluate("(() => { const h = document.getElementById('mapcap-h'); return !document.getElementById('mapcap').hidden && !!h.querySelector('em')?.textContent && / is (idle|online|offline|running|held)/.test(h.textContent); })()"),
+                  pp.evaluate("document.getElementById('mapcap-h').textContent"))
+            check(f"{view}: the provenance footer says what is live and where the runs come from (UXS-003)", pp.evaluate("(() => { const r = document.querySelector('#prov [data-prov=real]'); return !!r && r.querySelector('b').textContent === 'Live:' && /from this machine's gates, \\d+ online/.test(r.textContent); })()"),
+                  pp.evaluate("document.getElementById('prov').textContent"))
             check(f"{view}: the top bar has the one Commands button (UXS-003 rule 2), static HTML, outside the STOP bar",
                   pp.evaluate("(() => { const b = document.getElementById('palette-btn'); return !!b && !b.closest('.stops') && b.classList.contains('ui-cmd') && b.getAttribute('aria-label') === 'Commands (Ctrl K)' && /Control\\+K/.test(b.getAttribute('aria-keyshortcuts') || ''); })()"))
             # a key typed in an input never opens it, and does not load it

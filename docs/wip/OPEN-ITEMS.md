@@ -446,6 +446,13 @@ fixed 2026-12-16 (85e7643a), `mktemp` files removed after; the two image targets
 only. And `test_body_duck_page` timed out once during a `ci-fast` under heavy load (the figure not
 recorded) and passed alone; not diagnosed (one of the load flakes, above).
 
+**`test_page_mc_gaps` D1 (2026-12-22):** "during the goal the map draws the plan the navigator
+reports" failed 5 of 6 runs in one morning: twice on the Mission Control redesign's branch, then once
+on 807cf05f (main's code), with a `POST /goal-runs` timing out in two of them. In the next eight
+runs, at ecc5ba0a, 3e77e87b, b9dea186, 6061a672, 708d910a, 1253ffa6, d9fffd7a and 807cf05f, it
+passed every time, so no commit is the cause. Taken as one of the load flakes, not diagnosed. CI
+does not run Mission Control's page tests, so only a local gate shows it.
+
 **Found during B2's switch-over (2026-12-16), fixed unless marked open:**
 
 - ~~A test stack leaks its programs~~: a `test_nxt_page` run (corepath.Stack, scratch in
