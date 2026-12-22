@@ -105,9 +105,10 @@ function ownMachine(address) {
 const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-gap' },
   `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. Reaching it from another machine needs the remote entrance, which is not built yet. The controls below still work: they go through the Workshop.`);
 
-// Under the Observatory's /workshop/ mount the run's page is on this origin, at the Observatory's root (two levels up from /workshop/units/X); the installation's
-// URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
-const runHref = (x) => (x.path && location.pathname.startsWith('/workshop/') ? new URL(`../../${x.path}`, location.href).href : x.href);
+// Under the Observatory's workshop mount the run's page is on this origin, at the Observatory's root (one level above the Workshop's root, the page's base);
+// the installation's URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
+const WORKSHOP_ROOT = new URL('.', document.baseURI);
+const runHref = (x) => (x.path && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop' ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
 
 async function liveView(card, reader, unit) {
   const rpc = rpcTo(reader.rpc);
