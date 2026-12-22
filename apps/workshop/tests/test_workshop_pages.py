@@ -2771,6 +2771,255 @@ def remote_checks(p, workshop, scratch):
             os.environ.pop(name, None)
 
 
+PALETTE_SHOTS = Path(os.environ["WORKSHOP_PALETTE_SHOTS"]) if os.environ.get("WORKSHOP_PALETTE_SHOTS") else None
+PAL_OPEN = ".pal:not([hidden]) .pal-input"
+PAL_ROWS = ".pal:not([hidden]) .pal-row"
+PAL_FILES = lambda urls: [u for u in urls if "palette" in u or u.rsplit("/", 1)[-1] == "commands.js"]  # noqa: E731
+
+
+def pal_open(page):
+    page.keyboard.press("Control+k")
+    page.wait_for_selector(PAL_OPEN, timeout=10000)
+
+
+def pal_titles(page):
+    return page.evaluate(f"[...document.querySelectorAll('{PAL_ROWS}')].map(r => r.querySelector('.pal-title').textContent)")
+
+
+def pal_verbs(page):
+    return page.evaluate(f"[...document.querySelectorAll('{PAL_ROWS}')].map(r => r.dataset.verb)")
+
+
+def palette_shell_checks(browser, base):
+    """The Commands button (UXS-003 point 2) and the palette's opening: the button is in the bar of every page before the theme switch, its word and key follow the width, the palette
+    is not asked for by the first paint but by the button or Ctrl K, Escape closes it and gives the focus back, and a Ctrl K typed in a field opens nothing."""
+    pages = [("inventory", "/"), ("sensors", "/sensors"), ("sensor", "/sensors/d435"), ("discover", "/discover"), ("drivers", "/drivers"), ("unit", "/units/OAK-1")]
+    for name, path in pages:
+        ctx, page, problems = open_page(browser, base + path, "dark", width=1440)
+        page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+        bar = page.evaluate("""(() => { const top = document.querySelector('header.top'), slots = [...top.children].map(c => c.dataset.slot), b = top.querySelector('[data-slot=commands] > button.ui-cmd');
+            return {slots, n: top.querySelectorAll('.ui-cmd').length, label: b && b.getAttribute('aria-label'), keys: b && b.getAttribute('aria-keyshortcuts'), text: b && b.textContent}; })()""")
+        check(f"palette {name}: one Commands button in the bar, before the theme switch, with its key named", bar["n"] == 1 and bar["label"] == "Commands (Ctrl K)" and "Control+K" in (bar["keys"] or "")
+              and "commands" in bar["slots"] and bar["slots"].index("commands") < bar["slots"].index("theme") and "Commands" in (bar["text"] or "") and "Ctrl K" in (bar["text"] or ""), bar)
+        check(f"palette {name}: no console error or failed request", not problems, problems)
+        ctx.close()
+
+    for width, want in ((1600, [True, True]), (1440, [False, True]), (900, [False, False])):
+        ctx, page, _ = open_page(browser, base + "/", "dark", width=width)
+        page.wait_for_selector("table.list tbody tr")
+        shown = page.evaluate("""(() => { const b = document.querySelector('.ui-cmd'), v = (s) => getComputedStyle(b.querySelector(s)).display !== 'none'; return [v('.ui-cmd-word'), v('kbd'), v('svg')]; })()""")
+        check(f"palette: at {width} px the Commands button shows {'the word and the key' if want[0] else 'the icon and the key' if want[1] else 'only the icon'}", shown == want + [True], shown)
+        ctx.close()
+
+    # the first paint asks for no palette module; the button and Ctrl K do
+    for how in ("key", "button"):
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        urls = []
+        page.on("request", lambda r: urls.append(r.url))
+        page.goto(base + "/")
+        page.wait_for_selector("table.list tbody tr")
+        settle(page)
+        check(f"palette ({how}): the first paint requests no palette module", not PAL_FILES(urls), PAL_FILES(urls))
+        page.focus("[data-slot=theme] button")
+        if how == "key":
+            pal_open(page)
+        else:
+            page.click(".ui-cmd")
+            page.wait_for_selector(PAL_OPEN, timeout=10000)
+        late = PAL_FILES(urls)
+        check(f"palette ({how}): asked for, the palette module, its verbs and its styles load then", any(u.endswith("palette/palette.js") for u in late) and any(u.endswith("palette/palette.css") for u in late)
+              and any(u.endswith("/commands.js") for u in late), late)
+        check(f"palette ({how}): the field has the focus", page.evaluate("document.activeElement.classList.contains('pal-input')"))
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".pal", state="hidden")
+        check(f"palette ({how}): Escape closes it and the focus goes back to what opened it", page.evaluate("document.activeElement.matches('[data-slot=theme] button, .ui-cmd')"),
+              page.evaluate("document.activeElement.outerHTML.slice(0, 80)"))
+        ctx.close()
+
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    urls = []
+    page.on("request", lambda r: urls.append(r.url))
+    page.goto(base + "/")
+    page.wait_for_selector("table.list tbody tr")
+    page.focus("#q")
+    page.keyboard.press("Control+k")
+    page.wait_for_timeout(500)
+    check("palette: a Ctrl K typed in a field opens nothing and loads nothing", page.locator(".pal").count() == 0 and not PAL_FILES(urls), PAL_FILES(urls))
+    ctx.close()
+
+
+def palette_list_checks(browser, base):
+    """Inventory's palette: the verbs are the pages and the API's own units and sensors, typing filters, Enter on a verb does it, a theme switch changes the theme; at 390 px it fits."""
+    units = [u["label"] for u in get_json(base, "/units")["units"]]
+    sensors = get_json(base, "/sensors")["sensors"]
+    for scheme in ("dark", "light"):
+        ctx, page, problems = open_page(browser, base + "/", scheme, width=1440)
+        page.wait_for_selector("table.list tbody tr")
+        pal_open(page)
+        verbs = pal_verbs(page)
+        titles = pal_titles(page)
+        check(f"palette {scheme}: Inventory lists the four pages to go to, a verb for each unit and each sensor page (the API's), and the theme switch",
+              all(v in verbs for v in ("go.inventory", "go.sensors", "go.discover", "go.drivers", "theme.toggle"))
+              and sorted(t for t in titles if t.startswith("Open unit ")) == sorted(f"Open unit {u}" for u in units)
+              and sorted(t for t in titles if t.startswith("Open sensor ")) == sorted(f"Open sensor {s['name']}" for s in sensors), titles)
+        check(f"palette {scheme}: no verb that needs a unit page or a Discover page is listed on Inventory", not [v for v in verbs if v.startswith(("stream.", "rec.", "tab.", "unit.", "discover."))], verbs)
+        if PALETTE_SHOTS:
+            PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-1440.png"))
+        page.keyboard.type("go to sensors")
+        titles = pal_titles(page)
+        check(f"palette {scheme}: typing filters the list and 'Go to Sensors' comes first", 0 < len(titles) < len(verbs) and titles[0] == "Go to Sensors", titles)
+        page.keyboard.press("Enter")
+        page.wait_for_function("location.pathname.endsWith('/sensors')", timeout=10000)
+        check(f"palette {scheme}: Enter on 'Go to Sensors' opens the Sensors page", page.inner_text(".ui-crumbs-menu").startswith("Sensors"), page.inner_text(".ui-crumbs-menu"))
+        ctx.close()
+
+    ctx, page, _ = open_page(browser, base + "/", "dark", width=1440)
+    page.wait_for_selector("table.list tbody tr")
+    pal_open(page)
+    page.keyboard.type("open unit OAK-1")
+    check("palette: 'Open unit OAK-1' is the first match", pal_titles(page)[0] == "Open unit OAK-1", pal_titles(page)[:3])
+    page.keyboard.press("Enter")
+    page.wait_for_function("location.pathname.endsWith('/units/OAK-1')", timeout=10000)
+    ctx.close()
+
+    ctx, page, _ = open_page(browser, base + "/", "dark", width=1440)
+    page.wait_for_selector("table.list tbody tr")
+    pal_open(page)
+    page.keyboard.type("open sensor " + sensors[0]["name"])
+    check("palette: 'Open sensor <name>' is the first match", pal_titles(page)[0] == "Open sensor " + sensors[0]["name"], pal_titles(page)[:3])
+    page.keyboard.press("Enter")
+    page.wait_for_function("(id) => location.pathname.endsWith('/sensors/' + id)", arg=sensors[0]["id"], timeout=10000)
+    ctx.close()
+
+    ctx, page, _ = open_page(browser, base + "/", "dark", width=1440)
+    page.wait_for_selector("table.list tbody tr")
+    pal_open(page)
+    check("palette: on a dark page the theme verb says light", "Switch to light theme" in pal_titles(page), pal_titles(page)[:6])
+    page.keyboard.type("theme")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.documentElement.dataset.theme === 'light'", timeout=5000)
+    check("palette: the theme verb switches the theme as the bar's icon does", page.evaluate("localStorage.getItem('rl.theme')") == "light")
+    ctx.close()
+
+    for scheme in ("dark", "light"):
+        ctx, page, problems = open_page(browser, base + "/", scheme, width=390)
+        page.wait_for_selector("table.list tbody tr")
+        settle(page)
+        pal_open(page)
+        settle(page)
+        check(f"palette {scheme} 390: the palette is open and the page does not scroll sideways",
+              page.evaluate("document.documentElement.scrollWidth <= innerWidth") and page.locator(PAL_OPEN).count() == 1, page.evaluate("[document.documentElement.scrollWidth, innerWidth]"))
+        box = page.evaluate("(() => { const b = document.querySelector('.pal-box').getBoundingClientRect(); return [b.left, b.right]; })()")
+        check(f"palette {scheme} 390: the box is inside the window", box[0] >= 0 and box[1] <= 390, box)
+        phone_audit(page, f"phone palette inventory {scheme}")
+        if PALETTE_SHOTS:
+            page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-390.png"))
+        check(f"palette {scheme} 390: no console error or failed request", not problems, problems)
+        ctx.close()
+
+
+def palette_discover_checks(browser, base):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if r.url.split("?")[0].endswith("/api/v1/discover") else None)
+    page.goto(base + "/discover")
+    page.wait_for_selector("#rescan")
+    n = len(asked)
+    pal_open(page)
+    check("palette: Discover lists 'Look again'", "discover.rescan" in pal_verbs(page), pal_verbs(page))
+    page.keyboard.type("look again")
+    page.keyboard.press("Enter")
+    deadline = time.monotonic() + 10
+    while len(asked) == n and time.monotonic() < deadline:
+        page.wait_for_timeout(100)
+    check("palette: 'Look again' asks the API to look, as the button does", len(asked) > n, [n, len(asked)])
+    ctx.close()
+
+
+def palette_unit_checks(browser, base):
+    """A live unit's page: the streams, Record and Stop, Snapshot, Fit and the tabs are verbs that press the page's own controls; each is listed only when the control can be used."""
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width)
+            page.wait_for_selector("#controls [data-setting]", timeout=20000)
+            page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+            settle(page)
+            pal_open(page)
+            verbs = pal_verbs(page)
+            names = page.evaluate("[...document.querySelectorAll('#streams [data-stream]')].map(e => e.dataset.stream)")
+            check(f"palette unit {scheme} {width}: the page's own verbs are listed: a switch for each stream, Record, Snapshot, Fit and the four tabs, and no Stop (nothing is recording) or Re-record (the unit matches)",
+                  bool(names) and all(f"stream.{n}" in verbs for n in names) and all(v in verbs for v in ("rec.start", "unit.snapshot", "unit.fit", "tab.record", "tab.presets", "tab.learn", "tab.runs", "go.inventory"))
+                  and "rec.stop" not in verbs and "unit.rerecord" not in verbs, verbs)
+            if PALETTE_SHOTS:
+                PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(PALETTE_SHOTS / f"unit-{scheme}-{width}.png"))
+            if width == 390:
+                check(f"palette unit {scheme} 390: the page does not scroll sideways with the palette open", page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+                      page.evaluate("[document.documentElement.scrollWidth, innerWidth]"))
+                phone_audit(page, f"phone palette unit {scheme}")
+            check(f"palette unit {scheme} {width}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440)
+    page.wait_for_selector("#controls [data-setting]", timeout=20000)
+    page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+    settle(page)
+    # a stream verb toggles that stream, and says which way
+    on = page.is_checked("#stream-depth")
+    pal_open(page)
+    page.keyboard.type("depth")
+    check("palette unit: the depth stream's verb says which way it goes and is the first match for 'depth'", pal_titles(page)[0] == ("Turn off Depth" if on else "Turn on Depth"), pal_titles(page)[:4])
+    page.keyboard.press("Enter")
+    page.wait_for_function("(on) => document.querySelector('#stream-depth').checked !== on", arg=on, timeout=20000)
+    check("palette unit: Enter on a stream verb switches that stream", page.is_checked("#stream-depth") != on)
+    page.wait_for_function("() => !document.querySelector('#stream-depth').disabled", timeout=20000)
+    page.click("#stream-depth")
+    page.wait_for_function("(on) => document.querySelector('#stream-depth').checked === on", arg=on, timeout=20000)
+    # Fit runs
+    pal_open(page)
+    page.keyboard.type("fit to screen")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'true'", timeout=5000)
+    page.click("#fit")
+    page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'false'", timeout=5000)
+    # a tab opens, and its verb is not listed while it is open
+    pal_open(page)
+    page.keyboard.type("open record tab")
+    check("palette unit: the Record tab's verb is first for 'open record tab'", pal_verbs(page)[0] == "tab.record", pal_verbs(page)[:3])
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#panel-record:not([hidden])", timeout=5000)
+    pal_open(page)
+    check("palette unit: the open tab's verb is no longer listed", "tab.record" not in pal_verbs(page) and "tab.runs" in pal_verbs(page), pal_verbs(page))
+    page.keyboard.press("Escape")
+    # Record, then Stop recording, each only while it can be used
+    pal_open(page)
+    page.keyboard.type("start recording")
+    page.keyboard.press("Enter")
+    page.wait_for_function("!document.querySelector('#rec-stop').disabled", timeout=20000)
+    pal_open(page)
+    verbs = pal_verbs(page)
+    check("palette unit: while recording, 'Stop recording' is listed and 'Record' is not", "rec.stop" in verbs and "rec.start" not in verbs, verbs)
+    page.keyboard.type("stop recording")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('#rec-stop').disabled", timeout=30000)
+    check("palette unit: Enter on 'Stop recording' stops it", page.is_enabled("#rec-start"))
+    # Snapshot
+    before = len(get_json(base, "/units/FAKE-1/runs?role=snapshot")["runs"])
+    pal_open(page)
+    page.keyboard.type("snapshot")
+    page.keyboard.press("Enter")
+    deadline = time.monotonic() + 20
+    while len(get_json(base, "/units/FAKE-1/runs?role=snapshot")["runs"]) == before and time.monotonic() < deadline:
+        page.wait_for_timeout(250)
+    check("palette unit: 'Snapshot' takes a snapshot, as the button does", len(get_json(base, "/units/FAKE-1/runs?role=snapshot")["runs"]) == before + 1)
+    check("palette unit: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
 def desk_checks(browser, base, scratch, recordings_url):
     """V4b: a fake reader (serial FAKE0001) and a catalog page that matches it. Discover offers it as a new unit, accepting it adds it to the
     inventory, its page draws the live view and the controls the reader declares, applying a setting changes the depth the viewer's stats show,
@@ -2961,6 +3210,10 @@ def desk_checks(browser, base, scratch, recordings_url):
         origin_checks(page, base)
         no_inference_checks(browser, scratch)
         unit_page_checks(browser, base, scratch)
+        palette_shell_checks(browser, base)
+        palette_list_checks(browser, base)
+        palette_discover_checks(browser, base)
+        palette_unit_checks(browser, base)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live
         units = json.loads(units_path.read_text())
@@ -2987,7 +3240,19 @@ def desk_checks(browser, base, scratch, recordings_url):
               (page2.locator("#controls [data-setting]").count(), len(declared), page2.evaluate("window.viewer.counters.depthUploads")))
         check("the stale page has no console error or failed request", not problems2, problems2)
         check("a stale unit offers Re-record from the device and says what it writes", page2.locator("#rerecord").count() == 1 and "Nothing else is written" in page2.inner_text("#rerecord-status"))
-        page2.click("#rerecord")
+        # Re-record from the palette writes the units file, so it takes a second Enter: the first one only arms it
+        page2.keyboard.press("Control+k")
+        page2.wait_for_selector(PAL_OPEN, timeout=10000)
+        page2.keyboard.type("re-record")
+        check("palette: a stale unit's palette lists 'Re-record from the device' first, marked as a confirm verb", pal_verbs(page2)[:1] == ["unit.rerecord"]
+              and page2.get_attribute(f"{PAL_ROWS}[data-verb='unit.rerecord']", "data-danger") == "confirm", pal_verbs(page2))
+        page2.keyboard.press("Enter")
+        page2.wait_for_selector(".pal-confirm[data-armed]", timeout=5000)
+        page2.wait_for_timeout(500)
+        check("palette: the first Enter on a confirm verb writes nothing and the palette stays open, asking for the second",
+              json.loads(units_path.read_text())["FAKE-1"]["firmware"] == "0.9.0" and page2.locator(PAL_OPEN).count() == 1 and page2.locator("#rerecord-done").count() == 0
+              and "Press Enter again" in page2.inner_text(".pal-confirm"), page2.inner_text(".pal-confirm"))
+        page2.keyboard.press("Enter")
         page2.wait_for_selector("#rerecord-done", timeout=15000)
         page2.wait_for_selector("#unit-chips .ui-badge[data-status=ok]", timeout=15000)
         saved = json.loads(units_path.read_text())["FAKE-1"]
