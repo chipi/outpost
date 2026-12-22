@@ -259,14 +259,15 @@ were walked through with the NXT ultrasonic, the EV3 gyro, the OAK-D Lite and th
 ### 3.6 Writing a simulator adapter
 
 - **Adapters per kind** in `libs/sensorsim`, each attached to a body: range fan (the NXT's nine
-  rays move here from `apps/nxt-web/src/nxt_lab/mj_world.py`), 2D scan fan, ToF grid, depth camera
-  (stereo error by distance and baseline, holes, MinZ, a projector term), gyro and IMU (the EV3
-  engine's exact gyro, `apps/ev3-gate/ev3_sim_mujoco.py:11-13`, moves here and gains drift and
-  scale).
+  rays: **the fan is in `libs/mujoco`** since ADR-0039, `outpost_mujoco.mj_world._add_ultrasonic`
+  and `range_cm`; `apps/nxt-web` no longer has it, so nothing moves out of it; corrected
+  2026-12-22), 2D scan fan, ToF grid, depth camera (stereo error by distance and baseline, holes,
+  MinZ, a projector term), gyro and IMU (the EV3 engine's exact gyro,
+  `apps/ev3-gate/ev3_sim_mujoco.py:11-13`, moves here and gains drift and scale).
 - **A conformance test per kind**, from the kind's contract: the message's shape and units (ROS
   `sensor_msgs`), the frame (REP-103), special values (REP-117: `+inf` beyond range, `-inf` too
-  close, `NaN` invalid), the rate, the mount against the robot profile. For the gyro, the sign: the
-  EV3 engine reads clockwise positive, "not verified on a brick"
+  close, `NaN` invalid), the rate, the mount against the robot profile. For the gyro, the sign:
+  the EV3 engine reads clockwise positive, "not verified on a brick"
   (`apps/ev3-gate/ev3_sim_mujoco.py:11-13`), where REP-103 has counter-clockwise positive; a
   stage-2 check. The test writes `conformance.json` beside the adapter (section 3.4).
 - **A scaffold** from the sensor page: the MJCF body and sites (size and mass from the facts), the
@@ -449,12 +450,15 @@ the reader writes, not a session in the run store.
   (`<data>/state/recordings`) for the programs that write there; the reader's own flag is unchanged
   ([the platform plan](../wip/VIEWER-PLATFORM-PLAN.md), step 3).
 
-**Not built:** benches, adapters, sessions as runs, `lab-bench`, fitting and proposals,
-`libs/sensorsim`, stages 2 to 8, the SQLite index (the Workshop reads its files at each request),
-the Workshop's MCP server, the Workshop in a deploy (the `/workshop/` mount is built, 2026-12-21:
-the Observatory forwards it; `scripts/deploy.py` starts the Workshop as the third container in code,
-2026-12-21, **not run**: no image built, no deploy), the bench case, and the other fourteen of the
-sixteen sensor pages. In the viewer and the Workshop's unit page, from PRD-007 FR10 and section 3.8:
+**Not built** (as of the 2026-12-16 section; [the amendment of 2026-12-22, bench
+sessions](#amendment-of-2026-12-22-bench-sessions-on-the-bench-rig-w1b-first-slice) builds the
+first benches and sessions as runs, for one range bench in MuJoCo): benches, adapters, sessions as
+runs, `lab-bench`, fitting and proposals, `libs/sensorsim`, stages 2 to 8, the SQLite index (the
+Workshop reads its files at each request), the Workshop's MCP server, the Workshop in a deploy
+(the `/workshop/` mount is built, 2026-12-21: the Observatory forwards it; `scripts/deploy.py`
+starts the Workshop as the third container in code, 2026-12-21, **not run**: no image built, no
+deploy), the bench case, and the other fourteen of the sixteen sensor pages. In the viewer and the
+Workshop's unit page, from PRD-007 FR10 and section 3.8:
 
 - the driver's log channel (the SDK's errors and warnings with their times);
 - the depth and colour fields of view drawn in the viewer;
@@ -919,3 +923,119 @@ the Workshop's container reaches the Observatory in the deploy, and that the dep
 (the Workshop's image has not been built); a second machine's installation file, which may still
 have the `recordings` key; the `docs-validate` build is the only check this amendment has had:
 **no code was run, changed or tested**.
+
+## Amendment of 2026-12-22: bench sessions on the bench rig (W1b, first slice)
+
+**Status: built (first slice), 2026-12-22, in the worktree `integ-g`, not pushed.** One range
+bench, in MuJoCo, on a rig of its own. Each default below is marked **default chosen by the agent,
+open for the operator to change**; what the operator decided is marked so. The sim truth has error
+0, so a session on it tests the simulated sensor's **conformance to the sensor's page and to the
+bench's rule**, never a real sensor.
+
+**Decided by the operator, 2026-12-22:** a sensor is benched on **a dedicated rig, the bench rig**
+(`robots/bench-rig`, robot id `bench-rig`), not on the EV3; Mission Control does not drive it.
+**Planned, not built (the operator, 2026-12-22):** several sensors on one rig, to bench
+interference between them; the bench file and the session have one sensor today.
+
+### B1. A robot with no drive is a profile with no locomotion
+
+No new registration field, and nothing in `robot.json` besides `backend`. The one place a robot
+says it can be driven is its merged profile's `locomotion` block (`runfile.profile.NEEDS`: the
+block needs a `locomotion` plugin). **Built:**
+
+| Where | What it does with no `locomotion` |
+| --- | --- |
+| `runfile.profile` | `locomotion` is no longer required; a block that is there still needs its plugin, and the speed checks read an absent block as empty |
+| `libs/mujoco` | `WorldParams.from_profile` sets `drive` false and asks for no `cruise_mps`; `MjWorld` needs no wheel joints, wheel radius or chassis mesh, and refuses a tacho or track geometry in a sentence |
+| `apps/ev3-gate` | the simulated brick assumes no wheels or tachos: its `robot.state` has `None` for positions, joints, tacho, speeds and joint velocities, and `robot.move` is refused with "this robot has no drive" |
+| `libs/simhost` | the host has no `connector` block, so no outpost-connect starts and nothing waits for its `odom` |
+| Mission Control | the lego adapter stays up with no `cruise_mps` (a profile that declares locomotion without one is still refused), the list says `driveable: false`, a goal is refused `409 no_drive` before `robot_offline`, and `/robots/<r>/environments` still lists it |
+
+`robots/bench-rig/`: a registration with no `payload` and no `navigator_api` (`mujoco` draft,
+`real` draft, placements `workstation`); `robot.json` `{"backend": "ev3-gate"}`; a
+**hand-written** `robot.xml` (a free body `chassis`, a base disc that collides as the EV3's wheels
+do, a post, and the `ultrasonic` site); a profile with no `locomotion` and `sensors.range {kind,
+sensor: "ev3-us", range_m 2.55, fov_deg 30, mount {0, 0, 0.10}}`, its values **assumed** as the
+EV3's are, with `page_why` for the fov (the page's 90 degree receive angle against the simulator's
+30 degree cone) and for the range (the page's 250 cm against the simulator's 255). A test holds
+the xml's site equal to the profile's mount. The rig's size and mass are assumed, not weighed.
+`make test-core-path ROBOT=bench-rig` is **refused** by the Makefile, pointing to `make
+test-bench-rig` (the operator approved this change of a gate; before it an unknown `ROBOT` ran
+`sim_nxt.py` silently).
+
+### B2. The bench file (default chosen by the agent, open for the operator to change)
+
+`sensors/benches/<kind>/<id>.json`, its `id` its file's name; `outpost_runner.bench.check` reads it:
+
+```text
+{"bench_version": 1, "id", "kind": "range", "sensor": <a sensor page's id>, "robot": <the robot that carries it: a field, `bench-rig` in the file there is>,
+ "target": <the wall's box>, "scene": {"id", "bounds", "boxes"}, "steps": [{"distance_m", "n_readings"}],
+ "truth": {"source": "sim|tape|iphone|marker|calibration", "error_mm"}, "rules": {"range_error_mm"}, "score": {"penalty_mm"},
+ "needs_motion", "needs_render", "rate_hz_min"}
+```
+
+A rule tighter than the truth's error is refused when the file is read (section 3.5). The scene is
+inline static boxes sent to the host service by content: no `scenes/` entry exists for it, so
+Mission Control offers no world for it. The wall is square to the heading (yaw 0). **Built:** the
+file `sensors/benches/range/ev3-us-distance.json` (a wall at 0.2, 0.5, 1 and 2 m, five readings
+each, rule 10 mm, the ev3-us page's stated accuracy of 1 cm, penalty 50 mm, minimum rate 2 Hz, the
+profile's `rates.state_hz`). **Not built:** the other kinds' files and gap rules (`lost_returns`,
+`angle_error_deg`, `rate_hz`), `fit`, the spread rule, live prompts.
+
+### B3. Placement, the truth and the score (defaults chosen by the agent)
+
+The robot is placed so the sensor is `distance_m` from the wall's face, on its centre line, facing
+it: the pose is computed from the wall and the **profile's mount**, never a constant. The truth is
+the beam's length to the wall's plane from the pose the simulator says the robot has (the
+Sampler), and the profile's mount. The score is one number, lower is better: the mean over the
+measured steps of each step's mean absolute error in mm, plus the penalty for every step outside
+the rule; a step with no return at all is outside it and leaves the mean to the others. A step's
+result keeps the truth, the readings (`null` is no echo), the lost count, the mean absolute error,
+the signed bias and whether it is within the rule.
+
+**The simulated sensor rounds to whole centimetres** (`libs/mujoco`
+`WorldParams.us_resolution_cm`, the world's own), so up to 5 mm of any step's error is rounding:
+half of the 10 mm rule. The report says so (`notes`, kind `quantisation`), so a step outside the
+rule is not mistaken for the adapter's fault.
+
+### B4. The session is a run (defaults chosen by the agent)
+
+- **Key** `<robot>/<bench scene id>/<run>`, e.g.
+  `bench-rig/bench-range-wall/ev3-us-distance-20261222t101500z`: the run format wants a bench
+  run's robot to be its key's first part (amendment A1), and a stand is not a robot in MuJoCo. It
+  supersedes section 3.5's `workshop/<bench>/<run>` for a session on a robot in a simulator;
+  `stand/<bench>/<run>` stays for a stand.
+- **Header:** kind `bench`, `robot {name, radius, height}` from the profile's footprint,
+  `provenance` (`runfile.provenance`; the bench's `sensor` page is laid over the profile's range
+  sensor, whose own entry names none yet), and `session`: `role` (`baseline` by default; `sweep`,
+  `fit`, `held_out`), `bench`, `kind`, `units` (`<sensor>-sim`), `mode` `sim`, `inputs` (the
+  profile's sha256, the scene's checksum, the bench file's sha256, the versions: program, commit,
+  dirty), `truth`, `rules`, `steps` (each step's result), `score` and `notes`.
+- **Events:** one `bench-step` per step with its result in `raw`; `end` has verdict `ended`, the
+  `score` and the `bench`. Pass or fail is `session.score.within_rules`, not the verdict.
+- **`report.json`** beside `run.mcap` (a place runs have: the reader's `settings-dump/`); nothing
+  reads it today. Renders of the scene are **not built**.
+- `validate` and `store` needed no change: the session already fits A1's shape.
+
+### B5. The command (default chosen by the agent)
+
+`outpost-runner bench run FILE [--host-service URL] [--environment E] [--data DIR] [--run NAME]`
+(ADR-0041 folded the `lab-*` commands into `outpost-runner`; section 3.5's `lab-bench`). It brings
+the robot up through `hostsession.Session` (the core path), places it for each step, waits one
+gate tick (0.05 s) and reads `robot.state.range_m` through the gate with no lease, takes the truth
+from the Sampler, writes the session, and takes the robot down if it brought it up. **Built and
+run** on a private host service: `make test-bench-rig` (not in `ci`, which would be a change of a
+gate; it takes the simulator lock): up, the truth pose is the start, the gate's `range_m` against
+the truth at four distances, `robot.move` refused, down, then the command and its run. About 14 s.
+
+### Built, and not built
+
+**Built:** B1 to B5 above, for the EV3 ultrasonic on the bench rig in MuJoCo. **Not built:** a
+live session (prompts, the connector's path, unit confirmation, the rate check), the other kinds'
+benches and adapters, fitting, held-out confirmation, the Workshop's use of a session (the
+Workshop's kind table says range benches are **built**, which means the file exists; no session
+shows there yet), the bench rig's `real` environment, the interference bench (several sensors on a
+rig), the bench case from the Observatory, `libs/sensorsim` (the fan stays in `libs/mujoco`), and
+a run of the command against the operator's own host service on 8050. **Not verified:** that the
+hand-written model matches any real post; that the free body's pose is the site's frame origin to
+better than the 1 mm the test holds; the simulated sensor on a brick.

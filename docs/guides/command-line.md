@@ -493,6 +493,21 @@ values no longer have the recorded checksum (a note, a provenance or the format'
 count). The nightly (`scripts/nightly/nightly-sim.sh`) re-runs `VERIFY=1` for each simulated robot;
 see [the nightly](nightly-duck.md).
 
+### Benches
+
+A bench file is run in a simulator and written as a run (RFC-0042's amendment of 2026-12-22). The
+simulator lock is the operator's to take for a run of your own; `make test-bench-rig` takes it.
+
+| Command | What it does |
+| --- | --- |
+| `outpost-host lock -- outpost-runner bench run sensors/benches/range/ev3-us-distance.json` | brings `bench-rig` up in MuJoCo through the host service, places it at each distance, reads the ultrasonic through its gate, scores the session and writes it as a run `bench-rig/bench-range-wall/<run>` under the data folder, then takes the robot down |
+| `... bench run FILE --host-service URL --data DIR --run NAME` | the service to ask (default: the installation's entry, else `http://127.0.0.1:8050`), the data folder (default `$OBSERVATORY_DATA`), and the run's name (default the bench's id and the UTC start) |
+| `make test-bench-rig` | the same on a private host service, with checks (about 14 s): not in `ci`, under the simulator lock. `make test-core-path ROBOT=bench-rig` is refused: the rig has no navigator |
+
+The command prints each step's truth and mean error, a note on the simulated sensor's 1 cm
+rounding against the rule, and the score (lower is better). The sim truth has error 0: a session
+tests the simulated sensor against its page, not a real sensor.
+
 ## What this page does not cover
 
 The NXT and the LEGO robots; the real duck and any hardware (the cameras in section 8 included:

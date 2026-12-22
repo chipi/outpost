@@ -338,6 +338,22 @@ file (ADR-0022; the navigator's environment drops `OUTPOST_INSTALLATION`). Not w
 courses' runs (`outpost-runner challenge` and the others), which write their official run through
 `remote.py`, not the referee.
 
+## A bench session (`outpost-runner bench run`, RFC-0042's amendment of 2026-12-22)
+
+`outpost-runner bench run FILE [--host-service URL] [--environment E] [--data DIR] [--run NAME]`
+runs a bench file (`sensors/benches/<kind>/<id>.json`, read by `outpost_runner.bench`) in a
+simulator and writes the session as a run of kind `bench`, key `<robot>/<bench scene id>/<run>`.
+It is a course on the core path: the bench's `robot` is brought up through the host service
+(`hostsession.Session`, the bench's scene by content, no referee), placed for each step from the
+scene's wall and the robot's profile mount, and read through its gate with no lease
+(`robot.state.range_m`, `null` for no echo, after one gate tick). The truth is the Sampler's pose
+with the wall and the mount. The robot is taken down if the command brought it up. A rule tighter
+than the truth's error, a robot not registered here, a step beyond the profile's sensor range or a
+robot that moves while it is read is refused, in a sentence, exit 2. The shape of the file, the
+score and the run are in the RFC's amendment (B2 to B4); `report.json` beside `run.mcap` holds the
+steps, the score and `notes` (the simulated sensor's rounding against the rule). The navigator is
+not involved: the rig has none.
+
 ## A reader's recording in the official run (VIEWER-PLATFORM-PLAN step 2)
 
 **Built, 2026-12-17: the merge (`TruthCopy.add_part`). Not built: nothing hands it a recording
