@@ -79,7 +79,7 @@ check("the leg not reached says why, from the leg's own record", g["evidence"][1
 r = c["refused_legs"]
 check("one refusal: refused_legs is weak, 'Refused one leg.', its row the decision's reason where the event has no why",
       r["verdict"] == "weak" and r["words"] == "Refused one leg." and r["evidence"] == [{"t": 9.0, "words": "no path on the map at (2.00, 1.00)", "from": ["events · refused"]}], r)
-check("no found event: found_object is not applied, and says why", out["how"]["not_applied"] == {"found_object": D.WHY_NONE["found_object"]}, out["how"])
+check("no found event: found_object is not applied, and says why", out["how"]["not_applied"].get("found_object") == D.WHY_NONE["found_object"], out["how"])
 check("every claim has the RFC's shape, its named numbers pointing at rows that exist", all(shaped(x) for x in out["held"] + out["weak"]))
 check("the answer's parts: Ready for not built yet (None), Try next run empty, how names what ran, what is not built, and no profile judged a run that records none",
       out["ready"] is None and out["try"] == [] and out["how"]["ran"] == ["goals_reached", "refused_legs"] and out["how"]["judged_by"] is None
@@ -129,7 +129,7 @@ check("so one of two reached, and one refused", filled(by_rule(D.debrief(two))["
 # ---- nothing set out for ----
 none = D.debrief(make([(1.0, "pace", {"pace": "caution"})], end="ended"))
 check("a run that set out for no place: no claim, and goals_reached and refused_legs say why they are not applied",
-      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == {"goals_reached", "refused_legs", "found_object"}, none["how"])
+      none["held"] == [] and none["weak"] == [] and set(none["how"]["not_applied"]) == {"goals_reached", "refused_legs", "found_object", "hazard_margin"}, none["how"])
 check("and its headline is the outcome alone", none["headline"]["words"] == "It ended." and none["headline"]["from"] is None and none["headline"]["numbers"] == {})
 
 # ---- found_object ----
@@ -156,7 +156,7 @@ check("a run that reached its places but never saw its object: the headline is t
       D.debrief(lost)["headline"]["from"] == "found_object" and D.debrief(lost)["headline"]["words"] == "It ended. Never saw the object it looked for.")
 
 # ---- a rule that raises is its own result ----
-bad = D.Rule("boom", 1, lambda rule, run: 1 / 0, ("events",), "raises")
+bad = D.Rule("boom", 1, lambda rule, run, ctx: 1 / 0, ("events",), "raises")
 D.RULES["boom"] = bad
 try:
     out = D.debrief(point)
@@ -175,6 +175,48 @@ check("graze_b10b_r2: its one place reached, no refusal", c["goals_reached"]["wo
       {k: filled(v) for k, v in c.items()})
 out = D.debrief(sliced("dock_b9_r2"))
 check("dock_b9_r2 (3 s of a run, no goal in it): no claim", out["held"] == [] and out["weak"] == [], out["how"])
+
+# ---- hazard_margin: the truth's closest approach to the scene's drops, against the profile's drop_lethal_m ----
+STAIRS = {"id": "apartment", "hazards": [{"name": "stairs", "kind": "drop", "x0": -0.4, "x1": 0.0, "y0": -1.4, "y1": -0.7, "depth": 0.4}]}
+
+
+def walked(ys, name="walk"):
+    """A run whose truth walks x = -0.2 at each y (the stairs span y -1.4 to -0.7): 10 ticks a second."""
+    recs = [(0.0, "epoch", {"map_to_world": [0.0, 0.0, 0.0]})]
+    recs += [(round(0.1 * i, 3), "tick", {"belief": [-0.2, y, 0.0], "truth": [-0.2, y, 0.0], "tilt": None, "cmd": [0.2, 0.0], "depth": None, "t_src": 0.1 * i, "raw": {}})
+             for i, y in enumerate(ys)]
+    run = mcapio.new_run(f"duck/apartment/{name}", {"name": "duck", "radius": 0.083, "height": 0.272}, "apartment", "exploration", T0_NS, "writer")
+    return A.Run([(0.0, "run", run)] + recs)
+
+
+def judged(lethal=0.35, exact=True):
+    return {"profile": {"error_budget": {"drop_lethal_m": lethal}}, "exact": exact, "why": "the profile the run was judged by, kept in the run", "path": None}
+
+
+near = walked([0.0, -0.2, -0.4, -0.5, -0.45, -0.3, 0.0])         # 0.20 m from the stairs at its closest, inside 0.35 m once
+h = by_rule(D.debrief(near, scene=STAIRS, scene_basis="recorded", judged=judged()))["hazard_margin"]
+check("inside the planner's drop ring (0.20 m < 0.35 m): weak, the distance, the ring and how often, pinned at the closest moment",
+      h["verdict"] == "weak" and filled(h) == "Came within 0.2 m of the stairs, inside the 0.35 m its planner keeps from a drop."
+      and h["at"] == {"frame": "world", "p": [-0.2, -0.5]} and h["thresholds"]["drop_lethal_m"]["v"] == 0.35 and h["basis"] == "recorded"
+      and h["evidence"][1]["words"].startswith("inside 0.35 m of a drop for"), h)
+far = walked([1.0, 0.8, 0.6, 0.8])
+h = by_rule(D.debrief(far, scene=STAIRS, scene_basis="recorded", judged=judged()))["hazard_margin"]
+check("never inside it: held, its closest distance and the ring", h["verdict"] == "held"
+      and filled(h) == "Kept 1.3 m from the stairs at its closest, outside the 0.35 m its planner keeps from a drop.", h)
+out = D.debrief(near, scene=STAIRS, scene_basis="scene-unrecorded", judged=judged(exact=False))
+h = next(c for c in out["facts"] if c["rule"] == "hazard_margin")
+check("a profile that is not the one the run was judged by gives no verdict: the distance, as a fact, and no threshold; dashed (scene-unrecorded)",
+      h["verdict"] is None and filled(h) == "Came within 0.2 m of the stairs at its closest." and h["thresholds"] == {} and h["basis"] == "scene-unrecorded"
+      and h not in out["held"] + out["weak"], h)
+check("and a fact is not the headline's pick", out["headline"]["from"] != "hazard_margin", out["headline"])
+check("a judged profile with no drop_lethal_m (the NXT's, the EV3's): the distance, no verdict",
+      next(c for c in D.debrief(near, scene=STAIRS, judged=judged(lethal=None))["facts"] if c["rule"] == "hazard_margin")["verdict"] is None)
+twice = walked([0.0, -0.5, 0.0, -0.5, 0.0])
+check("inside twice: the count is a number of its own, its rows the two spans", filled(by_rule(D.debrief(twice, scene=STAIRS, judged=judged()))["hazard_margin"])
+      == "Came within 0.2 m of the stairs, inside the 0.35 m its planner keeps from a drop, 2 times.")
+check("no truth (a real run): not applied, and says so", "no truth" in D.debrief(make([(1.0, "pace", {})]), scene=STAIRS, judged=judged())["how"]["not_applied"]["hazard_margin"])
+check("a scene with no drop: not applied, and says so", D.debrief(near, scene={"id": "x", "hazards": []}, judged=judged())["how"]["not_applied"]["hazard_margin"] == "the run's scene has no drop")
+check("no scene file: not applied, and says so", "no scene file" in D.debrief(near, judged=judged())["how"]["not_applied"]["hazard_margin"])
 
 # ---- the NXT's: two MuJoCo challenge runs, whole ----
 def nxt(name):
@@ -224,8 +266,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 return e.code, json.loads(e.read())
         status, body = get(f"/api/v1/runs/{key}/debrief")
         claims = body.get("held", []) + body.get("weak", [])
-        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, try, ready, how}, its claims in the RFC's shape",
-              status == 200 and set(body) == {"available", "headline", "held", "weak", "try", "ready", "how"} and body["available"] is True
+        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, facts, try, ready, how}, its claims in the RFC's shape",
+              status == 200 and set(body) == {"available", "headline", "held", "weak", "facts", "try", "ready", "how"} and body["available"] is True
               and claims and all(shaped(x) for x in claims), (status, list(body)))
         check("explore9 over the route: the same claims as the rules give on the run's own file",
               json.dumps(body, sort_keys=True) == json.dumps({"available": True, **D.debrief(A.Run(mcapio.read(run_dir, keep_raw=True)))}, sort_keys=True))

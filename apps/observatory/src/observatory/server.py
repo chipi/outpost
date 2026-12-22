@@ -352,15 +352,25 @@ def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None =
     return out
 
 
-def run_debrief(run_dir: Path) -> dict:
-    """The debrief's route (RFC-0050 section 3.4): the rules of observatory.debrief over the finished run, read whole. Computed on request (the
-    index cache is step D-1). A run that cannot be read: {"available": false, "why"}."""
+def run_debrief(data: Path, run_dir: Path) -> dict:
+    """The debrief's route (RFC-0050 section 3.4): the rules of observatory.debrief over the finished run, read whole, with the data folder's
+    scene file for the run's scene (its basis "recorded" only when it is the one the run recorded, scenefile.changed_since) and the profile
+    the run was judged by (anomalies.judged_profile: the copy the run keeps first). Computed on request (the index cache is D-1's). A run that
+    cannot be read: {"available": false, "why"}."""
     from observatory import anomalies, debrief
     from runfile import mcapio
     from runfile.validate import BrokenRun
 
     try:
-        return {"available": True, **debrief.debrief(anomalies.Run(mcapio.read(run_dir, keep_raw=True)))}
+        run = anomalies.Run(mcapio.read(run_dir, keep_raw=True))
+        path = Path(data) / "scenes" / str(run.run.get("scene") or "") / "scene.json"
+        try:
+            scene = json.loads(path.read_text()) if path.is_file() else None
+        except (OSError, ValueError):
+            scene = None
+        basis = "recorded" if scene is not None and scenefile.changed_since(run.run.get("evaluator_scene"), path) is False else "scene-unrecorded"
+        judged = anomalies.judged_profile(run.run, robots.ROOT)
+        return {"available": True, **debrief.debrief(run, scene=scene if isinstance(scene, dict) else None, scene_basis=basis, judged=judged)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
         return {"available": False, "why": f"the run: {type(e).__name__}: {e}"}
 
@@ -889,7 +899,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if what == "debrief":
             if run.get("status") == "live":
                 raise HttpError(409, "the run is live: a debrief is of a finished run")
-            return self._json(run_debrief(ld.dir))
+            return self._json(run_debrief(cat.data, ld.dir))
         if what == "clearance":
             if n == 0:
                 return self._json({"available": False, "why": "the run has no ticks yet"})

@@ -11,6 +11,8 @@ None of the three judges against a threshold, so each claim's `thresholds` is em
 truth, belief and the scene, `basis` other than `recorded`, the index cache (D-1), the page (D-2), Try next run, Ready for and the MCP tool
 (D-3)."""
 
+import math
+
 from observatory.anomalies import Run
 
 TERMINAL = ("reached", "refused", "stalled")
@@ -77,7 +79,7 @@ def _ending(run: Run) -> str:
     return f"the run ended ({v}) with no word on it" if v and v not in ("live", "ended") else "the run ended with no word on it"
 
 
-def goals_reached(rule: Rule, run: Run):
+def goals_reached(rule: Rule, run: Run, ctx=None):
     ps = places(run)
     if not ps:
         return None
@@ -100,7 +102,7 @@ def goals_reached(rule: Rule, run: Run):
     return claim(rule, "weak" if miss else "held", words, numbers, rows, at=_world(run, pin["t"], pin["goal"]), t=round(pin["t"], 3))
 
 
-def refused_legs(rule: Rule, run: Run):
+def refused_legs(rule: Rule, run: Run, ctx=None):
     if not places(run):
         return None
     refused = [e for e in run.events if e["kind"] == "refused"]
@@ -121,7 +123,7 @@ def refused_legs(rule: Rule, run: Run):
     return claim(rule, "weak", words, numbers, rows, at=at, t=round(first["t"], 3))
 
 
-def found_object(rule: Rule, run: Run):
+def found_object(rule: Rule, run: Run, ctx=None):
     found = [e for e in run.events if e["kind"] == "found"]
     if not found:
         return None
@@ -158,11 +160,73 @@ def found_object(rule: Rule, run: Run):
     return claim(rule, "weak", words, numbers, rows, at=at, t=round(last["t"], 3))
 
 
+def _rect_m(x: float, y: float, h: dict) -> float:
+    """A point's distance to an axis-aligned rectangle {x0, x1, y0, y1} (0 inside it)."""
+    return math.hypot(max(h["x0"] - x, 0.0, x - h["x1"]), max(h["y0"] - y, 0.0, y - h["y1"]))
+
+
+def hazard_margin(rule: Rule, run: Run, ctx=None):
+    """How near the true position came to the scene's drops. Weak inside the profile's error_budget.drop_lethal_m: the ring the robot's own
+    planner treats as lethal around a drop (the operator's choice of 2026-12-23, over cliff_stop_m: 18 of 73 duck apartment runs with truth
+    came inside 0.35 m, 43 inside 0.60, many passing the stairs sideways as the navigator allows). With no exact profile, or no such key, the
+    distance is stated with no verdict."""
+    ctx = ctx or {}
+    if not run.has_truth:
+        return "no truth: a real run, or a recording without the simulator's"
+    scene = ctx.get("scene")
+    drops = [h for h in (scene or {}).get("hazards") or () if h.get("kind") == "drop" and all(isinstance(h.get(k), (int, float)) for k in ("x0", "x1", "y0", "y1"))]
+    if not scene:
+        return "no scene file for the run's scene in the data folder"
+    if not drops:
+        return "the run's scene has no drop"
+    best, inside, was_in, start = None, [], False, None
+    judged = ctx.get("judged") or {}
+    prof = judged.get("profile") if judged.get("exact") else None
+    lethal = ((prof or {}).get("error_budget") or {}).get("drop_lethal_m")
+    lethal = lethal if isinstance(lethal, (int, float)) and not isinstance(lethal, bool) and lethal > 0 else None
+    for i, p in enumerate(run.truth):
+        if p is None:
+            continue
+        d, h = min(((_rect_m(p[0], p[1], h), h) for h in drops), key=lambda x: x[0])
+        if best is None or d < best[0]:
+            best = (d, run.t[i], [round(p[0], 3), round(p[1], 3)], h.get("name") or "drop")
+        now = lethal is not None and d < lethal
+        if now and not was_in:
+            start = run.t[i]
+        if was_in and not now:
+            inside.append((start, run.t[i - 1]))
+        was_in = now
+    if was_in:
+        inside.append((start, run.t[-1]))
+    if best is None:
+        return "no truth: the run's truth track is empty"
+    d, t, at, name = best
+    rows = [{"t": round(t, 3), "words": f"{d:.2f} m from the {name} at ({at[0]:.2f}, {at[1]:.2f}), the closest", "from": ["frames.truth", "scene.hazards"]}]
+    rows += [{"t": [round(a, 3), round(b, 3)], "words": f"inside {lethal:.2f} m of a drop for {b - a:.1f} s", "from": ["frames.truth", "scene.hazards"]} for a, b in inside]
+    numbers = {"d": {"v": round(d, 2), "ev": [0]}}
+    c = claim(rule, None, f"Came within {{d}} m of the {name} at its closest.", numbers, rows, at=at, t=round(t, 3))
+    c["basis"] = ctx.get("scene_basis") or "scene-unrecorded"
+    if lethal is None:
+        return c
+    c["thresholds"] = {"drop_lethal_m": {"v": lethal, "profile": (ctx.get("judged_checksum"))}}
+    numbers["l"] = {"v": lethal, "ev": [0]}
+    if inside:
+        if len(inside) == 1:
+            c.update(verdict="weak", words=f"Came within {{d}} m of the {name}, inside the {{l}} m its planner keeps from a drop.")
+        else:
+            numbers["n"] = {"v": len(inside), "ev": list(range(1, len(rows)))}
+            c.update(verdict="weak", words=f"Came within {{d}} m of the {name}, inside the {{l}} m its planner keeps from a drop, {{n}} times.")
+    else:
+        c.update(verdict="held", words=f"Kept {{d}} m from the {name} at its closest, outside the {{l}} m its planner keeps from a drop.")
+    return c
+
+
 # the list's order is the rank the headline chooses by (RFC-0050 section 2): the object a run looked for before the places it walked to on the
 # way, the places before the refusals that explain them
 RULES = {r.id: r for r in (
     Rule("found_object", 1, found_object, ("events",), "the object it looked for: whether it stood at it, and when it was first known"),
     Rule("goals_reached", 1, goals_reached, ("events",), "the places it set out for (an explorer's legs, else the navigator's goals) and which it reached"),
+    Rule("hazard_margin", 1, hazard_margin, ("truth", "scene"), "the true position's closest approach to the scene's drops, against the profile's drop_lethal_m"),
     Rule("refused_legs", 1, refused_legs, ("events",), "the navigator's refusals, with their reasons"),
 )}
 
@@ -202,25 +266,29 @@ def headline(run: Run, held: list, weak: list) -> dict:
             "from": pick["rule"], "outcome": run.run.get("outcome")}
 
 
-def debrief(run: Run) -> dict:
-    """The debrief of one finished run (RFC-0050 section 3.4): {headline, held, weak, try, ready, how}. A rule that raises is in
-    `how.failed`, and the others still run; a rule with nothing to say of this run is in `how.not_applied` with why."""
-    held, weak, ran, skipped, failed = [], [], [], {}, {}
+def debrief(run: Run, scene: dict | None = None, scene_basis: str | None = None, judged: dict | None = None) -> dict:
+    """The debrief of one finished run (RFC-0050 section 3.4): {headline, held, weak, facts, try, ready, how}. `scene`: the run's scene file
+    (the data folder's), `scene_basis` "recorded" when it is the one the run recorded, else "scene-unrecorded"; `judged`: the profile the run
+    was judged by (anomalies.judged_profile), whose thresholds give a verdict only when `exact`. A rule that raises is in `how.failed`, and the
+    others still run; a rule with nothing to say of this run is in `how.not_applied` with why; a claim with no verdict is in `facts`."""
+    ev = run.run.get("evaluator_profile") if isinstance(run.run.get("evaluator_profile"), dict) else None
+    ctx = {"scene": scene, "scene_basis": scene_basis, "judged": judged, "judged_checksum": (ev or {}).get("checksum")}
+    held, weak, facts, ran, skipped, failed = [], [], [], [], {}, {}
     for r in RULES.values():
         try:
-            c = r.fn(r, run)
+            c = r.fn(r, run, ctx)
         except Exception as e:          # a rule's own bug is its result, not the run's
             failed[r.id] = f"{type(e).__name__}: {e}"
             continue
-        if c is None:
-            skipped[r.id] = WHY_NONE[r.id]
+        if c is None or isinstance(c, str):
+            skipped[r.id] = c or WHY_NONE[r.id]
             continue
         ran.append(r.id)
-        (held if c["verdict"] == "held" else weak if c["verdict"] == "weak" else []).append(c)
-    judged = run.run.get("evaluator_profile")
-    return {"headline": headline(run, held, weak), "held": held, "weak": weak, "try": [], "ready": None,
-            "how": {"read": ["events"], "ran": ran, "not_applied": skipped, "failed": failed,
+        (held if c["verdict"] == "held" else weak if c["verdict"] == "weak" else facts).append(c)
+    reads = sorted({n for r in RULES.values() if r.id in ran for n in r.needs})
+    return {"headline": headline(run, held, weak), "held": held, "weak": weak, "facts": facts, "try": [], "ready": None,
+            "how": {"read": reads, "ran": ran, "not_applied": skipped, "failed": failed,
                     "rules": {r.id: {"version": r.version, "needs": list(r.needs), "rule": r.rule} for r in RULES.values()},
-                    "judged_by": judged if isinstance(judged, dict) else None,
-                    "not_built": "Try next run and Ready for (RFC-0050 step D-3); the rules on truth, belief and the scene, and thresholds read "
-                                 "from the profile the run was judged by (D-1)"}}
+                    "judged_by": ev, "thresholds_from": (judged or {}).get("why") if (judged or {}).get("exact") else None,
+                    "not_built": "Try next run and Ready for (RFC-0050 step D-3); belief_drift, rooms_entered, stood_still and analysis_clean, "
+                                 "and the index cache (D-1)"}}
