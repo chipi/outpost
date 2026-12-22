@@ -126,7 +126,13 @@ Routes, JSON over HTTP:
   no serial (the reader would guess the device), a page in no catalog or in two, or more than
   one sensor with a driver (one reader per robot is
   built; none is picked by guess). A started reader's row is `{name, ws, control, recordings,
-  recordings_dir, device: {maker, model, serial}, contract}`; a robot with no such sensor has no
+  recordings_dir, device: {maker, model, serial}, contract, unit: {label, serial, model, page}}`:
+  `unit` is the Workshop's unit behind the reader (`runfile.sensorreaders`: the units file's unit
+  on the robot's port; `model` is the sensor page's name, null when it has none), for Mission
+  Control's camera card (RFC-0042 W3). A failed row carries `unit` too when the failure came after
+  the unit was found (no serial, a reader that would not start), and none when it came before (no
+  unit on the port, two, no units file, a page in no catalog, two sensors); an adopted row's is
+  looked up again, as the record keeps none. A robot with no such sensor has no
   `sensors` and its answers are byte for byte what they were. A simulated entry never gets a real
   reader. `down` stops the reader (SIGTERM, SIGKILL after the grace, only if its command line
   names `outpost-sensor` and this entry's address file) and removes the address file. `up.json`

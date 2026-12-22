@@ -339,7 +339,7 @@ Ordered as the operator accepted, 2026-12-09 ([the plan](../wip/WORKSHOP-PLAN.md
 | W2c | Proposals of the three kinds; `needs_motion` benches as Mission Control calibrations, which is real work (below); the navigator A/B for stage 8 | Phase 2 |
 | W2d | The bench case from the Observatory | Phase 2 |
 | W2e | Detection benches (the kind `detections`), added 2026-12-15 | Phase 2, after W2a+ |
-| W3 | The Body inspector reads sensor pages and units; Mission Control's and the Observatory's feeds into the shared viewer | after the Workshop |
+| W3 | The Body inspector reads sensor pages and units; Mission Control's and the Observatory's feeds into the shared viewer | after the Workshop. **Built in part (2026-12-22, integration step f):** the robot page's camera card shows a read-only line per reader naming the unit behind it (label, serial, the page's name as the model, else the page id), from the host service's `unit` on the reader row (`runfile.sensorreaders`), with a link to the Workshop's `units/<label>` only where Mission Control knows the Workshop's base (behind the Observatory, or the installation's `observatory`). **Not built:** the inspector's other sensors (only readers' units), any page's facts beyond its name, the Observatory's feed into the viewer, and a run on a real robot (tested with stand-in readers and a fake host service) |
 | W4 | The Gazebo column | with MVP 2 |
 
 **W2c is real work.** A calibration is driven by the navigator (`libs/runner/CONTRACT.md`, the
