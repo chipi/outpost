@@ -23,6 +23,21 @@
       "quote": "Depth diagonal field of view over 90°",
       "read_at": "2026-12-16", "official": true
     },
+    "stereo_baseline_m": {
+      "term": "depth.baseline_m",
+      "value": 0.05, "unit": "m",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Baseline 55mm 50mm 95mm 18mm",
+      "locator": "Table 3-49, Depth Camera SKU Properties (section 3.8, page 65): the row Baseline, the second column, headed RealSense Depth Camera D435/D435i/D435f/D435if /D436 (the D435f is named in the column)",
+      "read_at": "2026-12-22", "official": true
+    },
+    "depth_hfov_vga_deg": {
+      "value": 75, "unit": "deg",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Depth FOV VGA (4:3) (degrees) H:50/ V:40 / D:61 H:75 / V:62 / D:89 H:75 / V:62 / D:89 N/A",
+      "locator": "Table 3-49, Depth Camera SKU Properties (section 3.8, page 65): the row Depth FOV VGA (4:3), the second column, headed RealSense Depth Camera D435/D435i/D435f/D435if /D436; H is the horizontal field of view (note 1), specified at 2 m (note 2), and may differ by about 3 degrees from module to module (note 3)",
+      "read_at": "2026-12-22", "official": true
+    },
     "depth_resolution_max_px": {
       "value": [1280, 720], "unit": "px",
       "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
