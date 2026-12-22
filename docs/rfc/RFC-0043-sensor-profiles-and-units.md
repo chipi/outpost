@@ -252,7 +252,7 @@ disagreeing with the page until a bench settles it.
 - That a JSON Schema built from `SENSOR_KINDS` can express every rule the Python checks make: not
   tried.
 - Which writer records the provenance block for a robot's goal run (Mission Control, the runner or
-  the navigator): not designed here.
+  the navigator): not designed here (a default is in the second amendment of 2026-12-22).
 
 ## Built
 
@@ -287,7 +287,8 @@ follow-up that adds a worked example and the schemas (C7 and D14 of
 [the review's findings](../wip/WORKSHOP-REVIEW-FINDINGS.md)). The rows for seams 19 and 20 are in
 RFC-0033's register, marked as built with Python validation and no JSON Schema. Not built either:
 the `sensors` block's JSON Schema, the CI check of profiles against pages, the proposal writer and
-the provenance block in a run header (steps 3 and 4).
+the provenance block in a run header (steps 3 and 4). The CI check and the provenance
+block are built since: see the amendment of 2026-12-22 (second).
 
 ## Amendment of 2026-12-22: how the host finds a unit; the driver's settings left open
 
@@ -323,3 +324,54 @@ Sections 3.3 and 3.4 are unchanged; this says how the host service reads them.
 robot profile's checksum unchanged) and `runfile.sensorreaders` (the catalogs, the units file, the
 answer per sensor), with `libs/runfile/tests/test_sensor_readers.py`. Point 4 (driver settings)
 stays open: nothing in the repository sets one.
+
+## Amendment of 2026-12-22 (second): the profile check's `page_why`, and who writes the provenance
+
+**Status: defaults chosen by the agent, 2026-12-22, open for the operator to change. Built
+2026-12-22 (integration step e).** It is not the operator's decision: the operator asked for the
+profile check and the provenance block (section 3.4, step 3) and left two things open, the shape of
+the `why` and the writer (section 8). Sections 3.4 and 3.6 are unchanged; this says how they are built.
+
+1. **`page_why`, not `why`.** Section 3.4 asks for "a `why` on the override". A sensor block's `why`
+   already exists and means something else: with `measured` it is the one text for the whole block
+   (`runfile.profile.META`, which every LEGO and duck sensor with a `measured` has), so it cannot say
+   which field differs. The default is `"page_why": {"<field>": "<sentence>"}` in the sensor entry
+   (`SENSOR_COMMON` gains it, as an object of field name to non-empty text; additive, no
+   `profile_version` change, no checksum changes for a profile without it). A variant may give its own.
+2. **The check** is `scripts/check_profile_pages.py`, run by `make lint` with its self-test. For
+   every `robots/*/profile.json`, in each variant it has (merged as `merge_variant` does), each sensor
+   that names a `sensor` is held to the shared catalog's page (`sensors/<id>/sensor.json`; a private
+   or other catalog is a machine's, so a profile cannot rest on one): each
+   `settings.navigator.<field>.value` that is not null must equal the sensor's `<field>`, or the
+   sensor must have `page_why.<field>`. A field the page does not give is not compared. A field the
+   page gives and the sensor lacks is a disagreement (the navigator would not run the page's
+   number). A `sensor` that names no page, an id that is not a page's, or a page that does not
+   parse fails. A sensor with no `sensor` is not looked at.
+3. **The writer** of a goal run's provenance is the runner's referee: it writes the official run's
+   header already, knows the robot, and may read the installation, which the navigator may not
+   (ADR-0022, `scripts/check_boundaries.py`). `navapi.GoalWatch` adds `provenance` to the run fields
+   it hands `TruthCopy`, from `runfile.provenance`. A Workshop recording's is written by the
+   Workshop into the header it gives the reader (the reader has neither the units file nor the
+   catalogs), and the reader writes it as given.
+4. **The block** is the run format's `provenance` (`apps/observatory/CONTRACT.md`): `sensors`
+   (`id`, `revision`, `blob`: the git blob id of the page file as on disk, so an edit not yet
+   committed is told apart) and `units` (`label`, `sensor`, `serial`, `hardware_revision`,
+   `firmware`, `sha256`: the hash of the unit's record, as canonical JSON, because the file's own
+   bytes for one unit are not recoverable from a parsed file). No page named, no block. Anything that
+   cannot be read is an `error` sentence in its entry and the run starts. No unit on a port gives
+   no entry; two on one give an `error` entry and none is picked. The run format stays 2: the field
+   is additive and `validate` checks only its shape.
+
+**Built** (2026-12-22): `scripts/check_profile_pages.py` and its self-test (in `make lint`); the
+profile's `page_why` (`libs/runfile/tests/test_profile_schema.py`); `runfile.provenance`,
+`new_run(provenance=)`, `validate.provenance_error` and `Store.apply`
+(`libs/runfile/tests/test_provenance.py`); the referee's `navapi.provenance_field`
+(`libs/runner/tests/test_goal_provenance.py`); the Workshop's header (`apps/workshop/tests/test_runs.py`)
+and the reader's `run.provenance` (`libs/sensor/tests/test_run_writer.py`). Section 4's step 3 is built
+except the proposal writer; step 4 is not (no profile names a page, so the check compares nothing in
+the repository today: section 3.7's LEGO profiles are marked as disagreeing only once they name a
+page, an operator decision, d7). **Not built:** the provenance in the batch courses' runs
+(`outpost-runner challenge` and the others, `remote.py`); showing it in the Observatory (the run
+view returns it, no page draws it); a check that a `page_why` names a field the page gives; the
+JSON Schema of the `sensors` block (section 3.6); and any run of a real robot: nothing here was
+run with a real unit.

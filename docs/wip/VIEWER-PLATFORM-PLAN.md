@@ -666,6 +666,22 @@ differs from the list and the as-built text above:
   operator's (AGENTS.md rule 6); the goal comparison with the stub reader on and off (no real
   robot has a reader).
 
+**As built, integration step e (2026-12-22, defaults chosen by the agent, open for the operator to
+change; [RFC-0043's second amendment of that date](../rfc/RFC-0043-sensor-profiles-and-units.md)).**
+Two things from RFC-0043 section 3.4 and step 3, both additive and neither moving a robot:
+
+- **The CI check of profiles against pages** (`scripts/check_profile_pages.py`, in `make lint`): a
+  sensor that names a page holds each `settings.navigator` value equal to the page's or gives
+  `page_why.<field>`; `page_why` and not `why`, because a block's `why` is the profile's own text
+  for a block with `measured`. The repository passes with nothing to compare: no profile names a
+  page, and the LEGO profiles are not edited (d7).
+- **The provenance block in a run header** (`runfile.provenance`; the run format's contract has the
+  shape): the referee writes it into a goal run's official record, the Workshop into a recording's
+  header; no page named, no block; the run format stays 2. Nothing in the navigator changes or
+  sees it.
+- **Not built:** a page of the Observatory that shows it (a follow-up: the run view returns it and
+  the viewer's run header could list the pages and units); the batch courses' runs; a real robot.
+
 ## 7. Step 4: the navigator's face
 
 Today (built):

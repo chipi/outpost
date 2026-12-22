@@ -60,6 +60,22 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   run's `robot.name` must be its key's first part (checked by `validate`; `stand`,
   `runfile.sensors.STAND`, is reserved: no robot may be registered under it, by `registry`
   or the installation's `robots`).
+  `provenance` (additive, any kind; built 2026-12-22, integration step e, RFC-0043 section 3.4 and
+  its amendment of that day: `new_run(provenance=)`, `runfile.provenance`, `validate`, and
+  `Store.apply` keeps it) says which sensor pages and which units stood behind a run, not which
+  numbers it ran with (the profile's checksum is that): `{sensors: [{id, revision, blob}], units:
+  [{label, sensor, serial, hardware_revision, firmware, sha256}], error?}`. `blob` is the git blob
+  id of the page file as it was on disk (what `git hash-object` says), `revision` the page's own
+  field, `sha256` the hash of the unit's record as the units file stores it (canonical JSON). An
+  entry that could not be made is `{id, error}` (a page in no catalog or in two, not JSON) and, in
+  `units`, `{error}` (the units file is not named, not there, not JSON, or two units are on one
+  port: nothing is guessed); the run is written either way. The block is written only when a
+  sensor of the robot's merged profile names a page (`sensors.<id>.sensor`): a run with none has no
+  `provenance` key and is as it was. It is additive: the format stays 2, and a reader that does not
+  know it reads the run as before. A goal run's is written by the runner's referee into the
+  official run (the navigator is never given it: ADR-0022), a Workshop recording's by the Workshop
+  in the run header. The Observatory keeps it in the run (`GET /api/v1/runs/<key>`) and does not
+  show it yet.
 - **Time**: `log_time = started_at_ns + t` (UTC nanoseconds; `t` is the run's time and only grows);
   `publish_time` is the source's own clock (each tick also keeps `t_src`).
 - **Writer**: one, with `writer.lock` (`{pid, host, started_at_ns, boot_id, pid_ns}`) created

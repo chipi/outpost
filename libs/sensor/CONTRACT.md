@@ -412,12 +412,20 @@ non-empty `scene` (`unmapped`), and `session` the Workshop's part only: `role` (
 `record.start`, `snapshot` for `snapshot`; the other is refused), `bench` (text or null), `note`
 (up to 500 characters), `units` (a list of `{label, sensor}`) and `preset` (null or `{name,
 sha256}`). A missing Workshop key takes its default. The reader refuses, `-32602` saying which, a
-header with any other top-level key (the reader gives `uuid`, `started_at_ns`, `writer` and
-`parts`), a `session` key that is the reader's own (below) or unknown, a robot that is not
+header with any other top-level key than the above and `provenance` (the reader gives `uuid`,
+`started_at_ns`, `writer` and `parts`), a `session` key that is the reader's own (below) or
+unknown, a robot that is not
 `stand`, a kind that is not `bench` (a session belongs to kind `bench` only), a key that is not
 `robot/scene/run`, and a `note` param beside `run` (the note is `run.session.note`). The run
 record is checked by `runfile.validate` before anything is opened, and a refusal leaves nothing on
 disk. A key that exists answers `run_exists`.
+
+`provenance` (optional, additive; RFC-0043 section 3.4, integration step e) is the unit's and its
+page's: `{sensors: [{id, revision, blob}], units: [{label, sensor, serial, hardware_revision,
+firmware, sha256}]}`, the shape the run format's contract gives (`runfile.validate.provenance_error`).
+The Workshop gives it because it holds the units file and the catalogs and the reader holds neither;
+the reader checks the shape, refuses a bad one `-32602` naming `run.provenance`, and writes it as
+given. Without it the run has none.
 
 The reader adds its measured part of `session`: `device` (the identity), `link`, `settings`,
 `settings_dump` (`{sha256, format, name}` or null), `modes`, `capabilities`, `capability_origins`,

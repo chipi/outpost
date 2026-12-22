@@ -325,6 +325,19 @@ only then reports the end, so the runner's truth and verdict are of the robot at
 `Navigator.come_to_rest`: still is under 2 mm and 1 degree over 0.2 s, the cap 2 s; its `rest`
 event has `held_s`, `still` and `odom_moved_m`. A robot with no odometry ends at once.
 
+## The provenance of a goal run (RFC-0043 section 3.4, integration step e)
+
+When a sensor of the robot's merged profile names a sensor page (`sensors.<id>.sensor`), the referee
+adds `provenance` to the official run's record, beside `evaluator_profile` and `build`
+(`navapi.provenance_field`, from `runfile.provenance`): the pages from the repository's `sensors/`
+and the installation's `catalog` and `catalogs`, the units from the installation's `units` by their
+`where {robot, port}`. The run format's contract has the shape. With no page named the record has
+no `provenance`. A units file that cannot be read, or code that fails here, is said in the block
+(`error`) and the goal starts. The navigator is not given it, nor the installation or the units
+file (ADR-0022; the navigator's environment drops `OUTPOST_INSTALLATION`). Not written: the batch
+courses' runs (`outpost-runner challenge` and the others), which write their official run through
+`remote.py`, not the referee.
+
 ## A reader's recording in the official run (VIEWER-PLATFORM-PLAN step 2)
 
 **Built, 2026-12-17: the merge (`TruthCopy.add_part`). Not built: nothing hands it a recording
