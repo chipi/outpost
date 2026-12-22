@@ -1652,14 +1652,22 @@ def unit_page_checks(browser, base, scratch):
                       and "latency: not measured" in lanes["title"] and lanes["axis"] == ["-60 s", "-45", "-30", "-15", "now"] and all(re.fullmatch(r"[0-9]+(fps|%)", v) for v in lanes["vals"]), lanes)
                 check(f"{tag}: the session event is a tick on the lanes, at its time", page.locator("#lanes .tk[data-moment=session]").count() == 1)
                 # a dot where the dropped count rose between two numbers: the fake drops depth frames 5, 6 and 12 of each start
-                page.uncheck("#stream-depth")
-                page.wait_for_function("document.querySelector('#control-status').textContent.includes('Streams running: color')", timeout=20000)
-                page.check("#stream-depth")
-                page.wait_for_function("document.querySelectorAll('#lanes .ldrop').length >= 1", timeout=30000)
+                # the first depth sample after a start may already hold the drops of frames 5 and 6: a rise needs a later sample, so start it again until one is seen
+                for _ in range(8):
+                    page.uncheck("#stream-depth")
+                    page.wait_for_function("document.querySelector('#control-status').textContent.includes('Streams running: color')", timeout=20000)
+                    page.check("#stream-depth")
+                    page.wait_for_function("document.querySelector('#control-status').textContent.includes('Streams running: depth, color')", timeout=20000)
+                    try:
+                        page.wait_for_function("document.querySelectorAll('#lanes .ldrop').length >= 1", timeout=4000)
+                        break
+                    except Exception:
+                        pass
                 check(f"{tag}: a stream started again drops frames, and the dropped count rising between two stats numbers is a dot on the Rate lane", page.locator("#lanes [data-lane=rate] .ldrop").count() >= 1)
                 page.click("[data-level=moments]")
                 streams_ev = page.evaluate("[...document.querySelectorAll('#moments [data-moment=session] b')].map(b => b.textContent)")
-                check(f"{tag}: the streams switched off and on are two more session Moments, after the setting change", streams_ev == ["Streams switched", "Streams switched", "Setting changed"], streams_ev)
+                check(f"{tag}: each stream switch off and on is a session Moment, newer than the setting change", len(streams_ev) >= 3 and len(streams_ev) % 2 == 1 and streams_ev[-1] == "Setting changed"
+                      and set(streams_ev[:-1]) == {"Streams switched"}, streams_ev)
             check(f"{tag}: the unit page has no console error or failed request", not problems, problems)
             shot(page, "live", scheme, width)
             page.click("[data-level=lanes]")
