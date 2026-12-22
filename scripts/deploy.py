@@ -744,7 +744,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
             + (f"; then stop the stack and restore the copy of {sha[:12]} ({backup_dir(s, sha)}) if there is one, saying what that drops" if verb == "rollback" else ""))
         say(c.show("up", "-d", "--wait", "--wait-timeout", str(WAIT_S)))
         say(f"would: record {sha} as current in {state_file(s)} (the one before it is kept for `rollback`)")
-        say("would: run the smoke" + (" (without the browser)" if not browser else "") + f": health of the apps, /lib/, " + ("/workshop/ through the Observatory for each host name above and a foreign Host, " if workshop else "") + f"the pages in Chromium ({REPO / 'scripts' / 'smoke_pages.py'})")
+        say("would: run the smoke" + (" (without the browser)" if not browser else "") + f": health of the apps, /lib/, " + ("the Observatory's health listing `alive`, /workshop/ through the Observatory for each host name above and a foreign Host, " if workshop else "") + f"the pages in Chromium ({REPO / 'scripts' / 'smoke_pages.py'})")
         say("DRY RUN END: nothing was changed.")
         return True
     lock = Path(s["deploy_state"]) / ".lock"
