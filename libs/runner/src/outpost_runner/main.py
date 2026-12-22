@@ -7,6 +7,7 @@ its own (`lab-challenge` and the others); its flags are its own, and `--robot R 
     profile candidate   a candidate version of a robot's profile in the store, naming a model and its options (RFC-0044 step 6b)
     evaluation run | compare   a dataset played on a private host service, and two evaluations compared (RFC-0045)
     measure cpu | range | walk
+    bench run   a bench file in a simulator, written as a run (RFC-0042 W1b)
 """
 
 import importlib
@@ -28,6 +29,7 @@ COMMANDS = {
     ("link",): "outpost_runner.link",
     ("model",): "outpost_runner.model",
     ("profile",): "outpost_runner.profile_cmd",
+    ("bench", "run"): "outpost_runner.bench_run",
     ("measure", "cpu"): "outpost_runner.measure_cpu",
     ("measure", "range"): "outpost_runner.measure_range",
     ("measure", "walk"): "outpost_runner.measure_walk",

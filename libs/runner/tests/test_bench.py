@@ -170,7 +170,8 @@ entry = bench.robot_entry(raw, RIG)
 check("the run's robot is the bench's, with the profile's radius and height", entry == {"name": "bench-rig", "radius": 0.05, "height": 0.12}, entry)
 data = tmp / "data"
 RUN = "ev3-us-distance-20261222t101500z"
-path = bench.write_run(data, raw, run=RUN, results=results, inputs=INPUTS, robot=entry, started_at_ns=T0, provenance=block)
+NOTES = [{"kind": "quantisation", "text": "the simulated sensor reads whole centimetres"}]
+path = bench.write_run(data, raw, run=RUN, results=results, inputs=INPUTS, robot=entry, started_at_ns=T0, provenance=block, notes=NOTES)
 key = "bench-rig/" + raw["scene"]["id"] + "/" + RUN
 check("the run is at robot/scene/run, the key's first part the robot's name, and finished (run.mcap, no live file, no lock)", path == keys.run_dir(data, key) / "run.mcap" and path.is_file()
       and not (path.parent / "run.live.mcap").exists() and not (path.parent / "writer.lock").exists(), path)
@@ -183,6 +184,7 @@ check("session: role, bench, units, mode sim, the input identities, the truth, t
       session["role"] == "baseline" and session["bench"] == "ev3-us-distance" and session["mode"] == "sim" and session["units"] == [{"label": "ev3-us-sim", "sensor": "ev3-us"}]
       and session["inputs"] == INPUTS and session["truth"] == raw["truth"] and session["rules"] == raw["rules"] and session["steps"] == results
       and session["score"] == bench.summarise(raw, results), {k: session[k] for k in session if k != "steps"})
+check("the session carries the notes it was given, and the report does", session["notes"] == NOTES and json.loads((path.parent / "report.json").read_text())["notes"] == NOTES)
 check("the header carries the provenance block", head["provenance"] == block and validate.provenance_error(head["provenance"]) is None)
 check("the writer names itself", head["writer"]["program"] == "outpost-runner" and head["writer"]["version"], head["writer"])
 events = [(t, p) for t, kind, p in runs if kind == "event"]
@@ -208,7 +210,7 @@ check("the filters take it: by role, by unit; and another robot's list does not"
 mine = next(s for s in cat.scenes_with_runs()["scenes"] if s["id"] == raw["scene"]["id"])
 check("the bench scene is a scene of kind `no layout` in the catalog, which Mission Control never offers as a world", mine["kind"] == "no layout" and len(mine["runs"]) == 1, mine)
 try:
-    bench.write_run(data, raw, run=RUN, results=results, inputs=INPUTS, robot=entry, started_at_ns=T0, provenance=block)
+    bench.write_run(data, raw, run=RUN, results=results, inputs=INPUTS, robot=entry, started_at_ns=T0, provenance=block, notes=NOTES)
     twice = False
 except mcapio.WriterBusy:
     twice = True

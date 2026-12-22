@@ -15,7 +15,7 @@ The score is one number, lower is better: the mean over the measured steps of ea
 no return at all is outside it, and leaves the mean to the others). A rule tighter than the truth's own error is refused when the file is read (section 3.5).
 
 The session is a run of kind `bench`: the header carries the session (role, bench, units, mode, the input identities, the truth, the rules, each step's result and the score) and the provenance block
-(runfile.provenance); each step is an `event`; `end` carries the score. `report.json` is written beside the run's file, a place runs have (the reader's `settings-dump/` folder is one); nothing reads it today."""
+(runfile.provenance); each step is an `event`; `end` carries the score. `report.json` is written beside the run's file, a place runs have (the reader's `settings-dump/` folder is one); nothing reads it today. `notes` are what the writer says about the session's limits (the simulated sensor's rounding, say), in both."""
 
 from __future__ import annotations
 
@@ -254,7 +254,7 @@ def _text(raw: dict, r: dict) -> str:
     return f"{r['distance_m']:g} m: mean error {r['error_mm']:.1f} mm over {n - r['lost']} of {n} readings, {'within' if r['within_rule'] else 'outside'} the rule of {rule:g} mm"
 
 
-def write_run(data, raw: dict, *, run: str, results: list, inputs: dict, robot: dict, started_at_ns: int, provenance: dict | None = None, mode: str = "sim", role: str = "baseline") -> Path:
+def write_run(data, raw: dict, *, run: str, results: list, inputs: dict, robot: dict, started_at_ns: int, provenance: dict | None = None, mode: str = "sim", role: str = "baseline", notes: list | None = None) -> Path:
     """The session as a finished run under `data`: the key is `<robot>/<scene id>/<run>`; returns the run's `run.mcap`. Nothing is written when the session is refused. A run that is there is never
     rewritten (mcapio.WriterBusy)."""
     if robot.get("name") != raw["robot"]:
@@ -267,7 +267,7 @@ def write_run(data, raw: dict, *, run: str, results: list, inputs: dict, robot: 
     key = keys.make_key(raw["robot"], raw["scene"]["id"], run)
     score = summarise(raw, results)
     session = {"role": role, "bench": raw["id"], "kind": raw["kind"], "note": "", "units": [{"label": f"{raw['sensor']}-sim", "sensor": raw["sensor"]}], "preset": None, "mode": mode,
-               "inputs": inputs, "truth": raw["truth"], "rules": raw["rules"], "steps": results, "score": score}
+               "inputs": inputs, "truth": raw["truth"], "rules": raw["rules"], "steps": results, "score": score, **({"notes": notes} if notes else {})}
     version = (inputs.get("versions") or {}).get("outpost_runner") or "unknown"
     rec = mcapio.new_run(key, robot, raw["scene"]["id"], "bench", started_at_ns, writer={"program": PROGRAM, "version": version}, session=session, provenance=provenance)
     run_dir = keys.run_dir(data, key)
@@ -278,7 +278,7 @@ def write_run(data, raw: dict, *, run: str, results: list, inputs: dict, robot: 
         recorder.add(max(r["t_s"] for r in results), "end", {"verdict": "ended", "score": score["value"], "bench": raw["id"]})
         path = recorder.close()
         report = {"bench": raw["id"], "kind": raw["kind"], "sensor": raw["sensor"], "robot": raw["robot"], "mode": mode, "inputs": inputs, "truth": raw["truth"], "rules": raw["rules"],
-                  "steps": results, "score": score}
+                  "steps": results, "score": score, **({"notes": notes} if notes else {})}
         tmp = run_dir / "report.json.tmp"
         tmp.write_text(json.dumps(report, indent=1) + "\n")
         tmp.replace(run_dir / "report.json")
