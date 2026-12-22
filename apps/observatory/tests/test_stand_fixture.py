@@ -1,0 +1,71 @@
+"""A Workshop recording, the shape no run had before (RFC-0042's amendment of 2026-12-22, A3 and A9 step 3): `stand/unmapped/<id>`, kind `bench`, a `session`, `parts`, sensor
+records only, no ticks and no signals, written by make_stand_fixture.py through runfile's Recorder as finished (run.mcap) and live (run.live.mcap, a held writer.lock).
+Records what the Observatory answers for it today; the server is not changed by this test. Run: cd apps/observatory && uv run python tests/test_stand_fixture.py"""
+
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from helpers import T0_NS, Checks, catalog, get, serve
+from make_stand_fixture import FINISHED, LIVE, PART, SENSOR, SESSION, make_stand_fixture
+from runfile import keys, mcapio, sensors
+
+check = Checks("STAND_FIXTURE")
+TOPICS = sorted([f"/{SENSOR}/{s}" for s in ("calibration", "color", "depth", "stats")] + [f"/iphone/{s}" for s in ("imu", "pose", "depth_confidence", "phone_status")])
+RUN = "/api/v1/runs/"
+
+with tempfile.TemporaryDirectory(prefix="stand-fixture-") as tmp:
+    data = Path(tmp) / "data"
+    got = make_stand_fixture(data)
+    rec = got["recorder"]
+    try:
+        check("the finished run is run.mcap with no lock; the live one is run.live.mcap with a lock held by this process",
+              (keys.run_dir(data, FINISHED) / mcapio.FINAL).exists() and not (keys.run_dir(data, FINISHED) / mcapio.LIVE).exists()
+              and (keys.run_dir(data, LIVE) / mcapio.LIVE).exists() and not (keys.run_dir(data, LIVE) / mcapio.FINAL).exists()
+              and mcapio.writer_alive(keys.run_dir(data, LIVE)))
+        check("the fixture's runs carry no tick and no signals record", all(k not in ("tick", "signals") for key in (FINISHED, LIVE)
+              for _, k, _ in mcapio.read(keys.run_dir(data, key))))
+        cat = catalog(data)
+        httpd, base = serve(cat, follow=False)
+
+        code, body, _ = get(base, "/api/v1/runs")
+        by = {r["key"]: r for r in body} if code == 200 else {}
+        check("the catalog lists both runs, and GET /api/v1/runs shows them: robot stand, scene unmapped, kind bench, ended and live",
+              code == 200 and set(by) >= {FINISHED, LIVE} and by[FINISHED]["status"] == "ended" and by[LIVE]["status"] == "live"
+              and all(by[k]["robot"] == sensors.STAND and by[k]["scene"] == "unmapped" and by[k]["kind"] == "bench" for k in (FINISHED, LIVE)), sorted(by))
+        check("a bench run's title is the same for every bench (the list's unit column is step 4's)", by[FINISHED]["title"] == by[LIVE]["title"] == "Bench, no scene", by[FINISHED]["title"])
+
+        for key, status in ((FINISHED, "ended"), (LIVE, "live")):
+            code, info, _ = get(base, RUN + key)
+            check(f"{status}: the run's info answers 200 with its session and parts, 0 ticks, no verdict from a goal", code == 200 and info.get("session") == SESSION
+                  and info.get("parts") == [PART] and info.get("ticks") == 0 and info.get("status") == status and info["robot"] == {"name": "stand"}, str(info)[:300])
+            code, body, _ = get(base, RUN + key + "/state?t=0.3")
+            check(f"{status}: /state is 409 'the run has no ticks yet' (the server's answer for a run without ticks)", code == 409 and body == {"error": "the run has no ticks yet"}, (code, body))
+            code, body, _ = get(base, RUN + key + "/presence")
+            check(f"{status}: /presence is 409 as well", code == 409, (code, body))
+            for suffix in ("/events", "/frames", "/signals"):
+                check(f"{status}: {suffix} answers 200 and empty", get(base, RUN + key + suffix)[0] == 200)
+            code, body, _ = get(base, RUN + key + "/streams")
+            topics = sorted(s["topic"] for s in body["streams"]) if code == 200 else []
+            check(f"{status}: /streams lists the sensor channels, not the ticks'", code == 200 and topics == TOPICS and body["live"] is (status == "live"), topics)
+
+        code, body, _ = get(base, RUN + FINISHED + "/streams")
+        by_topic = {s["topic"]: s for s in body["streams"]}
+        check("the finished run's channels carry their schemas and counts", by_topic[f"/{SENSOR}/depth"]["schema_name"] == "foxglove.RawImage"
+              and by_topic["/iphone/imu"]["schema_name"] == "outpost.Imu" and by_topic["/iphone/phone_status"]["schema_name"] == "outpost.PhoneStatus"
+              and all(s["count"] == 3 for s in body["streams"]), {t: (s["schema_name"], s["count"]) for t, s in by_topic.items()})
+        for topic in TOPICS:
+            try:
+                with urllib.request.urlopen(f"{base}{RUN}{FINISHED}/stream?topic={topic}&t={T0_NS + 10 * 10**9}", timeout=10) as r:
+                    ok = r.status == 200 and len(r.read()) > 0
+            except urllib.error.HTTPError:
+                ok = False
+            check(f"/stream serves the last message of {topic}", ok)
+        code, body, _ = get(base, RUN + LIVE + "/streams")
+        check("the live run's channels are listed from the file as written so far", code == 200 and sorted(s["topic"] for s in body["streams"]) == TOPICS and body["live"] is True)
+        httpd.shutdown()
+    finally:
+        rec.close()
+
+check.done()
