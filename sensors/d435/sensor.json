@@ -72,6 +72,48 @@
       "quote": "D435f/D435if cameras have IR-pass filter.",
       "read_at": "2026-12-16", "official": true
     },
+    "colour_hfov_deg": {
+      "value": 69, "unit": "deg",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Color Camera FOV H:69 /V:42 /D:77",
+      "locator": "Table 3-49, Depth Camera SKU Properties (section 3.8, page 65): the row Color Camera FOV, the second column, headed RealSense Depth Camera D435/D435i/D435f/D435if /D436 (the D435f is named in the column); H is the horizontal field of view (note 1); the notes give the depth field of view at 2 m (note 2) and a variation of about 3 degrees from module to module (note 3)",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_vfov_deg": {
+      "value": 42, "unit": "deg",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Color Camera FOV H:69 /V:42 /D:77",
+      "locator": "Table 3-49, Depth Camera SKU Properties (section 3.8, page 65): the row Color Camera FOV, the second column, headed RealSense Depth Camera D435/D435i/D435f/D435if /D436 (the D435f is named in the column); V is the vertical field of view (note 1)",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_sensor": {
+      "value": "OV2740", "unit": null,
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "Color Sensor OV2740",
+      "locator": "Table 3-49, Depth Camera SKU Properties (section 3.8, page 65): the row Color Sensor, the second column, headed RealSense Depth Camera D435/D435i/D435f/D435if /D436; the column's second line is D436 - OV9782",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_width_px": {
+      "value": 1920, "unit": "px",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "1920 x 1080 6, 15, 30",
+      "locator": "Table 4-2, Image Formats (USB 3.1 Gen 1) for D410/D415/D430/D435/D435i/D435f/D435if (section 4.2, page 74): the first row of the YUY2 group, whose comment reads Color Stream from RGB camera (Camera D415 & D435/D435i/D435f/D435if); the width",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_height_px": {
+      "value": 1080, "unit": "px",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "1920 x 1080 6, 15, 30",
+      "locator": "Table 4-2, Image Formats (USB 3.1 Gen 1) for D410/D415/D430/D435/D435i/D435f/D435if (section 4.2, page 74): the first row of the YUY2 group, whose comment reads Color Stream from RGB camera (Camera D415 & D435/D435i/D435f/D435if); the height",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_fps_at_max_res": {
+      "value": 30, "unit": "Hz",
+      "source": "https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf",
+      "quote": "1920 x 1080 6, 15, 30",
+      "locator": "Table 4-2, Image Formats (USB 3.1 Gen 1) for D410/D415/D430/D435/D435i/D435f/D435if (section 4.2, page 74): the first row of the YUY2 group, whose comment reads Color Stream from RGB camera (Camera D415 & D435/D435i/D435f/D435if); the highest of the rates listed for 1920 x 1080",
+      "read_at": "2026-12-22", "official": true
+    },
     "imu": {
       "term": "imu.present",
       "value": false, "unit": null,

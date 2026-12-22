@@ -22,7 +22,9 @@
     {"title": "SpatialDetectionNetwork, DepthAI documentation", "kind": "help-page",
      "url": "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/", "read_at": "2026-12-22", "archive": false},
     {"title": "YOLOv6 Nano, Luxonis model zoo", "kind": "product-page",
-     "url": "https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm", "read_at": "2026-12-22", "archive": false}
+     "url": "https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm", "read_at": "2026-12-22", "archive": false},
+    {"title": "OAK-D Lite (default USB boot) datasheet, Luxonis, Dec 2021, 5 pages, linked from the product page", "kind": "datasheet",
+     "url": "https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf", "read_at": "2026-12-22", "archive": false}
   ],
   "facts": {
     "stereo_baseline_m": {
@@ -68,6 +70,27 @@
       "source": "https://docs.luxonis.com/hardware/products/OAK-D%20Lite",
       "quote": "IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°",
       "read_at": "2026-12-16", "official": true
+    },
+    "colour_width_px": {
+      "value": 4208, "unit": "px",
+      "source": "https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf",
+      "quote": "Active pixels 4208x3120 @60fps",
+      "locator": "Section 5.1 Center Color Camera (page 4), the table, the row Active pixels: the width, of 4208x3120",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_height_px": {
+      "value": 3120, "unit": "px",
+      "source": "https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf",
+      "quote": "Active pixels 4208x3120 @60fps",
+      "locator": "Section 5.1 Center Color Camera (page 4), the table, the row Active pixels: the height, of 4208x3120",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_fps_at_max_res": {
+      "value": 60, "unit": "Hz",
+      "source": "https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf",
+      "quote": "Active pixels 4208x3120 @60fps",
+      "locator": "Section 5.1 Center Color Camera (page 4), the table, the row Active pixels: the rate, 60 fps, written after the 4208x3120 it goes with",
+      "read_at": "2026-12-22", "official": true
     },
     "colour_vfov_deg": {
       "value": 54, "unit": "deg",
@@ -116,6 +139,20 @@
       "source": "https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/",
       "quote": "This gives us a set of depth values, which are then combined with the selected method (Median by default) to get the final depth value.",
       "locator": "SpatialDetectionNetwork, \"Configuring Spatial Detection\", the bullet on Z",
+      "read_at": "2026-12-22", "official": true
+    },
+    "colour_shutter": {
+      "value": "rolling", "unit": null,
+      "source": "https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf",
+      "quote": "1x center 4-lane MIPI connects IMX214 13.1 MP color rolling shutter camera",
+      "locator": "Section 1 Features (page 1), the bullet that begins 1x center 4-lane MIPI",
+      "read_at": "2026-12-22", "official": true
+    },
+    "mono_shutter": {
+      "value": "global", "unit": null,
+      "source": "https://github.com/luxonis/oak-hardware/blob/master/DM9095_OAK-D-LITE_DepthAI_USB3C/Datasheet/OAK-D-Lite_Datasheet.pdf",
+      "quote": "2x 1-lane MIPI connects OV7251 0.31MP global shutter cameras with no IR filter",
+      "locator": "Section 1 Features (page 1), the bullet that begins 2x 1-lane MIPI: the two stereo cameras, not the colour one",
       "read_at": "2026-12-22", "official": true
     },
     "dynamic_calibration": {

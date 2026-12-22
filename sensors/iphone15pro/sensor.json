@@ -49,6 +49,24 @@
       "read_at": "2026-12-17",
       "official": true
     },
+    "main_camera_focal_length_mm": {
+      "value": 24,
+      "unit": "mm",
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "48MP Main: 24 mm, ƒ/1.78 aperture, second‑generation sensor‑shift optical image stabilization, 100% Focus Pixels, support for super‑high‑resolution photos (24MP and 48MP)",
+      "locator": "Camera, Pro camera system, the first line: 24 mm, as Apple writes it, with no word that it is an equivalent focal length",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "main_camera_pixels": {
+      "value": 48000000,
+      "unit": "1",
+      "source": "https://support.apple.com/en-us/111829",
+      "quote": "48MP Main: 24 mm, ƒ/1.78 aperture, second‑generation sensor‑shift optical image stabilization, 100% Focus Pixels, support for super‑high‑resolution photos (24MP and 48MP)",
+      "locator": "Camera, Pro camera system, the first line: 48MP, megapixels, read as 48 million pixels; the page gives no width and height",
+      "read_at": "2026-12-22",
+      "official": true
+    },
     "ultra_wide_fov_deg": {
       "value": 120,
       "unit": "deg",
