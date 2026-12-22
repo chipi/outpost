@@ -3,7 +3,7 @@
     GET /api/v1/health
     GET /api/v1/scenes                                the scenes with their runs (index.json's shape)
     GET /api/v1/scenes/{id}                           a scene
-    GET /api/v1/runs?robot=&scene=&status=            the runs, newest first (from the index)
+    GET /api/v1/runs?robot=&scene=&status=&unit=&serial=&role=   the runs, newest first (from the index)
     GET /api/v1/runs/{robot}/{scene}/{run}            the run (run.json's shape, with status and seq, and scene_changed: the
                                                       scene file differs from the one the run was evaluated in; null: not known)
         .../frames?from=&to=                          drawing data for a time window, with only the plans and maps its
@@ -608,7 +608,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(404, f"no scene {parts[1]!r}")
             return self._json(sc)
         if parts == ["runs"]:
-            runs = cat.list_runs(q.get("robot"), q.get("scene"), q.get("status"))
+            runs = cat.list_runs(q.get("robot"), q.get("scene"), q.get("status"), q.get("unit"), q.get("serial"), q.get("role"))
             if q.get("limit"):          # the newest n, for a page that shows a few (Mission Control's runs of a robot)
                 try:
                     n = int(q["limit"])

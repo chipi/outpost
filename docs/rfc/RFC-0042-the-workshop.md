@@ -727,7 +727,8 @@ run has no `session`). The query is `GET /api/v1/runs?unit=&serial=&role=`, alon
 and the key of the units file; the serial is the device's and stays when a unit is relabelled (a
 LEGO sensor has none). `role` is a filter of its own so that snapshots do not crowd a unit's list:
 the unit page asks for `role=explore`, and a snapshot list asks for `role=snapshot`. The list
-items gain `unit`, `serial`, `role` and `note`. The columns are added the way `outcome` was
+items gain `unit`, `serial` and `role` (the note is in the run's info, not the list). The
+columns are added the way `outcome` was
 (`index.py:69-90`, `_add_columns`: the file signature is forgotten and each run is read once
 more), and the index stays derived. Test: the index holds one robot run and two bench runs of
 different units; `?robot=stand&unit=x` returns only that unit's runs, `?role=snapshot` only
@@ -882,7 +883,7 @@ make target is the one that covers it.
 | 6 | The reader writes runs: `--installation`, `record.start`'s `run` parameter, the writer thread through `Recorder`, the time clamp, the caps against `layout.runs`, `end`, compaction after stop, the check-boundaries change; the plain-file mode kept. The dependencies are approved. The first measured run on the X3 (sizes, compaction time, zstd on depth) | `libs/sensor`, `scripts/check_boundaries.py` | `make test-sensor`, `make check-boundaries`, `make test-run-compat` |
 | 7 | Snapshots as runs, role `snapshot` (decided) | `libs/sensor` | `make test-sensor` |
 | 8 | The Workshop: Record builds the header and calls `record.start`; the unit page's list of runs through the Observatory; replay through `.../streams`; `record.list` and the folder check retired for runs; `FORBIDDEN_MODULES` for `outpost_workshop` | `apps/workshop`, **[lab]** `libs/web` (the viewer's recorded source) | `make test-workshop`, `make test-workshop-pages`, `make test-viewer-run-real` |
-| 9 | The deploy: the Workshop's container reaches the Observatory's address; the reader's start line and write access documented; nothing mounted. **Needs the operator's go before it is built or run** | **[lab]** deploy | `scripts/deploy.py up --commit <sha> --dry-run`; not run |
+| 9 | The deploy: the Workshop's container reaches the Observatory's address; the reader's start line and write access documented; nothing mounted. Adding the columns re-reads every run once at the first Observatory start after the deploy (about 2662 runs on the operator's index), so a slow first `/api/v1/runs` is expected. **Needs the operator's go before it is built or run** | **[lab]** deploy | `scripts/deploy.py up --commit <sha> --dry-run`; not run |
 | 10 | Remove the `recordings` key: the refusal with its message, `layout.recordings`, the Workshop's folder check and `seam.from_installation`'s folder; with a test (A6) | `libs/runfile`, `apps/workshop` | `make test-libs`, `make test-workshop` |
 | 11 | The Observatory's run page sensor panel | **[lab]**, theirs alone (step 5b of the platform plan) | `make test-observatory-pages` |
 | 12 | Follow-up, not now: wire `add_part` to a caller; then write the part into the robot's run | **[lab]** runner, `libs/runfile` | `make test-runner-sim` |
@@ -903,7 +904,8 @@ Not covered: the Observatory's sensor panel (the lab's step 5b); bench sessions 
 simulator's `lab-bench`, and fitting; the reader on a machine other than the one holding the data
 folder; where the Observatory shows a `bench` scene (`unmapped`) in its scenes list beyond the
 catalog's rule; named presets (not built); what the lab's own disk growth, outside the Workshop,
-does to the 94 %; the robot-run path beyond A7.
+does to the 94 %; the robot-run path beyond A7; the MCP `list_runs` tool does not take `unit`,
+`serial` and `role` (added when an agent needs a unit's runs).
 
 Not verified: that the index and the pages take a run with no ticks and no signals (step 3 finds
 out); that the SDK's `encode()` equals `channel.log`'s bytes and the descriptors match (A2); the

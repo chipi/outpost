@@ -57,6 +57,13 @@ def _run(p):
             return f"session is for kind bench only, not {p['kind']!r}"
         if not isinstance(p["session"], dict):
             return "session is not an object"
+        if p["session"].get("role") is not None and not isinstance(p["session"]["role"], str):
+            return "session.role is not text"
+        units = p["session"].get("units")
+        if units is not None and not (isinstance(units, list) and all(isinstance(u, dict) for u in units)):
+            return "session.units is not a list of objects"
+        if p["session"].get("device") is not None and not isinstance(p["session"]["device"], dict):
+            return "session.device is not an object"
     if p["kind"] == "bench" and p["robot"]["name"] != p["key"].split("/")[0]:       # a bench run's robot is its key's first part (RFC-0042's amendment, A1)
         return f"a bench run's robot name {p['robot']['name']!r} is not its key's first part {p['key'].split('/')[0]!r}"
     return None

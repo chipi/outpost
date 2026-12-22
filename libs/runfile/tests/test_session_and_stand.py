@@ -49,6 +49,12 @@ why = validate.check(0.0, "run", loose("stand/unmapped/x", {"name": "stand"}, "e
 check("a session on another kind is refused", why is not None and "session" in why and "bench" in why, why)
 why = validate.check(0.0, "run", dict(good, session="oak"), 0.0)
 check("a session that is not an object is refused", why is not None and "session" in why, why)
+why = validate.check(0.0, "run", dict(good, session=dict(SESSION, role=1)), 0.0)
+check("a session whose role is not text is refused, naming it", why is not None and "role" in why, why)
+for bad in ({"units": ["x"]}, {"units": "oak"}, {"device": []}):
+    why = validate.check(0.0, "run", dict(good, session=dict(SESSION, **bad)), 0.0)
+    check(f"a session with {bad} is refused, naming the field", why is not None and next(iter(bad)) in why, why)
+check("a session with no role stays valid", validate.check(0.0, "run", dict(good, session={k: v for k, v in SESSION.items() if k != "role"}), 0.0) is None)
 why = validate.check(0.0, "run", loose("stand/unmapped/x", {"name": "oak"}, "bench"), 0.0)
 check("a bench run whose robot is not its key's first part is refused", why is not None and "first part" in why, why)
 check("the same names on another kind are not checked (a run written before the rule is never rewritten)",

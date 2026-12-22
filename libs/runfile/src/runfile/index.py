@@ -39,7 +39,8 @@ SCHEMA = """
 create table if not exists scenes (id text primary key, name text, kind text, json text);
 create table if not exists runs (key text primary key, uuid text, robot text, scene text, kind text, status text,
   verdict text, started_at_ns integer, t0 real, t1 real, ticks integer, events integer, rejects integer,
-  first_error text, error text, rewritten integer, epochs text, size integer, mtime_ns integer, inode integer, outcome text);
+  first_error text, error text, rewritten integer, epochs text, size integer, mtime_ns integer, inode integer, outcome text,
+  unit text, serial text, role text);
 create table if not exists streams (run text, id text, json text, primary key (run, id));
 create table if not exists events (run text, t real, kind text, text text);
 create table if not exists segments (run text, idx integer, goal text, outcome text, t_start real, t_end real,
@@ -48,7 +49,7 @@ create index if not exists events_kind on events (kind);
 create index if not exists events_run on events (run);
 """
 RUN_COLS = ("key", "uuid", "robot", "scene", "kind", "status", "verdict", "started_at_ns", "t0", "t1", "ticks", "events",
-            "rejects", "first_error", "error", "rewritten", "epochs", "size", "mtime_ns", "inode", "outcome")
+            "rejects", "first_error", "error", "rewritten", "epochs", "size", "mtime_ns", "inode", "outcome", "unit", "serial", "role")
 
 
 class IndexBusy(Exception):
@@ -78,7 +79,8 @@ class Index:
         self.db.execute("begin immediate")
         try:
             have = {r[1] for r in self.db.execute("pragma table_info(runs)")}
-            added = [c for c in ("outcome",) if c not in have]           # outcome: the evaluator's verdict (STABILIZE-E, E1b)
+            # outcome: the evaluator's verdict (STABILIZE-E, E1b); unit, serial, role: a bench run's session (RFC-0042 amendment, A4)
+            added = [c for c in ("outcome", "unit", "serial", "role") if c not in have]
             for c in added:
                 self.db.execute(f"alter table runs add column {c} text")
             if added:
@@ -180,9 +182,10 @@ class Index:
                                 [(key, s["index"], json.dumps(s.get("goal")), s.get("outcome"), s["t_start"], s["t_end"],
                                   s.get("origin_src")) for s in segments[from_segment:]])
 
-    def runs(self, robot: str | None = None, scene: str | None = None, status: str | None = None) -> list:
+    def runs(self, robot: str | None = None, scene: str | None = None, status: str | None = None, unit: str | None = None,
+             serial: str | None = None, role: str | None = None) -> list:
         where, args = [], []
-        for col, v in (("robot", robot), ("scene", scene), ("status", status)):
+        for col, v in (("robot", robot), ("scene", scene), ("status", status), ("unit", unit), ("serial", serial), ("role", role)):
             if v:
                 where.append(f"{col} = ?")
                 args.append(v)

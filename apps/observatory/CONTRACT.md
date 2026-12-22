@@ -279,7 +279,7 @@ are final until the file changes (size, mtime, inode). A restart opens only runs
 | `GET /api/v1/health` | `{"ok": true, "runs": n, "data": path, "cache_mb": n}` |
 | `GET /api/v1/scenes` | `{"format": 2, "scenes": [...]}` the scenes with their runs, newest first |
 | `GET /api/v1/scenes/{id}` | a scene (below) |
-| `GET /api/v1/runs?robot=&scene=&status=&limit=` | the runs, from the index (`limit`: only the newest n); each with `title` (its readable name, `runfile.catalog.run_title`: "Challenge 5, seed 10", "Goal run in the apartment"; the key stays its identity), `verdict` (the navigator's) and `outcome` (the evaluator's, below) |
+| `GET /api/v1/runs?robot=&scene=&status=&unit=&serial=&role=&limit=` | the runs, from the index (`limit`: only the newest n; every filter given must match, AND; `unit`, `serial` and `role` are a `bench` run's session, NULL and so matched by no filter for any other kind: the first unit's label (`session.units[0]`; a session of several units is indexed by its first), `session.device.serial`, `session.role`: `explore` or `snapshot`); each with `unit`, `serial` and `role` (null for a run that is not a bench run), `title` (its readable name, `runfile.catalog.run_title`: "Challenge 5, seed 10", "Goal run in the apartment"; the key stays its identity), `verdict` (the navigator's) and `outcome` (the evaluator's, below) |
 | `GET /api/v1/runs/{robot}/{scene}/{run}` | the run (below), with `status` and `seq` |
 | `.../frames?from=&to=` | the ticks in the window and only the plans and worlds they refer to (below) |
 | `.../signals?from=&to=` | the signals ticks in the window, columnar (below) |

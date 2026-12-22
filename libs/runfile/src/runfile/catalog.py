@@ -57,6 +57,24 @@ CHALLENGE_SCENE = re.compile(r"ch(\d+)-s(\d+)")
 NO_SCENE = ("unmapped",)
 
 
+def bench_columns(run: dict) -> dict:
+    """The index's unit, serial and role of a run: a bench run's session (RFC-0042's amendment of 2026-12-22, A4), None for any other kind.
+    The unit is the first of `session.units` (a session of several units is indexed by its first); the serial is the device's, `session.device.serial`
+    (a LEGO sensor has none)."""
+    out = {"unit": None, "serial": None, "role": None}
+    s = run.get("session")
+    if run.get("kind") != "bench" or not isinstance(s, dict):
+        return out
+    units, device = s.get("units"), s.get("device")        # a record written before validate checked these may hold any shape
+    first = units[0] if isinstance(units, list) and units else None
+    label = first.get("label") if isinstance(first, dict) else None
+    serial = device.get("serial") if isinstance(device, dict) else None
+    out["unit"] = label if isinstance(label, str) and label else None
+    out["serial"] = serial if isinstance(serial, str) and serial else None
+    out["role"] = s["role"] if isinstance(s.get("role"), str) and s["role"] else None
+    return out
+
+
 def run_title(kind: str | None, scene: str | None) -> str:
     """A run's readable name, the one both pages show (the run list's `title`): a challenge's scene `ch<n>-s<seed>` is its number and seed, any
     other run is its kind in its scene. The run's key stays its identity; the title is only what a person reads."""
@@ -458,7 +476,7 @@ class Catalog:
                    "t0": r["t0"], "t1": r["t1"], "ticks": r["ticks"], "events": len(r["events"]),
                    "rejects": r["rejects"], "first_error": r["first_error"], "error": r["error"],
                    "rewritten": r["rewritten"], "epochs": json.dumps(r["epochs"]), "size": sig[2], "mtime_ns": sig[3],
-                   "inode": sig[1], "outcome": r.get("outcome")}
+                   "inode": sig[1], "outcome": r.get("outcome"), **bench_columns(r)}
             events, segments, streams = list(r["events"]), list(r["segments"]), list(r["streams"])
             from_event, from_segment = ld.indexed_events, ld.indexed_segments
             if from_event > len(events) or from_segment > len(segments):
@@ -467,14 +485,14 @@ class Catalog:
         ld.indexed_events, ld.indexed_segments, ld.indexed_status = len(events), len(segments), status
 
     # ---- listing, from the index ---------------------------------------------------------------------
-    def list_runs(self, robot=None, scene=None, status=None) -> list:
+    def list_runs(self, robot=None, scene=None, status=None, unit=None, serial=None, role=None) -> list:
         out = []
-        for r in self.index.runs(robot, scene, status):
+        for r in self.index.runs(robot, scene, status, unit, serial, role):
             out.append({"id": r["key"].rsplit("/", 1)[-1], "key": r["key"], "title": run_title(r["kind"], r["scene"]), "robot": r["robot"], "scene": r["scene"],
                         "kind": r["kind"], "status": r["status"], "length_s": round((r["t1"] or 0) - (r["t0"] or 0), 1),
                         "verdict": r["verdict"], "outcome": r["outcome"], "events": r["events"], "started_at_ns": r["started_at_ns"],
                         "rejects": r["rejects"], "first_error": r["first_error"], "error": r["error"],
-                        "rewritten": r["rewritten"]})
+                        "rewritten": r["rewritten"], "unit": r["unit"], "serial": r["serial"], "role": r["role"]})
         return out
 
     def scenes_with_runs(self) -> dict:

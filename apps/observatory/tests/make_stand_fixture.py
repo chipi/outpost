@@ -21,7 +21,7 @@ FRAMES = 3                                       # a few frames of depth and col
 PHONE = "iphone"                                 # the iPhone's four channels are written under their own sensor name
 
 SESSION = {"role": "explore", "bench": None, "note": "a fixture", "units": [{"label": "OAK 1", "sensor": SENSOR}], "preset": None,
-           "device": {"maker": "Luxonis", "model": "OAK-D"}, "link": {"usb_speed": "SUPER", "kind": "usb"}, "settings": {}, "settings_dump": None,
+           "device": {"maker": "Luxonis", "model": "OAK-D", "serial": "14442C10D13EABCD00"}, "link": {"usb_speed": "SUPER", "kind": "usb"}, "settings": {}, "settings_dump": None,
            "modes": {"depth": {"name": "depth", "kind": "depth", "width": 64, "height": 48, "fps": 30, "encoding": "16UC1"}},
            "calibration_sha256": "ab" * 32, "model": None, "reader": {"version": "0.1.0", "contract": 1, "host_os": "linux"},
            "recording": {"decimate_hz": 5.0, "max_s": 300.0, "streams": ["depth", "color"]}}
