@@ -1,6 +1,6 @@
 """The one kind table (RFC-0046 section 3.2): what each kind carries in its definition, as data in `kinds.json` beside this file.
 
-For each kind: its meaning in one line, whether `runfile` has it yet, and its message shape and channel names (ADR-0042 decision 8), its viewer panel, its simulator
+For each kind: its meaning in one line, its `short` word and `icon` (the words and glyph a list shows for it, additive since 2026-12-22), whether `runfile` has it yet, and its message shape and channel names (ADR-0042 decision 8), its viewer panel, its simulator
 adapter, its standard benches, its conformance test, and its maturity (viewable live, recorded, simulated, benchable). A part is `built` (with where, and what the
 file there must contain: `needs`) or `not built` (with why). The maturity columns are a table of their own, which `tests/test_kinds.py` checks against what exists,
 so a kind cannot claim what is not there (RFC-0046 section 3.7).
@@ -8,12 +8,15 @@ so a kind cannot claim what is not there (RFC-0046 section 3.7).
 The Workshop imports nothing of the reader's (it may import runfile only), so `apps/workshop/src/outpost_workshop/kinds.json` is a copy of this file that the same test keeps byte-equal."""
 
 import json
+import re
 from pathlib import Path
 
 KINDS_FILE = Path(__file__).with_name("kinds.json")
 PARTS = ("message", "viewer_panel", "simulator_adapter", "benches", "conformance_test")
 COLUMNS = ("live", "recorded", "simulated", "benched")
 NOT_BUILT = "not built"
+SHORT = re.compile(r"[a-z][a-z0-9]*")
+ICON = re.compile(r"M[MmLlHhVvAaCcZz0-9. -]+")  # `d` of one <path>, stroked in currentColor; the Workshop draws it at 16 px
 
 
 def validate_table(doc) -> None:
@@ -22,10 +25,14 @@ def validate_table(doc) -> None:
         raise ValueError("the kind table is {kinds_version: 1, kinds: {kind: {...}}}")
     for kind, k in doc["kinds"].items():
         where = f"kinds.{kind}"
-        if not (isinstance(k, dict) and set(k) == {"meaning", "in_runfile", *PARTS, "maturity"}):
-            raise ValueError(f"{where}: wants meaning, in_runfile, {', '.join(PARTS)} and maturity, got {sorted(k) if isinstance(k, dict) else k!r}")
+        if not (isinstance(k, dict) and set(k) == {"meaning", "short", "icon", "in_runfile", *PARTS, "maturity"}):
+            raise ValueError(f"{where}: wants meaning, short, icon, in_runfile, {', '.join(PARTS)} and maturity, got {sorted(k) if isinstance(k, dict) else k!r}")
         if not (isinstance(k["meaning"], str) and k["meaning"].strip() and "\n" not in k["meaning"]):
             raise ValueError(f"{where}.meaning must be one line of text")
+        if not (isinstance(k["short"], str) and SHORT.fullmatch(k["short"])):
+            raise ValueError(f"{where}.short must be one lower-case word, the one a list shows in place of the kind's id")
+        if not (isinstance(k["icon"], str) and ICON.fullmatch(k["icon"])):
+            raise ValueError(f"{where}.icon must be SVG path data (a `d`), drawn in a 16 px box")
         if not isinstance(k["in_runfile"], bool):
             raise ValueError(f"{where}.in_runfile must be true or false")
         for part in PARTS:

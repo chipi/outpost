@@ -2,6 +2,7 @@
 against what exists, so a kind cannot claim a viewer panel, an adapter, a bench or a conformance test that is not there."""
 import ast
 import copy
+import re
 import unittest
 from pathlib import Path
 
@@ -18,6 +19,17 @@ class TestTheTable(unittest.TestCase):
 
     def test_it_is_well_formed_and_has_the_twelve_kinds(self):
         self.assertEqual(set(self.table), {"tof8x8", "camera", "range", "colour", "gyro", "imu", "odometry", "scan2d", "image", "depth_image", "touch", "detections"})
+
+    def test_each_kind_has_a_short_word_and_an_icon_the_workshop_draws(self):
+        # `short` is the word a list shows in place of the id (depth for depth_image), `icon` the path data of a monochrome glyph in a 16 px box
+        self.assertEqual({k: v["short"] for k, v in self.table.items()}, {
+            "tof8x8": "tof", "camera": "camera", "range": "range", "colour": "colour", "gyro": "gyro", "imu": "imu", "odometry": "odometry", "scan2d": "lidar",
+            "image": "image", "depth_image": "depth", "touch": "touch", "detections": "detections"})
+        self.assertEqual(len({v["short"] for v in self.table.values()}), len(self.table), "two kinds share a short word")
+        for kind, v in self.table.items():
+            self.assertRegex(v["icon"], r"^M[MmLlHhVvAaCcZz0-9. -]+$", kind)
+            numbers = [float(x) for x in re.findall(r"-?\d*\.?\d+", v["icon"].replace("e", ""))]
+            self.assertTrue(numbers and max(numbers) <= 16, f"{kind}: the icon is drawn in a 16 px box")
 
     def test_the_workshops_copy_is_byte_equal(self):
         self.assertEqual(COPY.read_bytes(), kinds.KINDS_FILE.read_bytes(), "run the generator again: the two files must be the same bytes")
@@ -49,6 +61,9 @@ class TestTheTable(unittest.TestCase):
             ("a not built part with no why", lambda t: t["gyro"]["benches"].pop("why"), "not built"),
             ("a missing part", lambda t: t["gyro"].pop("conformance_test"), "wants"),
             ("a maturity value that is not a bool", lambda t: t["gyro"]["maturity"]["live"].update(value=None), "maturity.live"),
+            ("a kind with no short word", lambda t: t["gyro"].pop("short"), "wants"),
+            ("a short word that is not a lower-case word", lambda t: t["gyro"].update(short="Gyro 2"), "short"),
+            ("an icon that is not path data", lambda t: t["gyro"].update(icon="<svg/>"), "icon"),
             ("a meaning of two lines", lambda t: t["gyro"].update(meaning="a\nb"), "one line"),
         ):
             doc = {"kinds_version": 1, "kinds": copy.deepcopy(self.table)}
