@@ -221,6 +221,7 @@ def main():
             browser = launch(p)
             try:
                 checks(browser, base)
+                shell_checks(browser, base)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
                 remote_checks(p, base, scratch)
@@ -240,6 +241,45 @@ def main():
         shutil.rmtree(scratch, ignore_errors=True)
     print("WORKSHOP PAGES", "FAIL " + ", ".join(failures) if failures else "PASS")
     sys.exit(1 if failures else 0)
+
+
+SHOTS = Path(os.environ["WORKSHOP_SHOTS"]) if os.environ.get("WORKSHOP_SHOTS") else None
+
+
+def shell_checks(browser, base):
+    """UXS-003's shell on every page: the bar (brand, crumbs with the section menu, pills slot, theme icon) in one row at 1440 px, the footer in the three words,
+    compact density on a desk and regular under 720 px. With WORKSHOP_SHOTS=<folder>, each page at 1440 and 390 px in both themes is saved there."""
+    pages = [("inventory", "/", "Inventory", None), ("sensors", "/sensors", "Sensors", None), ("sensor", "/sensors/d435", "Sensors", "D435"),
+             ("discover", "/discover", "Discover", None), ("drivers", "/drivers", "Drivers", None), ("unit", "/units/OAK-1", "Inventory", "OAK-1")]
+    for name, path, section, thing in pages:
+        for scheme in ("dark", "light"):
+            for width in (1440, 390):
+                ctx, page, problems = open_page(browser, base + path, scheme, width=width)
+                page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+                settle(page)
+                tag = f"{name} {scheme} {width}"
+                bar = page.evaluate("""(() => {
+                    const top = document.querySelector('header.top'), kids = [...top.children].filter(c => c.getClientRects().length);
+                    const rows = new Set(kids.map(c => Math.round((c.getBoundingClientRect().top + c.getBoundingClientRect().bottom) / 2 / 8)));
+                    return {section: top.querySelector('.ui-crumbs-menu')?.textContent.replace('▾', ''), last: top.querySelector('.ui-crumbs b')?.textContent,
+                            theme: !!top.querySelector('[data-slot=theme] button svg'), pills: !!top.querySelector('[data-slot=pills]'), height: top.getBoundingClientRect().height, rows: rows.size,
+                            density: document.documentElement.dataset.density, nav: top.querySelector('[data-slot=nav]').getClientRects().length,
+                            prov: [...document.querySelectorAll('footer#prov b')].map(b => b.textContent), provText: document.querySelector('footer#prov').textContent};
+                })()""")
+                check(f"shell {tag}: the bar has the crumbs' section, a pills slot and the theme icon, and no nav", bar["section"] == section and bar["pills"] and bar["theme"] and bar["nav"] == 0, bar)
+                if thing:
+                    check(f"shell {tag}: the crumbs end in the page's own thing", bar["last"] is not None and thing.lower() in bar["last"].lower(), bar["last"])
+                check(f"shell {tag}: the footer says Live, Derived, Not shown and never Example", bar["prov"][0] == "Live:" and bar["prov"][-1] == "Not shown:" and "Example" not in bar["provText"], bar["prov"])
+                check(f"shell {tag}: density is {'compact' if width > 720 else 'regular'}", bar["density"] == ("compact" if width > 720 else "regular"), bar["density"])
+                if width == 1440:
+                    check(f"shell {tag}: the app switcher is not collapsed", page.evaluate("!document.querySelector('.ui-switcher').hasAttribute('data-compact')"),
+                          page.evaluate("[...document.querySelector('header.top').children].map(c => [c.dataset.slot || c.tagName, c.clientWidth, c.scrollWidth, Math.round(c.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().bottom)])"))
+                    check(f"shell {tag}: the bar is a single row", bar["rows"] == 1 and bar["height"] < 48, [bar["rows"], bar["height"]])
+                check(f"shell {tag}: no console error or failed request", not problems, problems)
+                if SHOTS:
+                    SHOTS.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(SHOTS / f"{name}-{scheme}-{width}.png"), full_page=True)
+                ctx.close()
 
 
 def checks(browser, base):
@@ -284,7 +324,10 @@ def checks(browser, base):
         sw = page.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('aria-current'), a.hasAttribute('href')])")
         check(f"{scheme}: the app switcher lists the three apps, the Workshop current; on its own origin the other two are disabled (the page is not behind the Observatory)",
               sw == [["Observatory", None, False], ["Mission Control", None, False], ["Workshop", "page", True]], sw)
-        check(f"{scheme}: the Workshop's nav marks the current page", page.evaluate("document.querySelector('[data-slot=nav] a[aria-current=page]').textContent") == "Inventory")
+        check(f"{scheme}: the crumbs' section is Inventory, a menu of the four sections with the current one marked",
+              page.evaluate("document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '')") == "Inventory"
+              and page.evaluate("[...document.querySelectorAll('.ui-crumbs-section a')].map(a => [a.textContent, a.getAttribute('aria-current')])")
+              == [["Inventory", "page"], ["Sensors", None], ["Discover", None], ["Drivers", None]])
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         page.click("[data-slot=theme] button")
         flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme'), getComputedStyle(document.body).backgroundColor]")
@@ -414,6 +457,8 @@ def checks(browser, base):
         page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
         settle(page)
         w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+        if w[0] > w[1]:
+            w.append(page.evaluate("[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map(e => e.tagName + '.' + e.className + '#' + e.id)"))
         check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
         check(f"phone width: {path} has no console error", not problems, problems)
         ctx.close()
@@ -1311,11 +1356,12 @@ def prefix_checks(browser, base):
         check("behind /workshop/: the unit's sensor link goes to the sensor page under the prefix", page.url == root + "/sensors/oak", page.url)
         for name, path, wait in (("Sensors", "/sensors", "section[data-kind]"), ("Discover", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
                                  ("Inventory", "/", "table.list tbody tr")):
-            page.click(f"[data-slot=nav] a:has-text('{name}')")
-            page.wait_for_function(f"(document.querySelector('[data-slot=nav] a[aria-current=page]') || {{}}).textContent === '{name}'")
+            page.click(".ui-crumbs-menu")
+            page.click(f".ui-crumbs-section a:has-text('{name}')")
+            page.wait_for_function(f"(document.querySelector('.ui-crumbs-menu') || {{}}).textContent === '{name}▾'")
             page.wait_for_selector(wait)
             settle(page)  # a font still loading when the page is left is a request that fails with the navigation
-            check(f"behind /workshop/: the nav's {name} link, from a page two levels down or one, goes to {path} under the prefix", page.url == root + path, page.url)
+            check(f"behind /workshop/: the section menu's {name} link, from a page two levels down or one, goes to {path} under the prefix", page.url == root + path, page.url)
         page.wait_for_selector("table.list tbody tr")
         for path, wait in (("/sensors", "section[data-kind]"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#record")):
             page.goto(root + path)
@@ -1480,6 +1526,7 @@ def desk_checks(browser, base, scratch, recordings_url):
             page.wait_for_selector("[data-offer=known_unit]")
             known = page.inner_text("[data-offer=known_unit]")
             check("Discover now knows it: the offer is the unit, its stale check and nothing to add", "FAKE-1" in known and "nothing to add" in known and "matches its record" in known, known)
+            settle(page)  # a font still loading when the page is left is a request that fails with the navigation
             page.goto(base + "/")
             page.wait_for_selector("table.list tbody tr")
             check("the Inventory lists the accepted unit", "FAKE-1" in page.inner_text("table.list"))
@@ -1658,6 +1705,8 @@ def desk_checks(browser, base, scratch, recordings_url):
             page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
         settle(page)
         w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+        if w[0] > w[1]:
+            w.append(page.evaluate("[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map(e => e.tagName + '.' + e.className + '#' + e.id)"))
         check(f"phone width: {path} does not scroll sideways", w[0] <= w[1], w)
         if "units" in path:
             check("phone width: the held frame is beside the live one or under it, and the table is readable as cards",

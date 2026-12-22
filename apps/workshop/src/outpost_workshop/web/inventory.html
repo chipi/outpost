@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-density="regular">
+<html lang="en" data-density="compact">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,8 +13,9 @@
 <link rel="stylesheet" href="web/style.css">
 </head>
 <body>
-<header class="top ui-topbar"><span data-slot="brand"></span><nav data-slot="nav" aria-label="Workshop"></nav><span data-slot="theme"></span></header>
+<header class="top ui-topbar"><span data-slot="brand"></span><span data-slot="crumbs"></span><nav data-slot="nav" aria-label="Workshop" hidden></nav><span data-slot="pills" class="pills"></span><span data-slot="theme"></span></header>
 <main class="page" id="app"><p class="muted">Loading...</p></main>
+<footer id="prov"></footer>
 <script type="module" src="web/inventory.js"></script>
 </body>
 </html>

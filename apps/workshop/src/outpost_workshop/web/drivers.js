@@ -1,8 +1,11 @@
 // Drivers: the readers the Workshop was started with, what each says over its control seam, and each reader's own drivers (its `drivers.list`; the Workshop
 // registers none and looks at none of its own environment) (`GET /drivers`).
-import { api, badge, fail, h, shell, table, put } from './common.js';
+import { api, badge, fail, h, pills, shell, table, put } from './common.js';
 
-const main = shell('Drivers');
+const main = shell('Drivers', null, {
+  real: 'what each reader answers now over its control seam, and its own drivers.list',
+  notShown: 'the Workshop\'s own Python environment: the Workshop registers and looks at no driver itself',
+});
 
 function reader(r) {
   const who = (d) => h('span', null, d.identity.maker, ' ', d.identity.model, ' ', h('span', { class: 'mono' }, d.identity.serial ?? ''));
@@ -28,6 +31,7 @@ function drivers(r) {
 async function load() {
   try {
     const r = await api('drivers');
+    pills([[r.readers.length, r.readers.length === 1 ? 'reader' : 'readers']]);
     put(main, h('h1', null, 'Drivers'),
       r.configured ? r.readers.map(reader) : h('p', { class: 'card', id: 'no-reader' }, badge('neutral', 'no reader configured'), ' ', r.note));
   } catch (e) { fail(main, e); }

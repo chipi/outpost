@@ -1,8 +1,12 @@
 // A sensor page (PRD-007 FR2): the page as the API validated it, `GET /sensors/{id}`. Every fact shows its value, unit, quote, source and locator.
-import { api, badge, catalogTag, fail, h, link, post, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, fail, h, link, post, setThing, shell, table, unitHref, put } from './common.js';
 
-const main = shell('Sensors');
 const id = decodeURIComponent(location.pathname.split('/').pop());
+const main = shell('Sensors', id, {
+  real: 'the page as the maker\'s documents were read into it: each fact with its quote, source and date',
+  derived: 'the stage and the status badge, the API\'s',
+  notShown: 'whether a unit of this model works: only a verified page says so',
+});
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 
 function drawFacts(facts) {
@@ -88,6 +92,7 @@ async function load(notice) {
     const r = await api('sensors/' + encodeURIComponent(id));
     const p = r.sensor;
     document.title = `${p.name} · Workshop`;
+    setThing('Sensors', p.name);
     put(main, 
       h('header', { class: 'card' }, h('h1', null, p.name),
         h('div', { class: 'chips' }, h('span', { class: 'muted' }, p.maker), h('span', { class: 'mono muted' }, p.id), h('span', { class: 'muted' }, `revision ${p.revision}`),

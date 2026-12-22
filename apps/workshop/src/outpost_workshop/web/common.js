@@ -1,6 +1,7 @@
 // What every Workshop page shares: the top bar (libs/web's brand.js), the theme switch, the one fetch of the API and the few element
 // builders. A page draws what the API returned (ADR-0005): nothing here computes a status, a stage or a filter.
 import { mountTopBar } from '../lib/brand.js';
+import { mountProvenance } from '../lib/provenance.js';
 import { glyph, label } from '../lib/status.js';
 
 // an API path has no leading slash: it is appended to `api/v1/`, which is relative to the page's <base>
@@ -42,12 +43,32 @@ export const sensorHref = (id) => 'sensors/' + encodeURIComponent(id);
 
 // every address in the Workshop is relative to the page's <base> (the Workshop's root: `./` on a page at one level, `../` on /units/x and /sensors/x), so it can be
 // mounted under a prefix; a module's own imports are relative to the module
-const NAV = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers']];
+const SECTIONS = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers']];
 
-export function shell(current) {
-  const theme = h('button', { class: 'ui-btn', type: 'button', 'aria-label': 'Switch between light and dark' });
+// the theme control is an icon (UXS-003): the sun on a dark page, the moon on a light one, both stroked in the text colour
+const ICONS = {
+  light: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg>',
+  dark: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>',
+};
+
+// compact density on a desk, regular under 720 px where a finger needs the 44 px target (ui.css gives .ui-btn and .ui-input their tap height under regular)
+function density() {
+  const mq = matchMedia('(max-width: 719.98px)');
+  const set = () => { document.documentElement.dataset.density = mq.matches ? 'regular' : 'compact'; };
+  set();
+  mq.addEventListener('change', set);
+}
+
+let bar = null;
+
+// The bar and the footer of every page (UXS-003): the crumbs "<section> / <thing>", the pills, the theme icon, and the provenance footer.
+// `thing` is the page's own name (a unit's label, a sensor's name); a page that learns it from the API calls `setThing` once it has it.
+// `parts` is what the page shows, in the footer's words: `real` (said as Live), `derived`, `notShown`.
+export function shell(section, thing = null, parts = {}) {
+  density();
+  const theme = h('button', { class: 'ui-btn ui-btn--icon', type: 'button', 'aria-label': 'Switch between light and dark' });
   const effective = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-  const paint = () => { theme.textContent = effective() === 'light' ? 'Dark' : 'Light'; };
+  const paint = () => { theme.innerHTML = ICONS[effective()]; };
   theme.addEventListener('click', () => {
     const next = effective() === 'light' ? 'dark' : 'light';
     document.documentElement.dataset.theme = next;
@@ -55,8 +76,21 @@ export function shell(current) {
     paint();
   });
   paint();
-  mountTopBar(document.querySelector('header.top'), { app: 'workshop', themeControl: theme, nav: NAV.map(([text, href]) => ({ label: text, href, current: text === current })) });
+  bar = mountTopBar(document.querySelector('header.top'), { app: 'workshop', themeControl: theme, nav: [], crumbs: crumbsOf(section, thing) });
+  mountProvenance(document.getElementById('prov'), { live: true, ...parts });
   return document.getElementById('app');
+}
+
+const crumbsOf = (section, thing) => ({
+  section: { label: section, items: SECTIONS.map(([label, href]) => ({ label, href, current: label === section })) },
+  path: thing ? [{ label: thing }] : [],
+});
+
+export function setThing(section, thing) { bar.setCrumbs(crumbsOf(section, thing)); }
+
+// the bar's pills, number first (UXS-003): [[number, words]]; the numbers are the API's
+export function pills(list) {
+  document.querySelector('[data-slot="pills"]').replaceChildren(...list.map(([n, words]) => h('span', { class: 'pill' }, h('b', { class: 'num' }, n), ' ' + words)));
 }
 
 // replaceChildren takes its children one by one, not as a list: this flattens, and leaves out what is absent

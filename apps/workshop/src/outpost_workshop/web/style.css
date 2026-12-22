@@ -1,8 +1,28 @@
 /* The Workshop's own layout, on libs/web's tokens and kit only (ADR-0021): no colour, font, size, radius or shadow of its own. */
-body { margin: 0; background: var(--surface-0); color: var(--text-1); font: var(--fs-base) / var(--lh-body) var(--font-ui); }
-.top { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); }
-.page { display: grid; gap: var(--sp-4); padding: var(--sp-4); max-width: 1200px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
-h1 { font-size: var(--fs-5); margin: 0; }
+body { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-height: 100vh; background: var(--surface-0); color: var(--text-1); font: var(--fs-base) / var(--lh-body) var(--font-ui); font-variant-numeric: tabular-nums; }
+
+/* the bar (UXS-003): brand, the crumbs, the pills that take the room, the theme icon; one row on a desk. The nav slot stays empty: the section is the crumbs' menu. */
+.top { flex-wrap: nowrap; position: sticky; top: 0; z-index: var(--z-sticky); }
+.top [data-slot="nav"] { display: none; }
+/* the section button has a -6 px margin each side (ui.css); without this room a bar with the section alone reads as squeezed to brand.js and collapses the app switcher */
+.top [data-slot="crumbs"] { padding-inline: var(--sp-2); }
+.top [data-slot="pills"] { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 0; min-width: 0; }
+.pill { display: inline-flex; align-items: center; gap: var(--sp-1); height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--text-2); white-space: nowrap; }
+.pill .num { color: var(--text-1); font-weight: 500; font-family: var(--font-mono); font-size: var(--fs-2); }
+.top [data-slot="theme"] { flex: none; }
+.seg { display: inline-flex; height: var(--ctl-h); border: 1px solid var(--control-border); border-radius: var(--radius-2); overflow: hidden; background: var(--surface-field); }
+.seg button { display: inline-flex; align-items: center; gap: var(--sp-1); height: 100%; padding: 0 var(--sp-2); border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--text-2); font: inherit; white-space: nowrap; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover:not(:disabled) { color: var(--text-1); background: var(--surface-hover); }
+.seg button[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-ring); }
+#prov { min-height: 28px; }
+
+/* the page: one column, panes flush with a hairline between them (UXS-002 section 3), as the Observatory's regions and Mission Control's home */
+.page { display: grid; align-content: start; width: 100%; max-width: 1180px; margin: 0 auto; box-sizing: border-box; min-width: 0; background: var(--surface-1); border-inline: 1px solid var(--line); grid-template-columns: minmax(0, 1fr); }
+.page > * { min-width: 0; margin: 0; }
+.page > :not(.card):not(table):not(.error) { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); }
+.page > h1 { border-bottom-color: var(--line); }
+h1 { font-size: var(--fs-5); line-height: var(--lh-tight); font-weight: 600; margin: 0; }
 h2 { font-size: var(--fs-4); margin: 0; }
 h3 { font-size: var(--fs-3); margin: 0; }
 a { color: var(--accent-text); }
@@ -19,14 +39,15 @@ a { color: var(--accent-text); }
 table.list { width: 100%; border-collapse: collapse; }
 table.list th, table.list td { text-align: left; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); vertical-align: top; }
 table.list th { color: var(--text-2); font-weight: 500; font-size: var(--fs-2); }
-.card { min-width: 0; overflow-wrap: anywhere; background: var(--surface-1); border: 1px solid var(--line-subtle); border-radius: var(--radius-2); padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-3); }
+.card { min-width: 0; overflow-wrap: anywhere; border-bottom: 1px solid var(--line-subtle); padding: var(--sp-2) var(--sp-3); display: grid; gap: var(--sp-2); }
 .card > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
 .maturity { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .maturity li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); align-items: start; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin: 0; }
 dl.facts dt { color: var(--text-2); }
-dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+dl.facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-ui); }
+.num { font-family: var(--font-mono); font-size: var(--fs-2); }
 pre { overflow-x: auto; margin: 0; padding: var(--sp-3); background: var(--surface-field); border-radius: var(--radius-2); font: var(--fs-2) / var(--lh-body) var(--font-mono); }
 details > summary { cursor: pointer; color: var(--text-2); }
 q { quotes: "\201C" "\201D"; }
@@ -34,8 +55,9 @@ q { quotes: "\201C" "\201D"; }
 
 /* a phone: a table's rows become cards, each cell labelled by its column, so nothing scrolls sideways */
 @media (max-width: 700px) {
-  .page { padding: var(--sp-3); }
-  .top [data-slot="nav"] { flex-wrap: wrap; flex-basis: 100%; order: 3; }
+  .top [data-slot="pills"] { display: none; }
+  .top [data-slot="theme"] { margin-left: auto; }
+  .page { border-inline: 0; }
   table.list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.list, table.list tbody, table.list tr, table.list td { display: block; width: 100%; box-sizing: border-box; }
   table.list tr { border: 1px solid var(--line-subtle); border-radius: var(--radius-2); margin-bottom: var(--sp-3); padding: var(--sp-1) 0; }
@@ -45,7 +67,7 @@ q { quotes: "\201C" "\201D"; }
   .toolbar .ui-input { min-width: 0; width: 100%; }
   .toolbar label { flex: 1 1 8em; }
 }
-#kinds { display: grid; gap: var(--sp-4); }
+#kinds { display: grid; gap: 0; }
 
 /* the unit page's controls: one row for each setting, its words under it; a switch is the browser's checkbox in the accent */
 .controls { display: grid; gap: var(--sp-3); }

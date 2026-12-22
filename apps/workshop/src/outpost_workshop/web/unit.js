@@ -10,8 +10,12 @@
 import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
-const main = shell('Inventory');
 const label = decodeURIComponent(location.pathname.split('/').pop());
+const main = shell('Inventory', label, {
+  real: 'the unit\'s record and, when a reader has it, the reader\'s streams and numbers, now',
+  derived: 'the stale check and every number\'s difference and verdict, the API\'s and the reader\'s',
+  notShown: 'the live view and the controls of a unit no reader has',
+});
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
 const text = (v) => (v === null || v === undefined ? 'not recorded' : typeof v === 'string' ? v : JSON.stringify(v));

@@ -2,9 +2,13 @@
 // Four offers: a unit the inventory knows (with its stale check), a new unit of a known model (a record filled from the device, to be given a
 // label and a place), a model the catalog lacks, and nothing seen. Accepting a new unit is one POST to /units: the Workshop writes the units
 // file and, with it, the factory calibration as a file beside it (the reader's file, named by its sha256); no offer touches a robot profile or a sensor page.
-import { api, badge, fail, h, link, post, put, shell, table, unitHref } from './common.js';
+import { api, badge, fail, h, link, pills, post, put, shell, table, unitHref } from './common.js';
 
-const main = shell('Discover');
+const main = shell('Discover', null, {
+  real: 'what each reader sees now, against the units file and the catalog',
+  derived: 'which offer a device gets (a known unit, a new unit, a new model, nothing), the API\'s',
+  notShown: 'USB: the Workshop does not look at it, a reader that has the device does',
+});
 const who = (d) => `${d.identity.maker} ${d.identity.model}, serial ${d.identity.serial}`;
 
 function whereOf(kind, place, port) {
@@ -76,6 +80,7 @@ function offer(o) {
 async function load() {
   try {
     const r = await api('discover');
+    pills([[r.offers.length, r.offers.length === 1 ? 'offer' : 'offers']]);
     put(main, h('header', { class: 'toolbar' }, h('h1', null, 'Discover'), h('button', { class: 'ui-btn', type: 'button', id: 'rescan' }, 'Look again')), r.offers.map(offer));
     document.getElementById('rescan').addEventListener('click', load);
   } catch (e) { fail(main, e); }

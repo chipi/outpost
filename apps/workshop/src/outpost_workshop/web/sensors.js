@@ -1,8 +1,12 @@
 // Sensors (RFC-0046 section 3.7): the catalog by kind, from `GET /kinds`. The maturity columns, their reasons and the filter are the API's. A kind with no
 // model page is one line, not a card; a reason every kind shares (recorded, simulated) is said once at the top, not under each card.
-import { api, badge, catalogTag, fail, h, link, sensorHref, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, fail, h, link, pills, sensorHref, shell, table, unitHref, put } from './common.js';
 
-const main = shell('Sensors');
+const main = shell('Sensors', null, {
+  real: 'the sensor pages of each catalog and the units file, read at each request',
+  derived: 'what each kind has built or proved (live, recorded, simulated, benched), the API\'s from the kind table',
+  notShown: 'the kinds with no model page, until Show every kind is on',
+});
 const COLUMNS = ['live', 'recorded', 'simulated', 'benched'];
 const owned = h('input', { type: 'checkbox', id: 'owned' });
 const everyKind = h('input', { type: 'checkbox', id: 'every-kind' });
@@ -71,6 +75,7 @@ async function load() {
   try {
     const [r, cats] = await Promise.all([api('kinds' + (owned.checked ? '?owned=1' : '')), api('catalogs')]);
     if (mine !== seq) return;
+    pills(cats.catalogs.map((c) => [c.models, `models, ${c.catalog}`]));
     const said = shared(r.kinds);
     const columns = COLUMNS.filter((c) => !said.includes(c));
     const shown = everyKind.checked ? r.kinds : r.kinds.filter((k) => k.models.length);
