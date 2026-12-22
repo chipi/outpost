@@ -1,6 +1,6 @@
 // Inventory (PRD-007 FR1): the units, searched, faceted, sorted and paged by the API (`GET /units`), drawn here. The counts on the chips, the order, the page and
 // the Live words are the API's; this file turns clicks into a query and the answer into elements. The view is kept in the address (history.replaceState).
-import { api, badge, fail, h, link, pills, shell, sensorHref, unitHref, put } from './common.js';
+import { api, badge, chipOf, click, fail, h, icon, link, pageButtons, pills, shell, sensorHref, unitHref, put } from './common.js';
 
 const main = shell('Inventory', null, {
   real: 'the units file and the sensor pages, read at each request; the readers, asked every few seconds in the background',
@@ -39,8 +39,6 @@ const checked = h('span', { id: 'checked', class: 'muted' });
 const pager = h('nav', { class: 'pager', id: 'pager', 'aria-label': 'Pages' });
 const sizeSel = h('select', { class: 'ui-input', id: 'limit', 'aria-label': 'Units per page' }, ['20', '50', '100'].map((n) => h('option', { value: n }, `${n} per page`)));
 
-// h() sets attributes only, so a click is attached after the element is made
-const click = (el, fn) => { el.addEventListener('click', fn); return el; };
 const lab = (text, el, cls) => h('label', { class: cls }, h('span', null, text), el);
 main.classList.add('wide');
 put(main,
@@ -72,23 +70,7 @@ sortSel.addEventListener('change', () => change({ sort: sortSel.value, dir: 'asc
 sortDir.addEventListener('click', () => change({ dir: state.dir === 'asc' ? 'desc' : 'asc' }));
 clearAll.addEventListener('click', () => { search.value = ''; change({ q: '', kind: '', maker: '', where: '', status: '', sensor: '' }); });
 
-// a kind's glyph is the kind table's own path data (`icon`), drawn in a 16 px box in the text colour
-function icon(d, size = 14) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'kind-icon' })) svg.setAttribute(k, v);
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', d);
-  svg.append(path);
-  return svg;
-}
-
-// a chip says how many units choosing it gives (the API's `facets_matching`: each facet counted with the other filters applied); none is dimmed, not hidden
-function chip(key, value, text, n, extra = {}) {
-  const on = state[key] === value;
-  return click(h('button', { type: 'button', class: 'fchip' + (n === 0 && !on ? ' zero' : ''), 'aria-pressed': String(on), 'data-fk': `${key}=${value}`, 'data-focus': `${key}=${value}`, title: extra.title ?? null },
-    extra.icon ?? null, text, n === null ? null : h('span', { class: 'n' }, n)), () => change({ [key]: on ? '' : value }));
-}
+const chip = chipOf(state, (patch) => change(patch));
 
 function drawFacets(r) {
   const m = r.facets_matching;
@@ -151,18 +133,9 @@ function drawTable(r) {
   put(list, h('table', { class: 'list inv' }, h('thead', null, h('tr', null, COLUMNS.map(sortHeader))), h('tbody', null, r.units.map((u) => row(u, r.kind_words)))));
 }
 
-function pageButtons(r) {
-  const cur = r.page, n = r.pages;
-  const go = (p) => click(h('button', { type: 'button', class: 'ui-btn', 'aria-current': p === cur ? 'page' : null, 'data-page': p, 'data-focus': 'page-' + p }, p), () => change({ page: String(p) }, true));
-  const shown = [...new Set([1, cur - 1, cur, cur + 1, n].filter((p) => p >= 1 && p <= n))].sort((a, b) => a - b);
-  const items = shown.flatMap((p, i) => [i && p - shown[i - 1] > 1 ? h('span', { class: 'gap', 'aria-hidden': 'true' }, '…') : null, go(p)]);
-  return [click(h('button', { type: 'button', class: 'ui-btn', id: 'prev', 'data-focus': 'prev', disabled: cur <= 1 }, 'Previous'), () => change({ page: String(cur - 1) }, true)), items,
-    click(h('button', { type: 'button', class: 'ui-btn', id: 'next', 'data-focus': 'next', disabled: cur >= n }, 'Next'), () => change({ page: String(cur + 1) }, true))];
-}
-
 function drawFoot(r) {
   count.textContent = `${r.matched ? r.offset + 1 : 0}–${r.offset + r.units.length} of ${r.matched} units` + (r.matched < r.total ? ` (${r.total} in the file)` : '');
-  put(pager, r.pages > 1 ? pageButtons(r) : null);
+  put(pager, r.pages > 1 ? pageButtons(r, (p) => change({ page: String(p) }, true)) : null);
   pager.hidden = r.pages <= 1;
 }
 

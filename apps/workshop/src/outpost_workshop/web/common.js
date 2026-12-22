@@ -106,3 +106,37 @@ export function table(headers, rows) {
   return h('table', { class: 'list' }, h('thead', null, h('tr', null, headers.map((t) => h('th', { scope: 'col' }, t)))),
     h('tbody', null, rows.map((cells) => h('tr', null, cells.map((c, i) => h('td', { 'data-label': headers[i] }, c))))));
 }
+
+// h() sets attributes only, so a click is attached after the element is made
+export const click = (el, fn) => { el.addEventListener('click', fn); return el; };
+
+// a kind's glyph is the kind table's own path data (`icon`), drawn in a 16 px box in the text colour
+export function icon(d, size = 14) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'kind-icon' })) svg.setAttribute(k, v);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+// a chip says how many rows choosing it gives (the API's `facets_matching`: each facet counted with the other filters applied); none is dimmed, not hidden.
+// `state` is the page's view and `change` its way to a new one
+export function chipOf(state, change) {
+  return (key, value, text, n, extra = {}) => {
+    const on = state[key] === value;
+    return click(h('button', { type: 'button', class: 'fchip' + (n === 0 && !on ? ' zero' : ''), 'aria-pressed': String(on), 'data-fk': `${key}=${value}`, 'data-focus': `${key}=${value}`, title: extra.title ?? null },
+      extra.icon ?? null, text, n === null ? null : h('span', { class: 'n' }, n)), () => change({ [key]: on ? '' : value }));
+  };
+}
+
+// the pager's buttons from the API's `page` and `pages`: the first, the last and the neighbours of the current page; `go(page)` changes the view
+export function pageButtons(r, go) {
+  const cur = r.page, n = r.pages;
+  const num = (p) => click(h('button', { type: 'button', class: 'ui-btn', 'aria-current': p === cur ? 'page' : null, 'data-page': p, 'data-focus': 'page-' + p }, p), () => go(p));
+  const shown = [...new Set([1, cur - 1, cur, cur + 1, n].filter((p) => p >= 1 && p <= n))].sort((a, b) => a - b);
+  const items = shown.flatMap((p, i) => [i && p - shown[i - 1] > 1 ? h('span', { class: 'gap', 'aria-hidden': 'true' }, '…') : null, num(p)]);
+  return [click(h('button', { type: 'button', class: 'ui-btn', id: 'prev', 'data-focus': 'prev', disabled: cur <= 1 }, 'Previous'), () => go(cur - 1)), items,
+    click(h('button', { type: 'button', class: 'ui-btn', id: 'next', 'data-focus': 'next', disabled: cur >= n }, 'Next'), () => go(cur + 1))];
+}
