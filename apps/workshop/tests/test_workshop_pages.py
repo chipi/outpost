@@ -2040,7 +2040,8 @@ FRAME = """(() => { const r = (e) => { const b = e.getBoundingClientRect(); retu
     return { frame: canvas && r(canvas), room, ar: Number(getComputedStyle(centre).getPropertyValue('--frame-ar')), centre: r(centre), strip: r(document.querySelector('.u-strip')),
              doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth] }; })()"""
 # the frame at 1440 x 900 for the fake's 64 x 48 (4:3): what the centre's 888 px of width and the height the bar, the caption, the toolbar, the tabs and the strip leave allow
-MIN_FRAME_W = 715
+# a 48 px bar (libs/web/ui.css .ui-topbar) leaves 15 px less of the centre's height than the 33 px bar did, so the 4:3 frame is 699 px wide, not 719
+MIN_FRAME_W = 690
 
 
 def layout_checks(page, tag):
@@ -2055,7 +2056,7 @@ def layout_checks(page, tag):
     f = page.evaluate(FRAME)
     fr, room = f["frame"], f["room"]
     check(f"{tag}: the frame has the stream's own aspect ratio (streams.list: width over height), not a fixed 4:3", f["ar"] > 0 and abs(fr["w"] / fr["h"] - f["ar"]) < 0.02, f)
-    check(f"{tag}: the frame takes the centre's width or its height, whichever binds", min(room["w"] - fr["w"], room["h"] - fr["h"]) < 3 and fr["w"] <= room["w"] + 1 and fr["h"] <= room["h"] + 1, f)
+    check(f"{tag}: the frame takes the centre's width or its height, whichever binds", min(room["w"] - fr["w"], room["h"] - fr["h"]) <= 2 and fr["w"] <= room["w"] + 1 and fr["h"] <= room["h"] + 1, f)
     check(f"{tag}: the frame is at least {MIN_FRAME_W} px wide at 1440 x 900 (it was 530)", fr["w"] >= MIN_FRAME_W, f)
     tabs = page.evaluate("""[...document.querySelectorAll('.tabs [role=tab]')].map(t => { const b = t.getBoundingClientRect(), s = document.querySelector('.u-strip').getBoundingClientRect(); return [t.textContent, b.top >= 0 && b.bottom <= s.top && b.bottom <= innerHeight, b.height > 0]; })""")
     check(f"{tag}: Record, Presets, Learning the camera and Runs are in the first screen, above the strip, with no scrolling", [t[0] for t in tabs] == ["Record", "Presets", "Learning the camera", "Runs"]

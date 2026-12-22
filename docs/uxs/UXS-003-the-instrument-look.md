@@ -188,7 +188,7 @@ And with them:
   line (the Details column has those facts), no panel title and no Stats panel, and the depth
   range, the region form and the confidence floor are in the viewer's Depth controls and Overlays
   popovers; the frame has the stream's own aspect ratio and takes the centre's width or height,
-  whichever binds (719 x 539 px for the fake's 4:3 at 1440 x 900, 854 px wide for a 16:10 camera,
+  whichever binds (699 x 524 px for the fake's 4:3 at 1440 x 900, 854 px wide for a 16:10 camera,
   from 530 x 397); the tabs (Record, Presets, Learning the camera, Runs) are a compact row under
   the view toolbar, all closed until one is asked for, and the open one takes the room it needs
   (at most 40 % of the centre) from the frame; the caption is a sentence from the received values
@@ -206,10 +206,9 @@ And with them:
   unless the caption already says it; the caption is not laid over the frame and the legend and
   scale row are not drawn; the Moment cards do not list a run's streams (the Observatory's run
   list does not give them); a setting's title is the reader's name made readable, so "Fake
-  noise mm" where the mockup has "Depth preset" from a hand-written label; the bar is the
-  shared shell's 33 px (`libs/web/ui.css` `.ui-topbar`, `--ctl-h` 24 px plus 8 px plus the
-  hairline), not the mockup's 48 px; the tabs are the Workshop's, which the mockup has no place
-  for; on a phone the frame is the page's width and the tabs open below it.
+  noise mm" where the mockup has "Depth preset" from a hand-written label; the tabs are the
+  Workshop's, which the mockup has no place for; on a phone the frame is the page's width and
+  the tabs open below it.
 
 ## Not covered
 
