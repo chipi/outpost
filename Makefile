@@ -107,7 +107,7 @@ sync-libs: ## Create/refresh each library's own venv from its lock (libs/runfile
 
 test-libs: sync-libs ## The libraries' own tests, each in its own environment (no robot installed)
 	@fail=0; for t in $(LIBS_TESTS); do d=$${t%%:*}; f=$${t#*:}; log=$$(mktemp); \
-	  if (cd libs/$$d && uv run --frozen python $$f) >$$log 2>&1; then echo "PASS libs/$$d/$$f"; \
+	  if (cd libs/$$d && OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python $$f) >$$log 2>&1; then echo "PASS libs/$$d/$$f"; \
 	  else echo "FAIL libs/$$d/$$f"; cat $$log; fail=1; fi; rm -f $$log; \
 	done; [ $$fail = 0 ] && echo "test-libs PASS" || { echo "test-libs FAIL"; exit 1; }
 

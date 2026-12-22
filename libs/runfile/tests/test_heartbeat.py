@@ -52,7 +52,7 @@ a_dir = rec.dir
 rec.close()
 
 # Liveness by growth: a lock the reader cannot believe (another PID namespace), a file idle past the window.
-cat = Catalog(tmp)
+cat = Catalog(tmp, tmp / "index.sqlite")      # its own index: CI has no installation file to find one in
 
 
 def foreign_run(name: str) -> mcapio.Recorder:
