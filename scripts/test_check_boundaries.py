@@ -267,6 +267,16 @@ for unit, nm in (("navcore", "navcore/a.py"), ("navcore.plugins", "navcore/plugi
               len(got) == 1 and "runfile.scenemap" in got[0] and "FORBIDDEN_MODULES" in got[0] and f"libs/navcore/src/{nm}" in got[0], got)
 got = run(lambda r: (project(r, "libs/navcore", "navcore", {"a.py": "from runfile import gridfile\n"}), project(r, "libs/runfile", "runfile", {})))
 check("... and the core still imports the grid file reader, which it reads a map with", got == [], got)
+# RFC-0043 step e: the provenance block and the sensor readers' lookup read the installation's units and catalogs: the runner's and the host's, never the navigator's
+for mod in ("provenance", "sensorreaders"):
+    for unit, where, pkg in (("navcore", "libs/navcore", "navcore"), ("duck_nav", "robots/duck", "duck")):
+        for form in (f"from runfile import {mod}\n", f"import runfile.{mod}\n", f"from runfile.{mod} import for_robot\n"):
+            files = {"a.py": form} if unit == "navcore" else {"nav/__init__.py": "", "nav/a.py": form}
+            got = run(lambda r: (project(r, where, pkg, files), project(r, "libs/runfile", "runfile", {})))
+            check(f"{unit} may not import runfile.{mod}: {form.strip()!r} fails the check, naming FORBIDDEN_MODULES",
+                  len(got) == 1 and f"runfile.{mod}" in got[0] and "FORBIDDEN_MODULES" in got[0], got)
+    got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"a.py": f"from runfile import {mod}\n"}), project(r, "libs/runfile", "runfile", {})))
+    check(f"the runner still imports runfile.{mod}", got == [], got)
 got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"a.py": "from runfile import scenemap\n"}), project(r, "libs/runfile", "runfile", {})))
 check("the runner, which converts the scene, imports the converter", got == [], got)
 got = run(lambda r: (project(r, "libs/navcore", "navcore", {"plugins/a.py": "import runfile\n"}, '[tool.uv.sources]\nrunfile = { path = "../runfile" }\noutpost-connect = { path = "../legoconnect" }\n'),
