@@ -181,9 +181,12 @@ And with them:
 
 ## Not covered
 
-- The light theme's plan yellow (`--data-plan` #e6b400) and live yellow (#c9a800) are not apart
-  under colour-blind simulation (0.057, 0.046) and both are under 3:1 on white. Today's values;
-  a darker plan colour and its own test are open.
+- Closed 2026-12-22: the light theme's plan yellow was #e6b400, 0.057 and 0.046 from live
+  (#c9a800) under colour-blind simulation and 1.58:1 on the scene. It is now #a88c00, 3:1 on the
+  scene's background and floor, at least 0.092 from live and 0.045 from every other 3D colour
+  under both simulations (`libs/web/tests/test_tokens.py`, the plan against live). The dark
+  theme's plan is unchanged. The live yellow itself stays under 3:1 on white: a badge's fill, read
+  with its word and glyph.
 - The Workshop is integrated with the other two apps in look only. Its recordings are not runs,
   it reads its own installation file and there are no links to or from it; the decisions exist
   (RFC-0042, RFC-0043, ADR-0042, RFC-0046) and the work is the computer vision session's, after
