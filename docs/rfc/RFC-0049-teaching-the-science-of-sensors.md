@@ -180,10 +180,15 @@ page says 75 mm and the unit's file may say another number. The difference is pa
 A unit whose recorded calibration hash differs from the device's (`stale` of
 `GET /units/{label}/live`) is shown with its nominal values and a note, never with the stale file.
 
-**Units are checked, not trusted.** An input's unit is converted at load to base units (`m`, `s`,
-`px`, `rad`; `mm`, `cm`, `deg`, `kHz` and the other units the pages use have a conversion table),
-and a unit the table lacks refuses the lesson. A formula declares its unit; the loader derives the
-unit of its expression from its inputs and refuses a mismatch.
+**Units are checked, not trusted.** Every unit an input or a formula names is in a conversion table
+to base units (`m`, `s`, `px`, `rad`; `mm`, `cm`, `deg`, `kHz` and the other units the pages use),
+and a unit the table lacks refuses the lesson. Values are evaluated in each input's own unit, as the
+lesson's examples give them (`hfov` in `deg`, `radians(hfov)` as written); the evaluator carries each
+number's dimension and scale, derives the unit of an expression from its inputs, refuses a mismatch
+with the unit the formula declares, and converts the result to that declared unit (decided at L-0,
+2026-12-22). A fact whose unit differs from its input's is converted when it is the same dimension
+and refused when it is not. A fact with no number (`value: null`) is a refused input (decided at
+L-0).
 
 **Expressions are evaluated by a small evaluator, not by Python's `eval`:** the syntax tree allows
 numbers, names of inputs and formulas, `+ - * / **`, and the calls `sqrt`, `tan`, `atan`,
@@ -211,6 +216,16 @@ Workshop's other tests read `sensors/`, and fails when:
    handbook's last figure, 246.63, uses 432.5);
 6. a `checks` entry (section 3.4) names a fact the page lacks;
 7. any lesson file mentions a robot, `profile.json` or a path under `robots/`.
+
+**Decided at L-0 (2026-12-22), how the checks above are read:**
+
+- The sample in section 3.1 is a shape only; it is not a lesson that passes the lint.
+- A lesson has at least one level; examples are optional.
+- Check 3: an input or formula is used when a slot names it, or when the expression of a used
+  formula names it (transitively); an input that only feeds a slotted formula needs no slot.
+- Check 4: a number followed by a unit of the table, or `%`, in a level file, code spans included,
+  fails unless its value equals a number in some example's `given` or `expect`.
+- Check 5 runs only on a lesson whose checks 1 and 2 passed, so one fault gives one finding.
 
 The check that a lesson's prose agrees with its formulas is the example: the numbers a reader sees
 in the sentence are slots, so a changed fact changes the sentence and the example fails loudly.
